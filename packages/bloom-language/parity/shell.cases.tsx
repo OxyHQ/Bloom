@@ -3,7 +3,8 @@ import { Text } from '@oxy.so/bloom/typography';
 
 import { ENUMS } from '../src/generated/spec-enums.generated';
 import * as L from '../src/primitives';
-import { AppLayout, Panel, Stack } from '../src/router/nodes';
+import { AppLayout, Stack } from '../src/router/navigator-nodes';
+import { Panel } from '../src/router/nodes';
 import { shellLayoutOf } from '../src/router/shell-panels';
 import type { ParityCase } from './support/cases';
 

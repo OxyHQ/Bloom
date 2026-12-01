@@ -4,5 +4,6 @@
  */
 export { layout } from './components';
 export { screen } from './screen-component';
-export { AppLayout, Destination, navigate, Panel, Sheet, Stack, TabView } from './nodes';
+export { AppLayout, Stack, TabView } from './navigator-nodes';
+export { Destination, navigate, Panel, Sheet } from './nodes';
 export type { PrimaryDestination } from './primary';
