@@ -342,6 +342,11 @@ const NODES: &[&str] = &[
     "ProgressView",
     "Toggle",
     "TextField",
+    "SecureField",
+    "Field",
+    "Label",
+    "InputOtp",
+    "Admonition",
     "Button",
     "VStack",
     "HStack",
@@ -394,7 +399,13 @@ fn universal(name: &str) -> bool {
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
 /// (`GroupedSection(…).title("General")`), rather than the screen's.
 fn node_owns(node: &str, name: &str) -> bool {
-    matches!((node, name), ("GroupedSection" | "GroupedSectionItem", "title"))
+    matches!(
+        (node, name),
+        ("GroupedSection" | "GroupedSectionItem", "title")
+            // A form control's disabled state is its own paint (the quiet text, no dimming), and a
+            // field hands it to its control.
+            | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label", "disabled")
+    )
 }
 
 /// The token class an implicit member is read from, by the modifier or argument it is in.
@@ -422,6 +433,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "corner") => "Corner",
         // `ActionBar.tint`: the bar's surface (`engagementBarTone`), not an action's tone.
         ("ActionBar", "tint") => "EngagementBarTone",
+        ("Divider", "tint") => "Colors",
         (_, "tint") => "Tone",
         (_, "icon") => "Icons",
         (_, "edge") => "Edge",
@@ -433,6 +445,17 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "borderEdge") => "BorderEdge",
         (_, "cornerSide") => "CornerSide",
         (_, "axis") => "Axis",
+        // The text inputs' and form nodes' own tokens (spec `enums`).
+        (_, "keyboard") => "Keyboard",
+        (_, "inputMode") => "InputMode",
+        (_, "autocapitalize") => "Autocapitalize",
+        (_, "contentType") => "ContentType",
+        (_, "textContentType") => "TextContentType",
+        (_, "submitLabel") => "SubmitLabel",
+        ("InputOtp", "characters") => "OtpCharacters",
+        ("Divider", "lineStyle") => "DividerStyle",
+        ("Divider", "align") => "DividerAlign",
+        ("Admonition", "style") => "AdmonitionStyle",
         (_, "alignSelf") => "SelfAlign",
         _ => "Tokens",
     }
@@ -4699,7 +4722,9 @@ impl<'a> Emitter<'a> {
                     let inner = self.block(&body, indent + 1, Mode::Unit);
                     let _ = write!(effects, "{p}OnChange({of}) {{ {names} ->\n{inner}{p}}}\n");
                 }
-                n if universal(n) => layout.push(self.layout_modifier(chain.name, n, call)),
+                n if universal(n) && !node_owns(chain.name, n) => {
+                    layout.push(self.layout_modifier(chain.name, n, call))
+                }
                 // `.id(v)`: the view's identity, Compose's `key(v) { … }` (a new `v` is a new view).
                 "id" if call.args.len() == 1 => identity = Some(self.expr(&call.args[0].value)),
                 // ADR 0004 (the fully native host): the screen's chrome (`.title`, `.header(false)`,
@@ -5141,6 +5166,7 @@ impl<'a> Emitter<'a> {
         }
         // The constructor's own arguments.
         let mut positional = 0;
+        let mut children: Vec<&Expr> = Vec::new();
         for a in call.args.iter().filter(|_| !runs) {
             let label = a.label.as_ref().map(|l| l.name.as_str());
             let text = match (node, label) {
@@ -5176,6 +5202,29 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 ("NavigationStack", Some("root")) => format!("root = {}", self.expr(&a.value)),
+                // `Divider(Text("or"))`, `Admonition(Text("…"))`: a plain text is the node's own
+                // label (drawn in its type, as the TypeScript runtime's `dividerLabel` reads it);
+                // any other view is drawn as it is.
+                ("Divider" | "Admonition", None) if positional == 0 => {
+                    positional += 1;
+                    let param = if node == "Divider" { "label" } else { "text" };
+                    match plain_text(&a.value) {
+                        Some(t) => args.push(format!("{param} = {}", self.expr(t))),
+                        None if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                            let view = self.view_arg(&a.value, indent);
+                            let param = if node == "Divider" { "label" } else { "content" };
+                            args.push(format!("{param} = {view}"));
+                        }
+                        None => args.push(format!("{param} = {}", self.expr(&a.value))),
+                    }
+                    continue;
+                }
+                // `Field("Email", TextField(…))`: the children after the label are its content.
+                ("Field", None) if positional >= 1 && matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    positional += 1;
+                    children.push(&a.value);
+                    continue;
+                }
                 // `LinearGradient(colors: […] | stops: […], startPoint:, endPoint:)`: the colours as the
                 // runtime's `Colors`, each stop the runtime's `GradientStop`, the points `Anchor`s.
                 ("LinearGradient", Some(l @ ("colors" | "stops"))) => {
@@ -5507,6 +5556,10 @@ impl<'a> Emitter<'a> {
                     }
                 },
                 (_, mname, Some(a)) => self.token_or_expr(node, mname, &a.value),
+                // An action written as a trailing closure (`.onSubmit { … }`, `.onComplete { code in … }`).
+                (_, _, None) if m.trailing.is_some() => {
+                    self.closure(m.trailing.as_deref().unwrap_or_else(|| unreachable!()))
+                }
                 (_, _, None) => "true".to_string(),
             };
             let param = match *name {
@@ -5518,6 +5571,13 @@ impl<'a> Emitter<'a> {
                 other => other,
             };
             args.push(format!("{param} = {value}"));
+        }
+        if !children.is_empty() {
+            let mut inner = String::new();
+            for child in children {
+                inner.push_str(&self.view_expr(child, indent + 1, None).unwrap_or_default());
+            }
+            args.push(format!("content = {{\n{inner}{p}}}"));
         }
         if let Some(m) = modifier {
             args.push(format!("modifier = {m}"));
@@ -7606,15 +7666,32 @@ fn is_edge(name: &str) -> bool {
     matches!(name, "all" | "horizontal" | "vertical" | "top" | "bottom" | "leading" | "trailing")
 }
 
-/// A token's Kotlin name: `2xl` is not an identifier (`_2xl`), nor is `caption-1` (`caption1`).
-/// A token's Kotlin name, as `scripts/native-theme-kotlin.ts` names it: `caption-1` is
-/// `caption1`, `large-title` `largeTitle`, `2xl` `_2xl`, `12.5` `_12_5`.
 /// `identifier` → `Identifier` (a JVM accessor's name).
 fn capitalize(name: &str) -> String {
     let mut c = name.chars();
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
+/// `Text("or")` with no modifiers: its one text, which a node draws as its own label.
+fn plain_text(e: &Expr) -> Option<&Expr> {
+    match &e.kind {
+        ExprKind::Call(call)
+            if matches!(&call.callee.kind, ExprKind::Name(n) if n == "Text")
+                && call.trailing.is_none()
+                && call.args.len() == 1
+                && call.args[0].label.is_none()
+                && !call.args[0].spread
+                && matches!(&call.args[0].value.kind, ExprKind::Str { .. }) =>
+        {
+            Some(&call.args[0].value)
+        }
+        _ => None,
+    }
+}
+
+/// A token's Kotlin name: `2xl` is not an identifier (`_2xl`), nor is `caption-1` (`caption1`).
+/// A token's Kotlin name, as `scripts/native-theme-kotlin.ts` names it: `caption-1` is
+/// `caption1`, `large-title` `largeTitle`, `2xl` `_2xl`, `12.5` `_12_5`.
 fn token_name(name: &str) -> String {
     let mut flat = String::new();
     let mut upper = false;
