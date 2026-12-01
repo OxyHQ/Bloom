@@ -663,6 +663,28 @@ fn a_stack_at_a_screens_root_scrolls_in_its_viewport_unless_it_says_otherwise() 
          \x20   VStack { Text(\"Map\") }\n\
          \x20     .title(\"Map\")\n\
          \x20     .screenScroll(.none)\n\
+fn a_header_that_reveals_its_title_on_dock_and_a_screens_scroll_edge() {
+    let root = std::env::temp_dir().join(format!("bloom-native-dock-{}", std::process::id()));
+    let module = root.join("Sources/Dock");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Dock\",\n  platforms: [.android(26)],\n  targets: [.module(\"Dock\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Dock.bloom"),
+        "public struct Profile: View {\n\
+         \x20 var body: some View {\n\
+         \x20   Text(\"Posts\")\n\
+         \x20     .header(Header(\"Nate\").titleReveal(.onDock))\n\
+         \x20     .scrollEdge(.auto)\n\
+         \x20 }\n\
+         }\n\
+         public struct Feed: View {\n\
+         \x20 var body: some View {\n\
+         \x20   Text(\"Feed\")\n\
+         \x20     .scrollEdge(.none)\n\
          \x20 }\n\
          }\n",
     )
@@ -678,6 +700,14 @@ fn a_stack_at_a_screens_root_scrolls_in_its_viewport_unless_it_says_otherwise() 
     let canvas = text.split("fun Canvas(").nth(1).expect("Canvas");
     let canvas = canvas.split("fun Explore(").next().unwrap_or(canvas);
     assert!(!canvas.contains("ScrollView {"), "{text}");
+    assert!(
+        text.contains(
+            "PageHeader(title = \"Nate\", titleReveal = TitleReveal.onDock, scrollEdge = ScrollEdge.auto)"
+        ),
+        "{text}"
+    );
+    // A scroll edge alone draws no header.
+    assert!(text.contains("ScreenChrome(header = null)"), "{text}");
 }
 
 #[test]

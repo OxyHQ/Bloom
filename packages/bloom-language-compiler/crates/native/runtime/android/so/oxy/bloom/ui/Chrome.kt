@@ -45,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -78,6 +80,46 @@ data class ChromeInsets(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val underlay:
 
 /** `.headerPlacement(…)`: the header keeps its room above the content, or paints over it. */
 enum class ChromePlacement { inset, overlay }
+
+/**
+ * `Header(…).titleReveal(…)`: when the header's title shows. `always` and `auto` (a header with no
+ * docking row keeps its title): from the start. `onDock`: as the screen's first sticky row docks
+ * under the header, with the header's opaque fill ([ScreenScroll.docked]). `onScroll`: as the page
+ * scrolls under it.
+ */
+enum class TitleReveal { auto, always, onScroll, onDock }
+
+/**
+ * `.scrollEdge(…)`: the floating header's scrim over the content scrolled under it, the page's
+ * colour solid over the status bar and fading across the header's row (Bloom's `EdgeScrim`).
+ * `auto` fades it in over the first 20 of scroll, `always` keeps it, `none` draws none.
+ */
+enum class ScrollEdge { auto, always, none }
+
+/**
+ * The screen's scroll as its header reads it (Bloom's `HeaderDockProvider`): the page's offset and
+ * how far its first sticky row has docked under the header, 0 to 1 over the last 12 before it
+ * pins. The screen's first vertical list (or scroll) speaks for it; both are read in a draw layer.
+ */
+class ScreenScroll {
+  internal var offset: ScrollOffset? by mutableStateOf(null)
+  internal var dock: (() -> Float)? by mutableStateOf(null)
+
+  /** The page's scroll from its top, in px (0 at rest or with nothing registered). */
+  fun offsetPx(): Float = offset?.px() ?: 0f
+
+  /** The first sticky row's docking, 0 (below the header) to 1 (pinned under it). */
+  fun docked(): Float = dock?.invoke() ?: 0f
+}
+
+/** The screen's [ScreenScroll], provided by [ScreenChrome] to its content and its header. */
+val LocalScreenScroll = staticCompositionLocalOf<ScreenScroll?> { null }
+
+/** Bloom's `DEFAULT_THRESHOLD`: the scroll over which `ScrollEdge.auto` fades its scrim in. */
+private const val SCRIM_THRESHOLD = 20f
+
+/** Bloom's `OUTER_INSET`: the scrim runs this far past the header's row. */
+private val SCRIM_TAIL = 12.dp
 
 /**
  * The chrome over the content in scope: a header at the top, the bar at the bottom. The runtime's
@@ -311,9 +353,49 @@ fun PageHeader(
   toolbar: (@Composable () -> Unit)? = null,
   onBack: (() -> Unit)? = null,
   backLabel: String = "Back",
+  titleReveal: TitleReveal = TitleReveal.always,
+  scrollEdge: ScrollEdge? = null,
   modifier: Modifier = Modifier,
 ) {
   val m = ChromeMetrics
+  val scroll = LocalScreenScroll.current
+  val docks = titleReveal == TitleReveal.onDock && scroll != null
+  // Behind the islands, from the window's top (over the status bar) to the header's foot: the
+  // scrim (`.scrollEdge`), fading out as the header docks, and the docked header's opaque fill.
+  if (scroll != null && (docks || (scrollEdge != null && scrollEdge != ScrollEdge.none))) {
+    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val fill = Colors.surfaceFill
+    Box(
+      Modifier.fillMaxWidth().layout { measurable, constraints ->
+        val up = status.roundToPx()
+        val tall = up + (m.headerTop + m.control + SCRIM_TAIL).roundToPx()
+        val placeable = measurable.measure(constraints.copy(minHeight = tall, maxHeight = tall))
+        layout(placeable.width, 0) { placeable.place(0, -up) }
+      },
+    ) {
+      if (scrollEdge != null && scrollEdge != ScrollEdge.none) {
+        Column(
+          Modifier.fillMaxSize().graphicsLayer {
+            val edge = if (scrollEdge == ScrollEdge.always) 1f else (scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f)
+            alpha = edge * (if (docks) 1f - scroll.docked() else 1f)
+          },
+        ) {
+          Box(Modifier.fillMaxWidth().height(status).background(fill))
+          EdgeScrim(color = fill, modifier = Modifier.height(m.headerTop + m.control + SCRIM_TAIL))
+        }
+      }
+      if (docks) {
+        // Bloom's docked fill: the header's own band, opaque once the row has docked.
+        Box(
+          Modifier
+            .fillMaxWidth()
+            .height(status + m.headerBand)
+            .graphicsLayer { alpha = scroll.docked() }
+            .background(fill),
+        )
+      }
+    }
+  }
   FloatingRegion {
     CompositionLocalProvider(LocalHeaderControls provides true) {
       Layout(
@@ -323,7 +405,15 @@ fun PageHeader(
             if (onBack != null) HeaderIconButton(Icons.arrowLeft, backLabel, onBack)
             leading?.invoke()
           }
-          Box(contentAlignment = Alignment.Center) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = when {
+              titleReveal == TitleReveal.onDock && scroll != null -> Modifier.graphicsLayer { alpha = scroll.docked() }
+              titleReveal == TitleReveal.onScroll && scroll != null ->
+                Modifier.graphicsLayer { alpha = (scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f) }
+              else -> Modifier
+            },
+          ) {
             when {
               // A view in the title's place (an app's mark): drawn at the header's 28.
               titleView != null -> CompositionLocalProvider(LocalIconSize provides 28.dp) { titleView() }
@@ -513,6 +603,8 @@ fun ScreenChrome(
   val outer = LocalChromeInsets.current
   val density = androidx.compose.ui.platform.LocalDensity.current
   var footerHeight by remember { mutableStateOf(0.dp) }
+  // What the header reads of the page: its scroll and its first sticky row's docking.
+  val scroll = remember { ScreenScroll() }
   // The screen's room starts below the status bar (the stack's `Screen`): the header's band.
   val top = if (header != null) outer.top + ChromeMetrics.headerBand else outer.top
   Box(filled.fillMaxSize()) {
@@ -524,10 +616,11 @@ fun ScreenChrome(
       ),
       // A screen within this one does not speak for the page's bar.
       LocalBarReplaced provides null,
+      LocalScreenScroll provides scroll,
     ) {
       content()
     }
-    header?.invoke()
+    CompositionLocalProvider(LocalScreenScroll provides scroll) { header?.invoke() }
     if (footer != null) {
       // At the foot of the room in scope: above the app's bar, or in its place.
       Box(
