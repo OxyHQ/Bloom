@@ -74,4 +74,6 @@ done
 bash "$HERE/scripts/data-conformance.sh" || status=1
 # The runtime's image sources (an id through the app's resolver) against Bloom's isImageUrl.
 bash "$HERE/scripts/image-sources-conformance.sh" || status=1
+# CappedChipRow's line fitting (wrap-layout.ts).
+bash "$HERE/scripts/chip-wrap-conformance.sh" || status=1
 exit $status

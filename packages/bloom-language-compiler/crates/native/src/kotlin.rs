@@ -489,6 +489,7 @@ const NODES: &[&str] = &[
     "ErrorBoundary",
     "Chip",
     "ChipRow",
+    "CappedChipRow",
     "EmptyState",
 ];
 
