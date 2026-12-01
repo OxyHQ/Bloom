@@ -13,7 +13,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** A task's cancellation: `aborted` once `cancel()` was called (the web's `AbortSignal`). */
 class TaskSignal {
@@ -99,14 +98,13 @@ internal fun refreshRun(state: Binding<Boolean>, action: suspend () -> Unit): Bi
     }
   }
 
-/** Each actor's serial dispatcher: its work one at a time, reentrant at a suspension (Swift's). */
-private val actorDispatchers = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Any, kotlinx.coroutines.CoroutineDispatcher>())
+/** Each actor's serial executor (Std.kt's `BloomActorExecutor`, `BloomActor`'s). */
+private val actorExecutors = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Any, BloomActorExecutor>())
 
-private fun dispatcherOf(actor: Any?): kotlinx.coroutines.CoroutineDispatcher =
-  actorDispatchers.getOrPut(actor ?: Unit) { Dispatchers.Default.limitedParallelism(1) }
+private fun executorOf(actor: Any?): BloomActorExecutor = actorExecutors.getOrPut(actor ?: Unit) { BloomActorExecutor() }
 
-/** An actor's method (`actorIsolatedAsync`): run on the actor's serial dispatcher. */
-internal suspend fun <A, T> actorQueue(actor: A, work: suspend () -> T): T = withContext(dispatcherOf(actor)) { work() }
+/** An actor's method (`actorIsolatedAsync`): run on the actor's serial executor. */
+internal suspend fun <A, T> actorQueue(actor: A, work: suspend () -> T): T = executorOf(actor).isolate(work)
 
 /** `actorIsolated` of a method that does not suspend. */
-internal suspend fun <A, T> actorQueueSync(actor: A, work: () -> T): T = withContext(dispatcherOf(actor)) { work() }
+internal suspend fun <A, T> actorQueueSync(actor: A, work: () -> T): T = executorOf(actor).isolate { work() }
