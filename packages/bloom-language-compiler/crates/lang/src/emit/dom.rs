@@ -159,6 +159,9 @@ pub(super) struct DomView {
     provided: HashMap<ExprId, String>,
     /// A chain's base that is not a node (a view, a branch), built under its chain's entries.
     provided_base: HashMap<ExprId, String>,
+    /// The `.task`s and `.onChange`s of the body's root chain: the view's own effects, started
+    /// once the body is built. Any other chain's (a branch's, a row's) is the view it is on's.
+    root_effects: HashSet<ExprId>,
 }
 
 impl Emitter<'_> {
@@ -438,6 +441,10 @@ impl Emitter<'_> {
             .iter()
             .rev()
             .find_map(|s| if let StmtKind::Expr(e) = &s.kind { Some(e) } else { None });
+        if let Some(root) = root {
+            let ids = self.effect_ids(root);
+            self.dom.as_mut().expect("the view").root_effects = ids;
+        }
         let mut drawn = Frag::of("null");
         let mut kids = self.dom_children(&v.body.stmts);
         if kids.len() == 1 {
@@ -1283,10 +1290,29 @@ impl Emitter<'_> {
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
                 out
             }
-            // The chain under a `.task` or an `.onChange`: they are the view's effects.
-            CallRes::Task | CallRes::OnChange(_) => {
+            // The chain under a `.task` or an `.onChange`: on the body's root, the view's effects,
+            // started once the body is built.
+            CallRes::Task | CallRes::OnChange(_)
+                if self.dom.as_ref().is_some_and(|d| d.root_effects.contains(&expr.id)) =>
+            {
                 let ExprKind::Field(receiver, _) = &call.callee.kind else { return None };
                 self.dom_receiver(receiver)
+            }
+            // On a view in a branch or a row: started where it is built, so it lives as long as that
+            // view does (a branch's arm owns it, and disposes of it with the arm), as React's
+            // `useEffect` in the component it is on.
+            CallRes::Task | CallRes::OnChange(_) => {
+                let ExprKind::Field(receiver, _) = &call.callee.kind else { return None };
+                let (prelude, value) = self.dom_with_prelude(|this| {
+                    let built = this.dom_receiver(receiver);
+                    this.push_stmt(Frag::of("const $on = ").f(built).s(";").clone());
+                    match &res {
+                        CallRes::OnChange(ty) => this.dom_change_effect(call, ty),
+                        _ => this.dom_task_effect(call),
+                    }
+                    Frag::of("$on")
+                });
+                Self::dom_thunk(prelude, value).wrap("(", ")()")
             }
             CallRes::View { params, trailing, witnesses } => {
                 if !witnesses.is_empty() {
@@ -1519,6 +1545,22 @@ impl Emitter<'_> {
     }
 
     // ---- effects -----------------------------------------------------------------
+
+    /// The ids of a chain's `.task` and `.onChange` calls (`effects`' own).
+    fn effect_ids(&self, root: &Expr) -> HashSet<ExprId> {
+        let mut ids = HashSet::default();
+        let mut current = root;
+        while let ExprKind::Call(call) = &current.kind {
+            if matches!(self.ck.calls.get(&current.id), Some(CallRes::Task | CallRes::OnChange(_))) {
+                ids.insert(current.id);
+            }
+            match &call.callee.kind {
+                ExprKind::Field(receiver, _) => current = receiver,
+                _ => break,
+            }
+        }
+        ids
+    }
 
     /// `.task { … }`, `.task(id: v) { … }`: started once the view is drawn, aborted when it goes
     /// away, and started again (the last one aborted) when `id` changes.

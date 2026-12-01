@@ -937,3 +937,34 @@ public struct Nav: View {
     assert!(js.contains("m$onPress(Text(\"Open the tag\"), $navigate(() => [\"/t/[tag]\", "), "{js}");
     assert!(js.contains("$navigate"), "{js}");
 }
+
+/// A `.task` (or `.onChange`) on a view in a branch is that view's: started where the arm builds
+/// it, so the arm owns it and aborts it when it goes, as React's `useEffect` in its component.
+/// It was dropped: only the body's root chain gave the view its effects.
+#[test]
+fn a_task_in_a_branch_runs_with_its_view() {
+    let source = r#"
+public struct Repro: View {
+  @State private var settled = false
+  @State private var count = 0
+
+  var body: some View {
+    if !settled || count >= 0 {
+      VStack { Text(settled ? "done" : "loading") }
+        .task { settled = true }
+        .onChange(of: count) { count = 0 }
+    }
+  }
+}
+"#;
+    let root =
+        package("branch-task", &[("Package.bloom", MANIFEST), ("Sources/Settings/Repro.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Repro.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    let arm = js.find("$switch(").expect("a branch");
+    let task = js.find("$task(").expect("the task is emitted");
+    let change = js.find("$onChange<").unwrap_or_else(|| panic!("the change is emitted: {js}"));
+    assert!(task > arm && change > arm, "the effects are the arm's: {js}");
+    assert_eq!(js.matches("$task(").count(), 1, "{js}");
+}
