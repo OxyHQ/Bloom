@@ -49,6 +49,8 @@ import so.oxy.bloom.data.OpenOptions
 import so.oxy.bloom.data.Store
 import so.oxy.bloom.data.StoredList
 import so.oxy.bloom.data.StoredRecord
+import so.oxy.bloom.data.SqlDatabase
+import so.oxy.bloom.data.SqlitePersister
 import so.oxy.bloom.data.setActiveStore
 import so.oxy.bloom.std.KeyPath
 import so.oxy.bloom.std.SourceRecords
@@ -276,6 +278,54 @@ private class MemoryPersister : Persister {
   }
 }
 
+/** `SqlDatabase` over sqlite-jdbc: the persister's statements against a real SQLite file. */
+private class JdbcSqlDatabase(path: String) : SqlDatabase {
+  private val connection = java.sql.DriverManager.getConnection("jdbc:sqlite:$path")
+
+  private fun bind(statement: java.sql.PreparedStatement, params: List<Any?>) =
+    params.forEachIndexed { i, value -> statement.setObject(i + 1, value) }
+
+  override fun exec(sql: String) {
+    connection.createStatement().use { it.execute(sql) }
+  }
+
+  override fun run(sql: String, params: List<Any?>) {
+    connection.prepareStatement(sql).use {
+      bind(it, params)
+      it.executeUpdate()
+    }
+  }
+
+  override fun all(sql: String, params: List<Any?>): List<List<Any?>> =
+    connection.prepareStatement(sql).use { statement ->
+      bind(statement, params)
+      statement.executeQuery().use { rows ->
+        val out = ArrayList<List<Any?>>()
+        while (rows.next()) out.add(List(rows.metaData.columnCount) { rows.getObject(it + 1) })
+        out
+      }
+    }
+
+  override fun <T> transaction(work: () -> T): T {
+    connection.autoCommit = false
+    try {
+      val result = work()
+      connection.commit()
+      return result
+    } catch (error: Throwable) {
+      connection.rollback()
+      throw error
+    } finally {
+      connection.autoCommit = true
+    }
+  }
+
+  override fun close() = connection.close()
+}
+
+/** Which durable copy a scenario's `persister` makes: memory (the TS runner's), or a SQLite file. */
+private var sqliteDir: java.io.File? = null
+
 private class Socket : so.oxy.bloom.data.EventSocket {
   private val listeners = HashMap<String, LinkedHashSet<(Any?) -> Unit>>()
 
@@ -309,7 +359,8 @@ private fun runScenario(source: String): String {
   val ops = HashMap<String, Deferred<Any?>>()
   val captured = HashMap<String, Any?>()
   val cache = queryCacheShared()
-  val persisters = HashMap<String, MemoryPersister>()
+  val persisters = HashMap<String, Persister>()
+  val sqliteFiles = HashMap<String, File>()
   val stores = LinkedHashMap<String, Store>()
   val models = HashMap<String, Model>()
   val sources = HashMap<String, Any?>()
@@ -517,7 +568,16 @@ private fun runScenario(source: String): String {
       "blur" -> DataEnvironment.setFocused(false)
       "online" -> DataEnvironment.setOnline(true)
       "offline" -> DataEnvironment.setOnline(false)
-      "persister" -> persisters[args[0]] = MemoryPersister()
+      "persister" -> {
+        val dir = sqliteDir
+        if (dir == null) {
+          persisters[args[0]] = MemoryPersister()
+        } else {
+          val file = File(dir, "${args[0]}.db").also { it.delete() }
+          sqliteFiles[args[0]] = file
+          persisters[args[0]] = SqlitePersister({ JdbcSqlDatabase(file.path) }, context = kotlin.coroutines.EmptyCoroutineContext)
+        }
+      }
       "store" -> {
         val store = Store(persister = args.getOrNull(1)?.let { persisters[it] })
         stores[args[0]] = store
@@ -530,8 +590,18 @@ private fun runScenario(source: String): String {
       }
       "stored" -> {
         val p = persisters.getValue(args[0])
-        for ((k, json) in p.records) print("record $k: $json")
-        for ((k, l) in p.lists) print("list $k: ${json(l.first)} ${l.second}")
+        if (p is MemoryPersister) {
+          for ((k, json) in p.records) print("record $k: $json")
+          for ((k, l) in p.lists) print("list $k: ${json(l.first)} ${l.second}")
+        } else {
+          // The file as another connection reads it: what the next launch would.
+          val db = JdbcSqlDatabase(sqliteFiles.getValue(args[0]).path)
+          val records = db.all("SELECT type, id, json FROM bloom_records", emptyList()).map { "${it[0]}/${it[1]}" to it[2] as String }
+          val lists = db.all("SELECT type, key, ids, json FROM bloom_lists", emptyList()).map { "${it[0]}/${it[1]}" to "${it[2]} ${it[3]}" }
+          db.close()
+          for ((k, json) in records.sortedBy { it.first }) print("record $k: $json")
+          for ((k, l) in lists.sortedBy { it.first }) print("list $k: $l")
+        }
       }
       "model" -> {
         val field = args[2]
@@ -696,6 +766,26 @@ fun main(args: Array<String>) {
     }
   }
   println("data-conformance: ${scenarios.size - failed} of ${scenarios.size} scenarios print what TypeScript prints")
+  // The scenarios with a durable copy again, over SQLite (SqlitePersister's statements on a real file).
+  if (runCatching { Class.forName("org.sqlite.JDBC") }.isSuccess) {
+    val dir = java.nio.file.Files.createTempDirectory("bloom-data-sqlite").toFile()
+    sqliteDir = dir
+    for (file in scenarios.filter { it.readText().contains("\npersister ") || it.readText().startsWith("persister ") }) {
+      val got = runScenario(file.readText())
+      val want = File(dir.parentFile.let { file.parentFile }, file.name.removeSuffix(".scenario") + ".out").readText()
+      if (got == want) {
+        println("data-conformance: ${file.name} on SQLite ok")
+      } else {
+        failed++
+        val at = got.lines().indices.firstOrNull { it >= want.lines().size || got.lines()[it] != want.lines()[it] } ?: 0
+        println("data-conformance: ${file.name} on SQLite differs at line ${at + 1}:\n  ts : ${want.lines().getOrNull(at)}\n  jvm: ${got.lines().getOrNull(at)}")
+      }
+    }
+    sqliteDir = null
+    dir.deleteRecursively()
+  } else {
+    println("data-conformance: SQLite: no sqlite-jdbc on the classpath; the persister's statements were not run")
+  }
   val threaded = threads()
   kotlin.system.exitProcess(if (failed > 0 || !threaded) 1 else 0)
 }

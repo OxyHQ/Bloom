@@ -17,4 +17,6 @@ R="$HERE/runtime/android/so/oxy/bloom"
 java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/classes" \
   "$R"/data/*.kt "$R"/std/{DataExterns,ConcurrencyExterns,KeyPaths,Std,Builtins,InPlace,Tuples}.kt \
   "$HERE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,StdStubs,TimeStubs,DataStubs,DataConformance}.kt 2>&1 | grep -v "^warning" || true
-java -cp "$OUT/classes:$STDLIB:$COROUTINES" DataConformanceKt "$HERE/tests/data"
+# sqlite-jdbc (Robolectric's, in the Gradle cache): the SQLite persister's statements on a real file.
+SQLITE=$(find "$G/org.xerial/sqlite-jdbc" -name "*.jar" ! -name "*sources*" 2>/dev/null | sort | tail -1 || true)
+java -cp "$OUT/classes:$STDLIB:$COROUTINES${SQLITE:+:$SQLITE}" DataConformanceKt "$HERE/tests/data"
