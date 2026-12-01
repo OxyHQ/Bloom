@@ -1,0 +1,18 @@
+// A function named as React names a hook (`use` and an uppercase letter) composes, as one with
+// `@State var`s does: on Kotlin it is `@Composable`, remembered in its caller's composition, so
+// a hook it calls (`useTwice` in `useLabel`) and a view member calling it compile.
+
+public func useTwice(_ n: Int) -> Int { n * 2 }
+
+public func useLabel(_ n: Int) -> String { "\(useTwice(n))" }
+
+public func plain(_ n: Int) -> Int { n + 1 }
+
+public struct Twice: View {
+  let n: Int
+  let label = useLabel(plain(n))
+
+  var body: some View {
+    Text(label)
+  }
+}

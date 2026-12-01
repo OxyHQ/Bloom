@@ -27,7 +27,7 @@ status=0
 # the harness (tests/jvm/BehaviourConformance.kt) to the TypeScript test's values.
 BEHAVIOUR="Observers PropertyWrappers Mutating Setters Subscripts AssociatedTypes Collections Dictionaries
   CatchPatterns Comparables LazyVars Operators Overloads OverloadsUse ProtocolExtensions Ranges Slices
-  Statics StaticVars ThrowingFunctions Tuples NumberConversions"
+  Statics StaticVars ThrowingFunctions Tuples NumberConversions ConstrainedMembers"
 mkdir -p "$OUT/behaviour-pkg/Sources/Behaviour"
 printf 'let package = Package(\n  name: "BehaviourJvm",\n  platforms: [.android(26)],\n  targets: [.module("Behaviour")]\n)\n' > "$OUT/behaviour-pkg/Package.bloom"
 for name in $BEHAVIOUR; do

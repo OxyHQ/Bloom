@@ -211,6 +211,10 @@ struct Emitter<'a> {
     annotate_closure: Option<Vec<String>>,
     /// `extension Titled where Self: Pinned`: its members extend a `Self` with these bounds.
     ext_where: Vec<String>,
+    /// `extension Paged where T: PageOfItems` of a declared generic type: its members are
+    /// extension functions of this receiver (`Paged<T>`) with these type parameters
+    /// (`T : PageOfItems<T, T_Item>`, `T_Item`), as Swift's constrained members are.
+    ext_receiver: Option<(String, Vec<String>)>,
     /// The covariant type parameters of the generic enum whose members are being emitted: a
     /// parameter's type names them `@UnsafeVariance`.
     unsafe_variance: Vec<String>,
@@ -444,6 +448,7 @@ impl<'a> Emitter<'a> {
             observed_stores: HashMap::new(),
             annotate_closure: None,
             ext_where: Vec::new(),
+            ext_receiver: None,
             unsafe_variance: Vec::new(),
             fn_body: false,
             async_scope: false,
@@ -1596,8 +1601,12 @@ impl<'a> Emitter<'a> {
                 let kind = if c.mutable { "var" } else { "val" };
                 format!("{vis}{kind} {}{ty} = {value}\n", decl_name(&c.name.name))
             }
-            // A type the program declares takes its extensions' members inside its class.
-            ItemKind::Extension(x) if self.decls.declared_here(&x.name.name, &self.file.path) => {
+            // A type the program declares takes its extensions' members inside its class, all but a
+            // constrained one's (`extension Paged where T: PageOfItems`), which are extension
+            // functions with the bounds (`extension`).
+            ItemKind::Extension(x)
+                if self.decls.declared_here(&x.name.name, &self.file.path) && x.constraints.is_empty() =>
+            {
                 String::new()
             }
             ItemKind::Extension(x) => self.extension(x),
@@ -1820,6 +1829,24 @@ impl<'a> Emitter<'a> {
             }
         }
         body
+    }
+
+    /// A method overloaded by its labels: the Kotlin name of its overload, from the checker's
+    /// lowered one (`QueryCache$invalidate$0$exactly$refetch` is `invalidate_0_exactly_refetch`).
+    fn member_overload(&self, f: &FnDecl) -> Option<String> {
+        self.file.lowered.items.iter().find_map(|i| match &i.kind {
+            ItemKind::Fn(g) if g.span == f.span => self.overload_member(&g.name.name),
+            _ => None,
+        })
+    }
+
+    /// [`member_overload_name`], but none for a protocol's requirement, which keeps its name
+    /// (the interface's).
+    fn overload_member(&self, lowered: &str) -> Option<String> {
+        let named = member_overload_name(lowered)?;
+        let (owner, rest) = lowered.split_once('$')?;
+        let base = bloom_lang::backend::overload_base(rest).unwrap_or(rest);
+        (!self.decls.is_requirement(owner, base)).then_some(named)
     }
 
     /// The checker's lowered functions of a member (`Grid$subscript`, and its overloads told
@@ -2411,8 +2438,11 @@ impl<'a> Emitter<'a> {
             })
             .collect();
         let mut assoc = assoc;
+        // `Self : PageOfItems<Self, Item>`: the interface's own parameters, not a conformer's.
         if self.decls.self_protocols.contains(&p.name.name) {
-            assoc.insert(0, format!("Self : {}", self.protocol_of(&p.name.name, "Self")));
+            let mut own = vec!["Self".to_string()];
+            own.extend(self.assoc_names(&p.name.name));
+            assoc.insert(0, format!("Self : {}<{}>", p.name.name, own.join(", ")));
         }
         let generics = if assoc.is_empty() { String::new() } else { format!("<{}>", assoc.join(", ")) };
         format!("{vis}interface {}{generics}{supers}{}", p.name.name, Self::braces(body))
@@ -2442,6 +2472,10 @@ impl<'a> Emitter<'a> {
         };
         // `where Self: Pinned`: a `Self` bounded by the protocol and each constraint.
         let saved_where = std::mem::take(&mut self.ext_where);
+        let saved_receiver = self.ext_receiver.take();
+        if !protocol && !x.constraints.is_empty() && self.decls.declared.contains(&x.name.name) {
+            self.ext_receiver = Some(self.constrained_receiver(x));
+        }
         if protocol && !x.constraints.is_empty() {
             self.ext_where.push(format!("Self : {}", self.protocol_of(&x.name.name, "Self")));
             for (_, bound) in &x.constraints {
@@ -2461,8 +2495,56 @@ impl<'a> Emitter<'a> {
             out.push_str(&self.extension_member(&x.name.name, m));
         }
         self.ext_where = saved_where;
+        self.ext_receiver = saved_receiver;
         self.type_subst = saved;
         out
+    }
+
+    /// `extension Paged where T: PageOfItems` of a declared type: its receiver (`Paged<T>`) and
+    /// type parameters, each bounded as the `where` says (`T : PageOfItems<T, T_Item>`), with
+    /// a parameter per associated type the bound brings (`T_Item`, which `T.Item` is in the
+    /// members, `type_subst`).
+    fn constrained_receiver(&mut self, x: &ExtensionDecl) -> (String, Vec<String>) {
+        let name = &x.name.name;
+        let generics: Vec<String> = self
+            .file
+            .checked
+            .defs
+            .iter()
+            .find(|d| d.name == *name && !matches!(d.kind, bloom_lang::backend::DefKind::Protocol(_)))
+            .map(|d| d.generics.clone())
+            .unwrap_or_default();
+        let receiver =
+            if generics.is_empty() { name.clone() } else { format!("{name}<{}>", generics.join(", ")) };
+        let mut params = Vec::new();
+        let mut implicit = Vec::new();
+        for g in &generics {
+            let mut bounds = Vec::new();
+            for (_, bound) in x.constraints.iter().filter(|(n, _)| n.name == *g) {
+                match crate::type_name(bound).as_deref() {
+                    Some("Equatable" | "Hashable" | "Sendable" | "Codable" | "Encodable" | "Decodable") => {}
+                    Some("Comparable") => bounds.push(format!("Comparable<{g}>")),
+                    Some(p) if !self.assoc_names(p).is_empty() || self.decls.self_protocols.contains(p) => {
+                        for a in self.assoc_names(p) {
+                            self.type_subst.insert(format!("{g}.{a}"), format!("{g}_{a}"));
+                            implicit.push(format!("{g}_{a}"));
+                        }
+                        bounds.push(self.protocol_of(p, g));
+                    }
+                    _ => bounds.push(self.ty(bound)),
+                }
+            }
+            match bounds.as_slice() {
+                [] => params.push(g.clone()),
+                [b] => params.push(format!("{g} : {b}")),
+                _ => {
+                    self.unsupported(x.name.span, format!("more than one bound on `{g}` in a `where`"));
+                    params.push(format!("{g} : {}", bounds[0]));
+                }
+            }
+        }
+        params.extend(implicit);
+        (receiver, params)
     }
 
     /// The default implementation of `protocol`'s requirement `name` in this file.
@@ -2508,7 +2590,17 @@ impl<'a> Emitter<'a> {
     /// A member of a type the program does not declare (`String`, `[T]`): a Kotlin extension.
     fn extension_member(&mut self, ty: &str, m: &TypeMember) -> String {
         let vis = Self::visibility(m.visibility);
-        let (mut receiver, all_params) = builtin_receiver(ty);
+        let constrained_params;
+        let (mut receiver, all_params): (String, Vec<&str>) = match &self.ext_receiver {
+            Some((r, ps)) => {
+                constrained_params = ps.clone();
+                (r.clone(), constrained_params.iter().map(String::as_str).collect())
+            }
+            None => {
+                let (r, ps) = builtin_receiver(ty);
+                (r, ps.to_vec())
+            }
+        };
         // `where Element == Int`: the receiver of that argument, `Element` no parameter of it.
         let params: Vec<&str> = all_params
             .iter()
@@ -2561,6 +2653,18 @@ impl<'a> Emitter<'a> {
             f.name.name = format!("Optional_{}", f.name.name);
             renamed = TypeMember { kind: TypeMemberKind::Func(f), ..m.clone() };
             &renamed
+        } else {
+            m
+        };
+        // Methods of one name told apart by their labels: each under its overload's name (`member`).
+        let overloaded;
+        let m = if let TypeMemberKind::Func(f) = &m.kind
+            && let Some(named) = self.member_overload(f)
+        {
+            let mut f = f.clone();
+            f.name.name = named;
+            overloaded = TypeMember { kind: TypeMemberKind::Func(f), ..m.clone() };
+            &overloaded
         } else {
             m
         };
@@ -2631,6 +2735,14 @@ impl<'a> Emitter<'a> {
             // A struct's `mutating func`: its lowered function (`class_body`).
             TypeMemberKind::Func(_) if m.modifiers.is_mutating && !self.decls.classes.contains(ty) => {
                 String::new()
+            }
+            // Methods of one name told apart by their labels (`invalidate(_:)`, `invalidate(exactly:)`):
+            // each under its overload's name (`invalidate_0___refetch`), as Kotlin overloads by
+            // types alone; a call names the one the checker picked (`call`).
+            TypeMemberKind::Func(f) if let Some(named) = self.member_overload(f) => {
+                let mut f = f.clone();
+                f.name.name = named;
+                self.func(&vis, &f, None, indent)
             }
             TypeMemberKind::Func(f) => self.func(&vis, f, None, indent),
             // `var area: Double { get { … } set { … } }` of a class: Kotlin's own `set(newValue)`,
@@ -2808,9 +2920,11 @@ impl<'a> Emitter<'a> {
             None => String::new(),
         };
         let suspend = if f.is_async { "suspend " } else { "" };
-        // A hook (a function with `@State var`s, or calling a hook) composes: its state is
-        // remembered in its caller's composition.
-        let hook = f.body.stmts.iter().any(|s| matches!(&s.kind, StmtKind::Var(v) if v.state.is_some()));
+        // A hook (a function with `@State var`s, or one named `use` + an uppercase letter, as
+        // React's rule names it, the only functions that may call one, B0420) composes: its state
+        // is remembered in its caller's composition.
+        let hook = f.body.stmts.iter().any(|s| matches!(&s.kind, StmtKind::Var(v) if v.state.is_some()))
+            || (!f.is_async && bloom_lang::backend::is_hook_name(&f.name.name));
         let composable = if returns_view || hook { "@Composable " } else { "" };
         let recv = receiver.map(|r| format!("{r}.")).unwrap_or_default();
         let (type_params, where_clause) = self.type_params(f);
@@ -6862,6 +6976,12 @@ impl<'a> Emitter<'a> {
                     {
                         format!("Optional_{name}")
                     }
+                    // A method overloaded by its labels: the overload the checker picked.
+                    Some(bloom_lang::backend::CallRes::Extension { func, .. })
+                        if let Some(named) = self.overload_member(func) =>
+                    {
+                        named
+                    }
                     _ => kw(name),
                 };
                 format!("{b}.{name}({})", args.join(", "))
@@ -7255,6 +7375,18 @@ fn builtin_receiver(ty: &str) -> (String, &'static [&'static str]) {
         "Error" => ("Throwable".into(), &[]),
         other => (other.to_string(), &[]),
     }
+}
+
+/// A lowered member function's overload (`QueryCache$invalidate$0$exactly$refetch`): its Kotlin
+/// name, `invalidate_0_exactly_refetch`. `None` for a free function's (`stride$0$from`), a static
+/// member's (`T$$make$0$celsius`) and a name with no overload.
+fn member_overload_name(lowered: &str) -> Option<String> {
+    let overload = lowered.find(bloom_lang::backend::OVERLOAD)?;
+    let owner_end = lowered.find('$')?;
+    if owner_end >= overload || lowered.contains("$$") {
+        return None;
+    }
+    Some(lowered[owner_end + 1..].replace('$', "_"))
 }
 
 /// The member a value is called by (Swift's `callAsFunction`).

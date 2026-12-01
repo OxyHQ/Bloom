@@ -435,10 +435,14 @@ impl Decls {
                 ItemKind::Extension(x) => {
                     self.members(&x.name.name, &x.body);
                     self.conformances(&x.name.name, &x.body.conformances);
-                    self.extensions
-                        .entry(x.name.name.clone())
-                        .or_default()
-                        .push((path.to_path_buf(), x.body.clone()));
+                    // A constrained one (`extension Paged where T: PageOfItems`) is no part of the
+                    // class: its members are extension functions with the bounds.
+                    if x.constraints.is_empty() {
+                        self.extensions
+                            .entry(x.name.name.clone())
+                            .or_default()
+                            .push((path.to_path_buf(), x.body.clone()));
+                    }
                 }
                 _ => {}
             }

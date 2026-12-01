@@ -1,0 +1,59 @@
+// Swift's constrained extension of a generic type, and methods told apart by their labels alone:
+// `extension Shelf where T: Stack` adds members only a shelf of stacks has, each typed by the
+// stack's `Item`; `Journal.record(_:)` and `record(exactly:)` take the same types.
+
+public protocol Stack {
+  associatedtype Item
+  var items: [Item] { get }
+  func replacingItems(_ items: [Item]) -> Self
+}
+
+public struct Pile: Stack {
+  public let items: [String]
+
+  public func replacingItems(_ items: [String]) -> Pile { Pile(items: items) }
+}
+
+public struct Shelf<T> {
+  public let stacks: [T]
+
+  public func mapStacks(_ change: (T) -> T) -> Shelf<T> { Shelf(stacks: stacks.map(change)) }
+}
+
+extension Shelf where T: Stack {
+  /// Every item of every stack, changed by `change`.
+  public func mapItems(_ change: (T.Item) -> T.Item) -> Shelf<T> {
+    self.mapStacks { $0.replacingItems($0.items.map(change)) }
+  }
+
+  /// Every item of every stack, in order.
+  public var allItems: [T.Item] { self.stacks.flatMap { $0.items } }
+}
+
+public final class Journal {
+  public var lines: [String] = []
+
+  public init() {}
+
+  public func record(_ line: String) { lines.append("~\(line)") }
+  public func record(exactly line: String) { lines.append("=\(line)") }
+  public func total(_ of: Int) -> Int { of }
+  public func total(doubled of: Int) -> Int { of * 2 }
+}
+
+public struct Score {
+  public let base: Int
+
+  public func plus(_ n: Int) -> Int { base + n }
+  public func plus(twice n: Int) -> Int { base + n * 2 }
+}
+
+public func constrainedRun() -> ([String], [String], Int) {
+  let shelf = Shelf(stacks: [Pile(items: ["a", "b"]), Pile(items: ["c"])])
+  let loud = shelf.mapItems { $0.uppercased() }
+  let journal = Journal()
+  journal.record("x")
+  journal.record(exactly: "y")
+  let score = Score(base: 1)
+  return (loud.allItems, journal.lines, journal.total(2) + journal.total(doubled: 3) + score.plus(1) + score.plus(twice: 1))
+}

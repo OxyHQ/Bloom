@@ -27,6 +27,8 @@ fun main() {
   check("subscriptRun", subscriptRun(), Triple(7L, 0L, "x"))
   // associated-types.test.ts
   check("basketsRun", basketsRun(), Triple(10L, listOf("ab", "ab"), 0L))
+  // constrained-members.test.ts
+  check("constrainedRun", constrainedRun(), Triple(listOf("A", "B", "C"), listOf("~x", "=y"), 13L))
   // collections.test.ts
   check(
     "collectionsRun",
