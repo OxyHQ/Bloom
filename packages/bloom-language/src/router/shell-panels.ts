@@ -29,6 +29,8 @@ function panelOf(node: Node, navigator: ReactNode): AppShellPanelDefinition {
   const values = valuesOf(node);
   const { id, content } = node.props as { id: string; content: Child | undefined };
   const hidden = values.hidden as boolean | undefined;
+  const sticky = values.sticky as string | false | undefined;
+  const footer = node.modifiers.find((modifier) => modifier.kind === 'footer');
   return defined({
     id,
     role: values.panelRole as PanelRole | undefined,
@@ -43,6 +45,11 @@ function panelOf(node: Node, navigator: ReactNode): AppShellPanelDefinition {
     open: (values.presented as Binding<boolean> | undefined)?.[0],
     onOpenChange: (values.presented as Binding<boolean> | undefined)?.[1],
     testID: values.testID as string | undefined,
+    sticky: sticky === undefined ? undefined : sticky !== false,
+    hideBelow: values.hideBelow as AppShellPanelDefinition['hideBelow'],
+    appearance: values.panelAppearance as AppShellPanelDefinition['appearance'],
+    chrome: values.panelChrome as AppShellPanelDefinition['chrome'],
+    bottomBar: footer && 'content' in footer ? toElement(footer.content as Child) : undefined,
   });
 }
 
