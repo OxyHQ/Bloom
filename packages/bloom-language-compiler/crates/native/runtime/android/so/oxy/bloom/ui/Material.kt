@@ -43,6 +43,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.innerShadow
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -794,4 +795,19 @@ fun BloomWindowBlur(window: android.view.Window, progress: () -> Float) {
       }
     }
   }
+}
+
+/** One shadow layer under a floating card: its offset and blur in points, and its colour. */
+class ElevationLayer(val x: Float, val y: Float, val blur: Float, val color: Color)
+
+/**
+ * A floating card's elevation (a toast's `NOTIFICATION_SHADOW`), drawn here because shadows are the
+ * material's: each layer as React Native draws a `boxShadow` (an offset, a blur, no spread).
+ */
+fun Modifier.bloomElevation(shape: Shape, layers: List<ElevationLayer>): Modifier {
+  var m: Modifier = this
+  for (layer in layers) {
+    m = m.dropShadow(shape, Shadow(radius = layer.blur.dp, color = layer.color, offset = DpOffset(layer.x.dp, layer.y.dp)))
+  }
+  return m
 }
