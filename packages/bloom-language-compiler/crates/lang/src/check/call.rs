@@ -1486,10 +1486,16 @@ impl Checker<'_> {
                 self.args_unchecked(call);
                 if !call.args.is_empty() || call.trailing.is_some() {
                     self.report(
-                        Diagnostic::error("B0207", call.callee.span, "a `navigate(…)` takes no arguments when called")
-                            .label("written with some")
-                            .help("give the route's values to `navigate` itself: `navigate(\"/p/[id]\", id: id)()`")
-                            .spec("9-navigation"),
+                        Diagnostic::error(
+                            "B0207",
+                            call.callee.span,
+                            "a `navigate(…)` takes no arguments when called",
+                        )
+                        .label("written with some")
+                        .help(
+                            "give the route's values to `navigate` itself: `navigate(\"/p/[id]\", id: id)()`",
+                        )
+                        .spec("9-navigation"),
                     );
                 }
                 Ty::Unit
