@@ -6313,15 +6313,16 @@ impl<'a> Emitter<'a> {
             .local_of(e)
             .and_then(|l| self.file.checked.locals.get(l))
             .is_some_and(|l| matches!(l.kind, bloom_lang::backend::LocalKind::Handler));
-        let is_async = match (&e.kind, self.ty_of(e)) {
-            (ExprKind::Name(_), Some(Ty::Fn(f))) if handler && f.params.is_empty() => f.is_async,
+        let (name, is_async) = match (&e.kind, self.ty_of(e)) {
+            (ExprKind::Name(n), Some(Ty::Fn(f))) if handler && f.params.is_empty() => (kw(n), f.is_async),
             _ => return text,
         };
+        // Called by its own name: as a value it would be its reference (`::openAbout`).
         if is_async {
             self.needs_scope = true;
-            format!("{{ scope.launch {{ {}() }} }}", wrap_postfix(&text))
+            format!("{{ scope.launch {{ {name}() }} }}")
         } else {
-            format!("{{ {}() }}", wrap_postfix(&text))
+            format!("{{ {name}() }}")
         }
     }
 
