@@ -1,0 +1,14 @@
+// A string's UTF-16 code units as numbers (`s.utf16.codeUnits`), JS's `charCodeAt` for each: a hue
+// hashed from a name as Mention's useArtworkAccent hashes it in TS.
+
+public func hashHue(_ name: String) -> Int {
+  var h = 0
+  for unit in name.utf16.codeUnits {
+    h = (h * 31 + unit) % 360
+  }
+  return h
+}
+
+public func units(_ s: String) -> [Int] {
+  s.utf16.codeUnits
+}

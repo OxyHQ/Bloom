@@ -324,6 +324,9 @@ internal fun padEnd(s: String, length: Long, pad: String): String {
 
 internal fun utf16Length(s: String): Long = s.length.toLong()
 
+/** Each UTF-16 code unit as a number (a Kotlin `Char` is one). */
+internal fun utf16Units(s: String): List<Long> = s.map { it.code.toLong() }
+
 /** JavaScript's `slice`: a negative offset counts from the end; both are clamped to the string. */
 internal fun utf16Slice(s: String, start: Long, end: Long): String {
   fun at(i: Long): Int = (if (i < 0) s.length + i else i).coerceIn(0, s.length.toLong()).toInt()

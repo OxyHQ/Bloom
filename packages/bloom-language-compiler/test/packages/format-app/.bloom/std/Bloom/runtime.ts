@@ -63,6 +63,12 @@ export function utf16Length(s: string): number {
   return s.length;
 }
 
+export function utf16Units(s: string): number[] {
+  const units: number[] = new Array(s.length);
+  for (let i = 0; i < s.length; i++) units[i] = s.charCodeAt(i);
+  return units;
+}
+
 export function utf16Slice(s: string, start: number, end: number): string {
   return s.slice(start, end);
 }
