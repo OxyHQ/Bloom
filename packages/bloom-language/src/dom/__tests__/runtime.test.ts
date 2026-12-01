@@ -1564,7 +1564,9 @@ describe('a Menu in a pressable row', () => {
     expect(document.querySelector('[role=menu]')).not.toBeNull();
     // Enter on the row itself still presses it.
     const row = trigger.closest('.bl-pressable') as HTMLElement;
-    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    row.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
     expect(rowPresses).toBe(1);
     dispose();
   });
