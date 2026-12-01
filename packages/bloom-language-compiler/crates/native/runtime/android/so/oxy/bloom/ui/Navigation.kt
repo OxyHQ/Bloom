@@ -251,7 +251,7 @@ fun <T : Any> NavigationStack(
   val cover by remember(nav) {
     derivedStateOf { nav.entries.indexOfLast { !it.sheet && !it.leaving && it.out.value == 0f } }
   }
-  Box(modifier.fillMaxSize().background(Colors.background)) {
+  Box(modifier.fillMaxSize().background(Colors.page)) {
     // The base: the root, or the tab bar's pages.
     Layer(shown = { cover < 0 }) {
       // The window's glass of the base (its header, the bar) is out of sight once a screen is
@@ -313,7 +313,7 @@ private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit) {
           placeable.placeRelativeWithLayer(0, 0) { translationX = entry.out.value * placeable.width }
         }
       }
-      .background(Colors.background)
+      .background(Colors.page)
       .windowInsetsPadding(WindowInsets.navigationBars),
   ) { Screen { draw(entry.route) } }
 }
@@ -348,7 +348,7 @@ private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any
           }
         }
         .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-        .background(Colors.background)
+        .background(Colors.page)
         .windowInsetsPadding(WindowInsets.navigationBars),
     ) { draw(entry.route) }
   }

@@ -396,7 +396,10 @@ fn universal(name: &str) -> bool {
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
 /// (`GroupedSection(…).title("General")`), rather than the screen's.
 fn node_owns(node: &str, name: &str) -> bool {
-    matches!((node, name), ("GroupedSection" | "GroupedSectionItem", "title"))
+    matches!(
+        (node, name),
+        ("GroupedSection" | "GroupedSectionItem" | "Section", "title") | ("Item", "disabled")
+    )
 }
 
 /// The token class an implicit member is read from, by the modifier or argument it is in.
@@ -410,6 +413,9 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "font") => "Font",
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
         ("Avatar", "size") => "AvatarSize",
+        ("Menu", "menuStyle") => "MenuStyle",
+        ("Item", "iconSize") => "IconSize",
+        ("Item", "iconForeground") => "Colors",
         ("Icon", "size") => "IconSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
@@ -4680,8 +4686,9 @@ impl<'a> Emitter<'a> {
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
-        // these, and of a TrustBadge (which it makes a button), is the node's own `onPress`.
-        let pressable = !matches!(chain.name, "Button" | "Action" | "TrustBadge");
+        // these, of a TrustBadge (which it makes a button) and of a menu's `Item` (its row) is the
+        // node's own `onPress`.
+        let pressable = !matches!(chain.name, "Button" | "Action" | "TrustBadge" | "Item");
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -4748,7 +4755,9 @@ impl<'a> Emitter<'a> {
                     let inner = self.block(&body, indent + 1, Mode::Unit);
                     let _ = write!(effects, "{p}OnChange({of}) {{ {names} ->\n{inner}{p}}}\n");
                 }
-                n if universal(n) => layout.push(self.layout_modifier(chain.name, n, call)),
+                n if universal(n) && !node_owns(chain.name, n) => {
+                    layout.push(self.layout_modifier(chain.name, n, call))
+                }
                 // `.id(v)`: the view's identity, Compose's `key(v) { … }` (a new `v` is a new view).
                 "id" if call.args.len() == 1 => identity = Some(self.expr(&call.args[0].value)),
                 // ADR 0004 (the fully native host): the screen's chrome (`.title`, `.header(false)`,
