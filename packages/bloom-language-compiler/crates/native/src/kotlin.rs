@@ -376,6 +376,7 @@ const NODES: &[&str] = &[
     "Text",
     "Icon",
     "Avatar",
+    "AvatarGroup",
     "Image",
     "Spacer",
     "ProgressView",
@@ -471,7 +472,11 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("HStack" | "VStack", "justify") => "Justify",
         (_, "font") => "Font",
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
-        ("Avatar", "size") => "AvatarSize",
+        ("Avatar" | "AvatarGroup", "size") => "AvatarSize",
+        ("AvatarGroup", "ringColor") => "Colors",
+        ("Avatar", "shape") => "AvatarShape",
+        ("AvatarGroup", "layout") => "AvatarGroupLayout",
+        ("AvatarGroup", "overflow") => "AvatarGroupOverflow",
         ("Menu", "menuStyle") => "MenuStyle",
         ("FAB", "shape") => "FabShape",
         ("Item", "iconSize") => "IconSize",
@@ -6166,6 +6171,13 @@ impl<'a> Emitter<'a> {
                     }
                     continue;
                 }
+                // `AvatarGroup(faces)`: the app's members as the runtime's `AvatarFace`s.
+                ("AvatarGroup", None) if positional == 0 => {
+                    positional += 1;
+                    let items = self.avatar_faces(&a.value);
+                    args.push(format!("items = {items}"));
+                    continue;
+                }
                 // `Avatar(url, { name: n, initials: i })`: the fallback disc's name and initials.
                 ("Avatar", None) if positional == 1 => {
                     positional += 1;
@@ -6357,6 +6369,33 @@ impl<'a> Emitter<'a> {
                 // line's colour (#1332) is not read yet.
                 ("Sparkline", n, _) if !matches!(n, "tint" | "shape" | "filled" | "label") => {
                     self.unsupported(m.callee.span, format!("a sparkline's `.{n}`"));
+                    continue;
+                }
+                // A group's diameter and gap: a token's length, a number of dp, or an app's own token.
+                ("AvatarGroup", "size" | "spacing", Some(a)) => self.dp_arg(node, name, &a.value),
+                // `.size(small ? .lg : appTokens.avatarSize.row)`: a token and an app's `Dp`, so
+                // both as a diameter in dp (Avatar's `Dp` overload).
+                ("Avatar", "size", Some(a)) if matches!(a.value.kind, ExprKind::Ternary(..)) => {
+                    self.dp_arg(node, name, &a.value)
+                }
+                // `.shape(.squircle)`: the circle and the squircle are drawn; Bloom's other shapes not yet.
+                ("Avatar", "shape", Some(a)) if !matches!(&a.value.kind, ExprKind::ImplicitMember(m) if matches!(m.name.as_str(), "circle" | "squircle")) =>
+                {
+                    self.unsupported(a.value.span, "an avatar shape other than `.circle` and `.squircle`");
+                    continue;
+                }
+                // A rendition for an image resolver (`"thumb"`): Kotlin loads the URL as it is.
+                ("AvatarGroup", "variant", _) => continue,
+                ("AvatarGroup", "initials", _) => "true".to_string(),
+                // The cluster layouts, a press on a member, its hover card and its rendition are
+                // not drawn on Kotlin yet.
+                ("AvatarGroup", "onPressItem" | "hoverCard" | "itemAction" | "motion" | "shape", _) => {
+                    self.unsupported(m.callee.span, format!("AvatarGroup's `.{name}`"));
+                    continue;
+                }
+                ("AvatarGroup", "layout", Some(a)) if !matches!(&a.value.kind, ExprKind::ImplicitMember(l) if matches!(l.name.as_str(), "stack" | "row")) =>
+                {
+                    self.unsupported(a.value.span, "AvatarGroup's cluster and conversation layouts");
                     continue;
                 }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
@@ -6796,6 +6835,42 @@ impl<'a> Emitter<'a> {
         .into_iter()
         .filter_map(|(param, value)| value.map(|v| format!("{param} = {v}")))
         .collect()
+    }
+
+    /// A length in dp: a token of the parameter's scale (`.md` is `AvatarSize.md.dp`, `.sm` of
+    /// spacing `Space.sm`), or a `Dp` the app declares (`feedCardSizes.avatarSize.member`).
+    fn dp_arg(&mut self, node: &str, param: &str, e: &Expr) -> String {
+        if let ExprKind::Ternary(c, a, b) = &e.kind {
+            let c = self.expr(c);
+            let (a, b) = (self.dp_arg(node, param, a), self.dp_arg(node, param, b));
+            return format!("(if ({c}) {a} else {b})");
+        }
+        let text = self.token_or_expr(node, param, e);
+        if text.starts_with("AvatarSize.") { format!("{text}.dp") } else { text }
+    }
+
+    /// `AvatarGroup(faces)`: the app's members (a list of its own struct, `FeedCardFace(id:, uri:)`)
+    /// as the runtime's `AvatarFace`s, each field Bloom's `AvatarGroupItem` reads taken by its
+    /// name. A list that is not of one of the app's structs is reported.
+    fn avatar_faces(&mut self, e: &Expr) -> String {
+        const FIELDS: [&str; 6] = ["id", "uri", "name", "displayName", "username", "initials"];
+        let element = match self.ty_of(e) {
+            Some(Ty::List(inner)) => match inner.as_ref() {
+                Ty::Adt(id, _) => self.file.checked.defs.get(*id).map(|d| d.name.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(fields) = element.and_then(|n| self.decls.structs.get(&n).cloned()) else {
+            return self.unsupported(e.span, "AvatarGroup's members other than a list of the app's structs");
+        };
+        let list = self.expr(e);
+        let named: Vec<String> = fields
+            .iter()
+            .filter(|f| FIELDS.contains(&f.name.as_str()))
+            .map(|f| format!("{n} = it.{k}", n = f.name, k = kw(&f.name)))
+            .collect();
+        format!("{list}.map {{ AvatarFace({}) }}", named.join(", "))
     }
 
     /// A view value as an argument: `{ Text("Like") }`.
