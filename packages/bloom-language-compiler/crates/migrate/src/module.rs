@@ -164,6 +164,9 @@ pub struct Tr<'s> {
     /// The platforms React Native's `Platform.OS` is compared with (`web`, `ios`, `android`): each a
     /// module constant set by Swift's `#if os(…)`.
     pub platforms: std::collections::BTreeSet<&'static str>,
+    /// Type parameters bounded by `string` (`<Code extends string>`): no parameter in Bloom, each
+    /// read as `String` (a string literal union is a `String` already).
+    pub string_params: std::collections::BTreeSet<String>,
     /// The file on disk (`filename` under the root): where its relative imports are read from.
     pub path: String,
     /// Each imported local name's module specifier.
@@ -487,6 +490,7 @@ pub fn new_tr<'s>(source: &'s str, filename: &str, comments: Comments) -> Tr<'s>
         imported: HashSet::new(),
         bound: HashSet::new(),
         platforms: Default::default(),
+        string_params: Default::default(),
         path: filename.to_string(),
         import_sources: HashMap::new(),
         extra_imports: Vec::new(),
@@ -715,7 +719,10 @@ pub fn translate(source: &str, filename: &str, path: &str) -> Translated {
         .collect::<Vec<_>>()
         .join("\n\n")
         + "\n";
-    let out = memo_exports_as_views(&out);
+    let mut out = memo_exports_as_views(&out);
+    for name in &tr.string_params {
+        out = replace_word(&out, name, "String");
+    }
     Translated {
         text: out,
         reasons: tr.reasons,
@@ -2794,11 +2801,25 @@ impl<'s> Tr<'s> {
     fn generics(&mut self, params: Option<&oxc_ast::ast::TSTypeParameterDeclaration>) -> String {
         match params {
             Some(p) if !p.params.is_empty() => {
-                let names: Vec<String> = p.params.iter().map(|t| t.name.name.to_string()).collect();
-                format!("<{}>", names.join(", "))
+                let names = self.type_params(p);
+                if names.is_empty() { String::new() } else { format!("<{}>", names.join(", ")) }
             }
             _ => String::new(),
         }
+    }
+
+    /// `p`'s type parameters' names, less those bounded by `string` (`string_params`).
+    pub fn type_params(&mut self, p: &oxc_ast::ast::TSTypeParameterDeclaration) -> Vec<String> {
+        let mut names = Vec::new();
+        for t in &p.params {
+            let name = t.name.name.to_string();
+            if matches!(t.constraint, Some(TSType::TSStringKeyword(_))) {
+                self.string_params.insert(name);
+            } else {
+                names.push(name);
+            }
+        }
+        names
     }
 
     fn struct_fields(&mut self, members: &[&TSSignature]) -> String {
@@ -2971,6 +2992,9 @@ impl<'s> Tr<'s> {
     /// A generic component (`function Shell<TItem>(props: P<TItem>)`): drafted as a view, then
     /// written as 2.0's `struct Shell<TItem>: View`, since a 0.x `view` takes no type parameters.
     pub fn generic_view(&mut self, draft: String, vis: &str, name: &str, generics: &[String]) -> String {
+        if generics.is_empty() {
+            return draft;
+        }
         // The view printed in 2.0's forms (its members too: `@state` is `@State private var`),
         // then given its type parameters (0.x has no generic view).
         if let Ok((printed, _)) = bloom_fmt::migrate(&draft, "generic.bloom") {
@@ -3644,4 +3668,24 @@ pub fn platform_constant(os: &str) -> (&'static str, &'static str) {
 /// Whether a TS type is a union naming `null` (`number | null`).
 fn union_has_null(ty: &TSType) -> bool {
     matches!(ty, TSType::TSUnionType(u) if u.types.iter().any(|t| matches!(t, TSType::TSNullKeyword(_))))
+}
+
+/// `text` with each whole word `word` (not part of a longer name) as `with`.
+fn replace_word(text: &str, word: &str, with: &str) -> String {
+    let is_name = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(word) {
+        let before = rest[..at].chars().next_back();
+        let after = rest[at + word.len()..].chars().next();
+        out.push_str(&rest[..at]);
+        if before.is_some_and(is_name) || after.is_some_and(is_name) || before == Some('.') {
+            out.push_str(word);
+        } else {
+            out.push_str(with);
+        }
+        rest = &rest[at + word.len()..];
+    }
+    out.push_str(rest);
+    out
 }
