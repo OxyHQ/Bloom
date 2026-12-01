@@ -117,6 +117,8 @@ struct Args {
     write: bool,
     report: bool,
     print: bool,
+    /// `migrate --from bindings --passes toast,router`: the binding passes to run (all when absent).
+    passes: Option<String>,
     /// `patch --abi <record>`: the store build's ABI record the patch is compiled against.
     abi: Option<PathBuf>,
     /// `patch --cold-start`: the patch applies at the next cold start (new layouts allowed).
@@ -186,6 +188,7 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--from" => args.from = Some(value(&mut raw, "--from", "a version")?),
             "--npm" => args.npm = Some(value(&mut raw, "--npm", "an npm package")?),
             "--name" => args.name = Some(value(&mut raw, "--name", "a module name")?),
+            "--passes" => args.passes = Some(value(&mut raw, "--passes", "binding passes (toast,router,…)")?),
             "--abi" => args.abi = Some(value(&mut raw, "--abi", "an ABI record")?.into()),
             "--cold-start" => args.cold_start = true,
             "--channel" => args.channel = Some(value(&mut raw, "--channel", "a channel name")?),
@@ -349,7 +352,9 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
         }
         "migrate" => match args.from.as_deref() {
             Some("0.x") => build::migrate(&args.paths, args.check, jobs),
-            Some(other) => Err(format!("migrate --from {other}: only 0.x is known")),
+            // Modules already in Bloom (shipped ones): their TS imports bound to Bloom's.
+            Some("bindings") => migrate::rebind(&args.paths, args.passes.as_deref(), args.write, jobs),
+            Some(other) => Err(format!("migrate --from {other}: only 0.x and bindings are known")),
             // Embedded-language `.tsx` modules to Bloom 2.0 (ADR 0002, phase D).
             None => migrate::migrate(
                 &args.paths,

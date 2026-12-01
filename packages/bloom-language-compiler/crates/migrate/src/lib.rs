@@ -590,6 +590,65 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
     Migration { status, bloom: Some(bloom), reasons: Vec::new(), reviews, dts: compiled.dts, default_export }
 }
 
+/// The passes that bind a module's TS imports to what Bloom has for them (`bindings`), by name:
+/// what `bloom migrate --from bindings --passes …` runs on a module already written in Bloom.
+pub const BINDING_PASSES: &[&str] =
+    &["toast", "query-keys", "facades", "shared-types", "logger", "icons", "router", "route-params"];
+
+/// An app's `.bloom` module, already written (a shipped one), with the TS packages it imports
+/// bound to what Bloom has for them: the binding passes named in `passes` (all of
+/// `BINDING_PASSES` when empty), each kept only when the module still checks with no
+/// diagnostic. `None` when the module does not check as it is, or no pass changed it.
+pub fn rebind(
+    bloom: &str,
+    filename: &str,
+    passes: &[String],
+    options: &bloom_lang::Options,
+) -> Option<String> {
+    let target = filename.to_string();
+    let compiled = crate::spelling::compile(bloom, &target, options);
+    if !compiled.diagnostics.is_empty() {
+        return None;
+    }
+    let routes = options.root.as_deref().map(bindings::app_routes).unwrap_or_default();
+    let mention_types =
+        options.root.as_deref().map(|r| bindings::module_names(r, "MentionTypes")).unwrap_or_default();
+    let query_keys = options
+        .root
+        .as_deref()
+        .map(|r| bindings::file_names(&r.join("lib/queryKeys.bloom")))
+        .unwrap_or_default();
+    let subsystem = bindings::subsystem(options);
+    let all: [(&str, Pass); 8] = [
+        ("toast", &|text| bindings::toast_builtin(text, &target)),
+        ("query-keys", &|text| {
+            bindings::ported_module(text, "@/lib/viewerQueryKeys", "@/lib/queryKeys", &query_keys)
+        }),
+        ("facades", &|text| {
+            options.root.as_deref().and_then(|root| bindings::facade_ports(text, &target, root))
+        }),
+        ("shared-types", &|text| {
+            bindings::shared_module(text, &target, "@mention/shared-types", "MentionTypes", &mention_types)
+        }),
+        ("logger", &|text| bindings::std_logger(text, &target, &subsystem)),
+        ("icons", &|text| bindings::icon_glyph_values(text, &target)),
+        ("router", &|text| bindings::router_navigate(text, &target, &routes)),
+        ("route-params", &|text| bindings::route_params(text, &target)),
+    ];
+    let mut out = bloom.to_string();
+    for (name, pass) in all {
+        if !passes.is_empty() && !passes.iter().any(|p| p == name) {
+            continue;
+        }
+        let Some(next) = pass(&out) else { continue };
+        let Ok(next) = bloom_fmt::format(&next, &target) else { continue };
+        if crate::spelling::compile(&next, &target, options).diagnostics.is_empty() {
+            out = next;
+        }
+    }
+    (out != bloom).then_some(out)
+}
+
 /// The names a condition compares with `none` (`hasPoll != none`) that the file binds with `let`.
 fn bool_none_candidates(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();

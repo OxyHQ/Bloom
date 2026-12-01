@@ -72,6 +72,76 @@ fn is_test(name: &str) -> bool {
 }
 
 /// False when a file was refused.
+/// `bloom migrate --from bindings [--passes a,b] [--write] <paths…>`: every app `.bloom` module
+/// under `paths` (no `.d.bloom.ts`, no `Package.bloom`) with its TS imports bound to what Bloom has
+/// for them (`bloom_migrate::rebind`), each pass kept only when the module still checks. Without
+/// `--write` it prints what would change; with it the modules are rewritten in place.
+pub fn rebind(paths: &[PathBuf], passes: Option<&str>, write: bool, jobs: usize) -> Result<bool, String> {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+        for entry in std::fs::read_dir(dir)? {
+            let path = entry?.path();
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if name.starts_with('.') || name == "node_modules" {
+                continue;
+            }
+            if path.is_dir() {
+                walk(&path, out)?;
+            } else if name.ends_with(".bloom") && name != "Package.bloom" {
+                out.push(path);
+            }
+        }
+        Ok(())
+    }
+    let mut files = Vec::new();
+    for path in paths {
+        if path.is_dir() {
+            walk(path, &mut files).map_err(|e| format!("{}: {e}", path.display()))?;
+        } else {
+            files.push(path.clone());
+        }
+    }
+    files.sort();
+    let passes: Vec<String> = passes
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(String::from)
+        .collect();
+    if let Some(unknown) = passes.iter().find(|p| !bloom_migrate::BINDING_PASSES.contains(&p.as_str())) {
+        return Err(format!(
+            "--passes {unknown}: not a binding pass ({})",
+            bloom_migrate::BINDING_PASSES.join(", ")
+        ));
+    }
+    let root = std::env::current_dir().ok();
+    let lang = bloom_lang::Options { root: root.clone(), allow_ts_imports: true, ..Default::default() };
+    let shown = |path: &Path| -> String {
+        let cwd = root.clone().unwrap_or_default();
+        path.strip_prefix(&cwd).unwrap_or(path).to_string_lossy().into_owned()
+    };
+    let results = parallel::map(&files, jobs, |path| {
+        std::fs::read_to_string(path)
+            .map(|text| bloom_migrate::rebind(&text, &shown(path), &passes, &lang))
+            .map_err(|e| format!("{}: {e}", path.display()))
+    });
+    let mut changed = 0;
+    for (path, result) in files.iter().zip(results) {
+        let Some(next) = result? else { continue };
+        changed += 1;
+        println!("{}: rebound", shown(path));
+        if write {
+            std::fs::write(path, next).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    println!(
+        "{changed} of {} modules rebound{}",
+        files.len(),
+        if write { "" } else { " (dry run: --write writes them)" }
+    );
+    Ok(true)
+}
+
 pub fn migrate(paths: &[PathBuf], options: &MigrateOptions) -> Result<bool, String> {
     let files = modules(paths, false)?;
     let root = std::env::current_dir().ok();
