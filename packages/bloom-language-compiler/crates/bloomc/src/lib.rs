@@ -206,6 +206,17 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             path => args.paths.push(path.into()),
         }
     }
+    // `--write`, `--report` and `--print` are `migrate`'s (of `.tsx` modules), and `--check` of a
+    // migration is `--from 0.x`'s: another command would ignore them.
+    let tsx_migration = args.command == "migrate" && args.from.is_none();
+    for (set, flag) in [(args.write, "--write"), (args.report, "--report"), (args.print, "--print")] {
+        if set && !tsx_migration {
+            return Err(format!("{flag} is for `migrate` of .tsx modules (without --from)"));
+        }
+    }
+    if args.check && args.command == "migrate" && args.from.is_none() {
+        return Err("--check is for `migrate --from 0.x`; `migrate` without --write changes nothing".into());
+    }
     // A store release is the app bundle and the APKs of `build android` alone: `run` would
     // install the bundle, and the web and Expo builds make no store artifacts.
     let android_build = args.command == "build" && args.paths == [PathBuf::from("android")];
@@ -418,6 +429,22 @@ mod tests {
     }
 
     #[test]
+    fn migrate_flags_are_only_for_migrate() {
+        let a = args("migrate --write --report --print src").unwrap();
+        assert!(a.write && a.report && a.print);
+        assert!(args("migrate --from 0.x --check src").unwrap().check);
+        for line in [
+            "fmt --write x",
+            "check --report x",
+            "build web --print",
+            "migrate --from 0.x --write src",
+            "migrate --check src",
+        ] {
+            assert!(args(line).is_err(), "{line}");
+        }
+    }
+
+    #[test]
     fn store_is_a_release() {
         let a = args("build android --store").unwrap();
         assert!(a.store && a.release);
@@ -435,6 +462,7 @@ mod tests {
 
     #[test]
     fn rejects_unknown_flags_and_bad_counts() {
+        assert!(args("fmt --write x").is_err());
         assert!(args("fmt --overwrite x").is_err());
         assert!(args("check -j 0 x").is_err());
         assert!(args("new --template").is_err());

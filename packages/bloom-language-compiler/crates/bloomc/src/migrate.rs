@@ -50,8 +50,12 @@ fn modules(paths: &[PathBuf], tests: bool) -> Result<Vec<PathBuf>, String> {
         let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
         if meta.is_dir() {
             walk(path, &mut out, walk_tests).map_err(|e| format!("{}: {e}", path.display()))?;
-        } else {
+        } else if path.file_name().is_some_and(|n| is_module(&n.to_string_lossy())) {
+            // A file named on the command line is a module only when it is `.tsx`/`.ts` (no
+            // declarations, no `.bloom`: its `bloom_path` is itself, which a write would remove).
             out.push(path.clone());
+        } else {
+            eprintln!("{}: not a .tsx/.ts module, skipped", path.display());
         }
     }
     out.sort();
@@ -65,6 +69,87 @@ fn is_module(name: &str) -> bool {
     (name.ends_with(".tsx") || name.ends_with(".ts"))
         && !name.ends_with(".d.ts")
         && !name.contains(".d.bloom.")
+}
+
+/// A refusal for what happened to the file itself (it could not be read or written).
+fn refused(code: &str, detail: String) -> bloom_migrate::Migration {
+    bloom_migrate::Migration {
+        status: Status::Refused,
+        bloom: None,
+        reasons: vec![bloom_migrate::Reason { code: code.into(), detail, line: 0 }],
+        reviews: 0,
+        dts: None,
+        default_export: None,
+    }
+}
+
+/// A module's `.bloom` and declarations as written, with what they replaced.
+struct Written {
+    /// The TS module's text, read before anything was written.
+    source: String,
+    /// Each file written, and its text before (`None`: it did not exist).
+    files: Vec<(PathBuf, Option<String>)>,
+}
+
+impl Written {
+    /// Every file put back as it was.
+    fn undo(&self) {
+        for (file, before) in &self.files {
+            let _ = match before {
+                Some(text) => std::fs::write(file, text),
+                None => std::fs::remove_file(file),
+            };
+        }
+    }
+}
+
+/// `path`'s migration written beside it (`X.bloom`, `X.d.bloom.ts`) and read back. The TS is not
+/// touched; on any failure what was written is put back.
+fn write_module(path: &Path, m: &bloom_migrate::Migration) -> Result<Written, String> {
+    let target = bloom_path(path);
+    if target == path {
+        return Err(format!("{}: the module would be written over itself", path.display()));
+    }
+    let source = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut written = Written { source, files: Vec::new() };
+    let mut outputs = vec![(target.clone(), m.bloom.clone().unwrap_or_default())];
+    if let Some(dts) = &m.dts {
+        outputs.push((target.with_extension("d.bloom.ts"), dts.clone()));
+    }
+    for (file, text) in outputs {
+        let before = std::fs::read_to_string(&file).ok();
+        let result = std::fs::write(&file, &text).and_then(|()| std::fs::read_to_string(&file));
+        written.files.push((file.clone(), before));
+        match result {
+            Ok(back) if back == text => {}
+            Ok(_) => {
+                written.undo();
+                return Err(format!("{}: reads back other than written", file.display()));
+            }
+            Err(e) => {
+                written.undo();
+                return Err(format!("{}: {e}", file.display()));
+            }
+        }
+    }
+    Ok(written)
+}
+
+/// An Expo Router route: a module under the `app/` (or `src/app/`) directory of its package (the
+/// nearest directory above it with a `package.json` or `Package.bloom`), not any directory that
+/// happens to be named `app`.
+fn is_route(path: &Path) -> bool {
+    let Ok(absolute) = std::path::absolute(path) else { return false };
+    let absolute = normalize(&absolute);
+    let Some(package) = absolute
+        .ancestors()
+        .skip(1)
+        .find(|d| d.join("package.json").is_file() || d.join("Package.bloom").is_file())
+    else {
+        return false;
+    };
+    let Ok(inside) = absolute.strip_prefix(package) else { return false };
+    inside.starts_with("app") || inside.starts_with("src/app")
 }
 
 fn is_test(name: &str) -> bool {
@@ -92,10 +177,14 @@ pub fn migrate(paths: &[PathBuf], options: &MigrateOptions) -> Result<bool, Stri
     });
     let mut entries = Vec::new();
     for (path, result) in files.iter().zip(results) {
-        let mut migration = result?;
-        // A route (under `app/`) keeps its default export, its screen; any other module's default
-        // is renamed in its importers, which the fork beside it would not follow.
-        let route = path.components().any(|c| c.as_os_str() == "app");
+        let mut migration = match result {
+            Ok(migration) => migration,
+            // A file that cannot be read is that file's refusal, not the batch's end.
+            Err(detail) => refused("read:failed", detail),
+        };
+        // A route (under the package's `app/`) keeps its default export, its screen; any other
+        // module's default is renamed in its importers, which the fork beside it would not follow.
+        let route = is_route(path);
         let renamed_default = migration.default_export.is_some() && !route;
         if migration.status != Status::Skipped
             && renamed_default
@@ -115,34 +204,46 @@ pub fn migrate(paths: &[PathBuf], options: &MigrateOptions) -> Result<bool, Stri
         entries.push(Entry { path: shown(path), migration });
     }
     duplicate_names(&files, &mut entries, root.as_deref());
-    let mut ok = true;
     // Each written module's TS, for the second pass below (the file is gone once written).
     let mut sources: std::collections::HashMap<PathBuf, String> = std::collections::HashMap::new();
-    for (path, entry) in files.iter().zip(&entries) {
+    for entry in &entries {
         let m = &entry.migration;
-        if m.status == Status::Refused {
-            ok = false;
-        }
         if options.print
             && m.status != Status::Skipped
             && let Some(bloom) = &m.bloom
         {
             println!("// ===== {} ({})\n{bloom}", entry.path, m.status.word());
         }
-        if options.write && matches!(m.status, Status::Migrated | Status::NeedsReview) {
-            let target = bloom_path(path);
-            let write =
-                |p: &Path, text: &str| std::fs::write(p, text).map_err(|e| format!("{}: {e}", p.display()));
-            write(&target, m.bloom.as_deref().unwrap_or_default())?;
-            if let Some(dts) = &m.dts {
-                write(&target.with_extension("d.bloom.ts"), dts)?;
+    }
+    if options.write {
+        // Every module's `.bloom` (and declarations) is written and read back before any TS is
+        // removed; a file whose write fails is put back as it was and refused, and the rest go on.
+        let mut moved: Vec<(usize, Written)> = Vec::new();
+        for (at, (path, entry)) in files.iter().zip(entries.iter_mut()).enumerate() {
+            let m = &mut entry.migration;
+            if !matches!(m.status, Status::Migrated | Status::NeedsReview) {
+                continue;
             }
-            if let Ok(source) = std::fs::read_to_string(path) {
-                sources.insert(path.clone(), source);
+            match write_module(path, m) {
+                Ok(written) => moved.push((at, written)),
+                Err(detail) => *m = refused("write:failed", detail),
             }
-            std::fs::remove_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        for (at, written) in moved {
+            let path = &files[at];
+            match std::fs::remove_file(path) {
+                Ok(()) => {
+                    sources.insert(path.clone(), written.source);
+                }
+                // Both on disk would be B0610: the module stays TS.
+                Err(e) => {
+                    written.undo();
+                    entries[at].migration = refused("write:failed", format!("{}: {e}", path.display()));
+                }
+            }
         }
     }
+    let mut ok = !entries.iter().any(|e| e.migration.status == Status::Refused);
     let written: Vec<(PathBuf, Option<String>)> = files
         .iter()
         .zip(&entries)
@@ -220,7 +321,7 @@ pub fn migrate(paths: &[PathBuf], options: &MigrateOptions) -> Result<bool, Stri
                 "the written module does not check against the batch's .bloom modules: {}",
                 first.message
             );
-            let route = path.components().any(|c| c.as_os_str() == "app");
+            let route = is_route(path);
             match sources.get(path) {
                 Some(source) if route => {
                     std::fs::write(path, source).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -517,7 +618,15 @@ pub(crate) fn rewrite_importers(
         let mut drawn = Vec::new();
         let mut needs_to_element = false;
         let mut loaders: Vec<(String, Vec<String>)> = Vec::new();
-        while let Some(i) = rest.find(['\'', '"', '/']) {
+        while let Some(i) = rest.find(['\'', '"', '/', '`']) {
+            // A template literal is copied as it is: no specifier is one, and a quote in it opens
+            // no string.
+            if rest.as_bytes()[i] == b'`' {
+                let end = template_end(&rest[i..]).map_or(rest.len(), |n| i + n);
+                out.push_str(&rest[..end]);
+                rest = &rest[end..];
+                continue;
+            }
             // A comment is copied as it is: an apostrophe in it opens no string.
             if rest.as_bytes()[i] == b'/' {
                 let comment = match rest.as_bytes().get(i + 1) {
@@ -531,7 +640,15 @@ pub(crate) fn rewrite_importers(
                 continue;
             }
             let quote = rest.as_bytes()[i] as char;
-            let Some(len) = rest[i + 1..].find(quote) else { break };
+            // An apostrophe in JSX text (`<Text>Don't</Text>`) or a quote that ends no string on
+            // its line is copied as it is: it would pair with the next string's quote.
+            let before = rest[..i].trim_end();
+            let before = if before.is_empty() { out.trim_end() } else { before };
+            let Some(len) = string_len(&rest[i..], quote).filter(|_| opens_string(before)) else {
+                out.push_str(&rest[..=i]);
+                rest = &rest[i + 1..];
+                continue;
+            };
             let spec = &rest[i + 1..i + 1 + len];
             let head = rest[..i].trim_end();
             // `jest.requireActual<typeof import('./X')>('./X')`: the call's type argument before it
@@ -828,6 +945,89 @@ pub(crate) fn rewrite_importers(
         }
     }
     Ok(notes)
+}
+
+/// The length of a template literal (`text` starts at its backtick), its closing backtick
+/// included; `${…}` holes (strings and templates in them too) are skipped.
+fn template_end(text: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut i = 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 2,
+            b'`' => return Some(i + 1),
+            b'$' if bytes.get(i + 1) == Some(&b'{') => {
+                let mut depth = 1;
+                i += 2;
+                while i < bytes.len() && depth > 0 {
+                    match bytes[i] {
+                        b'{' => depth += 1,
+                        b'}' => depth -= 1,
+                        b'`' => i += template_end(&text[i..])?.saturating_sub(1),
+                        quote @ (b'\'' | b'"') => {
+                            i += string_len(&text[i..], quote as char).map_or(0, |n| n + 1)
+                        }
+                        _ => {}
+                    }
+                    i += 1;
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    None
+}
+
+/// The length of a string's text (`text` starts at its opening quote), escapes skipped; `None`
+/// when no quote closes it on its line (an apostrophe, not a string).
+fn string_len(text: &str, quote: char) -> Option<usize> {
+    let mut escaped = false;
+    for (at, c) in text[1..].char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '\n' => return None,
+            c if c == quote => return Some(at),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Whether a quote after `before` (the text before it, trailing whitespace trimmed) opens a
+/// string: after a word, only a keyword is followed by one (`from '…'`, `return '…'`); any
+/// other word is JSX text (`<Text>Don't</Text>`, `users' list`).
+fn opens_string(before: &str) -> bool {
+    let word: String = before
+        .chars()
+        .rev()
+        .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '$')
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    word.is_empty()
+        || matches!(
+            word.as_str(),
+            "from"
+                | "import"
+                | "export"
+                | "return"
+                | "case"
+                | "typeof"
+                | "in"
+                | "of"
+                | "await"
+                | "yield"
+                | "void"
+                | "delete"
+                | "else"
+                | "do"
+                | "throw"
+                | "new"
+                | "instanceof"
+                | "extends"
+        )
 }
 
 /// A test finding a migrated view `X` among what React drew (`root.findByType(X)`,
@@ -1541,6 +1741,114 @@ mod tests {
         assert_eq!(found_by_type("root.findByType(Other);\n", &views), None);
         // A view the test does not mock is left as it is.
         assert_eq!(found_by_type("root.findByType(PostActions);\n", &views), None);
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("bloomc-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    /// `bloom migrate --write X.bloom` migrated the `.bloom` onto itself and then removed it.
+    #[test]
+    fn a_named_bloom_or_declaration_file_is_no_module() {
+        let root = scratch("named");
+        for name in ["X.bloom", "X.d.ts", "X.d.bloom.ts", "Y.tsx"] {
+            std::fs::write(root.join(name), "export const a = 1\n").unwrap();
+        }
+        let named: Vec<PathBuf> =
+            ["X.bloom", "X.d.ts", "X.d.bloom.ts", "Y.tsx"].iter().map(|n| root.join(n)).collect();
+        assert_eq!(modules(&named, false).unwrap(), vec![root.join("Y.tsx")]);
+        let options = MigrateOptions { jobs: 1, write: true, report: false, print: false };
+        assert!(migrate(&named[..3], &options).unwrap());
+        for name in ["X.bloom", "X.d.ts", "X.d.bloom.ts"] {
+            assert_eq!(std::fs::read_to_string(root.join(name)).unwrap(), "export const a = 1\n", "{name}");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A write that fails puts back what it wrote and leaves the TS module; one over itself is
+    /// refused before anything is written.
+    #[test]
+    fn a_failed_write_leaves_the_module_as_it_was() {
+        let root = scratch("write");
+        let module = root.join("Card.tsx");
+        std::fs::write(&module, "export const a = 1\n").unwrap();
+        // The declarations' path is a directory: that write fails.
+        std::fs::create_dir_all(root.join("Card.d.bloom.ts")).unwrap();
+        let mut m = refused("x", String::new());
+        m.status = Status::Migrated;
+        m.bloom = Some("public let a = 1\n".into());
+        m.dts = Some("export declare const a: number;\n".into());
+        assert!(write_module(&module, &m).is_err());
+        assert!(!root.join("Card.bloom").exists());
+        assert_eq!(std::fs::read_to_string(&module).unwrap(), "export const a = 1\n");
+        std::fs::remove_dir_all(root.join("Card.d.bloom.ts")).unwrap();
+        let written = write_module(&module, &m).unwrap();
+        assert_eq!(std::fs::read_to_string(root.join("Card.bloom")).unwrap(), "public let a = 1\n");
+        written.undo();
+        assert!(!root.join("Card.bloom").exists() && !root.join("Card.d.bloom.ts").exists());
+        assert!(write_module(&root.join("Card.bloom"), &m).is_err());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A file that cannot be read is its own refusal; the batch goes on.
+    #[test]
+    fn an_unreadable_file_is_refused_not_fatal() {
+        let root = scratch("unreadable");
+        std::fs::write(root.join("Bad.tsx"), [0xff, 0xfe, 0x00]).unwrap();
+        let options = MigrateOptions { jobs: 1, write: true, report: false, print: false };
+        assert!(!migrate(&[root.join("Bad.tsx")], &options).unwrap());
+        assert!(root.join("Bad.tsx").exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A route is under its package's `app/`, not under any directory named `app`.
+    #[test]
+    fn a_route_is_under_the_packages_app() {
+        let root = scratch("routes");
+        std::fs::create_dir_all(root.join("app/(tabs)")).unwrap();
+        std::fs::create_dir_all(root.join("src/features/app")).unwrap();
+        std::fs::create_dir_all(root.join("src/app")).unwrap();
+        std::fs::write(root.join("package.json"), "{}").unwrap();
+        assert!(is_route(&root.join("app/(tabs)/index.tsx")));
+        assert!(is_route(&root.join("src/app/_layout.tsx")));
+        assert!(!is_route(&root.join("src/features/app/Card.tsx")));
+        assert!(!is_route(&root.join("components/Card.tsx")));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// An apostrophe in JSX text and a quote in a template literal open no string: the
+    /// specifiers after them are still read.
+    #[test]
+    fn jsx_text_and_templates_open_no_string() {
+        assert_eq!(string_len("'./X' + y", '\''), Some(3));
+        assert_eq!(string_len("'t \\'s' x", '\''), Some(5));
+        assert_eq!(string_len("'t\nx'", '\''), None);
+        assert_eq!(template_end("`it's ${a ? '`' : \"b\"} x` rest"), Some(25));
+        assert!(opens_string("from") && opens_string("(") && opens_string(""));
+        assert!(!opens_string("<Text>Don") && !opens_string("users"));
+        let root = scratch("scanner");
+        let caller = root.join("Feed.tsx");
+        std::fs::write(
+            &caller,
+            "import { Chip } from './Chip';\n\
+             const a = <Text>Don't {`it's ${'x'}`}</Text>;\n\
+             const Lazy = lazy(() => import('./Chip'));\n\
+             jest.mock('./Chip');\n",
+        )
+        .unwrap();
+        rewrite_importers(&root, &[(PathBuf::from("Chip.bloom"), None)]).unwrap();
+        let out = std::fs::read_to_string(&caller).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(
+            out,
+            "import { Chip } from './Chip.bloom';\n\
+             const a = <Text>Don't {`it's ${'x'}`}</Text>;\n\
+             const Lazy = lazy(() => import('./Chip.bloom'));\n\
+             jest.mock('./Chip.bloom');\n"
+        );
     }
 
     #[test]
