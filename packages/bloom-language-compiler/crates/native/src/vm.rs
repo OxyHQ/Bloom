@@ -1128,3 +1128,33 @@ mod by_hand {
         assert!(!super::bound_by_hand("std.Array.sorted()"));
     }
 }
+
+#[cfg(test)]
+mod draws {
+    /// The patch compiler lets a view body through when the VM's driver draws every node and
+    /// modifier it uses (P043): the driver's arms are exactly `bloom_ir::abi`'s lists.
+    #[test]
+    fn the_view_driver_draws_exactly_what_the_patch_compiler_lets_through() {
+        let driver = include_str!("../runtime/vm/so/oxy/bloom/vm/ViewDriver.kt");
+        let arms = |prefix: &str| -> Vec<String> {
+            let mut v: Vec<String> = driver
+                .lines()
+                .filter_map(|l| {
+                    let t = l.trim_start();
+                    let rest = t.strip_prefix('"')?;
+                    let (sym, after) = rest.split_once('"')?;
+                    (sym.starts_with(prefix) && after.trim_start().starts_with("->")).then(|| sym.to_string())
+                })
+                .collect();
+            v.sort();
+            v
+        };
+        let sorted = |xs: &[&str]| {
+            let mut v: Vec<String> = xs.iter().map(|s| s.to_string()).collect();
+            v.sort();
+            v
+        };
+        assert_eq!(arms("ui.node."), sorted(bloom_ir::abi::KOTLIN_VM_NODES));
+        assert_eq!(arms("ui.mod."), sorted(bloom_ir::abi::KOTLIN_VM_MODIFIERS));
+    }
+}

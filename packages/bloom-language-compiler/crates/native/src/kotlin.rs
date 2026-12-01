@@ -7866,8 +7866,31 @@ impl Emitter<'_> {
 
     fn vm_struct(&mut self, name: &str, s: &StructDecl) {
         if self.module == "std" {
-            // The standard library's structs are natives: their memberwise `init` is one
-            // (`std.Codec.init(decode:encode:)`), its type parameters `Any?` at runtime.
+            // A standard library struct's table, under the IR's `std.` symbol: a patch reads its
+            // fields (`group.tasks`) as AOT code does. Its type parameters are `Any?` at runtime.
+            let q = self.qualified(name);
+            let generics = self.decl_generics(name, &s.generics);
+            let erasure = if generics.is_empty() {
+                String::new()
+            } else {
+                format!("<{}>", generics.iter().map(|_| "Any?").collect::<Vec<_>>().join(", "))
+            };
+            if let Some((def, layout)) = self.vm_def(name)
+                && let bloom_lang::backend::DefKind::Struct(fields) = &def.kind
+                && def.class.is_none()
+                && fields.len() == s.fields.len()
+                && !fields.is_empty()
+            {
+                let fields: Vec<(String, char)> =
+                    fields.iter().map(|f| (kw(&f.name), Self::vm_kind_ty(&f.ty))).collect();
+                self.vm_types.push(crate::vm::TypeRecord {
+                    symbol: format!("std.{q}"),
+                    kotlin: format!("so.oxy.bloom.std.{q}{erasure}"),
+                    layout,
+                    shape: crate::vm::TypeShape::Struct(fields),
+                });
+            }
+            // Its memberwise `init` is a native (`std.Codec.init(decode:encode:)`).
             if s.fields.is_empty() || s.fields.iter().any(|f| f.default.is_some()) {
                 return;
             }
