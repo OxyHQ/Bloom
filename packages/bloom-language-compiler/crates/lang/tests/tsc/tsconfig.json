@@ -29,5 +29,5 @@
       "@tanstack/react-query": ["../fixtures/stubs/tanstack-query.d.ts"]
     }
   },
-  "include": ["out/*.ts", "out/*.d.ts"]
+  "include": ["out/*.ts", "out/*.d.ts", "assertions/*.ts"]
 }

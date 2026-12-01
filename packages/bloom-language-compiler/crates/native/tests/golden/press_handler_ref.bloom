@@ -1,0 +1,27 @@
+// A view's own `func` given to `.onPress` by name (`.onPress(openAbout)`), on a node, on a stack and
+// on a run of text: a Kotlin local function is not a value, so each press calls it from a lambda,
+// an `async` one in the view's coroutine scope. A closure-typed prop is passed as it is.
+
+public struct Meta: View {
+  let about: String?
+  let onClose: () -> Void
+  @State private var opened: Int = 0
+
+  func openAbout() { opened = opened + 1 }
+
+  func refresh() async { opened = 0 }
+
+  var body: some View {
+    VStack {
+      HStack {
+        Icon(.flower)
+        Text("Joined")
+      }
+      .onPress(openAbout)
+      .disabled(about == none)
+      Button("Refresh").onPress(refresh)
+      Button("Close").onPress(onClose)
+      Text("Read ", Text("more").onPress(openAbout))
+    }
+  }
+}

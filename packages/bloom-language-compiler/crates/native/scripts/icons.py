@@ -30,6 +30,8 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          "checkboxCircleFill", "closeCircle",
          # Videos: the reel's music line.
          "music2",
+         # PostItem's podcast card: where it is heard, and the show's marks.
+         "spotifyFill", "appleFill", "youtubeFill", "radio", "mic2",
          # A menu's chosen row.
          "check",
          # A secure field's reveal button; an admonition's glyph by its style.

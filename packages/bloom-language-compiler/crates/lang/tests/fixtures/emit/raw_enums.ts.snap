@@ -3,6 +3,7 @@ function $rawCase<T>(value: unknown, values: readonly T[]): T | undefined {
 }
 
 export type Tab = "home" | "srch" | "profile";
+export const Tab = { home: "home", search: "srch", profile: "profile" } as const;
 
 export type Level = 1 | 2 | 10;
 
