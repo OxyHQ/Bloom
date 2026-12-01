@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.innerShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -126,6 +127,13 @@ fun Modifier.bloomMaterial(
   }
   m
 }
+
+/**
+ * A CSS `box-shadow` list cast outside [shape] (a floating panel's `shadow-dropdown`, `MENU_SHADOW`):
+ * each layer a [Shadow] (`0 y blur spread colour`), the first drawn on top, as CSS stacks them.
+ */
+fun Modifier.bloomDropShadow(shape: Shape, vararg layers: Shadow): Modifier =
+  layers.foldRight(this) { layer, m -> m.dropShadow(shape, layer) }
 
 /**
  * `.glass(value)`: a glass value's material. Where the device has the lens engine (Android 13+, a

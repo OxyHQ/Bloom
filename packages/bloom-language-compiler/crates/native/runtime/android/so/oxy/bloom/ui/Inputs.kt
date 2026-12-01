@@ -233,7 +233,7 @@ internal fun tertiaryTextOn(parent: Color): Color = quietText(parent, Colors.for
 
 /** Bloom's sans face (Inter) over a ramp style, with Android's font padding off (`includeFontPadding: false`). */
 @Composable
-private fun inputStyle(style: TextStyle, color: Color): TextStyle =
+internal fun inputStyle(style: TextStyle, color: Color): TextStyle =
   style.copy(
     color = color,
     fontFamily = BloomFonts.sans(),
@@ -254,7 +254,7 @@ private fun Glyph(icon: IconData, size: Dp, color: Color) {
 
 /** A ramp style drawn as Bloom's `Text` draws it (its line height, Inter). */
 @Composable
-private fun rampStyle(style: TextStyle, color: Color): TextStyle =
+internal fun rampStyle(style: TextStyle, color: Color): TextStyle =
   textStyleOf(style, TextUnit.Unspecified).copy(color = color, fontFamily = BloomFonts.sans())
 
 // ---- the field a control is in (src/field/context.ts) -----------------------------------------
@@ -267,14 +267,14 @@ val LocalFieldControl = staticCompositionLocalOf<FieldControl?> { null }
 // ---- TextField ----------------------------------------------------------------------------------
 
 /** `TEXT_FIELD_GEOMETRY`: the shell's height and side padding by size. */
-private fun fieldHeight(size: ControlSize): Dp = when (size) {
+internal fun fieldHeight(size: ControlSize): Dp = when (size) {
   ControlSize.xs -> 24.dp
   ControlSize.sm -> 32.dp
   ControlSize.md -> 36.dp
   ControlSize.lg -> 44.dp
 }
 
-private fun fieldPadding(size: ControlSize): Dp = when (size) {
+internal fun fieldPadding(size: ControlSize): Dp = when (size) {
   ControlSize.xs -> 4.dp
   ControlSize.sm -> 6.dp
   ControlSize.md -> 8.dp
@@ -282,10 +282,10 @@ private fun fieldPadding(size: ControlSize): Dp = when (size) {
 }
 
 /** `TEXT_FIELD_RADIUS` (`radius-12`). */
-private val FIELD_RADIUS = 12.dp
+internal val FIELD_RADIUS = 12.dp
 
 /** The palette of `resolveTextFieldPalette`, on the surface in scope. */
-private class FieldPalette(
+internal class FieldPalette(
   val restBorder: Color,
   val background: Color,
   val backgroundInvalid: Color,
@@ -302,7 +302,7 @@ private class FieldPalette(
 )
 
 @Composable
-private fun fieldPalette(): FieldPalette {
+internal fun fieldPalette(): FieldPalette {
   val surface = Colors.surfaceFill
   val background = surfaceFillOn(surface)
   val p = BloomTheme.palette

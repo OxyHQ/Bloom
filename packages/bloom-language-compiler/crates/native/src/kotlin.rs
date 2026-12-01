@@ -415,6 +415,7 @@ const NODES: &[&str] = &[
     "Chip",
     "ChipRow",
     "EmptyState",
+    "TagField",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -450,6 +451,8 @@ fn node_owns(node: &str, name: &str) -> bool {
             // A chip dims itself and takes no press (its close button neither); a chip row's
             // disabled state is what it says to assistive technology, as React Native's.
             | ("Chip" | "ChipRow", "disabled")
+            // A tag field's disabled state is its field's paint, its chips' and its caret's.
+            | ("TagField", "disabled")
     )
 }
 
@@ -5716,6 +5719,49 @@ impl<'a> Emitter<'a> {
                 }
                 continue;
             }
+            // A tag field's `.tagSuggestions(vocabulary, 4)`: the offers, and how many it lists;
+            // `.labels({ remove:, full:, suggestions: })`: its words, each a parameter of its own.
+            if node == "TagField" && *name == "tagSuggestions" {
+                if let Some(a) = arg {
+                    args.push(format!("tagSuggestions = {}", self.expr(&a.value)));
+                }
+                if let Some(n) = m.args.get(1) {
+                    args.push(format!("maxSuggestions = {}", self.expr(&n.value)));
+                }
+                continue;
+            }
+            if node == "TagField" && *name == "labels" {
+                match arg.map(|a| &a.value.kind) {
+                    Some(ExprKind::Record(entries)) => {
+                        for entry in entries {
+                            match entry {
+                                RecordEntry::Field { key, value }
+                                    if matches!(key.name.as_str(), "remove" | "full" | "suggestions") =>
+                                {
+                                    let text = match &value.kind {
+                                        ExprKind::Closure(c) => self.closure(c),
+                                        _ => self.expr(value),
+                                    };
+                                    args.push(format!("{}Label = {text}", key.name));
+                                }
+                                RecordEntry::Field { key, .. } => {
+                                    self.unsupported(key.span, format!("the tag field label `{}`", key.name));
+                                }
+                                RecordEntry::Spread(value) => {
+                                    self.unsupported(value.span, "spread tag field labels");
+                                }
+                            }
+                        }
+                    }
+                    _ => {
+                        self.unsupported(
+                            m.callee.span,
+                            "a tag field's `.labels` that are not a record literal",
+                        );
+                    }
+                }
+                continue;
+            }
             let value = match (node, *name, arg) {
                 ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
@@ -5761,8 +5807,9 @@ impl<'a> Emitter<'a> {
                     self.scopes.pop();
                     format!("{{\n{inner}{p}}}")
                 }
-                // `.countFormat(compact)`: a function of the program, passed by reference.
-                (_, "countFormat", Some(a)) => match &a.value.kind {
+                // `.countFormat(compact)`, a tag field's `.normalize(slug)`: a function of the program,
+                // passed by reference.
+                (_, "countFormat", Some(a)) | ("TagField", "normalize", Some(a)) => match &a.value.kind {
                     ExprKind::Name(n) if self.decls.funcs.contains_key(n.as_str()) => format!("::{}", kw(n)),
                     _ => self.expr(&a.value),
                 },
@@ -5833,6 +5880,10 @@ impl<'a> Emitter<'a> {
                         continue;
                     }
                 },
+                // `.tint(.default)` of a tag field (`accentTone`'s neutral tone): the runtime's neutral.
+                ("TagField", "tint", Some(a)) if matches!(&a.value.kind, ExprKind::ImplicitMember(t) if t.name == "default") => {
+                    "Tone.neutral".to_string()
+                }
                 (_, mname, Some(a)) => self.token_or_expr(node, mname, &a.value),
                 // An action written as a trailing closure (`.onSubmit { … }`, `.onComplete { code in … }`).
                 (_, _, None) if m.trailing.is_some() => {

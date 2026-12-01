@@ -1,0 +1,35 @@
+// `TagField($tags, title)` on Kotlin: Bloom's tag input, as Mention's job form ("Skills", in a
+// `Field`) and feed builder (a ceiling, the typed text owned by the screen) write it, and every
+// modifier of the node: its placeholder, suggestions and their count, a closed vocabulary, the
+// ceiling and what reaching it does, the normalisation, the typed text, the chips' tone, the size,
+// the disabled and invalid states and its words.
+func slug(raw: String) -> String {
+  raw.trimmed().lowercased()
+}
+
+public struct SkillsForm: View {
+  @State var skills: [String] = []
+  @State var keywords: [String] = ["bloom"]
+  @State var draft: String = ""
+  @State var full: Bool = false
+  let saving: Bool
+
+  var body: some View {
+    VStack(spacing: .md) {
+      Field("Skills", TagField($skills).placeholder("Add a skill"))
+      TagField($keywords, "Keywords")
+        .tagSuggestions(["kotlin", "rust", "swift"], 4)
+        .allowsCreate(false)
+        .max(5)
+        .onMaxReached { full = true }
+        .normalize { raw in raw.trimmed().lowercased() }
+        .query($draft)
+        .tint(.primary)
+        .size(.sm)
+        .disabled(saving)
+        .invalid(full)
+        .labels({ remove: { tag in "Quitar \(tag)" }, full: { n in "\(n) como máximo" }, suggestions: "Sugerencias" })
+      TagField($keywords).tagSuggestions(["design"]).normalize(slug).tint(.default)
+    }
+  }
+}
