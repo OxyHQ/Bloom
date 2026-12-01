@@ -128,11 +128,11 @@ private class ChipPaint(
  * A tone's four members (`tonePalette`, `src/theme/accent-colors.ts`): the opaque fill and what
  * reads on it, the translucent tint and the accent that reads on it and on the page.
  */
-private class TonePalette(val fill: Color, val fillForeground: Color, val tint: Color, val accent: Color)
+internal class TonePalette(val fill: Color, val fillForeground: Color, val tint: Color, val accent: Color)
 
 @Composable
 @ReadOnlyComposable
-private fun tonePalette(tone: Tone): TonePalette {
+internal fun tonePalette(tone: Tone): TonePalette {
   val p = BloomTheme.palette
   val white = Color(0xFFFFFFFF)
   return when (tone) {

@@ -3996,7 +3996,13 @@ impl Checker<'_> {
                     self.boundary(value, ty.as_ref());
                 }
                 ParamKind::Any => {
-                    self.boundary(value, None);
+                    // `.icon(.group)` (a badge's glyph, an `IconComponent`): a glyph of Bloom's set by
+                    // its name, as `Icon(.group)` names one.
+                    if name.name == "icon" && matches!(value.kind, ExprKind::ImplicitMember(_)) {
+                        self.expr(value, Some(&Ty::Foreign("IconComponent".into())));
+                    } else {
+                        self.boundary(value, None);
+                    }
                     self.element_fields(value, crate::ui::element_fields(&name.name));
                 }
             }

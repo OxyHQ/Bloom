@@ -415,6 +415,7 @@ const NODES: &[&str] = &[
     "Chip",
     "ChipRow",
     "EmptyState",
+    "Badge",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -464,6 +465,9 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "font") => "Font",
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
         ("Avatar", "size") => "AvatarSize",
+        ("Badge", "size") => "BadgeSize",
+        ("Badge", "style") => "BadgeStyle",
+        ("Badge", "color") => "Tone",
         // The chips' and the empty state's own tokens (spec `enums`).
         ("Chip", "size") => "ChipSize",
         ("Chip", "style") => "ChipStyle",
@@ -5800,6 +5804,32 @@ impl<'a> Emitter<'a> {
                     format!("listOf({})", items.join(", "))
                 }
                 ("EmptyState", "illustration" | "caption", Some(a)) => self.view_arg(&a.value, indent),
+                // `.size("label-small")`, `.style("subtle")`: a badge's own sets, written as text.
+                ("Badge", "size" | "style", Some(a))
+                    if let ExprKind::Str { parts, .. } = &a.value.kind
+                        && let [StrPart::Text(t)] = parts.as_slice() =>
+                {
+                    if t == "onMedia" {
+                        self.unsupported(a.value.span, "a badge's `onMedia` style");
+                        continue;
+                    }
+                    let class = if *name == "size" { "BadgeSize" } else { "BadgeStyle" };
+                    format!("{class}.{}", token_name(t))
+                }
+                ("Badge", "style", Some(a)) if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "onMedia") =>
+                {
+                    self.unsupported(a.value.span, "a badge's `onMedia` style");
+                    continue;
+                }
+                // `.color(.default)`: the accent tone `default` is Bloom's `neutral`.
+                ("Badge", "color", Some(a)) if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "default") => {
+                    "Tone.neutral".to_string()
+                }
+                // An attached badge (`.badge(Badge(…))` over a view) is not drawn on Kotlin yet.
+                ("Badge", "placement", _) => {
+                    self.unsupported(m.callee.span, "a badge's `.placement` (an attached badge)");
+                    continue;
+                }
                 // A list's slots (`.headerContent(FocalPost(…))`): a view, a composable lambda,
                 // drawn as the list's first or last item, or in place of its rows when it has none.
                 ("VirtualList", "headerContent" | "footerContent" | "emptyState", Some(a)) => {

@@ -1,0 +1,20 @@
+// Bloom's standalone `Badge` on Kotlin: Mention's profile badges (a word's rung, subtle, a glyph
+// by its name), a counter over `.max`, the accent tone `default`, a status dot, and the outlined
+// and solid paints in a tone.
+public struct Badges: View {
+  let count: Int
+  let memorial: Bool
+
+  var body: some View {
+    VStack {
+      Badge("Community").size("label-small").style(.subtle).icon(.group)
+      if memorial {
+        Badge("In memoriam").size("label-small").style("subtle").icon(.flower).tint(.neutral)
+      }
+      Badge(count).max(99).color(.default)
+      Badge().dot().tint(.success)
+      Badge("New").style(.outlined).tint(.accent).size(.lg)
+      Badge("3")
+    }
+  }
+}
