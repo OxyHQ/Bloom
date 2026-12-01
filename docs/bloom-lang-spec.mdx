@@ -1361,7 +1361,9 @@ only while the menu is open, given as a `Menu`'s child. Neither has a memo cache
 own, and neither takes a view's modifiers (B0501).
 A `struct X: Screen` (or `Layout`) is the file's default export only in a route, a file under the
 app's router folder (`app/`), as Expo Router takes it; anywhere else it is its named export, so a
-route that renders it imports it by name (`import { WelcomeScreen }`).
+route that renders it imports it by name (`import { WelcomeScreen }`), a `.bloom` route as a TS
+one does. Drawn there (`WelcomeScreen(title: t)`), it is mounted as the component it is
+(`Embed($jsx(WelcomeScreen, { title }))`), never called.
 A data `struct` takes Swift's members too (`public let id: String`, `public var likes: Int`,
 or `public var likes = 0`, typed by its literal: an `Int`, `Double`, `Bool` or `String`; any other
 value needs its type written, B0101):

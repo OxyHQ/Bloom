@@ -347,6 +347,8 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
                 }
                 _ => None,
             })
+            // Another module's screen this file imports (`import { WelcomeScreen } from …`).
+            .chain(ck.imported_screens.iter().cloned())
             .collect(),
         defaults,
         options,
