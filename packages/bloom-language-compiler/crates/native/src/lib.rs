@@ -532,10 +532,16 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("Localization", &["Core"]),
 ];
 
+/// The standard library modules the Kotlin runtime implements itself: `Navigation` is the
+/// runtime's `NavigationStack` (`so.oxy.bloom.ui`), and its Bloom file is only the TypeScript
+/// build's bridge to `./routing`, whose externs Kotlin has none of. `--std Navigation` brings
+/// nothing more.
+const RUNTIME_STD: &[&str] = &["Navigation"];
+
 /// `std` and the standard library modules they depend on, in a stable order.
 fn std_closure(std: &[&str]) -> Vec<String> {
     let mut out: BTreeSet<String> = BTreeSet::new();
-    let mut stack: Vec<&str> = std.to_vec();
+    let mut stack: Vec<&str> = std.iter().copied().filter(|m| !RUNTIME_STD.contains(m)).collect();
     while let Some(m) = stack.pop() {
         if out.insert(m.to_string()) {
             stack.extend(STD_DEPENDS.iter().filter(|(n, _)| *n == m).flat_map(|(_, d)| d.iter().copied()));
