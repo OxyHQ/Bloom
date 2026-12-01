@@ -1060,10 +1060,8 @@ fn trust_badges_are_the_runtimes_nodes() {
 #[test]
 fn action_bars_are_the_runtimes_nodes() {
     let source = include_str!("../../../bench/noreact/app/Sources/Settings/ActionBars.bloom");
-    let root = package(
-        "action-bars",
-        &[("Package.bloom", MANIFEST), ("Sources/Settings/ActionBars.bloom", source)],
-    );
+    let root =
+        package("action-bars", &[("Package.bloom", MANIFEST), ("Sources/Settings/ActionBars.bloom", source)]);
     let out = build(&root, "Sources/Settings/ActionBars.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
@@ -1081,7 +1079,8 @@ fn action_bars_are_the_runtimes_nodes() {
 #[test]
 fn an_actions_options_are_named_on_the_dom() {
     let source = "public struct Bar: View {\n  var body: some View {\n    ActionBar {\n      Action(.like, \"Like\", [\"pop\": true])\n    }\n  }\n}\n";
-    let root = package("action-options", &[("Package.bloom", MANIFEST), ("Sources/Settings/Bar.bloom", source)]);
+    let root =
+        package("action-options", &[("Package.bloom", MANIFEST), ("Sources/Settings/Bar.bloom", source)]);
     let out = build(&root, "Sources/Settings/Bar.bloom", &dom());
     let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
     assert!(codes.contains(&"B0960"), "{:#?}", out.diagnostics);
