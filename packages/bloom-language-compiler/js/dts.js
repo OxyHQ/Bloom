@@ -14,7 +14,10 @@
  * A `Name.bloom` beside a platform file of the same stem (`Name.web.tsx`,
  * `Name.native.ts`, …) is imported by its bare path (`./Name`, which Metro
  * resolves per platform): `Name.d.ts` is written too, re-exporting the module,
- * unless a `Name.d.ts` of the app's own (one without this header) is there.
+ * unless a `Name.d.ts` of the app's own (one without this header) is there. Not under the
+ * app's routes (`app/` or `src/app/` under `--root`): Expo Router takes every file there for a
+ * route (`you.d.ts` is `/you.d`), and no module imports a route by its bare path. A split file
+ * written there before is removed.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -79,6 +82,14 @@ function hasPlatformSibling(file) {
   );
 }
 
+/** Whether `file` is under the app's route folder (`app/` or `src/app/` under `root`). */
+function inRoutes(file, root) {
+  return ['app', path.join('src', 'app')].some((dir) => {
+    const relative = path.relative(path.join(root, dir), file);
+    return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+  });
+}
+
 /** `Name.d.ts` for a platform split: the bare path `./Name` is `./Name.bloom`'s module. */
 function splitDeclarations(file, dts) {
   const base = path.basename(file, '.bloom');
@@ -128,8 +139,15 @@ function main(argv) {
       fs.writeFileSync(target, output.dts);
       written++;
     }
-    if (hasPlatformSibling(file)) {
-      const split = file.replace(/\.bloom$/, '.d.ts');
+    const split = file.replace(/\.bloom$/, '.d.ts');
+    if (inRoutes(file, root)) {
+      // A route's split file is a route of its own (`/you.d`): one this tool wrote goes.
+      const existing = fs.existsSync(split) ? fs.readFileSync(split, 'utf8') : null;
+      if (existing?.startsWith(SPLIT_HEADER)) {
+        fs.rmSync(split);
+        written++;
+      }
+    } else if (hasPlatformSibling(file)) {
       const existing = fs.existsSync(split) ? fs.readFileSync(split, 'utf8') : null;
       const wanted = splitDeclarations(file, output.dts);
       if (existing !== wanted && (existing === null || existing.startsWith(SPLIT_HEADER))) {
