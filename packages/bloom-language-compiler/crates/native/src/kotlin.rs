@@ -370,6 +370,7 @@ const NODES: &[&str] = &[
     "ErrorBoundary",
     "TrustBadge",
     "ButtonGroup",
+    "FAB",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -398,7 +399,10 @@ fn universal(name: &str) -> bool {
 fn node_owns(node: &str, name: &str) -> bool {
     matches!(
         (node, name),
-        ("GroupedSection" | "GroupedSectionItem" | "Section", "title") | ("Item", "disabled")
+        ("GroupedSection" | "GroupedSectionItem" | "Section", "title")
+            | ("Item", "disabled")
+            // A FAB's own fill and label colour (a flat FAB in the app's colours), not a layer behind it.
+            | ("FAB", "background" | "foregroundStyle")
     )
 }
 
@@ -414,6 +418,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
         ("Avatar", "size") => "AvatarSize",
         ("Menu", "menuStyle") => "MenuStyle",
+        ("FAB", "shape") => "FabShape",
         ("Item", "iconSize") => "IconSize",
         ("Item", "iconForeground") => "Colors",
         ("Icon", "size") => "IconSize",
@@ -4726,6 +4731,14 @@ impl<'a> Emitter<'a> {
             return Some(drawn);
         }
         let chain = unwind(e)?;
+        // `AppLayout { … }`: the app's shell, drawn by the runtime's `AppLayout` (ADR 0004).
+        if chain.name == "AppLayout"
+            && let Some(root) = root_call(e)
+            && let Some(bloom_lang::backend::CallRes::Node("AppLayout")) =
+                self.file.checked.calls.get(&root.id)
+        {
+            return Some(self.app_layout(&chain, indent, outer));
+        }
         // `v.modifier(X(…))`: `X` wraps `v` (everything before it); what follows applies to `X`.
         if let Some(k) = chain.mods.iter().rposition(|(name, _)| *name == "modifier")
             && let ExprKind::Field(inner, _) = &chain.mods[k].1.callee.kind
@@ -4767,7 +4780,7 @@ impl<'a> Emitter<'a> {
         // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
         // these, of a TrustBadge (which it makes a button) and of a menu's `Item` (its row) is the
         // node's own `onPress`.
-        let pressable = !matches!(chain.name, "Button" | "Action" | "TrustBadge" | "Item");
+        let pressable = !matches!(chain.name, "Button" | "Action" | "TrustBadge" | "Item" | "FAB");
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -5104,6 +5117,249 @@ impl<'a> Emitter<'a> {
         let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
         let own: String = own.iter().map(|a| format!(", {a}")).collect();
         format!("{p}ScreenChrome(header = {header}{own}) {{\n{inner}{p}}}\n")
+    }
+
+    /// `AppLayout { navigator }` with its destinations, primary action, drawer and sidebar: the
+    /// runtime's `AppLayout` (Bloom's `AppShell` on a phone): the destinations are the stack's
+    /// bar and the drawer's rows, `.navigationSidebar(Sidebar()…)` the drawer's look and footer.
+    fn app_layout(&mut self, chain: &Chain<'_>, indent: usize, outer: Option<&str>) -> String {
+        let p = pad(indent);
+        let mut args: Vec<String> = Vec::new();
+        for (name, call) in &chain.mods {
+            match *name {
+                "destinations" => {
+                    let mut rows = Vec::new();
+                    for a in &call.args {
+                        rows.push(self.destination(&a.value, indent + 2));
+                    }
+                    let inner: String = rows.iter().map(|r| format!("{p}    {r},\n")).collect();
+                    args.push(format!("destinations = listOf(\n{inner}{p}  )"));
+                }
+                "primaryAction" => {
+                    let vals: Vec<String> = call.args.iter().map(|a| self.expr(&a.value)).collect();
+                    if vals.len() == 3 {
+                        args.push(format!(
+                            "primaryAction = ShellAction(icon = {}, label = {}, destination = {})",
+                            vals[0], vals[1], vals[2]
+                        ));
+                    } else {
+                        self.unsupported(
+                            call.callee.span,
+                            "`.primaryAction` without its icon, label and destination",
+                        );
+                    }
+                }
+                "drawer" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.expr(&a.value);
+                        args.push(format!("drawer = {v}"));
+                    }
+                }
+                "navigationSidebar" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.sidebar_spec(&a.value, indent + 1);
+                        args.push(format!("sidebar = {v}"));
+                    }
+                }
+                "onReselect" => {
+                    let action = match call.trailing.as_deref() {
+                        Some(c) => self.closure(c),
+                        None => call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default(),
+                    };
+                    args.push(format!("onReselect = {action}"));
+                }
+                // The web's and the wide layouts' options: a phone's shell has no panels, gutter or
+                // reserved bar room, and its bar is drawn by the stack.
+                "shellLayout"
+                | "shellPresentation"
+                | "gutter"
+                | "panelGap"
+                | "reserveBottomBarSpace"
+                | "testID"
+                | "id"
+                | "bottomBar" => {}
+                other => {
+                    self.unsupported(
+                        call.callee.span,
+                        format!("`AppLayout`'s `.{other}` on the native host"),
+                    );
+                }
+            }
+        }
+        if let Some(o) = outer {
+            args.push(format!("modifier = {o}"));
+        }
+        let content = if let Some(c) = chain.call.trailing.as_deref() {
+            self.scopes.push("other");
+            let body = self.view_block(&c.body, indent + 1, None);
+            self.scopes.pop();
+            body
+        } else if let Some(a) = chain.call.args.first() {
+            self.view_stmt(&a.value, indent + 1, None)
+        } else {
+            String::new()
+        };
+        let args = if args.is_empty() {
+            String::new()
+        } else {
+            let inner: String = args.iter().map(|a| format!("{p}  {a},\n")).collect();
+            format!("(\n{inner}{p})")
+        };
+        format!("{p}AppLayout{args} {{\n{content}{p}}}\n")
+    }
+
+    /// A `Destination(name, href)` and its options, as the runtime's `Destination`.
+    fn destination(&mut self, e: &Expr, indent: usize) -> String {
+        let Some(chain) = unwind(e).filter(|c| c.name == "Destination") else {
+            return self.unsupported(e.span, "a destination other than `Destination(…)` on the native host");
+        };
+        let mut args: Vec<String> = chain.call.args.iter().map(|a| self.expr(&a.value)).collect();
+        for (name, call) in &chain.mods {
+            let value = call.args.first().map(|a| &a.value);
+            match *name {
+                "label" | "badge" | "sidebarAfter" | "activeIcon" => {
+                    if let Some(v) = value {
+                        let v = self.expr(v);
+                        args.push(format!("{name} = {v}"));
+                    }
+                }
+                // A glyph, or a view drawn in the glyph's place (the reader's avatar), told whether
+                // its destination is selected.
+                "icon" => match value {
+                    Some(v)
+                        if let ExprKind::Name(n) = &v.kind
+                            && self.decls.views.contains_key(n.as_str()) =>
+                    {
+                        args.push(format!("iconView = {{ _ -> {}() }}", kw(n)));
+                    }
+                    Some(v) => {
+                        let v = self.expr(v);
+                        args.push(format!("icon = {v}"));
+                    }
+                    None => {}
+                },
+                "page" | "bar" | "sidebar" => {
+                    let v = value.map_or_else(|| "true".to_string(), |v| self.expr(v));
+                    args.push(format!("{name} = {v}"));
+                }
+                "onPress" | "onLongPress" => {
+                    let action = match call.trailing.as_deref() {
+                        Some(c) => self.closure(c),
+                        None => value.map(|v| self.expr(v)).unwrap_or_default(),
+                    };
+                    args.push(format!("{name} = {action}"));
+                }
+                // Mounted ahead on the web's pager; the native stack keeps a visited tab composed.
+                "preload" | "id" => {}
+                other => {
+                    self.unsupported(
+                        call.callee.span,
+                        format!("a destination's `.{other}` on the native host"),
+                    );
+                }
+            }
+        }
+        let _ = indent;
+        format!("Destination({})", args.join(", "))
+    }
+
+    /// `Sidebar()…` given to `.navigationSidebar`: the drawer's look and its footer.
+    fn sidebar_spec(&mut self, e: &Expr, indent: usize) -> String {
+        let p = pad(indent);
+        // A sidebar bound to a name: its value, a `SidebarSpec` too.
+        if matches!(e.kind, ExprKind::Name(_)) {
+            return self.expr(e);
+        }
+        let Some(chain) = unwind(e).filter(|c| c.name == "Sidebar") else {
+            return self
+                .unsupported(e.span, "a `.navigationSidebar` other than `Sidebar()…` on the native host");
+        };
+        if !chain.call.args.is_empty() || chain.call.trailing.is_some() {
+            self.unsupported(
+                chain.call.callee.span,
+                "a sidebar's own rows on the native host (its rows are the destinations)",
+            );
+        }
+        let mut args: Vec<String> = Vec::new();
+        for (name, call) in &chain.mods {
+            let value = call.args.first().map(|a| &a.value);
+            match *name {
+                "surface" | "size" | "contentAlignment" | "searchable" | "themeToggle" => {
+                    if let Some(v) = value {
+                        let v = self.expr(v);
+                        args.push(format!("{name} = {v}"));
+                    }
+                }
+                // `.footer { collapsed in … }` or `.footer { … }`: drawn at the drawer's foot (a
+                // phone's drawer is never folded to its icons).
+                "footer" | "header" => {
+                    let view = match (call.trailing.as_deref(), value) {
+                        (Some(c), _) if !c.params.is_empty() => self.view_closure(c, indent + 1),
+                        (Some(c), _) => {
+                            self.scopes.push("other");
+                            let body = self.view_block(&c.body, indent + 2, None);
+                            self.scopes.pop();
+                            format!("{{ _ ->\n{body}{p}  }}")
+                        }
+                        (None, Some(v)) => format!("{{ _ -> {} }}", self.view_arg(v, indent + 1)),
+                        (None, None) => continue,
+                    };
+                    args.push(format!("{name} = {view}"));
+                }
+                // `.logo({ icon: Mark(), onPress: { … }, accessibilityLabel: "…" })`: the mark in the
+                // drawer's header row (a 36 box), what pressing it does and what it is called.
+                "logo" => match value.map(|v| &v.kind) {
+                    Some(ExprKind::Record(entries)) => {
+                        for entry in entries {
+                            match entry {
+                                RecordEntry::Field { key, value } if key.name == "icon" => {
+                                    let view = self.view_arg(value, indent + 1);
+                                    args.push(format!("logo = {view}"));
+                                }
+                                RecordEntry::Field { key, value } if key.name == "onPress" => {
+                                    let action = match &value.kind {
+                                        ExprKind::Closure(c) => self.closure(c),
+                                        _ => self.expr(value),
+                                    };
+                                    args.push(format!("onLogoPress = {action}"));
+                                }
+                                RecordEntry::Field { key, value } if key.name == "accessibilityLabel" => {
+                                    let v = self.expr(value);
+                                    args.push(format!("logoLabel = {v}"));
+                                }
+                                RecordEntry::Field { key, .. } => {
+                                    self.unsupported(
+                                        key.span,
+                                        format!("a sidebar logo's `{}` on the native host", key.name),
+                                    );
+                                }
+                                RecordEntry::Spread(v) => {
+                                    self.unsupported(
+                                        v.span,
+                                        "a spread in a sidebar's logo on the native host",
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    _ => {
+                        self.unsupported(
+                            call.callee.span,
+                            "a sidebar's `.logo` other than `{ icon:, onPress: }`",
+                        );
+                    }
+                },
+                "label" | "testID" | "id" => {}
+                other => {
+                    self.unsupported(call.callee.span, format!("a sidebar's `.{other}` on the native host"));
+                }
+            }
+        }
+        if args.is_empty() {
+            return "SidebarSpec()".into();
+        }
+        let inner: String = args.iter().map(|a| format!("{p}  {a},\n")).collect();
+        format!("SidebarSpec(\n{inner}{p})")
     }
 
     /// A toolbar's views (`.toolbar { … }` or `.toolbar(a, b)`), as a composable lambda.
@@ -6306,6 +6562,13 @@ impl<'a> Emitter<'a> {
     }
 
     fn expr_kind(&mut self, e: &Expr) -> String {
+        // A `Sidebar()…` held as a value (`let footerless = Sidebar().surface(.docked)`): the
+        // runtime's `SidebarSpec`, as `.navigationSidebar` takes it.
+        if let Some(root) = root_call(e)
+            && let Some(bloom_lang::backend::CallRes::Node("Sidebar")) = self.file.checked.calls.get(&root.id)
+        {
+            return self.sidebar_spec(e, 0);
+        }
         match &e.kind {
             // An integer literal is a `Long` (`Int` is 64-bit), or a `Double` where one is expected.
             ExprKind::Int(n) => match self.ty_of(e) {
