@@ -1,0 +1,16 @@
+// Places to go on a page the DOM draws alone: `navigate(…)` is a same-tab document navigation
+// (`verify-navigate.mjs`), its route's `[segment]` filled from its params, the rest the query, read
+// when it is pressed.
+
+public struct Navigate: View {
+  @State private var tag = "eurovision"
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      Text("Open eurovision").testID("plain").onPress(navigate("/t/eurovision"))
+      Text("Open the tag").testID("param").onPress(navigate("/t/[tag]", ["tag": tag, "from": "bench"]))
+      Button("Change the tag") { tag = "melodifestivalen" }.testID("change")
+    }
+    .padding(.lg)
+  }
+}
