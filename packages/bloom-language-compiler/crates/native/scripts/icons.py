@@ -38,7 +38,11 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          "arrowLeftS",
          # An author's trust badge (TrustBadge's levels 1 and 2); a sensitive media's cover and
          # its content-warning row use eyeOff and alert above.
-         "verifiedBadgeLine"]
+         "verifiedBadgeLine",
+         # The app's chrome (Mention's native host): the header's controls, the bar's tabs and
+         # its compose action, the post's header and the translate action.
+         "search", "menuLine", "quillPen", "home5", "home5Fill", "video", "videoFill",
+         "arrowLeft", "equalizer", "translate2"]
 
 def component(name):
     name = ALIASES.get(name, name)
