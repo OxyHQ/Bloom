@@ -895,6 +895,29 @@ public struct Fixed: View {
     let js = out.code;
     assert!(js.contains("$switch((wide) ? 0 : 1, [() => Text(\"wide\"), () => Text(\"narrow\")])"), "{js}");
     assert!(js.contains("Icon($r(() => on() ? RiVolumeMuteLine : RiVolumeUpLine))"), "{js}");
+    // Where Bloom's TS types resolve, a glyph component is typed as a view; a ternary of two is
+    // still no branch (its arms name components).
+    let glyph = |name: &str| {
+        format!(
+            "export declare const {name}: import(\"react\").ForwardRefExoticComponent<{{ size?: number }}>;\n"
+        )
+    };
+    let (mute, up) = (glyph("RiVolumeMuteLine"), glyph("RiVolumeUpLine"));
+    let bloom =
+        r#"{ "name": "@oxy.so/bloom", "exports": { "./icons/Ri*": { "types": "./icons/Ri*.d.ts" } } }"#;
+    let root = package(
+        "ternary-glyph-typed",
+        &[
+            ("Package.bloom", MANIFEST),
+            ("Sources/Settings/Fixed.bloom", source),
+            ("node_modules/@oxy.so/bloom/package.json", bloom),
+            ("node_modules/@oxy.so/bloom/icons/RiVolumeMuteLine.d.ts", mute.as_str()),
+            ("node_modules/@oxy.so/bloom/icons/RiVolumeUpLine.d.ts", up.as_str()),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/Fixed.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("Icon(on() ? RiVolumeMuteLine : RiVolumeUpLine)"), "{}", out.code);
 }
 
 /// Bloom's `EdgeScrim` (the bench's Scrims screen): its edge a token, its colour the node's own
