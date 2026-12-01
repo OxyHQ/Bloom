@@ -44,7 +44,11 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # The app's chrome (Mention's native host): the header's controls, the bar's tabs and
          # its compose action, the post's header and the translate action.
          "search", "menuLine", "quillPen", "home5", "home5Fill", "video", "videoFill",
-         "arrowLeft", "equalizer", "translate2"]
+         "arrowLeft", "equalizer", "translate2",
+         # The app shell's drawer (Mention's destinations, useMentionDestinations): its rows, their
+         # selected forms, its ✕ and the signed-out footer's glyphs.
+         "close", "searchFill", "film", "broadcast", "megaphoneFill", "bookmarkLine", "hashtag",
+         "listUnordered", "loginBox", "settings3", "settings3Fill"]
 
 def component(name):
     name = ALIASES.get(name, name)

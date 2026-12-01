@@ -551,6 +551,9 @@ fun Text(
   textShadow: TextShadowSpec? = null,
   modifier: Modifier = Modifier,
 ) {
+  // A FAB's label: 8 after its glyph, folded away while the FAB is collapsed.
+  val fabLabel = LocalFabLabel.current
+  if (fabLabel == false) return
   val color = foreground ?: currentForeground
   var style = textStyleOf(font, leading).copy(color = color, fontFamily = BloomFonts.sans())
   if (weight != null) style = style.copy(fontWeight = weight)
@@ -559,7 +562,7 @@ fun Text(
   if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
   BasicText(
     text,
-    modifier,
+    if (fabLabel == true) modifier.padding(start = 8.dp) else modifier,
     style = style,
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
