@@ -3124,6 +3124,7 @@ impl<'a> Emitter<'a> {
         self.locals.push(scope);
         let mut body = String::new();
         self.class_states.clear();
+        let outer_lets = std::mem::take(&mut self.view_lets);
         for m in &v.members {
             match m {
                 Member::State(s) if s.attr == StateAttr::State => {
@@ -3206,6 +3207,15 @@ impl<'a> Emitter<'a> {
                 Member::State(s) => {
                     self.unsupported(s.span, format!("`@{}`", s.attr.word()));
                 }
+                // `let dots = KEYS.map { k in Dot(k) }`, `let row = HStack { … }`: views, not values
+                // Compose can hold; drawn where the body names them, as a body's own view `let`s are.
+                Member::Let(l)
+                    if !l.is_async
+                        && let PatternKind::Bind(name) = &l.pattern.kind
+                        && is_view_or_views(self.ty_of(&l.value)) =>
+                {
+                    self.view_lets.insert(name.name.clone(), l.value.clone());
+                }
                 Member::Let(l) => body.push_str(&self.let_stmt(l, 1)),
                 Member::Fn(f) => body.push_str(&self.func("", f, None, 1)),
                 Member::Effect(e) => {
@@ -3222,6 +3232,7 @@ impl<'a> Emitter<'a> {
             }
         }
         let drawn = self.view_block(&v.body.stmts, 1, Some("modifier"));
+        self.view_lets = outer_lets;
         self.modifier_content = outer_content;
         self.locals.pop();
         let scope_line = if self.needs_scope { "  val scope = rememberCoroutineScope()\n" } else { "" };
@@ -4747,6 +4758,8 @@ impl<'a> Emitter<'a> {
             }
             // A view value (a prop of type `View`): drawn by calling it.
             ExprKind::Name(n) if matches!(self.ty_of(e), Some(Ty::View(_))) => format!("{p}{}()\n", kw(n)),
+            // A list of views (`dots`, a `let` of `KEYS.map { k in Dot(k) }`): each drawn in turn.
+            ExprKind::Call(_) if let Some(text) = self.mapped_views(e, indent) => text,
             _ => match self.view_expr(e, indent, modifier) {
                 Some(text) => text,
                 // A node of Bloom's the runtime does not draw yet (`Header`): reported.
@@ -5847,6 +5860,10 @@ impl<'a> Emitter<'a> {
                 self.scopes.pop();
                 format!("{p}{node}({}) {{\n{body}{p}}}\n", args.join(", "))
             }
+            // `VStack()`, a box with no children (a dot, a spacer): its content is empty.
+            ("VStack" | "HStack" | "ZStack", None) if !args.iter().any(|a| a.starts_with("content = ")) => {
+                format!("{p}{node}({}) {{}}\n", args.join(", "))
+            }
             (_, None) => format!("{p}{node}({})\n", args.join(", ")),
         }
     }
@@ -6023,12 +6040,18 @@ impl<'a> Emitter<'a> {
             },
             _ => None,
         })?;
-        if c.params.len() > 1 {
-            return None;
-        }
+        // `{ (i, x) in … }` over pairs (`xs.enumerated()`): the loop destructures each.
+        let param = match c.params.as_slice() {
+            [] => "it".to_string(),
+            [q] => kw(&q.name.name),
+            items if c.tuple => {
+                let names: Vec<String> = items.iter().map(|q| kw(&q.name.name)).collect();
+                format!("({})", names.join(", "))
+            }
+            _ => return None,
+        };
         let p = pad(indent);
         let list = self.expr(base);
-        let param = c.params.first().map_or_else(|| "it".to_string(), |q| kw(&q.name.name));
         self.scopes.push("other");
         let body = self.view_block(&c.body, indent + 1, None);
         self.scopes.pop();
@@ -7847,6 +7870,15 @@ fn with_type_params(text: String, generics: &[String]) -> String {
 }
 
 /// The call a modifier chain starts from (`Header(…)` of `Header(…).toolbar(…)`).
+/// A view (`HStack { … }`) or a list of them (`KEYS.map { k in Dot(k) }`).
+fn is_view_or_views(ty: Option<&Ty>) -> bool {
+    match ty {
+        Some(Ty::View(_)) => true,
+        Some(Ty::List(element)) => matches!(**element, Ty::View(_)),
+        _ => false,
+    }
+}
+
 fn root_call(e: &Expr) -> Option<&Expr> {
     let ExprKind::Call(call) = &e.kind else { return None };
     match &call.callee.kind {

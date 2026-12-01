@@ -1,0 +1,30 @@
+// A view's own `let` of views (Mention's ChannelInfoDialog step dots): `let dots = KEYS.map { … }`
+// is a list of views and `let title = Text(…)` a view, neither a value Compose holds, so each is
+// drawn where the body names it; `{ (i, k) in … }` over `enumerated()` destructures each pair.
+private let STEPS: [String] = ["intro", "rules", "done"]
+
+public struct StepDots: View {
+  @State private var step = 0
+
+  let title = Text("Steps").font(.headline)
+
+  let dots = STEPS
+    .enumerated()
+    .map {
+      (index, name) in
+      (VStack()
+        .frame(width: .sm, height: .sm)
+        .background(index == step ? .primary : .border)
+        .id(name))
+    }
+
+  let labels = STEPS.map { name in Text(name) }
+
+  var body: some View {
+    VStack {
+      title
+      HStack { dots }.spacing(.sm)
+      HStack { labels }
+    }
+  }
+}
