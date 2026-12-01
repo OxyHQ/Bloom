@@ -216,8 +216,10 @@ inside a view every expression is too.
   are the scales of `spec/language.json`; colour roles are the theme engine's CSS variables, in a
   static stylesheet (`bloom.css`, light and dark), with one glass material.
 
-The build checks the package, compiles the view `--view Module/View` names (by default the app
-target's `App`) and every module it reaches, bundles them with `bun` (minified, tree-shaken) and
+The build compiles the view `--view Module/View` names (by default the app target's `App`) and
+every module it reaches, and checks only those: a module the page does not reach is not built,
+so a file of the package still in migration mode (TS imports, which the DOM build does not
+allow) fails only a page that draws it. It bundles them with `bun` (minified, tree-shaken) and
 writes `index.html` and `bloom.css` beside the bundle. A bundle that reaches React fails the build.
 
 **A Dialog** (`Dialog(…).presented($open)`) is a layer at the end of the body while its binding
