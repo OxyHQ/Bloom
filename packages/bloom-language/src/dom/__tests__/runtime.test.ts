@@ -43,6 +43,7 @@ import {
   m$onDismissed,
   m$onPress,
   m$padding,
+  m$textAlign,
   m$presented,
   m$size,
   m$trailing,
@@ -597,6 +598,20 @@ describe("a stack's text traits", () => {
     setSize('not a size');
     await flush();
     expect(stack.style.getPropertyValue('--bl-text-size')).toBe('');
+    dispose();
+  });
+});
+
+describe('.textAlign', () => {
+  test("aligns a text's lines, again when its value changes", async () => {
+    const [align, setAlign] = $signal('center');
+    const root = host();
+    const dispose = mount(() => m$textAlign(Text('a'), align), root);
+    const text = root.firstElementChild as HTMLElement;
+    expect(text.style.getPropertyValue('text-align')).toBe('center');
+    setAlign('end');
+    await flush();
+    expect(text.style.getPropertyValue('text-align')).toBe('end');
     dispose();
   });
 });

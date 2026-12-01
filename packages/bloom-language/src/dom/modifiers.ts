@@ -380,6 +380,16 @@ export function m$lines(node: Node, v: Value<number>): BloomElement {
   return e;
 }
 
+/**
+ * `.textAlign(.center)`: how a text's lines align. `start` and `end` follow the reading direction;
+ * `left` and `right` are the page's, as React Native's own are on the web.
+ */
+export function m$textAlign(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (a) => ({ 'text-align': a }));
+  return e;
+}
+
 // ---- interaction and accessibility --------------------------------------------------
 
 const FOCUSABLE = new Set(['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA']);
