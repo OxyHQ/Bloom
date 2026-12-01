@@ -183,6 +183,20 @@ export interface SidebarDraw {
   readonly primary?: PrimaryAction;
   /** Folds or unfolds it (the header's button): the shell remembers the reader's choice. */
   readonly onToggle: () => void;
+  /** Closes the drawer it is drawn in (below md): its header's button, and any row's press. */
+  readonly onClose?: () => void;
+}
+
+/** Bloom's close glyph (`RiCloseLine`), the drawer's header button. */
+const CLOSE_GLYPH =
+  'M11.9997 10.5865L16.9495 5.63672L18.3637 7.05093L13.4139 12.0007L18.3637 16.9504L16.9495 18.3646L11.9997 13.4149L7.04996 18.3646L5.63574 16.9504L10.5855 12.0007L5.63574 7.05093L7.04996 5.63672L11.9997 10.5865Z';
+
+/**
+ * The sidebar in the drawer below md (Bloom's mobile `SidebarPanel`): open, its header's button
+ * closing the drawer rather than folding it.
+ */
+export function drawDrawerSidebar(draw: SidebarDraw): HTMLElement {
+  return panel(draw, false, true);
 }
 
 /**
@@ -206,10 +220,17 @@ export function drawSidebar(draw: SidebarDraw): HTMLElement {
   return forms;
 }
 
-function panel({ options, destinations, primary, onToggle }: SidebarDraw, collapsed: boolean) {
+function panel(
+  { options, destinations, primary, onToggle, onClose }: SidebarDraw,
+  collapsed: boolean,
+  drawer = false,
+) {
   // Out of the flow (sticky), as Bloom's: a material on it filters its backdrop live (`bl-live`).
   const aside = el('aside', `bl-sidebar bl-sidebar-${options.surface} bl-live`);
-  aside.setAttribute('data-bloom-sidebar-form', collapsed ? 'collapsed' : 'expanded');
+  aside.setAttribute(
+    'data-bloom-sidebar-form',
+    drawer ? 'drawer' : collapsed ? 'collapsed' : 'expanded',
+  );
   aside.setAttribute('aria-label', options.label ?? 'Sidebar');
   if (collapsed) aside.classList.add('bl-sb-collapsed');
   if (options.contentAlignment === 'center') aside.classList.add('bl-sb-centred');
@@ -218,10 +239,17 @@ function panel({ options, destinations, primary, onToggle }: SidebarDraw, collap
   const header = el('div', 'bl-sb-header');
   const toggle = el('button', 'bl-sb-collapse');
   toggle.type = 'button';
-  toggle.setAttribute('data-testid', 'sidebar-collapse');
-  toggle.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
-  toggle.appendChild(el('span', 'bl-sb-collapse-glyph')).appendChild(glyph(SIDEBAR_GLYPH, 20));
-  toggle.addEventListener('click', onToggle);
+  if (drawer) {
+    toggle.setAttribute('data-testid', 'sidebar-close');
+    toggle.setAttribute('aria-label', 'Close sidebar');
+    toggle.appendChild(glyph(CLOSE_GLYPH, 20));
+    if (onClose) toggle.addEventListener('click', onClose);
+  } else {
+    toggle.setAttribute('data-testid', 'sidebar-collapse');
+    toggle.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+    toggle.appendChild(el('span', 'bl-sb-collapse-glyph')).appendChild(glyph(SIDEBAR_GLYPH, 20));
+    toggle.addEventListener('click', onToggle);
+  }
   header.appendChild(toggle);
 
   const main = el('div', 'bl-sb-main');
@@ -293,10 +321,17 @@ export function drawTopBar(onOpen: () => void): HTMLElement {
   const button = el('button', 'bl-ph-back bl-material bl-live');
   button.type = 'button';
   button.setAttribute('aria-label', 'Open navigation');
-  const icon = el('span', 'bl-icon');
-  icon.setAttribute('aria-hidden', 'true');
-  icon.appendChild(glyph(MENU_GLYPH, 20));
-  button.appendChild(icon);
+  // Its glyph is the menu's, and the close glyph while the drawer is open (`AppShellHeader`'s
+  // `menuOpen`); its name stays.
+  for (const [path, cls] of [
+    [MENU_GLYPH, 'bl-shell-menu-glyph'],
+    [CLOSE_GLYPH, 'bl-shell-menu-close'],
+  ] as const) {
+    const icon = el('span', `bl-icon ${cls}`);
+    icon.setAttribute('aria-hidden', 'true');
+    icon.appendChild(glyph(path, 20));
+    button.appendChild(icon);
+  }
   button.addEventListener('click', onOpen);
   start.appendChild(button);
   row.appendChild(start);

@@ -19,9 +19,11 @@ import {
   type DestinationOptions,
   destinationsOf,
   drawBottomBar,
+  drawDrawerSidebar,
   drawSidebar,
   drawTopBar,
   type PrimaryAction,
+  type SidebarDraw,
   type SidebarOptions,
   sidebarOf,
 } from './navigation';
@@ -278,7 +280,7 @@ function hasNavigation(shell: ShellOptions): boolean {
  */
 function shellCss(scope: string, shell: ShellOptions, expanded: string | undefined): string {
   const root = `.bl-shell[data-bloom-layout="${scope}"]`;
-  const frame = `${root} > .bl-shell-frame`;
+  const frame = `${root} .bl-shell-frame`;
   const nav = hasNavigation(shell);
   const navFrom = BREAKPOINTS.md!;
   const gap = shell.gap ?? shell.gutter;
@@ -318,7 +320,7 @@ function shellCss(scope: string, shell: ShellOptions, expanded: string | undefin
           : '0px';
       let rules = `${frame}{--bl-frame:${outer}px;--bl-frame-block:${flush ? 0 : outer}px;--bl-body-block:${flush ? outer : 0}px;--bl-frame-end:${outer}px;--bl-panel-radius:${framed ? PANEL_RADIUS : 0}px;--bl-framed-display:${framed ? 'flex' : 'none'};--bl-gap:${gap}px;--bl-envelope:${framed ? `${room}px` : '100%'};--bl-frame-start:${centred};--bl-nav-display:${inFlow ? 'flex' : 'none'};--bl-nav-width:${navWidth}px;--bl-nav-gap:${navGap}px;--bl-nav-capacity:${capacity ? 1 : 0}}`;
       if (nav) {
-        rules += `${root} > .bl-shell-topbar{display:${inFlow ? 'none' : 'flex'}}${root} > .bl-shell-bar{display:${inFlow ? 'none' : 'flex'}}`;
+        rules += `${root} .bl-shell-topbar{display:${inFlow ? 'none' : 'flex'}}${root} > .bl-shell-bar{display:${inFlow ? 'none' : 'flex'}}${inFlow ? `${root} > .bl-shell-drawer,${root} > .bl-shell-scrim{display:none}${root} > .bl-shell-main{transform:none;padding-block:0}${root} .bl-shell-card{border-radius:0}${root} > .bl-shell-bar{transform:none}` : ''}`;
         // Below md the bar floats over the page: its footer sits above it, and the panel keeps
         // the bar's room at its end (`reserveBottomBarSpace`).
         if (!inFlow && drawsBar(shell))
@@ -384,14 +386,46 @@ export function mountShell<P>(
     const envelopeEl = el('div', 'bl-shell-envelope');
     const row = el('div', 'bl-shell-row');
     envelopeEl.appendChild(row);
-    if (hasNavigation(options)) {
-      host.appendChild(drawTopBar(() => host.setAttribute('data-bloom-drawer-open', '')));
-      frame.appendChild(navigation(host, frame, options));
-    }
-    if (hasNavigation(options) && drawsBar(options))
-      host.appendChild(drawBottomBar(options.destinations, options.primary));
     frame.appendChild(envelopeEl);
-    host.appendChild(frame);
+    if (hasNavigation(options)) {
+      // Below md: the drawer (Bloom's `reveal`), its sidebar beside the page, which moves aside
+      // with its corners rounded; a press on the page, Escape, a row or the sidebar's close
+      // closes it.
+      // The page is held where it was while the drawer is open (a window of it, as Bloom's
+      // overlay), and the document scrolls back to it when it closes.
+      let held = 0;
+      const close = () => {
+        if (!host.hasAttribute('data-bloom-drawer-open')) return;
+        host.removeAttribute('data-bloom-drawer-open');
+        globalThis.window?.scrollTo(0, held);
+      };
+      const open = () => {
+        held = globalThis.window?.scrollY ?? 0;
+        host.style.setProperty('--bl-drawer-scroll', `${held}px`);
+        host.setAttribute('data-bloom-drawer-open', '');
+      };
+      const drawer = el('div', 'bl-shell-drawer');
+      drawer.appendChild(drawDrawerSidebar({ ...navigationDraw(host, options), onClose: close }));
+      drawer.addEventListener('click', (event) => {
+        if ((event.target as Element).closest?.('a')) close();
+      });
+      const main = el('div', 'bl-shell-main');
+      const card = el('div', 'bl-shell-card');
+      card.append(drawTopBar(open), frame);
+      main.appendChild(card);
+      const scrim = el('button', 'bl-shell-scrim');
+      scrim.type = 'button';
+      scrim.setAttribute('aria-label', 'Close navigation');
+      scrim.addEventListener('click', close);
+      const onKey = (event: KeyboardEvent) => {
+        if (event.key === 'Escape' && host.hasAttribute('data-bloom-drawer-open')) close();
+      };
+      doc().addEventListener('keydown', onKey);
+      onCleanup(() => doc().removeEventListener('keydown', onKey));
+      frame.insertBefore(navigation(host, frame, options), envelopeEl);
+      host.append(drawer, main, scrim);
+      if (drawsBar(options)) host.appendChild(drawBottomBar(options.destinations, options.primary));
+    } else host.appendChild(frame);
     // The page's panel: the first with no content of its own, or the first.
     const holder = options.panels.find((p) => p.content === undefined) ?? options.panels[0];
     if (holder === undefined) row.appendChild(slot);
@@ -449,18 +483,9 @@ export function mountShell<P>(
   }, true);
 }
 
-/**
- * The navigation's slot in the frame (`data-bloom-shell-nav`): the sidebar, both its forms, the
- * shell's queries showing one. Its fold button folds it at every width where it is open (the
- * reader's choice, `data-bloom-nav-collapsed` on the shell) and does nothing where the row has no
- * room for it open (`--bl-nav-capacity`), as Bloom's disabled button.
- */
-function navigation(host: HTMLElement, frame: HTMLElement, options: ShellOptions): HTMLElement {
-  const slot = el('div', 'bl-shell-nav');
-  slot.setAttribute('data-bloom-shell-nav', '');
-  if (globalThis.console)
-    console.warn('Bloom DOM: below md the shell does not draw its drawer or bottom bar yet');
-  const sidebar = drawSidebar({
+/** What the sidebar is drawn from: the shell's sidebar (Bloom's default look without one). */
+function navigationDraw(host: HTMLElement, options: ShellOptions): SidebarDraw {
+  return {
     options: options.sidebar ?? {
       surface: 'card',
       size: 'md',
@@ -471,7 +496,19 @@ function navigation(host: HTMLElement, frame: HTMLElement, options: ShellOptions
     destinations: options.destinations,
     primary: options.primary,
     onToggle: () => host.toggleAttribute('data-bloom-nav-collapsed'),
-  });
+  };
+}
+
+/**
+ * The navigation's slot in the frame (`data-bloom-shell-nav`): the sidebar, both its forms, the
+ * shell's queries showing one. Its fold button folds it at every width where it is open (the
+ * reader's choice, `data-bloom-nav-collapsed` on the shell) and does nothing where the row has no
+ * room for it open (`--bl-nav-capacity`), as Bloom's disabled button.
+ */
+function navigation(host: HTMLElement, frame: HTMLElement, options: ShellOptions): HTMLElement {
+  const slot = el('div', 'bl-shell-nav');
+  slot.setAttribute('data-bloom-shell-nav', '');
+  const sidebar = drawSidebar(navigationDraw(host, options));
   slot.appendChild(sidebar);
   if (typeof ResizeObserver !== 'undefined') {
     const read = () => {

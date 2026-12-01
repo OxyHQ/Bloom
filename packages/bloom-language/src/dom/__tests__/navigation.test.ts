@@ -106,12 +106,17 @@ describe("a shell's sidebar", () => {
     footers.length = 0;
     const root = host();
     const remove = mountShell(Shell, () => VStack(Text('feed')), root);
-    const forms = [...root.querySelectorAll('[data-bloom-sidebar-form]')];
+    const forms = [...root.querySelectorAll('[data-bloom-shell-nav] [data-bloom-sidebar-form]')];
     expect(forms.map((f) => f.getAttribute('data-bloom-sidebar-form'))).toEqual([
       'expanded',
       'collapsed',
     ]);
-    expect(footers).toEqual([false, true]);
+    // The drawer's (open, below md) is drawn first, then the row's two.
+    expect(footers).toEqual([false, false, true]);
+    const drawer = root.querySelector('.bl-shell-drawer [data-bloom-sidebar-form="drawer"]');
+    expect(drawer?.querySelector('[data-testid=sidebar-close]')?.getAttribute('aria-label')).toBe(
+      'Close sidebar',
+    );
     expect(forms[0]!.querySelector('.bl-sb-footer')?.textContent).toBe('Sign in');
     expect(forms[1]!.querySelector('.bl-sb-footer')?.textContent).toBe('In');
     expect(
@@ -177,6 +182,12 @@ describe("a shell's sidebar", () => {
     ) as HTMLElement;
     menu.click();
     expect(shell.hasAttribute('data-bloom-drawer-open')).toBe(true);
+    // A press on the page beside it closes it, and so does Escape.
+    (root.querySelector('.bl-shell-scrim') as HTMLElement).click();
+    expect(shell.hasAttribute('data-bloom-drawer-open')).toBe(false);
+    menu.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(shell.hasAttribute('data-bloom-drawer-open')).toBe(false);
     const bar = root.querySelector('[data-bloom-shell-bar]') as HTMLElement;
     const tabs = [...bar.querySelectorAll<HTMLAnchorElement>('[role=tab]')];
     // Only Home is `.bar()`: Explore is a sidebar row alone, Write a page.

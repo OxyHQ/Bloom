@@ -470,3 +470,103 @@
   overflow-clip-margin: 1px;
   pointer-events: auto;
 }
+/* The page's column below the shell's own (its top bar and its frame), and, below md, the drawer
+   (Bloom's `reveal`): the sidebar fixed at the start, 260 wide, 8 from the window's edges; the
+   page moved aside beside it, its corners rounded, a press on it closing the drawer. */
+.bl-shell-main,
+.bl-shell-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-width: 0;
+}
+.bl-shell-main {
+  transition: transform 300ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.bl-shell-drawer,
+.bl-shell-scrim {
+  display: none;
+}
+.bl-shell[data-bloom-drawer-open] > .bl-shell-drawer {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  box-sizing: border-box;
+  width: 272px;
+  height: 100dvh;
+  padding: 8px 0 8px 4px;
+}
+.bl-shell-drawer > .bl-sidebar {
+  width: 260px;
+}
+/* Open, the page is a window of itself beside the drawer: fixed, 12 in from the window's top and
+   bottom, its corners rounded, the document held where it was (`--bl-drawer-scroll`). */
+.bl-shell[data-bloom-drawer-open] > .bl-shell-main {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100dvh;
+  padding-block: 12px;
+  overflow: hidden;
+  transform: translateX(284px);
+  background-color: var(--background);
+}
+.bl-shell[data-bloom-drawer-open] .bl-shell-card {
+  flex: 1 1 auto;
+  min-height: 0;
+  border-radius: 28px;
+  overflow: clip;
+}
+.bl-shell[data-bloom-drawer-open] .bl-shell-card > .bl-shell-frame {
+  transform: translateY(calc(-1 * var(--bl-drawer-scroll, 0px)));
+}
+.bl-shell-menu-close,
+.bl-shell[data-bloom-drawer-open] .bl-shell-menu-glyph {
+  display: none;
+}
+.bl-shell[data-bloom-drawer-open] .bl-shell-menu-close {
+  display: flex;
+}
+/* The bar moves with the page, inside its rounded corner, 12 above the window's bottom, over the
+   page's dim. */
+.bl-shell[data-bloom-drawer-open] > .bl-shell-bar {
+  z-index: 31;
+  bottom: 12px;
+  transform: translateX(284px);
+  clip-path: inset(0 round 0 0 0 28px);
+}
+/* Its room is dimmed once more, under the capsule (Bloom's overlay holds the bar over a dim of its
+   own), so the capsule's material reads it through its backdrop. */
+.bl-shell[data-bloom-drawer-open] > .bl-shell-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.05));
+}
+.bl-shell[data-bloom-drawer-open] > .bl-shell-scrim {
+  display: block;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 284px;
+  right: 0;
+  z-index: 30;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  /* Bloom's drawer scrim: the page dimmed in light, lifted in dark. */
+  background-color: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.05));
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-shell-main {
+    transition: none;
+  }
+}
