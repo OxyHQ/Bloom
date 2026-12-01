@@ -702,7 +702,7 @@ fun IconCircle(icon: IconData, size: IconSize = IconSize.xl, modifier: Modifier 
 
 @Composable
 fun Avatar(
-  source: String,
+  source: String?,
   size: AvatarSize = AvatarSize.md,
   modifier: Modifier = Modifier,
   name: String? = null,
@@ -713,7 +713,7 @@ fun Avatar(
 /** `Avatar(url).size(28)`, or an app's own size token (`defineTokens({ avatarSize: { … } })`): a diameter. */
 @Composable
 fun Avatar(
-  source: String,
+  source: String?,
   size: Dp,
   modifier: Modifier = Modifier,
   name: String? = null,
@@ -723,7 +723,7 @@ fun Avatar(
   val clip = shape.shape
   // Bloom's avatar: a circle, filled while its picture loads; with no picture, the initials disc
   // when it has a name or initials (Bloom's `Avatar` fallback), else the plain fill.
-  if (source.isEmpty()) {
+  if (source.isNullOrEmpty()) {
     val text = initials?.trim()?.takeIf { it.isNotEmpty() } ?: name?.let(::avatarInitial)
     if (text != null) {
       val tint = avatarTint(if (initials.isNullOrBlank() && !name.isNullOrBlank()) avatarTintForName(name) else "neutral")
@@ -739,7 +739,7 @@ fun Avatar(
     }
   }
   val box = modifier.size(size).clip(clip).background(Colors.surface)
-  if (source.isEmpty()) Box(box) else BloomImage(source, ContentFit.cover, box, benchMark = false)
+  if (source.isNullOrEmpty()) Box(box) else BloomImage(source, ContentFit.cover, box, benchMark = false)
 }
 
 /** `Avatar.shape`: Bloom's circle, or its squircle (`SQUIRCLE_PATH`, a superellipse of exponent 4.5). */

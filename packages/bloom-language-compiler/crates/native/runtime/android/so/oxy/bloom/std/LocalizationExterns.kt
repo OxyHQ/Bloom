@@ -39,7 +39,7 @@ private fun pluralRules(locale: String): android.icu.text.PluralRules =
     if (locale.isEmpty()) android.icu.util.ULocale.getDefault() else android.icu.util.ULocale.forLanguageTag(locale),
   )
 
-private val placeholder = Regex("""\{(\w+)\}""")
+private val placeholder = kotlin.text.Regex("""\{(\w+)\}""")
 
 /**
  * The string for `key`, its `{name}`s replaced; when no catalog has it, `defaultValue` (Swift's
