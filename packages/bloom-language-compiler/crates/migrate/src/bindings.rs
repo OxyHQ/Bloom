@@ -5,6 +5,7 @@
 //! |---|---|
 //! | `import { toast } from "@oxy.so/bloom/toast"`, `toast.error(m)` | the builtin, `toast(m, type: "error")` |
 //! | `import { RiEarthLine } from "@oxy.so/bloom/icons/RiEarthLine"` as a value | a `Glyph`, `.earth` |
+//! | `import { type HydratedPost } from "@mention/shared-types"` | `import MentionTypes` (the app's own module of them) |
 //!
 //! Each pass rewrites a drafted `.bloom`; migrate keeps it only when the file still checks.
 
@@ -131,6 +132,79 @@ pub fn icon_glyph_values(text: &str, filename: &str) -> Option<String> {
     Some(out)
 }
 
+/// The names a Bloom module of the app declares (`Sources/<Module>/*.bloom`'s `public` structs,
+/// enums, aliases and lets), when the app has that module.
+pub fn module_names(root: &std::path::Path, module: &str) -> Vec<String> {
+    let dir = root.join("Sources").join(module);
+    let Ok(entries) = std::fs::read_dir(&dir) else { return Vec::new() };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let Ok(text) = std::fs::read_to_string(entry.path()) else { continue };
+        for line in text.lines() {
+            let Some(rest) =
+                ["public struct ", "public enum ", "public typealias ", "public let ", "public func "]
+                    .iter()
+                    .find_map(|k| line.strip_prefix(k))
+            else {
+                continue;
+            };
+            let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            if !name.is_empty() {
+                out.push(name);
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// A TS package's names that the app's own Bloom module declares (`@mention/shared-types`'
+/// wire types, written as `Sources/MentionTypes`): read from the module (`import MentionTypes`),
+/// the TS import keeping only the names it does not declare.
+pub fn shared_module(
+    text: &str,
+    filename: &str,
+    package: &str,
+    module: &str,
+    names: &[String],
+) -> Option<String> {
+    if names.is_empty() {
+        return None;
+    }
+    let (file, _, diagnostics) = bloom_lang::parse(text, filename);
+    if !diagnostics.is_empty() {
+        return None;
+    }
+    let mut out = text.to_string();
+    let mut moved = false;
+    for import in &file.imports {
+        let from_package = import.source == package || import.source.starts_with(&format!("{package}/"));
+        let ImportKind::Named(specs) = &import.kind else { continue };
+        if !from_package {
+            continue;
+        }
+        for spec in specs {
+            let local = spec.local().name.clone();
+            // `X as Y` stays: the module's name is `X`.
+            if names.contains(&local)
+                && text[spec.span.start as usize..spec.span.end as usize].split(" as ").count() == 1
+            {
+                out = drop_import(&out, &import.source, &local);
+                moved = true;
+            }
+        }
+    }
+    if !moved {
+        return None;
+    }
+    let line = format!("import {module}\n");
+    if !out.lines().any(|l| l == line.trim_end()) {
+        out.insert_str(0, &line);
+    }
+    Some(out)
+}
+
 /// Whether `file` imports `name` (by that name) from `source`.
 fn imports_name(file: &File, source: &str, name: &str) -> bool {
     file.imports.iter().any(|i| {
@@ -218,6 +292,19 @@ mod tests {
         let out = icon_glyph_values(source, "a.bloom").expect("rewritten");
         assert!(out.contains("Tip(icon: open ? .close : .earth)"), "{out}");
         assert!(!out.contains("@oxy.so/bloom/icons"), "{out}");
+    }
+
+    #[test]
+    fn a_shared_type_is_read_from_the_apps_module() {
+        let names: Vec<String> = ["HydratedPost", "PostUser"].map(String::from).to_vec();
+        let source = "import { type HydratedPost, getEventUrl } from \"@mention/shared-types\"\n\
+                      import { type PostUser } from \"@mention/shared-types/post\"\n\n\
+                      func name(_ post: HydratedPost, _ user: PostUser) -> String { getEventUrl(post.id) }\n";
+        let out =
+            shared_module(source, "a.bloom", "@mention/shared-types", "MentionTypes", &names).expect("moved");
+        assert!(out.starts_with("import MentionTypes\n"), "{out}");
+        assert!(out.contains("import { getEventUrl } from \"@mention/shared-types\""), "{out}");
+        assert!(!out.contains("shared-types/post"), "{out}");
     }
 
     #[test]
