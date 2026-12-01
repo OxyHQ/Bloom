@@ -845,3 +845,55 @@ fn if_case_in_a_body_is_named() {
         out.diagnostics
     );
 }
+
+#[test]
+fn a_function_view_reading_state_is_a_region_built_again() {
+    let root = package(
+        "function_view",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Filters.bloom",
+                r#"func filterRow(_ values: [String], selected: String, pick: (String) -> Void) -> some View {
+  HStack {
+    for value in values {
+      Button(value) { pick(value) }.foreground(selected == value ? .primary : .foreground)
+    }
+  }
+}
+
+func caption() -> some View { Text("Languages") }
+
+public struct Filters: View {
+  @State private var languages: [String]? = nil
+  @State private var language = "en"
+
+  func summary() -> some View { Text(language) }
+
+  var body: some View {
+    VStack {
+      caption()
+      filterRow(languages ?? [], selected: language) { language = $0 }.padding(.md)
+      summary()
+    }
+    .task { languages = ["en", "es"] }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/Filters.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    // Reading state through its arguments: a region over the whole chain, built again on a change.
+    assert!(js.contains("$r(() => m$padding(filterRow("), "{js}");
+    // Reading state through the view's `fn` member.
+    assert!(js.contains("$r(() => summary())"), "{js}");
+    // Reading nothing reactive: called once, as before.
+    assert!(js.contains("caption(), "), "{js}");
+    assert!(!js.contains("$r(() => caption())"), "{js}");
+    if std::env::var_os("BLOOM_DOM_PRINT").is_some() {
+        println!("{js}");
+    }
+}

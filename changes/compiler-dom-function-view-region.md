@@ -1,0 +1,11 @@
+---
+package: '@oxy.so/bloom-language-compiler'
+bump: patch
+section: Fixed
+---
+
+- On the DOM renderer, a function that returns a view (`filterRow(languages ?? [], selected:
+  language) { … }`, or a view's own `func`) and reads `@State`, a prop or a derived value is a
+  region drawn again when that value changes, as SwiftUI calls it again with the body. Before, it
+  ran once: it drew what the state held then (nothing before a `.task` filled it) and never
+  updated. A call that reads nothing reactive still runs once.
