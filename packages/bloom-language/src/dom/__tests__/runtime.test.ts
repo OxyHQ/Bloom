@@ -1536,4 +1536,36 @@ describe('a Menu in a pressable row', () => {
     expect(rowPresses).toBe(1);
     dispose();
   });
+
+  test('Enter on its trigger opens the menu and does not press the row', async () => {
+    let rowPresses = 0;
+    const root = host();
+    const dispose = mount(
+      () =>
+        m$onPress(
+          HStack(
+            Text('Eurovision'),
+            Menu(m$label(Button(Text('More')), 'More options'), Item('Not interested')),
+          ),
+          () => {
+            rowPresses += 1;
+          },
+        ),
+      root,
+    );
+    const trigger = root.querySelector('[aria-label="More options"]') as HTMLElement;
+    trigger.focus();
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    trigger.dispatchEvent(enter);
+    // A native button clicks on Enter unless the key was cancelled; jsdom does not, so do it here.
+    if (!enter.defaultPrevented) trigger.click();
+    await flush();
+    expect(rowPresses).toBe(0);
+    expect(document.querySelector('[role=menu]')).not.toBeNull();
+    // Enter on the row itself still presses it.
+    const row = trigger.closest('.bl-pressable') as HTMLElement;
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(rowPresses).toBe(1);
+    dispose();
+  });
 });
