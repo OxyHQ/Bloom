@@ -31,7 +31,9 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # Videos: the reel's music line.
          "music2",
          # A menu's chosen row.
-         "check"]
+         "check",
+         # A removable chip's close glyph (Chip's `RiCloseLine`).
+         "close"]
 
 def component(name):
     name = ALIASES.get(name, name)

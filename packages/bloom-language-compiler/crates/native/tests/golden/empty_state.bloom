@@ -1,0 +1,41 @@
+// Bloom's `EmptyState` on Kotlin: Mention's bare `EmptyState("No relations yet")`, and every
+// modifier: the glyph (bare or on its disc), the description, the compact style, the two actions
+// read from `Button`s (label, glyph, press, disabled, loading, name), an illustration, the
+// suggestions and their name, the caption, and content between the explanation and the actions.
+let peopleGlyph: Glyph = .group
+
+public struct Relations: View {
+  @State var query: String = ""
+  @State var busy: Bool = false
+  let empty: Bool
+
+  var body: some View {
+    VStack {
+      if empty {
+        EmptyState("No relations yet")
+      }
+      EmptyState("Nothing here", Text("Pull to refresh"))
+        .icon(peopleGlyph)
+        .description("People you follow and who follow you appear here.")
+        .media(.circle)
+        .action(Button(Icon(.userAddFill), Text("Find people")).onPress { query = "people" }.loading(busy))
+        .secondaryAction(Button("Retry") { busy = true }.disabled(busy).label("Retry loading"))
+      EmptyState("No results")
+        .icon(peopleGlyph)
+        .media(.glyph)
+        .style(.compact)
+        .suggestions(
+          Button("Rust") { query = "rust" }.id("rust"),
+          Button(Icon(.link), Text("Links")).onPress { query = "links" }
+        )
+        .suggestionsLabel("Try searching")
+        .caption(Text("Searches are private"))
+      EmptyState()
+        .illustration(Avatar("", { name: "Ada" }))
+        .description("Say hello")
+      EmptyState("Inbox zero") {
+        Text("Nothing left to read")
+      }
+    }
+  }
+}
