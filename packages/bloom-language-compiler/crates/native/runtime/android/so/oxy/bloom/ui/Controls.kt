@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -76,11 +77,20 @@ fun Menu(
       },
     ) { trigger() }
     if (open) {
-      Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+      val density = androidx.compose.ui.platform.LocalDensity.current
+      val position = remember(density) {
+        with(density) { MenuBelowTrigger(gap = 4.dp.roundToPx(), gutter = 8.dp.roundToPx()) }
+      }
+      Popup(
+        popupPositionProvider = position,
+        onDismissRequest = { open = false },
+        properties = PopupProperties(focusable = true),
+      ) {
         val shape = RoundedCornerShape(16.dp)
         Column(
           Modifier
             .widthIn(min = 266.dp)
+            .width(androidx.compose.foundation.layout.IntrinsicSize.Max)
             .clip(shape)
             .bloomMaterial(shape, Colors.card)
             .padding(8.dp)
@@ -91,6 +101,34 @@ fun Menu(
         }
       }
     }
+  }
+}
+
+/**
+ * Where Bloom's dropdown opens (`PopupPanel`'s `side: bottom`, `align: start`): 4 under its trigger,
+ * at its start, inside the window's 8 gutter; above the trigger when it has no room below.
+ */
+private class MenuBelowTrigger(private val gap: Int, private val gutter: Int) :
+  androidx.compose.ui.window.PopupPositionProvider {
+  override fun calculatePosition(
+    anchorBounds: androidx.compose.ui.unit.IntRect,
+    windowSize: androidx.compose.ui.unit.IntSize,
+    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+    popupContentSize: androidx.compose.ui.unit.IntSize,
+  ): androidx.compose.ui.unit.IntOffset {
+    val start = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) {
+      anchorBounds.left
+    } else {
+      anchorBounds.right - popupContentSize.width
+    }
+    val x = start.coerceIn(gutter, maxOf(gutter, windowSize.width - gutter - popupContentSize.width))
+    val below = anchorBounds.bottom + gap
+    val y = if (below + popupContentSize.height <= windowSize.height - gutter) {
+      below
+    } else {
+      maxOf(gutter, anchorBounds.top - gap - popupContentSize.height)
+    }
+    return androidx.compose.ui.unit.IntOffset(x, y)
   }
 }
 
