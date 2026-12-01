@@ -969,9 +969,10 @@ impl<'a> Emitter<'a> {
             return None;
         }
         let ExprKind::KeyPath { path, .. } = &state.value.kind else { return None };
-        match path.first().map(|p| p.name.as_str()) {
-            Some("safeAreaInsets") => Some("safeAreaInsets"),
-            Some("contentInsets") => Some("contentInsets"),
+        // Only the whole key (`\.safeAreaInsets`), never a longer path that starts with it.
+        match path.as_slice() {
+            [key] if key.name == "safeAreaInsets" => Some("safeAreaInsets"),
+            [key] if key.name == "contentInsets" => Some("contentInsets"),
             _ => None,
         }
     }

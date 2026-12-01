@@ -811,6 +811,15 @@ fn safe_area_and_content_insets_are_the_runtimes_getters() {
     assert!(js.contains("${(content().bottom satisfies number) + 8.0}"), "{js}");
     assert!(!js.contains("$env("), "{js}");
     assert!(!js.contains("\"react"), "{js}");
+
+    // A longer key path that starts with one never binds the whole insets (the checker refuses
+    // it today, B0212; the emitter takes only the one-name path either way).
+    let longer = "public struct Top: View {\n  @Environment(\\.safeAreaInsets.top) private var top\n  var body: some View {\n    Text(\"\\(top)\")\n  }\n}\n";
+    let root =
+        package("insets-longer", &[("Package.bloom", MANIFEST), ("Sources/Settings/Top.bloom", longer)]);
+    let out = build(&root, "Sources/Settings/Top.bloom", &dom());
+    assert!(!out.code.contains("safeAreaInsets()"), "{}", out.code);
+    assert!(out.diagnostics.iter().any(|d| d.code == "B0212"), "{:#?}", out.diagnostics);
 }
 
 /// A menu (`menu.ts`): the bench's Menus screen, its rows and their own modifiers, the section's
