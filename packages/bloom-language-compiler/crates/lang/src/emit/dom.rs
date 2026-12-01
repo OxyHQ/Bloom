@@ -1059,8 +1059,11 @@ impl Emitter<'_> {
     /// and no TS component) whose call reads something reactive: its arguments, or the view's own
     /// state through a `fn` member. Modifiers bind their own arguments, so only the base counts.
     fn dom_function_view(&self, expr: &Expr) -> Option<ExprId> {
-        if !matches!(self.ck.types.get(&expr.id), Some(Ty::View(_))) {
-            return None;
+        // A view, or a view that may be nothing (`-> View?`, an `if` with no `else`).
+        match self.ck.types.get(&expr.id) {
+            Some(Ty::View(_)) => {}
+            Some(Ty::Option(inner)) if matches!(**inner, Ty::View(_)) => {}
+            _ => return None,
         }
         let mut base = expr;
         loop {
