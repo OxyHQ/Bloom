@@ -488,6 +488,7 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
     }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
+    let routes = options.root.as_deref().map(bindings::app_routes).unwrap_or_default();
     let mention_types =
         options.root.as_deref().map(|r| bindings::module_names(r, "MentionTypes")).unwrap_or_default();
     let query_keys = options
@@ -495,7 +496,7 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         .as_deref()
         .map(|r| bindings::file_names(&r.join("lib/queryKeys.bloom")))
         .unwrap_or_default();
-    let passes: [Pass; 25] = [
+    let passes: [Pass; 26] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -522,6 +523,8 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         &|text| swiftui::icons(text, &target),
         // A Bloom icon handed on as a value (`RowIcon(icon: RiEarthLine)`): a `Glyph`, `.earth`.
         &|text| bindings::icon_glyph_values(text, &target),
+        // expo-router's `router.push("/jobs/\(id)")`: the language's checked `navigate` (core27's bridge).
+        &|text| bindings::router_navigate(text, &target, &routes),
         // `s.startsWith(p)` as Swift's `s.hasPrefix(p)`, on a Bloom `String` (never a TS value).
         &|text| typed::swift_string_names(text, &target, options),
         // Every deprecation bloomc gives a fix for (B0951: a built-in spelled with its JS name,
