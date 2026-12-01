@@ -569,7 +569,7 @@ function tokensPage() {
     }
     if (set === 'color') {
       lines.push(
-        `A colour token is a role above (on native the theme's colour named first, on the web the CSS variable), a role at an opacity of the ${tokenLink('opacity', TOKENS_DOC)} scale (${code("'primary/10'")}), or an app colour from ${code('defineTokens({ color })')}.`,
+        `A colour token is a role above (on native the theme's colour named first, on the web the CSS variable), a role at an opacity of the ${tokenLink('opacity', TOKENS_DOC)} scale (${code("'primary/10'")}), or an app colour from ${code('defineTokens({ color })')}. On the web, ${code('role/NN')} is ${code('color-mix(in oklab, role NN%, transparent)')}, as Tailwind v4's opacity modifier.`,
         '',
       );
     }

@@ -6,8 +6,8 @@
  *
  * The language writes `bg-primary/60` as `var(--bl-primary-60)` inline (the
  * `var()` react-native-web passes through), the custom property declared in
- * its ink sheet as `color-mix(in srgb, var(--primary) 60%, transparent)`;
- * Tailwind writes its own `color-mix()` over its theme variable, in oklab. jsdom
+ * its ink sheet as `color-mix(in oklab, var(--primary) 60%, transparent)`;
+ * Tailwind writes its own `color-mix()` over its theme variable, also in oklab. jsdom
  * drops a mix's percentage, so the web parity suite cannot compare them
  * exactly. Here Chrome computes both and paints each over white and over
  * black: the two are equal when they paint the same pixels (a mix with

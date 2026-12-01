@@ -61,14 +61,14 @@ function color(v: string | null | undefined): string | undefined {
   if (v == null) return undefined;
   // The fill of the surface the view is on (`useSurfaceFill()`), else the page's.
   if (v === 'surfaceFill') return 'var(--bloom-surface, var(--background))';
-  // A role at an opacity (`primary/10`): the role mixed with transparent in sRGB, as the React
+  // A role at an opacity (`primary/10`): the role mixed with transparent in oklab, as the React
   // path's ink is (`style.ts`'s `webInk`).
   const slash = v.indexOf('/');
   if (slash > 0) {
     const base = color(v.slice(0, slash));
-    const at = tokens.opacity[v.slice(slash + 1)] ?? Number(v.slice(slash + 1)) / 100;
-    if (base !== undefined && Number.isFinite(Number(at))) {
-      return `color-mix(in srgb, ${base} ${Number((Number(at) * 100).toFixed(4))}%, transparent)`;
+    const at = Number(tokens.opacity[v.slice(slash + 1)] ?? Number(v.slice(slash + 1)) / 100);
+    if (base !== undefined && Number.isFinite(at)) {
+      return `color-mix(in oklab, ${base} ${Number((at * 100).toFixed(4))}%, transparent)`;
     }
   }
   return tokens.colors[v] ?? v;
