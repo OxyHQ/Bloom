@@ -677,7 +677,8 @@ fun Avatar(
   name: String? = null,
   initials: String? = null,
   shape: AvatarShape = AvatarShape.circle,
-) = Avatar(source, size.dp, modifier, name, initials, shape)
+  placeholderColor: String? = null,
+) = Avatar(source, size.dp, modifier, name, initials, shape, placeholderColor)
 
 /** `Avatar(url).size(28)`, or an app's own size token (`defineTokens({ avatarSize: { … } })`): a diameter. */
 @Composable
@@ -688,6 +689,7 @@ fun Avatar(
   name: String? = null,
   initials: String? = null,
   shape: AvatarShape = AvatarShape.circle,
+  placeholderColor: String? = null,
 ) {
   // No picture (`none`, or an empty URL): the initials disc, or the plain fill.
   val source = source.orEmpty()
@@ -698,13 +700,18 @@ fun Avatar(
     val text = initials?.trim()?.takeIf { it.isNotEmpty() } ?: name?.let(::avatarInitial)
     if (text != null) {
       val tint = avatarTint(if (initials.isNullOrBlank() && !name.isNullOrBlank()) avatarTintForName(name) else "neutral")
+      // The app's own colour (`placeholderColor`, an account's seed colour) over the tint's, with
+      // a white letter (Avatar.tsx's `fallbackColor` and `fallbackTextColor`).
+      val own = avatarPlaceholderArgb(placeholderColor)
+      val fill = own?.let { Color(it) } ?: tint.first
+      val letter = if (own != null) Color(AVATAR_PLACEHOLDER_LETTER) else tint.second
       // The initial's type follows the disc as drawn: a frame past the size rungs (Profile's 82)
       // takes the large rule (Bloom's `getInitialsTextStyle`), not the rung's.
       androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier.size(size).clip(clip).background(tint.first),
+        modifier.size(size).clip(clip).background(fill),
         contentAlignment = Alignment.Center,
       ) {
-        BasicText(text, style = avatarInitialsType(maxWidth.value).copy(color = tint.second, fontFamily = BloomFonts.sans()))
+        BasicText(text, style = avatarInitialsType(maxWidth.value).copy(color = letter, fontFamily = BloomFonts.sans()))
       }
       return
     }

@@ -5346,14 +5346,18 @@ impl<'a> Emitter<'a> {
                     args.push(format!("items = {items}"));
                     continue;
                 }
-                // `Avatar(url, { name: n, initials: i })`: the fallback disc's name and initials.
+                // `Avatar(url, { name: n, initials: i, placeholderColor: c })`: the fallback disc's
+                // name and initials, and the app's own fill for it (a CSS colour's text).
                 ("Avatar", None) if positional == 1 => {
                     positional += 1;
                     if let ExprKind::Record(entries) = &a.value.kind {
                         for entry in entries {
                             match entry {
                                 RecordEntry::Field { key, value }
-                                    if matches!(key.name.as_str(), "name" | "initials") =>
+                                    if matches!(
+                                        key.name.as_str(),
+                                        "name" | "initials" | "placeholderColor"
+                                    ) =>
                                 {
                                     args.push(format!("{} = {}", key.name, self.expr(value)));
                                 }

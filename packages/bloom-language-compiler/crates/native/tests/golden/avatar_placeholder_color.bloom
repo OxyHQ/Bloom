@@ -1,0 +1,17 @@
+// An avatar's own fill on Kotlin (Mention's ProfileCard and PostItem rail): `placeholderColor`, an
+// account's seed colour as a CSS colour's text, fills the initials disc over the name's tint, with
+// a white letter; none (or an empty string) keeps the tint.
+public struct Faces: View {
+  let url: String?
+  let name: String
+  let seed: String?
+
+  var body: some View {
+    HStack {
+      Avatar(url, { name: name, placeholderColor: seed })
+      Avatar(none, { name: name, placeholderColor: "#1877f2" }).size(.lg)
+      Avatar(url, { initials: "AB", placeholderColor: seed ?? "" }).shape(.squircle)
+      Avatar(url, { name: name })
+    }
+  }
+}
