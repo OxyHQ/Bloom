@@ -187,7 +187,7 @@ fn keyed_queries_call_the_data_layer_by_its_parameters() {
     );
     assert!(data.contains("typealias ModelHandle<T> = Any?"), "{data}");
     assert!(
-        data.contains("\nval QueryCache__shared: QueryCache = QueryCache(handle = queryCacheShared())"),
+        data.contains("\nval QueryCache__shared: QueryCache = QueryCache(queryCacheShared())"),
         "{data}"
     );
     assert!(!data.contains("  val shared"), "{data}");

@@ -702,8 +702,13 @@ impl<'a> Emitter<'a> {
         let labels: Vec<String> =
             f.params.iter().map(|p| crate::param_info(p, true).label.unwrap_or_else(|| "_".into())).collect();
         let name = static_name(&crate::init_name(owner, labels.iter().map(|l| Some(l.as_str()))));
-        let ret = if f.ret.is_some() { format!("{owner}?") } else { owner.to_string() };
         let def = self.file.checked.defs.iter().find(|d| d.name == owner && d.class.is_none()).cloned();
+        // A generic type's (`extension QuerySpec { init(…) }`): `QuerySpec<T>`, the factory's
+        // own type parameters (`with_type_params`).
+        let generics: Vec<String> = def.as_ref().map(|d| d.generics.clone()).unwrap_or_default();
+        let owner_ty =
+            if generics.is_empty() { owner.to_string() } else { format!("{owner}<{}>", generics.join(", ")) };
+        let ret = if f.ret.is_some() { format!("{owner_ty}?") } else { owner_ty.clone() };
         let fields: Vec<bloom_lang::backend::FieldDef> = def.map(|d| d.fields().to_vec()).unwrap_or_default();
         let mut whole = fields.is_empty();
         for stmt in &f.body.stmts {
@@ -741,7 +746,7 @@ impl<'a> Emitter<'a> {
             .filter(|n| fields.iter().any(|f| f.name == *n))
             .collect();
         if whole {
-            let _ = writeln!(head, "{p}var self: {owner}");
+            let _ = writeln!(head, "{p}var self: {owner_ty}");
         } else {
             for field in &fields {
                 let written = declared.iter().find(|(n, _, _)| *n == field.name);
@@ -1783,6 +1788,10 @@ impl<'a> Emitter<'a> {
                     if f.params.first().is_some_and(|p| p.name.name == "self") {
                         f.params.remove(0);
                     }
+                    // The class's own type parameters are the member's already (`Mutation<Input,
+                    // Output>`'s `callAsFunction`), not its own.
+                    let own = self.owner_generics.clone();
+                    f.generics.retain(|g| !own.contains(&g.name));
                     body.push_str(&self.func("", &f, None, indent));
                 } else {
                     let saved = std::mem::replace(&mut self.lowered_fn, true);
@@ -2188,7 +2197,12 @@ impl<'a> Emitter<'a> {
             .cloned()
             .collect();
         self.actor = c.actor;
+        // A generic class's statics take its parameters (`fun <Input, Output> Mutation__make`); its
+        // members have them already (`class_body_members`).
+        let own_generics = self.decl_generics(name, &c.generics);
+        let outer_generics = std::mem::replace(&mut self.owner_generics, own_generics);
         let methods = self.class_body(name, &rest, 1);
+        self.owner_generics = outer_generics;
         self.actor = false;
         self.observed_stores = saved_stores;
         let methods = match compare {
@@ -2249,10 +2263,11 @@ impl<'a> Emitter<'a> {
             let v = self.expr(v);
             return format!("  {over}{vis}var {name}{annotated} by BloomLazy {{ {v} }}\n");
         }
-        // `var cursor: String?` starts as none, as Swift's optional does.
+        // `var cursor: String?` starts as none, as Swift's optional `var` does; a `let` is set
+        // once, by the `init` (`let onError: ((Error) -> Void)?`).
         let none = Expr { id: bloom_lang::backend::ExprId(u32::MAX), kind: ExprKind::None, span: field.span };
         let value = value.or(match ty.map(|t| &t.kind) {
-            Some(TypeKind::Optional(_)) => Some(&none),
+            Some(TypeKind::Optional(_)) if mutable => Some(&none),
             _ => None,
         });
         // `var count = 0 { willSet { … } didSet { … } }`: Kotlin's `set`, the observers around the
@@ -5347,6 +5362,7 @@ impl<'a> Emitter<'a> {
             .get(callee)
             .or_else(|| self.decls.views.get(callee))
             .or_else(|| self.decls.structs.get(callee))
+            .or_else(|| self.decls.class_inits.get(callee))
             .cloned();
         self.args_by(params.as_deref(), call)
     }

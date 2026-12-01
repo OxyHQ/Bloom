@@ -58,7 +58,7 @@ class Counter {
 
 @Composable
 fun FeedScreen(modifier: Modifier = Modifier) {
-  var model by remember { mutableStateOf(FeedModel(source = "home")) }
+  var model by remember { mutableStateOf(FeedModel("home")) }
   LaunchedEffect(Unit) {
     model.load()
   }

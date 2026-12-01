@@ -145,6 +145,8 @@ impl EnumInfo {
 #[derive(Debug, Clone, Default)]
 pub struct Decls {
     pub structs: BTreeMap<String, Vec<ParamInfo>>,
+    /// A class's `init`'s parameters, when it has one (`Mutation`'s).
+    pub class_inits: BTreeMap<String, Vec<ParamInfo>>,
     /// The parameters of every file's lowered static functions (`QuerySpec$$init$key$…`).
     pub lowered_params: BTreeMap<String, Vec<ParamInfo>>,
     pub enums: BTreeMap<String, EnumInfo>,
@@ -362,6 +364,21 @@ impl Decls {
                 ItemKind::Class(c) => {
                     self.declared.insert(c.name.name.clone());
                     self.classes.insert(c.name.name.clone());
+                    // Its one `init`'s parameters (Kotlin's primary constructor), for a call that
+                    // names them or ends in a trailing closure (`Mutation(key:, optimistic:) { … }`).
+                    let inits: Vec<&FnDecl> = c
+                        .body
+                        .members
+                        .iter()
+                        .filter_map(|m| match &m.kind {
+                            TypeMemberKind::Func(f) if f.name.name == "init" => Some(f),
+                            _ => None,
+                        })
+                        .collect();
+                    if let [init] = inits.as_slice() {
+                        let params = init.params.iter().map(|p| param_info(p, true)).collect();
+                        self.class_inits.insert(c.name.name.clone(), params);
+                    }
                     self.members(&c.name.name, &c.body);
                     self.conformances(&c.name.name, &c.body.conformances);
                 }

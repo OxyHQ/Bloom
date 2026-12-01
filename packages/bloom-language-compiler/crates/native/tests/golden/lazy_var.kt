@@ -24,7 +24,7 @@ class Report(rows: List<Long>) {
 }
 
 fun run(): Tuple4<Long, Long, Long, String> {
-  val r = Report(rows = listOf(1L, 2L, 3L))
+  val r = Report(listOf(1L, 2L, 3L))
   val a = r.total
   val b = r.total
   return Tuple4(a, b, r.computed, r.label)

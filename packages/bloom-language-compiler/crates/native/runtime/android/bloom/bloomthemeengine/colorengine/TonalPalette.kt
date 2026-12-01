@@ -28,7 +28,7 @@ class TonalPalette(hue: Double, chroma: Double, key: Hct?) {
         return known
       }
     }
-    val made = KeyColor(hue = hue, requestedChroma = chroma).create()
+    val made = KeyColor(hue, chroma).create()
     key = made
     return made
   }
@@ -53,11 +53,11 @@ fun tonalPaletteFromInt(argb: Long): TonalPalette {
 }
 
 fun tonalPaletteFromHct(hct: Hct): TonalPalette {
-  return TonalPalette(hue = hct.hue, chroma = hct.chroma, key = hct)
+  return TonalPalette(hct.hue, hct.chroma, hct)
 }
 
 fun tonalPaletteFromHueAndChroma(hue: Double, chroma: Double): TonalPalette {
-  return TonalPalette(hue = hue, chroma = chroma, key = null)
+  return TonalPalette(hue, chroma, null)
 }
 
 class KeyColor(hue: Double, requestedChroma: Double) {
