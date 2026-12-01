@@ -5730,8 +5730,16 @@ impl<'a> Emitter<'a> {
             }
             let value = match (node, *name, arg) {
                 ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
-                // A sparkline's own options are its tint, shape, fill and name; `.foreground` as its
-                // line's colour (#1332) is not read yet.
+                // `.foreground(role)` paints a sparkline's line (a chart's mark, as SwiftUI's
+                // `.foregroundStyle`), over `.tint`'s tone: its own, the last one chained (#1332's
+                // `ownForeground`), never one handed down from a view around it.
+                ("Sparkline", "foreground" | "foregroundStyle", Some(a)) => {
+                    let color = self.token_or_expr(node, "foreground", &a.value);
+                    args.retain(|x| !x.starts_with("color = "));
+                    args.push(format!("color = {color}"));
+                    continue;
+                }
+                // A sparkline's other options are its tint, shape, fill and name.
                 ("Sparkline", n, _) if !matches!(n, "tint" | "shape" | "filled" | "label") => {
                     self.unsupported(m.callee.span, format!("a sparkline's `.{n}`"));
                     continue;
@@ -6020,10 +6028,21 @@ impl<'a> Emitter<'a> {
                         {
                             args.push(format!("{} = Space.{}", key.name, token_name(token)));
                         }
+                        // An app's own length (`trendSizes.space.trendW`, a `defineTokens` space
+                        // token, a `Dp`), as `.frame` reads it.
+                        ExprKind::Field(..)
+                            if !matches!(self.ty_of(value), Some(Ty::Str | Ty::Strings(_))) =>
+                        {
+                            let v = self.token_or_expr("Sparkline", "length", value);
+                            args.push(format!("{} = {v}", key.name));
+                        }
                         _ => {
                             self.unsupported(
                                 value.span,
-                                format!("a sparkline's `{}` other than a written space token", key.name),
+                                format!(
+                                    "a sparkline's `{}` other than a space token or an app length",
+                                    key.name
+                                ),
                             );
                         }
                     }
