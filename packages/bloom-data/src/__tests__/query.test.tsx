@@ -134,6 +134,25 @@ describe('the cache', () => {
     }
   });
 
+  it('joins a first read in flight on invalidate, and supersedes one once a value is held', async () => {
+    const { calls, fetch } = server();
+    const first = cache.run(['lists'], fetch('lists'));
+    const joined = cache.run(['lists'], fetch('lists'), { force: true });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.signal.aborted).toBe(false);
+    calls[0]?.resolve('a');
+    await expect(first).resolves.toBe('a');
+    await expect(joined).resolves.toBe('a');
+
+    const second = cache.run(['lists'], fetch('lists'), { force: true });
+    second.catch(() => {});
+    const third = cache.run(['lists'], fetch('lists'), { force: true });
+    expect(calls).toHaveLength(3);
+    expect(calls[1]?.signal.aborted).toBe(true);
+    calls[2]?.resolve('b');
+    await expect(third).resolves.toBe('b');
+  });
+
   it('cancel fires the fetch signal and changes nothing', async () => {
     const { calls, fetch } = server();
     cache.set(['feed'], 'held');
@@ -184,6 +203,26 @@ describe('the cache', () => {
     expect(cache.get(['post', 7])).toBeUndefined();
   });
 
+  it('a key read with persists: false reaches an installed client as an unpersisted query', async () => {
+    const data = new Map<string, unknown>();
+    const built: unknown[] = [];
+    const client: InstalledClient = {
+      getQueryData: (key) => data.get(hashKey(key)),
+      setQueryData: (key, value) => data.set(hashKey(key), value),
+      invalidateQueries: () => {},
+      cancelQueries: () => {},
+      getQueryCache: () => ({
+        subscribe: () => () => {},
+        build: (_client, options) => built.push(options),
+      }),
+    };
+    cache.install(client);
+    await cache.fetch({ key: ['membership', 1], fetch: async () => 'body', persists: false });
+    await cache.fetch({ key: ['feed'], fetch: async () => 'posts' });
+    expect(data.get(hashKey(['membership', 1]))).toBe('body');
+    expect(built).toEqual([{ queryKey: ['membership', 1], meta: { persist: false } }]);
+  });
+
   it('lists the arguments of the mutations of a key in flight', () => {
     const done = cache.mutationStarted(['like'], 'p1');
     cache.mutationStarted(['like'], 'p2');
@@ -194,6 +233,26 @@ describe('the cache', () => {
 });
 
 describe('useKeyedQuery', () => {
+  it('stops loading when the first read fails, and keeps the error while it reads again', async () => {
+    const { calls, fetch } = server();
+    const out: { view?: KeyedQueryView<unknown> } = {};
+    render(
+      createElement(Reader, {
+        queryKey: ['blocked'],
+        fetch: fetch('blocked'),
+        out,
+        options: { retry: 0 },
+      }),
+    );
+    expect(out.view).toMatchObject({ isLoading: true, isFetching: true });
+    await settle(() => calls[0]?.reject(new Error('down')));
+    expect(out.view).toMatchObject({ value: undefined, isLoading: false, isFetching: false });
+    expect(out.view?.error).toBeInstanceOf(Error);
+    update(() => void out.view?.handle.refetch().catch(() => {}));
+    expect(out.view).toMatchObject({ isLoading: false, isFetching: true });
+    await settle(() => calls[1]?.resolve(['ok']));
+    expect(out.view).toMatchObject({ value: ['ok'], isLoading: false, error: undefined });
+  });
   it('reads once, shows the value, and refetches on invalidate', async () => {
     const { calls, fetch } = server();
     const out: { view?: KeyedQueryView<unknown> } = {};
@@ -374,6 +433,31 @@ describe('usePagedQuery', () => {
 });
 
 describe('install', () => {
+  it("reads the installed client's readers of a key again on refetch, and waits for them", async () => {
+    let finish: (() => void) | undefined;
+    const asked: unknown[] = [];
+    cache.install({
+      getQueryData: () => undefined,
+      setQueryData: () => undefined,
+      invalidateQueries: (filters) => {
+        asked.push(filters);
+        return new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+      },
+      cancelQueries: () => undefined,
+    });
+    let done = false;
+    const refetch = cache.refetch({ key: ['event', 1] }).then(() => {
+      done = true;
+    });
+    expect(asked).toEqual([{ queryKey: ['event', 1], exact: undefined }]);
+    await Promise.resolve();
+    expect(done).toBe(false);
+    finish?.();
+    await refetch;
+    expect(done).toBe(true);
+  });
   it('mirrors a react-query client both ways', async () => {
     const data = new Map<string, unknown>();
     let listener:
@@ -417,5 +501,70 @@ describe('install', () => {
     expect(invalidated).toEqual([{ queryKey: ['feed'], exact: undefined, refetchType: 'active' }]);
     uninstall();
     expect(listener).toBeUndefined();
+  });
+
+  it("takes the client's query defaults while installed, under the app's own", async () => {
+    const client: InstalledClient = {
+      getQueryData: () => undefined,
+      setQueryData: () => undefined,
+      invalidateQueries: () => undefined,
+      cancelQueries: () => undefined,
+      getDefaultOptions: () => ({
+        queries: { retry: false, staleTime: 60_000, gcTime: 1_000, refetchOnWindowFocus: false },
+      }),
+    };
+    const uninstall = cache.install(client);
+    expect(cache.defaults).toEqual({
+      retry: 0,
+      staleTime: 60_000,
+      gcTime: 1_000,
+      refetchOnFocus: false,
+    });
+    // `retry: false`: the first failure is the answer.
+    let tries = 0;
+    await expect(
+      cache.run(['x'], async () => {
+        tries++;
+        throw new Error('down');
+      }),
+    ).rejects.toThrow('down');
+    expect(tries).toBe(1);
+    cache.configure({ staleTime: 5_000 });
+    expect(cache.defaults.staleTime).toBe(5_000);
+    uninstall();
+    expect(cache.defaults).toEqual({ staleTime: 5_000 });
+  });
+
+  it("asks a client's retry function, with the failures so far and the error", async () => {
+    const asked: [number, string][] = [];
+    jest.useFakeTimers();
+    try {
+      cache.install({
+        getQueryData: () => undefined,
+        setQueryData: () => undefined,
+        invalidateQueries: () => undefined,
+        cancelQueries: () => undefined,
+        getDefaultOptions: () => ({
+          queries: {
+            retry: (failures: number, error: unknown) => {
+              asked.push([failures, (error as Error).message]);
+              return failures < 1;
+            },
+          },
+        }),
+      });
+      const read = cache.run(['y'], async () => {
+        throw new Error('down');
+      });
+      const failed = expect(read).rejects.toThrow('down');
+      await jest.advanceTimersByTimeAsync(1000);
+      await failed;
+      expect(asked).toEqual([
+        [0, 'down'],
+        [1, 'down'],
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

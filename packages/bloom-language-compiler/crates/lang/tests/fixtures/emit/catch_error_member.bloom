@@ -1,0 +1,40 @@
+// A class's member named `error` is read and written through implicit `self` in a method with a
+// `do`/`catch` (oxy-services-bloom-1's sign-in flow): the error a catch binds, Swift's implicit
+// `error` or a named one, is a name of its body alone.
+public enum FlowMessage { case sent, failed }
+
+struct Failure: Error {}
+
+func describe(_ error: Error) -> String { "failed" }
+
+func send(_ ok: Bool) throws -> FlowMessage {
+  if !ok { throw Failure() }
+  return .sent
+}
+
+public final class Flow {
+  public var error: FlowMessage? = none
+  public var problem: String = ""
+
+  public init() {}
+
+  public func submit(_ ok: Bool) {
+    error = none
+    do {
+      error = try send(ok)
+    } catch {
+      problem = describe(error)
+      self.error = .failed
+    }
+  }
+
+  public func retry(_ ok: Bool) -> FlowMessage? {
+    do {
+      let _ = try send(ok)
+    } catch let caught {
+      problem = describe(caught)
+      error = .failed
+    }
+    return error
+  }
+}

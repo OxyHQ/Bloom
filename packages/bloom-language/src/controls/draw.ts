@@ -135,6 +135,17 @@ export function defineControls(table: Partial<Record<NodeKind, ControlRenderer>>
     if (renderer !== undefined) renderers.set(kind as NodeKind, renderer);
 }
 
+/**
+ * Declares one kind's renderer from the constructor that makes its node, when
+ * it makes one (the input family's). A bundle that tree-shakes then keeps the
+ * renderers of the constructors it calls, and the Bloom components they draw,
+ * and no other: a page that draws a `TextField` carries no `RadioGroup`.
+ * `defineControls` at a module's top level keeps every renderer of its table.
+ */
+export function defineControl(kind: NodeKind, renderer: ControlRenderer): void {
+  if (renderers.get(kind) !== renderer) renderers.set(kind, renderer);
+}
+
 /** The renderer of a control kind, once its family's module has loaded. */
 export function controlOf(kind: NodeKind): ControlRenderer | undefined {
   return renderers.get(kind);

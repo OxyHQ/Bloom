@@ -213,7 +213,7 @@ it('invalidation and refetch skip a disabled reader; its own refetch() still rea
   observer.dispose();
 });
 
-it('a first read that failed is not loading; reading again is', async () => {
+it('a first read that failed is not loading, nor while it is read again (react-query keeps status error)', async () => {
   const { calls, fetch } = server<string>();
   const observer = new KeyedQueryObserver({
     key: ['broken'],
@@ -229,7 +229,7 @@ it('a first read that failed is not loading; reading again is', async () => {
   await flush();
   expect(observer.view()).toMatchObject({ isLoading: false, isFetching: false, error: failure });
   const again = observer.view().handle.refetch();
-  expect(observer.view()).toMatchObject({ isLoading: true, isFetching: true });
+  expect(observer.view()).toMatchObject({ isLoading: false, isFetching: true, error: failure });
   calls[1]?.resolve('ok');
   await again;
   expect(observer.view()).toMatchObject({ isLoading: false, value: 'ok', error: undefined });
@@ -281,5 +281,42 @@ describe('a next page in flight', () => {
     calls[1]?.resolve({ items: ['b'] });
     await more;
     expect(cache.get<{ pages: Page[] }>(['posts'])?.pages.map((p) => p.items)).toEqual([['a']]);
+  });
+});
+
+describe('nextPage', () => {
+  type Page = { items: string[]; next?: string };
+
+  // Mention's jobs/[id]/applications: a cursor already read ends the pages (getNextPageParam's
+  // `pageParams`), as a server that loops its cursor would read forever.
+  it("gets TanStack's getNextPageParam arguments: the last page's param and every page's", async () => {
+    const answers: Record<string, Page> = {
+      first: { items: ['a'], next: 'n2' },
+      n2: { items: ['b'], next: 'n2' },
+    };
+    const seen: unknown[][] = [];
+    const observer = new PagedQueryObserver({
+      key: ['applications'],
+      fetch: async (page: string | undefined) => answers[page ?? 'first'] as Page,
+      initialPage: undefined as string | undefined,
+      nextPage: (last: Page, pages, lastParam, params) => {
+        seen.push([pages.length, lastParam, [...params]]);
+        return last.next !== undefined && !params.includes(last.next) ? last.next : undefined;
+      },
+      cache,
+    });
+    const stop = observer.subscribe(() => {});
+    observer.sync();
+    await flush();
+    expect(observer.view().hasMore).toBe(true);
+    await observer.view().handle.loadMore();
+    const view = observer.view();
+    expect(view.pages.map((p) => p.items)).toEqual([['a'], ['b']]);
+    expect(view.pageParams).toEqual([undefined, 'n2']);
+    expect(view.hasMore).toBe(false);
+    expect(seen).toContainEqual([1, undefined, [undefined]]);
+    expect(seen).toContainEqual([2, 'n2', [undefined, 'n2']]);
+    stop();
+    observer.dispose();
   });
 });

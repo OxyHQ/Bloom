@@ -18,6 +18,7 @@
       "CommandGroup",
       "CommandItem",
       "Divider",
+      "EdgeScrim",
       "Embed",
       "EnvironmentKey",
       "FAB",
@@ -848,6 +849,7 @@
       "RailItem"
     ],
     "page-footer": [
+      "EdgeScrim",
       "PageFooter"
     ],
     "layout": [

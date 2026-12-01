@@ -2168,6 +2168,14 @@ impl<'o> Checker<'o> {
                     let args: Vec<Ty> = args.iter().map(|a| self.resolve_type(a)).collect();
                     substitute(&ty, &args)
                 }
+                // A generic TS type given its arguments (`Ref<MentionTextInputHandle>`, React's
+                // `Ref<T>`): TS's type with them, where it was the bare name (`Ref`), which a
+                // view's declarations then gave its callers (lang-mention-31).
+                TypeName::Ty(Ty::Foreign(text)) if !args.is_empty() && !text.is_empty() => {
+                    let args: Vec<Ty> = args.iter().map(|a| self.resolve_type(a)).collect();
+                    let args: Vec<String> = args.iter().map(|a| self.foreign_argument(a)).collect();
+                    Ty::Foreign(format!("{text}<{}>", args.join(", ")).into())
+                }
                 TypeName::Ty(ty) => ty,
             };
         }
@@ -2206,6 +2214,47 @@ impl<'o> Checker<'o> {
         }
         self.report(diagnostic);
         Ty::Unknown
+    }
+
+    /// A type argument of a TS type (`Ref<T>`'s `T`), as TS writes it: the declarations import
+    /// what it names (a TS or Bloom type imported by name). A type TS has no name for here is
+    /// `unknown`.
+    fn foreign_argument(&self, ty: &Ty) -> String {
+        match self.resolve(ty) {
+            Ty::Int | Ty::Float => "number".into(),
+            Ty::Bool => "boolean".into(),
+            Ty::Str => "string".into(),
+            Ty::Unit => "undefined".into(),
+            Ty::Never => "never".into(),
+            Ty::Date => "Date".into(),
+            Ty::JsError => "Error".into(),
+            Ty::Foreign(text) if !text.is_empty() => text.to_string(),
+            Ty::Strings(set) => {
+                set.values.iter().map(|v| crate::emit::string_literal(v)).collect::<Vec<_>>().join(" | ")
+            }
+            Ty::Option(inner) => format!("{} | undefined", self.foreign_argument(&inner)),
+            Ty::List(inner) => {
+                let item = self.foreign_argument(&inner);
+                if item.contains(' ') { format!("readonly ({item})[]") } else { format!("readonly {item}[]") }
+            }
+            Ty::Any(def) => crate::emit::js_name(&self.out.defs[def].name),
+            Ty::Adt(def, args) => {
+                let d = &self.out.defs[def];
+                let name = match &d.origin {
+                    Origin::Record => return "unknown".into(),
+                    Origin::Ts { path } if !self.out.type_imports.contains(&d.name) => return path.clone(),
+                    Origin::Ts { .. } => return d.name.clone(),
+                    Origin::Local | Origin::Bloom { .. } => crate::emit::js_name(&d.name),
+                };
+                if args.is_empty() {
+                    name
+                } else {
+                    let args: Vec<String> = args.iter().map(|a| self.foreign_argument(a)).collect();
+                    format!("{name}<{}>", args.join(", "))
+                }
+            }
+            _ => "unknown".into(),
+        }
     }
 
     /// Whether a value of `ty` is a dictionary's key or a set's element (Swift's `Hashable`):
@@ -4445,7 +4494,11 @@ impl<'o> Checker<'o> {
                     if let Some(&stateful) = module.modifiers.get(&name.name) {
                         self.modifier_decls.insert(local.name.clone(), stateful);
                     }
-                    self.declare_unique(local, remap(ty, &map), kind.clone());
+                    let id = self.declare_unique(local, remap(ty, &map), kind.clone());
+                    // An `EnvironmentKey` of that module: its value's type, for `@Environment(\.key)`.
+                    if let Some(value) = module.key_values.get(&name.name) {
+                        self.key_values.insert(id, remap(value, &map));
+                    }
                 }
                 None => {
                     self.report(
@@ -4668,7 +4721,11 @@ impl<'o> Checker<'o> {
                         Some(t) => self.resolve_type(t),
                         None => self.const_value(&c.value, None),
                     };
-                    self.declare(&c.name, ty, LocalKind::ModuleConst);
+                    let local = self.declare(&c.name, ty, LocalKind::ModuleConst);
+                    // An `EnvironmentKey`: its value's type, which an importer's `@Environment` reads.
+                    if let Some(value) = self.env_values.get(&c.value.id).cloned() {
+                        self.key_values.insert(local, value);
+                    }
                 }
                 _ => {}
             }
@@ -9780,7 +9837,23 @@ impl<'o> Checker<'o> {
                     .spec("8-effects-tasks-and-concurrency"),
             );
         }
+        // A member read on a call (`try await api.get(…).data`, `await load().next?.uppercased()`):
+        // Swift's `await` covers the whole postfix expression, so each Bloom async call in it is
+        // awaited where it is, and the member read on its value. With none (a TS promise at the
+        // end of a chain), the value is awaited as any other.
+        let member = reads_a_call(core);
+        let before = self.out.implicit_awaits.len();
+        if member {
+            self.covering += 1;
+        }
         let ty = self.expr(inner, None);
+        if member {
+            self.covering -= 1;
+            if self.out.implicit_awaits.len() > before {
+                self.out.covering_awaits.insert(expr.id);
+                return ty;
+            }
+        }
         match self.resolve(&ty) {
             Ty::Async(t) => {
                 self.out.awaits.insert(expr.id, AwaitRes::Bloom);
@@ -11226,6 +11299,9 @@ struct Signatures {
     /// their names, never their text (`foreign_aliases`).
     named_aliases: HashSet<String>,
     values: HashMap<String, (Ty, LocalKind)>,
+    /// Its `EnvironmentKey`s' value types (`feedMode`: `FeedMode`), what an importer's
+    /// `@Environment(\.feedMode)` reads.
+    key_values: HashMap<String, Ty>,
     /// Its `@Transparent` structs.
     transparent: HashSet<DefId>,
     /// Its enums declared `Comparable` (case order), and those it imports.
@@ -11371,6 +11447,10 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
             (name.clone(), (sub.zonk(&local.ty), local.kind.clone()))
         })
         .collect();
+    let key_values = sub.scopes[0]
+        .iter()
+        .filter_map(|(name, id)| sub.key_values.get(id).map(|ty| (name.clone(), sub.zonk(ty))))
+        .collect();
     let mut files: Vec<PathBuf> = std::mem::take(&mut sub.out.dependencies).into_iter().collect();
     files.push(path.to_path_buf());
     let files = files.into_iter().map(|p| {
@@ -11383,6 +11463,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         aliases,
         named_aliases: sub.out.foreign_aliases.values().cloned().collect(),
         values,
+        key_values,
         transparent: std::mem::take(&mut sub.out.transparent),
         comparable: std::mem::take(&mut sub.comparable),
         modifiers: std::mem::take(&mut sub.modifier_decls),
@@ -11451,6 +11532,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
         aliases: HashMap::default(),
         named_aliases: HashSet::default(),
         values: HashMap::default(),
+        key_values: HashMap::default(),
         transparent,
         comparable: HashSet::default(),
         modifiers: HashMap::default(),
@@ -12471,6 +12553,32 @@ pub fn bloom_type_text(ty: &Ty, defs: &[Def]) -> Option<String> {
         Ty::Foreign(text) => format!("Foreign<{}>", crate::emit::string_literal(text)),
         other => Display { ty: other, defs }.to_string(),
     })
+}
+
+/// A member read (or subscript, or method call) whose receiver is, or reads from, a call:
+/// `api.get(…).data`, `load().items[0]`, `fetch().next?.uppercased()`. Under `await` each async
+/// call in it is awaited, not only the outermost.
+fn reads_a_call(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Call(call) => match &call.callee.kind {
+            ExprKind::Field(object, _) | ExprKind::OptField(object, _) => {
+                let mut object = &**object;
+                while let ExprKind::Paren(e) = &object.kind {
+                    object = e;
+                }
+                matches!(object.kind, ExprKind::Call(_)) || reads_a_call(object)
+            }
+            _ => false,
+        },
+        ExprKind::Field(object, _) | ExprKind::OptField(object, _) | ExprKind::Index(object, _) => {
+            let mut object = &**object;
+            while let ExprKind::Paren(e) = &object.kind {
+                object = e;
+            }
+            matches!(object.kind, ExprKind::Call(_)) || reads_a_call(object)
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]

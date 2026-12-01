@@ -1,0 +1,21 @@
+
+interface Answer {
+  readonly data: readonly string[];
+  readonly next: string | undefined;
+}
+
+async function fetch(page: number): Promise<Answer> {
+return { data: ["a"], next: undefined };
+}
+
+async function count(): Promise<readonly number[]> {
+return [1, 2];
+}
+
+export async function firstPage(): Promise<readonly string[]> {
+const items = (await fetch(1)).data;
+const first = (await count())[0]!;
+const next = (await fetch(2)).next?.toUpperCase();
+return [...items, `${first}`, next ?? ""];
+}
+

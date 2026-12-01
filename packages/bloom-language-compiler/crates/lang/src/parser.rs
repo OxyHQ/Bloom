@@ -1293,7 +1293,14 @@ impl<'s, 'i> Parser<'s, 'i> {
     /// spec` is `useQuerySpec(spec)`, and `@PagedQuery(…) var x: T = fetch` is `usePagedQuery(fetch,
     /// …)`. A fetch closure that leaves out its trailing parameters (the cancellation signal, a
     /// page's) takes them unnamed, as `{ _ in … }` would.
-    fn keyed_query(&mut self, attr: &Attr, prop: &Ident, value: Option<Expr>, paged: bool) -> Option<Expr> {
+    fn keyed_query(
+        &mut self,
+        attr: &Attr,
+        prop: &Ident,
+        value: Option<Expr>,
+        paged: bool,
+        typed: bool,
+    ) -> Option<Expr> {
         let wrapper = if paged { "PagedQuery" } else { "Query" };
         let Some(mut value) = value else {
             self.error(
@@ -1352,8 +1359,13 @@ impl<'s, 'i> Parser<'s, 'i> {
             };
             // A closure is the call's trailing closure (the last function parameter, `_ fetch`),
             // checked after the options, so `initialPage: none` and the declared type give its
-            // parameters theirs; another value is the first argument.
-            if let ExprKind::Closure(closure) = value.kind {
+            // parameters theirs. A page's fetch with no declared type is the first argument,
+            // checked first: its result is the page `nextPage:`'s `lastPage` is
+            // (`lastPage.nextCursor`), and the page parameter it passes on (`list(id, pageParam)`)
+            // is what `initialPage:` and `nextPage:` give. Another value is the first argument.
+            if (typed || !paged)
+                && let ExprKind::Closure(closure) = value.kind
+            {
                 let callee = self.expr_node(ExprKind::Name(callee.into()), attr.name.span);
                 let call = Call {
                     callee: Box::new(callee),
@@ -1497,7 +1509,8 @@ impl<'s, 'i> Parser<'s, 'i> {
                     {
                         let attr = attr.expect("an attribute").clone();
                         let paged = name == "PagedQuery";
-                        let Some(value) = self.keyed_query(&attr, prop, value.clone(), paged) else {
+                        let Some(value) = self.keyed_query(&attr, prop, value.clone(), paged, ty.is_some())
+                        else {
                             continue;
                         };
                         let ty = ty.clone().map(|inner| {

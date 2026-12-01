@@ -28,6 +28,7 @@ import {
   type OptimisticRecord,
   type PagedQueryView,
   type QueryCache,
+  type QueryDefaults,
   type QueryKey,
   queryCache,
   useKeyedQuery,
@@ -209,11 +210,17 @@ function ensureStore(): void {
   }
 }
 
-/** Registers the model `name`, keyed by its field `key`. */
+/**
+ * Registers the model `name`, keyed by its field `key`. `encode`/`decode` (a `Codable` model's,
+ * from its codec) are what a runtime that keeps records as text uses; the web's persister keeps
+ * them as JSON values already, so they are unused here.
+ */
 export function modelRegister<T>(
   name: string,
   field: PropertyKey | readonly string[],
   persist: boolean,
+  _encode?: ((value: T) => string) | null,
+  _decode?: ((text: string) => T | undefined) | null,
 ): ModelHandle<T> {
   ensureStore();
   const key = keyName(field) ?? '';
@@ -477,6 +484,7 @@ export function useKeyedQueryState<T>(
   placeholder:
     | ((previous: T | undefined, previousKey: QueryKey | undefined) => T | undefined)
     | undefined,
+  persists: boolean,
 ): QueryStateValue<T> {
   return stateOf(
     useKeyedQuery<T>({
@@ -490,6 +498,7 @@ export function useKeyedQueryState<T>(
       refetchOnFocus,
       keepsPrevious,
       placeholder,
+      persists,
     }),
   );
 }
@@ -505,6 +514,7 @@ export function useSelectedQueryState<R, T>(
   intervalMs: number | undefined,
   refetchOnFocus: boolean,
   keepsPrevious: boolean,
+  persists: boolean,
 ): QueryStateValue<T> {
   return stateOf(
     useKeyedQuery<R, T>({
@@ -518,6 +528,7 @@ export function useSelectedQueryState<R, T>(
       refetchInterval: ms(intervalMs),
       refetchOnFocus,
       keepsPrevious,
+      persists,
     }),
   );
 }
@@ -526,12 +537,13 @@ export function usePagedQueryState<T, P>(
   key: QueryKey,
   fetch: (page: P, signal: AbortSignal) => Promise<T>,
   initialPage: P,
-  nextPage: (last: T, pages: readonly T[]) => P | undefined,
+  nextPage: (last: T, pages: readonly T[], lastParam: P, params: readonly P[]) => P | undefined,
   enabled: boolean,
   staleMs: number | undefined,
   gcMs: number | undefined,
   retry: number | undefined,
   refetchOnFocus: boolean,
+  persists: boolean,
 ): PagedQueryStateValue<T> {
   const view: PagedQueryView<T, P> = usePagedQuery<T, P>({
     key,
@@ -543,6 +555,7 @@ export function usePagedQueryState<T, P>(
     gcTime: ms(gcMs),
     retry,
     refetchOnFocus,
+    persists,
   });
   return pagedStateOf(view);
 }
@@ -600,6 +613,7 @@ function keyedOptions<T>(
     refetchOnFocus,
     keepsPrevious,
     placeholder,
+    persists,
   ]: KeyedArgs<T>
 ) {
   return {
@@ -613,6 +627,7 @@ function keyedOptions<T>(
     refetchOnFocus,
     keepsPrevious,
     placeholder,
+    persists,
   };
 }
 
@@ -643,6 +658,7 @@ function selectedOptions<R, T>(
     intervalMs,
     refetchOnFocus,
     keepsPrevious,
+    persists,
   ]: SelectedArgs<R, T>
 ) {
   return {
@@ -656,6 +672,7 @@ function selectedOptions<R, T>(
     refetchInterval: intervalMs,
     refetchOnFocus,
     keepsPrevious,
+    persists,
   };
 }
 
@@ -677,10 +694,18 @@ export function selectedQueryObserve<R, T>(
 type PagedArgs<T, P> = Parameters<typeof usePagedQueryState<T, P>>;
 
 function pagedOptions<T, P>(
-  ...[key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retry, refetchOnFocus]: PagedArgs<
-    T,
-    P
-  >
+  ...[
+    key,
+    fetch,
+    initialPage,
+    nextPage,
+    enabled,
+    staleMs,
+    gcMs,
+    retry,
+    refetchOnFocus,
+    persists,
+  ]: PagedArgs<T, P>
 ) {
   return {
     key,
@@ -692,6 +717,7 @@ function pagedOptions<T, P>(
     gcTime: gcMs,
     retry,
     refetchOnFocus,
+    persists,
   };
 }
 
@@ -775,8 +801,9 @@ export function queryFetch<T>(
   fetch: (signal: AbortSignal) => Promise<T>,
   staleMs: number | undefined,
   retry: number | undefined,
+  persists: boolean,
 ): Promise<T> {
-  return cache.fetch({ key, fetch, staleTime: staleMs, retry });
+  return cache.fetch({ key, fetch, staleTime: staleMs, retry, persists });
 }
 
 export function queryPrefetch<T>(
@@ -785,8 +812,9 @@ export function queryPrefetch<T>(
   fetch: (signal: AbortSignal) => Promise<T>,
   staleMs: number | undefined,
   retry: number | undefined,
+  persists: boolean,
 ): Promise<void> {
-  return cache.prefetch({ key, fetch, staleTime: staleMs, retry });
+  return cache.prefetch({ key, fetch, staleTime: staleMs, retry, persists });
 }
 
 export function queryPending<A>(cache: QueryCache, key: QueryKey): A[] {
@@ -795,6 +823,24 @@ export function queryPending<A>(cache: QueryCache, key: QueryKey): A[] {
 
 export function queryInstall(cache: QueryCache, client: unknown): void {
   cache.install(client as InstalledClient);
+}
+
+/** `QueryCache.configure(…)`: the defaults given, a `retryIf` rule over a retry count. */
+export function queryConfigure(
+  cache: QueryCache,
+  staleMs: number | undefined,
+  gcMs: number | undefined,
+  retry: number | undefined,
+  retryIf: ((failures: number, error: Error) => boolean) | undefined,
+  refetchOnFocus: boolean | undefined,
+): void {
+  const defaults: { -readonly [K in keyof QueryDefaults]: QueryDefaults[K] } = {};
+  if (staleMs !== undefined) defaults.staleTime = staleMs;
+  if (gcMs !== undefined) defaults.gcTime = gcMs;
+  const rule = retryIf ?? retry;
+  if (rule !== undefined) defaults.retry = rule as QueryDefaults['retry'];
+  if (refetchOnFocus !== undefined) defaults.refetchOnFocus = refetchOnFocus;
+  cache.configure(defaults);
 }
 
 export function queryMutationStarted<A>(cache: QueryCache, key: QueryKey, input: A): () => void {

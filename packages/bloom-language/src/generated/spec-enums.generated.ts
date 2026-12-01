@@ -369,6 +369,10 @@ export const ENUMS = {
     "center",
     "end"
   ],
+  "scrimEdge": [
+    "top",
+    "bottom"
+  ],
   "gridFlow": [
     "rows",
     "columns"
@@ -650,6 +654,11 @@ export const ENUMS = {
   "stickyEdge": [
     "top",
     "bottom"
+  ],
+  "keyboardBehavior": [
+    "padding",
+    "height",
+    "position"
   ],
   "avatarMotion": [
     "auto",

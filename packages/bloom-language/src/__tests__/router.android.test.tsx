@@ -19,6 +19,7 @@ import {
   ScrollView,
   Sidebar,
   Text,
+  toElement,
   VStack,
 } from '../index';
 import {
@@ -34,7 +35,6 @@ import {
 } from '../router';
 import { InPagerContext } from '../router/pager';
 import { AppShellMenuButton } from '../controls/app-shell-menu-button';
-import { toElement } from '../render';
 
 jest.mock('expo-router', () => {
   const ExperimentalStack = Object.assign(
@@ -587,6 +587,54 @@ describe('screen() on Android', () => {
     expect(
       Object.keys(only(mount(createElement(screen(() => ScrollView()))), 'ScreenScrollView').props),
     ).toEqual(['children']);
+  });
+
+  it('a ScrollView outside a Screen (a sheet’s content) is React Native’s, given only what the chain sets', () => {
+    const more = jest.fn();
+    const sheet = () =>
+      ScrollView(Text('a'), Text('b'))
+        .contentMargins('horizontal', 'lg')
+        .scrollIndicators('hidden')
+        .keyboardTaps('handled')
+        .onEndReached(more, 1);
+    const r = mount(toElement(sheet()));
+    expect(hosts(r, 'ScreenScrollView')).toHaveLength(0);
+    const scroll = only(r, 'ScrollView');
+    expect(scroll.props).toMatchObject({
+      contentContainerStyle: { paddingHorizontal: 16 },
+      showsVerticalScrollIndicator: false,
+      showsHorizontalScrollIndicator: false,
+      keyboardShouldPersistTaps: 'handled',
+    });
+    // Its end is told once per content size, as the screen's scroller tells it.
+    const at = (y: number, height: number) =>
+      scroll.props.onScroll({
+        nativeEvent: {
+          contentOffset: { x: 0, y },
+          contentSize: { width: 300, height },
+          layoutMeasurement: { width: 300, height: 400 },
+        },
+      });
+    at(0, 2000);
+    expect(more).not.toHaveBeenCalled();
+    at(1300, 2000);
+    at(1400, 2000);
+    expect(more).toHaveBeenCalledTimes(1);
+    at(2300, 3000);
+    expect(more).toHaveBeenCalledTimes(2);
+    // Nothing the chain leaves out reaches it (a TSX ScrollView draws the same tree), and a
+    // content view's style is the content container's, with no view of its own.
+    expect(Object.keys(only(mount(toElement(ScrollView(Text('a')))), 'ScrollView').props)).toEqual([
+      'children',
+    ]);
+    const laid = only(
+      mount(toElement(ScrollView(Text('a')).contentView((v) => v.padding('lg')))),
+      'ScrollView',
+    );
+    expect(laid.props.contentContainerStyle).toBeDefined();
+    expect(laid.findAll((i) => (i.type as unknown) === 'View')).toHaveLength(0);
+    // Inside a Screen it stays the screen's scroller.
+    expect(hosts(mount(createElement(screen(sheet))), 'ScreenScrollView')).toHaveLength(1);
   });
 
   it('pull to refresh is the app’s refreshing state, a binding a pull writes true', () => {

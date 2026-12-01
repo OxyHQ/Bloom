@@ -10,7 +10,7 @@
 //! gets, beside it:
 //!
 //! ```swift
-//! public static let store: ModelStore<Post> = modelStore("Post", key: \Post.id)   // Post$$store
+//! public static let store: ModelStore<Post> = modelStore("Post", key: \Post.id, codec: Post.self)   // Post$$store
 //! ```
 //!
 //! the data layer's records of the type (`stdlib/Bloom/Data.bloom`), keyed by the field
@@ -89,7 +89,15 @@ pub fn derive(item: &Item, names: &mut BTreeSet<String>, diagnostics: &mut Vec<D
     });
     let ctor = g.name("modelStore");
     let name = g.str(ty);
-    let value = g.call(ctor, vec![(None, name), (Some("key"), path)]);
+    let mut args = vec![(None, name), (Some("key"), path)];
+    // A `Codable` model's codec (`Post.self`): how a store that keeps records as text writes them.
+    let codable = |c: &TypeExpr| matches!(&c.kind, TypeKind::Named { name, .. } if name.name == "Codable");
+    if surface.conformances.iter().any(codable) {
+        let owner = g.name(ty);
+        let codec = g.expr(ExprKind::Field(Box::new(owner), g.ident("self")));
+        args.push((Some("codec"), codec));
+    }
+    let value = g.call(ctor, args);
     let span = g.fresh();
     names.extend(g.names);
     vec![Item {

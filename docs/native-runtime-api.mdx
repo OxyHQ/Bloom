@@ -58,7 +58,7 @@ Swift backend).
 | `any P` | `P` | `any P` |
 | `func f(of x: T)` | `fun f(of: T)`: the argument label is Kotlin's parameter name. Kotlin does not overload on parameter names, so overloads that differ only in labels (`move(to:)`, `move(by:)`) take the labels into the Kotlin name (`move_to`, `move_by`), chosen at each call from the checker's resolution | `func f(of x: T)` |
 | `async` | `suspend` | `async` |
-| `actor` | `class` whose public members run on its own `limitedParallelism(1)` dispatcher | `actor` |
+| `actor` | `class` whose public members run on its own serial executor (`BloomActorExecutor`, on `Dispatchers.Default`), started after the calling turn ends as TS's `actorQueue` is | `actor` |
 | `Binding<T>` | `so.oxy.bloom.std.Binding<T>` (`get`, `set`, `value`) | `Binding<T>` |
 | `JSONValue` | `Any?`, as JSON.bloom's `Foreign<"unknown">`: an ordered `LinkedHashMap<String, Any?>`, a `List<Any?>`, `String`, `Double`, `Boolean`, `null`, or `JSONAbsent` | `enum JSONValue`: `absent`, `null`, `bool`, `number`, `string`, `array`, `object` (ordered) |
 | `UniqueID` | value class over `String` | `struct UniqueID` over `String` |

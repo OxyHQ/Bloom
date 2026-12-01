@@ -13,9 +13,10 @@ import {
   characterOffset,
   characterSlice,
   characters,
-  fallbackCharacterBoundaries,
   utf16Offset,
 } from '../text';
+import { uax29Boundaries as fallbackCharacterBoundaries } from '../uax29';
+import { ruleBoundaries as webRuleBoundaries } from '../grapheme-rules.web';
 
 // Node's (the package's TS lib predates `Intl.Segmenter`).
 const { Segmenter } = Intl as unknown as {
@@ -117,4 +118,17 @@ const sameUnicode = process.versions.unicode === GRAPHEME_UNICODE;
   expect(() =>
     execFileSync(process.execPath, [script, '--check'], { stdio: 'pipe' }),
   ).not.toThrow();
+});
+
+describe('the web, where a browser has no Intl.Segmenter', () => {
+  it('reads code points until the rules chunk is in, then the rules (Mention boots with no table)', async () => {
+    const family = '👨‍👩‍👧 é';
+    // First call: the chunk is requested, and the code points stand in meanwhile.
+    const codePoints: number[] = [];
+    for (let i = 0; i < family.length; i += (family.codePointAt(i) as number) > 0xffff ? 2 : 1)
+      codePoints.push(i);
+    expect(webRuleBoundaries(family)).toEqual([...codePoints, family.length]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(webRuleBoundaries(family)).toEqual(fallbackCharacterBoundaries(family));
+  });
 });

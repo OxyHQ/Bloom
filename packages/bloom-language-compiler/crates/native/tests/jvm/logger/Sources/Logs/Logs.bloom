@@ -1,0 +1,14 @@
+// Bloom's `Logger` on the Kotlin backend: each line reaches the installed sink with its level,
+// subsystem and category, as the TypeScript runtime's `setLogSink` gives them; `debug` lines
+// only in a development build.
+
+import Bloom
+
+public func logRun() {
+  let log = Logger(subsystem: "mention", category: "feed")
+  log.info("loaded 3")
+  log.debug("kept in development")
+  log.warning("slow")
+  log.error("failed")
+  print("plain")
+}

@@ -219,3 +219,38 @@
   flex-direction: column;
   padding: var(--bl-dialog-padding, 20px);
 }
+/* The declarative chrome (`DialogContent`): the title and the message over the content (Bloom's
+   `Text`, in the body face), the action row under it, each action a full-width `lg` button. */
+.bl-dialog-chrome-title {
+  margin: 0;
+  padding-bottom: 16px;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.bl-dialog-chrome-title:has(+ .bl-dialog-message:not([hidden])) {
+  padding-bottom: 4px;
+}
+.bl-dialog-message {
+  margin: 0;
+  padding-bottom: 16px;
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--muted-foreground);
+}
+.bl-dialog-chrome-title[hidden],
+.bl-dialog-message[hidden],
+.bl-dialog-actions-row[hidden] {
+  display: none;
+}
+.bl-dialog-actions-row {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  gap: 8px;
+}
+.bl-dialog-actions-row > .bl-dialog-action {
+  width: 100%;
+}

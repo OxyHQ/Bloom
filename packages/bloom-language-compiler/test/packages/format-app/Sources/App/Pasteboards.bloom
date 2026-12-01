@@ -1,0 +1,12 @@
+// The std's `Pasteboard` (UIKit's `UIPasteboard.general`). The runtime test is
+// `test/pasteboard.test.ts`: in memory with no native module or installed clipboard, and the
+// app's own clipboard once `Pasteboard.install` gives one.
+
+public func copyThenPaste(_ text: String) async -> String? {
+  await Pasteboard.general.setString(text)
+  return await Pasteboard.general.string()
+}
+
+public func holdsText() async -> Bool { await Pasteboard.general.hasStrings() }
+
+public func useAppClipboard(_ clipboard: JSONValue) { Pasteboard.install(clipboard) }

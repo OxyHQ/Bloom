@@ -4,7 +4,7 @@
 //! app's native config as an override layer (`Native/android/`):
 //!
 //! - **The manifest.** `app: App(…)` takes the application id, version, name, URL schemes,
-//!   icon, splash and permissions; `adopt: Expo(entry:)` takes `package.json`'s `main`.
+//!   icon (and Android's adaptive icon), splash and permissions; `adopt: Expo(entry:)` takes `package.json`'s `main`.
 //! - **The stopgaps.** Every Expo package the app depends on that has no Bloom module yet is a
 //!   `.expo(…)` line of `stopgaps:` (the Expo modules installed under other names among them),
 //!   so the Expo surface that remains is visible in the manifest and shrinks one line at a time.
@@ -528,6 +528,22 @@ pub fn adopt(root: &Path) -> Result<bool, String> {
     }
     if let Some(icon) = config.get("icon").as_str() {
         app.push(format!("icon: {}", quote(&relative_asset(icon))));
+    }
+    // Expo's `android.adaptiveIcon`: its layers, the background an image or a colour.
+    let adaptive = android.get("adaptiveIcon");
+    if let Some(foreground) = adaptive.get("foregroundImage").as_str() {
+        let mut layers = vec![format!("foreground: {}", quote(&relative_asset(foreground)))];
+        if let Some(image) = adaptive.get("backgroundImage").as_str() {
+            layers.push(format!("background: {}", quote(&relative_asset(image))));
+        } else if let Some(color) =
+            adaptive.get("backgroundColor").as_str().filter(|c| c.len() == 7 && c.starts_with('#'))
+        {
+            layers.push(format!("background: {}", quote(color)));
+        }
+        if let Some(image) = adaptive.get("monochromeImage").as_str() {
+            layers.push(format!("monochrome: {}", quote(&relative_asset(image))));
+        }
+        app.push(format!("adaptiveIcon: AdaptiveIcon({})", layers.join(", ")));
     }
     let splash =
         plugin(&config, "expo-splash-screen").cloned().unwrap_or_else(|| config.get("splash").clone());

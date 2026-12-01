@@ -6,17 +6,28 @@ import { Text } from '@oxy.so/bloom/typography';
 import { ENUMS } from '../src/generated/spec-enums.generated';
 import { NavItem, Sidebar } from '../src/entries/sidebar';
 import * as L from '../src/primitives';
-import { AppLayout, Panel, Stack } from '../src/router/nodes';
+import { Node, type AppLayoutView, type NavStackView } from '../src/node';
+import { Panel } from '../src/router/nodes';
 import { shellLayoutOf, sidebarOf } from '../src/router/shell-panels';
 import type { ParityCase } from './support/cases';
 
 const change = (_open: boolean) => {};
 const resize = (_width: number) => {};
 const press = () => {};
+/**
+ * `appLayoutOfStack()` as data, the node navigator-nodes.ts makes, without declaring the navigators'
+ * hosts: they load expo-router, which this suite renders without (it compares the shell, not the
+ * router).
+ */
+function appLayoutOfStack(): AppLayoutView {
+  const stack = new Node('navStack', { routes: [] }, []) as NavStackView;
+  return new Node('appLayout', { navigator: stack }, []) as AppLayoutView;
+}
+
 const NAVIGATOR = <Text>navigator</Text>;
 
 /** The shell an `AppLayout` draws: its semantic layout, panels and sidebar, the navigator in its panel. */
-function language(layout: ReturnType<typeof AppLayout>) {
+function language(layout: AppLayoutView) {
   const sidebar = sidebarOf(layout as never, (value) => value as () => void);
   return (
     <AppShell
@@ -34,7 +45,7 @@ const split: ParityCase[] = [
     isolated: true,
     language: () =>
       language(
-        AppLayout(Stack())
+        appLayoutOfStack()
           .panelAppearance('joined')
           .panels(
             Panel('list', L.Text('list'))
@@ -73,7 +84,7 @@ const split: ParityCase[] = [
     isolated: true,
     language: () =>
       language(
-        AppLayout(Stack())
+        appLayoutOfStack()
           .sidebar(
             Sidebar(NavItem('Settings', RiSettings3Line).id('settings').secondary().onPress(press))
               .variant('rail')
@@ -110,7 +121,7 @@ export const SHELL_CASES: ParityCase[] = [
 
   ...ENUMS.shellLayout.map((layout) => ({
     name: `the ${layout} layout, the navigator in the main panel`,
-    language: () => language(AppLayout(Stack()).shellLayout(layout).panels(Panel('main'))),
+    language: () => language(appLayoutOfStack().shellLayout(layout).panels(Panel('main'))),
     bloom: () => (
       <AppShell
         safeArea={false}
@@ -122,7 +133,7 @@ export const SHELL_CASES: ParityCase[] = [
   ...ENUMS.shellPresentation.map((presentation) => ({
     name: `framed ${presentation}`,
     language: () =>
-      language(AppLayout(Stack()).shellLayout('workspace').shellPresentation(presentation)),
+      language(appLayoutOfStack().shellLayout('workspace').shellPresentation(presentation)),
     bloom: () => <AppShell safeArea={false} layout="workspace" presentation={presentation} />,
   })),
   {
@@ -130,7 +141,7 @@ export const SHELL_CASES: ParityCase[] = [
     isolated: true,
     language: () =>
       language(
-        AppLayout(Stack())
+        appLayoutOfStack()
           .shellLayout('workspace')
           .panels(
             Panel('list', L.Text('list')).panelRole('collection').resizable().width('360'),
@@ -172,7 +183,7 @@ export const SHELL_CASES: ParityCase[] = [
     name: 'a deck: a hidden panel kept mounted',
     language: () =>
       language(
-        AppLayout(Stack())
+        appLayoutOfStack()
           .shellLayout('deck')
           .panels(
             Panel('main'),

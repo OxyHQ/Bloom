@@ -1,0 +1,19 @@
+// A closure or function with fewer parameters than the function type it is passed as (TS's rule,
+// which the checker follows): Kotlin's lambda takes them all, the rest unused (`_`), and a function
+// value is called from a lambda that does (core22's repro; std callbacks that widen, such as
+// @PagedQuery's `nextPage`, rely on it).
+func four(_ g: (Int, Int, Int, Int) -> Int) -> Int { g(1, 2, 3, 4) }
+func pair(_ g: (Int, Int) -> Int) -> Int { g(5, 6) }
+func two(_ a: Int, _ b: Int) -> Int { a + b }
+func one(_ a: Int) -> Int { a }
+
+public func shortClosure() -> Int { four { a, b in a } }
+public func shortArgument() -> Int { four({ a in a }) }
+public func shorthand() -> Int { pair { $0 } }
+public func noParameters() -> Int { pair { 7 } }
+public func shortFunction() -> Int { four(two) }
+public func shortValue() -> Int {
+  let f: (Int) -> Int = one
+  return pair(f)
+}
+public func exact() -> Int { pair { a, b in a - b } }

@@ -248,6 +248,8 @@ export function m$background(node: Node, v: Value<string>): BloomElement {
 export function m$corner(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (r) => {
+    // `.infinite` is a view's `INFINITE_RADIUS` (Tailwind's `rounded-full`), as on the React path.
+    if (r === 'infinite') return { 'border-radius': 'calc(infinity * 1px)', overflow: 'hidden' };
     const t = typeof r === 'number' ? r : tokens.corner[r];
     return { 'border-radius': t === undefined ? String(r) : px(t), overflow: 'hidden' };
   });
@@ -496,6 +498,8 @@ export function m$controlSize(node: Node, _size?: unknown): BloomElement {
 }
 export const m$style = /* @__PURE__ */ ownModifier('style');
 export const m$tint = /* @__PURE__ */ ownModifier('tint');
+/** `.color(…)`: an `EdgeScrim`'s colour. */
+export const m$color = /* @__PURE__ */ ownModifier('color');
 export const m$shape = /* @__PURE__ */ ownModifier('shape');
 export const m$loading = /* @__PURE__ */ ownModifier('loading');
 export const m$readOnly = /* @__PURE__ */ ownModifier('readOnly');
@@ -514,3 +518,5 @@ export const m$keepOpen = /* @__PURE__ */ ownModifier('keepOpen');
 export const m$tag = /* @__PURE__ */ ownModifier('tag');
 export const m$selection = /* @__PURE__ */ ownModifier('selection');
 export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
+export const m$message = /* @__PURE__ */ ownModifier('message');
+export const m$buttons = /* @__PURE__ */ ownModifier('buttons');

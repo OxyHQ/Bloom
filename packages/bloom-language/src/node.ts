@@ -88,6 +88,7 @@ import type { OtpCharacters } from './tokens';
 import type { AnimatedCheckKind } from './controls/animated-check';
 import type { SpinnerIconKind } from './controls/spinner-icon';
 import type { MediaInsetBorderKind } from './controls/media-inset-border';
+import type { EdgeScrimKind } from './chrome/edge-scrim';
 import type { TagSuggestion } from '@oxy.so/bloom/tag-field';
 import type { FileUploadFile, FileUploadProps } from '@oxy.so/bloom/file-upload';
 import type { TooltipKind } from './controls/tooltip';
@@ -261,6 +262,7 @@ import {
   type CornerSide,
   type WordBreak,
   type StickyEdge,
+  type KeyboardBehavior,
   type AvatarMotion,
   type Cursor,
   type SafeArea,
@@ -889,7 +891,7 @@ export interface ValueModifiers {
   toggle: Binding<boolean>;
   onClose: { readonly action: () => void; readonly label: string | undefined };
   hue: ChipHue;
-  color: AccentTone;
+  color: AccentTone | ColorToken;
   media: EmptyStateMedia;
   secondaryAction: ViewNode;
   retryLabel: string;
@@ -1690,6 +1692,12 @@ export type Modifier =
   | { readonly kind: 'focusable'; readonly key: string; readonly value: boolean }
   | { readonly kind: 'collapsable'; readonly key: string; readonly value: boolean }
   | { readonly kind: 'sticky'; readonly key: string; readonly value: StickyEdge }
+  | {
+      readonly kind: 'avoidsKeyboard';
+      readonly key: string;
+      readonly value: KeyboardBehavior;
+      readonly offset: PaddingToken | Points | undefined;
+    }
   | { readonly kind: 'cursor'; readonly key: string; readonly value: Cursor }
   | { readonly kind: 'textShadow'; readonly key: string; readonly value: TextShadowName }
   | {
@@ -1951,6 +1959,7 @@ export type NodeKind =
   | CollapsibleKind
   | DropZoneKind
   | MediaInsetBorderKind
+  | EdgeScrimKind
   | SortableMediaKind
   | HoverCardKind
   | MenubarKind
@@ -3333,6 +3342,10 @@ export class Node {
   listMarker(value: ListMarker): Node {
     return this.with({ kind: 'listMarker', key: `list:${value}`, value });
   }
+  avoidsKeyboard(value: KeyboardBehavior, offset?: PaddingToken | Points): Node {
+    const key = `keyboard:${value}:${offset === undefined ? '' : tokenKey(offset)}`;
+    return this.with({ kind: 'avoidsKeyboard', key, value, offset });
+  }
   pressed(value: boolean | AnyBinding): Node {
     return this.set('pressed', value);
   }
@@ -3704,7 +3717,8 @@ export class Node {
   onClose(action: () => void, label?: string): Node {
     return this.set('onClose', { action, label });
   }
-  color(value: AccentTone): Node {
+  /** A badge's accent tone; an `EdgeScrim`'s colour token. */
+  color(value: AccentTone | ColorToken): Node {
     return this.set('color', value);
   }
   hue(value: ChipHue): Node {
@@ -5219,6 +5233,18 @@ export interface StackView extends ViewModifiers<StackView> {
    * leading padding. Native draws no markers, as React Native has none.
    */
   listMarker(value: ListMarker): StackView;
+  /**
+   * The stack kept above the keyboard: drawn as React Native's own
+   * `KeyboardAvoidingView` (no view around it), which moves it out of the
+   * keyboard's way by `behavior`: a bottom `padding`, its `height`, or its
+   * content moved up (`position`). `offset` is React Native's
+   * `keyboardVerticalOffset`, the distance from the window's top to the
+   * stack's (a header above it), a space token or a number computed at render.
+   * The region a chat's transcript and composer sit in; a whole screen takes
+   * `.keyboardAvoiding()`. A stack that takes presses is its press host
+   * instead, so the region is the stack around the pressable views.
+   */
+  avoidsKeyboard(behavior: KeyboardBehavior, offset?: PaddingToken | Points): StackView;
 }
 /**
  * Children over one another, later ones on top (SwiftUI's `ZStack`): the

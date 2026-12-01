@@ -114,6 +114,7 @@ type S = {
   "floatingSide": "top" | "bottom" | "left" | "right";
   "floatingAlign": "start" | "center" | "end";
   "dividerAlign": "start" | "center" | "end";
+  "scrimEdge": "top" | "bottom";
   "gridFlow": "rows" | "columns";
   "shapeName": "circle" | "squircle" | "square" | "slanted" | "arch" | "semicircle" | "oval" | "pill" | "triangle" | "arrow" | "fan" | "diamond" | "clamshell" | "pentagon" | "gem" | "very-sunny" | "sunny" | "4-sided-cookie" | "6-sided-cookie" | "7-sided-cookie" | "9-sided-cookie" | "12-sided-cookie" | "4-leaf-clover" | "8-leaf-clover" | "burst" | "soft-burst" | "boom" | "soft-boom" | "flower" | "puffy" | "puffy-diamond" | "ghost-ish" | "pixel-circle" | "pixel-triangle" | "bun" | "heart";
   "avatarColor": "neutral" | "blue" | "lime" | "pink";
@@ -145,6 +146,7 @@ type S = {
   "contentType": "off" | "email" | "username" | "password" | "new-password" | "current-password" | "one-time-code" | "name" | "given-name" | "family-name" | "tel" | "postal-code" | "street-address" | "url";
   "textContentType": "none" | "URL" | "addressCity" | "addressCityAndState" | "addressState" | "countryName" | "creditCardNumber" | "creditCardExpiration" | "creditCardExpirationMonth" | "creditCardExpirationYear" | "creditCardSecurityCode" | "creditCardType" | "creditCardName" | "creditCardGivenName" | "creditCardMiddleName" | "creditCardFamilyName" | "emailAddress" | "familyName" | "fullStreetAddress" | "givenName" | "jobTitle" | "location" | "middleName" | "name" | "namePrefix" | "nameSuffix" | "nickname" | "organizationName" | "postalCode" | "sublocality" | "telephoneNumber" | "username" | "password" | "newPassword" | "oneTimeCode" | "birthdate" | "birthdateDay" | "birthdateMonth" | "birthdateYear" | "cellularEID" | "cellularIMEI" | "dateTime" | "flightNumber" | "shipmentTrackingNumber";
   "stickyEdge": "top" | "bottom";
+  "keyboardBehavior": "padding" | "height" | "position";
   "avatarMotion": "auto" | "always" | "never";
   "safeArea": "device" | "content";
   "cursor": "auto" | "default" | "pointer" | "grab" | "grabbing" | "text" | "move" | "not-allowed";
@@ -461,6 +463,9 @@ type stackChecks = [
   Expect<"stack.justify(justify)", Ok<At<View<'HStack'>['justify'], '0'>, S['justify']>>,
   Expect<"stack.axis(axis)", Ok<At<View<'HStack'>['axis'], '0'>, S['axis']>>,
   Expect<"stack.listMarker(listMarker)", Ok<At<View<'HStack'>['listMarker'], '0'>, S['listMarker']>>,
+  Expect<"stack.avoidsKeyboard(keyboardBehavior)", Ok<At<View<'HStack'>['avoidsKeyboard'], '0'>, S['keyboardBehavior']>>,
+  Expect<"stack.avoidsKeyboard(padding)", OkPoints<At<View<'HStack'>['avoidsKeyboard'], '1'>, S['padding']>>,
+  Expect<"stack.avoidsKeyboard(padding) takes AppToken<'space'>", Takes<At<View<'HStack'>['avoidsKeyboard'], '1'>, AppToken<'space'>>>,
 ];
 
 type zstackChecks = [
@@ -1443,6 +1448,12 @@ type fileUploadChecks = [
 
 type linearGradientChecks = [
   Expect<'linearGradient: the universal modifiers', Universal<View<'LinearGradient'>>>,
+];
+
+type edgeScrimChecks = [
+  Expect<'edgeScrim: the universal modifiers', Universal<View<'EdgeScrim'>>>,
+  Expect<"edgeScrim.color arity", Same<Lengths<View<'EdgeScrim'>['color']>, 1>>,
+  Expect<"edgeScrim.color(color)", Ok<At<View<'EdgeScrim'>['color'], '0'>, S['color'] | AtOpacity>>,
 ];
 
 type videoChecks = [

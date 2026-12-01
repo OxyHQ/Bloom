@@ -5,7 +5,7 @@ import { Toggle } from "@oxy.so/bloom-language/inputs";
 import { useEffect, useState } from "react";
 import type { Session } from "../Settings/NotificationPrefs.bloom";
 import type { Child } from "@oxy.so/bloom-language";
-import { type NotificationPrefsModel, SettingsSkeleton, SignInPrompt, SettingsSection, type PrefKey, session, NotificationPrefsModel$$init, NotificationPrefsModel$binding, NotificationPrefsModel$load, PrefKey$$allCases, PrefKey$detail, PrefKey$title } from "../Settings/NotificationPrefs.bloom";
+import { session, type NotificationPrefsModel, SettingsSkeleton, SignInPrompt, SettingsSection, type PrefKey, NotificationPrefsModel$$init, NotificationPrefsModel$binding, NotificationPrefsModel$load, PrefKey$$allCases, PrefKey$detail, PrefKey$title } from "../Settings/NotificationPrefs.bloom";
 
 const $env_session = session;
 const $fields0 = ["isSaving", "state"] as const;
@@ -21,7 +21,7 @@ useEffect(() => {
 const $controller = new AbortController();
 const $signal = $controller.signal;
 void (async () => {
-await (NotificationPrefsModel$load(model, (session satisfies Session)));
+await (NotificationPrefsModel$load(model, session));
 })();
 return () => $controller.abort();
 }, []);
