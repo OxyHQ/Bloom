@@ -1452,6 +1452,10 @@ impl<'a> Emitter<'a> {
 
     /// The emitted type of a field: optional fields are written `name?:`.
     fn ts_field(&mut self, field: &FieldDef) -> String {
+        // A fixed `let` (`let paid = false`): its literal is its type.
+        if let Some(text) = field.fixed() {
+            return format!("readonly {}: {text};", prop_key(&field.name));
+        }
         // A field whose default is `none` may be left out (`readonly boosts?: number`), as a TS
         // caller that builds the record does; any other default is written by Bloom's own
         // construction, so it stays required.

@@ -1,0 +1,25 @@
+// A struct's `let` with a `Bool`, `String` or number literal default is fixed, as Swift's memberwise
+// init leaves it out: its TS type is the literal (`readonly paidSubscriptionsAvailable: false`).
+// Decoding does not read it; encoding writes it.
+
+public struct Subscriptions: Codable {
+  public let paidSubscriptionsAvailable = false
+  public let kind: String = "subscriptions"
+  public let version = 2
+  public let count: Int
+  public var note: String = ""
+}
+
+/// `text` decoded as `Subscriptions`.
+public func decodeSubscriptions(_ text: String) throws -> Subscriptions {
+  try JSON.decode(Subscriptions.self, from: text)
+}
+
+/// `value` encoded.
+public func encodeSubscriptions(_ value: Subscriptions) -> String { JSON.encode(Subscriptions.self, value) }
+
+/// Subscriptions built in Bloom, with no fixed field given.
+public func subscriptions(_ count: Int) -> Subscriptions { Subscriptions(count: count, note: "n") }
+
+/// Whether paid subscriptions are available (always `false`).
+public func paidAvailable(_ value: Subscriptions) -> Bool { value.paidSubscriptionsAvailable }

@@ -414,6 +414,11 @@ struct, each key checked against its field's type, with or without an expected t
 
 A stored `let` is set once, when the struct is made (Swift's): `next.id = 4` is B0403 outside the
 struct's own `init`, in a `var` copy too; a new value is a new struct, `Prefs(..next, id: 4)`.
+A `let` whose default is a `Bool`, `String` (no interpolation) or number literal is fixed, as
+Swift's memberwise init leaves it out: `let paidSubscriptionsAvailable = false` is never given
+(B0207), its TS type is the literal (`readonly paidSubscriptionsAvailable: false`), a derived
+`Codable` decoder does not read (nor check) it and the encoder writes it. A `var`, or a `let`
+with any other default, is given as before.
 
 **Initializers** (Swift's): a struct's `init(…)` sets `self`, field by field (`self.celsius =
 v`, or `celsius = v`) or whole (`self = Temperature(…)`), starting from the fields' defaults. It

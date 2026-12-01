@@ -47,7 +47,7 @@ return read(p, key);
 export interface Counts {
   readonly likes: number;
   readonly title: string;
-  readonly id: string;
+  readonly id: "";
 }
 
 export function bumped(c: Counts, key: $KeyPath<Counts, number>): Counts {

@@ -219,6 +219,24 @@ pub struct FieldDef {
     pub null: bool,
 }
 
+impl FieldDef {
+    /// A struct's `let` whose default is a `Bool`, `String` or number literal (`let paid = false`):
+    /// fixed, as Swift's memberwise init leaves such a `let` out. Its value as TS text, which is
+    /// also its TS type (`readonly paid: false`).
+    pub fn fixed(&self) -> Option<&str> {
+        match &self.default {
+            FieldDefault::Literal(text)
+                if !self.mutable
+                    && text != "undefined"
+                    && matches!(self.ty, Ty::Bool | Ty::Str | Ty::Int | Ty::Float) =>
+            {
+                Some(text)
+            }
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct VariantDef {
     pub name: String,
