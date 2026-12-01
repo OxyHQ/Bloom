@@ -388,6 +388,7 @@ const NODES: &[&str] = &[
     "Label",
     "InputOtp",
     "Admonition",
+    "Search",
     "Button",
     "VStack",
     "HStack",
@@ -455,7 +456,7 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem" | "Section", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control; a menu row's is its own (no press, the quiet text).
-            | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label" | "Item", "disabled")
+            | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label" | "Item" | "Search", "disabled")
             // A FAB's own fill and label colour (a flat FAB in the app's colours), not a layer behind it.
             | ("FAB", "background" | "foregroundStyle")
             // A chip dims itself and takes no press (its close button neither); a chip row's
@@ -463,6 +464,8 @@ fn node_owns(node: &str, name: &str) -> bool {
             | ("Chip" | "ChipRow", "disabled")
             // A list row dims itself and takes no press; its `.label` is its name.
             | ("ListItem", "disabled" | "label")
+            // A search's `.label` is its name and its placeholder (Bloom's `label` prop).
+            | ("Search", "label")
     )
 }
 
@@ -6226,6 +6229,23 @@ impl<'a> Emitter<'a> {
         // The node's own modifiers, as its parameters.
         for (name, m) in mods.iter().filter(|_| node != "Skeleton") {
             let arg = m.args.first();
+            // A collapsible search (its button, `.presented`), its tokens and its trailing action
+            // are not drawn yet; the field is.
+            if node == "Search"
+                && matches!(
+                    *name,
+                    "collapsible"
+                        | "presented"
+                        | "tokens"
+                        | "trigger"
+                        | "trailing"
+                        | "inputRef"
+                        | "onSelectionChange"
+                )
+            {
+                self.unsupported(m.callee.span, format!("Search's `.{name}`"));
+                continue;
+            }
             // `.refreshable({ refreshing: r, onRefresh: { … } })`: the list's `refreshing` and
             // `onRefresh`. (A binding, or Swift's `.refreshable { await … }`, not yet.)
             if node == "VirtualList" && *name == "refreshable" {
