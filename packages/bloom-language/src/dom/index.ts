@@ -40,6 +40,8 @@ export {
   HStack,
   Icon,
   Loading,
+  Skeleton,
+  SkeletonGroup,
   RawText,
   ScrollArea,
   ScrollView,

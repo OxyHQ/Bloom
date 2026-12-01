@@ -33,6 +33,8 @@ import {
   m$title,
   Loading,
   m$background,
+  m$corner,
+  m$frame,
   m$border,
   m$borderStyle,
   m$disabled,
@@ -58,6 +60,8 @@ import {
   $r,
   $react,
   SettingsSelect,
+  Skeleton,
+  SkeletonGroup,
   $signal,
   $slot,
   $switch,
@@ -1346,5 +1350,39 @@ describe("Menu: a trigger and its rows (Bloom's web DropdownMenu)", () => {
     await flush();
     expect(menu()).toBeNull();
     dispose();
+  });
+});
+
+describe("Skeletons: Bloom's Skeleton.Region and its shapes", () => {
+  test('a group is one busy region named "Loading" (its label names it otherwise)', () => {
+    const group = SkeletonGroup(Skeleton('box'));
+    expect(group.getAttribute('role')).toBe('group');
+    expect(group.getAttribute('aria-busy')).toBe('true');
+    expect(group.getAttribute('aria-label')).toBe('Loading');
+    m$label(group, 'Loading posts');
+    expect(group.getAttribute('aria-label')).toBe('Loading posts');
+  });
+
+  test('a circle is its height (else its width) square, a pill 1.618 as wide; both stay round', () => {
+    const circle = m$corner(m$frame(Skeleton('circle'), { width: '44', height: '28' }), 'sm');
+    expect(circle.style.width).toBe('28px');
+    expect(circle.style.height).toBe('28px');
+    expect(circle.style.borderRadius).toBe('');
+    const pill = m$frame(Skeleton('pill'), { width: '28' });
+    expect(pill.style.height).toBe('28px');
+    expect(pill.style.width).toBe('calc(45.304px)');
+    expect(circle.getAttribute('aria-hidden')).toBe('true');
+    expect(circle.getAttribute('data-bloom-skeleton-motion')).toBe('animated');
+  });
+
+  test('a box takes its frame and its corner; a text line its widest, its bar inside', () => {
+    const box = m$corner(m$frame(Skeleton('box'), { width: '1/2', height: '14' }), 'lg');
+    expect(box.style.width).toBe('50%');
+    expect(box.style.height).toBe('14px');
+    expect(box.style.borderRadius).toBe('16px');
+    const line = m$frame(Skeleton('text'), { width: '200' });
+    expect(line.style.maxWidth).toBe('200px');
+    expect(line.getAttribute('aria-hidden')).toBe('true');
+    expect(line.firstElementChild?.getAttribute('data-bloom-skeleton-motion')).toBe('animated');
   });
 });

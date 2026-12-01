@@ -1,0 +1,44 @@
+// Skeletons (Bloom's `Skeleton.Region` and its shapes): what is loading, announced once
+// (`SkeletonGroup`, its `.label`), each shape sized by its frame: a circle and a pill by their
+// height, a box by its width and height (its corner, else 8), a text line by the leading around it.
+// "Toggle" swaps the placeholder for what it stands for, and back.
+
+public struct Skeletons: View {
+  @State private var loading = true
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        if loading {
+          SkeletonGroup {
+            HStack(spacing: .md) {
+              Skeleton("circle").frame(width: "44", height: "44")
+              VStack(spacing: .sm) {
+                Skeleton("box").frame(width: "1/2", height: "14").corner(.sm)
+                Skeleton("box").frame(width: "3/4", height: "10")
+              }
+              .flex("1")
+            }
+            Skeleton("text")
+            Skeleton("text").frame(width: "200")
+            VStack { Skeleton("text") }.font(.xl)
+            VStack { Skeleton("text") }.leading("24px")
+            VStack { Skeleton("text") }.font(.lg).leading(.relaxed)
+            HStack(spacing: .sm) {
+              Skeleton("circle").frame(width: "28")
+              Skeleton("text")
+            }
+            Skeleton("pill").frame(height: "28")
+            Skeleton("box").frame(width: .full, height: "96").corner(.lg)
+          }
+          .label("Loading posts")
+          .testID("skeleton")
+        } else {
+          Text("Two posts").testID("loaded")
+        }
+        Button("Toggle") { loading = !loading }.testID("toggle")
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

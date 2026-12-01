@@ -17,6 +17,7 @@ import {
   openLayer,
   restoreFocus,
 } from './overlay';
+import { length } from './modifiers';
 import { $v, onCleanup, type Value } from './reactive';
 
 /** An element a node built, with its own modifiers. */
@@ -130,6 +131,78 @@ export function Loading(): BloomElement {
     e.classList.add(`bl-progress-${size}`);
   };
   return own(e, { size: (size: Value<string>) => bind(size, sized) }, 'loading');
+}
+
+/**
+ * Bloom `Skeleton.Region` (`skeleton/Skeleton.tsx`): the shapes of what is loading, announced once,
+ * a busy group named "Loading" (its `.label` names it otherwise). Its shapes shimmer in one phase:
+ * they are drawn in the same frame, where React's region hands them its start.
+ */
+export function SkeletonGroup(...children: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-v');
+  e.setAttribute('role', 'group');
+  e.setAttribute('aria-label', 'Loading');
+  e.setAttribute('aria-busy', 'true');
+  insert(e, children);
+  return e;
+}
+
+/** A frame's width and height, as `.frame(width:height:)` or `.frame(w, h)` gives them. */
+function frameSides(
+  a: Record<string, string | number> | string | number,
+  b?: string | number,
+): { width?: string; height?: string } {
+  if (typeof a !== 'object' || a === null) return { width: length(a), height: length(b) };
+  return { width: length(a.width), height: length(a.height) };
+}
+
+/**
+ * A Bloom skeleton shape (`Skeleton.Text`, `.Circle`, `.Pill`, `.Box`), muted and shimmering,
+ * hidden from assistive technology, sized by its frame as the React path's `drawSkeleton` reads it:
+ *
+ * - `circle`: its height (else its width) is its size; `pill`: that size high, 1.618 of it wide;
+ *   both stay round whatever their corner.
+ * - `box`: its width and height; its corner, else 8.
+ * - `text`: a line of the text around it (its leading, else 14), the bar 0.7 of it with 0.15
+ *   above and below; its frame's width is its widest.
+ */
+export function Skeleton(shape: Value<string>): BloomElement {
+  const kind = $v(shape);
+  const shaped = (e: HTMLElement) => e.setAttribute('data-bloom-skeleton-motion', 'animated');
+  if (kind === 'text') {
+    const e: BloomElement = el('div', 'bl-v bl-skeleton-line');
+    e.setAttribute('aria-hidden', 'true');
+    const bar = el('div', 'bl-v bl-skeleton bl-skeleton-text');
+    shaped(bar);
+    e.appendChild(bar);
+    return own(e, {
+      frame: (
+        a: Value<Record<string, string | number> | string | number>,
+        b?: Value<string | number>,
+      ) =>
+        bind(a, (f) => {
+          e.style.maxWidth = frameSides(f, $v(b)).width ?? '';
+        }),
+      corner: () => {},
+    });
+  }
+  const e: BloomElement = el('div', `bl-v bl-skeleton bl-skeleton-${kind}`);
+  e.setAttribute('aria-hidden', 'true');
+  shaped(e);
+  if (kind === 'box') return e;
+  return own(e, {
+    frame: (
+      a: Value<Record<string, string | number> | string | number>,
+      b?: Value<string | number>,
+    ) =>
+      bind(a, (f) => {
+        const { width, height } = frameSides(f, $v(b));
+        const size = height ?? width;
+        e.style.height = size ?? '';
+        e.style.width = size === undefined ? '' : kind === 'pill' ? `calc(${size} * 1.618)` : size;
+      }),
+    corner: () => {},
+  });
 }
 
 /** A scrolling region; the page's own scroll restores where it was (`history`). */

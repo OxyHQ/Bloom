@@ -236,6 +236,11 @@ panels Bloom's `AppShell` on the web (framed from `md`, the envelope centred, ea
 `hideBelow` and `sticky`, and the page's `.expandedPanel`, as container queries on the shell's
 width), and the shell owns the document's scrollbar. A sidebar, destinations, a primary action
 and the bottom bar are not drawn yet.
+**Skeletons** are Bloom's `Skeleton.Region` and its shapes: `SkeletonGroup { … }` is one busy
+group named "Loading" (its `.label` names it otherwise), and `Skeleton("circle" | "pill" | "box" |
+"text")` is a muted shape that shimmers (still under reduced motion), sized by its frame as on the
+React path: a circle's and a pill's size is their height (else their width), a box takes its width,
+height and corner (else 8), and a text line is the leading around it (else 14px).
 
 **A Dialog** (`Dialog(…).presented($open)`) is a layer at the end of the body while its binding
 holds, drawn as Bloom's web Dialog draws its centred card: the page frosted and dimmed, the panel

@@ -74,4 +74,7 @@ case "$view" in
   Settings/Titled) node "$here/verify-screen.mjs" --react "$out/react" --dom "$out/dom" --after-back "Back pressed 1 times" | tail -1 ;;
   Settings/Framed) node "$here/verify-screen.mjs" --react "$out/react" --dom "$out/dom" | tail -1 ;;
 esac
+if [ "$view" = "Settings/Skeletons" ]; then
+  node "$here/verify-steps.mjs" --react "$out/react" --dom "$out/dom" --steps toggle,toggle --expect '1:loaded=Two posts' | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate
