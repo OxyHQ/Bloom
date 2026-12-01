@@ -796,6 +796,19 @@ fn open_url_is_the_runtimes_action() {
     assert!(js.contains("openURL($t1, (accepted: boolean) => {\nsetFailed(!accepted);"), "{js}");
 }
 
+/// `.monospacedDigit()` and `.hitSlop()` are the runtime's (a trend's ordinal, a row's ⋯ button):
+/// no B0960, each its `m$` function.
+#[test]
+fn tabular_figures_and_a_hit_slop_draw() {
+    let source = "public struct Ranked: View {\n  var body: some View {\n    HStack {\n      Text(\"10\").monospacedDigit()\n      Text(\"More\").hitSlop(.lg).onPress {}\n    }\n  }\n}\n";
+    let root =
+        package("digits-slop", &[("Package.bloom", MANIFEST), ("Sources/Settings/Ranked.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Ranked.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$monospacedDigit(Text(\"10\"))"), "{}", out.code);
+    assert!(out.code.contains("m$hitSlop(Text(\"More\"), \"lg\")"), "{}", out.code);
+}
+
 /// A menu (`menu.ts`): the bench's Menus screen, its rows and their own modifiers, the section's
 /// selection a binding, its glyphs the DOM's own; and what the runtime does not draw yet named.
 #[test]
@@ -936,17 +949,4 @@ public struct Nav: View {
     // Not a reactive value: the place is read when it is pressed.
     assert!(js.contains("m$onPress(Text(\"Open the tag\"), $navigate(() => [\"/t/[tag]\", "), "{js}");
     assert!(js.contains("$navigate"), "{js}");
-}
-
-/// `.monospacedDigit()` and `.hitSlop()` are the runtime's (a trend's ordinal, a row's ⋯ button):
-/// no B0960, each its `m$` function.
-#[test]
-fn tabular_figures_and_a_hit_slop_draw() {
-    let source = "public struct Ranked: View {\n  var body: some View {\n    HStack {\n      Text(\"10\").monospacedDigit()\n      Text(\"More\").hitSlop(.lg).onPress {}\n    }\n  }\n}\n";
-    let root =
-        package("digits-slop", &[("Package.bloom", MANIFEST), ("Sources/Settings/Ranked.bloom", source)]);
-    let out = build(&root, "Sources/Settings/Ranked.bloom", &dom());
-    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    assert!(out.code.contains("m$monospacedDigit(Text(\"10\"))"), "{}", out.code);
-    assert!(out.code.contains("m$hitSlop(Text(\"More\"), \"lg\")"), "{}", out.code);
 }
