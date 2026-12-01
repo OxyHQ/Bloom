@@ -585,6 +585,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Icon" | "IconCircle", "size") => "IconSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
+        // `.shape(.circle)`: Bloom's square icon button, `.pill` its wide one, `.fit` its content's width.
+        ("Button", "shape") => "ButtonShape",
         ("Tabs", "style") => "TabsStyle",
         ("ListItem", "density") => "ListItemDensity",
         ("Tabs", "pressOpenTab") => "PressOpenTab",
