@@ -1,0 +1,44 @@
+> fetcher load manual
+> observe feed ["kfeed","home"] load stale=60000
+call load #1
+> observe count ["kfeed","home"] load select=count
+> view feed
+feed: value=none loading stale fetching error=none updated=none
+> view count
+count: value=none loading stale fetching error=none updated=none
+> calls load
+load: 1 call(s); aborted: none; open: #1
+> resolve load ["a","b"]
+> view feed
+feed: value=["a","b"] error=none updated=+0
+> view count
+count: value=2 stale error=none updated=+0
+> drop feed
+> drop count
+> calls load
+load: 1 call(s); aborted: none; open: none
+> set ["kname"] "before"
+> fetcher send manual
+> mutate r1 ["rename"] "after" send optimistic=["kname"]:"after"
+call send #1
+> get ["kname"]
+["kname"] = "after"
+> pendingargs ["rename"]
+pending ["rename"]: ["after"]
+> reject send refused
+> await r1
+r1: error refused
+> get ["kname"]
+["kname"] = "before"
+> pendingargs ["rename"]
+pending ["rename"]: []
+> fetcher spec counter v
+> fetch f1 ["kfeed","spec"] spec stale=60000
+call spec #1
+> await f1
+f1: ok "v1"
+> fetch f2 ["kfeed","spec"] spec stale=60000
+> await f2
+f2: ok "v1"
+> calls spec
+spec: 1 call(s); aborted: none; open: none

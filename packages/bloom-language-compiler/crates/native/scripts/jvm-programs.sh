@@ -52,4 +52,6 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
     "$HERE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,StdStubs,TimeStubs,MathStubs,$harness}.kt 2>&1 | grep -v "^warning" || true
   java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES" "${harness}Kt" || status=1
 done
+# The data layer (Data.bloom's runtime) against the TypeScript one, scenario by scenario.
+bash "$HERE/scripts/data-conformance.sh" || status=1
 exit $status

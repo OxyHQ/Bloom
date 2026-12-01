@@ -53,11 +53,30 @@ const RUNTIME: &[(&str, &str)] = &[
 
 /// The runtime's externs of a standard library module that names that module's own types
 /// (`HTTPReply`, `HTTPError`): written only for a program that compiles the module (`--std HTTP`).
-const STD_RUNTIME: &[(&str, &str, &str)] = &[(
-    "HTTP",
-    "so/oxy/bloom/std/HttpExterns.kt",
-    include_str!("../runtime/android/so/oxy/bloom/std/HttpExterns.kt"),
-)];
+const STD_RUNTIME: &[(&str, &str, &str)] = &[
+    (
+        "HTTP",
+        "so/oxy/bloom/std/HttpExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/HttpExterns.kt"),
+    ),
+    // Data.bloom's keyed queries: the data layer (bloom-data's port) and the externs over it.
+    (
+        "Data",
+        "so/oxy/bloom/data/Environment.kt",
+        include_str!("../runtime/android/so/oxy/bloom/data/Environment.kt"),
+    ),
+    ("Data", "so/oxy/bloom/data/Query.kt", include_str!("../runtime/android/so/oxy/bloom/data/Query.kt")),
+    (
+        "Data",
+        "so/oxy/bloom/data/QueryObserver.kt",
+        include_str!("../runtime/android/so/oxy/bloom/data/QueryObserver.kt"),
+    ),
+    (
+        "Data",
+        "so/oxy/bloom/std/DataExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/DataExterns.kt"),
+    ),
+];
 
 /// The lens engine the runtime's material draws through (bloom-lens's `android-engine`, free of
 /// React Native): written beside the runtime, and replaced by the engine's own Gradle project

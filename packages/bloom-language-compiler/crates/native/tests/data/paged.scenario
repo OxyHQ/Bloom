@@ -1,0 +1,34 @@
+# @PagedQuery: the first page when missing, the next by loadMore (one at a time), a refetch reads
+# every page held again in order, and cancelling the key aborts the page in flight.
+fetcher pages manual
+paged feed ["paged"] pages last=2
+view feed
+resolve pages "p0"
+view feed
+more m1 feed
+more m2 feed
+view feed
+calls pages
+resolve pages "p1"
+await m1
+await m2
+view feed
+refetch r1 feed
+calls pages
+resolve pages "p0b"
+resolve pages "p1b"
+await r1
+view feed
+more m3 feed
+cancel ["paged"]
+await m3
+view feed
+calls pages
+more m4 feed
+resolve pages "p2"
+await m4
+view feed
+more m5 feed
+await m5
+calls pages
+drop feed

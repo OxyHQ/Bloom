@@ -1,0 +1,478 @@
+// The data layer's conformance on the JVM: each tests/data/<name>.scenario run over the Kotlin
+// runtime (so.oxy.bloom.data, std/DataExterns.kt) must print its <name>.out, which the TypeScript
+// runtime prints (test/data-conformance.test.ts, the reference, documents the commands). Time is
+// virtual (a clock of timers, from 1000000 ms) and the coroutines run on one queue, drained after
+// each command: the promise jobs' settle on the web.
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
+import java.io.File
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import so.oxy.bloom.data.DataClock
+import so.oxy.bloom.data.DataEnvironment
+import so.oxy.bloom.data.DataRuntime
+import so.oxy.bloom.data.KeyedQueryObserver
+import so.oxy.bloom.data.KeyedQueryOptions
+import so.oxy.bloom.data.KeyedQueryView
+import so.oxy.bloom.data.PagedQueryObserver
+import so.oxy.bloom.data.PagedQueryOptions
+import so.oxy.bloom.data.PagedValue
+import so.oxy.bloom.data.hashKey
+import so.oxy.bloom.data.jsNumber
+import so.oxy.bloom.data.keyStartsWith
+import so.oxy.bloom.data.queryCache
+import so.oxy.bloom.std.TaskSignal
+import so.oxy.bloom.std.queryCacheShared
+import so.oxy.bloom.std.queryCancel
+import so.oxy.bloom.std.queryFetch
+import so.oxy.bloom.std.queryGet
+import so.oxy.bloom.std.queryInvalidate
+import so.oxy.bloom.std.queryMutationStarted
+import so.oxy.bloom.std.queryOptimistic
+import so.oxy.bloom.std.queryPending
+import so.oxy.bloom.std.queryPrefetch
+import so.oxy.bloom.std.queryRefetchKeys
+import so.oxy.bloom.std.queryRemove
+import so.oxy.bloom.std.queryRollback
+import so.oxy.bloom.std.querySet
+import so.oxy.bloom.std.queryUpdate
+
+private const val T0 = 1_000_000.0
+
+/** One thread's queue of dispatched coroutines: drained after each command. */
+private class Loop : CoroutineDispatcher() {
+  val queue = ArrayDeque<Runnable>()
+
+  override fun dispatch(context: CoroutineContext, block: Runnable) {
+    queue.addLast(block)
+  }
+
+  fun drain() {
+    while (true) (queue.removeFirstOrNull() ?: return).run()
+  }
+}
+
+/** Virtual time: timers fire in order of their time, then of their scheduling. */
+private class VirtualClock(private val loop: Loop) : DataClock {
+  var now = T0
+  private var seq = 0L
+
+  private class Timer(val at: Double, val seq: Long, val run: () -> Unit) {
+    var cancelled = false
+  }
+
+  private val timers = mutableListOf<Timer>()
+
+  override fun now(): Double = now
+
+  override fun schedule(ms: Double, run: () -> Unit): () -> Unit {
+    val timer = Timer(now + maxOf(ms, 0.0), seq++, run)
+    timers.add(timer)
+    return { timer.cancelled = true }
+  }
+
+  fun advance(ms: Double) {
+    val target = now + ms
+    while (true) {
+      timers.removeAll { it.cancelled }
+      val next = timers.filter { it.at <= target }.minWithOrNull(compareBy<Timer>({ it.at }, { it.seq })) ?: break
+      timers.remove(next)
+      now = next.at
+      next.run()
+      loop.drain()
+    }
+    now = target
+  }
+}
+
+private class Call(val n: Int, val signal: TaskSignal) {
+  var open = false
+  val answer = CompletableDeferred<Any?>()
+}
+
+private class Fetcher(val name: String, val mode: String, val args: List<String>, val print: (String) -> Unit) {
+  val calls = mutableListOf<Call>()
+
+  suspend fun fetch(signal: TaskSignal, page: Any? = NO_PAGE): Any? {
+    val n = calls.size + 1
+    print("call $name #$n" + if (page === NO_PAGE) "" else " page=${show(page)}")
+    val call = Call(n, signal)
+    calls.add(call)
+    return when (mode) {
+      "value" -> parseJSON(args[0])
+      "fail" -> throw Exception(args[0])
+      "counter" -> "${args[0]}$n"
+      "failthen" -> if (n <= args[0].toInt()) throw Exception("down") else parseJSON(args[1])
+      else -> {
+        call.open = true
+        try {
+          call.answer.await()
+        } catch (error: CancellationException) {
+          call.open = false
+          throw error
+        }
+      }
+    }
+  }
+
+  fun oldest(): Call? = calls.firstOrNull { it.open }
+
+  companion object {
+    val NO_PAGE = Any()
+  }
+}
+
+/** A value as `JSON.stringify` writes it (`none` for no value). */
+private fun show(value: Any?): String = if (value == null) "none" else json(value)
+
+private fun json(value: Any?): String =
+  when (value) {
+    null -> "null"
+    is String -> hashKey(listOf(value)).let { it.substring(1, it.length - 1) }
+    is Boolean -> value.toString()
+    is Number -> jsNumber(value.toDouble())
+    is List<*> -> value.joinToString(",", "[", "]") { json(it) }
+    is Map<*, *> -> value.entries.joinToString(",", "{", "}") { (k, v) -> "${json(k.toString())}:${json(v)}" }
+    is PagedValue -> "{\"pages\":${json(value.pages)},\"pageParams\":${json(value.pageParams)}}"
+    else -> json(value.toString())
+  }
+
+/** JSON as `JSON.parse` reads it: numbers are doubles, objects keep their order. */
+private fun parseJSON(text: String): Any? = JsonReader(text).value().also { }
+
+private class JsonReader(val s: String) {
+  var i = 0
+
+  fun value(): Any? {
+    skip()
+    return when (val c = s[i]) {
+      '"' -> string()
+      '[' -> {
+        i++
+        val out = ArrayList<Any?>()
+        skip()
+        if (s[i] == ']') i++.let { return out }
+        while (true) {
+          out.add(value())
+          skip()
+          if (s[i++] == ']') return out
+        }
+        @Suppress("UNREACHABLE_CODE") out
+      }
+      '{' -> {
+        i++
+        val out = LinkedHashMap<String, Any?>()
+        skip()
+        if (s[i] == '}') i++.let { return out }
+        while (true) {
+          skip()
+          val k = string()
+          skip()
+          i++ // ':'
+          out[k] = value()
+          skip()
+          if (s[i++] == '}') return out
+        }
+        @Suppress("UNREACHABLE_CODE") out
+      }
+      't' -> { i += 4; true }
+      'f' -> { i += 5; false }
+      'n' -> { i += 4; null }
+      else -> {
+        val start = i
+        while (i < s.length && (s[i].isDigit() || s[i] in "+-.eE")) i++
+        if (start == i) error("bad JSON at $i: $c")
+        s.substring(start, i).toDouble()
+      }
+    }
+  }
+
+  fun string(): String {
+    i++ // '"'
+    val out = StringBuilder()
+    while (s[i] != '"') {
+      if (s[i] == '\\') {
+        i++
+        when (val e = s[i]) {
+          'n' -> out.append('\n')
+          't' -> out.append('\t')
+          'r' -> out.append('\r')
+          'u' -> { out.append(s.substring(i + 1, i + 5).toInt(16).toChar()); i += 4 }
+          else -> out.append(e)
+        }
+      } else out.append(s[i])
+      i++
+    }
+    i++
+    return out.toString()
+  }
+
+  fun skip() {
+    while (i < s.length && s[i].isWhitespace()) i++
+  }
+}
+
+private fun outcome(error: Throwable): String =
+  if (error is CancellationException) "cancelled" else "error ${error.message}"
+
+private class Held(val keyed: KeyedQueryObserver?, val paged: PagedQueryObserver?, val stop: () -> Unit)
+
+private fun runScenario(source: String): String {
+  val loop = Loop()
+  val clock = VirtualClock(loop)
+  DataRuntime.install(CoroutineScope(SupervisorJob() + loop), clock)
+  DataEnvironment.setOnline(true)
+  DataEnvironment.setFocused(true)
+  val out = StringBuilder()
+  val print = { line: String -> out.append(line).append('\n'); Unit }
+  val fetchers = HashMap<String, Fetcher>()
+  val observers = LinkedHashMap<String, Held>()
+  val ops = HashMap<String, Deferred<Any?>>()
+  val captured = HashMap<String, Any?>()
+  val cache = queryCacheShared()
+
+  fun fetcher(name: String) = fetchers[name] ?: error("no fetcher $name")
+
+  fun start(id: String, work: suspend () -> Any?) {
+    ops[id] = DataRuntime.scope.async(start = CoroutineStart.UNDISPATCHED) { work() }
+  }
+
+  fun options(key: List<Any?>, fetch: Fetcher, words: List<String>): KeyedQueryOptions {
+    var o = KeyedQueryOptions(key = key, fetch = { signal -> fetch.fetch(signal) })
+    for (word in words) {
+      val name = word.substringBefore('=')
+      val value = word.substringAfter('=', "")
+      o =
+        when (name) {
+          "stale" -> o.copy(staleTime = value.toDouble())
+          "gc" -> o.copy(gcTime = value.toDouble())
+          "retry" -> o.copy(retry = value.toDouble())
+          "interval" -> o.copy(refetchInterval = value.toDouble())
+          "focus" -> o.copy(refetchOnFocus = value != "false")
+          "enabled" -> o.copy(enabled = value != "false")
+          "keep" -> o.copy(keepsPrevious = true)
+          "select" -> o.copy(select = if (value == "count") ({ raw: Any? -> (raw as List<*>).size }) else ({ raw: Any? -> (raw as List<*>)[0] }))
+          "placeholder" -> { val held = parseJSON(value); o.copy(placeholder = { _, _ -> held }) }
+          "last" -> o
+          else -> error("option $word")
+        }
+    }
+    return o
+  }
+
+  fun flags(v: KeyedQueryView): String =
+    (if (v.isLoading) " loading" else "") +
+      (if (v.isStale) " stale" else "") +
+      (if (v.isFetching) " fetching" else "") +
+      (if (v.isRefetching) " refetching" else "") +
+      (if (v.isPlaceholder) " placeholder" else "") +
+      " error=${v.error?.message ?: "none"}" +
+      " updated=${v.updatedAt?.let { "+" + jsNumber(it - T0) } ?: "none"}"
+
+  @Suppress("UNCHECKED_CAST")
+  for (raw in source.split('\n')) {
+    val line = raw.trim()
+    if (line.isEmpty() || line.startsWith("#")) continue
+    print("> $line")
+    val words = line.split(Regex("\\s+"))
+    val command = words[0]
+    val args = words.drop(1)
+    val key = { parseJSON(args[0]) as List<Any?> }
+    when (command) {
+      "fetcher" -> fetchers[args[0]] = Fetcher(args[0], args[1], args.drop(2), print)
+      "calls" -> {
+        val f = fetcher(args[0])
+        val aborted = f.calls.filter { it.signal.aborted }.joinToString("") { " #${it.n}" }.ifEmpty { " none" }
+        val open = f.calls.filter { it.open }.joinToString("") { " #${it.n}" }.ifEmpty { " none" }
+        print("${f.name}: ${f.calls.size} call(s); aborted:$aborted; open:$open")
+      }
+      "resolve", "reject" -> {
+        val call = fetcher(args[0]).oldest()
+        if (call == null) {
+          print("no open call")
+        } else {
+          call.open = false
+          if (command == "resolve") call.answer.complete(parseJSON(args[1]))
+          else call.answer.completeExceptionally(Exception(args[1]))
+        }
+      }
+      "observe" -> {
+        val observer = KeyedQueryObserver(options(parseJSON(args[1]) as List<Any?>, fetcher(args[2]), args.drop(3)))
+        val stop = observer.subscribe {}
+        observer.sync()
+        observers[args[0]] = Held(observer, null, stop)
+      }
+      "paged" -> {
+        val f = fetcher(args[2])
+        val last = args.drop(3).first { it.startsWith("last=") }.substring(5).toInt()
+        val keyed = options(parseJSON(args[1]) as List<Any?>, f, args.drop(3))
+        val observer =
+          PagedQueryObserver(
+            PagedQueryOptions(
+              key = keyed.key,
+              fetch = { page, signal -> f.fetch(signal, page) },
+              initialPage = 0.0,
+              nextPage = { _, pages -> if (pages.size <= last) pages.size.toDouble() else null },
+              enabled = keyed.enabled,
+              staleTime = keyed.staleTime,
+              gcTime = keyed.gcTime,
+              retry = keyed.retry,
+              refetchOnFocus = keyed.refetchOnFocus,
+            ),
+          )
+        val stop = observer.subscribe {}
+        observer.sync()
+        observers[args[0]] = Held(null, observer, stop)
+      }
+      "options" -> {
+        val held = observers.getValue(args[0])
+        held.keyed!!.setOptions(options(parseJSON(args[1]) as List<Any?>, fetcher(args[2]), args.drop(3)))
+        held.keyed.sync()
+      }
+      "view" -> {
+        val held = observers.getValue(args[0])
+        if (held.keyed != null) {
+          val v = held.keyed.view()
+          print("${args[0]}: value=${show(v.value)}${flags(v)}")
+        } else {
+          val v = held.paged!!.view()
+          print(
+            "${args[0]}: pages=${json(v.pages)} params=${json(v.pageParams)}" +
+              (if (v.hasMore) " more" else " end") + (if (v.isLoadingMore) " loadingMore" else "") + flags(v.query),
+          )
+        }
+      }
+      "drop" -> {
+        val held = observers.remove(args[0])!!
+        held.stop()
+        held.keyed?.dispose()
+        held.paged?.dispose()
+      }
+      "more", "refetch" -> {
+        val held = observers.getValue(args[1])
+        val handle = held.paged?.view()?.handle ?: held.keyed!!.view().handle
+        // Data.bloom's `PagedQueryState.loadMore()` and `QueryState.refetch()`: the externs, and
+        // the value the TS handle resolves with.
+        if (command == "more") start(args[0]) { handle.loadMore().await() }
+        else start(args[0]) { handle.refetch().await() }
+      }
+      "get" -> print("${args[0]} = ${show(queryGet<Any?>(cache, key()))}")
+      "set" -> querySet<Any?>(cache, key(), parseJSON(args[1]))
+      "update" ->
+        if (args[1] == "none") queryUpdate<Any?>(cache, key()) { null }
+        else {
+          val item = parseJSON(args[2])
+          queryUpdate<List<Any?>>(cache, key()) { old -> (old ?: emptyList()) + listOf(item) }
+        }
+      "invalidate" -> {
+        val refetch = args.firstOrNull { it.startsWith("refetch=") }?.substring(8) ?: "active"
+        queryInvalidate(cache, key(), args.contains("exact"), null, refetch)
+      }
+      "cancel" -> queryCancel(cache, key())
+      "remove" -> queryRemove(cache, key())
+      "holds" -> print("${args[0]} held: ${queryCache.holds(key())}")
+      "hash" -> print(hashKey(key()))
+      "prefix" -> print("${keyStartsWith(key(), parseJSON(args[1]) as List<Any?>)}")
+      "capture" -> captured[args[0]] = queryGet<Any?>(cache, key())
+      "same" -> print("same: ${queryGet<Any?>(cache, key()) === captured[args[0]]}")
+      "fetch", "prefetch" -> {
+        val f = fetcher(args[2])
+        val stale = args.firstOrNull { it.startsWith("stale=") }?.substring(6)?.toDouble()
+        val retry = args.firstOrNull { it.startsWith("retry=") }?.substring(6)?.toDouble()
+        val k = parseJSON(args[1]) as List<Any?>
+        if (command == "fetch") start(args[0]) { queryFetch(cache, k, { signal -> f.fetch(signal) }, stale, retry) }
+        else start(args[0]) { queryPrefetch(cache, k, { signal -> f.fetch(signal) }, stale, retry); null }
+      }
+      "refetchkeys" -> {
+        val k = parseJSON(args[1]) as List<Any?>
+        start(args[0]) { queryRefetchKeys(cache, k); null }
+      }
+      "mutate" -> {
+        val mutationKey = parseJSON(args[1]) as List<Any?>
+        val input = parseJSON(args[2])
+        val f = fetcher(args[3])
+        val optimistic = args.firstOrNull { it.startsWith("optimistic=") }?.substring(11)
+        start(args[0]) {
+          // Data.bloom's `Mutation.callAsFunction`, over the same externs.
+          val done = queryMutationStarted<Any?>(cache, mutationKey, input)
+          var record: Any? = null
+          if (optimistic != null) {
+            val at = optimistic.indexOf("]:") + 1
+            val target = parseJSON(optimistic.substring(0, at)) as List<Any?>
+            val value = parseJSON(optimistic.substring(at + 1))
+            record = queryOptimistic(cache) { queryUpdate<Any?>(cache, target) { value } }
+          }
+          try {
+            val output = f.fetch(TaskSignal())
+            done()
+            output
+          } catch (error: Throwable) {
+            if (record != null) queryRollback(cache, record)
+            done()
+            throw error
+          }
+        }
+      }
+      "pendingargs" -> print("pending ${args[0]}: ${json(queryPending<Any?>(cache, key()))}")
+      "await" -> {
+        val op = ops[args[0]]
+        print(
+          "${args[0]}: " +
+            when {
+              op == null -> "unknown"
+              !op.isCompleted -> "pending"
+              else -> op.getCompletionExceptionOrNull()?.let { outcome(it) } ?: "ok ${show(op.getCompleted())}"
+            },
+        )
+      }
+      "advance" -> clock.advance(args[0].toDouble())
+      "focus" -> DataEnvironment.setFocused(true)
+      "blur" -> DataEnvironment.setFocused(false)
+      "online" -> DataEnvironment.setOnline(true)
+      "offline" -> DataEnvironment.setOnline(false)
+      else -> error("unknown command: $line")
+    }
+    loop.drain()
+  }
+  for (held in observers.values) {
+    held.stop()
+    held.keyed?.dispose()
+    held.paged?.dispose()
+  }
+  loop.drain()
+  queryCache.clear()
+  loop.drain()
+  return out.toString()
+}
+
+fun main(args: Array<String>) {
+  val dir = File(args[0])
+  var failed = 0
+  val scenarios = dir.listFiles { f -> f.name.endsWith(".scenario") }!!.sortedBy { it.name }
+  for (file in scenarios) {
+    val got = runScenario(file.readText())
+    val want = File(dir, file.name.removeSuffix(".scenario") + ".out").readText()
+    if (got == want) {
+      println("data-conformance: ${file.name} ok")
+      continue
+    }
+    failed++
+    val g = got.lines()
+    val w = want.lines()
+    val at = g.indices.firstOrNull { it >= w.size || g[it] != w[it] } ?: w.size
+    println("data-conformance: ${file.name} differs from the TypeScript runtime's at line ${at + 1}:")
+    for (i in maxOf(0, at - 4)..minOf(maxOf(g.size, w.size) - 1, at + 2)) {
+      println("  ts : ${w.getOrNull(i) ?: ""}")
+      println("  jvm: ${g.getOrNull(i) ?: ""}")
+    }
+  }
+  println("data-conformance: ${scenarios.size - failed} of ${scenarios.size} scenarios print what TypeScript prints")
+  if (failed > 0) kotlin.system.exitProcess(1)
+}
