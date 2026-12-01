@@ -338,6 +338,7 @@ const NODES: &[&str] = &[
     "Section",
     "Item",
     "ErrorBoundary",
+    "TrustBadge",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -4507,8 +4508,9 @@ impl<'a> Emitter<'a> {
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
-        // tap), or, with none, a hold alone. Button and Action take no long press yet.
-        let pressable = !matches!(chain.name, "Button" | "Action");
+        // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
+        // these, and of a TrustBadge (which it makes a button), is the node's own `onPress`.
+        let pressable = !matches!(chain.name, "Button" | "Action" | "TrustBadge");
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -5151,6 +5153,11 @@ impl<'a> Emitter<'a> {
                         self.unsupported(m.callee.span, "`.scrollPosition` without `id:`");
                     }
                 }
+                continue;
+            }
+            // A TrustBadge's press is a button's tap: no hold or double tap of its own.
+            if node == "TrustBadge" && matches!(*name, "onLongPress" | "onDoubleTap") {
+                self.unsupported(m.callee.span, format!("`.{name}` on a TrustBadge"));
                 continue;
             }
             let value = match (node, *name, arg) {
