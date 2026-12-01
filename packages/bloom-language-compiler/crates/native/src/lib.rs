@@ -734,7 +734,49 @@ pub(crate) fn escape(name: &str, keywords: &[&str]) -> String {
     if keywords.contains(&name) { format!("`{name}`") } else { name.to_string() }
 }
 
-/// `image` → `Image`: a payload case's class name.
+/// A payload enum's case class (`image` → `Image`), nested in its `sealed interface`. Inside the
+/// interface a nested class hides any type of its name, so `case list(id: String)` as `List` turns
+/// every `List<String>` in the enum's members into the case, and `case string(s: String)` makes its
+/// own field a `Route.String`. A case named like a type Kotlin imports by default, or one the
+/// runtime's field types use, takes a `_` (`List_`).
+pub(crate) fn case_class(name: &str) -> String {
+    let class = upper_first(name);
+    if SHADOWED_TYPES.contains(&class.as_str()) { format!("{class}_") } else { class }
+}
+
+/// The types the emitter writes unqualified in an enum's fields and members: Kotlin's default
+/// imports and the runtime's own. A common case name the emitter never writes as a type
+/// (`error`, `result`) keeps its plain class, which a host's own Kotlin may name.
+const SHADOWED_TYPES: &[&str] = &[
+    "Any",
+    "Array",
+    "Boolean",
+    "Char",
+    "Comparable",
+    "Double",
+    "Float",
+    "Int",
+    "List",
+    "Long",
+    "Map",
+    "MutableList",
+    "MutableMap",
+    "MutableSet",
+    "Nothing",
+    "Pair",
+    "Set",
+    "String",
+    "Throwable",
+    "Triple",
+    "Unit",
+    "Binding",
+    "Glyph",
+    "InOut",
+    "JSONValue",
+    "Modifier",
+];
+
+/// `image` → `Image`.
 pub(crate) fn upper_first(name: &str) -> String {
     let mut chars = name.chars();
     match chars.next() {
