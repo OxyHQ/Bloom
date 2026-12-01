@@ -48,7 +48,11 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # The app shell's drawer (Mention's destinations, useMentionDestinations): its rows, their
          # selected forms, its ✕ and the signed-out footer's glyphs.
          "close", "searchFill", "film", "broadcast", "megaphoneFill", "bookmarkLine", "hashtag",
-         "listUnordered", "loginBox", "settings3", "settings3Fill"]
+         "listUnordered", "loginBox", "settings3", "settings3Fill",
+         # A trend's falling arrow (TrendItemRow), and a menu's "Not interested" (WidgetItemMenu).
+         "arrowDown",
+         # Search's recent row and go-to-profile row, Explore's trend-graph link, a starter pack's mark.
+         "time", "user", "nodeTree", "rocket2"]
 
 def component(name):
     name = ALIASES.get(name, name)

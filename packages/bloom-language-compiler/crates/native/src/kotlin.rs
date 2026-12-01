@@ -375,6 +375,7 @@ const SWIFT_SPELLED: &[&str] =
 const NODES: &[&str] = &[
     "Text",
     "Icon",
+    "IconCircle",
     "Avatar",
     "AvatarGroup",
     "Image",
@@ -496,7 +497,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         // The sparkline's line colour and shape (spec `sparklineTone`, `chartShape`).
         ("Sparkline", "tint") => "SparklineTone",
         ("Sparkline", "shape") => "ChartShape",
-        ("Icon", "size") => "IconSize",
+        ("Icon" | "IconCircle", "size") => "IconSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Tabs", "style") => "TabsStyle",
@@ -6049,7 +6050,7 @@ impl<'a> Emitter<'a> {
                     self.sparkline_options(&a.value, &mut args);
                     continue;
                 }
-                ("Icon" | "Action", None) if positional == 0 => self.token_or_expr(node, "icon", &a.value),
+                ("Icon" | "IconCircle" | "Action", None) if positional == 0 => self.token_or_expr(node, "icon", &a.value),
                 // `EdgeScrim(.bottom)`: the edge its colour is solid at, an `Edge`.
                 ("EdgeScrim", None) if positional == 0 => {
                     format!("edge = {}", self.token_or_expr(node, "edge", &a.value))
