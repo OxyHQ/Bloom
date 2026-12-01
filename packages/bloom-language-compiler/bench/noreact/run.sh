@@ -2,7 +2,9 @@
 # ADR 0004's web gate for one screen: the React path and the DOM renderer built from the same
 # `.bloom` source, sized, then measured in Chrome (interleaved runs, CPU ×4) with `--gate`.
 #
-#   bench/noreact/run.sh <built Bloom checkout> [View] [runs]
+#   bench/noreact/run.sh <built Bloom checkout> [View] [runs] [Module/Shell]
+#
+# With a shell (`Settings/FeedShell`), the page is drawn in it (`--layout`) on both paths.
 #
 # The checkout gives the React path its built packages (`bun run build` at its root and in
 # packages/bloom-language, the compiler's addon built) and its node_modules; this checkout's
@@ -13,6 +15,9 @@ here="$(cd "$(dirname "$0")" && pwd)"
 bloom_checkout="$(cd "$1" && pwd)"
 view="${2:-Settings/NotificationSettings}"
 runs="${3:-10}"
+layout="${4:-}"
+layout_args=()
+[ -n "$layout" ] && layout_args=(--layout "$layout")
 compiler="$here/../.."
 bloom_bin="$compiler/target/release/bloom"
 [ -x "$bloom_bin" ] || bloom_bin="$compiler/target/debug/bloom"
@@ -23,7 +28,7 @@ mkdir -p "$TMPDIR"
 
 export NODE_PATH="$bloom_checkout/node_modules"
 
-(cd "$here/app" && "$bloom_bin" build web --renderer dom --view "$view")
+(cd "$here/app" && "$bloom_bin" build web --renderer dom "${layout_args[@]}" --view "$view")
 rm -rf "$out/dom" && cp -r "$here/app/.bloom/dist/web" "$out/dom"
 # The bench package installs no Bloom: the face comes from the checkout, as the React path's does.
 if [ ! -f "$out/dom/InterVariable.woff2" ]; then
@@ -37,7 +42,7 @@ if grep -q BlomusModernus "$out/dom/bloom.css" && [ ! -f "$out/dom/BlomusModernu
   { echo "@font-face{font-family:BlomusModernus;src:url(BlomusModernus-Regular.woff2) format('woff2');font-weight:400;font-display:swap}"; echo "@font-face{font-family:BlomusModernus;src:url(BlomusModernus-Bold.woff2) format('woff2');font-weight:700;font-display:swap}"; cat "$out/dom/bloom.css"; } > "$out/dom/bloom.css.tmp"
   mv "$out/dom/bloom.css.tmp" "$out/dom/bloom.css"
 fi
-node "$here/build-react.mjs" --bloom "$bloom_checkout" --package "$here/app" --view "$view" --out "$out/react" >/dev/null
+node "$here/build-react.mjs" --bloom "$bloom_checkout" --package "$here/app" --view "$view" "${layout_args[@]}" --out "$out/react" >/dev/null
 echo "React path:" && node "$here/size.mjs" "$out/react" | head -1
 echo "DOM renderer:" && node "$here/size.mjs" "$out/dom" | head -1
 node "$here/parity.mjs" --react "$out/react" --dom "$out/dom" --json "$out/parity.json" | tail -1
@@ -62,6 +67,8 @@ fi
 # A page drawn as a screen: its pixels at rest and scrolled, the header sticking, its scroll edge,
 # and Back by key and by press, against the React path.
 case "$view" in
+  # In its shell (`Settings/FeedShell`): the panel's page, footer and frame, the same checks.
+  Settings/Insights) node "$here/verify-screen.mjs" --react "$out/react" --dom "$out/dom" --after-back "Back pressed 1 times" | tail -1 ;;
   Settings/Titled) node "$here/verify-screen.mjs" --react "$out/react" --dom "$out/dom" --after-back "Back pressed 1 times" | tail -1 ;;
   Settings/Framed) node "$here/verify-screen.mjs" --react "$out/react" --dom "$out/dom" | tail -1 ;;
 esac

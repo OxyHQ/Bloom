@@ -1,0 +1,52 @@
+// An app's shell as a view (Mention's, signed out): Bloom's `AppShell` around the page it is given,
+// SwiftUI's way, its page the builder's content. The build draws `FeedShell { Page() }`
+// (`--layout Settings/FeedShell --view Settings/<Page>`): a feed layout, framed from the
+// navigation's breakpoint, the page revealed under a drawer; the main panel 620 wide with a
+// sign-in invitation along its bottom; a sticky context column of 350 from 990.
+
+// Mention's widths, in points: a column's geometry, not a spacing of the scale.
+let mainWidth: Double = 620
+let contextWidth: Double = 350
+let contextFrom: Double = 990
+
+public struct FeedShell: View {
+  let content: View
+
+  var body: some View {
+    AppLayout { content }
+      .shellLayout(.feed)
+      .shellPresentation(.framed)
+      .drawer(.reveal)
+      .gutter(.sm)
+      .panelGap(.none)
+      .bottomBar(false)
+      .reserveBottomBarSpace()
+      .panels(
+        Panel(.main)
+          .panelRole(.main)
+          .width(mainWidth)
+          .keepMounted()
+          .footer {
+            HStack {
+              Text("Sign in banner").foreground(.onPrimary)
+              Spacer()
+            }
+            .padding(.md)
+            .background(.primary)
+          },
+        Panel(.context) {
+          VStack(alignment: .leading, spacing: .sm) {
+            Text("Right bar").font(.lg)
+            Text("Trends and who to follow.").foreground(.muted)
+          }
+          .padding(.md)
+        }
+        .panelRole(.context)
+        .width(contextWidth)
+        .sticky()
+        .hideBelow(contextFrom)
+        .panelAppearance(.plain)
+        .panelChrome(.none)
+      )
+  }
+}

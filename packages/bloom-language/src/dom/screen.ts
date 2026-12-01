@@ -106,7 +106,7 @@ const THICKNESS = 4;
  * and a thumb drawn over the content's end edge follows the document's scroll, shown while it
  * scrolls (then for `LINGER_MS`), while the pointer is on it and while it is dragged.
  */
-function documentScrollbar(insetTop: () => number): HTMLElement {
+export function documentScrollbar(insetTop: () => number): HTMLElement {
   const track = el('div', 'bl-scrollbar');
   track.setAttribute('aria-hidden', 'true');
   const thumb = el('div', 'bl-scrollbar-thumb');
@@ -338,16 +338,26 @@ function screenHeader(chrome: ScreenChrome, back: (() => void) | undefined): Hea
 /** The floating header's row: 36px controls between 12px of inset (`PageHeader`'s tall bar). */
 const BAR = 60;
 
+/** A screen drawn in a shell's panel (`shell.ts`). */
+export interface PanelScreen {
+  /** The panel's footer (its `bottomBar`), which the screen draws along its bottom. */
+  readonly footer?: Node;
+  /** Hands the screen's chrome to the shell, which reads what the page says of it. */
+  readonly chrome?: (chrome: ScreenChrome) => void;
+}
+
 /**
  * `view` drawn as a screen into `parent`: the frame (the page's fill, one viewport tall at least,
  * the document scrolling it, Bloom's scrollbar) around the view's nodes, whose chrome declarations
- * reach it. Returns what removes it and disposes every computation it made.
+ * reach it. In a shell's panel (`panel`), the panel paints it and the shell owns the scrollbar;
+ * the panel's footer sticks along its bottom, the content clearing it. Returns what removes it and
+ * disposes every computation it made.
  */
 export function mountScreen<P>(
   view: (props: P) => Node,
   parent: Element,
   props?: P,
-  options?: { readonly back?: () => void },
+  options?: { readonly back?: () => void; readonly panel?: PanelScreen },
 ): () => void {
   return root(
     (dispose) => {
@@ -356,6 +366,11 @@ export function mountScreen<P>(
       const frame = el('div', 'bl-screen');
       const content = el('div', 'bl-screen-content');
       const viewport = el('div', 'bl-screen-viewport');
+      const panel = options?.panel;
+      if (panel) {
+        frame.classList.add('bl-screen-in-panel');
+        panel.chrome?.(chrome);
+      }
       viewport.setAttribute('data-bloom-screen-viewport', 'document');
       content.appendChild(viewport);
       frame.appendChild(content);
@@ -385,7 +400,33 @@ export function mountScreen<P>(
         frame.style.setProperty('--bloom-screen-viewport-height', `calc(100dvh - ${h}px)`);
         frame.style.setProperty('--bloom-screen-viewport-top', `${h}px`);
       });
-      frame.appendChild(documentScrollbar(() => untrack(top)));
+      // The panel's footer, which the content clears by its height and 16 more (`Screen`'s
+      // `bottomBar`).
+      const footer = panel?.footer;
+      let footerHeight = 0;
+      const pad = () => {
+        content.style.paddingBottom = footerHeight > 0 ? `${footerHeight + 16}px` : '';
+        frame.style.setProperty('--bl-footer-height', `${footerHeight}px`);
+      };
+      if (footer != null) {
+        const slot = el('div', 'bl-screen-footer');
+        insert(slot, footer);
+        frame.appendChild(slot);
+        const observe =
+          typeof ResizeObserver === 'undefined'
+            ? null
+            : new ResizeObserver(() => {
+                footerHeight = slot.offsetHeight;
+                pad();
+              });
+        observe?.observe(slot);
+        onCleanup(() => observe?.disconnect());
+        queueMicrotask(() => {
+          footerHeight = slot.offsetHeight;
+          pad();
+        });
+      }
+      if (!panel) frame.appendChild(documentScrollbar(() => untrack(top)));
       parent.appendChild(frame);
       return () => {
         dispose();
