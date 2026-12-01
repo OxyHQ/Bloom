@@ -7007,6 +7007,21 @@ impl<'a> Emitter<'a> {
                     args.extend(self.witness_args(_e.id));
                     return format!("{}({})", static_name(n), args.join(", "));
                 }
+                // `Failure()` of a struct with no fields and no generics: its `data object`
+                // (`struct_decl`), the one value, named.
+                if call.args.is_empty()
+                    && call.trailing.is_none()
+                    && self.decls.structs.get(n).is_some_and(|p| p.is_empty())
+                    && !self.decls.classes.contains(n)
+                    && self
+                        .file
+                        .checked
+                        .defs
+                        .iter()
+                        .any(|d| d.name == *n && d.generics.is_empty() && d.fields().is_empty())
+                {
+                    return kw(n).to_string();
+                }
                 let mut args = self.call_args(n, call);
                 args.extend(self.witness_args(_e.id));
                 format!("{}({})", kw(n), args.join(", "))

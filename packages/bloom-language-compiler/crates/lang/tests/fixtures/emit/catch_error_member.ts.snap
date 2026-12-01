@@ -1,0 +1,54 @@
+
+export type FlowMessage = "sent" | "failed";
+
+interface Failure {
+
+}
+
+function describe(error: Error): string {
+return "failed";
+}
+
+function send(ok: boolean): FlowMessage {
+if (!ok) {
+throw {};
+}
+return "sent";
+}
+
+export class Flow {
+  error: FlowMessage | undefined = undefined;
+  problem: string = "";
+}
+
+export function Flow$$init(): Flow {
+const self: Flow = new Flow();
+return self;
+}
+
+export function Flow$submit(self: Flow, ok: boolean): void {
+self.error = undefined;
+try {
+self.error = send(ok);
+} catch ($error) {
+const error = $error as Error;
+{
+self.problem = describe(error);
+self.error = "failed";
+}
+}
+}
+
+export function Flow$retry(self: Flow, ok: boolean): FlowMessage | undefined {
+try {
+send(ok);
+} catch ($error) {
+const caught = $error as Error;
+{
+self.problem = describe(caught);
+self.error = "failed";
+}
+}
+return self.error;
+}
+
