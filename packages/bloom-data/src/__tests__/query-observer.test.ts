@@ -213,7 +213,7 @@ it('invalidation and refetch skip a disabled reader; its own refetch() still rea
   observer.dispose();
 });
 
-it('a first read that failed is not loading; reading again is', async () => {
+it('a first read that failed is not loading, nor while it is read again (react-query keeps status error)', async () => {
   const { calls, fetch } = server<string>();
   const observer = new KeyedQueryObserver({
     key: ['broken'],
@@ -229,7 +229,7 @@ it('a first read that failed is not loading; reading again is', async () => {
   await flush();
   expect(observer.view()).toMatchObject({ isLoading: false, isFetching: false, error: failure });
   const again = observer.view().handle.refetch();
-  expect(observer.view()).toMatchObject({ isLoading: true, isFetching: true });
+  expect(observer.view()).toMatchObject({ isLoading: false, isFetching: true, error: failure });
   calls[1]?.resolve('ok');
   await again;
   expect(observer.view()).toMatchObject({ isLoading: false, value: 'ok', error: undefined });

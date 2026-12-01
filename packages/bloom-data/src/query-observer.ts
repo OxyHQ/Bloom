@@ -34,6 +34,8 @@ export interface KeyedQueryOptions<R, T = R> {
   readonly staleTime?: number;
   readonly gcTime?: number;
   readonly retry?: QueryRetry;
+  /** Default true; false keeps an installed client's copy out of its persister (`QuerySpecValue.persists`). */
+  readonly persists?: boolean;
   /** Milliseconds between reads while observed; 0 or none for never. */
   readonly refetchInterval?: number;
   /** Default true: coming to the front (or back online) reads a stale value again. */
@@ -123,6 +125,11 @@ export class KeyedQueryObserver<R, T = R> {
     return hashKey(this.options.key);
   }
 
+  /** The reader's own `staleTime`, or the cache's default (0). */
+  private get staleTime(): number {
+    return this.options.staleTime ?? this.cache.defaults.staleTime ?? 0;
+  }
+
   /** Hears the key's changes, and holds the key, until the returned stop. */
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -152,9 +159,9 @@ export class KeyedQueryObserver<R, T = R> {
       cache: this.cache,
       hash: this.hash,
       enabled: this.options.enabled ?? true,
-      staleTime: this.options.staleTime ?? 0,
+      staleTime: this.staleTime,
       interval: this.options.refetchInterval ?? 0,
-      onFocus: this.options.refetchOnFocus ?? true,
+      onFocus: this.options.refetchOnFocus ?? this.cache.defaults.refetchOnFocus ?? true,
     };
     const was = this.applied;
     this.applied = now;
@@ -191,7 +198,7 @@ export class KeyedQueryObserver<R, T = R> {
     const options = this.options;
     const state = this.state();
     const hash = this.hash;
-    const staleTime = options.staleTime ?? 0;
+    const staleTime = this.staleTime;
     let value: T | undefined;
     if (state.hasData) {
       const select = options.select;
@@ -219,8 +226,9 @@ export class KeyedQueryObserver<R, T = R> {
     }
     return {
       value,
-      // The first read is due or in flight: not once it failed for good (until read again).
-      isLoading: !state.hasData && !isPlaceholder && (state.fetching || state.error === undefined),
+      // A first read that failed is no longer loading (react-query's `status: 'error'`, not
+      // `'pending'`): the view draws the error. A read again keeps the error until it answers.
+      isLoading: !state.hasData && !isPlaceholder && state.error === undefined,
       isStale: !state.hasData || state.invalidated || Date.now() - state.updatedAt >= staleTime,
       updatedAt: state.hasData ? new Date(state.updatedAt) : undefined,
       isFetching: state.fetching,
@@ -232,8 +240,8 @@ export class KeyedQueryObserver<R, T = R> {
   }
 
   private run(force: boolean): Promise<unknown> {
-    const { key, fetch, retry, gcTime } = this.options;
-    return this.cache.run(key, fetch, { retry, gcTime, force });
+    const { key, fetch, retry, gcTime, persists } = this.options;
+    return this.cache.run(key, fetch, { retry, gcTime, force, persists });
   }
 
   private readIfDue(now: Applied): void {
@@ -303,6 +311,7 @@ export interface PagedQueryOptions<T, P> {
   readonly gcTime?: number;
   readonly retry?: QueryRetry;
   readonly refetchOnFocus?: boolean;
+  readonly persists?: boolean;
   readonly cache?: QueryCache;
 }
 
@@ -379,10 +388,10 @@ export class PagedQueryObserver<T, P> {
 
   private keyedOptions(): KeyedQueryOptions<PagedValue<T, P>> {
     const options = this.options;
-    const { key, enabled, staleTime, gcTime, retry, refetchOnFocus, cache } = options;
+    const { key, enabled, staleTime, gcTime, retry, refetchOnFocus, persists, cache } = options;
     // Bound to these options' key: a refetch of this key never reads another's pages.
     const fetch: QueryFetch<PagedValue<T, P>> = (signal) => this.fetchAll(options, signal);
-    return { key, fetch, enabled, staleTime, gcTime, retry, refetchOnFocus, cache };
+    return { key, fetch, enabled, staleTime, gcTime, retry, refetchOnFocus, persists, cache };
   }
 
   /** Every page held, read again in order (one page the first time). */

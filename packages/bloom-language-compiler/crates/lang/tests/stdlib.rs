@@ -1439,3 +1439,81 @@ fn a_glyph_is_an_icon_of_the_set_as_a_value() {
     let out = compile(bad, &root.join("Sources/App/Bad.bloom").to_string_lossy(), &Options::default());
     assert!(out.diagnostics.iter().any(|d| d.code == "B0502"), "{}", rendered(&out));
 }
+
+/// `@PagedQuery` with no declared page type (lang-mention-28, Mention's `useInfiniteQuery`, whose TS
+/// never names it): the fetch is checked first, so its result is the page `nextPage:`'s `lastPage`
+/// is, and what it passes the page parameter to is the parameter's type. A declared page type keeps
+/// the fetch after the options (`initialPage: none` and the type give its parameters theirs).
+#[test]
+fn a_paged_querys_page_type_comes_from_its_fetch() {
+    let source = r#"private struct Page {
+  let items: [String]
+  var nextCursor: String? = none
+}
+
+private func list(_ id: String, _ cursor: String?) async -> Page { Page(items: [id, cursor ?? ""]) }
+
+public struct Items: View {
+  let id: String
+  @PagedQuery(key: ["items", id], initialPage: none, nextPage: { lastPage, _ in lastPage.nextCursor })
+  private var itemsQuery = { pageParam, signal in try await list(id, pageParam) }
+  @PagedQuery(key: ["typed", id], initialPage: none, nextPage: { lastPage, _ in lastPage.nextCursor })
+  private var typedQuery: Page = { cursor, signal in try await list(id, cursor ?? "") }
+
+  var body: some View {
+    Text("\(itemsQuery.pages.count) \(typedQuery.pages.count)")
+  }
+}
+"#;
+    let root = package("paged_inferred", &[("Sources/App/Items.bloom", source)]);
+    let path = root.join("Sources/App/Items.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("usePagedQuery(async (pageParam"), "{}", out.code);
+}
+
+/// `QueryCache.shared.configure(…)`: the app's defaults for every key (react-query's
+/// `defaultOptions.queries`), a `retryIf:` rule in place of a count.
+#[test]
+fn the_query_caches_defaults_are_configured_in_bloom() {
+    let source = r#"public func startQueries() {
+  QueryCache.shared.configure(staleTime: .minutes(5), gcTime: .minutes(30), retry: .count(2), refetchOnFocus: false)
+  QueryCache.shared.configure(retryIf: { failures, error in failures < 2 && !error.message.hasPrefix("4") })
+}
+"#;
+    let root = package("query_configure", &[("Sources/App/Start.bloom", source)]);
+    let path = root.join("Sources/App/Start.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("QueryCache$configure("), "{}", out.code);
+}
+
+/// `@Query(key:, persists: false)` (and `QuerySpec(persists:)`): a key an app's query persister keeps
+/// out of storage, as react-query's `meta: { persist: false }` (Mention's membership queries).
+#[test]
+fn a_query_that_is_not_persisted_says_so() {
+    let source = r#"public struct Membership: View {
+  let id: String
+  @Query(key: ["membership", id], staleTime: .zero, persists: false)
+  private var body0: String = { signal in "protected" }
+
+  var body: some View { Text(body0.value ?? "") }
+}
+
+public func membershipSpec(_ id: String) -> QuerySpec<String> {
+  QuerySpec(key: ["membership", id], persists: false) { signal in "protected" }
+}
+"#;
+    let root = package("query_persists", &[("Sources/App/Membership.bloom", source)]);
+    let path = root.join("Sources/App/Membership.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    let call = out.code.lines().find(|l| l.contains("useKeyedQuery(")).unwrap_or_default();
+    assert!(call.ends_with(", false);"), "{}", out.code);
+    assert!(
+        out.code
+            .contains("$persists$_([\"membership\", id], undefined, undefined, undefined, undefined, false,"),
+        "{}",
+        out.code
+    );
+}

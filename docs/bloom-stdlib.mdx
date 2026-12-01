@@ -1475,10 +1475,11 @@ A key and its fetch, shared by every reader (react-query's `queryOptions`):  pub
 - `let staleTime: Duration?`
 - `let gcTime: Duration?`
 - `let retry: QueryRetry?`
+- `let persists: Bool`: False: an installed react-query client's copy of the key is made with `meta: { persist: false }`, so the app's query persister keeps it out of storage (protected bodies, signed links).
 
 ### `extension QuerySpec`
 
-- `init(key: QueryKey, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, _ fetch: (TaskSignal) async throws -> T)`
+- `init(key: QueryKey, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, persists: Bool = true, _ fetch: (TaskSignal) async throws -> T)`
 
 ### `struct Paged<T>`
 
@@ -1523,11 +1524,11 @@ A `@PagedQuery`'s value: its pages, and the state of its reads.
 - `func loadMore() async throws`: Reads the next page and appends it (nothing when there is none).
 - `func refetch() async throws`: Reads every page held again, in order.
 
-### `func useKeyedQuery<T>(_ fetch: (TaskSignal) async throws -> T, key: QueryKey, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchInterval: Duration? = none, refetchOnFocus: Bool = true, keepsPrevious: Bool = false, placeholder: ((T?, QueryKey?) -> T?)? = none) -> QueryState<T>`
+### `func useKeyedQuery<T>(_ fetch: (TaskSignal) async throws -> T, key: QueryKey, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchInterval: Duration? = none, refetchOnFocus: Bool = true, keepsPrevious: Bool = false, placeholder: ((T?, QueryKey?) -> T?)? = none, persists: Bool = true) -> QueryState<T>`
 
 What `@Query(key:, …) var x: T = { signal in … }` lowers onto (the fetch first, as the lowering passes it).
 
-### `func useSelectedQuery<Raw, T>(_ fetch: (TaskSignal) async throws -> Raw, key: QueryKey, select: (Raw) -> T, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchInterval: Duration? = none, refetchOnFocus: Bool = true, keepsPrevious: Bool = false) -> QueryState<T>`
+### `func useSelectedQuery<Raw, T>(_ fetch: (TaskSignal) async throws -> Raw, key: QueryKey, select: (Raw) -> T, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchInterval: Duration? = none, refetchOnFocus: Bool = true, keepsPrevious: Bool = false, persists: Bool = true) -> QueryState<T>`
 
 What `@Query(key:, select:, …) var x: T = { signal in … }` lowers onto: the fetch gives `Raw`, the cache keeps it, and the view reads `select` of it.
 
@@ -1535,7 +1536,7 @@ What `@Query(key:, select:, …) var x: T = { signal in … }` lowers onto: the 
 
 What `@Query private var x: T = spec` lowers onto: a shared `QuerySpec`'s key and fetch.
 
-### `func usePagedQuery<T, P>(_ fetch: (P, TaskSignal) async throws -> T, key: QueryKey, initialPage: P, nextPage: (T, [T]) -> P?, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchOnFocus: Bool = true) -> PagedQueryState<T>`
+### `func usePagedQuery<T, P>(_ fetch: (P, TaskSignal) async throws -> T, key: QueryKey, initialPage: P, nextPage: (T, [T]) -> P?, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchOnFocus: Bool = true, persists: Bool = true) -> PagedQueryState<T>`
 
 What `@PagedQuery(key:, initialPage:, nextPage:) var x: Page = { page, signal in … }` lowers onto: the first page read with `initialPage`, each next with what `nextPage` gives of the last (`none`: it was the last).
 
