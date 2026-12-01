@@ -1,0 +1,1 @@
+PostItem's podcast card: where it is heard, and the show's marks.
