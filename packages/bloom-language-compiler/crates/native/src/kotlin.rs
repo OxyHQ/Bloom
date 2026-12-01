@@ -375,6 +375,7 @@ const NODES: &[&str] = &[
     "RawText",
     "TextEditor",
     "Menu",
+    "Card",
     "Section",
     "Item",
     "ErrorBoundary",
@@ -410,6 +411,9 @@ fn node_owns(node: &str, name: &str) -> bool {
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control.
             | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label", "disabled")
+            // A card's padding is inside its fill and border (React Native's style), and its
+            // `.clipped()` clips its content to its corner, not its shadow.
+            | ("Card", "padding" | "clipped")
     )
 }
 
@@ -428,6 +432,10 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Tabs", "style") => "TabsStyle",
+        ("Card", "style") => "CardStyle",
+        ("Card", "radius") => "Corner",
+        ("Card", "elevation") => "CardElevation",
+        ("Card", "outline") => "CardBorder",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
         ("LinearGradient", "color") => "Colors",
@@ -5408,6 +5416,12 @@ impl<'a> Emitter<'a> {
                     }
                     continue;
                 }
+                // `Card(VStack { … })`: its views are its content.
+                ("Card", None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    positional += 1;
+                    children.push(&a.value);
+                    continue;
+                }
                 // `Field("Email", TextField(…))`: the children after the label are its content.
                 ("Field", None) if positional >= 1 && matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
                     positional += 1;
@@ -5517,9 +5531,15 @@ impl<'a> Emitter<'a> {
             }
             args.push(text);
         }
+        // A card's padding, inside its fill (`contentModifier`), in the order written.
+        let mut card_padding: Vec<String> = Vec::new();
         // The node's own modifiers, as its parameters.
         for (name, m) in mods {
             let arg = m.args.first();
+            if node == "Card" && *name == "padding" {
+                card_padding.push(self.layout_modifier(node, name, m));
+                continue;
+            }
             // `.refreshable({ refreshing: r, onRefresh: { … } })`: the list's `refreshing` and
             // `onRefresh`. (A binding, or Swift's `.refreshable { await … }`, not yet.)
             if node == "VirtualList" && *name == "refreshable" {
@@ -5659,6 +5679,29 @@ impl<'a> Emitter<'a> {
             }
             let value = match (node, *name, arg) {
                 ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
+                // The card's rung by default (`panel` is the same 20 on a phone; `concentric` is the
+                // web's).
+                ("Card", "radius", Some(a))
+                    if matches!(
+                        self.file.checked.swift_tokens.get(&a.value.id).map(String::as_str).or(
+                            match &a.value.kind {
+                                ExprKind::ImplicitMember(m) => Some(m.name.as_str()),
+                                _ => None,
+                            }
+                        ),
+                        Some("panel" | "concentric")
+                    ) =>
+                {
+                    continue;
+                }
+                ("Card", "tint", Some(a)) if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "neutral") =>
+                {
+                    continue;
+                }
+                ("Card", "tint" | "align" | "justify" | "cornerCurve", _) => {
+                    self.unsupported(m.callee.span, format!("a card's `.{name}`"));
+                    continue;
+                }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
                 ("FollowButton", "material" | "iconOnly", _) => {
                     self.unsupported(m.callee.span, format!("the follow button's `.{name}()`"));
@@ -5760,6 +5803,10 @@ impl<'a> Emitter<'a> {
                 other => other,
             };
             args.push(format!("{param} = {value}"));
+        }
+        if !card_padding.is_empty() {
+            card_padding.reverse();
+            args.push(format!("contentModifier = Modifier{}", card_padding.concat()));
         }
         if !children.is_empty() {
             let mut inner = String::new();
