@@ -201,14 +201,22 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         copy_sources(root, &dir, &out)?;
     }
     let rel = entry_file.strip_prefix(root).unwrap_or(&entry_file).to_string_lossy().replace('\\', "/");
-    // The package's string catalogs (`Resources/Localizable/<locale>.json`), registered before the
-    // view is built, as the React entry registers them (`expo.rs`).
-    let catalogs = crate::library::catalogs(root)?;
-    let catalogs = if catalogs.is_empty() {
+    // The package's string catalogs (`Resources/Localizable/<locale>.json`): each locale its own
+    // chunk, holding only the keys the page looks up, the reader's loaded before the view is built
+    // (`loadCatalogs`) and another when `Locale.prefer` names it.
+    let locales = page_catalogs(root, &out)?;
+    let catalogs = if locales.is_empty() {
         String::new()
     } else {
         let std_rel = std_dir.strip_prefix(root).unwrap_or(&std_dir).to_string_lossy().replace('\\', "/");
-        format!("import {{ registerCatalog }} from \"./{std_rel}/runtime\";\n{catalogs}")
+        let loaders: Vec<String> = locales
+            .iter()
+            .map(|locale| format!("{locale:?}: () => import(\"./catalogs/{locale}\")"))
+            .collect();
+        format!(
+            "import {{ loadCatalogs }} from \"./{std_rel}/runtime\";\nawait loadCatalogs({{ {} }});\n",
+            loaders.join(", ")
+        )
     };
     let entry = out.join("entry.ts");
     write(
@@ -278,6 +286,84 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     )?;
     println!("bloom: web build (DOM renderer) in {}", crate::build::shown(&dist));
     Ok(true)
+}
+
+/// The package's catalogs as the page's chunks: `out/catalogs/<locale>.ts` for each, its keys
+/// those the page's compiled modules look up (`String$$localized("key", …)`), or every key when
+/// one looks a key up by a value. Returns the locales written, in order.
+fn page_catalogs(root: &Path, out: &Path) -> Result<Vec<String>, String> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(root.join(bloom_lang::i18n::DIR))
+        .map(|entries| {
+            entries
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().is_some_and(|x| x == "json"))
+                .collect()
+        })
+        .unwrap_or_default();
+    if files.is_empty() {
+        return Ok(Vec::new());
+    }
+    files.sort();
+    let mut modules = String::new();
+    gather_modules(out, &mut modules);
+    let keys = looked_up_keys(&modules);
+    let mut locales = Vec::new();
+    for file in files {
+        let locale = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let mut catalog = crate::json::parse(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+        if let (Some(keys), crate::json::Value::Object(map)) = (&keys, &mut catalog) {
+            map.retain(|key, _| keys.contains(key));
+        }
+        // JSON is a JavaScript expression as it is.
+        write(
+            &out.join("catalogs").join(format!("{locale}.ts")),
+            &format!("export default {};\n", crate::json::write(&catalog)),
+        )?;
+        locales.push(locale);
+    }
+    Ok(locales)
+}
+
+/// The compiled modules' text under `dir` (`.ts`), but the runtime's own copy.
+fn gather_modules(dir: &Path, into: &mut String) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if entry.file_name() != ".bloom" && entry.file_name() != "catalogs" {
+                gather_modules(&path, into);
+            }
+        } else if path.extension().is_some_and(|e| e == "ts") {
+            into.push_str(&std::fs::read_to_string(&path).unwrap_or_default());
+        }
+    }
+}
+
+/// The keys `modules` look up (`String$$localized("key", …)`, as the emitter writes a lookup);
+/// `None` when one is looked up by a value, which may be any key.
+fn looked_up_keys(modules: &str) -> Option<std::collections::HashSet<String>> {
+    const LOOKUP: &str = "String$$localized(";
+    let mut keys = std::collections::HashSet::new();
+    let mut rest = modules;
+    while let Some(at) = rest.find(LOOKUP) {
+        rest = &rest[at + LOOKUP.len()..];
+        // The key as the emitter writes a string: a JSON string literal.
+        let literal = rest.strip_prefix('"').and_then(|tail| {
+            let mut escaped = false;
+            let end = tail.char_indices().find(|&(_, c)| {
+                let close = c == '"' && !escaped;
+                escaped = c == '\\' && !escaped;
+                close
+            })?;
+            match crate::json::parse(&rest[..end.0 + 2]).ok()? {
+                crate::json::Value::String(key) => Some(key),
+                _ => None,
+            }
+        });
+        keys.insert(literal?);
+    }
+    Some(keys)
 }
 
 /// The source files under `dir` that are not `.bloom` (TS a module imports), copied to `out` at
@@ -379,6 +465,16 @@ fn prune_stylesheet(css: &str, bundle: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_page_carries_the_keys_it_looks_up() {
+        let modules = "Text($r(() => String$$localized(\"a.title\", undefined, undefined, l())));\nString$$localized(\"say \\\"hi\\\"\", {})";
+        let keys = super::looked_up_keys(modules).unwrap();
+        assert_eq!(keys.len(), 2);
+        assert!(keys.contains("a.title") && keys.contains("say \"hi\""), "{keys:?}");
+        // A key looked up by a value may be any: the whole catalog.
+        assert!(super::looked_up_keys("String$$localized(key, undefined)").is_none());
+    }
+
     #[test]
     fn a_part_is_kept_when_the_bundle_names_all_it_needs() {
         let css = "a{}\n/*needs:bl-button,subtle*/.x{}/*end*/\n/*needs:bl-button,glass*/.y{}/*end*/\nb{}";
