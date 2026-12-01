@@ -83,6 +83,54 @@ fn refused(code: &str, detail: String) -> bloom_migrate::Migration {
     }
 }
 
+/// The route file kept where a route's TS was: Expo Router finds `.[tj]sx?` files only
+/// (`expo-router/_ctx*`), so a route under an app's `app/` (the nearest ancestor named `app` beside
+/// a `Package.bloom`) keeps a one-line file re-exporting its `.bloom`, as an app's hand-written
+/// ones do. `None` for any other module, and for a test under `app/**/__tests__`.
+fn route_shim(path: &Path) -> Option<String> {
+    let name = path.file_name()?.to_str()?;
+    let ext = path.extension()?.to_str()?;
+    if !matches!(ext, "tsx" | "ts" | "jsx" | "js") {
+        return None;
+    }
+    let mut segments: Vec<&str> = Vec::new();
+    let mut found = false;
+    for dir in path.ancestors().skip(1) {
+        let dir_name = dir.file_name()?.to_str()?;
+        if dir_name == "__tests__" {
+            return None;
+        }
+        if dir_name == "app" && dir.parent().is_some_and(|parent| parent.join("Package.bloom").is_file()) {
+            found = true;
+            break;
+        }
+        segments.push(dir_name);
+    }
+    if !found {
+        return None;
+    }
+    segments.reverse();
+    // `deck.web.tsx` re-exports `deck.web.bloom`; its route is `deck`'s.
+    let stem = &name[..name.len() - ext.len() - 1];
+    let base = stem.split('.').next().unwrap_or(stem);
+    // A group (`(app)`) is no part of the address.
+    let mut route: Vec<&str> =
+        segments.into_iter().filter(|s| !(s.starts_with('(') && s.ends_with(')'))).collect();
+    let layout = base == "_layout";
+    if !layout && base != "index" {
+        route.push(base);
+    }
+    let address = format!("/{}", route.join("/"));
+    let what = if layout {
+        format!("The `{address}` layout: it is `{stem}.bloom`, beside this file.")
+    } else {
+        format!("`{address}`: the screen is `{stem}.bloom`, beside this file.")
+    };
+    Some(format!(
+        "// {what} Expo Router's route discovery\n// (`expo-router/_ctx*`) matches `.[tj]sx?` files only, so this file is the route it finds.\nexport {{ default }} from './{stem}.bloom';\n"
+    ))
+}
+
 /// A module's `.bloom` and declarations as written, with what they replaced.
 struct Written {
     /// The TS module's text, read before anything was written.
@@ -231,7 +279,13 @@ pub fn migrate(paths: &[PathBuf], options: &MigrateOptions) -> Result<bool, Stri
         }
         for (at, written) in moved {
             let path = &files[at];
-            match std::fs::remove_file(path) {
+            // A route under `app/` keeps its file as the one line Expo Router finds; any other
+            // module's TS goes.
+            let done = match route_shim(path) {
+                Some(shim) => std::fs::write(path, shim),
+                None => std::fs::remove_file(path),
+            };
+            match done {
                 Ok(()) => {
                     sources.insert(path.clone(), written.source);
                 }
@@ -2081,6 +2135,43 @@ mod tests {
             "{out}"
         );
         assert!(!out.contains("('@oxy.so/bloom-language')"), "{out}");
+    }
+}
+
+#[cfg(test)]
+mod route_shim_tests {
+    use super::route_shim;
+
+    #[test]
+    fn a_route_under_app_keeps_a_file_expo_router_finds() {
+        let root = std::env::temp_dir().join(format!("bloom-route-shim-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let app = root.join("frontend/app");
+        std::fs::create_dir_all(app.join("(app)/c/[username]/__tests__")).unwrap();
+        std::fs::create_dir_all(root.join("frontend/components")).unwrap();
+        std::fs::write(root.join("frontend/Package.bloom"), "").unwrap();
+        assert_eq!(
+            route_shim(&app.join("(app)/c/[username]/shop.tsx")).as_deref(),
+            Some(
+                "// `/c/[username]/shop`: the screen is `shop.bloom`, beside this file. Expo Router's route discovery\n\
+                 // (`expo-router/_ctx*`) matches `.[tj]sx?` files only, so this file is the route it finds.\n\
+                 export { default } from './shop.bloom';\n"
+            )
+        );
+        let layout = route_shim(&app.join("(app)/explore/_layout.tsx")).unwrap();
+        assert!(
+            layout.starts_with("// The `/explore` layout: it is `_layout.bloom`, beside this file."),
+            "{layout}"
+        );
+        // A platform's file re-exports its own `.bloom`; an index is its folder's address.
+        let deck = route_shim(&app.join("(app)/deck.web.tsx")).unwrap();
+        assert!(deck.starts_with("// `/deck`: the screen is `deck.web.bloom`"), "{deck}");
+        assert!(deck.ends_with("export { default } from './deck.web.bloom';\n"), "{deck}");
+        assert!(route_shim(&app.join("index.tsx")).unwrap().starts_with("// `/`: the screen"));
+        // Not a route: a test under `app/`, a module outside it.
+        assert_eq!(route_shim(&app.join("(app)/c/[username]/__tests__/shop.test.tsx")), None);
+        assert_eq!(route_shim(&root.join("frontend/components/Row.tsx")), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
 
