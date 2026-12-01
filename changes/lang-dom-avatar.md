@@ -11,6 +11,7 @@ section: Added
   again 2 s and 8 s later. `.size` (a rung or points), `.tint`, `.shape`, `.label` and
   `.cornerRadius`. Its stylesheet is kept only on a page that draws one.
 - The DOM runtime's `defineTokens`: an app's tokens as the values its modifiers read (a size in
-  points, a leading as its ratio, a colour as written).
+  points, a leading as its ratio, a colour as written, and `.opacity(…)` that colour at an opacity
+  as the React path paints it).
 - `Avatar`'s options take `placeholderColor`, the app's colour behind the initials or the default
   picture (Bloom's `Avatar` prop), on the React path too.

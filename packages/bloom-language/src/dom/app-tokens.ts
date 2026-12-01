@@ -7,11 +7,66 @@
 //   read a number as points);
 // - `leading`: the ratio as a string (`.leading("1.4")`), so the line is that much of its font, as
 //   the React path's `ofSize` makes it (a number would be pixels there);
-// - `color`: the colour as written (a hex, an `rgb()`), painted as it is in both schemes;
+// - `color`: an `AppColor`, the colour as written wherever a colour is read as text (its
+//   `toString`), and `.opacity(.half)` the same colour at that opacity, as on the React path;
 // - `motion`: Bloom's `MotionSpec`.
 
+import { opacity as OPACITY } from './tokens.generated';
+
+/** An app's colour on the DOM: the colour as written, and the same colour at an opacity. */
+export interface AppColor {
+  readonly value: string;
+  /** The colour at `opacity` (a rung of the opacity scale): a hex's alpha, an `rgba()`. */
+  opacity(opacity: string): AppColor;
+  toString(): string;
+}
+
+const HEX_COLOR = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+/** `color` at `opacity`, as the React path's `colorAtOpacity` paints it. */
+function colorAtOpacity(color: string, opacity: number, name: string): string {
+  const hex = HEX_COLOR.exec(color)?.[1];
+  if (hex !== undefined) {
+    const full = hex.length <= 4 ? [...hex].map((digit) => digit + digit).join('') : hex;
+    const alpha = full.length === 8 ? Number.parseInt(full.slice(6), 16) / 255 : 1;
+    const byte = Math.round(Math.fround(alpha * opacity) * 255)
+      .toString(16)
+      .padStart(2, '0');
+    return `#${full.slice(0, 6)}${byte}`;
+  }
+  const channels = /^rgba?\(([^)]*)\)$/
+    .exec(color)?.[1]
+    ?.split(',')
+    .map((part) => part.trim());
+  if (channels !== undefined && channels.length >= 3) {
+    const [r, g, b, a = '1'] = channels;
+    return `rgba(${r},${g},${b},${Number((Number(a) * opacity).toFixed(4))})`;
+  }
+  throw new Error(
+    `[Bloom language] color.${name}.opacity(): a colour name has no channels to scale; declare it as a hex or an rgb().`,
+  );
+}
+
+function appColor(name: string, value: string): AppColor {
+  const made = new Map<string, AppColor>();
+  const color: AppColor = Object.freeze({
+    value,
+    opacity(opacity: string): AppColor {
+      let derived = made.get(opacity);
+      if (derived === undefined) {
+        const level = Number(OPACITY[opacity] ?? opacity);
+        derived = appColor(`${name}/${opacity}`, colorAtOpacity(value, level, name));
+        made.set(opacity, derived);
+      }
+      return derived;
+    },
+    toString: () => value,
+  });
+  return color;
+}
+
 /** What one scale's token is on the DOM. */
-type DomToken<S, V> = S extends 'leading' ? string : V;
+type DomToken<S, V> = S extends 'leading' ? string : S extends 'color' ? AppColor : V;
 
 /** `defineTokens`' table, each token its DOM value. */
 export type DomTokenTable<T> = {
@@ -29,9 +84,11 @@ export function defineTokens<T extends Record<string, Record<string, unknown>>>(
       named[name] =
         scale === 'leading'
           ? String(value)
-          : typeof value === 'object' && value !== null
-            ? Object.freeze({ ...value })
-            : value;
+          : scale === 'color'
+            ? appColor(name, String(value))
+            : typeof value === 'object' && value !== null
+              ? Object.freeze({ ...value })
+              : value;
     }
     out[scale] = Object.freeze(named);
   }

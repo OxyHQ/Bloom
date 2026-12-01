@@ -856,10 +856,46 @@ fn avatars_are_the_runtimes_nodes() {
     let out = build(&root, "Sources/Settings/Avatars.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
-    assert!(js.contains("import { defineTokens } from \"@oxy.so/bloom-language/dom\";"), "{js}");
+    // The runtime's own `defineTokens`, among the module's other runtime names.
+    let runtime = js.lines().find(|l| l.ends_with("from \"@oxy.so/bloom-language/dom\";")).unwrap_or("");
+    assert!(runtime.contains(" defineTokens"), "{js}");
     assert!(!js.contains("bloom-language/core"), "{js}");
     assert!(js.contains("m$size(Avatar(PHOTO), \"xs\")"), "{js}");
     assert!(js.contains("m$shape(Avatar(PHOTO), \"squircle\")"), "{js}");
     assert!(js.contains("Avatar(\"\", { name: \"Ivo\", placeholderColor: \"#7C3AED\" })"), "{js}");
     assert!(!js.contains("\"react"), "{js}");
+}
+
+/// An import of BloomUI's recipes that names `defineTokens` beside another (`defineModifier`):
+/// on the DOM `defineTokens` is the runtime's, and the other stays where it was written from.
+#[test]
+fn define_tokens_is_split_from_the_other_recipes_on_the_dom() {
+    let source =
+        "let card = defineModifier { v in v }\nlet sizes = defineTokens({ avatarSize: { card: 36 } })\n";
+    let root = package("tokens", &[("Package.bloom", MANIFEST), ("Sources/Settings/Tokens.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Tokens.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("import { defineTokens } from \"@oxy.so/bloom-language/dom\";"), "{js}");
+    assert!(js.contains("import { defineModifier } from \"@oxy.so/bloom-language/core\";"), "{js}");
+}
+
+/// An app colour (`defineTokens({ color: … })`) and the same colour at an opacity paint a view on
+/// the DOM: the runtime's colour token, its `.opacity` a value the paint modifiers read.
+#[test]
+fn an_app_colour_at_an_opacity_paints_on_the_dom() {
+    let source = r##"private let brand = defineTokens({ color: { blue: "#1877f2" } })
+
+public struct Brand: View {
+  var body: some View {
+    Text("Brand").foreground(brand.color.blue).background(brand.color.blue.opacity("half"))
+  }
+}
+"##;
+    let root = package("brand", &[("Package.bloom", MANIFEST), ("Sources/Settings/Brand.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Brand.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("brand.color.blue.opacity(\"half\")"), "{js}");
+    assert!(!js.contains("bloom-language/core"), "{js}");
 }

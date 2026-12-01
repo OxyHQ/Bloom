@@ -257,7 +257,9 @@ draws what stands in for it (the DOM has no image resolver yet), and a bot's cha
 its photo or initials for now. `.live`, `.liveBadge`, `.presence` and `.verified` are B0960.
 
 **App tokens** (`defineTokens`) are the runtime's own table on the DOM: a space, icon or avatar
-size is its points, a leading its ratio, a colour as written.
+size is its points, a leading its ratio, a colour as written (and `.opacity("half")` that colour at
+an opacity, as on the React path). They are imported from the runtime, and what else the same
+import names stays where it is written from.
 
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:

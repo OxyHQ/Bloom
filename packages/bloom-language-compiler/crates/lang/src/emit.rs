@@ -1005,6 +1005,27 @@ impl<'a> Emitter<'a> {
         if matches!(import.kind, ImportKind::Module(_)) {
             return Frag::default();
         }
+        // An app's tokens (`defineTokens`) are the DOM runtime's own table on the DOM: the
+        // language's `/core` is the React path's. What else the import names stays as written.
+        if self.options.renderer == crate::Renderer::Dom
+            && import.source.as_str() == bloom_language_compiler::entries::module_of("defineTokens")
+            && let ImportKind::Named(specs) = &import.kind
+            && specs.iter().any(|s| s.name.name == "defineTokens" && !s.type_only)
+        {
+            let (tokens, rest): (Vec<ImportSpec>, Vec<ImportSpec>) =
+                specs.iter().cloned().partition(|s| s.name.name == "defineTokens" && !s.type_only);
+            for spec in tokens {
+                let name = match &spec.alias {
+                    Some(alias) => format!("defineTokens as {}", alias.name),
+                    None => "defineTokens".to_string(),
+                };
+                self.dom_import(&name);
+            }
+            if rest.is_empty() {
+                return Frag::default();
+            }
+            return self.import(&Import { kind: ImportKind::Named(rest), ..import.clone() });
+        }
         // The DOM renderer draws Bloom's glyphs from its own table (`/dom/glyphs`), one
         // export each, never the React components `@oxy.so/bloom/icons/<Name>` are.
         let specifier = match import.source.as_str() {
@@ -1013,16 +1034,6 @@ impl<'a> Emitter<'a> {
                     && source.starts_with("@oxy.so/bloom/icons/") =>
             {
                 crate::dom_runtime::GLYPHS
-            }
-            // An app's tokens (`defineTokens`) are the DOM runtime's own table there: the
-            // language's `/core` is the React path's.
-            source
-                if self.options.renderer == crate::Renderer::Dom
-                    && source == bloom_language_compiler::entries::module_of("defineTokens")
-                    && matches!(&import.kind, ImportKind::Named(specs)
-                        if specs.iter().all(|s| s.name.name == "defineTokens")) =>
-            {
-                crate::dom_runtime::MODULE
             }
             "bloom/data" => DATA,
             "bloom/router" => ROUTER,
