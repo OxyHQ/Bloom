@@ -4,7 +4,7 @@
 # (speed-profile), opened on Settings and sampled by simpleperf (the app only, cpu-clock at 4 kHz)
 # while 20 taps toggle the switch 1.2 s apart, as bench/native/toggle.sh taps it. Per arm: samples by
 # thread and by symbol on the main thread (R8's names; `vm-gate-perf-report.py` maps them back).
-#   [ROUNDS=2] [TX=810 TY=2295] scripts/vm-gate-perf-device.sh <store apk> <patched apk> <out dir>
+#   [DEV=pixel-8a] [ROUNDS=2] [TX=810 TY=2295] scripts/vm-gate-perf-device.sh <store apk> <patched apk> <out dir>
 # By the device lane's rules: the 8a leased first; only `so.oxy.bloom.vmbench`, absent before and
 # verified gone after; the owner's apps (`org.mention*`, `earth.mention*`) recorded with their version
 # and update time before and after and left as they were; perf data in /data/local/tmp/vmbench-perf,
@@ -13,7 +13,7 @@ set -euo pipefail
 STORE=$1 PATCHED=$2 OUT=$3
 ID=so.oxy.bloom.vmbench
 D=/data/local/tmp/vmbench-perf
-H() { hangar adb pixel-8a "$@"; }
+H() { hangar adb "${DEV:-pixel-8a}" "$@"; }
 mkdir -p "$OUT"
 owners() {
   for p in $(H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sed 's/^package://' | sort); do
