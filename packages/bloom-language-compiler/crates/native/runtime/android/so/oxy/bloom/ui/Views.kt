@@ -805,10 +805,12 @@ fun Button(
   size: ControlSize = ControlSize.md,
   style: ButtonStyle = ButtonStyle.solid,
   tint: Tone = Tone.primary,
+  // `.pressed(on)`: a toggle's state (`pressed`, `aria-pressed`); none for a plain button.
+  pressed: Boolean? = null,
   modifier: Modifier = Modifier,
 ) {
   val (font, weight) = buttonType(size)
-  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, modifier = modifier)
+  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, pressed = pressed, modifier = modifier)
 }
 
 /**
@@ -831,12 +833,15 @@ fun Button(
   tint: Tone = Tone.primary,
   // `.foreground(c)`: the label's colour over the style's.
   foreground: Color? = null,
+  // `.pressed(on)`: a toggle's state (`pressed`, `aria-pressed`); none for a plain button. On, it
+  // takes the selected paint.
+  pressed: Boolean? = null,
   modifier: Modifier = Modifier,
 ) {
   // The neutral tone on a surface (every style but plain) is the card in the text colour
   // (`resolveCanonicalButtonPalette`'s `neutralBase`); plain, the secondary text.
   val neutral = tint == Tone.neutral
-  val (bg, fg) = when {
+  val (rest, restFg) = when {
     neutral && style == ButtonStyle.plain -> Colors.transparent to Colors.muted
     neutral && style != ButtonStyle.glass && style != ButtonStyle.glassProminent -> Colors.card to Colors.foreground
     else -> when (style) {
@@ -845,6 +850,10 @@ fun Button(
       ButtonStyle.outline, ButtonStyle.plain -> Colors.transparent to tint.color
     }
   }
+  val on = pressed == true
+  val bg = if (on) pressedFill(style, tint, rest) else rest
+  // A neutral plain button's label leaves the secondary text once it is on (`paint(2)`).
+  val fg = if (on && neutral && style == ButtonStyle.plain) Colors.foreground else restFg
   // Bloom's control scale (docs/control-sizing.mdx): 24, 32, 36, 44 visible, each side's padding
   // plus the label's own (BUTTON_GEOMETRY). The press is Compose's `clickable`, which widens a
   // target under 48 dp to 48 without moving the layout: Android's touch area, the rule's `hitSlop`.
@@ -859,7 +868,8 @@ fun Button(
   // with the lens engine's jelly.
   val shape = RoundedCornerShape(h / 2)
   val material = when (style) {
-    ButtonStyle.plain -> Modifier
+    // A plain button has no surface: on, its fill is the tone's wash alone.
+    ButtonStyle.plain -> if (on) Modifier.background(bg, shape) else Modifier
     ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive(), h / 2)
     ButtonStyle.glassProminent -> Modifier.bloomGlass(GlassValue.regular.tint(tint.color).interactive(), h / 2)
     ButtonStyle.outline -> Modifier.bloomMaterial(shape, fill = null).border(1.dp, Colors.border, shape)
@@ -867,10 +877,47 @@ fun Button(
   }
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
-    modifier.height(h).then(material).clip(shape).clickable(interactionSource = null, indication = null, onClick = onPress).padding(horizontal = padX),
+    modifier.height(h).then(material).then(if (on && glassy(style)) Modifier.background(bg, shape) else Modifier)
+      .clip(shape).clickable(interactionSource = null, indication = null, onClick = onPress)
+      .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier)
+      .padding(horizontal = padX),
     contentAlignment = Alignment.Center,
   ) {
     CompositionLocalProvider(LocalForeground provides (foreground ?: fg)) { content() }
+  }
+}
+
+private fun glassy(style: ButtonStyle) = style == ButtonStyle.glass || style == ButtonStyle.glassProminent
+
+/**
+ * A pressed button's fill: Bloom's `selected` paint, the palette's `active` state
+ * (`resolveCanonicalButtonPalette`'s `paint(2)`). Neutral: the tertiary background (popover) on a
+ * surface, the muted wash when plain. A tone: its subtle wash when plain or outlined, else its fill
+ * 8% toward black. Over glass the fill is laid on the glass.
+ */
+@Composable
+private fun pressedFill(style: ButtonStyle, tint: Tone, rest: Color): Color {
+  if (tint == Tone.neutral) return if (style == ButtonStyle.plain) Colors.mutedFill else Colors.popover
+  return when (style) {
+    ButtonStyle.plain, ButtonStyle.outline -> toneSubtle(tint)
+    ButtonStyle.glass -> Colors.popover
+    else -> androidx.compose.ui.graphics.lerp(rest, Colors.black, 0.08f)
+  }
+}
+
+/** A tone's subtle wash (`resolveAccentColors(…, 'subtle')`'s tint). */
+@Composable
+private fun toneSubtle(tint: Tone): Color {
+  val p = BloomTheme.palette
+  return when (tint) {
+    Tone.neutral -> Colors.mutedFill
+    Tone.accent, Tone.vivid, Tone.primary -> p.primarySubtle
+    Tone.support, Tone.secondary -> p.secondarySubtle
+    Tone.action, Tone.tertiary -> p.tertiarySubtle
+    Tone.success -> p.successSubtle
+    Tone.warning -> p.warningSubtle
+    Tone.danger, Tone.error -> p.errorSubtle
+    Tone.info -> p.infoSubtle
   }
 }
 
