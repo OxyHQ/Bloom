@@ -98,6 +98,8 @@ object Corner {
   val _2xl: Dp = 24.dp
   val _3xl: Dp = 28.dp
   val full: Dp = 9999.dp
+  /** `.corner(.infinite)`: a capsule, the scale's `full` (`INFINITE_RADIUS`). */
+  val infinite: Dp = full
 }
 
 /** An icon's size (`spec.scales.iconSize`). */

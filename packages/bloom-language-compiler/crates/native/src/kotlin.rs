@@ -290,6 +290,9 @@ struct Emitter<'a> {
     /// A body's views held in a `let` (`let row = HStack { … }.padding(…)`), drawn where they are
     /// used, with the modifiers each use adds (`row.border(…)` in one branch, `row` in the other).
     view_lets: HashMap<String, Expr>,
+    /// Inside a `.when`'s `{ v in v.… }`, whose `v` the checker leaves untyped: a token written as
+    /// text (`"background/80"`, `"sm"`) is read as the parameter's token.
+    text_tokens: bool,
     /// Emitting one of the checker's lowered member functions (`Counter$bump(inout self, …)`,
     /// `Gauge$set$level($self, newValue)`): its `self` is a parameter like any other, not `this`.
     lowered_fn: bool,
@@ -658,6 +661,7 @@ impl<'a> Emitter<'a> {
             nest: Vec::new(),
             chained: HashMap::new(),
             view_lets: HashMap::new(),
+            text_tokens: false,
             lowered_fn: false,
             type_subst: HashMap::new(),
             assoc_scope: Vec::new(),
@@ -5275,6 +5279,48 @@ impl<'a> Emitter<'a> {
                 {
                     border_style = Some(m.name.clone());
                 }
+                // `.when(cond, { v in v.background(…).zIndex(…) })`: the closure's modifiers on the
+                // view while `cond` holds (the spec's `when(condition, variant)`), as one Compose
+                // modifier chosen by the condition. A modifier there that is not a layout or paint
+                // one is reported.
+                "when" => {
+                    let cond = call.args.first().map(|a| self.expr(&a.value));
+                    let closure = call.trailing.as_deref().or_else(|| {
+                        call.args.get(1).and_then(|a| match &a.value.kind {
+                            ExprKind::Closure(c) => Some(c),
+                            _ => None,
+                        })
+                    });
+                    let (Some(cond), Some(c)) = (cond, closure) else {
+                        self.unsupported(call.callee.span, "`.when` other than `(cond, { v in v.… })`");
+                        continue;
+                    };
+                    let body = match c.body.as_slice() {
+                        [Stmt { kind: StmtKind::Expr(e), .. }] if c.params.len() == 1 => Some(e.clone()),
+                        _ => None,
+                    };
+                    let Some(mut e) = body else {
+                        self.unsupported(call.callee.span, "`.when` other than `(cond, { v in v.… })`");
+                        continue;
+                    };
+                    let mut chosen = Vec::new();
+                    while let ExprKind::Call(inner) = &e.kind {
+                        let ExprKind::Field(object, member) = &inner.callee.kind else { break };
+                        let n = member.name.as_str();
+                        if universal(n) {
+                            self.text_tokens = true;
+                            chosen.push(self.layout_modifier(chain.name, n, inner));
+                            self.text_tokens = false;
+                        } else {
+                            self.unsupported(inner.callee.span, format!("`.{n}` in a `.when`"));
+                        }
+                        e = object.as_ref().clone();
+                    }
+                    // Read from the outside in, so already in Compose's order.
+                    if !chosen.is_empty() {
+                        layout.push(format!(".then(if ({cond}) Modifier{} else Modifier)", chosen.concat()));
+                    }
+                }
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
                 // `.role(.button)`: what a screen reader calls the view.
@@ -5430,6 +5476,13 @@ impl<'a> Emitter<'a> {
             for m in layout.iter_mut().filter(|m| m.starts_with(".bloomBorder(") && m.ends_with(')')) {
                 m.pop();
                 m.push_str(&format!(", corner = {radius}{rounds})"));
+            }
+            // A background written after the corner (`.corner(.infinite).when(c, { v in
+            // v.background(…) })`) is drawn outside its clip; React Native rounds a view's
+            // background whatever the order, so that one is drawn in the corner's shape.
+            let at = layout.iter().position(|m| m.starts_with(".bloomCorner(")).unwrap_or(usize::MAX);
+            for m in layout.iter_mut().skip(at.saturating_add(1)) {
+                *m = round_backgrounds(m, &radius, &rounds);
             }
             // The material's surface too (`.glass().corner(.lg)`): a capsule otherwise.
             for m in layout.iter_mut().filter(|m| {
@@ -6087,6 +6140,32 @@ impl<'a> Emitter<'a> {
             }
             return ".weight(1f, fill = false)".into();
         }
+        // `.flex("1")`: Tailwind's flex utility (`spec.scales.flex`, [grow, shrink, basis]). In a
+        // stack, a grow is a weight (`1`, `auto` and `grow` take the room left); `initial` only
+        // shrinks, as `.shrink()` does; `none` neither. Outside a stack: nothing.
+        if name == "flex" {
+            if !matches!(self.scopes.last(), Some(&"row" | &"column")) {
+                return String::new();
+            }
+            let token = match call.args.first().map(|a| &a.value.kind) {
+                Some(ExprKind::Str { parts, .. }) => match parts.as_slice() {
+                    [StrPart::Text(t)] => Some(t.as_str()),
+                    _ => None,
+                },
+                Some(ExprKind::ImplicitMember(m)) => Some(m.name.as_str()),
+                _ => None,
+            };
+            return match token {
+                Some("1" | "auto" | "grow") => ".weight(1f)".into(),
+                Some("initial") if self.scopes.last() == Some(&"row") => ".flexShrink(1f)".into(),
+                Some("initial") => ".weight(1f, fill = false)".into(),
+                Some("none") => String::new(),
+                _ => {
+                    self.unsupported(call.callee.span, "this `.flex`");
+                    String::new()
+                }
+            };
+        }
         if name == "scrollLinked" {
             return self.scroll_linked(call);
         }
@@ -6288,6 +6367,19 @@ impl<'a> Emitter<'a> {
         match &value.kind {
             ExprKind::ImplicitMember(m) => {
                 format!("{}.{}", length_or_space(token_class(node, param), &m.name), token_name(&m.name))
+            }
+            ExprKind::Str { parts, .. }
+                if self.text_tokens
+                    && let [StrPart::Text(token)] = parts.as_slice() =>
+            {
+                let class = length_or_space(token_class(node, param), token);
+                match token.split_once('/') {
+                    Some((role, pct)) => {
+                        let alpha = pct.parse::<f64>().unwrap_or(100.0) / 100.0;
+                        format!("{class}.{}.copy(alpha = {alpha}f)", token_name(role))
+                    }
+                    None => format!("{class}.{}", token_name(token)),
+                }
             }
             // A token chosen by a condition (`Icon(muted ? .volumeMute : .volumeUp)`): each
             // branch is the parameter's token.
@@ -6927,6 +7019,14 @@ impl<'a> Emitter<'a> {
         match (node, trailing) {
             // A chip's builder is its content, read above.
             ("Chip", Some(_)) => format!("{p}Chip({})\n", args.join(", ")),
+            // `Button { Icon(.arrowUp); Text("New") }.onPress(f)`: with no label, or a press given
+            // by `.onPress`, the trailing closure is the button's content (its views, in a row as
+            // React Native's button lays its children), not its action.
+            ("Button", Some(c)) if call.args.is_empty() || mods.iter().any(|(n, _)| *n == "onPress") => {
+                let content = self.view_closure(c, indent);
+                args.insert(0, format!("content = {{ ButtonRow {content} }}"));
+                format!("{p}Button({})\n", args.join(", "))
+            }
             ("Button", Some(c)) => {
                 args.push(format!("onPress = {}", self.closure(c)));
                 format!("{p}Button({})\n", args.join(", "))
@@ -9488,6 +9588,42 @@ fn chain_into_branches(e: &Expr) -> Option<Expr> {
         }),
         _ => None,
     }
+}
+
+/// Each `.bloomBackground(color)` in `m` drawn in a corner's shape: `, corner = radius` (and its
+/// `rounds`, `, cornerSide = side`) before its closing parenthesis.
+fn round_backgrounds(m: &str, radius: &str, rounds: &str) -> String {
+    const HEAD: &str = ".bloomBackground(";
+    let mut out = String::new();
+    let mut rest = m;
+    while let Some(i) = rest.find(HEAD) {
+        let start = i + HEAD.len();
+        out.push_str(&rest[..start]);
+        let mut depth = 1;
+        let mut end = None;
+        for (j, ch) in rest[start..].char_indices() {
+            match ch {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(start + j);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(end) = end else {
+            out.push_str(&rest[start..]);
+            return out;
+        };
+        out.push_str(&rest[start..end]);
+        out.push_str(&format!(", corner = {radius}{rounds})"));
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 fn is_edge(name: &str) -> bool {

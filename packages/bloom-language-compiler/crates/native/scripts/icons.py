@@ -54,7 +54,7 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # Search's recent row and go-to-profile row, Explore's trend-graph link, a starter pack's mark.
          "time", "user", "nodeTree", "rocket2",
          # A profile's media grid: a post of several pictures.
-         "stack"]
+         "stack", "arrowUp"]
 
 def component(name):
     name = ALIASES.get(name, name)
