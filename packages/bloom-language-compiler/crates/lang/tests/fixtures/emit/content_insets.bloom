@@ -1,0 +1,10 @@
+// `@Environment(\.contentInsets)`: the room a full-bleed view keeps clear, the safe area plus the
+// screen's chrome, as `EdgeInsets`. The runtime test is `test/content-insets.test.tsx`.
+
+public struct CaptionClearance: View {
+  @Environment(\.contentInsets) private var contentInsets
+
+  var body: some View {
+    Text("bottom \(contentInsets.bottom + 8.0) leading \(contentInsets.leading)")
+  }
+}

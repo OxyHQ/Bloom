@@ -3331,7 +3331,7 @@ impl<'o> Checker<'o> {
     }
 
     /// `@Environment(\.k)`: the built-in value `k` (`disabled`, `controlSize`,
-    /// `buttonStyle`, `locale`, `safeAreaInsets`), or the environment key named `k` in scope (an
+    /// `buttonStyle`, `locale`, `safeAreaInsets`, `contentInsets`), or the environment key named `k` in scope (an
     /// app's own value).
     fn environment_key(&mut self, state: &StateDecl, key: &Ident, declared: Option<Ty>) -> Ty {
         let builtin = match key.name.as_str() {
@@ -3407,7 +3407,9 @@ impl<'o> Checker<'o> {
             }
             // The device's safe-area insets as the view is drawn (`top`, `leading`, `bottom`,
             // `trailing`), the standard library's `EdgeInsets`: drawn again when they change.
-            "safeAreaInsets" => Some(match self.type_names.get("EdgeInsets").cloned() {
+            // `\.contentInsets`: the room a full-bleed view keeps clear, the safe area plus the
+            // chrome the screen draws over its content (its header, the bottom bar): the same type.
+            "safeAreaInsets" | "contentInsets" => Some(match self.type_names.get("EdgeInsets").cloned() {
                 Some(TypeName::Def(def)) => Ty::Adt(def, Vec::new()),
                 _ => Ty::Foreign(
                     "{ readonly top: number; readonly leading: number; readonly bottom: number; readonly trailing: number }"

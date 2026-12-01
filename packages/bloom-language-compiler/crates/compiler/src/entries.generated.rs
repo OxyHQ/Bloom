@@ -613,6 +613,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("toElement", "@oxy.so/bloom-language/core"),
     ("toast", "@oxy.so/bloom-language/core"),
     ("transitionNamespace", "@oxy.so/bloom-language/motion"),
+    ("useContentEdgeInsets", "@oxy.so/bloom-language/core"),
     ("useEnvironment", "@oxy.so/bloom-language/core"),
     ("useLocale", "@oxy.so/bloom-language/core"),
     ("useMappedValue", "@oxy.so/bloom-language/motion"),
