@@ -1,9 +1,9 @@
-// An author's trust badge beside their name, as React Native's `TrustBadge` draws it: the level
-// (0 draws nothing) in the size's box, `.onPress` to make it a button, `.label` to rename it.
+// An author's trust badge beside their name, as React Native's `TrustBadge` draws it: the score
+// (0 to 100; 0 draws nothing) in the size's box, `.onPress` to make it a button, `.label` to rename it.
 
 public struct Author {
   let name: String
-  let trustLevel: Int
+  let trustScore: Double
 }
 
 public struct Byline: View {
@@ -13,9 +13,9 @@ public struct Byline: View {
   public var body: some View {
     HStack(spacing: .xs) {
       Text(author.name)
-      TrustBadge(author.trustLevel).size(.xs)
-      TrustBadge(3)
-      TrustBadge(4).size(.lg).onPress { onIntent("trust") }.label("Verified")
+      TrustBadge(author.trustScore).size(.xs)
+      TrustBadge(72)
+      TrustBadge(100).size(.lg).onPress { onIntent("trust") }.label("Verified")
     }
   }
 }
