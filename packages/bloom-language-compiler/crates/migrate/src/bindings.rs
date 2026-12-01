@@ -369,6 +369,84 @@ fn path_segments(body: &str) -> Option<Vec<String>> {
 /// `navigate("/jobs/[id]", id: x)`'s arguments for a path written out (`"/jobs/\(x)"`): the
 /// route pattern it names (a static segment over a `[param]` one), and each parameter's value.
 fn route_call(body: &str, routes: &[String]) -> Option<String> {
+    // A query written out (`/videos?postId=\(id)`): navigate's params beyond the path's own
+    // (they "are its query"), each value as written, not encoded twice.
+    let (body, query) = match top_level_find(body, '?') {
+        Some(at) => (&body[..at], Some(query_params(&body[at + 1..])?)),
+        None => (body, None),
+    };
+    let mut args = route_args(body, routes)?;
+    if let Some(query) = query {
+        for (key, value) in query {
+            if args.iter().any(|a| a.starts_with(&format!("{key}: "))) || key == "replace" {
+                return None;
+            }
+            args.push(format!("{key}: {value}"));
+        }
+    }
+    Some(args.join(", "))
+}
+
+/// The index of `c` in a path written out, outside its interpolations.
+fn top_level_find(body: &str, c: char) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut chars = body.char_indices().peekable();
+    while let Some((i, ch)) = chars.next() {
+        if depth == 0 && ch == '\\' && chars.peek().map(|(_, n)| *n) == Some('(') {
+            chars.next();
+            depth = 1;
+            continue;
+        }
+        match ch {
+            '(' if depth > 0 => depth += 1,
+            ')' if depth > 0 => depth -= 1,
+            _ if depth == 0 && ch == c => return Some(i),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// A value of a path written out (`\(id)`, `\(percentEncoded(q))`, `latest`) as navigate takes it:
+/// the expression, unencoded (navigate encodes), or the literal as a string.
+fn path_value(seg: &str) -> Option<String> {
+    let whole = seg.strip_prefix("\\(").and_then(|s| s.strip_suffix(')')).filter(|inner| {
+        // one interpolation, not `\(a)-\(b)`
+        !inner.contains("\\(")
+    });
+    Some(match whole {
+        Some(expr) => {
+            let unencoded = ["percentEncoded(", "encodeURIComponent("]
+                .iter()
+                .find_map(|f| expr.strip_prefix(f).and_then(|e| e.strip_suffix(')')))
+                .filter(|e| !e.contains('(') || e.ends_with(')'));
+            unencoded.unwrap_or(expr).to_string()
+        }
+        None if seg.contains("\\(") || seg.contains('%') || seg.contains('"') => return None,
+        None => format!("\"{seg}\""),
+    })
+}
+
+/// `k=\(v)&n=1` as `[(k, v), (n, "1")]`; `None` for a key that is no name or a fragment.
+fn query_params(query: &str) -> Option<Vec<(String, String)>> {
+    let mut out = Vec::new();
+    let mut rest = query;
+    loop {
+        let end = top_level_find(rest, '&').unwrap_or(rest.len());
+        let (key, value) = rest[..end].split_once('=')?;
+        if key.is_empty() || !key.chars().all(|c| c.is_alphanumeric() || c == '_') || value.contains('#') {
+            return None;
+        }
+        out.push((key.to_string(), path_value(value)?));
+        if end == rest.len() {
+            return Some(out);
+        }
+        rest = &rest[end + 1..];
+    }
+}
+
+/// `navigate`'s arguments for a path without a query: the route pattern, then its params.
+fn route_args(body: &str, routes: &[String]) -> Option<Vec<String>> {
     let segments = path_segments(body)?;
     let segments: Vec<String> = if segments == [""] { Vec::new() } else { segments };
     let mut best: Option<(usize, &String)> = None;
@@ -407,14 +485,111 @@ fn route_call(body: &str, routes: &[String]) -> Option<String> {
         };
         args.push(format!("{name}: {value}"));
     }
+    Some(args)
+}
+
+/// expo-router's object form, `{ pathname: "/watch/[id]", params: { id: x, mediaIndex: "0" } }`
+/// (or its labelled spelling, `pathname: …, params: …`): navigate's arguments when the pathname
+/// is a route pattern of the app written out and each param a name.
+fn route_object(fields: &[(String, String)], routes: &[String]) -> Option<String> {
+    let mut pathname = None;
+    let mut params = Vec::new();
+    for (key, value) in fields {
+        match key.as_str() {
+            "pathname" => {
+                let path = value.strip_prefix('"').and_then(|v| v.strip_suffix('"'))?;
+                if path.contains("\\(") || !routes.iter().any(|r| r == path) {
+                    return None;
+                }
+                pathname = Some(path.to_string());
+            }
+            "params" => {
+                let inner = value.strip_prefix('{').and_then(|v| v.strip_suffix('}'))?;
+                params = split_fields(inner)?;
+            }
+            _ => return None,
+        }
+    }
+    let pathname = pathname?;
+    let mut args = vec![format!("\"{pathname}\"")];
+    for (key, value) in params {
+        if key == "replace" {
+            return None;
+        }
+        args.push(format!("{key}: {value}"));
+    }
     Some(args.join(", "))
+}
+
+/// `a: x, b: f(y, z), c: "p, q"` as its fields, split outside brackets and strings.
+fn split_fields(body: &str) -> Option<Vec<(String, String)>> {
+    let mut fields = Vec::new();
+    let mut depth = 0i32;
+    let mut in_string = false;
+    let mut current = String::new();
+    let mut chars = body.chars().chain(std::iter::once(',')).peekable();
+    while let Some(c) = chars.next() {
+        if in_string {
+            current.push(c);
+            match c {
+                '\\' => {
+                    if let Some(n) = chars.next() {
+                        current.push(n);
+                        // `\(…)` inside a string: code until its paren closes.
+                        if n == '(' {
+                            let mut inner = 1;
+                            for m in chars.by_ref() {
+                                current.push(m);
+                                match m {
+                                    '(' => inner += 1,
+                                    ')' => {
+                                        inner -= 1;
+                                        if inner == 0 {
+                                            break;
+                                        }
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
+                }
+                '"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '"' => in_string = true,
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            _ => {}
+        }
+        if c == ',' && depth == 0 {
+            let field = current.trim();
+            if !field.is_empty() {
+                let (name, value) = field.split_once(':')?;
+                let name = name.trim();
+                if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                    return None;
+                }
+                fields.push((name.to_string(), value.trim().to_string()));
+            }
+            current.clear();
+        } else {
+            current.push(c);
+        }
+    }
+    (!in_string && depth == 0).then_some(fields)
 }
 
 /// expo-router's `useRouter()` as the language's checked `navigate` (core27's ruling, the bridge
 /// until typed `push(Route…)`): `router.push("/jobs/\(id)")` is `navigate("/jobs/[id]", id: id)()`,
 /// `replace` adds `replace: true`, and a press that only navigates is `.onPress(navigate(…))`. A
-/// path names a route of the app's `app/` tree (B0701 checks it); a query, a value that is no
-/// string literal, `back`, `canGoBack` or any other read of the router keep the TS.
+/// path names a route of the app's `app/` tree (B0701 checks it); its query (`?q=\(term)`) and
+/// expo-router's object form (`{ pathname: "/watch/[id]", params: { … } }`) are navigate's other
+/// params, which it encodes. A value that is no string literal, `back`, `canGoBack` or any other
+/// read of the router keep the TS.
 pub fn router_navigate(text: &str, filename: &str, routes: &[String]) -> Option<String> {
     const SOURCES: &[&str] = &["@/lib/navigation/router", "expo-router"];
     let (file, _, diagnostics) = bloom_lang::parse(text, filename);
@@ -449,13 +624,31 @@ pub fn router_navigate(text: &str, filename: &str, routes: &[String]) -> Option<
                 return;
             }
         };
-        let [arg] = call.args.as_slice() else {
-            kept = true;
-            return;
+        let written = |a: &Arg| text[a.value.span.start as usize..a.value.span.end as usize].to_string();
+        let args = match call.args.as_slice() {
+            // `router.push("/jobs/\(id)")`, or its object form `router.push({ pathname, params })`.
+            [arg] if arg.label.is_none() => {
+                let w = written(arg);
+                match w.strip_prefix('"').and_then(|w| w.strip_suffix('"')) {
+                    Some(body) => route_call(body, routes),
+                    None => w
+                        .strip_prefix('{')
+                        .and_then(|w| w.strip_suffix('}'))
+                        .and_then(split_fields)
+                        .and_then(|fields| route_object(&fields, routes)),
+                }
+            }
+            // The labelled spelling, `router.replace(pathname: "/watch/[id]", params: { … })`.
+            labelled if labelled.iter().all(|a| a.label.is_some()) => {
+                let fields: Vec<(String, String)> = labelled
+                    .iter()
+                    .map(|a| (a.label.as_ref().map(|l| l.name.to_string()).unwrap_or_default(), written(a)))
+                    .collect();
+                route_object(&fields, routes)
+            }
+            _ => None,
         };
-        let written = &text[arg.value.span.start as usize..arg.value.span.end as usize];
-        let body = written.strip_prefix('"').and_then(|w| w.strip_suffix('"'));
-        let Some(args) = body.filter(|_| arg.label.is_none()).and_then(|b| route_call(b, routes)) else {
+        let Some(args) = args else {
             kept = true;
             return;
         };
@@ -1024,14 +1217,26 @@ mod tests {
     }
 
     #[test]
-    fn a_query_or_a_back_keeps_the_router() {
-        let routes: Vec<String> = ["/videos", "/search"].map(String::from).to_vec();
+    fn a_query_is_navigates_params_and_a_back_keeps_the_router() {
+        let routes: Vec<String> =
+            ["/videos", "/search", "/watch/[id]", "/compose"].map(String::from).to_vec();
         let source = "import { useRouter } from \"@/lib/navigation/router\"\n\n\
                       func go() {\n  let router = useRouter()\n  router.push(\"/videos?postId=\\(id)\")\n  \
-                      router.push(\"/search\")\n  router.back()\n}\n";
-        let out = router_navigate(source, "a.bloom", &routes).expect("the search push");
-        assert!(out.contains("navigate(\"/search\")()"), "{out}");
-        assert!(out.contains("router.push(\"/videos?postId="), "{out}");
+                      router.push(\"/compose?community=\\(percentEncoded(c))&mode=new\")\n  \
+                      router.push({ pathname: \"/search\", params: { q: term } })\n  \
+                      router.replace(pathname: \"/watch/[id]\", params: { id: r.id, mediaIndex: \"0\" })\n  \
+                      router.push(\"/videos#top\")\n  router.back()\n}\n";
+        let out = router_navigate(source, "a.bloom", &routes).expect("rewritten");
+        assert!(out.contains("navigate(\"/videos\", postId: id)()"), "{out}");
+        // navigate encodes its params: an encoded value is handed on as it was before encoding.
+        assert!(out.contains("navigate(\"/compose\", community: c, mode: \"new\")()"), "{out}");
+        assert!(out.contains("navigate(\"/search\", q: term)()"), "{out}");
+        assert!(
+            out.contains("navigate(\"/watch/[id]\", id: r.id, mediaIndex: \"0\", replace: true)()"),
+            "{out}"
+        );
+        // A fragment, and back, keep the TS router.
+        assert!(out.contains("router.push(\"/videos#top\")"), "{out}");
         assert!(out.contains("import { useRouter }"), "{out}");
     }
 
