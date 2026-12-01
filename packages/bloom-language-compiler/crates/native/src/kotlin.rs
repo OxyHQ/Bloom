@@ -2281,18 +2281,18 @@ impl<'a> Emitter<'a> {
     }
 
     /// How a value of Kotlin type `ty` is read from a path segment's text `at` (`None` when no
-    /// segment holds one), and the weight its placeholder adds when it matches: a `String` enum
-    /// matches only its raw values, so it outranks a free value and stays below literal text.
-    fn route_reader(&self, ty: &str, at: &str) -> Option<(String, usize)> {
+    /// segment holds one), and whether it is an enumerated segment: a `String` enum matches only its
+    /// raw values.
+    fn route_reader(&self, ty: &str, at: &str) -> Option<(String, bool)> {
         let base = ty.trim_end_matches('?');
         Some(match base {
-            "String" => (at.to_string(), 0),
-            "Long" => (format!("{at}.toLongOrNull()"), 0),
-            "Int" => (format!("{at}.toIntOrNull()"), 0),
-            "Double" => (format!("{at}.toDoubleOrNull()"), 0),
-            "Boolean" => (format!("{at}.toBooleanStrictOrNull()"), 0),
+            "String" => (at.to_string(), false),
+            "Long" => (format!("{at}.toLongOrNull()"), false),
+            "Int" => (format!("{at}.toIntOrNull()"), false),
+            "Double" => (format!("{at}.toDoubleOrNull()"), false),
+            "Boolean" => (format!("{at}.toBooleanStrictOrNull()"), false),
             _ if self.string_enum(base) => {
-                (format!("{base}.entries.firstOrNull {{ it.rawValue == {at} }}"), 500)
+                (format!("{base}.entries.firstOrNull {{ it.rawValue == {at} }}"), true)
             }
             _ => return None,
         })
@@ -2367,11 +2367,12 @@ impl<'a> Emitter<'a> {
     /// A `Routable` enum's way back from a path to a route (a deep link, `Navigation.open`): each
     /// case's template (and, with an Optional last value, the template without it) matched
     /// against the path, a value's literal prefix and suffix stripped and its text read as its
-    /// type; of the templates that match, the one with the most literal text wins, the first
-    /// declared on a tie (`routing.ts`'s `literalWeight`). `sealed`: the cases are classes.
+    /// type. Of the templates that match, the one whose first differing segment ranks higher wins
+    /// (literal 3, enumerated 2, a value with a prefix or suffix 1, a free value 0), the first
+    /// declared on a tie (`routing.ts`'s `rankOf`/`outranks`). `sealed`: the cases are classes.
     fn route_table(&mut self, name: &str, e: &EnumDecl, sealed: bool) -> String {
         let mut out = String::from(
-            "  override val routeTable: RouteTable? get() = Companion\n\n  companion object : RouteTable {\n    override fun route(segments: List<String>): Any? {\n      var best: Any? = null\n      var weight = -1\n",
+            "  override val routeTable: RouteTable? get() = Companion\n\n  companion object : RouteTable {\n    override fun route(segments: List<String>): Any? {\n      var best: Any? = null\n      var rank: IntArray? = null\n",
         );
         for v in &e.variants {
             let template = self.route_template(v);
@@ -2385,12 +2386,12 @@ impl<'a> Emitter<'a> {
             'candidate: for candidate in candidates {
                 let mut lines = Vec::new();
                 let mut values: Vec<Option<String>> = vec![None; n];
-                let mut weight = 0usize;
+                let mut ranks: Vec<u8> = Vec::new();
                 lines.push(format!("        if (segments.size != {}) return@m", candidate.len()));
                 for (i, segment) in candidate.iter().enumerate() {
                     let quoted = format!("{:?}", segment.prefix).replace('$', "\\$");
                     let Some(label) = &segment.label else {
-                        weight += 1000 + segment.prefix.len();
+                        ranks.push(3);
                         lines.push(format!("        if (segments[{i}] != {quoted}) return@m"));
                         continue;
                     };
@@ -2399,7 +2400,6 @@ impl<'a> Emitter<'a> {
                     });
                     let Some(index) = index else { continue 'candidate };
                     let (pre, suf) = (segment.prefix.len(), segment.suffix.len());
-                    weight += pre + suf;
                     let suffix = format!("{:?}", segment.suffix).replace('$', "\\$");
                     let mut test = vec![format!("s{i}.length <= {}", pre + suf)];
                     if pre > 0 {
@@ -2418,8 +2418,14 @@ impl<'a> Emitter<'a> {
                         format!("s{i}.substring({pre}, s{i}.length - {suf})")
                     };
                     let ty = self.ty(&v.payload[index].ty);
-                    let Some((read, bonus)) = self.route_reader(&ty, &at) else { continue 'candidate };
-                    weight += bonus;
+                    let Some((read, enumerated)) = self.route_reader(&ty, &at) else { continue 'candidate };
+                    ranks.push(if enumerated {
+                        2
+                    } else if pre + suf > 0 {
+                        1
+                    } else {
+                        0
+                    });
                     if ty.trim_end_matches('?') == "String" {
                         lines.push(format!("        val v{index} = {read}"));
                     } else {
@@ -2450,9 +2456,10 @@ impl<'a> Emitter<'a> {
                 for line in &lines {
                     let _ = writeln!(out, "{line}");
                 }
+                let r = ranks.iter().map(u8::to_string).collect::<Vec<_>>().join(", ");
                 let _ = writeln!(
                     out,
-                    "        if ({weight} > weight) {{\n          best = {value}\n          weight = {weight}\n        }}"
+                    "        val r = intArrayOf({r})\n        if (rank == null || routeOutranks(r, rank!!)) {{\n          best = {value}\n          rank = r\n        }}"
                 );
                 out.push_str("      }\n");
             }

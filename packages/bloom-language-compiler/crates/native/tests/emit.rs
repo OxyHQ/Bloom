@@ -183,7 +183,7 @@ fn a_deep_link_opens_the_route_its_path_names() {
     .expect("manifest");
     std::fs::write(
         module.join("App.bloom"),
-        "public enum Route: Routable {\n  case home\n  case post(id: String)\n  case page(n: Int)\n  case pick(of: [String])\n  case trendGraph\n  case search(query: String?)\n  case liveRoom(id: String, tab: String?)\n  case openURL\n  @path(\"@{username}/{tab}\") case profile(username: String, tab: String?)\n  @path(\"@{username}/people/{list}\") case connections(username: String, list: ConnectionList)\n  @path(\"tags/{tag}.rss\") case feed(tag: String)\n}\n\n\
+        "public enum Route: Routable {\n  case home\n  case post(id: String)\n  case page(n: Int)\n  case pick(of: [String])\n  case trendGraph\n  case search(query: String?)\n  case liveRoom(id: String, tab: String?)\n  case openURL\n  @path(\"@{username}/{tab}\") case profile(username: String, tab: String?)\n  @path(\"@{username}/{list}\") case connections(username: String, list: ConnectionList)\n  @path(\"tags/{tag}.rss\") case feed(tag: String)\n}\n\n\
          public enum ConnectionList: String {\n  case followers\n  case following\n  case inCommon = \"in-common\"\n}\n\n\
          public enum Tabbed: Routable {\n  case feed\n  case videos\n}\n\n\
          public struct App: View {\n  var body: some View {\n    NavigationStack(root: Route.home) { route in\n      Text(\"Hi\")\n    }\n  }\n}\n",
@@ -202,11 +202,11 @@ fn a_deep_link_opens_the_route_its_path_names() {
     let kt: String = files.iter().map(|f| f.text.clone()).collect();
     for want in [
         "override val routeTable: RouteTable? get() = Companion",
-        // Each case's template matched against the path; the best match is the one with the most
-        // literal text (routing.ts's `literalWeight`), a literal segment 1000 and its characters.
-        "if (segments.size != 1) return@m\n        if (segments[0] != \"home\") return@m\n        if (1004 > weight) {\n          best = Home\n",
-        "if (segments[0] != \"post\") return@m\n        val s1 = segments[1]\n        if (s1.length <= 0) return@m\n        val v0 = s1\n        if (1004 > weight) {\n          best = Post(v0)\n",
-        "val v0 = s1.toLongOrNull() ?: return@m\n        if (1004 > weight) {\n          best = Page(v0)",
+        // Each case's template matched against the path; of the matches, the first segment that
+        // differs decides (literal 3, enumerated 2, a value with a prefix or suffix 1, free 0).
+        "if (segments.size != 1) return@m\n        if (segments[0] != \"home\") return@m\n        val r = intArrayOf(3)\n        if (rank == null || routeOutranks(r, rank!!)) {\n          best = Home\n",
+        "if (segments[0] != \"post\") return@m\n        val s1 = segments[1]\n        if (s1.length <= 0) return@m\n        val v0 = s1\n        val r = intArrayOf(3, 0)\n        if (rank == null || routeOutranks(r, rank!!)) {\n          best = Post(v0)\n",
+        "val v0 = s1.toLongOrNull() ?: return@m\n        val r = intArrayOf(3, 0)\n        if (rank == null || routeOutranks(r, rank!!)) {\n          best = Page(v0)",
         // A plain enum's table is its cases' templates too.
         "best = Tabbed.feed",
         // The one list both route tables hold to (bloomc's navigation tests, routing.ts's): a
@@ -227,8 +227,10 @@ fn a_deep_link_opens_the_route_its_path_names() {
         "get() = listOf(\"tags\", tag + \".rss\")",
         "if (s1.length <= 4 || !s1.endsWith(\".rss\")) return@m\n        val v0 = s1.substring(0, s1.length - 4)",
         // A `String` enum's value is its raw value, and only a raw value matches it.
-        "get() = listOf(\"@\" + username, \"people\", list.rawValue)",
-        "val v1 = ConnectionList.entries.firstOrNull { it.rawValue == s2 } ?: return@m",
+        "get() = listOf(\"@\" + username, list.rawValue)",
+        "val v1 = ConnectionList.entries.firstOrNull { it.rawValue == s1 } ?: return@m\n        val r = intArrayOf(1, 2)",
+        // The same shape as `profile`: the enumerated segment outranks its free `{tab}` (1, 0).
+        "val r = intArrayOf(1, 0)\n        if (rank == null || routeOutranks(r, rank!!)) {\n          best = Profile(v0, v1)",
     ] {
         assert!(kt.contains(want), "{want}\n{kt}");
     }

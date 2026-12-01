@@ -90,6 +90,19 @@ fun routeSegment(name: String): String =
   }
 
 /** A `Routable` enum's table: the route a path's segments name (`["post", "42"]`), or null. */
+/**
+ * Whether a route's template rank `a` outranks `b` (both match the path, so they are as long): the
+ * first segment where they differ decides, literal 3 over enumerated 2 over a value with a prefix or
+ * suffix 1 over a free value 0 (`routing.ts`'s `outranks`).
+ */
+fun routeOutranks(a: IntArray, b: IntArray): Boolean {
+  for (i in a.indices) {
+    val other = b.getOrElse(i) { 0 }
+    if (a[i] != other) return a[i] > other
+  }
+  return false
+}
+
 fun interface RouteTable {
   fun route(segments: List<String>): Any?
 }
