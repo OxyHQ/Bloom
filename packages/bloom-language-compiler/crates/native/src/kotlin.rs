@@ -1674,6 +1674,9 @@ impl<'a> Emitter<'a> {
             // The standard library's externs are the runtime's, hand-written in Kotlin under their
             // Bloom names (`so.oxy.bloom.std`'s `Externs.kt`).
             ItemKind::Extern(_) if self.is_std() => String::new(),
+            // An app's native module: the spec its Kotlin object implements, and the functions
+            // Bloom calls, each a call on that object.
+            ItemKind::Extern(x) if x.native => self.native_module(x),
             ItemKind::Extern(x) => self.unsupported(x.package.span, "an extern module").replace("TODO()", ""),
             ItemKind::Test(_) => String::new(),
         }
@@ -2827,6 +2830,64 @@ impl<'a> Emitter<'a> {
             }
         }
         out
+    }
+
+    /// `extern native "Name" { func … }` (docs/native-runtime-api.mdx, "An app's native modules"): the
+    /// interface `NameSpec`, one member per function (`@extern("…")`'s name, else its own), which the
+    /// app's `object Name : NameSpec` implements in the module's package (its native target's Kotlin
+    /// directory), so kotlinc holds the object to the declaration; and each function as Bloom calls
+    /// it, a call on the object through `bloomNative`, so a platform failure is a Bloom error.
+    fn native_module(&mut self, x: &bloom_lang::ast::ExternModule) -> String {
+        let name = x.package.name.clone();
+        let mut spec = String::new();
+        let mut calls = String::new();
+        for item in &x.items {
+            let ItemKind::Fn(f) = &item.kind else { continue };
+            if f.ret.as_ref().is_some_and(Self::is_view_type) {
+                self.unsupported(f.name.span, "a native view (`-> View`) of an app's `extern native` module");
+                continue;
+            }
+            let member = item
+                .modifiers
+                .attrs
+                .iter()
+                .find(|a| a.name.name == "extern")
+                .and_then(|a| match &a.args.first()?.value.kind {
+                    ExprKind::Str { parts, .. } => match parts.as_slice() {
+                        [StrPart::Text(text)] => Some(text.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .unwrap_or_else(|| f.name.name.clone());
+            let ret = f.ret.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
+            let suspend = if f.is_async { "suspend " } else { "" };
+            let mut declared = Vec::new();
+            let mut args = Vec::new();
+            for p in &f.params {
+                let info = crate::param_info(p, f.func);
+                let param = kw(&info.label.clone().unwrap_or_else(|| p.name.name.replace('$', "p")));
+                declared.push(format!("{param}: {}", self.ty(&p.ty)));
+                args.push(param);
+            }
+            let _ = writeln!(spec, "  {suspend}fun {}({}){ret}", kw(&member), declared.join(", "));
+            let vis = match item.visibility {
+                Visibility::Private => "private ",
+                Visibility::Internal => "internal ",
+                _ => "",
+            };
+            let params = self.params(&f.params, f.func);
+            let _ = writeln!(
+                calls,
+                "{vis}{suspend}fun {}({params}){ret} = bloomNative {{ {name}.{}({}) }}",
+                decl_name(&f.name.name),
+                kw(&member),
+                args.join(", ")
+            );
+        }
+        format!(
+            "/**\n * The native module `{name}` (`extern native \"{name}\"`): the app implements it as\n * `object {name} : {name}Spec` in this package. A member that is not `suspend` runs on the\n * caller's thread (the main thread, from a view), so slow work is an `async` function's.\n */\ninterface {name}Spec {{\n{spec}}}\n\n{calls}"
+        )
     }
 
     fn func(&mut self, vis: &str, f: &FnDecl, receiver: Option<&str>, indent: usize) -> String {

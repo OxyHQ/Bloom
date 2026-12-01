@@ -1,0 +1,26 @@
+import Keychain
+
+public func roundTrip() -> String {
+  write("a", value: "1")
+  return (keychainRead("a") ?? "none") + " " + keys().joined(separator: ",")
+}
+
+public func missing() -> String {
+  do {
+    return try failing()
+  } catch {
+    return "caught"
+  }
+}
+
+func failing() throws -> String {
+  return keychainRead("boom") ?? "none"
+}
+
+public func fetchToken() async -> String {
+  do {
+    return try await token(scope: "feed")
+  } catch {
+    return "no token"
+  }
+}
