@@ -1,0 +1,52 @@
+// TanStack's `useInfiniteQuery` in a view: Bloom's `@PagedQuery(key:, initialPage:, nextPage:)`
+// (#1195). `data?.pages` is the query's `pages`, `hasNextPage` is `hasMore`,
+// `isFetchingNextPage` is `isLoadingMore`, and `fetchNextPage()`, whose promise never rejects,
+// is `task { try? await q.loadMore() }`.
+
+private struct Page {
+  let items: [String]
+  var nextCursor: String? = none
+}
+
+private func list(
+  _ id: String,
+  _ cursor: String?,
+  _ signal: Foreign<"AbortSignal">? = none,
+) async -> Page { { items: [id, cursor ?? "", signal != none ? "signal" : ""] } }
+
+public struct Items: View {
+  let id: String
+  @PagedQuery(key: ["items", id],
+    initialPage: none,
+    nextPage: { lastPage, _ in lastPage.nextCursor },
+    enabled: id.utf16.count > 0,
+    staleTime: .seconds(30)) private var itemsQuery = {
+    pageParam, signal in
+    try await list(id, pageParam)
+  }
+  let items = (itemsQuery.isLoading ? none : itemsQuery)?.pages?.flatMap { page in page.items } ??
+    []
+  let hasNextPage = itemsQuery.hasMore
+  let isFetchingNextPage = itemsQuery.isLoadingMore
+  @PagedQuery(key: ["other", id],
+    initialPage: none,
+    nextPage: { lastPage, pages in (pages.count < 3 ? lastPage.nextCursor : none) }) private var dataQuery = { pageParam, signal in
+    let page = await list(id, pageParam, signal)
+    page
+  }
+  let data = dataQuery.isLoading ? none : dataQuery
+  let isPending = dataQuery.isLoading
+  let others = data?.pages?.flatMap { page in page.items } ?? []
+
+  var body: some View {
+    VStack {
+      Text(itemsQuery.isLoading ? "loading" : items.joined(", "))
+      Text(isPending ? "waiting" : others.joined(", "))
+      Text(isFetchingNextPage ? "more" : "")
+      Button(Text("More"))
+      .disabled(!hasNextPage)
+      .onPress { task { try? await itemsQuery.loadMore() } }
+      Button(Text("Others")).onPress { task { try? await dataQuery.loadMore() } }
+    }
+  }
+}

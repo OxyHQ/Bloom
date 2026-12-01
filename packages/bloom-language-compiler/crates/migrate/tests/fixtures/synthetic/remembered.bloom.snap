@@ -1,0 +1,22 @@
+// A `ReadonlyMap<K, V>` is a `Map<K, V>`, and `new Map(m).set(k, v)` (a copy, then a set) is
+// `m.setting(k, v)`. A view helper that returns nothing on some paths (`return undefined`) is a
+// `View?`; an `if` with no `else` that ends one of its branches draws in a `Group`.
+
+public struct Remembered: View {
+  let keys: [String]
+  let busy: Bool
+  @State private var names: Map<String, String> = Map()
+  func remember(_ key: String, _ name: String) { names = names.setting(key, name) }
+  func footer() -> View? {
+    if busy {
+      Text("Loading")
+    } else if keys.count != 0 {
+      let note = names.count > 0 ? "Remembered" : none
+      Group { if let note = note { Text(note).onPress { remember("a", "b") } } }
+    }
+  }
+
+  var body: some View {
+    VStack(Text(names.get(keys.element(at: 0) ?? "") ?? "Nobody"), footer())
+  }
+}
