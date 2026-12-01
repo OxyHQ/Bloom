@@ -5368,7 +5368,6 @@ impl<'a> Emitter<'a> {
         format!(".bloomScrollLinked({})", args.join(", "))
     }
 
-    /// An argument that may be a token (`.lg`): the runtime's token constant, by where it is.
     /// A `.colorPreset` value as the preset's persisted name (`.forestFire` is "forest-fire"), or
     /// the expression a computed one is.
     fn preset_name(&mut self, value: &Expr) -> String {
@@ -5387,6 +5386,7 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// An argument that may be a token (`.lg`): the runtime's token constant, by where it is.
     fn token_or_expr(&mut self, node: &str, param: &str, value: &Expr) -> String {
         // The checker's token for a Swift-named one (`.xxl` is "2xl", `.caption1` "caption-1",
         // `.muted.opacity(0.1)` "muted/10").
