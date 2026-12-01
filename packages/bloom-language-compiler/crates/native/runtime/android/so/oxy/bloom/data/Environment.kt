@@ -1,10 +1,12 @@
 // Bloom's data layer on Kotlin (`@oxy.so/bloom-data`'s environment.ts): what the layer needs to
 // know about the device (online, in front), its clock and timers, and where its work runs.
 //
-// The layer's state is guarded by one lock (`DataLock`): Bloom code reaches it from the main
-// thread (a view's reads) and from tasks (`Task.run`, a mutation's `start`). Its fetches run as
-// coroutines on `DataRuntime.scope` (the main dispatcher in an app), started undispatched so a
-// read begins where it is asked for, as an async function's body does on the web.
+// The layer's state is guarded by one lock (`DataLock`, taken through `locked`): Bloom code reaches
+// it from the main thread (a view's reads) and from tasks (`Task.run`, a mutation's `start`). No app
+// code runs under it: a listener (`later`) and a fetch are called once the thread's outermost
+// `locked` block has released it. Fetches run as coroutines on `DataRuntime.scope` (the main
+// dispatcher in an app), started undispatched, so a read begins with the call that asks for it,
+// as an async function's body does on the web.
 package so.oxy.bloom.data
 
 import kotlinx.coroutines.CoroutineScope
@@ -15,8 +17,44 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-/** The one lock of the data layer's state (reentrant: a listener may read the cache again). */
+/** The one lock of the data layer's state (reentrant). */
 object DataLock
+
+@PublishedApi internal val lockDepth: ThreadLocal<IntArray> = ThreadLocal.withInitial { IntArray(1) }
+
+private val laterCalls: ThreadLocal<ArrayDeque<() -> Unit>> = ThreadLocal.withInitial { ArrayDeque() }
+
+/** Runs `block` holding the data layer's lock; what it hands to `later` runs once the lock is released. */
+@OptIn(kotlin.contracts.ExperimentalContracts::class)
+inline fun <T> locked(block: () -> T): T {
+  kotlin.contracts.contract { callsInPlace(block, kotlin.contracts.InvocationKind.EXACTLY_ONCE) }
+  val depth = lockDepth.get()
+  depth[0]++
+  try {
+    return synchronized(DataLock, block)
+  } finally {
+    depth[0]--
+    if (depth[0] == 0) runLater()
+  }
+}
+
+/** Calls `call` once this thread holds no `locked` block (at once when it holds none). */
+fun later(call: () -> Unit) {
+  if (lockDepth.get()[0] == 0) call() else laterCalls.get().addLast(call)
+}
+
+@PublishedApi
+internal fun runLater() {
+  val calls = laterCalls.get()
+  while (true) {
+    val call = calls.removeFirstOrNull() ?: return
+    try {
+      call()
+    } catch (error: Throwable) {
+      reportError(error)
+    }
+  }
+}
 
 /** Time as the data layer reads it: the wall clock and one-shot timers (`Date.now`, `setTimeout`). */
 interface DataClock {
@@ -110,8 +148,8 @@ object DataEnvironment {
   }
 
   fun subscribe(listener: (EnvironmentEvent) -> Unit): () -> Unit {
-    synchronized(DataLock) { listeners.add(listener) }
-    return { synchronized(DataLock) { listeners.remove(listener) } }
+    locked { listeners.add(listener) }
+    return { locked { listeners.remove(listener) } }
   }
 
   /** Test seam: back to online and in front, without telling anyone. */
@@ -121,7 +159,7 @@ object DataEnvironment {
   }
 
   private fun emit(event: EnvironmentEvent) {
-    val each = synchronized(DataLock) { listeners.toList() }
+    val each = locked { listeners.toList() }
     for (listener in each) listener(event)
   }
 }
