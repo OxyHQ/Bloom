@@ -1,5 +1,5 @@
 import { HStack, Text } from '../primitives';
-import { addModifiers, beginModifiers, endModifiers, modifierList, Node } from '../node';
+import { addModifiers, beginModifiers, endModifiers, modifierList, type Node } from '../node';
 
 // What the language compiler writes for a chain of modifiers (`emit.rs`, `open_chain`): constant
 // runs built once (`modifierList`), the rest added in place to one open node. Mention's feed rows
