@@ -415,6 +415,7 @@ const NODES: &[&str] = &[
     "Chip",
     "ChipRow",
     "EmptyState",
+    "Sparkline",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -473,6 +474,9 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("ChipRow", "keyboardTaps") => "KeyboardTaps",
         ("EmptyState", "media") => "EmptyStateMedia",
         ("EmptyState", "style") => "EmptyStateStyle",
+        // The sparkline's line colour and shape (spec `sparklineTone`, `chartShape`).
+        ("Sparkline", "tint") => "SparklineTone",
+        ("Sparkline", "shape") => "ChartShape",
         ("Icon", "size") => "IconSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
@@ -5418,6 +5422,14 @@ impl<'a> Emitter<'a> {
                     continue;
                 }
                 ("EmptyState", None) if positional == 0 => format!("title = {}", self.expr(&a.value)),
+                ("Sparkline", None) if positional == 0 => format!("data = {}", self.expr(&a.value)),
+                // `Sparkline(values, { width: "96", height: "36", strokeWidth: 2 })`: its size, rungs
+                // of the space scale (`lengths`), and its stroke.
+                ("Sparkline", None) if positional == 1 => {
+                    positional += 1;
+                    self.sparkline_options(&a.value, &mut args);
+                    continue;
+                }
                 ("Icon" | "Action", None) if positional == 0 => self.token_or_expr(node, "icon", &a.value),
                 // `EdgeScrim(.bottom)`: the edge its colour is solid at, an `Edge`.
                 ("EdgeScrim", None) if positional == 0 => {
@@ -5718,6 +5730,12 @@ impl<'a> Emitter<'a> {
             }
             let value = match (node, *name, arg) {
                 ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
+                // A sparkline's own options are its tint, shape, fill and name; `.foreground` as its
+                // line's colour (#1332) is not read yet.
+                ("Sparkline", n, _) if !matches!(n, "tint" | "shape" | "filled" | "label") => {
+                    self.unsupported(m.callee.span, format!("a sparkline's `.{n}`"));
+                    continue;
+                }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
                 ("FollowButton", "material" | "iconOnly", _) => {
                     self.unsupported(m.callee.span, format!("the follow button's `.{name}()`"));
@@ -5979,6 +5997,49 @@ impl<'a> Emitter<'a> {
             }
         }
         parts
+    }
+
+    /// A sparkline's options record: `width` and `height` as the runtime's `Space` rungs (a written
+    /// token of the space scale, as Bloom's TypeScript runtime resolves them), `strokeWidth` a number.
+    fn sparkline_options(&mut self, value: &Expr, args: &mut Vec<String>) {
+        let ExprKind::Record(entries) = &value.kind else {
+            self.unsupported(value.span, "sparkline options that are not a record literal");
+            return;
+        };
+        let space = bloom_language_compiler::spec::TOKEN_SETS
+            .iter()
+            .find(|(set, _)| *set == "space")
+            .map_or(&[][..], |(_, tokens)| *tokens);
+        for entry in entries {
+            match entry {
+                RecordEntry::Field { key, value } if matches!(key.name.as_str(), "width" | "height") => {
+                    match &value.kind {
+                        ExprKind::Str { parts, .. }
+                            if let [StrPart::Text(token)] = parts.as_slice()
+                                && space.contains(&token.as_str()) =>
+                        {
+                            args.push(format!("{} = Space.{}", key.name, token_name(token)));
+                        }
+                        _ => {
+                            self.unsupported(
+                                value.span,
+                                format!("a sparkline's `{}` other than a written space token", key.name),
+                            );
+                        }
+                    }
+                }
+                RecordEntry::Field { key, value } if key.name == "strokeWidth" => {
+                    let v = self.expr(value);
+                    args.push(format!("strokeWidth = ({v}).toDouble()"));
+                }
+                RecordEntry::Field { key, .. } => {
+                    self.unsupported(key.span, format!("the sparkline option `{}`", key.name));
+                }
+                RecordEntry::Spread(value) => {
+                    self.unsupported(value.span, "a spread sparkline option");
+                }
+            }
+        }
     }
 
     /// `.action(Button("Retry") { … })`, a suggestion: the runtime's `EmptyStateAction`, the
