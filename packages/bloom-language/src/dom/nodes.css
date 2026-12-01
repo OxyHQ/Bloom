@@ -726,6 +726,9 @@ button {
 .bl-empty-compact .bl-empty-description {
   font-size: 13px;
   line-height: 18px;
+}
+/*end*/
+
 /*needs:bl-avatar*/
 /* Avatar (`avatar/Avatar.tsx`): its box centres what it draws; a photo is react-native-web's image
    (a clipped box, the picture its background, a hidden `<img>` that names it); the disc behind the

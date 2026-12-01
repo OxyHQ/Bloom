@@ -858,7 +858,8 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .bl-empty-compact{gap:12px;padding-top:24px;padding-bottom:24px}
 .bl-empty-compact .bl-empty-text{gap:4px;max-width:280px}
 .bl-empty-compact .bl-empty-title{font-size:14px;line-height:20px;font-weight:500}
-.bl-empty-compact .bl-empty-description{font-size:13px;line-height:18px;.bl-avatar{display:flex;flex:none;align-items:center;justify-content:center;position:relative;box-sizing:border-box;transition-property:width,height,font-size;transition-duration:200ms;transition-timing-function:ease}
+.bl-empty-compact .bl-empty-description{font-size:13px;line-height:18px}
+.bl-avatar{display:flex;flex:none;align-items:center;justify-content:center;position:relative;box-sizing:border-box;transition-property:width,height,font-size;transition-duration:200ms;transition-timing-function:ease}
 .bl-avatar-photo{display:flex;position:relative;flex:none;overflow:hidden;z-index:0;box-sizing:border-box}
 .bl-avatar-image{position:absolute;inset:0;width:100%;height:100%;background-color:transparent;background-position:center;background-repeat:no-repeat;background-size:cover;z-index:-1}
 .bl-avatar-a11y,.bl-avatar-detector{position:absolute;inset:0;width:100%;height:100%;opacity:0;z-index:-1}
