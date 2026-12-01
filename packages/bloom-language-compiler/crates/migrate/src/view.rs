@@ -4240,10 +4240,17 @@ impl Tr<'_> {
     /// An effect's (or a callback's) dependency, translated: a `useCallback`/`useMemo` of the
     /// view is the deps it was made with, the rest themselves.
     fn effect_dep(&mut self, e: &Expression) -> Vec<String> {
-        if let Expression::Identifier(id) = e.without_parentheses()
-            && let Some(deps) = self.scope.callback_deps.get(id.name.as_str())
-        {
-            return deps.clone();
+        if let Expression::Identifier(id) = e.without_parentheses() {
+            if let Some(deps) = self.scope.callback_deps.get(id.name.as_str()) {
+                return deps.clone();
+            }
+            // A `useQueryClient()` whose reads are all `QueryCache.shared`'s is gone from the
+            // view (React's client is one value for its life): no dependency.
+            if self.src.contains(&format!("const {} = useQueryClient()", id.name))
+                && self.query_client_reads(&id.name)
+            {
+                return Vec::new();
+            }
         }
         vec![self.expr(e)]
     }
