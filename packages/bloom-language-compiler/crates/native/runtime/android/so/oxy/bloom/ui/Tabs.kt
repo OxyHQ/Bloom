@@ -37,7 +37,19 @@ import kotlinx.coroutines.launch
 /** `Tabs(…).style(…)`: Bloom's tab strip styles (`spec`'s `tabsStyle`). */
 enum class TabsStyle { underline, pill, filled }
 
-private class TabsState(val selection: Binding<*>, val style: TabsStyle)
+/**
+ * `Tabs(…).pressOpenTab(…)`: what pressing the open tab does (`spec`'s `pressOpenTab`). `report`
+ * sets the selection to it again; `reselect` reselects the screen ([LocalScreenReselect]) instead.
+ */
+enum class PressOpenTab { report, reselect }
+
+/**
+ * The screen's reselect (Bloom's `useScreenReselect`): its content back to the top, reloaded there.
+ * A screen that has one provides it; with none, reselecting the open tab does nothing, as on React.
+ */
+val LocalScreenReselect = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+private class TabsState(val selection: Binding<*>, val style: TabsStyle, val pressOpenTab: PressOpenTab)
 
 private val LocalTabs = staticCompositionLocalOf<TabsState?> { null }
 
@@ -61,17 +73,19 @@ internal fun hairlineOn(parent: Color, text: Color, dark: Boolean): Color {
  * Bloom's `Tabs` (`src/tabs/Tabs.tsx`), its underline style: the tabs in a row 4 dp apart, a 1 dp
  * baseline across the strip in the hairline of the surface it sits on, and the chosen tab's 2 dp
  * underline in the primary colour over it, sliding to a new tab in 200 ms. A tab's press sets
- * `selection`. `fullWidth` shares the strip's width among the tabs.
+ * `selection` (a press on the open tab as `pressOpenTab` says). `fullWidth` shares the strip's
+ * width among the tabs.
  */
 @Composable
 fun <V> Tabs(
   selection: Binding<V>,
   style: TabsStyle = TabsStyle.underline,
   fullWidth: Boolean = false,
+  pressOpenTab: PressOpenTab = PressOpenTab.report,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
-  val state = remember(selection, style) { TabsState(selection, style) }
+  val state = remember(selection, style, pressOpenTab) { TabsState(selection, style, pressOpenTab) }
   val dark = LocalDark.current
   val baseline = hairlineOn(LocalBacking.current ?: Colors.background, Colors.foreground, dark)
   val underline = Colors.primary
@@ -161,8 +175,15 @@ fun TabItem(
   val tabs = LocalTabs.current
   val chosen = tabs?.selection?.value == value
   val ink = if (chosen) Colors.primaryText else Colors.foreground
+  val reselect = LocalScreenReselect.current
   @Suppress("UNCHECKED_CAST")
-  val select = { (tabs?.selection as? Binding<Any?>)?.set?.invoke(value) }
+  val select = {
+    if (chosen && tabs?.pressOpenTab == PressOpenTab.reselect) {
+      reselect?.invoke()
+    } else {
+      (tabs?.selection as? Binding<Any?>)?.set?.invoke(value)
+    }
+  }
   Box(
     modifier
       .then(TabValue(value))
