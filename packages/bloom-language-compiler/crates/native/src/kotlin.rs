@@ -5059,6 +5059,11 @@ impl<'a> Emitter<'a> {
         {
             return self.view_stmt(&inlined, indent, modifier);
         }
+        // `(if t { EmptyState(t) } else { EmptyState() }).style(.compact)`: the chain on each
+        // branch's view, as the branch drawn wears it.
+        if let Some(spread) = chain_into_branches(e) {
+            return self.view_stmt(&spread, indent, modifier);
+        }
         // `dot.padding(.all, .xs)` on a view held as a value (a `View` prop, or one unwrapped by
         // `if let`), a composable lambda: drawn in a box that wears the modifiers.
         if let Some(text) = self.modified_view_value(e, indent, modifier) {
@@ -8665,6 +8670,81 @@ fn app_color(text: &str) -> Option<String> {
         "white" => Some("androidx.compose.ui.graphics.Color.White".into()),
         "black" => Some("androidx.compose.ui.graphics.Color.Black".into()),
         "transparent" => Some("androidx.compose.ui.graphics.Color.Transparent".into()),
+        _ => None,
+    }
+}
+
+/// `(if c { A } else { B }).m(…)` (or `c ? A : B`): the `if` with `.m(…)` on each branch's view
+/// (`if c { A.m(…) } else { B.m(…) }`), or `None` when `e` is no modifier chain on a condition.
+fn chain_into_branches(e: &Expr) -> Option<Expr> {
+    let mut mods: Vec<&Call> = Vec::new();
+    let mut base = e;
+    while let ExprKind::Call(call) = &base.kind
+        && let ExprKind::Field(object, _) = &call.callee.kind
+    {
+        mods.push(call);
+        base = object;
+    }
+    if mods.is_empty() {
+        return None;
+    }
+    while let ExprKind::Paren(inner) = &base.kind {
+        base = inner;
+    }
+    if !matches!(base.kind, ExprKind::If(_) | ExprKind::Ternary(..)) {
+        return None;
+    }
+    // Each modifier call rebuilt around `view`, innermost first (as written, left to right).
+    let wear = |view: &Expr| -> Expr {
+        let mut out = view.clone();
+        for call in mods.iter().rev() {
+            let mut c = (*call).clone();
+            if let ExprKind::Field(_, name) = &call.callee.kind {
+                c.callee = Box::new(Expr {
+                    id: call.callee.id,
+                    kind: ExprKind::Field(Box::new(out), name.clone()),
+                    span: call.callee.span,
+                });
+            }
+            out = Expr { id: e.id, kind: ExprKind::Call(c), span: e.span };
+        }
+        out
+    };
+    fn block_wearing(b: &Block, wear: &dyn Fn(&Expr) -> Expr) -> Block {
+        let mut b = b.clone();
+        if let Some(Stmt { kind: StmtKind::Expr(last), .. }) = b.stmts.last_mut() {
+            *last = wear(last);
+        }
+        b
+    }
+    fn if_wearing(i: &IfExpr, wear: &dyn Fn(&Expr) -> Expr) -> IfExpr {
+        IfExpr {
+            cond: i.cond.clone(),
+            then: block_wearing(&i.then, wear),
+            otherwise: i.otherwise.as_ref().map(|o| {
+                Box::new(match o.as_ref() {
+                    Else::Block(b) => Else::Block(block_wearing(b, wear)),
+                    Else::If(x) => match &x.kind {
+                        ExprKind::If(inner) => Else::If(Expr {
+                            id: x.id,
+                            kind: ExprKind::If(if_wearing(inner, wear)),
+                            span: x.span,
+                        }),
+                        _ => Else::If(x.clone()),
+                    },
+                })
+            }),
+        }
+    }
+    match &base.kind {
+        ExprKind::If(i) => {
+            Some(Expr { id: base.id, kind: ExprKind::If(if_wearing(i, &wear)), span: base.span })
+        }
+        ExprKind::Ternary(c, a, b) => Some(Expr {
+            id: base.id,
+            kind: ExprKind::Ternary(c.clone(), Box::new(wear(a)), Box::new(wear(b))),
+            span: base.span,
+        }),
         _ => None,
     }
 }
