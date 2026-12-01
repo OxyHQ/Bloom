@@ -47,6 +47,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("observable.ts", include_str!("../../../../bloom-language/src/dom/observable.ts")),
     ("open-url.ts", include_str!("../../../../bloom-language/src/dom/open-url.ts")),
     ("menu.ts", include_str!("../../../../bloom-language/src/dom/menu.ts")),
+    ("app-tokens.ts", include_str!("../../../../bloom-language/src/dom/app-tokens.ts")),
+    ("avatar.ts", include_str!("../../../../bloom-language/src/dom/avatar.ts")),
+    ("avatar.generated.ts", include_str!("../../../../bloom-language/src/dom/avatar.generated.ts")),
 ];
 
 /// Each published specifier and the file of the embedded copy it resolves to in a DOM build.

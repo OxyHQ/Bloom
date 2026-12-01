@@ -24,6 +24,8 @@ export {
   type EnvironmentKey,
   environmentValues,
 } from './environment';
+export { defineTokens } from './app-tokens';
+export { Avatar, type AvatarAccount, type AvatarOptions, type AvatarSource } from './avatar';
 export { openURLAction } from './open-url';
 export { Item, Menu, Section } from './menu';
 export * from './modifiers';

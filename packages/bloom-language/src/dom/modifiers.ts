@@ -514,3 +514,5 @@ export const m$keepOpen = /* @__PURE__ */ ownModifier('keepOpen');
 export const m$tag = /* @__PURE__ */ ownModifier('tag');
 export const m$selection = /* @__PURE__ */ ownModifier('selection');
 export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
+// An avatar's own (`Avatar`).
+export const m$cornerRadius = /* @__PURE__ */ ownModifier('cornerRadius');

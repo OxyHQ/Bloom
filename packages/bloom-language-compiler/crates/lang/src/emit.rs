@@ -1014,6 +1014,16 @@ impl<'a> Emitter<'a> {
             {
                 crate::dom_runtime::GLYPHS
             }
+            // An app's tokens (`defineTokens`) are the DOM runtime's own table there: the
+            // language's `/core` is the React path's.
+            source
+                if self.options.renderer == crate::Renderer::Dom
+                    && source == bloom_language_compiler::entries::module_of("defineTokens")
+                    && matches!(&import.kind, ImportKind::Named(specs)
+                        if specs.iter().all(|s| s.name.name == "defineTokens")) =>
+            {
+                crate::dom_runtime::MODULE
+            }
             "bloom/data" => DATA,
             "bloom/router" => ROUTER,
             "bloom/motion" => LANGUAGE,

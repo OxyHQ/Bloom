@@ -179,14 +179,14 @@ fn what_the_runtime_does_not_draw_is_an_error_naming_it() {
             ("Package.bloom", MANIFEST),
             (
                 "Sources/Settings/Chart.bloom",
-                "public struct Chart: View {\n  var body: some View {\n    Avatar(\"a.png\")\n  }\n}\n",
+                "public struct Chart: View {\n  var body: some View {\n    Badge(\"New\")\n  }\n}\n",
             ),
         ],
     );
     let out = build(&root, "Sources/Settings/Chart.bloom", &dom());
     let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
-    assert!(out.diagnostics[0].message.contains("`Avatar`"), "{}", out.diagnostics[0].message);
+    assert!(out.diagnostics[0].message.contains("`Badge`"), "{}", out.diagnostics[0].message);
     // The same module for React compiles.
     let react = build(&root, "Sources/Settings/Chart.bloom", &Options::default());
     assert!(react.diagnostics.is_empty(), "{:#?}", react.diagnostics);
@@ -844,4 +844,22 @@ fn if_case_in_a_body_is_named() {
         "{:#?}",
         out.diagnostics
     );
+}
+
+/// Avatars (the bench's Avatars screen): `Avatar` is the runtime's node, its own modifiers its
+/// handlers, and an app's sizes in points (`defineTokens`) the DOM runtime's own table, not the
+/// React path's `/core`.
+#[test]
+fn avatars_are_the_runtimes_nodes() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Avatars.bloom");
+    let root = package("avatars", &[("Package.bloom", MANIFEST), ("Sources/Settings/Avatars.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Avatars.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("import { defineTokens } from \"@oxy.so/bloom-language/dom\";"), "{js}");
+    assert!(!js.contains("bloom-language/core"), "{js}");
+    assert!(js.contains("m$size(Avatar(PHOTO), \"xs\")"), "{js}");
+    assert!(js.contains("m$shape(Avatar(PHOTO), \"squircle\")"), "{js}");
+    assert!(js.contains("Avatar(\"\", { name: \"Ivo\", placeholderColor: \"#7C3AED\" })"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
 }

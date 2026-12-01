@@ -1,0 +1,74 @@
+// Avatars (Bloom's `Avatar`): a photo in its shape, else what stands for the person: the initials
+// on a tint (their name's, or `.tint`, or the app's `placeholderColor`), else Bloom's default
+// picture. Sizes are a rung or points; a photo that fails shows its fallback, then the initials.
+// "Swap" gives the last avatar a photo that loads, then one that fails: it is drawn again each time.
+
+private let PHOTO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAABJElEQVR42o2SQW0FMQwFzcAQfO0tEAJhIQRCIBhCIATCXuYeCIFgCIbwu9I/tKtuq0rv9MZWpIxFBBVMKEIVDqEJXXBhCFM4hSVsIYQURBRVTClKVQ6lKV1xZShTOZWlbCWUVEQMNcwoRjVer4+fWcY2wkhDpKAFK5TyPP3OLkQhCyIVrVj9a/qdqGRF5ECPh2l/KvNApKHtxlqjN7wxGvOOsiHS0X5f6PSOd0Zn3lF2RBz1r/ZwmtMdd4YznfMbTb88DHTcXxj0gQ/GYN5RjsvDROd9YdInPhmTeUc5Lw8nej790lOZ5+VhoQtb//CwyHV52OjGNmX/aXoTm9yXh0ADC0pQ45dbCnYQQcblIdHEkpLU5Eha0hNPRjKTM1nJTiLJ5BMsZdbAx28PjgAAAABJRU5ErkJggg=="
+private let OTHER = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAIAAADZF8uwAAAAo0lEQVR42o3QoQ3DMBCF4bdBkDcIqLKBUVY40hFMMsGvEI8Q4hVKOkJIRjDJCCZeoSQFJU0qWZUeuvvAu5OJIGaxiIdYRRZFvEQneuGFzBEcs2NxHMftO52jd3iHbCAM1/V3/IBsJIxNNCK7t8QnsumE1ok8Uc5DWTyjSI6UeEHpjBI5UdIFPf/ptBG25nUbsp2wN9GOrBIqc2WpPx+v9BVfeQO3NwkKTBNSDgAAAABJRU5ErkJggg=="
+private let MISSING = "/missing-avatar.png"
+private let sizes = defineTokens({ avatarSize: { card: 36, row: 44, face: 18, big: 64 } })
+
+public struct Avatars: View {
+  @State private var loads = false
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        HStack(spacing: .sm) {
+          Avatar(PHOTO).size(.xs)
+          Avatar(PHOTO).size(.sm)
+          Avatar(PHOTO).size(.md)
+          Avatar(PHOTO).size(.lg)
+          Avatar(PHOTO).size(.xl)
+          Avatar(PHOTO)
+          Avatar(PHOTO).size(sizes.avatarSize.row)
+          Avatar(PHOTO).size(sizes.avatarSize.face)
+        }
+        HStack(spacing: .sm) {
+          Avatar("", { name: "Ana Pérez" }).size(.xs)
+          Avatar("", { name: "Bea" }).size(.sm)
+          Avatar("", { name: "Carla" }).size(.md)
+          Avatar("", { name: "Dani" }).size(.lg)
+          Avatar("", { name: "Eva" })
+          Avatar("", { name: "Fran" }).size(sizes.avatarSize.row)
+          Avatar("", { name: "Gus" }).size(sizes.avatarSize.big)
+          Avatar("", { name: "héctor" }).size(sizes.avatarSize.face)
+        }
+        HStack(spacing: .sm) {
+          Avatar("", { initials: "AP" }).size(.md)
+          Avatar("", { name: "Ana", initials: "Z" }).size(.lg)
+          Avatar("", { name: "Ana" }).tint(.pink).size(sizes.avatarSize.card)
+          Avatar("", { name: "Ana" }).tint(.lime).size(sizes.avatarSize.card)
+          Avatar("", { name: "Ana" }).tint(.blue).size(sizes.avatarSize.card)
+          Avatar("", { name: "Ana" }).tint(.neutral).size(sizes.avatarSize.card)
+          Avatar("", { name: "Ivo", placeholderColor: "#7C3AED" }).size(sizes.avatarSize.row)
+          Avatar("", { name: "Ivo", placeholderColor: "#7C3AED" }).tint(.lime).size(sizes.avatarSize.row)
+        }
+        HStack(spacing: .sm) {
+          Avatar("").size(.md)
+          Avatar("")
+          Avatar(MISSING, { name: "Jo" }).size(sizes.avatarSize.card)
+          Avatar(MISSING, { fallbackSource: { uri: OTHER } }).size(sizes.avatarSize.card)
+          Avatar(MISSING).size(sizes.avatarSize.card)
+          Avatar("", { account: { name: "Kai", avatar: PHOTO } }).size(sizes.avatarSize.card)
+          Avatar("", { account: { name: { displayName: "Lu" } } }).size(sizes.avatarSize.card)
+          Avatar(PHOTO).label("Ana Pérez").size(sizes.avatarSize.card)
+        }
+        HStack(spacing: .sm) {
+          Avatar(PHOTO).shape(.squircle).size(sizes.avatarSize.row)
+          Avatar(PHOTO).shape(.square).size(sizes.avatarSize.row)
+          Avatar(PHOTO).shape(.heart).size(sizes.avatarSize.row)
+          Avatar("", { name: "Mo" }).shape(.squircle).size(sizes.avatarSize.row)
+          Avatar("", { name: "Mo" }).shape(.flower).size(sizes.avatarSize.row)
+          Avatar("").shape(.square).size(sizes.avatarSize.row)
+          Avatar(MISSING, { name: "Ned" }).shape(.pentagon).size(sizes.avatarSize.row)
+        }
+        HStack(spacing: .sm) {
+          Avatar(loads ? PHOTO : MISSING, { name: "Swapped" }).size(sizes.avatarSize.row).testID("swapped")
+          Button("Swap") { loads = !loads }.testID("swap")
+        }
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

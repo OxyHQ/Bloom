@@ -53,4 +53,9 @@ if [ "$view" = "Settings/Unwrapped" ]; then
     --expect '1:count=2 names' --expect '2:count=3 names' --expect '3:empty=An empty list of 0' \
     --expect '4:none=Nothing loaded' --expect '5:count=1 names' --kept count | tail -1
 fi
+# A screen of avatars: a source swapped by a press, drawn again in place on both paths.
+if [ "$view" = "Settings/Avatars" ]; then
+  node "$here/verify-steps.mjs" --react "$out/react" --dom "$out/dom" --steps swap,swap \
+    --expect '0:swapped=S' --expect '1:swapped=' --expect '2:swapped=S' --kept swapped | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

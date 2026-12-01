@@ -2702,6 +2702,7 @@ function renderHost(
         initials: options.initials,
         fallbackSource: options.fallbackSource,
         character: options.character,
+        placeholderColor: options.placeholderColor,
         size: size === undefined ? undefined : resolveAvatarSize(size),
         color: ownValue(p, 'tint')?.value,
         shape: ownValue(p, 'shape')?.value,
