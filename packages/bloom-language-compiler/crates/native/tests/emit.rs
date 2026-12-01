@@ -318,6 +318,36 @@ fn screen_modifiers_are_ignored_in_an_island_and_drawn_by_the_native_host() {
     assert!(text.contains("ScreenChrome(header = null)"), "{text}");
 }
 
+/// A view's own colours (`.colorPreset`, `.seed`; Bloom `Screen`'s) are the runtime's
+/// `BloomColorScope` around it and, on a screen, around its chrome too: a profile's colour
+/// reaches its header and the surface behind it, not only its content.
+#[test]
+fn color_preset_and_seed_scope_the_view_and_its_screen_chrome() {
+    let root = std::env::temp_dir().join(format!("bloom-native-colors-{}", std::process::id()));
+    let module = root.join("Sources/Profiles");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Profiles\",\n  platforms: [.android(26)],\n  targets: [.module(\"Profiles\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Profiles.bloom"),
+        "public struct Profile: View {\n  let color: String\n  var body: some View {\n    Text(\"P\").title(\"P\").seed(color)\n  }\n}\npublic struct Preset: View {\n  let warm: Bool\n  var body: some View {\n    VStack {\n      Text(\"R\").colorPreset(.forestFire)\n      Text(\"W\").colorPreset(warm ? .rose : .teal)\n    }\n  }\n}\n",
+    )
+    .expect("source");
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    let scope = text.find("BloomColorScope(seed = color) {").unwrap_or_else(|| panic!("{text}"));
+    let chrome = text.find("ScreenChrome(header = {").unwrap_or_else(|| panic!("{text}"));
+    assert!(scope < chrome, "the seed's scope holds the screen's chrome: {text}");
+    assert!(text.contains("BloomColorScope(colorPreset = \"forest-fire\") {"), "{text}");
+    assert!(text.contains("BloomColorScope(colorPreset = (if (warm) \"rose\" else \"teal\")) {"), "{text}");
+}
+
 /// An app target at the package's root (`.app("Mention", path: ".")`, the React Native app's own)
 /// builds natively from the manifest's targets: its files in subdirectories too (each its own
 /// Kotlin file name), its module dependency, and without its `nativeExclude:` files, which the

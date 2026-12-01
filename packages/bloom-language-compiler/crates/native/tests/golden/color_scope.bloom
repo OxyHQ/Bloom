@@ -1,0 +1,14 @@
+// A screen's own colours: a profile's seed over its chrome, a preset on a part of it.
+public struct ColorScope: View {
+  let color: String
+  let warm: Bool
+
+  var body: some View {
+    VStack {
+      Text("Name")
+      Text("Badge").colorPreset(warm ? .rose : .forestFire)
+    }
+    .title("Profile")
+    .seed(color)
+  }
+}
