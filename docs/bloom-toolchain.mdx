@@ -304,6 +304,13 @@ theirs, not the row's. Swipes, row actions, `.contextMenu`, `.checkable` selecti
 `.onPrefetch` and `.attachments` are B0960, and so are `PersonRow`, `CallRow`,
 `ConversationRow` and `MailRow`.
 
+**A Field** (`Field(label) { control }`) is Bloom's: its label above the control (`.required()`
+adds the asterisk, named "required"), and the `.error` or else the `.description` under it, the
+error an alert. A text field inside is wired to it as on the React path: the label is its name, it
+takes the field's id and is described by the hint showing, and the error makes it invalid; the
+field's `.disabled()` and `.required()` reach it. `.multiple()` makes the field a group its label
+names. The controls it wires are the text fields it holds when it is drawn.
+
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:
 coverage is measurable, and nothing falls back silently. During the migration such a view is

@@ -37,6 +37,7 @@ import { TEXT_FIELD_WORDS } from '../text-field.generated';
 const { TEXT_FIELD_MESSAGES } = jest.requireActual('../../../../../src/text-field/messages');
 const { SEARCH_MESSAGES } = jest.requireActual('../../../../../src/search/messages');
 const { COMMON_MESSAGES } = jest.requireActual('../../../../../src/locale/common-messages');
+const { LABEL_MESSAGES } = jest.requireActual('../../../../../src/label/messages');
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -271,6 +272,7 @@ describe("what is generated from Bloom's sources", () => {
       hidePassword: TEXT_FIELD_MESSAGES.en.hidePassword,
       clearQuery: SEARCH_MESSAGES.en.clearQuery,
       search: COMMON_MESSAGES.en.search,
+      required: LABEL_MESSAGES.en.required,
     });
   });
 

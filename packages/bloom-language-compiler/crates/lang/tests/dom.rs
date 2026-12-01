@@ -1017,3 +1017,21 @@ fn a_swiped_list_item_is_named_on_the_dom() {
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
     assert!(out.diagnostics[0].message.contains("`.swipeEnabled`"), "{}", out.diagnostics[0].message);
 }
+
+/// Fields (the bench's Fields screen): `Field` is the runtime's node, holding its control, and its
+/// description, error and required mark its own modifiers.
+#[test]
+fn fields_are_the_runtimes_nodes() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Fields.bloom");
+    let root = package("fields", &[("Package.bloom", MANIFEST), ("Sources/Settings/Fields.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Fields.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$description(m$error(Field(\"Email or username\", m$testID("), "{js}");
+    assert!(
+        js.contains("m$required(Field(\"Name\", TextField([name, setName] as const, \"Name\")))"),
+        "{js}"
+    );
+    assert!(js.contains("m$disabled("), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}

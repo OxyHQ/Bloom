@@ -64,6 +64,8 @@ pub(crate) const NODES: &[&str] = &[
     "Search",
     // A list row (`list-item.ts`).
     "ListItem",
+    // A field round a control (`field.ts`).
+    "Field",
 ];
 
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
@@ -172,6 +174,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "density",
     "compactPadding",
     "active",
+    // A field's own (`Field`).
+    "error",
+    "required",
+    "multiple",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",
@@ -194,6 +200,7 @@ const DISABLED_KEEPERS: &[&str] = &[
     "search",
     "settingsSelect",
     "listItem",
+    "field",
 ];
 
 /// A view being emitted for the DOM.
