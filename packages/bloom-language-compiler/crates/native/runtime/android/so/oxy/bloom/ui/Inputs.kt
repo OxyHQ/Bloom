@@ -86,6 +86,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import kotlinx.coroutines.launch
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 
 // ---- the tokens the inputs take (spec `enums`) ------------------------------------------------
 
@@ -499,6 +502,9 @@ internal fun FieldInput(
     else -> KeyboardType.Text
   }
   val defaultIme = if (search) ImeAction.Search else ImeAction.Done
+  // React Native's `autoCorrect`: on, the keyboard corrects; off, it suggests nothing either
+  // (`TYPE_TEXT_FLAG_NO_SUGGESTIONS`), which Compose's `autoCorrectEnabled = false` does not set.
+  val correct = autocorrect ?: !(secure || search)
   val submit: () -> Unit = {
     if (onSubmit != null) onSubmit()
     if (submitLabel == SubmitLabel.next && onSubmit == null) {
@@ -539,66 +545,68 @@ internal fun FieldInput(
       if (value.isEmpty() && placeholder != null) {
         BasicText(placeholder, style = valueStyle.copy(color = placeholderColor), maxLines = 1)
       }
-      BasicTextField(
-        value = shown,
-        onValueChange = { next ->
-          val limit = maxLength?.toInt()
-          val capped = if (limit != null && next.text.length > limit) {
-            val t = next.text.take(limit)
-            next.copy(text = t, selection = TextRange(minOf(next.selection.start, limit), minOf(next.selection.end, limit)))
-          } else next
-          state = capped
-          if (capped.text != value) text.set(capped.text)
-        },
-        enabled = !isDisabled,
-        readOnly = !editable,
-        singleLine = true,
-        textStyle = valueStyle,
-        cursorBrush = SolidColor(palette.ringFocus),
-        visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(
-          capitalization = autocapitalize?.compose()
-            ?: if (keyboardType == KeyboardType.Text && !search) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
-          autoCorrectEnabled = autocorrect ?: !(secure || search),
-          keyboardType = keyboardType,
-          imeAction = submitLabel?.compose() ?: defaultIme,
-        ),
-        keyboardActions = KeyboardActions(
-          onDone = { submit() }, onGo = { submit() }, onNext = { submit() },
-          onSearch = { submit() }, onSend = { submit() },
-        ),
-        modifier = Modifier
-          .fillMaxWidth()
-          .focusRequester(requester)
-          .then(
-            if (search) {
-              Modifier.pointerInput(Unit) {
-                awaitEachGesture {
-                  awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                  pressed = true
+      NoSuggestions(!correct) {
+        BasicTextField(
+          value = shown,
+          onValueChange = { next ->
+            val limit = maxLength?.toInt()
+            val capped = if (limit != null && next.text.length > limit) {
+              val t = next.text.take(limit)
+              next.copy(text = t, selection = TextRange(minOf(next.selection.start, limit), minOf(next.selection.end, limit)))
+            } else next
+            state = capped
+            if (capped.text != value) text.set(capped.text)
+          },
+          enabled = !isDisabled,
+          readOnly = !editable,
+          singleLine = true,
+          textStyle = valueStyle,
+          cursorBrush = SolidColor(palette.ringFocus),
+          visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
+          keyboardOptions = KeyboardOptions(
+            capitalization = autocapitalize?.compose()
+              ?: if (keyboardType == KeyboardType.Text && !search) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
+              autoCorrectEnabled = correct,
+            keyboardType = keyboardType,
+            imeAction = submitLabel?.compose() ?: defaultIme,
+          ),
+          keyboardActions = KeyboardActions(
+            onDone = { submit() }, onGo = { submit() }, onNext = { submit() },
+            onSearch = { submit() }, onSend = { submit() },
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(requester)
+            .then(
+              if (search) {
+                Modifier.pointerInput(Unit) {
+                  awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    pressed = true
+                  }
+                }
+              } else Modifier,
+            )
+            .onFocusChanged {
+              if (it.isFocused && !hasFocus && search) {
+                val byPress = pressed
+                pressed = false
+                if (byPress) scope.launch {
+                  withFrameNanos { }
+                  val n = state.text.length
+                  if (n > 0) state = state.copy(selection = TextRange(0, n))
                 }
               }
-            } else Modifier,
-          )
-          .onFocusChanged {
-            if (it.isFocused && !hasFocus && search) {
-              val byPress = pressed
-              pressed = false
-              if (byPress) scope.launch {
-                withFrameNanos { }
-                val n = state.text.length
-                if (n > 0) state = state.copy(selection = TextRange(0, n))
-              }
+              hasFocus = it.isFocused
+              if (focused != null && focused.get() != it.isFocused) focused.set(it.isFocused)
             }
-            hasFocus = it.isFocused
-            if (focused != null && focused.get() != it.isFocused) focused.set(it.isFocused)
-          }
-          .semantics {
-            if (name.isNotEmpty()) contentDescription = name
-            if (isInvalid) error(name)
-            if (autofill != null) this.contentType = autofill
-          },
-      )
+            .semantics {
+              if (name.isNotEmpty()) contentDescription = name
+              if (isInvalid) error(name)
+              if (autofill != null) this.contentType = autofill
+            },
+        )
+      }
     }
     if (search && value.isNotEmpty()) {
       // The ✕: Bloom's plain neutral button, 28 round with a 16 glyph, 8 after the text. It calls
@@ -711,6 +719,33 @@ fun Search(
   shape = CircleShape, minHeight = SEARCH_TOUCH_HEIGHT, search = true, onClearText = onClearText,
   modifier = modifier,
 )
+
+/**
+ * The platform keyboard with no suggestions for the text input inside (`enabled`): React Native's
+ * `autoCorrect={false}` on Android, `TYPE_TEXT_FLAG_NO_SUGGESTIONS` on the editor.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun NoSuggestions(enabled: Boolean, content: @Composable () -> Unit) {
+  if (!enabled) return content()
+  InterceptPlatformTextInput(
+    interceptor = { request, next ->
+      next.startInputMethod(
+        object : PlatformTextInputMethodRequest {
+          override fun createInputConnection(outAttributes: android.view.inputmethod.EditorInfo): android.view.inputmethod.InputConnection {
+            val connection = request.createInputConnection(outAttributes)
+            val type = outAttributes.inputType
+            if (type and android.text.InputType.TYPE_MASK_CLASS == android.text.InputType.TYPE_CLASS_TEXT) {
+              outAttributes.inputType = type or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            }
+            return connection
+          }
+        },
+      )
+    },
+    content = content,
+  )
+}
 
 /** `BUTTON_TOUCH_TARGET`: a search's height under a finger (`touch && { minHeight: 44 }`). */
 private val SEARCH_TOUCH_HEIGHT = 44.dp
