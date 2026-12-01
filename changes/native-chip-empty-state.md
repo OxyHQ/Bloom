@@ -15,3 +15,6 @@ section: Added
   graphical rung, or on its disc with `.media(.circle)`), `.description()`, `.style(.compact)`,
   `.action()` and `.secondaryAction()` read from `Button`s, `.illustration()`, `.suggestions()`,
   `.suggestionsLabel()` and `.caption()`.
+- A module that exports one of its views under a node's name (`public let EmptyState =
+  EmptyStateView`) draws Bloom's node where its own file calls the node, with that call's modifiers,
+  instead of calling its own view again. Other files still get the app's view.
