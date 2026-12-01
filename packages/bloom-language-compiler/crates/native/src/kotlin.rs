@@ -3078,6 +3078,15 @@ impl<'a> Emitter<'a> {
                                 kw(&s.name.name)
                             );
                         }
+                        // `\.contentInsets`: the room a full-bleed view keeps clear (the safe area and the
+                        // screen's resting chrome), as the std's `EdgeInsets`, in points.
+                        Some(k) if k == "contentInsets" => {
+                            let _ = writeln!(
+                                body,
+                                "  val {} = Environment.contentInsets.let {{ EdgeInsets(top = it.top, leading = it.leading, bottom = it.bottom, trailing = it.trailing) }}",
+                                kw(&s.name.name)
+                            );
+                        }
                         // `\.openURL` (#1155): `openURL(url)`, and `openURL(url) {{ accepted in … }}` told
                         // whether anything could open it; the std's `URL` by its `absoluteString`.
                         Some(k) if k == "openURL" => {
