@@ -15,8 +15,21 @@ inline fun Stat(figure: String, href: String? = null, noinline onOpen: (() -> Un
     Text(figure)
     HStack(modifier = Modifier.bloomOnPress({ 
     run { val open = onOpen; if (open != null) open() else Unit }
-}).bloomRole(AccessibilityRole.link)) {
+}).bloomLinkRole("https://mention.org/@nate/followers")) {
       Text("Followers")
+    }
+  }
+}
+
+@Composable
+inline fun Labelled(href: String? = null, modifier: Modifier = Modifier) {
+  VStack(modifier = modifier) {
+    HStack(modifier = Modifier.bloomRole(AccessibilityRole.button).bloomLink(href, announce = false)) {
+      Text("Joined")
+    }
+    HStack(modifier = Modifier.bloomRole(AccessibilityRole.button).bloomOnPress({ 
+})) {
+      Text("About")
     }
   }
 }

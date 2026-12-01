@@ -55,6 +55,23 @@ describe('a stack that is a link (web)', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it('runs its own press on Enter, the anchor’s navigation prevented', () => {
+    const onPress = jest.fn();
+    const host = pressHost(
+      mount(toElement(HStack(Text('Following')).link('/@nate/following').onPress(onPress))),
+    );
+    const preventDefault = jest.fn();
+    act(() => host?.props.onPress({ preventDefault, nativeEvent: { key: 'Enter' } }));
+    expect(preventDefault).toHaveBeenCalled();
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a role of its own', () => {
+    const host = pressHost(mount(toElement(VStack(Text('a')).link('/a').role('button'))));
+    expect(host?.props.accessibilityRole).toBe('button');
+    expect(host?.props.href).toBe('/a');
+  });
+
   it('leaves a modified click to the browser (a new tab, a window)', () => {
     const onPress = jest.fn();
     const host = pressHost(
