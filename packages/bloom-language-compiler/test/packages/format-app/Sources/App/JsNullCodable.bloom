@@ -1,0 +1,18 @@
+// `@jsNull` on a Codable field: `none` is the wire's `null` (written, not left out); `null` or
+// absent decodes as `none`, which TS reads as `null`.
+
+public struct DeletableNote: Codable {
+  public let id: String
+  @jsNull public let deletedAt: Date?
+  @jsNull public var editedBy: String? = none
+  public var tags: [String]? = none
+}
+
+/// `text` decoded as a `DeletableNote`.
+public func decodeNote(_ text: String) throws -> DeletableNote { try JSON.decode(DeletableNote.self, from: text) }
+
+/// `note` encoded.
+public func encodeNote(_ note: DeletableNote) -> String { JSON.encode(DeletableNote.self, note) }
+
+/// `text` decoded and encoded back.
+public func noteRoundTrip(_ text: String) throws -> String { encodeNote(try decodeNote(text)) }
