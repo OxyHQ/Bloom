@@ -1569,8 +1569,20 @@ fn unused_style_hooks(text: &str) -> Option<String> {
             let end = at + name.len();
             let word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
             // An import's module path is no read (`"@oxy.so/bloom/theme"` names no `theme`).
-            let line = &text[text[..at].rfind('\n').map_or(0, |i| i + 1)..];
+            let line_start = text[..at].rfind('\n').map_or(0, |i| i + 1);
+            let line = &text[line_start..];
+            let line_end = line.find('\n').map_or(text.len(), |i| line_start + i);
+            // A comment names no read (`// theme.colors.primary + '15'` explains a port), and
+            // neither does another view's own `let theme = useTheme()` in the same file.
+            let comment = text[line_start..at].contains("//");
+            let hook_let = text[line_start..line_end].trim().strip_prefix("let ").is_some_and(|rest| {
+                rest.split_once(" = ")
+                    .and_then(|(_, call)| call.strip_suffix("()"))
+                    .is_some_and(|hook| HOOKS.contains(&hook))
+            });
             !(skip.0 <= at && at < skip.1)
+                && !comment
+                && !hook_let
                 && !line.starts_with("import ")
                 && !text[..at].ends_with(|c: char| word(c) || c == '.' || c == '/')
                 && !text[end..].starts_with(word)

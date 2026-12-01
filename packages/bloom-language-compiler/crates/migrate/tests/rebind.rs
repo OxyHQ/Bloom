@@ -56,5 +56,13 @@ fn a_shipped_views_unread_theme_goes_with_its_import() {
     // A theme the view reads stays.
     let read = shipped.replace("Text(\"Private\")", "Text(theme.dark ? \"Dark\" : \"Light\")");
     assert_eq!(rebind(&read, "components/Badge.bloom", &["theme".to_string()], &options), None);
+    // A comment that names it is no read, nor is a second view's own unread `let theme`.
+    let two = format!(
+        "{}\npublic struct Pill: View {{\n  let theme = useTheme()\n\n  public var body: some View {{\n    \
+         // theme.colors.primary + '15' was a tint\n    Text(\"Pill\")\n  }}\n}}\n",
+        shipped
+    );
+    let out = rebind(&two, "components/Badge.bloom", &["theme".to_string()], &options).expect("rebound");
+    assert!(!out.contains("useTheme"), "{out}");
     std::fs::remove_dir_all(root).unwrap();
 }
