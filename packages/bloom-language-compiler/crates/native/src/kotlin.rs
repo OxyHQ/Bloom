@@ -5860,6 +5860,11 @@ impl<'a> Emitter<'a> {
                 {
                     continue;
                 }
+                ("Card", "elevation", Some(a)) if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "floating") =>
+                {
+                    self.unsupported(a.value.span, "a card's `floating` elevation");
+                    continue;
+                }
                 ("Card", "tint" | "align" | "justify" | "cornerCurve", _) => {
                     self.unsupported(m.callee.span, format!("a card's `.{name}`"));
                     continue;
