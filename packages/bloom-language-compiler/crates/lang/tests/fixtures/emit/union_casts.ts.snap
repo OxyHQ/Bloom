@@ -1,4 +1,7 @@
 import { Button, HStack, Text, inlineView } from "@oxy.so/bloom-language/core";
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
 
 const TABS = ["videos", "following", "live"] as const;
 
@@ -9,7 +12,7 @@ return ((raw === "videos" || raw === "following" || raw === "live" ? raw as "vid
 }
 
 export function routed(params: Readonly<Record<string, string>>): ("videos" | "following" | "live") | undefined {
-const $t0 = params["tab"];
+const $t0 = $own(params, "tab");
 return ($t0 === "videos" || $t0 === "following" || $t0 === "live" ? $t0 as "videos" | "following" | "live" : undefined);
 }
 

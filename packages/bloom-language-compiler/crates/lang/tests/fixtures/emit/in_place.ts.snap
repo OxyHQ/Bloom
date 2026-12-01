@@ -19,6 +19,9 @@ function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }
   change(copy);
   return copy as T;
 }
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
 function $removeAll(items: unknown[] | Record<string, unknown>): void {
   if (Array.isArray(items)) items.length = 0;
   else for (const key of Object.keys(items)) delete items[key];
@@ -83,7 +86,7 @@ return xs;
 export function histogram(words: readonly string[]): Readonly<Record<string, number>> {
 let table: Record<string, number> = {};
 for (const w of words) {
-table[w] = (table[w] ?? 0) + 1;
+table[w] = ($own(table, w) ?? 0) + 1;
 }
 return table;
 }

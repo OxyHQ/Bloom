@@ -1,3 +1,6 @@
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
 
 export function sums(xs: readonly number[]): readonly [number, Readonly<Record<string, number>>] {
 const total = xs.reduce((acc: number, x: number) => {
@@ -6,7 +9,7 @@ return acc;
 }, 0);
 const empty: Readonly<Record<string, number>> = {};
 const counts = ["a", "b", "a"].reduce((counts: Record<string, number>, word: string) => {
-counts[word] = (counts[word] ?? 0) + 1;
+counts[word] = ($own(counts, word) ?? 0) + 1;
 return counts;
 }, { ...empty });
 return [total, counts] as const;
