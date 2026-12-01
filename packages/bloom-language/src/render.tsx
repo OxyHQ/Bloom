@@ -1277,34 +1277,25 @@ function moveIn(outer: Outer, element: ReactNode, style?: Resolved): ReactElemen
  */
 function renderNode(node: Node, ctx: Context, key: string | number | undefined): ReactNode {
   const last = node.rendered;
-  if (
-    last !== undefined &&
-    last.env === ctx.env &&
-    last.provided === ctx.provided &&
-    last.animation === ctx.animation &&
-    last.scoped === ctx.scoped &&
-    last.key === key &&
-    last.inText === ctx.inText &&
-    last.inRow === ctx.inRow &&
-    last.palette === ctx.palette
-  ) {
-    return last.element;
+  if (last !== undefined && last.key === key) {
+    const was = last.ctx as Context;
+    if (
+      was === ctx ||
+      (was.env === ctx.env &&
+        was.provided === ctx.provided &&
+        was.animation === ctx.animation &&
+        was.scoped === ctx.scoped &&
+        was.inText === ctx.inText &&
+        was.inRow === ctx.inRow &&
+        was.palette === ctx.palette)
+    )
+      return last.element;
   }
   const p = plan(node, ctx.env);
   if (p.motion !== undefined) placeGeometry(p, p.motion, ctx.animation === undefined);
   const element =
     p.motion === undefined ? drawNode(node, p, ctx, key, undefined) : drawMoving(node, p, ctx, key);
-  node.rendered = {
-    env: ctx.env,
-    provided: ctx.provided,
-    animation: ctx.animation,
-    scoped: ctx.scoped,
-    key,
-    inText: ctx.inText,
-    inRow: ctx.inRow,
-    palette: ctx.palette,
-    element,
-  };
+  node.rendered = { ctx, key, element };
   return element;
 }
 

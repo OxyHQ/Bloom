@@ -2158,17 +2158,13 @@ export type ViewNodeProps =
  * costs one comparison per render.
  */
 export interface Rendered {
-  readonly env: unknown;
-  readonly provided: unknown;
-  readonly animation: unknown;
-  readonly scoped: unknown;
+  /**
+   * The renderer's context it was drawn in (environment, animation scope, palette, inside a
+   * text or a row): compared by those fields, never changed once made. Held whole, so a node's
+   * first render allocates three fields, not one per field it is compared on.
+   */
+  readonly ctx: unknown;
   readonly key: string | number | undefined;
-  /** Drawn inside a text, as an inline span. */
-  readonly inText: boolean | undefined;
-  /** Drawn as a child of an `HStack`. */
-  readonly inRow: boolean | undefined;
-  /** The palette its tree paints from: a theme switch draws it again. */
-  readonly palette: unknown;
   readonly element: ReactNode;
 }
 
