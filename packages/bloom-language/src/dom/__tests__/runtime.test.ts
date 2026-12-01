@@ -76,6 +76,7 @@ import {
 import { installConstructedStyleSheets } from '../../../../../src/__tests__/support/constructed-style-sheets';
 import { $reactView, BloomDomHost } from '../react';
 import type { Observation } from '../index';
+import type { BloomElement } from '../nodes';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -347,6 +348,21 @@ describe('.sticky and .zIndex', () => {
     expect(foot!.style.position).toBe('sticky');
     expect(foot!.style.bottom).toBe('0px');
     expect(foot!.style.top).toBe('');
+    dispose();
+  });
+
+  test("a node's own `.sticky` (a shell's panel) takes it, with no inline position", () => {
+    const root = host();
+    const seen: unknown[] = [];
+    const dispose = mount(() => {
+      const panel = Text('panel') as BloomElement;
+      panel.$own = { ...panel.$own, sticky: (edge: unknown) => seen.push(edge) };
+      return VStack(m$sticky(panel, 'bottom'));
+    }, root);
+    const panel = root.querySelector('.bl-text') as HTMLElement;
+    expect(seen).toEqual(['bottom']);
+    expect(panel.style.position).toBe('');
+    expect(panel.style.bottom).toBe('');
     dispose();
   });
 
