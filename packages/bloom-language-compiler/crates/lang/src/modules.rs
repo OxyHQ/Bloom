@@ -376,7 +376,14 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     derived.extend(names);
     out.ui_forms = forms;
     derived.extend(
-        crate::i18n::lower(file, &absolute(&root), &mut out.diagnostics).into_iter().map(String::from),
+        crate::i18n::lower(
+            file,
+            &absolute(&root),
+            options.renderer == crate::Renderer::Dom,
+            &mut out.diagnostics,
+        )
+        .into_iter()
+        .map(String::from),
     );
     let target = &graph.manifest.targets[index];
     let bindings = matches!(target.kind, TargetKind::Bindings { .. } | TargetKind::Native { .. });

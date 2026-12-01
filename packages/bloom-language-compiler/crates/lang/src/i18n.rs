@@ -12,6 +12,12 @@
 //!
 //! Both lower to the standard library's `String.localized(_:args:count:)`; without
 //! catalogs, `String(localized:)` still lowers (its key is shown) and `Text` is unchanged.
+//!
+//! In a view, each lookup is given the locale the view read (`locale:`), so `Locale.prefer`
+//! draws it again: on React, a hook (`useLocalization()`); built for the DOM (ADR 0004), which
+//! has no hooks, the member is a `String` the checker types, and the DOM renderer emits it as
+//! an observation of the preferred locale ([`LOCALE_OBSERVER`] under the runtime's `$observe`), a
+//! getter each lookup reads.
 
 use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
@@ -32,7 +38,11 @@ pub const LOOKUP: &str = "String$$localized";
 pub const LOCALE_HOOK: &str = "useLocalization";
 
 /// The view member that holds it, passed to each lookup in the view (`locale:`).
-const LOCALE_MEMBER: &str = "bloom$locale";
+pub const LOCALE_MEMBER: &str = "bloom$locale";
+
+/// The standard library's read of the preferred locale with no renderer (`observeLocale`, a
+/// `LocaleObservation`): what a view built for the DOM observes in the hook's place.
+pub const LOCALE_OBSERVER: &str = "observeLocale";
 
 /// Where a package's catalogs are, under its root.
 pub const DIR: &str = "Resources/Localizable";
@@ -186,6 +196,8 @@ struct Lowering<'c> {
     view_used: bool,
     /// Some view declares the member (the hook is then imported).
     hook_used: bool,
+    /// Built for the DOM: the member reads the locale once, and the renderer observes it.
+    dom: bool,
 }
 
 impl Lowering<'_> {
@@ -493,13 +505,19 @@ impl Lowering<'_> {
                     self.hook_used = true;
                     let span = crate::codable::synthetic(v.span);
                     let id = || ExprId(NEXT_ID.fetch_add(1, Ordering::Relaxed));
-                    let hook = Expr { id: id(), kind: ExprKind::Name(LOCALE_HOOK.into()), span };
-                    let call = Call {
-                        callee: Box::new(hook),
-                        args: Vec::new(),
-                        parens: true,
-                        trailing: None,
-                        optional: false,
+                    let value = if self.dom {
+                        // A `String` for the checker: the DOM renderer emits the member as an
+                        // observation of the preferred locale (`LOCALE_OBSERVER`) in its place.
+                        ExprKind::Str { parts: Vec::new(), raw: false }
+                    } else {
+                        let hook = Expr { id: id(), kind: ExprKind::Name(LOCALE_HOOK.into()), span };
+                        ExprKind::Call(Call {
+                            callee: Box::new(hook),
+                            args: Vec::new(),
+                            parens: true,
+                            trailing: None,
+                            optional: false,
+                        })
                     };
                     let member = LetStmt {
                         pattern: Pattern {
@@ -507,7 +525,7 @@ impl Lowering<'_> {
                             span,
                         },
                         ty: None,
-                        value: Expr { id: id(), kind: ExprKind::Call(call), span },
+                        value: Expr { id: id(), kind: value, span },
                         span,
                         is_async: false,
                     };
@@ -519,9 +537,15 @@ impl Lowering<'_> {
     }
 }
 
-/// Lowers `file`'s localized strings against the catalogs of the package at `root`.
-/// Returns the standard library's names the file now uses (the lookup, the locale hook).
-pub fn lower(file: &mut File, root: &Path, diagnostics: &mut Vec<Diagnostic>) -> Vec<&'static str> {
+/// Lowers `file`'s localized strings against the catalogs of the package at `root`; `dom`: built
+/// for the DOM renderer, whose views read the locale with no hook.
+/// Returns the standard library's names the file now uses (the lookup, the locale's read).
+pub fn lower(
+    file: &mut File,
+    root: &Path,
+    dom: bool,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Vec<&'static str> {
     let catalogs = catalogs(root);
     let mut lowering = Lowering {
         catalogs: &catalogs,
@@ -530,6 +554,7 @@ pub fn lower(file: &mut File, root: &Path, diagnostics: &mut Vec<Diagnostic>) ->
         in_view: false,
         view_used: false,
         hook_used: false,
+        dom,
     };
     for item in &mut file.items {
         lowering.item(item);
@@ -539,7 +564,9 @@ pub fn lower(file: &mut File, root: &Path, diagnostics: &mut Vec<Diagnostic>) ->
     if lowering.used {
         names.push(LOOKUP);
     }
-    if lowering.hook_used {
+    if lowering.hook_used && dom {
+        names.push(LOCALE_OBSERVER);
+    } else if lowering.hook_used {
         names.push(LOCALE_HOOK);
     }
     names

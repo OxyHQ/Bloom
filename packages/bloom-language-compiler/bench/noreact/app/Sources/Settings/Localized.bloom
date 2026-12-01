@@ -1,0 +1,32 @@
+// Translated text (ADR 0002's catalogs, `Resources/Localizable/`): `Text("key")`,
+// `String(localized:)` with `args:` and a plural `count:`, a view's own function that looks a key
+// up, and `@Environment(\.locale)`. "Spanish" prefers `es` (`Locale.prefer`): every localized text
+// is drawn again in it, and nothing else; "Add one" moves the plural across its forms.
+
+public struct Localized: View {
+  @State private var count = 1
+  @Environment(\.locale) private var locale
+
+  func status() -> String {
+    count > 1 ? String(localized: "localized.status.many") : String(localized: "localized.status.one")
+  }
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        Text("localized.title").font(.xl).weight(.bold).testID("title")
+        Text(String(localized: "localized.body")).foreground(.muted)
+        Text(String(localized: "localized.greeting", args: ["name": "Ada"])).testID("greeting")
+        Text(String(localized: "localized.count", count: count)).testID("count")
+        Text(status()).testID("status")
+        Text(String(localized: "localized.missing", defaultValue: "A default for {name}", args: ["name": "Ada"]))
+        Text("Drawn in \(locale.identifier.count > 0 ? "a" : "no") locale").foreground(.muted)
+        HStack(spacing: .sm) {
+          Button(Text(String(localized: "localized.add"))).onPress { count += 1 }.testID("add")
+          Button("Spanish") { Locale.prefer(Locale(identifier: "es")) }.style(.outline).testID("spanish")
+        }
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

@@ -27,6 +27,12 @@
 
 use super::*;
 
+/// `i18n`'s member of a view that shows localized strings (`let bloom$locale = …`): a name no
+/// source can write.
+fn is_locale_member(l: &LetStmt) -> bool {
+    matches!(&l.pattern.kind, PatternKind::Bind(name) if name.name == crate::i18n::LOCALE_MEMBER)
+}
+
 /// The BloomUI nodes the DOM runtime draws (the language's `src/dom/nodes.ts`), by constructor.
 pub(crate) const NODES: &[&str] = &[
     "VStack",
@@ -626,17 +632,23 @@ impl Emitter<'_> {
                             }
                             (Some(None), ExprKind::KeyPath { path, .. })
                                 if path.first().is_some_and(|p| {
-                                    matches!(p.name.as_str(), "disabled" | "controlSize" | "buttonStyle")
+                                    matches!(
+                                        p.name.as_str(),
+                                        "disabled" | "controlSize" | "buttonStyle" | "locale"
+                                    )
                                 }) =>
                             {
                                 let values = self.dom_import("environmentValues");
                                 member_path(&values, &path[0].name)
                             }
                             _ => {
-                                self.dom_unsupported(
-                                    state.value.span,
-                                    "this `@Environment` value (`\\.locale`)",
-                                );
+                                let what = match &state.value.kind {
+                                    ExprKind::KeyPath { path, .. } if !path.is_empty() => {
+                                        format!("`@Environment(\\.{})`", path[0].name)
+                                    }
+                                    _ => "this `@Environment` value".to_string(),
+                                };
+                                self.dom_unsupported(state.value.span, what);
                                 return;
                             }
                         };
@@ -646,6 +658,8 @@ impl Emitter<'_> {
                     }
                 }
             }
+            // The locale the view's localized strings read (`i18n`): observed, a getter.
+            Member::Let(l) if is_locale_member(l) => self.dom_locale(l, locals),
             // A hook runs in the host (`dom_hooks_fn`); the view reads what it gave.
             Member::Let(l) if self.is_hook_let(l, locals) => {}
             Member::Let(l) => self.dom_let(l),
@@ -659,6 +673,22 @@ impl Emitter<'_> {
                 self.push_stmt(line);
             }
         }
+    }
+
+    /// The view's locale (`i18n`'s member, which each `String(localized:)` in it is given): the
+    /// standard library's read of it with no renderer under `$observe`, a getter, so a lookup that
+    /// reads it is drawn again when `Locale.prefer` changes it, as `useLocalization()` re-renders a
+    /// React view. `const bloom$locale = $observe(($prev, $onChange) => observeLocale($onChange));`
+    fn dom_locale(&mut self, l: &LetStmt, locals: &[LocalId]) {
+        let Some(&local) = locals.first() else { return };
+        let observe = self.dom_import("$observe");
+        let observer = crate::i18n::LOCALE_OBSERVER;
+        let name = crate::i18n::LOCALE_MEMBER;
+        self.push_stmt(Frag::at(
+            l.span,
+            format!("const {name} = {observe}(($prev, $onChange) => {observer}($onChange));"),
+        ));
+        self.dom.as_mut().expect("the view").getters.insert(local);
     }
 
     /// A `let` of a view (a member, or a line of its body): a computation when it reads something

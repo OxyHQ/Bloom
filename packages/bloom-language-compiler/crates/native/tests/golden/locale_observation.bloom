@@ -1,0 +1,10 @@
+// The preferred locale read with no renderer (`observeLocale`, a `LocaleObservation`): what a
+// view built for the DOM observes in place of `useLocalization()`. `state()` is its identifier
+// now; `onChange` is told when `Locale.prefer` changes it, until `dispose()`.
+public func preferredIdentifier() -> String {
+  var changes = 0
+  let observation = observeLocale(onChange: { changes += 1 })
+  let now = observation.state()
+  observation.dispose()
+  return "\(now) after \(changes) changes"
+}
