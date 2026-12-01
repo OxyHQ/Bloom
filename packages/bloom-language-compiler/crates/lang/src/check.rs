@@ -4432,7 +4432,11 @@ impl<'o> Checker<'o> {
                     if let Some(&stateful) = module.modifiers.get(&name.name) {
                         self.modifier_decls.insert(local.name.clone(), stateful);
                     }
-                    self.declare_unique(local, remap(ty, &map), kind.clone());
+                    let id = self.declare_unique(local, remap(ty, &map), kind.clone());
+                    // An `EnvironmentKey` of that module: its value's type, for `@Environment(\.key)`.
+                    if let Some(value) = module.key_values.get(&name.name) {
+                        self.key_values.insert(id, remap(value, &map));
+                    }
                 }
                 None => {
                     self.report(
@@ -4655,7 +4659,11 @@ impl<'o> Checker<'o> {
                         Some(t) => self.resolve_type(t),
                         None => self.const_value(&c.value, None),
                     };
-                    self.declare(&c.name, ty, LocalKind::ModuleConst);
+                    let local = self.declare(&c.name, ty, LocalKind::ModuleConst);
+                    // An `EnvironmentKey`: its value's type, which an importer's `@Environment` reads.
+                    if let Some(value) = self.env_values.get(&c.value.id).cloned() {
+                        self.key_values.insert(local, value);
+                    }
                 }
                 _ => {}
             }
@@ -11213,6 +11221,9 @@ struct Signatures {
     /// their names, never their text (`foreign_aliases`).
     named_aliases: HashSet<String>,
     values: HashMap<String, (Ty, LocalKind)>,
+    /// Its `EnvironmentKey`s' value types (`feedMode`: `FeedMode`), what an importer's
+    /// `@Environment(\.feedMode)` reads.
+    key_values: HashMap<String, Ty>,
     /// Its `@Transparent` structs.
     transparent: HashSet<DefId>,
     /// Its enums declared `Comparable` (case order), and those it imports.
@@ -11358,6 +11369,10 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
             (name.clone(), (sub.zonk(&local.ty), local.kind.clone()))
         })
         .collect();
+    let key_values = sub.scopes[0]
+        .iter()
+        .filter_map(|(name, id)| sub.key_values.get(id).map(|ty| (name.clone(), sub.zonk(ty))))
+        .collect();
     let mut files: Vec<PathBuf> = std::mem::take(&mut sub.out.dependencies).into_iter().collect();
     files.push(path.to_path_buf());
     let files = files.into_iter().map(|p| {
@@ -11370,6 +11385,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         aliases,
         named_aliases: sub.out.foreign_aliases.values().cloned().collect(),
         values,
+        key_values,
         transparent: std::mem::take(&mut sub.out.transparent),
         comparable: std::mem::take(&mut sub.comparable),
         modifiers: std::mem::take(&mut sub.modifier_decls),
@@ -11438,6 +11454,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
         aliases: HashMap::default(),
         named_aliases: HashSet::default(),
         values: HashMap::default(),
+        key_values: HashMap::default(),
         transparent,
         comparable: HashSet::default(),
         modifiers: HashMap::default(),
