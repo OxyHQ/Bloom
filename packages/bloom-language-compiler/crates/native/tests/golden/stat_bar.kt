@@ -14,7 +14,8 @@ inline fun PollOption(label: String, votes: Long, total: Long, mine: Boolean, mo
   VStack(spacing = Space.md, modifier = modifier) {
     StatBar(label, votes, total, trailing = {
       Text("${votes}", weight = Weight.semibold)
-    }, tint = (if (mine) Colors.primary else Colors.muted))
+    }, tint = (if (mine) Colors.primary else Colors.muted), label = "${label}, ${votes} votes", modifier = Modifier.bloomOnPress({ 
+}).bloomRole(AccessibilityRole.button))
     StatBar("Level", 0.4, 1.0, trackTint = Colors.muted.copy(alpha = 0.2f), thickness = Space._10, rangeLabels = ("0") to ("100"))
   }
 }

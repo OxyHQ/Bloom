@@ -11,6 +11,9 @@ public struct PollOption: View {
       StatBar(label, votes, total)
         .trailing(Text("\(votes)").weight(.semibold))
         .tint(mine ? .primary : .muted)
+        .label("\(label), \(votes) votes")
+        .role(.button)
+        .onPress { }
       StatBar("Level", 0.4, 1).trackTint(.muted.opacity(0.2)).thickness("10").rangeLabels("0", "100")
     }
   }
