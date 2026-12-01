@@ -878,6 +878,52 @@ fn an_edge_scrim_is_the_runtimes_node() {
     assert!(!js.contains("\"react"), "{js}");
 }
 
+/// `Icon(on ? .volumeMute : .volumeUp)`: the glyph is a getter the node binds, so a press that
+/// changes `on` draws the other glyph. Where Bloom's TS types resolve (a package with Bloom in its
+/// `node_modules`), a glyph component's type is a component's, a view's; it is still the node's
+/// value, not a child drawn once.
+#[test]
+fn an_icons_glyph_follows_its_state_where_blooms_types_resolve() {
+    let source = r#"
+public struct Mute: View {
+  @State private var muted = false
+
+  var body: some View {
+    VStack {
+      Icon(muted ? .volumeMute : .volumeUp)
+      Icon(.volumeUp)
+      Button("Toggle") { muted = !muted }
+    }
+  }
+}
+"#;
+    let glyph = |name: &str| {
+        format!(
+            "export declare const {name}: import(\"react\").ForwardRefExoticComponent<{{ size?: number }} & import(\"react\").RefAttributes<unknown>>;\n"
+        )
+    };
+    let (mute, up) = (glyph("RiVolumeMuteLine"), glyph("RiVolumeUpLine"));
+    let bloom =
+        r#"{ "name": "@oxy.so/bloom", "exports": { "./icons/Ri*": { "types": "./icons/Ri*.d.ts" } } }"#;
+    for (name, typed) in [("icon-glyph-bare", false), ("icon-glyph-typed", true)] {
+        let mut files = vec![("Package.bloom", MANIFEST), ("Sources/Settings/Mute.bloom", source)];
+        if typed {
+            files.extend([
+                ("node_modules/@oxy.so/bloom/package.json", bloom),
+                ("node_modules/@oxy.so/bloom/icons/RiVolumeMuteLine.d.ts", mute.as_str()),
+                ("node_modules/@oxy.so/bloom/icons/RiVolumeUpLine.d.ts", up.as_str()),
+            ]);
+        }
+        let root = package(name, &files);
+        let out = build(&root, "Sources/Settings/Mute.bloom", &dom());
+        assert!(out.diagnostics.is_empty(), "{name}: {:#?}", out.diagnostics);
+        let js = out.code;
+        assert!(js.contains("Icon($r(() => muted() ? RiVolumeMuteLine : RiVolumeUpLine))"), "{name}: {js}");
+        assert!(js.contains("Icon(RiVolumeUpLine)"), "{name}: {js}");
+        assert!(js.contains("from \"@oxy.so/bloom-language/dom/glyphs\""), "{name}: {js}");
+    }
+}
+
 /// `if case` in a body stays B0960, naming it.
 #[test]
 fn if_case_in_a_body_is_named() {
@@ -936,50 +982,4 @@ public struct Nav: View {
     // Not a reactive value: the place is read when it is pressed.
     assert!(js.contains("m$onPress(Text(\"Open the tag\"), $navigate(() => [\"/t/[tag]\", "), "{js}");
     assert!(js.contains("$navigate"), "{js}");
-}
-
-/// `Icon(on ? .volumeMute : .volumeUp)`: the glyph is a getter the node binds, so a press that
-/// changes `on` draws the other glyph. Where Bloom's TS types resolve (a package with Bloom in its
-/// `node_modules`), a glyph component's type is a component's, a view's; it is still the node's
-/// value, not a child drawn once.
-#[test]
-fn an_icons_glyph_follows_its_state_where_blooms_types_resolve() {
-    let source = r#"
-public struct Mute: View {
-  @State private var muted = false
-
-  var body: some View {
-    VStack {
-      Icon(muted ? .volumeMute : .volumeUp)
-      Icon(.volumeUp)
-      Button("Toggle") { muted = !muted }
-    }
-  }
-}
-"#;
-    let glyph = |name: &str| {
-        format!(
-            "export declare const {name}: import(\"react\").ForwardRefExoticComponent<{{ size?: number }} & import(\"react\").RefAttributes<unknown>>;\n"
-        )
-    };
-    let (mute, up) = (glyph("RiVolumeMuteLine"), glyph("RiVolumeUpLine"));
-    let bloom =
-        r#"{ "name": "@oxy.so/bloom", "exports": { "./icons/Ri*": { "types": "./icons/Ri*.d.ts" } } }"#;
-    for (name, typed) in [("icon-glyph-bare", false), ("icon-glyph-typed", true)] {
-        let mut files = vec![("Package.bloom", MANIFEST), ("Sources/Settings/Mute.bloom", source)];
-        if typed {
-            files.extend([
-                ("node_modules/@oxy.so/bloom/package.json", bloom),
-                ("node_modules/@oxy.so/bloom/icons/RiVolumeMuteLine.d.ts", mute.as_str()),
-                ("node_modules/@oxy.so/bloom/icons/RiVolumeUpLine.d.ts", up.as_str()),
-            ]);
-        }
-        let root = package(name, &files);
-        let out = build(&root, "Sources/Settings/Mute.bloom", &dom());
-        assert!(out.diagnostics.is_empty(), "{name}: {:#?}", out.diagnostics);
-        let js = out.code;
-        assert!(js.contains("Icon($r(() => muted() ? RiVolumeMuteLine : RiVolumeUpLine))"), "{name}: {js}");
-        assert!(js.contains("Icon(RiVolumeUpLine)"), "{name}: {js}");
-        assert!(js.contains("from \"@oxy.so/bloom-language/dom/glyphs\""), "{name}: {js}");
-    }
 }
