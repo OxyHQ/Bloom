@@ -75,6 +75,35 @@ jobs:
           VERIFY_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/merge-queue-verified.sh
+  # Which scoped jobs does this pull request reach? (scripts/ci-scope.mjs: it
+  # fails toward running, and says why each skip is safe.) Runs on a pull
+  # request that is not a draft and nowhere else: merge_group, push and dispatch
+  # skip it, its outputs are empty, and empty means the full suite. A draft runs
+  # no suite at all; `CI complete` fails it, and ready_for_review starts the run.
+  # A light Seldon VM like `CI complete`: it is one checkout and a git diff.
+  scope:
+    name: Scope
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true }}
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      jest: ${{ steps.scope.outputs.jest }}
+      variants: ${{ steps.scope.outputs.variants }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
+      - name: Decide which suites this pull request reaches
+        id: scope
+        run: node scripts/ci-scope.mjs
+
   # Seldon-first routing (OxyHQ/oxy docs/engineering/build-and-deploy.md,
   # "Seldon-first routing"; the router is OxyHQ/oxy-infra runbook 70). The
   # heavy jobs (build, language, language-parity, tests, android) run on the
@@ -143,6 +172,8 @@ jobs:
         run: |
           node --test scripts/test-changelog.mjs
           node scripts/changelog.mjs check
+      - name: CI scope decisions
+        run: node --test scripts/test-ci-scope.mjs
       - run: bun install --frozen-lockfile --ignore-scripts
       # Biome formatting + lint (config: biome.json), before the slower build.
       # Call the installed binary by path: a bare `bunx biome` that misses the
@@ -459,8 +490,10 @@ jobs:
   # jest silently runs only part of the suite.
   tests:
     name: Tests (${{ matrix.shard }}/5)
-    needs: provenance
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
+    needs: [provenance, scope]
+    # Skipped on a pull request only when scope said exactly `false`; CI complete
+    # accepts the skip only on that same answer.
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && needs.scope.outputs.jest != 'false' }}
     runs-on: *seldon-lane
     timeout-minutes: 20
     permissions: *lane-permissions
@@ -492,7 +525,7 @@ jobs:
   # tests's rescue: reruns it hosted when it failed on Seldon.
   tests-rescue:
     name: Tests (${{ matrix.shard }}/5) · hosted rescue
-    needs: [provenance, tests]
+    needs: [provenance, scope, tests]
     if: ${{ !cancelled() && needs.tests.result == 'failure' && (needs.tests.outputs.lane == 'seldon' || (needs.tests.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -515,7 +548,7 @@ jobs:
   # what changed downloads.
   android:
     name: Android (${{ matrix.variant }})
-    needs: provenance
+    needs: [provenance, scope]
     if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
     # Measured on Seldon 2026-11-28 (two runs, PR 1075): legacy 6 min, default
     # 5 min, predictive 12 min, against 1, 3 and 8 to 9 hosted. Slower, so the
@@ -527,7 +560,9 @@ jobs:
     strategy: &android-strategy
       fail-fast: false
       matrix:
-        variant: [legacy, default, predictive]
+        # scope drops legacy and predictive only for a change none of whose paths reach
+        # android/ or node_modules; empty (every other event, or scope failed) is all three.
+        variant: ${{ fromJSON(needs.scope.outputs.variants || '["legacy","default","predictive"]') }}
     steps: &android-steps
       - *lane-step
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -552,7 +587,7 @@ jobs:
   # android's rescue: reruns it hosted when it failed on Seldon.
   android-rescue:
     name: Android (${{ matrix.variant }}) · hosted rescue
-    needs: [provenance, android]
+    needs: [provenance, scope, android]
     if: ${{ !cancelled() && needs.android.result == 'failure' && (needs.android.outputs.lane == 'seldon' || (needs.android.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -720,6 +755,7 @@ jobs:
     needs:
       [
         provenance,
+        scope,
         build,
         build-rescue,
         language,
@@ -766,6 +802,16 @@ jobs:
             exit 1
           fi
 
+          # Scope may excuse a skipped Tests family on a pull request, and only
+          # when its own job succeeded and said exactly `false`.
+          scope_result="$(jq -r '.scope.result' <<<"$RESULTS")"
+          scope_jest="$(jq -r '.scope.outputs.jest // ""' <<<"$RESULTS")"
+          if [ "$EVENT_NAME" = pull_request ]; then
+            [ "$scope_result" = success ] || echo "::notice::scope $scope_result: every suite ran"
+          else
+            [ "$scope_result" = skipped ] || failures+=("scope ran on $EVENT_NAME: $scope_result")
+          fi
+
           # Provenance runs on push and nowhere else. On push it must SUCCEED:
           # its step is continue-on-error, so even an unanswerable API call
           # leaves the job green with `verified` unset.
@@ -796,6 +842,9 @@ jobs:
             esac
             if [ "$verified" = true ]; then
               [ "$result" = skipped ] || failures+=("$job ran on a queue-verified push: $result")
+            elif [ "$result" = skipped ] && [ "$job" = tests ] && [ "$EVENT_NAME" = pull_request ] \
+              && [ "$scope_result" = success ] && [ "$scope_jest" = false ]; then
+              echo "::notice::Tests skipped: scope found no changed path Jest reads."
             elif [ "$result" != success ]; then
               failures+=("$job did not pass: $result")
             fi

@@ -50,6 +50,7 @@ Ask first before changing a published subpath, a peer dependency range or the `e
 
 - One topic per PR, branched from `main`. Merging a version bump to `main` publishes the package once CI passes on that commit ([npm releases](https://github.com/OxyHQ/oxy/blob/main/docs/npm-releases.md)).
 - A change adds a changelog fragment, `changes/<topic>.md` ([format](changes/README.md)), and never edits a `CHANGELOG.md` or bumps a version; the release PR compiles the fragments ([releasing](docs/releasing.mdx)). Why: every PR editing `## Unreleased` made the merge queue's PRs conflict; CI fails a CHANGELOG edit outside a release.
+- A draft PR runs no Validate Bloom suite and its `CI complete` is red; mark it ready for review to run CI (`ready_for_review` starts it). A non-draft PR skips the Jest shards when every changed path is a language package or `changes/`, and the `legacy`/`predictive` Android variants when nothing reaches `android/` (`scripts/ci-scope.mjs`, fails toward running); `merge_group` and `push` always run everything. Why: measured 2026-11-30, these were ~18% of PR runner-minutes.
 - Lint and format with Biome ([lint and format](https://github.com/OxyHQ/oxy/blob/main/docs/engineering/lint-and-format.md)).
 
 ## Secrets
