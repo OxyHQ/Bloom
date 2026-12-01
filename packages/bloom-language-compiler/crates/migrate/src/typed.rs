@@ -281,6 +281,22 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
             {
                 Some((start, end, format!("RawText({text})")))
             }
+            // A number where a view is expected (`<Text style={…}>{count}</Text>`, a TS component's
+            // child): React Native draws it as its text, so it is the text node of its string.
+            ("B0201", _)
+                if matches!(
+                    d.message.as_str(),
+                    "expected `View`, found `Int`"
+                        | "expected `View?`, found `Int`"
+                        | "expected `View`, found `Double`"
+                        | "expected `View?`, found `Double`"
+                        | "expected `View`, found `Float`"
+                        | "expected `View?`, found `Float`"
+                ) && crate::expr::is_postfix_text(text)
+                    && (line_is(source, start, end) || braced(source, start, end)) =>
+            {
+                Some((start, end, format!("RawText(\"\\({text})\")")))
+            }
             // An optional string where an optional view is expected (a TS `ReactNode` handed on:
             // pokes' `meta` to ProfileCard's): its text node when present, Swift's `Optional.map`.
             ("B0201", _) if d.message == "expected `View?`, found `String?`" => {
