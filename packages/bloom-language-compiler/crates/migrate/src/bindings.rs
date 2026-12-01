@@ -9,6 +9,7 @@
 //! | `import { type HydratedPost } from "@mention/shared-types"` | `import MentionTypes` (the app's own module of them) |
 //! | `import { viewerQueryKeys } from "@/lib/viewerQueryKeys"` | the app's `.bloom` port, `"@/lib/queryKeys"` |
 //! | `import { formatCompactNumber } from "@/utils/formatNumber"`, a TS facade over a `.bloom` | the port it reads, or its module (`import MentionCore`) |
+//! | `router.push("/jobs/\(id)")` of `useRouter()` | `navigate("/jobs/[id]", id: id)()`, `.onPress(navigate(…))` |
 //!
 //! Each pass rewrites a drafted `.bloom`; migrate keeps it only when the file still checks.
 
@@ -281,6 +282,222 @@ pub fn icon_glyph_values(text: &str, filename: &str) -> Option<String> {
         });
         if !read {
             out = drop_import(&out, &source, name);
+        }
+    }
+    Some(out)
+}
+
+/// The app's route patterns (`/jobs/[id]`, `/[username]/followers`), from its `app/` tree as
+/// expo-router reads it: `(group)` folders and `index` leave no segment, `_layout`, `+` files and
+/// tests are no routes.
+pub fn app_routes(root: &std::path::Path) -> Vec<String> {
+    fn walk(dir: &std::path::Path, prefix: &[String], out: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || name.starts_with('_') || name.starts_with('+') || name == "__tests__"
+            {
+                continue;
+            }
+            let path = entry.path();
+            if path.is_dir() {
+                let mut next = prefix.to_vec();
+                if !(name.starts_with('(') && name.ends_with(')')) {
+                    next.push(name);
+                }
+                walk(&path, &next, out);
+                continue;
+            }
+            let Some(stem) =
+                ["tsx", "ts", "bloom"].iter().find_map(|ext| name.strip_suffix(&format!(".{ext}")))
+            else {
+                continue;
+            };
+            if stem.contains('.') {
+                continue; // `x.web.tsx`, `x.d.bloom`: the same route, or none
+            }
+            let mut segments = prefix.to_vec();
+            if stem != "index" {
+                segments.push(stem.to_string());
+            }
+            out.push(format!("/{}", segments.join("/")));
+        }
+    }
+    let mut out = Vec::new();
+    walk(&root.join("app"), &[], &mut out);
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// A path's segments, each split at its interpolations: `"/@\(u)/jobs"` → `["@\(u)", "jobs"]`.
+fn path_segments(body: &str) -> Option<Vec<String>> {
+    let mut segments = vec![String::new()];
+    let mut depth = 0usize;
+    let mut chars = body.chars().peekable();
+    while let Some(c) = chars.next() {
+        let current = segments.last_mut()?;
+        if depth == 0 && c == '\\' && chars.peek() == Some(&'(') {
+            chars.next();
+            depth = 1;
+            current.push_str("\\(");
+            continue;
+        }
+        if depth > 0 {
+            match c {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                '"' => return None, // a string inside an interpolation: left alone
+                _ => {}
+            }
+            current.push(c);
+            continue;
+        }
+        if c == '?' || c == '#' {
+            return None; // a query or a fragment: left as it is
+        }
+        if c == '/' {
+            segments.push(String::new());
+        } else {
+            current.push(c);
+        }
+    }
+    (depth == 0 && segments.first().is_some_and(String::is_empty)).then(|| segments.split_off(1))
+}
+
+/// `navigate("/jobs/[id]", id: x)`'s arguments for a path written out (`"/jobs/\(x)"`): the
+/// route pattern it names (a static segment over a `[param]` one), and each parameter's value.
+fn route_call(body: &str, routes: &[String]) -> Option<String> {
+    let segments = path_segments(body)?;
+    let segments: Vec<String> = if segments == [""] { Vec::new() } else { segments };
+    let mut best: Option<(usize, &String)> = None;
+    for pattern in routes {
+        let parts: Vec<&str> = pattern.split('/').skip(1).filter(|p| !p.is_empty()).collect();
+        if parts.len() != segments.len() {
+            continue;
+        }
+        let mut statics = 0;
+        let fits = parts.iter().zip(&segments).all(|(part, seg)| {
+            if part.starts_with('[') && part.ends_with(']') && !part.starts_with("[...") {
+                !seg.is_empty()
+            } else if seg.as_str() == *part {
+                statics += 1;
+                true
+            } else {
+                false
+            }
+        });
+        if fits && best.is_none_or(|(n, _)| statics > n) {
+            best = Some((statics, pattern));
+        }
+    }
+    let (_, pattern) = best?;
+    let parts: Vec<&str> = pattern.split('/').skip(1).filter(|p| !p.is_empty()).collect();
+    let mut args = vec![format!("\"{pattern}\"")];
+    for (part, seg) in parts.iter().zip(&segments) {
+        let Some(name) = part.strip_prefix('[').and_then(|p| p.strip_suffix(']')) else { continue };
+        let whole = seg.strip_prefix("\\(").and_then(|s| s.strip_suffix(')')).filter(|inner| {
+            // one interpolation, not `\(a)-\(b)`
+            !inner.contains("\\(")
+        });
+        let value = match whole {
+            Some(expr) => expr.to_string(),
+            None => format!("\"{seg}\""),
+        };
+        args.push(format!("{name}: {value}"));
+    }
+    Some(args.join(", "))
+}
+
+/// expo-router's `useRouter()` as the language's checked `navigate` (core27's ruling, the bridge
+/// until typed `push(Route…)`): `router.push("/jobs/\(id)")` is `navigate("/jobs/[id]", id: id)()`,
+/// `replace` adds `replace: true`, and a press that only navigates is `.onPress(navigate(…))`. A
+/// path names a route of the app's `app/` tree (B0701 checks it); a query, a value that is no
+/// string literal, `back`, `canGoBack` or any other read of the router keep the TS.
+pub fn router_navigate(text: &str, filename: &str, routes: &[String]) -> Option<String> {
+    const SOURCES: &[&str] = &["@/lib/navigation/router", "expo-router"];
+    let (file, _, diagnostics) = bloom_lang::parse(text, filename);
+    if !diagnostics.is_empty() || routes.is_empty() {
+        return None;
+    }
+    let source = SOURCES.iter().find(|s| imports_name(&file, s, "useRouter"))?;
+    let routers: Vec<String> = text
+        .lines()
+        .filter_map(|l| {
+            let rest = l.trim_start().strip_prefix("let ")?.strip_suffix(" = useRouter()")?;
+            rest.chars().all(|c| c.is_alphanumeric() || c == '_').then(|| rest.to_string())
+        })
+        .collect();
+    if routers.is_empty() {
+        return None;
+    }
+    let mut edits: BTreeMap<usize, (usize, String)> = BTreeMap::new();
+    let mut kept = false;
+    walk_file(&file, &mut |node| {
+        let Node::Expr(e) = node else { return };
+        let ExprKind::Call(call) = &e.kind else { return };
+        let ExprKind::Field(recv, method) = &call.callee.kind else { return };
+        if !matches!(&recv.kind, ExprKind::Name(n) if routers.contains(n)) {
+            return;
+        }
+        let replace = match method.name.as_str() {
+            "push" | "navigate" => false,
+            "replace" => true,
+            _ => {
+                kept = true;
+                return;
+            }
+        };
+        let [arg] = call.args.as_slice() else {
+            kept = true;
+            return;
+        };
+        let written = &text[arg.value.span.start as usize..arg.value.span.end as usize];
+        let body = written.strip_prefix('"').and_then(|w| w.strip_suffix('"'));
+        let Some(args) = body.filter(|_| arg.label.is_none()).and_then(|b| route_call(b, routes)) else {
+            kept = true;
+            return;
+        };
+        let replace = if replace { ", replace: true" } else { "" };
+        edits.insert(e.span.start as usize, (e.span.end as usize, format!("navigate({args}{replace})()")));
+    });
+    if edits.is_empty() {
+        return None;
+    }
+    let mut out = apply(text, edits);
+    // A press that only navigates: the navigation itself.
+    for (open, close) in [(".onPress { ", " }"), (".onPress({ ", " })")] {
+        let mut from = 0;
+        while let Some(found) = out[from..].find(open) {
+            let at = from + found;
+            let inner_start = at + open.len();
+            from = inner_start;
+            let Some(rest) = out[inner_start..].strip_prefix("navigate(") else { continue };
+            let Some(end) = rest.find(")()") else { continue };
+            let after = inner_start + "navigate(".len() + end + ")()".len();
+            if !out[after..].starts_with(close)
+                || rest[..end].contains("replace: true")
+                || rest[..end].contains('\n')
+            {
+                continue;
+            }
+            let call = out[inner_start..after - 2].to_string();
+            out.replace_range(at..after + close.len(), &format!(".onPress({call})"));
+        }
+    }
+    if !kept {
+        for router in &routers {
+            let reads =
+                out.matches(&format!("{router}.")).count() + out.matches(&format!("({router})")).count();
+            if reads == 0 {
+                out = out
+                    .split_inclusive('\n')
+                    .filter(|l| l.trim() != format!("let {router} = useRouter()"))
+                    .collect();
+            }
+        }
+        if !out.contains("useRouter()") {
+            out = drop_import(&out, source, "useRouter");
         }
     }
     Some(out)
@@ -608,6 +825,38 @@ mod tests {
         let out = icon_glyph_values(source, "a.bloom").expect("rewritten");
         assert!(out.contains("Tip(icon: open ? .close : .earth)"), "{out}");
         assert!(!out.contains("@oxy.so/bloom/icons"), "{out}");
+    }
+
+    #[test]
+    fn a_push_of_a_path_is_the_checked_navigate() {
+        let routes: Vec<String> = ["/jobs/[id]", "/jobs/[id]/apply", "/jobs/create", "/[username]", "/lists"]
+            .map(String::from)
+            .to_vec();
+        let source = "import { useRouter } from \"@/lib/navigation/router\"\n\n\
+                      struct Row: View {\n  let job: Job\n  let router = useRouter()\n\n  \
+                      func open() { router.push(\"/jobs/\\(job.id)\") }\n  \
+                      func author() { router.replace(\"/@\\(job.handle)\") }\n\n  \
+                      var body: some View {\n    Text(\"New\").onPress { router.push(\"/jobs/create\") }\n  }\n}\n";
+        let out = router_navigate(source, "a.bloom", &routes).expect("rewritten");
+        assert!(out.contains("navigate(\"/jobs/[id]\", id: job.id)()"), "{out}");
+        assert!(
+            out.contains("navigate(\"/[username]\", username: \"@\\(job.handle)\", replace: true)()"),
+            "{out}"
+        );
+        assert!(out.contains(".onPress(navigate(\"/jobs/create\"))"), "{out}");
+        assert!(!out.contains("useRouter"), "{out}");
+    }
+
+    #[test]
+    fn a_query_or_a_back_keeps_the_router() {
+        let routes: Vec<String> = ["/videos", "/search"].map(String::from).to_vec();
+        let source = "import { useRouter } from \"@/lib/navigation/router\"\n\n\
+                      func go() {\n  let router = useRouter()\n  router.push(\"/videos?postId=\\(id)\")\n  \
+                      router.push(\"/search\")\n  router.back()\n}\n";
+        let out = router_navigate(source, "a.bloom", &routes).expect("the search push");
+        assert!(out.contains("navigate(\"/search\")()"), "{out}");
+        assert!(out.contains("router.push(\"/videos?postId="), "{out}");
+        assert!(out.contains("import { useRouter }"), "{out}");
     }
 
     #[test]
