@@ -7,9 +7,9 @@ import { Date$$init$_$strategy, Date$$init$millisecondsSince1970, Date$$init$tim
 
 export interface Note {
   readonly slug: string;
-  readonly text: string;
+  text: string;
   readonly createdAt: Date;
-  readonly pinned: boolean;
+  pinned: boolean;
 }
 
 export function Note$$decode(value: unknown, at: string): Note {

@@ -1,0 +1,26 @@
+// A struct's `var` is a mutable TS property, its list and string-keyed dictionary mutable ones
+// (`string[]`, `Record<string, number>`), as a TS reader that writes the struct has it; a `let`
+// stays `readonly`. Bloom's own construction, copies and writes type-check against it.
+public struct Draft: Equatable {
+  public let id: String
+  public var title: String
+  public var tags: [String]
+  public var counts: [String: Int]
+  public var mentions: [String]? = none
+  public let frozen: [String]
+}
+
+public func makeDraft(_ id: String, _ tags: [String], _ counts: [String: Int]) -> Draft {
+  Draft(id: id, title: "", tags: tags, counts: counts, mentions: tags.isEmpty ? none : tags, frozen: tags)
+}
+
+public func retitled(_ draft: Draft, _ title: String) -> Draft {
+  var copy = draft
+  copy.title = title
+  copy.tags.append(title)
+  copy.counts[title] = 1
+  copy.mentions = copy.tags.filter { $0.hasPrefix("@") }
+  return copy
+}
+
+public func firstTag(_ draft: Draft) -> String? { draft.tags.first }

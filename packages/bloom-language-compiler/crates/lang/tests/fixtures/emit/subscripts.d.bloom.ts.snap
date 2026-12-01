@@ -1,5 +1,5 @@
 export interface Grid {
-  readonly cells: readonly number[];
+  cells: number[];
   readonly width: number;
 }
 export declare function Grid$set$subscript($self: Grid, row: number, col: number, newValue: number): Grid;

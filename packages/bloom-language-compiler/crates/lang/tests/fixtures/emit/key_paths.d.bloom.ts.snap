@@ -1,17 +1,17 @@
 import type { ComposedView } from "@oxy.so/bloom-language";
 type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S] | readonly string[];
 export interface Prefs {
-  readonly hideLikes: boolean;
-  readonly hideReplies: boolean;
-  readonly name: string;
+  hideLikes: boolean;
+  hideReplies: boolean;
+  name: string;
 }
 export declare function read(p: Prefs, key: $KeyPath<Prefs, boolean>): boolean;
 export declare function toggled(p: Prefs, key: $KeyPath<Prefs, boolean>): Prefs;
 export declare function both(p: Prefs): Prefs;
 export declare function readWritable(p: Prefs, key: $KeyPath<Prefs, boolean>): boolean;
 export interface Counts {
-  readonly likes: number;
-  readonly title: string;
+  likes: number;
+  title: string;
   readonly id: string;
 }
 export declare function bumped(c: Counts, key: $KeyPath<Counts, number>): Counts;
