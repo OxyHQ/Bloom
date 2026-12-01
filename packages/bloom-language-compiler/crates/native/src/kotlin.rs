@@ -6392,6 +6392,25 @@ impl<'a> Emitter<'a> {
             _ => None,
         };
         for (k, a) in call.args.iter().enumerate() {
+            let label = a.label.as_ref().map(|l| l.name.clone());
+            // The parameter this argument fills: the first from here on with its label (Swift's
+            // order). A view's props have no labels of their own: an argument's label is a prop's
+            // name (`FeedRow(post:, onIntent:)` past a defaulted `thread`).
+            let found = params.and_then(|params| {
+                params
+                    .iter()
+                    .enumerate()
+                    .skip(at)
+                    .find(|(_, p)| p.label == label)
+                    .or_else(|| {
+                        let l = label.as_deref()?;
+                        params.iter().enumerate().skip(at).find(|(_, p)| p.label.is_none() && p.name == l)
+                    })
+                    .map(|(i, _)| i)
+            });
+            // Its type is that parameter's, not the k-th's: a labelled argument past a defaulted
+            // one (`ProfileScreen(username, row:, onBack: { dismiss() })`) takes its own arity.
+            let slot = found.unwrap_or(k);
             // A view built in place (`Header(followButton: Text("Follow"))`) for a view prop, which
             // Kotlin holds as a composable lambda: `{ Text("Follow") }`.
             let built_view = !a.spread
@@ -6401,7 +6420,7 @@ impl<'a> Emitter<'a> {
                 let inner = self.view_stmt(&a.value, 1, None);
                 format!("{{\n{inner}}}")
             } else {
-                self.fit_arity(&a.value, fn_arity(callee_params.get(k)))
+                self.fit_arity(&a.value, fn_arity(callee_params.get(slot)))
             };
             // `f(..xs)` into a variadic parameter: Kotlin's spread of an array.
             let value = if a.spread {
@@ -6418,28 +6437,14 @@ impl<'a> Emitter<'a> {
             } else {
                 value
             };
-            let value = match callee_params.get(k) {
+            let value = match callee_params.get(slot) {
                 Some(target) if self.file.checked.widened.contains(&a.value.id) => {
                     self.widened(value, target)
                 }
                 _ => value,
             };
-            let label = a.label.as_ref().map(|l| l.name.clone());
             match params {
                 Some(params) => {
-                    // The first parameter from here on with this label (Swift's order).
-                    // A view's props have no labels of their own: an argument's label is a prop's
-                    // name (`FeedRow(post:, onIntent:)` past a defaulted `thread`).
-                    let found = params
-                        .iter()
-                        .enumerate()
-                        .skip(at)
-                        .find(|(_, p)| p.label == label)
-                        .or_else(|| {
-                            let l = label.as_deref()?;
-                            params.iter().enumerate().skip(at).find(|(_, p)| p.label.is_none() && p.name == l)
-                        })
-                        .map(|(i, _)| i);
                     match found {
                         Some(i) if !named && i == at => {
                             out.push(value);
