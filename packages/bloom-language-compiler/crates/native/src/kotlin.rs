@@ -444,6 +444,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "tint") => "Tone",
         (_, "icon") => "Icons",
         (_, "edge") => "Edge",
+        (_, "headerPlacement") => "ChromePlacement",
         (_, "length") => "Length",
         (_, "weight") => "Weight",
         (_, "leading") => "Leading",
@@ -4976,6 +4977,31 @@ impl<'a> Emitter<'a> {
                         own.push(format!("background = {v}"));
                     }
                 }
+                // `.footer { … }`: the screen's own bar at its foot (a sign-in banner, a reply
+                // prompt), over the content, which keeps its room clear. Its options (placement,
+                // keyboard) are the web's and React Native's.
+                "footer" => {
+                    if call.args.len() > 1 {
+                        self.unsupported(call.args[1].value.span, "`.footer`'s options on the native host");
+                    }
+                    let view = self.footer_view(call, indent + 1);
+                    own.push(format!("footer = {view}"));
+                }
+                // `.headerPlacement(.overlay)`: the header paints over the content, which starts at
+                // the screen's top (a profile's banner under it); a list's sticky rows still pin
+                // below it.
+                "headerPlacement" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.token_or_expr("Screen", "headerPlacement", &a.value);
+                        own.push(format!("headerPlacement = {v}"));
+                    }
+                }
+                // `.replacesBottomBar()`: while the screen is in front, its footer takes the place
+                // of the app's bottom bar.
+                "replacesBottomBar" => {
+                    let v = call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+                    own.push(format!("replacesBottomBar = {v}"));
+                }
                 "title" => {
                     if let Some(a) = call.args.first() {
                         let v = self.expr(&a.value);
@@ -5060,9 +5086,14 @@ impl<'a> Emitter<'a> {
                 }
             }
         }
-        // A screen whose only chrome modifiers are its own (`.ownScreen()`, `.screenBackground`)
-        // draws no header.
-        let chromed = mods.iter().any(|(n, _)| !matches!(*n, "ownScreen" | "screenBackground"));
+        // A screen whose only chrome modifiers are its own (`.ownScreen()`, `.screenBackground`,
+        // `.footer`, `.replacesBottomBar`) draws no header.
+        let chromed = mods.iter().any(|(n, _)| {
+            !matches!(
+                *n,
+                "ownScreen" | "screenBackground" | "footer" | "replacesBottomBar" | "headerPlacement"
+            )
+        });
         let header = if none || !chromed {
             "null".to_string()
         } else {
@@ -5079,6 +5110,26 @@ impl<'a> Emitter<'a> {
     }
 
     /// A toolbar's views (`.toolbar { … }` or `.toolbar(a, b)`), as a composable lambda.
+    /// `.footer`'s view, its trailing closure or its first argument, as a composable lambda.
+    fn footer_view(&mut self, call: &Call, indent: usize) -> String {
+        let p = pad(indent);
+        let mut inner = String::new();
+        if let Some(c) = call.trailing.as_deref() {
+            self.scopes.push("other");
+            inner.push_str(&self.view_block(&c.body, indent + 1, None));
+            self.scopes.pop();
+        } else if let Some(a) = call.args.first() {
+            match self.view_expr(&a.value, indent + 1, None) {
+                Some(text) => inner.push_str(&text),
+                None => {
+                    let what = self.unsupported(a.value.span, "this footer");
+                    inner.push_str(&format!("{}{what}\n", pad(indent + 1)));
+                }
+            }
+        }
+        format!("{{\n{inner}{p}}}")
+    }
+
     fn chrome_views(&mut self, call: &Call, indent: usize) -> String {
         let p = pad(indent);
         let mut inner = String::new();
