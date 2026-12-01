@@ -276,6 +276,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("DocumentGrid", "@oxy.so/bloom-language/chat"),
     ("DocumentList", "@oxy.so/bloom-language/tenancy"),
     ("DropZone", "@oxy.so/bloom-language/drop-zone"),
+    ("EdgeScrim", "@oxy.so/bloom-language/page-footer"),
     ("Embed", "@oxy.so/bloom-language/core"),
     ("EmojiPicker", "@oxy.so/bloom-language/chat-composer"),
     ("EmptyMediaSurface", "@oxy.so/bloom-language/media-flight"),

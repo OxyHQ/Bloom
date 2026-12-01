@@ -369,6 +369,10 @@ export const ENUMS = {
     "center",
     "end"
   ],
+  "scrimEdge": [
+    "top",
+    "bottom"
+  ],
   "gridFlow": [
     "rows",
     "columns"

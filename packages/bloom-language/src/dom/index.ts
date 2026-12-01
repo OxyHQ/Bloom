@@ -34,6 +34,7 @@ export {
   Checkbox,
   Dialog,
   Divider,
+  EdgeScrim,
   Group,
   GroupedSection,
   GroupedSectionItem,

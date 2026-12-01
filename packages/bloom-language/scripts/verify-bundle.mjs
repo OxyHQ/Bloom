@@ -71,7 +71,7 @@ const CHROME = {
 };
 const chromeOf = (input) =>
   input.match(
-    /packages\/bloom-language\/lib\/module\/chrome\/(command|settings|sidebar|rail|page-footer|layout)(-hosts?)?\.js$/,
+    /packages\/bloom-language\/lib\/module\/chrome\/(command|settings|sidebar|rail|page-footer|edge-scrim|layout)(-hosts?)?\.js$/,
   )?.[1];
 
 /**

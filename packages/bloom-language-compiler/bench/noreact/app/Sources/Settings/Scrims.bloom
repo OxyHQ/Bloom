@@ -1,0 +1,23 @@
+// Bloom's `EdgeScrim`, as Mention's sign-in banner fades its block into the page: a colour solid
+// at one edge and fading to nothing at the other, over a fill so the ramp shows. The first fades
+// from the surface it is drawn on (the page here), the others from a colour they name.
+
+let scrimHeight: Double = 96
+
+public struct Scrims: View {
+  var body: some View {
+    VStack {
+      EdgeScrim(.bottom)
+        .frame(height: scrimHeight)
+      EdgeScrim(.top)
+        .color(.foreground)
+        .frame(height: scrimHeight)
+      EdgeScrim(.bottom)
+        .color(.error.opacity(0.6))
+        .frame(height: scrimHeight)
+      EdgeScrim(.top)
+        .frame(width: scrimHeight, height: scrimHeight)
+    }
+    .background(.primary)
+  }
+}

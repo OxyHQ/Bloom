@@ -833,6 +833,24 @@ fn if_let_unwraps_into_a_getter_the_arm_reads() {
     assert!(!js.contains("\"react"), "{js}");
 }
 
+/// Bloom's `EdgeScrim` (the bench's Scrims screen): its edge a token, its colour the node's own
+/// `.color`, its height a named Double through `.frame(height:)`.
+#[test]
+fn an_edge_scrim_is_the_runtimes_node() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Scrims.bloom");
+    let root = package("scrims", &[("Package.bloom", MANIFEST), ("Sources/Settings/Scrims.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Scrims.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$frame(EdgeScrim(\"bottom\"), { height: scrimHeight })"), "{js}");
+    assert!(
+        js.contains("m$frame(m$color(EdgeScrim(\"top\"), \"foreground\"), { height: scrimHeight })"),
+        "{js}"
+    );
+    assert!(js.contains("m$color(EdgeScrim(\"bottom\"), \"error/60\")"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
 /// `if case` in a body stays B0960, naming it.
 #[test]
 fn if_case_in_a_body_is_named() {

@@ -3014,6 +3014,11 @@ impl Checker<'_> {
             self.gradient_args(call, kind);
             return Ty::View(Some(kind));
         }
+        // `EdgeScrim(.bottom)`: the edge its colour is solid at, a written `scrimEdge` token.
+        if ctor == "EdgeScrim" {
+            self.edge_scrim_args(call, kind);
+            return Ty::View(Some(kind));
+        }
         for (index, arg) in call.args.iter().enumerate() {
             if let Some(label) = &arg.label {
                 self.report(
@@ -4739,6 +4744,33 @@ impl Checker<'_> {
             }
             self.out.types.insert(item.id, Ty::Unknown);
             self.out.gradient_stops.insert(item.id);
+        }
+    }
+
+    /// `EdgeScrim(.bottom)` (Bloom's `EdgeScrim`): one positional argument, the edge its colour
+    /// is solid at, a `scrimEdge` token (`.top`, `.bottom`) as a modifier's token is. Its height is its
+    /// `.frame(height:)` and its colour `.color(…)`: modifiers, never arguments.
+    fn edge_scrim_args(&mut self, call: &Call, kind: &'static str) {
+        let [edge] = call.args.as_slice() else { return };
+        if let Some(label) = &edge.label {
+            self.report(
+                Diagnostic::error("B0207", label.span, "`EdgeScrim` takes its edge without a label")
+                    .label("a node's arguments are positional")
+                    .help("write `EdgeScrim(.bottom)`")
+                    .fix(Span::new(label.span.start, edge.value.span.start), "")
+                    .docs(ui::node_docs(kind)),
+            );
+        }
+        let set = ui::str_set("scrimEdge");
+        if self.swift_token(&edge.value, &set, "`EdgeScrim`") {
+            self.out.types.insert(edge.value.id, Ty::Strings(set));
+            return;
+        }
+        // Not written as a token: a value of the set (a `ScrimEdge` the view is given).
+        let want = Ty::Strings(set);
+        let found = self.expr(&edge.value, Some(&want));
+        if !self.coerce(&found, &want) {
+            self.mismatch(edge.value.span, &found, &want);
         }
     }
 

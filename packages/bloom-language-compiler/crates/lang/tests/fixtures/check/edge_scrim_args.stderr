@@ -1,0 +1,52 @@
+error[B0502]: `EdgeScrim` takes scrimEdge tokens, and `.left` is not one
+  --> check/edge_scrim_args.bloom:10:18
+   |
+10 |       EdgeScrim(.left)
+   |                  ^^^^ not a token of this set
+   |
+help: write one of the scrimEdge tokens
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#scrimedge
+
+error[B0207]: `EdgeScrim` takes its edge without a label
+  --> check/edge_scrim_args.bloom:11:17
+   |
+11 |       EdgeScrim(edge: .bottom)
+   |                 ^^^^ a node's arguments are positional
+   |
+help: write `EdgeScrim(.bottom)`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-nodes.mdx#edgescrim
+
+error[B0503]: `EdgeScrim` takes 1 argument(s), not 0
+  --> check/edge_scrim_args.bloom:12:7
+   |
+12 |       EdgeScrim()
+   |       ^^^^^^^^^ wrong number of arguments
+   |
+help: write `EdgeScrim(value)`: a parameter marked ? is optional
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-nodes.mdx#edgescrim
+
+error[B0503]: `EdgeScrim` takes 1 argument(s), not 2
+  --> check/edge_scrim_args.bloom:13:26
+   |
+13 |       EdgeScrim(.bottom, .top)
+   |                          ^^^^ wrong number of arguments
+   |
+help: write `EdgeScrim(value)`: a parameter marked ? is optional
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-nodes.mdx#edgescrim
+
+error[B0201]: expected `ScrimEdge`, found `Bool`
+  --> check/edge_scrim_args.bloom:14:17
+   |
+14 |       EdgeScrim(sideways)
+   |                 ^^^^^^^^ this is `Bool`
+   |
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
+
+error[B0502]: `.color` takes color tokens, and `.primry` is not one
+  --> check/edge_scrim_args.bloom:15:33
+   |
+15 |       EdgeScrim(.bottom).color(.primry)
+   |                                 ^^^^^^ not a token of this set
+   |
+help: did you mean `.primary`?
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color

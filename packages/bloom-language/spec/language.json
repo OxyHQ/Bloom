@@ -623,6 +623,7 @@
     "floatingSide": ["top", "bottom", "left", "right"],
     "floatingAlign": ["start", "center", "end"],
     "dividerAlign": ["start", "center", "end"],
+    "scrimEdge": ["top", "bottom"],
     "gridFlow": ["rows", "columns"],
     "shapeName": [
       "circle",
@@ -4137,6 +4138,11 @@
       "constructors": ["LinearGradient"],
       "modifiers": []
     },
+    "edgeScrim": {
+      "constructors": ["EdgeScrim"],
+      "modifiers": ["color"],
+      "params": { "color": ["color"] }
+    },
     "video": {
       "constructors": ["Video"],
       "modifiers": [
@@ -5467,6 +5473,7 @@
     "TagField": ["binding", "string?"],
     "FileUpload": [],
     "LinearGradient": ["value", "value", "value"],
+    "EdgeScrim": ["value"],
     "Video": ["value", "value?"],
     "InputOtp": ["binding"],
     "ColorSwatchPicker": ["string", "binding", "value"],
