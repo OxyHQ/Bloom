@@ -1,0 +1,21 @@
+// `.wrap()` with `.horizontalSpacing` and `.verticalSpacing` on an HStack: the gap between children
+// side by side and the gap between wrapped lines, each its own (a profile's meta line: the place
+// and the join date `.lg` apart, `.xs` between lines when they wrap), as CSS's `columnGap` and
+// `rowGap`. A VStack's `.verticalSpacing` is the gap between its children.
+
+public struct Meta: View {
+  let items: [String]
+
+  var body: some View {
+    VStack {
+      HStack {
+        for item in items { Text(item) }
+      }
+      .wrap()
+      .horizontalSpacing(.lg)
+      .verticalSpacing(.xs)
+      Text("Joined")
+    }
+    .verticalSpacing(.sm)
+  }
+}

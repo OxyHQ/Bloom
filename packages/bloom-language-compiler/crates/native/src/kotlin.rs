@@ -400,7 +400,7 @@ fn node_owns(node: &str, name: &str) -> bool {
 /// The token class an implicit member is read from, by the modifier or argument it is in.
 fn token_class(node: &str, param: &str) -> &'static str {
     match (node, param) {
-        (_, "spacing") => "Space",
+        (_, "spacing" | "horizontalSpacing" | "verticalSpacing") => "Space",
         ("HStack", "alignment" | "align") => "VAlign",
         ("VStack", "alignment" | "align") => "HAlign",
         ("ZStack", "alignment") => "Align",

@@ -122,6 +122,11 @@ internal fun justifySpread(justify: Justify, free: Float, count: Int): Pair<Floa
   }
 }
 
+/**
+ * `VStack(alignment:spacing:) { }`: React Native's flex column (`FlexColumn`). `.verticalSpacing()`
+ * is the gap between its children (CSS's `rowGap`, over `spacing`); `.horizontalSpacing()` is
+ * the gap across, which a single column has none of.
+ */
 @Composable
 fun VStack(
   alignment: HAlign = HAlign.leading,
@@ -132,15 +137,18 @@ fun VStack(
   // In a row, as wide as its content, its full-width children stretched to that (React Native's
   // column in a row), not to the row's room. The emitter sets it when a child fills the width.
   fitContent: Boolean = false,
+  horizontalSpacing: Dp? = null,
+  verticalSpacing: Dp? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
+  val gap = verticalSpacing ?: spacing
   val modifier = if (fitContent) modifier.width(IntrinsicSize.Max) else modifier
   val across = when (alignment) {
     HAlign.center -> Alignment.CenterHorizontally
     HAlign.trailing, HAlign.end -> Alignment.End
     else -> Alignment.Start
   }
-  val column = @Composable { FlexColumn(spacing, across, modifier, justify = justify, content = content) }
+  val column = @Composable { FlexColumn(gap, across, modifier, justify = justify, content = content) }
   if (foreground == null) column() else CompositionLocalProvider(LocalForeground provides foreground) { column() }
 }
 
@@ -148,6 +156,8 @@ fun VStack(
  * `HStack(alignment:spacing:) { }`: React Native's flex row (`FlexRow`). With `.wrap()`, its
  * children flow onto as many lines as they need, the spacing between them across and down, as
  * React Native's `flexWrap: 'wrap'` with a `gap` does (Compose's FlowRow).
+ * `.horizontalSpacing()` is the gap between children side by side (CSS's `columnGap`) and
+ * `.verticalSpacing()` the gap between wrapped lines (`rowGap`), each over `spacing`.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -158,8 +168,12 @@ fun HStack(
   wrap: Boolean = false,
   justify: Justify = Justify.start,
   modifier: Modifier = Modifier,
+  horizontalSpacing: Dp? = null,
+  verticalSpacing: Dp? = null,
   content: @Composable RowScope.() -> Unit,
 ) {
+  val gap = horizontalSpacing ?: spacing
+  val lines = verticalSpacing ?: spacing
   val across = when (alignment) {
     VAlign.top, VAlign.start -> Alignment.Top
     VAlign.bottom, VAlign.end -> Alignment.Bottom
@@ -169,12 +183,12 @@ fun HStack(
     if (wrap) {
       androidx.compose.foundation.layout.FlowRow(
         modifier,
-        horizontalArrangement = Arrangement.spacedBy(spacing),
-        verticalArrangement = Arrangement.spacedBy(spacing),
+        horizontalArrangement = Arrangement.spacedBy(gap),
+        verticalArrangement = Arrangement.spacedBy(lines),
         itemVerticalAlignment = across,
       ) { content() }
     } else {
-      FlexRow(spacing, across, modifier, justify = justify, content = content)
+      FlexRow(gap, across, modifier, justify = justify, content = content)
     }
   }
   if (foreground == null) row() else CompositionLocalProvider(LocalForeground provides foreground) { row() }
