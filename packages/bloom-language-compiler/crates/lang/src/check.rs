@@ -10609,6 +10609,9 @@ impl<'o> Checker<'o> {
             self.mismatch(name.span, ty, &f.params[0].ty);
         }
         self.used(&func, name.span);
+        // A constrained extension's (`extension Shelf where T: Stack`): its witnesses, as a
+        // method's call passes them.
+        self.witnesses_of(expr, name.span, &f);
         self.out.fields.insert(expr.id, FieldRes::Extension(func));
         Some(f.ret.clone())
     }

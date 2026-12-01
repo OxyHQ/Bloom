@@ -23,3 +23,6 @@ section: Fixed
   two such methods with the same types conflicted.
 - Kotlin: a function named as a hook (`use` and an uppercase letter) is `@Composable`, so the hooks
   it calls compile.
+- A constrained extension's computed property (`extension Shelf where T: Stack { var allItems: … }`)
+  is passed its witnesses on TypeScript, as its methods are. Before, a read called it without
+  them and failed at run time.
