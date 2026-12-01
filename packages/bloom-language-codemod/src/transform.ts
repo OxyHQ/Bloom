@@ -1703,6 +1703,23 @@ export function transformSource(source: string, options: TransformOptions): File
         this.traverse(path);
       },
     });
+  /**
+   * The names the file types as React nodes (`meta?: ReactNode`, `icon: JSX.Element`): a text's
+   * child of one may be an element, so it is embedded as it is, never a run of text.
+   */
+  const nodeTypedNames = new Set(
+    [
+      ...source.matchAll(
+        /\b([A-Za-z_$][\w$]*)\??\s*:\s*(?:React\.)?(?:ReactNode|ReactElement|JSX\.Element)\b/g,
+      ),
+    ].map((m) => m[1] as string),
+  );
+  const isNodeTyped = (expression: AnyNode): boolean =>
+    (n.Identifier.check(expression) && nodeTypedNames.has(expression.name)) ||
+    (n.MemberExpression.check(expression) &&
+      !expression.computed &&
+      n.Identifier.check(expression.property) &&
+      nodeTypedNames.has(expression.property.name));
   /** The local name of the file's app colour table, free in the file. */
   let appColorTable = 'appColors';
   for (let i = 2; declared.has(appColorTable); i++) appColorTable = `appColors${i}`;
@@ -2950,7 +2967,7 @@ export function transformSource(source: string, options: TransformOptions): File
             runs.push({ type: 'string', value: child.expression.value });
           // An expression that draws elements (`authors.map((a) => <Link …/>)`) is no run of text
           // (a string or number): it is drawn as it is inside the text, as an element child is.
-          else if (hasJsx(child.expression))
+          else if (hasJsx(child.expression) || isNodeTyped(child.expression))
             runs.push({ type: 'embed', content: { node: child.expression, hole: 'element' } });
           else runs.push({ type: 'expr', value: { node: child.expression, hole: 'text' } });
         } else if (n.JSXElement.check(child)) {
