@@ -31,6 +31,16 @@ cleanup() {
 }
 trap cleanup EXIT
 H shell mkdir "$D"
+# Someone using the phone by hand stops the run (the device lane's rule, 2026-12-01): before each
+# launch, the focused window must be the bench's, the launcher's, or none.
+manual() {
+  local f; f=$(H shell dumpsys window 2>/dev/null | tr -d '\r' | grep -m1 -E 'mCurrentFocus=' || true)
+  case "$f" in
+    *so.oxy.bloom.vmbench*|*launcher*|*Launcher*|*"=null"*|"") return 0 ;;
+  esac
+  echo "MANUAL INPUT? focus is: $f; stopping" | tee -a "$1" >&2
+  exit 3
+}
 TX=${TX:-810} TY=${TY:-2295}
 arm() { # <arm> <apk> <round>
   local name=$1-r$3
@@ -40,6 +50,7 @@ arm() { # <arm> <apk> <round>
     echo "battery $t: waiting to cool"; sleep 30
   done
   echo "$name: battery $t" | tee -a "$OUT/temps.txt"
+  manual "$OUT/manual.txt"
   H uninstall "$ID" >/dev/null 2>&1 || true
   H install -r "$2" | tail -1
   H shell am start -n "$ID/.MainActivity" >/dev/null; sleep 10; H shell am force-stop "$ID"

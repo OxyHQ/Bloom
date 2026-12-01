@@ -19,6 +19,16 @@ trap 'H uninstall "$ID" >/dev/null 2>&1 || true' EXIT
 H install -r "$APK" | tail -1
 H shell am start -n "$ID/.MainActivity" >/dev/null; sleep 10; H shell am force-stop "$ID"
 H shell cmd package compile -m speed-profile -f "$ID" | tail -1
+# Someone using the phone by hand stops the run (the device lane's rule, 2026-12-01): before each
+# launch, the focused window must be the bench's, the launcher's, or none.
+manual() {
+  local f; f=$(H shell dumpsys window 2>/dev/null | tr -d '\r' | grep -m1 -E 'mCurrentFocus=' || true)
+  case "$f" in
+    *so.oxy.bloom.vmbench*|*launcher*|*Launcher*|*"=null"*|"") return 0 ;;
+  esac
+  echo "MANUAL INPUT? focus is: $f; stopping" | tee -a "$1" >&2
+  exit 3
+}
 read -r -a modes <<< "${MODES:-none background after-first-frame}"
 for i in $(seq 1 "${CYCLES:-12}"); do
   if [ -n "${DEADLINE:-}" ] && [ "$(date -u +%s)" -gt "$DEADLINE" ]; then echo "deadline: stopping before cycle $i"; break; fi
@@ -30,6 +40,7 @@ for i in $(seq 1 "${CYCLES:-12}"); do
   n=${#modes[@]}
   for k in $(seq 0 $((n - 1))); do
     mode=${modes[$(( (k + i) % n ))]}
+    manual "$O/manual.txt"
     H shell am force-stop "$ID"; sleep 3; H logcat -c
     tt=$(H shell am start -S -W -n "$ID/.MainActivity" --es load "$mode" | tr -d '\r' | grep TotalTime | grep -oE '[0-9]+')
     sleep 4
