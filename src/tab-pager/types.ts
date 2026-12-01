@@ -69,6 +69,15 @@ export interface AppDestination {
   onPress?: () => void;
   /** A second action on a long press (the account switcher on Profile). */
   onLongPress?: () => void;
+  /**
+   * Get this destination ready the moment a finger lands on its bar item,
+   * before the press is released: warm what its first frame draws (a native
+   * island's props, a query). A hint, not a selection: the press may become a
+   * scrub or be cancelled, so it must be cheap, idempotent and harmless when
+   * nothing follows. Not called for the destination already in front. Without
+   * it the bar arms nothing extra.
+   */
+  prepare?: () => void;
 }
 
 /** What `useTabPager()` returns. */
@@ -107,6 +116,13 @@ export interface TabPagerState {
    * through the pager; anything else by navigating to its `href`.
    */
   selectDestination: (name: string) => void;
+  /**
+   * Run a destination's `prepare`, if it has one and is not already in front.
+   * The bar calls it on press-in; anything else that knows a press is coming
+   * may too. Optional so that a state built elsewhere (a mock, a story) still
+   * fits; `TabPagerProvider` always supplies it.
+   */
+  prepareDestination?: (name: string) => void;
 }
 
 /** What `useTabPagerActions()` returns: `useTabPager()` without the page in front. */

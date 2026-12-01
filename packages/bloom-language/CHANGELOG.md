@@ -1,5 +1,53 @@
 # Changelog
 
+## 2.9.0
+
+### Added
+
+- `@Observable` without React. `Observable` now lives in the DOM runtime's directory and
+  imports nothing. `@oxy.so/bloom-language`, `/core` and `/dom` all export that one class
+  (re-exported, never copied), so `instanceof` and a model shared by a React screen and a DOM
+  screen keep working. `/dom` adds `$observed(() => model, fields)`: a getter that subscribes a
+  DOM view to the fields it reads, subscribes again when the model changes, and unsubscribes with
+  the view. (Its code already shipped in 2.8.0, whose notes left it out.)
+- `@oxy.so/bloom-language/dom` exports `openURLAction`, `@Environment(\.openURL)` without React. It
+  opens a link as the React path does on the web (react-native-web's `Linking.openURL`): resolved
+  against the page, `tel:` in the window, any other link in a new tab (`noopener`). The completion
+  runs after the call and is told `false` only for a link that is not a URL.
+- `LinearGradient(colors:startPoint:endPoint:)` and `LinearGradient(stops:startPoint:endPoint:)`,
+  in SwiftUI's signature: colour tokens evenly spaced, or `Gradient.Stop(color:location:)` (and
+  `.init(color:location:)`) each at its own location, from one unit point of its box to another
+  (`.top`, `.bottomTrailing`, …). It takes the space it is given, as SwiftUI's does, except for
+  a side its `.frame` sets. React Native draws it with `experimental_backgroundImage` and the web
+  with `background-image`, its colours from the theme. `.clear` is SwiftUI's name for the
+  transparent colour. The TS constructor is `LinearGradient(gradient, startPoint, endPoint)`, with
+  `GradientStop` and `GradientColors`. (Its code already shipped in 2.8.0, whose notes left it out.)
+- `useSafeAreaEdgeInsets()` (from `/core`): the device's safe-area insets as `EdgeInsets`
+  (`leading`/`trailing` for left/right), the runtime of the language's
+  `@Environment(\.safeAreaInsets)`. (Its code already shipped in 2.8.0, whose notes left it out.)
+
+### Performance
+
+- A view that draws a settings row (`SettingsSection`, `SettingsSelect`, `SettingsValue`, a text
+  or date field) no longer links Bloom's whole settings dialog. The rows come from
+  `@oxy.so/bloom/settings-modal/rows` and `/fields`, not the `settings-modal` index. In Mention,
+  the dialog (about 50 KB minified) had moved into web boot through one such view.
+
+### Fixed
+
+- The DOM renderer hands a stack's `.font` and `.leading` to the texts inside it, as the React
+  path's environment does; a text's own still wins. `m$font` and `m$leading` set
+  `--bl-text-size` and `--bl-text-leading`, which `.bl-text` reads. A text under a stack's
+  `.font(.lg)` was 13px, against 17px on React. `bench/noreact`'s Texts screen has the three
+  cases: 16 parity differences before, 0 after, light and dark.
+- The DOM renderer's `Toggle` is a pressable that a column stretches, its 44px track at the
+  start, as Bloom's React `Switch` is on the web: a toggle on its own in a column was 44px wide
+  against React's 380, and a press along the row did nothing. In a row it is the track's width.
+  `bench/noreact` has a `Toggles` screen: 0 parity differences, light and dark, where there were 8. (Its code already shipped in 2.8.0, whose notes left it out.)
+- A test whose failed assertion prints a language tree reports that assertion: the palette a tree
+  that reads no theme is drawn with (`NO_PALETTE`) is printed as itself, where Jest's diff read its
+  throwing getters and reported "a tree that reads no theme painted from it (readsOf)" instead.
+
 ## 2.8.0
 
 ### Compatibility

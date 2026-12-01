@@ -1,0 +1,20 @@
+// A TaskGroup's waiter cancelled while its tasks run (Devin's review of #1200): `values()`'s
+// `catch` sees the cancellation, as Swift's sees `CancellationError`, and cancels the group, so no
+// task runs on. Each task works until its signal is aborted.
+
+public func pendingGroup() -> TaskGroup<Int> {
+  TaskGroup.start([
+    { signal in
+      while !signal.aborted { await Task.yield() }
+      return 1
+    },
+    { signal in
+      while !signal.aborted { await Task.yield() }
+      return 2
+    },
+  ])
+}
+
+public func waitForAll(_ group: TaskGroup<Int>) async throws -> [Int] { try await group.values() }
+
+public func cancelledTasks(_ group: TaskGroup<Int>) -> Int { group.tasks.filter { $0.isCancelled }.count }

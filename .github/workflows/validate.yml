@@ -88,9 +88,12 @@ jobs:
   # cancels a pull request run stuck on an offline Seldon and re-runs it, which
   # attempt 2 sends hosted. A heavy job that fails on Seldon, whatever the
   # reason (the house network drops connections in bursts), reruns hosted in
-  # its `-rescue` job (the same name, strategy and steps), which fails again on
-  # a genuine failure; CI complete judges each family on the rescue verdict.
-  # Nothing races and there are no twins.
+  # its `-rescue` job (the same strategy and steps), which fails again on a
+  # genuine failure; CI complete judges each family on the rescue verdict.
+  # Nothing races and there are no twins. A rescue is named `… · hosted
+  # rescue`, never its job's own name: a job that failed hosted has no rescue,
+  # and a skipped twin of the same name hid that failure in the pull request's
+  # checks (#1160, a clippy lint read as `Language packages: skipped`).
   build:
     name: Build, package and types
     needs: provenance
@@ -196,7 +199,7 @@ jobs:
 
   # build's rescue: reruns it hosted when it failed on Seldon.
   build-rescue:
-    name: Build, package and types
+    name: Build, package and types · hosted rescue
     needs: [provenance, build]
     if: ${{ !cancelled() && needs.build.result == 'failure' && (needs.build.outputs.lane == 'seldon' || (needs.build.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
@@ -317,7 +320,7 @@ jobs:
 
   # language's rescue: reruns it hosted when it failed on Seldon.
   language-rescue:
-    name: Language packages
+    name: Language packages · hosted rescue
     needs: [provenance, language]
     if: ${{ !cancelled() && needs.language.result == 'failure' && (needs.language.outputs.lane == 'seldon' || (needs.language.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
@@ -415,7 +418,7 @@ jobs:
 
   # language-parity's rescue: reruns it hosted when it failed on Seldon.
   language-parity-rescue:
-    name: Language parity (${{ matrix.shard }}/2)
+    name: Language parity (${{ matrix.shard }}/2) · hosted rescue
     needs: [provenance, language-parity]
     if: ${{ !cancelled() && needs.language-parity.result == 'failure' && (needs.language-parity.outputs.lane == 'seldon' || (needs.language-parity.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
@@ -461,7 +464,7 @@ jobs:
 
   # tests's rescue: reruns it hosted when it failed on Seldon.
   tests-rescue:
-    name: Tests (${{ matrix.shard }}/5)
+    name: Tests (${{ matrix.shard }}/5) · hosted rescue
     needs: [provenance, tests]
     if: ${{ !cancelled() && needs.tests.result == 'failure' && (needs.tests.outputs.lane == 'seldon' || (needs.tests.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
@@ -521,7 +524,7 @@ jobs:
 
   # android's rescue: reruns it hosted when it failed on Seldon.
   android-rescue:
-    name: Android (${{ matrix.variant }})
+    name: Android (${{ matrix.variant }}) · hosted rescue
     needs: [provenance, android]
     if: ${{ !cancelled() && needs.android.result == 'failure' && (needs.android.outputs.lane == 'seldon' || (needs.android.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
     runs-on: ubuntu-latest

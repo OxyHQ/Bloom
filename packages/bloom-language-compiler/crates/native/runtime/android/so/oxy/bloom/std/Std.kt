@@ -23,12 +23,13 @@ fun bloomThrown(caught: Throwable): Any? = if (caught is BloomError) caught.valu
  * A caught `Throwable` that no Bloom `catch` or `try?` sees, thrown on (docs/bloom-ir.mdx,
  * "Semantics"): a trap (a failed `!` is Kotlin's `NullPointerException`, an index out of range
  * `IndexOutOfBoundsException`, `Int` overflow `Math.addExact`'s `ArithmeticException`, a failed
- * cast, the JVM's own `Error`s) and a coroutine's cancellation, which must reach its scope. What
- * `throw` raised and an extern's platform failure (I/O, a decode) are caught.
+ * cast, the JVM's own `Error`s). What `throw` raised and an extern's platform failure (I/O, a
+ * decode) are caught, and so is a coroutine's cancellation, as Swift's `CancellationError` is: a
+ * `catch` that cleans up (TaskGroup's `values()` cancels its tasks) runs, and the coroutine stays
+ * cancelled, so its next suspension throws again.
  */
 fun bloomUncatchable(caught: Throwable) {
   if (caught is Error ||
-    caught is kotlin.coroutines.cancellation.CancellationException ||
     caught is NullPointerException ||
     caught is IndexOutOfBoundsException ||
     caught is ArithmeticException ||
