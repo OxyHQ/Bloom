@@ -35,6 +35,11 @@ private suspend fun waitUntil(ready: () -> Boolean, stop: CompletableDeferred<Th
           continuation.resume(Unit)
         }
       }
+    // A change between the first check and the subscription is not told again.
+    if (ready() && continuation.isActive) {
+      done()
+      continuation.resume(Unit)
+    }
     stop.invokeOnCompletion {
       if (continuation.isActive) {
         done()
@@ -56,7 +61,8 @@ fun action(options: ActionOptions): suspend (Any?) -> Any? = { argument ->
   try {
     if (!DataEnvironment.online) waitUntil({ DataEnvironment.online }, stop)
     if (store.closed) throw StoreClosedError()
-    val result = options.run(argument)
+    // The answer is written to the store the call was made in, whatever store is active by then.
+    val result = withStoreAcross(store) { options.run(argument) }
     store.batch { if (layer != null) store.commitLayer(layer) }
     result
   } catch (error: Throwable) {

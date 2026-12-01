@@ -172,7 +172,7 @@ class ListSource internal constructor(
       }
       val page =
         try {
-          val page = load(cursor, controller.signal)
+          val page = withStoreAcross(store) { load(cursor, controller.signal) }
           yield()
           page
         } catch (error: Throwable) {
@@ -215,6 +215,11 @@ class ListSource internal constructor(
             continuation.resume(Unit)
           }
         }
+      // A change between the first check and the subscription is not told again.
+      if (ready() && continuation.isActive) {
+        stop()
+        continuation.resume(Unit)
+      }
       continuation.invokeOnCancellation { stop() }
     }
   }
