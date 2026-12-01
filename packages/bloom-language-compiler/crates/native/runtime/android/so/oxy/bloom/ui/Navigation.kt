@@ -295,10 +295,22 @@ private fun Layer(shown: () -> Boolean, content: @Composable () -> Unit) {
   ) { content() }
 }
 
-/** A screen's room: the system bars' insets kept clear, as SwiftUI's safe area is. */
+/**
+ * Whether the screen in a stack's `Screen` is a surface of its own (`.ownScreen()`, set by its
+ * [ScreenChrome]): the `Screen` then keeps no room for the status bar, and the surface runs under it.
+ */
+internal val LocalOwnScreen = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/**
+ * A screen's room: the status bar's inset kept clear, as SwiftUI's safe area is, unless the screen
+ * is a surface of its own (a reel's player, a story viewer), which runs edge to edge.
+ */
 @Composable
 private fun Screen(content: @Composable () -> Unit) {
-  Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) { content() }
+  val own = remember { mutableStateOf(false) }
+  Box(Modifier.fillMaxSize().then(if (own.value) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars))) {
+    CompositionLocalProvider(LocalOwnScreen provides own) { content() }
+  }
 }
 
 /** A pushed screen: slid in from the end, opaque. */
