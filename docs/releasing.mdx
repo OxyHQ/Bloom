@@ -76,12 +76,15 @@ release.
   it from the `vscode-marketplace` environment, then tags the commit `bloom-vscode@<version>` with
   a GitHub release that carries the `.vsix` (never marked latest). A version already on both
   registries runs nothing past the first job.
-- **The tokens** are `VSCE_PAT` (an Azure DevOps personal access token with Marketplace → Manage,
-  for publisher `oxy`) and `OVSX_PAT` (an Open VSX access token of the `oxy` namespace), secrets of
-  the `vscode-marketplace` environment only. A registry whose token is not set is skipped with a
-  notice, not failed. Azure DevOps tokens expire (one year at most): when one does, the
-  Marketplace step fails; create a new token and replace the secret. After setting or replacing a
-  token, run the workflow from the Actions tab (Run workflow, on `main`) to publish what is missing.
+- **The Marketplace needs no token:** it trusts the workflow (trusted publishing, `vsce publish
+  --oidc`). Publisher `oxy`'s "Bloom release" policy (marketplace.visualstudio.com → Manage →
+  Trusted Publishing) names GitHub Actions, `OxyHQ/Bloom`, `vscode-extension-release.yml` and the
+  `vscode-marketplace` environment; a run from anywhere else is refused. Renaming the workflow
+  file or the environment breaks publishing until the policy is updated to match.
+- **Open VSX** still takes a token, `OVSX_PAT` (an access token of the `oxy` namespace), a secret of
+  the `vscode-marketplace` environment only; while it is not set, Open VSX is skipped with a
+  notice, not failed. After setting it, run the workflow from the Actions tab (Run workflow, on
+  `main`) to publish what is missing.
 - **Locally** `bun run package` builds the same `.vsix` (CI keeps one per run as an artifact);
   nothing is ever published from a laptop. The publishing tools are updated in `release/` with
   `npm install --package-lock-only --ignore-scripts --before=<a date a week ago>`, the same 7-day
