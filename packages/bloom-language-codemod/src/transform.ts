@@ -713,6 +713,9 @@ export function cleanJsxText(value: string): string {
  * A condition read without a call: names, properties, literals and their
  * comparisons, negations and logic, so reading it again reads the same.
  */
+/** A string's methods that read it and change nothing, as a condition may call them. */
+const PURE_STRING_READS = new Set(['trim', 'trimStart', 'trimEnd', 'toLowerCase', 'toUpperCase']);
+
 function isPlainRead(node: AnyNode): boolean {
   if (n.Identifier.check(node) || n.Literal.check(node) || n.StringLiteral.check(node)) return true;
   if (n.NumericLiteral.check(node) || n.BooleanLiteral.check(node) || n.NullLiteral.check(node))
@@ -720,9 +723,81 @@ function isPlainRead(node: AnyNode): boolean {
   if (n.MemberExpression.check(node) || n.OptionalMemberExpression.check(node))
     return isPlainRead(node.object) && (!node.computed || isPlainRead(node.property));
   if (n.UnaryExpression.check(node)) return node.operator === '!' && isPlainRead(node.argument);
+  // A string's own pure reading of itself (`name.trim()`), as a condition reads it.
+  if (
+    n.CallExpression.check(node) &&
+    node.arguments.length === 0 &&
+    (n.MemberExpression.check(node.callee) || n.OptionalMemberExpression.check(node.callee)) &&
+    !node.callee.computed &&
+    n.Identifier.check(node.callee.property) &&
+    PURE_STRING_READS.has(node.callee.property.name) &&
+    isPlainRead(node.callee.object)
+  )
+    return true;
   if (n.BinaryExpression.check(node) || n.LogicalExpression.check(node))
     return isPlainRead(node.left) && isPlainRead(node.right);
   return false;
+}
+
+/**
+ * `cn('a b', test ? 'c' : 'd', other && 'e')` / `clsx(…)` of static strings and at most one
+ * choice: a ternary of two static strings (or an absent branch) or `test && 'class'`, by a plain
+ * condition. Its static classes joined (`text`), or the two classNames the choice makes.
+ * `cn` merges conflicting utilities (tailwind-merge); the className table refuses two classes
+ * that set one thing, so a merge never decides what is drawn.
+ */
+function joinedClasses(
+  expression: AnyNode,
+):
+  | { text: string; choice?: undefined }
+  | { text?: undefined; choice: { test: AnyNode; whenTrue: string; whenFalse: string } }
+  | undefined {
+  if (
+    !n.CallExpression.check(expression) ||
+    !n.Identifier.check(expression.callee) ||
+    !['cn', 'clsx'].includes(expression.callee.name)
+  )
+    return undefined;
+  const fixed: string[] = [];
+  let choice: { test: AnyNode; whenTrue: string; whenFalse: string; at: number } | undefined;
+  const absent = (node: AnyNode) =>
+    n.NullLiteral.check(node) ||
+    (n.Identifier.check(node) && node.name === 'undefined') ||
+    (n.BooleanLiteral.check(node) && node.value === false);
+  for (const arg of expression.arguments) {
+    const text = staticString(arg);
+    if (text !== undefined) {
+      fixed.push(text);
+      continue;
+    }
+    if (absent(arg)) continue;
+    let test: AnyNode;
+    let whenTrue: string | undefined;
+    let whenFalse: string | undefined;
+    if (n.ConditionalExpression.check(arg)) {
+      test = arg.test;
+      whenTrue = absent(arg.consequent) ? '' : staticString(arg.consequent);
+      whenFalse = absent(arg.alternate) ? '' : staticString(arg.alternate);
+    } else if (n.LogicalExpression.check(arg) && arg.operator === '&&') {
+      test = arg.left;
+      whenTrue = staticString(arg.right);
+      whenFalse = '';
+    } else return undefined;
+    if (choice || whenTrue === undefined || whenFalse === undefined || !isPlainRead(test))
+      return undefined;
+    choice = { test, whenTrue, whenFalse, at: fixed.length };
+  }
+  const join = (parts: string[]) => parts.filter(Boolean).join(' ');
+  if (!choice) return { text: join(fixed) };
+  const before = fixed.slice(0, choice.at);
+  const after = fixed.slice(choice.at);
+  return {
+    choice: {
+      test: choice.test,
+      whenTrue: join([...before, choice.whenTrue, ...after]),
+      whenFalse: join([...before, choice.whenFalse, ...after]),
+    },
+  };
 }
 
 /** A condition that is a boolean by its form, so `c && x` never renders a value of `c`. */
@@ -1140,6 +1215,11 @@ export function transformSource(source: string, options: TransformOptions): File
 
   /** A className chosen at runtime, by its expression: both branches' classes, which the parity's stylesheet holds. */
   const choiceClasses = new Map<AnyNode, string>();
+  /** Each converted className that is a `cn()`/`clsx()` call: its classes, or its two choices. */
+  const cnCalls = new Map<
+    AnyNode,
+    { text: string } | { test: AnyNode; whenTrue: string; whenFalse: string }
+  >();
 
   /**
    * Each `insets.top` (`bottom`, `left`, `right`) where `insets` is a `const`
@@ -2512,8 +2592,12 @@ export function transformSource(source: string, options: TransformOptions): File
         continue;
       }
       if (name === 'className') {
-        const text = staticString(value);
+        const joined = joinedClasses(expression);
+        const text = staticString(value) ?? joined?.text;
         const choice = text === undefined ? classNameChoice(expression) : undefined;
+        // A `cn()`/`clsx()` call is its classes on the before side, where `cn` is not in scope.
+        if (joined?.text !== undefined) cnCalls.set(expression, { text: joined.text });
+        else if (joined?.choice) cnCalls.set(expression, joined.choice);
         if (text !== undefined) className = text;
         else if (choice) {
           className = choice.whenTrue;
@@ -3056,6 +3140,8 @@ export function transformSource(source: string, options: TransformOptions): File
   function classNameChoice(
     expression: AnyNode,
   ): { test: AnyNode; whenTrue: string; whenFalse: string } | undefined {
+    const joined = joinedClasses(expression);
+    if (joined?.choice) return joined.choice;
     const template = n.TemplateLiteral.check(expression) && expression.expressions.length === 1;
     const choice = template ? expression.expressions[0] : expression;
     if (!n.ConditionalExpression.check(choice) || !isPlainRead(choice.test)) return undefined;
@@ -5465,6 +5551,17 @@ export function transformSource(source: string, options: TransformOptions): File
         this.traverse(path);
       },
     });
+    // A `cn()` className is its classes on the before side (a choice: the branch the region's
+    // condition takes, as a string the corpus's NativeWind reads like any other).
+    for (const [call, classes] of cnCalls)
+      if (call.start >= node.start && call.end <= node.end)
+        spans.push({
+          start: call.start,
+          end: call.end,
+          text: quote(
+            'text' in classes ? classes.text : conditions ? classes.whenTrue : classes.whenFalse,
+          ),
+        });
     // A StyleSheet's style is its object literal on the before side.
     for (const [read, literal] of styleLiterals)
       if (read.start >= node.start && read.end <= node.end)

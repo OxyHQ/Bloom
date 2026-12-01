@@ -790,6 +790,27 @@ export const E = () => <View className={wide ? 'flex-row' : ''} />;
       expect.arrayContaining(['bg-primary', 'bg-muted', 'font-semibold', 'font-medium']),
     );
   });
+  it("reads cn()'s static classes, and its one choice as a className's", () => {
+    const result = run(`import { View } from 'react-native';
+import { cn } from '@/lib/utils';
+export const A = () => <View className={cn('rounded-full px-3', active ? 'bg-primary' : 'bg-muted')} />;
+export const B = () => <View className={cn('p-2', open && 'opacity-50')} />;
+export const C = () => <View className={cn('flex-row', 'items-center')} />;
+export const D = () => <View className={cn('p-2', a && 'opacity-50', b && 'flex-row')} />;
+export const E = () => <View className={cn('p-2', isOpen() && 'opacity-50')} />;
+`);
+    expect(flat(result.code)).toContain(
+      "toElement(VStack().padding('horizontal', 'md').background(active ? 'primary' : 'mutedFill').corner('infinite'))",
+    );
+    expect(flat(result.code)).toContain(
+      "toElement(VStack().padding('all', 'sm').when(Boolean(open), (v) => v.opacity('half')))",
+    );
+    expect(flat(result.code)).toContain("toElement(HStack().align('center'))");
+    expect(result.unconverted.map((u) => u.reasons[0]?.code)).toEqual([
+      'dynamic-className',
+      'dynamic-className',
+    ]);
+  });
   it('makes a route whose every return is a Screen a screen() body', () => {
     const result = run(`import { Screen } from '@oxy.so/bloom/screen';
 import { PageHeader } from '@oxy.so/bloom/page-header';
@@ -1762,6 +1783,14 @@ export const A = () => (
     expect(flat(result.code)).toContain(".background('black/40')");
     // Any other colour is an app colour of the file's table.
     expect(flat(result.code)).toContain('.background(appColors.color.');
+    expect(result.unconverted).toEqual([]);
+  });
+  it("chooses a cn() class by a string's own pure reading (`!name.trim()`)", () => {
+    const result = run(`import { View } from 'react-native';
+import { cn } from '@/lib/utils';
+export const A = ({ name }) => <View className={cn('p-2', !name.trim() && 'opacity-60')} />;
+`);
+    expect(flat(result.code)).toContain('name.trim()');
     expect(result.unconverted).toEqual([]);
   });
   it('paints a static colour fill as an app colour, declared once after the constants it reads', () => {
