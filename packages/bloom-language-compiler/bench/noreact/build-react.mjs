@@ -72,6 +72,39 @@ const rnWeb = {
   },
 };
 
+/**
+ * A shell's destinations draw Bloom's pager for Expo Router, which reads the router's hooks. The
+ * bench has no Expo Router root (an app's root layout is one), so with `--layout` the hooks read
+ * a static route, `/`: what the app's root gives the shell on its first page, with nothing to
+ * navigate to. Every other export is Expo Router's own.
+ */
+const staticRouter = {
+  name: 'static-expo-router',
+  setup(b) {
+    b.onResolve({ filter: /^expo-router$/ }, (args) =>
+      args.namespace === 'expo-static' ? undefined : { path: 'expo-router', namespace: 'expo-static' },
+    );
+    b.onLoad({ filter: /.*/, namespace: 'expo-static' }, () => ({
+      contents: `import { useEffect } from 'react';
+export * from 'expo-router';
+const none = () => {};
+const router = { navigate: none, push: none, replace: none, back: none, prefetch: none, dismiss: none, dismissAll: none, dismissTo: none, setParams: none, canGoBack: () => false, canDismiss: () => false };
+const navigation = { addListener: () => none, removeListener: none, getState: () => undefined, getParent: () => undefined, isFocused: () => true, setOptions: none, dispatch: none };
+export const useRouter = () => router;
+export const usePathname = () => '/';
+export const useSegments = () => [];
+export const useLocalSearchParams = () => ({});
+export const useGlobalSearchParams = () => ({});
+export const useNavigation = () => navigation;
+export const useIsFocused = () => true;
+export const useFocusEffect = (effect) => useEffect(() => effect(), [effect]);
+`,
+      resolveDir: bloom,
+      loader: 'js',
+    }));
+  },
+};
+
 const entry = join(out, 'entry.tsx');
 writeFileSync(
   entry,
@@ -143,7 +176,7 @@ const result = await build({
     '.svg': 'file',
   },
   logLevel: 'warning',
-  plugins: [rnWeb, bloomPlugin],
+  plugins: [rnWeb, bloomPlugin, ...(layout ? [staticRouter] : [])],
 });
 writeFileSync(join(out, 'meta.json'), JSON.stringify(result.metafile));
 writeFileSync(
