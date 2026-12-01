@@ -323,8 +323,13 @@ pub fn check_modules(package: &Package, options: &CheckOptions, force: bool) -> 
     }
     save_cache(&cache_path, &entries)?;
     let plural = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
+    // The files not checked again are the cache's: say so, as "checked 0 of 8" reads as nothing
+    // having been looked at.
+    let unchanged = total_files - files_checked;
+    let cached =
+        if unchanged == 0 { String::new() } else { format!(" ({unchanged} unchanged since the last check)") };
     eprintln!(
-        "bloom: checked {} of {} in {} of {} ({}, {}) in {} ms",
+        "bloom: checked {} of {}{cached} in {} of {} ({}, {}) in {} ms",
         files_checked,
         plural(total_files, "file"),
         modules_checked.len(),
