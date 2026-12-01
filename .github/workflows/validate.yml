@@ -172,6 +172,15 @@ jobs:
         run: |
           node --test scripts/test-check-release-age-excludes.mjs
           node scripts/check-release-age-excludes.mjs
+      # Dependency advisories (scripts/check-dependency-audit.mjs, after oxy's): a
+      # high or critical advisory in a package nobody acknowledged fails, every
+      # critical must be fixed or named individually, and an acknowledgement the
+      # audit no longer needs fails too, so the lists only shrink and an audit
+      # that returned nothing is red. `bun audit` reads bun.lock, not node_modules.
+      - name: Dependency advisories (critical and high)
+        run: |
+          node --test scripts/test-check-dependency-audit.mjs
+          node scripts/check-dependency-audit.mjs
       - name: Offline avatar extraction source units
         run: |
           mkdir -p .local
