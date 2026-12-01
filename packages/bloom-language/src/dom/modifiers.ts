@@ -8,7 +8,8 @@
 import { bind, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { disable, ownCall, stopInherited } from './environment';
-import { $v, type Value } from './reactive';
+import { trackPressRole } from './press-role';
+import { $v, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 
 type Css = Partial<Record<string, string>>;
@@ -399,12 +400,25 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
   if (!FOCUSABLE.has(e.tagName)) {
     e.tabIndex = 0;
     e.classList.add('bl-pressable');
-    if (!e.hasAttribute('role')) e.setAttribute('role', 'button');
+    // A button while it holds no control of its own (`press-role.ts`), kept as what it holds
+    // changes; its children are built before its modifiers run, so the first check sees them.
+    const stop = trackPressRole(e);
+    onCleanup(stop);
+    // The keys react-native-web's Pressable takes: Enter, and Space on a button (its keydown
+    // kept from scrolling the page), each pressing on its keyup.
+    let held: string | null = null;
     e.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' || (event.key === ' ' && e.getAttribute('role') !== 'link')) {
-        event.preventDefault();
-        e.click();
-      }
+      if (event.target !== e) return;
+      const space = event.key === ' ' || event.key === 'Spacebar';
+      const button = e.getAttribute('role') === 'button';
+      if (event.key !== 'Enter' && !(space && button)) return;
+      if (space) event.preventDefault();
+      held = event.key;
+    });
+    e.addEventListener('keyup', (event) => {
+      if (event.target !== e || held === null || event.key !== held) return;
+      held = null;
+      e.click();
     });
   }
   return e;
