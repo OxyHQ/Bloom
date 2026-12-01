@@ -389,6 +389,13 @@ private fun Modifier.lensPress(jelly: GlassJelly, interactive: Boolean, onFrame:
  */
 val LocalFloatingRegion = staticCompositionLocalOf { false }
 
+/**
+ * Whether the screen in scope is drawn (a navigation stack's layer: not covered by a pushed
+ * screen, its tab in front). The window's glass is drawn over every screen, so a screen out of
+ * sight hides its floating glass by this.
+ */
+val LocalLayerVisible = staticCompositionLocalOf<() -> Boolean> { { true } }
+
 /** A floating region: its glass is the window's ([LocalFloatingRegion]). */
 @Composable
 fun FloatingRegion(content: @Composable () -> Unit) {
@@ -413,6 +420,12 @@ private fun Modifier.bloomWindowLens(value: GlassValue, corner: Dp): Modifier = 
   surface.trigger = rememberLensTrigger(value)
   surface.corner = if (corner == Dp.Infinity) null else corner.value * density
   surface.base = Colors.background.toArgb()
+  val visible = LocalLayerVisible.current
+  surface.visible = visible
+  // A screen covered or brought back: the window draws its glass again, or no longer.
+  LaunchedEffect(surface, visible) {
+    androidx.compose.runtime.snapshotFlow { visible() }.collect { surface.overlay?.invalidate() }
+  }
   DisposableEffect(view) {
     val attach = {
       if (surface.overlay == null) {
@@ -479,6 +492,8 @@ private class WindowSurface(val density: Float) {
   var base = android.graphics.Color.BLACK
   var trigger = GlassTriggerConfigRecord()
   var overlay: WindowGlass? = null
+  /** Whether the screen it is on is drawn ([LocalLayerVisible]): the window draws it only then. */
+  var visible: () -> Boolean = { true }
 
   fun release() {
     renderer.release()
@@ -540,7 +555,7 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
     canvas.translate(-ox, -oy)
     for (surface in surfaces) {
       val rect = surface.rect
-      if (rect.width() < 1f || rect.height() < 1f) continue
+      if (rect.width() < 1f || rect.height() < 1f || !surface.visible()) continue
       val state = surface.state
       prepareLensState(state, surface.jelly, rect.left, rect.top, rect.width(), rect.height(), surface.corner, surface.dark, surface.trigger, menu, surface.density)
       surface.renderer.prepare(state)
@@ -733,4 +748,15 @@ fun rememberLongPressTick(): () -> Unit {
   return remember(haptics) {
     { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
   }
+}
+
+/**
+ * A selection's tick (a tab chosen in the bar, a segment picked): the lens engine's press haptic,
+ * as Bloom's tab bar ticks on a tab's press. Here because the material is the one place that
+ * vibrates (`material_gate`).
+ */
+@Composable
+fun rememberSelectionTick(): () -> Unit {
+  val view = LocalView.current
+  return remember(view) { { GlassFeedback.tick(view) } }
 }

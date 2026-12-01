@@ -376,6 +376,7 @@ const NODES: &[&str] = &[
     "Item",
     "ErrorBoundary",
     "TrustBadge",
+    "ButtonGroup",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -4730,6 +4731,7 @@ impl<'a> Emitter<'a> {
         let mut effects = String::new();
         let mut identity: Option<String> = None;
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
+        let mut screen_mods: Vec<(&str, &Call)> = Vec::new();
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
@@ -4812,11 +4814,11 @@ impl<'a> Emitter<'a> {
                 // other target it is reported until that host exists.
                 // (A node that gives one its own meaning keeps it: `GroupedSection`'s `title`.)
                 n if category(n) == "screen" && !node_owns(chain.name, n) => {
-                    if !self.island_target {
-                        self.unsupported(
-                            call.callee.span,
-                            format!("`.{n}` (the screen's chrome) outside an island, until the native host (ADR 0004)"),
-                        );
+                    // In an island the host's screen (React Native's) draws it; in a module of the
+                    // native host (one that is not an island) the runtime's `ScreenChrome` does
+                    // (below).
+                    if self.island.is_none() {
+                        screen_mods.push((n, call));
                     }
                 }
                 // A press on a view of the app (`MediaBox(…).onPress { }`): the view's modifier.
@@ -4914,6 +4916,9 @@ impl<'a> Emitter<'a> {
         } else {
             return None;
         };
+        // The screen's chrome (ADR 0004's native host): its header floating over it.
+        let drawn =
+            if screen_mods.is_empty() { drawn } else { self.screen_chrome(&screen_mods, drawn, indent) };
         let drawn = match identity {
             Some(k) => {
                 let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
@@ -4942,6 +4947,135 @@ impl<'a> Emitter<'a> {
             }
         });
         found
+    }
+
+    /// The screen's chrome around `drawn`, the screen's root view (ADR 0004's native host):
+    /// `ScreenChrome` with Bloom's floating `PageHeader`, from the screen's `.title`, `.toolbar`,
+    /// `.toolbarLeading` and `.onBack`, or from `.header(Header(…))` (its title, a text or a
+    /// view, and its own toolbars and `.titleAlign`); `.header(false)` draws none.
+    fn screen_chrome(&mut self, mods: &[(&str, &Call)], drawn: String, indent: usize) -> String {
+        let p = pad(indent);
+        let mut args: Vec<String> = Vec::new();
+        let mut none = false;
+        for (name, call) in mods {
+            match *name {
+                "title" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.expr(&a.value);
+                        args.push(format!("title = {v}"));
+                    }
+                }
+                "toolbar" | "toolbarLeading" => {
+                    let slot = if *name == "toolbar" { "toolbar" } else { "leading" };
+                    let views = self.chrome_views(call, indent + 2);
+                    args.push(format!("{slot} = {views}"));
+                }
+                "onBack" => {
+                    let action = match call.trailing.as_deref() {
+                        Some(c) => self.closure(c),
+                        None => call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default(),
+                    };
+                    args.push(format!("onBack = {action}"));
+                }
+                "header" => match call.args.first().map(|a| &a.value) {
+                    Some(v) if matches!(&v.kind, ExprKind::Bool(false)) => none = true,
+                    Some(v) if matches!(&v.kind, ExprKind::Bool(true)) => {}
+                    Some(v) => match unwind(v) {
+                        Some(h) if h.name == "Header" => {
+                            if let Some(t) = h.call.args.first() {
+                                if matches!(self.ty_of(&t.value), Some(Ty::View(_))) {
+                                    let view = self.view_arg(&t.value, indent + 2);
+                                    args.push(format!("titleView = {view}"));
+                                } else {
+                                    let v = self.expr(&t.value);
+                                    args.push(format!("title = {v}"));
+                                }
+                            }
+                            for (m, c) in &h.mods {
+                                match *m {
+                                    "toolbar" | "toolbarLeading" => {
+                                        let slot = if *m == "toolbar" { "toolbar" } else { "leading" };
+                                        let views = self.chrome_views(c, indent + 2);
+                                        args.push(format!("{slot} = {views}"));
+                                    }
+                                    "titleAlign" => {
+                                        if let Some(a) = c.args.first() {
+                                            let v = self.token_or_expr("Header", "textAlign", &a.value);
+                                            args.push(format!("titleAlign = {v}"));
+                                        }
+                                    }
+                                    "onBack" => {
+                                        let action = match c.trailing.as_deref() {
+                                            Some(cl) => self.closure(cl),
+                                            None => c
+                                                .args
+                                                .first()
+                                                .map(|a| self.expr(&a.value))
+                                                .unwrap_or_default(),
+                                        };
+                                        args.push(format!("onBack = {action}"));
+                                    }
+                                    // The header's presentation is the floating one on the native host.
+                                    "presentation" => {}
+                                    other => {
+                                        self.unsupported(
+                                            c.callee.span,
+                                            format!("the header's `.{other}` on the native host"),
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                        _ => {
+                            self.unsupported(
+                                v.span,
+                                "a `.header` other than `false` or a `Header(…)` on the native host",
+                            );
+                        }
+                    },
+                    None => {}
+                },
+                other => {
+                    self.unsupported(
+                        call.callee.span,
+                        format!("`.{other}` (the screen's chrome) on the native host"),
+                    );
+                }
+            }
+        }
+        let header = if none {
+            "null".to_string()
+        } else {
+            format!(
+                "{{
+{p}  PageHeader({})
+{p}}}",
+                args.join(", ")
+            )
+        };
+        let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+        format!("{p}ScreenChrome(header = {header}) {{\n{inner}{p}}}\n")
+    }
+
+    /// A toolbar's views (`.toolbar { … }` or `.toolbar(a, b)`), as a composable lambda.
+    fn chrome_views(&mut self, call: &Call, indent: usize) -> String {
+        let p = pad(indent);
+        let mut inner = String::new();
+        if let Some(c) = call.trailing.as_deref() {
+            self.scopes.push("row");
+            inner.push_str(&self.view_block(&c.body, indent + 1, None));
+            self.scopes.pop();
+        }
+        for a in &call.args {
+            match self.view_expr(&a.value, indent + 1, None) {
+                Some(text) => inner.push_str(&text),
+                None => {
+                    let what = self.unsupported(a.value.span, "this toolbar item");
+                    inner.push_str(&format!("{}{what}\n", pad(indent + 1)));
+                }
+            }
+        }
+        format!("{{\n{inner}{p}}}")
     }
 
     /// In a `ViewModifier`'s body, `content` with its modifiers (`content.padding(.md)`): the

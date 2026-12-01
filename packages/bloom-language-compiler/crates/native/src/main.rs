@@ -65,7 +65,7 @@ fn main() -> ExitCode {
     let (Some(target), Some(package)) = (target, package) else { return usage() };
     let started = std::time::Instant::now();
     let std: Vec<&str> = std_modules.iter().map(String::as_str).collect();
-    let program = match bloom_native::load_modules(&package, &std, only.as_deref()) {
+    let mut program = match bloom_native::load_modules(&package, &std, only.as_deref()) {
         Ok(p) => p,
         Err(problems) => {
             for p in problems {
@@ -74,6 +74,11 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // An app project (`--android-project`, ADR 0004's native host): the modules named are the
+    // app's root, not islands in a React Native host, so the app draws its screens' chrome.
+    if project.is_some() {
+        program.islands.clear();
+    }
     let emitted = match bloom_native::emit(&program, target) {
         Ok(e) => e,
         Err(problems) => {
