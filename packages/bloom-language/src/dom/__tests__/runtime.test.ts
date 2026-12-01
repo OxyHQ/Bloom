@@ -25,7 +25,10 @@ import {
   Menu,
   Section,
   Divider,
+  EdgeScrim,
   m$checked,
+  m$color,
+  m$frame,
   m$destructive,
   m$keepOpen,
   m$selection,
@@ -1406,6 +1409,69 @@ describe("Menu: a trigger and its rows (Bloom's web DropdownMenu)", () => {
     expect(open()).toBe(false);
     await flush();
     expect(menu()).toBeNull();
+    dispose();
+  });
+});
+
+describe("EdgeScrim: Bloom's scrim, an SVG gradient over its box", () => {
+  const stops = (e: Element) => [...e.querySelectorAll('stop')];
+
+  test('solid at its edge, along the smoothstep ramp, from the surface fill', async () => {
+    const root = host();
+    const [edge, setEdge] = $signal('bottom');
+    const dispose = mount(() => m$frame(EdgeScrim(edge), { height: 96 }), root);
+    const e = root.firstElementChild as HTMLElement;
+    expect(e.style.height).toBe('96px');
+    expect(e.style.pointerEvents).toBe('none');
+    const gradient = e.querySelector('linearGradient') as Element;
+    expect([gradient.getAttribute('y1'), gradient.getAttribute('y2')]).toEqual(['1', '0']);
+    const drawn = stops(e);
+    expect(drawn).toHaveLength(17);
+    expect(drawn.map((s) => s.getAttribute('stop-opacity'))).toEqual([
+      '1',
+      '0.9888',
+      '0.957',
+      '0.9077',
+      '0.8438',
+      '0.7681',
+      '0.6836',
+      '0.5933',
+      '0.5',
+      '0.4067',
+      '0.3164',
+      '0.2319',
+      '0.1563',
+      '0.0923',
+      '0.043',
+      '0.0112',
+      '0',
+    ]);
+    expect(drawn[0]?.style.getPropertyValue('stop-color')).toBe(
+      'var(--bloom-surface, var(--background))',
+    );
+    expect(e.querySelector('rect')?.getAttribute('fill')).toBe(`url(#${gradient.id})`);
+    setEdge('top');
+    await flush();
+    expect([gradient.getAttribute('y1'), gradient.getAttribute('y2')]).toEqual(['0', '1']);
+    dispose();
+  });
+
+  test('.color names its colour, a role at an opacity', () => {
+    const root = host();
+    const dispose = mount(
+      () => VStack(m$color(EdgeScrim('top'), 'primary'), m$color(EdgeScrim('top'), 'error/60')),
+      root,
+    );
+    const [first, second] = [...root.querySelectorAll('linearGradient')];
+    expect(stops(first as Element)[0]?.style.getPropertyValue('stop-color')).toBe('var(--primary)');
+    // A role at an opacity: the role, its opacity under each stop's (an rgba() stop's alpha).
+    const faded = stops(second as Element);
+    expect(faded[0]?.style.getPropertyValue('stop-color')).toBe('var(--error)');
+    expect(faded.map((s) => s.getAttribute('stop-opacity')).slice(0, 2)).toEqual([
+      '0.6',
+      String(0.9888 * 0.6),
+    ]);
+    expect(first?.id).not.toBe(second?.id);
     dispose();
   });
 });

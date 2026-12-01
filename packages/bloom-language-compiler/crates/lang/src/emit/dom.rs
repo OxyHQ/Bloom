@@ -49,6 +49,8 @@ pub(crate) const NODES: &[&str] = &[
     "Checkbox",
     "Icon",
     "Dialog",
+    // Bloom's `EdgeScrim`: a colour fading from one edge (an SVG gradient, as Bloom's web draws it).
+    "EdgeScrim",
     // A menu (`menu.ts`): its trigger and rows.
     "Menu",
     "Item",
@@ -102,6 +104,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "controlSize",
     "style",
     "tint",
+    "color",
     "shape",
     "loading",
     "readOnly",

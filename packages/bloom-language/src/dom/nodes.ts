@@ -7,7 +7,7 @@
 import { bind, bindClass, type Child, doc, el, insert, type Node } from './core';
 import { taker } from './environment';
 import { GLYPHS } from './icons.generated';
-import { iconSize, space } from './tokens.generated';
+import { colors, iconSize, opacity as tokenOpacity, space } from './tokens.generated';
 import { type Listbox, openListbox } from './listbox';
 import {
   closeLayer,
@@ -285,6 +285,87 @@ export function GroupedSectionItem(title: Value<string>): BloomElement {
 export { $v };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * How much of an `EdgeScrim`'s colour survives down its ramp, 17 stops from its solid edge:
+ * smoothstep, as Bloom's `EdgeScrim` draws it (`SCRIM_STOPS`, rounded to 4 places).
+ */
+const SCRIM_STOPS: readonly (readonly [number, number])[] = Array.from({ length: 17 }, (_, i) => {
+  const t = i / 16;
+  return [t, Math.round((1 - t * t * (3 - 2 * t)) * 1e4) / 1e4] as const;
+});
+/** The fill of the surface a scrim is drawn on: what a Bloom container publishes, else the page's. */
+const SURFACE_FILL = 'var(--bloom-surface, var(--background))';
+let scrims = 0;
+
+/**
+ * A colour token as a scrim's stops paint it: the colour (a role, the surface's fill) and the
+ * opacity it is at (`primary/60`), which multiplies each stop's own, as an `rgba()` stop colour
+ * does under Bloom's `stopOpacity`.
+ */
+function scrimColor(token: string | null | undefined): readonly [string, number] {
+  if (token == null) return [SURFACE_FILL, 1];
+  const [name, opacity] = token.split('/') as [string, string | undefined];
+  const color = name === 'surfaceFill' ? SURFACE_FILL : (colors[name] ?? name);
+  return [color, opacity === undefined ? 1 : Number(tokenOpacity[opacity] ?? opacity)];
+}
+
+/**
+ * Bloom's `EdgeScrim`: its colour solid at `edge` and fading to nothing at the other edge, an
+ * SVG gradient over its whole box as Bloom draws it on the web (the same stops, the colour and
+ * its opacity apart). It stretches across its stack; its height is its `.frame(height:)`, and
+ * it takes no presses. `.color(…)` names its colour; by default it is the surface's fill.
+ */
+export function EdgeScrim(edge: Value<string>): BloomElement {
+  const e: BloomElement = el('div');
+  e.style.setProperty('position', 'relative');
+  e.style.setProperty('align-self', 'stretch');
+  e.style.setProperty('pointer-events', 'none');
+  const id = `bl-scrim-${++scrims}`;
+  const s = doc().createElementNS(SVG_NS, 'svg');
+  s.setAttribute('width', '100%');
+  s.setAttribute('height', '100%');
+  s.setAttribute('aria-hidden', 'true');
+  s.setAttribute('style', 'position:absolute;inset:0');
+  const gradient = doc().createElementNS(SVG_NS, 'linearGradient');
+  gradient.setAttribute('id', id);
+  gradient.setAttribute('x1', '0');
+  gradient.setAttribute('x2', '0');
+  const stops = SCRIM_STOPS.map(([offset]) => {
+    const stop = doc().createElementNS(SVG_NS, 'stop');
+    stop.setAttribute('offset', String(offset));
+    gradient.appendChild(stop);
+    return stop;
+  });
+  const defs = doc().createElementNS(SVG_NS, 'defs');
+  defs.appendChild(gradient);
+  const rect = doc().createElementNS(SVG_NS, 'rect');
+  for (const [k, v] of [
+    ['x', '0'],
+    ['y', '0'],
+    ['width', '100%'],
+    ['height', '100%'],
+    ['fill', `url(#${id})`],
+  ]) {
+    rect.setAttribute(k as string, v as string);
+  }
+  s.append(defs, rect);
+  e.appendChild(s);
+  bind(edge, (v) => {
+    const bottom = v === 'bottom';
+    gradient.setAttribute('y1', bottom ? '1' : '0');
+    gradient.setAttribute('y2', bottom ? '0' : '1');
+  });
+  const paint = (token: string | null | undefined) => {
+    const [color, alpha] = scrimColor(token);
+    stops.forEach((stop, i) => {
+      stop.style.setProperty('stop-color', color);
+      stop.setAttribute('stop-opacity', String((SCRIM_STOPS[i]?.[1] ?? 0) * alpha));
+    });
+  };
+  paint(undefined);
+  return own(e, { color: (v: Value<string>) => bind(v, paint) });
+}
 
 /** An SVG of one path: a glyph (`fill`) or a stroke. */
 function svg(

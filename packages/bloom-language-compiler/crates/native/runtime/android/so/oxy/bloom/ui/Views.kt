@@ -1311,6 +1311,38 @@ fun LinearGradient(
 }
 
 /**
+ * How much of an `EdgeScrim`'s colour survives down its ramp, 17 stops from its solid edge:
+ * smoothstep, as Bloom's `EdgeScrim.tsx` draws it (`SCRIM_STOPS`, rounded to 4 places).
+ */
+private val ScrimStops: List<Pair<Float, Float>> = List(17) { i ->
+  val t = i / 16f
+  t to (kotlin.math.round((1f - t * t * (3f - 2f * t)) * 1e4f) / 1e4f)
+}
+
+/**
+ * `EdgeScrim(.bottom)` (Bloom's `EdgeScrim`): [color] solid at [edge] (`top` or `bottom`) and fading
+ * to nothing at the other, a vertical gradient with Bloom's smoothstep stops, the colour's own alpha
+ * kept under each stop's. It spans the width it is given, a side its frame sets winning (the frame
+ * comes first in [modifier]); its height is its frame's. It fades from the surface it is drawn on
+ * ([Colors.surfaceFill]) unless `.color(…)` names a colour.
+ */
+@Composable
+fun EdgeScrim(edge: Edge = Edge.top, color: Color = Colors.surfaceFill, modifier: Modifier = Modifier) {
+  val bottom = edge == Edge.bottom
+  val stops = remember(color, bottom) {
+    val drawn = ScrimStops.map { (at, alpha) ->
+      (if (bottom) 1f - at else at) to color.copy(alpha = color.alpha * alpha)
+    }
+    (if (bottom) drawn.reversed() else drawn).toTypedArray()
+  }
+  Box(
+    modifier.fillMaxWidth().drawBehind {
+      drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(*stops))
+    },
+  )
+}
+
+/**
  * A subtle button's fill and label per tone (Bloom's `resolveAccentColors(…, 'subtle')`): the
  * tone's tint behind its accent text; a tone with no tint of its own takes the muted fill.
  */

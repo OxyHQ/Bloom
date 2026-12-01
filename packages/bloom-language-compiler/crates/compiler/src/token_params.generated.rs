@@ -460,6 +460,7 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "activityHeatmap.spacing(space)", constructor: "ActivityHeatmap", call: "ActivityHeatmap().spacing(@)", sets: &["space"], tokens: &[], opacity: false },
     TokenParam { label: "tagField.tint(tint: accentTone)", constructor: "TagField", call: "TagField().tint(@)", sets: &["accentTone"], tokens: &[], opacity: false },
     TokenParam { label: "tagField.size(size: controlSize)", constructor: "TagField", call: "TagField().size(@)", sets: &["controlSize"], tokens: &[], opacity: false },
+    TokenParam { label: "edgeScrim.color(color)", constructor: "EdgeScrim", call: "EdgeScrim().color(@)", sets: &["color"], tokens: &[], opacity: true },
     TokenParam { label: "video.contentFit(contentFit)", constructor: "Video", call: "Video().contentFit(@)", sets: &["contentFit"], tokens: &[], opacity: false },
     TokenParam { label: "video.videoGravity(videoGravity)", constructor: "Video", call: "Video().videoGravity(@)", sets: &["videoGravity"], tokens: &[], opacity: false },
     TokenParam { label: "video.controls(videoControls)", constructor: "Video", call: "Video().controls(@)", sets: &["videoControls"], tokens: &[], opacity: false },

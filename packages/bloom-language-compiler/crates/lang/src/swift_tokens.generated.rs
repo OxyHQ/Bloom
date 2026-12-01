@@ -209,6 +209,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("scale", &[("dip", "dip"), ("pressed", "pressed"), ("full", "full"), ("swell", "swell")]),
     ("screenKind", &[("document", "document"), ("collection", "collection"), ("table", "table"), ("canvas", "canvas"), ("form", "form")]),
     ("screenScroll", &[("auto", "auto"), ("content", "content"), ("none", "none")]),
+    ("scrimEdge", &[("top", "top"), ("bottom", "bottom")]),
     ("scrimFalloff", &[("smooth", "smooth"), ("linear", "linear")]),
     ("scrollbarSide", &[("end", "end"), ("start", "start")]),
     ("scrollbarSize", &[("sm", "sm"), ("md", "md")]),
