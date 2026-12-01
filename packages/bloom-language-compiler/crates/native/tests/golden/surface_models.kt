@@ -59,9 +59,9 @@ class Counter {
 @Composable
 fun FeedScreen(modifier: Modifier = Modifier) {
   var model by remember { mutableStateOf(FeedModel(source = "home")) }
-  LaunchedEffect(Unit) {
+  LaunchedEffect(Unit) { bloomCatching {
     model.load()
-  }
+  } }
   VStack(modifier = modifier) {
     if (model.isLoading) {
       Text("Loading")

@@ -22,7 +22,7 @@ enum class Mode {
 
 @Composable
 inline fun Row(id: String?, mode: Mode, modifier: Modifier = Modifier) {
-  val scope = rememberCoroutineScope()
+  val scope = rememberBloomScope()
   VStack(modifier = modifier) {
     Button({
       Text("a")
