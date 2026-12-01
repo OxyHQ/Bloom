@@ -1,0 +1,32 @@
+// Images on the DOM (ADR 0004): Bloom's `BloomImage` as the shared post row draws it. A picture at
+// the column's width and its own ratio, cropped to cover; one in a fixed box (a link's cover) over
+// the surface; a strip of cells that crop it; one contained, filled and centred; a rounded one;
+// and one named for assistive technology.
+
+private let WIDE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAUCAYAAADskT9PAAAArUlEQVR4AaXBQU1YARAFwGmym+eiZy6ce6mE3kjQghzkIAITPyugiHgzv75f/v4PgkMQHILgEASHIDi8ffwWHIJDEByC4BAEhyAYq7MqY3VWZazOqoxH51EZq7MqY3VWZazOqoxH51EZq7Mq8/7nUxAcguAQBIcgOATB4ev1n+AQHILgEASHIDgEwVidVRmPzqMyVmdVxuqsylidVRmPzqMyVmdVxuqsylidVfkBXEoiDOws04IAAAAASUVORK5CYII="
+private let TALL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAYCAYAAADOMhxqAAAAkklEQVR4AW3BQU1DURQFwCG5J1cDGzbdIIIEA11XC3KQUxE18fIFgIEz8/b6/PpbLC4sFt8/HxaLC4vFiC6qEV1UI7qoxtEd1YguqhFdVCO6qMbRHdWILqoRXVQjuqjmcfu1WFxYLJ7vd4vFhcViRBfViC6qEV1U4+iOakQX1YguqhFdVOPojmpEF9WILqoRXVT/o6kSMK/CVLsAAAAASUVORK5CYII="
+private let COVER = 140.0
+private let CELL = 96.0
+
+public struct Images: View {
+  @State private var wide = true
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .md) {
+        Image(wide ? WIDE : TALL).contentFit(.cover).frame(width: .full).aspectRatio(1.5556).corner("15")
+        Image(WIDE).contentFit(.cover).frame(width: .full, height: COVER).background(.surface)
+        HStack(spacing: .xs) {
+          Image(TALL).contentFit(.cover).frame(width: CELL, height: CELL).corner(.md)
+          Image(TALL).contentFit(.contain).frame(width: CELL, height: CELL).background(.mutedFill)
+          Image(WIDE).contentFit(.fill).frame(width: CELL, height: CELL)
+          Image(WIDE).contentFit(.none).frame(width: CELL, height: CELL).background(.mutedFill)
+        }
+        Image(WIDE, "A field of four colours").frame(width: CELL, height: CELL).testID("named")
+        Button("Swap") { wide = !wide }.testID("swap")
+        Text("wide=\(wide)").testID("out")
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

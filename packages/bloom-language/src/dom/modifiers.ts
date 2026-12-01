@@ -274,7 +274,9 @@ export function m$corner(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (r) => {
     const t = typeof r === 'number' ? r : tokens.corner[r];
-    return { 'border-radius': t === undefined ? String(r) : px(t), overflow: 'hidden' };
+    // A radius written as a number (`.corner("15")`) is points, as `space` reads one.
+    const radius = t === undefined ? (space(String(r)) ?? String(r)) : px(t);
+    return { 'border-radius': radius, overflow: 'hidden' };
   });
   return e;
 }
@@ -591,6 +593,18 @@ export const m$active = /* @__PURE__ */ ownModifier('active');
 export const m$count = /* @__PURE__ */ ownModifier('count');
 export const m$countFormat = /* @__PURE__ */ ownModifier('countFormat');
 export const m$showZeroCounts = /* @__PURE__ */ ownModifier('showZeroCounts');
+// An image's own (`Image`).
+export const m$contentFit = /* @__PURE__ */ ownModifier('contentFit');
+/**
+ * `.aspectRatio(r)`: width over height. An image's own (it may then take its column's width);
+ * any other view's box.
+ */
+export function m$aspectRatio(node: Node, v: Value<number | null | undefined>): BloomElement {
+  const e = element(node);
+  if (ownCall(e, 'aspectRatio', [v])) return e;
+  bindStyle(e, v, (r) => ({ 'aspect-ratio': r == null ? undefined : `${r} / 1` }));
+  return e;
+}
 // A ZStack's own (`ZStack`).
 export const m$alignment = /* @__PURE__ */ ownModifier('alignment');
 // A field's own (`Field`).

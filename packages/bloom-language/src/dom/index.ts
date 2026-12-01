@@ -34,6 +34,7 @@ export { ListItem, type ListText } from './list-item';
 export { Field } from './field';
 export { TrustBadge } from './trust-badge';
 export { Action, ActionBar } from './action-bar';
+export { Image } from './image';
 export { Item, Menu, Section } from './menu';
 export * from './modifiers';
 export {

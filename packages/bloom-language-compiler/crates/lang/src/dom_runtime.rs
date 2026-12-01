@@ -59,6 +59,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("trust-badge.ts", include_str!("../../../../bloom-language/src/dom/trust-badge.ts")),
     ("trust-badge.generated.ts", include_str!("../../../../bloom-language/src/dom/trust-badge.generated.ts")),
     ("action-bar.ts", include_str!("../../../../bloom-language/src/dom/action-bar.ts")),
+    ("image.ts", include_str!("../../../../bloom-language/src/dom/image.ts")),
 ];
 
 /// Each published specifier and the file of the embedded copy it resolves to in a DOM build.

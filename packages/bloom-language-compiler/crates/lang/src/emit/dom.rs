@@ -71,6 +71,8 @@ pub(crate) const NODES: &[&str] = &[
     // An action bar and its actions (`action-bar.ts`).
     "ActionBar",
     "Action",
+    // An image (`image.ts`).
+    "Image",
 ];
 
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
@@ -88,6 +90,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "alignSelf",
     "wrap",
     "offset",
+    "aspectRatio",
     // Paint.
     "foreground",
     "foregroundStyle",
@@ -200,6 +203,15 @@ const NODE_MODIFIERS: &[(&str, &[&str])] = &[
     ("alignment", &["ZStack"]),
     // A text's lines (`modifiers.ts`, `m$textAlign`).
     ("textAlign", &["Text"]),
+    // How an image's picture fills its box (`image.ts`).
+    ("contentFit", &["Image"]),
+];
+
+/// Modifiers the DOM applies on other nodes that these nodes do not draw yet (by constructor): one
+/// on such a node is B0960 naming both, not a modifier that does nothing.
+const NODE_UNDRAWN: &[(&str, &[&str])] = &[
+    // An image's tint (react-native-web's SVG flood filter).
+    ("Image", &["tint"]),
 ];
 
 /// The modifiers that set an environment value for what is inside the view (spec §7.4): the chain
@@ -1302,12 +1314,19 @@ impl Emitter<'_> {
                 if !MODIFIERS.contains(&name.name.as_str()) && node_own.is_none() {
                     return Some(self.dom_unsupported(name.span, format!("`.{}`", name.name)));
                 }
-                if let Some((_, nodes)) = node_own {
-                    let base = self.dom_chain_node(receiver);
-                    if !base.is_some_and(|ctor| nodes.contains(&ctor)) {
-                        let on = base.map_or_else(|| "a view".to_string(), |ctor| format!("`{ctor}`"));
-                        return Some(self.dom_unsupported(name.span, format!("`.{}` on {on}", name.name)));
-                    }
+                let base = self.dom_chain_node(receiver);
+                if let Some((_, nodes)) = node_own
+                    && !base.is_some_and(|ctor| nodes.contains(&ctor))
+                {
+                    let on = base.map_or_else(|| "a view".to_string(), |ctor| format!("`{ctor}`"));
+                    return Some(self.dom_unsupported(name.span, format!("`.{}` on {on}", name.name)));
+                }
+                if let Some(ctor) = base
+                    && NODE_UNDRAWN
+                        .iter()
+                        .any(|(node, names)| *node == ctor && names.contains(&name.name.as_str()))
+                {
+                    return Some(self.dom_unsupported(name.span, format!("`.{}` on `{ctor}`", name.name)));
                 }
                 let receiver = self.dom_receiver(receiver);
                 // A value for what is inside: its chain is built under `$provide`, which holds it.

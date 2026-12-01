@@ -996,6 +996,55 @@ svg.bl-avatar-ring {
 }
 /*end*/
 
+/*needs:bl-img*/
+/* An image (`image/BloomImage.tsx`, react-native-web's `Image`): a clipped box, a stacking context,
+   its picture a background layer under what the box paints, and a hidden `<img>` naming it. */
+.bl-img {
+  display: flex;
+  flex-direction: column;
+  flex-basis: auto;
+  flex-shrink: 0;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 0;
+  overflow: hidden;
+}
+.bl-img-stretch {
+  align-self: stretch;
+}
+.bl-h > .bl-img-stretch {
+  align-self: auto;
+}
+.bl-img-layer,
+.bl-img-a11y {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+.bl-img-layer {
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+.bl-img[data-fit="contain"] > .bl-img-layer {
+  background-size: contain;
+}
+.bl-img[data-fit="stretch"] > .bl-img-layer {
+  background-size: 100% 100%;
+}
+.bl-img[data-fit="center"] > .bl-img-layer {
+  background-size: auto;
+}
+.bl-img-a11y {
+  opacity: 0;
+}
+/*end*/
+
 /*needs:bl-trust*/
 /* TrustBadge (`trust-badge/TrustBadge.tsx`): a box of its size centring the seal. */
 .bl-trust {

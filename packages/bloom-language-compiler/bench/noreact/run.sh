@@ -118,4 +118,9 @@ if [ "$view" = "Settings/Offsets" ]; then
     --steps 'press:nudge;press:nudge;tab;key:Enter' \
     --expect '1:out=nudged=true' --expect '2:out=nudged=false' | tail -1
 fi
+# A screen of images: a picture a state swaps, there and back, on both paths.
+if [ "$view" = "Settings/Images" ]; then
+  node "$here/verify-inputs.mjs" --react "$out/react" --dom "$out/dom" \
+    --steps 'press:swap;press:swap' --expect '1:out=wide=false' --expect '2:out=wide=true' | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

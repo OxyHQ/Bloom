@@ -127,6 +127,7 @@ const DOM_CONSTRUCTORS = [
   'TrustBadge',
   'Action',
   'ActionBar',
+  'Image',
 ];
 const domKinds = new Set(
   Object.entries(spec.nodes as Record<string, { constructors?: string[] }>)
