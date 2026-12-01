@@ -867,6 +867,10 @@ fn helper_text(name: &str) -> &'static str {
         "index" => {
             "function $index(index: number): number | undefined {\n  return index < 0 ? undefined : index;\n}"
         }
+        // A `@rest` field's value: the struct's object less its named keys.
+        "rest" => {
+            "function $rest(value: object, named: readonly string[]): Readonly<Record<string, unknown>> {\n  const out: Record<string, unknown> = {};\n  for (const [key, member] of Object.entries(value)) {\n    if (!named.includes(key)) out[key] = member;\n  }\n  return out;\n}"
+        }
         "errorField" => {
             "function $errorField(error: unknown, name: \"message\" | \"name\"): string {\n  if (typeof error !== \"object\" || error === null) return String(error);\n  const value = (error as Record<string, unknown>)[name];\n  if (typeof value === \"string\") return value;\n  const kind = (error as { kind?: unknown }).kind;\n  if (typeof kind === \"string\") return kind;\n  return name === \"name\" ? (error.constructor?.name ?? \"Error\") : String(error);\n}"
         }
@@ -1457,6 +1461,10 @@ impl<'a> Emitter<'a> {
     fn ts_field(&mut self, field: &FieldDef, vars: bool) -> String {
         let mutable = vars && field.mutable;
         let readonly = if mutable { "" } else { "readonly " };
+        // A fixed `let` (`let paid = false`): its literal is its type.
+        if let Some(text) = field.fixed() {
+            return format!("readonly {}: {text};", prop_key(&field.name));
+        }
         // A field whose default is `none` may be left out (`readonly boosts?: number`), as a TS
         // caller that builds the record does; any other default is written by Bloom's own
         // construction, so it stays required.
@@ -2116,6 +2124,31 @@ impl<'a> Emitter<'a> {
         format!("{props_name}<{}>", args.join(", "))
     }
 
+    /// A struct's `@rest` field (by `ty`, optional or not): its name, and the named keys its
+    /// value leaves out as a TS array (`["first", "last"]`).
+    fn rest_of(&self, ty: &Ty) -> Option<(String, String)> {
+        let ty = match ty {
+            Ty::Option(inner) => &**inner,
+            other => other,
+        };
+        let Ty::Adt(def, _) = ty else { return None };
+        let fields = match &self.ck.defs.get(*def)?.kind {
+            DefKind::Struct(fields) => fields,
+            _ => return None,
+        };
+        let rest = fields.iter().find(|f| f.rest)?;
+        let named: Vec<String> = fields.iter().filter(|f| !f.rest).map(|f| string_literal(&f.name)).collect();
+        Some((rest.name.clone(), format!("[{}]", named.join(", "))))
+    }
+
+    /// `$rest(value, [named])`: a `@rest` field's value read from its struct's object.
+    fn rest_read(&mut self, value: Frag, named: &str) -> Frag {
+        self.helpers.insert("rest");
+        let mut out = Frag::of("$rest(");
+        out.f(value).s(&format!(", {named})"));
+        out
+    }
+
     fn def_of(&self, name: &str) -> Option<DefId> {
         self.ck.defs.iter().position(|d| d.name == name && d.origin == Origin::Local)
     }
@@ -2133,12 +2166,18 @@ impl<'a> Emitter<'a> {
             );
         }
         let vars = self.ck.swift_structs.contains(&def);
-        let fields: Vec<String> = self.ck.defs[def]
+        let mut fields: Vec<String> = self.ck.defs[def]
             .fields()
             .to_vec()
             .iter()
+            .filter(|f| !f.rest)
             .map(|f| format!("  {}", self.ts_field(f, vars)))
             .collect();
+        // `@rest`: the object's other keys are its own (`{ …named } & { readonly [key: string]:
+        // unknown }`), as the wire's are.
+        if self.ck.defs[def].fields().iter().any(|f| f.rest) {
+            fields.push("  readonly [key: string]: unknown;".into());
+        }
         Frag::at(
             s.name.span,
             format!(
@@ -5249,6 +5288,22 @@ impl<'a> Emitter<'a> {
             }
             return out;
         }
+        // `name.extra` of a `@rest` field: the object less its named keys.
+        if res == Some(FieldRes::Field)
+            && let Some((rest, named)) = self.rest_of(&self.expr_ty(object))
+            && rest == name.name
+        {
+            if opt || self.ck.chain_links.contains(&object.id) {
+                let value = self.path_or_temp(object);
+                let read = self.rest_read(Frag::of(value.clone()), &named);
+                let mut out = Frag::of(format!("({value} == null ? undefined : "));
+                out.f(read).s(")");
+                self.guarded.insert(expr.id);
+                return out;
+            }
+            let value = self.expr(object);
+            return self.rest_read(value, &named);
+        }
         let wraps = match &res {
             Some(FieldRes::Extension(_) | FieldRes::Witness { .. }) => true,
             Some(FieldRes::Prop { recv, name: prop }) => !matches!(
@@ -6012,9 +6067,10 @@ impl<'a> Emitter<'a> {
                     && matches!(self.ck.defs[*d].kind, DefKind::Struct(_)) =>
             {
                 let have = self.ck.defs[*s].fields();
-                let fields: Vec<String> = self.ck.defs[*d]
+                let mut fields: Vec<String> = self.ck.defs[*d]
                     .fields()
                     .iter()
+                    .filter(|f| !f.rest)
                     .map(|f| {
                         let read = member_path(value, &f.name);
                         let inner = match have.iter().find(|h| h.name == f.name) {
@@ -6024,6 +6080,10 @@ impl<'a> Emitter<'a> {
                         format!("{}: {inner}", prop_key(&f.name))
                     })
                     .collect();
+                // A `@rest` struct keeps the TS object's other keys: they are its own.
+                if self.ck.defs[*d].fields().iter().any(|f| f.rest) {
+                    fields.insert(0, format!("...{value}"));
+                }
                 format!("({{ {} }})", fields.join(", "))
             }
             // A TS value Bloom could not type, where a struct is expected: its declared fields by name
@@ -6031,9 +6091,10 @@ impl<'a> Emitter<'a> {
             (Ty::Foreign(_) | Ty::Unknown, Ty::Adt(d, _))
                 if matches!(self.ck.defs[*d].kind, DefKind::Struct(_)) =>
             {
-                let fields: Vec<String> = self.ck.defs[*d]
+                let mut fields: Vec<String> = self.ck.defs[*d]
                     .fields()
                     .iter()
+                    .filter(|f| !f.rest)
                     .map(|f| {
                         let read = member_path(value, &f.name);
                         format!(
@@ -6043,6 +6104,9 @@ impl<'a> Emitter<'a> {
                         )
                     })
                     .collect();
+                if self.ck.defs[*d].fields().iter().any(|f| f.rest) {
+                    fields.insert(0, format!("...({value} as object)"));
+                }
                 format!("({{ {} }})", fields.join(", "))
             }
             (Ty::Option(a), Ty::Option(b)) => {
@@ -7133,6 +7197,10 @@ impl<'a> Emitter<'a> {
         let given: HashMap<&str, &Expr> =
             call.args.iter().filter_map(|a| a.label.as_ref().map(|l| (l.name.as_str(), &a.value))).collect();
         let mut entries: Vec<Frag> = Vec::new();
+        // A `@rest` field's value: spread first (`{ ...$rest(extra, [named]), first: … }`), so the
+        // named fields are the object's own and the others its keys.
+        let rest_named = self.rest_of(&Ty::Adt(def, Vec::new())).map(|(_, named)| named);
+        let mut rest_value: Option<Frag> = None;
         if partial {
             for arg in call.args.iter().filter(|a| a.spread) {
                 let mut entry = Frag::of("...");
@@ -7155,6 +7223,15 @@ impl<'a> Emitter<'a> {
             }
             for field in &fields {
                 if given.contains_key(field.name.as_str()) {
+                    continue;
+                }
+                if field.rest {
+                    // A spread struct's other keys (the last spread's), or the default.
+                    rest_value = match spreads.last() {
+                        Some((subject, _, true)) => Some(Frag::of(format!("({subject} ?? {{}})"))),
+                        Some((subject, _, false)) => Some(Frag::of(subject.clone())),
+                        None => self.field_default(field),
+                    };
                     continue;
                 }
                 // `QueryOptions(queryKey:, queryFn:)`: an option left out is not in the object,
@@ -7195,6 +7272,10 @@ impl<'a> Emitter<'a> {
         }
         for arg in &call.args {
             if let Some(label) = &arg.label {
+                if rest_named.is_some() && fields.iter().any(|f| f.rest && f.name == label.name) {
+                    rest_value = Some(self.expr(&arg.value));
+                    continue;
+                }
                 // `enabled: none` given for a field that may be absent is left out, as a field
                 // not given is.
                 if matches!(arg.value.kind, ExprKind::None)
@@ -7222,6 +7303,11 @@ impl<'a> Emitter<'a> {
                 entry.f(value);
                 entries.push(entry);
             }
+        }
+        if let (Some(named), Some(value)) = (&rest_named, rest_value) {
+            let mut entry = Frag::of("...");
+            entry.f(self.rest_read(value, named));
+            entries.insert(0, entry);
         }
         if entries.is_empty() { Frag::of("{}") } else { Frag::join(entries, ", ").wrap("{ ", " }") }
     }
@@ -8122,6 +8208,16 @@ impl Emitter<'_> {
                         let parts = fields
                             .iter()
                             .map(|f| {
+                                // A `@rest` field: the objects' other keys.
+                                if f.rest
+                                    && let Some((_, named)) = self.rest_of(ty)
+                                {
+                                    let (ra, rb) = (
+                                        self.rest_read(Frag::of(a), &named).text,
+                                        self.rest_read(Frag::of(b), &named).text,
+                                    );
+                                    return self.equal(&ra, &rb, &substitute(&f.ty, args), seen);
+                                }
                                 self.equal(
                                     &member_path(a, &f.name),
                                     &member_path(b, &f.name),

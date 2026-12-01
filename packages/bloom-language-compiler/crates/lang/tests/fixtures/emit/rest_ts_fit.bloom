@@ -1,0 +1,25 @@
+// `@rest let extra: [String: JSONValue]`: the object's other keys, its own on TS. A TS value where
+// such a struct is expected needs no field for it and keeps its other keys (`{ ...fan, id: … }`),
+// one Bloom cannot read (an index signature's) too.
+import { type Fan, type FanName } from "@/fans"
+
+/// The standard library's, in a package.
+public typealias JSONValue = Foreign<"unknown">
+
+public struct Name {
+  public let first: String? = none
+  public let displayName: String? = none
+  @rest public let extra: [String: JSONValue] = [:]
+}
+
+public struct Person {
+  let id: String
+  let name: String? = none
+  @rest let extra: [String: JSONValue] = [:]
+}
+
+public func nameOf(_ name: FanName) -> Name { name }
+
+public func personOf(_ fan: Fan) -> Person { fan }
+
+public func others(_ fan: Fan) -> Int { personOf(fan).extra.count }
