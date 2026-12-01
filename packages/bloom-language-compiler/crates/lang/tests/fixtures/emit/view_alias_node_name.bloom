@@ -1,0 +1,13 @@
+// A view exported under a language node's name (Mention's `public let EmptyState =
+// EmptyStateView`, which 61 files import): the module's own `EmptyState(…)` still draws the node,
+// so the binding is the module's own (`EmptyState$module`), exported as `EmptyState` beside the
+// node's import, and no two declarations of the name meet.
+public struct EmptyStateView: View {
+  var title: String? = none
+
+  var body: some View {
+    (title != none ? EmptyState(title!) : EmptyState()).style(.compact)
+  }
+}
+
+public let EmptyState = EmptyStateView

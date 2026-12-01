@@ -186,6 +186,9 @@ struct Emitter<'a> {
     temps: usize,
     imports: BTreeMap<&'static str, BTreeSet<String>>,
     type_imports: BTreeMap<String, BTreeSet<String>>,
+    /// Top-level `let`s under the name of a language value the module imports: each bound as
+    /// `name$module` and exported under its name.
+    own_bindings: HashSet<String>,
     /// The feature families the module's modifiers draw with (`.animation` → `motion`, `.alert` →
     /// `overlays`): each imported for its effect, `import "@oxy.so/bloom-language/motion";`, which
     /// registers the family's drawing. A view without it throws, naming the import.
@@ -440,17 +443,44 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             .collect(),
         dom: None,
         dom_imports: BTreeSet::new(),
+        own_bindings: HashSet::default(),
     };
     let mut body = Frag::default();
     for import in &file.imports {
         body.f(emitter.import(import));
     }
-    let mut items = Frag::default();
+    let mut pieces: Vec<(Vec<Frag>, Frag)> = Vec::with_capacity(file.items.len());
     for (index, item) in file.items.iter().enumerate() {
         emitter.item_start = item.span.start;
         emitter.statics = emitter.static_exprs(item);
         let emitted = emitter.item(index, item);
-        for hoisted in std::mem::take(&mut emitter.hoisted) {
+        pieces.push((std::mem::take(&mut emitter.hoisted), emitted));
+    }
+    // A top-level `let` under the name of a language value the module imports (`public let
+    // EmptyState = EmptyStateView` beside `EmptyState(…)`, the node): emitted again under a name
+    // of its own, as no two declarations of a name may meet in a module.
+    let imported = |e: &Emitter, name: &str| {
+        e.imports.iter().any(|(m, names)| m.starts_with(LANGUAGE) && names.contains(name))
+            || e.dom_imports.contains(name)
+    };
+    let clashes: Vec<usize> = file
+        .items
+        .iter()
+        .enumerate()
+        .filter(|(_, i)| matches!(&i.kind, ItemKind::Const(c) if imported(&emitter, &c.name.name)))
+        .map(|(index, _)| index)
+        .collect();
+    for index in clashes {
+        let item = &file.items[index];
+        emitter.own_bindings.insert(item.kind.name().name.clone());
+        emitter.item_start = item.span.start;
+        emitter.statics = emitter.static_exprs(item);
+        let emitted = emitter.item(index, item);
+        pieces[index] = (std::mem::take(&mut emitter.hoisted), emitted);
+    }
+    let mut items = Frag::default();
+    for (hoisted, emitted) in pieces {
+        for hoisted in hoisted {
             items.f(hoisted).s("\n");
         }
         if !emitted.text.is_empty() {
@@ -1560,10 +1590,21 @@ impl<'a> Emitter<'a> {
                     value.s(" as const");
                 }
                 let keyword = if c.mutable { "let" } else { "const" };
-                let mut out = Frag::at(
-                    item.span,
-                    format!("{export}{keyword} {}{annotation} = ", js_name(&c.name.name)),
-                );
+                let name = js_name(&c.name.name);
+                // `public let EmptyState = EmptyStateView` (a view under a language node's name,
+                // which the module's own `EmptyState(…)` still draws, so the node is imported):
+                // the binding is the module's own (`EmptyState$module`), exported under its name,
+                // beside the node's import (`own_bindings`).
+                if self.own_bindings.contains(&c.name.name) {
+                    let own = format!("{name}$module");
+                    let mut out = Frag::at(item.span, format!("{keyword} {own}{annotation} = "));
+                    out.f(value).s(";\n");
+                    if !export.is_empty() {
+                        out.s(&format!("export {{ {own} as {name} }};\n"));
+                    }
+                    return out;
+                }
+                let mut out = Frag::at(item.span, format!("{export}{keyword} {name}{annotation} = "));
                 out.f(value).s(";\n");
                 out
             }
