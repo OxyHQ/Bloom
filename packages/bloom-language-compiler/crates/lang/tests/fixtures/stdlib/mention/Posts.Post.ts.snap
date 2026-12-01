@@ -14,7 +14,7 @@ export interface Author {
   readonly username: string;
   readonly name: string;
   readonly avatarURL: URL | undefined;
-  readonly isVerified: boolean;
+  isVerified: boolean;
 }
 
 export function Author$$decode(value: unknown, at: string): Author {
@@ -40,9 +40,9 @@ return encodeCase(value);
 export const PostVisibility$$self: Codec<PostVisibility> = { decode: PostVisibility$$decode, encode: PostVisibility$$encode };
 
 export interface PostStats {
-  readonly likes: number;
-  readonly boosts: number;
-  readonly replies: number;
+  likes: number;
+  boosts: number;
+  replies: number;
 }
 
 export function PostStats$$decode(value: unknown, at: string): PostStats {
@@ -60,8 +60,8 @@ export interface Post {
   readonly text: string;
   readonly author: Author;
   readonly createdAt: Date;
-  readonly stats: PostStats;
-  readonly isLiked: boolean;
+  stats: PostStats;
+  isLiked: boolean;
   readonly visibility: PostVisibility;
   readonly hashtags: readonly string[];
 }
@@ -81,7 +81,7 @@ export const Post$$store: ModelStore<Post> = modelStore("Post", "id", Post$$self
 export interface FeedPage {
   readonly items: readonly Post[];
   readonly nextCursor: string | undefined;
-  readonly hasMore: boolean;
+  hasMore: boolean;
 }
 
 export function FeedPage$$decode(value: unknown, at: string): FeedPage {

@@ -1,7 +1,7 @@
 export interface Post {
   readonly id: string;
-  readonly likes: number;
-  readonly isLiked: boolean;
+  likes: number;
+  isLiked: boolean;
 }
 export declare function Post$liked(self: Post, on: boolean): Post;
 export declare function Post$label(self: Post): string;

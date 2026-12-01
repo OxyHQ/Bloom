@@ -1,7 +1,7 @@
 
 export interface Profile {
-  readonly nickname?: string | undefined;
-  readonly bio?: string | undefined;
+  nickname?: string | undefined;
+  bio?: string | undefined;
 }
 
 export function shown(name: string | undefined): string | undefined {

@@ -1,0 +1,11 @@
+export interface Draft {
+  readonly id: string;
+  title: string;
+  tags: string[];
+  counts: Record<string, number>;
+  mentions?: string[] | undefined;
+  readonly frozen: readonly string[];
+}
+export declare function makeDraft(id: string, tags: readonly string[], counts: Readonly<Record<string, number>>): Draft;
+export declare function retitled(draft: Draft, title: string): Draft;
+export declare function firstTag(draft: Draft): string | undefined;

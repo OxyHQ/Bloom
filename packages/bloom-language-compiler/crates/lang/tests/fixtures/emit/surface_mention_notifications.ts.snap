@@ -16,13 +16,13 @@ import { OxyAuthPrompt, useAuth } from "@oxy.so/services/ui/client";
 import { useTranslation } from "react-i18next";
 
 interface Prefs {
-  readonly pushEnabled: boolean;
-  readonly likes: boolean;
-  readonly boosts: boolean;
-  readonly follows: boolean;
-  readonly mentions: boolean;
-  readonly replies: boolean;
-  readonly quotes: boolean;
+  pushEnabled: boolean;
+  likes: boolean;
+  boosts: boolean;
+  follows: boolean;
+  mentions: boolean;
+  replies: boolean;
+  quotes: boolean;
 }
 
 type PrefKey = "pushEnabled" | "likes" | "boosts" | "follows" | "mentions" | "replies" | "quotes";

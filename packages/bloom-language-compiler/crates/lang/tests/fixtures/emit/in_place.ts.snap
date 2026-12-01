@@ -165,19 +165,19 @@ return [snapshot.length, [...xs]] as const;
 }
 
 export interface Bag {
-  readonly items: readonly number[];
+  items: number[];
 }
 
 export function nested(b: Bag): readonly [Bag, Bag] {
 let c = b;
-c = { ...c, items: $mutated(c.items, ($copy) => $copy.push(4)) };
-c = { ...c, items: $mutated(c.items, ($copy) => $sortNatural($copy)) };
+c = { ...c, items: ($mutated(c.items, ($copy) => $copy.push(4)) as number[]) };
+c = { ...c, items: ($mutated(c.items, ($copy) => $sortNatural($copy)) as number[]) };
 const $t5 = $removeFirst([...c.items]);
-c = { ...c, items: $mutated(c.items, ($copy) => $removeFirst($copy)) };
+c = { ...c, items: ($mutated(c.items, ($copy) => $removeFirst($copy)) as number[]) };
 const first = $t5;
 let bags: Bag[] = [b, c];
 const $t6 = 1;
-bags[$t6] = { ...bags[$t6]!, items: $mutated(bags[1]!.items, ($copy) => $copy.push(first)) };
+bags[$t6] = { ...bags[$t6]!, items: ($mutated(bags[1]!.items, ($copy) => $copy.push(first)) as number[]) };
 return [c, bags[1]!] as const;
 }
 
@@ -267,7 +267,7 @@ a = $t17[0];
 b = $t17[1];
 let bag: Bag = { items: [5] };
 const $t18 = fill([...bag.items], 9);
-bag = { ...bag, items: $t18 };
+bag = { ...bag, items: ($t18 as number[]) };
 let ys: number[] = [4];
 const $t19 = echo(ys);
 ys = $t19[1];

@@ -2,7 +2,7 @@ import { Bool$$decode, Bool$$encode, type Codec, type JSONValue, Optional$$decod
 
 export interface Note {
   readonly id: string;
-  readonly pinned: boolean;
+  pinned: boolean;
 }
 
 export function Note$$decode(value: unknown, at: string): Note {

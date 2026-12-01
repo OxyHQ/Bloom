@@ -1,6 +1,6 @@
 
 export interface Paged<T> {
-  readonly pages: readonly Paged$Page<T>[];
+  pages: Paged$Page<T>[];
 }
 
 export function Paged$first<T>(self: Paged<T>): Paged$Page<T> | undefined {
