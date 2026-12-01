@@ -683,10 +683,14 @@ impl<'a> Formatter<'a> {
             |this, (_, entry)| match entry {
                 Ok(v) => {
                     // `@path("@{username}")` on the line before its case, which then says `case`.
+                    // A comment between an attribute and its `case` stays there, on its own line
+                    // (it was printed inside the payload, the case's first element after it).
                     let mut parts = Vec::new();
-                    for attr in &v.attrs {
+                    for (index, attr) in v.attrs.iter().enumerate() {
                         parts.push(text(this.slice(attr.span).to_string()));
                         parts.push(hardline());
+                        let next = v.attrs.get(index + 1).map_or(v.name.span.start, |a| a.span.start);
+                        parts.push(this.leading(next));
                     }
                     parts.push(text(if v.attrs.is_empty() { case } else { "case " }));
                     parts.push(this.variant(v));
