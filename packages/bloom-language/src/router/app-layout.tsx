@@ -20,9 +20,11 @@ import { AppShell } from '@oxy.so/bloom/app-shell';
 import { useTabPagerActions } from '@oxy.so/bloom/tab-pager';
 import { TabPagerProvider } from '@oxy.so/bloom/tab-pager/expo-router';
 
-import { createElement, useState } from 'react';
+import { createElement, useState, type ReactNode } from 'react';
 
 import { defineControls } from '../controls/draw';
+import { sidebarProps } from '../chrome/sidebar-host';
+import { toElement } from '../render';
 
 import { defined } from '../chrome/defined';
 import {
@@ -31,6 +33,7 @@ import {
   type IconComponent,
   type Modifier,
   type Node,
+  type Press,
   type ShellOptions,
 } from '../node';
 import { resolveSpace, type ShellDrawer, type SpaceToken } from '../tokens';
@@ -53,44 +56,81 @@ function primaryOf(node: Node): PrimaryDestination | null {
 }
 
 /**
+ * How the shell draws what its `.navigationSidebar` holds (its footer, logo,
+ * header) and runs a row's press: the environment's where the shell is a view
+ * (`AppLayout { content }`), the root's in a route layout.
+ */
+interface ShellDraw {
+  render: (child: Child) => ReactNode;
+  press: (value: Press | undefined) => (() => void) | undefined;
+}
+
+const ROOT_DRAW: ShellDraw = {
+  render: (child) => toElement(child),
+  // A handler as it is (Bloom hands it the press event); a `navigate()` has no navigator here.
+  press: (value) => (typeof value === 'function' ? (value as () => void) : undefined),
+};
+
+interface ShellHostProps {
+  node: Node;
+  draw?: ShellDraw;
+}
+
+/**
  * With destinations, Bloom's `TabPagerProvider` above the shell (the shell
  * draws its navigation from it); without, the app's own provider is above.
  */
-export function AppLayoutHost({ node }: { node: Node }) {
+export function AppLayoutHost({ node, draw }: ShellHostProps) {
   const destinations = destinationsOf(node);
-  if (destinations.length === 0) return <ShellHost node={node} />;
+  if (destinations.length === 0) return <ShellHost node={node} draw={draw} />;
   return (
     <TabPagerProvider
       destinations={destinations}
       onReselect={valuesOf(node).onReselect as ((name: string) => void) | undefined}
     >
-      <ShellHost node={node} />
+      <ShellHost node={node} draw={draw} />
     </TabPagerProvider>
   );
 }
 
-function ShellHost({ node }: { node: Node }) {
-  return primaryOf(node) ? <PagedShell node={node} /> : <Shell node={node} />;
+function ShellHost({ node, draw }: ShellHostProps) {
+  return primaryOf(node) ? (
+    <PagedShell node={node} draw={draw} />
+  ) : (
+    <Shell node={node} draw={draw} />
+  );
 }
 
 /** A shell with a primary action, which selects a destination of the pager above. */
-function PagedShell({ node }: { node: Node }) {
+function PagedShell({ node, draw }: ShellHostProps) {
   // The actions alone: the shell's whole tree re-rendered on every navigation
   // when this read the page in front, which only the bar draws.
   const pager = useTabPagerActions();
-  return <Shell node={node} select={pager.selectDestination} />;
+  return <Shell node={node} draw={draw} select={pager.selectDestination} />;
 }
 
 // A shell view's `AppLayout` (its page as content) draws where the view is placed: registered with
 // the router's entry (`layout()`), so the nodes alone (`router/nodes.ts`) load no navigator.
 defineControls({
-  appLayout: (draw) => createElement(AppLayoutHost, { key: draw.key, node: draw.node }),
+  appLayout: (draw) =>
+    createElement(AppLayoutHost, {
+      key: draw.key,
+      node: draw.node,
+      draw: { render: draw.render, press: draw.press },
+    }),
 });
 
 const NAVIGATORS: ReadonlySet<string> = new Set(['appLayout', 'navStack', 'tabView']);
 
-function Shell({ node, select }: { node: Node; select?: (name: string) => void }) {
+function Shell({
+  node,
+  draw = ROOT_DRAW,
+  select,
+}: ShellHostProps & { select?: (name: string) => void }) {
   const values = valuesOf(node);
+  // `.navigationSidebar(Sidebar()…)`: the shell's sidebar, its rows still the destinations'.
+  const sidebarNode = values.navigationSidebar as Node | undefined;
+  const sidebar = sidebarNode ? sidebarProps(sidebarNode, draw.render, draw.press) : undefined;
   const primary = primaryOf(node);
   const child = (node.props as { navigator: Child }).navigator;
   // A shell view's page (`AppLayout { content }`) is drawn as a screen, Back the app's own; the
@@ -119,6 +159,7 @@ function Shell({ node, select }: { node: Node; select?: (name: string) => void }
     ...options,
     ...semantic,
     ...defined({
+      sidebar: sidebar === undefined ? undefined : { ...options?.sidebar, ...sidebar },
       panelLayout,
       drawer: values.drawer as ShellDrawer | undefined,
       gutter: gutter === undefined ? undefined : resolveSpace(gutter),

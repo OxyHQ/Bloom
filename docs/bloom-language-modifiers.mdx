@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (686). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (687). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -1342,7 +1342,7 @@ The screen's own bar at its foot (a reply composer), over or under its content.
 - Parameters: a value; a value (optional)
 - Signature: `.footer(content: Child, options?: ScreenFooter)`
 - Taken by: every node (universal), and [dialog](bloom-language-nodes.mdx#dialog), [group](bloom-language-nodes.mdx#group), [bottomSheet](bloom-language-nodes.mdx#bottomsheet), [sidebar](bloom-language-nodes.mdx#sidebar), [rail](bloom-language-nodes.mdx#rail), [panel](bloom-language-nodes.mdx#panel)
-- Narrower on: [panel](bloom-language-nodes.mdx#panel) (a view, no token)
+- Narrower on: [sidebar](bloom-language-nodes.mdx#sidebar) (a view, no token), [panel](bloom-language-nodes.mdx#panel) (a view, no token)
 
 ### `headingLevel`
 
@@ -3333,6 +3333,15 @@ How the sidebar arrives below the navigation's breakpoint: `overlay` (default) o
 - Signature: `.drawer(value: ShellDrawer)`
 - Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
 - `shellDrawer` tokens: `'overlay'`, `'reveal'`
+
+### `navigationSidebar`
+
+The shell's own sidebar (Bloom's `AppShell` `sidebar`): its look, logo and footer. Its rows stay the destinations'; it is the rail and the drawer below the sidebar's breakpoint.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a view, no token
+- Signature: `.navigationSidebar(value: SidebarView)`
+- Taken by: [appLayout](bloom-language-nodes.mdx#applayout)
 
 ### `gutter`
 
@@ -5824,7 +5833,7 @@ The sidebar's edge: a `card`, `plain` or `docked`.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [contentAlignment](bloom-language-tokens.mdx#contentalignment)
 - Signature: `.contentAlignment(value: ContentAlignment)`
-- Taken by: [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
+- Taken by: [sidebar](bloom-language-nodes.mdx#sidebar), [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
 - `contentAlignment` tokens: `'start'`, `'center'`
 
 ### `primaryActionPlacement`

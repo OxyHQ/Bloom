@@ -1,0 +1,42 @@
+// A shell's own sidebar (Mention's): `.navigationSidebar(Sidebar()…)` is Bloom's `AppShell`
+// `sidebar`, its rows the destinations', its look and footer the `Sidebar`'s. A footer is a view, or
+// one drawn from whether the sidebar is folded to its icons (`.footer { collapsed in … }`).
+
+public struct FeedShell: View {
+  let content: View
+
+  var body: some View {
+    AppLayout { content }
+      .navigationSidebar(
+        Sidebar()
+          .surface(.plain)
+          .size(.md)
+          .contentAlignment(.center)
+          .searchable(false)
+          .themeToggle(false)
+          .footer { collapsed in
+            if collapsed {
+              Text("In")
+            } else {
+              Text("Sign in")
+              Text("Create account")
+            }
+          }
+      )
+  }
+}
+
+public struct PlainShell: View {
+  let content: View
+
+  var body: some View {
+    AppLayout { content }
+      .navigationSidebar(Sidebar().surface(.card).footer { Text("v1") })
+  }
+}
+
+public struct App: View {
+  var body: some View {
+    FeedShell { Text("Feed") }
+  }
+}

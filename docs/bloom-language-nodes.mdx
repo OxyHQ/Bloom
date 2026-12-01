@@ -1532,6 +1532,7 @@ Modifiers:
 - [`.panelGap()`](bloom-language-modifiers.mdx#panelgap) `(value: SpaceToken)` (here: [space](bloom-language-tokens.mdx#space)): The room between its panels (Bloom's `panelLayout.gap`; the gutter by default, `.none` for none).
 - [`.reserveBottomBarSpace()`](bloom-language-modifiers.mdx#reservebottombarspace) `(value?: boolean)`: On the web, the document keeps the bottom bar's height free below the content.
 - [`.onBack()`](bloom-language-modifiers.mdx#onback) `(value: (() => void) | undefined)`: The app's Back, for a page that shows Back and names none of its own.
+- [`.navigationSidebar()`](bloom-language-modifiers.mdx#navigationsidebar) `(value: SidebarView)`: The shell's own sidebar (Bloom's `AppShell` `sidebar`): its look, logo and footer. Its rows stay the destinations'; it is the rail and the drawer below the sidebar's breakpoint.
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
 
 Takes only the modifiers above (no universal modifiers).
@@ -2010,7 +2011,7 @@ Modifiers:
 - [`.selection()`](bloom-language-modifiers.mdx#selection) `(value: Binding<string>)`: The id of the selected row, a destination or a tree row: a binding, a pressed tree row writing it, and a destination that links (Bloom's `onNavigate`, which then takes over the link's own push).
 - [`.header()`](bloom-language-modifiers.mdx#header) `(value: ViewNode | false)`: Replaces the logo and account row; `false` draws none.
 - [`.toolbar()`](bloom-language-modifiers.mdx#toolbar) `(...value: Child[])`: A row of controls under the header, kept in view.
-- [`.footer()`](bloom-language-modifiers.mdx#footer) `(content: Child)`: What stays at its foot, under the rows.
+- [`.footer()`](bloom-language-modifiers.mdx#footer) `(content: Child | SidebarFooter)` (here: a view, no token): What stays at its foot, under the rows: a view, or one drawn from whether the sidebar is folded to its icons (`.footer { collapsed in … }`).
 - [`.variant()`](bloom-language-modifiers.mdx#variant) `(value: SidebarVariant)`: `panel` (default) or the narrow `rail`.
 - [`.surface()`](bloom-language-modifiers.mdx#surface) `(value: SidebarSurface)`: `card` (default), `plain` or `docked`.
 - [`.size()`](bloom-language-modifiers.mdx#size) `(value: SidebarSize)`: Its width and rows: `sm`, `md` (default) or `lg`.
@@ -2030,6 +2031,7 @@ Modifiers:
 - [`.onboarding()`](bloom-language-modifiers.mdx#onboarding) `(value: SidebarOnboarding)`: The getting-started card under the destinations.
 - [`.query()`](bloom-language-modifiers.mdx#query) `(value: Binding<string>)`: Its quick search's text, and what to tell when it changes (the app filters its own content with it).
 - [`.onDrop()`](bloom-language-modifiers.mdx#ondrop) `(value: (drop: TreeDrop) => void)`: A `draggable` tree row was dropped: where it landed, by id; the app moves it.
+- [`.contentAlignment()`](bloom-language-modifiers.mdx#contentalignment) `(value: ContentAlignment)`: `start` (default) pins the logo at the top; `center` groups the parts.
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
 
 Takes only the modifiers above (no universal modifiers).
