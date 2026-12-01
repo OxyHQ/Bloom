@@ -82,7 +82,9 @@ lines += ["", "  /** The glyph an action draws while it is on: the glyph's `Fill
 lines += [f"    icon === {a} -> {b}" for a, b in pairs]
 lines += ["    else -> icon", "  }",
           "", "  /** A tab's icon by name, and its selected form. */",
-          "  fun named(name: String): Pair<IconData, IconData> = when (name) {",
-          "    \"home\" -> home to homeFill", "    \"settings\" -> settings to settingsFill",
-          "    else -> home to homeFill", "  }", "}", ""]
+          "  fun named(name: String): Pair<IconData, IconData> = when (name) {"]
+# Every glyph by its name (a tab's `icon:`), with its `Fill` form selected where the set has one.
+filled = dict(pairs)
+lines += [f"    \"{n}\" -> {n} to {filled.get(n, n)}" for n in names if not n.endswith("Fill") or n[:-4] not in names]
+lines += ["    else -> home to homeFill", "  }", "}", ""]
 out.write_text("\n".join(lines))

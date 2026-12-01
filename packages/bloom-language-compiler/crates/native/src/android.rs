@@ -301,7 +301,9 @@ fn std_runtime(program: &Program) -> impl Iterator<Item = (&'static str, &'stati
         .filter(|(module, _, _)| {
             program.modules.iter().any(|m| {
                 m.std
-                    && m.files.iter().any(|f| std::path::Path::new(&f.path).file_stem().is_some_and(|s| s == *module))
+                    && m.files
+                        .iter()
+                        .any(|f| std::path::Path::new(&f.path).file_stem().is_some_and(|s| s == *module))
             })
         })
         .map(|(_, path, text)| (*path, *text))
@@ -329,11 +331,59 @@ fn app_module(program: &Program) -> String {
 /// Java's reserved words: a segment of an application ID that is one (`org.mention.app.native`)
 /// cannot name a package, so the namespace (the code's package and `R`'s) takes it with a `_`.
 const JAVA_RESERVED: &[&str] = &[
-    "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue",
-    "default", "do", "double", "else", "enum", "extends", "final", "finally", "float", "for", "goto", "if",
-    "implements", "import", "instanceof", "int", "interface", "long", "native", "new", "package", "private",
-    "protected", "public", "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this",
-    "throw", "throws", "transient", "try", "void", "volatile", "while", "true", "false", "null",
+    "abstract",
+    "assert",
+    "boolean",
+    "break",
+    "byte",
+    "case",
+    "catch",
+    "char",
+    "class",
+    "const",
+    "continue",
+    "default",
+    "do",
+    "double",
+    "else",
+    "enum",
+    "extends",
+    "final",
+    "finally",
+    "float",
+    "for",
+    "goto",
+    "if",
+    "implements",
+    "import",
+    "instanceof",
+    "int",
+    "interface",
+    "long",
+    "native",
+    "new",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "return",
+    "short",
+    "static",
+    "strictfp",
+    "super",
+    "switch",
+    "synchronized",
+    "this",
+    "throw",
+    "throws",
+    "transient",
+    "try",
+    "void",
+    "volatile",
+    "while",
+    "true",
+    "false",
+    "null",
 ];
 
 /// The code's namespace for application ID `id`: the ID, each reserved segment with a `_`.
