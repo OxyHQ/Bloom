@@ -32,6 +32,7 @@ export { openURLAction } from './open-url';
 export { Sparkline, type SparklineOptions } from './sparkline';
 export { ListItem, type ListText } from './list-item';
 export { Field } from './field';
+export { TrustBadge } from './trust-badge';
 export { Item, Menu, Section } from './menu';
 export * from './modifiers';
 export {

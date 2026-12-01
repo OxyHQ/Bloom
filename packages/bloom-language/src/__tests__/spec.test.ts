@@ -223,6 +223,7 @@ import type {
   ShelfSkeletonView,
   SubscriptionPlansView,
   SubscriptionPriceView,
+  TrustBadgeView,
   UserHoverCardView,
 } from '../controls/media';
 import type {
@@ -942,6 +943,7 @@ describe('the spec drives the rules', () => {
       Same<MethodsOf<ShelfSkeletonView>, Of<'shelfSkeleton'>>,
       Same<MethodsOf<SubscriptionPlansView>, Of<'subscriptionPlans'>>,
       Same<MethodsOf<SubscriptionPriceView>, Of<'subscriptionPrice'>>,
+      Same<MethodsOf<TrustBadgeView>, Of<'trustBadge'>>,
       Same<MethodsOf<UserHoverCardView>, Of<'userHoverCard'>>,
       Same<MethodsOf<CardFormView>, Of<'cardForm'>>,
       Same<MethodsOf<CardFormCountryView>, Of<'cardFormCountry'>>,
@@ -1078,6 +1080,7 @@ describe('the spec drives the rules', () => {
       // A scroll view's content view takes exactly the spec's `contentView.modifiers`.
       Same<MethodsOf<ScrollContentView>, (typeof CONTENT_VIEW_MODIFIERS)[number]>,
     ] = [
+      true,
       true,
       true,
       true,

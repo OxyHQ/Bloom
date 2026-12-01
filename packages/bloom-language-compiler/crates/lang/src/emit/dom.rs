@@ -66,6 +66,8 @@ pub(crate) const NODES: &[&str] = &[
     "ListItem",
     // A field round a control (`field.ts`).
     "Field",
+    // A reputation check-seal (`trust-badge.ts`).
+    "TrustBadge",
 ];
 
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.

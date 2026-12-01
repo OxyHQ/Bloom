@@ -1,0 +1,45 @@
+// Trust badges on the DOM (ADR 0004): Bloom's `TrustBadge` beside a name, as a profile row draws
+// it. Each score from nothing (0) through the grey (1) to the verified blue (100), each size, one
+// renamed, and one that is a button: its press is written to a line, and the row's press is not.
+
+public struct TrustBadges: View {
+  @State private var score = 92
+  @State private var pressed = 0
+  @State private var rows = 0
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        HStack(spacing: .xs) {
+          TrustBadge(0)
+          TrustBadge(1)
+          TrustBadge(25)
+          TrustBadge(50)
+          TrustBadge(75)
+          TrustBadge(92)
+          TrustBadge(100)
+          TrustBadge(140)
+        }
+        HStack(spacing: .xs) {
+          TrustBadge(100).size(.xs)
+          TrustBadge(100).size(.sm)
+          TrustBadge(100).size(.md)
+          TrustBadge(100).size(.lg)
+        }
+        HStack(spacing: .xs) {
+          Text("Ana Torres").font(.md).weight(.semibold)
+          TrustBadge(score).label("Verified").testID("named")
+        }
+        HStack(spacing: .xs) {
+          Text("Marc Puig").font(.md).weight(.semibold)
+          TrustBadge(60).onPress { pressed += 1 }.testID("badge")
+        }
+        .onPress { rows += 1 }
+        .testID("row")
+        Button("Lower") { score = score - 30 }.testID("lower")
+        Text("score=\(score) pressed=\(pressed) rows=\(rows)").testID("out")
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

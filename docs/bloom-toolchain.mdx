@@ -311,6 +311,12 @@ takes the field's id and is described by the hint showing, and the error makes i
 field's `.disabled()` and `.required()` reach it. `.multiple()` makes the field a group its label
 names. The controls it wires are the text fields it holds when it is drawn.
 
+**A TrustBadge** (`TrustBadge(score)`) is Bloom's reputation seal: the theme's grey at a score of 1
+blending to the verified blue at 100 (Bloom's own mix, in both modes), nothing at 0, at `.size`'s
+side (`xs` 14 to `lg` 22, or a `.controlSize` above it), an image named "Trust level N of 100"
+unless `.label` names it. With `.onPress` the seal is in a button, which keeps its press from the
+row around it.
+
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:
 coverage is measurable, and nothing falls back silently. During the migration such a view is

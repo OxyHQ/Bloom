@@ -699,6 +699,9 @@ svg.bl-avatar-ring{border:0}
 .bl-field-hint{margin-top:4px;padding-top:1px;font-size:12px;font-weight:500;line-height:16px;letter-spacing:0.15px;color:var(--bl-field-hint)}
 .bl-field-hint.bl-field-error{color:var(--bl-field-error)}
 .bl-field-quiet{color:var(--bl-field-quiet)}
+/*end*/ /*needs:bl-trust*/ .bl-trust{display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;box-sizing:border-box;position:relative;z-index:0}
+.bl-trust[hidden]{display:none}
+.bl-trust-press{display:flex;align-items:center;justify-content:center;width:100%;height:100%}
 /*end*/ /*needs:bl-tf*/ .bl-tf{display:flex;flex-direction:row;align-items:center;position:relative;flex:0 0 auto;width:100%;min-width:0;box-sizing:border-box}
 .bl-tf-pill{--bl-tf-radius:9999px}
 .bl-tf-input{-moz-appearance:textfield;-webkit-appearance:none;appearance:none;background-color:transparent;border:0 solid black;border-radius:0;box-sizing:border-box;margin:0;padding:0 0 0 var(--bl-tf-inset);resize:none;position:relative;z-index:20;flex:1 1 0%;min-width:0;font-family:inherit;color:var(--bl-tf-text);outline:none}

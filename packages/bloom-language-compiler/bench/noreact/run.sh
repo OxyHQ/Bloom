@@ -95,4 +95,12 @@ if [ "$view" = "Settings/Fields" ]; then
     --steps 'press:identifier;type:ada;tab;type:secret12;press:check;press:identifier;press:clear;press:label:Show password;press:label:Disabled;tab;tab' \
     --expect '2:out=identifier=ada password=0' --expect '4:out=identifier=ada password=8' | tail -1
 fi
+# A screen of trust badges: a press on a badge that is a button (not the row's), on the row, and
+# a score lowered to nothing, on both paths.
+if [ "$view" = "Settings/TrustBadges" ]; then
+  node "$here/verify-inputs.mjs" --react "$out/react" --dom "$out/dom" \
+    --steps 'press:badge;press:row;press:lower;press:lower;press:lower;press:lower;tab;tab;key:Enter' \
+    --expect '1:out=score=92 pressed=1 rows=0' --expect '2:out=score=92 pressed=1 rows=1' \
+    --expect '6:out=score=-28 pressed=1 rows=1' | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate
