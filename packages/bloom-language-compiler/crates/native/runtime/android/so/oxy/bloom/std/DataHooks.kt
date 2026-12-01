@@ -208,7 +208,7 @@ internal fun <T, P> usePagedQueryState(
 // ---- @Model stores and sources -----------------------------------------------------------------
 
 /** The models whose durable copy a `@Query` has read (once per model, as models.ts's `loading`). */
-private val loadingModels: MutableSet<ModelHandle> = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+private val loadingModels: MutableSet<ModelRecords> = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
 
 /** The ids of `list`'s `key` in `store`, recomposing when the list changes. */
 @Composable
@@ -233,7 +233,7 @@ private fun useRecords(store: Store, entity: Entity, ids: List<String>): List<An
 @Composable
 internal fun <T> useModelQuery(model: Any?, sort: String?, reverse: Boolean, filter: ((T) -> Boolean)?): List<T> {
   ensureFrames()
-  val handle = model as ModelHandle
+  val handle = model as ModelRecords
   if (loadingModels.add(handle)) handle.all.load(ALL)
   val store = currentStore()
   var out = useRecords(store, handle.entity, useListIds(store, handle.all, ALL)) as List<T>
@@ -246,7 +246,7 @@ internal fun <T> useModelQuery(model: Any?, sort: String?, reverse: Boolean, fil
 @Suppress("UNCHECKED_CAST")
 @Composable
 internal fun <T> useModelRecord(model: Any?, id: String?): T? {
-  val handle = model as ModelHandle
+  val handle = model as ModelRecords
   val store = currentStore()
   useSubscription(store, handle, id) { listener ->
     if (id == null) ({}) else store.listen(store.slot(handle.entity.definition, id, true)!!, listener)
@@ -259,7 +259,7 @@ internal fun <T> useModelRecord(model: Any?, id: String?): T? {
 @Composable
 internal fun <T> useSourceQuery(handle: Any?): List<T> {
   ensureFrames()
-  val source = handle as SourceHandle
+  val source = handle as SourceRecords
   val store = currentStore()
   DisposableEffect(store, source) {
     val stop = source.source.observe(store, source.name)
