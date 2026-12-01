@@ -58,6 +58,7 @@ object Space {
   val _448: Dp = 448.dp
   val _480: Dp = 480.dp
   val _512: Dp = 512.dp
+  val _520: Dp = 520.dp
   val _540: Dp = 540.dp
   val _560: Dp = 560.dp
   val _640: Dp = 640.dp

@@ -21,6 +21,7 @@ function slotted(name: string, slots: readonly string[]) {
 }
 
 export const AppShell = slotted('AppShell', ['bottomBar', 'children']);
+export const AppShellMenuButton = 'AppShellMenuButton';
 /** A Screen around a point, as Bloom's own context says (`useScreenContext`): null outside one. */
 const ScreenAround = createContext<object | null>(null);
 const SCREEN = {};
