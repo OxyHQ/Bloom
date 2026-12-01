@@ -18,6 +18,7 @@ import {
   type PanelView,
   type RouteView,
 } from '../node';
+import { routeHref } from './href';
 
 const NO_CHILDREN: readonly Child[] = [];
 
@@ -49,7 +50,7 @@ function loadExpoRouter(): ImperativeRouter | null {
 // Without expo-router it goes through the app's `setNavigator`, else nowhere (a warning).
 const expoNavigate: Navigate = (href, params, options) => {
   const router = loadExpoRouter();
-  const to = (params ? { pathname: href, params } : href) as Href;
+  const to = routeHref(href, params);
   if (router !== null) {
     if (options?.replace) router.replace(to);
     else router.push(to);

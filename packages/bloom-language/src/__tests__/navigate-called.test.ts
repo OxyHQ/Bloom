@@ -24,7 +24,7 @@ test('a called navigate pushes through expo-router', () => {
   expect(to).toBeInstanceOf(Navigation);
   expect(push).not.toHaveBeenCalled();
   to();
-  expect(push).toHaveBeenCalledWith({ pathname: '/t/[name]', params: { name: 'bloom' } });
+  expect(push).toHaveBeenCalledWith('/t/bloom');
   navigate('/')();
   expect(push).toHaveBeenLastCalledWith('/');
 });

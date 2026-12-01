@@ -3,17 +3,17 @@
  * so a deck panel's routes push in that panel on the web, which `navigate()` presses go through.
  */
 import { useContext, useMemo } from 'react';
-import type { Href } from 'expo-router';
 import { useRouter } from '@oxy.so/bloom/panel-routing/expo-router';
 
 import { EnvContext, navigatorEnv, type Env, type Navigate } from '../env';
+import { routeHref } from './href';
 
 export function useNavigatorEnv(): Env {
   const router = useRouter();
   return useMemo(
     () =>
       navigatorEnv((href, params, options) => {
-        const to = (params ? { pathname: href, params } : href) as Href;
+        const to = routeHref(href, params);
         if (options?.replace) router.replace(to);
         else router.push(to);
       }),
@@ -33,7 +33,7 @@ export function useNavigator(): Navigate {
     () =>
       navigate ??
       ((href, params, options) => {
-        const to = (params ? { pathname: href, params } : href) as Href;
+        const to = routeHref(href, params);
         if (options?.replace) router.replace(to);
         else router.push(to);
       }),

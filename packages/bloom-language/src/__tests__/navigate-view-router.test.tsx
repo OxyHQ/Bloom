@@ -54,7 +54,7 @@ test("with none, useNavigator is Bloom's panel-aware router", () => {
   const seen = routerOf() as { current?: Navigate; Probe: () => null };
   mount(createElement(seen.Probe));
   seen.current?.('/p/[id]', { id: 1 });
-  expect(router.push).toHaveBeenCalledWith({ pathname: '/p/[id]', params: { id: 1 } });
+  expect(router.push).toHaveBeenCalledWith('/p/1');
 });
 
 test('a press with no navigator above it calls the place', () => {

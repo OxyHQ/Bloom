@@ -646,7 +646,7 @@ describe('screen() on Android', () => {
     );
     const r = mount(createElement(Nav));
     only(r, 'Sidebar').props.items[0].onPress();
-    expect(router.push).toHaveBeenCalledWith({ pathname: '/p/[id]', params: { id: '7' } });
+    expect(router.push).toHaveBeenCalledWith('/p/7');
     expect(only(r, 'Sidebar').props.header).toBe(false);
   });
 
@@ -655,6 +655,6 @@ describe('screen() on Android', () => {
     const r = mount(createElement(Feed));
     const text = hosts(r, 'Text').find((t) => typeof t.props.onPress === 'function');
     act(() => text?.props.onPress());
-    expect(router.push).toHaveBeenCalledWith({ pathname: '/p/[id]', params: { id: '7' } });
+    expect(router.push).toHaveBeenCalledWith('/p/7');
   });
 });
