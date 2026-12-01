@@ -498,6 +498,7 @@ const NODES: &[&str] = &[
     "FAB",
     "Chip",
     "ChipRow",
+    "CappedChipRow",
     "EmptyState",
     "Sparkline",
 ];
