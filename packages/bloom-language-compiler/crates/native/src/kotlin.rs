@@ -317,6 +317,7 @@ const NODES: &[&str] = &[
     "Field",
     "Label",
     "InputOtp",
+    "DatePicker",
     "Admonition",
     "Button",
     "VStack",
@@ -374,7 +375,7 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control.
-            | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label", "disabled")
+            | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "Field" | "Label", "disabled")
     )
 }
 
@@ -5168,6 +5169,57 @@ impl<'a> Emitter<'a> {
                         self.unsupported(m.callee.span, "`.scrollPosition` without `id:`");
                     }
                 }
+                continue;
+            }
+            // `DatePicker`'s own modifiers: `.bounds(min, max)` is its two ends (either may be
+            // `none`, `max` may be left out); `.unavailable` a function of the day, written as a
+            // closure or a function of the program; `.labels({ … })` its own wording.
+            if node == "DatePicker" && *name == "bounds" {
+                for (param, a) in ["minDate", "maxDate"].iter().zip(m.args.iter()) {
+                    args.push(format!("{param} = {}", self.expr(&a.value)));
+                }
+                continue;
+            }
+            if node == "DatePicker" && *name == "unavailable" {
+                let f = match (m.trailing.as_deref(), arg.map(|a| &a.value.kind)) {
+                    (Some(c), _) => self.closure(c),
+                    (None, Some(ExprKind::Name(n))) if self.decls.funcs.contains_key(n.as_str()) => {
+                        format!("::{}", kw(n))
+                    }
+                    (None, Some(_)) => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
+                    (None, None) => {
+                        self.unsupported(m.callee.span, "`.unavailable` without a function");
+                        continue;
+                    }
+                };
+                args.push(format!("unavailable = {f}"));
+                continue;
+            }
+            if node == "DatePicker" && *name == "labels" {
+                let Some(ExprKind::Record(entries)) = arg.map(|a| &a.value.kind) else {
+                    self.unsupported(m.callee.span, "date picker labels that are not a record literal");
+                    continue;
+                };
+                let mut fields = Vec::new();
+                for entry in entries {
+                    match entry {
+                        RecordEntry::Field { key, value }
+                            if matches!(
+                                key.name.as_str(),
+                                "cancel" | "apply" | "previousMonth" | "nextMonth"
+                            ) =>
+                        {
+                            fields.push(format!("{} = {}", key.name, self.expr(value)));
+                        }
+                        RecordEntry::Field { key, .. } => {
+                            self.unsupported(key.span, format!("the date picker label `{}`", key.name));
+                        }
+                        RecordEntry::Spread(value) => {
+                            self.unsupported(value.span, "a spread date picker label");
+                        }
+                    }
+                }
+                args.push(format!("labels = DatePickerLabels({})", fields.join(", ")));
                 continue;
             }
             let value = match (node, *name, arg) {
