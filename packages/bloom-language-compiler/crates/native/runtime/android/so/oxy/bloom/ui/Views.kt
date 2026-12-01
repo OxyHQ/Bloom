@@ -63,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.Modifier
@@ -548,6 +549,8 @@ class VirtualListRow<T>(val item: T, val index: Long)
  * the face's ascent and descent plus its padding), unless `.leading()` sets it. A set line
  * height is every line's whole height, as React Native draws it.
  */
+@Composable
+@androidx.compose.runtime.ReadOnlyComposable
 internal fun textStyleOf(
   font: androidx.compose.ui.text.TextStyle,
   leading: androidx.compose.ui.unit.TextUnit,
@@ -556,6 +559,7 @@ internal fun textStyleOf(
   var style = Font.body.merge(font)
   if (font.lineHeight == unspecified) style = style.copy(lineHeight = unspecified)
   if (leading != unspecified) style = style.copy(lineHeight = leading)
+  style = atFontScale(style)
   style = if (style.lineHeight == unspecified) {
     @Suppress("DEPRECATION")
     style.copy(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true))
@@ -571,6 +575,35 @@ internal fun textStyleOf(
     )
   }
   return style
+}
+
+/**
+ * The line height React Native gives a text at the device's font scale. Android 14+ scales sp on
+ * a curve that grows big text less (`FontScaleConverter`). React Native puts the line height
+ * through that curve itself (`PixelUtil.toPixelFromSP`), so 22 sp at 1.15 comes out at 23.5 dp.
+ * When the curve is in use, Compose instead keeps an sp line height in proportion to the font
+ * (`resolveLineHeightInPx`: 22/16 of the scaled 16), which gives 24.9 dp, so every line box was
+ * 6-8% taller than React Native's on the owner's 8a. Passing the line height as an `em` of the
+ * font, at the two values' own scaled sizes, gives React Native's line box. At a linear scale the
+ * ratio is the same, so the text is drawn exactly as before.
+ */
+/** A ramp style ([Font]) at the device's font scale, as React Native draws it ([lineHeightAtFontScale]). */
+@Composable
+@androidx.compose.runtime.ReadOnlyComposable
+internal fun atFontScale(style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.TextStyle =
+  lineHeightAtFontScale(style, androidx.compose.ui.platform.LocalDensity.current)
+
+internal fun lineHeightAtFontScale(
+  style: androidx.compose.ui.text.TextStyle,
+  density: androidx.compose.ui.unit.Density,
+): androidx.compose.ui.text.TextStyle {
+  val line = style.lineHeight
+  val size = style.fontSize
+  if (!line.isSp || !size.isSp || size.value <= 0f) return style
+  val lineDp = with(density) { line.toDp() }.value
+  val sizeDp = with(density) { size.toDp() }.value
+  if (sizeDp <= 0f) return style
+  return style.copy(lineHeight = (lineDp / sizeDp).em)
 }
 
 /**
@@ -803,7 +836,7 @@ fun Avatar(
         modifier.size(size).clip(clip).background(tint.first),
         contentAlignment = Alignment.Center,
       ) {
-        BasicText(text, style = avatarInitialsType(maxWidth.value).copy(color = tint.second, fontFamily = BloomFonts.sans()))
+        BasicText(text, style = atFontScale(avatarInitialsType(maxWidth.value)).copy(color = tint.second, fontFamily = BloomFonts.sans()))
       }
       return
     }
@@ -989,7 +1022,7 @@ fun Button(
 ) {
   val (font, weight) = buttonType(size)
   Button(
-    content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) },
+    content = { BasicText(label, style = atFontScale(font).copy(color = currentForeground, fontWeight = weight)) },
     onPress, size, style, tint, loading = loading, inverted = inverted, pressed = pressed, modifier = modifier,
   )
 }
@@ -1130,7 +1163,7 @@ private fun toneSubtle(tint: Tone): Color {
 fun GroupedSection(title: String? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
     if (title != null) {
-      BasicText(title, Modifier.padding(horizontal = Space.xs), style = Font.body2.copy(color = Colors.muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
+      BasicText(title, Modifier.padding(horizontal = Space.xs), style = atFontScale(Font.body2).copy(color = Colors.muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
     }
     val ys = remember { IntArrayHolder() }
     val hairline = Colors.border
@@ -1186,8 +1219,8 @@ fun GroupedSectionItem(
     horizontalArrangement = Arrangement.spacedBy(Space.md),
   ) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space._2xs)) {
-      BasicText(title, style = Font.body.copy(color = Colors.foreground, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
-      if (description != null) BasicText(description, style = Font.body2.copy(color = Colors.muted))
+      BasicText(title, style = atFontScale(Font.body).copy(color = Colors.foreground, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
+      if (description != null) BasicText(description, style = atFontScale(Font.body2).copy(color = Colors.muted))
     }
     if (trailing != null) trailing()
   }
@@ -1609,7 +1642,7 @@ fun FollowButton(
   }
   val shape = RoundedCornerShape(h / 2)
   val (font, weight) = buttonType(size)
-  val text = font.copy(color = fg, fontWeight = weight)
+  val text = atFontScale(font).copy(color = fg, fontWeight = weight)
   val inert = disabled || loading
   val describe = accessibilityLabel ?: label
   Box(
