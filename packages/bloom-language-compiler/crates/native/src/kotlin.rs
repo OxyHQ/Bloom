@@ -4863,6 +4863,12 @@ impl<'a> Emitter<'a> {
                         layout.push(format!(".bloomOnDoubleTap({action})"));
                     }
                 }
+                // `.sheet($open, { … })`: Bloom's sheet in its own window (`BloomSheet`), drawn
+                // beside the view, which it takes no room from.
+                "sheet" => {
+                    let sheet = self.sheet(call, indent);
+                    effects.push_str(&sheet);
+                }
                 "task" | "onAppear" => {
                     let body = call.trailing.as_deref().map(|c| c.body.clone()).unwrap_or_default();
                     // `.task(id: v)`: the effect restarts (the old one cancelled) when `v` changes.
@@ -5848,6 +5854,59 @@ impl<'a> Emitter<'a> {
     }
 
     /// A closure that draws a view: `{ post -> PostRow(…) }`.
+    /// `.sheet(open, { content }, { onDismiss:, title: })` (the spec's `sheet`): `BloomSheet` while
+    /// `open`. A binding (`$holding`) is set false when the reader closes the sheet (the handle, the
+    /// backdrop, Back, a pull down); `onDismiss` is called then too. `title` names it.
+    fn sheet(&mut self, call: &Call, indent: usize) -> String {
+        let p = pad(indent);
+        let (Some(open), Some(content)) = (call.args.first(), call.args.get(1)) else {
+            return format!("{p}{}\n", self.unsupported(call.callee.span, "a `.sheet` without its content"));
+        };
+        let mut on_close = Vec::new();
+        let open = match &open.value.kind {
+            ExprKind::Binding(_) => {
+                let binding = self.expr(&open.value);
+                on_close.push(format!("{}.set(false)", wrap_postfix(&binding)));
+                format!("{}.value", wrap_postfix(&binding))
+            }
+            _ => self.expr(&open.value),
+        };
+        let mut label = String::new();
+        if let Some(options) = call.args.get(2) {
+            match &options.value.kind {
+                ExprKind::Record(entries) => {
+                    for entry in entries {
+                        match entry {
+                            RecordEntry::Field { key, value } if key.name == "onDismiss" => {
+                                let f = self.expr(value);
+                                on_close.push(format!("({f})()"));
+                            }
+                            RecordEntry::Field { key, value } if key.name == "title" => {
+                                label = format!(", label = {}", self.expr(value));
+                            }
+                            _ => {
+                                self.unsupported(options.value.span, "this sheet option");
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    self.unsupported(options.value.span, "sheet options that are not a record literal");
+                }
+            }
+        }
+        let body = match &content.value.kind {
+            ExprKind::Closure(c) => self.view_closure(c, indent),
+            _ => self.view_arg(&content.value, indent),
+        };
+        let close = if on_close.is_empty() {
+            String::new()
+        } else {
+            format!(" if (!it) {{ {} }} ", on_close.join("; "))
+        };
+        format!("{p}BloomSheet(open = {open}, onOpenChange = {{{close}}}{label}) {body}\n")
+    }
+
     fn view_closure(&mut self, c: &Closure, indent: usize) -> String {
         let p = pad(indent);
         let params: Vec<String> = c.params.iter().map(|q| kw(&q.name.name)).collect();
