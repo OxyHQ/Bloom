@@ -32,6 +32,7 @@ public struct Faces: View {
 public struct Mark: View {
   let small: Bool
   let face: String
+  let maybe: String?
   let wide: Face
 
   var body: some View {
@@ -39,6 +40,7 @@ public struct Mark: View {
       Avatar(face).shape(.squircle).size(.lg)
       Avatar(face).size(small ? .lg : .xl)
       AvatarGroup([wide]).variant("thumb")
+      Avatar(maybe ?? wide.uri, { name: "Ada" })
     }
   }
 }

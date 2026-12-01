@@ -34,11 +34,19 @@ inline fun Faces(faces: List<Face>, people: List<Person>, total: Long, modifier:
 }
 
 @Composable
-inline fun Mark(small: Boolean, face: String, wide: Face, modifier: Modifier = Modifier) {
+inline fun Mark(small: Boolean, face: String, maybe: String?, wide: Face, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     Avatar(face, shape = AvatarShape.squircle, size = AvatarSize.lg)
     Avatar(face, size = (if (small) AvatarSize.lg.dp else AvatarSize.xl.dp))
     AvatarGroup(items = listOf(wide).map { AvatarFace(id = it.id, uri = it.uri) })
+    Avatar(maybe ?: wide.uri, name = "Ada")
   }
 }
+
+
+/** `{ name: String }` */
+@Immutable
+data class Record_name_a7f269(
+  val name: String,
+)
 
