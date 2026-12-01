@@ -8470,8 +8470,11 @@ impl<'a> Emitter<'a> {
     fn scoped_child(&mut self, expr: &Expr) -> Frag {
         let Some(parent) = self.scope.clone() else { return self.child(expr) };
         // A conditional keeps its slot; its branches are cached on their own. A name is
-        // already one value (a member `let` is cached where it is defined): no slot of its own.
+        // already one value (a member `let` is cached where it is defined): no slot of its own,
+        // nor for a view that calls nothing (`liked ? RiHeartFill : RiHeartLine`, references to
+        // components), whether or not the components' declarations resolve.
         if matches!(expr.kind, ExprKind::If(_) | ExprKind::Match(_) | ExprKind::Name(_))
+            || !contains_call(expr)
             || self.reads_body_local(expr)
         {
             return self.child(expr);
@@ -8511,10 +8514,14 @@ impl<'a> Emitter<'a> {
     /// A node and its modifiers with no view among their arguments, no builder and no closure.
     fn leaf_node(&self, expr: &Expr) -> bool {
         let ExprKind::Call(call) = &expr.kind else { return false };
-        // Its arguments are cheap to compute again: reads, literals and operators, no call.
+        // Its arguments are cheap to compute again: reads, literals and operators, no call. A view
+        // read by name (a component, `RiHeartFill`; a prop holding one) is a reference, cheap as
+        // any read: whether a TS component's declaration resolves (Bloom's built `lib`) must not
+        // change the memo the view compiles to.
         let plain = call.trailing.is_none()
             && call.args.iter().all(|a| {
-                let mut cheap = !matches!(self.ck.types.get(&a.value.id), Some(Ty::View(_)));
+                let mut cheap =
+                    !matches!(self.ck.types.get(&a.value.id), Some(Ty::View(_))) || !contains_call(&a.value);
                 crate::analysis::walk_expr(&a.value, &mut |node| {
                     let crate::analysis::Node::Expr(e) = node else { return };
                     // A computed property (an extension's, a witness's) is a call too.
@@ -10512,4 +10519,17 @@ fn reads_outer_witness(text: &str, own: &[Ident]) -> bool {
 /// Whether a class declares an `init` (its `T$$init`).
 fn has_init(c: &ClassDecl) -> bool {
     c.body.members.iter().any(|m| matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name == "init"))
+}
+
+/// Whether `expr` calls anything (outside nothing: a closure's body counts, as building it does).
+fn contains_call(expr: &Expr) -> bool {
+    let mut found = false;
+    crate::analysis::walk_expr(expr, &mut |node| {
+        if let crate::analysis::Node::Expr(e) = node
+            && matches!(e.kind, ExprKind::Call(_) | ExprKind::Closure(_) | ExprKind::Await(_))
+        {
+            found = true;
+        }
+    });
+    found
 }
