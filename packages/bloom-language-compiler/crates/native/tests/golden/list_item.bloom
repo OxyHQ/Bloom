@@ -1,0 +1,22 @@
+// Bloom's `ListItem` on Kotlin, as Mention's ProfileCard writes it: its title (its name), the
+// supporting line, the prefix's avatar, the caller's content in place of the text, the trailing
+// slot (kept when it draws nothing), and the row's own press; a compact, active, disabled row.
+public struct People: View {
+  let name: String
+  let handle: String
+  let avatar: String
+  @State var opened = 0
+
+  var body: some View {
+    VStack {
+      ListItem(name)
+      .supporting(handle)
+      .prefix(Avatar(avatar, { name: name }).size(.lg))
+      .content(VStack(spacing: .xxs) { Text(name).weight(.semibold); Text(handle).foreground(.muted) })
+      .trailing(HStack(spacing: .md) { if opened > 0 { Text("\(opened)") } }.align(.center))
+      .onPress { opened += 1 }
+      ListItem("Settings").supporting("Account, privacy").supportingLines(2)
+      ListItem("Compact").density("compact").active(opened > 2).disabled(opened > 5).label("A compact row")
+    }
+  }
+}
