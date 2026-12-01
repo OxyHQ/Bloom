@@ -1203,46 +1203,6 @@ private fun RollingCount(
   }
 }
 
-// ---- navigation ----------------------------------------------------------------------
-
-/** A tab of a `NavigationStack`: its route, title and icon name. */
-class Tab<T>(val route: T, val title: String, val icon: String)
-
-/** `NavigationStack(root:tabs:) { route in … }`: the tab in front over a bottom bar. */
-@Composable
-fun <T : Any> NavigationStack(root: T, tabs: List<Tab<T>> = emptyList(), modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
-  var selected by remember { mutableStateOf(root) }
-  val holder = rememberSaveableStateHolder()
-  Column(modifier.fillMaxSize().background(Colors.background).windowInsetsPadding(WindowInsets.statusBars)) {
-    Box(Modifier.weight(1f).fillMaxWidth()) {
-      holder.SaveableStateProvider(selected.toString()) { content(selected) }
-    }
-    if (tabs.isNotEmpty()) {
-      Divider()
-      Row(
-        Modifier.fillMaxWidth().background(Colors.background).windowInsetsPadding(WindowInsets.navigationBars).height(56.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        for (tab in tabs) {
-          val on = tab.route == selected
-          val (icon, fill) = Icons.named(tab.icon)
-          Column(
-            Modifier
-              .weight(1f)
-              .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { selected = tab.route }
-              .semantics { contentDescription = tab.title },
-            horizontalAlignment = Alignment.CenterHorizontally,
-          ) {
-            Icon(if (on) fill else icon, IconSize.lg, if (on) Colors.foreground else Colors.muted)
-            BasicText(tab.title, style = Font.caption2.copy(color = if (on) Colors.foreground else Colors.muted))
-          }
-        }
-      }
-    }
-  }
-}
-
 // ---- effects -------------------------------------------------------------------------
 
 /** `.onChange(of: v) { old, new in … }`: after a composition that changed `value`. */
