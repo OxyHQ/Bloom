@@ -11,7 +11,7 @@ DEV=$1 APK=$2 OUT=$3 LOGIC=${4:-3} VIEW=${5:-3} FRAMES=${6:-300}
 ID=so.oxy.bloom.vmbench
 H() { hangar adb "$DEV" "$@"; }
 mkdir -p "$OUT"
-H shell pm list packages org.mention | sort > "$OUT/mention-before.txt"
+{ H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sort; H shell dumpsys package org.mention.app.native | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' || true; } > "$OUT/mention-before.txt"
 if H shell pm list packages "$ID" | grep -q "$ID"; then echo "$ID is already installed: refusing" >&2; exit 1; fi
 cool() {
   while true; do
@@ -42,5 +42,5 @@ for r in $(seq 1 "$VIEW"); do run "view-$r" --es mode view --ei rounds 3 --ei fr
 H uninstall "$ID" | tail -1
 trap - EXIT
 echo "gone: package $(H shell pm list packages "$ID" | grep -c "$ID" || true), path $(H shell pm path "$ID" 2>/dev/null | grep -c . || true), data $(H shell ls -d "/data/data/$ID" 2>&1 | grep -c 'No such' || true)/1 absent"
-H shell pm list packages org.mention | sort > "$OUT/mention-after.txt"
+{ H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sort; H shell dumpsys package org.mention.app.native | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' || true; } > "$OUT/mention-after.txt"
 cmp -s "$OUT/mention-before.txt" "$OUT/mention-after.txt" && echo "org.mention packages unchanged: $(tr '\n' ' ' < "$OUT/mention-after.txt")"
