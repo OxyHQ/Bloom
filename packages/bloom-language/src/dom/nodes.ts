@@ -368,7 +368,7 @@ export function EdgeScrim(edge: Value<string>): BloomElement {
 }
 
 /** An SVG of one path: a glyph (`fill`) or a stroke. */
-function svg(
+export function svg(
   size: number,
   viewBox: number,
   path: string,

@@ -606,6 +606,27 @@ needs(
     minify(readFileSync(join(out, 'menu.css'), 'utf8')),
   ].join('\n'),
 );
+// A page's screen (`screen/ScreenBase.tsx`): its frame, its header (`PageHeader`, floating: the
+// display face for its title, its controls' material) and Bloom's document scrollbar, whose thumb
+// is the theme's tertiary ink (`ScrollAreaBar.web.tsx`), and its rules (`screen.css`).
+needs(
+  ['bl-screen'],
+  [
+    `:root{--bl-font-display:${fontFamilies.display}}`,
+    moded(atDepth(0), (mode) => {
+      const page = ladder[mode][0]!;
+      return {
+        '--bl-scrollbar': buildTheme('oxy', mode).colors.textTertiary,
+        // The header's controls (`PageHeader`'s floating islands): a surface over the page, which
+        // is level 0 (a dialog's panel is level 1, so its header's are a level up from it).
+        '--bl-ph-control-fill': translucentTint(
+          resolveSurfaceLayer(page.theme, page.surface, page.level).fill,
+        ),
+      };
+    }),
+    minify(readFileSync(join(out, 'screen.css'), 'utf8')),
+  ].join('\n'),
+);
 // The glyphs the runtime draws, from Bloom's own icon components (`icons/remix`).
 const GLYPHS: Record<string, string> = {
   info: 'RiInformationLine',
@@ -645,12 +666,20 @@ const css = [
 
 /** The nodes' rules as one line each: whitespace around punctuation dropped (no `calc()` here). */
 function minify(text: string): string {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\s+/g, ' ')
-    .replace(/\s*([{};:,>+])\s*/g, '$1')
-    .replace(/;}/g, '}\n')
-    .trim();
+  return (
+    text
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\s+/g, ' ')
+      .replace(/\s*([{};:,>])\s*/g, '$1')
+      // A combinator loses its spaces; a sum in `calc()` keeps them, or it is not a sum.
+      .replace(/\s*\+\s*/g, (plus, at: number, all: string) => {
+        let depth = 0;
+        for (let i = 0; i < at; i++) depth += all[i] === '(' ? 1 : all[i] === ')' ? -1 : 0;
+        return depth > 0 ? plus : '+';
+      })
+      .replace(/;}/g, '}\n')
+      .trim()
+  );
 }
 
 // Every glyph of Bloom's set that is one path (`createSinglePathSVG`), one export each, so a page

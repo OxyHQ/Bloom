@@ -127,6 +127,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A dialog's own (`Dialog`): its alert content.
     "message",
     "buttons",
+    // The screen's (`screen.ts`): what a page's view declares about the screen it is drawn in.
+    "screenBackground",
+    "onBack",
+    "backLabel",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",

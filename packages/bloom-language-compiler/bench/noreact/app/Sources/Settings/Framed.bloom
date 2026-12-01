@@ -1,0 +1,24 @@
+// A page drawn as a screen (Bloom's `Screen`, as the language's router draws a route): the screen
+// paints the page (here a fill of its own, `.screenBackground`), is one viewport tall at least, and
+// the document scrolls it under Bloom's own scrollbar.
+
+public struct Framed: View {
+  var body: some View {
+    VStack(spacing: .md) {
+      Text("A screen with a fill of its own, longer than the viewport, so the document scrolls.")
+      for i in 0..<30 {
+        HStack(spacing: .sm) {
+          Text("Row \(i + 1)")
+          Spacer()
+          Text("\(i * 37 % 100)").foreground(.muted)
+        }
+        .padding(.md)
+        .background(.background)
+        .corner(.lg)
+      }
+      Text("The end of the page")
+    }
+    .padding(.all, .lg)
+    .screenBackground(.card)
+  }
+}

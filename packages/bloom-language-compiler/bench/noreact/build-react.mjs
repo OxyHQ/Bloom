@@ -73,19 +73,18 @@ writeFileSync(
   `import { createElement } from 'react';
 import { AppRegistry } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BloomProvider } from '@oxy.so/bloom/provider';
-import { Screen } from '@oxy.so/bloom/screen';
-import { toElement } from '@oxy.so/bloom-language';
+import { drawScreen } from '@oxy.so/bloom-language/screen-host';
 import { ${name} } from ${JSON.stringify(join(pkg, 'Sources', `${view}.bloom`))};
 
-// bloomc's single_root (crates/bloomc/src/expo.rs), on the web.
+// bloomc's single_root (crates/bloomc/src/expo.rs), on the web, with the view drawn as the Bloom
+// router draws a route (\`drawScreen\`, through views): a Bloom \`Screen\` whose chrome is its root's.
 function Root() {
   return createElement(GestureHandlerRootView, { style: { flex: 1 } },
     createElement(SafeAreaProvider, null,
       createElement(BloomProvider, null,
-        createElement(Screen, null,
-          createElement(SafeAreaView, { style: { flex: 1 }, edges: ['top', 'left', 'right'] }, toElement(${name}()))))));
+        drawScreen(${name}(), { throughViews: true }))));
 }
 performance.mark('bench-start');
 AppRegistry.registerComponent('main', () => Root);

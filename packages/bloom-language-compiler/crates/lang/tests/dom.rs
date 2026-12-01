@@ -906,3 +906,23 @@ fn a_dialogs_title_message_and_buttons_draw() {
     assert!(js.contains("shouldCloseOnPress: false"), "{js}");
     assert!(!js.contains("\"react"), "{js}");
 }
+
+/// A page drawn as a screen (`screen.ts`): the bench's Titled screen, its header's modifiers the
+/// runtime's own (`.title` on a stack declares the screen's), and Framed's fill.
+#[test]
+fn a_screens_chrome_is_its_modifiers() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Titled.bloom");
+    let root = package("titled", &[("Package.bloom", MANIFEST), ("Sources/Settings/Titled.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Titled.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$onBack(m$backLabel(m$title("), "{js}");
+    assert!(js.contains("\"Insights\"), \"Back\"), () => {"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Framed.bloom");
+    let root = package("framed", &[("Package.bloom", MANIFEST), ("Sources/Settings/Framed.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Framed.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains(", \"card\")"), "{}", out.code);
+    assert!(out.code.contains("m$screenBackground("), "{}", out.code);
+}

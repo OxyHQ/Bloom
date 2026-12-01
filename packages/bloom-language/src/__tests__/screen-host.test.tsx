@@ -198,6 +198,19 @@ describe('@oxy.so/bloom-language/screen-host', () => {
     expect(only(plain, 'PageHeader').props.title).toBe('Post 7');
   });
 
+  it('throughViews: an inlined view’s body’s root is the screen, its screen modifiers too', () => {
+    // A view with no state of its own is inlined: its body is built where it is called, so the
+    // screen is its body's root, and what only a root says (`.screenKind`) reaches the Screen.
+    const Page = inlineView(() => VStack(Text('page')).title('Page').screenKind('canvas'));
+    const r = mount(createElement(() => drawScreen(Page(), { throughViews: true })));
+    expect(only(r, 'PageHeader').props.title).toBe('Page');
+    expect(only(r, 'Screen').props.kind).toBe('canvas');
+    const renamed = mount(
+      createElement(() => drawScreen(Page().title('Renamed'), { throughViews: true })),
+    );
+    expect(only(renamed, 'PageHeader').props.title).toBe('Renamed');
+  });
+
   it('throughViews: a route that changes view() draws the new view, with its own state', () => {
     const r = mount(createElement(LoadingRoute));
     const texts = () => hosts(r, 'Text').map((t) => t.props.children);

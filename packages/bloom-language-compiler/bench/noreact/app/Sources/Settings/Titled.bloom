@@ -1,0 +1,28 @@
+// A page drawn as a screen (Mention's routes: `Screen` with the floating `PageHeader`): the root's
+// `.title` and `.onBack` are the header's, `.backLabel` names Back, and the document scrolls under
+// the header, whose scrim fades in once the content passes beneath it.
+
+public struct Titled: View {
+  @State private var backs = 0
+
+  var body: some View {
+    VStack(spacing: .md) {
+      Text("Insights about your account, the reach of your posts and who reads them.")
+      for i in 0..<24 {
+        HStack(spacing: .sm) {
+          Text("Row \(i + 1)")
+          Spacer()
+          Text("\(i * 37 % 100)").foreground(.muted)
+        }
+        .padding(.md)
+        .background(.card)
+        .corner(.lg)
+      }
+      Text("Back pressed \(backs) times")
+    }
+    .padding(.horizontal, .lg)
+    .title("Insights")
+    .backLabel("Back")
+    .onBack { backs += 1 }
+  }
+}
