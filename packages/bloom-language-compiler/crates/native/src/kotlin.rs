@@ -394,7 +394,13 @@ fn universal(name: &str) -> bool {
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
 /// (`GroupedSection(…).title("General")`), rather than the screen's.
 fn node_owns(node: &str, name: &str) -> bool {
-    matches!((node, name), ("GroupedSection" | "GroupedSectionItem", "title"))
+    matches!(
+        (node, name),
+        ("GroupedSection" | "GroupedSectionItem", "title")
+            // A menu's `.label` names it; a menu row's `.disabled` is its own (no press, quiet).
+            | ("Menu", "label")
+            | ("Item", "disabled" | "subtitle")
+    )
 }
 
 /// The token class an implicit member is read from, by the modifier or argument it is in.
@@ -412,6 +418,9 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Tabs", "style") => "TabsStyle",
+        ("Menu", "menuStyle") => "MenuStyle",
+        ("Item", "iconSize") => "IconSize",
+        ("Item", "iconForeground") => "Colors",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
         ("LinearGradient", "color") => "Colors",
@@ -4642,7 +4651,9 @@ impl<'a> Emitter<'a> {
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet.
-        let pressable = !matches!(chain.name, "Button" | "Action");
+        // A menu row's press is its own (it closes the menu after), not the view's.
+        let pressable = !matches!(chain.name, "Button" | "Action")
+            && !(chain.name == "Item" && !self.decls.views.contains_key("Item"));
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -4709,7 +4720,9 @@ impl<'a> Emitter<'a> {
                     let inner = self.block(&body, indent + 1, Mode::Unit);
                     let _ = write!(effects, "{p}OnChange({of}) {{ {names} ->\n{inner}{p}}}\n");
                 }
-                n if universal(n) => layout.push(self.layout_modifier(chain.name, n, call)),
+                n if universal(n) && !node_owns(chain.name, n) => {
+                    layout.push(self.layout_modifier(chain.name, n, call))
+                }
                 // `.id(v)`: the view's identity, Compose's `key(v) { … }` (a new `v` is a new view).
                 "id" if call.args.len() == 1 => identity = Some(self.expr(&call.args[0].value)),
                 // ADR 0004 (the fully native host): the screen's chrome (`.title`, `.header(false)`,
@@ -5431,6 +5444,15 @@ impl<'a> Emitter<'a> {
             }
             let value = match (node, *name, arg) {
                 ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
+                // A menu row's subtitle, check, staying open and key chord are not drawn yet.
+                ("Item", "subtitle" | "checked" | "keepOpen" | "shortcut", _) => {
+                    self.unsupported(m.callee.span, format!("a menu row's `.{name}`"));
+                    continue;
+                }
+                ("Menu", "actions" | "presented", _) => {
+                    self.unsupported(m.callee.span, format!("a menu's `.{name}`"));
+                    continue;
+                }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
                 ("FollowButton", "material" | "iconOnly", _) => {
                     self.unsupported(m.callee.span, format!("the follow button's `.{name}()`"));
