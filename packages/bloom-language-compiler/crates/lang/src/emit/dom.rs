@@ -569,6 +569,14 @@ impl Emitter<'_> {
                         let action = self.dom_import("openURLAction");
                         self.push_stmt(Frag::at(state.span, format!("const {name} = {action};")));
                     }
+                    // `@Environment(\.safeAreaInsets)` and `\.contentInsets`: the runtime's getters of
+                    // the std's `EdgeInsets`, the device's safe area (and the screen's chrome around
+                    // the view), as the React path reads them with hooks.
+                    StateAttr::Env if self.insets_key(state).is_some() => {
+                        let getter = self.dom_import(self.insets_key(state).expect("an insets key"));
+                        self.push_stmt(Frag::at(state.span, format!("const {name} = {getter}();")));
+                        self.dom.as_mut().expect("the view").getters.insert(local);
+                    }
                     // `@Environment(\.k)`: the value set above where the view is built (`$provide`),
                     // a getter read `x()`, so a reactive value reaches what reads it.
                     StateAttr::Env => {

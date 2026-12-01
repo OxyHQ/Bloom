@@ -1,0 +1,16 @@
+// `@Environment(\.safeAreaInsets)` and `@Environment(\.contentInsets)`: the device's safe area, and
+// the room a full-bleed view keeps clear (the safe area plus the screen's chrome; the safe area
+// alone outside a screen), each printed so React and the DOM can be compared as text.
+
+public struct Insets: View {
+  @Environment(\.safeAreaInsets) private var safeArea
+  @Environment(\.contentInsets) private var content
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      Text("Safe area \(safeArea.top) \(safeArea.leading) \(safeArea.bottom) \(safeArea.trailing)")
+      Text("Content \(content.top) \(content.leading) \(content.bottom + 8.0) \(content.trailing)")
+    }
+    .padding(.md)
+  }
+}

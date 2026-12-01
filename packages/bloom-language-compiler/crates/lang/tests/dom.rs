@@ -796,6 +796,23 @@ fn open_url_is_the_runtimes_action() {
     assert!(js.contains("openURL($t1, (accepted: boolean) => {\nsetFailed(!accepted);"), "{js}");
 }
 
+/// `@Environment(\.safeAreaInsets)` and `\.contentInsets` (`insets.ts`): the runtime's getters of
+/// `EdgeInsets`, read `x().side` where the body places them, never the environment's `$env`.
+#[test]
+fn safe_area_and_content_insets_are_the_runtimes_getters() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Insets.bloom");
+    let root = package("insets", &[("Package.bloom", MANIFEST), ("Sources/Settings/Insets.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Insets.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("const safeArea = safeAreaInsets();"), "{js}");
+    assert!(js.contains("const content = contentInsets();"), "{js}");
+    assert!(js.contains("${safeArea().top}"), "{js}");
+    assert!(js.contains("${(content().bottom satisfies number) + 8.0}"), "{js}");
+    assert!(!js.contains("$env("), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
 /// A menu (`menu.ts`): the bench's Menus screen, its rows and their own modifiers, the section's
 /// selection a binding, its glyphs the DOM's own; and what the runtime does not draw yet named.
 #[test]

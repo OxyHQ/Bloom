@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 
 import {
   Button,
+  contentInsets,
   defineEnvironment,
   $derive,
   Dialog,
@@ -62,6 +63,8 @@ import {
   $provide,
   $r,
   $react,
+  safeAreaInsets,
+  screenInsets,
   SettingsSelect,
   $signal,
   $slot,
@@ -1259,6 +1262,62 @@ describe("@Environment(\\.openURL): openURLAction, as react-native-web's Linking
     expect(open).not.toHaveBeenCalled();
     expect(told).toEqual([false]);
     open.mockRestore();
+  });
+});
+
+describe("@Environment(\\.safeAreaInsets) and @Environment(\\.contentInsets): the safe area, and a screen's chrome", () => {
+  test("the safe area is the probe's env() padding, read whole, again on a resize", async () => {
+    const real = window.getComputedStyle;
+    let top = '0px';
+    const computed = jest.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
+      el.getAttribute('aria-hidden') === 'true' && (el as HTMLElement).style.position === 'fixed'
+        ? ({
+            paddingTop: top,
+            paddingBottom: '20.6px',
+            paddingLeft: '',
+            paddingRight: '0px',
+          } as CSSStyleDeclaration)
+        : real(el, pseudo),
+    );
+    const insets = safeAreaInsets();
+    // One probe for the page, whatever reads it.
+    expect(safeAreaInsets()).toBe(insets);
+    expect(insets()).toEqual({ top: 0, leading: 0, bottom: 20, trailing: 0 });
+    const root = host();
+    mount(() => Text($r(() => `top ${insets().top} bottom ${insets().bottom}`)), root);
+    expect(root.textContent).toBe('top 0 bottom 20');
+    // The same object while it holds: a resize that changes nothing draws nothing again.
+    const before = insets();
+    window.dispatchEvent(new Event('resize'));
+    expect(insets()).toBe(before);
+    top = '47px';
+    window.dispatchEvent(new Event('resize'));
+    await flush();
+    expect(root.textContent).toBe('top 47 bottom 20');
+    // The page's real safe area again (none here) for what follows.
+    computed.mockRestore();
+    window.dispatchEvent(new Event('resize'));
+    expect(insets()).toEqual({ top: 0, leading: 0, bottom: 0, trailing: 0 });
+  });
+
+  test("the content's insets are the safe area outside a screen, and its chrome inside one", async () => {
+    const [chrome, setChrome] = $signal({ top: 64, bottom: 78 });
+    const root = host();
+    mount(
+      () =>
+        VStack(
+          ...$provide([[screenInsets, $r(() => chrome())]] as const, () => {
+            const content = contentInsets();
+            return [Text($r(() => `${content().top} ${content().leading} ${content().bottom}`))];
+          }),
+        ),
+      root,
+    );
+    expect(contentInsets()()).toBe(safeAreaInsets()());
+    expect(root.textContent).toBe('64 0 78');
+    setChrome({ top: 0, bottom: 0 });
+    await flush();
+    expect(root.textContent).toBe('0 0 0');
   });
 });
 
