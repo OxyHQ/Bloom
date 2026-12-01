@@ -35,7 +35,7 @@ fun Gate(allow: Boolean = false, modifier: Modifier = Modifier, content: @Compos
 
 @Composable
 fun Feeds(names: List<String>, modifier: Modifier = Modifier) {
-  Gate(names.count < 3L, modifier = modifier) { contentModifier ->
+  Gate((names.count < 3L), modifier = modifier) { contentModifier ->
     VStack(modifier = contentModifier) {
       for (name in names) {
         Card() { contentModifier ->
