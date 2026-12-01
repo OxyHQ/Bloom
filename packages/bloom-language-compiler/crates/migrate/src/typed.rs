@@ -281,6 +281,19 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
             {
                 Some((start, end, format!("RawText({text})")))
             }
+            // `cond && { opacity: 0.5 }` in a TS style list (`[styles.row, dim && { opacity: 0.5 }]`): JS
+            // hands React Native `false` or the object, and it skips the `false`; in Bloom the value is
+            // the object or none, `(cond ? { opacity: 0.5 } : none)`.
+            ("B0201", _)
+                if d.message.starts_with("expected `Bool`, found `{")
+                    && source[..start].trim_end().ends_with("&&")
+                    && let Some(left) = operand_start(source, source[..start].trim_end().len() - 2)
+                    && source[end..].trim_start().starts_with([',', ']', ')']) =>
+            {
+                let amp = source[..start].trim_end().len() - 2;
+                let test = source[left..amp].trim();
+                Some((left, end, format!("({test} ? {text} : none)")))
+            }
             // A number where a view is expected (`<Text style={…}>{count}</Text>`, a TS component's
             // child): React Native draws it as its text, so it is the text node of its string.
             ("B0201", _)
@@ -3006,4 +3019,29 @@ fn enumerated_as_js_map(source: &str, start: usize) -> Option<(usize, usize, Str
     let after = rest[close + 1..].trim_start().strip_prefix("in")?;
     let end = source.len() - after.len();
     Some((dot, end, format!(".map {{ {element}, {index} in")))
+}
+
+/// Where the left operand of the `&&` at `amp` starts: just after the `[`, `(` or `,` that opens
+/// its list position at bracket depth 0 (strings skipped crudely). `None` past a line's start.
+fn operand_start(source: &str, amp: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let mut depth = 0i32;
+    let mut i = amp;
+    while i > 0 {
+        i -= 1;
+        match bytes[i] {
+            b')' | b']' | b'}' => depth += 1,
+            b'(' | b'[' | b'{' if depth > 0 => depth -= 1,
+            b'(' | b'[' | b',' if depth == 0 => {
+                let start = i + 1;
+                return (!source[start..amp].trim().is_empty()
+                    && !source[start..amp].contains("&&")
+                    && !source[start..amp].contains("||"))
+                .then(|| start + (source[start..amp].len() - source[start..amp].trim_start().len()));
+            }
+            b'{' | b'=' if depth == 0 => return None,
+            _ => {}
+        }
+    }
+    None
 }
