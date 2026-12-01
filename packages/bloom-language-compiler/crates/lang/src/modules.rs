@@ -66,8 +66,10 @@ pub struct PackageGraph {
 
 impl PackageGraph {
     /// The absolute directory of target `index`.
+    /// Target `index`'s directory, `.` and `..` folded (`path: "../types/Sources/MentionTypes"`):
+    /// its files are then spelled as a compile names them, so a file is never its own sibling.
     pub fn dir(&self, index: usize) -> PathBuf {
-        self.root.join(self.manifest.targets[index].dir())
+        absolute(&self.root.join(self.manifest.targets[index].dir()))
     }
 
     /// The target whose directory holds `file` (the deepest one).
@@ -481,7 +483,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let mut hidden = HashMap::new();
     for sibling in graph.files_for(index, options.native) {
         // `X.native.bloom` and `X.web.bloom` are alternatives (one per platform), not siblings.
-        if sibling == path || alternatives(&sibling, &path) {
+        if sibling == path || alternatives(&sibling, &path) || absolute(&sibling) == absolute(&path) {
             continue;
         }
         out.reads.push(sibling.clone());

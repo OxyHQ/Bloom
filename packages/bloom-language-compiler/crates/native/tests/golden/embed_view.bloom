@@ -1,0 +1,22 @@
+// `Embed(view)` on Kotlin (Mention's ProfileTabBarRow): a view handed in as a `View` prop is drawn
+// where it stands, as React draws the element it holds.
+public struct TabBarRow: View {
+  let children: View
+
+  var body: some View {
+    VStack { Embed(children) }.background(.surfaceFill).border(.border, .thin, .bottom)
+  }
+}
+
+public struct Labelled: View {
+  let title: String
+  let trailing: View
+
+  var body: some View {
+    HStack {
+      Text(title)
+      Spacer()
+      Embed(trailing)
+    }
+  }
+}

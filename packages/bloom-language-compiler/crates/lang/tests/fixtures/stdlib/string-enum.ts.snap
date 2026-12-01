@@ -1,0 +1,31 @@
+import { type Codec, type JSONValue, decodeCase, encodeCase, jsonField, jsonObject } from "../../.bloom/std/Bloom/JSON.bloom";
+
+export type FeedCategory = "public" | "followers";
+export const FeedCategory = { PUBLIC: "public", followers: "followers" } as const;
+
+export function FeedCategory$$decode(value: unknown, at: string): FeedCategory {
+return decodeCase(value, at, ["public", "followers"], "one of \"PUBLIC\", \"followers\"");
+}
+
+export function FeedCategory$$encode(value: FeedCategory): unknown {
+return encodeCase(value);
+}
+
+export const FeedCategory$$self: Codec<FeedCategory> = { decode: FeedCategory$$decode, encode: FeedCategory$$encode };
+
+export const FeedCategory$$allCases = ["public", "followers"] as const;
+
+export interface Feed {
+  readonly category: FeedCategory;
+}
+
+export function Feed$$decode(value: unknown, at: string): Feed {
+return { category: FeedCategory$$decode(jsonField(value, "category", at), "Feed.category") };
+}
+
+export function Feed$$encode(value: Feed): unknown {
+return jsonObject({ "category": FeedCategory$$encode(value.category) });
+}
+
+export const Feed$$self: Codec<Feed> = { decode: Feed$$decode, encode: Feed$$encode };
+

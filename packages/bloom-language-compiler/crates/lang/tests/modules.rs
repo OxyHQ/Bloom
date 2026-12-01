@@ -900,3 +900,33 @@ fn an_added_overload_changes_the_interface_its_importers_see() {
     assert_ne!(before, after);
     assert!(after.contains("describe$"), "{after}");
 }
+
+/// A module outside the package's directory (`path: "../types/Sources/Types"`, a shared package's
+/// sources) reads each of its files once: a file is not its own sibling (B0807 on each
+/// declaration), and a sibling's declarations are in scope.
+#[test]
+fn a_module_outside_the_package_reads_each_file_once() {
+    let base = package(
+        "outside",
+        &[
+            (
+                "app/Package.bloom",
+                "let package = Package(\n  name: \"App\",\n  targets: [\n    .app(\"App\", dependencies: [\"Types\"]),\n    .module(\"Types\", path: \"../types/Sources/Types\"),\n  ]\n)\n",
+            ),
+            (
+                "types/Sources/Types/Post.bloom",
+                "public struct Post { public let id: String\n public let author: Author }\n",
+            ),
+            ("types/Sources/Types/Author.bloom", "public struct Author { public let name: String }\n"),
+        ],
+    );
+    // Checked as the app's package (`bloom check` in `app/`): its graph holds the module.
+    let options = Options { package: Some(base.join("app")), ..Options::default() };
+    for file in ["Post", "Author"] {
+        let out = build(&base, &format!("types/Sources/Types/{file}.bloom"), &options);
+        assert!(out.diagnostics.is_empty(), "{file}: {:?}", out.diagnostics);
+        // Through the package's own spelling of the path, too.
+        let out = build(&base, &format!("app/../types/Sources/Types/{file}.bloom"), &options);
+        assert!(out.diagnostics.is_empty(), "{file} (app/..): {:?}", out.diagnostics);
+    }
+}

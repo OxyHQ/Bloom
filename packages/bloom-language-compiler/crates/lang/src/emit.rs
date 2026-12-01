@@ -1684,7 +1684,13 @@ impl<'a> Emitter<'a> {
                 }
                 out
             }
-            ItemKind::Enum(e) => self.enum_decl(e, export),
+            ItemKind::Enum(e) => {
+                let mut out = self.enum_decl(e, export);
+                if !export.is_empty() {
+                    out.s(&self.enum_values(e, false));
+                }
+                out
+            }
             ItemKind::Alias(a) => {
                 let generics = self.generics(&a.generics);
                 let ty = self.ck.type_exprs.get(&a.ty.span).cloned().unwrap_or(Ty::Unknown);
@@ -1697,6 +1703,17 @@ impl<'a> Emitter<'a> {
             // Lowered before checking (`crate::extensions::lower`, `crate::externs::lower`).
             ItemKind::Extension(_) | ItemKind::Extern(_) | ItemKind::Test(_) => Frag::default(),
             ItemKind::Const(c) => {
+                // `E.allCases` of a String-raw enum: its raw values, `as const`.
+                if let Some(tuple) = self.all_cases_tuple(c) {
+                    return Frag::at(
+                        item.span,
+                        format!(
+                            "{export}const {} = [{}] as const;\n",
+                            js_name(&c.name.name),
+                            tuple.join(", ")
+                        ),
+                    );
+                }
                 let local = self.ck.items[&index];
                 let ty = self.ck.locals[local].ty.clone();
                 let annotation =
@@ -2196,6 +2213,58 @@ impl<'a> Emitter<'a> {
             e.name.span,
             format!("{export}type {}{} = {text};\n", js_name(&e.name.name), self.generics(&e.generics)),
         )
+    }
+
+    /// A String-raw enum's cases and their raw values (`case PUBLIC = "public"`), in order; `None`
+    /// for any other enum (one with payloads, an `Int` one, a generic one).
+    fn string_cases(&self, name: &str) -> Option<Vec<(String, String)>> {
+        let def = self.def_of(name)?;
+        let d = &self.ck.defs[def];
+        if !matches!(d.kind, DefKind::Enum(_)) || !d.generics.is_empty() || d.variants().is_empty() {
+            return None;
+        }
+        d.variants()
+            .iter()
+            .map(|v| match &v.raw {
+                Some(RawValue::Str(raw)) if v.payload.is_empty() => Some((v.name.clone(), raw.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// An exported String-raw enum's values, under its type's name (TS's type and value of one
+    /// name): `export const PostVisibility = { PUBLIC: "public", … } as const;`, or its
+    /// declaration (`declare`).
+    fn enum_values(&self, e: &EnumDecl, declare: bool) -> String {
+        let Some(cases) = self.string_cases(&e.name.name) else { return String::new() };
+        let name = js_name(&e.name.name);
+        if declare {
+            let fields: Vec<String> = cases
+                .iter()
+                .map(|(case, raw)| format!("readonly {}: {}", prop_key(case), string_literal(raw)))
+                .collect();
+            return format!("export declare const {name}: {{ {} }};\n", fields.join("; "));
+        }
+        let fields: Vec<String> =
+            cases.iter().map(|(case, raw)| format!("{}: {}", prop_key(case), string_literal(raw))).collect();
+        format!("export const {name} = {{ {} }} as const;\n", fields.join(", "))
+    }
+
+    /// `E$$allCases` (`CaseIterable`'s, `crate::extensions`) of a String-raw enum: its raw values,
+    /// TS's literal tuple (`readonly ["public", "followers"]`, still a `readonly E[]`).
+    fn all_cases_tuple(&self, c: &ConstDecl) -> Option<Vec<String>> {
+        let owner = c.name.name.strip_suffix("$$allCases")?;
+        let cases = self.string_cases(owner)?;
+        let ExprKind::List(items) = &c.value.kind else { return None };
+        items
+            .iter()
+            .map(|item| match &item.kind {
+                ExprKind::Field(base, case) if matches!(&base.kind, ExprKind::Name(n) if n == owner) => {
+                    cases.iter().find(|(name, _)| *name == case.name).map(|(_, raw)| string_literal(raw))
+                }
+                _ => None,
+            })
+            .collect()
     }
 
     /// An enum's representation: an enum of plain cases is a union of their names (TS's string
@@ -10639,7 +10708,10 @@ impl<'a> Emitter<'a> {
                     self.slot_inputs = slots;
                     out.push_str(&self.struct_defaults(s, "export ", true));
                 }
-                ItemKind::Enum(e) => out.push_str(&self.enum_decl(e, "export ").text),
+                ItemKind::Enum(e) => {
+                    out.push_str(&self.enum_decl(e, "export ").text);
+                    out.push_str(&self.enum_values(e, true));
+                }
                 ItemKind::Alias(_) => out.push_str(&self.item(index, item).text),
                 ItemKind::Class(c) => {
                     let members = self.js_class_dts_members(file, c);
@@ -10676,6 +10748,14 @@ impl<'a> Emitter<'a> {
                         out.push_str(&format!(
                             "export declare const {}: typeof {target};\n",
                             js_name(&c.name.name)
+                        ));
+                        continue;
+                    }
+                    if let Some(tuple) = self.all_cases_tuple(c) {
+                        out.push_str(&format!(
+                            "export declare const {}: readonly [{}];\n",
+                            js_name(&c.name.name),
+                            tuple.join(", ")
                         ));
                         continue;
                     }

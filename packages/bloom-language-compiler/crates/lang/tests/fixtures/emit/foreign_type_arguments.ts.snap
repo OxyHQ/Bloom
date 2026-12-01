@@ -3,6 +3,7 @@ import { type Ref } from "react";
 import { type Keyed, type MentionTextInputHandle } from "@/text-input-handle";
 
 export type Tone = "calm" | "loud";
+export const Tone = { calm: "calm", loud: "loud" } as const;
 
 const $view0 = Text("Variant");
 export interface VariantEditorProps {
