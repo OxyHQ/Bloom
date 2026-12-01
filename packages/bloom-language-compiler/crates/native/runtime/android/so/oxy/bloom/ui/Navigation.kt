@@ -266,6 +266,33 @@ fun dismiss() {
   Navigation.current?.back()
 }
 
+/**
+ * `navigate("/t/[name]", name: term)`: the action that opens the route at `path`, as the router's
+ * table names it, with each `[param]` filled in from `params` (`[...rest]` takes a value of several
+ * segments). A group (`(tabs)`) is no segment. Running it opens the route over the screen in
+ * front (`Navigation.open`). A path that names no route of the app's stack opens nothing, and in a
+ * development build says so in the log.
+ */
+fun navigate(path: String, params: Map<String, Any?> = emptyMap()): () -> Unit = {
+  val segments = routePath(path, params)
+  val opened = Navigation.current?.open(segments) ?: false
+  if (!opened && so.oxy.bloom.std.bloomDevelopment) {
+    android.util.Log.w("BLOOM_NATIVE", "navigate: no route at /${segments.joinToString("/")}")
+  }
+}
+
+/** `path`'s segments, its `[param]`s filled from `params` and its `(group)`s left out. */
+internal fun routePath(path: String, params: Map<String, Any?>): List<String> =
+  path.split('/').filter { it.isNotEmpty() && !(it.startsWith("(") && it.endsWith(")")) }.flatMap { segment ->
+    when {
+      segment.startsWith("[...") && segment.endsWith("]") ->
+        params[segment.substring(4, segment.length - 1)]?.toString()?.split('/')?.filter { it.isNotEmpty() }.orEmpty()
+      segment.startsWith("[") && segment.endsWith("]") ->
+        listOf(params[segment.substring(1, segment.length - 1)]?.toString().orEmpty())
+      else -> listOf(segment)
+    }
+  }
+
 /** The address of `route` (`"/post/42"`). */
 fun href(route: Any): String = Navigation.current?.href(route) ?: "/"
 
