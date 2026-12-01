@@ -73,6 +73,19 @@ interface Routable {
   val routeTable: RouteTable? get() = null
 }
 
+/** A case's path segment: its name in kebab-case (`trendGraph` is `trend-graph`). */
+fun routeSegment(name: String): String =
+  buildString {
+    for (c in name) {
+      if (c.isUpperCase()) {
+        if (isNotEmpty()) append('-')
+        append(c.lowercaseChar())
+      } else {
+        append(c)
+      }
+    }
+  }
+
 /** A `Routable` enum's table: the route a path's segments name (`["post", "42"]`), or null. */
 fun interface RouteTable {
   fun route(segments: List<String>): Any?
