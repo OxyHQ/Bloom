@@ -1,0 +1,40 @@
+// A border's line (`.borderStyle`): Mention's trend tree draws a solid trunk down the left of the
+// terms merged into a story and a dashed one beside the terms that were not. The line restyles the
+// edges `.border()` drew, chained before or after it, and no other edge.
+
+public struct Borders: View {
+  var body: some View {
+    VStack(spacing: .md) {
+      VStack {
+        Text("A solid trunk on the leading edge")
+      }
+      .border(.border, .thin, .leading)
+      .margin(.leading, .xs)
+      .padding(.leading, .md)
+      VStack {
+        Text("Related, not merged: a dashed trunk")
+          .font(.xs)
+          .foreground(.muted)
+      }
+      .border(.border, .thin, .leading)
+      .borderStyle(.dashed)
+      .margin(.leading, .xs)
+      .padding(.leading, .md)
+      .padding(.bottom, .xs)
+      VStack {
+        Text("A dotted rule along the bottom, the line chained first")
+      }
+      .borderStyle(.dotted)
+      .border(.primary, .thick, .bottom)
+      .padding(.vertical, .sm)
+      VStack {
+        Text("A dashed box all round")
+      }
+      .padding(.md)
+      .border(.border, .thin)
+      .borderStyle(.dashed)
+      .corner(.md)
+    }
+    .padding(.horizontal, .lg)
+  }
+}
