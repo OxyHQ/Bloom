@@ -496,7 +496,7 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         .as_deref()
         .map(|r| bindings::file_names(&r.join("lib/queryKeys.bloom")))
         .unwrap_or_default();
-    let passes: [Pass; 28] = [
+    let passes: [Pass; 29] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -517,6 +517,12 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         // `@mention/shared-types`' wire types from the app's own module of them (`import MentionTypes`).
         &|text| {
             bindings::shared_module(text, &target, "@mention/shared-types", "MentionTypes", &mention_types)
+        },
+        // `@oxy.so/core`'s pure helpers as `OxyCore`'s, where the app declares that module.
+        &|text| {
+            bindings::oxy_core_helpers(text, &target, &|draft| {
+                spelling::compile(draft, &target, options).diagnostics
+            })
         },
         // `@oxy.so/core/logger` as the standard library's `Logger`, its subsystem the package's name.
         &|text| bindings::std_logger(text, &target, &bindings::subsystem(options)),
@@ -592,8 +598,18 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
 
 /// The passes that bind a module's TS imports to what Bloom has for them (`bindings`), by name:
 /// what `bloom migrate --from bindings --passes …` runs on a module already written in Bloom.
-pub const BINDING_PASSES: &[&str] =
-    &["toast", "theme", "query-keys", "facades", "shared-types", "logger", "icons", "router", "route-params"];
+pub const BINDING_PASSES: &[&str] = &[
+    "toast",
+    "theme",
+    "query-keys",
+    "facades",
+    "shared-types",
+    "oxy-core",
+    "logger",
+    "icons",
+    "router",
+    "route-params",
+];
 
 /// An app's `.bloom` module, already written (a shipped one), with the TS packages it imports
 /// bound to what Bloom has for them: the binding passes named in `passes` (all of
@@ -619,7 +635,7 @@ pub fn rebind(
         .map(|r| bindings::file_names(&r.join("lib/queryKeys.bloom")))
         .unwrap_or_default();
     let subsystem = bindings::subsystem(options);
-    let all: [(&str, Pass); 9] = [
+    let all: [(&str, Pass); 10] = [
         ("toast", &|text| bindings::toast_builtin(text, &target)),
         // An unread `let theme = useTheme()` (a style hook whose style is a modifier now): the
         // line and its import go (#1390's migrate drops it from a module it writes, too).
@@ -632,6 +648,11 @@ pub fn rebind(
         }),
         ("shared-types", &|text| {
             bindings::shared_module(text, &target, "@mention/shared-types", "MentionTypes", &mention_types)
+        }),
+        ("oxy-core", &|text| {
+            bindings::oxy_core_helpers(text, &target, &|draft| {
+                crate::spelling::compile(draft, &target, options).diagnostics
+            })
         }),
         ("logger", &|text| bindings::std_logger(text, &target, &subsystem)),
         ("icons", &|text| bindings::icon_glyph_values(text, &target)),

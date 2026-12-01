@@ -66,3 +66,88 @@ fn a_shipped_views_unread_theme_goes_with_its_import() {
     assert!(!out.contains("useTheme"), "{out}");
     std::fs::remove_dir_all(root).unwrap();
 }
+
+/// An app that declares `OxyCore` (oxy core's helpers in Bloom) beside `@oxy.so/core`'s TS.
+fn oxy_app(root: &std::path::Path) -> bloom_lang::Options {
+    let write = |path: &str, text: &str| {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write(
+        "Package.bloom",
+        "let package = Package(\n  name: \"App\",\n  dependencies: [\n    .package(\"Bloom\", from: \"23.0.0\"),\n  ],\n  \
+         targets: [\n    .app(\"App\", path: \".\", dependencies: [\"OxyCore\"]),\n    .module(\"OxyCore\"),\n  ]\n)\n",
+    );
+    write(
+        "Sources/OxyCore/UserHandle.bloom",
+        "public struct UserHandleInput {\n  public var username: String? = none\n  public var handle: String? = none\n  \
+         public var instance: String? = none\n  public var isFederated: Bool? = none\n  public var type: String? = none\n  \
+         public var federationDomain: String? = none\n}\n\n\
+         public func normalizedUserHandle(_ input: UserHandleInput?) -> String? {\n  input?.username\n}\n\n\
+         public func nativeLanguageName(_ code: String?) -> String {\n  code ?? \"\"\n}\n",
+    );
+    write(
+        "node_modules/@oxy.so/core/package.json",
+        "{ \"name\": \"@oxy.so/core\", \"types\": \"index.d.ts\" }\n",
+    );
+    write(
+        "node_modules/@oxy.so/core/index.d.ts",
+        "export interface UserHandleInput { username?: string | null; handle?: string | null; instance?: string | null; \
+         isFederated?: boolean | null; type?: string | null; federation?: { domain?: string | null } | null }\n\
+         export declare function getNormalizedUserHandle(user: UserHandleInput | null | undefined): string | null;\n\
+         export declare function getNativeLanguageName(code?: string | null): string;\n",
+    );
+    write(
+        "utils/people.ts",
+        "export interface Person { username?: string; instance?: string | null; isFederated?: boolean }\n",
+    );
+    bloom_lang::Options {
+        root: Some(root.to_path_buf()),
+        package: Some(root.to_path_buf()),
+        paths: [("@/*".to_string(), vec!["*".to_string()])].into_iter().collect(),
+        allow_ts_imports: true,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn oxy_cores_helpers_are_its_bloom_ones_with_the_fields_the_type_has() {
+    let root = std::env::temp_dir().join(format!("bloom-migrate-rebind-oxy-{}", std::process::id()));
+    let options = oxy_app(&root);
+    let shipped = "import { type Person } from \"@/utils/people\"\n\
+                   import { getNativeLanguageName, getNormalizedUserHandle } from \"@oxy.so/core\"\n\n\
+                   public func who(_ p: Person) -> String {\n  getNormalizedUserHandle(p) ?? getNativeLanguageName(\"en\")\n}\n";
+    let oxy = ["oxy-core".to_string()];
+    let file = root.join("lib/who.bloom").to_string_lossy().into_owned();
+    let out = rebind(shipped, &file, &oxy, &options).expect("rebound");
+    // One line, as the formatter may wrap the call.
+    let flat =
+        |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").replace("( ", "(").replace(", )", ")");
+    let out = flat(&out);
+    assert!(out.contains("import OxyCore"), "{out}");
+    assert!(!out.contains("@oxy.so/core"), "{out}");
+    assert!(out.contains("nativeLanguageName(\"en\")"), "{out}");
+    // The fields `Person` has, read as TS's helper reads them; the rest are none, as in TS.
+    assert!(out.contains("normalizedUserHandle(UserHandleInput(username: p?.username, instance: p?.instance, isFederated: p?.isFederated))"), "{out}");
+    assert!(out.contains("instance: p") && out.contains("isFederated: p"), "{out}");
+    assert!(!out.contains("handle: p") && !out.contains("type: p") && !out.contains("federation"), "{out}");
+    // TS's object form: Bloom's labels.
+    let labelled = shipped.replace(
+        "getNormalizedUserHandle(p)",
+        "getNormalizedUserHandle(username: p.username, isFederated: true)",
+    );
+    let out = flat(&rebind(&labelled, &file, &oxy, &options).expect("rebound"));
+    assert!(
+        out.contains("normalizedUserHandle(UserHandleInput(username: p.username, isFederated: true))"),
+        "{out}"
+    );
+    // An app that does not declare OxyCore keeps the TS.
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"App\",\n  targets: [\n    .app(\"App\", path: \".\"),\n  ]\n)\n",
+    )
+    .unwrap();
+    assert_eq!(rebind(shipped, &file, &oxy, &options), None);
+    std::fs::remove_dir_all(root).unwrap();
+}

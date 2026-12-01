@@ -11,6 +11,7 @@
 //! | `import { formatCompactNumber } from "@/utils/formatNumber"`, a TS facade over a `.bloom` | the port it reads, or its module (`import MentionCore`) |
 //! | `router.push("/jobs/\(id)")` of `useRouter()` | `navigate("/jobs/[id]", id: id)()`, `.onPress(navigate(…))` |
 //! | a route's `let { id }: { id: String } = useLocalSearchParams()` | the route's own `let id: String` |
+//! | `getNormalizedUserHandle(user)`, `getNativeLanguageName(code)` from `@oxy.so/core` | `OxyCore`'s `normalizedUserHandle(UserHandleInput(…))`, `nativeLanguageName(code)` |
 //!
 //! Each pass rewrites a drafted `.bloom`; migrate keeps it only when the file still checks.
 
@@ -1072,6 +1073,199 @@ pub fn facade_ports(text: &str, filename: &str, root: &std::path::Path) -> Optio
 }
 
 /// Whether `file` imports `name` (by that name) from `source`.
+/// `@oxy.so/core`'s pure helpers as `OxyCore`'s (oxy core 7.69.0, `import OxyCore`; the app's
+/// Package.bloom declares the module): `getNativeLanguageName(c)` is `nativeLanguageName(c)`, and
+/// `getNormalizedUserHandle(user)` is `normalizedUserHandle(UserHandleInput(…))` with each of the
+/// fields TS's helper reads that `user`'s type has (`federation?.domain` is `federationDomain`), so
+/// the handle is the one TS gave. `diagnostics_of` checks a draft: a field `user`'s type does not
+/// have (B0205 on it) is left out, as TS read it as `undefined`; anything else keeps that call TS.
+pub fn oxy_core_helpers(
+    text: &str,
+    filename: &str,
+    diagnostics_of: &dyn Fn(&str) -> Vec<bloom_lang::Diagnostic>,
+) -> Option<String> {
+    const SOURCE: &str = "@oxy.so/core";
+    const FIELDS: &[&str] = &["username", "handle", "instance", "isFederated", "type", "federationDomain"];
+    let (file, _, diagnostics) = bloom_lang::parse(text, filename);
+    if !diagnostics.is_empty() {
+        return None;
+    }
+    let handles = imports_name(&file, SOURCE, "getNormalizedUserHandle");
+    let languages = imports_name(&file, SOURCE, "getNativeLanguageName");
+    if !handles && !languages {
+        return None;
+    }
+    enum Form {
+        /// `nativeLanguageName(<arg>)`.
+        Language(String),
+        /// `UserHandleInput(…)` from a path's fields: the path, whether it reads them with `?.`
+        /// (else `.`), and the fields still in.
+        Subject(String, bool, Vec<&'static str>),
+        /// TS's object form, `getNormalizedUserHandle({ username: u, … })` (Bloom's labels).
+        Labelled(Vec<(String, String)>),
+        /// Left as written.
+        Kept,
+    }
+    struct Site {
+        start: usize,
+        end: usize,
+        form: Form,
+    }
+    fn is_path(e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Name(_) => true,
+            ExprKind::Field(inner, _) | ExprKind::OptField(inner, _) => is_path(inner),
+            _ => false,
+        }
+    }
+    let mut sites: Vec<Site> = Vec::new();
+    walk_file(&file, &mut |node| {
+        let Node::Expr(e) = node else { return };
+        let ExprKind::Call(call) = &e.kind else { return };
+        let ExprKind::Name(callee) = &call.callee.kind else { return };
+        if call.trailing.is_some() || call.optional || call.args.iter().any(|a| a.spread) {
+            return;
+        }
+        let source = |a: &Arg| text[a.value.span.start as usize..a.value.span.end as usize].to_string();
+        let form = match (callee.as_str(), call.args.as_slice()) {
+            ("getNativeLanguageName", [arg]) if languages && arg.label.is_none() => {
+                Form::Language(source(arg))
+            }
+            ("getNormalizedUserHandle", [arg]) if handles && arg.label.is_none() && is_path(&arg.value) => {
+                Form::Subject(source(arg), true, FIELDS.to_vec())
+            }
+            ("getNormalizedUserHandle", args)
+                if handles
+                    && !args.is_empty()
+                    && args.iter().all(|a| {
+                        a.label.as_ref().is_some_and(|l| FIELDS[..5].contains(&l.name.as_str()))
+                    }) =>
+            {
+                Form::Labelled(
+                    args.iter().map(|a| (a.label.as_ref().unwrap().name.clone(), source(a))).collect(),
+                )
+            }
+            _ => return,
+        };
+        sites.push(Site { start: e.span.start as usize, end: e.span.end as usize, form });
+    });
+    if sites.is_empty() {
+        return None;
+    }
+    sites.sort_by_key(|s| s.start);
+    // A call inside another's arguments stays as written.
+    let mut end = 0;
+    sites.retain(|s| {
+        let keep = s.start >= end;
+        end = end.max(s.end);
+        keep
+    });
+    let prefix = if text.lines().any(|l| l == "import OxyCore") { "" } else { "import OxyCore\n" };
+    // Where a site's argument landed in a draft: (site, field or none for the whole call, start, end).
+    type Landed = (usize, Option<usize>, usize, usize);
+    let render = |sites: &[Site]| -> (String, Vec<Landed>) {
+        let mut out = String::from(prefix);
+        let mut ranges = Vec::new();
+        let mut at = 0;
+        for (i, site) in sites.iter().enumerate() {
+            out.push_str(&text[at..site.start]);
+            let begin = out.len();
+            match &site.form {
+                Form::Kept => out.push_str(&text[site.start..site.end]),
+                Form::Language(arg) => out.push_str(&format!("nativeLanguageName({arg})")),
+                Form::Subject(path, optional, fields) => {
+                    out.push_str("normalizedUserHandle(UserHandleInput(");
+                    let sep = if *optional { "?." } else { "." };
+                    for (n, field) in fields.iter().enumerate() {
+                        if n > 0 {
+                            out.push_str(", ");
+                        }
+                        let start = out.len();
+                        let read = if *field == "federationDomain" { "federation?.domain" } else { field };
+                        out.push_str(&format!("{field}: {path}{sep}{read}"));
+                        let index = FIELDS.iter().position(|f| f == field);
+                        ranges.push((i, index, start, out.len()));
+                    }
+                    out.push_str("))");
+                }
+                Form::Labelled(fields) => {
+                    let args: Vec<String> = fields.iter().map(|(l, v)| format!("{l}: {v}")).collect();
+                    out.push_str(&format!("normalizedUserHandle(UserHandleInput({}))", args.join(", ")));
+                }
+            }
+            ranges.push((i, None, begin, out.len()));
+            at = site.end;
+        }
+        out.push_str(&text[at..]);
+        (out, ranges)
+    };
+    let mut converged = None;
+    for _ in 0..12 {
+        let (draft, ranges) = render(&sites);
+        let diagnostics = diagnostics_of(&draft);
+        if diagnostics.is_empty() {
+            converged = Some(draft);
+            break;
+        }
+        let mut changed = false;
+        let mut dropped: Vec<(usize, usize)> = Vec::new();
+        let mut broken: Vec<usize> = Vec::new();
+        for d in &diagnostics {
+            let at = d.span.start as usize;
+            // The innermost range: a field's before its site's.
+            let Some(&(site, field, _, _)) = ranges
+                .iter()
+                .find(|(_, f, s, e)| f.is_some() && *s <= at && at < *e)
+                .or_else(|| ranges.iter().find(|(_, _, s, e)| *s <= at && at < *e))
+            else {
+                // Outside every call (no module `OxyCore`): the pass does not apply.
+                return None;
+            };
+            match field {
+                Some(f) if d.code == "B0205" => dropped.push((site, f)),
+                _ => broken.push(site),
+            }
+        }
+        for (site, f) in dropped {
+            if let Form::Subject(_, _, fields) = &mut sites[site].form {
+                let before = fields.len();
+                fields.retain(|x| *x != FIELDS[f]);
+                changed |= fields.len() != before;
+            }
+        }
+        for site in broken {
+            let next = match &sites[site].form {
+                // `?.` on a value that is never none: read it with `.`, every field again.
+                Form::Subject(path, true, _) => Form::Subject(path.clone(), false, FIELDS.to_vec()),
+                Form::Kept => continue,
+                _ => Form::Kept,
+            };
+            sites[site].form = next;
+            changed = true;
+        }
+        for site in sites.iter_mut() {
+            if matches!(&site.form, Form::Subject(_, _, fields) if fields.is_empty()) {
+                site.form = Form::Kept;
+            }
+        }
+        if !changed {
+            return None;
+        }
+    }
+    let mut out = converged?;
+    if sites.iter().all(|s| matches!(s.form, Form::Kept)) {
+        return None;
+    }
+    // A helper's import goes once nothing outside an import names it.
+    for name in ["getNormalizedUserHandle", "getNativeLanguageName"] {
+        let named = out.lines().filter(|l| !l.starts_with("import ")).any(|l| l.contains(name));
+        if !named {
+            out = drop_import(&out, SOURCE, name);
+        }
+    }
+    Some(out)
+}
+
 fn imports_name(file: &File, source: &str, name: &str) -> bool {
     file.imports.iter().any(|i| {
         i.source == source
