@@ -421,6 +421,10 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("VStack", "alignment" | "align") => "HAlign",
         ("ZStack", "alignment") => "Align",
         ("HStack" | "VStack", "justify") => "Justify",
+        // A grouped section's card fill and what sets its rows apart (spec `groupedSectionStyle`,
+        // `groupedSeparator`).
+        ("GroupedSection", "style") => "GroupedSectionStyle",
+        ("GroupedSection", "separator") => "GroupedSeparator",
         (_, "font") => "Font",
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
         ("Avatar", "size") => "AvatarSize",
@@ -4818,7 +4822,9 @@ impl<'a> Emitter<'a> {
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet.
-        let pressable = !matches!(chain.name, "Button" | "Action");
+        // A node that takes its press as its own parameter: Button and Action, and a grouped
+        // section's row (its chevron and pressed paint are the row's).
+        let pressable = !matches!(chain.name, "Button" | "Action" | "GroupedSectionItem");
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -5690,7 +5696,13 @@ impl<'a> Emitter<'a> {
                         format!("MenuSelection({{ {b}.get() }}, {{ {b}.set(it) }})")
                     }
                 },
-                (_, "trailing", Some(a)) => {
+                // A grouped section's density and radius are not drawn on Kotlin yet (the
+                // comfortable card, radius 28).
+                ("GroupedSection", "density" | "radius", _) => {
+                    self.unsupported(m.callee.span, format!("GroupedSection's `.{name}`"));
+                    continue;
+                }
+                (_, "trailing" | "leadingView", Some(a)) => {
                     let inner = self.view_expr(&a.value, indent + 1, None).unwrap_or_default();
                     format!("{{\n{inner}{p}}}")
                 }
