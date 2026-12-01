@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -248,6 +249,13 @@ fun Modifier.bloomBackground(color: Color): Modifier = background(color)
 
 /** `.corner(radius, side)`: the box clipped to its rounded corners, every one or `side`'s. */
 fun Modifier.bloomCorner(radius: Dp, side: CornerSide = CornerSide.all): Modifier = clip(cornerShape(radius, side))
+
+/**
+ * `.clipped()`: the view draws its content inside its bounds (React Native's `overflow: "hidden"`).
+ * A `.corner(…)` on the view already clips to its rounded shape, so with one the picture is the
+ * same. `.clipped(false)` clips nothing.
+ */
+fun Modifier.bloomClipped(clipped: Boolean = true): Modifier = if (clipped) clipToBounds() else this
 
 fun Modifier.bloomOpacity(value: Double): Modifier = alpha(value.toFloat())
 
