@@ -63,6 +63,7 @@ const { fontFamilies } = await src('fonts/tokens.ts');
 const { TYPE_SCALE } = await src('typography/scale.ts');
 const { parseRgba } = await src('theme/color-utils.ts');
 const { surfaceTextOn } = await src('styles/surface-levels.ts');
+const { mixColors } = await src('styles/color-contrast.ts');
 const { resolveAvatarTint, avatarInitialsType, AVATAR_SIZES } = await src('avatar/initials.ts');
 const { PATHS, PATH_VIEW_BOX } = await src('shapes/paths.ts');
 const { SQUIRCLE_PATH } = await src('shapes/squircle-path.ts');
@@ -136,6 +137,7 @@ const DOM_CONSTRUCTORS = [
   'TextField',
   'SecureField',
   'Search',
+  'ListItem',
 ];
 const domKinds = new Set(
   Object.entries(spec.nodes as Record<string, { constructors?: string[] }>)
@@ -495,6 +497,21 @@ for (const tone of TONES) {
     }) +
       `.bl-switch.bl-tone-${tone}{--bl-switch-on:var(--bl-switch-${tone});--bl-switch-on-thumb:var(--bl-switch-${tone}-thumb)}`,
   );
+}
+// A list row's selected fill (`ListItemBase.tsx`): the surface it sits on mixed with the text colour,
+// 6% (9% in the dark). Per depth, as the surface differs.
+for (const rung of RUNGS) {
+  const rules = moded(rung.at, (mode) => {
+    const step = rung.steps[mode][rung.depth]!;
+    return {
+      '--bl-list-selected': mixColors(
+        step.surface,
+        step.theme.colors.text,
+        step.theme.isDark ? 0.09 : 0.06,
+      ),
+    };
+  });
+  needs(['bl-list', ...rung.needs], rules);
 }
 // Buttons: each style and tone, on each surface depth (a button's palette reads what it sits on).
 for (const style of BUTTON_STYLES) {

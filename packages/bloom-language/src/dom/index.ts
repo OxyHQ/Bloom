@@ -32,6 +32,7 @@ export { Avatar, type AvatarAccount, type AvatarOptions, type AvatarSource } fro
 export { AvatarGroup, type AvatarGroupItem } from './avatar-group';
 export { Search, SecureField, TextField, type TextBinding } from './text-field';
 export { Sparkline, type SparklineOptions } from './sparkline';
+export { ListItem, type ListText } from './list-item';
 export { Item, Menu, Section } from './menu';
 export * from './modifiers';
 export {
