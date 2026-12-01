@@ -300,6 +300,10 @@ button {
   color: var(--bl-btn-fg);
   box-shadow: var(--bl-btn-sh, none);
   white-space: nowrap;
+  /* Bloom's web Button clips its paint a pixel out (`Button.web.tsx`), which trims the edge
+     light's antialiasing at its rounded ends. */
+  overflow: clip;
+  overflow-clip-margin: 1px;
 }
 .bl-button:not(.bl-surface) {
   --bl-fill: var(--bl-btn-bg);

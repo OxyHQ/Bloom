@@ -41,6 +41,8 @@ const THEME_KIT: &[(&str, &str)] = &[
     ("src/dom/floating.css", include_str!("../../../../bloom-language/src/dom/floating.css")),
     ("src/dom/listbox.css", include_str!("../../../../bloom-language/src/dom/listbox.css")),
     ("src/dom/menu.css", include_str!("../../../../bloom-language/src/dom/menu.css")),
+    ("src/dom/screen.css", include_str!("../../../../bloom-language/src/dom/screen.css")),
+    ("src/dom/shell.css", include_str!("../../../../bloom-language/src/dom/shell.css")),
 ];
 
 /// Bloom's default colour preset: the one the runtime's own stylesheet is baked from.

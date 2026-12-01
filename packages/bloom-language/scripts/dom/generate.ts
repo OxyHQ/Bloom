@@ -376,7 +376,7 @@ const PANEL_DEPTHS = [0, 1];
  */
 const panelLadder = Object.fromEntries(
   MODES.map((mode) => {
-    const theme = buildTheme('oxy', mode);
+    const theme = buildTheme(PRESET, mode);
     const background = theme.colors.background as string;
     const card = theme.colors.card as string;
     const material = resolveSurfaceMaterial({ fill: card, parentFill: background, parentLevel: 0 });
@@ -760,7 +760,7 @@ needs(
     moded(atDepth(0), (mode) => {
       const page = ladder[mode][0]!;
       return {
-        '--bl-scrollbar': buildTheme('oxy', mode).colors.textTertiary,
+        '--bl-scrollbar': buildTheme(PRESET, mode).colors.textTertiary,
         // The header's controls (`PageHeader`'s floating islands): a surface over the page, which
         // is level 0 (a dialog's panel is level 1, so its header's are a level up from it).
         '--bl-ph-control-fill': translucentTint(
