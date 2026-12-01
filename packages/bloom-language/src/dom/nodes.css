@@ -311,21 +311,34 @@ button {
 .bl-button:not(.bl-surface) {
   --bl-fill: var(--bl-btn-bg);
 }
-.bl-button:not(.bl-surface):hover:not(:disabled) {
-  --bl-fill: var(--bl-btn-h);
+/* A state's fill is on the edge light's layer, over the body at rest, as Bloom's (`Button.web.tsx`:
+   `.bloom-btn--surface:hover::after`), easing as its layers do. */
+.bl-button::before,
+.bl-button::after {
+  transition:
+    background-color 0.15s ease,
+    opacity var(--bloom-surface-presence-ms, 0ms) ease-out;
 }
-.bl-button:not(.bl-surface):active:not(:disabled) {
-  --bl-fill: var(--bl-btn-a);
+.bl-button:not(.bl-surface):hover:not(:disabled)::after {
+  background-color: var(--bl-btn-h);
 }
 /* A plain button: no material, its palette's fill flat (transparent at rest). */
 .bl-button-plain {
   position: relative;
   background-color: var(--bl-fill);
 }
+.bl-button:not(.bl-surface):active:not(:disabled)::after {
+  background-color: var(--bl-btn-a);
+}
+.bl-button:not(.bl-surface):disabled::after {
+  background-color: var(--bl-btn-d);
+}
+/* Disabled, both layers take the disabled fill, with no shadow (`Button.web.tsx`'s disabled rule). */
 .bl-button:disabled {
   --bl-fill: var(--bl-btn-d);
   color: var(--bl-btn-dfg);
-  cursor: default;
+  box-shadow: none;
+  cursor: not-allowed;
 }
 .bl-button-label {
   display: inline-flex;
