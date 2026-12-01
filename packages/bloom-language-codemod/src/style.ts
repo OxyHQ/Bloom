@@ -390,7 +390,7 @@ const COLOR_PREFIX: Readonly<Record<string, string>> = {
  * black or transparent by name or hex, or white or black at a whole percent of opacity
  * (`rgba(0, 0, 0, 0.4)` is `black/40`). Any other colour is a theme's or the app's to name.
  */
-function exactColor(text: string): string | undefined {
+export function exactColor(text: string): string | undefined {
   const v = text.trim().toLowerCase();
   if (v === 'transparent') return 'transparent';
   if (v === 'white' || v === '#fff' || v === '#ffffff') return 'white';

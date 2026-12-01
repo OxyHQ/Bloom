@@ -39,6 +39,7 @@ import {
 } from './resolve';
 import {
   ABSOLUTE_FILL,
+  exactColor,
   type SpreadStyle,
   type StyleRead,
   styleUtilities,
@@ -46,6 +47,7 @@ import {
 } from './style';
 import {
   type Arg,
+  isAppColorArg,
   isPoints,
   LANGUAGE_PACKAGE,
   type Mod,
@@ -817,6 +819,7 @@ function printArg(arg: Arg, carry: (c: Carried) => string): string {
   if (typeof arg === 'string') return quote(arg);
   if (typeof arg === 'number' || typeof arg === 'boolean') return String(arg);
   if (isPoints(arg)) return carry(arg);
+  if (isAppColorArg(arg)) return `${arg.table}.color.${arg.name}`;
   const entries = Object.entries(arg).map(
     ([k, v]) =>
       `${/^[A-Za-z_$][\w$]*$/.test(k) ? k : quote(k)}: ${isPoints(v) ? carry(v) : quote(v)}`,
@@ -1563,6 +1566,26 @@ export function transformSource(source: string, options: TransformOptions): File
   for (let i = 2; declared.has(appColorTable); i++) appColorTable = `appColors${i}`;
   /** The app colours the converted regions paint with, by token name: the file's table. */
   const appColors = new Map<string, AppColor>();
+  /** The app colours styles paint with (`backgroundColor: LIVE`), by token name: their mods carry the name only. */
+  const styleAppColors = new Map<string, AppColor>();
+  /**
+   * A style's colour as an app colour: a colour written out, or a module constant holding one,
+   * that is no colour every theme shares (`exactColor` writes those as their tokens).
+   */
+  function styleAppColor(value: AnyNode): AppColor | undefined {
+    const constant =
+      n.Identifier.check(value) && colorConstantReads.has(value)
+        ? (value.name as string)
+        : undefined;
+    const text = constant ? colorConstants.get(constant)?.value : staticString(value);
+    if (text === undefined || !isAppColorValue(text) || exactColor(text) !== undefined)
+      return undefined;
+    const name = constant ?? appColorName(text);
+    if (!constant && colorConstants.has(name)) return undefined;
+    const known = styleAppColors.get(name);
+    if (known && known.value !== text) return undefined;
+    return constant ? { name, value: text, constant, read: value } : { name, value: text };
+  }
 
   /** A `style` whose objects are the parity's before side, where `styles.x` is not in scope. */
   const styleLiterals = new Map<AnyNode, string>();
@@ -2534,6 +2557,24 @@ export function transformSource(source: string, options: TransformOptions): File
           }
           // A role, or a role at an opacity (`withAlpha(colors.primary, 0.1)`).
           const role = roleOf(read);
+          // A colour written out (or a module constant holding one) that no role or shared colour
+          // is: an app colour of the file's table, as an icon's fill is.
+          if (
+            typeof role !== 'string' &&
+            (key === 'backgroundColor' ||
+              (key === 'color' && (kind === 'bloomText' || kind === 'rnText')))
+          ) {
+            const color = styleAppColor(read);
+            // A constant is its colour on the before side only where the element writes it inline
+            // (a StyleSheet's style is printed whole there).
+            const inline =
+              !color?.read || (color.read.start >= node.start && color.read.end <= node.end);
+            if (color && inline) {
+              styleAppColors.set(color.name, color);
+              const arg = { hole: 'appColor' as const, table: appColorTable, name: color.name };
+              return { name: key === 'backgroundColor' ? 'background' : 'foreground', args: [arg] };
+            }
+          }
           if (typeof role !== 'string' || insideOf(node, [COLOR_SCOPE])) return undefined;
           if (key === 'backgroundColor') return { name: 'background', args: [role] };
           // Every edge's colour, which the edges' widths beside it draw in.
@@ -5484,8 +5525,24 @@ export function transformSource(source: string, options: TransformOptions): File
         inValue(value.otherwise);
       }
     };
+    const inMods = (mods: readonly Mod[]) => {
+      for (const mod of mods)
+        for (const arg of mod.args)
+          if (isAppColorArg(arg)) {
+            const color = styleAppColors.get(arg.name);
+            if (color) found.push(color);
+          }
+    };
     const visit = (at: Ir) => {
       if (at.type === 'icon' && at.color) found.push(at.color);
+      if ('resolved' in at && at.resolved) {
+        inMods(at.resolved.mods);
+        for (const variant of at.resolved.variants) inMods(variant.mods);
+      }
+      if ('choice' in at && at.choice) {
+        if ('mods' in at.choice) inMods(at.choice.mods);
+        else inMods([...at.choice.only.whenTrue, ...at.choice.only.whenFalse]);
+      }
       if ('props' in at) for (const prop of at.props) for (const arg of prop.args) inValue(arg);
       for (const child of childrenOf(at)) visit(child);
     };
