@@ -525,7 +525,7 @@ fun TextField(
           .padding(end = 0.dp)
           .size(box)
           .clip(CircleShape)
-          .clickable(enabled = !isDisabled, interactionSource = null, indication = null) { revealed = !revealed }
+          .bloomHitTestable { clickable(enabled = !isDisabled, interactionSource = null, indication = null) { revealed = !revealed } }
           .semantics { contentDescription = if (revealed) "Hide password" else "Show password" },
         contentAlignment = Alignment.Center,
       ) {

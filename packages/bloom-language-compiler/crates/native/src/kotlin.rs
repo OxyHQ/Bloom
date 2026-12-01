@@ -418,6 +418,7 @@ fn node_owns(node: &str, name: &str) -> bool {
 fn token_class(node: &str, param: &str) -> &'static str {
     match (node, param) {
         (_, "spacing") => "Space",
+        (_, "hitSlop") => "HitSlop",
         ("HStack", "alignment" | "align") => "VAlign",
         ("VStack", "alignment" | "align") => "HAlign",
         ("ZStack", "alignment") => "Align",
@@ -4703,10 +4704,42 @@ impl<'a> Emitter<'a> {
             .find(|(name, _)| *name == "hint")
             .and_then(|(_, call)| call.args.first())
             .map(|a| self.expr(&a.value));
+        // `.hitSlop(…)`: how far the view's press reaches past its sides (React Native's `hitSlop`),
+        // read with its `.onPress`; each later side over an earlier one.
+        let hit_slop = self.hit_slop(&chain);
+        // `.allowsHitTesting(…)`: `false` (or a condition) takes the view and everything in it out
+        // of touches (React Native's `pointerEvents="none"`), the runtime's `BloomHitTesting`.
+        let mut hit_testing: Option<String> = None;
         for (name, call) in &chain.mods {
             match *name {
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
+                // Read with the view's `.onPress` (below). A view with no press has none to reach
+                // further, and a node that presses itself (`Button`) keeps Android's 48 dp target.
+                "hitSlop" => {}
+                "allowsHitTesting" if let [a] = call.args.as_slice() => match &a.value.kind {
+                    ExprKind::Bool(true) => {}
+                    // `.children` (React Native's `box-none`): the view takes no touch itself, its
+                    // children do. A Compose view with no pointer input of its own is that already;
+                    // one with its own press is not yet.
+                    ExprKind::ImplicitMember(m) if m.name == "children" && !has_press => {}
+                    ExprKind::Str { parts, .. }
+                        if matches!(parts.as_slice(), [StrPart::Text(t)] if t == "children")
+                            && !has_press => {}
+                    ExprKind::ImplicitMember(_) | ExprKind::Str { .. } => {
+                        self.unsupported(
+                            call.callee.span,
+                            "`.allowsHitTesting(.children)` on a view with its own press, or `.self`",
+                        );
+                    }
+                    _ => {
+                        let enabled = self.expr(&a.value);
+                        hit_testing = Some(match hit_testing.take() {
+                            Some(prev) => format!("{prev} && {enabled}"),
+                            None => enabled,
+                        });
+                    }
+                },
                 // `.role(.button)`: what a screen reader calls the view.
                 "role"
                     if let [a] = call.args.as_slice()
@@ -4828,6 +4861,12 @@ impl<'a> Emitter<'a> {
                         };
                         press.push_str(&format!(", pressFade = {fade})"));
                     }
+                    if let Some(slop) = &hit_slop
+                        && press.ends_with(')')
+                    {
+                        press.pop();
+                        press.push_str(&format!(", hitSlop = {slop})"));
+                    }
                     layout.push(press)
                 }
                 _ => node_mods.push((name, call)),
@@ -4904,7 +4943,73 @@ impl<'a> Emitter<'a> {
             }
             None => drawn,
         };
+        let drawn = match hit_testing {
+            Some(enabled) => {
+                let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+                format!("{p}BloomHitTesting({enabled}) {{\n{inner}{p}}}\n")
+            }
+            None => drawn,
+        };
         Some(format!("{drawn}{effects}"))
+    }
+
+    /// The view's `.hitSlop(…)` calls as the runtime's `HitSlopInsets` (each physical side a
+    /// `HitSlop` token), or none when it has none.
+    fn hit_slop(&mut self, chain: &Chain) -> Option<String> {
+        let mut sides: [Option<String>; 4] = [None, None, None, None];
+        const NAMES: [&str; 4] = ["top", "bottom", "left", "right"];
+        let mut any = false;
+        for (name, call) in &chain.mods {
+            if *name != "hitSlop" {
+                continue;
+            }
+            let (edge, value) = match call.args.as_slice() {
+                [v] => ("all".to_string(), v),
+                [e, v] => match &e.value.kind {
+                    ExprKind::ImplicitMember(m) => (m.name.clone(), v),
+                    _ => {
+                        self.unsupported(
+                            call.callee.span,
+                            "`.hitSlop(…)` with an edge that is not a literal",
+                        );
+                        continue;
+                    }
+                },
+                _ => continue,
+            };
+            let value = match &value.value.kind {
+                // `.hitSlop(.vertical, "4")`: a slop named by its value.
+                ExprKind::Str { parts, .. } if let [StrPart::Text(t)] = parts.as_slice() => {
+                    format!("HitSlop.{}", token_name(t))
+                }
+                _ => self.token_or_expr(chain.name, "hitSlop", &value.value),
+            };
+            let on: &[usize] = match edge.as_str() {
+                "all" => &[0, 1, 2, 3],
+                "top" => &[0],
+                "bottom" => &[1],
+                "left" => &[2],
+                "right" => &[3],
+                "vertical" => &[0, 1],
+                "horizontal" => &[2, 3],
+                other => {
+                    self.unsupported(call.callee.span, format!("`.hitSlop(.{other}, …)`"));
+                    continue;
+                }
+            };
+            for &i in on {
+                sides[i] = Some(value.clone());
+            }
+            any = true;
+        }
+        any.then(|| {
+            let set: Vec<String> = sides
+                .iter()
+                .zip(NAMES)
+                .filter_map(|(v, n)| v.as_ref().map(|v| format!("{n} = {v}")))
+                .collect();
+            format!("HitSlopInsets({})", set.join(", "))
+        })
     }
 
     /// The first node `e` builds (outside its closures) that the runtime does not draw, and where.

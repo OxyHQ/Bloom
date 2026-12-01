@@ -49,7 +49,9 @@ function sortedTokens(record: Record<string, string>): [string, string][] {
 type Scale = Record<string, number>;
 
 function dpObject(name: string, doc: string, scale: Scale): string {
-  const lines = Object.entries(scale).map(([k, v]) => `  val ${tokenName(k)}: Dp = ${v}.dp`);
+  const lines = Object.entries(scale)
+    .filter(([k]) => !k.startsWith('$'))
+    .map(([k, v]) => `  val ${tokenName(k)}: Dp = ${v}.dp`);
   return `/** ${doc} */\nobject ${name} {\n${lines.join('\n')}\n}\n`;
 }
 
@@ -366,6 +368,11 @@ export function renderBloomThemeKotlin(): string {
     '',
     dpObject('Space', "The language's space scale (`spec.scales.space`).", scales.space ?? {}),
     dpObject('Corner', "The language's corner scale (`spec.scales.corner`).", scales.corner ?? {}),
+    dpObject(
+      'HitSlop',
+      "How far a press reaches past a view's edge (`spec.scales.hitSlop`), `.hitSlop(…)`'s side.",
+      scales.hitSlop ?? {},
+    ),
     dpEnum('IconSize', "An icon's size (`spec.scales.iconSize`).", scales.iconSize ?? {}),
     dpEnum('AvatarSize', "An avatar's size (`spec.scales.avatarSize`).", scales.avatarSize ?? {}),
     fontObject(),

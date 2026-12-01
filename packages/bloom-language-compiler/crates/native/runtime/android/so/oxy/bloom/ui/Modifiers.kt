@@ -6,6 +6,8 @@ package so.oxy.bloom.ui
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
 import androidx.compose.runtime.remember
 import androidx.compose.ui.composed
 import androidx.compose.foundation.background
@@ -273,7 +275,10 @@ fun Modifier.bloomOnPress(
   onDoubleTap: (() -> Unit)? = null,
   pressFade: Float? = null,
   onClickLabel: String? = null,
+  hitSlop: HitSlopInsets? = null,
 ): Modifier = composed {
+  // Under `.allowsHitTesting(false)` the view takes no touch, and adds no pointer input for one.
+  if (!LocalBloomHitTesting.current) return@composed Modifier
   val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
   val anchor = { placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) } }
   val tick = rememberLongPressTick()
@@ -290,31 +295,94 @@ fun Modifier.bloomOnPress(
     Modifier.graphicsLayer { this.alpha = alpha }
   } else Modifier
   if (onLongPress == null && onDoubleTap == null) {
-    then(faded).onPlaced { placed[0] = it }.clickable(interactionSource = source, indication = null, onClickLabel = onClickLabel) {
-      anchor()
-      action()
+    then(faded).onPlaced { placed[0] = it }.bloomHitArea(hitSlop) {
+      clickable(interactionSource = source, indication = null, onClickLabel = onClickLabel) {
+        anchor()
+        action()
+      }
     }
   } else {
     // `.onDoubleTap`: a tap then waits out the double-tap window before it runs.
-    then(faded).onPlaced { placed[0] = it }.combinedClickable(
-      interactionSource = source,
-      indication = null,
-      onClickLabel = onClickLabel,
-      onLongClick = onLongPress?.let { hold ->
-        {
-          anchor()
-          // React Native's Pressable gives a long press Android's own haptic (the material's).
-          tick()
-          hold()
-        }
-      },
-      onDoubleClick = onDoubleTap,
-    ) {
-      anchor()
-      action()
+    then(faded).onPlaced { placed[0] = it }.bloomHitArea(hitSlop) {
+      combinedClickable(
+        interactionSource = source,
+        indication = null,
+        onClickLabel = onClickLabel,
+        onLongClick = onLongPress?.let { hold ->
+          {
+            anchor()
+            // React Native's Pressable gives a long press Android's own haptic (the material's).
+            tick()
+            hold()
+          }
+        },
+        onDoubleClick = onDoubleTap,
+      ) {
+        anchor()
+        action()
+      }
     }
   }
 }
+
+/**
+ * `.hitSlop(…)`: how far a view's press reaches past each of its physical sides, React Native's
+ * `hitSlop` insets (each a [HitSlop] token).
+ */
+@androidx.compose.runtime.Immutable
+data class HitSlopInsets(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val left: Dp = 0.dp, val right: Dp = 0.dp)
+
+/**
+ * The press `press` adds, over the view's box grown by `slop` on each side: a box `slop` larger is
+ * placed `slop` up and to the left, and the view inside it back where it was, so the press's
+ * pointer input covers the larger box while the view lays out and draws as before. A touch in the
+ * slop past a parent that clips (a scroll) does not reach it, as on React Native's Android.
+ */
+private fun Modifier.bloomHitArea(slop: HitSlopInsets?, press: Modifier.() -> Modifier): Modifier {
+  if (slop == null || (slop.top <= 0.dp && slop.bottom <= 0.dp && slop.left <= 0.dp && slop.right <= 0.dp)) {
+    return press()
+  }
+  val grow = layout { measurable, constraints ->
+    val l = slop.left.roundToPx().coerceAtLeast(0)
+    val t = slop.top.roundToPx().coerceAtLeast(0)
+    val r = slop.right.roundToPx().coerceAtLeast(0)
+    val b = slop.bottom.roundToPx().coerceAtLeast(0)
+    val placeable = measurable.measure(constraints.offset(l + r, t + b))
+    val w = (placeable.width - l - r).coerceIn(constraints.minWidth, constraints.maxWidth)
+    val h = (placeable.height - t - b).coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(w, h) { placeable.place(-l, -t) }
+  }
+  val shrink = layout { measurable, constraints ->
+    val l = slop.left.roundToPx().coerceAtLeast(0)
+    val t = slop.top.roundToPx().coerceAtLeast(0)
+    val r = slop.right.roundToPx().coerceAtLeast(0)
+    val b = slop.bottom.roundToPx().coerceAtLeast(0)
+    val placeable = measurable.measure(constraints.offset(-(l + r), -(t + b)))
+    layout(placeable.width + l + r, placeable.height + t + b) { placeable.place(l, t) }
+  }
+  return then(grow).press().then(shrink)
+}
+
+/**
+ * `.allowsHitTesting(false)` on a view: whether the views inside take touches. React Native's
+ * `pointerEvents="none"`: a press under it adds no pointer input, so a touch goes on to the views
+ * behind and to the presses around it.
+ */
+val LocalBloomHitTesting = androidx.compose.runtime.compositionLocalOf { true }
+
+/** `content` taking touches only when `enabled` (and its own parent takes them). */
+@androidx.compose.runtime.Composable
+fun BloomHitTesting(enabled: Boolean, content: @androidx.compose.runtime.Composable () -> Unit) {
+  androidx.compose.runtime.CompositionLocalProvider(
+    LocalBloomHitTesting provides (LocalBloomHitTesting.current && enabled),
+    content = content,
+  )
+}
+
+/** A node's own press, `press`, left off under `.allowsHitTesting(false)`. */
+@androidx.compose.runtime.Composable
+fun Modifier.bloomHitTestable(press: @androidx.compose.runtime.Composable Modifier.() -> Modifier): Modifier =
+  if (LocalBloomHitTesting.current) press() else this
 
 /** `.role(…)`: what a screen reader calls the view (React Native's `accessibilityRole`). */
 enum class AccessibilityRole {
@@ -365,6 +433,7 @@ fun Modifier.bloomLiveRegion(assertive: Boolean = false): Modifier = semantics {
 
 /** `.onLongPress { }` on a view with no `.onPress`: the hold alone; a tap passes through. */
 fun Modifier.bloomOnLongPress(action: () -> Unit): Modifier = composed {
+  if (!LocalBloomHitTesting.current) return@composed Modifier
   val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
   val tick = rememberLongPressTick()
   val run by androidx.compose.runtime.rememberUpdatedState(action)
@@ -379,6 +448,7 @@ fun Modifier.bloomOnLongPress(action: () -> Unit): Modifier = composed {
 
 /** `.onDoubleTap { }` on a view with no `.onPress`: the double tap alone; a single tap passes through. */
 fun Modifier.bloomOnDoubleTap(action: () -> Unit): Modifier = composed {
+  if (!LocalBloomHitTesting.current) return@composed Modifier
   val run by androidx.compose.runtime.rememberUpdatedState(action)
   pointerInput(Unit) { detectTapGestures(onDoubleTap = { run() }) }
 }
