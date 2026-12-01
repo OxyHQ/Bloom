@@ -482,7 +482,7 @@ private fun DrawerRow(destination: Destination, selected: Boolean, onPress: () -
       BasicText(
         if (badge > 99) "99+" else badge.toString(),
         Modifier.clip(RoundedCornerShape(50)).background(if (selected) Colors.onPrimary else Colors.primary).padding(horizontal = 6.dp, vertical = 1.dp),
-        style = Font.caption1.copy(color = if (selected) Colors.primary else Colors.onPrimary, fontWeight = FontWeight.SemiBold),
+        style = atFontScale(Font.caption1).copy(color = if (selected) Colors.primary else Colors.onPrimary, fontWeight = FontWeight.SemiBold),
       )
     }
   }
