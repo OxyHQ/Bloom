@@ -1472,6 +1472,52 @@ public struct Items: View {
     assert!(out.code.contains("usePagedQuery(async (pageParam"), "{}", out.code);
 }
 
+/// `nextPage:` gets TanStack Query's `getNextPageParam` arguments (lang-mention-30, Mention's
+/// jobs/[id]/applications): the last page, every page, the last page's param and every page's
+/// param, so a cursor already read can end the pages. A closure taking only the first two still
+/// fits, and so does a function taking all four.
+#[test]
+fn a_paged_querys_next_page_gets_the_page_params() {
+    let source = r#"private struct Page {
+  let items: [String]
+  var nextCursor: String? = none
+}
+
+private func list(_ id: String, _ cursor: String?) async -> Page { Page(items: [id, cursor ?? ""]) }
+
+private func nextUnvisited(_ page: Page, _ pages: [Page], _ last: String?, _ params: [String?]) -> String? {
+  guard let next = page.nextCursor, !params.contains(next) else { return none }
+  return next
+}
+
+public struct Items: View {
+  let id: String
+  @PagedQuery(key: ["items", id], initialPage: none, nextPage: { lastPage, _, lastParam, pageParams in
+    lastPage.nextCursor == lastParam || pageParams.contains(lastPage.nextCursor) ? none : lastPage.nextCursor
+  })
+  private var itemsQuery = { pageParam, signal in try await list(id, pageParam) }
+  @PagedQuery(key: ["named", id], initialPage: none, nextPage: nextUnvisited)
+  private var namedQuery: Page = { cursor, signal in try await list(id, cursor) }
+  @PagedQuery(key: ["two", id], initialPage: none, nextPage: { lastPage, _ in lastPage.nextCursor })
+  private var twoQuery: Page = { cursor, signal in try await list(id, cursor) }
+
+  var body: some View {
+    Text("\(itemsQuery.pages.count) \(namedQuery.pages.count) \(twoQuery.pages.count)")
+  }
+}
+"#;
+    let root = package("paged_next_params", &[("Sources/App/Items.bloom", source)]);
+    let path = root.join("Sources/App/Items.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(
+        out.code.contains("lastParam: string | undefined, pageParams: readonly (string | undefined)[]) =>"),
+        "{}",
+        out.code
+    );
+    assert!(out.code.contains("nextUnvisited"), "{}", out.code);
+}
+
 /// `QueryCache.shared.configure(…)`: the app's defaults for every key (react-query's
 /// `defaultOptions.queries`), a `retryIf:` rule in place of a count.
 #[test]
