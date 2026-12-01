@@ -387,8 +387,8 @@ private fun runScenario(source: String): String {
         val stale = args.firstOrNull { it.startsWith("stale=") }?.substring(6)?.toDouble()
         val retry = args.firstOrNull { it.startsWith("retry=") }?.substring(6)?.toDouble()
         val k = parseJSON(args[1]) as List<Any?>
-        if (command == "fetch") start(args[0]) { queryFetch(cache, k, { signal -> f.fetch(signal) }, stale, retry) }
-        else start(args[0]) { queryPrefetch(cache, k, { signal -> f.fetch(signal) }, stale, retry); null }
+        if (command == "fetch") start(args[0]) { queryFetch(cache, k, { signal -> f.fetch(signal) }, stale, retry, true) }
+        else start(args[0]) { queryPrefetch(cache, k, { signal -> f.fetch(signal) }, stale, retry, true); null }
       }
       "refetchkeys" -> {
         val k = parseJSON(args[1]) as List<Any?>

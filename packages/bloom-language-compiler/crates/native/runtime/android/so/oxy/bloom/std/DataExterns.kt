@@ -8,7 +8,8 @@
 // (`useKeyedQueryState`, `useSelectedQueryState`, `usePagedQueryState`) are Compose's and come with
 // Data.bloom compiling on Kotlin; `@Model` stores, sources, actions and `Realtime` come next.
 // `queryInstall` shares the cache with an app's react-query client during a port: there is no
-// React on Kotlin, so it does nothing.
+// React on Kotlin, so it does nothing. A read's `persists` (a spec's `persists: false`) keeps a key
+// out of that client's query persister; Kotlin keeps no query on disk, so it is taken and unused.
 package so.oxy.bloom.std
 
 import so.oxy.bloom.data.KeyFilter
@@ -60,6 +61,7 @@ internal suspend fun <T> queryFetch(
   fetch: suspend (TaskSignal) -> T,
   staleMs: Double?,
   retry: Double?,
+  @Suppress("UNUSED_PARAMETER") persists: Boolean,
 ): T = cacheOf(cache).fetch(key, { signal -> fetch(signal) }, staleTime = staleMs, retry = retry) as T
 
 internal suspend fun <T> queryPrefetch(
@@ -68,6 +70,7 @@ internal suspend fun <T> queryPrefetch(
   fetch: suspend (TaskSignal) -> T,
   staleMs: Double?,
   retry: Double?,
+  @Suppress("UNUSED_PARAMETER") persists: Boolean,
 ) = cacheOf(cache).prefetch(key, { signal -> fetch(signal) }, staleTime = staleMs, retry = retry)
 
 @Suppress("UNCHECKED_CAST")

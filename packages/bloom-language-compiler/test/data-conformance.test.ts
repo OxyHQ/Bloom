@@ -367,6 +367,7 @@ async function runScenario(source: string): Promise<string> {
             (signal) => f.fetch(signal),
             stale === undefined ? undefined : Number(stale),
             retry === undefined ? undefined : Number(retry),
+            true,
           ),
         );
         break;
