@@ -7,6 +7,7 @@
 //! | `import { RiEarthLine } from "@oxy.so/bloom/icons/RiEarthLine"` as a value | a `Glyph`, `.earth` |
 //! | `import { type HydratedPost } from "@mention/shared-types"` | `import MentionTypes` (the app's own module of them) |
 //! | `import { viewerQueryKeys } from "@/lib/viewerQueryKeys"` | the app's `.bloom` port, `"@/lib/queryKeys"` |
+//! | `import { formatCompactNumber } from "@/utils/formatNumber"`, a TS facade over a `.bloom` | the port it reads, or its module (`import MentionCore`) |
 //!
 //! Each pass rewrites a drafted `.bloom`; migrate keeps it only when the file still checks.
 
@@ -243,6 +244,83 @@ pub fn ported_module(text: &str, from: &str, to: &str, names: &[String]) -> Opti
     changed.then_some(out)
 }
 
+/// The `.bloom` modules a TS module of the app reads (`from './formatting.bloom'`), as the app's
+/// specifiers of them (`@/utils/formatting`).
+fn bloom_ports_of(root: &std::path::Path, ts: &std::path::Path) -> Vec<(String, std::path::PathBuf)> {
+    let Ok(text) = std::fs::read_to_string(ts) else { return Vec::new() };
+    let dir = ts.parent().unwrap_or(root);
+    let mut out = Vec::new();
+    for quote in ['\'', '"'] {
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find(&format!("from {quote}")) {
+            rest = &rest[at + 6..];
+            let Some(end) = rest.find(quote) else { break };
+            let spec = &rest[..end];
+            rest = &rest[end..];
+            let Some(stem) = spec.strip_suffix(".bloom") else { continue };
+            let path = match stem.strip_prefix("@/") {
+                Some(inner) => root.join(inner),
+                None if stem.starts_with('.') => dir.join(stem),
+                None => continue,
+            };
+            let Ok(relative) = path.with_extension("bloom").canonicalize().and_then(|p| {
+                let root = root.canonicalize()?;
+                p.strip_prefix(&root).map(std::path::Path::to_path_buf).map_err(std::io::Error::other)
+            }) else {
+                continue;
+            };
+            let specifier = format!("@/{}", relative.with_extension("").to_string_lossy().replace('\\', "/"));
+            out.push((specifier, root.join(relative)));
+        }
+    }
+    out
+}
+
+/// An import from a TS module of the app that is a facade over a `.bloom` port (it reads the
+/// port, `utils/displayName.ts` from `./formatting.bloom`): read from the port when it declares
+/// every name imported (`@/utils/formatting`), or from the port's module when the port is a file
+/// of one (`Sources/MentionCore/DisplayName.bloom`: `import MentionCore`). The TS stays what its
+/// TS importers read.
+pub fn facade_ports(text: &str, filename: &str, root: &std::path::Path) -> Option<String> {
+    let mut out = text.to_string();
+    let mut changed = false;
+    for line in text.lines() {
+        let Some(from) = line
+            .strip_prefix("import { ")
+            .and_then(|l| l.rsplit_once(" } from \""))
+            .and_then(|(_, f)| f.strip_suffix('"'))
+            .filter(|f| f.starts_with("@/"))
+        else {
+            continue;
+        };
+        let base = root.join(&from[2..]);
+        let Some(ts) = ["ts", "tsx"]
+            .iter()
+            .map(|ext| base.with_extension(ext))
+            .chain(["index.ts", "index.tsx"].iter().map(|f| base.join(f)))
+            .find(|p| p.is_file())
+        else {
+            continue;
+        };
+        for (to, port) in bloom_ports_of(root, &ts) {
+            let names = file_names(&port);
+            // A port in a module of the app (`Sources/MentionCore/DisplayName.bloom`) is read as
+            // that module (`import MentionCore`), as a module's files are.
+            let module = to.strip_prefix("@/Sources/").and_then(|r| r.split_once('/')).map(|(m, _)| m);
+            let next = match module {
+                Some(module) => shared_module(&out, filename, from, module, &names),
+                None => ported_module(&out, from, &to, &names),
+            };
+            if let Some(next) = next {
+                out = next;
+                changed = true;
+                break;
+            }
+        }
+    }
+    changed.then_some(out)
+}
+
 /// Whether `file` imports `name` (by that name) from `source`.
 fn imports_name(file: &File, source: &str, name: &str) -> bool {
     file.imports.iter().any(|i| {
@@ -355,6 +433,47 @@ mod tests {
         assert!(out.contains("import { viewerQueryKeys } from \"@/lib/queryKeys\""), "{out}");
         let partial = "import { viewerQueryKeys, viewerStorageKey } from \"@/lib/viewerQueryKeys\"\n";
         assert_eq!(ported_module(partial, "@/lib/viewerQueryKeys", "@/lib/queryKeys", &names), None);
+    }
+
+    #[test]
+    fn a_ts_facade_is_read_from_its_bloom_port() {
+        let root = std::env::temp_dir().join(format!("bloom-migrate-facade-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("utils")).unwrap();
+        std::fs::write(
+            root.join("utils/displayName.ts"),
+            "import { displayNameOrHandle as port } from './formatting.bloom';\n\
+             export function displayNameOrHandle(d: string | null, f: string) { return port(d ?? undefined, f); }\n\
+             export function other() {}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("utils/formatting.bloom"),
+            "public func displayNameOrHandle(_ d: String?, _ f: String) -> String { d ?? f }\n",
+        )
+        .unwrap();
+        let source = "import { displayNameOrHandle } from \"@/utils/displayName\"\n";
+        let out = facade_ports(source, "a.bloom", &root).expect("moved");
+        assert_eq!(out, "import { displayNameOrHandle } from \"@/utils/formatting\"\n");
+        // A name the port does not declare keeps the facade.
+        let other = "import { displayNameOrHandle, other } from \"@/utils/displayName\"\n";
+        assert_eq!(facade_ports(other, "a.bloom", &root), None);
+        // A port that is a file of a module of the app: the module.
+        std::fs::create_dir_all(root.join("Sources/MentionCore")).unwrap();
+        std::fs::write(
+            root.join("utils/formatNumber.ts"),
+            "import { formatCompactNumber as n } from '@/Sources/MentionCore/CompactNumber.bloom';\n\
+             export function formatCompactNumber(x: number) { return n(x); }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("Sources/MentionCore/CompactNumber.bloom"),
+            "public func formatCompactNumber(_ num: Double) -> String { \"\\(num)\" }\n",
+        )
+        .unwrap();
+        let numbers = "import { formatCompactNumber } from \"@/utils/formatNumber\"\n\nlet x = formatCompactNumber(1)\n";
+        let out = facade_ports(numbers, "a.bloom", &root).expect("moved");
+        assert_eq!(out, "import MentionCore\n\nlet x = formatCompactNumber(1)\n");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
