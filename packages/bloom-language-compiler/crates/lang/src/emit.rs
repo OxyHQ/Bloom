@@ -3974,6 +3974,9 @@ impl<'a> Emitter<'a> {
         // `.teamLine` where a `Glyph` goes: the icon set's glyph component, imported one per file;
         // on the DOM, its path from the DOM's own table (`/dom/glyphs`), as a written icon import is.
         if let Some(glyph) = self.ck.glyphs.get(&expr.id).cloned() {
+            if self.options.renderer == crate::Renderer::Dom && !crate::dom_runtime::has_glyph(&glyph) {
+                return self.dom_unsupported(expr.span, format!("the glyph `{glyph}`"));
+            }
             let module = if self.options.renderer == crate::Renderer::Dom {
                 crate::dom_runtime::GLYPHS
             } else {

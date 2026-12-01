@@ -50,6 +50,13 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("menu.ts", include_str!("../../../../bloom-language/src/dom/menu.ts")),
 ];
 
+/// Whether the DOM's glyph table (`glyphs.generated.ts`) draws `name`: Bloom's one-path glyphs in a
+/// 24-unit viewBox. A glyph it lacks is B0960, not a bundle that fails to link.
+pub fn has_glyph(name: &str) -> bool {
+    let table = SOURCES.iter().find(|(file, _)| *file == "glyphs.generated.ts").map_or("", |(_, t)| t);
+    table.contains(&format!("export const {name} = "))
+}
+
 /// Each published specifier and the file of the embedded copy it resolves to in a DOM build.
 pub const SPECIFIERS: &[(&str, &str)] = &[(MODULE, "index.ts"), (GLYPHS, "glyphs.generated.ts")];
 

@@ -937,3 +937,35 @@ public struct Nav: View {
     assert!(js.contains("m$onPress(Text(\"Open the tag\"), $navigate(() => [\"/t/[tag]\", "), "{js}");
     assert!(js.contains("$navigate"), "{js}");
 }
+
+#[test]
+fn a_glyph_of_blooms_own_set_draws_and_one_the_dom_lacks_is_named() {
+    let root = package(
+        "own_glyphs",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Saved.bloom",
+                "let saved: Glyph = .bookmark\n\npublic struct Saved: View {\n  var body: some View {\n    Icon(saved)\n  }\n}\n",
+            ),
+            (
+                "Sources/Settings/Liked.bloom",
+                "let liked: Glyph = .like\n\npublic struct Liked: View {\n  var body: some View {\n    Icon(liked)\n  }\n}\n",
+            ),
+        ],
+    );
+    // Bloom's own bookmark (`icons/social`) is a path of the DOM's table.
+    let saved = build(&root, "Sources/Settings/Saved.bloom", &dom());
+    assert!(saved.diagnostics.is_empty(), "{:#?}", saved.diagnostics);
+    assert!(
+        saved.code.contains(r#"import { BookmarkIcon } from "@oxy.so/bloom-language/dom/glyphs""#),
+        "{}",
+        saved.code
+    );
+    // The heart is drawn in an 18-unit viewBox and stroked: not a path of the table yet, so B0960
+    // names it rather than the bundle failing to link it.
+    let liked = build(&root, "Sources/Settings/Liked.bloom", &dom());
+    let codes: Vec<&str> = liked.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["B0960"], "{:#?}", liked.diagnostics);
+    assert!(liked.diagnostics[0].message.contains("`LikeIcon`"), "{}", liked.diagnostics[0].message);
+}

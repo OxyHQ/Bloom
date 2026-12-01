@@ -183,7 +183,7 @@ impl Emitter<'_> {
         Frag::of("undefined")
     }
 
-    fn dom_unsupported(&mut self, span: Span, what: impl Into<String>) -> Frag {
+    pub(super) fn dom_unsupported(&mut self, span: Span, what: impl Into<String>) -> Frag {
         let what = what.into();
         self.dom_error(
             "B0960",
