@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -126,6 +125,17 @@ fun BloomSheet(
         window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
         window.setDimAmount(0f)
         window.setWindowAnimations(0)
+        // The window reaches under the status and navigation bars, as React Native's modal does:
+        // the backdrop's blur and dim cover the whole screen, and the bars are drawn over it.
+        window.addFlags(
+          android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS,
+        )
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+          window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+          }
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         @Suppress("DEPRECATION")
         window.statusBarColor = android.graphics.Color.TRANSPARENT
@@ -221,23 +231,26 @@ fun BloomSheet(
   }
 }
 
-/** SheetShell's handle: a pill at the top of the card that closes the sheet when pressed. */
+/**
+ * SheetShell's handle: a 35 by 5 pill 8dp from the card's top, the foreground at half; pressed
+ * (with its hit slop: 40dp beside it, 10dp above and below), it closes the sheet.
+ */
 @Composable
 private fun SheetHandle(onPress: () -> Unit) {
   val fg = Colors.foreground
-  Box(Modifier.fillMaxWidth().height(SheetGeometry.bodyPadding), contentAlignment = Alignment.TopCenter) {
+  Box(Modifier.fillMaxWidth().height(SheetGeometry.handleTop + SheetGeometry.handleHeight + 10.dp)) {
     Box(
       Modifier
-        .offset(y = SheetGeometry.handleTop - 10.dp)
-        .size(width = SheetGeometry.handleWidth + 80.dp, height = SheetGeometry.handleHeight + 20.dp)
+        .align(Alignment.TopCenter)
+        .size(width = SheetGeometry.handleWidth + 80.dp, height = SheetGeometry.handleTop + SheetGeometry.handleHeight + 10.dp)
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onPress() },
-      contentAlignment = Alignment.Center,
-    ) {
-      Box(
-        Modifier
-          .size(SheetGeometry.handleWidth, SheetGeometry.handleHeight)
-          .background(fg.copy(alpha = 0.5f), RoundedCornerShape(3.dp)),
-      )
-    }
+    )
+    Box(
+      Modifier
+        .align(Alignment.TopCenter)
+        .padding(top = SheetGeometry.handleTop)
+        .size(SheetGeometry.handleWidth, SheetGeometry.handleHeight)
+        .background(fg.copy(alpha = 0.5f), RoundedCornerShape(3.dp)),
+    )
   }
 }
