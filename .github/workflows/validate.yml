@@ -617,7 +617,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cache: [native, sdk-current, sdk-minimum, robolectric, tree-sitter]
+        cache: [native, sdk-current, sdk-minimum, robolectric, kotlin, tree-sitter]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -657,6 +657,12 @@ jobs:
               echo "key=$(python3 .github/scripts/verified-android-downloads.py tree-sitter-key --directory .)"
               echo 'paths=~/.cache/bloom-tree-sitter'
               ;;
+            kotlin)
+              # The verified Kotlin compiler jars and POMs android-native-check
+              # restores (the same literal path), keyed by their versions and pins.
+              echo "key=$(python3 .github/scripts/verified-android-downloads.py kotlin-key --directory .)"
+              echo 'paths=~/.cache/bloom-verified-kotlin'
+              ;;
           esac >> "$GITHUB_OUTPUT"
       - name: Is it already cached?
         id: lookup
@@ -666,7 +672,7 @@ jobs:
           key: ${{ steps.entry.outputs.key }}
           lookup-only: true
       - name: Install the SDK packages
-        if: steps.lookup.outputs.cache-hit != 'true' && matrix.cache != 'robolectric' && matrix.cache != 'tree-sitter'
+        if: steps.lookup.outputs.cache-hit != 'true' && matrix.cache != 'robolectric' && matrix.cache != 'kotlin' && matrix.cache != 'tree-sitter'
         env:
           PACKAGES: ${{ steps.entry.outputs.packages }}
         # Word splitting is the package list.
@@ -679,6 +685,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/verified-android-downloads.py tree-sitter --directory ~/.cache/bloom-tree-sitter
+      - name: Fetch the verified Kotlin compiler artifacts
+        if: steps.lookup.outputs.cache-hit != 'true' && matrix.cache == 'kotlin'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/verified-android-downloads.py kotlin-cache --directory ~/.cache/bloom-verified-kotlin
       - name: Save it
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

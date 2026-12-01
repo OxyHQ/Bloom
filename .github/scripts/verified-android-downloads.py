@@ -68,13 +68,33 @@ def download(url, destination, sleep=time.sleep, clock=time.monotonic):
     # Integrity is still checked by the caller, on every route.
     # No credentials, signed redirect URLs or response bodies enter the logs.
     deadline = clock() + RETRY_BUDGET_SECONDS
+    # The GitHub API (the Kotlin compiler jar's fallback, a JetBrains release
+    # asset) allows an unauthenticated runner 60 calls an hour per address, and
+    # a shared hosted address is often past that: 403 with a Retry-After for the
+    # whole budget (Bloom #1156, job 141775298828). With the job's token it is
+    # the repository's own limit. The token goes to curl in a header file, never
+    # on its command line or in a log, and only for api.github.com; curl does
+    # not carry a custom Authorization header across the redirect to the asset
+    # host.
+    token = os.environ.get('GITHUB_TOKEN', '')
+    with tempfile.TemporaryDirectory(prefix='bloom-curl-') as private:
+        auth = []
+        if token and url.startswith('https://api.github.com/'):
+            header = Path(private) / 'authorization'
+            header.touch(mode=0o600)
+            header.write_text(f'Authorization: Bearer {token}\n')
+            auth = ['--header', f'@{header}']
+        return _download(url, destination, auth, deadline, sleep, clock)
+
+
+def _download(url, destination, auth, deadline, sleep, clock):
     for attempt in range(1, ATTEMPTS + 1):
         destination.unlink(missing_ok=True)
         result = subprocess.run([
             'curl', '--fail', '--location', '--silent', '--show-error',
             '--connect-timeout', '15', '--max-time', '90',
             '--proto', '=https', '--proto-redir', '=https',
-            '--header', 'Accept: application/octet-stream',
+            '--header', 'Accept: application/octet-stream', *auth,
             '--output', str(destination), '--write-out',
             '%{http_code}\n%header{retry-after}\n%header{x-ratelimit-remaining}\n%header{x-ratelimit-reset}', url,
         ], capture_output=True, text=True)
@@ -191,16 +211,59 @@ def install_gradle(version, directory, transport=download):
     return executable.parent, route
 
 
-def prepare_kotlin(directory, gradle_user_home, transport=download, probe=primary_available, version='2.2.0'):
+KOTLIN_PINS = [f'{key}-{version}' for version in KOTLIN_VERSIONS for key in ('kotlin-compiler-embeddable', 'kotlin-pom')]
+
+
+def kotlin_cache_key():
+    """The Actions cache key of the verified Kotlin compiler artifacts: their versions and pins."""
+    pins = '\n'.join(f'{name} {MANIFEST[name]["sha256"]} {MANIFEST[name]["size"]}' for name in KOTLIN_PINS)
+    return 'kotlin-compiler-' + '_'.join(KOTLIN_VERSIONS) + '-' + hashlib.sha256(pins.encode()).hexdigest()[:16]
+
+
+def fill_kotlin_cache(cache, transport=download):
+    """Every pinned Kotlin compiler jar and POM, verified, into the Actions cache
+    directory (the Warm Android caches job, on main, which every pull request's
+    run can read). Primary first, then the official fallback; integrity always."""
+    for name in KOTLIN_PINS:
+        fetch(MANIFEST[name], cache, transport)
+
+
+def cached_kotlin(cache, version):
+    """The jar and POM of `version` in the restored cache, verified again, or None
+    when either is absent. A cached file that fails its pin is an error, never a
+    reason to download: entries are saved only after verification."""
+    if cache is None:
+        return None
+    paths = []
+    for name in (f'kotlin-compiler-embeddable-{version}', f'kotlin-pom-{version}'):
+        path = cache / MANIFEST[name]['filename']
+        if not path.is_file():
+            return None
+        verify(path, MANIFEST[name])
+        paths.append(path)
+    return paths
+
+
+def prepare_kotlin(directory, gradle_user_home, transport=download, probe=primary_available, version='2.2.0', cache=None):
     if version not in KOTLIN_VERSIONS:
         raise ValueError('Only the existing Kotlin compiler 2.2.0, 2.2.10 and 2.2.21 artifacts are supported')
     init = gradle_user_home / 'init.d' / f'bloom-verified-kotlin-{version}.init.gradle'
-    if probe(MANIFEST[f'kotlin-compiler-embeddable-{version}']['primary']):
-        init.unlink(missing_ok=True)
-        print(f'Kotlin {version}: canonical transport available; normal Gradle resolution retained', flush=True)
-        return 'primary-available'
-    jar, route = fetch(MANIFEST[f'kotlin-compiler-embeddable-{version}'], directory / 'downloads', after_failed_probe(transport))
-    pom, _ = fetch(MANIFEST[f'kotlin-pom-{version}'], directory / 'downloads', transport)
+    # A verified copy from the Actions cache needs no network at all: Maven
+    # Central answering the probe with 429, then the fallback rate-limiting too,
+    # failed Bloom #1156 and #1183 (2026-11-30). The same exact-GAV repository
+    # as the fallback route below, from the same pinned bytes.
+    cached = cached_kotlin(cache, version)
+    if cached is not None:
+        jar, pom = cached
+        route = 'cache'
+        print(f'Kotlin {version}: verified copy from the Actions cache, SHA256 verified', flush=True)
+    else:
+        if probe(MANIFEST[f'kotlin-compiler-embeddable-{version}']['primary']):
+            init.unlink(missing_ok=True)
+            print(f'Kotlin {version}: canonical transport available; normal Gradle resolution retained', flush=True)
+            return 'primary-available'
+        jar, route = fetch(MANIFEST[f'kotlin-compiler-embeddable-{version}'], directory / 'downloads', after_failed_probe(transport))
+        pom, _ = fetch(MANIFEST[f'kotlin-pom-{version}'], directory / 'downloads', transport)
     repository = directory / 'maven'
     module = repository / f'org/jetbrains/kotlin/kotlin-compiler-embeddable/{version}'
     module.mkdir(parents=True, exist_ok=True)
@@ -208,21 +271,37 @@ def prepare_kotlin(directory, gradle_user_home, transport=download, probe=primar
     shutil.copyfile(pom, module / pom.name)
     # This init file runs in included builds too. Only a single exact GAV can
     # resolve locally; its original POM keeps every transitive dependency intact.
+    #
+    # The repository is added NEXT TO the build's own, never in place of them.
+    # Settings level: before the settings script, so its google()/mavenCentral()
+    # follow. Project level: only for a project that already declares
+    # repositories, because a project with any repository of its own ignores the
+    # settings ones (PREFER_PROJECT). Adding one to every project (#1244) left
+    # crates/native's :app with this repository alone: kotlin-stdlib,
+    # activity-compose and the rest were 'Could not find' (Bloom #1259).
+    # `kotlin-init-check` proves both shapes with Gradle itself.
     uri = repository.resolve().as_uri()
     if "'" in uri:
         raise ValueError('Unexpected quote in temporary repository URI')
+    name = f"BloomVerifiedKotlin{version.replace('.', '')}"
     init.parent.mkdir(parents=True, exist_ok=True)
-    init.write_text(f'''// Generated only after a verified official transport fallback.
-allprojects {{ project ->
-    project.repositories.exclusiveContent {{
+    init.write_text(f'''// Generated only from verified bytes: the Actions cache or the official transport fallback.
+def {name.lower()} = {{ RepositoryHandler repositories ->
+    repositories.exclusiveContent {{
         forRepository {{
-            project.repositories.maven {{
-                name = 'BloomVerifiedKotlin{version.replace('.', '')}'
+            repositories.maven {{
+                name = '{name}'
                 url = uri('{uri}')
                 metadataSources {{ mavenPom(); artifact() }}
             }}
         }}
         filter {{ includeVersion('org.jetbrains.kotlin', 'kotlin-compiler-embeddable', '{version}') }}
+    }}
+}}
+beforeSettings {{ settings -> {name.lower()}(settings.dependencyResolutionManagement.repositories) }}
+gradle.afterProject {{ project ->
+    if (!project.repositories.isEmpty() && project.repositories.findByName('{name}') == null) {{
+        {name.lower()}(project.repositories)
     }}
 }}
 ''')
@@ -270,6 +349,65 @@ def prepare_tree_sitter(directory, transport=download, machine=platform.machine)
     shutil.rmtree(directory / 'downloads')
     print('tree-sitter: CLI extracted, SHA256 verified', flush=True)
     return binary
+
+
+KOTLIN_INIT_CHECK_BUILD = """configurations {{
+{configurations}
+}}
+dependencies {{
+{dependencies}
+}}
+tasks.register('bloomKotlinInitCheck') {{
+    def files = [{files}]
+    doLast {{ files.each {{ c -> c.files.each {{ println 'RESOLVED ' + it.name }} }} }}
+}}
+"""
+
+
+def check_kotlin_init(gradle_user_home, workdir, gradle='gradle', run=subprocess.run):
+    """Gradle itself proves the generated Kotlin init scripts keep the build's own
+    repositories: one build declaring them in settings (crates/native's shape) and
+    one declaring them per project (scripts/native-check's), offline, each resolving
+    a probe from its own repository AND every exact Kotlin GAV from the verified one.
+    #1244's init script passed every Python test and broke the first shape."""
+    inits = sorted((gradle_user_home / 'init.d').glob('bloom-verified-kotlin-*.init.gradle'))
+    if not inits:
+        print('Kotlin init check: no verified Kotlin init script; normal Gradle resolution, nothing to check', flush=True)
+        return []
+    versions = [init.name[len('bloom-verified-kotlin-'):-len('.init.gradle')] for init in inits]
+    module = workdir / 'own/org/bloom/check/probe/1.0'
+    module.mkdir(parents=True, exist_ok=True)
+    (module / 'probe-1.0.pom').write_text('<project><modelVersion>4.0.0</modelVersion><groupId>org.bloom.check</groupId>'
+                                         '<artifactId>probe</artifactId><version>1.0</version></project>')
+    with zipfile.ZipFile(module / 'probe-1.0.jar', 'w') as jar:
+        jar.writestr('probe', 'probe')
+    own = "maven { url = uri('" + (workdir / 'own').resolve().as_uri() + "') }"
+    names = ['probe'] + [f"kotlin{version.replace('.', '')}" for version in versions]
+    build = KOTLIN_INIT_CHECK_BUILD.format(
+        # Non-transitive: the verified repository serves one GAV, and the check is offline.
+        configurations='\n'.join(f'    {name} {{ transitive = false }}' for name in names),
+        dependencies='\n'.join([f"    probe 'org.bloom.check:probe:1.0'"] + [f"    {name} 'org.jetbrains.kotlin:kotlin-compiler-embeddable:{version}'" for name, version in zip(names[1:], versions)]),
+        files=', '.join(f'configurations.{name}' for name in names))
+    expected = ['probe-1.0.jar'] + [f'kotlin-compiler-embeddable-{version}.jar' for version in versions]
+    shapes = {
+        'settings repositories': ("dependencyResolutionManagement { repositories { " + own + " } }\n", ''),
+        'project repositories': ('', 'repositories { ' + own + ' }\n'),
+    }
+    for shape, (settings, repositories) in shapes.items():
+        project = workdir / shape.replace(' ', '-')
+        project.mkdir(parents=True, exist_ok=True)
+        (project / 'settings.gradle').write_text(settings + f"rootProject.name = '{project.name}'\n")
+        (project / 'build.gradle').write_text(repositories + build)
+        result = run([gradle, '--offline', '--quiet', '--project-dir', str(project), 'bloomKotlinInitCheck'],
+                     env={**os.environ, 'GRADLE_USER_HOME': str(gradle_user_home)}, capture_output=True, text=True)
+        resolved = {line[len('RESOLVED '):] for line in result.stdout.splitlines() if line.startswith('RESOLVED ')}
+        missing = [name for name in expected if name not in resolved]
+        if result.returncode != 0 or missing:
+            print(result.stdout + result.stderr, flush=True)
+            raise SystemExit(f'Kotlin init check: a build with {shape} lost its own repositories or the verified Kotlin '
+                             f'artifacts with {", ".join(init.name for init in inits)}; missing: {", ".join(missing) or "none (Gradle failed)"}')
+        print(f'Kotlin init check: {shape} keep their own repository and resolve Kotlin {", ".join(versions)} from the verified one', flush=True)
+    return versions
 
 
 def prepare_hermes(directory, react_native, transport=download, probe=primary_available):
@@ -331,11 +469,19 @@ def prepare_robolectric(repository, transport=download):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('kind', choices=['gradle', 'kotlin', 'hermes', 'robolectric', 'robolectric-key', 'cleanup', 'cleanup-hermes', 'tree-sitter', 'tree-sitter-key'])
+    parser.add_argument('kind', choices=['gradle', 'kotlin', 'kotlin-key', 'kotlin-cache', 'hermes', 'robolectric', 'robolectric-key', 'cleanup', 'cleanup-hermes', 'kotlin-init-check', 'tree-sitter', 'tree-sitter-key'])
     parser.add_argument('--version')
     parser.add_argument('--react-native', type=Path)
     parser.add_argument('--directory', type=Path, required=True)
+    # kotlin: the restored Actions cache of verified artifacts (kotlin-cache fills it).
+    parser.add_argument('--cache', type=Path)
     args = parser.parse_args()
+    if args.kind == 'kotlin-key':
+        print(kotlin_cache_key())
+        return
+    if args.kind == 'kotlin-cache':
+        fill_kotlin_cache(args.directory)
+        return
     if args.kind == 'tree-sitter-key':
         print(tree_sitter_cache_key())
         return
@@ -344,6 +490,9 @@ def main():
         if binary is not None and os.environ.get('GITHUB_ENV'):
             with open(os.environ['GITHUB_ENV'], 'a') as output:
                 output.write(f'TREE_SITTER={binary.resolve()}\n')
+        return
+    if args.kind == 'kotlin-init-check':
+        check_kotlin_init(Path(os.environ['GRADLE_USER_HOME']), args.directory)
         return
     if args.kind == 'robolectric':
         prepare_robolectric(args.directory)
@@ -383,7 +532,7 @@ def main():
     else:
         if args.version not in KOTLIN_VERSIONS:
             raise ValueError('Only the existing Kotlin compiler 2.2.0, 2.2.10 and 2.2.21 artifacts are supported')
-        prepare_kotlin(args.directory, Path(os.environ['GRADLE_USER_HOME']), version=args.version)
+        prepare_kotlin(args.directory, Path(os.environ['GRADLE_USER_HOME']), version=args.version, cache=args.cache)
 
 
 if __name__ == '__main__':
