@@ -5,7 +5,7 @@
 
 export { Screen } from './Screen.web';
 export { ScreenScrollView } from './ScreenScrollView.web';
-export { useScreen, useScreenContext } from './context';
+export { useScreen, useScreenContext, useScreenInsets } from './context';
 export { useScreenScroll } from './use-screen-scroll';
 export type { ScreenProps, ScreenScrollOptions, ScreenScrollViewProps } from './types';
 export { useScreenWindowScroll } from './use-screen-window-scroll';

@@ -1,0 +1,20 @@
+// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
+import { c as $c } from "react/compiler-runtime";
+import { Text, useContentEdgeInsets, view } from "@oxy.so/bloom-language/core";
+
+export const CaptionClearance = view(function CaptionClearance() {
+"use no memo";
+const $ = $c(3);
+const contentInsets = useContentEdgeInsets();
+let $t0;
+if ($[0] !== contentInsets?.bottom || $[1] !== contentInsets?.leading) {
+$t0 = Text(`bottom ${(contentInsets.bottom satisfies number) + 8.0} leading ${contentInsets.leading}`);
+$[0] = contentInsets?.bottom;
+$[1] = contentInsets?.leading;
+$[2] = $t0;
+} else {
+$t0 = $[2];
+}
+return $t0;
+});
+

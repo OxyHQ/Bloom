@@ -1379,7 +1379,10 @@ file-local form is a subset Swift's can later lift without breaking any code. A 
 `Bool` (`isOn`, compiled `isOn[0]`), assigned as one (`isOn = false`, compiled `isOn[1](false)`),
 and passed on as the binding with `$isOn`. `@Environment(\.k)` reads the built-in value `k` (`disabled`, `controlSize`, `buttonStyle`,
 `safeAreaInsets`, the device's safe-area insets as the standard library's `EdgeInsets`, `top`,
-`leading`, `bottom` and `trailing` in points, drawn again when they change, and
+`leading`, `bottom` and `trailing` in points, drawn again when they change; `contentInsets`, the
+same type, the room a full-bleed view keeps clear: the safe area plus the chrome the screen draws
+over its content (its header, the bottom bar), resting values (not a collapse's frames), no
+keyboard, the safe area alone outside a screen; and
 `locale`, the `Locale` the view is drawn in: the provider's, `locale.identifier` its BCP 47 tag,
 drawn again when it changes; `openURL`, SwiftUI's `OpenURLAction`, a `(URL) -> Void` (or `openURL(url) { accepted in … }`, told whether the system opened it) that opens
 a link with the system, React Native's `Linking` on TS, the same function in every render) or the
