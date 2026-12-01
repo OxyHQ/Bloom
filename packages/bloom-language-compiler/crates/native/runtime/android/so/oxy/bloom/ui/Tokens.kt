@@ -46,6 +46,29 @@ enum class TextAlignment(val compose: androidx.compose.ui.text.style.TextAlign) 
   right(androidx.compose.ui.text.style.TextAlign.Right),
 }
 
+/** `.textCase(…)`: the text upper- or lower-cased, or each word capitalised (CSS's `text-transform`). */
+enum class TextCase {
+  uppercase, lowercase, capitalize;
+
+  fun apply(text: String): String = when (this) {
+    uppercase -> text.uppercase()
+    lowercase -> text.lowercase()
+    capitalize -> text.split(' ').joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+  }
+}
+
+/** `.tracking(…)`: the spec's tracking scale, letter spacing in em (CSS's `letter-spacing`). */
+object Tracking {
+  const val tight = -0.025
+  const val wide = 0.025
+  const val wider = 0.05
+  const val widest = 0.1
+  /** `"-0.02em"`, `"-0.01em"`, `"0.04em"`. */
+  const val _0_02em = -0.02
+  const val _0_01em = -0.01
+  const val _0_04em = 0.04
+}
+
 enum class ContentFit { cover, contain, fill, none, scaleDown }
 
 /** Bloom's default preset, the one an app draws with before it chooses. */

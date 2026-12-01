@@ -62,6 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
@@ -536,16 +537,19 @@ fun Text(
   monospacedDigit: Boolean = false,
   textAlign: TextAlignment? = null,
   textShadow: TextShadowSpec? = null,
+  textCase: TextCase? = null,
+  tracking: Double? = null,
   modifier: Modifier = Modifier,
 ) {
   val color = foreground ?: currentForeground
   var style = textStyleOf(font, leading).copy(color = color, fontFamily = BloomFonts.sans())
+  if (tracking != null) style = style.copy(letterSpacing = tracking.em)
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
   if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
   if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
   BasicText(
-    text,
+    textCase?.apply(text) ?: text,
     modifier,
     style = style,
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
@@ -580,10 +584,13 @@ fun Text(
   monospacedDigit: Boolean = false,
   textAlign: TextAlignment? = null,
   textShadow: TextShadowSpec? = null,
+  textCase: TextCase? = null,
+  tracking: Double? = null,
   modifier: Modifier = Modifier,
 ) {
   val color = foreground ?: currentForeground
   var style = textStyleOf(font, leading).copy(color = color, fontFamily = BloomFonts.sans())
+  if (tracking != null) style = style.copy(letterSpacing = tracking.em)
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
   if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
@@ -606,10 +613,10 @@ fun Text(
         val press = run.onPress ?: run.href?.let { href -> { runCatching { uri.openUri(href) }; Unit } }
         if (press != null) {
           withLink(androidx.compose.ui.text.LinkAnnotation.Clickable(run.text) { press() }) {
-            withStyle(span) { append(run.text) }
+            withStyle(span) { append(textCase?.apply(run.text) ?: run.text) }
           }
         } else {
-          withStyle(span) { append(run.text) }
+          withStyle(span) { append(textCase?.apply(run.text) ?: run.text) }
         }
       }
     }
