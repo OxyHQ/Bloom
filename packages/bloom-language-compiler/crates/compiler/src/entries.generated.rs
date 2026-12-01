@@ -611,6 +611,8 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("openURLAction", "@oxy.so/bloom-language/core"),
     ("provideVideoPlayers", "@oxy.so/bloom-language/video-view"),
     ("regular", "@oxy.so/bloom-language/core"),
+    ("routeParam", "@oxy.so/bloom-language/router"),
+    ("routeParams", "@oxy.so/bloom-language/router"),
     ("scale", "@oxy.so/bloom-language/motion"),
     ("screen", "@oxy.so/bloom-language/router"),
     ("setVideoDecoders", "@oxy.so/bloom-language/video-view"),

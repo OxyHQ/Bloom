@@ -2609,6 +2609,9 @@ impl<'o> Checker<'o> {
                         }
                     }
                     self.view_decl(index, v);
+                    if matches!(v.kind, ViewKind::Screen | ViewKind::Layout) {
+                        self.route_params(index, v);
+                    }
                 }
                 _ => {}
             }
@@ -4069,6 +4072,48 @@ impl<'o> Checker<'o> {
             })
             .collect();
         Some((ty, props))
+    }
+
+    /// A route file's screen or layout is drawn by the router, with no props: its props are its
+    /// URL's params (`app/p/[id].bloom`'s `let id: String`). A String is read as written (`""`
+    /// when absent); an `Int`, `Double` or `Bool` has no value to stand for an absent or
+    /// malformed one, so it is optional or has a default (B0708). Other props stay a caller's.
+    fn route_params(&mut self, index: usize, v: &ViewDecl) {
+        if !crate::routes::is_route_file(&self.path.to_string_lossy(), self.options) {
+            return;
+        }
+        let Some(info) = self.out.views.get(&index).cloned() else { return };
+        let mut props = info.props.iter();
+        let mut spreads = info.spreads.iter();
+        for param in v.params.as_deref().unwrap_or_default() {
+            if param.spread {
+                if let Some((_, range)) = spreads.next() {
+                    props.nth(range.len().saturating_sub(1));
+                }
+                continue;
+            }
+            let Some(local) = props.next() else { break };
+            if param.default.is_some() {
+                continue;
+            }
+            let ty = self.resolve(&self.out.locals[*local].ty.clone());
+            if matches!(ty, Ty::Int | Ty::Float | Ty::Bool) {
+                self.report(
+                    Diagnostic::error(
+                        "B0708",
+                        param.name.span,
+                        format!("`{}` is read from the route's URL, which may not hold one", param.name.name),
+                    )
+                    .label("an absent or malformed param has no value here")
+                    .help(format!(
+                        "make it optional (`let {}: {}?`) or give it a default",
+                        param.name.name,
+                        self.show(&ty).trim_matches('`')
+                    ))
+                    .spec("71-a-view"),
+                );
+            }
+        }
     }
 
     fn view_decl(&mut self, index: usize, v: &ViewDecl) {
@@ -7901,7 +7946,7 @@ impl<'o> Checker<'o> {
                             te.span,
                             format!(
                                 "`is` tests for a string, a number, a bool or a list, not {}",
-                                self.show(&ty)
+                                self.show(&ty).trim_matches('`')
                             ),
                         )
                         .label("not a type JS can test")

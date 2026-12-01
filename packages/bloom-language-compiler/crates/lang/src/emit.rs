@@ -9411,6 +9411,8 @@ impl<'a> Emitter<'a> {
         let generic = !v.generics.is_empty();
         let witness_props = self.witness_params(v.span, &v.generics);
         self.view_generics = self.shaped_generics(&v.generics, v.span);
+        // A route's props read from its URL (`routeParams`): each one's name and kind.
+        let mut route_params: Vec<(String, &'static str)> = Vec::new();
         if !info.props.is_empty() || !witness_props.is_empty() {
             let params = v.params.as_deref().unwrap_or_default();
             let mut fields = Vec::new();
@@ -9469,6 +9471,9 @@ impl<'a> Emitter<'a> {
                 let mut ty = self.ck.locals[*local].ty.clone();
                 if self.ck.locals[*local].kind == LocalKind::Bound {
                     ty = Ty::Binding(Box::new(ty));
+                }
+                if let Some(kind) = route_param_kind(&ty, param.default.is_some()) {
+                    route_params.push((param.name.name.clone(), kind));
                 }
                 let optional = if param.default.is_some() { "?" } else { "" };
                 fields.push(format!(
@@ -9617,6 +9622,13 @@ impl<'a> Emitter<'a> {
                 ROUTER,
                 format!("const {name} = "),
             ),
+            // A route whose props are its URL's params: bound to its name, the default export
+            // is it reading them (`routeParams`).
+            ViewKind::Screen | ViewKind::Layout if !route_params.is_empty() && !self.named_screens => (
+                if v.kind == ViewKind::Screen { "screen" } else { "layout" },
+                ROUTER,
+                format!("const {name} = "),
+            ),
             ViewKind::Screen => ("screen", ROUTER, "export default ".to_string()),
             ViewKind::Layout => ("layout", ROUTER, "export default ".to_string()),
             ViewKind::MenuActions | ViewKind::MenuContent => unreachable!("emitted by `menu_decl`"),
@@ -9654,12 +9666,22 @@ impl<'a> Emitter<'a> {
         if v.kind == ViewKind::View && item.visibility == Visibility::PubDefault {
             out.s(&format!("export default {name};\n"));
         }
-        // A route bound to its name (built as a value here): still the module's default export.
+        // A route bound to its name (built as a value here): still the module's default export,
+        // reading its props from its URL when it has some.
         if matches!(v.kind, ViewKind::Screen | ViewKind::Layout)
-            && self.screens.contains(name.as_str())
             && !(v.surface.is_some() && self.named_screens)
+            && (!route_params.is_empty() && !self.named_screens || self.screens.contains(name.as_str()))
         {
-            out.s(&format!("export default {name};\n"));
+            if route_params.is_empty() || self.named_screens {
+                out.s(&format!("export default {name};\n"));
+            } else {
+                self.import_name(ROUTER, "routeParams");
+                let kinds: Vec<String> = route_params
+                    .iter()
+                    .map(|(param, kind)| format!("{}: {}", prop_key(param), string_literal(kind)))
+                    .collect();
+                out.s(&format!("export default routeParams({name}, {{ {} }});\n", kinds.join(", ")));
+            }
         }
         out
     }
@@ -10892,4 +10914,22 @@ fn contains_call(expr: &Expr) -> bool {
         }
     });
     found
+}
+
+/// How a route reads a prop from its URL (`routeParams`'s kinds): a `String` as written (`""`
+/// when absent); an optional or defaulted `String`, `Int`, `Double` or `Bool` only when the URL
+/// holds one. `None`: a prop the URL cannot give (a closure, a struct), left to a caller.
+fn route_param_kind(ty: &Ty, defaulted: bool) -> Option<&'static str> {
+    let (inner, optional) = match ty {
+        Ty::Option(inner) => (&**inner, true),
+        other => (other, defaulted),
+    };
+    match (inner, optional) {
+        (Ty::Str, false) => Some("string"),
+        (Ty::Str, true) => Some("string?"),
+        (Ty::Int, true) => Some("int?"),
+        (Ty::Float, true) => Some("number?"),
+        (Ty::Bool, true) => Some("bool?"),
+        _ => None,
+    }
 }
