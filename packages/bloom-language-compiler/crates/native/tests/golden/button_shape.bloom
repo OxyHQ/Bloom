@@ -1,0 +1,16 @@
+// A button's shape on Kotlin (Mention's Explore header search button): `.circle` is Bloom's square
+// icon button, `.pill` its wide one, `.fit` at least as wide as it is tall, as on React Native.
+public struct Shapes: View {
+  let go: () -> Unit
+  let round: Bool
+
+  var body: some View {
+    HStack {
+      Button(Icon(.share)).shape(.circle).style(.subtle).tint(.neutral).onPress { go() }.label("Share")
+      Button(Icon(.share)).shape(.pill).size(.sm).onPress { go() }.label("Share")
+      Button("Follow").shape(.fit).onPress { go() }
+      Button("Go") { go() }.shape(round ? .circle : .fit)
+      Button(Icon(.share)).onPress { go() }.label("Share")
+    }
+  }
+}

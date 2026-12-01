@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -807,11 +808,19 @@ fun Button(
   style: ButtonStyle = ButtonStyle.solid,
   tint: Tone = Tone.primary,
   loading: Boolean = false,
+  shape: ButtonShape? = null,
   modifier: Modifier = Modifier,
 ) {
   val (font, weight) = buttonType(size)
-  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, loading = loading, modifier = modifier)
+  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, loading = loading, shape = shape, modifier = modifier)
 }
+
+/**
+ * `Button.shape` (spec `buttonShape`): `circle` is Bloom's square icon button (as wide as it is
+ * tall, no side padding), `pill` its wide one (1.5 times as wide), `fit` grows with its content and
+ * is never narrower than it is tall. Without one, the button is as wide as its label and padding.
+ */
+enum class ButtonShape { circle, pill, fit }
 
 /**
  * A button label's type, Bloom's `BUTTON_GEOMETRY` (`src/button/shared.ts`): `caption-1-semibold`
@@ -836,8 +845,12 @@ fun Button(
   // `.loading(busy)`: the content hidden in place (the button keeps its size and rest paint) under
   // the platform's small spinner in the label's colour, and no press (Bloom's `ButtonLoading`).
   loading: Boolean = false,
+  // `.shape(.circle)`: a square (or, `.pill`, 1.5 times as wide) of the size's height (Button.tsx's
+  // `isSquare`, `wide`); `.fit`: at least as wide as it is tall.
+  shape: ButtonShape? = null,
   modifier: Modifier = Modifier,
 ) {
+  val buttonShape = shape
   // The neutral tone on a surface (every style but plain) is the card in the text colour
   // (`resolveCanonicalButtonPalette`'s `neutralBase`); plain, the secondary text.
   val neutral = tint == Tone.neutral
@@ -862,6 +875,13 @@ fun Button(
   // Every style but plain paints through the material, as Button's SurfacePaint does: the body and
   // the native edge; the glass styles are glass (regular, or tinted by the button's tone), pressed
   // with the lens engine's jelly.
+  val square = buttonShape == ButtonShape.circle || buttonShape == ButtonShape.pill
+  val width = when (buttonShape) {
+    ButtonShape.circle -> Modifier.width(h)
+    ButtonShape.pill -> Modifier.width(Math.round(h.value * 1.5f).dp)
+    ButtonShape.fit -> Modifier.widthIn(min = h)
+    null -> Modifier
+  }
   val shape = RoundedCornerShape(h / 2)
   val material = when (style) {
     ButtonStyle.plain -> Modifier
@@ -872,9 +892,9 @@ fun Button(
   }
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
-    modifier.height(h).then(material).clip(shape).clickable(enabled = !loading, interactionSource = null, indication = null, onClick = onPress)
+    modifier.height(h).then(width).then(material).clip(shape).clickable(enabled = !loading, interactionSource = null, indication = null, onClick = onPress)
       .semantics { if (loading) stateDescription = "busy" }
-      .padding(horizontal = padX),
+      .padding(horizontal = if (square) 0.dp else padX),
     contentAlignment = Alignment.Center,
   ) {
     val color = foreground ?: fg
