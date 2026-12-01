@@ -1017,7 +1017,7 @@ fun Button(
   // In a floating header or a button group: Bloom's floating control (its island of glass, or
   // its segment of the group's).
   if (LocalHeaderControls.current || LocalButtonGroup.current) {
-    ChromeButton(content, onPress, named)
+    ChromeButton(content, onPress, named, pressed = pressed)
     return
   }
   // The neutral tone on a surface (every style but plain) is the card in the text colour
