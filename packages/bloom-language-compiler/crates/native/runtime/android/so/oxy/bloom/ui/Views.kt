@@ -242,7 +242,12 @@ fun ScrollArea(axis: Axis = Axis.vertical, modifier: Modifier = Modifier, conten
 /** `ScrollView { … }`: a vertical scroll of a column. */
 @Composable
 fun ScrollView(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-  Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), content = content)
+  val chrome = LocalChromeInsets.current
+  Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top))
+    content()
+    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.bottom))
+  }
 }
 
 /**
@@ -293,7 +298,13 @@ fun <T : Identifiable> VirtualList(
   // The list's scroll for `.scrollLinked` inside it, read in a draw layer only (no recomposition).
   val offset = remember(state) { ScrollOffset { listScrollOffset(state) } }
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
-  LazyColumn(modifier.fillMaxSize(), state = state) {
+  // The chrome floating over the list (a header, the bar): its first and last rows rest clear of it.
+  val chrome = LocalChromeInsets.current
+  LazyColumn(
+    modifier.fillMaxSize(),
+    state = state,
+    contentPadding = androidx.compose.foundation.layout.PaddingValues(top = chrome.top, bottom = chrome.bottom),
+  ) {
     if (headerContent != null) item(key = LIST_HEADER, contentType = LIST_HEADER) { headerContent() }
     if (items.isEmpty() && emptyState != null) item(key = LIST_EMPTY, contentType = LIST_EMPTY) { emptyState() }
     // The rows as runs between the sticky ones, each run one interval of the lazy list.
@@ -477,8 +488,8 @@ class TextShadowSpec(val argb: Long, val x: Float, val y: Float, val radius: Flo
 @Composable
 fun Text(
   text: String,
-  font: androidx.compose.ui.text.TextStyle = Font.body,
-  weight: androidx.compose.ui.text.font.FontWeight? = null,
+  font: androidx.compose.ui.text.TextStyle = LocalLabelType.current?.first ?: Font.body,
+  weight: androidx.compose.ui.text.font.FontWeight? = LocalLabelType.current?.second,
   leading: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
   foreground: Color? = null,
   lines: Long? = null,
@@ -592,23 +603,39 @@ object BloomFonts {
     val path = "fonts/Inter.ttf"
     val present = runCatching { assets.open(path).close() }.isSuccess
     if (!present) return androidx.compose.ui.text.font.FontFamily.Default
-    // One regular face: a heavier weight is drawn as Android draws a React Native text's
-    // (the platform's synthesized weight over the file's face).
+    // Inter is a variable face (`InterVariable.ttf`, what Bloom's React Native app ships): each
+    // weight a text asks for is the face at that `wght`, as Android draws a React Native text's
+    // weight on a variable font (`Typeface.create(family, weight, italic)`), never a synthesized
+    // bold over the regular.
+    val weights = listOf(100, 200, 300, 400, 500, 600, 700, 800, 900)
     return androidx.compose.ui.text.font.FontFamily(
-      androidx.compose.ui.text.font.Font(path, assets, androidx.compose.ui.text.font.FontWeight.Normal),
+      weights.map { w ->
+        androidx.compose.ui.text.font.Font(
+          path,
+          assets,
+          androidx.compose.ui.text.font.FontWeight(w),
+          androidx.compose.ui.text.font.FontStyle.Normal,
+          androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)),
+        )
+      },
     )
   }
 }
 
 /** A glyph: SVG path data in a view box, filled or stroked. */
-class IconData(val paths: List<String>, val width: Float, val height: Float, val stroke: Float?) {
+open class IconData(val paths: List<String>, val width: Float, val height: Float, val stroke: Float?) {
   val parsed: List<Path> by lazy { paths.map { PathParser().parsePathString(it).toPath() } }
 }
 
 @Composable
 fun Icon(icon: IconData, size: IconSize = IconSize.sm, foreground: Color? = null, modifier: Modifier = Modifier) {
   val color = foreground ?: currentForeground
-  Canvas(modifier.size(size.dp)) {
+  // In a header's control, the control's glyph size (Bloom's floating controls).
+  if (icon is PaintedIcon) {
+    icon.Draw(LocalIconSize.current ?: size.dp, modifier)
+    return
+  }
+  Canvas(modifier.size(LocalIconSize.current ?: size.dp)) {
     val s = this.size.width / icon.width
     scale(s, s, pivot = Offset.Zero) {
       for (p in icon.parsed) {
@@ -644,7 +671,17 @@ fun Avatar(
     }
   }
   val box = modifier.size(size.dp).clip(CircleShape).background(Colors.surface)
-  if (source.isEmpty()) Box(box) else BloomImage(source, ContentFit.cover, box, benchMark = false)
+  // No picture, no name: Bloom's default avatar (its placeholder stage).
+  if (source.isEmpty()) {
+    androidx.compose.foundation.Image(
+      DefaultAvatar.image,
+      contentDescription = null,
+      modifier = box,
+      contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+    )
+  } else {
+    BloomImage(source, ContentFit.cover, box, benchMark = false)
+  }
 }
 
 /** The first code point of a name, upper-cased (`getInitial`); `?` for a blank name. */
@@ -791,8 +828,17 @@ fun Button(
   tint: Tone = Tone.primary,
   // `.foreground(c)`: the label's colour over the style's.
   foreground: Color? = null,
+  // `.label("Share")`: what assistive technology reads (an icon-only button's name).
+  label: String? = null,
   modifier: Modifier = Modifier,
 ) {
+  val named = if (label == null) modifier else modifier.semantics { contentDescription = label }
+  // In a floating header or a button group: Bloom's floating control (its island of glass, or
+  // its segment of the group's).
+  if (LocalHeaderControls.current || LocalButtonGroup.current) {
+    ChromeButton(content, onPress, named)
+    return
+  }
   // The neutral tone on a surface (every style but plain) is the card in the text colour
   // (`resolveCanonicalButtonPalette`'s `neutralBase`); plain, the secondary text.
   val neutral = tint == Tone.neutral
@@ -827,7 +873,7 @@ fun Button(
   }
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
-    modifier.height(h).then(material).clip(shape).clickable(interactionSource = null, indication = null, onClick = onPress).padding(horizontal = padX),
+    named.height(h).then(material).clip(shape).clickable(interactionSource = null, indication = null, onClick = onPress).padding(horizontal = padX),
     contentAlignment = Alignment.Center,
   ) {
     CompositionLocalProvider(LocalForeground provides (foreground ?: fg)) { content() }

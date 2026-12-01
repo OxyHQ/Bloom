@@ -215,6 +215,7 @@ fun <T : Any> NavigationStack(
   root: T,
   tabs: List<Tab<T>> = emptyList(),
   sheets: List<T> = emptyList(),
+  action: Tab<T>? = null,
   modifier: Modifier = Modifier,
   content: @Composable (T) -> Unit,
 ) {
@@ -253,18 +254,22 @@ fun <T : Any> NavigationStack(
   Box(modifier.fillMaxSize().background(Colors.background)) {
     // The base: the root, or the tab bar's pages.
     Layer(shown = { cover < 0 }) {
-      CompositionLocalProvider(LocalRouteInFront provides (nav.entries.isEmpty())) {
+      // The window's glass of the base (its header, the bar) is out of sight once a screen is
+      // pushed over it, and back once none is.
+      val baseVisible = remember(nav) { { nav.entries.isEmpty() } }
+      CompositionLocalProvider(LocalRouteInFront provides (nav.entries.isEmpty()), LocalLayerVisible provides baseVisible) {
         if (tabs.isEmpty()) {
           holder.SaveableStateProvider("root") { Screen { draw(root) } }
         } else {
-          TabPages(nav, tabs, holder::SaveableStateProvider, draw)
+          TabPages(nav, tabs, action, holder::SaveableStateProvider, draw)
         }
       }
     }
     for ((index, entry) in nav.entries.withIndex()) {
       key(entry.key) {
         Layer(shown = { cover <= index }) {
-          CompositionLocalProvider(LocalRouteInFront provides (index == nav.entries.lastIndex)) {
+          val visible = remember(entry) { { nav.entries.lastOrNull() === entry || nav.entries.indexOf(entry) == nav.entries.size - 2 && nav.entries.last().leaving } }
+          CompositionLocalProvider(LocalRouteInFront provides (index == nav.entries.lastIndex), LocalLayerVisible provides visible) {
             holder.SaveableStateProvider(entry.key) {
               if (entry.sheet) SheetLayer(nav, entry, draw) else PushedLayer(entry, draw)
             }
@@ -349,53 +354,67 @@ private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any
   }
 }
 
-/** The tab bar's pages (each visited one kept composed) over the bar. */
+/**
+ * The tab bar's pages (each visited one kept composed), edge to edge, under Bloom's floating
+ * bottom bar ([FloatingBottomBar]) and its action: a page's scroll runs under the bar, its last row
+ * resting clear of it ([LocalChromeInsets]).
+ */
 @Composable
 private fun <T : Any> TabPages(
   nav: Navigator,
   tabs: List<Tab<T>>,
+  action: Tab<T>?,
   saved: @Composable (Any, @Composable () -> Unit) -> Unit,
   draw: @Composable (Any) -> Unit,
 ) {
   val visited = remember { mutableStateListOf<Any>() }
   if (nav.selected !in visited) visited.add(nav.selected)
-  Column(Modifier.fillMaxSize()) {
-    Box(Modifier.weight(1f).fillMaxWidth()) {
-      for (route in visited) {
-        key(route) {
-          Layer(shown = { nav.selected == route }) {
-            CompositionLocalProvider(LocalRouteInFront provides (LocalRouteInFront.current && nav.selected == route)) {
-              saved("tab:$route") { Screen { draw(route) } }
-            }
+  val insets = LocalChromeInsets.current.let { it.copy(bottom = it.bottom + barFootprint()) }
+  Box(Modifier.fillMaxSize()) {
+    for (route in visited) {
+      key(route) {
+        Layer(shown = { nav.selected == route }) {
+          val outer = LocalLayerVisible.current
+          val visible = remember(route, outer) { { outer() && nav.selected == route } }
+          CompositionLocalProvider(
+            LocalRouteInFront provides (LocalRouteInFront.current && nav.selected == route),
+            LocalChromeInsets provides insets,
+            LocalLayerVisible provides visible,
+          ) {
+            saved("tab:$route") { Screen { draw(route) } }
           }
         }
       }
     }
-    Row(
-      Modifier
-        .fillMaxWidth()
-        .background(Colors.background)
-        .windowInsetsPadding(WindowInsets.navigationBars)
-        .height(56.dp),
-      horizontalArrangement = Arrangement.SpaceEvenly,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      for (tab in tabs) {
-        val on = tab.route == nav.selected
-        val (icon, fill) = Icons.named(tab.icon)
-        Column(
-          Modifier
-            .weight(1f)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-              nav.push(tab.route)
-            }
-            .semantics { contentDescription = tab.title },
-          horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-          Icon(if (on) fill else icon, IconSize.lg, if (on) Colors.foreground else Colors.muted)
-          BasicText(tab.title, style = Font.caption2.copy(color = if (on) Colors.foreground else Colors.muted))
-        }
-      }
+    val items = remember(tabs) { tabs.map { tab -> barItem(tab.title, tab.icon) } }
+    val bar = remember(action) {
+      action?.let { a -> BarAction(a.title, Icons.named(a.icon).first) { nav.push(a.route) } }
+    }
+    FloatingBottomBar(
+      items = items,
+      selected = tabs.indexOfFirst { it.route == nav.selected },
+      onSelect = { index -> nav.push(tabs[index].route) },
+      action = bar,
+      modifier = Modifier.align(Alignment.BottomCenter),
+    )
+  }
+}
+
+/**
+ * A tab's item: its glyph by name (its filled form when selected), or `"avatar"`: the reader's
+ * avatar in the glyph's place (Mention's Profile tab), Bloom's empty avatar until there is one.
+ */
+private fun barItem(title: String, icon: String): BarItem {
+  if (icon == "avatar") {
+    return BarItem(title, null, null) { selected ->
+      Box(
+        Modifier
+          .fillMaxSize()
+          .clip(androidx.compose.foundation.shape.CircleShape)
+          .background(if (selected) Colors.primary else Colors.mutedFill),
+      )
     }
   }
+  val (line, fill) = Icons.named(icon)
+  return BarItem(title, line, fill)
 }
