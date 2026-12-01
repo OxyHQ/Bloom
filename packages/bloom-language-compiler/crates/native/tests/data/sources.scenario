@@ -1,0 +1,45 @@
+# Source.make: pages of a model's records read by cursor into the source's list (and the model's
+# index), a refresh superseding a read in flight, retries with backoff, and a read that waits while
+# offline.
+model posts Post id memory
+fetcher pages manual
+source home posts home pages
+refreshsource s1 home
+calls pages
+resolve pages {"items":[{"id":"1"},{"id":"2"}],"next":"c1"}
+await s1
+sourceids home
+all posts
+moresource s2 home
+calls pages
+resolve pages {"items":[{"id":"2"},{"id":"3"}],"next":null}
+await s2
+sourceids home
+moresource s3 home
+await s3
+calls pages
+refreshsource s4 home
+refreshsource s5 home
+calls pages
+resolve pages {"items":[{"id":"9"}],"next":null}
+await s4
+await s5
+sourceids home
+all posts
+fetcher down fail down
+source broken posts broken down
+refreshsource f1 broken
+advance 1000
+advance 2000
+advance 4000
+calls down
+await f1
+sourceids broken
+offline
+refreshsource o1 home
+calls pages
+online
+calls pages
+resolve pages {"items":[{"id":"1"}],"next":null}
+await o1
+sourceids home
