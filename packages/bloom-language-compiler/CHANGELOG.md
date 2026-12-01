@@ -1,5 +1,182 @@
 # Changelog
 
+## 1.19.0
+
+### Compatibility
+
+- Emits for `@oxy.so/bloom-language` 2.11.0: the DOM renderer's Metro check and `bloom new` pin
+  it, so an app on the DOM path moves the language and this compiler together. `bloom new` pins
+  Bloom 24.2.0, this compiler (1.19.0) and `@oxy.so/bloom-data` 0.4.0.
+
+### Added
+
+- **The launcher icon.** Package.bloom's `app: App(…)` sets it, and every Android build writes it
+  from the same list: React Native's (`bloom build android`), the native host's
+  (`bloom-native --android-project`, which had no icon at all) and a store release.
+  - `adaptiveIcon: AdaptiveIcon(foreground:background:monochrome:)` is Android's adaptive icon,
+    as Expo's `android.adaptiveIcon` writes it. The background may be a colour, and the
+    monochrome layer is the themed icon.
+  - `icon:` may also name an icon pack's directory, whose `android/res/` mipmaps are copied as
+    they are.
+  - Bloom scales each PNG to its density's size: 48dp icons and 108dp layers, from mdpi to
+    xxxhdpi.
+  - The manifest names `@mipmap/ic_launcher` and `@mipmap/ic_launcher_round`.
+  - `bloom init --adopt` reads `android.adaptiveIcon`.
+- **The native host's project** takes the app's name under the icon (`displayName:`, instead of
+  `<Name> Compose`), its `versionCode` (`build:`) and its `versionName` (`version:`) from the
+  same `App(…)`. (Its code already shipped in 1.18.0, whose notes left it out.)
+- The spec's tables hold `AppLayout`'s `.sidebar()`, `.activeDestination()`, `.navFrom()`, `.contentMaxWidth()`, `.reserveBottomBarSpace()` and `.panelAppearance()`, a `Panel`'s `.resizeLabel()`, a `Sidebar`'s `.primaryAction()`, the `AppShellMenuButton` node and the space `'520'`.
+- `@Environment(\.contentInsets)`: the room a full-bleed view keeps clear, as the std's
+  `EdgeInsets`. That is the safe area plus the chrome the screen draws over its content (its
+  header, the bottom bar), resting values, with no keyboard, and the safe area alone outside a
+  screen. Mention's Videos reel keeps its caption clear of the floating bottom bar with it. Kotlin
+  (the native host's chrome insets) and the DOM (the shell's measured chrome) follow in their own
+  PRs.
+- `--renderer dom` lowers a dialog's `.message` and `.buttons`. (Its code already shipped in 1.18.0, whose notes left it out.)
+- `modelStore(_:key:codec:persist:)`: a `Codable` `@Model`'s derived `T.store` now passes its codec
+  (`T.self`). The data layer's `modelRegister` receives `encode`/`decode` closures built from it,
+  so a store that keeps records as text (Kotlin's SQLite persister) can write them and read them
+  back. The web keeps its JSON persister and ignores them. A model that isn't `Codable` passes
+  no codec, as before. (Its code already shipped in 1.18.0, whose notes left it out.)
+- `@PagedQuery(nextPage:)` gets the page params, as TanStack Query's `getNextPageParam` does:
+  `(lastPage, pages, lastPageParam, pageParams) -> P?`, so a cursor already read can end the pages.
+  A closure that takes only the first two (`{ last, _ in last.next }`) still fits. (Its code already shipped in 1.18.0, whose notes left it out.)
+- `EdgeScrim(edge)` is checked: one positional `scrimEdge` token (`.top`, `.bottom`) or a value of
+  the set (B0207 for a label, B0502 for another token, B0503 for another count), and `.color(…)`
+  takes a colour token there, where a badge's `.color` takes an accent tone. Its height is a named
+  Double through `.frame(height:)` (`let scrimHeight: Double = 96`).
+- The DOM renderer draws `EdgeScrim` and its `.color`.
+- Kotlin: `EdgeScrim(edge = Edge.bottom, color = …)` draws a vertical `Brush` with Bloom's
+  smoothstep stops (`SCRIM_STOPS`), the colour's own alpha under each stop's; its colour is
+  `Colors.surfaceFill` unless `.color` names one.
+- `@MainActor` (Swift's global actor) on a `final class` or a `func`: its state and work stay on
+  the main thread (oxy-core-bloom-2's G9, for `@oxy.so/core`'s HttpService).
+  - Main-isolated code calls the class's members and reads its `var`s in place. That code is the
+    class's own members, a `@MainActor` function, a view's body, members and handlers, and any
+    synchronous closure or task started in one. A `Task.run` there inherits the actor.
+  - An async closure written there is not isolated, because an actor may run it on its own
+    thread. It reaches the class with `await`.
+  - These rules cover instance members. A class's `static` members aren't checked yet.
+  - Elsewhere a member call or a `var` read takes `await`, which hops to the main actor. An
+    `async let`'s value counts as awaited, since its child task awaits it. In a synchronous
+    function off it, it is B0404. A `let` is read anywhere.
+  - On an `actor`, a struct or an enum it is B0106.
+  - TS: the class is emitted byte for byte as without it, so a `@jsClass` one keeps a synchronous
+    TS API. A hop is an `await`.
+  - Kotlin: the work runs on the runtime's `BloomMain.dispatcher` (`Dispatchers.Main.immediate`,
+    which a JVM program sets itself), through `mainIsolated` and `spawnMain` (`MainActor.kt`).
+- Kotlin: an actor's or a `@MainActor` class's method may `return` after an `async let`. That
+  form was refused as "a `return` after an `async let` in a nested block".
+- The standard library's `Pasteboard` (UIKit's `UIPasteboard.general`):
+  `await Pasteboard.general.setString(text)`, `await Pasteboard.general.string()` (`String?`)
+  and `hasStrings()`, Bloom's own on every platform with no Expo module: Android's
+  `ClipboardManager` and iOS's `UIPasteboard` through Bloom's native module `BloomPasteboard`,
+  and the web's `navigator.clipboard`. A test or a server keeps it in memory. During a port, an
+  app on React Native without Bloom's native layer hands its own clipboard to
+  `Pasteboard.install(clipboard)`. It replaces `expo-clipboard` in migrated `.bloom` files.
+- The native interface is its own std file (`PasteboardNative.bloom`), which no module imports: the
+  native sidecar calls its bridge, so a web build (the DOM renderer's included) carries no
+  TurboModule. (Its code already shipped in 1.18.0, whose notes left it out.)
+- The Kotlin backend's data layer, the first half of Data.bloom's runtime: `QueryCache` and the
+  keyed and paged readers of `@Query(key:)` and `@PagedQuery` (`so.oxy.bloom.data`, a port of
+  `@oxy.so/bloom-data`'s query layer), and the `query…` externs of `extern module "./models"`
+  (`std/DataExterns.kt`), written for a program that compiles `--std Data`. Fetches are coroutines
+  (cancelled with their `TaskSignal` when the last reader leaves, on `cancel` and when a refetch
+  supersedes them) and every rule is the TypeScript runtime's: one fetch per key, `staleTime`,
+  retry with backoff, `gcTime`, refetch on focus and on an interval, `keepsPrevious` and
+  `placeholder`, `invalidate`'s scopes, optimistic writes rolled back, structural sharing.
+- A conformance suite for the two runtimes: each `crates/native/tests/data/*.scenario` runs on
+  `@oxy.so/bloom-data` (`test/data-conformance.test.ts`) and on the JVM
+  (`scripts/data-conformance.sh`, run by `jvm-programs.sh` in CI), and both must print its `.out`.
+- `bloom-native emit` builds a package from its manifest's `.app` and `.module` targets. An app
+  target at the package root (`.app("Mention", path: ".")`) builds natively, including the files
+  in its subdirectories, which the React Native build already compiled. Each file has its own
+  Kotlin file name (`app/(tabs)/index.bloom` → `app_tabs_index.kt`). A `Sources/` directory with
+  no target still builds as before.
+- A new target argument, `nativeExclude: ["components/Batches", "app/web.bloom"]` (on `.app` and
+  `.module`), lists the files and directories the native build leaves out. Paths are relative to
+  the target's directory, like SwiftPM's `exclude:`. The React Native and web builds still
+  compile them, so an app can build natively while its files move to the native backend one at a
+  time. (Its code already shipped in 1.18.0, whose notes left it out.)
+- The Kotlin backend draws the sign-in screens' form nodes as Bloom's React Native components draw
+  them on Android: `TextField` and `SecureField` (the filled shell, its outline and focus ring,
+  invalid and disabled paint; `.contentType()` as the platform's autofill, `.keyboard()`,
+  `.inputMode()`, `.autocapitalize()`, `.autocorrect()`, `.submitLabel()` with `.onSubmit`,
+  `.autoFocus()`, `.focused()`, `.maxLength()`, `.placeholder()`, `.icon()`, `.trailingIcon()` and
+  `.revealable()`), `Field` (label, description, error; its control takes its name and state),
+  `Label`, `InputOtp` (one platform input under the boxes, so a paste and the SMS code autofill fill
+  them all), `Admonition`, and `Divider` with a label, `.lineStyle()`, `.align()`, `.spacing()`,
+  `.tint()` and `.axis()`. `Button(…).loading(busy)` hides the label under the platform's spinner.
+- A modifier written as a trailing closure (`.onSubmit { … }`, `.onComplete { code in … }`) is the
+  node's action on Kotlin.
+- The Kotlin runtime's `BloomPlatform.context` (`so.oxy.bloom.std`): the application `Context` for an app's `extern native` objects, set by a manifest provider (`BloomPlatformInit`) as the app starts, both in an app `bloom-native` writes and in one that links `:bloom-islands`.
+- `bloomNative { … }`, which an `extern native` call goes through: a platform failure that would be a trap in Bloom code (a `NullPointerException` in the object) is a Bloom error a `catch` sees (`BloomNativeError`); other exceptions pass as they are.
+- `bloomOnMain(listener)`, which an `extern native` module's events go through: delivered on the main thread on Android, so a listener may write state a view reads. (Its code already shipped in 1.18.0, whose notes left it out.)
+- Kotlin/Compose: Mention's row modifiers.
+  - `.justify(…)` on `HStack`/`VStack` spreads the children over the room the stack has, as CSS's
+    `justify-content` does beside its gap (`between`, `around`, `evenly`, `center`, `end`).
+  - `.margin(edge, size)` is room outside the view.
+  - `.role(…)` sets what a screen reader calls the view.
+  - `.pressFade(…)` fades the view while its `.onPress` is pressed, as React Native's
+    TouchableOpacity does (0.2 without a token).
+  - A `ScrollView`'s `.contentView { v in v.padding(…).spacing(…).align(…) }` lays out its content,
+    with tokens written as text too.
+  - A length token of the space scale (`.frame(minHeight: "44")`) is that space. (Its code already shipped in 1.18.0, whose notes left it out.)
+
+### Changed
+
+- `bloom check`'s summary now says how many files it skipped because they are unchanged since the
+  last check: `checked 1 of 8 files (7 unchanged since the last check)`. A cached run used to
+  read "checked 0 of 8 files", as if nothing had been looked at. (Its code already shipped in 1.18.0, whose notes left it out.)
+
+### Fixed
+
+- A member named `error` is read and written through implicit `self` in a method that has a
+  `do`/`catch`. Before, the catch's implicit `error` hid the member in the whole method, which gave
+  B0202 "cannot find `error` in scope" on `error = …` in the `do`. A catch's error, Swift's
+  implicit `error` or a named `catch let e`, is now a name of its own body alone.
+- Kotlin: a struct with no fields is constructed as the `data object` it's emitted as
+  (`throw BloomError(Failure)`). Before, the emitted `Failure()` didn't compile. (Its code already shipped in 1.18.0, whose notes left it out.)
+- `navigate(…)` in a DOM build lowers to the DOM runtime's `$navigate` (a same-tab document
+  navigation), not the React router, which pulled React's hosts into the bundle and failed late
+  in Bun. Anything else that imports the language's router in a DOM build fails with a message
+  that names the module and says what to write instead.
+- On Kotlin, a node the runtime does not draw yet, inside a chain's base (`(t != none ?
+  EmptyState(t) : EmptyState()).style(.compact)`), is reported as uncovered. Before, it was emitted
+  as an unresolved call that kotlinc refused. A constant of the app named after a node
+  (`let EmptyState = EmptyStateView`) no longer hides the node it shadows. (Its code already shipped in 1.18.0, whose notes left it out.)
+- `bloomc build --lib`: an `@Observable` class's store is now the library's own copy of the
+  language's React-free `Observable` (`std/Bloom/language/observable.js`), as its string helpers
+  already were. Before, the class imported it from `@oxy.so/bloom-language/core` (React's entry)
+  or `/dom`. A library with models now needs no `@oxy.so/bloom-language` and brings no React, under
+  either renderer and either `--emit`. Views observe a model through its
+  `$subscribe`/`$version`, so a library's model is observed as the app's own are. (Its code already shipped in 1.18.0, whose notes left it out.)
+- A struct from another file or module can now be built without a field whose default is not a
+  literal (`warningLabels: WarningLabels = WarningLabels()`, `[String]()`, `Date()`). Before, the
+  field was demanded (B0206 "needs `warningLabels`"). On TS, the declaring file exports each such
+  default as a function (`FeedPost$$default$warningLabels`). Construction elsewhere calls it, so the
+  default is evaluated where it was written, with that file's private names. On Kotlin, the data
+  class's own default applies.
+- A view exported under a language node's name (`public let EmptyState = EmptyStateView`), in a
+  module that also draws that node (`EmptyState(…)`), no longer declares the name twice. Babel
+  refused that with "Duplicate declaration". The binding is now the module's own
+  (`const EmptyState$module`), exported as `EmptyState`, beside the node's import. A module that
+  doesn't import the node keeps its plain `export const`. (Its code already shipped in 1.18.0, whose notes left it out.)
+- A `Divider` on Kotlin is Bloom's: 1 px in the input outline colour, as React Native draws it
+  (it was a 0.5 px line in the border colour).
+- Kotlin/Compose: `String(localized: "key", count:, args:, defaultValue:)` compiles. It is the
+  standard library's lookup, as the TypeScript backend lowers it; an `Int` count widens to the
+  `Double` it takes. Every Mention string is written this way.
+- Kotlin/Compose: a function or a view's member returning `View?` draws its view where it is
+  called, as `-> View` already did: `return none` draws nothing, and `return v` draws `v`. A
+  `c ? Text(…) : none` (or `: Text(…)`) draws its branch. (Its code already shipped in 1.18.0, whose notes left it out.)
+- Kotlin: `.horizontalSpacing()` and `.verticalSpacing()` on a stack compile and draw.
+  - A wrapping HStack's gap between children is `.horizontalSpacing`, and its gap between lines
+    is `.verticalSpacing`. These are CSS's `columnGap` and `rowGap`; a profile's meta line uses
+    them.
+  - A VStack's gap between children is `.verticalSpacing`.
+  - Before this, the emitter wrote `Tokens.*` arguments that the runtime's stacks didn't take.
+
 ## 1.18.0
 
 ### Compatibility

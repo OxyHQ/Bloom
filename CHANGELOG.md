@@ -1,5 +1,22 @@
 # Changelog
 
+## 24.2.0
+
+`@oxy.so/bloom-data` 0.4.0, `@oxy.so/bloom-language` 2.11.0 and `@oxy.so/bloom-language-compiler` 1.19.0 ship beside it.
+
+### Added
+
+- `useScreenContext()` from `@oxy.so/bloom/screen`: the `Screen` around a point, or `null` outside
+  one (a sheet's content), where `useScreen()` throws. The language's `ScrollView` reads it to
+  scroll outside a `Screen`.
+- `useScreenInsets()` from `@oxy.so/bloom/screen`: the room the screen's chrome takes over its
+  content (`top`, `bottom`, each with the safe area under it), or `null` outside a `Screen`.
+  Unlike `useScreen()`, it never throws.
+
+### Fixed
+
+- `TrustBadge` is the plain check-seal again: the thin ring drawn around it is gone, and the seal fills the whole mark (14, 16, 18 and 22 points), tinted by score as before. (Its code already shipped in 24.1.0, whose notes left it out.)
+
 ## 24.1.0
 
 `@oxy.so/bloom-data` 0.3.0, `@oxy.so/bloom-language` 2.10.0, `@oxy.so/bloom-language-codemod` 0.11.0 and `@oxy.so/bloom-language-compiler` 1.17.0 ship beside it.

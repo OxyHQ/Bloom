@@ -1,5 +1,60 @@
 # Changelog
 
+## 2.11.0
+
+### Added
+
+- The DOM runtime draws a dialog's declarative chrome as Bloom's web `DialogContent` does:
+  `.title` and `.message` over the content (they name and describe the panel), and `.buttons`, a
+  row of Bloom's buttons, full width at `lg`, in each colour's recipe (`default` solid accent,
+  `cancel` subtle neutral, `destructive` solid danger). An action closes the dialog and runs once
+  it has closed, after `.onDismissed`; `shouldCloseOnPress: false` runs at once and keeps it open;
+  `initialFocus`, `disabled`, `loading` and `testID` are drawn. Before, `.title` threw at runtime.
+  Measured on the bench's new Confirm screen: `verify-confirm.mjs` 76/76 (texts, actions, paints,
+  focus, names, behaviour, light and dark), `parity.mjs --open` 0 differences at one level per
+  channel. (Its code already shipped in 2.10.1, whose notes left it out.)
+- The DOM runtime's `$navigate` (`@oxy.so/bloom-language/dom`): `navigate(href, params)` on a
+  page the DOM draws is a same-tab document navigation to the URL the React router would push
+  (each `[segment]` from its params, a `(group)` left out, the params left over the query), its
+  place read when it is pressed. Every other route of the app is still its React document, so
+  the page goes there as a link does.
+- `EdgeScrim(.bottom)` / `EdgeScrim(.top)`, Bloom's `EdgeScrim` as a node: its colour solid at one
+  edge and fading to nothing at the other along Bloom's smoothstep ramp, across the width it is
+  given and over the height its `.frame(height:)` sets, taking no presses. It fades from the fill
+  of the surface it is drawn on (`useSurfaceFill()`), or from the colour `.color(…)` names (a
+  role, or a role at an opacity). It is exported from `@oxy.so/bloom-language/page-footer` (and
+  the root), beside `PageFooter`, whose scrim it is.
+- The DOM renderer (`/dom`) draws `EdgeScrim` as Bloom's web does, an SVG gradient over its box
+  with the same 17 stops, its colour the surface's (`--bloom-surface`, else `--background`) or
+  `.color`'s.
+- `AppLayout` says more of Bloom's `AppShell`: `.primaryAction(icon, label, action)` takes a handler in the destination's place (a page's own action, chosen by the page in front; on iOS no prominent tab), `.sidebar(Sidebar(...))` is the shell's sidebar (its variant, logo, search, `.secondary()` rows and the rest), `.activeDestination(name)` its selection, `.navFrom()`, `.contentMaxWidth()` (`'none'` no cap), `.reserveBottomBarSpace()` and `.panelAppearance('joined')` the shell's own. `.panels()` takes `false`, `null` and `undefined` for a panel that is not there.
+- A `Panel`'s `.resizable([width, setWidth])` is a width the app holds (Bloom's `width` and `onWidthChange`), and `.resizeLabel()` names its divider.
+- A `Sidebar`'s `.primaryAction(icon, label, onPress)`: its main command below the rows (Bloom `Sidebar`'s `primaryAction`).
+- Tokens: the space `'520'` (a split list's widest, Allo's).
+- `AppShellMenuButton()`: Bloom's drawer button for a page that draws its own header, named with `.label()`.
+- `useContentEdgeInsets()`, what `@Environment(\.contentInsets)` reads on React Native: the safe
+  area plus Bloom `Screen`'s chrome (its header, the bottom bar), as `EdgeInsets`. Outside a
+  screen it is the safe area alone.
+- `PageFooter().contentMargins(edge, space)`: the footer row's padding, Bloom `PageFooter`'s `contentContainerStyle` (Mention's video replies, `.contentMargins('left', 'sm').contentMargins('right', 'sm')`), one frozen style per set of margins as a scroll's.
+
+### Changed
+
+- The router's `PrimaryDestination` (the layout's primary action, which the iOS tabs read) holds `action`, a destination's name or a handler, in place of `destination`.
+
+### Fixed
+
+- The DOM runtime draws `.corner(.infinite)` as the React path does (`INFINITE_RADIUS`,
+  `calc(infinity * 1px)`, Tailwind's `rounded-full`). Before, it wrote `border-radius: infinite`,
+  which is no CSS, and a chip drew square (found by lang-dom-mention-1 on Mention's
+  /settings/fediverse/transparency).
+- The DOM runtime names a dialog's backdrop as Bloom's web Dialog does: "Dismiss <label>" from its
+  `.label`, else "Dismiss dialog". Before, it fell back to the header's title, and to "Dismiss". (Its code already shipped in 2.10.1, whose notes left it out.)
+- A `ScrollView` outside a `Screen` (a sheet's content) scrolls, as SwiftUI's does: it is React
+  Native's own `ScrollView` there, given only what its modifiers set (`.contentView`,
+  `.contentMargins`, `.spacing`, `.scrollIndicators`, `.keyboardTaps`, `.scrollDismissesKeyboard`,
+  `.refreshable`, `.onEndReached`), so a sheet migrated from TSX draws the same tree. It threw "Screen content must be rendered inside <Screen>" from Bloom's
+  `ScreenScrollView`. With a Bloom before `useScreenContext`, it stays the screen's scroller. (Its code already shipped in 2.10.1, whose notes left it out.)
+
 ## 2.10.1
 
 ### Performance
