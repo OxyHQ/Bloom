@@ -3247,6 +3247,12 @@ impl<'a> Emitter<'a> {
         let mut props = Vec::new();
         let mut scope = HashMap::new();
         for p in v.params.iter().flatten() {
+            // `@Spread let avatar: AvatarSpec` (`..Props`): a struct's fields as the view's props.
+            // Not drawn here yet: refused, never a parameter named after the type.
+            if p.spread {
+                self.unsupported(p.span, "a spread prop (`@Spread let x: Props`)");
+                continue;
+            }
             let ty = self.ty(&p.ty);
             let default = match &p.default {
                 Some(d) => format!(" = {}", self.expr(d)),
