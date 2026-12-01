@@ -58,6 +58,8 @@ case "$view" in
 esac
 # A screen with a menu: its panel open, against the React path, and its keys and dismissal.
 if [ "$view" = "Settings/Menus" ]; then node "$here/verify-menu.mjs" --react "$out/react" --dom "$out/dom" | tail -1; fi
+# A screen with places to go: each press loads its URL in this tab (the DOM's `$navigate`).
+if [ "$view" = "Settings/Navigate" ]; then node "$here/verify-navigate.mjs" --dom "$out/dom" | tail -1; fi
 # A screen whose presses change what it draws: each step's texts on both paths, in place.
 if [ "$view" = "Settings/Unwrapped" ]; then
   node "$here/verify-steps.mjs" --react "$out/react" --dom "$out/dom" --steps load,add,clear,forget,add \

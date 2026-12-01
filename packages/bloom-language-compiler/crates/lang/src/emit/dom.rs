@@ -345,9 +345,10 @@ impl Emitter<'_> {
         if matches!(self.ck.types.get(&value.id), Some(Ty::View(_))) {
             return self.dom_child(value);
         }
-        // A closure reads when it runs; a binding (`$x`, `Binding(get:set:)`) holds its getter.
+        // A closure reads when it runs; a binding (`$x`, `Binding(get:set:)`) holds its getter;
+        // a `navigate(…)` reads its place when it is pressed (`$navigate`).
         if matches!(value.kind, ExprKind::Closure(_) | ExprKind::Binding(_))
-            || matches!(self.ck.calls.get(&value.id), Some(CallRes::Binding))
+            || matches!(self.ck.calls.get(&value.id), Some(CallRes::Binding | CallRes::Navigate))
             || matches!(self.ck.types.get(&value.id), Some(Ty::Fn(_) | Ty::Binding(_)))
             || !self.dom_reactive(value)
         {
