@@ -1071,7 +1071,8 @@ fn a_structs_var_fields_are_mutable_properties() {
 #[test]
 fn a_called_navigate_goes_there_on_the_dom_and_on_react() {
     let source = "public struct Trends: View {\n  let term: String\n  @State private var opened = 0\n  var body: some View {\n    VStack {\n      Button(\"Open\") { opened += 1; navigate(\"/t/[name]\", name: term)() }\n      Button(\"Home\").onPress(navigate(\"/\"))\n    }\n  }\n}\n";
-    let root = package("navigate-called", &[("Package.bloom", MANIFEST), ("Sources/Settings/Trends.bloom", source)]);
+    let root =
+        package("navigate-called", &[("Package.bloom", MANIFEST), ("Sources/Settings/Trends.bloom", source)]);
     let out = build(&root, "Sources/Settings/Trends.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
@@ -1087,7 +1088,8 @@ fn a_called_navigate_goes_there_on_the_dom_and_on_react() {
     assert!(out.code.contains("navigate(\"/t/[name]\", { name: term })();"), "{}", out.code);
 
     let bad = "public struct Bad: View {\n  var body: some View {\n    VStack {\n      Button(\"A\") { navigate(\"/x\")(1) }\n      VStack { navigate(\"/y\")() }\n    }\n  }\n}\n";
-    let root = package("navigate-called-bad", &[("Package.bloom", MANIFEST), ("Sources/Settings/Bad.bloom", bad)]);
+    let root =
+        package("navigate-called-bad", &[("Package.bloom", MANIFEST), ("Sources/Settings/Bad.bloom", bad)]);
     let out = build(&root, "Sources/Settings/Bad.bloom", &dom());
     let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
     assert!(codes.contains(&"B0207"), "{:#?}", out.diagnostics);
