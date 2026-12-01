@@ -864,6 +864,16 @@ fn a_function_view_reading_state_is_a_region_built_again() {
 
 func caption() -> some View { Text("Languages") }
 
+func chips(_ values: [String], selected: String?) -> View? {
+  if !values.isEmpty {
+    HStack {
+      for value in values {
+        Text(value).foreground(selected == value ? .primary : .foreground)
+      }
+    }
+  }
+}
+
 public struct Filters: View {
   @State private var languages: [String]? = nil
   @State private var language = "en"
@@ -875,6 +885,7 @@ public struct Filters: View {
       caption()
       filterRow(languages ?? [], selected: language) { language = $0 }.padding(.md)
       summary()
+      chips(languages ?? [], selected: language)
     }
     .task { languages = ["en", "es"] }
   }
@@ -888,6 +899,8 @@ public struct Filters: View {
     let js = out.code;
     // Reading state through its arguments: a region over the whole chain, built again on a change.
     assert!(js.contains("$r(() => m$padding(filterRow("), "{js}");
+    // A function whose view may be nothing (`-> View?`): a region too.
+    assert!(js.contains("$r(() => chips(languages() ?? [], language()))"), "{js}");
     // Reading state through the view's `fn` member.
     assert!(js.contains("$r(() => summary())"), "{js}");
     // Reading nothing reactive: called once, as before.
