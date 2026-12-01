@@ -254,6 +254,9 @@ struct Emitter<'a> {
     /// The function being emitted draws a view (`-> View`, `-> View?`): its own `return v` (not a
     /// closure's) draws `v`, then returns.
     view_fn: bool,
+    /// Emitting a view's composable (its body and its members): a `Task { }` launches on the
+    /// view's `rememberCoroutineScope()`; anywhere else on the runtime's detached scope.
+    in_view: bool,
     /// Inside an `async let`'s structured scope (`coroutineScope`): a later one joins it.
     async_scope: bool,
 }
@@ -514,6 +517,7 @@ impl<'a> Emitter<'a> {
             unsafe_variance: Vec::new(),
             fn_body: false,
             view_fn: false,
+            in_view: false,
             async_scope: false,
         }
     }
@@ -3093,6 +3097,18 @@ impl<'a> Emitter<'a> {
         text
     }
 
+    /// Where a `Task { }` launches: the view's `rememberCoroutineScope()` (cancelled when the view
+    /// leaves) inside a view, else `bloomDetachedTasks`, the runtime's scope for work no view owns
+    /// (a plain function's fire-and-forget request).
+    fn task_scope(&mut self) -> &'static str {
+        if self.in_view {
+            self.needs_scope = true;
+            "scope"
+        } else {
+            "bloomDetachedTasks"
+        }
+    }
+
     fn view_text(&mut self, vis: &str, v: &ViewDecl) -> String {
         let methods = v
             .members
@@ -3102,9 +3118,11 @@ impl<'a> Emitter<'a> {
                 _ => None,
             })
             .collect();
-        let saved = std::mem::replace(&mut self.view_methods, methods);
+        let saved_methods = std::mem::replace(&mut self.view_methods, methods);
+        let saved = std::mem::replace(&mut self.in_view, true);
         let text = self.view_text_in(vis, v);
-        self.view_methods = saved;
+        self.in_view = saved;
+        self.view_methods = saved_methods;
         text
     }
 
@@ -6695,9 +6713,8 @@ impl<'a> Emitter<'a> {
                 text.trim().to_string()
             }
             ExprKind::Task(block) => {
-                self.needs_scope = true;
                 let body = self.block(&block.stmts, 2, Mode::Unit);
-                format!("scope.launch {{\n{body}  }}")
+                format!("{}.launch {{\n{body}  }}", self.task_scope())
             }
             ExprKind::Record(entries) => self.record_literal(e, entries),
             ExprKind::KeyPath { path, chained, .. } => self.key_path(e, path, chained),
@@ -7237,14 +7254,14 @@ impl<'a> Emitter<'a> {
                 };
                 let n = overload.as_deref().unwrap_or(n.as_str());
                 // `Binding(get: v, set: f)`: a value and its setter.
-                // `Task { … }` in a handler: launched on the view's scope.
+                // `Task { … }` in a handler: launched on the view's scope (outside a view, on the
+                // runtime's detached one, fired and forgotten as the TypeScript runtime's).
                 if n == "Task"
                     && call.args.is_empty()
                     && let Some(c) = call.trailing.as_deref()
                 {
-                    self.needs_scope = true;
                     let body = self.block(&c.body, 2, Mode::Unit);
-                    return format!("scope.launch {{\n{body}  }}");
+                    return format!("{}.launch {{\n{body}  }}", self.task_scope());
                 }
                 // The stdlib's `VideoPlayer(url:)`: the runtime's media3 player, of the URL's text.
                 if n == "VideoPlayer"
