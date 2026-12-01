@@ -496,7 +496,7 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
     }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
-    let passes: [Pass; 21] = [
+    let passes: [Pass; 22] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -512,6 +512,8 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         &|text| tokens::typed(text, &target, options),
         &|text| swiftui::names(text, &target),
         &|text| swiftui::icons(text, &target),
+        // A Bloom icon handed on as a value (`RowIcon(icon: RiEarthLine)`): a `Glyph`, `.earth`.
+        &|text| bindings::icon_glyph_values(text, &target),
         // `s.startsWith(p)` as Swift's `s.hasPrefix(p)`, on a Bloom `String` (never a TS value).
         &|text| typed::swift_string_names(text, &target, options),
         // Every deprecation bloomc gives a fix for (B0951: a built-in spelled with its JS name,
@@ -1489,8 +1491,11 @@ fn unused_style_hooks(text: &str) -> Option<String> {
         text.match_indices(name).any(|(at, _)| {
             let end = at + name.len();
             let word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+            // An import's module path is no read (`"@oxy.so/bloom/theme"` names no `theme`).
+            let line = &text[text[..at].rfind('\n').map_or(0, |i| i + 1)..];
             !(skip.0 <= at && at < skip.1)
-                && !text[..at].ends_with(|c: char| word(c) || c == '.')
+                && !line.starts_with("import ")
+                && !text[..at].ends_with(|c: char| word(c) || c == '.' || c == '/')
                 && !text[end..].starts_with(word)
         })
     };
@@ -1722,6 +1727,16 @@ mod style_hook_tests {
         assert!(!out.contains("useSurfaceFill"), "{out}");
         assert!(out.contains("let { colors } = useTheme()"), "{out}");
         assert!(out.contains("import { useTheme } from"), "{out}");
+    }
+
+    #[test]
+    fn the_theme_modules_path_is_no_read_of_theme() {
+        let text = "import { useTheme } from \"@oxy.so/bloom/theme\"\n\n\
+                    public struct Bar: View {\n  let theme = useTheme()\n\n  \
+                    var body: some View {\n    Text(\"x\").foreground(.muted)\n  }\n}\n";
+        let out = unused_style_hooks(text).expect("dropped");
+        assert!(!out.contains("useTheme"), "{out}");
+        assert!(!out.contains("@oxy.so/bloom/theme"), "{out}");
     }
 }
 
