@@ -676,7 +676,11 @@ fun Avatar(
   modifier: Modifier = Modifier,
   name: String? = null,
   initials: String? = null,
+  // The rendition an id resolves at (Bloom's `Avatar` `variant`, `thumb` by default).
+  variant: String = "thumb",
 ) {
+  // An id (an Oxy file id) loads through the app's resolver; with none, it is no picture.
+  val source = resolveImageSource(source, variant)
   // Bloom's avatar: a circle, filled while its picture loads; with no picture, the initials disc
   // when it has a name or initials (Bloom's `Avatar` fallback), else the plain fill.
   if (source.isEmpty()) {
@@ -745,7 +749,8 @@ private fun avatarInitialsType(size: Float): TextStyle = when {
 /** `Image(url)`: decoded off the main thread at its drawn size, through [ImagePipeline]. */
 @Composable
 fun Image(source: String, contentFit: ContentFit = ContentFit.cover, modifier: Modifier = Modifier) {
-  BloomImage(source, contentFit, modifier)
+  // An id (a profile's banner, an Oxy file id) loads through the app's resolver, at full size.
+  BloomImage(resolveImageSource(source), contentFit, modifier)
 }
 
 // ---- controls ------------------------------------------------------------------------
