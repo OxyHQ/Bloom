@@ -1,0 +1,12 @@
+// The glyphs Mention's Search and Explore draw: a recent search's `.time`, "Go to @handle"'s
+// `.user`, the trend graph's `.nodeTree` and a starter pack's `.rocket2`.
+public struct SearchGlyphs: View {
+  var body: some View {
+    VStack {
+      Icon(.time)
+      Icon(.user)
+      Icon(.nodeTree)
+      Icon(.rocket2)
+    }
+  }
+}
