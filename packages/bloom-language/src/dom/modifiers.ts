@@ -58,6 +58,8 @@ function length(v: string | number | null | undefined): string | undefined {
 
 function color(v: string | null | undefined): string | undefined {
   if (v == null) return undefined;
+  // The fill of the surface the view is on (`useSurfaceFill()`), else the page's.
+  if (v === 'surfaceFill') return 'var(--bloom-surface, var(--background))';
   return tokens.colors[v] ?? v;
 }
 

@@ -409,7 +409,9 @@ export function mountScreen<P>(
         frame.style.setProperty('--bl-footer-height', `${footerHeight}px`);
       };
       if (footer != null) {
-        const slot = el('div', 'bl-screen-footer');
+        // Sticky over the content that scrolls under it, so a material in it filters its backdrop
+        // live, as Bloom's web does for a host out of the flow (`baked-material.ts`).
+        const slot = el('div', 'bl-screen-footer bl-live');
         insert(slot, footer);
         frame.appendChild(slot);
         const observe =

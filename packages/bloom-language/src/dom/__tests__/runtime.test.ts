@@ -294,6 +294,13 @@ describe('nodes and modifiers', () => {
     expect(inner.style.paddingTop).toBe('');
   });
 
+  test("`surfaceFill` is the fill of the surface the view is on, else the page's", () => {
+    const root = host();
+    mount(() => m$background(Text('x'), 'surfaceFill'), root);
+    const painted = root.firstElementChild as HTMLElement;
+    expect(painted.style.backgroundColor).toBe('var(--bloom-surface, var(--background))');
+  });
+
   test('a pressable that is not a native control is focusable and pressed by Enter', () => {
     let presses = 0;
     const root = host();

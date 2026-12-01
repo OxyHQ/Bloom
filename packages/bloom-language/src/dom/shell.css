@@ -139,6 +139,8 @@
   min-height: 0;
   flex: 1 1 auto;
   background-color: transparent;
+  /* What the panel publishes to what it holds (`useSurfaceFill()`): its own fill. */
+  --bloom-surface: var(--bl-panel-surface);
 }
 .bl-screen-in-panel .bl-ph-scrim stop {
   stop-color: var(--bl-panel-surface, var(--background));

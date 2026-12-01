@@ -16,3 +16,6 @@ section: Added
   scrollbar. Measured on the bench's FeedShell with Insights (the main panel expanded) and Titled
   (the context column beside it): 0 pixels differ from the React path (±6 per channel) at 412, 1024
   and 1280 wide, light and dark, at rest and scrolled; Back by Tab+Enter and by press.
+- In a shell's panel a page's `.surfaceFill` paint is the panel's fill (`--bloom-surface`, else the
+  page's background), as React's `useSurfaceFill()`; a screen's footer, sticky over the content,
+  filters its material's backdrop live, as Bloom's web does.
