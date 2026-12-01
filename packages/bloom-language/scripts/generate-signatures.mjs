@@ -60,6 +60,9 @@ function sources(dir) {
 }
 
 /** A parameter's kind, from its declared type. */
+/** The token types a constructor may take, by the spec set each one is. */
+const TOKEN_TYPES = { PanelId: 'panelId', 'PanelId | (string & {})': 'panelId' };
+
 function kindOf(parameter, file) {
   const type = (parameter.type?.getText(file) ?? '').replace(/\s+/g, ' ').trim();
   if (parameter.dotDotDotToken) return type === 'TextRun[]' ? '...text' : '...children';
@@ -68,6 +71,8 @@ function kindOf(parameter, file) {
   if (type === 'string' || type === 'number' || type === 'boolean') return type;
   if (/^Binding</.test(type)) return 'binding';
   if (type === 'IconComponent') return 'icon';
+  // A token type of the spec's enums (`Panel(.main)`): the set it names, checked as a modifier's.
+  if (type in TOKEN_TYPES) return TOKEN_TYPES[type];
   return 'value';
 }
 

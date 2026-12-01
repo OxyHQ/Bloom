@@ -14,6 +14,7 @@ import {
   type AppLayoutView,
   type Child,
   type DestinationView,
+  type PanelId,
   type PanelView,
   type NavStackView,
   type RouteView,
@@ -35,8 +36,12 @@ const NO_CHILDREN: readonly Child[] = [];
  *     .shell((navigator) => ({ panelLayout: { panels: [{ id: 'main', role: 'main', content: navigator }] } })),
  * );
  * ```
+ *
+ * A shell view takes its page as content instead, SwiftUI's way (`AppLayout { content }` in a
+ * `.bloom` shell): the page is drawn as a screen in the panel that holds the navigator, and the
+ * build's entry draws `Shell { Page() }` (`bloomc --layout Mod/Shell --view Mod/Page`).
  */
-export function AppLayout(navigator: NavStackView | TabNavigatorView): AppLayoutView {
+export function AppLayout(navigator: Child): AppLayoutView {
   return new Node('appLayout', { navigator }, NO_CHILDREN);
 }
 
@@ -98,8 +103,9 @@ export function navigate(
  * )
  * ```
  */
-export function Panel(id: string, content?: Child): PanelView {
-  return new Node('panel', { id, content }, NO_CHILDREN);
+export function Panel(id: PanelId | (string & {}), content?: Child): PanelView {
+  // A panel's widths take points as well as space tokens (`.width(620)`), which a view's don't.
+  return new Node('panel', { id, content }, NO_CHILDREN) as unknown as PanelView;
 }
 
 /**

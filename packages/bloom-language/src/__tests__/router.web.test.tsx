@@ -4,7 +4,9 @@ import { createElement } from 'react';
 import { Glyph, hosts, mount, only, quietRenderer } from './support/mount';
 import { pager } from './support/bloom-router';
 import { Text } from '../primitives';
-import { AppLayout, layout, screen, Sheet, Stack, TabView } from '../router';
+import { AppLayout, layout, Panel, screen, Sheet, Stack, TabView } from '../router';
+import { toElement } from '../render';
+import { ExpandedPanelContext } from '../router/shell-preference';
 
 jest.mock('../router/stack', () => jest.requireActual('../router/stack.web.tsx'));
 jest.mock('../router/tabs', () => jest.requireActual('../router/tabs.tsx'));
@@ -35,5 +37,59 @@ describe('the router on the web', () => {
     const r = mount(createElement(Page));
     expect(only(r, 'PageHeader').props.title).toBe('Saved');
     expect(hosts(r, 'StackScreen')).toHaveLength(0);
+  });
+
+  it('a shell view draws its page as a screen in its panel, and the page names the panel that fills the row', () => {
+    const page = Text('a').title('Insights').expandedPanel('main');
+    const shell = AppLayout(page)
+      .shellLayout('feed')
+      .shellPresentation('framed')
+      .drawer('reveal')
+      .gutter('sm')
+      .panelGap('none')
+      .reserveBottomBarSpace()
+      .panels(
+        Panel('main').panelRole('main').width(620).footer(Text('Sign in')),
+        Panel('context', Text('Right bar'))
+          .panelRole('context')
+          .width(350)
+          .sticky()
+          .hideBelow(990)
+          .panelAppearance('plain')
+          .panelChrome('none'),
+      );
+    const r = mount(toElement(shell));
+    const props = only(r, 'AppShell').props;
+    expect(props).toMatchObject({
+      layout: 'feed',
+      presentation: 'framed',
+      drawer: 'reveal',
+      gutter: 8,
+    });
+    expect(props.reserveBottomBarSpace).toBe(true);
+    expect(props.panelLayout.gap).toBe(0);
+    const [main, context] = props.panelLayout.panels;
+    expect(main).toMatchObject({ id: 'main', role: 'main', width: 620 });
+    expect(main.bottomBar).toBeTruthy();
+    expect(context).toMatchObject({
+      id: 'context',
+      width: 350,
+      sticky: true,
+      hideBelow: 990,
+      appearance: 'plain',
+      chrome: 'none',
+    });
+    // The page is the main panel's screen, its header its own, and it tells the shell around it
+    // which panel fills the row.
+    const reported: (string | undefined)[] = [];
+    const screen = mount(
+      createElement(
+        ExpandedPanelContext.Provider,
+        { value: (panel: string | undefined) => reported.push(panel) },
+        main.content,
+      ),
+    );
+    expect(only(screen, 'PageHeader').props.title).toBe('Insights');
+    expect(reported).toEqual(['main']);
   });
 });
