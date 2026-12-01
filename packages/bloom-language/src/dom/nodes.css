@@ -246,8 +246,11 @@ button {
 .bl-switch:disabled .bl-switch-thumb {
   opacity: 0.5;
 }
-/* Button (`button/Button.web.tsx`): a capsule of the material in its palette's fill. */
+/* Button (`button/Button.web.tsx`): a capsule of the material in its palette's fill, clipped
+   (`overflow: clip`, 1px out, as Bloom's own: the live blur's edge is drawn as Bloom's is). */
 .bl-button {
+  overflow: clip;
+  overflow-clip-margin: 1px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -67,6 +67,7 @@ import {
 } from '../index';
 import { installConstructedStyleSheets } from '../../../../../src/__tests__/support/constructed-style-sheets';
 import { $reactView, BloomDomHost } from '../react';
+import { STYLESHEET } from '../styles.generated';
 import type { Observation } from '../index';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -1317,5 +1318,15 @@ describe("Menu: a trigger and its rows (Bloom's web DropdownMenu)", () => {
     await flush();
     expect(menu()).toBeNull();
     dispose();
+  });
+});
+
+describe('the stylesheet', () => {
+  test("a node's own rules keep their page-only markers, so a page that does not draw it leaves them out", () => {
+    // `bloom build` prunes a `needs` part by the page's bundle; the generator's minifier keeps the
+    // markers nodes.css writes round a node's rules.
+    for (const node of ['bl-avatar', 'bl-avatar-group', 'bl-tf']) {
+      expect(STYLESHEET).toMatch(new RegExp(`/\\*needs:${node}\\*/ ?\\.${node}[.{]`));
+    }
   });
 });

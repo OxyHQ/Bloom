@@ -777,9 +777,11 @@ const css = [
 ].join('\n');
 
 /** The nodes' rules as one line each: whitespace around punctuation dropped (no `calc()` here). */
+// CSS without its comments and spaces, but for a page-only part's `needs` and `end` markers, which
+// `bloom build` prunes the stylesheet by (a part a page does not draw is left out of its bloom.css).
 function minify(text: string): string {
   return text
-    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\*(?!needs:|end\*\/)[\s\S]*?\*\//g, '')
     .replace(/\s+/g, ' ')
     .replace(/\s*([{};:,>+])\s*/g, '$1')
     .replace(/;}/g, '}\n')

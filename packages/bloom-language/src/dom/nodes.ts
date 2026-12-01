@@ -139,9 +139,11 @@ export function ScrollView(...children: Child[]): BloomElement {
  * A button (`button/Button.web.tsx`): its content in a label, the material in its palette's fill
  * (`bl-button-<style>`, `bl-tone-<tone>`, `bl-button-<size>`, the generated paints). The glass
  * styles are the button on glass: a surface of its own, the neutral tone unless it names one.
+ * Its material is live, as Bloom's web button's is (not baked as a surface in the flow): what is
+ * drawn near it shows through its blur.
  */
 export function Button(...content: Child[]): BloomElement {
-  const e: BloomElement = el('button', 'bl-button bl-material');
+  const e: BloomElement = el('button', 'bl-button bl-material bl-live');
   (e as HTMLButtonElement).type = 'button';
   const label = el('span', 'bl-button-label');
   insert(label, content);
