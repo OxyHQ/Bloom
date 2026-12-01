@@ -6404,10 +6404,11 @@ export function modifierList(build: (node: Node) => ViewNode): ModifierList {
 
 /**
  * What the language compiler writes for a chain of modifiers: `endModifiers(beginModifiers(node,
- * list).onPress(f).label(l))`. The chain is one node, whose modifiers are added in place, where
+ * list).onPress(f).label(l))`. `T` is any node's type (`TextView`, `DialogView`), kept as it is so
+ * its own modifiers type-check; not every one of them extends `ViewNode`. The chain is one node, whose modifiers are added in place, where
  * each call of a plain chain builds a node and copies the list. `node` itself is not changed.
  */
-export function beginModifiers<T extends ViewNode>(node: T, list?: ModifierList): T {
+export function beginModifiers<T>(node: T, list?: ModifierList): T {
   const n = node as unknown as Node;
   const modifiers = list === undefined ? [...n.modifiers] : [...n.modifiers, ...list];
   const open = new Node(n.kind, n.props, n.children, modifiers);
@@ -6416,7 +6417,7 @@ export function beginModifiers<T extends ViewNode>(node: T, list?: ModifierList)
 }
 
 /** `list` added to a chain `beginModifiers` opened (or to a copy of a closed node). */
-export function addModifiers<T extends ViewNode>(node: T, list: ModifierList): T {
+export function addModifiers<T>(node: T, list: ModifierList): T {
   const n = node as unknown as Node;
   if (n.buildingChain) {
     (n.modifiers as Modifier[]).push(...list);
@@ -6426,7 +6427,7 @@ export function addModifiers<T extends ViewNode>(node: T, list: ModifierList): T
 }
 
 /** Closes a chain `beginModifiers` opened: from here on it is a value, as any other node. */
-export function endModifiers<T extends ViewNode>(node: T): T {
+export function endModifiers<T>(node: T): T {
   (node as unknown as Node).buildingChain = false;
   return node;
 }
