@@ -42,6 +42,7 @@ import {
   m$label,
   m$onDismissed,
   m$onPress,
+  m$corner,
   m$padding,
   m$presented,
   m$size,
@@ -597,6 +598,17 @@ describe("a stack's text traits", () => {
     setSize('not a size');
     await flush();
     expect(stack.style.getPropertyValue('--bl-text-size')).toBe('');
+    dispose();
+  });
+});
+
+describe('.corner', () => {
+  test('rounds the view and clips nothing inside it, as a borderRadius on the React path', () => {
+    const root = host();
+    const dispose = mount(() => m$corner(VStack(Text('a')), 'full'), root);
+    const stack = root.firstElementChild as HTMLElement;
+    expect(stack.style.getPropertyValue('border-radius')).toBe('9999px');
+    expect(stack.style.getPropertyValue('overflow')).toBe('');
     dispose();
   });
 });
