@@ -7,7 +7,7 @@
  * `stack.*.tsx`, `tabs.*.tsx`, `bar.*.tsx`). The navigators themselves (`AppLayout`, `Stack`,
  * `TabView`) are navigator-nodes.ts's.
  */
-import { type Href, router } from 'expo-router';
+import type { Href } from 'expo-router';
 
 import type { Navigate } from '../dom/navigation';
 import {
@@ -26,10 +26,35 @@ export function Sheet(name: string): RouteView {
   return new Node('route', { name, presentation: 'sheet' }, NO_CHILDREN);
 }
 
+interface ImperativeRouter {
+  push(href: Href): void;
+}
+
+let expoRouter: ImperativeRouter | null | undefined;
+
+/** expo-router's own `router`, asked for when a called `navigate(…)` first needs it (it is optional). */
+function loadExpoRouter(): ImperativeRouter | null {
+  if (expoRouter !== undefined) return expoRouter;
+  try {
+    expoRouter = (require('expo-router') as { router?: ImperativeRouter }).router ?? null;
+  } catch {
+    expoRouter = null;
+  }
+  return expoRouter;
+}
+
 // A called `navigate(…)()` goes through expo-router's own router (the app's, outside any panel),
 // as `router.push` does in a TSX handler; a press goes through the view's navigator instead.
-const expoNavigate: Navigate = (href, params) =>
-  router.push((params ? { pathname: href, params } : href) as Href);
+// Without expo-router it goes through the app's `setNavigator`, else nowhere (a warning).
+const expoNavigate: Navigate = (href, params) => {
+  const router = loadExpoRouter();
+  if (router !== null) router.push((params ? { pathname: href, params } : href) as Href);
+  else if (process.env.NODE_ENV !== 'production') {
+    console.warn(
+      `[Bloom language] navigate('${href}') was called with no router: expo-router is not installed.`,
+    );
+  }
+};
 
 /**
  * A place to go: a press modifier takes it like a handler, and the router
