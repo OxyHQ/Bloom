@@ -2119,7 +2119,8 @@ fn value_refs(v: &ViewDecl, view: &str) -> Vec<String> {
 }
 
 /// A value `@ref` of the view that a binding of the same name shadows (a function's or a
-/// closure's parameter, a `for`, `let`, `var`, `guard let`, `case` or `catch` binding): every
+/// closure's parameter, a `for`, `let`, `var`, `guard let`, `case` or `catch` binding, `catch let`
+/// and a bare `catch`'s `error` included): every
 /// read of the ref becomes `x.value`, which the binding's reads must not. The one shadowing the
 /// print follows is `if let x = … { … }` (its block reads the binding).
 pub(crate) fn shadowed_ref(v: &ViewDecl, view: &str) -> Option<String> {
@@ -2144,6 +2145,17 @@ pub(crate) fn shadowed_ref(v: &ViewDecl, view: &str) -> Option<String> {
         Node::Stmt(s) => match &s.kind {
             StmtKind::Var(var) => bound.push(var.name.name.clone()),
             StmtKind::Deferred(d) => bound.push(d.name.name.clone()),
+            // `catch let err { … }` names its error (`catch err`'s is a pattern, walked above);
+            // a bare `catch { … }` binds `error`.
+            StmtKind::Do(d) => {
+                for catch in &d.catches {
+                    match &catch.name {
+                        Some(name) => bound.push(name.name.clone()),
+                        None if catch.pattern.is_none() => bound.push("error".into()),
+                        None => {}
+                    }
+                }
+            }
             StmtKind::Func(f) => {
                 bound.push(f.name.name.clone());
                 bound.extend(f.params.iter().map(|p| p.name.name.clone()));

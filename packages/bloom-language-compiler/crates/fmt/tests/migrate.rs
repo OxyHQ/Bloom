@@ -240,6 +240,7 @@ fn a_shadowed_ref_keeps_its_view() {
         ("", "VStack { ForEach(items) { count in Text(count) } }"),
         ("", "VStack { for count in items { Text(count) } }"),
         ("fn last() -> String { let count = items.count\n \"\\(count)\" }", "Text(last())"),
+        ("fn run() { do { try go() } catch let count { print(count) } }", "Text(\"a\")"),
     ] {
         let source = format!(
             "pub view List(items: [String]) {{\n  @ref count = 0\n  {shadow}\n\n  body {{\n    {body}\n  }}\n}}\n"
