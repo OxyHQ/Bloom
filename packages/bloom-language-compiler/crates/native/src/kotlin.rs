@@ -515,6 +515,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Item", "iconSize") => "IconSize",
         ("Item", "iconForeground") => "Colors",
         ("ListItem", "density") => "ListItemDensity",
+        ("Tabs", "pressOpenTab") => "PressOpenTab",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
         ("LinearGradient", "color") => "Colors",

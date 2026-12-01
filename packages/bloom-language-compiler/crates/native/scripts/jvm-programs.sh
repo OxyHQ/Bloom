@@ -61,15 +61,12 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
     rm -rf "$OUT/logger-pkg" && cp -r "$src" "$OUT/logger-pkg" && src="$OUT/logger-pkg"
     std=(--std Logger); extra=("$STD/LoggerExterns.kt")
   fi
-<<<<<<< HEAD
   if [ "$dir" = main-actor ]; then
     rm -rf "$OUT/main-actor-pkg" && cp -r "$src" "$OUT/main-actor-pkg" && src="$OUT/main-actor-pkg"
     mkdir -p "$src/Sources/MainActor" && cp "$C/test/packages/format-app/Sources/App/MainActorLane.bloom" "$src/Sources/MainActor/"
     std=(--std Concurrency); extra=("$STD/ConcurrencyExterns.kt" "$STD/MainActor.kt")
-=======
   if [ "$dir" = regex ]; then
     std=(--std Regex); extra=("$STD/RegexExterns.kt")
->>>>>>> d7e4bfbfb
   fi
   "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --out "$OUT/$dir/src"
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
