@@ -2213,7 +2213,13 @@ impl<'a> Emitter<'a> {
                     _ => entry_name(&v.name.name),
                 })
                 .collect();
-            let ctor = raw_ty.map(|t| format!("(val rawValue: {t})")).unwrap_or_default();
+            // A raw-valued enum codes as its raw value (`case fullTime = "full_time"` is `"full_time"`
+            // on the wire, as on TS): the runtime's `RawValued` gives `decodeCase` and `encodeCase` it.
+            let ctor = raw_ty.map(|t| format!("(override val rawValue: {t})")).unwrap_or_default();
+            let mut supers = supers.clone();
+            if let Some(t) = raw_ty {
+                supers.push(format!("RawValued<{t}>"));
+            }
             let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
             let mut body = self.class_body(name, &members, 1);
             if self.routable(name) {
