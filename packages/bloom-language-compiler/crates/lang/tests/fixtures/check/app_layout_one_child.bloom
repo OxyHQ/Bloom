@@ -1,0 +1,29 @@
+// A shell holds one page: its builder is that page (`AppLayout { content }`), never a list of them,
+// and a panel is named by its id's token (`Panel(.main)`), never a string.
+
+public struct TwoPages: View {
+  let content: View
+
+  var body: some View {
+    AppLayout {
+      content
+      Text("a second page")
+    }
+  }
+}
+
+public struct NoPage: View {
+  var body: some View {
+    AppLayout { }
+  }
+}
+
+public struct Named: View {
+  let content: View
+
+  var body: some View {
+    AppLayout { content }
+      .panels(Panel("main"), Panel(.sidebar))
+      .drawer(.slide)
+  }
+}

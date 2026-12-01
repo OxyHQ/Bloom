@@ -5436,6 +5436,9 @@ impl<'a> Emitter<'a> {
                     let what = if *n == "Header" {
                         "`Header` (the screen's chrome) outside an island, until the native host (ADR 0004)"
                             .to_string()
+                    } else if *n == "AppLayout" {
+                        "`AppLayout` (the app's shell) outside an island, until the native host (ADR 0004)"
+                            .to_string()
                     } else {
                         format!("the `{n}` node")
                     };
