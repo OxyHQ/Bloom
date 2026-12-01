@@ -5763,20 +5763,18 @@ impl<'a> Emitter<'a> {
                 _ => value,
             };
             match params {
-                Some(params) => {
-                    match found {
-                        Some(i) if !named && i == at => {
-                            out.push(value);
-                            at = i + 1;
-                        }
-                        Some(i) => {
-                            named = true;
-                            let name = params[i].label.clone().unwrap_or(params[i].name.clone());
-                            out.push(format!("{} = {value}", kw(&name)));
-                        }
-                        None => out.push(value),
+                Some(params) => match found {
+                    Some(i) if !named && i == at => {
+                        out.push(value);
+                        at = i + 1;
                     }
-                }
+                    Some(i) => {
+                        named = true;
+                        let name = params[i].label.clone().unwrap_or(params[i].name.clone());
+                        out.push(format!("{} = {value}", kw(&name)));
+                    }
+                    None => out.push(value),
+                },
                 None => match label {
                     Some(l) => out.push(format!("{} = {value}", kw(&l))),
                     None => out.push(value),
