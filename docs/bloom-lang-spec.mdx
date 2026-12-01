@@ -574,7 +574,12 @@ named fields first, then the others, never over a named key (even one left out).
 keys are the object's own, as on the wire: the interface is `{ …named; readonly [key: string]:
 unknown }` (Oxy's `UserNameResponse`), a read of `extra` is the object less its named fields
 (`$rest(name, ["first", "last"])`), and a construction spreads `extra` under the named fields. On
-Kotlin it is a `Map` field. A generic `Codable` enum is
+Kotlin it is a `Map` field. A `String`-raw `Codable` enum
+marked `@unknownCase(other)` decodes a string it does not list as that case (logged once per value,
+at `.debug`, category `"codable"`), so a value a newer server sends does not fail the whole object;
+encoding the unknown case throws an `EncodingError`, since it has no value of its own. The case
+exists, has no payload and shares no other case's raw value (B0833); TS's type is still the union of
+the raw values. A generic `Codable` enum is
 not yet. `Sendable` and other built-in protocols with nothing a body reads pass no witness.
 
 A type parameter may instead be bounded by a **shape**: a struct, a record type or a TS

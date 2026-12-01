@@ -1323,6 +1323,21 @@ impl<'a> Emitter<'a> {
         self.file.checked.types.get(&e.id)
     }
 
+    /// `E.allCases`: the enum class's `entries`, less an `@unknownCase`'s case (no case to list,
+    /// as on TS).
+    fn all_cases(&self, n: &str) -> String {
+        let unknown = self.file.checked.defs.iter().find_map(|d| match &d.kind {
+            bloom_lang::backend::DefKind::Enum(variants) if d.name == n => {
+                variants.iter().find(|v| v.unknown).map(|v| v.name.clone())
+            }
+            _ => None,
+        });
+        match unknown {
+            Some(case) => format!("{n}.entries.filter {{ it != {n}.{} }}", kw(&case)),
+            None => format!("{n}.entries"),
+        }
+    }
+
     /// `ty` as Bloom writes it, from the checker's definitions.
     fn bloom_name(&self, ty: &Ty) -> String {
         bloom_lang::backend::display(ty, &self.file.checked)
@@ -2153,7 +2168,13 @@ impl<'a> Emitter<'a> {
                     _ => kw(&v.name.name),
                 })
                 .collect();
-            let ctor = raw_ty.map(|t| format!("(val rawValue: {t})")).unwrap_or_default();
+            // A raw-valued enum is `BloomRawValued` (Std.kt): what JSON codes a case as, as on TS
+            // (where the case is its raw value).
+            let ctor = raw_ty.map(|t| format!("(override val rawValue: {t})")).unwrap_or_default();
+            let mut supers = supers;
+            if raw_ty.is_some() {
+                supers.insert(0, "BloomRawValued".to_string());
+            }
             let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
             let body = self.class_body(name, &members, 1);
             let _ = write!(out, "{vis}enum class {name}{ctor}{supers} {{\n  {}", cases.join(", "));
@@ -6751,7 +6772,7 @@ impl<'a> Emitter<'a> {
             && let ExprKind::Name(n) = &base.kind
             && self.decls.enums.contains_key(n)
         {
-            return format!("{n}.entries");
+            return self.all_cases(n);
         }
         // `T.m`, a static member: its top-level declaration (`Post.self` is `Post__self`), a
         // function read as a value being a reference to it.
@@ -6863,7 +6884,7 @@ impl<'a> Emitter<'a> {
         {
             // `PrefKey.allCases` (`CaseIterable`): an enum class's `entries`.
             if field.name == "allCases" {
-                return format!("{n}.entries");
+                return self.all_cases(n);
             }
             if info.has_payload() {
                 return format!("{n}.{}", upper_first(&field.name));

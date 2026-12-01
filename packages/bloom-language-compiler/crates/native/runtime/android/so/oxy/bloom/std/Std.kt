@@ -16,6 +16,12 @@ interface Identifiable {
 /** A thrown Bloom value (`throw x`). */
 class BloomError(val value: Any?) : Exception(value.toString())
 
+/** An enum with raw values (`enum Tab: String`, `enum Level: Int`): JSON codes a case as its raw
+ *  value, as the TypeScript backend's case is its raw value. */
+interface BloomRawValued {
+  val rawValue: Any
+}
+
 /** What was thrown: a non-`Error` value its `BloomError` holds, any other `Throwable` itself. */
 fun bloomThrown(caught: Throwable): Any? = if (caught is BloomError) caught.value else caught
 

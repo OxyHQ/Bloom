@@ -1,0 +1,7 @@
+// `@unknownCase(other)`: an unlisted raw value decodes to `.other`; encoding `.other` throws.
+@unknownCase(other)
+public enum PostKind: String, Codable {
+  case post
+  case quote = "quote_post"
+  case other
+}
