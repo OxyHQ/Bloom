@@ -160,7 +160,7 @@ fn navigation_is_the_runtimes_stack_over_routable_routes() {
     for want in [
         "sealed interface Route : Routable {",
         "data object Home : Route { override val routeSegments: List<String> get() = listOf(\"home\") }",
-        "data class Post(val id: String) : Route { override val routeSegments: List<String> get() = listOf(\"post\", id.toString()) }",
+        "data class Post(val id: String) : Route { override val routeSegments: List<String> get() = listOf(\"post\", id) }",
         "NavigationStack<Route>(root = Route.Home, sheets = listOf(Route.Settings), modifier = modifier) { route ->",
         "push(Route.Post(id = \"42\"))",
         "dismiss()",
@@ -183,7 +183,8 @@ fn a_deep_link_opens_the_route_its_path_names() {
     .expect("manifest");
     std::fs::write(
         module.join("App.bloom"),
-        "public enum Route: Routable {\n  case home\n  case post(id: String)\n  case page(n: Int)\n  case pick(of: [String])\n  case trendGraph\n  case search(query: String?)\n  case liveRoom(id: String, tab: String?)\n}\n\n\
+        "public enum Route: Routable {\n  case home\n  case post(id: String)\n  case page(n: Int)\n  case pick(of: [String])\n  case trendGraph\n  case search(query: String?)\n  case liveRoom(id: String, tab: String?)\n  case openURL\n  @path(\"@{username}/{tab}\") case profile(username: String, tab: String?)\n  @path(\"@{username}/people/{list}\") case connections(username: String, list: ConnectionList)\n  @path(\"tags/{tag}.rss\") case feed(tag: String)\n}\n\n\
+         public enum ConnectionList: String {\n  case followers\n  case following\n  case inCommon = \"in-common\"\n}\n\n\
          public enum Tabbed: Routable {\n  case feed\n  case videos\n}\n\n\
          public struct App: View {\n  var body: some View {\n    NavigationStack(root: Route.home) { route in\n      Text(\"Hi\")\n    }\n  }\n}\n",
     )
@@ -201,23 +202,38 @@ fn a_deep_link_opens_the_route_its_path_names() {
     let kt: String = files.iter().map(|f| f.text.clone()).collect();
     for want in [
         "override val routeTable: RouteTable? get() = Companion",
-        "if (segments.size == 1 && segments[0] == \"home\") {\n        return Home\n",
-        "if (segments.size == 2 && segments[0] == \"post\") {\n        val v0 = segments[1]\n        return Post(v0)\n",
-        "val v0 = segments[1].toLongOrNull() ?: return null\n        return Page(v0)",
-        "if (segments.size == 1) entries.firstOrNull { routeSegment(it.name) == segments[0] } else null",
+        // Each case's template matched against the path; the best match is the one with the most
+        // literal text (routing.ts's `literalWeight`), a literal segment 1000 and its characters.
+        "if (segments.size != 1) return@m\n        if (segments[0] != \"home\") return@m\n        if (1004 > weight) {\n          best = Home\n",
+        "if (segments[0] != \"post\") return@m\n        val s1 = segments[1]\n        if (s1.length <= 0) return@m\n        val v0 = s1\n        if (1004 > weight) {\n          best = Post(v0)\n",
+        "val v0 = s1.toLongOrNull() ?: return@m\n        if (1004 > weight) {\n          best = Page(v0)",
+        // A plain enum's table is its cases' templates too.
+        "best = Tabbed.feed",
         // The one list both route tables hold to (bloomc's navigation tests, routing.ts's): a
-        // case's segment is its kebab name, and an Optional last value may be left off.
+        // case's segment is its kebab name (a run of capitals one word), and an Optional last
+        // value may be left off.
         "data object TrendGraph : Route { override val routeSegments: List<String> get() = listOf(\"trend-graph\") }",
-        "if (segments.size == 1 && segments[0] == \"trend-graph\") {\n        return TrendGraph\n",
-        "get() = listOf(\"search\") + listOfNotNull(query?.toString())",
-        "if ((segments.size == 1 || segments.size == 2) && segments[0] == \"search\") {\n        val v0 = segments.getOrNull(1)\n        return Search(v0)\n",
-        "get() = listOf(\"live-room\", id.toString()) + listOfNotNull(tab?.toString())",
-        "if ((segments.size == 2 || segments.size == 3) && segments[0] == \"live-room\") {\n        val v0 = segments[1]\n        val v1 = segments.getOrNull(2)\n        return LiveRoom(v0, v1)\n",
+        "data object OpenURL : Route { override val routeSegments: List<String> get() = listOf(\"open-url\") }",
+        "get() = listOf(\"search\") + listOfNotNull(query)",
+        "best = Search(v0)",
+        "best = Search(null)",
+        "get() = listOf(\"live-room\", id) + listOfNotNull(tab)",
+        "best = LiveRoom(v0, v1)",
+        "best = LiveRoom(v0, null)",
+        // `@path`: a value's literal prefix and suffix are written around it and stripped from it.
+        "get() = listOf(\"@\" + username) + listOfNotNull(tab)",
+        "if (s0.length <= 1 || !s0.startsWith(\"@\")) return@m\n        val v0 = s0.substring(1, s0.length - 0)",
+        "best = Profile(v0, null)",
+        "get() = listOf(\"tags\", tag + \".rss\")",
+        "if (s1.length <= 4 || !s1.endsWith(\".rss\")) return@m\n        val v0 = s1.substring(0, s1.length - 4)",
+        // A `String` enum's value is its raw value, and only a raw value matches it.
+        "get() = listOf(\"@\" + username, \"people\", list.rawValue)",
+        "val v1 = ConnectionList.entries.firstOrNull { it.rawValue == s2 } ?: return@m",
     ] {
         assert!(kt.contains(want), "{want}\n{kt}");
     }
     // A list is no path segment: no link opens `.pick`.
-    assert!(!kt.contains("segments[0] == \"pick\""), "{kt}");
+    assert!(!kt.contains("segments[0] != \"pick\""), "{kt}");
     assert!(
         manifest.contains("<intent-filter android:autoVerify=\"true\">")
             && manifest.contains("<data android:scheme=\"https\" />")
