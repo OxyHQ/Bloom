@@ -9,7 +9,7 @@ set -u
 APK=$1 O=$2; ID=so.oxy.bloom.vmbench; mkdir -p "$O"
 H() { hangar adb pixel-8a "$@"; }
 DEADLINE=${DEADLINE:-$(( $(date -u +%s) + 86400 ))}
-{ H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sort; H shell dumpsys package org.mention.app.native | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' || true; } > $O/mention-before.txt
+{ for p in $(H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sed 's/^package://' | sort); do echo "$p $(H shell dumpsys package "$p" | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' | tr -s ' ' | tr '\n' ' ')"; done; } > $O/mention-before.txt
 H shell pm list packages $ID | grep -q $ID && { echo "$ID installed: refusing"; exit 1; }
 UIXML=$(H shell 'test -e /sdcard/ui.xml && echo 1 || echo 0' | tr -d '\r')
 trap 'H uninstall $ID >/dev/null 2>&1 || true' EXIT
@@ -47,5 +47,5 @@ H shell am force-stop $ID; H uninstall $ID | tail -1
 trap - EXIT
 [ "$UIXML" = 0 ] && H shell rm -f /sdcard/ui.xml
 echo "gone: package $(H shell pm list packages $ID | grep -c $ID), path $(H shell pm path $ID 2>/dev/null | grep -c .), data $(H shell ls -d /data/data/$ID 2>&1 | grep -c 'No such')/1 absent"
-{ H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sort; H shell dumpsys package org.mention.app.native | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' || true; } > $O/mention-after.txt
+{ for p in $(H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sed 's/^package://' | sort); do echo "$p $(H shell dumpsys package "$p" | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' | tr -s ' ' | tr '\n' ' ')"; done; } > $O/mention-after.txt
 cmp -s $O/mention-before.txt $O/mention-after.txt && echo "org.mention unchanged" || echo "org.mention CHANGED"

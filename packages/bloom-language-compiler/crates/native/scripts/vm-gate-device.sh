@@ -4,9 +4,9 @@
 # start, idle PSS, 30 flings with gfxinfo, PSS after the feed) and toggle.sh (20 taps on a switch),
 # in alternating rounds, by the device lane's rules:
 # - only `so.oxy.bloom.vmbench`: absent before, verified gone after (package, `pm path`, its data);
-# - the owner's apps (`org.mention*`, `earth.mention*`) and `org.mention.app.native`'s install (its version and
-#   update time) recorded before and after and left as they were, never uninstalled or overwritten;
-#   no setting changed;
+# - the owner's apps (`org.mention*`, `earth.mention*`), each with its version and update time, recorded
+#   before and after and left as they were: never uninstalled or overwritten (the owner's own Mention is
+#   `org.mention.app.dev` from 2026-12-01); no setting changed;
 # - each arm starts below COOL tenths of a °C (default 360, agreed with the device lane), recorded
 #   in temps.txt; toggle.sh's /sdcard/ui.xml removed afterwards unless it was there before.
 #   [DEADLINE=<epoch s>] scripts/vm-gate-device.sh <store apk> <patched apk> <out dir> [rounds] [bench runs] [toggle runs]
@@ -21,7 +21,7 @@ ID=so.oxy.bloom.vmbench
 H() { hangar adb pixel-8a "$@"; }
 mkdir -p "$OUT"
 export BENCH_DIR=$OUT
-{ H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sort; H shell dumpsys package org.mention.app.native | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' || true; } > "$OUT/mention-before.txt"
+{ for p in $(H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sed 's/^package://' | sort); do echo "$p $(H shell dumpsys package "$p" | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' | tr -s ' ' | tr '\n' ' ')"; done; } > "$OUT/mention-before.txt"
 if H shell pm list packages "$ID" | grep -q "$ID"; then echo "$ID is already installed: refusing" >&2; exit 1; fi
 uixml() { H shell 'test -e /sdcard/ui.xml && echo 1 || echo 0' | tr -d '\r'; }
 UIXML=$(uixml)
@@ -94,5 +94,5 @@ H uninstall "$ID" | tail -1
 [ "$UIXML" = 0 ] && H shell rm -f /sdcard/ui.xml
 trap - EXIT
 echo "gone: package $(H shell pm list packages "$ID" | grep -c "$ID" || true), path $(H shell pm path "$ID" 2>/dev/null | grep -c . || true), data $(H shell ls -d "/data/data/$ID" 2>&1 | grep -c 'No such' || true)/1 absent, ui.xml $(uixml) (was $UIXML)"
-{ H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sort; H shell dumpsys package org.mention.app.native | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' || true; } > "$OUT/mention-after.txt"
+{ for p in $(H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sed 's/^package://' | sort); do echo "$p $(H shell dumpsys package "$p" | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' | tr -s ' ' | tr '\n' ' ')"; done; } > "$OUT/mention-after.txt"
 if cmp -s "$OUT/mention-before.txt" "$OUT/mention-after.txt"; then echo "org.mention packages unchanged: $(tr '\n' ' ' < "$OUT/mention-after.txt")"; else echo "org.mention packages CHANGED" >&2; exit 1; fi

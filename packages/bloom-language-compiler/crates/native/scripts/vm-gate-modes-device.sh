@@ -13,7 +13,7 @@ APK=$1 O=$2
 ID=so.oxy.bloom.vmbench
 H() { hangar adb pixel-8a "$@"; }
 mkdir -p "$O"
-{ H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sort; H shell dumpsys package org.mention.app.native | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' || true; } > "$O/mention-before.txt"
+{ for p in $(H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sed 's/^package://' | sort); do echo "$p $(H shell dumpsys package "$p" | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' | tr -s ' ' | tr '\n' ' ')"; done; } > "$O/mention-before.txt"
 if H shell pm list packages "$ID" | grep -q "$ID"; then echo "$ID is already installed: refusing" >&2; exit 1; fi
 trap 'H uninstall "$ID" >/dev/null 2>&1 || true' EXIT
 H install -r "$APK" | tail -1
@@ -42,5 +42,5 @@ done
 H shell am force-stop "$ID"; H uninstall "$ID" | tail -1
 trap - EXIT
 echo "gone: package $(H shell pm list packages "$ID" | grep -c "$ID" || true), path $(H shell pm path "$ID" 2>/dev/null | grep -c . || true), data $(H shell ls -d "/data/data/$ID" 2>&1 | grep -c 'No such' || true)/1 absent"
-{ H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sort; H shell dumpsys package org.mention.app.native | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' || true; } > "$O/mention-after.txt"
+{ for p in $(H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sed 's/^package://' | sort); do echo "$p $(H shell dumpsys package "$p" | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' | tr -s ' ' | tr '\n' ' ')"; done; } > "$O/mention-after.txt"
 if cmp -s "$O/mention-before.txt" "$O/mention-after.txt"; then echo "org.mention packages unchanged"; else echo "org.mention packages CHANGED" >&2; exit 1; fi

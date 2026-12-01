@@ -13,7 +13,7 @@ ID=so.oxy.bloom.vmbench
 D=/data/local/tmp/vmbench-perf
 H() { hangar adb "$DEV" "$@"; }
 mkdir -p "$OUT"
-{ H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sort; H shell dumpsys package org.mention.app.native | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' || true; } > "$OUT/mention-before.txt"
+{ for p in $(H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sed 's/^package://' | sort); do echo "$p $(H shell dumpsys package "$p" | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' | tr -s ' ' | tr '\n' ' ')"; done; } > "$OUT/mention-before.txt"
 if H shell pm list packages "$ID" | grep -q "$ID"; then echo "$ID is already installed: refusing" >&2; exit 1; fi
 if H shell ls -d "$D" 2>/dev/null | grep -q vmbench-perf; then echo "$D exists: refusing" >&2; exit 1; fi
 cleanup() {
@@ -38,6 +38,6 @@ H shell am force-stop "$ID"
 cleanup
 trap - EXIT
 echo "gone: package $(H shell pm list packages "$ID" | grep -c "$ID" || true), path $(H shell pm path "$ID" 2>/dev/null | grep -c . || true), perf dir $(H shell ls /data/local/tmp | tr -d '\r' | grep -c vmbench-perf || true)"
-{ H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sort; H shell dumpsys package org.mention.app.native | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' || true; } > "$OUT/mention-after.txt"
+{ for p in $(H shell pm list packages | tr -d '\r' | grep -E 'package:(org|earth)\.mention' | sed 's/^package://' | sort); do echo "$p $(H shell dumpsys package "$p" | tr -d '\r' | grep -E 'versionCode|lastUpdateTime' | tr -s ' ' | tr '\n' ' ')"; done; } > "$OUT/mention-after.txt"
 if cmp -s "$OUT/mention-before.txt" "$OUT/mention-after.txt"; then echo "org.mention packages unchanged"; else echo "org.mention packages CHANGED" >&2; exit 1; fi
 head -40 "$OUT/symbols.txt"
