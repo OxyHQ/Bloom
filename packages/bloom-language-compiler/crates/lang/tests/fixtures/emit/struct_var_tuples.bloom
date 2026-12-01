@@ -1,0 +1,27 @@
+// A struct's `var` tuple is a mutable TS tuple (`[lng: number, lat: number]`), and so is a tuple
+// in a `var`'s list or optional, as a TS reader that writes the struct has it (a shared type's
+// `coordinates: [number, number]`); a `let`'s stays `readonly`. Bloom's own construction, copies
+// and writes type-check against it.
+public struct Place: Equatable {
+  public let id: String
+  public var coordinates: (lng: Double, lat: Double)
+  public var route: [(Double, Double)]
+  public var bounds: (Double, Double, Double, Double)? = none
+  public let origin: (lng: Double, lat: Double)
+}
+
+public func makePlace(_ id: String, _ at: (lng: Double, lat: Double), _ route: [(Double, Double)]) -> Place {
+  Place(id: id, coordinates: at, route: route, bounds: none, origin: at)
+}
+
+public func moved(_ place: Place, _ to: (lng: Double, lat: Double)) -> Place {
+  var copy = place
+  copy.coordinates = to
+  copy.route.append((to.lng, to.lat))
+  copy.bounds = (0.0, 0.0, to.lng, to.lat)
+  return copy
+}
+
+public func pinned(_ place: Place) -> Place { Place(id: place.id, coordinates: (lng: 1, lat: 2), route: [], origin: place.origin) }
+
+public func latitude(_ place: Place) -> Double { place.coordinates.lat }
