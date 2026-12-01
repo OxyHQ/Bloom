@@ -1,0 +1,18 @@
+import { Text, inlineView } from "@oxy.so/bloom-language/core";
+import { type Ref } from "react";
+import { type Keyed, type MentionTextInputHandle } from "@/text-input-handle";
+
+export type Tone = "calm" | "loud";
+
+const $view0 = Text("Variant");
+export interface VariantEditorProps {
+  readonly textInputRef?: Ref<MentionTextInputHandle> | undefined;
+  readonly counter?: Ref<number> | undefined;
+  readonly pair?: Keyed<string, readonly Tone[]> | undefined;
+}
+export const VariantEditor = inlineView(function VariantEditor(props: VariantEditorProps) {
+"use no memo";
+const { textInputRef = undefined, counter = undefined, pair = undefined } = props;
+return $view0;
+});
+
