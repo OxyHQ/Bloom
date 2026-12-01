@@ -548,6 +548,48 @@ fn a_screens_back_label_names_its_back_button_and_an_in_page_header_is_the_nativ
 }
 
 #[test]
+fn a_header_that_reveals_its_title_on_dock_and_a_screens_scroll_edge() {
+    let root = std::env::temp_dir().join(format!("bloom-native-dock-{}", std::process::id()));
+    let module = root.join("Sources/Dock");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Dock\",\n  platforms: [.android(26)],\n  targets: [.module(\"Dock\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Dock.bloom"),
+        "public struct Profile: View {\n\
+         \x20 var body: some View {\n\
+         \x20   Text(\"Posts\")\n\
+         \x20     .header(Header(\"Nate\").titleReveal(.onDock))\n\
+         \x20     .scrollEdge(.auto)\n\
+         \x20 }\n\
+         }\n\
+         public struct Feed: View {\n\
+         \x20 var body: some View {\n\
+         \x20   Text(\"Feed\")\n\
+         \x20     .scrollEdge(.none)\n\
+         \x20 }\n\
+         }\n",
+    )
+    .expect("source");
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(
+        text.contains(
+            "PageHeader(title = \"Nate\", titleReveal = TitleReveal.onDock, scrollEdge = ScrollEdge.auto)"
+        ),
+        "{text}"
+    );
+    // A scroll edge alone draws no header.
+    assert!(text.contains("ScreenChrome(header = null)"), "{text}");
+}
+
+#[test]
 fn a_screens_footer_replaces_the_bar_and_its_header_overlays_the_content() {
     let root = std::env::temp_dir().join(format!("bloom-native-footer-{}", std::process::id()));
     let module = root.join("Sources/Footer");
