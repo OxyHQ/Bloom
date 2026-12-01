@@ -1,0 +1,8 @@
+error[B0601]: `.rounded` is Bloom's, and this value's type is not known here
+ --> check/swift_only_unknown.bloom:8:32
+  |
+8 |       .valueFormat { v in "\(v.rounded())" }
+  |                                ^^^^^^^ JS has no such method, so it would throw when it runs
+  |
+help: give the value its type (`{ v: Float in … }` for a closure's parameter, `let x: Float = …`), and `.rounded` is the type's
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#47-the-foreign-boundary

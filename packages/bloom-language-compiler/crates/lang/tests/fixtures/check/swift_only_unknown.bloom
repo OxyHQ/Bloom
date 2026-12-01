@@ -1,0 +1,10 @@
+// A Bloom method JS has none of, on a value Bloom could not type (an untyped closure parameter
+// of a modifier that does not say its type): an error, never `v.rounded()` left in the output.
+public struct Count: View {
+  @Binding var count: Int
+
+  var body: some View {
+    Stepper($count)
+      .valueFormat { v in "\(v.rounded())" }
+  }
+}
