@@ -228,6 +228,14 @@ group named "Loading" (its `.label` names it otherwise), and `Skeleton("circle" 
 React path: a circle's and a pill's size is their height (else their width), a box takes its width,
 height and corner (else 8), and a text line is the leading around it (else 14px).
 
+**An empty state** is Bloom's `EmptyState`: one group named by its title and `.description`
+(unless its `.label` names it), centred, its title a level-3 heading in the display face and both
+texts in the ink of the surface it is on. `.illustration` is a view drawn as it is,
+`.action`/`.secondaryAction` are the `Button`s given, drawn as Bloom's (solid accent, then outline
+neutral, whatever their own style), `.caption` goes under them, and what it holds is stretched
+across it. `.style(.compact)` is the compact rung. `.icon`, `.media` and `.suggestions` are B0960
+for now.
+
 **A Dialog** (`Dialog(…).presented($open)`) is a layer at the end of the body while its binding
 holds, drawn as Bloom's web Dialog draws its centred card: the page frosted and dimmed, the panel
 in Bloom's floating material with its header (the close button, a large title that collapses into

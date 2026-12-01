@@ -43,6 +43,7 @@ pub(crate) const NODES: &[&str] = &[
     "Loading",
     "Skeleton",
     "SkeletonGroup",
+    "EmptyState",
     "GroupedSection",
     "GroupedSectionItem",
     "SettingsSection",
@@ -108,6 +109,11 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "loading",
     "readOnly",
     "indeterminate",
+    // An empty state's own (`EmptyState`).
+    "illustration",
+    "action",
+    "secondaryAction",
+    "caption",
     // A dialog's own (`Dialog`): what DeckAddPanel presents.
     "presented",
     "header",

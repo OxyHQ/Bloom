@@ -864,3 +864,35 @@ fn skeletons_are_the_runtimes_nodes() {
     assert!(js.contains("m$label(SkeletonGroup("), "{js}");
     assert!(!js.contains("\"react"), "{js}");
 }
+
+/// An empty state (the bench's Empty screen): the runtime's `EmptyState`, its own modifiers each a
+/// handler; what it does not draw yet (`.icon`) is B0960, named.
+#[test]
+fn empty_states_are_the_runtimes_node() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Empty.bloom");
+    let root = package("empty", &[("Package.bloom", MANIFEST), ("Sources/Settings/Empty.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Empty.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$illustration(m$description(EmptyState(\"No posts yet\")"), "{js}");
+    assert!(js.contains("m$action("), "{js}");
+    assert!(js.contains("m$secondaryAction("), "{js}");
+    assert!(js.contains("m$caption("), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+    let icon = package(
+        "empty-icon",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Icon.bloom",
+                "public struct Iconic: View {\n  var body: some View {\n    EmptyState(\"None\").suggestionsLabel(\"Try\")\n  }\n}\n",
+            ),
+        ],
+    );
+    let out = build(&icon, "Sources/Settings/Icon.bloom", &dom());
+    assert!(
+        out.diagnostics.iter().any(|d| d.code == "B0960" && d.message.contains("`.suggestionsLabel`")),
+        "{:#?}",
+        out.diagnostics
+    );
+}

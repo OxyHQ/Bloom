@@ -503,6 +503,11 @@ export const m$shape = /* @__PURE__ */ ownModifier('shape');
 export const m$loading = /* @__PURE__ */ ownModifier('loading');
 export const m$readOnly = /* @__PURE__ */ ownModifier('readOnly');
 export const m$indeterminate = /* @__PURE__ */ ownModifier('indeterminate');
+// An empty state's own (`EmptyState`): its picture, its buttons, what goes under them.
+export const m$illustration = /* @__PURE__ */ ownModifier('illustration');
+export const m$action = /* @__PURE__ */ ownModifier('action');
+export const m$secondaryAction = /* @__PURE__ */ ownModifier('secondaryAction');
+export const m$caption = /* @__PURE__ */ ownModifier('caption');
 export const m$presented = /* @__PURE__ */ ownModifier('presented');
 export const m$header = /* @__PURE__ */ ownModifier('header');
 export const m$dismissOnBackdrop = /* @__PURE__ */ ownModifier('dismissOnBackdrop');

@@ -1,0 +1,27 @@
+// Empty states (Bloom's `EmptyState`): nothing to show, said once. A comfortable one with an
+// illustration (a view, as given), a title and a description, two actions (Bloom's solid accent
+// and outline neutral, whatever the buttons' own style) and a caption under them; a compact one,
+// whose description reads state. "Try again" counts in the caption and the compact description.
+
+public struct Empty: View {
+  @State private var tries = 0
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        EmptyState("No posts yet")
+          .description("When people you follow post, their posts show up here.")
+          .illustration(VStack {}.frame(width: "96", height: "96").background(.mutedFill).corner(.full))
+          .action(Button("Try again") { tries += 1 }.testID("retry"))
+          .secondaryAction(Button("Explore") {}.style(.subtle))
+          .caption(Text("Tried \(tries) times").foreground(.muted).testID("tries"))
+          .testID("empty")
+        EmptyState("Nothing here")
+          .description("A compact one, after \(tries) tries")
+          .style(.compact)
+          .action(Button("Refresh") { tries += 1 }.testID("refresh"))
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

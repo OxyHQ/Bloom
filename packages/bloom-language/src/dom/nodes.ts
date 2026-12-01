@@ -5,7 +5,7 @@
 // modifier functions (`modifiers.ts`) call; a universal one applies to any element.
 
 import { bind, bindClass, type Child, doc, el, insert, type Node } from './core';
-import { taker } from './environment';
+import { ownCall, taker } from './environment';
 import { GLYPHS } from './icons.generated';
 import { iconSize, space } from './tokens.generated';
 import { type Listbox, openListbox } from './listbox';
@@ -18,7 +18,7 @@ import {
   restoreFocus,
 } from './overlay';
 import { length } from './modifiers';
-import { $v, onCleanup, type Value } from './reactive';
+import { $r, $signal, $v, onCleanup, type Value } from './reactive';
 
 /** An element a node built, with its own modifiers. */
 export interface BloomElement extends HTMLElement {
@@ -198,6 +198,95 @@ export function Skeleton(shape: Value<string>): BloomElement {
         e.style.width = size === undefined ? '' : kind === 'pill' ? `calc(${size} * 1.618)` : size;
       }),
     corner: () => {},
+  });
+}
+
+/** The slots of an empty state, top to bottom (`empty-state/EmptyState.tsx`). */
+const EMPTY_SLOTS = ['mark', 'text', 'content', 'actions', 'footer'] as const;
+type EmptySlot = (typeof EMPTY_SLOTS)[number];
+
+/** Its name: the title, then the explanation, as one utterance (`joinEmptyStateName`). */
+const emptyName = (parts: readonly unknown[]) =>
+  parts.filter((part) => typeof part === 'string' && part !== '').join('. ') || null;
+
+/**
+ * Bloom `EmptyState` (`empty-state/EmptyState.tsx`): nothing to show, said once. One named group,
+ * centred: its `.illustration` (a view, as given), its title (a level-3 heading) and
+ * `.description`, what it holds (stretched), its `.action` and `.secondaryAction` (each the
+ * `Button` given, drawn as Bloom's: solid accent, then outline neutral) and its `.caption`.
+ * `.style(.compact)` is the compact rung. Its name is the title and the description, unless its
+ * `.label` names it.
+ */
+export function EmptyState(title?: Value<string | undefined>, ...children: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-v bl-empty');
+  e.setAttribute('role', 'group');
+  const slots = new Map<EmptySlot, HTMLElement>();
+  /** The slot's element, placed before the slots after it that are already there. */
+  const slot = (name: EmptySlot, className: string): HTMLElement => {
+    const found = slots.get(name);
+    if (found) return found;
+    const made = el('div', className);
+    slots.set(name, made);
+    const after = EMPTY_SLOTS.slice(EMPTY_SLOTS.indexOf(name) + 1)
+      .map((n) => slots.get(n))
+      .find((s) => s !== undefined);
+    e.insertBefore(made, after ?? null);
+    return made;
+  };
+  const text = () => slot('text', 'bl-v bl-empty-text');
+  if (title !== undefined) {
+    const heading = el('div', 'bl-empty-title');
+    heading.setAttribute('role', 'heading');
+    heading.setAttribute('aria-level', '3');
+    runs(heading, [title]);
+    text().appendChild(heading);
+  }
+  if (children.length > 0) insert(slot('content', 'bl-v bl-empty-content'), children);
+  const [description, setDescription] = $signal<Value<string | undefined>>(undefined);
+  let labelled = false;
+  bind(
+    $r(() => emptyName([$v(title), $v(description())])),
+    (name) => {
+      if (labelled) return;
+      if (name === null) e.removeAttribute('aria-label');
+      else e.setAttribute('aria-label', name);
+    },
+  );
+  const actions: BloomElement[] = [];
+  let size = 'md';
+  const action = (button: BloomElement, primary: boolean) => {
+    const row = slot('actions', 'bl-h bl-empty-actions');
+    ownCall(button, 'style', [primary ? 'solid' : 'outline']);
+    ownCall(button, 'tint', [primary ? 'accent' : 'neutral']);
+    ownCall(button, 'size', [size]);
+    actions.push(button);
+    // The primary action first, whichever is set first.
+    if (primary) row.insertBefore(button, row.firstChild);
+    else row.appendChild(button);
+  };
+  return own(e, {
+    description: (v: Value<string>) => {
+      const line = el('div', 'bl-empty-description');
+      runs(line, [v]);
+      text().appendChild(line);
+      setDescription(v);
+    },
+    illustration: (v: Child) => insert(slot('mark', 'bl-v bl-empty-mark'), v),
+    action: (button: Node) => action(button as BloomElement, true),
+    secondaryAction: (button: Node) => action(button as BloomElement, false),
+    caption: (v: Child) => insert(slot('footer', 'bl-v bl-empty-footer'), v),
+    style: (v: Value<string>) =>
+      bind(v, (style) => {
+        e.classList.toggle('bl-empty-compact', style === 'compact');
+        size = style === 'compact' ? 'sm' : 'md';
+        for (const button of actions) ownCall(button, 'size', [size]);
+      }),
+    label: (v: Value<string | null | undefined>) => {
+      labelled = true;
+      bind(v, (l) =>
+        l == null ? e.removeAttribute('aria-label') : e.setAttribute('aria-label', l),
+      );
+    },
   });
 }
 
