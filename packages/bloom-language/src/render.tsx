@@ -4054,10 +4054,13 @@ function inlineRoot(content: unknown, ctx: Context): ReactNode | undefined {
   const { node, build, ...host } = content.props as LanguageRootProps;
   if (build !== undefined) adoptLanguageSheet();
   const tree = build === undefined ? node : build();
+  // What the boundary would have read: the provided environment, or this tree's when an
+  // environment value set here differs from it (the provider `drawEmbedded` adds).
+  const own = ctx.env.values !== ctx.provided.values;
   const here: Context = {
-    env: ctx.provided,
+    env: own ? ctx.env : ctx.provided,
     provided: ctx.provided,
-    animation: ctx.scoped,
+    animation: own ? ctx.animation : ctx.scoped,
     scoped: ctx.scoped,
     palette: ctx.palette,
   };
@@ -4071,7 +4074,14 @@ function inlineRoot(content: unknown, ctx: Context): ReactNode | undefined {
  * (`inlineRoot`), any other element as it is.
  */
 function drawEmbedded(content: ReactNode, ctx: Context): ReactNode {
-  return inlineRoot(content, ctx) ?? content;
+  const inline = inlineRoot(content, ctx);
+  if (inline !== undefined) return inline;
+  // An environment value set on the embed or above it in this tree
+  // (`Embed(children).environment(key, value)`) reaches the React inside, as it
+  // reaches a `view()` body: through `EnvContext`. Text traits alone add no provider.
+  if (content === null || content === undefined || typeof content === 'boolean') return content;
+  if (ctx.env.values === ctx.provided.values) return content;
+  return draw(EnvContext.Provider, { value: carrying(ctx.env, ctx.animation) }, content);
 }
 
 /** The boundary from JSX into the language: it takes the environment provided where it is placed. */

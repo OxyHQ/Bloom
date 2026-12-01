@@ -228,6 +228,7 @@ import { regular, type GlassTransition, type GlassValue } from './glass';
 import { loopKeyframes, type KeyframesValue } from './motion/keyframes';
 import type { Namespace } from './motion/namespace';
 import { environmentValues, type EnvironmentKey, type EnvironmentValue } from './environment';
+import { environmentValueKey } from './env';
 import type { AnyView, ViewModifier } from './modifier';
 import type {
   AnchorName,
@@ -3443,7 +3444,7 @@ export class Node {
   environment<T extends EnvironmentValue>(key: EnvironmentKey<T>, value: T): Node {
     return this.with({
       kind: 'environment',
-      key: `env:${key.name}=${String(value)}`,
+      key: `env:${key.name}${environmentValueKey(value)}`,
       name: key.name,
       value,
     });
