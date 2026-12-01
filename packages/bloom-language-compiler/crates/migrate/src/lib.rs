@@ -593,7 +593,7 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
 /// The passes that bind a module's TS imports to what Bloom has for them (`bindings`), by name:
 /// what `bloom migrate --from bindings --passes …` runs on a module already written in Bloom.
 pub const BINDING_PASSES: &[&str] =
-    &["toast", "query-keys", "facades", "shared-types", "logger", "icons", "router", "route-params"];
+    &["toast", "theme", "query-keys", "facades", "shared-types", "logger", "icons", "router", "route-params"];
 
 /// An app's `.bloom` module, already written (a shipped one), with the TS packages it imports
 /// bound to what Bloom has for them: the binding passes named in `passes` (all of
@@ -619,8 +619,11 @@ pub fn rebind(
         .map(|r| bindings::file_names(&r.join("lib/queryKeys.bloom")))
         .unwrap_or_default();
     let subsystem = bindings::subsystem(options);
-    let all: [(&str, Pass); 8] = [
+    let all: [(&str, Pass); 9] = [
         ("toast", &|text| bindings::toast_builtin(text, &target)),
+        // An unread `let theme = useTheme()` (a style hook whose style is a modifier now): the
+        // line and its import go (#1390's migrate drops it from a module it writes, too).
+        ("theme", &|text| unused_style_hooks(text)),
         ("query-keys", &|text| {
             bindings::ported_module(text, "@/lib/viewerQueryKeys", "@/lib/queryKeys", &query_keys)
         }),

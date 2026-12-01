@@ -37,3 +37,24 @@ fn a_shipped_module_reads_the_port_its_facade_reads() {
     assert_eq!(rebind(&broken, "lib/greet.bloom", &[], &options), None);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn a_shipped_views_unread_theme_goes_with_its_import() {
+    let root = std::env::temp_dir().join(format!("bloom-migrate-rebind-theme-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("utils")).unwrap();
+    std::fs::write(
+        root.join("utils/theme.ts"),
+        "export function useTheme(): { dark: boolean } { return { dark: false }; }\n",
+    )
+    .unwrap();
+    let options =
+        bloom_lang::Options { root: Some(root.clone()), allow_ts_imports: true, ..Default::default() };
+    let shipped = "import { useTheme } from \"@/utils/theme\"\n\npublic struct Badge: View {\n  let theme = useTheme()\n\n  \
+                   public var body: some View {\n    Text(\"Private\")\n  }\n}\n";
+    let out = rebind(shipped, "components/Badge.bloom", &["theme".to_string()], &options).expect("rebound");
+    assert!(!out.contains("useTheme"), "{out}");
+    // A theme the view reads stays.
+    let read = shipped.replace("Text(\"Private\")", "Text(theme.dark ? \"Dark\" : \"Light\")");
+    assert_eq!(rebind(&read, "components/Badge.bloom", &["theme".to_string()], &options), None);
+    std::fs::remove_dir_all(root).unwrap();
+}
