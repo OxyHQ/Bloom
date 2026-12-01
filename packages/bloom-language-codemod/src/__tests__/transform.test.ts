@@ -1749,6 +1749,23 @@ export const A = () => <View className="flex-row items-center" style={{ height: 
     expect(result.unconverted).toEqual([]);
     expect(result.fixtures[0]?.before).toContain('height: 24');
   });
+  it('paints a style colour written out, or a module constant holding one, as an app colour', () => {
+    const result = run(`import { View, Text } from 'react-native';
+const LIVE = '#E0245E';
+export const A = () => (
+  <View className="p-2 rounded-md" style={{ backgroundColor: LIVE }}>
+    <Text style={{ color: '#9FD0FF' }}>a</Text>
+  </View>
+);
+`);
+    expect(result.code).toContain(
+      "const appColors = defineTokens({ color: { LIVE, hex9FD0FF: '#9FD0FF' } });",
+    );
+    expect(flat(result.code)).toContain('.background(appColors.color.LIVE)');
+    expect(flat(result.code)).toContain('.foreground(appColors.color.hex9FD0FF)');
+    expect(result.unconverted).toEqual([]);
+    expect(result.fixtures[0]?.before).toContain("backgroundColor: '#E0245E'");
+  });
   it('writes a fill or a text colour that is white, black or transparent, at a whole percent, as that colour', () => {
     const result = run(`import { View, Text } from 'react-native';
 export const A = () => (
@@ -1764,7 +1781,9 @@ export const A = () => (
     expect(flat(result.code)).toContain(".background('transparent')");
     expect(flat(result.code)).toContain(".foreground('white')");
     expect(flat(result.code)).toContain(".background('black/40')");
-    expect(result.unconverted.map((u) => u.reasons[0]?.subject)).toEqual(['backgroundColor']);
+    // Any other colour is an app colour of the file's table.
+    expect(flat(result.code)).toContain('.background(appColors.color.');
+    expect(result.unconverted).toEqual([]);
   });
   it('paints a static colour fill as an app colour, declared once after the constants it reads', () => {
     const result = run(`import { View } from 'react-native';
