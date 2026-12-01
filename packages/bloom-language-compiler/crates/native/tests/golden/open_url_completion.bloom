@@ -1,0 +1,26 @@
+// `@Environment(\.openURL)` (#1155): `openURL(url)`, and with a completion that says whether
+// anything could open it (`openURL(url) { accepted in … }`).
+public struct LinkButton: View {
+  let target: String
+  @Environment(\.openURL) private var openURL
+  @State private var failed = false
+  var body: some View {
+    Button(failed ? "Could not open" : "Open") {
+      if let url = URL(string: target) {
+        openURL(url) { accepted in failed = !accepted }
+      }
+    }
+  }
+}
+
+public struct PlainLink: View {
+  let target: String
+  @Environment(\.openURL) private var openURL
+  var body: some View {
+    Button("Open") {
+      if let url = URL(string: target) {
+        openURL(url)
+      }
+    }
+  }
+}
