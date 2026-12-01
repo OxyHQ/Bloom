@@ -324,6 +324,11 @@ pub struct Target {
     /// own UI (Kotlin + Compose on Android, ADR 0003) and hosted inside the React Native app as
     /// a native island (`bloom build android`'s `:bloom-islands` library).
     pub island: bool,
+    /// `nativeExclude: ["components/Compose", "app/feed.bloom"]`: files and directories, relative to
+    /// the target's directory (SwiftPM's `exclude:` paths), that the native build (Kotlin + Compose,
+    /// `bloom-native`) leaves out of the target. The React Native and web builds still compile them:
+    /// an app whose files move to the native backend one at a time builds natively meanwhile.
+    pub native_exclude: Vec<String>,
     pub span: Span,
     /// Where a new dependency goes (as [`Manifest::insert_dependency_at`]).
     pub insert_dependency_at: InsertAt,
@@ -1215,7 +1220,8 @@ impl Eval<'_> {
         let labels: &[&str] = match kind.as_str() {
             "bindings" => &["name", "npm", "path"],
             "native" => &["name", "dependencies", "path", "kotlin", "swift"],
-            "module" => &["name", "dependencies", "path", "native"],
+            "module" => &["name", "dependencies", "path", "native", "nativeExclude"],
+            "app" => &["name", "dependencies", "path", "nativeExclude"],
             _ => &["name", "dependencies", "path"],
         };
         let mut args = self.labeled(value, &what, Some("name"), labels)?;
@@ -1281,9 +1287,29 @@ impl Eval<'_> {
             }
             true
         });
+        let mut native_exclude = Vec::new();
+        if let Some(v) = self.take(&mut args, "nativeExclude")
+            && let Some((items, _)) = self.array(v, "`nativeExclude:`")
+        {
+            for item in items {
+                if let Some((entry, _)) = self.string(item, "a path the native build leaves out") {
+                    native_exclude.push(entry);
+                }
+            }
+        }
         let (name, name_span) = name?;
         self.module_name(&name, name_span, "target");
-        Some(Target { kind, name, name_span, dependencies, path, island, span, insert_dependency_at: insert })
+        Some(Target {
+            kind,
+            name,
+            name_span,
+            dependencies,
+            path,
+            island,
+            native_exclude,
+            span,
+            insert_dependency_at: insert,
+        })
     }
 
     /// Unique names, known dependencies, nothing depends on an app or tests, and no cycles.
@@ -1668,6 +1694,20 @@ let package = Package(
         assert_eq!(errors(&ios), ["B0811: `.island` takes no arguments"]);
         let empty = MENTION.replace(r#".module("Settings"),"#, r#".module("Settings", native: .island()),"#);
         assert_eq!(errors(&empty), ["B0811: `.island` takes no arguments"]);
+    }
+
+    #[test]
+    fn a_target_names_what_the_native_build_leaves_out() {
+        let m = parse(
+            r#"let package = Package(name: "Demo", targets: [.app("Demo", path: ".", nativeExclude: ["components/Batches", "app/web.bloom"]), .module("Feed", nativeExclude: ["Web"])])"#,
+            "Package.bloom",
+        )
+        .unwrap();
+        assert_eq!(m.targets[0].native_exclude, ["components/Batches", "app/web.bloom"]);
+        assert_eq!(m.targets[1].native_exclude, ["Web"]);
+        let tests =
+            MENTION.replace(r#".tests("PostsTests","#, r#".tests("PostsTests", nativeExclude: ["x"],"#);
+        assert_eq!(errors(&tests), ["B0811: `.tests` has no argument `nativeExclude:`"]);
     }
 
     #[test]

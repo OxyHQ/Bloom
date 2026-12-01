@@ -19,7 +19,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use bloom_lang::ast::*;
 use bloom_lang::backend::Ty;
@@ -104,12 +104,35 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
                 text.push_str(&records);
             }
             problems.extend(e.problems);
-            let stem = file.path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let stem = kotlin_file_name(module.dir.as_deref(), &file.path);
             let dir: PathBuf = package.split('.').collect();
             out.push(Emitted { path: dir.join(format!("{stem}.kt")), text });
         }
     }
     (out, problems)
+}
+
+/// A source file's Kotlin file name: its stem, or, below its module's directory, its path from
+/// there (`(tabs)/index.bloom` → `tabs_index`), so two files of a module never share a facade class.
+fn kotlin_file_name(module_dir: Option<&Path>, path: &Path) -> String {
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let Some(relative) = module_dir.and_then(|d| path.parent()?.strip_prefix(d).ok()) else { return stem };
+    if relative.as_os_str().is_empty() {
+        return stem;
+    }
+    let mut parts: Vec<String> = relative
+        .components()
+        .map(|c| {
+            c.as_os_str()
+                .to_string_lossy()
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect()
+        })
+        .filter(|p: &String| !p.is_empty())
+        .collect();
+    parts.push(stem);
+    parts.join("_")
 }
 
 /// What a block of statements is emitted as.

@@ -83,6 +83,22 @@ impl PackageGraph {
     }
 
     /// The `.bloom` files of target `index`, sorted.
+    /// [`Self::files`] as the build sees them: the native build (`native`) leaves out the target's
+    /// `nativeExclude:` files and directories.
+    pub fn files_for(&self, index: usize, native: bool) -> Vec<PathBuf> {
+        let mut out = self.files(index);
+        let excluded = &self.manifest.targets[index].native_exclude;
+        if native && !excluded.is_empty() {
+            let dir = absolute(&self.dir(index));
+            let excluded: Vec<PathBuf> = excluded.iter().map(|e| dir.join(e.trim_end_matches('/'))).collect();
+            out.retain(|f| {
+                let f = absolute(f);
+                !excluded.iter().any(|e| f.starts_with(e))
+            });
+        }
+        out
+    }
+
     pub fn files(&self, index: usize) -> Vec<PathBuf> {
         let mut out = bloom_files(&self.dir(index));
         // A nested target's files are its own.
@@ -383,7 +399,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
 
     // The module's files, as walked; canonicalized only if an import names one another way.
-    let mut own_files = OwnFiles::new(graph.files(index));
+    let mut own_files = OwnFiles::new(graph.files_for(index, options.native));
     // What the file imports, by module.
     let mut imported: Vec<Imported> = Vec::new();
     let mut kept = Vec::new();
@@ -463,7 +479,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let own: BTreeSet<String> = declared(file).map(|n| n.name.clone()).collect();
     let mut offered: BTreeMap<String, Vec<Offer>> = BTreeMap::new();
     let mut hidden = HashMap::new();
-    for sibling in graph.files(index) {
+    for sibling in graph.files_for(index, options.native) {
         // `X.native.bloom` and `X.web.bloom` are alternatives (one per platform), not siblings.
         if sibling == path || alternatives(&sibling, &path) {
             continue;
@@ -484,7 +500,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     for import in &imported {
         match &import.source {
             Source::Target(t) => {
-                for file_path in graph.files(*t) {
+                for file_path in graph.files_for(*t, options.native) {
                     out.reads.push(file_path.clone());
                     for (name, access, _) in &summary(&file_path).items {
                         if *access == Access::Public {
@@ -526,7 +542,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
             continue;
         }
         let declared = target.dependencies.iter().any(|(d, _)| *d == other.name);
-        for file_path in graph.files(t) {
+        for file_path in graph.files_for(t, options.native) {
             for (name, access, _) in &summary(&file_path).items {
                 if *access == Access::Public {
                     hidden.entry(name.clone()).or_insert(Hidden::NotImported {
