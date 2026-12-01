@@ -3039,6 +3039,15 @@ impl<'a> Emitter<'a> {
                                 kw(&s.name.name)
                             );
                         }
+                        // `\.contentInsets`: the safe area plus the screen's chrome, which the native
+                        // host measures (lang-native-host-3's `LocalChromeInsets`, #1287): reported
+                        // until it is there, never an unresolved name.
+                        Some(k) if k == "contentInsets" => {
+                            self.unsupported(
+                                s.value.span,
+                                "`\\.contentInsets` (the native host's chrome insets, coming with the native host)",
+                            );
+                        }
                         // `\.openURL` (#1155): `openURL(url)`, and `openURL(url) {{ accepted in … }}` told
                         // whether anything could open it; the std's `URL` by its `absoluteString`.
                         Some(k) if k == "openURL" => {
