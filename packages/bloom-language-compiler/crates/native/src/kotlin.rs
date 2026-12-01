@@ -412,6 +412,7 @@ const NODES: &[&str] = &[
     "RawText",
     "TextEditor",
     "Menu",
+    "ListItem",
     "Section",
     "Item",
     "ErrorBoundary",
@@ -465,6 +466,8 @@ fn node_owns(node: &str, name: &str) -> bool {
             // A menu's `.label` names it; a menu row's `.disabled` is its own (no press, quiet).
             | ("Menu", "label")
             | ("Item", "disabled" | "subtitle")
+            // A list row dims itself and takes no press; its `.label` is its name.
+            | ("ListItem", "disabled" | "label")
     )
 }
 
@@ -498,6 +501,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Menu", "menuStyle") => "MenuStyle",
         ("Item", "iconSize") => "IconSize",
         ("Item", "iconForeground") => "Colors",
+        ("ListItem", "density") => "ListItemDensity",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
         ("LinearGradient", "color") => "Colors",
@@ -4864,9 +4868,10 @@ impl<'a> Emitter<'a> {
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet; a Chip's
         // press and long press are its own (its pressed fill). A menu row's press is its own (it
-        // closes the menu after), not the view's.
+        // closes the menu after), and a list row's (its pressed tint and its name), not the view's.
         let pressable = !matches!(chain.name, "Button" | "Action" | "Chip")
-            && !(chain.name == "Item" && !self.decls.views.contains_key("Item"));
+            && !(chain.name == "Item" && !self.decls.views.contains_key("Item"))
+            && !(chain.name == "ListItem" && !self.decls.views.contains_key("ListItem"));
         // `Skeleton(…)`, the language's (a view the app declares under its name is the app's).
         let skeleton = chain.name == "Skeleton" && !self.decls.views.contains_key(chain.name);
         let long_press =
@@ -5841,6 +5846,37 @@ impl<'a> Emitter<'a> {
                 }
                 ("Menu", "actions" | "presented", _) => {
                     self.unsupported(m.callee.span, format!("a menu's `.{name}`"));
+                    continue;
+                }
+                // A list row's slots: views drawn in it.
+                ("ListItem", "prefix" | "content" | "trailing", Some(a)) => self.view_arg(&a.value, indent),
+                // `.density("compact")`: the node's own density set, by name.
+                ("ListItem", "density", Some(a)) => {
+                    match self.file.checked.swift_tokens.get(&a.value.id).cloned().or_else(|| {
+                        match &a.value.kind {
+                            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                                [StrPart::Text(t)] => Some(t.clone()),
+                                _ => None,
+                            },
+                            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                            _ => None,
+                        }
+                    }) {
+                        Some(d) => format!("ListItemDensity.{}", token_name(&d)),
+                        None => format!("ListItemDensity.valueOf({})", self.expr(&a.value)),
+                    }
+                }
+                ("ListItem", "supporting", Some(a)) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    self.unsupported(a.value.span, "a list row's supporting view (a string is drawn)");
+                    continue;
+                }
+                (
+                    "ListItem",
+                    "footnote" | "attachments" | "link" | "onPrefetch" | "checkable" | "selecting"
+                    | "selectionLabel" | "rowActions" | "swipeActions" | "swipeEnabled" | "contextMenu",
+                    _,
+                ) => {
+                    self.unsupported(m.callee.span, format!("a list row's `.{name}`"));
                     continue;
                 }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
