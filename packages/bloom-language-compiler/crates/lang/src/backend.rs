@@ -27,6 +27,8 @@ pub use crate::types::{
     ClassDef, Def, DefId, DefKind, Display, FieldDef, FieldDefault, FnTy, Origin, ParamTy, RawValue,
     RequirementDef, StrSet, Ty, VariantDef,
 };
+/// A token by its Swift name in a set (`.forestFire` → `"forest-fire"`).
+pub use crate::ui::swift_token;
 use crate::{Ast, Diagnostic, Options};
 
 /// A `.bloom` file, checked: the tree as the checker saw it, and what it found.

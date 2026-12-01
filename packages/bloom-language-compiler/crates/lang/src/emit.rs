@@ -6851,6 +6851,14 @@ impl<'a> Emitter<'a> {
                 out.f(self.expr(&call.args[0].value)).s(&format!(", [{}] as const)", values.join(", ")));
                 out
             }
+            // `ColorPreset(rawValue: s)`: `s` when it is one of the set's tokens, or `undefined`.
+            CallRes::TokenInit(set) => {
+                self.helpers.insert("rawCase");
+                let values: Vec<String> = set.values.iter().map(|v| string_literal(v)).collect();
+                let mut out = Frag::of("$rawCase(");
+                out.f(self.expr(&call.args[0].value)).s(&format!(", [{}] as const)", values.join(", ")));
+                out
+            }
             // `String(x)`: the value as text, as its interpolation `"\(x)"` writes it.
             CallRes::Describe => {
                 let value = call.args[0].value.clone();

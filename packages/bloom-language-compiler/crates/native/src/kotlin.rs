@@ -1233,6 +1233,8 @@ impl<'a> Emitter<'a> {
             }
             // A TS literal union (`"a" | "b"`): its values are strings.
             Ty::Strings(set) if !set.token => "String".into(),
+            // A colour preset is its name on Kotlin (`BloomPresets.names`, `BloomPresets.palette`).
+            Ty::Strings(set) if set.name == "colorPreset" => "String".into(),
             // `C.Item` (an associated type of `C`) is the function's own `C_Item`.
             Ty::Param(_, name) => name.replace('.', "_"),
             // A glyph (`Glyph`, TS's `IconComponent`): the runtime's `IconData`.
@@ -1535,6 +1537,8 @@ impl<'a> Emitter<'a> {
                     "Int" => "Long".to_string(),
                     "Float" | "Double" => "Double".to_string(),
                     "String" | "Character" => "String".to_string(),
+                    // A colour preset is its name on Kotlin (`BloomPresets.names`), as `kty` maps it.
+                    "ColorPreset" => "String".to_string(),
                     "Void" | "Unit" => "Unit".to_string(),
                     // `fatal()`: it never returns.
                     "Never" => "Nothing".to_string(),
@@ -6187,6 +6191,11 @@ impl<'a> Emitter<'a> {
             t => t,
         }) && set.token
         {
+            // A colour preset is its name (`.forestFire` is `"forest-fire"`), as `BloomPresets` reads it.
+            if set.name == "colorPreset" {
+                let raw = bloom_lang::backend::swift_token(&set.name, &name.name).unwrap_or(&name.name);
+                return format!("{raw:?}");
+            }
             return format!("{}.{}", token_set_class(&set.name), token_name(&name.name));
         }
         let ty = self.ty_of(e).map(|t| self.bloom_name(t)).or_else(|| self.type_at(e.span).map(String::from));
@@ -7063,6 +7072,14 @@ impl<'a> Emitter<'a> {
                 let name = self.file.checked.defs.get(*def).map(|d| d.name.clone()).unwrap_or_default();
                 let v = self.expr(&call.args[0].value);
                 return format!("{name}.entries.firstOrNull {{ it.rawValue == {v} }}");
+            }
+            // `ColorPreset(rawValue: s)`: `s` when it is one of the token set's (a token is its
+            // string on Kotlin), else `null`; `s` read once.
+            Some(bloom_lang::backend::CallRes::TokenInit(set)) if call.args.len() == 1 => {
+                let values: Vec<String> =
+                    set.values.iter().map(|v| format!("{v:?}").replace('$', "\\$")).collect();
+                let v = self.expr(&call.args[0].value);
+                return format!("{}.takeIf {{ it in setOf({}) }}", wrap_postfix(&v), values.join(", "));
             }
             // `Set(xs)`, `Map(pairs)`, `Set<Int>()`: a collection of the elements, or an empty one.
             Some(bloom_lang::backend::CallRes::Collection(ty)) => {

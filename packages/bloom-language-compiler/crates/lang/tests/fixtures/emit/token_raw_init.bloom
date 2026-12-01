@@ -1,0 +1,15 @@
+// `ColorPreset(rawValue: s)` of a token type: the token `s` names, or `none` (a profile's preset
+// from an API, as a raw-value enum's `init(rawValue:)`). `.colorPreset` takes the optional: `none`
+// keeps the theme in scope.
+
+public func presetOf(_ name: String) -> ColorPreset? {
+  ColorPreset(rawValue: name)
+}
+
+public func presetOr(_ name: String) -> ColorPreset {
+  ColorPreset(rawValue: name) ?? .teal
+}
+
+public func isPreset(_ name: String) -> Bool {
+  ColorPreset(rawValue: name) != none
+}

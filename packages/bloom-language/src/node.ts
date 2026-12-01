@@ -654,7 +654,7 @@ export interface ValueModifiers {
   underlay: Child;
   contentClearance: SpaceToken;
   navigationScope: NavigationScope;
-  colorPreset: ColorPreset;
+  colorPreset: ColorPreset | undefined;
   seed: string;
   screenActive: boolean;
   replacesBottomBar: boolean;
@@ -2891,7 +2891,7 @@ export class Node {
   navigationScope(value: NavigationScope): Node {
     return this.set('navigationScope', value);
   }
-  colorPreset(value: ColorPreset): Node {
+  colorPreset(value: ColorPreset | undefined): Node {
     return this.set('colorPreset', value);
   }
   seed(value: string): Node {
@@ -4687,9 +4687,10 @@ export interface ScreenModifiers<Self> {
   /**
    * The screen's own colour recipe, one of Bloom's presets (Bloom `Screen`'s
    * `colorPreset`): its content, its panel and the shell around it, restored
-   * when it leaves.
+   * when it leaves. `undefined` keeps the theme in scope (a profile's preset
+   * read from an API, `ColorPreset(rawValue:)`, may be none).
    */
-  colorPreset(value: ColorPreset): Self;
+  colorPreset(value: ColorPreset | undefined): Self;
   /**
    * The screen's colours from one RGB seed (`#rrggbb`, Bloom `Screen`'s `seed`,
    * a colour the person chose): over `colorPreset`, the roles from Bloom's colour engine.

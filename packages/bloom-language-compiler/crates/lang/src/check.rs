@@ -123,6 +123,9 @@ pub enum CallRes {
     Describe,
     /// `Tab(rawValue: s)` of a raw-value enum: the case of that raw value, or `none`.
     RawInit(DefId),
+    /// `ColorPreset(rawValue: s)` of a token type: `s` when it is one of the set's tokens, else
+    /// `none` (a preset's name from an API, read as the token it names).
+    TokenInit(Rc<StrSet>),
     Convert {
         int: bool,
     },

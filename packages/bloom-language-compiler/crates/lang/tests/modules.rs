@@ -900,3 +900,22 @@ fn an_added_overload_changes_the_interface_its_importers_see() {
     assert_ne!(before, after);
     assert!(after.contains("describe$"), "{after}");
 }
+
+/// `ColorPreset(rawValue:)` of a profile's preset name (an API's text): the token it names, or
+/// `none`, which `.colorPreset` takes (the theme in scope), as an optional token modifier does.
+#[test]
+fn a_preset_read_from_text_scopes_a_screen_or_keeps_the_theme() {
+    let source = r#"public struct Profile: Screen {
+  let preset: String
+
+  var body: some View {
+    Text("Profile").colorPreset(ColorPreset(rawValue: preset))
+  }
+}
+"#;
+    let root = package("preset_raw", &[("Package.bloom", MANIFEST), ("Sources/Feed/Profile.bloom", source)]);
+    let out = build(&root, "Sources/Feed/Profile.bloom", &Options::default());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains(".colorPreset($rawCase(preset, [\"teal\", "), "{}", out.code);
+    assert!(out.code.contains("\"amethyst-current\""), "{}", out.code);
+}

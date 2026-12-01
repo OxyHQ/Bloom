@@ -1,0 +1,8 @@
+error[B0208]: `ColorPreset` is a token type: write one of its tokens, or `ColorPreset(rawValue: s)`
+ --> check/token_raw_init_call.bloom:4:3
+  |
+4 |   ColorPreset(name)
+  |   ^^^^^^^^^^^ a token type is not called
+  |
+help: `ColorPreset(rawValue: s)` is the token `s` names, or `none`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#colorpreset

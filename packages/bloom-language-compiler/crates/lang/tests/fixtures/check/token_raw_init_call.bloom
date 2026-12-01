@@ -1,0 +1,5 @@
+// A token type is not called: `ColorPreset(rawValue: s)` is the one way to read a token from text.
+
+public func preset(_ name: String) -> ColorPreset? {
+  ColorPreset(name)
+}

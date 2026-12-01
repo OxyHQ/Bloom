@@ -552,6 +552,31 @@ impl Checker<'_> {
                 if let Some(spec) = ui::node_by_constructor(name) {
                     return self.node_call(expr, call, spec.kind);
                 }
+                // `ColorPreset(rawValue: s)` of a token type: the token `s` names, or `none` (as a
+                // raw-value enum's `init(rawValue:)`).
+                if let Some(set) = ui::token_set_by_type(name) {
+                    if let [arg] = call.args.as_slice()
+                        && arg.label.as_ref().is_some_and(|l| l.name == "rawValue")
+                    {
+                        self.expr(&arg.value, Some(&Ty::Str));
+                        self.out.calls.insert(expr.id, CallRes::TokenInit(set.clone()));
+                        return Ty::Option(Box::new(Ty::Strings(set)));
+                    }
+                    self.report(
+                        Diagnostic::error(
+                            "B0208",
+                            call.callee.span,
+                            format!(
+                                "`{name}` is a token type: write one of its tokens, or `{name}(rawValue: s)`"
+                            ),
+                        )
+                        .label("a token type is not called")
+                        .help(format!("`{name}(rawValue: s)` is the token `s` names, or `none`"))
+                        .docs(ui::token_docs(&set)),
+                    );
+                    self.args_unchecked(call);
+                    return Ty::Unknown;
+                }
                 self.unknown_name(call.callee.span, name);
                 self.args_unchecked(call);
                 Ty::Unknown

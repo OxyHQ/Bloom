@@ -3462,11 +3462,11 @@ Full-width chrome under the title row (tabs, a toolbar).
 
 ### `colorPreset`
 
-The screen's own colour recipe, one of Bloom's presets (Bloom `Screen`'s `colorPreset`): its content, its panel and the shell around it, restored when it leaves.
+The screen's own colour recipe, one of Bloom's presets (Bloom `Screen`'s `colorPreset`): its content, its panel and the shell around it, restored when it leaves. `undefined` keeps the theme in scope (a profile's preset read from an API, `ColorPreset(rawValue:)`, may be none).
 
 - Category: `environment`, a value set for the views inside: the environment, variants, control size, providers
 - Parameters: [colorPreset](bloom-language-tokens.mdx#colorpreset)
-- Signature: `.colorPreset(value: ColorPreset)`
+- Signature: `.colorPreset(value: ColorPreset | undefined)`
 - Taken by: every node (universal), and [group](bloom-language-nodes.mdx#group)
 - `colorPreset` tokens: 65, listed under [colorPreset](bloom-language-tokens.mdx#colorpreset)
 
