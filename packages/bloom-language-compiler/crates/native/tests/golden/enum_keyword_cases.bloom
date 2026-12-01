@@ -1,0 +1,34 @@
+// Enum cases named by Kotlin's modifier and soft keywords (`external`, `contract`, `data`,
+// `value`): an enum class's entry list would read one as a modifier, so each entry is declared
+// backticked; a use (`Mode.external`) is a name as any other. Shared-types' job enums
+// (`MentionJobApplicationMode`, `MentionJobEmploymentType`) have two of them.
+
+public enum Mode: String, Codable {
+  case mention
+  case external
+}
+
+public enum Employment: String, Codable {
+  case fullTime = "full_time"
+  case contract
+  case data
+  case value
+}
+
+public enum Plain {
+  case open
+  case inner
+}
+
+public func isExternal(_ mode: Mode) -> Bool { mode == .external }
+
+public func label(_ e: Employment) -> String {
+  switch e {
+  case .fullTime: return "Full time"
+  case .contract: return "Contract"
+  case .data: return "Data"
+  case .value: return "Value"
+  }
+}
+
+public func opened(_ p: Plain) -> Bool { p == Plain.open }
