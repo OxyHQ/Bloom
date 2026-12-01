@@ -10,5 +10,5 @@ section: Added
   `subtle`, `plain` with no fill) and `.outline()` / `.elevation()` over them; `.radius()` (the
   card's 20 by default; `panel` and `concentric` are that on a phone); its padding inside its fill
   and border; `.clipped()` clipping the content to the corner; the content a column, or a row with
-  `.axis(.horizontal)`, `.spacing()` apart. A tone other than `neutral`, `.align`, `.justify` and
+  `.axis(.horizontal)`, `.spacing()` apart. A tone other than `neutral`, the `floating` elevation, `.align`, `.justify` and
   `.cornerCurve` are reported as not drawn yet.
