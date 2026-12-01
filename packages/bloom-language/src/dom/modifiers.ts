@@ -496,6 +496,8 @@ export function m$controlSize(node: Node, _size?: unknown): BloomElement {
 }
 export const m$style = /* @__PURE__ */ ownModifier('style');
 export const m$tint = /* @__PURE__ */ ownModifier('tint');
+/** `.color(…)`: an `EdgeScrim`'s colour. */
+export const m$color = /* @__PURE__ */ ownModifier('color');
 export const m$shape = /* @__PURE__ */ ownModifier('shape');
 export const m$loading = /* @__PURE__ */ ownModifier('loading');
 export const m$readOnly = /* @__PURE__ */ ownModifier('readOnly');

@@ -88,6 +88,7 @@ import type { OtpCharacters } from './tokens';
 import type { AnimatedCheckKind } from './controls/animated-check';
 import type { SpinnerIconKind } from './controls/spinner-icon';
 import type { MediaInsetBorderKind } from './controls/media-inset-border';
+import type { EdgeScrimKind } from './controls/edge-scrim';
 import type { TagSuggestion } from '@oxy.so/bloom/tag-field';
 import type { FileUploadFile, FileUploadProps } from '@oxy.so/bloom/file-upload';
 import type { TooltipKind } from './controls/tooltip';
@@ -877,7 +878,7 @@ export interface ValueModifiers {
   toggle: Binding<boolean>;
   onClose: { readonly action: () => void; readonly label: string | undefined };
   hue: ChipHue;
-  color: AccentTone;
+  color: AccentTone | ColorToken;
   media: EmptyStateMedia;
   secondaryAction: ViewNode;
   retryLabel: string;
@@ -1943,6 +1944,7 @@ export type NodeKind =
   | CollapsibleKind
   | DropZoneKind
   | MediaInsetBorderKind
+  | EdgeScrimKind
   | SortableMediaKind
   | HoverCardKind
   | MenubarKind
@@ -3682,7 +3684,8 @@ export class Node {
   onClose(action: () => void, label?: string): Node {
     return this.set('onClose', { action, label });
   }
-  color(value: AccentTone): Node {
+  /** A badge's accent tone; an `EdgeScrim`'s colour token. */
+  color(value: AccentTone | ColorToken): Node {
     return this.set('color', value);
   }
   hue(value: ChipHue): Node {

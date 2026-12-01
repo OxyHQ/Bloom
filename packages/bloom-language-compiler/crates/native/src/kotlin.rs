@@ -334,6 +334,7 @@ const NODES: &[&str] = &[
     "TabItem",
     "Video",
     "LinearGradient",
+    "EdgeScrim",
     "FollowButton",
     "RawText",
     "TextEditor",
@@ -388,6 +389,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "textAlign") => "TextAlignment",
         ("LinearGradient", "color") => "Colors",
         ("LinearGradient", "anchor") => "Anchor",
+        ("EdgeScrim", "color") => "Colors",
         ("Video", "videoGravity") => "VideoGravity",
         ("Video", "controls") => "VideoControls",
         (_, "corner") => "Corner",
@@ -4995,6 +4997,10 @@ impl<'a> Emitter<'a> {
             let label = a.label.as_ref().map(|l| l.name.as_str());
             let text = match (node, label) {
                 ("Icon" | "Action", None) if positional == 0 => self.token_or_expr(node, "icon", &a.value),
+                // `EdgeScrim(.bottom)`: the edge its colour is solid at, an `Edge`.
+                ("EdgeScrim", None) if positional == 0 => {
+                    format!("edge = {}", self.token_or_expr(node, "edge", &a.value))
+                }
                 ("VStack" | "HStack" | "ZStack", Some(l)) => {
                     format!("{} = {}", kw(l), self.token_or_expr(node, l, &a.value))
                 }

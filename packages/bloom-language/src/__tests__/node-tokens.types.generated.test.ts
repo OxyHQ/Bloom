@@ -114,6 +114,7 @@ type S = {
   "floatingSide": "top" | "bottom" | "left" | "right";
   "floatingAlign": "start" | "center" | "end";
   "dividerAlign": "start" | "center" | "end";
+  "scrimEdge": "top" | "bottom";
   "gridFlow": "rows" | "columns";
   "shapeName": "circle" | "squircle" | "square" | "slanted" | "arch" | "semicircle" | "oval" | "pill" | "triangle" | "arrow" | "fan" | "diamond" | "clamshell" | "pentagon" | "gem" | "very-sunny" | "sunny" | "4-sided-cookie" | "6-sided-cookie" | "7-sided-cookie" | "9-sided-cookie" | "12-sided-cookie" | "4-leaf-clover" | "8-leaf-clover" | "burst" | "soft-burst" | "boom" | "soft-boom" | "flower" | "puffy" | "puffy-diamond" | "ghost-ish" | "pixel-circle" | "pixel-triangle" | "bun" | "heart";
   "avatarColor": "neutral" | "blue" | "lime" | "pink";
@@ -1436,6 +1437,12 @@ type fileUploadChecks = [
 
 type linearGradientChecks = [
   Expect<'linearGradient: the universal modifiers', Universal<View<'LinearGradient'>>>,
+];
+
+type edgeScrimChecks = [
+  Expect<'edgeScrim: the universal modifiers', Universal<View<'EdgeScrim'>>>,
+  Expect<"edgeScrim.color arity", Same<Lengths<View<'EdgeScrim'>['color']>, 1>>,
+  Expect<"edgeScrim.color(color)", Ok<At<View<'EdgeScrim'>['color'], '0'>, S['color'] | AtOpacity>>,
 ];
 
 type videoChecks = [

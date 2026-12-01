@@ -1,0 +1,18 @@
+// `EdgeScrim` takes its edge, a `scrimEdge` token, as its one positional argument; its height is
+// `.frame(height:)` and its colour `.color(…)`, a colour token. A value of the set is taken too.
+import Bloom
+
+public struct Fades: View {
+  let sideways: Bool
+
+  var body: some View {
+    VStack {
+      EdgeScrim(.left)
+      EdgeScrim(edge: .bottom)
+      EdgeScrim()
+      EdgeScrim(.bottom, .top)
+      EdgeScrim(sideways)
+      EdgeScrim(.bottom).color(.primry)
+    }
+  }
+}
