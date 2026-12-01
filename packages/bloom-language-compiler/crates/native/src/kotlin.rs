@@ -5219,11 +5219,17 @@ impl<'a> Emitter<'a> {
                     };
                     args.push(format!("onReselect = {action}"));
                 }
-                // The web's and the wide layouts' options: a phone's shell has no panels, gutter or
-                // reserved bar room, and its bar is drawn by the stack.
+                // The room around the drawer (Bloom's `gutter`, 12 by default).
+                "gutter" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.expr(&a.value);
+                        args.push(format!("gutter = {v}"));
+                    }
+                }
+                // The web's and the wide layouts' options: a phone's shell has no panels or reserved
+                // bar room, and its bar is drawn by the stack.
                 "shellLayout"
                 | "shellPresentation"
-                | "gutter"
                 | "panelGap"
                 | "reserveBottomBarSpace"
                 | "testID"
