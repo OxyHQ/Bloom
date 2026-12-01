@@ -124,6 +124,14 @@ impl<'a> Formatter<'a> {
         }
     }
 
+    /// Passes over the comments not yet written that start inside `span`, which a verbatim slice
+    /// of the source (an attribute) has written.
+    fn skip_comments_in(&mut self, span: Span) {
+        while self.comments.get(self.next).is_some_and(|c| span.contains(c.span.start)) {
+            self.next += 1;
+        }
+    }
+
     /// Whether any comment not yet written starts inside `span`.
     fn has_comment_in(&self, span: Span) -> bool {
         self.comments[self.next..].iter().any(|c| span.contains(c.span.start))
@@ -454,6 +462,9 @@ impl<'a> Formatter<'a> {
         for attr in &modifiers.attrs {
             parts.push(text(self.slice(attr.span).to_string()));
             parts.push(if inline { text(" ") } else { hardline() });
+            // Written as is, its comments with it (`@Query(\n  // why\n  key: k)`): they are
+            // written, so the next element does not lead with them again.
+            self.skip_comments_in(attr.span);
         }
         if let Some(span) = modifiers.visibility_span {
             let word = match visibility {
