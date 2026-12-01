@@ -33,7 +33,9 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # A menu's chosen row.
          "check",
          # A trend's falling arrow (TrendItemRow), and a menu's "Not interested" (WidgetItemMenu).
-         "arrowDown", "eyeOff"]
+         "arrowDown", "eyeOff",
+         # Search's recent row and go-to-profile row, Explore's trend-graph link, a starter pack's mark.
+         "time", "user", "nodeTree", "rocket2"]
 
 def component(name):
     name = ALIASES.get(name, name)
