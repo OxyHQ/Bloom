@@ -1,0 +1,21 @@
+// `.link(href)` on a stack: a link drawn as it is (a profile's Followers count). Alone, a tap opens
+// the address with the platform's opener (`bloomLink`, none: no link); with the stack's own
+// `.onPress` the press replaces the opening, and the stack is announced as a link.
+
+public struct Stat: View {
+  let figure: String
+  var href: String? = none
+  var onOpen: (() -> Void)? = none
+
+  var body: some View {
+    VStack {
+      Text(figure)
+      HStack {
+        Text("Followers")
+      }
+      .link("https://mention.org/@nate/followers")
+      .onPress { if let open = onOpen { open() } }
+    }
+    .link(href)
+  }
+}

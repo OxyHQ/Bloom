@@ -328,6 +328,15 @@ fun Modifier.bloomRole(role: AccessibilityRole): Modifier = semantics {
   }
 }
 
+/**
+ * `.link(href)` on a stack with no `.onPress`: a tap opens `href` with the platform's opener (the
+ * browser, or the app that takes it), announced as a link; `null` is no link.
+ */
+fun Modifier.bloomLink(href: String?): Modifier = if (href == null) this else composed {
+  val uri = androidx.compose.ui.platform.LocalUriHandler.current
+  bloomOnPress({ runCatching { uri.openUri(href) } }).bloomRole(AccessibilityRole.link)
+}
+
 /** `.onLongPress { }` on a view with no `.onPress`: the hold alone; a tap passes through. */
 fun Modifier.bloomOnLongPress(action: () -> Unit): Modifier = composed {
   val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }

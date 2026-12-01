@@ -2563,7 +2563,8 @@
         "disabled",
         "hoverHighlight",
         "listMarker",
-        "avoidsKeyboard"
+        "avoidsKeyboard",
+        "link"
       ]
     },
     "zstack": {
@@ -5815,6 +5816,7 @@
     "keyboardAvoiding",
     "label",
     "lineNumbers",
+    "link",
     "live",
     "loading",
     "loops",

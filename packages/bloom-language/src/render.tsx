@@ -853,6 +853,9 @@ function plan(node: Node, env: Env): Plan {
   // A wash that answers the pointer needs the hover group it lights up in.
   if (result.own.has('hoverHighlight') && ownValue(result, 'hoverHighlight')?.value === undefined)
     result.hoverGroup = true;
+  // A stack that is a link takes presses: its press host is the anchor (`stackLink`).
+  if (node.kind === 'stack' && ownValue(result, 'link')?.value !== undefined)
+    result.pressable = true;
   if ((node.kind === 'button' || node.kind === 'fab') && result.layers.some((l) => l.glass)) {
     // A FAB is a squircle unless its chain names another shape: Bloom `Fab`'s default
     // (`DEFAULT_FAB_SHAPE`, which the tests hold this to), kept here so an older Bloom draws it too.
@@ -1487,7 +1490,7 @@ function drawNode(
   const wrappers = hostTakesLayer ? layers.slice(1) : layers;
   const outermostIsHost = wrappers.length === 0;
   const flex = flexKey(p);
-  const behaviour = behaviourProps(p);
+  const behaviour = node.kind === 'stack' ? stackLink(p, behaviourProps(p)) : behaviourProps(p);
   // A control on glass keeps its own press, focus and name: the glass only draws its fill.
   const hostBehaves = outermostIsHost || p.control !== undefined;
   const box: Outermost | undefined = outer === undefined ? undefined : { outer, used: false };
@@ -3609,6 +3612,63 @@ const TEXT_HOSTS: Record<TextStyleName, Host> = {
 };
 
 const linkPresses = new Map<string, PressHandler>();
+
+/**
+ * A stack that is a link (`.link(href)`), on its press host (the outermost): announced as a link,
+ * an anchor on the web (`href`, an address outside the app in a new tab), its `.onPress()` in
+ * place of the opening (`linkedPress`). Drawn as it is: a stack's link has no ink.
+ */
+function stackLink(
+  p: Plan,
+  behaviour: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  const href = ownValue(p, 'link')?.value as string | undefined;
+  if (href === undefined) return behaviour;
+  const props: Record<string, unknown> = { ...behaviour };
+  if (p.role === undefined) props.accessibilityRole = 'link';
+  delete props.focusable;
+  if (props.disabled !== true) props.onPress = linkedPress(href, p.onPress);
+  if (IS_WEB) {
+    props.href = href;
+    if (/^https?:/i.test(href)) props.hrefAttrs = LINK_TARGET;
+  }
+  return props;
+}
+
+/**
+ * A link's press. Without a press of its own it is the link's (`linkPress`: the anchor on the
+ * web, the platform's opener natively). With one, as Expo Router's `<Link asChild>`: natively it
+ * runs; on the web a plain click or Enter runs it instead of the anchor's navigation, and a
+ * modified click (a new tab, a window) is the browser's.
+ */
+function linkedPress(href: string, press: PressHandler | undefined): PressHandler {
+  if (press === undefined) return linkPress(href);
+  if (!IS_WEB) return press;
+  return (event) => {
+    const web = event as unknown as {
+      nativeEvent?: {
+        metaKey?: boolean;
+        ctrlKey?: boolean;
+        shiftKey?: boolean;
+        altKey?: boolean;
+        button?: number;
+      };
+      preventDefault?: () => void;
+    };
+    const mouse = web.nativeEvent;
+    if (
+      mouse !== undefined &&
+      (mouse.metaKey ||
+        mouse.ctrlKey ||
+        mouse.shiftKey ||
+        mouse.altKey ||
+        (mouse.button ?? 0) !== 0)
+    )
+      return;
+    web.preventDefault?.();
+    press(event);
+  };
+}
 
 /**
  * A link's press, as Bloom's inline link takes it: it stays in its text (not

@@ -768,7 +768,7 @@ export interface ValueModifiers {
   textStyle: TextStyleName;
   truncation: Truncation;
   selectable: boolean;
-  link: string;
+  link: string | undefined;
   textAlign: TextAlignment;
   italic: true;
   underline: true;
@@ -3231,7 +3231,7 @@ export class Node {
   selectable(value = true): Node {
     return this.set('selectable', value);
   }
-  link(value: string): Node {
+  link(value: string | undefined): Node {
     return this.set('link', value);
   }
   textAlign(value: TextAlignment): Node {
@@ -5245,6 +5245,15 @@ export interface StackView extends ViewModifiers<StackView> {
    * instead, so the region is the stack around the pressable views.
    */
   avoidsKeyboard(behavior: KeyboardBehavior, offset?: PaddingToken | Points): StackView;
+  /**
+   * A link to `href`: an anchor on the web (the address on hover, a new tab on
+   * a middle or modified click), opened outside the app on native; its
+   * `.onPress()` replaces the opening on a plain click or tap (an app's own
+   * route), as Expo Router's `<Link asChild>` does. A text or a button is drawn
+   * as Bloom's inline link (the primary ink, underlined; its `.foreground()`
+   * replaces the ink); a stack is drawn as it is, and `undefined` is no link.
+   */
+  link(href: string | undefined): StackView;
 }
 /**
  * Children over one another, later ones on top (SwiftUI's `ZStack`): the
