@@ -55,6 +55,7 @@ extern module "./models" {
   private func queryGet<T>(_ cache: QueryCacheHandle, _ key: QueryKey) -> T?
   private func querySet<T>(_ cache: QueryCacheHandle, _ key: QueryKey, _ value: T)
   private func queryUpdate<T>(_ cache: QueryCacheHandle, _ key: QueryKey, _ change: (T?) -> T?)
+  private func queryUpdateWhere<T>(_ cache: QueryCacheHandle, _ matches: (QueryKey) -> Bool, _ change: (T) -> T?)
   private func queryInvalidate(_ cache: QueryCacheHandle, _ key: QueryKey?, _ exact: Bool, _ matches: ((QueryKey) -> Bool)?, _ refetch: String)
   private func queryRefetchKeys(_ cache: QueryCacheHandle, _ key: QueryKey) async throws
   private func queryCancel(_ cache: QueryCacheHandle, _ key: QueryKey)
@@ -642,6 +643,18 @@ public final class QueryCache {
   /// Holds `change` of the value held for `key` (`none` from it changes nothing). In a
   /// `Mutation`'s `optimistic:`, it is rolled back when the mutation throws.
   public func update<T>(_ key: QueryKey, _ change: (T?) -> T?) { queryUpdate(self.handle, key, change) }
+
+  /// Holds `change` of the value of every key `matches` takes that holds one (`none` from it
+  /// leaves that key alone; a paged key is skipped). `matches` must pick keys holding values of
+  /// one type. In a `Mutation`'s `optimistic:`, every key it changes is rolled back when the
+  /// mutation throws.
+  ///
+  ///     QueryCache.shared.update(where: { key in isDesign(key, of: me) }) { (design: UserAppearance) in
+  ///       design.with(appearance: appearance)
+  ///     }
+  public func update<T>(where matches: (QueryKey) -> Bool, _ change: (T) -> T?) {
+    queryUpdateWhere(self.handle, matches, change)
+  }
 
   /// Marks every key starting with `key` stale; the ones a view reads are read again now.
   public func invalidate(_ key: QueryKey, refetch: QueryRefetch = .active) {

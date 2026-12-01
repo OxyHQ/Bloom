@@ -147,6 +147,13 @@ export function partialMatchKey(a: unknown, b: unknown): boolean {
 }
 
 /** `next` where it differs from `previous`, else `previous`'s own parts (structural sharing). */
+/** `PagedValue`'s shape (TanStack's `InfiniteData`): a paged key's value. */
+function isPagedValue(value: unknown): boolean {
+  if (!isPlainObject(value)) return false;
+  const paged = value as { readonly pages?: unknown; readonly pageParams?: unknown };
+  return Array.isArray(paged.pages) && Array.isArray(paged.pageParams);
+}
+
 export function replaceEqualDeep<T>(previous: unknown, next: T): T {
   if (previous === next) return previous as T;
   const both = Array.isArray(previous) && Array.isArray(next);
@@ -233,6 +240,8 @@ export interface InstalledClient {
       options: { queryKey: QueryKey; meta?: Record<string, unknown> },
     ): unknown;
     find?(filters: { queryKey: QueryKey; exact: true }): ClientQuery | undefined;
+    /** react-query's: the queries `filters` match (`updateWhere` takes the ones holding a value). */
+    findAll?(filters: { predicate: (query: ClientQuery) => boolean }): readonly ClientQuery[];
   };
 }
 
@@ -617,6 +626,26 @@ export class QueryCache {
       error: undefined,
     });
     this.toClient(key, entry.state.data);
+  }
+
+  /**
+   * Changes the value of every key `where` takes that holds one with
+   * `change(old)`; `undefined` from it leaves that key alone. A paged key's
+   * pages are never given to it: `where` picks keys holding values of one
+   * type. With a client installed, its matching keys that hold a value are
+   * taken in first (not as a change), so a rollback restores both caches.
+   */
+  updateWhere<T>(where: (key: QueryKey) => boolean, change: (old: T) => T | undefined): void {
+    const queries = this.writingClient
+      ? undefined
+      : this.client?.getQueryCache?.().findAll?.({ predicate: (query) => where(query.queryKey) });
+    for (const query of queries ?? [])
+      if (query.state?.data !== undefined) this.entry(query.queryKey);
+    for (const entry of this.matching({ where })) {
+      const old = entry.state.hasData ? entry.state.data : undefined;
+      if (old === undefined || old === null || isPagedValue(old)) continue;
+      this.set<T>(entry.key, () => change(old as T));
+    }
   }
 
   /**
