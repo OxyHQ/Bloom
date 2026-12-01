@@ -37,7 +37,9 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # A date picker's month steps.
          "arrowLeftS",
          # A trend's falling arrow (TrendItemRow).
-         "arrowDown"]
+         "arrowDown",
+         # A removable chip's close glyph (Chip's `RiCloseLine`).
+         "close"]
 
 def component(name):
     name = ALIASES.get(name, name)

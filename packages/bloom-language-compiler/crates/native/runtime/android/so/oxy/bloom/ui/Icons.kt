@@ -126,6 +126,8 @@ object Icons {
   val arrowLeftS = IconData(listOf("M10.8284 12.0007L15.7782 16.9504L14.364 18.3646L8 12.0007L14.364 5.63672L15.7782 7.05093L10.8284 12.0007Z"), 24f, 24f, null)
   /** `.arrowDown`: RiArrowDownLine. */
   val arrowDown = IconData(listOf("M13.0001 16.1716L18.3641 10.8076L19.7783 12.2218L12.0001 20L4.22192 12.2218L5.63614 10.8076L11.0001 16.1716V4H13.0001V16.1716Z"), 24f, 24f, null)
+  /** `.close`: RiCloseLine. */
+  val close = IconData(listOf("M11.9997 10.5865L16.9495 5.63672L18.3637 7.05093L13.4139 12.0007L18.3637 16.9504L16.9495 18.3646L11.9997 13.4149L7.04996 18.3646L5.63574 16.9504L10.5855 12.0007L5.63574 7.05093L7.04996 5.63672L11.9997 10.5865Z"), 24f, 24f, null)
 
   /** The glyph an action draws while it is on: the glyph's `Fill` form, else the glyph. */
   fun active(icon: IconData): IconData = when {
