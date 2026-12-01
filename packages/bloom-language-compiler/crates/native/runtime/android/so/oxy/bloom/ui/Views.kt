@@ -678,6 +678,18 @@ fun Avatar(
   initials: String? = null,
   // The rendition an id resolves at (Bloom's `Avatar` `variant`, `thumb` by default).
   variant: String = "thumb",
+) = Avatar(source, size.dp, modifier, name, initials, variant)
+
+/** `Avatar(url).size(28)`, or an app's own size token (`defineTokens({ avatarSize: { … } })`): a diameter. */
+@Composable
+fun Avatar(
+  source: String,
+  size: Dp,
+  modifier: Modifier = Modifier,
+  name: String? = null,
+  initials: String? = null,
+  // The rendition an id resolves at (Bloom's `Avatar` `variant`, `thumb` by default).
+  variant: String = "thumb",
 ) {
   // An id (an Oxy file id) loads through the app's resolver; with none, it is no picture.
   val source = resolveImageSource(source, variant)
@@ -690,7 +702,7 @@ fun Avatar(
       // The initial's type follows the disc as drawn: a frame past the size rungs (Profile's 82)
       // takes the large rule (Bloom's `getInitialsTextStyle`), not the rung's.
       androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier.size(size.dp).clip(CircleShape).background(tint.first),
+        modifier.size(size).clip(CircleShape).background(tint.first),
         contentAlignment = Alignment.Center,
       ) {
         BasicText(text, style = avatarInitialsType(maxWidth.value).copy(color = tint.second, fontFamily = BloomFonts.sans()))
@@ -698,7 +710,7 @@ fun Avatar(
       return
     }
   }
-  val box = modifier.size(size.dp).clip(CircleShape).background(Colors.surface)
+  val box = modifier.size(size).clip(CircleShape).background(Colors.surface)
   if (source.isEmpty()) Box(box) else BloomImage(source, ContentFit.cover, box, benchMark = false)
 }
 
