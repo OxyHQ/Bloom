@@ -7,6 +7,9 @@ test('a route whose params fill its segments is the path, as a TSX push wrote it
     '/c/ann/shop/7',
   );
   expect(routeHref('/settings')).toBe('/settings');
+  // A replacement pattern in a value is the value.
+  expect(routeHref('/p/[id]', { id: 'a$&b' })).toBe('/p/a$&b');
+  expect(routeHref('/p/[id]', { id: '$1' })).toBe('/p/$1');
 });
 
 test("anything else is expo-router's { pathname, params }", () => {

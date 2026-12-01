@@ -19,7 +19,8 @@ export function routeHref(href: string, params?: Record<string, unknown>): Href 
     if (!path.includes(segment) || text === null || !PLAIN_SEGMENT.test(text)) {
       return { pathname: href, params } as Href;
     }
-    path = path.replace(segment, text);
+    // A function, so a `$&` or `$1` in the value is itself (String.replace's patterns).
+    path = path.replace(segment, () => text);
   }
   if (/\[[^\]]*\]/.test(path)) return { pathname: href, params } as Href;
   return path as Href;
