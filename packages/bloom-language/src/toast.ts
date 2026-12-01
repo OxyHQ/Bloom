@@ -17,6 +17,15 @@ function content(value: ToastContent): ReactNode {
 }
 
 /**
+ * Hands Bloom a toast with only the arguments it was given: an absent `options`
+ * is not passed as `undefined`, so an app's mock of `@oxy.so/bloom/toast` sees
+ * the call as the source wrote it (`toast.error(m)` is called with `m` alone).
+ */
+function show<O, C>(fn: (content: C, options?: O) => string | number, value: C, options?: O) {
+  return options === undefined ? fn(value) : fn(value, options);
+}
+
+/**
  * Bloom's `toast`: a toast is an event, not a view, so it stays an imperative
  * call (from a press, an effect or a store), and Bloom's toaster draws it. Its
  * content is a title or a language view; everything else is Bloom's own.
@@ -27,18 +36,21 @@ function content(value: ToastContent): ReactNode {
  */
 export const toast = Object.assign(
   (value: ToastContent, options?: ToastOptions): string | number =>
-    bloomToast(content(value), options),
+    show(bloomToast, content(value), options),
   {
     success: (value: ToastContent, options?: Options) =>
-      bloomToast.success(content(value), options),
-    error: (value: ToastContent, options?: Options) => bloomToast.error(content(value), options),
+      show(bloomToast.success, content(value), options),
+    error: (value: ToastContent, options?: Options) =>
+      show(bloomToast.error, content(value), options),
     warning: (value: ToastContent, options?: Options) =>
-      bloomToast.warning(content(value), options),
-    info: (value: ToastContent, options?: Options) => bloomToast.info(content(value), options),
+      show(bloomToast.warning, content(value), options),
+    info: (value: ToastContent, options?: Options) =>
+      show(bloomToast.info, content(value), options),
     loading: (value: ToastContent, options?: Options) =>
-      bloomToast.loading(content(value), options),
+      show(bloomToast.loading, content(value), options),
     /** A view that is the whole row, with no title of Bloom's around it (Bloom's custom toast). */
-    custom: (value: ViewNode, options?: Options) => bloomToast.custom(toElement(value), options),
+    custom: (value: ViewNode, options?: Options) =>
+      show(bloomToast.custom, toElement(value), options),
     promise: bloomToast.promise,
     dismiss: bloomToast.dismiss,
     wiggle: bloomToast.wiggle,

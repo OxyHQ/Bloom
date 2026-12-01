@@ -203,8 +203,12 @@ describe('feedback', () => {
     toast('Saved');
     toast.success('Done', { duration: 1000 });
     toast.error(Text('Failed'));
-    expect(toastCalls[0]).toEqual(['toast', 'Saved', undefined]);
+    // An absent options argument is not passed: `toast.error(m)` reaches Bloom (and an app's
+    // mock of it) with `m` alone, never `(m, undefined)`.
+    expect(toastCalls[0]).toEqual(['toast', 'Saved']);
+    expect(toastCalls[0]).toHaveLength(2);
     expect(toastCalls[1]).toEqual(['success', 'Done', { duration: 1000 }]);
+    expect(toastCalls[2]).toHaveLength(2);
     const [method, element] = toastCalls[2] as [string, { type: unknown }];
     expect(method).toBe('error');
     expect(typeof element.type).toBe('function');

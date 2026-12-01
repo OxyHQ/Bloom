@@ -9,8 +9,9 @@ export const PopoverContent = 'PopoverContent';
 export const toastCalls: unknown[][] = [];
 const record =
   (method: string) =>
-  (content: unknown, options?: unknown): string => {
-    toastCalls.push([method, content, options]);
+  (...args: unknown[]): string => {
+    // As called: an absent options argument is not recorded as `undefined`.
+    toastCalls.push([method, ...args]);
     return `t${toastCalls.length}`;
   };
 export const toast = Object.assign(record('toast'), {
