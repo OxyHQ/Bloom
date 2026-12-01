@@ -415,6 +415,7 @@ const NODES: &[&str] = &[
     "Chip",
     "ChipRow",
     "EmptyState",
+    "Checkbox",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -446,7 +447,7 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control.
-            | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label", "disabled")
+            | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label" | "Checkbox", "disabled")
             // A chip dims itself and takes no press (its close button neither); a chip row's
             // disabled state is what it says to assistive technology, as React Native's.
             | ("Chip" | "ChipRow", "disabled")

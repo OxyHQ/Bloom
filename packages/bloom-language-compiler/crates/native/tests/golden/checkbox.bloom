@@ -1,0 +1,25 @@
+// `Checkbox($isOn, label)` on Kotlin: Bloom's checkbox beside its label, as Mention's checkout
+// ("save this card", with its hint) and community-note rating (a reason per row) draw it.
+public struct SaveCard: View {
+  @State var saveCard = false
+  @State var reasons: [String] = []
+  let reason: String
+  let saving: Bool
+
+  var body: some View {
+    VStack(spacing: .md) {
+      Checkbox($saveCard, "Save this card").description("For your next purchase")
+      Checkbox(
+        Binding(
+          get: reasons.contains(reason),
+          set: { next in reasons = next ? [..reasons, reason] : reasons.filter { r in r != reason } },
+        ),
+        reason,
+      )
+      .size(.sm)
+      .tint(.danger)
+      .disabled(saving)
+      Checkbox($saveCard).indeterminate(reasons.count > 1).readOnly()
+    }
+  }
+}
