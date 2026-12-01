@@ -222,7 +222,8 @@ private class PendingToken(val args: Any?)
 
 class QueryCache {
   private val entries = LinkedHashMap<String, QueryEntry>()
-  private var recording: OptimisticRecord? = null
+  /** The optimistic change being recorded, on the thread that runs it. */
+  private val recordings = ThreadLocal<OptimisticRecord?>()
   private val pendingMutations = LinkedHashMap<String, LinkedHashSet<PendingToken>>()
   private val mutationListeners = LinkedHashSet<() -> Unit>()
   private var focusStop: (() -> Unit)? = null
@@ -452,13 +453,16 @@ class QueryCache {
   /** Sets the key's value; `null` changes nothing. */
   fun set(key: QueryKey, value: Any?) = update(key) { value }
 
-  /** Changes the key's value with `change(old)`; `null` from it changes nothing. */
-  fun update(key: QueryKey, change: (Any?) -> Any?) = locked {
-    val entry = entry(key)
-    val old = if (entry.state.hasData) entry.state.data else null
-    val next = change(old) ?: return
-    remember(entry)
-    write(entry, entry.state.copy(data = replaceEqualDeep(old, next), hasData = true, updatedAt = dataNow(), error = null))
+  /** Changes the key's value with `change(old)`; `null` from it changes nothing. `change` runs with no lock held. */
+  fun update(key: QueryKey, change: (Any?) -> Any?) {
+    val held = locked { entry(key).state.takeIf { it.hasData }?.data }
+    val next = change(held) ?: return
+    locked {
+      val entry = entry(key)
+      val old = if (entry.state.hasData) entry.state.data else null
+      remember(entry)
+      write(entry, entry.state.copy(data = replaceEqualDeep(old, next), hasData = true, updatedAt = dataNow(), error = null))
+    }
   }
 
   /** Marks the matching keys stale; the observed ones are read again now (`active`), every one (`all`) or none. */
@@ -505,16 +509,16 @@ class QueryCache {
   // ---- optimistic changes ---------------------------------------------------
 
   /** Runs `change` recording the value of every key it sets first, so `rollback` restores them all. */
-  fun optimistic(change: () -> Unit): OptimisticRecord = locked {
+  fun optimistic(change: () -> Unit): OptimisticRecord {
     val record = OptimisticRecord()
-    val outer = recording
-    recording = record
+    val outer = recordings.get()
+    recordings.set(record)
     try {
       change()
     } finally {
-      recording = outer
+      recordings.set(outer)
     }
-    record
+    return record
   }
 
   /** Puts back what an optimistic change replaced. */
@@ -570,7 +574,7 @@ class QueryCache {
   }
 
   private fun remember(entry: QueryEntry) {
-    val record = recording ?: return
+    val record = recordings.get() ?: return
     if (!record.snapshots.containsKey(entry.hash)) record.snapshots[entry.hash] = Snapshot(entry.key, entry.state)
   }
 

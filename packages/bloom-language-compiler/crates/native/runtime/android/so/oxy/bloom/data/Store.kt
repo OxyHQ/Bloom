@@ -14,6 +14,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.asContextElement
 
 // ---- definitions --------------------------------------------------------------------------
 
@@ -194,7 +195,11 @@ class Store(val persister: Persister? = null, private val persistMaxAgeMs: Doubl
   private val listDefinitionsHeld = LinkedHashMap<String, ListDefinition>()
   private var batchDepth = 0
   private val pending = LinkedHashSet<() -> Unit>()
-  private var layerScope: Layer? = null
+  /** The layer an action's `optimistic` is writing, on the thread that runs it. */
+  private val layerScopes = ThreadLocal<Layer?>()
+  private var layerScope: Layer?
+    get() = layerScopes.get()
+    set(value) = layerScopes.set(value)
   private val dirtyRecords = LinkedHashSet<Slot>()
   private val dirtyLists = LinkedHashSet<ListSlot>()
   private var cancelFlush: (() -> Unit)? = null
@@ -253,14 +258,19 @@ class Store(val persister: Persister? = null, private val persistMaxAgeMs: Doubl
 
   // ── notification ────────────────────────────────────────────
 
-  /** Runs `fn` with every listener told once, after it returns. */
-  fun <T> batch(fn: () -> T): T = locked {
-    batchDepth += 1
+  /**
+   * Runs `fn` with every listener told once, after it returns. `fn` is the caller's code (a realtime
+   * handler, an optimistic change): it runs with no lock held, and each write it makes takes it.
+   */
+  fun <T> batch(fn: () -> T): T {
+    locked { batchDepth += 1 }
     try {
-      fn()
+      return fn()
     } finally {
-      batchDepth -= 1
-      if (batchDepth == 0) flushListeners()
+      locked {
+        batchDepth -= 1
+        if (batchDepth == 0) flushListeners()
+      }
     }
   }
 
@@ -381,9 +391,9 @@ class Store(val persister: Persister? = null, private val persistMaxAgeMs: Doubl
 
   // ── optimistic layers ───────────────────────────────────────
 
-  /** Runs `fn` with record and list writes captured as one new layer. */
-  fun layer(fn: () -> Unit): Layer = locked {
-    val scope = Layer(nextLayerId++)
+  /** Runs `fn` with this thread's record and list writes captured as one new layer. */
+  fun layer(fn: () -> Unit): Layer {
+    val scope = locked { Layer(nextLayerId++) }
     val outer = layerScope
     layerScope = scope
     try {
@@ -391,7 +401,7 @@ class Store(val persister: Persister? = null, private val persistMaxAgeMs: Doubl
     } finally {
       layerScope = outer
     }
-    scope
+    return scope
   }
 
   /** Writes a layer into the server copy of every record and list it touched, then removes it. */
@@ -671,6 +681,8 @@ private fun listJson(state: ListState): String {
 // ---- which store a call acts on (root.ts) -------------------------------------------------------
 
 private var active: Store? = null
+
+/** The store in scope on this thread; `withStoreAcross` carries it across a coroutine's suspensions. */
 private val scoped = ThreadLocal<Store?>()
 
 /** The store a call acts on: the one in scope (`withStore`), else the active one (made if none). */
@@ -681,6 +693,10 @@ fun activeStore(): Store? = locked { active }
 
 /** Makes `store` the one calls act on (an account's). */
 fun setActiveStore(store: Store?) = locked { active = store }
+
+/** Runs `fn` with `store` in scope, across its suspensions (a server call's answer is written to its store). */
+suspend fun <T> withStoreAcross(store: Store, fn: suspend () -> T): T =
+  kotlinx.coroutines.withContext(scoped.asContextElement(store)) { fn() }
 
 /** Runs `fn` with `store` in scope (synchronously, on this thread). */
 fun <T> withStore(store: Store, fn: () -> T): T {

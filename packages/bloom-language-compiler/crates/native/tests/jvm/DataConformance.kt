@@ -643,9 +643,35 @@ private fun threads(): Boolean {
   cache.set(listOf("threads", "listen"), "v")
   stop()
   observer.dispose()
+  // The app's code a store or cache write calls: a batch (a realtime handler), an updater, an entity's change.
+  val store = Store()
+  setActiveStore(store)
+  val batched = store.batch { otherThreadReads() }
+  var updated = "not called"
+  cache.update(listOf("threads", "update")) { updated = otherThreadReads(); "v" }
+  val notes = modelRegister("ThreadNote", KeyPath<Any?, String>("id") { (it as Map<*, *>)["id"] as String }, false)
+  modelInsert(notes, listOf(mapOf("id" to "1")))
+  var changed = "not called"
+  modelUpdate<Any?>(notes, "1") { changed = otherThreadReads(); it }
+  // An action's answer is written to the store it was called in, though another became active meanwhile.
+  val gate = CompletableDeferred<Unit>()
+  val call =
+    actionMake<Any?, Any?>("thread-action", null) { _ ->
+      gate.await()
+      modelInsert(notes, listOf(mapOf("id" to "2")))
+    }
+  val done = DataRuntime.scope.async(start = CoroutineStart.UNDISPATCHED) { actionCall<Any?, Any?>(call, null) }
+  setActiveStore(Store())
+  gate.complete(Unit)
+  kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(10_000) { done.await() } }
+  val landed = if (so.oxy.bloom.data.withStore(store) { modelGet<Any?>(notes, "2") } != null) "ok" else "in another store"
+  setActiveStore(null)
   cache.clear()
-  println("data-conformance: threads: a fetch reads on another thread: $fetched; a listener does: $heard")
-  return fetched == "ok" && heard == "ok"
+  println(
+    "data-conformance: threads: a fetch reads on another thread: $fetched; a listener does: $heard; " +
+      "a batch: $batched; an updater: $updated; an entity change: $changed; an action's answer in its store: $landed",
+  )
+  return listOf(fetched, heard, batched, updated, changed, landed).all { it == "ok" }
 }
 
 fun main(args: Array<String>) {

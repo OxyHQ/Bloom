@@ -18,10 +18,9 @@ class Entity internal constructor(val definition: EntityDefinition) {
   /** Replaces a held record by what `next` gives (`null`: removes it). Inside `optimistic`, the action's layer. */
   fun update(id: String, next: (Any) -> Any?): Boolean {
     val store = currentStore()
-    return locked {
-      val current = store.read(definition, id) ?: return false
-      store.replace(definition, id, next(current))
-    }
+    // `next` is the caller's: it runs with no lock held.
+    val current = store.read(definition, id) ?: return false
+    return store.replace(definition, id, next(current))
   }
 
   /** Removes the record from memory, disk and every list of this entity. */
@@ -45,10 +44,8 @@ class EntityList internal constructor(val definition: ListDefinition) {
   /** Writes a key's list from its own state, beneath any layer. */
   fun set(key: String, next: (ListState?) -> ListState?) {
     val store = currentStore()
-    locked {
-      val slot = store.listSlot(definition, key, true)!!
-      store.setList(slot, next(slot.base))
-    }
+    val slot = store.listSlot(definition, key, true)!!
+    store.setList(slot, next(locked { slot.base }))
   }
 
   /** Puts ids at `at` (default: the end), skipping those held; inside `optimistic`, the action's layer. */
