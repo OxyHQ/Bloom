@@ -352,6 +352,8 @@ impl InitMode {
 /// in source order (innermost first).
 struct Chain<'e> {
     name: &'e str,
+    /// The base call's expression (`EmptyState(t)`), whose resolution the checker keeps.
+    id: bloom_lang::backend::ExprId,
     call: &'e Call,
     mods: Vec<(&'e str, &'e Call)>,
 }
@@ -400,7 +402,7 @@ fn unwind(expr: &Expr) -> Option<Chain<'_>> {
             }
             ExprKind::Name(name) => {
                 mods.reverse();
-                return Some(Chain { name, call, mods });
+                return Some(Chain { name, id: at.id, call, mods });
             }
             _ => return None,
         }
@@ -5374,8 +5376,17 @@ impl<'a> Emitter<'a> {
             (None, true) => None,
             (None, false) => Some(format!("Modifier{}", layout.concat())),
         };
-        // A view the program declares under a node's name (its own `Section`) is the program's.
-        let drawn = if NODES.contains(&chain.name) && !self.decls.views.contains_key(chain.name) {
+        // A view the program declares under a node's name (its own `Section`) is the program's; a
+        // constant naming one of its views (`let EmptyState = EmptyStateView`) is not, where the
+        // checker reads the call as the language's node (that module's own `EmptyState(t)`).
+        let node = NODES.contains(&chain.name)
+            && (!self.decls.views.contains_key(chain.name)
+                || self.decls.view_aliases.contains_key(chain.name)
+                    && matches!(
+                        self.file.checked.calls.get(&chain.id),
+                        Some(bloom_lang::backend::CallRes::Node(_))
+                    ));
+        let drawn = if node {
             self.node(&chain, &node_mods, modifier, indent)
         } else if self.decls.views.contains_key(chain.name) || self.is_local_view_fn(chain.name) {
             for (name, call) in &node_mods {
