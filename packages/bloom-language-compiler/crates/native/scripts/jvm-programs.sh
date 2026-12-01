@@ -43,6 +43,7 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
   dir=${program%%:*}; harness=${program##*:}
   src="$HERE/tests/jvm/$dir"
   [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"
+  [ "$dir" = regex ] && src="$OUT/regex-pkg"
   std=(); extra=()
   if [ "$dir" = actor-reentrancy ]; then
     rm -rf "$OUT/actor-pkg" && cp -r "$src" "$OUT/actor-pkg" && src="$OUT/actor-pkg"
