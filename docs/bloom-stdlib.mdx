@@ -1230,7 +1230,7 @@ log.error("like failed: \(error.localizedDescription)")
 ```
 
 Lines go to the console (`debug` only in development builds) unless a sink is
-installed (a crash reporter's binding, a test).
+installed (`Logger.setSink`: an app's own logger, a crash reporter, a test).
 
 ### `enum LogLevel`
 
@@ -1259,6 +1259,7 @@ Logs for one part of an app.
 - `func warning(_ message: String)`: Something went wrong and was recovered from.
 - `func error(_ message: String)`: Something failed.
 - `func fault(_ message: String)`: A bug: a state the code holds impossible.
+- `static func setSink(_ sink: (LogLevel, String, String, String) -> Void)`: Sends every line from now on (every `Logger`'s, and `print`'s) to `sink` instead of the console: its level, subsystem, category and message. An app installs its own logger or crash reporter here, once at start; `debug` lines still reach it only in development builds.
 
 ### `func print(_ message: String)`
 

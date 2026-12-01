@@ -22,3 +22,8 @@ internal fun logLine(level: String, subsystem: String, category: String, message
 
 /** Whether `Logger.debug` lines are kept: a development (debuggable) build's. */
 internal fun isDevelopment(): Boolean = bloomDevelopment
+
+/** `Logger.setSink`: every line from now on goes to `sink` (level, subsystem, category, message). */
+internal fun setLogSink(sink: (String, String, String, String) -> Unit) {
+  bloomLogSink = sink
+}
