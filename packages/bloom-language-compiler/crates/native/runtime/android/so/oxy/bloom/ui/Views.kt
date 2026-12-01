@@ -1010,10 +1010,14 @@ fun Button(
   loading: Boolean = false,
   // `.pressed(on)`: a toggle's state (`pressed`, `aria-pressed`); none for a plain button.
   pressed: Boolean? = null,
+  inverted: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val (font, weight) = buttonType(size)
-  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, loading = loading, pressed = pressed, modifier = modifier)
+  Button(
+    content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) },
+    onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, modifier = modifier,
+  )
 }
 
 /**
@@ -1044,6 +1048,9 @@ fun Button(
   pressed: Boolean? = null,
   // `.label("Share")`: what assistive technology reads (an icon-only button's name).
   label: String? = null,
+  // `.inverted()`: the theme's text colour as the fill and its background as the label, a
+  // high-contrast action (Bloom's `inverted`: a signed-out banner's "Create account").
+  inverted: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val named = if (label == null) modifier else modifier.semantics { contentDescription = label }
@@ -1057,6 +1064,7 @@ fun Button(
   // (`resolveCanonicalButtonPalette`'s `neutralBase`); plain, the secondary text.
   val neutral = tint == Tone.neutral
   val (rest, restFg) = when {
+    inverted -> Colors.foreground to Colors.background
     neutral && style == ButtonStyle.plain -> Colors.transparent to Colors.muted
     neutral && style != ButtonStyle.glass && style != ButtonStyle.glassProminent -> Colors.card to Colors.foreground
     else -> when (style) {
