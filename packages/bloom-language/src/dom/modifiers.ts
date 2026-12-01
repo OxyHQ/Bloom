@@ -548,5 +548,13 @@ export const m$onSubmit = /* @__PURE__ */ ownModifier('onSubmit');
 export const m$autoFocus = /* @__PURE__ */ ownModifier('autoFocus');
 export const m$maxLength = /* @__PURE__ */ ownModifier('maxLength');
 export const m$focused = /* @__PURE__ */ ownModifier('focused');
+// A list row's own (`ListItem`).
+export const m$supporting = /* @__PURE__ */ ownModifier('supporting');
+export const m$supportingLines = /* @__PURE__ */ ownModifier('supportingLines');
+export const m$content = /* @__PURE__ */ ownModifier('content');
+export const m$footnote = /* @__PURE__ */ ownModifier('footnote');
+export const m$density = /* @__PURE__ */ ownModifier('density');
+export const m$compactPadding = /* @__PURE__ */ ownModifier('compactPadding');
+export const m$active = /* @__PURE__ */ ownModifier('active');
 export const m$editable = /* @__PURE__ */ ownModifier('editable');
 export const m$onClearText = /* @__PURE__ */ ownModifier('onClearText');

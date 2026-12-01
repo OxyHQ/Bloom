@@ -62,6 +62,8 @@ pub(crate) const NODES: &[&str] = &[
     "TextField",
     "SecureField",
     "Search",
+    // A list row (`list-item.ts`).
+    "ListItem",
 ];
 
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
@@ -162,6 +164,14 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "focused",
     "editable",
     "onClearText",
+    // A list row's own (`ListItem`).
+    "supporting",
+    "supportingLines",
+    "content",
+    "footnote",
+    "density",
+    "compactPadding",
+    "active",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",
@@ -183,6 +193,7 @@ const DISABLED_KEEPERS: &[&str] = &[
     "checkbox",
     "search",
     "settingsSelect",
+    "listItem",
 ];
 
 /// A view being emitted for the DOM.
