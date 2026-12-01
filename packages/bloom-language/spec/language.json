@@ -3427,9 +3427,11 @@
         "onboarding",
         "query",
         "onDrop",
+        "contentAlignment",
         "id"
       ],
-      "size": "sidebarSize"
+      "size": "sidebarSize",
+      "params": { "footer": ["view"] }
     },
     "navItem": {
       "constructors": ["NavItem"],

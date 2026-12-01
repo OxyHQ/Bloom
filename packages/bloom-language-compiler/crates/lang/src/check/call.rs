@@ -3873,6 +3873,51 @@ impl Checker<'_> {
         );
     }
 
+    /// `.sidebar(value)` on an `AppLayout`: `value` is a `Sidebar` node, whose rows, look and
+    /// footer Bloom's `AppShell` draws as its sidebar, rail and drawer. Any other view is B0502,
+    /// its fix the view as the `Sidebar`'s content. (A destination's `.sidebar(Bool)` is another.)
+    fn shell_sidebar(&mut self, value: &Expr) {
+        self.child_slots.insert(value.id);
+        // A node's chain keeps its kind (`Sidebar().surface(.plain)` is a `sidebar` view), and so
+        // does a `let` or a property bound to one.
+        let ty = self.expr(value, None);
+        if matches!(self.resolve(&ty), Ty::View(Some("sidebar")) | Ty::Unknown) {
+            return;
+        }
+        let text = self.source[value.span.start as usize..value.span.end as usize].to_string();
+        self.report(
+            Diagnostic::error("B0502", value.span, "an `AppLayout`'s `.sidebar` takes a `Sidebar`")
+                .label("not a `Sidebar` node")
+                .help("the shell draws a `Sidebar` as its sidebar, rail and drawer: `.sidebar(Sidebar()…)`")
+                .fix(value.span, format!("Sidebar({text})"))
+                .docs(ui::modifier_docs("sidebar")),
+        );
+    }
+
+    /// A builder of one parameter of type `ty` (a sidebar's `.footer { collapsed in … }`): each
+    /// line a child, as `builder_closure`'s, drawn again from the value it is handed.
+    fn param_builder(&mut self, closure: &Closure, ty: Ty) {
+        self.push();
+        let params: Vec<LocalId> = closure
+            .params
+            .iter()
+            .map(|param| self.declare(&param.name, ty.clone(), LocalKind::Param))
+            .collect();
+        self.builder(&closure.body);
+        self.pop();
+        self.out.closures.insert(
+            closure.span,
+            ClosureInfo {
+                params,
+                is_async: false,
+                ret: Ty::View(None),
+                builder: true,
+                null_ret: false,
+                returns_first: false,
+            },
+        );
+    }
+
     /// The props of `ns.name` when the module `file` exports it as a component.
     fn namespace_component(&mut self, file: &Rc<crate::ts::TsFile>, ns: &str, name: &str) -> Option<Ty> {
         let mut mapper = crate::ts::Mapper {
@@ -4382,6 +4427,14 @@ impl Checker<'_> {
                 // The trailing closure.
                 let trailing = call.trailing.as_ref().expect("counted");
                 match kind {
+                    // `Sidebar().footer { collapsed in … }`: drawn from whether the sidebar is folded.
+                    ParamKind::View
+                        if name.name == "footer"
+                            && trailing.params.len() == 1
+                            && matches!(self.resolve(recv), Ty::View(Some("sidebar"))) =>
+                    {
+                        self.param_builder(trailing, Ty::Bool)
+                    }
                     ParamKind::Children | ParamKind::View => self.builder_closure(trailing),
                     _ => {
                         let expected = modifier_closure(node_kind, &name.name, trailing.params.len());
@@ -4392,6 +4445,12 @@ impl Checker<'_> {
                 continue;
             }
             let value = positional[index];
+            // An `AppLayout`'s `.sidebar(Sidebar()…)`: the shell's sidebar is a `Sidebar` node, never
+            // any view.
+            if name.name == "sidebar" && matches!(self.resolve(recv), Ty::View(Some("appLayout"))) {
+                self.shell_sidebar(value);
+                continue;
+            }
             match kind {
                 ParamKind::Token(set) => self.token_arg(value, &set, &name.name),
                 ParamKind::TokenOrPoints(set) => self.points_arg(value, &set, &name.name),

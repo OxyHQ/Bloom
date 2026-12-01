@@ -672,6 +672,7 @@ export interface ValueModifiers {
   /** The shell's panel this page fills the row with (Bloom's `panelLayout.expandedPanel`). */
   expandedPanel: PanelId;
   drawer: ShellDrawer;
+  collapsedFooter: SidebarFooter;
   gutter: SpaceToken;
   panelGap: SpaceToken;
   hideBelow: BreakpointToken | number;
@@ -2902,7 +2903,9 @@ export class Node {
   onReselect(value: ((name: string) => void) | undefined): Node {
     return this.set('onReselect', value);
   }
-  footer(content: Child, options?: ScreenFooter | SheetFooter): Node {
+  footer(content: Child | SidebarFooter, options?: ScreenFooter | SheetFooter): Node {
+    // A sidebar's footer of whether it is folded (`.footer { collapsed in … }`): a value of its own.
+    if (typeof content === 'function') return this.set('collapsedFooter', content);
     return this.with({ kind: 'footer', key: 'footer', content, options });
   }
   screenKind(value: ScreenKind): Node {
@@ -5993,6 +5996,9 @@ export interface BottomSheetView extends ViewNode {
   label(value: string | undefined): BottomSheetView;
 }
 
+/** A sidebar's footer drawn from whether the sidebar is folded to its icons. */
+export type SidebarFooter = (collapsed: boolean) => Child;
+
 /**
  * Bloom `Sidebar`: the app's navigation column. Its rows are `NavItem`s (its
  * destinations; `.secondary()` ones pinned at its foot) and `TreeSection`s
@@ -6011,8 +6017,13 @@ export interface SidebarView extends ViewNode {
   header(value: ViewNode | false): SidebarView;
   /** A row of controls under the header, kept in view. */
   toolbar(...value: Child[]): SidebarView;
-  /** What stays at its foot, under the rows. */
-  footer(content: Child): SidebarView;
+  /**
+   * What stays at its foot, under the rows: a view, or one drawn from whether
+   * the sidebar is folded to its icons (`.footer { collapsed in … }`).
+   */
+  footer(content: Child | SidebarFooter): SidebarView;
+  /** `start` (default) pins the logo at the top; `center` groups the parts. */
+  contentAlignment(value: ContentAlignment): SidebarView;
   /** `panel` (default) or the narrow `rail`. */
   variant(value: SidebarVariant): SidebarView;
   /** `card` (default), `plain` or `docked`. */
