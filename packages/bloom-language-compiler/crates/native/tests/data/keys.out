@@ -1,0 +1,16 @@
+> hash ["feed",{"b":1,"a":2}]
+["feed",{"a":2,"b":1}]
+> hash ["feed",{"a":2,"b":1}]
+["feed",{"a":2,"b":1}]
+> hash ["post",1,true,null,"a\"b"]
+["post",1,true,null,"a\"b"]
+> hash ["n",1.5,-0.25,100]
+["n",1.5,-0.25,100]
+> prefix ["feed","home",1] ["feed"]
+true
+> prefix ["feed","home"] ["feed","home",1]
+false
+> prefix ["posts"] ["feed"]
+false
+> prefix ["feed",{"a":1}] ["feed",{"a":1}]
+true

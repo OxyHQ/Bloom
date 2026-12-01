@@ -1,0 +1,32 @@
+# test/keyed-queries.test.tsx's three cases (format-app's KeyedQueries.bloom) on the data layer:
+# two readers of one key share one read; an optimistic edit is rolled back when the mutation
+# throws; a fresh value comes from the cache without reading.
+fetcher load manual
+observe feed ["kfeed","home"] load stale=60000
+observe count ["kfeed","home"] load select=count
+view feed
+view count
+calls load
+resolve load ["a","b"]
+view feed
+view count
+drop feed
+drop count
+calls load
+
+set ["kname"] "before"
+fetcher send manual
+mutate r1 ["rename"] "after" send optimistic=["kname"]:"after"
+get ["kname"]
+pendingargs ["rename"]
+reject send refused
+await r1
+get ["kname"]
+pendingargs ["rename"]
+
+fetcher spec counter v
+fetch f1 ["kfeed","spec"] spec stale=60000
+await f1
+fetch f2 ["kfeed","spec"] spec stale=60000
+await f2
+calls spec

@@ -1,0 +1,47 @@
+> fetcher a counter a
+> observe one ["a"] a stale=1000
+call a #1
+> view one
+one: value="a1" error=none updated=+0
+> drop one
+> advance 500
+> observe two ["a"] a stale=1000
+> view two
+two: value="a1" error=none updated=+0
+> calls a
+a: 1 call(s); aborted: none; open: none
+> advance 600
+> view two
+two: value="a1" stale error=none updated=+0
+> drop two
+> observe three ["a"] a stale=1000
+call a #2
+> view three
+three: value="a2" error=none updated=+1100
+> calls a
+a: 2 call(s); aborted: none; open: none
+> invalidate ["a"]
+call a #3
+> view three
+three: value="a3" error=none updated=+1100
+> calls a
+a: 3 call(s); aborted: none; open: none
+> invalidate ["a"] refetch=none
+> view three
+three: value="a3" stale error=none updated=+1100
+> calls a
+a: 3 call(s); aborted: none; open: none
+> drop three
+> fetcher b counter b
+> observe bee ["b","x"] b stale=100000
+call b #1
+> drop bee
+> invalidate ["b"]
+> calls b
+b: 1 call(s); aborted: none; open: none
+> invalidate ["b"] refetch=all
+call b #2
+> calls b
+b: 2 call(s); aborted: none; open: none
+> get ["b","x"]
+["b","x"] = "b2"

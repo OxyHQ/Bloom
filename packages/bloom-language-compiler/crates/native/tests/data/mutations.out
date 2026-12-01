@@ -1,0 +1,40 @@
+> set ["post","1"] {"likes":1}
+> fetcher like manual
+> mutate m1 ["like"] "1" like optimistic=["post","1"]:{"likes":2}
+call like #1
+> mutate m2 ["like"] "2" like
+call like #2
+> pendingargs ["like"]
+pending ["like"]: ["1","2"]
+> get ["post","1"]
+["post","1"] = {"likes":2}
+> resolve like "ok"
+> await m1
+m1: ok "ok"
+> pendingargs ["like"]
+pending ["like"]: ["2"]
+> get ["post","1"]
+["post","1"] = {"likes":2}
+> reject like "no"
+> await m2
+m2: error "no"
+> pendingargs ["like"]
+pending ["like"]: []
+> update ["list"] append "a"
+> update ["list"] append "b"
+> get ["list"]
+["list"] = ["a","b"]
+> update ["list"] none
+> get ["list"]
+["list"] = ["a","b"]
+> set ["obj"] {"a":[1,2],"b":{"c":true}}
+> capture ["obj"]
+> set ["obj"] {"a":[1,2],"b":{"c":true}}
+> same ["obj"]
+same: true
+> set ["obj"] {"a":[1,3],"b":{"c":true}}
+> same ["obj"]
+same: false
+> remove ["obj"]
+> get ["obj"]
+["obj"] = none

@@ -1,0 +1,20 @@
+# An unobserved key leaves memory after gcTime (default 5 minutes); an observed one stays.
+fetcher v value "v"
+observe a ["g","a"] v gc=1000
+drop a
+holds ["g","a"]
+advance 999
+holds ["g","a"]
+advance 1
+holds ["g","a"]
+observe b ["g","b"] v
+advance 600000
+holds ["g","b"]
+drop b
+advance 299999
+holds ["g","b"]
+advance 1
+holds ["g","b"]
+set ["g","c"] 1
+advance 300000
+holds ["g","c"]
