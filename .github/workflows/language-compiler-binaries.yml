@@ -16,15 +16,29 @@ name: Language compiler binaries
 # shared release downloads into its checkout before it packs, so the release
 # publishes exactly the addons this run built and verified.
 #
-# Otherwise only a pull request that changes the compiler (or this workflow)
-# runs it: five runners per run, and the org's former free plan shared 20 concurrent
-# jobs across every repo (Team has 60). main is not rebuilt on push; a new compiler version
-# is rebuilt and verified by the release that publishes it.
+# Otherwise (2026-12-01, owner-approved, to keep its five runners per run out of
+# the org's shared hosted line on every pull request push):
+# - a pull request runs it only when it changes the compiler's Rust crates
+#   (packages/bloom-language-compiler/crates/) or this workflow;
+# - every merge group whose changes touch the compiler (the crates, its JS, the
+#   DOM runtime it embeds, or this workflow) runs it, so the binaries are built
+#   and installed on every platform before such a change lands. merge_group has
+#   no path filter, so the `scope` job reads the group's diff and the builds
+#   skip when nothing of the compiler changed;
+# - a push to main that touches the compiler runs it again, on the merged tree.
+# A new compiler version is still rebuilt and verified by the release that
+# publishes it.
 
 on:
   pull_request:
     # ready_for_review: a draft builds nothing (below); marking it ready does.
     types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - packages/bloom-language-compiler/crates/**
+      - .github/workflows/language-compiler-binaries.yml
+  merge_group:
+  push:
+    branches: [main]
     paths:
       - packages/bloom-language-compiler/**
       # The DOM runtime the compiler embeds (`include_str!`), published by the language.
@@ -54,12 +68,46 @@ env:
   RUST_TOOLCHAIN: 1.99.0
 
 jobs:
+  # Whether this run builds. Only a merge group can arrive without a compiler
+  # change (it has no path filter): it builds when the group's diff touches
+  # the compiler, the DOM runtime it embeds, or this workflow. Every other
+  # event was already filtered by its paths (or is a release call or a
+  # dispatch), so it builds. A diff that cannot be read builds.
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      compiler: ${{ steps.diff.outputs.compiler }}
+    steps:
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.merge_group.base_sha }}
+          HEAD: ${{ github.event.merge_group.head_sha }}
+        run: |
+          if [[ "$EVENT" != merge_group ]]; then echo compiler=true >>"$GITHUB_OUTPUT"; exit 0; fi
+          # The compare API lists at most 300 files; a longer list builds.
+          if ! files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --jq 'if (.files | length) >= 300 then "packages/bloom-language-compiler/(many)" else .files[].filename end'); then
+            echo "::warning::could not read the merge group's diff; building"
+            echo compiler=true >>"$GITHUB_OUTPUT"; exit 0
+          fi
+          if grep -qE '^(packages/bloom-language-compiler/|packages/bloom-language/src/dom/|\.github/workflows/language-compiler-binaries\.yml$)' <<<"$files"; then
+            echo compiler=true >>"$GITHUB_OUTPUT"
+          else
+            echo "No compiler change in this merge group: the builds skip."
+            echo compiler=false >>"$GITHUB_OUTPUT"
+          fi
+
   build:
     name: Build ${{ matrix.target }}
+    needs: scope
     # A draft pull request builds nothing, to spare the shared runners (pack and
     # install need build, so they skip too). workflow_call and dispatch carry no
     # pull request, so they always build.
-    if: github.event.pull_request.draft != true
+    if: github.event.pull_request.draft != true && needs.scope.outputs.compiler == 'true'
     # The two x86-64 Linux builds (gnu and the WASI fallback) take the
     # self-hosted seldon-ci pool under Seldon-first routing (validate.yml's
     # comment; OxyHQ/oxy docs/engineering/build-and-deploy.md): only while the
