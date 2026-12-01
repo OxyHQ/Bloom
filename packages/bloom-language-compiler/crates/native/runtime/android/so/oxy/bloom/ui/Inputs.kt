@@ -74,6 +74,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import so.oxy.bloom.std.Binding
 import kotlin.math.roundToInt
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import kotlinx.coroutines.launch
 
 // ---- the tokens the inputs take (spec `enums`) ------------------------------------------------
 
@@ -408,6 +419,46 @@ fun TextField(
   revealable: Boolean = false,
   secure: Boolean = false,
   modifier: Modifier = Modifier,
+) = FieldInput(
+  text, label, placeholder, size, disabled, invalid, icon, trailingIcon, keyboard, inputMode,
+  autocapitalize, autocorrect, contentType, submitLabel, onSubmit, autoFocus, maxLength, focused,
+  editable, revealable, secure, modifier = modifier,
+)
+
+/**
+ * The text field Bloom's `TextField` shell draws, for [TextField], [SecureField] and [Search]: a
+ * search is a pill (`shape`) at least `minHeight` tall (the touch target), with the ✕ that clears
+ * it while it has text (`clearable`), the search key and no autocorrect or capitals by default,
+ * and a press that focuses it selects its text (`selectOnPress`).
+ */
+@Composable
+internal fun FieldInput(
+  text: Binding<String>,
+  label: String,
+  placeholder: String?,
+  size: ControlSize,
+  disabled: Boolean,
+  invalid: Boolean,
+  icon: IconData?,
+  trailingIcon: IconData?,
+  keyboard: Keyboard?,
+  inputMode: InputMode?,
+  autocapitalize: Autocapitalize?,
+  autocorrect: Boolean?,
+  contentType: ContentType?,
+  submitLabel: SubmitLabel?,
+  onSubmit: (() -> Unit)?,
+  autoFocus: Boolean,
+  maxLength: Long?,
+  focused: Binding<Boolean>?,
+  editable: Boolean,
+  revealable: Boolean,
+  secure: Boolean,
+  shape: Shape = RoundedCornerShape(FIELD_RADIUS),
+  minHeight: Dp = 0.dp,
+  search: Boolean = false,
+  onClearText: (() -> Unit)? = null,
+  modifier: Modifier = Modifier,
 ) {
   val field = LocalFieldControl.current
   val isInvalid = invalid || field?.invalid == true
@@ -417,8 +468,16 @@ fun TextField(
   var revealed by remember { mutableStateOf(false) }
   val requester = remember { FocusRequester() }
   val focusManager = LocalFocusManager.current
-  val h = fieldHeight(size)
-  val shape = RoundedCornerShape(FIELD_RADIUS)
+  val h = maxOf(fieldHeight(size), minHeight)
+  val scope = rememberCoroutineScope()
+  // The text and its selection, the binding's text kept (Compose's `String` field's own state).
+  val value = text.get()
+  var state by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+  val shown = if (state.text == value) state else state.copy(text = value, selection = TextRange(value.length))
+  SideEffect { if (state != shown) state = shown }
+  // Search's select-on-press: a press that focuses it selects its text once, after the press has
+  // put the caret; a focus from code (`.autoFocus`, the ✕) selects nothing.
+  var pressed by remember { mutableStateOf(false) }
 
   if (autoFocus) LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
   val wanted = focused?.get()
@@ -435,6 +494,7 @@ fun TextField(
     keyboard != null -> keyboard.compose()
     else -> KeyboardType.Text
   }
+  val defaultIme = if (search) ImeAction.Search else ImeAction.Done
   val submit: () -> Unit = {
     if (onSubmit != null) onSubmit()
     if (submitLabel == SubmitLabel.next && onSubmit == null) {
@@ -472,15 +532,19 @@ fun TextField(
       Icon(icon, IconSize.md, iconColor, Modifier.padding(end = 2.dp))
     }
     Box(Modifier.weight(1f).fillMaxHeight().padding(start = 4.dp), contentAlignment = Alignment.CenterStart) {
-      val value = text.get()
       if (value.isEmpty() && placeholder != null) {
         BasicText(placeholder, style = valueStyle.copy(color = placeholderColor), maxLines = 1)
       }
       BasicTextField(
-        value = value,
+        value = shown,
         onValueChange = { next ->
           val limit = maxLength?.toInt()
-          text.set(if (limit != null && next.length > limit) next.take(limit) else next)
+          val capped = if (limit != null && next.text.length > limit) {
+            val t = next.text.take(limit)
+            next.copy(text = t, selection = TextRange(minOf(next.selection.start, limit), minOf(next.selection.end, limit)))
+          } else next
+          state = capped
+          if (capped.text != value) text.set(capped.text)
         },
         enabled = !isDisabled,
         readOnly = !editable,
@@ -490,10 +554,10 @@ fun TextField(
         visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
           capitalization = autocapitalize?.compose()
-            ?: if (keyboardType == KeyboardType.Text) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
-          autoCorrectEnabled = autocorrect ?: !secure,
+            ?: if (keyboardType == KeyboardType.Text && !search) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
+          autoCorrectEnabled = autocorrect ?: !(secure || search),
           keyboardType = keyboardType,
-          imeAction = submitLabel?.compose() ?: ImeAction.Done,
+          imeAction = submitLabel?.compose() ?: defaultIme,
         ),
         keyboardActions = KeyboardActions(
           onDone = { submit() }, onGo = { submit() }, onNext = { submit() },
@@ -502,7 +566,26 @@ fun TextField(
         modifier = Modifier
           .fillMaxWidth()
           .focusRequester(requester)
+          .then(
+            if (search) {
+              Modifier.pointerInput(Unit) {
+                awaitEachGesture {
+                  awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                  pressed = true
+                }
+              }
+            } else Modifier,
+          )
           .onFocusChanged {
+            if (it.isFocused && !hasFocus && search) {
+              val byPress = pressed
+              pressed = false
+              if (byPress) scope.launch {
+                withFrameNanos { }
+                val n = state.text.length
+                if (n > 0) state = state.copy(selection = TextRange(0, n))
+              }
+            }
             hasFocus = it.isFocused
             if (focused != null && focused.get() != it.isFocused) focused.set(it.isFocused)
           }
@@ -512,6 +595,27 @@ fun TextField(
             if (autofill != null) this.contentType = autofill
           },
       )
+    }
+    if (search && value.isNotEmpty()) {
+      // The ✕: Bloom's plain neutral button, 28 round with a 16 glyph, 8 after the text. It calls
+      // `.onClearText` (the app clears the query) and puts the focus back in the field.
+      Box(
+        Modifier
+          .padding(start = 8.dp)
+          .size(28.dp)
+          .clip(CircleShape)
+          .clickable(enabled = !isDisabled, interactionSource = null, indication = null) {
+            onClearText?.invoke()
+            runCatching { requester.requestFocus() }
+          }
+          .semantics {
+            contentDescription = "Clear search query"
+            role = Role.Button
+          },
+        contentAlignment = Alignment.Center,
+      ) {
+        Glyph(Icons.close, 16.dp, if (isDisabled) palette.iconDisabled else Colors.muted)
+      }
     }
     if (secure && revealable) {
       // The reveal button: a round plain button 4 inside the shell's height, its glyph 20 (less
@@ -567,6 +671,45 @@ fun SecureField(
   autocapitalize, autocorrect, contentType, textContentType, submitLabel, onSubmit, autoFocus,
   maxLength, focused, editable, revealable, secure = true, modifier = modifier,
 )
+
+/**
+ * `Search($query)`: Bloom's search field (src/search), the field presentation: a [TextField] shell
+ * that is a pill, 44 tall under a finger (Bloom's touch target; 36 is its look on a pointer), the
+ * magnifying glass first, and the ✕ while it has text, which calls `.onClearText` and keeps the
+ * focus. Its name is `.label()` ("Search" by default), its placeholder too unless `.placeholder()`
+ * says otherwise. The return key is the search key: it runs `.onSubmit` and leaves the field. No
+ * autocorrect and no capitals unless asked; a press that focuses it selects its text.
+ */
+@Composable
+fun Search(
+  text: Binding<String>,
+  label: String = "Search",
+  placeholder: String? = label,
+  size: ControlSize = ControlSize.md,
+  disabled: Boolean = false,
+  keyboard: Keyboard? = null,
+  inputMode: InputMode? = null,
+  autocapitalize: Autocapitalize? = null,
+  autocorrect: Boolean? = null,
+  submitLabel: SubmitLabel? = null,
+  onSubmit: (() -> Unit)? = null,
+  onClearText: (() -> Unit)? = null,
+  autoFocus: Boolean = false,
+  maxLength: Long? = null,
+  focused: Binding<Boolean>? = null,
+  editable: Boolean = true,
+  modifier: Modifier = Modifier,
+) = FieldInput(
+  text, label, placeholder, size, disabled, invalid = false, icon = Icons.search, trailingIcon = null,
+  keyboard = keyboard, inputMode = inputMode, autocapitalize = autocapitalize, autocorrect = autocorrect,
+  contentType = null, submitLabel = submitLabel, onSubmit = onSubmit, autoFocus = autoFocus,
+  maxLength = maxLength, focused = focused, editable = editable, revealable = false, secure = false,
+  shape = CircleShape, minHeight = SEARCH_TOUCH_HEIGHT, search = true, onClearText = onClearText,
+  modifier = modifier,
+)
+
+/** `BUTTON_TOUCH_TARGET`: a search's height under a finger (`touch && { minHeight: 44 }`). */
+private val SEARCH_TOUCH_HEIGHT = 44.dp
 
 // ---- Field and Label ----------------------------------------------------------------------------
 
