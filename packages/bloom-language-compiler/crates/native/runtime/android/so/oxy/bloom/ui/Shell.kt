@@ -126,8 +126,10 @@ internal object DrawerMetrics {
   val host = 272.dp
   /** The feed shell's page moves the host and 12 more. */
   val pageShift = 284.dp
-  /** `revealGutter`: the host's room above and below, and half of it before the rail. */
+  /** `revealGutter` (the shell's `gutter`, 12 by default): the host's room above and below, half of it before the rail. */
   val gutter = 12.dp
+  /** The feed shell's page, inset above and below while the drawer is open (`feedInsetsStyle`). */
+  val pageInset = 12.dp
   /** The sidebar's inset (`metrics.padding`) and the rows' (`expandedInset`). */
   val padding = 12.dp
   val rowInset = 2.dp
@@ -136,8 +138,11 @@ internal object DrawerMetrics {
   val rowIcon = 22.dp
   val rowGap = 8.dp
   val rowsGap = 4.dp
-  /** The logo's box (`SIDEBAR_LOGO_SIZE`) and the close glyph. */
+  /** The logo's lane (a row's square and its insets, 44) by its box's height (`SIDEBAR_LOGO_SIZE`), the
+   * mark in it (28: "24–28 reads right"), and the close glyph. */
+  val logoLane = 44.dp
   val logoBox = 36.dp
+  val logoMark = 28.dp
   val close = 20.dp
 }
 
@@ -253,6 +258,7 @@ fun AppLayout(
   drawer: ShellDrawer = ShellDrawer.overlay,
   sidebar: SidebarSpec? = null,
   onReselect: ((String) -> Unit)? = null,
+  gutter: androidx.compose.ui.unit.Dp = DrawerMetrics.gutter,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -280,7 +286,7 @@ fun AppLayout(
           .fillMaxHeight()
           .windowInsetsPadding(WindowInsets.statusBars)
           .windowInsetsPadding(WindowInsets.navigationBars)
-          .padding(top = DrawerMetrics.gutter, bottom = DrawerMetrics.gutter, start = DrawerMetrics.gutter / 2)
+          .padding(top = gutter, bottom = gutter, start = gutter / 2)
           .semantics { if (!state.open) contentDescription = "" },
       ) {
         Box(
@@ -299,14 +305,17 @@ fun AppLayout(
         }
       }
     }
-    // The page: moved aside as the drawer opens, under a veil that closes it.
+    // The page: moved aside as the drawer opens, and inset 12 above and below, under a veil that
+    // closes it.
     Box(
       Modifier
         .fillMaxSize()
         .layout { measurable, constraints ->
-          val placeable = measurable.measure(constraints)
-          layout(placeable.width, placeable.height) {
-            placeable.placeRelativeWithLayer(0, 0) {
+          val inset = (DrawerMetrics.pageInset.toPx() * state.amount.value).toInt()
+          val height = (constraints.maxHeight - inset * 2).coerceAtLeast(0)
+          val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+          layout(constraints.maxWidth, constraints.maxHeight) {
+            placeable.placeRelativeWithLayer(0, inset) {
               translationX = dir * DrawerMetrics.pageShift.toPx() * state.amount.value
             }
           }
@@ -351,7 +360,7 @@ private fun DrawerSidebar(state: AppShellState) {
             val press = spec.onLogoPress
             Box(
               Modifier
-                .size(m.logoBox)
+                .size(width = m.logoLane, height = m.logoBox)
                 .then(
                   if (press != null) {
                     Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
@@ -364,7 +373,7 @@ private fun DrawerSidebar(state: AppShellState) {
                 )
                 .semantics { spec.logoLabel?.let { contentDescription = it } },
               contentAlignment = Alignment.Center,
-            ) { logo() }
+            ) { CompositionLocalProvider(LocalIconSize provides m.logoMark) { logo() } }
           } else {
             Box(Modifier.size(0.dp))
           }
