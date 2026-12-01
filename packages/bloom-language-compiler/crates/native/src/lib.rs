@@ -174,6 +174,10 @@ pub struct Decls {
     /// `public let Row = RowContent` (a module constant naming a view): the view it is, which a
     /// call of `Row(…)` draws. Read from every `let` naming a name, kept where that is a view.
     pub view_aliases: BTreeMap<String, String>,
+    /// The views whose body's root grows (`var body: some View { VStack { … }.grow() }`, React
+    /// Native's root `flex: 1`). Compose's weight belongs to the caller's stack scope, which the
+    /// view's own function does not have, so a call in a row or column passes it in.
+    pub grows: BTreeSet<String>,
     /// `typealias PQ = P & Q` (a protocol composition, which declares no type): its protocols.
     pub compositions: BTreeMap<String, Vec<TypeExpr>>,
     /// Protocols' direct parents, resolved into `protocols` once every file is read.
@@ -397,6 +401,9 @@ impl Decls {
                 ItemKind::View(v) => {
                     let props = v.params.iter().flatten().map(|p| param_info(p, false)).collect();
                     self.views.insert(v.name.name.clone(), props);
+                    if root_grows(&v.body) {
+                        self.grows.insert(v.name.name.clone());
+                    }
                 }
                 ItemKind::Const(c)
                     if !c.mutable
@@ -740,5 +747,24 @@ pub(crate) fn upper_first(name: &str) -> String {
     match chars.next() {
         Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
         None => String::new(),
+    }
+}
+
+/// Whether a view's body is one view whose own chain has `.grow()` (`VStack { … }.grow()
+/// .padding(…)`): its root takes the room left in the caller's stack.
+fn root_grows(body: &Block) -> bool {
+    let [stmt] = body.stmts.as_slice() else { return false };
+    let StmtKind::Expr(root) = &stmt.kind else { return false };
+    let mut at = root;
+    loop {
+        match &at.kind {
+            ExprKind::Paren(inner) => at = inner,
+            ExprKind::Call(call) => match &call.callee.kind {
+                ExprKind::Field(_, name) if name.name == "grow" => return true,
+                ExprKind::Field(inner, _) => at = inner,
+                _ => return false,
+            },
+            _ => return false,
+        }
     }
 }
