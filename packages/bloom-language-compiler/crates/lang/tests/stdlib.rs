@@ -1392,6 +1392,24 @@ fn the_native_store_modules_are_a_platform_file_of_their_own() {
     assert!(!runtime.contains("require('expo-"), "{runtime}");
 }
 
+#[test]
+fn the_data_store_is_a_platform_file_of_its_own() {
+    // lang-ship-4: `models.ts` required expo-sqlite itself, so a web bundle with a `@Query` view
+    // carried it and its devtools hook in the boot chunk (+16.8 KiB on Mention). They are
+    // `data-store.ts`'s, and the web's `data-store.web.ts` requires none.
+    let root = package("data-store", &[]);
+    stdlib::ensure(&root);
+    let dir = root.join(".bloom/std/Bloom");
+    let native = std::fs::read_to_string(dir.join("data-store.ts")).unwrap();
+    let web = std::fs::read_to_string(dir.join("data-store.web.ts")).unwrap();
+    let models = std::fs::read_to_string(dir.join("models.ts")).unwrap();
+    assert!(native.contains("require('expo-sqlite')"), "{native}");
+    assert!(native.contains("require('@oxy.so/bloom-data/sqlite')"), "{native}");
+    assert!(!web.contains("require(") && !web.contains("sqlite'"), "{web}");
+    assert!(models.contains("from './data-store'"), "{models}");
+    assert!(!models.contains("require(") && !models.contains("sqlite'"), "{models}");
+}
+
 const NOTE_TIPS: &str = r#"public struct NoteTip {
   public let icon: Glyph
   public let title: String
