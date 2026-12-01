@@ -218,6 +218,9 @@ struct Emitter<'a> {
     /// Objects of Swift's optional chain bound non-null while the member or method read through
     /// them is emitted (`through_chain`): each expression's id to its binding's name.
     chained: HashMap<bloom_lang::backend::ExprId, String>,
+    /// A body's views held in a `let` (`let row = HStack { … }.padding(…)`), drawn where they are
+    /// used, with the modifiers each use adds (`row.border(…)` in one branch, `row` in the other).
+    view_lets: HashMap<String, Expr>,
     /// Emitting one of the checker's lowered member functions (`Counter$bump(inout self, …)`,
     /// `Gauge$set$level($self, newValue)`): its `self` is a parameter like any other, not `this`.
     lowered_fn: bool,
@@ -496,6 +499,7 @@ impl<'a> Emitter<'a> {
             init_mode: None,
             nest: Vec::new(),
             chained: HashMap::new(),
+            view_lets: HashMap::new(),
             lowered_fn: false,
             type_subst: HashMap::new(),
             assoc_scope: Vec::new(),
@@ -1678,6 +1682,16 @@ impl<'a> Emitter<'a> {
             ItemKind::View(v) => self.view(vis, v),
             // `public let Row = RowContent`: the view itself, which a call of `Row(…)` draws.
             ItemKind::Const(c) if self.decls.view_aliases.contains_key(&c.name.name) => String::new(),
+            // `let sizes = defineTokens({ space: { trendW: 50 }, avatarSize: { face: 18 } })`: an
+            // app's own tokens, a scale at a time (`sizes.space.trendW`), as nested objects.
+            ItemKind::Const(c)
+                if let ExprKind::Call(call) = &c.value.kind
+                    && matches!(&call.callee.kind, ExprKind::Name(n) if n == "defineTokens")
+                    && let [arg] = call.args.as_slice()
+                    && let ExprKind::Record(scales) = &arg.value.kind =>
+            {
+                self.define_tokens(vis, &c.name.name, scales)
+            }
             ItemKind::Const(c) => {
                 let ty = c.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
                 let value = self.expr(&c.value);
@@ -4588,18 +4602,125 @@ impl<'a> Emitter<'a> {
     /// drawn at this level (a view's root: only one of its branches draws).
     fn view_block(&mut self, stmts: &[Stmt], indent: usize, modifier: Option<&str>) -> String {
         let mut out = String::new();
+        let outer_lets = self.view_lets.clone();
         for stmt in stmts {
             match &stmt.kind {
+                // `let row = HStack { … }`: a view, not a value Compose can hold; drawn at each use.
+                StmtKind::Let(l)
+                    if !l.is_async
+                        && let PatternKind::Bind(name) = &l.pattern.kind
+                        && matches!(self.ty_of(&l.value), Some(Ty::View(_))) =>
+                {
+                    self.view_lets.insert(name.name.clone(), l.value.clone());
+                }
                 StmtKind::Expr(e) => out.push_str(&self.view_stmt(e, indent, modifier)),
                 StmtKind::For(_) => out.push_str(&self.stmt(stmt, indent, Mode::View)),
                 _ => out.push_str(&self.stmt(stmt, indent, Mode::Unit)),
             }
         }
+        self.view_lets = outer_lets;
         out
+    }
+
+    /// `defineTokens({ scale: { name: value } })` (packages/bloom-language/src/tokens.ts): an object
+    /// of the app's tokens, one nested object per scale. A length (`space`, `iconSize`,
+    /// `avatarSize`) is a `Dp`, a `leading` a `Double`, a `color` the colour its text names (a hex,
+    /// `rgb()`/`rgba()` of numbers, or `white`, `black`, `transparent`); a `motion` is reported.
+    fn define_tokens(&mut self, vis: &str, name: &str, scales: &[RecordEntry]) -> String {
+        let mut out = format!("{vis}object {} {{\n", decl_name(name));
+        for entry in scales {
+            let RecordEntry::Field { key: scale, value } = entry else {
+                out.push_str(&format!(
+                    "  // {}\n",
+                    self.unsupported(entry.value().span, "a spread in `defineTokens`")
+                ));
+                continue;
+            };
+            let ExprKind::Record(tokens) = &value.kind else {
+                out.push_str(&format!(
+                    "  // {}\n",
+                    self.unsupported(value.span, "a `defineTokens` scale that is not a record literal")
+                ));
+                continue;
+            };
+            out.push_str(&format!(
+                "  object {} {{
+",
+                kw(&scale.name)
+            ));
+            for token in tokens {
+                let RecordEntry::Field { key, value } = token else {
+                    out.push_str(&format!(
+                        "    // {}
+",
+                        self.unsupported(token.value().span, "a spread in `defineTokens`")
+                    ));
+                    continue;
+                };
+                let number = match &value.kind {
+                    ExprKind::Int(n) => Some(*n as f64),
+                    ExprKind::Float(f) => Some(*f),
+                    _ => None,
+                };
+                let text = match &value.kind {
+                    ExprKind::Str { parts, .. } => match parts.as_slice() {
+                        [StrPart::Text(t)] => Some(t.as_str()),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let decl = match (scale.name.as_str(), number, text) {
+                    ("space" | "iconSize" | "avatarSize", Some(n), _) => Some(format!(
+                        "androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp({}f)",
+                        kotlin_number(n)
+                    )),
+                    ("leading", Some(n), _) => Some(format!("Double = {}", kotlin_number(n))),
+                    ("color", _, Some(t)) => {
+                        app_color(t).map(|c| format!("androidx.compose.ui.graphics.Color = {c}"))
+                    }
+                    _ => None,
+                };
+                match decl {
+                    Some(d) => out.push_str(&format!("    val {}: {d}\n", kw(&key.name))),
+                    None => {
+                        let what = format!("the `{}.{}` token of `defineTokens`", scale.name, key.name);
+                        out.push_str(&format!("    // {}\n", self.unsupported(value.span, what)));
+                    }
+                }
+            }
+            out.push_str("  }\n");
+        }
+        out.push_str("}\n");
+        out
+    }
+
+    /// `e` with a view held in a `let` (its chain's base, `row.border(…)`) put back in its place.
+    fn inline_view_let(&self, e: &Expr) -> Option<Expr> {
+        match &e.kind {
+            ExprKind::Name(n) => self.view_lets.get(n).cloned(),
+            ExprKind::Paren(inner) => self.inline_view_let(inner),
+            ExprKind::Call(call) => {
+                let ExprKind::Field(object, member) = &call.callee.kind else { return None };
+                let base = self.inline_view_let(object)?;
+                let mut c = call.clone();
+                c.callee = Box::new(Expr {
+                    id: call.callee.id,
+                    kind: ExprKind::Field(Box::new(base), member.clone()),
+                    span: call.callee.span,
+                });
+                Some(Expr { id: e.id, kind: ExprKind::Call(c), span: e.span })
+            }
+            _ => None,
+        }
     }
 
     fn view_stmt(&mut self, e: &Expr, indent: usize, modifier: Option<&str>) -> String {
         let p = pad(indent);
+        if !self.view_lets.is_empty()
+            && let Some(inlined) = self.inline_view_let(e)
+        {
+            return self.view_stmt(&inlined, indent, modifier);
+        }
         match &e.kind {
             ExprKind::None => String::new(),
             ExprKind::If(i) => self.if_stmt(i, indent, Mode::View, modifier),
@@ -6132,7 +6253,14 @@ impl<'a> Emitter<'a> {
                 } else {
                     class
                 };
-                format!("{class}.{}", token_name(t))
+                // A colour at an opacity (`"primary/10"`): the role's colour at that alpha.
+                match t.split_once('/') {
+                    Some((role, pct)) if class == "Colors" => {
+                        let alpha = pct.parse::<f64>().unwrap_or(100.0) / 100.0;
+                        format!("{class}.{}.copy(alpha = {alpha}f)", token_name(role))
+                    }
+                    _ => format!("{class}.{}", token_name(t)),
+                }
             }
             ExprKind::Str { parts, .. } => self.string(parts),
             ExprKind::Name(n) if n == "self" && self.init_mode.is_some() => self.init_result(),
@@ -7717,6 +7845,58 @@ fn token_set_class(set: &str) -> String {
 /// "44")`, `.frame(width: .lg)`), which the TypeScript checker takes for a length too.
 fn length_or_space(class: &'static str, token: &str) -> &'static str {
     if class == "Length" && !matches!(token, "full" | "auto") { "Space" } else { class }
+}
+
+/// A number as Kotlin writes it in a `Dp` or a `Double` (`50` is `50.0`).
+fn kotlin_number(n: f64) -> String {
+    if n.fract() == 0.0 { format!("{n:.1}") } else { n.to_string() }
+}
+
+/// An app colour's text (`defineTokens({ color })`, tokens.ts's `isAppColorValue`) as a Compose
+/// `Color`: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb(r, g, b)`, `rgba(r, g, b, a)`, or a CSS name.
+fn app_color(text: &str) -> Option<String> {
+    let t = text.trim();
+    if let Some(hex) = t.strip_prefix('#') {
+        let full: String = match hex.len() {
+            3 | 4 => hex.chars().flat_map(|c| [c, c]).collect(),
+            6 | 8 => hex.to_string(),
+            _ => return None,
+        };
+        if !full.chars().all(|c| c.is_ascii_hexdigit()) {
+            return None;
+        }
+        let (rgb, alpha) = full.split_at(6);
+        let alpha = if alpha.is_empty() { "FF" } else { alpha };
+        return Some(format!(
+            "androidx.compose.ui.graphics.Color(0x{}{})",
+            alpha.to_uppercase(),
+            rgb.to_uppercase()
+        ));
+    }
+    let inner = t.strip_prefix("rgba(").or_else(|| t.strip_prefix("rgb(")).and_then(|r| r.strip_suffix(')'));
+    if let Some(inner) = inner {
+        let parts: Vec<f64> =
+            inner.split(',').map(|p| p.trim().parse::<f64>()).collect::<Result<_, _>>().ok()?;
+        let (r, g, b, a) = match parts.as_slice() {
+            [r, g, b] => (*r, *g, *b, 1.0),
+            [r, g, b, a] => (*r, *g, *b, *a),
+            _ => return None,
+        };
+        // Compose's `Color(red, green, blue, alpha)` of 0–255 ints: the alpha a fraction of that.
+        return Some(format!(
+            "androidx.compose.ui.graphics.Color({}, {}, {}, {})",
+            r.round() as i64,
+            g.round() as i64,
+            b.round() as i64,
+            (a.clamp(0.0, 1.0) * 255.0).round() as i64
+        ));
+    }
+    match t {
+        "white" => Some("androidx.compose.ui.graphics.Color.White".into()),
+        "black" => Some("androidx.compose.ui.graphics.Color.Black".into()),
+        "transparent" => Some("androidx.compose.ui.graphics.Color.Transparent".into()),
+        _ => None,
+    }
 }
 
 fn is_edge(name: &str) -> bool {
