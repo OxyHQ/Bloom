@@ -1,0 +1,23 @@
+// `DatePicker`, as oxy's sign-up screen spells it (a date of birth, date-only): its binding, its
+// two bounds and its placeholder; then every other modifier — one bound left open, the days that
+// cannot be chosen (a closure, or a function of the program), the first weekday, the locale, a
+// disabled picker, the popup's open state as a binding, and its own wording.
+func beforeEpoch(_ day: Date) -> Bool {
+  day.timeIntervalSince1970 < 0
+}
+
+public struct SignUp: View {
+  @State var dateOfBirth: Date? = none
+  @State var open = false
+  @State var blocked = false
+  let minDate = Date(millisecondsSince1970: -2208988800000)
+  let maxDate = Date()
+
+  var body: some View {
+    VStack(spacing: .md) {
+      DatePicker($dateOfBirth).bounds(minDate, maxDate).placeholder("Date of birth")
+      DatePicker($dateOfBirth).bounds(none, maxDate).unavailable { d in d.timeIntervalSince1970 > maxDate.timeIntervalSince1970 }.weekStart(1).locale("fr").disabled(blocked).presented($open).labels({ cancel: "Back", apply: "OK", previousMonth: "Earlier", nextMonth: "Later" })
+      DatePicker($dateOfBirth).bounds(minDate).unavailable(beforeEpoch).disabled()
+    }
+  }
+}

@@ -233,7 +233,7 @@ internal fun tertiaryTextOn(parent: Color): Color = quietText(parent, Colors.for
 
 /** Bloom's sans face (Inter) over a ramp style, with Android's font padding off (`includeFontPadding: false`). */
 @Composable
-private fun inputStyle(style: TextStyle, color: Color): TextStyle =
+internal fun inputStyle(style: TextStyle, color: Color): TextStyle =
   style.copy(
     color = color,
     fontFamily = BloomFonts.sans(),
@@ -254,7 +254,7 @@ private fun Glyph(icon: IconData, size: Dp, color: Color) {
 
 /** A ramp style drawn as Bloom's `Text` draws it (its line height, Inter). */
 @Composable
-private fun rampStyle(style: TextStyle, color: Color): TextStyle =
+internal fun rampStyle(style: TextStyle, color: Color): TextStyle =
   textStyleOf(style, TextUnit.Unspecified).copy(color = color, fontFamily = BloomFonts.sans())
 
 // ---- the field a control is in (src/field/context.ts) -----------------------------------------
