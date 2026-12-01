@@ -5245,7 +5245,9 @@ impl<'a> Emitter<'a> {
         };
         let mut args = args;
         if let Some(closure) = call.trailing.as_deref() {
-            args.push(self.closure(closure));
+            let action =
+                if name == "onTapGesture" { self.press_closure(closure) } else { self.closure(closure) };
+            args.push(action);
         }
         format!(".{kname}({})", args.join(", "))
     }
@@ -5782,7 +5784,7 @@ impl<'a> Emitter<'a> {
                     _ => self.expr(&a.value),
                 },
                 (_, "onPress", _) | ("Chip", "onLongPress", _) => match m.trailing.as_deref() {
-                    Some(c) => self.closure(c),
+                    Some(c) => self.press_closure(c),
                     None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
                 },
                 ("Chip", "onDoubleTap", _) => {
@@ -6383,7 +6385,7 @@ impl<'a> Emitter<'a> {
                 ("link", Some(a)) => parts.push(format!("href = {}", self.expr(&a.value))),
                 ("onPress", _) => {
                     let action = match call.trailing.as_deref() {
-                        Some(c) => self.closure(c),
+                        Some(c) => self.press_closure(c),
                         None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
                     };
                     parts.push(format!("onPress = {action}"));

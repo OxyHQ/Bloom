@@ -54,3 +54,16 @@ public struct Empty: View {
     }
   }
 }
+
+// The func's buttons are drawn too where it is called as a view: a waiting press on a node runs in
+// the view's scope, as on its own view.
+public struct Retry: View {
+  let load: () async throws -> Void
+
+  var body: some View {
+    VStack {
+      Button("Reload").onPress { try await load() }
+      Text("Pull").onPress { try await load() }
+    }
+  }
+}

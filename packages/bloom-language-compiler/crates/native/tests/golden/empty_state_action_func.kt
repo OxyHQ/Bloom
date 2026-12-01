@@ -68,3 +68,16 @@ fun Empty(title: String? = null, error: Failure? = null, action: Act? = null, mo
   }
 }
 
+@Composable
+inline fun Retry(noinline load: suspend () -> Unit, modifier: Modifier = Modifier) {
+  val scope = rememberCoroutineScope()
+  VStack(modifier = modifier) {
+    Button("Reload", onPress = { scope.launch {
+    load()
+  } })
+    Text("Pull", modifier = Modifier.bloomOnPress({ scope.launch {
+    load()
+  } }))
+  }
+}
+
