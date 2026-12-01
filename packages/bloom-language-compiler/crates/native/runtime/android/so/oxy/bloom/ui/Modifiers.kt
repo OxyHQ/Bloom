@@ -339,9 +339,11 @@ fun Modifier.bloomRole(role: AccessibilityRole): Modifier = semantics {
 
 /**
  * `.label(…)`: what a screen reader says for the view, React Native's `accessibilityLabel` (its
- * content description, in place of the text inside).
+ * content description, in place of the text inside). `group`: a pressed view or one with a role is
+ * one element, its children's texts merged into it, as React Native's accessible view reads.
  */
-fun Modifier.bloomLabel(label: String): Modifier = semantics { contentDescription = label }
+fun Modifier.bloomLabel(label: String, group: Boolean = false): Modifier =
+  semantics(mergeDescendants = group) { contentDescription = label }
 
 /**
  * `.testID(…)`: the view's id for UI tests, React Native's `testID` (Android's resource id, as
