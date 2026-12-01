@@ -1,5 +1,5 @@
 // Bloom's `TrustBadge` (src/trust-badge/TrustBadge.tsx) on Compose: the check-seal beside a
-// person's name, tinted and shaped by the account's reputation level, as React Native draws it.
+// person's name, tinted by the account's reputation score, as React Native draws it.
 package so.oxy.bloom.ui
 
 import androidx.compose.foundation.Canvas
@@ -9,10 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -20,23 +17,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.floor
 
-/** The highest level: the verified blue (`TRUST_MAX_LEVEL`). */
-internal const val TRUST_MAX_LEVEL = 4
+/** The highest score: the verified blue (`TRUST_MAX_SCORE`). */
+internal const val TRUST_MAX_SCORE = 100
 
-/** The colour of level 4 in both modes (`TRUST_BLUE`, `#0095F6`). */
+/** The colour of score 100 in both modes (`TRUST_BLUE`, `#0095F6`). */
 internal val TrustBlue = Color(0xFF0095F6)
-
-/** Share of the mark's side the seal takes; the rest is room for the level 4 ring (`SEAL_SHARE`). */
-private const val SEAL_SHARE = 0.84
 
 /** JavaScript's `Math.round`: halves round up, toward positive infinity. */
 private fun jsRound(x: Double): Double = floor(x + 0.5)
 
-/** `clampTrustLevel`: any number rounded and clamped to 0..4; a non-finite one is 0. */
-internal fun clampTrustLevel(level: Number): Int {
-  val d = level.toDouble()
-  if (!d.isFinite()) return 0
-  return jsRound(d).coerceIn(0.0, TRUST_MAX_LEVEL.toDouble()).toInt()
+/** `clampTrustScore`: any number clamped to 0..100; a non-finite one is 0. */
+internal fun clampTrustScore(score: Number): Double {
+  val d = score.toDouble()
+  if (!d.isFinite()) return 0.0
+  return d.coerceIn(0.0, TRUST_MAX_SCORE.toDouble())
 }
 
 /** The mark's side in points (`TRUST_BADGE_SIZE`): `xs` 14, `sm` 16, `md` 18, `lg` 22. */
@@ -58,17 +52,18 @@ internal fun mixColors(base: Color, top: Color, alpha: Double): Color {
 
 /**
  * `trustBadgeColor`: the theme's secondary text grey (`textSecondary`, the language's `.muted`) at
- * level 1, stepping in thirds toward the verified blue, which is exactly `#0095F6` at level 4.
+ * score 1, blending linearly in sRGB toward the verified blue, exactly `#0095F6` at score 100.
  */
-internal fun trustBadgeColor(level: Int, textSecondary: Color): Color {
-  val clamped = level.coerceIn(1, TRUST_MAX_LEVEL)
-  if (clamped == TRUST_MAX_LEVEL) return TrustBlue
-  return mixColors(textSecondary, TrustBlue, (clamped - 1).toDouble() / (TRUST_MAX_LEVEL - 1))
+internal fun trustBadgeColor(score: Double, textSecondary: Color): Color {
+  val clamped = maxOf(1.0, clampTrustScore(score))
+  if (clamped >= TRUST_MAX_SCORE) return TrustBlue
+  return mixColors(textSecondary, TrustBlue, (clamped - 1) / (TRUST_MAX_SCORE - 1))
 }
 
-/** `TRUST_BADGE_MESSAGES.level`: "Trust level N of 4", in the locale's language (Bloom's catalogs). */
-internal fun trustBadgeLabel(level: Int, locale: String): String {
-  val max = TRUST_MAX_LEVEL
+/** `TRUST_BADGE_MESSAGES.score`: "Trust level N of 100", in the locale's language (Bloom's catalogs). */
+internal fun trustBadgeLabel(score: Int, locale: String): String {
+  val level = score
+  val max = TRUST_MAX_SCORE
   return when (locale.substringBefore('-').substringBefore('_').lowercase()) {
     "es" -> "Nivel de confianza $level de $max"
     "de" -> "Vertrauensstufe $level von $max"
@@ -88,45 +83,26 @@ internal fun trustBadgeLabel(level: Int, locale: String): String {
   }
 }
 
-/** A glyph of the 24-point Remix set, `seal` px wide, centred in the draw scope. */
-private fun DrawScope.drawSeal(icon: IconData, seal: Float, color: Color) {
-  val inset = (size.width - seal) / 2f
-  translate(inset, inset) {
-    val s = seal / icon.width
-    scale(s, s, pivot = Offset.Zero) {
-      for (p in icon.parsed) drawPath(p, color)
-    }
-  }
-}
-
 /**
- * The check-seal next to a person's name, tinted by the account's reputation level (1 grey to 4
- * the verified blue). Level 0 draws nothing. The shape steps with the level too, so colour is
- * never the only signal:
- *
- *   1  outlined seal
- *   2  outlined seal over a pale fill (the fill at opacity 0.3)
- *   3  solid seal
- *   4  solid seal inside a 1-point ring of the colour, the size of the box
- *
- * The box is the size's side; the seal `round(side * 0.84)` of it. It is an image named "Trust
- * level N of 4" (`label` replaces the name); `onPress` makes it a button, whose tap the row
- * around it does not get.
+ * The check-seal next to a person's name, tinted by the account's reputation score: the theme's
+ * grey at 1 blending to the verified blue at 100 (Bloom #1222). Score 0 draws nothing. The shape is
+ * the same at every score, a plain solid seal filling the size's box, nothing around it (#1282).
+ * It is an image named "Trust level N of 100" (`label` replaces the name); `onPress` makes it a
+ * button, whose tap the row around it does not get.
  */
 @Composable
 fun TrustBadge(
-  level: Number,
+  score: Number,
   size: ControlSize = ControlSize.md,
   label: String? = null,
   onPress: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
-  val clamped = clampTrustLevel(level)
-  if (clamped == 0) return
+  val clamped = clampTrustScore(score)
+  if (clamped == 0.0) return
   val side = trustBadgeSide(size)
-  val sealSide = jsRound(side * SEAL_SHARE).toFloat()
   val color = trustBadgeColor(clamped, Colors.muted)
-  val name = label ?: trustBadgeLabel(clamped, Environment.localeIdentifier)
+  val name = label ?: trustBadgeLabel(jsRound(clamped).toInt(), Environment.localeIdentifier)
   val box = modifier.size(side.dp)
   val drawn = if (onPress == null) {
     box.semantics {
@@ -142,19 +118,10 @@ fun TrustBadge(
     )
   }
   Canvas(drawn) {
-    val sealPx = sealSide.dp.toPx()
-    when (clamped) {
-      1 -> drawSeal(Icons.verifiedBadgeLine, sealPx, color)
-      2 -> {
-        drawSeal(Icons.verifiedBadgeFill, sealPx, color.copy(alpha = 0.3f))
-        drawSeal(Icons.verifiedBadgeLine, sealPx, color)
-      }
-      else -> drawSeal(Icons.verifiedBadgeFill, sealPx, color)
-    }
-    if (clamped == TRUST_MAX_LEVEL) {
-      // React Native's 1-point border, drawn inside the box: its stroke's centre half a point in.
-      val stroke = 1.dp.toPx()
-      drawCircle(color, radius = this.size.minDimension / 2f - stroke / 2f, style = Stroke(width = stroke))
+    val icon = Icons.verifiedBadgeFill
+    val s = this.size.width / icon.width
+    scale(s, s, pivot = Offset.Zero) {
+      for (p in icon.parsed) drawPath(p, color)
     }
   }
 }

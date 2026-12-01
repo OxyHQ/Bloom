@@ -174,24 +174,24 @@ const media: ParityCase[] = [
     language: () => toElement(L.FollowButton([false, set]).material(material)),
     bloom: () => <FollowButton following={false} onFollowChange={set} material={material} />,
   })),
-  ...[0, 1, 2, 3, 4].flatMap((level) =>
+  ...[0, 1, 50, 100].flatMap((score) =>
     ENUMS.controlSize.map((size) => ({
-      name: `TrustBadge level ${level}, ${size}`,
-      language: () => toElement(L.TrustBadge(level).size(size)),
-      bloom: () => <TrustBadge level={level} size={size} />,
-      // Level 0 has no mark: an empty tree on the web (native keeps the provider's root view).
-      ...(level === 0 ? { drawsNothing: ['web'] as const } : {}),
+      name: `TrustBadge score ${score}, ${size}`,
+      language: () => toElement(L.TrustBadge(score).size(size)),
+      bloom: () => <TrustBadge score={score} size={size} />,
+      // Score 0 has no mark: an empty tree on the web (native keeps the provider's root view).
+      ...(score === 0 ? { drawsNothing: ['web'] as const } : {}),
     })),
   ),
   {
-    name: 'TrustBadge at the default size, a level rounded',
-    language: () => toElement(L.TrustBadge(2.6)),
-    bloom: () => <TrustBadge level={2.6} />,
+    name: 'TrustBadge at the default size, a fractional score',
+    language: () => toElement(L.TrustBadge(72.4)),
+    bloom: () => <TrustBadge score={72.4} />,
   },
   {
     name: 'TrustBadge pressable, labelled',
-    language: () => toElement(L.TrustBadge(4).size('xs').onPress(press).label('Verified')),
-    bloom: () => <TrustBadge level={4} size="xs" onPress={press} accessibilityLabel="Verified" />,
+    language: () => toElement(L.TrustBadge(100).size('xs').onPress(press).label('Verified')),
+    bloom: () => <TrustBadge score={100} size="xs" onPress={press} accessibilityLabel="Verified" />,
   },
   ...[false, true].map((following) => ({
     name: `FollowButton icon only, ${following ? 'following' : 'not following'}`,
