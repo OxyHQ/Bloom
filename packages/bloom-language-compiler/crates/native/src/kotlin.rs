@@ -5542,6 +5542,11 @@ impl<'a> Emitter<'a> {
         if name == "scrollLinked" {
             return self.scroll_linked(call);
         }
+        // `.position({ top: .none, leading: .none })`, `.position(right: .lg, top: insets.top + 8)`:
+        // pinned to the parent's edges, out of its flow (the runtime's `bloomPosition`).
+        if name == "position" {
+            return self.position_modifier(call);
+        }
         // `.zIndex(.raised)`, `.zIndex("20")`: the scale's token (`spec.scales.zIndex`) is its
         // level; a computed order is passed as it is.
         if name == "zIndex"
@@ -5615,6 +5620,79 @@ impl<'a> Emitter<'a> {
             args.push(self.closure(closure));
         }
         format!(".{kname}({})", args.join(", "))
+    }
+
+    /// `.position(…)`'s edges, written as a record (`{ top: .none, leading: .none }`) or as
+    /// labelled arguments (`right: .lg, top: insets.top + 8`), each a distance ([Self::edge_distance]).
+    fn position_modifier(&mut self, call: &Call) -> String {
+        let entries: Vec<(String, &Expr, Span)> = match call.args.as_slice() {
+            [a] if a.label.is_none()
+                && let ExprKind::Record(entries) = &a.value.kind =>
+            {
+                entries
+                    .iter()
+                    .filter_map(|en| match en {
+                        RecordEntry::Field { key, value } => Some((key.name.clone(), value, key.span)),
+                        RecordEntry::Spread(_) => {
+                            self.unsupported(a.value.span, "a spread in `.position`'s edges");
+                            None
+                        }
+                    })
+                    .collect()
+            }
+            args => args
+                .iter()
+                .filter_map(|a| match &a.label {
+                    Some(l) => Some((l.name.clone(), &a.value, l.span)),
+                    None => {
+                        self.unsupported(a.value.span, "this argument of `.position`");
+                        None
+                    }
+                })
+                .collect(),
+        };
+        let mut edges = Vec::new();
+        for (edge, value, span) in entries {
+            if !matches!(
+                edge.as_str(),
+                "top" | "bottom" | "leading" | "trailing" | "left" | "right" | "horizontal" | "vertical"
+            ) {
+                self.unsupported(span, format!("`.position`'s `{edge}`"));
+                continue;
+            }
+            let distance = self.edge_distance(value);
+            edges.push(format!("{edge} = {distance}"));
+        }
+        format!(".bloomPosition({})", edges.join(", "))
+    }
+
+    /// An edge distance (the spec's `EdgeDistance`): a space token (`.lg`, `"none"`; `"-sm"` the
+    /// other way, past the edge), a number written as text (`"8"`), or points computed at render.
+    fn edge_distance(&mut self, e: &Expr) -> String {
+        let token = self.file.checked.swift_tokens.get(&e.id).cloned().or(match &e.kind {
+            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                [StrPart::Text(t)] => Some(t.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+        if let ExprKind::Ternary(c, a, b) = &e.kind {
+            let cond = self.expr(c);
+            let a = self.edge_distance(a);
+            let b = self.edge_distance(b);
+            return format!("(if ({cond}) {a} else {b})");
+        }
+        let Some(token) = token else { return self.expr(e) };
+        let (sign, rung) = match token.strip_prefix('-') {
+            Some(rest) => ("-", rest),
+            None => ("", token.as_str()),
+        };
+        match rung.parse::<f64>() {
+            Ok(n) => format!("{sign}{}.dp", kotlin_number(n)),
+            Err(_) if sign.is_empty() => format!("Space.{}", token_name(rung)),
+            Err(_) => format!("(-Space.{})", token_name(rung)),
+        }
     }
 
     /// A slice of `b` (core19a's `slices`): a partial range drops or takes, any other range is the

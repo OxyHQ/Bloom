@@ -1,0 +1,31 @@
+// `.position(…)` on Kotlin: a view pinned to its parent's edges, out of its flow. A nested reply's
+// elbow (Mention's PostItem: a record of edges), a badge pinned by points computed at render
+// (CheckoutPreviewBadge), and a skeleton bar pinned to three edges (ProfileSkeleton).
+public struct Rail: View {
+  let top: Double
+  let indent: Double
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .none) {
+      VStack(spacing: .none) {}
+        .frame(width: indent, height: top + 20.0)
+        .border(.border, .thin, .leading)
+        .position({ top: "none", leading: "none" })
+        .offset(x: 0.0 - indent)
+      VStack(spacing: .none) {}.frame(width: .xs, height: top).background(.border)
+    }
+  }
+}
+
+public struct Corner: View {
+  let inset: Double
+
+  var body: some View {
+    ZStack {
+      Text("Preview")
+      Text("Badge").position(right: .lg, top: inset + 8.0)
+      VStack {}.frame(height: .xs).background(.muted).position(bottom: .none, left: .md, right: .md)
+      Text("Pulled").position({ top: "-sm", trailing: "xs" })
+    }
+  }
+}
