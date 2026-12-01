@@ -379,6 +379,7 @@ const NODES: &[&str] = &[
     "Item",
     "ErrorBoundary",
     "SettingsSelect",
+    "Dialog",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -411,6 +412,9 @@ fn node_owns(node: &str, name: &str) -> bool {
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control.
             | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label" | "SettingsSelect", "disabled")
+            // A dialog's frame sizes its panel, its padding is its content's (`contentPadding`), and its
+            // title, header, footer and page are its own chrome, not the screen's.
+            | ("Dialog", "frame" | "padding" | "title" | "header" | "footer" | "page")
     )
 }
 
@@ -463,6 +467,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Divider", "align") => "DividerAlign",
         ("Admonition", "style") => "AdmonitionStyle",
         ("SettingsSelect", "width") => "Space",
+        ("Dialog", "padding") => "Space",
+        ("Dialog", "presentAt") => "DialogPlacement",
         (_, "alignSelf") => "SelfAlign",
         _ => "Tokens",
     }
@@ -5421,6 +5427,11 @@ impl<'a> Emitter<'a> {
                     }
                     continue;
                 }
+                // `Dialog(VStack { … }, …)`: its children are its content.
+                ("Dialog", None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    children.push(&a.value);
+                    continue;
+                }
                 // `Field("Email", TextField(…))`: the children after the label are its content.
                 ("Field", None) if positional >= 1 && matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
                     positional += 1;
@@ -5669,6 +5680,36 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 continue;
+            }
+            if node == "Dialog" {
+                match *name {
+                    // On a phone the panel is the sheet's width: the frame sizes the centred card a
+                    // wider window draws.
+                    "frame" => continue,
+                    // `.presentAt(.bottom, { md: "center" })`: a phone is below every tier, so the
+                    // base is its placement. A side sheet is not drawn yet.
+                    "presentAt" => {
+                        let Some(a) = arg else { continue };
+                        if let ExprKind::ImplicitMember(m) = &a.value.kind
+                            && matches!(m.name.as_str(), "left" | "right" | "start" | "end")
+                        {
+                            self.unsupported(a.value.span, "a dialog's side placement");
+                            continue;
+                        }
+                        let placement = self.token_or_expr(node, "presentAt", &a.value);
+                        args.push(format!("presentAt = {placement}"));
+                        continue;
+                    }
+                    "padding" if m.args.len() != 1 => {
+                        self.unsupported(m.callee.span, "a dialog's `.padding` other than one size");
+                        continue;
+                    }
+                    "header" | "footer" | "page" | "sideGutter" | "buttons" | "control" | "panelFrame" => {
+                        self.unsupported(m.callee.span, format!("the dialog's `.{name}`"));
+                        continue;
+                    }
+                    _ => {}
+                }
             }
             let value = match (node, *name, arg) {
                 ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),

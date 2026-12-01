@@ -21,13 +21,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -40,7 +43,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
@@ -50,6 +58,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -114,13 +123,73 @@ fun BloomSheet(
   onClosed: (() -> Unit)? = null,
   content: @Composable () -> Unit,
 ) {
-  var mounted by remember { mutableStateOf(open) }
-  if (open && !mounted) mounted = true
+  SheetWindow(
+    open = open,
+    onOpenChange = onOpenChange,
+    onClosed = onClosed,
+    label = label,
+    // BottomSheet's own default: a body taller than the card scrolls in it (a long option list).
+    scrollable = true,
+    handle = SheetHandleKind.shell,
+  ) {
+    Column(Modifier.fillMaxWidth()) {
+      header?.invoke()
+      Column(
+        Modifier.fillMaxWidth().padding(SheetGeometry.bodyPadding),
+        verticalArrangement = Arrangement.spacedBy(gap),
+      ) { content() }
+    }
+  }
+}
+
+/** The pill at a sheet's top: SheetShell's pressable one, BottomSheet's own (drawn only), or none. */
+internal enum class SheetHandleKind { shell, sheet, none }
+
+/**
+ * Bloom's `BottomSheet` (`BottomSheetBase`) in its own window: the shell [BloomSheet] and Bloom's
+ * Dialog on a phone present through it. [detached] floats the card 16dp in from the sides and
+ * above the navigation bar with all its corners round; otherwise it hangs from the bottom edge,
+ * its top corners round, the navigation bar's height under its body ([content] draws it, as
+ * Bloom's dialog does). [dim] is the backdrop's dim over its blur, [corner] the card's corner,
+ * [maxWidth] its widest, [maxHeightRatio] its tallest as a part of the window (and never past the
+ * window's top gap). [dismissible] false keeps it open against the backdrop, a pull and Back
+ * (Bloom's `dismissOnBackdrop={false}`). [scrollable] scrolls the body inside the card once it
+ * reaches its tallest; a pull down at the top of that scroll still pulls the sheet. [onClosed] is
+ * called once the sheet has left.
+ */
+@Composable
+internal fun SheetWindow(
+  open: Boolean,
+  onOpenChange: (Boolean) -> Unit,
+  onClosed: (() -> Unit)? = null,
+  label: String? = null,
+  detached: Boolean = true,
+  dim: Float = SheetGeometry.DIM,
+  corner: Dp = SheetGeometry.corner,
+  maxWidth: Dp = SheetGeometry.maxWidth,
+  maxHeightRatio: Float = 1f,
+  dismissible: Boolean = true,
+  scrollable: Boolean = false,
+  handle: SheetHandleKind = SheetHandleKind.none,
+  content: @Composable () -> Unit,
+) {
+  // A close the sheet made itself (the backdrop, Back, a pull) leaves even when the owner keeps
+  // `open` (a plain flag no one clears), as React Native's sheet dismisses itself; it presents
+  // again once `open` has been false.
+  var dismissed by remember { mutableStateOf(false) }
+  LaunchedEffect(open) { if (!open) dismissed = false }
+  val showing = open && !dismissed
+  var mounted by remember { mutableStateOf(showing) }
+  if (showing && !mounted) mounted = true
   if (!mounted) return
-  val close by rememberUpdatedState { onOpenChange(false) }
+  val close by rememberUpdatedState {
+    dismissed = true
+    onOpenChange(false)
+  }
   val closed by rememberUpdatedState(onClosed)
+  val dismiss by rememberUpdatedState { if (dismissible) close() }
   Dialog(
-    onDismissRequest = { close() },
+    onDismissRequest = { dismiss() },
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
   ) {
     val view = LocalView.current
@@ -162,8 +231,8 @@ fun BloomSheet(
     var drag by remember { mutableFloatStateOf(0f) }
     var height by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(open) {
-      if (open) {
+    LaunchedEffect(showing) {
+      if (showing) {
         launch { fade.animateTo(1f, tween(SheetGeometry.FADE_MS, easing = FastOutSlowInEasing)) }
         out.animateTo(0f, SheetGeometry.enter())
       } else {
@@ -176,30 +245,103 @@ fun BloomSheet(
     }
     if (window != null) BloomWindowBlur(window) { fade.value * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
     val density = LocalDensity.current
-    // Above the navigation bar, or above the keyboard while it is up (`EDGE_GAP` over either).
-    val bottomGap = with(density) {
-      maxOf(
-        WindowInsets.navigationBars.getBottom(this).toDp() + SheetGeometry.edgeGap,
-        WindowInsets.ime.getBottom(this).toDp() + SheetGeometry.edgeGap,
-        SheetGeometry.edgeGap,
-      )
+    // Detached: above the navigation bar, or above the keyboard while it is up (`EDGE_GAP` over
+    // either). Flush: on the bottom edge, or on the keyboard.
+    val ime = with(density) { WindowInsets.ime.getBottom(this).toDp() }
+    val bottomGap = if (detached) {
+      with(density) {
+        maxOf(
+          WindowInsets.navigationBars.getBottom(this).toDp() + SheetGeometry.edgeGap,
+          ime + SheetGeometry.edgeGap,
+          SheetGeometry.edgeGap,
+        )
+      }
+    } else {
+      ime
     }
     val screenHeight = LocalWindowInfo.current.containerSize.height.toFloat()
-    val topGap = with(density) { maxOf(WindowInsets.statusBars.getTop(this).toDp() + SheetGeometry.edgeGap, SheetGeometry.edgeGap) }
+    // A detached sheet holds off the top edge as it does the bottom one; a flush one clears the status bar.
+    val statusTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+    val topGap = if (detached) maxOf(statusTop + SheetGeometry.edgeGap, SheetGeometry.edgeGap) else statusTop
+    val tallest = with(density) { (screenHeight * maxHeightRatio.coerceIn(0f, 1f)).toDp() }
     val bottomGapPx = with(density) { bottomGap.toPx() }
+    // Down 1:1; up, above its rest, at the overdrag (a detached sheet only, as React Native's).
+    fun pullBy(amount: Float) {
+      val next = drag + amount
+      drag = if (next < 0f) (if (detached) drag + amount * SheetGeometry.OVERDRAG else 0f) else next
+    }
+    // React Native's `shouldClosePan`: a fling down, or a pull past 140dp (a quarter of the screen
+    // on a tall one) that is not flung back up, closes it (when it may be dismissed); otherwise
+    // the card springs back.
+    fun settle(velocity: Float) {
+      val dp = density.density
+      val reach = maxOf(140f * dp, screenHeight * 0.25f)
+      if (dismissible && (velocity > 900f * dp || (drag > reach && velocity > -300f * dp))) {
+        // Leave from where the finger let go: the card and the backdrop take the drag's place
+        // first, then the drag is let go, in one frame, so neither flashes back.
+        val from = drag
+        scope.launch {
+          fade.snapTo(fade.value * (1f - (from / (height + 1f)).coerceIn(0f, 1f)))
+          out.snapTo((from / (height + bottomGapPx)).coerceIn(0f, 1f))
+          drag = 0f
+          close()
+        }
+      } else if (drag != 0f) {
+        val from = drag
+        scope.launch {
+          val back = Animatable(from)
+          back.animateTo(0f, SheetGeometry.enter()) { drag = value }
+        }
+      }
+    }
+    // A scrolling body hands the sheet what it cannot scroll: a pull down at its top moves the
+    // sheet, a push up past its end gives a detached card its overdrag (as the card's own drag
+    // does), a pull the other way takes the sheet's back first, and the release settles it.
+    val pullNow by rememberUpdatedState(::pullBy)
+    val settleNow by rememberUpdatedState(::settle)
+    val pull = remember {
+      object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+          if (source != NestedScrollSource.UserInput) return Offset.Zero
+          // A pull the other way gives the sheet's own pull back before the body scrolls.
+          val taken = when {
+            drag > 0f && available.y < 0f -> maxOf(available.y, -drag)
+            drag < 0f && available.y > 0f -> minOf(available.y, -drag)
+            else -> return Offset.Zero
+          }
+          drag += taken
+          return Offset(0f, taken)
+        }
+
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+          // Down past the body's top moves the sheet; up past its end, the detached card's overdrag.
+          if (source != NestedScrollSource.UserInput || available.y == 0f || (available.y < 0f && !detached)) return Offset.Zero
+          pullNow(available.y)
+          return Offset(0f, available.y)
+        }
+
+        override suspend fun onPreFling(available: Velocity): Velocity {
+          if (drag == 0f) return Velocity.Zero
+          settleNow(available.y)
+          return available
+        }
+      }
+    }
     Box(
       Modifier
         .fillMaxSize()
-        .bloomBackdrop(SheetGeometry.DIM) { fade.value * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
-        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
+        .bloomBackdrop(dim) { fade.value * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { dismiss() },
     ) {
-      val shape = RoundedCornerShape(SheetGeometry.corner)
+      val shape = if (detached) RoundedCornerShape(corner) else RoundedCornerShape(topStart = corner, topEnd = corner)
+      val side = if (detached) SheetGeometry.sideGap else 0.dp
       Box(
         Modifier
           .align(Alignment.BottomCenter)
-          .padding(start = SheetGeometry.sideGap, end = SheetGeometry.sideGap, bottom = bottomGap, top = topGap)
-          .widthIn(max = SheetGeometry.maxWidth)
+          .padding(start = side, end = side, bottom = bottomGap, top = topGap)
+          .widthIn(max = maxWidth)
           .fillMaxWidth()
+          .heightIn(max = tallest)
           .onSizeChanged { height = it.height.toFloat() }
           .graphicsLayer { translationY = out.value * (height + bottomGapPx) + drag }
           .pointerInput(Unit) {
@@ -208,51 +350,29 @@ fun BloomSheet(
               onDragStart = { tracker.resetTracking() },
               onVerticalDrag = { change, amount ->
                 tracker.addPosition(change.uptimeMillis, change.position)
-                // Down 1:1; up, above its rest, at the overdrag.
-                val next = drag + amount
-                drag = if (next < 0f) drag + amount * SheetGeometry.OVERDRAG else next
+                pullNow(amount)
                 change.consume()
               },
-              onDragEnd = {
-                val velocity = tracker.calculateVelocity().y
-                // React Native's `shouldClosePan`: a fling down, or a pull past 140dp (a quarter of
-                // the screen on a tall one) that is not flung back up.
-                val dp = density.density
-                val reach = maxOf(140f * dp, screenHeight * 0.25f)
-                if (velocity > 900f * dp || (drag > reach && velocity > -300f * dp)) {
-                  // Leave from where the finger let go: the card and the backdrop take the drag's
-                  // place first, then the drag is let go, in one frame, so neither flashes back.
-                  val from = drag
-                  scope.launch {
-                    fade.snapTo(fade.value * (1f - (from / (height + 1f)).coerceIn(0f, 1f)))
-                    out.snapTo((from / (height + bottomGapPx)).coerceIn(0f, 1f))
-                    drag = 0f
-                    close()
-                  }
-                } else {
-                  val from = drag
-                  scope.launch {
-                    val back = Animatable(from)
-                    back.animateTo(0f, SheetGeometry.enter()) { drag = value }
-                  }
-                }
-              },
+              onDragEnd = { settleNow(tracker.calculateVelocity().y) },
               onDragCancel = { drag = 0f },
             )
           }
           // The card takes its own presses: a press on it never reaches the backdrop.
+          .then(if (scrollable) Modifier.nestedScroll(pull) else Modifier)
           .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
           .bloomMaterial(shape, Colors.background)
           .semantics { if (label != null) contentDescription = label },
       ) {
-        Column(Modifier.fillMaxWidth()) {
-          header?.invoke()
-          Column(
-            Modifier.fillMaxWidth().padding(SheetGeometry.bodyPadding),
-            verticalArrangement = Arrangement.spacedBy(gap),
-          ) { content() }
+        if (scrollable) {
+          Box(Modifier.verticalScroll(rememberScrollState())) { content() }
+        } else {
+          content()
         }
-        SheetHandle(onPress = { close() })
+        when (handle) {
+          SheetHandleKind.shell -> SheetHandle(onPress = { dismiss() })
+          SheetHandleKind.sheet -> SheetPill()
+          SheetHandleKind.none -> Unit
+        }
       }
     }
   }
@@ -279,5 +399,14 @@ private fun SheetHandle(onPress: () -> Unit) {
         .size(SheetGeometry.handleWidth, SheetGeometry.handleHeight)
         .background(fg.copy(alpha = 0.5f), RoundedCornerShape(3.dp)),
     )
+  }
+}
+
+/** BottomSheet's own handle: a 36 by 5 pill 10dp from the card's top, `#444` dark, `#C7C7CC` light; drawn only. */
+@Composable
+private fun SheetPill() {
+  val color = if (LocalDark.current) Color(0xFF444444) else Color(0xFFC7C7CC)
+  Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.size(width = 36.dp, height = 5.dp).background(color, RoundedCornerShape(3.dp)))
   }
 }

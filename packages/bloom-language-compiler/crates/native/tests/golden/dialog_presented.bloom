@@ -1,0 +1,38 @@
+// `Dialog(…).presented($open)` on Kotlin: Bloom's dialog while the binding holds, as Mention's
+// deck panel picker and article editor present it: centred (a floating sheet on a phone) or from
+// the bottom, with its declarative title and message, padding, height and dismissal options.
+public struct AddPanel: View {
+  @State var open = false
+  @State var editing = false
+  @State var draft = ""
+  let onClose: () -> Void
+
+  var body: some View {
+    VStack(spacing: .md) {
+      Button("Add panel") { open = true }
+      Dialog(
+        VStack {
+          Text("Pick a source")
+          Button("Add") { open = false }
+        }
+          .spacing(.xl),
+      )
+      .title("Add panel")
+      .message("Choose what the panel shows.")
+      .label("Add panel")
+      .frame(maxWidth: "480")
+      .presented($open)
+      Dialog(
+        TextField($draft, "Article title"),
+        Text("Saved as you type"),
+      )
+      .presentAt(.bottom, { md: "center" })
+      .maxHeightRatio(0.92)
+      .padding(.lg)
+      .dismissOnBackdrop(false)
+      .testID("articleEditorDialog")
+      .onDismissed { onClose() }
+      .presented(Binding(get: editing, set: { _ in onClose() }))
+    }
+  }
+}
