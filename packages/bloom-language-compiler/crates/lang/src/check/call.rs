@@ -1464,6 +1464,21 @@ impl Checker<'_> {
             {
                 self.component_call(expr, call, &Ty::Foreign("".into()))
             }
+            // `navigate("/t/[name]", name: term)()`: a place to go, called, goes there now through
+            // the app's router, as a press of it does. It takes nothing and gives nothing.
+            Ty::Foreign(text) if &*text == "Navigation" => {
+                self.out.calls.insert(expr.id, CallRes::Ts);
+                self.args_unchecked(call);
+                if !call.args.is_empty() || call.trailing.is_some() {
+                    self.report(
+                        Diagnostic::error("B0207", call.callee.span, "a `navigate(…)` takes no arguments when called")
+                            .label("written with some")
+                            .help("give the route's values to `navigate` itself: `navigate(\"/p/[id]\", id: id)()`")
+                            .spec("9-navigation"),
+                    );
+                }
+                Ty::Unit
+            }
             Ty::Foreign(text) => {
                 self.out.calls.insert(expr.id, CallRes::Ts);
                 // A literal given to a TS function Bloom cannot read (`StyleSheet.create(video:
