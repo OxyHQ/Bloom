@@ -8,6 +8,11 @@ package so.oxy.bloom.std
 import android.util.Log
 import kotlinx.coroutines.async
 
+/** A raw-valued enum (`enum Tab: String`): its case's raw value, what it codes as on the wire. */
+interface RawValued<out R> {
+  val rawValue: R
+}
+
 /** `Identifiable`: a value with a stable `id` (a list's key). */
 interface Identifiable {
   val id: String
