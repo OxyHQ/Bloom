@@ -53,6 +53,9 @@ export interface SettingsStore {
   readonly api: MentionAPI;
   readonly cache: KeyValueStore;
 }
+export function SettingsStore$$default$cache(): KeyValueStore {
+  return { name: "mention.settings" };
+}
 
 export const cacheKey = "notifications";
 
