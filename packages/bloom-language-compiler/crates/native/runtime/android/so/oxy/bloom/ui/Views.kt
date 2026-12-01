@@ -671,7 +671,7 @@ fun Icon(icon: IconData, size: IconSize = IconSize.sm, foreground: Color? = null
 
 @Composable
 fun Avatar(
-  source: String,
+  source: String?,
   size: AvatarSize = AvatarSize.md,
   modifier: Modifier = Modifier,
   name: String? = null,
@@ -682,13 +682,15 @@ fun Avatar(
 /** `Avatar(url).size(28)`, or an app's own size token (`defineTokens({ avatarSize: { … } })`): a diameter. */
 @Composable
 fun Avatar(
-  source: String,
+  source: String?,
   size: Dp,
   modifier: Modifier = Modifier,
   name: String? = null,
   initials: String? = null,
   shape: AvatarShape = AvatarShape.circle,
 ) {
+  // No picture (`none`, or an empty URL): the initials disc, or the plain fill.
+  val source = source.orEmpty()
   val clip = shape.shape
   // Bloom's avatar: a circle, filled while its picture loads; with no picture, the initials disc
   // when it has a name or initials (Bloom's `Avatar` fallback), else the plain fill.
