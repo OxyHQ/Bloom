@@ -1279,8 +1279,10 @@ export function A({ itemSize, count, index }) {
     const code = flat(result.code);
     expect(code).toContain("VStack().frame({ width: '48', height: itemSize / 2 })");
     expect(code).toContain(".zIndex(count - index).position({ right: 'lg', top: insets.top + 8 })");
-    // A module's constant and a number written out are tokens, never points.
-    expect(result.unconverted.map((u) => u.reasons[0]?.subject)).toEqual(['width', 'w-11.25']);
+    // A module's number constant and a number written out are tokens, never points: `SIZE` is
+    // its 48 (`w-12`), and 45 is a step with no token.
+    expect(code).toContain("VStack().frame({ width: '48' }),");
+    expect(result.unconverted.map((u) => u.reasons[0]?.subject)).toEqual(['w-11.25']);
     const [fixture] = result.fixtures;
     expect(fixture?.before).toContain('style={{ top: 49, zIndex: 43 }}');
     expect(fixture?.after).toContain(".zIndex(43).position({ right: 'lg', top: 49 })");
@@ -1631,6 +1633,135 @@ Named.options = {};
     expect(code).toContain(
       'const Named = screen(function Named() { return VStack().header(false); }); export default Named; Named.options = {};',
     );
+    expect(result.unconverted).toEqual([]);
+  });
+  it('reads a StyleSheet the file imports from an app module, its written-out styles only', () => {
+    const sheet = `import { StyleSheet } from 'react-native';
+import { SIDE } from './layout';
+export const composeStyles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: 8, paddingHorizontal: 16 },
+  side: { width: SIDE },
+});
+`;
+    const result = transformSource(
+      `import { View } from 'react-native';
+import { composeStyles as styles } from './Compose.styles';
+export const A = () => <View style={styles.row}><View style={styles.side} /></View>;
+`,
+      {
+        table,
+        name: 'test.tsx',
+        readModule: (specifier) => (specifier === './Compose.styles' ? sheet : undefined),
+      },
+    );
+    expect(flat(result.code)).toContain(
+      "toElement(HStack(Embed(<View style={styles.side} />)).padding('horizontal', 'lg').spacing('sm'))",
+    );
+    // The style that reads a name of its own module is no style of this file's.
+    expect(result.unconverted.map((u) => u.reasons[0]?.why)).toEqual([
+      'a style the codemod cannot read',
+    ]);
+  });
+  it('sizes an icon by a module number constant, its number on the before side', () => {
+    const result = run(`import { View } from 'react-native';
+import { RiStackLine } from '@oxy.so/bloom/icons';
+const SIDE = 12;
+export const A = () => (
+  <View className="p-1">
+    <RiStackLine width={SIDE} height={SIDE} />
+  </View>
+);
+`);
+    expect(flat(result.code)).toContain("Icon(RiStackLine).size('xs')");
+    expect(result.unconverted).toEqual([]);
+    expect(result.fixtures[0]?.before).toContain('width={12}');
+  });
+  it('reads a number constant an app module exports in an inline style, its number on the before side', () => {
+    const result = transformSource(
+      `import { View } from 'react-native';
+import { ROW_HEIGHT } from './layout';
+export const A = () => <View className="flex-row items-center" style={{ height: ROW_HEIGHT }} />;
+`,
+      {
+        table,
+        fixtures: true,
+        name: 'test.tsx',
+        readModule: (specifier) =>
+          specifier === './layout' ? 'export const ROW_HEIGHT = 24;\n' : undefined,
+      },
+    );
+    expect(flat(result.code)).toContain(
+      "toElement(HStack().frame({ height: '2xl' }).align('center'))",
+    );
+    expect(result.unconverted).toEqual([]);
+    expect(result.fixtures[0]?.before).toContain('height: 24');
+  });
+  it('paints a style colour written out, or a module constant holding one, as an app colour', () => {
+    const result = run(`import { View, Text } from 'react-native';
+const LIVE = '#E0245E';
+export const A = () => (
+  <View className="p-2 rounded-md" style={{ backgroundColor: LIVE }}>
+    <Text style={{ color: '#9FD0FF' }}>a</Text>
+  </View>
+);
+`);
+    expect(result.code).toContain(
+      "const appColors = defineTokens({ color: { LIVE, hex9FD0FF: '#9FD0FF' } });",
+    );
+    expect(flat(result.code)).toContain('.background(appColors.color.LIVE)');
+    expect(flat(result.code)).toContain('.foreground(appColors.color.hex9FD0FF)');
+    expect(result.unconverted).toEqual([]);
+    expect(result.fixtures[0]?.before).toContain("backgroundColor: '#E0245E'");
+  });
+  it("reads a createTokenStyles hook's styles, its tokens as their roles", () => {
+    const result = run(`import { View } from 'react-native';
+import { Text } from '@oxy.so/bloom/typography';
+import { createTokenStyles } from '@oxy.so/bloom/theme';
+const useStyles = createTokenStyles((t) => ({
+  intro: { fontSize: 13, paddingHorizontal: 16, color: t.mutedForeground },
+  row: { flexDirection: 'row', gap: 8, backgroundColor: t.card },
+}));
+export function A() {
+  const styles = useStyles();
+  return (
+    <View style={styles.row}>
+      <Text style={styles.intro}>a</Text>
+    </View>
+  );
+}
+`);
+    expect(flat(result.code)).toContain(".foreground('muted')");
+    expect(flat(result.code)).toContain(".background('card')");
+    expect(result.unconverted).toEqual([]);
+    expect(result.fixtures[0]?.before).toContain('color: parityTokens.mutedForeground');
+    expect(result.fixtures[0]?.themed).toBe(true);
+  });
+  it('embeds a text child the file types as a React node, never as a run of text', () => {
+    const result = run(`import { Text } from '@oxy.so/bloom/typography';
+import type { ReactNode } from 'react';
+export function A({ meta, name }: { meta?: ReactNode; name: string }) {
+  return <Text className="text-sm">{name}{meta}</Text>;
+}
+`);
+    expect(flat(result.code)).toContain('Text(name, Embed(meta))');
+  });
+  it('writes a fill or a text colour that is white, black or transparent, at a whole percent, as that colour', () => {
+    const result = run(`import { View, Text } from 'react-native';
+export const A = () => (
+  <View style={{ backgroundColor: 'rgba(0, 0, 0, 0.4)' }}>
+    <View style={{ backgroundColor: '#FFFFFF' }} />
+    <View style={{ backgroundColor: 'transparent' }} />
+    <Text style={{ color: 'white' }}>a</Text>
+    <View style={{ backgroundColor: 'rgba(15, 20, 25, 0.5)' }} />
+  </View>
+);
+`);
+    expect(flat(result.code)).toContain(".background('white')");
+    expect(flat(result.code)).toContain(".background('transparent')");
+    expect(flat(result.code)).toContain(".foreground('white')");
+    expect(flat(result.code)).toContain(".background('black/40')");
+    // Any other colour is an app colour of the file's table.
+    expect(flat(result.code)).toContain('.background(appColors.color.');
     expect(result.unconverted).toEqual([]);
   });
   it('paints a static colour fill as an app colour, declared once after the constants it reads', () => {

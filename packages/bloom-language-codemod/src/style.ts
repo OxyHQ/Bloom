@@ -370,9 +370,44 @@ function utility(key: string, value: AnyNode): string | undefined {
       /^(w|h|min-w|min-h|max-w|max-h)$/.test(LENGTH[key])
     )
       return `${LENGTH[key]}-full`;
+    const prefix = COLOR_PREFIX[key];
+    const color = prefix ? exactColor(value.value) : undefined;
+    if (color) return `${prefix}-${color}`;
     return KEYWORD[key]?.[value.value];
   }
   return undefined;
+}
+
+/** A colour key's utility prefix (`backgroundColor: 'white'` is `bg-white`). */
+const COLOR_PREFIX: Readonly<Record<string, string>> = {
+  backgroundColor: 'bg',
+  color: 'text',
+  borderColor: 'border',
+};
+
+/**
+ * A colour written out that is one of the colours every theme shares, exactly: white,
+ * black or transparent by name or hex, or white or black at a whole percent of opacity
+ * (`rgba(0, 0, 0, 0.4)` is `black/40`). Any other colour is a theme's or the app's to name.
+ */
+export function exactColor(text: string): string | undefined {
+  const v = text.trim().toLowerCase();
+  if (v === 'transparent') return 'transparent';
+  if (v === 'white' || v === '#fff' || v === '#ffffff') return 'white';
+  if (v === 'black' || v === '#000' || v === '#000000') return 'black';
+  const rgba = /^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)$/.exec(v);
+  if (!rgba) return undefined;
+  const [r, g, b] = [rgba[1], rgba[2], rgba[3]].map(Number);
+  const name =
+    r === 0 && g === 0 && b === 0
+      ? 'black'
+      : r === 255 && g === 255 && b === 255
+        ? 'white'
+        : undefined;
+  const percent = Number(rgba[4]) * 100;
+  const whole = Math.round(percent);
+  if (!name || Math.abs(percent - whole) > 1e-9 || whole <= 0 || whole > 100) return undefined;
+  return whole === 100 ? name : `${name}/${whole}`;
 }
 
 const FLEX_KEYS = ['flexGrow', 'flexShrink', 'flexBasis'];
