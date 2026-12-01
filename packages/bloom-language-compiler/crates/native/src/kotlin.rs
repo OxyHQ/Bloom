@@ -3288,6 +3288,15 @@ impl<'a> Emitter<'a> {
     /// 4-parameter `g`) is called from a lambda that takes them all, as TS's extra arguments go unread.
     fn fit_arity(&mut self, e: &Expr, want: Option<usize>) -> String {
         let Some(n) = want else { return self.expr(e) };
+        // `ok ? { go("/a") } : none`: each branch fitted to the parameter.
+        if let ExprKind::Ternary(c, a, b) = &e.kind {
+            let c = self.expr(c);
+            let (a, b) = (self.fit_arity(a, want), self.fit_arity(b, want));
+            return format!("(if ({c}) {} else {})", lambda_value(a), lambda_value(b));
+        }
+        if let ExprKind::Paren(inner) = &e.kind {
+            return self.fit_arity(inner, want);
+        }
         if let ExprKind::Closure(_) = &e.kind {
             self.closure_arity = Some(n);
             let text = self.expr(e);
@@ -6323,7 +6332,8 @@ impl<'a> Emitter<'a> {
                 binary(*op, a, b, count, int)
             }
             ExprKind::Ternary(c, a, b) => {
-                format!("(if ({}) {} else {})", self.expr(c), self.expr(a), self.expr(b))
+                let (c, a, b) = (self.expr(c), self.expr(a), self.expr(b));
+                format!("(if ({c}) {} else {})", lambda_value(a), lambda_value(b))
             }
             // `await (a, b)` of `async let`s: all of them at once.
             ExprKind::Await(inner)
@@ -7680,6 +7690,12 @@ fn is_edge(name: &str) -> bool {
 fn capitalize(name: &str) -> String {
     let mut c = name.chars();
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// A branch of an `if` expression that is a lambda (`{ go("/a") }`), in parentheses: a bare `{ … }`
+/// after `if (c)` is the branch's block, whose value is its last expression, not the function.
+fn lambda_value(text: String) -> String {
+    if text.starts_with('{') { format!("({text})") } else { text }
 }
 
 /// `Text("or")` with no modifiers: its one text, which a node draws as its own label.
