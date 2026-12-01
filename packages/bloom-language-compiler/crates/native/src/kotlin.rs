@@ -5272,7 +5272,17 @@ impl<'a> Emitter<'a> {
             }
             ("NavigationStack", Some(c)) => {
                 let content = self.view_closure(c, indent);
-                format!("{p}NavigationStack({}) {content}\n", args.join(", "))
+                // The routes' type, written: Kotlin would take `root = Route.Home`'s own (the case's
+                // object) and cast every other route to it.
+                let routes = call
+                    .args
+                    .iter()
+                    .find(|a| a.label.as_ref().is_some_and(|l| l.name == "root"))
+                    .and_then(|a| self.ty_of(&a.value))
+                    .and_then(|t| self.kty(t))
+                    .map(|t| format!("<{t}>"))
+                    .unwrap_or_default();
+                format!("{p}NavigationStack{routes}({}) {content}\n", args.join(", "))
             }
             // Swift's trailing row (`VirtualList(people) { person in … }`, and with
             // `.enumerated()` `{ i, person in … }`): the runtime's row is handed
