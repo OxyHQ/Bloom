@@ -58,6 +58,7 @@ import so.oxy.bloom.std.actionMake
 import so.oxy.bloom.std.compareBy
 import so.oxy.bloom.std.keyName
 import so.oxy.bloom.std.modelAll
+import so.oxy.bloom.std.modelLoad
 import so.oxy.bloom.std.modelDelete
 import so.oxy.bloom.std.modelGet
 import so.oxy.bloom.std.modelInsert
@@ -674,6 +675,59 @@ private fun threads(): Boolean {
   return listOf(fetched, heard, batched, updated, changed, landed).all { it == "ok" }
 }
 
+/** A `Codable` struct a model keeps (not JSON-shaped data, so only its codec can store it). */
+private data class CodedNote(val id: String, val text: String)
+
+/**
+ * A struct's records reach the durable copy through its model's codec (Data.bloom's
+ * `modelStore(…, codec:)`) and read back as the struct on the next launch; a model with none keeps
+ * them in memory only. JVM-only: the web's persister stores records as values and never calls it.
+ */
+private fun codec(): Boolean {
+  DataRuntime.install(CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Default), so.oxy.bloom.data.SystemClock)
+  val disk = MemoryPersister()
+  val key = KeyPath<CodedNote, String>("id") { it.id }
+  val coded =
+    modelRegister(
+      "CodecNote",
+      key,
+      true,
+      { note: CodedNote -> "${note.id}\n${note.text}" },
+      { text: String -> text.split('\n', limit = 2).takeIf { it.size == 2 }?.let { CodedNote(it[0], it[1]) } },
+    )
+  val plain = modelRegister("PlainNote", key, true)
+  fun launch(block: suspend () -> Unit) {
+    val store = Store(persister = disk)
+    setActiveStore(store)
+    kotlinx.coroutines.runBlocking {
+      kotlinx.coroutines.withTimeout(10_000) {
+        block()
+        store.flush().await()
+        store.close().await()
+      }
+    }
+    setActiveStore(null)
+  }
+  launch {
+    modelInsert(coded, listOf(CodedNote("1", "hello")))
+    modelInsert(plain, listOf(CodedNote("1", "hello")))
+  }
+  val written = disk.records["CodecNote/1"]
+  var codedBack: List<CodedNote> = emptyList()
+  var plainBack: List<CodedNote> = emptyList()
+  launch {
+    modelLoad(coded)
+    modelLoad(plain)
+    codedBack = modelAll(coded)
+    plainBack = modelAll(plain)
+  }
+  val stored = if (written == "1\nhello") "ok" else "wrote ${written ?: "nothing"}"
+  val read = if (codedBack == listOf(CodedNote("1", "hello"))) "ok" else "read $codedBack"
+  val memoryOnly = if (disk.records["PlainNote/1"] == null && plainBack.isEmpty()) "ok" else "stored ${disk.records["PlainNote/1"]}"
+  println("data-conformance: codec: a struct is stored by its codec: $stored; read back: $read; without one, memory only: $memoryOnly")
+  return listOf(stored, read, memoryOnly).all { it == "ok" }
+}
+
 fun main(args: Array<String>) {
   val dir = File(args[0])
   var failed = 0
@@ -697,5 +751,6 @@ fun main(args: Array<String>) {
   }
   println("data-conformance: ${scenarios.size - failed} of ${scenarios.size} scenarios print what TypeScript prints")
   val threaded = threads()
-  kotlin.system.exitProcess(if (failed > 0 || !threaded) 1 else 0)
+  val coded = codec()
+  kotlin.system.exitProcess(if (failed > 0 || !threaded || !coded) 1 else 0)
 }

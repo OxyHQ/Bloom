@@ -24,8 +24,10 @@ import so.oxy.bloom.data.QueryCache
 import so.oxy.bloom.data.QueryHandle
 import so.oxy.bloom.data.action
 import so.oxy.bloom.data.entity
+import so.oxy.bloom.data.jsonOf
 import so.oxy.bloom.data.list
 import so.oxy.bloom.data.locked
+import so.oxy.bloom.data.parseJson
 import so.oxy.bloom.data.queryCache
 import so.oxy.bloom.data.realtime
 import so.oxy.bloom.data.source
@@ -116,11 +118,30 @@ class ModelRecords internal constructor(
 /** The key paths named so far, by name: what a sort by name reads a struct's field with. */
 private val keyPaths = HashMap<String, KeyPath<*, *>>()
 
+/**
+ * Registers the model `name`, keyed by `key`. `encode`/`decode` are a `Codable` model's codec
+ * (Data.bloom's `modelStore(…, codec:)`): how its struct records are written to the durable copy and
+ * read back. With none, a record is stored as JSON-shaped data, so a struct stays in memory only.
+ */
 @Suppress("UNCHECKED_CAST")
-internal fun <T> modelRegister(name: String, key: KeyPath<T, String>, persist: Boolean): Any? {
+internal fun <T> modelRegister(
+  name: String,
+  key: KeyPath<T, String>,
+  persist: Boolean,
+  encode: ((T) -> String)? = null,
+  decode: ((String) -> T?)? = null,
+): Any? {
   val field = key as KeyPath<Any?, String>
   locked { keyPaths[field.name] = field }
-  val records = entity(name, id = { record -> field.get(record)?.toString() }, persist = persist, expires = false)
+  val records =
+    entity(
+      name,
+      id = { record -> field.get(record)?.toString() },
+      persist = persist,
+      expires = false,
+      encode = if (encode != null) { record -> encode(record as T) } else ::jsonOf,
+      decode = if (decode != null) { text -> decode(text) } else ::parseJson,
+    )
   val all = list("$name.all", records, persist)
   return ModelRecords(name, field, records, all, persist)
 }
