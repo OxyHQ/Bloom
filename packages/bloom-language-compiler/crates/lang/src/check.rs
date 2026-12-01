@@ -2497,13 +2497,16 @@ impl<'o> Checker<'o> {
         for item in &file.items {
             match &item.kind {
                 ItemKind::Struct(s) => self.struct_fields(s),
-                ItemKind::Enum(e) => self.enum_variants(e),
+                ItemKind::Enum(e) => {
+                    self.enum_variants(e, crate::codable::unknown_case(&item.modifiers.attrs))
+                }
                 ItemKind::Class(c) => self.class_fields(c),
                 _ => {}
             }
             self.js_class_rules(item);
             self.main_actor_rules(item);
             self.transparent_rules(item);
+            self.unknown_case_rules(item);
         }
         for item in &file.items {
             if let ItemKind::Protocol(p) = &item.kind {
@@ -2896,7 +2899,7 @@ impl<'o> Checker<'o> {
         }
     }
 
-    fn enum_variants(&mut self, e: &EnumDecl) {
+    fn enum_variants(&mut self, e: &EnumDecl, unknown: Option<String>) {
         let Some(TypeName::Def(def)) = self.type_names.get(&e.name.name).cloned() else { return };
         self.record_type_bounds(def, &e.generics, &e.constraints);
         self.generics = e.generics.iter().map(|g| g.name.clone()).collect();
@@ -2993,7 +2996,8 @@ impl<'o> Checker<'o> {
                     value
                 }
             };
-            variants.push(VariantDef { name: variant.name.name.clone(), payload, raw });
+            let unknown = unknown.as_deref() == Some(variant.name.name.as_str());
+            variants.push(VariantDef { name: variant.name.name.clone(), payload, raw, unknown });
         }
         // An enum with payloads is a TS union tagged by `kind` (or its `@jsTag`): no payload
         // label may be the tag's field.
@@ -4653,6 +4657,71 @@ impl<'o> Checker<'o> {
     }
 
     /// `@Transparent`: on a struct with exactly one stored field, a `let` (B0106).
+    /// `@unknownCase(other)`: on a `Codable` enum of `String` raw values, naming one of its cases
+    /// with no payload, whose raw value is no other case's (B0833).
+    fn unknown_case_rules(&mut self, item: &Item) {
+        let Some(attr) = item.modifiers.attrs.iter().find(|a| a.name.name == "unknownCase") else { return };
+        let fail = |this: &mut Self, span: Span, message: String, label: &str| {
+            this.report(
+                Diagnostic::error("B0833", span, message)
+                    .label(label.to_string())
+                    .help("write it on a `Codable` enum of `String` raw values, naming a case with no payload: `@unknownCase(other)`")
+                    .spec("45-enums-option-and-result"),
+            );
+        };
+        let ItemKind::Enum(e) = &item.kind else {
+            return fail(self, attr.span, "`@unknownCase` is an enum's".into(), "not an enum");
+        };
+        let named = |name: &str| {
+            e.conformances
+                .iter()
+                .any(|c| matches!(&c.kind, TypeKind::Named { name: n, args, .. } if n.name == name && args.is_empty()))
+        };
+        if !named("String") || !(named("Codable") || named("Decodable")) {
+            return fail(
+                self,
+                attr.span,
+                format!(
+                    "`@unknownCase` is for a `Codable` enum of `String` raw values; `{}` is not one",
+                    e.name.name
+                ),
+                "not a String-raw Codable enum",
+            );
+        }
+        let Some(case) = crate::codable::unknown_case(&item.modifiers.attrs) else {
+            return fail(
+                self,
+                attr.span,
+                "`@unknownCase` names a case: `@unknownCase(other)`".into(),
+                "no case named",
+            );
+        };
+        let raw = |v: &Variant| match v.raw.as_ref().map(|r| &r.kind) {
+            Some(ExprKind::Str { parts, .. }) => plain_text(parts),
+            _ => v.name.name.clone(),
+        };
+        let Some(variant) = e.variants.iter().find(|v| v.name.name == case) else {
+            return fail(self, attr.span, format!("`{}` has no case `{case}`", e.name.name), "no such case");
+        };
+        if !variant.payload.is_empty() {
+            return fail(
+                self,
+                variant.span,
+                format!("the unknown case `{case}` has a payload"),
+                "an unknown value has none",
+            );
+        }
+        let own = raw(variant);
+        if let Some(other) = e.variants.iter().find(|v| v.name.name != case && raw(v) == own) {
+            fail(
+                self,
+                other.span,
+                format!("`{}` has the unknown case `{case}`'s raw value \"{own}\"", other.name.name),
+                "the same raw value",
+            );
+        }
+    }
+
     fn transparent_rules(&mut self, item: &Item) {
         let Some(attr) = item.modifiers.attrs.iter().find(|a| a.name.name == "Transparent") else { return };
         let ItemKind::Struct(s) = &item.kind else {
@@ -4809,7 +4878,9 @@ impl<'o> Checker<'o> {
                         }
                     }
                 }
-                ItemKind::Enum(e) => self.enum_variants(e),
+                ItemKind::Enum(e) => {
+                    self.enum_variants(e, crate::codable::unknown_case(&item.modifiers.attrs))
+                }
                 ItemKind::Class(c) => self.class_fields(c),
                 ItemKind::Alias(a) => {
                     let ty = self.resolve_type(&a.ty);

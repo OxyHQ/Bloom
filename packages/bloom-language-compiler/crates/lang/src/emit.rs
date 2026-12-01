@@ -2144,6 +2144,9 @@ impl<'a> Emitter<'a> {
         let plain = self.ck.defs[def].is_fieldless();
         variants
             .iter()
+            // `@unknownCase(other)`: TS's union is the known values (a TS contract's), the unknown
+            // case a value outside it.
+            .filter(|v| !(plain && v.unknown))
             .map(|v| {
                 if plain {
                     return case_literal(v);
@@ -2182,10 +2185,15 @@ impl<'a> Emitter<'a> {
         format!("(typeof {value} === \"object\" && {value} !== null && ({}))", cases.join(" || "))
     }
 
-    fn plain_case(&self, def: DefId, name: &str) -> String {
+    fn plain_case(&mut self, def: DefId, name: &str) -> String {
         if self.ck.defs[def].is_fieldless() {
-            match self.ck.defs[def].variants().iter().find(|v| v.name == name) {
-                Some(v) => case_literal(v),
+            match self.ck.defs[def].variants().iter().find(|v| v.name == name).cloned() {
+                // `@unknownCase`'s case as a value of the enum, whose TS union lacks it.
+                Some(v) if v.unknown => {
+                    let ty = self.ts_type(&Ty::Adt(def, Vec::new()));
+                    format!("({} as {ty})", case_literal(&v).trim_start_matches('(').trim_end_matches(')'))
+                }
+                Some(v) => case_literal(&v),
                 None => string_literal(name),
             }
         } else {
@@ -10713,11 +10721,14 @@ fn is_simple_operand(text: &str) -> bool {
 
 /// A plain case's TS value: its raw value (a raw-value enum's, `"srch"`, `2`), else its name.
 fn case_literal(v: &VariantDef) -> String {
-    match &v.raw {
+    let literal = match &v.raw {
         Some(RawValue::Str(s)) => string_literal(s),
         Some(RawValue::Int(n)) => n.to_string(),
         None => string_literal(&v.name),
-    }
+    };
+    // `@unknownCase`'s case is not in the TS union (`enum_type`): compared as a string, which
+    // TS would otherwise report as no overlap (TS2367).
+    if v.unknown { format!("({literal} as string)") } else { literal }
 }
 
 /// Whether `text` (a function's) names a witness parameter (`$w_T_P`) of a type parameter that
