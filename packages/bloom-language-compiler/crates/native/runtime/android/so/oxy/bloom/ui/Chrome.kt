@@ -299,7 +299,8 @@ internal val LocalButtonGroup = staticCompositionLocalOf { false }
  * bar's edge), the leading
  * controls from the start (12 in), the actions at the end (20 in), each an island of glass 44
  * high, 8 apart, and the title between them (centred in the room left, or at the start). Over the
- * content, which scrolls under it: the window draws its glass ([FloatingRegion]).
+ * content, which scrolls under it: the window draws its glass ([FloatingRegion]). `backLabel`: the
+ * back button's accessible name (`.backLabel(…)`).
  */
 @Composable
 fun PageHeader(
@@ -309,6 +310,7 @@ fun PageHeader(
   leading: (@Composable () -> Unit)? = null,
   toolbar: (@Composable () -> Unit)? = null,
   onBack: (() -> Unit)? = null,
+  backLabel: String = "Back",
   modifier: Modifier = Modifier,
 ) {
   val m = ChromeMetrics
@@ -318,7 +320,7 @@ fun PageHeader(
         modifier = modifier.fillMaxWidth().padding(top = m.headerTop, start = m.headerStart, end = m.headerEnd).height(m.control),
         content = {
           Row(horizontalArrangement = Arrangement.spacedBy(m.headerGap), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) HeaderIconButton(Icons.arrowLeft, "Back", onBack)
+            if (onBack != null) HeaderIconButton(Icons.arrowLeft, backLabel, onBack)
             leading?.invoke()
           }
           Box(contentAlignment = Alignment.Center) {

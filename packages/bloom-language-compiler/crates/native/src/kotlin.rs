@@ -5141,6 +5141,13 @@ impl<'a> Emitter<'a> {
                     };
                     args.push(format!("onBack = {action}"));
                 }
+                // `.backLabel(…)`: the back button's accessible name.
+                "backLabel" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.expr(&a.value);
+                        args.push(format!("backLabel = {v}"));
+                    }
+                }
                 "header" => match call.args.first().map(|a| &a.value) {
                     Some(v) if matches!(&v.kind, ExprKind::Bool(false)) => none = true,
                     Some(v) if matches!(&v.kind, ExprKind::Bool(true)) => {}
@@ -5179,8 +5186,16 @@ impl<'a> Emitter<'a> {
                                         };
                                         args.push(format!("onBack = {action}"));
                                     }
-                                    // The header's presentation is the floating one on the native host.
-                                    "presentation" => {}
+                                    "backLabel" => {
+                                        if let Some(a) = c.args.first() {
+                                            let v = self.expr(&a.value);
+                                            args.push(format!("backLabel = {v}"));
+                                        }
+                                    }
+                                    // The header's presentation is the floating one on the native
+                                    // host, and it is always Bloom's own header in the page
+                                    // (`.inPage()`): Android has no system bar to give it to.
+                                    "presentation" | "inPage" => {}
                                     other => {
                                         self.unsupported(
                                             c.callee.span,
