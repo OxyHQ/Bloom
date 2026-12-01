@@ -23,5 +23,6 @@ it('gives each UTF-16 unit as JS does', () => {
 });
 
 it('hashes a name as TS does', () => {
-  for (const name of ['The Daily', 'Café', 'Pódcast 👍🏽']) expect(m.hashHue(name)).toBe(tsHashHue(name));
+  for (const name of ['The Daily', 'Café', 'Pódcast 👍🏽'])
+    expect(m.hashHue(name)).toBe(tsHashHue(name));
 });
