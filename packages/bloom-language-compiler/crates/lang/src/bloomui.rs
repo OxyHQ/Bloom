@@ -165,10 +165,10 @@ const OWN_ICONS: &[&str] = &[
 /// Names written for a glyph of another name in Bloom's set (SwiftUI's, or the obvious one).
 const ICON_ALIASES: &[(&str, &str)] = &[("verified", "verifiedBadge"), ("verifiedFill", "verifiedBadgeFill")];
 
-/// Whether `component` (`RiHeartLine`) is a glyph of Bloom's icon set.
 /// The nodes whose first parameter is an icon component, which take a glyph by name.
-const ICON_NODES: &[&str] = &["Icon", "IconCircle", "Action", "GroupedSectionIcon"];
+pub(crate) const ICON_NODES: &[&str] = &["Icon", "IconCircle", "Action", "GroupedSectionIcon"];
 
+/// Whether `component` (`RiHeartLine`) is a glyph of Bloom's icon set.
 pub fn icon_exists(component: &str) -> bool {
     crate::icons::ICONS.binary_search(&component).is_ok()
 }
