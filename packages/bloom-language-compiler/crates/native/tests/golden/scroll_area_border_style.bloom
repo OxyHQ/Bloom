@@ -1,0 +1,22 @@
+// Mention's trend graph: a ScrollArea's content `.spacing()` apart inside `.contentMargins()`, its
+// indicator hidden (`.scrollbar(.never)`: Compose draws none), and a dashed border
+// (`.borderStyle(.dashed)`, drawn by the view's `.border`, on every edge or one).
+public struct Chips: View {
+  let terms: [String]
+
+  var body: some View {
+    VStack {
+      ScrollArea {
+        for term in terms {
+          Text(term).padding(.all, .sm).border(.border).borderStyle(.dashed).corner(.lg)
+        }
+      }
+      .axis(.horizontal)
+      .scrollbar(.never)
+      .spacing(.sm)
+      .contentMargins(.horizontal, .lg)
+      Text("rule").border(.border, .thin, .bottom).borderStyle(.dotted)
+      Text("solid").border(.border).borderStyle(.solid)
+    }
+  }
+}
