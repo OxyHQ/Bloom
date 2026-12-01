@@ -1290,7 +1290,14 @@ fn names_in(
             _ => continue,
         };
         let previous = i.checked_sub(1).map(|p| &tokens[p].tok);
-        if matches!(previous, Some(Tok::P(P::Dot | P::QuestionDot))) {
+        // `@Environment(\.feedMode)`: the key is a name of the module (an `EnvironmentKey`
+        // another of its files declares), not a member.
+        let back = |n: usize| i.checked_sub(n).map(|p| &tokens[p].tok);
+        let environment_key = matches!(back(2), Some(Tok::P(P::Backslash)))
+            && matches!(back(3), Some(Tok::P(P::LParen)))
+            && matches!(back(4), Some(Tok::Ident(attribute)) if attribute == "Environment")
+            && matches!(back(5), Some(Tok::P(P::At)));
+        if matches!(previous, Some(Tok::P(P::Dot | P::QuestionDot))) && !environment_key {
             continue;
         }
         if matches!(previous, Some(Tok::Kw(kw)) if kw.word() == "import") {
@@ -1456,6 +1463,16 @@ mod tests {
             .map(|(n, _)| n)
             .collect();
         assert_eq!(names, ["A", "Text", "post"]);
+    }
+
+    #[test]
+    fn an_environment_key_is_a_free_name() {
+        let names: Vec<String> =
+            free_names("struct S: View {\n  @Environment(\\.feedMode) var mode\n  let k = \\.title\n}")
+                .into_iter()
+                .map(|(n, _)| n)
+                .collect();
+        assert_eq!(names, ["S", "View", "Environment", "feedMode"]);
     }
 
     #[test]
