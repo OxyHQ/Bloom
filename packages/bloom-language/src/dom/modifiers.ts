@@ -114,6 +114,7 @@ export function m$margin(node: Node, a: Value<unknown>, b?: Value<unknown>): Blo
 
 export function m$spacing(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
+  if (ownCall(e, 'spacing', [v])) return e;
   bindStyle(e, v, (s) => ({ gap: space(s) }));
   return e;
 }
@@ -648,3 +649,7 @@ export const m$onBack = /* @__PURE__ */ screenModifier('onBack');
 export const m$backLabel = /* @__PURE__ */ screenModifier('backLabel');
 /** `.expandedPanel(id)`: the shell's panel this page fills the row with (`shell.ts` reads it). */
 export const m$expandedPanel = /* @__PURE__ */ screenModifier('expandedPanel');
+// A scroll area's own (`ScrollArea`).
+export const m$axis = /* @__PURE__ */ ownModifier('axis');
+export const m$scrollbar = /* @__PURE__ */ ownModifier('scrollbar');
+export const m$contentMargins = /* @__PURE__ */ ownModifier('contentMargins');
