@@ -41,6 +41,27 @@ function packageScripts() {
   }
 }
 
+/**
+ * The `Cargo.toml` nearest to each changed `.rs` file, deduplicated. `cargo fmt` run from the
+ * repository root finds no manifest when the workspace lives in a package directory, so each
+ * check names its manifest with `--manifest-path`. A file with no manifest above it is skipped.
+ */
+export function cargoManifests(files, exists = existsSync) {
+  const found = new Set();
+  for (const file of files) {
+    if (!file.endsWith('.rs')) continue;
+    const parts = file.split('/');
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const manifest = [...parts.slice(0, i), 'Cargo.toml'].join('/');
+      if (exists(manifest)) {
+        found.add(manifest);
+        break;
+      }
+    }
+  }
+  return [...found];
+}
+
 /** The checks, each with the changed files that make it relevant. */
 export function buildChecks(scripts, hasFile = existsSync) {
   const checks = [
@@ -86,7 +107,11 @@ export function buildChecks(scripts, hasFile = existsSync) {
     {
       name: 'cargo fmt',
       when: (files) => only(/\.rs$/)(files).length > 0,
-      command: () => ['cargo', ['fmt', '--all', '--check']],
+      commands: (files) =>
+        cargoManifests(files).map((m) => [
+          'cargo',
+          ['fmt', '--all', '--check', '--manifest-path', m],
+        ]),
     },
     {
       name: 'terraform fmt',
@@ -172,28 +197,39 @@ function main() {
   const failed = [];
   for (const check of buildChecks(packageScripts())) {
     if (!check.when(list)) continue;
-    const [cmd, cmdArgs] = check.command(list);
-    const started = Date.now();
-    const result = run(cmd, cmdArgs);
-    const seconds = ((Date.now() - started) / 1000).toFixed(1);
-    if (result.error) {
-      console.warn(`pre-push: ${check.name}: cannot run ${cmd} (${result.error.code}); skipped.`);
+    // A check is one command, or several when it runs once per project (cargo manifests).
+    const commands = check.commands ? check.commands(list) : [check.command(list)];
+    if (commands.length === 0) {
+      console.warn(`pre-push: ${check.name}: no project found for the changed files; skipped.`);
       continue;
     }
-    if (result.status === 0 && check.failOnOutput && result.stdout.trim()) {
-      failed.push(check.name);
-      console.error(`  FAIL ${check.name} (${seconds}s): not formatted:\n${result.stdout.trim()}`);
-    } else if (result.status === 0) {
-      console.log(`  ok   ${check.name} (${seconds}s)`);
-    } else if (
-      /could not determine executable|not found|ENOENT/i.test(result.stderr) &&
-      result.status !== 1
-    ) {
-      console.warn(`pre-push: ${check.name}: tool not installed here; skipped (run bun install).`);
-    } else {
-      failed.push(check.name);
-      console.error(`  FAIL ${check.name} (${seconds}s)`);
-      console.error(`${result.stdout}${result.stderr}`.trim().split('\n').slice(-25).join('\n'));
+    for (const [cmd, cmdArgs] of commands) {
+      const started = Date.now();
+      const result = run(cmd, cmdArgs);
+      const seconds = ((Date.now() - started) / 1000).toFixed(1);
+      if (result.error) {
+        console.warn(`pre-push: ${check.name}: cannot run ${cmd} (${result.error.code}); skipped.`);
+        continue;
+      }
+      if (result.status === 0 && check.failOnOutput && result.stdout.trim()) {
+        failed.push(check.name);
+        console.error(
+          `  FAIL ${check.name} (${seconds}s): not formatted:\n${result.stdout.trim()}`,
+        );
+      } else if (result.status === 0) {
+        console.log(`  ok   ${check.name} (${seconds}s)`);
+      } else if (
+        /could not determine executable|not found|ENOENT/i.test(result.stderr) &&
+        result.status !== 1
+      ) {
+        console.warn(
+          `pre-push: ${check.name}: tool not installed here; skipped (run bun install).`,
+        );
+      } else {
+        failed.push(check.name);
+        console.error(`  FAIL ${check.name} (${seconds}s)`);
+        console.error(`${result.stdout}${result.stderr}`.trim().split('\n').slice(-25).join('\n'));
+      }
     }
   }
 
