@@ -5040,6 +5040,7 @@ impl<'a> Emitter<'a> {
                 // Native's accessible view), its children's texts merged into it.
                 "label" | "testID"
                     if !owns_label(chain.name, name)
+                        && !node_owns(chain.name, name)
                         && let [a] = call.args.as_slice() =>
                 {
                     let value = self.expr(&a.value);
