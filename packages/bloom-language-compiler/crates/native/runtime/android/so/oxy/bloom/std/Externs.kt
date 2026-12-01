@@ -49,9 +49,16 @@ internal fun jsonNumber(value: JSONValue): Double = (value as Number).toDouble()
 internal fun jsonBool(value: JSONValue): Boolean = value as Boolean
 
 /** The case of `cases` named `value` (a case-only enum's, by its Kotlin name). */
-internal fun <T> jsonOneOf(value: JSONValue, cases: List<T>): T? = cases.firstOrNull { it.toString() == value }
+internal fun <T> jsonOneOf(value: JSONValue, cases: List<T>): T? = cases.firstOrNull { jsonOfCase(it) == value }
 
-internal fun <T> jsonOfCase(value: T): JSONValue = value.toString()
+/** A case on the wire: a raw-valued enum's raw value (`"full_time"`, as TS codes it), else its name. */
+internal fun <T> jsonOfCase(value: T): JSONValue = when (value) {
+  is RawValued<*> -> when (val raw = value.rawValue) {
+    is Long -> raw.toDouble()
+    else -> raw
+  }
+  else -> value.toString()
+}
 
 internal fun jsonOfString(s: String): JSONValue = s
 
