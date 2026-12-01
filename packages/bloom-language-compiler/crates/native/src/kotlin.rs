@@ -3231,7 +3231,9 @@ impl<'a> Emitter<'a> {
             let props: Vec<String> = props
                 .iter()
                 .map(|p| match p.split_once(": ") {
-                    Some((name, ty)) if ty.contains("->") => format!("noinline {name}: {ty}"),
+                    Some((name, ty)) if ty.contains("->") || self.is_fn_alias(ty) => {
+                        format!("noinline {name}: {ty}")
+                    }
                     _ => p.clone(),
                 })
                 .collect();
@@ -3245,6 +3247,17 @@ impl<'a> Emitter<'a> {
             v.name.name,
             props.join(", ")
         )
+    }
+
+    /// Whether `ty` (a prop's Kotlin type, `RowRenderer` or `RowRenderer?`) names this file's
+    /// `typealias` of a function type: a lambda, `noinline` in an inline view as one written out.
+    fn is_fn_alias(&mut self, ty: &str) -> bool {
+        let name = ty.trim_end_matches('?');
+        let alias = self.file.ast.items.iter().find_map(|i| match &i.kind {
+            ItemKind::Alias(a) if a.name.name == name => Some(a.ty.clone()),
+            _ => None,
+        });
+        alias.is_some_and(|t| matches!(t.kind, TypeKind::Fn { .. }) || self.ty(&t).contains("->"))
     }
 
     /// A generic view's type parameters (`struct TitledList<T: Titled>: View`): `<T : Titled> `,

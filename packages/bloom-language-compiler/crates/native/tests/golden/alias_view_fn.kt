@@ -12,7 +12,7 @@ import so.oxy.bloom.std.*
 typealias RowRenderer = @Composable (String, Double, String?) -> Unit
 
 @Composable
-inline fun Nested(title: String, renderRow: RowRenderer, modifier: Modifier = Modifier) {
+inline fun Nested(title: String, noinline renderRow: RowRenderer, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     renderRow(title, 1.0, null)
   }
