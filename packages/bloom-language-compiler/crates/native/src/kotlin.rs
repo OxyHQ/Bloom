@@ -396,6 +396,12 @@ fn universal(name: &str) -> bool {
         || (category(name) == "motion" && name == "scrollLinked")
 }
 
+/// Whether `node`'s runtime takes `.label(…)` as its own parameter (the text it draws or announces
+/// itself) rather than as the view's content description.
+fn owns_label(node: &str, name: &str) -> bool {
+    name == "label" && matches!(node, "EmptyState" | "Sparkline" | "SkeletonGroup")
+}
+
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
 /// (`GroupedSection(…).title("General")`), rather than the screen's.
 fn node_owns(node: &str, name: &str) -> bool {
@@ -4742,9 +4748,19 @@ impl<'a> Emitter<'a> {
                 }
                 // What a screen reader says for the view and a UI test finds it by (React Native's
                 // `accessibilityLabel` and `testID`).
-                "label" | "testID" if let [a] = call.args.as_slice() => {
+                // A node whose runtime takes its own `label` (`EmptyState`'s) keeps it as its argument.
+                // A labelled view that is pressed or has a role is read once, as one element (React
+                // Native's accessible view), its children's texts merged into it.
+                "label" | "testID"
+                    if !owns_label(chain.name, name)
+                        && let [a] = call.args.as_slice() =>
+                {
                     let value = self.expr(&a.value);
-                    layout.push(format!(".bloom{}({value})", upper_first(name)));
+                    let group = *name == "label"
+                        && (has_press || chain.mods.iter().any(|(m, _)| *m == "role"))
+                        && pressable;
+                    let group = if group { ", group = true" } else { "" };
+                    layout.push(format!(".bloom{}({value}{group})", upper_first(name)));
                 }
                 // Read with the view's `.onPress` (above); a node that takes its own press (`Button`)
                 // and a view with none say nothing more.

@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 @Composable
 inline fun DismissX(name: String, noinline onPress: () -> Unit, modifier: Modifier = Modifier) {
-  VStack(modifier = modifier.bloomTestID("dismiss-${name}").bloomLabel("Dismiss ${name}").bloomRole(AccessibilityRole.button).bloomOnPress(onPress, onClickLabel = "Hides this suggestion")) {
+  VStack(modifier = modifier.bloomTestID("dismiss-${name}").bloomLabel("Dismiss ${name}", group = true).bloomRole(AccessibilityRole.button).bloomOnPress(onPress, onClickLabel = "Hides this suggestion")) {
     Icon(Icons.moreFill, size = IconSize._14)
   }
 }
@@ -28,5 +28,18 @@ inline fun NewCount(count: Long, modifier: Modifier = Modifier) {
 @Composable
 inline fun SendButton(noinline onSend: () -> Unit, modifier: Modifier = Modifier) {
   Button("Send", onPress = onSend, modifier = modifier.bloomTestID("send").bloomLabel("Send the post"))
+}
+
+@Composable
+inline fun Labelled(modifier: Modifier = Modifier) {
+  VStack(modifier = modifier) {
+    HStack(modifier = Modifier.bloomLabel("12 posts", group = true).bloomRole(AccessibilityRole.header)) {
+      Text("12")
+      Text("posts")
+    }
+    HStack(modifier = Modifier.bloomLabel("A plain group")) {
+      Text("Plain")
+    }
+  }
 }
 
