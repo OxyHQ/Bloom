@@ -278,7 +278,26 @@ export function m$border(
     const raw = typeof wv === 'number' ? wv : tokens.borderWidth[wv];
     const width = raw === 'hairline' || raw === undefined ? '0.5px' : px(raw);
     const sides = BORDER_EDGES[ev] ?? ALL;
-    return Object.fromEntries(sides.map((s) => [`border-${s}`, `${width} solid ${color(cv)}`]));
+    e.$borderSides = sides;
+    const line = e.$borderStyle ?? 'solid';
+    return Object.fromEntries(sides.map((s) => [`border-${s}`, `${width} ${line} ${color(cv)}`]));
+  });
+  return e;
+}
+
+/**
+ * `.borderStyle(.dashed)`: the line of the view's border, `solid`, `dashed` or `dotted`, in either
+ * order with `.border()` (React Native's `borderStyle`). Only the edges `.border()` drew take it:
+ * an edge with no width keeps none, as react-native-web's zero widths do.
+ */
+export function m$borderStyle(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  let last: readonly string[] = [];
+  bind(v, (line) => {
+    e.$borderStyle = line;
+    for (const s of last) e.style.removeProperty(`border-${s}-style`);
+    last = e.$borderSides ?? [];
+    for (const s of last) e.style.setProperty(`border-${s}-style`, line);
   });
   return e;
 }

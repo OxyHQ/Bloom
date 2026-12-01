@@ -34,6 +34,7 @@ import {
   Loading,
   m$background,
   m$border,
+  m$borderStyle,
   m$disabled,
   m$font,
   m$leading,
@@ -597,6 +598,34 @@ describe("a stack's text traits", () => {
     setSize('not a size');
     await flush();
     expect(stack.style.getPropertyValue('--bl-text-size')).toBe('');
+    dispose();
+  });
+});
+
+describe('.borderStyle', () => {
+  test('restyles the edges .border() drew, in either order, and leaves the others with none', async () => {
+    const [line, setLine] = $signal('dashed');
+    const root = host();
+    const dispose = mount(
+      () =>
+        VStack(
+          m$borderStyle(m$border(VStack(Text('after')), 'border', 'thin', 'leading'), line),
+          m$border(m$borderStyle(VStack(Text('before')), 'dotted'), 'border', 'thin', 'top'),
+        ),
+      root,
+    );
+    const [after, before] = Array.from(root.firstElementChild?.children ?? []) as [
+      HTMLElement,
+      HTMLElement,
+    ];
+    expect(after.style.getPropertyValue('border-inline-start-style')).toBe('dashed');
+    expect(after.style.getPropertyValue('border-top-style')).toBe('');
+    // Drawn with its line (jsdom keeps a shorthand with a var() colour as written).
+    expect(before.style.getPropertyValue('border-top')).toBe('1px dotted var(--border)');
+    expect(before.style.getPropertyValue('border-inline-start')).toBe('');
+    setLine('solid');
+    await flush();
+    expect(after.style.getPropertyValue('border-inline-start-style')).toBe('solid');
     dispose();
   });
 });
