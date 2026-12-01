@@ -1,0 +1,29 @@
+# A refetch interval reads while observed; coming to the front (or back online) reads a stale,
+# observed key again, unless refetchOnFocus is off or it is fresh.
+fetcher t counter t
+observe tick ["tick"] t interval=1000 stale=100000
+calls t
+advance 1000
+advance 1000
+calls t
+drop tick
+advance 5000
+calls t
+fetcher f counter f
+observe focus ["focus"] f
+observe fresh ["fresh"] f stale=100000
+observe off ["off"] f focus=false
+calls f
+blur
+focus
+calls f
+offline
+online
+calls f
+offline
+focus
+calls f
+online
+drop focus
+drop fresh
+drop off

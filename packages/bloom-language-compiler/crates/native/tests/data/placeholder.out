@@ -1,0 +1,26 @@
+> fetcher page manual
+> observe p ["list",1] page keep
+call page #1
+> resolve page "one"
+> view p
+p: value="one" stale error=none updated=+0
+> options p ["list",2] page keep
+call page #2
+> view p
+p: value="one" stale fetching placeholder error=none updated=none
+> resolve page "two"
+> view p
+p: value="two" stale error=none updated=+0
+> drop p
+> observe q ["other",1] page placeholder="…"
+call page #3
+> view q
+q: value="…" stale fetching placeholder error=none updated=none
+> resolve page "first"
+> view q
+q: value="first" stale error=none updated=+0
+> options q ["other",2] page placeholder="…"
+call page #4
+> view q
+q: value="…" stale fetching placeholder error=none updated=none
+> drop q

@@ -1,0 +1,36 @@
+# A failure retries with backoff (1s, 2s, 4s … capped at 30s), three times by default; the value
+# held stays and the error shows once the retries are spent. A disabled reader reads nothing.
+fetcher down fail down
+set ["x"] "held"
+observe x ["x"] down
+view x
+calls down
+advance 999
+calls down
+advance 1
+calls down
+advance 2000
+advance 4000
+calls down
+view x
+get ["x"]
+drop x
+fetcher once failthen 1 "ok"
+observe y ["y"] once retry=1
+view y
+advance 1000
+view y
+calls once
+drop y
+fetcher never fail nope
+observe z ["z"] never retry=0
+view z
+drop z
+fetcher off value "v"
+observe w ["w"] off enabled=false
+view w
+calls off
+options w ["w"] off
+view w
+calls off
+drop w

@@ -1,0 +1,42 @@
+> fetcher slow manual
+> set ["s"] "held"
+> observe a ["s"] slow
+call slow #1
+> observe b ["s"] slow
+> calls slow
+slow: 1 call(s); aborted: none; open: #1
+> drop a
+> calls slow
+slow: 1 call(s); aborted: none; open: #1
+> drop b
+> calls slow
+slow: 1 call(s); aborted: #1; open: none
+> resolve slow "late"
+no open call
+> get ["s"]
+["s"] = "held"
+> observe c ["s"] slow
+call slow #2
+> calls slow
+slow: 2 call(s); aborted: #1; open: #2
+> cancel ["s"]
+> calls slow
+slow: 2 call(s); aborted: #1 #2; open: none
+> view c
+c: value="held" stale error=none updated=+0
+> refetch r1 c
+call slow #3
+> calls slow
+slow: 3 call(s); aborted: #1 #2; open: #3
+> refetch r2 c
+call slow #4
+> calls slow
+slow: 4 call(s); aborted: #1 #2 #3; open: #4
+> await r1
+r1: cancelled
+> resolve slow "second"
+> await r2
+r2: ok "second"
+> view c
+c: value="second" stale error=none updated=+0
+> drop c

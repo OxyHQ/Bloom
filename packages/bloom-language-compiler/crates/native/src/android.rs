@@ -65,6 +65,23 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/LoggerExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/LoggerExterns.kt"),
     ),
+    // Data.bloom's keyed queries: the data layer (bloom-data's port) and the externs over it.
+    (
+        "Data",
+        "so/oxy/bloom/data/Environment.kt",
+        include_str!("../runtime/android/so/oxy/bloom/data/Environment.kt"),
+    ),
+    ("Data", "so/oxy/bloom/data/Query.kt", include_str!("../runtime/android/so/oxy/bloom/data/Query.kt")),
+    (
+        "Data",
+        "so/oxy/bloom/data/QueryObserver.kt",
+        include_str!("../runtime/android/so/oxy/bloom/data/QueryObserver.kt"),
+    ),
+    (
+        "Data",
+        "so/oxy/bloom/std/DataExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/DataExterns.kt"),
+    ),
 ];
 
 /// The lens engine the runtime's material draws through (bloom-lens's `android-engine`, free of
