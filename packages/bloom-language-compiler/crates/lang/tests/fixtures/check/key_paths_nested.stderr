@@ -7,15 +7,6 @@ error[B0201]: `.name` reads `Author?`, an optional: write `?.name`
 help: write `?.` to read it when it is there, or unwrap it first (`if let x = …`)
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
 
-error[B0201]: `?.` reads an optional, and this is `Author`
-  --> check/key_paths_nested.bloom:14:35
-   |
-14 |   let b = post[keyPath: \.author?.name]
-   |                                   ^^^^ never `none`
-   |
-help: write `.`: the value is always there
-   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
-
 error[B0403]: cannot assign through `KeyPath<Post, String>`: it is read-only
   --> check/key_paths_nested.bloom:16:17
    |
@@ -24,3 +15,12 @@ error[B0403]: cannot assign through `KeyPath<Post, String>`: it is read-only
    |
 help: declare it `var id`; a `let` is set once, when the struct is made
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
+
+warning[B0951]: `?.` reads an optional, and this is `Author`: it is read as `.`
+  --> check/key_paths_nested.bloom:14:35
+   |
+14 |   let b = post[keyPath: \.author?.name]
+   |                                   ^^^^ never `none`
+   |
+help: write `.`: the value is always there
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result

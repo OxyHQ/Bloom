@@ -1222,7 +1222,8 @@ impl Checker<'_> {
         match self.resolve(ty) {
             Ty::Option(inner) => Some(self.resolve(&inner)),
             Ty::Foreign(_) | Ty::Unknown => None,
-            other => {
+            // `f?()` of a function that is always there: nothing to read as written.
+            other if fix.1.is_empty() => {
                 self.report(
                     Diagnostic::error(
                         "B0201",
@@ -1230,10 +1231,16 @@ impl Checker<'_> {
                         format!("`?.` reads an optional, and this is {}", self.show(&other)),
                     )
                     .label("never `none`")
-                    .help(if fix.1.is_empty() { "call it: `f(…)`" } else { "write `.`" })
+                    .help("call it: `f(…)`")
                     .fix(fix.0, fix.1)
                     .spec("45-enums-option-and-result"),
                 );
+                None
+            }
+            // `post?.title()` of a `Post`: read as `.`, which `fmt --fix` and `migrate` write.
+            other => {
+                let shown = self.show(&other);
+                self.warn_optional_chain(span, &shown, fix.0);
                 None
             }
         }

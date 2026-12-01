@@ -7,15 +7,6 @@ error[B0201]: `??` gives a fallback for an optional, and this is `[String]`
 help: remove `?? …`: the value is always there
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
 
-error[B0201]: `?.` reads an optional, and this is `Post`
- --> check/bloom_guarantees.bloom:9:45
-  |
-9 | func first(_ post: Post) -> String? { post?.authors.first }
-  |                                             ^^^^^^^ never `none`
-  |
-help: write `.authors`
-  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
-
 error[B0201]: `?[…]` reads an optional, and this is `[String]`
   --> check/bloom_guarantees.bloom:11:46
    |
@@ -24,3 +15,12 @@ error[B0201]: `?[…]` reads an optional, and this is `[String]`
    |
 help: write `[…]`
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
+
+warning[B0951]: `?.` reads an optional, and this is `Post`: it is read as `.`
+ --> check/bloom_guarantees.bloom:9:45
+  |
+9 | func first(_ post: Post) -> String? { post?.authors.first }
+  |                                             ^^^^^^^ never `none`
+  |
+help: write `.`: the value is always there
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
