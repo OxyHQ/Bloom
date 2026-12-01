@@ -1556,7 +1556,7 @@ mod tests {
             out.contains("__DEV__ ? ((props: object) => toElement(require('./payments/Playground.bloom').Playground(props as never))) : null"),
             "{out}"
         );
-        assert!(out.contains("import { toElement }"), "{out}");
+        assert!(out.contains("import { toElement } from '@oxy.so/bloom-language/core';"), "{out}");
     }
 
     #[test]
