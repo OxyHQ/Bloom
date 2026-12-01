@@ -1628,7 +1628,11 @@ impl<'a> Emitter<'a> {
             .get(ty)
             .into_iter()
             .flatten()
-            .filter(|p| p.as_str() == "Identifiable" || self.decls.protocols.contains_key(p.as_str()))
+            .filter(|p| {
+                p.as_str() == "Identifiable"
+                    || p.as_str() == "Routable"
+                    || self.decls.protocols.contains_key(p.as_str())
+            })
             .map(|p| {
                 // A protocol with associated types: as this type gives them (`Container<Long>`).
                 let conformance = self.file.checked.conformances.iter().find(|c| {
@@ -1645,6 +1649,11 @@ impl<'a> Emitter<'a> {
                 if args.is_empty() { p.clone() } else { format!("{p}<{}>", args.join(", ")) }
             })
             .collect()
+    }
+
+    /// Whether `ty` conforms to the standard library's `Routable` (a `NavigationStack`'s routes).
+    fn routable(&self, ty: &str) -> bool {
+        self.decls.conforms.get(ty).is_some_and(|c| c.iter().any(|p| p == "Routable"))
     }
 
     /// A `Comparable` type with its own `static func <` (`T$$lt`): Kotlin's `Comparable<T>`, its
@@ -2046,7 +2055,11 @@ impl<'a> Emitter<'a> {
                 .collect();
             let ctor = raw_ty.map(|t| format!("(val rawValue: {t})")).unwrap_or_default();
             let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
-            let body = self.class_body(name, &members, 1);
+            let mut body = self.class_body(name, &members, 1);
+            if self.routable(name) {
+                // `Routable`: the case's path, `/settings` (the router's table, `navigation.rs`).
+                body.push_str("  override val routeSegments: List<String> get() = listOf(name)\n");
+            }
             let _ = write!(out, "{vis}enum class {name}{ctor}{supers} {{\n  {}", cases.join(", "));
             if body.is_empty() {
                 out.push_str("\n}\n");
@@ -2073,8 +2086,17 @@ impl<'a> Emitter<'a> {
         let _ = writeln!(out, "@Immutable\n{vis}sealed interface {name}{declared}{supers} {{");
         for v in &e.variants {
             let class = upper_first(&v.name.name);
+            // `Routable`: the case's path, its name then its values (`/post/42`), as the router's
+            // table writes it (`navigation.rs`).
+            let route = |fields: &[String]| {
+                let mut segments = vec![format!("{:?}", v.name.name)];
+                segments.extend(fields.iter().map(|f| format!("{f}.toString()")));
+                format!(" {{ override val routeSegments: List<String> get() = listOf({}) }}", segments.join(", "))
+            };
+            let routable = self.routable(name);
             if v.payload.is_empty() {
-                let _ = writeln!(out, "  data object {class} : {name}{nothing}");
+                let body = if routable { route(&[]) } else { String::new() };
+                let _ = writeln!(out, "  data object {class} : {name}{nothing}{body}");
             } else {
                 let fields: Vec<String> = v
                     .payload
@@ -2085,8 +2107,18 @@ impl<'a> Emitter<'a> {
                         format!("val {}: {}", kw(&field), self.ty(&p.ty))
                     })
                     .collect();
-                let _ =
-                    writeln!(out, "  data class {class}{generics}({}) : {name}{generics}", fields.join(", "));
+                let names: Vec<String> = v
+                    .payload
+                    .iter()
+                    .enumerate()
+                    .map(|(i, p)| kw(&p.name.as_ref().map(|n| n.name.clone()).unwrap_or(format!("_{i}"))))
+                    .collect();
+                let body = if routable { route(&names) } else { String::new() };
+                let _ = writeln!(
+                    out,
+                    "  data class {class}{generics}({}) : {name}{generics}{body}",
+                    fields.join(", ")
+                );
             }
         }
         // Its members take its parameters in (`func isTo(_ v: T)`): Kotlin's `@UnsafeVariance`, as a
