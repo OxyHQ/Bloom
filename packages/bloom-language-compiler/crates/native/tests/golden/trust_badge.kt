@@ -21,7 +21,7 @@ inline fun Byline(author: Author, noinline onIntent: (String) -> Unit, modifier:
     Text(author.name)
     TrustBadge(author.trustScore, size = ControlSize.xs)
     TrustBadge(72.0)
-    TrustBadge(100.0, size = ControlSize.lg, onPress = { onIntent("trust") }, label = "Verified")
+    TrustBadge(100.0, size = ControlSize.lg, onPress = { onIntent("trust") }, modifier = Modifier.bloomLabel("Verified"))
   }
 }
 

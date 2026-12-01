@@ -20,13 +20,13 @@ fun Meta(about: String?, onClose: () -> Unit, modifier: Modifier = Modifier) {
     opened = 0L
   }
   VStack(modifier = modifier) {
-    HStack(modifier = Modifier.bloomDisabled(about == null).bloomOnPress({ openAbout() })) {
+    HStack(modifier = Modifier.bloomDisabled(about == null).bloomOnPress({ (::openAbout)() })) {
       Icon(Icons.flower)
       Text("Joined")
     }
-    Button("Refresh", onPress = { scope.launch { refresh() } })
+    Button("Refresh", onPress = { scope.launch { (::refresh)() } })
     Button("Close", onPress = onClose)
-    Text(buildList<TextRun> { add(TextRun("Read ")); add(TextRun("more", onPress = { openAbout() })); })
+    Text(buildList<TextRun> { add(TextRun("Read ")); add(TextRun("more", onPress = { (::openAbout)() })); })
   }
 }
 
