@@ -6101,8 +6101,17 @@ impl<'a> Emitter<'a> {
         // A builder passed as a value (`() -> View`): its children, which a stack flattens.
         if info.builder {
             let child = self.ts_type(&Ty::View(None));
+            let params: Vec<String> = c
+                .params
+                .iter()
+                .zip(&info.params)
+                .map(|(p, local)| {
+                    let ty = self.ck.locals[*local].ty.clone();
+                    format!("{}: {}", js_name(&p.name.name), self.ts_type(&ty))
+                })
+                .collect();
             let children = self.children(&c.body);
-            return Frag::join(children, ", ").wrap(&format!("(): {child} => ["), "]");
+            return Frag::join(children, ", ").wrap(&format!("({}): {child} => [", params.join(", ")), "]");
         }
         // `{ _, _ in … }`: each wildcard a parameter of its own (TS refuses a name twice).
         let param_name = |i: usize, name: &str| {
@@ -7330,7 +7339,9 @@ impl<'a> Emitter<'a> {
                     values.push(Frag::join(entries, ", ").wrap("{ ", " }"));
                 }
                 if let Some(trailing) = &call.trailing {
-                    if self.ck.closures.get(&trailing.span).is_some_and(|c| c.builder) {
+                    // A builder of a parameter (`.footer { collapsed in … }`) is a function of it.
+                    if self.ck.closures.get(&trailing.span).is_some_and(|c| c.builder && c.params.is_empty())
+                    {
                         values.extend(self.children(&trailing.body));
                     } else {
                         values.push(self.closure(trailing));

@@ -9244,6 +9244,7 @@ export type NodeModifiers = {
     "onboarding",
     "query",
     "onDrop",
+    "contentAlignment",
     "id"
   ],
   "navItem": [
