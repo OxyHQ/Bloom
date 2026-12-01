@@ -6637,7 +6637,9 @@ impl<'a> Emitter<'a> {
                 }
             }
             ExprKind::Name(n) if n.contains("$$") => {
-                if self.decls.static_fns.contains(n) {
+                // Another module's static function too (the standard library's `Double.decode`,
+                // which a derived `Codable` passes as a value).
+                if self.decls.static_fns.contains(n) || self.is_module_fn(e) {
                     format!("::{}", static_name(n))
                 } else {
                     static_name(n)

@@ -1,0 +1,54 @@
+import { Array$$decode, Array$$encode, Bool$$decode, Bool$$encode, type Codec, Double$$decode, Double$$encode, Int$$decode, Int$$encode, type JSONValue, Optional$$decode, Optional$$encode, String$$decode, String$$encode, decodeTuple2, decodeTuple3, encodeTuple2, encodeTuple3, jsonField, jsonObject, tuple2Decoder, tuple2Encoder, tuple4Decoder, tuple4Encoder, JSON$$decode, JSON$$encode } from "../../.bloom/std/Bloom/JSON.bloom";
+
+export interface GeoPoint {
+  readonly type: string;
+  readonly coordinates: readonly [lng: number, lat: number];
+}
+
+export function GeoPoint$$decode(value: unknown, at: string): GeoPoint {
+return { type: String$$decode(jsonField(value, "type", at), "GeoPoint.type"), coordinates: decodeTuple2(jsonField(value, "coordinates", at), "GeoPoint.coordinates", Double$$decode, Double$$decode) };
+}
+
+export function GeoPoint$$encode(value: GeoPoint): unknown {
+return jsonObject({ "type": String$$encode(value.type), "coordinates": encodeTuple2(value.coordinates, Double$$encode, Double$$encode) });
+}
+
+export const GeoPoint$$self: Codec<GeoPoint> = { decode: GeoPoint$$decode, encode: GeoPoint$$encode };
+
+export interface Track {
+  readonly name: string;
+  readonly points: readonly (readonly [number, number])[];
+  readonly bounds: (readonly [number, number, number, number]) | undefined;
+  readonly label: readonly [string, number, boolean];
+}
+
+export function Track$$decode(value: unknown, at: string): Track {
+return { name: String$$decode(jsonField(value, "name", at), "Track.name"), points: Array$$decode(jsonField(value, "points", at), "Track.points", tuple2Decoder(Double$$decode, Double$$decode)), bounds: Optional$$decode(jsonField(value, "bounds", at), "Track.bounds", tuple4Decoder(Double$$decode, Double$$decode, Double$$decode, Double$$decode)), label: decodeTuple3(jsonField(value, "label", at), "Track.label", String$$decode, Int$$decode, Bool$$decode) };
+}
+
+export function Track$$encode(value: Track): unknown {
+return jsonObject({ "name": String$$encode(value.name), "points": Array$$encode(value.points, tuple2Encoder(Double$$encode, Double$$encode)), "bounds": Optional$$encode(value.bounds, tuple4Encoder(Double$$encode, Double$$encode, Double$$encode, Double$$encode)), "label": encodeTuple3(value.label, String$$encode, Int$$encode, Bool$$encode) });
+}
+
+export const Track$$self: Codec<Track> = { decode: Track$$decode, encode: Track$$encode };
+
+export function decodePoint(text: string): GeoPoint {
+return JSON$$decode(GeoPoint$$self, text);
+}
+
+export function encodePoint(point: GeoPoint): string {
+return JSON$$encode(GeoPoint$$self, point);
+}
+
+export function latitude(point: GeoPoint): number {
+return point.coordinates[1];
+}
+
+export function decodeTrack(text: string): Track {
+return JSON$$decode(Track$$self, text);
+}
+
+export function trackRoundTrip(text: string): string {
+return JSON$$encode(Track$$self, decodeTrack(text));
+}
+
