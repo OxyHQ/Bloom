@@ -496,7 +496,9 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
     }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
-    let passes: [Pass; 22] = [
+    let mention_types =
+        options.root.as_deref().map(|r| bindings::module_names(r, "MentionTypes")).unwrap_or_default();
+    let passes: [Pass; 23] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -509,6 +511,10 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         &|text| stdlib::globals(text, &target),
         // Bloom's `toast` from `@oxy.so/bloom/toast` as the language's builtin (no TS import).
         &|text| bindings::toast_builtin(text, &target),
+        // `@mention/shared-types`' wire types from the app's own module of them (`import MentionTypes`).
+        &|text| {
+            bindings::shared_module(text, &target, "@mention/shared-types", "MentionTypes", &mention_types)
+        },
         &|text| tokens::typed(text, &target, options),
         &|text| swiftui::names(text, &target),
         &|text| swiftui::icons(text, &target),
