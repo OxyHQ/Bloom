@@ -937,6 +937,8 @@ impl<'a> Emitter<'a> {
                 ),
                 _ => None,
             })
+            // Another file's (the standard library's `init`s).
+            .or_else(|| self.decls.lowered_params.get(func).cloned())
             .unwrap_or_default();
         let mut args = Vec::new();
         let mut named = false;
@@ -5415,6 +5417,26 @@ impl<'a> Emitter<'a> {
                     let given: Vec<Option<String>> =
                         call.args.iter().map(|a| a.label.as_ref().map(|l| l.name.clone())).collect();
                     let slot = params.iter().position(|p| p.label.is_some() && !given.contains(&p.label));
+                    // A slot that takes no function: the first parameter not given that does (an
+                    // unlabelled one first in the declaration, `useKeyedQuery(_ fetch:, key:, …)`).
+                    let slot = match slot {
+                        Some(i) if !params[i].closure => {
+                            // Unlabelled arguments fill the unlabelled parameters in order.
+                            let positional = given.iter().filter(|l| l.is_none()).count();
+                            let mut unlabelled = 0;
+                            params
+                                .iter()
+                                .position(|p| match &p.label {
+                                    Some(l) => p.closure && !given.contains(&Some(l.clone())),
+                                    None => {
+                                        unlabelled += 1;
+                                        p.closure && unlabelled > positional
+                                    }
+                                })
+                                .or(slot)
+                        }
+                        other => other,
+                    };
                     // A default before a parameter still to fill (`init(a:enabled: = true, _ f:)` called
                     // `S(a: 1) { … }`): the closure is that later one's, the default left out.
                     let slot = slot.map(|i| {
