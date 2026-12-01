@@ -24,8 +24,13 @@ object Length {
   val auto: Dp = Dp.Unspecified
 }
 
-/** A length that is a fraction of the parent's (`.frame(width: "3/4")`, React's `75%`). */
-data class LengthFraction(val fraction: Float)
+/**
+ * An app length that is a percentage of the parent (`defineTokens({ length: { "48%": "48%" } })`):
+ * a frame's width or height fills that fraction of what the parent offers, as React Native's
+ * `width: '48%'` does.
+ */
+@JvmInline
+value class LengthFraction(val fraction: Float)
 
 enum class Edge { all, horizontal, vertical, top, bottom, leading, trailing }
 

@@ -102,7 +102,8 @@ private fun length(value: Any?): Dp? = when (value) {
 
 /**
  * `.frame(width:height:minWidth:maxWidth:minHeight:maxHeight:)`: each a token or points.
- * `Length.full` fills the parent; `Length.auto` is the content's own.
+ * `Length.full` fills the parent; `Length.auto` is the content's own; a width's or a height's
+ * `LengthFraction` is that fraction of the parent (a bound's is not drawn: Compose has none).
  */
 fun Modifier.bloomFrame(
   width: Any? = null,
@@ -113,6 +114,9 @@ fun Modifier.bloomFrame(
   maxHeight: Any? = null,
 ): Modifier {
   var m = this
+  // A percentage of the parent (`LengthFraction`): that fraction of what the parent offers.
+  if (width is LengthFraction) m = m.fillMaxWidth(width.fraction)
+  if (height is LengthFraction) m = m.fillMaxHeight(height.fraction)
   val w = length(width)
   val h = length(height)
   // `Length.full` fills, a `LengthFraction` fills that much of the parent; the rest are points on

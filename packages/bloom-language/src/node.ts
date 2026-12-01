@@ -389,6 +389,7 @@ import {
   type InkToken,
   type CornerCurve,
   type CornerName,
+  type CornerToken,
   type DividerStyle,
   type GridFlow,
   type FontName,
@@ -1517,7 +1518,7 @@ export type Modifier =
   | {
       readonly kind: 'corner';
       readonly key: string;
-      readonly value: CornerName;
+      readonly value: CornerToken;
       readonly side: CornerSide;
     }
   | { readonly kind: 'cornerCurve'; readonly key: string; readonly value: CornerCurve }
@@ -2345,8 +2346,8 @@ export class Node {
   borderStyle(value: BorderStyleName): Node {
     return this.with({ kind: 'borderStyle', key: `bs:${value}`, value });
   }
-  corner(value: CornerName, side: CornerSide = 'all'): Node {
-    const key = side === 'all' ? `r:${value}` : `r:${value}:${side}`;
+  corner(value: CornerToken, side: CornerSide = 'all'): Node {
+    const key = side === 'all' ? `r:${tokenKey(value)}` : `r:${tokenKey(value)}:${side}`;
     return this.with({ kind: 'corner', key, value, side });
   }
   cornerCurve(value: CornerCurve): Node {
@@ -4963,7 +4964,7 @@ export interface ViewModifiers<Self> extends ViewNode, ScreenModifiers<Self> {
    * shape it sits in, less the inset between them: a glass's, another
    * concentric box's, a Bloom card's).
    */
-  corner(value: CornerName, side?: CornerSide): Self;
+  corner(value: CornerToken, side?: CornerSide): Self;
   /** `smooth`: the platform's continuous corner (a squircle on the web), as Bloom's surfaces draw theirs. */
   cornerCurve(value: CornerCurve): Self;
   opacity(value: OpacityName): Self;
