@@ -205,6 +205,51 @@ pub fn migrate(paths: &[PathBuf], options: &MigrateOptions) -> Result<bool, Stri
                 std::fs::write(&target, before).map_err(|e| format!("{}: {e}", target.display()))?;
             }
         }
+        // A written module that checks may still import TS a pass could not replace against its
+        // neighbours' TS (an icon handed as a `Glyph` to a row written in this batch, whose field
+        // was a TS component type then). It is migrated again, its neighbours read as Bloom; the
+        // new text is kept only when it checks and imports fewer TS modules.
+        let ts_imports =
+            |text: &str| text.lines().filter(|l| l.starts_with("import ") && l.contains(" from \"")).count();
+        for (path, _) in &written {
+            let target = bloom_path(path);
+            let Ok(before) = std::fs::read_to_string(&target) else { continue };
+            let had = ts_imports(&before);
+            if had == 0
+                || !bloom_migrate::compile_checked(&before, &target.to_string_lossy(), &lang)
+                    .diagnostics
+                    .is_empty()
+            {
+                continue;
+            }
+            let Some(source) = sources.get(path) else { continue };
+            let again = bloom_migrate::migrate(source, &shown(path), &lang);
+            if !matches!(again.status, Status::Migrated | Status::NeedsReview) {
+                continue;
+            }
+            let Some(bloom) = again.bloom.as_deref() else { continue };
+            std::fs::write(&target, bloom).map_err(|e| format!("{}: {e}", target.display()))?;
+            let _ = module_imports(root, &target, &lang)?;
+            let text = std::fs::read_to_string(&target).unwrap_or_default();
+            let fewer = ts_imports(&text) < had;
+            if fewer
+                && bloom_migrate::compile_checked(&text, &target.to_string_lossy(), &lang)
+                    .diagnostics
+                    .is_empty()
+            {
+                if let Some(dts) = &again.dts {
+                    std::fs::write(target.with_extension("d.bloom.ts"), dts)
+                        .map_err(|e| format!("{}: {e}", target.display()))?;
+                }
+                println!(
+                    "{}: migrated again against the batch's .bloom modules ({had} → {} TS imports)",
+                    shown(path),
+                    ts_imports(&text)
+                );
+            } else {
+                std::fs::write(&target, before).map_err(|e| format!("{}: {e}", target.display()))?;
+            }
+        }
         // What still does not check is not left written: a route (`app/…`, which no module
         // imports by path) goes back to its TS, refused; any other is reported (its importers
         // already read the `.bloom`).
