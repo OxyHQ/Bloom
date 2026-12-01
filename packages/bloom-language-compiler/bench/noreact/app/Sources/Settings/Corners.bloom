@@ -1,0 +1,23 @@
+// A corner rounds the view's own paint and clips nothing inside it, as React Native's
+// `borderRadius` does: a child's fill that reaches the edge keeps its square corners over the
+// parent's rounded ones (`.clipped()` is what clips). Then pills on a row, as Mention's chips.
+
+public struct Corners: View {
+  var body: some View {
+    VStack(spacing: .md) {
+      VStack {
+        Text("A header band with its own fill").padding(.md).background(.primary).foreground(.onPrimary)
+        Text("The card's body").padding(.md)
+      }
+      .background(.card)
+      .border(.border, .thin)
+      .corner(.lg)
+      HStack(spacing: .sm) {
+        Text("All").padding(.horizontal, .md).padding(.vertical, "6").background(.primary).foreground(.onPrimary).corner(.full)
+        Text("ca").padding(.horizontal, .md).padding(.vertical, "6").background(.mutedFill).corner(.full)
+        Text("ja").padding(.horizontal, .md).padding(.vertical, "6").background(.mutedFill).corner(.full)
+      }
+    }
+    .padding(.horizontal, .lg)
+  }
+}

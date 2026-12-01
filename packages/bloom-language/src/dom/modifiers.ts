@@ -246,11 +246,15 @@ export function m$background(node: Node, v: Value<string>): BloomElement {
   return e;
 }
 
+/**
+ * `.corner(.md)`: rounds the view's own paint (its fill and border). It does not clip what is
+ * inside it, as on the React path (a `borderRadius`); clipping is `.clipped()`.
+ */
 export function m$corner(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (r) => {
     const t = typeof r === 'number' ? r : tokens.corner[r];
-    return { 'border-radius': t === undefined ? String(r) : px(t), overflow: 'hidden' };
+    return { 'border-radius': t === undefined ? String(r) : px(t) };
   });
   return e;
 }
