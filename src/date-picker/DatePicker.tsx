@@ -118,6 +118,7 @@ export function DatePicker({
                   label={accessibilityLabel}
                   onCommit={setPending}
                   palette={palette}
+                  locale={locale}
                   testID={testID ? `${testID}-chip` : undefined}
                 />
               ) : null}

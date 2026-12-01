@@ -82,6 +82,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -177,6 +179,15 @@ private fun gregorian(locale: String): String =
 private fun formatDay(day: LocalDate, locale: String, fields: Map<String, String>): String =
   formatDateFields(dateOf(day).milliseconds, gregorian(locale), fields, "")
 
+/** `chipOrder`: the chip's field order, from the locale's short numeric date in Latin digits. */
+private fun chipOrderFor(locale: String): ChipOrder =
+  chipOrderOf(
+    runCatching {
+      val tag = if (locale.isEmpty() || locale.contains("-u-")) locale else "$locale-u-ca-gregory-nu-latn"
+      formatDateFields(dateOf(CHIP_PROBE).milliseconds, tag, mapOf("day" to "numeric", "month" to "numeric", "year" to "numeric"), "")
+    }.getOrNull(),
+  )
+
 /** `formatTriggerDate`: `Sep 16, 2026`. */
 private fun formatTriggerDate(day: LocalDate, locale: String): String =
   runCatching { formatDay(day, locale, mapOf("month" to "short", "day" to "numeric", "year" to "numeric")) }
@@ -203,17 +214,6 @@ private fun weekdayLabels(weekStart: Int, locale: String): List<Pair<String, Str
     val short = runCatching { formatDay(day, locale, mapOf("weekday" to "short")) }.getOrElse { long }
     short.take(2) to long
   }
-}
-
-/** `formatChipDate`: `DD/MM/YYYY`. */
-private fun formatChipDate(day: LocalDate): String =
-  "%02d/%02d/%d".format(java.util.Locale.ROOT, day.dayOfMonth, day.monthValue, day.year)
-
-/** `parseChipDate`: `DD/MM/YYYY` back, or `null` when it is not a real day (Feb 30 is rejected). */
-private fun parseChipDate(text: String): LocalDate? {
-  val match = Regex("""^(\d{1,2})/(\d{1,2})/(\d{4})$""").find(text.trim()) ?: return null
-  val (d, m, y) = match.destructured
-  return runCatching { LocalDate.of(y.toInt(), m.toInt(), d.toInt()) }.getOrNull()
 }
 
 // ---- palette (src/date-picker/palette.ts, on the theme's roles: src/theme/build-theme.ts) ------
@@ -357,7 +357,7 @@ fun DatePicker(
         ) {
           Box {
             SummaryPresence(show = pending != null, value = pending) { day ->
-              DateChipInput(day = day, name = label, onCommit = { pending = it }, palette = palette)
+              DateChipInput(day = day, name = label, locale = tag, onCommit = { pending = it }, palette = palette)
             }
           }
           Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -825,21 +825,27 @@ private fun <T : Any> SummaryPresence(show: Boolean, value: T?, content: @Compos
  * or on the return key, and goes back to the day when the draft is not a real date.
  */
 @Composable
-private fun DateChipInput(day: LocalDate, name: String, onCommit: (LocalDate) -> Unit, palette: CalendarPalette) {
-  val formatted = formatChipDate(day)
-  var text by remember(formatted) { mutableStateOf(formatted) }
+private fun DateChipInput(day: LocalDate, name: String, locale: String, onCommit: (LocalDate) -> Unit, palette: CalendarPalette) {
+  val order = remember(locale) { chipOrderFor(locale) }
+  val formatted = formatChipDate(day, order)
+  // The draft, its caret at the end after a `/` is inserted (the number pad has none).
+  var draft by remember(formatted) { mutableStateOf(TextFieldValue(formatted, TextRange(formatted.length))) }
+  val text = draft.text
   var focused by remember { mutableStateOf(false) }
   val focusManager = LocalFocusManager.current
   val commit = {
-    val parsed = parseChipDate(text)
-    if (parsed != null) onCommit(parsed) else text = formatted
+    val parsed = parseChipDate(text, order)
+    if (parsed != null) onCommit(parsed) else draft = TextFieldValue(formatted, TextRange(formatted.length))
   }
   val shape = RoundedCornerShape(10.dp)
-  // `DD/MM/YYYY` reads left to right in a right-to-left layout too.
+  // The chip's digits read left to right in a right-to-left layout too.
   androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     BasicTextField(
-      value = text,
-      onValueChange = { text = it },
+      value = draft,
+      onValueChange = { next ->
+        val masked = maskChipDraft(draft.text, next.text, order)
+        draft = if (masked == next.text) next else TextFieldValue(masked, TextRange(masked.length))
+      },
       singleLine = true,
       textStyle = inputStyle(Font.bodyMedium, palette.text),
       cursorBrush = SolidColor(palette.chipBorderFocused),

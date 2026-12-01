@@ -174,24 +174,110 @@ export function formatAccessibleDate(date: Date, locale?: string): string {
   );
 }
 
-/** `DD/MM/YYYY` — the editable chip's format. */
-export function formatChipDate(date: Date): string {
-  return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
+/**
+ * The order of the editable chip's three fields, as the locale writes a short
+ * numeric date: `dmy` (`15/11/2026`, the default), `mdy` (`11/15/2026`, en-US)
+ * or `ymd` (`2026/11/15`, ja, zh, ko, sv). The separator is always `/`.
+ */
+export type ChipOrder = 'dmy' | 'mdy' | 'ymd';
+
+/** The width of each field, in the chip's order. */
+const CHIP_WIDTHS: Record<ChipOrder, readonly [number, number, number]> = {
+  dmy: [2, 2, 4],
+  mdy: [2, 2, 4],
+  ymd: [4, 2, 2],
+};
+
+/** The probe date `chipOrderOf` reads: 22 November 2033, each field's digits its own. */
+const CHIP_PROBE = new Date(2033, 10, 22);
+
+/**
+ * The field order of `probe`, the locale's short numeric date of 22 Nov 2033
+ * in Latin digits (`22/11/2033`, `11/22/2033`, `2033/11/22`); `dmy` when there
+ * is none or it cannot be read. Kotlin's `chipOrderOf` (DateChip.kt) is the same.
+ */
+export function chipOrderOf(probe: string | null): ChipOrder {
+  if (!probe) return 'dmy';
+  const day = probe.indexOf('22');
+  const month = probe.indexOf('11');
+  const year = probe.indexOf('2033');
+  if (day < 0 || month < 0 || year < 0) return 'dmy';
+  if (year < month && month < day) return 'ymd';
+  return month < day ? 'mdy' : 'dmy';
+}
+
+/** The locale's field order (`dmy` when the runtime cannot say). */
+export function chipOrder(locale?: string): ChipOrder {
+  return chipOrderOf(
+    formatGregorian(CHIP_PROBE, locale, {
+      day: 'numeric',
+      month: 'numeric',
+      year: 'numeric',
+      numberingSystem: 'latn',
+    }),
+  );
+}
+
+/** `DD/MM/YYYY` (or the locale's order) — the editable chip's format. */
+export function formatChipDate(date: Date, order: ChipOrder = 'dmy'): string {
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = String(date.getFullYear());
+  if (order === 'mdy') return `${month}/${day}/${year}`;
+  if (order === 'ymd') return `${year}/${month}/${day}`;
+  return `${day}/${month}/${year}`;
 }
 
 /**
- * Parse the chip's `DD/MM/YYYY` back, or `null` when the text is not a real
- * date. Unlike `new Date(y, m, d)`, an impossible day (Feb 30) is rejected
- * rather than rolled into the next month.
+ * Parse the chip back, or `null` when the text is not a real date: three
+ * fields in `order`, either separated (`/`, `.` or `-`; day and month may be
+ * one digit) or as eight bare digits (`15112026`), which is what a phone's
+ * number pad, with no `/` key, can type. Unlike `new Date(y, m, d)`, an
+ * impossible day (Feb 30) is rejected rather than rolled into the next month.
  */
-export function parseChipDate(text: string): Date | null {
-  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text.trim());
-  if (!match) return null;
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = Number(match[3]);
+export function parseChipDate(text: string, order: ChipOrder = 'dmy'): Date | null {
+  const trimmed = text.trim();
+  const [a, b, c] = CHIP_WIDTHS[order];
+  let fields: [string, string, string] | null = null;
+  if (/^\d{8}$/.test(trimmed)) {
+    fields = [trimmed.slice(0, a), trimmed.slice(a, a + b), trimmed.slice(a + b, a + b + c)];
+  } else {
+    const field = (width: number) => (width === 4 ? '(\\d{4})' : '(\\d{1,2})');
+    const match = new RegExp(`^${field(a)}[/.-]${field(b)}[/.-]${field(c)}$`).exec(trimmed);
+    if (match) fields = [match[1] ?? '', match[2] ?? '', match[3] ?? ''];
+  }
+  if (!fields) return null;
+  const parts = fields;
+  const at = (name: 'd' | 'm' | 'y') => Number(parts[order.indexOf(name)]);
+  const day = at('d');
+  const month = at('m');
+  const year = at('y');
   if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month - 1)) return null;
   return new Date(year, month - 1, day);
+}
+
+/**
+ * The chip's draft after an edit (`previous` to `next`). Typing at the end is
+ * kept to the chip's shape: a digit past a full field starts the next one
+ * behind an inserted `/`, a separator key (`/`, `.`, `-`, `,` or a space)
+ * closes a field early as `/`, and nothing is typed past the last field. Any
+ * other edit (a deletion, a paste, a change mid-text) is kept as it is, and
+ * read when the chip commits.
+ */
+export function maskChipDraft(previous: string, next: string, order: ChipOrder = 'dmy'): string {
+  if (next.length !== previous.length + 1 || !next.startsWith(previous)) return next;
+  const typed = next.slice(-1);
+  const fields = previous.split('/');
+  const last = fields[fields.length - 1] ?? '';
+  const width = CHIP_WIDTHS[order][fields.length - 1] ?? 0;
+  if (/\d/.test(typed)) {
+    if (last.length < width) return next;
+    return fields.length < 3 ? `${previous}/${typed}` : previous;
+  }
+  if (/[/.\-, ]/.test(typed)) {
+    return last.length > 0 && fields.length < 3 ? `${previous}/` : previous;
+  }
+  return previous;
 }
 
 export interface DateConstraints {

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 
@@ -8,10 +10,14 @@ import { Calendar, DatePicker, DateRangePicker, RangeCalendar } from '../date-pi
 import {
   addMonths,
   buildMonthGrid,
+  type ChipOrder,
+  chipOrder,
+  chipOrderOf,
   dayCellPaint,
   daysInRange,
   formatChipDate,
   isDateDisabled,
+  maskChipDraft,
   moveFocusedDate,
   normalizeRange,
   parseChipDate,
@@ -161,6 +167,42 @@ describe('calendar grid: selection and constraints', () => {
     expect(parseChipDate('2026-09-09')).toBeNull();
   });
 
+  it("writes the chip in the locale's field order", () => {
+    expect(chipOrder('en-GB')).toBe('dmy');
+    expect(chipOrder('es-ES')).toBe('dmy');
+    expect(chipOrder('en-US')).toBe('mdy');
+    expect(chipOrder('ja-JP')).toBe('ymd');
+    expect(chipOrder('not a locale')).toBe('dmy');
+    expect(formatChipDate(day(9), 'mdy')).toBe('09/09/2026');
+    expect(formatChipDate(new Date(2026, 10, 15), 'mdy')).toBe('11/15/2026');
+    expect(formatChipDate(new Date(2026, 10, 15), 'ymd')).toBe('2026/11/15');
+  });
+
+  it('reads, writes and types the chip as the shared cases say (Kotlin runs them too)', () => {
+    const rows = readFileSync(join(__dirname, '__fixtures__/date-chip-cases.txt'), 'utf8')
+      .split('\n')
+      .filter((line) => line.length > 0 && !line.startsWith('#'))
+      .map((line) => line.split('\t'));
+    const ymd = (date: Date | null) =>
+      date
+        ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+        : 'null';
+    expect(rows.length).toBeGreaterThan(30);
+    for (const [kind, a = '', b = '', c = '', d = ''] of rows) {
+      const order = a as ChipOrder;
+      if (kind === 'probe') expect([a, chipOrderOf(a === '-none-' ? null : a)]).toEqual([a, b]);
+      else if (kind === 'format') {
+        const [y, m, dd] = b.split('-').map(Number);
+        expect([b, formatChipDate(new Date(y!, m! - 1, dd), order)]).toEqual([b, c]);
+      } else if (kind === 'parse') expect([b, ymd(parseChipDate(b, order))]).toEqual([b, c]);
+      else if (kind === 'type') {
+        const draft = [...b].reduce((text, key) => maskChipDraft(text, text + key, order), '');
+        expect([b, draft]).toEqual([b, c]);
+      } else if (kind === 'mask') expect([b, c, maskChipDraft(b, c, order)]).toEqual([b, c, d]);
+      else throw new Error(`unknown row ${kind}`);
+    }
+  });
+
   it('builds the quick-select presets relative to today', () => {
     const presets = quickSelectPresets(day(16));
     expect(presets.map((p) => p.key)).toEqual([
@@ -282,6 +324,46 @@ describe('DatePicker', () => {
       fireEvent.press(getByTestId('dp-apply'));
     });
     expect(iso(onChange.mock.calls[0][0])).toBe('2026-9-20');
+  });
+
+  it('takes a day typed as bare digits on the chip, separators inserted', () => {
+    const onChange = jest.fn();
+    const { getByTestId } = renderWithTheme(
+      <DatePicker
+        defaultValue={day(16)}
+        defaultOpen
+        onChange={onChange}
+        locale="en-GB"
+        testID="dp"
+      />,
+    );
+    const chip = getByTestId('dp-chip');
+    expect(chip.props.value).toBe('16/09/2026');
+    act(() => {
+      fireEvent.changeText(chip, '');
+    });
+    let draft = '';
+    for (const key of '01102026') {
+      act(() => {
+        fireEvent.changeText(getByTestId('dp-chip'), draft + key);
+      });
+      draft = getByTestId('dp-chip').props.value;
+    }
+    expect(draft).toBe('01/10/2026');
+    act(() => {
+      fireEvent(getByTestId('dp-chip'), 'submitEditing');
+    });
+    act(() => {
+      fireEvent.press(getByTestId('dp-apply'));
+    });
+    expect(iso(onChange.mock.calls[0][0])).toBe('2026-10-1');
+  });
+
+  it("writes the chip in the locale's order (en-US: MM/DD/YYYY)", () => {
+    const { getByTestId } = renderWithTheme(
+      <DatePicker defaultValue={new Date(2026, 10, 15)} defaultOpen locale="en-US" testID="dp" />,
+    );
+    expect(getByTestId('dp-chip').props.value).toBe('11/15/2026');
   });
 
   it('Cancel discards the pending day', () => {

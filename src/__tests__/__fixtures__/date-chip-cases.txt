@@ -1,0 +1,44 @@
+# The date picker's chip, case for case on both runtimes: src/__tests__/DatePicker.test.tsx
+# (TypeScript) and the Kotlin runtime's tests/jvm/DateChipConformance.kt (DateChip.kt).
+# Tab-separated. Rows:
+#   probe   <the locale's short date of 22 Nov 2033, Latin digits, or -none->   <order>
+#   format  <order>   <yyyy-mm-dd>   <chip text>
+#   parse   <order>   <text>   <yyyy-mm-dd, or null>
+#   type    <order>   <keys typed one by one at the end>   <draft>
+#   mask    <order>   <previous>   <next>   <draft>
+probe	22/11/2033	dmy
+probe	11/22/2033	mdy
+probe	2033/11/22	ymd
+probe	2033. 11. 22.	ymd
+probe	22.11.2033	dmy
+probe	2033-11-22	ymd
+probe	-none-	dmy
+probe	٢٢/١١/٢٠٣٣	dmy
+format	dmy	2026-09-09	09/09/2026
+format	mdy	2026-11-15	11/15/2026
+format	ymd	2026-11-15	2026/11/15
+parse	dmy	9/9/2026	2026-09-09
+parse	dmy	15112026	2026-11-15
+parse	mdy	11152026	2026-11-15
+parse	ymd	20261115	2026-11-15
+parse	dmy	15.11.2026	2026-11-15
+parse	ymd	2026-11-15	2026-11-15
+parse	mdy	11/15/2026	2026-11-15
+parse	dmy	11152026	null
+parse	dmy	3002202	null
+parse	dmy	30022026	null
+parse	dmy	30/02/2026	null
+parse	dmy	29/02/2024	2024-02-29
+parse	dmy	2026-09-09	null
+parse	dmy	15/11/26	null
+type	dmy	15112026	15/11/2026
+type	dmy	151120269	15/11/2026
+type	dmy	9/9/2026	9/9/2026
+type	dmy	9.9-2026	9/9/2026
+type	dmy	//1	1
+type	ymd	20261115	2026/11/15
+type	mdy	11152026	11/15/2026
+type	dmy	1x5	15
+mask	dmy	15/1	15/	15/
+mask	dmy		15112026	15112026
+mask	dmy	15/11/2026	15/1/2026	15/1/2026

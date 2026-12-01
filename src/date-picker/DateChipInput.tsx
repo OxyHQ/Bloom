@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, TextInput, type TextStyle } from 'react-native';
 
 import { MENU_FONT_FAMILY } from '../floating/menu-type';
@@ -7,16 +7,18 @@ import { LEFT_TO_RIGHT_VALUE_IN_RTL } from '../styles/left-to-right-value';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { TYPE_SCALE } from '../typography';
 
-import { formatChipDate, parseChipDate } from './calendar-grid';
+import { chipOrder, formatChipDate, maskChipDraft, parseChipDate } from './calendar-grid';
 import type { CalendarPalette } from './palette';
 
 /**
- * An editable `DD/MM/YYYY` chip: 104 wide, 38 tall (8px inset around a
+ * An editable date chip, `DD/MM/YYYY` in the locale's field order
+ * (`MM/DD/YYYY` in en-US, `YYYY/MM/DD` in ja): 104 wide, 38 tall (8px inset around a
  * 14/20 line, 1px border), radius 10, shadow-xs, border darkening on focus.
  *
- * Keeps its own draft while typing so the text is not reformatted on every
- * keystroke; commits on blur or submit, and reverts to the last valid day when
- * the draft does not parse.
+ * Keeps its own draft while typing; commits on blur or submit, and reverts to
+ * the last valid day when the draft does not parse. The keyboard is the number
+ * pad, which has no `/`: typing inserts the separators as each field fills
+ * (`maskChipDraft`), and eight bare digits parse too.
  */
 /** `transition-colors duration-100 ease-out` on the border. Web only. */
 const CHIP_TRANSITION: WebCssStyle | null =
@@ -33,15 +35,19 @@ export function DateChipInput({
   label,
   onCommit,
   palette,
+  locale,
   testID,
 }: {
   date: Date;
   label: string;
   onCommit: (date: Date) => void;
   palette: CalendarPalette;
+  /** The locale whose field order the chip writes and reads. */
+  locale?: string;
   testID?: string;
 }) {
-  const formatted = formatChipDate(date);
+  const order = useMemo(() => chipOrder(locale), [locale]);
+  const formatted = formatChipDate(date, order);
   const [text, setText] = useState(formatted);
   const [focused, setFocused] = useState(false);
 
@@ -50,7 +56,7 @@ export function DateChipInput({
   }, [formatted]);
 
   const commit = () => {
-    const parsed = parseChipDate(text);
+    const parsed = parseChipDate(text, order);
     if (parsed) onCommit(parsed);
     else setText(formatted);
   };
@@ -81,7 +87,7 @@ export function DateChipInput({
   return (
     <TextInput
       value={text}
-      onChangeText={setText}
+      onChangeText={(next) => setText((previous) => maskChipDraft(previous, next, order))}
       onFocus={() => setFocused(true)}
       onBlur={() => {
         setFocused(false);

@@ -220,6 +220,7 @@ export function DateRangePicker({
                         date={pending.start}
                         label={labels?.startDate ?? messages.startDate}
                         palette={palette}
+                        locale={locale}
                         onCommit={(start) =>
                           setPending({ start, end: start > pending.end ? start : pending.end })
                         }
@@ -229,6 +230,7 @@ export function DateRangePicker({
                         date={pending.end}
                         label={labels?.endDate ?? messages.endDate}
                         palette={palette}
+                        locale={locale}
                         onCommit={(end) =>
                           setPending({ start: end < pending.start ? end : pending.start, end })
                         }
