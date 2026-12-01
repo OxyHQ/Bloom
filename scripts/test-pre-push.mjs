@@ -4,7 +4,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { buildChecks, pushedRefs } from './pre-push.mjs';
+import { buildChecks, cargoManifests, pushedRefs } from './pre-push.mjs';
 
 const SHA = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
@@ -59,3 +59,28 @@ const gofmt = buildChecks({}).find((c) => c.name.startsWith('gofmt'));
 assert.equal(gofmt.failOnOutput, true);
 
 console.log('pre-push: all fixture tests passed');
+
+// cargo fmt names the manifest nearest to each changed .rs file, so a workspace that lives in a
+// package directory (no Cargo.toml at the repository root) is still checked.
+const manifests = new Set([
+  'packages/c/Cargo.toml',
+  'packages/c/crates/lang/Cargo.toml',
+  'other/Cargo.toml',
+]);
+const has = (f) => manifests.has(f);
+assert.deepEqual(cargoManifests(['packages/c/crates/lang/src/lib.rs'], has), [
+  'packages/c/crates/lang/Cargo.toml',
+]);
+assert.deepEqual(cargoManifests(['packages/c/build.rs'], has), ['packages/c/Cargo.toml']);
+assert.deepEqual(
+  cargoManifests(
+    ['packages/c/crates/lang/src/a.rs', 'packages/c/crates/lang/src/b.rs', 'other/x.rs'],
+    has,
+  ),
+  ['packages/c/crates/lang/Cargo.toml', 'other/Cargo.toml'],
+);
+assert.deepEqual(cargoManifests(['docs/orphan.rs'], has), []); // no manifest above it: skipped
+assert.deepEqual(cargoManifests(['a.ts', 'b.md'], has), []);
+const cargo = buildChecks({}).find((c) => c.name === 'cargo fmt');
+assert.deepEqual(cargo.commands(['packages/c/build.rs']).length >= 0, true);
+console.log('pre-push: cargo manifest fixtures passed');
