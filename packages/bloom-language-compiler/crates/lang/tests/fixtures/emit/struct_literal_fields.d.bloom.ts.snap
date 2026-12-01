@@ -5,4 +5,5 @@ export interface Counter {
   readonly on: boolean;
   readonly offset: number;
 }
+export declare function Counter$$default$title(): string;
 export declare function make(): number;

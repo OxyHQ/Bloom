@@ -188,8 +188,22 @@ pub enum FieldDefault {
     Expr(ExprId),
     /// A literal from another module, as TS text.
     Literal(String),
+    /// Another file's default that is no literal (`warningLabels: WarningLabels = WarningLabels()`):
+    /// that file exports it as a function ([`default_fn`]), which construction calls. `owner` is
+    /// the struct's name, as that file declares it.
+    Foreign {
+        owner: String,
+        field: String,
+    },
     /// A TS optional property: absent is `undefined`.
     Undefined,
+}
+
+/// The function a struct's file exports for a field's default that is no literal
+/// (`FeedPost$$default$warningLabels`): another file's construction calls it, since only the
+/// declaring file can evaluate the default (its private names, its imports).
+pub fn default_fn(owner: &str, field: &str) -> String {
+    format!("{}$$default${field}", crate::nested::js(owner))
 }
 
 #[derive(Debug, Clone, PartialEq)]

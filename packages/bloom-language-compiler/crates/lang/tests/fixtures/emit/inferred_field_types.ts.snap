@@ -9,6 +9,18 @@ export interface Draft {
   readonly tags: readonly string[];
   readonly ratio: number;
 }
+export function Draft$$default$title(): string {
+  return "untitled".toUpperCase();
+}
+export function Draft$$default$size(): number {
+  return base() + 2;
+}
+export function Draft$$default$tags(): readonly string[] {
+  return ["a", "b"].map(($0: string) => $0.toUpperCase());
+}
+export function Draft$$default$ratio(): number {
+  return 3 / 2.0;
+}
 
 export function describe(): string {
 const d = { title: "untitled".toUpperCase(), size: base() + 2, tags: ["a", "b"].map(($0: string) => $0.toUpperCase()), ratio: 3 / 2.0 };
