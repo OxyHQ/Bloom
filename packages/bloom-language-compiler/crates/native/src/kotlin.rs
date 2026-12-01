@@ -5402,8 +5402,6 @@ impl<'a> Emitter<'a> {
                 // Native has no sticky position and draws the view in place (the language's
                 // `sticky`), and so does Compose; a scroll's own sticky rows are `.stickyIndices()`.
                 "sticky" => {}
-                // Probe only: `.hitSlop` — Compose's `clickable` already widens a target under 48 dp.
-                "hitSlop" => {}
                 n if universal(n) && !node_owns(chain.name, n) => {
                     layout.push(self.layout_modifier(chain.name, n, call))
                 }
@@ -6874,8 +6872,6 @@ impl<'a> Emitter<'a> {
                     continue;
                 }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
-                // Probe only: a button's `.shape(.circle)` — the header's controls are the chrome's circle.
-                ("Button", "shape", _) => continue,
                 ("FollowButton", "material" | "iconOnly", _) => {
                     self.unsupported(m.callee.span, format!("the follow button's `.{name}()`"));
                     continue;
