@@ -317,6 +317,23 @@ Native's own Gradle plugin (ADR 0002, section 7):
                              background: "assets/images/mention-icon_background.png",
                              monochrome: "assets/images/mention-icon_monochrome.png"),
   ```
+- **Deep links (the native host).** `bloom-native --android-project` writes an `ACTION_VIEW`
+  filter for each of `schemes:` (`mention://p/42`), and one verified filter (`autoVerify`,
+  Android App Links) for the `https` addresses of `links:`'s hosts. Each host's
+  `/.well-known/assetlinks.json` must list the app's ID and signing key.
+
+  ```swift
+  links: ["mention.org", "www.mention.org"],
+  ```
+
+  - A link's path names a route of the app's `Routable` enum, the same way the router's table
+    writes it: the case's name, then its values (`/p/42` is `.p(id: "42")`).
+  - `/` is the root, or the first tab.
+  - A link opens the route over the screen in front. A link to a tab selects that tab.
+  - The generated activity passes the link to `Navigation.open(uri)`, both at a cold start and
+    while the app runs.
+  - A host that keeps its own activity calls `Navigation.open(intent.data)` itself.
+  - A case whose values no path segment can hold (a list, a record) is never opened by a link.
 - **Signing.** Debug builds use `~/.bloom/keystores/debug.keystore`. A release build uses a
   key per app (`<id>.keystore`), created on first use, readable only by you, and never in the
   package. Keep it: updates are signed with it.
