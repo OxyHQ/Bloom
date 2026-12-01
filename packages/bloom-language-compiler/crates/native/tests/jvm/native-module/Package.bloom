@@ -1,0 +1,5 @@
+let package = Package(
+  name: "NativeJvm",
+  platforms: [.android(26)],
+  targets: [.module("Probe", dependencies: ["Keychain"]), .native("Keychain")]
+)

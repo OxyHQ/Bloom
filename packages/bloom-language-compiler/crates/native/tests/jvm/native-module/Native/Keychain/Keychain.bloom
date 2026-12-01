@@ -1,0 +1,6 @@
+extern native "Keychain" {
+  @extern("read") public func keychainRead(_ key: String) -> String?
+  public func write(_ key: String, value: String)
+  public func keys() -> [String]
+  public func token(scope: String) async throws -> String
+}

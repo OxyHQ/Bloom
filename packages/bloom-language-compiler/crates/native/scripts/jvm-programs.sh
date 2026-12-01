@@ -37,7 +37,7 @@ cp "$HERE/tests/jvm/behaviour/"*.bloom "$OUT/behaviour-pkg/Sources/Behaviour/"
 # actor-reentrancy: core19's ActorReentrancy.bloom (format-app's, #1167), with the standard
 # library's Concurrency compiled beside it and its externs (ConcurrencyExterns.kt): an actor is
 # serialised and re-entrant at `await`, as Swift's is.
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance; do
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance native-module:NativeModuleConformance; do
   dir=${program%%:*}; harness=${program##*:}
   src="$HERE/tests/jvm/$dir"
   [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"
@@ -46,6 +46,8 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
     rm -rf "$OUT/actor-pkg" && cp -r "$src" "$OUT/actor-pkg" && src="$OUT/actor-pkg"
     std=(--std Concurrency); extra=("$STD/ConcurrencyExterns.kt")
   fi
+  # native-module: the app's object for its `extern native` module, as its native target holds it.
+  [ "$dir" = native-module ] && extra=("$src/Native/Keychain/android/Keychain.kt")
   "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --out "$OUT/$dir/src"
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
     $(find "$OUT/$dir/src" -name '*.kt') "$STD/Std.kt" "$STD/Builtins.kt" "$STD/InPlace.kt" "$STD/KeyPaths.kt" "$STD/Tuples.kt" ${extra[@]+"${extra[@]}"} \

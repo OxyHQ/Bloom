@@ -240,6 +240,35 @@ and Node. The conformance suite pins a set of `(locale, value, options)` cases w
 output as the expected text; a platform whose ICU disagrees gets a documented override, never a
 silent difference.
 
+## An app's native modules
+
+An app binds a platform API it needs (push, share, PiP, LiveKit, secure storage) as an `extern native`
+module: a `.native("Keychain")` target whose `Native/Keychain/Keychain.bloom` declares the functions.
+
+```swift
+extern native "Keychain" {
+  @extern("read") public func keychainRead(_ key: String) -> String?
+  public func write(_ key: String, value: String)
+  public func token(scope: String) async throws -> String
+}
+```
+
+On the Kotlin backend, `bloom-native` emits the module's Kotlin package (`bloom.<app>.keychain`) with
+these parts:
+
+- **`interface KeychainSpec`**: one member per function, named by `@extern("…")` or else by the
+  function's own name. An `async` function's member is `suspend`.
+- **The functions Bloom calls.** Each one is `bloomNative { Keychain.member(args) }`, so a platform
+  failure in the object (a `NullPointerException`) arrives as a Bloom error that a `catch` sees, not as a
+  trap.
+
+The app writes the object in that package: `object Keychain : KeychainSpec { … }`. kotlinc holds it
+to the declaration, so a missing or drifted member fails the build, not the app. The object reaches
+the platform through `BloomPlatform.context`, which is set before the first frame. A member that is
+not `suspend` runs on the caller's thread, which from a view is the main thread, so slow work belongs
+in an `async` function. A native view (`-> View`) is not covered yet. Swift will take the same shape
+(`protocol KeychainSpec`, `enum Keychain`). `tests/jvm/native-module` runs an example end to end.
+
 ## Material: one base for glass and motion (owner's rule)
 
 Every glass and motion effect must feel at least as good as today (the glass material, blur and

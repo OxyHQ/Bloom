@@ -600,9 +600,13 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
     // `.bloom` under the target's directory, a nested target's apart), less their `nativeExclude:`.
     if let Ok(graph) = bloom_lang::modules::load(dir).as_ref() {
         for (index, target) in graph.manifest.targets.iter().enumerate() {
+            // A `.native` target's module is its interface (`extern native "Name" { … }`), which
+            // the Kotlin backend emits as the spec its object implements and the calls on it.
             if !matches!(
                 target.kind,
-                bloom_lang::package::TargetKind::App | bloom_lang::package::TargetKind::Module
+                bloom_lang::package::TargetKind::App
+                    | bloom_lang::package::TargetKind::Module
+                    | bloom_lang::package::TargetKind::Native { .. }
             ) {
                 continue;
             }
