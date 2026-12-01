@@ -5074,6 +5074,28 @@ impl<'a> Emitter<'a> {
         {
             return Some(self.view_stmt(&a.value, indent, outer));
         }
+        // `Group { … }`: no view of its own (React's `Fragment`, render.tsx's `group`): its views,
+        // where it is, as if they were there, so a modifier on it has no box to go on. Its screen
+        // chrome (`.title`, `.toolbar`) is the screen's, as on any view.
+        if chain.name == "Group" && !self.decls.views.contains_key("Group") && !self.is_local_view_fn("Group")
+        {
+            for (name, call) in &chain.mods {
+                if category(name) == "screen" && !self.island_target {
+                    self.unsupported(
+                        call.callee.span,
+                        format!("`.{name}` (the screen's chrome) outside an island, until the native host (ADR 0004)"),
+                    );
+                }
+            }
+            let mut out = String::new();
+            for a in &chain.call.args {
+                out.push_str(&self.view_stmt(&a.value, indent, None));
+            }
+            if let Some(c) = chain.call.trailing.as_deref() {
+                out.push_str(&self.view_block(&c.body, indent, None));
+            }
+            return Some(out);
+        }
         // `v.modifier(X(…))`: `X` wraps `v` (everything before it); what follows applies to `X`.
         if let Some(k) = chain.mods.iter().rposition(|(name, _)| *name == "modifier")
             && let ExprKind::Field(inner, _) = &chain.mods[k].1.callee.kind
