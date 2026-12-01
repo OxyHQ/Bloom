@@ -12,6 +12,7 @@ import {
   defineEnvironment,
   $derive,
   Dialog,
+  EmptyState,
   $dom,
   $each,
   $effect,
@@ -32,7 +33,9 @@ import {
   m$tag,
   m$title,
   Loading,
+  m$action,
   m$background,
+  m$caption,
   m$corner,
   m$frame,
   m$border,
@@ -42,12 +45,16 @@ import {
   m$leading,
   m$dismissOnBackdrop,
   m$header,
+  m$illustration,
   m$label,
+  m$description,
   m$onDismissed,
   m$onPress,
   m$padding,
   m$presented,
+  m$secondaryAction,
   m$size,
+  m$style,
   m$trailing,
   m$wrapControl,
   mount,
@@ -1384,5 +1391,56 @@ describe("Skeletons: Bloom's Skeleton.Region and its shapes", () => {
     expect(line.style.maxWidth).toBe('200px');
     expect(line.getAttribute('aria-hidden')).toBe('true');
     expect(line.firstElementChild?.getAttribute('data-bloom-skeleton-motion')).toBe('animated');
+  });
+});
+
+describe("EmptyState: Bloom's, nothing to show said once", () => {
+  test('its slots in order whatever the chain, named by its title and description', async () => {
+    const [count, setCount] = $signal(0);
+    const empty = EmptyState('No posts yet', Text('Held'));
+    m$caption(empty, Text('Footer'));
+    m$secondaryAction(empty, Button(Text('Explore')));
+    m$action(empty, Button(Text('Try again')));
+    m$illustration(empty, VStack());
+    m$description(
+      empty,
+      $r(() => `After ${count()} tries`),
+    );
+    const slots = [...empty.children].map((c) => c.className.split(' ').pop());
+    expect(slots).toEqual([
+      'bl-empty-mark',
+      'bl-empty-text',
+      'bl-empty-content',
+      'bl-empty-actions',
+      'bl-empty-footer',
+    ]);
+    expect(empty.getAttribute('role')).toBe('group');
+    await flush();
+    expect(empty.getAttribute('aria-label')).toBe('No posts yet. After 0 tries');
+    const heading = empty.querySelector('[role=heading]');
+    expect(heading?.getAttribute('aria-level')).toBe('3');
+    setCount(2);
+    await flush();
+    expect(empty.getAttribute('aria-label')).toBe('No posts yet. After 2 tries');
+    m$label(empty, 'Nothing yet');
+    setCount(3);
+    await flush();
+    expect(empty.getAttribute('aria-label')).toBe('Nothing yet');
+  });
+
+  test("its actions are Bloom's: the primary solid accent first, the secondary outline neutral", () => {
+    const empty = EmptyState('Nothing here');
+    m$secondaryAction(empty, m$style(Button(Text('Explore')), 'subtle'));
+    m$action(empty, Button(Text('Retry')));
+    const [primary, secondary] = [...empty.querySelector('.bl-empty-actions')!.children];
+    expect(primary!.textContent).toBe('Retry');
+    expect(primary!.className).toContain('bl-button-solid');
+    expect(primary!.className).toContain('bl-tone-accent');
+    expect(secondary!.className).toContain('bl-button-outline');
+    expect(secondary!.className).not.toContain('bl-button-subtle');
+    expect(secondary!.className).toContain('bl-tone-neutral');
+    m$style(empty, 'compact');
+    expect(empty.classList.contains('bl-empty-compact')).toBe(true);
+    expect(primary!.className).toContain('bl-button-sm');
   });
 });

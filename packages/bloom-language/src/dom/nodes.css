@@ -654,3 +654,73 @@ button {
   height: 0.7lh;
 }
 /*end*/
+
+/*needs:bl-empty*/
+/* An empty state (`empty-state/EmptyState.tsx`, `EMPTY_STATE_GEOMETRY`): centred, its text in the
+   ink of the surface it is on (`--bl-es-text`, `--bl-es-text2`), comfortable or compact. */
+.bl-empty {
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding-top: 48px;
+  padding-bottom: 48px;
+}
+.bl-empty-mark,
+.bl-empty-footer {
+  align-items: center;
+}
+.bl-empty-text {
+  align-items: center;
+  gap: 6px;
+  max-width: 360px;
+}
+.bl-empty-title,
+.bl-empty-description {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  text-align: center;
+  letter-spacing: 0;
+}
+.bl-empty-title {
+  /* A headline is in Bloom's display face, as the dialog's title is. */
+  font-family: var(--bl-font-display);
+  color: var(--bl-es-text);
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.bl-empty-description {
+  color: var(--bl-es-text2);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+}
+.bl-empty-content {
+  align-self: stretch;
+  min-width: 0;
+}
+.bl-empty-actions {
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+.bl-empty-compact {
+  gap: 12px;
+  padding-top: 24px;
+  padding-bottom: 24px;
+}
+.bl-empty-compact .bl-empty-text {
+  gap: 4px;
+  max-width: 280px;
+}
+.bl-empty-compact .bl-empty-title {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.bl-empty-compact .bl-empty-description {
+  font-size: 13px;
+  line-height: 18px;
+}
+/*end*/

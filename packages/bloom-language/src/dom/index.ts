@@ -39,6 +39,7 @@ export {
   GroupedSectionItem,
   HStack,
   Icon,
+  EmptyState,
   Loading,
   Skeleton,
   SkeletonGroup,

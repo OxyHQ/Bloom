@@ -43,6 +43,17 @@ if grep -q BlomusModernus "$out/dom/bloom.css" && [ ! -f "$out/dom/BlomusModernu
   mv "$out/dom/bloom.css.tmp" "$out/dom/bloom.css"
 fi
 node "$here/build-react.mjs" --bloom "$bloom_checkout" --package "$here/app" --view "$view" "${layout_args[@]}" --out "$out/react" >/dev/null
+# Bloom's display face, where the page's stylesheet names it (a dialog's or an empty state's title).
+if grep -q BlomusModernus "$out/dom/bloom.css" && [ ! -f "$out/dom/BlomusModernus-Regular.woff2" ]; then
+  cp "$bloom_checkout/src/fonts/assets/BlomusModernus-Regular.woff2" "$bloom_checkout/src/fonts/assets/BlomusModernus-Bold.woff2" "$out/dom/"
+  {
+    echo "@font-face{font-family:BlomusModernus;src:url(BlomusModernus-Regular.woff2) format('woff2');font-weight:400;font-display:swap}"
+    echo "@font-face{font-family:BlomusModernus;src:url(BlomusModernus-Bold.woff2) format('woff2');font-weight:700;font-display:swap}"
+    cat "$out/dom/bloom.css"
+  } > "$out/dom/bloom.css.tmp"
+  mv "$out/dom/bloom.css.tmp" "$out/dom/bloom.css"
+fi
+node "$here/build-react.mjs" --bloom "$bloom_checkout" --package "$here/app" --view "$view" --out "$out/react" >/dev/null
 echo "React path:" && node "$here/size.mjs" "$out/react" | head -1
 echo "DOM renderer:" && node "$here/size.mjs" "$out/dom" | head -1
 node "$here/parity.mjs" --react "$out/react" --dom "$out/dom" --json "$out/parity.json" | tail -1
@@ -74,6 +85,10 @@ case "$view" in
   Settings/Titled) node "$here/verify-screen.mjs" --react "$out/react" --dom "$out/dom" --after-back "Back pressed 1 times" | tail -1 ;;
   Settings/Framed) node "$here/verify-screen.mjs" --react "$out/react" --dom "$out/dom" | tail -1 ;;
 esac
+if [ "$view" = "Settings/Empty" ]; then
+  node "$here/verify-steps.mjs" --react "$out/react" --dom "$out/dom" --steps retry,refresh \
+    --expect '1:tries=Tried 1 times' --expect '2:tries=Tried 2 times' --kept tries | tail -1
+fi
 if [ "$view" = "Settings/Skeletons" ]; then
   node "$here/verify-steps.mjs" --react "$out/react" --dom "$out/dom" --steps toggle,toggle --expect '1:loaded=Two posts' | tail -1
 fi
