@@ -112,9 +112,12 @@ fun Modifier.bloomFrame(
   var m = this
   val w = length(width)
   val h = length(height)
-  // `Length.full` fills; the rest are points on React Native's pixel grid (`Grid.kt`).
+  // `Length.full` fills, a `LengthFraction` fills that much of the parent; the rest are points on
+  // React Native's pixel grid (`Grid.kt`).
   if (w == Dp.Infinity) m = m.fillMaxWidth()
   if (h == Dp.Infinity) m = m.fillMaxHeight()
+  (width as? LengthFraction)?.let { m = m.fillMaxWidth(it.fraction) }
+  (height as? LengthFraction)?.let { m = m.fillMaxHeight(it.fraction) }
   fun side(d: Dp?) = if (d == null || d == Dp.Infinity) Dp.Unspecified else d
   val gw = side(w)
   val gh = side(h)
