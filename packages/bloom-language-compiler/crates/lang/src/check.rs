@@ -2528,7 +2528,9 @@ impl<'o> Checker<'o> {
         for item in &file.items {
             match &item.kind {
                 ItemKind::Struct(s) => self.struct_fields(s),
-                ItemKind::Enum(e) => self.enum_variants(e),
+                ItemKind::Enum(e) => {
+                    self.enum_variants(e, crate::codable::unknown_case(&item.modifiers.attrs))
+                }
                 ItemKind::Class(c) => self.class_fields(c),
                 _ => {}
             }
@@ -2959,7 +2961,7 @@ impl<'o> Checker<'o> {
         }
     }
 
-    fn enum_variants(&mut self, e: &EnumDecl) {
+    fn enum_variants(&mut self, e: &EnumDecl, unknown: Option<String>) {
         let Some(TypeName::Def(def)) = self.type_names.get(&e.name.name).cloned() else { return };
         self.record_type_bounds(def, &e.generics, &e.constraints);
         self.generics = e.generics.iter().map(|g| g.name.clone()).collect();
@@ -3056,7 +3058,8 @@ impl<'o> Checker<'o> {
                     value
                 }
             };
-            variants.push(VariantDef { name: variant.name.name.clone(), payload, raw });
+            let unknown = unknown.as_deref() == Some(variant.name.name.as_str());
+            variants.push(VariantDef { name: variant.name.name.clone(), payload, raw, unknown });
         }
         // An enum with payloads is a TS union tagged by `kind` (or its `@jsTag`): no payload
         // label may be the tag's field.
@@ -4998,7 +5001,9 @@ impl<'o> Checker<'o> {
                         }
                     }
                 }
-                ItemKind::Enum(e) => self.enum_variants(e),
+                ItemKind::Enum(e) => {
+                    self.enum_variants(e, crate::codable::unknown_case(&item.modifiers.attrs))
+                }
                 ItemKind::Class(c) => self.class_fields(c),
                 ItemKind::Alias(a) => {
                     let ty = self.resolve_type(&a.ty);

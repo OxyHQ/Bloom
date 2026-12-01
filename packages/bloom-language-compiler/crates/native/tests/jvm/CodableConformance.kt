@@ -6,7 +6,10 @@ import bloom.codablejvm.codable.WirePost
 import bloom.codablejvm.codable.decodeWirePost
 import bloom.codablejvm.codable.encodeWirePost
 import bloom.codablejvm.codable.isUnknownKind
+import bloom.codablejvm.codable.kindLabel
 import bloom.codablejvm.codable.kindOf
+import bloom.codablejvm.codable.pickerKinds
+import bloom.codablejvm.codable.unknownPost
 import so.oxy.bloom.std.BloomError
 import so.oxy.bloom.std.DecodingError
 import so.oxy.bloom.std.EncodingError
@@ -70,6 +73,11 @@ fun main() {
     thrown { encodeWirePost(WirePost("p5", PostKind.other, listOf())) },
     "PostKind: `.other` is the unknown case, with no value of its own to encode",
   )
+  check("the kinds a picker lists", pickerKinds(), listOf("post", "reply", "quote_post"))
+  val built = unknownPost("p6")
+  check("an unknown post built in Bloom", Pair(built.kind, built.kinds), Pair(PostKind.other, listOf(PostKind.post, PostKind.other)))
+  check("the unknown kind's label", kindLabel(built), "Something new")
+  check("a known kind's label", kindLabel(known), "Quote")
   println("codable (Kotlin backend, JVM): $failed failure(s)")
   if (failed > 0) kotlin.system.exitProcess(1)
 }
