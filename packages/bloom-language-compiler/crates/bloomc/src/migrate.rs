@@ -1182,7 +1182,9 @@ fn mock_views(call: &str, views: &[String]) -> Option<String> {
     if (!(typeof c === 'function' || typeof c === 'string' || (typeof c === 'object' && c !== null && '$$typeof' in c))) return c;
     const component = typeof c !== 'function' || Boolean((c as { prototype?: { isReactComponent?: unknown } }).prototype?.isReactComponent);
     const View = (props?: Record<string, unknown>): unknown => {
-      const { Embed, isNode, toElement } = jest.requireActual<typeof import('@oxy.so/bloom-language')>('@oxy.so/bloom-language');
+      // The language's core entry: the root's source pulls in every family (454 modules under
+      // jest-expo, seconds on a cold cache); these three are the core's.
+      const { Embed, isNode, toElement } = jest.requireActual<typeof import('@oxy.so/bloom-language/core')>('@oxy.so/bloom-language/core');
       const { createElement, isValidElement } = jest.requireActual<typeof import('react')>('react');
       const given: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(props ?? {})) {
@@ -1759,6 +1761,18 @@ mod tests {
             "{out}"
         );
         assert!(out.contains("toElement(Card({ note: 1 }))"), "{out}");
+    }
+
+    /// A mocked view reads the language from its core entry, never the root: under jest-expo the
+    /// root's source transforms every family on the mock's first draw (17.5 s on a cold cache).
+    #[test]
+    fn a_mocked_view_reads_the_language_from_its_core() {
+        let out = super::mock_views(", () => ({ Card: 'Card' })", &["Card".to_string()]).unwrap();
+        assert!(
+            out.contains("jest.requireActual<typeof import('@oxy.so/bloom-language/core')>('@oxy.so/bloom-language/core')"),
+            "{out}"
+        );
+        assert!(!out.contains("('@oxy.so/bloom-language')"), "{out}");
     }
 }
 
