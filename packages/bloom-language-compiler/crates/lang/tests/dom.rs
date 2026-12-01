@@ -1004,3 +1004,24 @@ public struct Feed: View {
     assert!(react.code.contains("= useKeyedQuery("), "{}", react.code);
     assert!(!react.code.contains("observeKeyedQuery"), "{}", react.code);
 }
+
+/// End to end on the bench (`Settings/Queried`): a page that reads one keyed query whose key
+/// reads a state compiles for the DOM with no hook and no React, the query an observation under
+/// `$observe` read as a getter. Its bundle (`bloom build web --renderer dom`, which fails on a
+/// bundle that reaches React) is 23.3 KiB min / 8.1 KiB gzip, parity 0 with the React path in
+/// light and dark, and "Next" moves the key on both paths alike (lang-dom-6, with #1247).
+#[test]
+fn a_page_reading_a_keyed_query_reaches_no_react() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Queried.bloom");
+    let root = package("queried", &[("Package.bloom", MANIFEST), ("Sources/Settings/Queried.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Queried.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("const feed = $observe(($prev, $onChange) => "), "{js}");
+    assert!(js.contains("observeKeyedQuery("), "{js}");
+    // The hook is not called (its name is still imported, unused: the bundler drops it).
+    assert!(!js.contains("useKeyedQuery("), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+    // The key reads the page's state where the observation is made, so a new page re-observes.
+    assert!(js.contains("page()"), "{js}");
+}
