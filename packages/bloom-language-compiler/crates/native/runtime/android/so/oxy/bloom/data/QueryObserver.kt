@@ -163,7 +163,7 @@ class KeyedQueryObserver(options: KeyedQueryOptions) {
   }
 
   /** What a view draws: the value (selected, or a placeholder) and the state of its reads. */
-  fun view(): KeyedQueryView = locked {
+  fun view(): KeyedQueryView = kotlin.run {
     val options = options
     val state = state()
     val hash = hash
@@ -332,7 +332,7 @@ class PagedQueryObserver(options: PagedQueryOptions) {
 
   fun dispose() = keyed.dispose()
 
-  fun view(): PagedQueryView = locked {
+  fun view(): PagedQueryView = kotlin.run {
     val query = keyed.view()
     val value = query.value as PagedValue?
     val pages = value?.pages ?: emptyList()
