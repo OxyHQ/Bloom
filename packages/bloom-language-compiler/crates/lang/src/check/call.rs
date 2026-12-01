@@ -3488,19 +3488,10 @@ impl Checker<'_> {
     /// B0502, its fix the view as the `Sidebar`'s content.
     fn navigation_sidebar(&mut self, value: &Expr) {
         self.child_slots.insert(value.id);
-        let ty = self.expr(value, Some(&Ty::View(None)));
-        // A node's chain is typed as any view: the node is the call it starts from (`Sidebar()` of
-        // `Sidebar().surface(.plain)`).
-        let mut root = value;
-        while let ExprKind::Call(call) = &root.kind
-            && let ExprKind::Field(inner, _) = &call.callee.kind
-            && matches!(inner.kind, ExprKind::Call(_))
-        {
-            root = inner;
-        }
-        if matches!(self.out.calls.get(&root.id), Some(CallRes::Node("Sidebar")))
-            || matches!(self.resolve(&ty), Ty::Unknown)
-        {
+        // A node's chain keeps its kind (`Sidebar().surface(.plain)` is a `sidebar` view), and so
+        // does a `let` or a property bound to one.
+        let ty = self.expr(value, None);
+        if matches!(self.resolve(&ty), Ty::View(Some("sidebar")) | Ty::Unknown) {
             return;
         }
         let text = self.source[value.span.start as usize..value.span.end as usize].to_string();
