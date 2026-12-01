@@ -40,3 +40,14 @@ public struct App: View {
     FeedShell { Text("Feed") }
   }
 }
+
+let footerless = Sidebar().surface(.docked)
+
+public struct BoundShell: View {
+  let content: View
+
+  var body: some View {
+    AppLayout { content }
+      .navigationSidebar(footerless)
+  }
+}

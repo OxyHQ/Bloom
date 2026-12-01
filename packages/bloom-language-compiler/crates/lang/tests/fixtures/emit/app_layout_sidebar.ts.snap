@@ -32,3 +32,15 @@ export const App = inlineView(function App() {
 return $view5;
 });
 
+const $view6 = Sidebar().surface("docked");
+const footerless = $view6;
+
+export interface BoundShellProps {
+  readonly content: Child;
+}
+export const BoundShell = inlineView(function BoundShell(props: BoundShellProps) {
+"use no memo";
+const { content } = props;
+return AppLayout(content).navigationSidebar(footerless);
+});
+

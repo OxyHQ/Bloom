@@ -12,3 +12,8 @@ export interface PlainShellProps {
 export declare const PlainShell: (props: PlainShellProps) => ComposedView;
 /** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(App())`), or from TSX as `toElement(App())`. */
 export declare const App: () => ComposedView;
+export interface BoundShellProps {
+  readonly content: Child | ReactElement;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(BoundShell())`), or from TSX as `toElement(BoundShell())`. */
+export declare const BoundShell: (props: BoundShellProps) => ComposedView;
