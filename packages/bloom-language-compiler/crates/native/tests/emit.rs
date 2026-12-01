@@ -221,3 +221,72 @@ fn the_build_is_android_for_compile_conditions() {
     assert!(text.contains("\"Android\"") && text.contains("\"on Android\""), "{text}");
     assert!(!text.contains("\"web\"") && !text.contains("\"iOS\"") && !text.contains("elsewhere"), "{text}");
 }
+
+#[test]
+fn the_android_project_takes_the_apps_name_version_and_launcher_icon() {
+    let root = std::env::temp_dir().join(format!("bloom-native-icon-{}", std::process::id()));
+    let module = root.join("Sources/App");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::create_dir_all(root.join("assets")).expect("assets");
+    // Real PNGs: Bloom scales each to the densities' sizes.
+    for name in ["icon.png", "fg.png", "mono.png"] {
+        let mut png = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut png, 64, 64);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().expect("header");
+            writer.write_image_data(&vec![200u8; 64 * 64 * 4]).expect("pixels");
+        }
+        std::fs::write(root.join("assets").join(name), png).expect("image");
+    }
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Mention\",\n  platforms: [.android(26)],\n  app: App(id: \"org.mention.app\", version: \"3.0.0\", build: 3000000, displayName: \"Mention\", icon: \"assets/icon.png\", adaptiveIcon: AdaptiveIcon(foreground: \"assets/fg.png\", background: \"#0B0B0F\", monochrome: \"assets/mono.png\")),\n  targets: [.module(\"App\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("App.bloom"),
+        "public struct App: View {\n  var body: some View {\n    Text(\"Hi\")\n  }\n}\n",
+    )
+    .expect("source");
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let dir = root.join("project");
+    bloom_native::android::write_project(&dir, &program, "org.mention.app.dev").expect("project");
+    let read = |p: &str| std::fs::read_to_string(dir.join(p)).unwrap_or_default();
+    let manifest = read("app/src/main/AndroidManifest.xml");
+    let gradle = read("app/build.gradle.kts");
+    let strings = read("app/src/main/res/values/strings.xml");
+    let res = dir.join("app/src/main/res");
+    let size = |p: &str| {
+        let bytes = std::fs::read(res.join(p)).unwrap_or_default();
+        if bytes.len() < 24 { 0 } else { u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]) }
+    };
+    let sizes = (size("mipmap-mdpi/ic_launcher.png"), size("mipmap-xxxhdpi/ic_launcher_foreground.png"));
+    let present: Vec<bool> = [
+        "mipmap-xxxhdpi/ic_launcher.png",
+        "mipmap-hdpi/ic_launcher_round.png",
+        "mipmap-xxxhdpi/ic_launcher_foreground.png",
+        "mipmap-mdpi/ic_launcher_monochrome.png",
+        "mipmap-anydpi-v26/ic_launcher.xml",
+        "mipmap-anydpi-v26/ic_launcher_round.xml",
+        "values/ic_launcher_background.xml",
+    ]
+    .iter()
+    .map(|p| res.join(p).is_file())
+    .collect();
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(
+        manifest.contains("android:icon=\"@mipmap/ic_launcher\"")
+            && manifest.contains("android:roundIcon=\"@mipmap/ic_launcher_round\""),
+        "{manifest}"
+    );
+    assert!(
+        gradle.contains("versionCode = 3000000") && gradle.contains("versionName = \"3.0.0\""),
+        "{gradle}"
+    );
+    assert!(gradle.contains("applicationId = \"org.mention.app.dev\""), "{gradle}");
+    assert!(strings.contains(">Mention<"), "{strings}");
+    assert!(present.iter().all(|p| *p), "{present:?}");
+    assert_eq!(sizes, (48, 432));
+}
