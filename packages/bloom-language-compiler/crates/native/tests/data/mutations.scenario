@@ -1,0 +1,28 @@
+# Data.bloom's Mutation on the cache: the optimistic edit shows at once and stays when the
+# mutation succeeds; pending lists the inputs in flight; update and set by key.
+set ["post","1"] {"likes":1}
+fetcher like manual
+mutate m1 ["like"] "1" like optimistic=["post","1"]:{"likes":2}
+mutate m2 ["like"] "2" like
+pendingargs ["like"]
+get ["post","1"]
+resolve like "ok"
+await m1
+pendingargs ["like"]
+get ["post","1"]
+reject like "no"
+await m2
+pendingargs ["like"]
+update ["list"] append "a"
+update ["list"] append "b"
+get ["list"]
+update ["list"] none
+get ["list"]
+set ["obj"] {"a":[1,2],"b":{"c":true}}
+capture ["obj"]
+set ["obj"] {"a":[1,2],"b":{"c":true}}
+same ["obj"]
+set ["obj"] {"a":[1,3],"b":{"c":true}}
+same ["obj"]
+remove ["obj"]
+get ["obj"]

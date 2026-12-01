@@ -1,0 +1,55 @@
+> fetcher pages manual
+> paged feed ["paged"] pages last=2
+call pages #1 page=0
+> view feed
+feed: pages=[] params=[] end loading stale fetching error=none updated=none
+> resolve pages "p0"
+> view feed
+feed: pages=["p0"] params=[0] more stale error=none updated=+0
+> more m1 feed
+call pages #2 page=1
+> more m2 feed
+> view feed
+feed: pages=["p0"] params=[0] more loadingMore stale error=none updated=+0
+> calls pages
+pages: 2 call(s); aborted: none; open: #2
+> resolve pages "p1"
+> await m1
+m1: ok "p1"
+> await m2
+m2: ok "p1"
+> view feed
+feed: pages=["p0","p1"] params=[0,1] more stale error=none updated=+0
+> refetch r1 feed
+call pages #3 page=0
+> calls pages
+pages: 3 call(s); aborted: none; open: #3
+> resolve pages "p0b"
+call pages #4 page=1
+> resolve pages "p1b"
+> await r1
+r1: ok {"pages":["p0b","p1b"],"pageParams":[0,1]}
+> view feed
+feed: pages=["p0b","p1b"] params=[0,1] more stale error=none updated=+0
+> more m3 feed
+call pages #5 page=2
+> cancel ["paged"]
+> await m3
+m3: cancelled
+> view feed
+feed: pages=["p0b","p1b"] params=[0,1] more stale error=none updated=+0
+> calls pages
+pages: 5 call(s); aborted: #5; open: none
+> more m4 feed
+call pages #6 page=2
+> resolve pages "p2"
+> await m4
+m4: ok "p2"
+> view feed
+feed: pages=["p0b","p1b","p2"] params=[0,1,2] end stale error=none updated=+0
+> more m5 feed
+> await m5
+m5: ok none
+> calls pages
+pages: 6 call(s); aborted: #5; open: none
+> drop feed

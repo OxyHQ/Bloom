@@ -65,6 +65,23 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/LoggerExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/LoggerExterns.kt"),
     ),
+    // Data.bloom's keyed queries: the data layer (bloom-data's port) and the externs over it.
+    (
+        "Data",
+        "so/oxy/bloom/data/Environment.kt",
+        include_str!("../runtime/android/so/oxy/bloom/data/Environment.kt"),
+    ),
+    ("Data", "so/oxy/bloom/data/Query.kt", include_str!("../runtime/android/so/oxy/bloom/data/Query.kt")),
+    (
+        "Data",
+        "so/oxy/bloom/data/QueryObserver.kt",
+        include_str!("../runtime/android/so/oxy/bloom/data/QueryObserver.kt"),
+    ),
+    (
+        "Data",
+        "so/oxy/bloom/std/DataExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/DataExterns.kt"),
+    ),
 ];
 
 /// The lens engine the runtime's material draws through (bloom-lens's `android-engine`, free of
@@ -303,7 +320,15 @@ pub fn runtime_sources(program: &Program) -> Vec<crate::Emitted> {
 fn std_runtime(program: &Program) -> impl Iterator<Item = (&'static str, &'static str)> + '_ {
     STD_RUNTIME
         .iter()
-        .filter(|(module, _, _)| program.modules.iter().any(|m| m.std && m.name == *module))
+        // The standard library is one module (`Bloom`), its files named after its modules (#1266).
+        .filter(|(module, _, _)| {
+            program.modules.iter().any(|m| {
+                m.std
+                    && m.files
+                        .iter()
+                        .any(|f| std::path::Path::new(&f.path).file_stem().is_some_and(|s| s == *module))
+            })
+        })
         .map(|(_, path, text)| (*path, *text))
 }
 

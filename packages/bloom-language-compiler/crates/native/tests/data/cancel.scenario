@@ -1,0 +1,27 @@
+# The fetch's signal fires when the last reader leaves, when the key is cancelled and when a
+# refetch supersedes it; a cancelled fetch changes nothing.
+fetcher slow manual
+set ["s"] "held"
+observe a ["s"] slow
+observe b ["s"] slow
+calls slow
+drop a
+calls slow
+drop b
+calls slow
+resolve slow "late"
+get ["s"]
+observe c ["s"] slow
+calls slow
+cancel ["s"]
+calls slow
+view c
+refetch r1 c
+calls slow
+refetch r2 c
+calls slow
+await r1
+resolve slow "second"
+await r2
+view c
+drop c

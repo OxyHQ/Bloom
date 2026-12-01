@@ -1,0 +1,57 @@
+> fetcher down fail down
+> set ["x"] "held"
+> observe x ["x"] down
+call down #1
+> view x
+x: value="held" stale fetching refetching error=none updated=+0
+> calls down
+down: 1 call(s); aborted: none; open: none
+> advance 999
+> calls down
+down: 1 call(s); aborted: none; open: none
+> advance 1
+call down #2
+> calls down
+down: 2 call(s); aborted: none; open: none
+> advance 2000
+call down #3
+> advance 4000
+call down #4
+> calls down
+down: 4 call(s); aborted: none; open: none
+> view x
+x: value="held" stale error=down updated=+0
+> get ["x"]
+["x"] = "held"
+> drop x
+> fetcher once failthen 1 "ok"
+> observe y ["y"] once retry=1
+call once #1
+> view y
+y: value=none loading stale fetching error=none updated=none
+> advance 1000
+call once #2
+> view y
+y: value="ok" stale error=none updated=+8000
+> calls once
+once: 2 call(s); aborted: none; open: none
+> drop y
+> fetcher never fail nope
+> observe z ["z"] never retry=0
+call never #1
+> view z
+z: value=none stale error=nope updated=none
+> drop z
+> fetcher off value "v"
+> observe w ["w"] off enabled=false
+> view w
+w: value=none loading stale error=none updated=none
+> calls off
+off: 0 call(s); aborted: none; open: none
+> options w ["w"] off
+call off #1
+> view w
+w: value="v" stale error=none updated=+8000
+> calls off
+off: 1 call(s); aborted: none; open: none
+> drop w
