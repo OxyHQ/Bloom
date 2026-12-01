@@ -1217,6 +1217,11 @@ export function transformSource(source: string, options: TransformOptions): File
 
   /** A className chosen at runtime, by its expression: both branches' classes, which the parity's stylesheet holds. */
   const choiceClasses = new Map<AnyNode, string>();
+  /** Each converted className that is a `cn()`/`clsx()` call: its classes, or its two choices. */
+  const cnCalls = new Map<
+    AnyNode,
+    { text: string } | { test: AnyNode; whenTrue: string; whenFalse: string }
+  >();
 
   /**
    * Each `insets.top` (`bottom`, `left`, `right`) where `insets` is a `const`
@@ -2589,8 +2594,12 @@ export function transformSource(source: string, options: TransformOptions): File
         continue;
       }
       if (name === 'className') {
-        const text = staticString(value) ?? joinedClasses(expression)?.text;
+        const joined = joinedClasses(expression);
+        const text = staticString(value) ?? joined?.text;
         const choice = text === undefined ? classNameChoice(expression) : undefined;
+        // A `cn()`/`clsx()` call is its classes on the before side, where `cn` is not in scope.
+        if (joined?.text !== undefined) cnCalls.set(expression, { text: joined.text });
+        else if (joined?.choice) cnCalls.set(expression, joined.choice);
         if (text !== undefined) className = text;
         else if (choice) {
           className = choice.whenTrue;
@@ -5544,6 +5553,17 @@ export function transformSource(source: string, options: TransformOptions): File
         this.traverse(path);
       },
     });
+    // A `cn()` className is its classes (a choice: its condition's hole picks one) on the before side.
+    for (const [call, classes] of cnCalls)
+      if (call.start >= node.start && call.end <= node.end)
+        spans.push({
+          start: call.start,
+          end: call.end,
+          text:
+            'text' in classes
+              ? quote(classes.text)
+              : `(${String(conditions)} ? ${quote(classes.whenTrue)} : ${quote(classes.whenFalse)})`,
+        });
     // A StyleSheet's style is its object literal on the before side.
     for (const [read, literal] of styleLiterals)
       if (read.start >= node.start && read.end <= node.end)
