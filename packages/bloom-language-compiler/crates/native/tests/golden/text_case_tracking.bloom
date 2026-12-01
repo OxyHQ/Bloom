@@ -1,0 +1,15 @@
+// `.textCase` and `.tracking` on a Text: LinkPreviewCard's site row (12/16, uppercase, tracked
+// wide), a lowercased and a capitalised line, and the scale's literal em steps.
+
+struct SiteRow: View {
+  let site: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .xs) {
+      Text(site).font(.xs).leading("16px").weight(.medium).textCase(.uppercase).tracking(.wide)
+      Text(site).textCase(.lowercase).tracking(.tight)
+      Text(site).textCase(.capitalize).tracking("0.04em")
+      Text(site).tracking("-0.02em")
+    }
+  }
+}
