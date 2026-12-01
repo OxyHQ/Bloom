@@ -58,5 +58,7 @@ fn a_guarded_route_param_is_optional() {
          export default function Item() {\n  const { id, tab } = useLocalSearchParams<{ id: string; tab: string }>();\n  \
          return toElement(Text(id ? `Item ${id} ${tab}` : 'None'));\n}\n",
     );
-    assert!(bloom.contains("{ id: String?, tab: String }"), "{bloom}");
+    // The route's own lets, which the language reads from the URL (Bloom #1431).
+    assert!(bloom.contains("  let id: String?\n  let tab: String\n"), "{bloom}");
+    assert!(!bloom.contains("useLocalSearchParams"), "{bloom}");
 }

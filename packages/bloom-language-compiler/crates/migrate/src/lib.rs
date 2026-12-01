@@ -496,7 +496,7 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         .as_deref()
         .map(|r| bindings::file_names(&r.join("lib/queryKeys.bloom")))
         .unwrap_or_default();
-    let passes: [Pass; 27] = [
+    let passes: [Pass; 28] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -527,6 +527,8 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         &|text| bindings::icon_glyph_values(text, &target),
         // expo-router's `router.push("/jobs/\(id)")`: the language's checked `navigate` (core27's bridge).
         &|text| bindings::router_navigate(text, &target, &routes),
+        // A route's `useLocalSearchParams()`: the route Screen's or Layout's own `let`s (#1431).
+        &|text| bindings::route_params(text, &target),
         // `s.startsWith(p)` as Swift's `s.hasPrefix(p)`, on a Bloom `String` (never a TS value).
         &|text| typed::swift_string_names(text, &target, options),
         // Every deprecation bloomc gives a fix for (B0951: a built-in spelled with its JS name,

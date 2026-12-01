@@ -10,6 +10,7 @@
 //! | `import { viewerQueryKeys } from "@/lib/viewerQueryKeys"` | the app's `.bloom` port, `"@/lib/queryKeys"` |
 //! | `import { formatCompactNumber } from "@/utils/formatNumber"`, a TS facade over a `.bloom` | the port it reads, or its module (`import MentionCore`) |
 //! | `router.push("/jobs/\(id)")` of `useRouter()` | `navigate("/jobs/[id]", id: id)()`, `.onPress(navigate(…))` |
+//! | a route's `let { id }: { id: String } = useLocalSearchParams()` | the route's own `let id: String` |
 //!
 //! Each pass rewrites a drafted `.bloom`; migrate keeps it only when the file still checks.
 
@@ -625,6 +626,181 @@ pub fn ported_module(text: &str, from: &str, to: &str, names: &[String]) -> Opti
     changed.then_some(out)
 }
 
+/// The types a route's `let` reads from its URL (Bloom #1431): a `String` as written (`""` when
+/// absent), the others when the URL holds a valid value.
+const ROUTE_PARAM_TYPES: &[&str] = &["String", "String?", "Int?", "Double?", "Bool?"];
+
+/// Whether `filename` is a route file of the app's `app/` tree (not a test beside one).
+fn is_route_file(filename: &str) -> bool {
+    let path = filename.replace('\\', "/");
+    (path.starts_with("app/") || path.starts_with("./app/") || path.contains("/app/"))
+        && !path.contains("/__tests__/")
+}
+
+/// `name: Type, …` of a record type's body, each name a plain identifier.
+fn record_fields(body: &str) -> Option<Vec<(String, String)>> {
+    let mut fields = Vec::new();
+    let mut depth = 0i32;
+    let mut current = String::new();
+    for c in body.chars().chain(std::iter::once(',')) {
+        match c {
+            '(' | '[' | '{' | '<' => depth += 1,
+            ')' | ']' | '}' | '>' => depth -= 1,
+            _ => {}
+        }
+        if c == ',' && depth == 0 {
+            let field = current.trim();
+            if !field.is_empty() {
+                let (name, ty) = field.split_once(':')?;
+                let name = name.trim();
+                if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                    return None;
+                }
+                fields.push((name.to_string(), ty.trim().to_string()));
+            }
+            current.clear();
+        } else {
+            current.push(c);
+        }
+    }
+    Some(fields)
+}
+
+/// Whether `line` (at `index`) is a stored property of a `Screen` or `Layout` struct: indented
+/// once, and the nearest declaration above it at the margin is that struct.
+fn in_route_struct(lines: &[&str], index: usize) -> bool {
+    let line = lines[index];
+    if !line.starts_with("  ") || line.starts_with("   ") {
+        return false;
+    }
+    lines[..index]
+        .iter()
+        .rev()
+        .find(|l| l.chars().next().is_some_and(|c| c.is_alphabetic() || c == '}'))
+        .is_some_and(|decl| {
+            let decl = decl.trim_end().trim_end_matches('{').trim_end();
+            let decl = decl.strip_prefix("public ").unwrap_or(decl);
+            decl.strip_prefix("struct ").and_then(|d| d.split_once(':')).is_some_and(|(_, conformances)| {
+                conformances.split(',').map(str::trim).any(|c| c == "Screen" || c == "Layout")
+            })
+        })
+}
+
+/// expo-router's `useLocalSearchParams()` in a route file as the route's own props (Bloom #1431:
+/// a route Screen's or Layout's `let`s are its URL's params, read through Bloom's panel-aware
+/// params). `let { id }: { id: String } = useLocalSearchParams()` is `let id: String`; a record
+/// of them (`let params: { … } = …`) is a `let` per field, `params.id` read as `id`. Only the
+/// types the URL gives (`String`, an optional `String`, `Int`, `Double` or `Bool`); a param read
+/// any other way, a name another declaration already takes, or a component that is not the route's
+/// keeps the TS.
+pub fn route_params(text: &str, filename: &str) -> Option<String> {
+    const SOURCES: &[&str] = &["@/lib/navigation/router", "expo-router"];
+    const CALL: &str = " = useLocalSearchParams()";
+    if !is_route_file(filename) {
+        return None;
+    }
+    let (file, _, diagnostics) = bloom_lang::parse(text, filename);
+    if !diagnostics.is_empty() {
+        return None;
+    }
+    let source = SOURCES.iter().find(|s| imports_name(&file, s, "useLocalSearchParams"))?;
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let mut out: Vec<String> = Vec::with_capacity(lines.len());
+    let mut records: Vec<(String, Vec<String>)> = Vec::new();
+    let mut changed = false;
+    for (index, line) in lines.iter().enumerate() {
+        let body = line.trim_end();
+        let Some(binding) = body.strip_prefix("  let ").and_then(|b| b.strip_suffix(CALL)) else {
+            out.push(line.to_string());
+            continue;
+        };
+        if !in_route_struct(&lines, index) {
+            return None;
+        }
+        // `{ id }: { id: String }` or `params: { id: String }`.
+        let (pattern, ty) = if let Some(rest) = binding.strip_prefix("{ ") {
+            let (names, ty) = rest.split_once(" }: ")?;
+            (Some(names), ty)
+        } else {
+            let (name, ty) = binding.split_once(": ")?;
+            records.push((name.trim().to_string(), Vec::new()));
+            (None, ty)
+        };
+        let fields = record_fields(ty.strip_prefix("{ ")?.strip_suffix(" }")?)?;
+        let wanted: Vec<(String, String)> = match pattern {
+            Some(names) => names
+                .split(',')
+                .map(str::trim)
+                .map(|n| fields.iter().find(|(f, _)| f == n).cloned())
+                .collect::<Option<_>>()?,
+            None => fields,
+        };
+        if wanted.is_empty() || wanted.iter().any(|(_, t)| !ROUTE_PARAM_TYPES.contains(&t.as_str())) {
+            return None;
+        }
+        if let (None, Some((_, names))) = (pattern, records.last_mut()) {
+            names.extend(wanted.iter().map(|(n, _)| n.clone()));
+        }
+        for (name, ty) in &wanted {
+            out.push(format!("  let {name}: {ty}\n"));
+        }
+        changed = true;
+    }
+    if !changed {
+        return None;
+    }
+    let mut out = out.concat();
+    // A record of params: each `params.x` is the param `x`; `let x = params.x` goes.
+    for (record, names) in &records {
+        let is_ident = |c: char| c.is_alphanumeric() || c == '_';
+        let mut rewritten = String::with_capacity(out.len());
+        let mut rest = out.as_str();
+        while let Some(at) = rest.find(record.as_str()) {
+            let after = &rest[at + record.len()..];
+            rewritten.push_str(&rest[..at]);
+            if rewritten.chars().last().is_some_and(|c| is_ident(c) || c == '.')
+                || after.starts_with(is_ident)
+            {
+                rewritten.push_str(record);
+                rest = after;
+                continue;
+            }
+            let field = after.strip_prefix('.').map(|a| {
+                let end = a.find(|c: char| !is_ident(c)).unwrap_or(a.len());
+                &a[..end]
+            });
+            // A record read whole (`f(params)`) or a field it does not have: the TS stays.
+            let field = field.filter(|f| names.iter().any(|n| n == f))?;
+            rewritten.push_str(field);
+            rest = &after[1 + field.len()..];
+        }
+        rewritten.push_str(rest);
+        out = rewritten
+            .split_inclusive('\n')
+            .filter(|l| !names.iter().any(|n| l.trim() == format!("let {n} = {n}")))
+            .collect();
+        // Another declaration of a param's name (`let thread = thread ?? …`): the TS stays.
+        for name in names {
+            let declared = out
+                .lines()
+                .filter(|l| {
+                    let t = l.trim_start();
+                    [format!("let {name} "), format!("var {name} "), format!("let {name}:")]
+                        .iter()
+                        .any(|p| t.starts_with(p.as_str()))
+                })
+                .count();
+            if declared != 1 {
+                return None;
+            }
+        }
+    }
+    if !out.contains("useLocalSearchParams(") {
+        out = drop_import(&out, source, "useLocalSearchParams");
+    }
+    Some(out)
+}
+
 /// The `.bloom` modules a TS module of the app reads (`from './formatting.bloom'`), as the app's
 /// specifiers of them (`@/utils/formatting`).
 fn bloom_ports_of(root: &std::path::Path, ts: &std::path::Path) -> Vec<(String, std::path::PathBuf)> {
@@ -881,6 +1057,47 @@ mod tests {
         assert!(out.contains("import { viewerQueryKeys } from \"@/lib/queryKeys\""), "{out}");
         let partial = "import { viewerQueryKeys, viewerStorageKey } from \"@/lib/viewerQueryKeys\"\n";
         assert_eq!(ported_module(partial, "@/lib/viewerQueryKeys", "@/lib/queryKeys", &names), None);
+    }
+
+    #[test]
+    fn a_routes_params_are_its_lets() {
+        let source = "import { useLocalSearchParams, useRouter } from \"@/lib/navigation/router\"\n\n\
+                      public struct QuotesScreen: Screen {\n  \
+                      let { id, tab }: { id: String, tab: String?, other: Int? } = useLocalSearchParams()\n  \
+                      let router = useRouter()\n  let filters = \"\\(id)\"\n\n  \
+                      var body: some View {\n    Text(filters)\n  }\n}\n";
+        let out = route_params(source, "app/(app)/p/[id]/quotes.bloom").expect("rewritten");
+        assert!(out.contains("  let id: String\n  let tab: String?\n  let router"), "{out}");
+        assert!(out.contains("import { useRouter } from \"@/lib/navigation/router\""), "{out}");
+        assert!(!out.contains("useLocalSearchParams"), "{out}");
+        // Outside a route, or in a view that is not the route's Screen, the TS stays.
+        assert_eq!(route_params(source, "components/Quotes.bloom"), None);
+        let view = source.replace(": Screen {", ": View {");
+        assert_eq!(route_params(&view, "app/quotes.bloom"), None);
+        // A required number has no value for an absent param (B0708).
+        let number = source.replace("id: String,", "id: Int,");
+        assert_eq!(route_params(&number, "app/quotes.bloom"), None);
+    }
+
+    #[test]
+    fn a_record_of_params_is_a_let_per_field() {
+        let source = "import { useLocalSearchParams } from \"expo-router\"\n\n\
+                      public struct MembershipScreen: Screen {\n  \
+                      let params: { id: String, thread: String? } = useLocalSearchParams()\n  \
+                      let id = params.id\n  let open = params.thread != none\n\n  \
+                      var body: some View {\n    Text(id)\n  }\n}\n";
+        let out = route_params(source, "app/memberships/[id].bloom").expect("rewritten");
+        assert!(
+            out.contains("  let id: String\n  let thread: String?\n  let open = thread != none\n"),
+            "{out}"
+        );
+        assert!(!out.contains("params") && !out.contains("expo-router"), "{out}");
+        // A param's name another declaration takes (`let thread = params.thread ?? …`) keeps the TS.
+        let taken = source.replace("let open = params.thread != none", "let thread = params.thread ?? \"\"");
+        assert_eq!(route_params(&taken, "app/memberships/[id].bloom"), None);
+        // The record handed on whole keeps the TS.
+        let whole = source.replace("let open = params.thread != none", "let open = check(params)");
+        assert_eq!(route_params(&whole, "app/memberships/[id].bloom"), None);
     }
 
     #[test]
