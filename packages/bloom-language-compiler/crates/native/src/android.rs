@@ -67,6 +67,24 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/LoggerExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/LoggerExterns.kt"),
     ),
+    // Storage.bloom's stores: Bloom's own storage module's (`BloomStorage`, the files a React Native
+    // build links as its TurboModule), with the externs over them. An island never compiles Storage
+    // (`bloomc`'s islands take `JSON,Core`), so the module's classes are in an app once.
+    (
+        "Storage",
+        "so/oxy/bloom/storage/Stores.kt",
+        include_str!("../../../stdlib/Bloom/Native/BloomStorage/android/so/oxy/bloom/storage/Stores.kt"),
+    ),
+    (
+        "Storage",
+        "so/oxy/bloom/storage/Databases.kt",
+        include_str!("../../../stdlib/Bloom/Native/BloomStorage/android/so/oxy/bloom/storage/Databases.kt"),
+    ),
+    (
+        "Storage",
+        "so/oxy/bloom/std/StorageExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/StorageExterns.kt"),
+    ),
     // Data.bloom's keyed queries: the data layer (bloom-data's port) and the externs over it.
     (
         "Data",
