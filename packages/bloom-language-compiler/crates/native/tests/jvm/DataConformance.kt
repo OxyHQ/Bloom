@@ -785,6 +785,8 @@ fun main(args: Array<String>) {
     dir.deleteRecursively()
   } else {
     println("data-conformance: SQLite: no sqlite-jdbc on the classpath; the persister's statements were not run")
+    // scripts/data-conformance.sh always gives it: there, a missing jar fails.
+    if (System.getProperty("bloom.data.sqlite") == "required") failed++
   }
   val threaded = threads()
   kotlin.system.exitProcess(if (failed > 0 || !threaded) 1 else 0)
