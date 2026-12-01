@@ -38,6 +38,8 @@ import {
   m$background,
   m$border,
   m$corner,
+  m$sticky,
+  m$zIndex,
   m$disabled,
   m$font,
   m$leading,
@@ -74,6 +76,7 @@ import {
 import { installConstructedStyleSheets } from '../../../../../src/__tests__/support/constructed-style-sheets';
 import { $reactView, BloomDomHost } from '../react';
 import type { Observation } from '../index';
+import type { BloomElement } from '../nodes';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -328,6 +331,66 @@ describe('.corner', () => {
     const [chip, card] = [...root.querySelectorAll('.bl-text')] as HTMLElement[];
     expect(chip!.style.borderRadius).toBe('calc(infinity * 1px)');
     expect(card!.style.borderRadius).toBe('16px');
+    dispose();
+  });
+});
+
+describe('.sticky and .zIndex', () => {
+  test('a sticky view is held at its edge (the top by default), as the React path draws it on the web', () => {
+    const root = host();
+    const dispose = mount(
+      () => VStack(m$sticky(Text('bar')), m$sticky(Text('foot'), 'bottom')),
+      root,
+    );
+    const [bar, foot] = [...root.querySelectorAll('.bl-text')] as HTMLElement[];
+    expect(bar!.style.position).toBe('sticky');
+    expect(bar!.style.top).toBe('0px');
+    expect(foot!.style.position).toBe('sticky');
+    expect(foot!.style.bottom).toBe('0px');
+    expect(foot!.style.top).toBe('');
+    dispose();
+  });
+
+  test("a node's own `.sticky` (a shell's panel) takes it, with no inline position", () => {
+    const root = host();
+    const seen: unknown[] = [];
+    const dispose = mount(() => {
+      const panel = Text('panel') as BloomElement;
+      panel.$own = { ...panel.$own, sticky: (edge: unknown) => seen.push(edge) };
+      return VStack(m$sticky(panel, 'bottom'));
+    }, root);
+    const panel = root.querySelector('.bl-text') as HTMLElement;
+    expect(seen).toEqual(['bottom']);
+    expect(panel.style.position).toBe('');
+    expect(panel.style.bottom).toBe('');
+    dispose();
+  });
+
+  test("a z-index is a level of Bloom's scale by name, a number, or auto; it follows its value", async () => {
+    const root = host();
+    const [level, setLevel] = $signal<string | number>('floating');
+    const dispose = mount(
+      () =>
+        VStack(
+          m$zIndex(
+            Text('raised'),
+            $r(() => level()),
+          ),
+          m$zIndex(Text('under'), -1),
+          m$zIndex(Text('auto'), 'auto'),
+        ),
+      root,
+    );
+    const [raised, under, auto] = [...root.querySelectorAll('.bl-text')] as HTMLElement[];
+    expect(raised!.style.zIndex).toBe('10');
+    expect(under!.style.zIndex).toBe('-1');
+    expect(auto!.style.zIndex).toBe('auto');
+    setLevel('dropdown');
+    await flush();
+    expect(raised!.style.zIndex).toBe('40');
+    setLevel(3);
+    await flush();
+    expect(raised!.style.zIndex).toBe('3');
     dispose();
   });
 });
