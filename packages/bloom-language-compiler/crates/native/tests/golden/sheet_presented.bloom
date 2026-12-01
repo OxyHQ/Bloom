@@ -1,0 +1,30 @@
+// `.sheet(…)` on Kotlin: Bloom's Dialog from the bottom while `open`, as Mention's profile links
+// present a link's actions (`.sheet($holding, { … })`: closing it sets the binding false), and with
+// a plain `Bool`, its `onDismiss` and its title.
+struct LinkActions: View {
+  let url: String
+  let onDone: () -> Void
+
+  var body: some View {
+    VStack {
+      Text(url)
+      Button("Done") { onDone() }
+    }
+  }
+}
+
+public struct Links: View {
+  @State var holding = false
+  @State var held = ""
+  @State var about = false
+
+  var body: some View {
+    VStack(spacing: .md) {
+      Text("Links")
+        .onPress { holding = true }
+        .sheet($holding, { LinkActions(url: held, onDone: { holding = false }) })
+      Text("About")
+        .sheet(about, { Text("Hi") }, { onDismiss: { about = false }, title: "About" })
+    }
+  }
+}
