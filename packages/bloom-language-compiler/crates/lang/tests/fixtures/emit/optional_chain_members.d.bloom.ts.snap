@@ -6,9 +6,9 @@ export interface QueryResult<T> {
 export interface QueryOptions<T> {
   readonly queryKey: readonly string[];
   readonly queryFn: () => Promise<T>;
-  readonly enabled?: boolean | undefined;
-  readonly staleTime?: number | undefined;
-  readonly retry: number;
+  enabled?: boolean | undefined;
+  staleTime?: number | undefined;
+  retry: number;
 }
 export declare function useQuery<T>(options: QueryOptions<T>): QueryResult<T>;
 export interface Post {

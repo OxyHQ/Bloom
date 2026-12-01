@@ -16,8 +16,8 @@ export interface Post {
   readonly text: string;
   readonly author: User;
   readonly createdAt: Date;
-  readonly likes: number;
-  readonly isLiked: boolean;
+  likes: number;
+  isLiked: boolean;
 }
 
 export function Post$$decode(value: unknown, at: string): Post {

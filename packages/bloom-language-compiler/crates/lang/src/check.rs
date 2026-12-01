@@ -637,6 +637,9 @@ pub struct CheckResult {
     /// `@JvmInline value class`; Swift: a struct). Construction is the field's value, a read of
     /// the field is the value itself, and `==` compares the field.
     pub transparent: HashSet<DefId>,
+    /// The structs written Swift's way (2.0: `let` and `var` stored properties), whose `var`s the
+    /// emitted TS has as mutable properties; a 0.x struct's fields, `var`s too, stay `readonly`.
+    pub swift_structs: HashSet<DefId>,
     /// `UniqueID()` as a `@State`'s initial value (a view's, or a hook function's): the call's
     /// id. A stable identity for the view's life, React's `useId()` on the TS backend; the
     /// state has no setter.
@@ -2717,6 +2720,9 @@ impl<'o> Checker<'o> {
 
     fn struct_fields(&mut self, s: &StructDecl) {
         let Some(TypeName::Def(def)) = self.type_names.get(&s.name.name).cloned() else { return };
+        if s.surface.is_some() {
+            self.out.swift_structs.insert(def);
+        }
         self.record_type_bounds(def, &s.generics, &s.constraints);
         self.generics = s.generics.iter().map(|g| g.name.clone()).collect();
         let mut fields: Vec<FieldDef> = Vec::new();

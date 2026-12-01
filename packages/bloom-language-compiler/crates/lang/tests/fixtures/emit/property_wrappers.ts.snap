@@ -1,6 +1,6 @@
 
 interface Clamped {
-  readonly value: number;
+  value: number;
   readonly hi: number;
 }
 
@@ -26,7 +26,7 @@ return self;
 }
 
 interface Logged<T> {
-  readonly wrappedValue: T;
+  wrappedValue: T;
 }
 
 function Logged$projectedValue<T>(self: Logged<T>): number {
@@ -34,7 +34,7 @@ return 1;
 }
 
 interface Volume {
-  readonly _level: Clamped;
+  _level: Clamped;
 }
 
 function Volume$set$level($self: Volume, newValue: number): Volume {
@@ -84,7 +84,7 @@ return [Volume$level(v), Volume$limit(v), Mixer$gain(m), Mixer$name(m), Clamped$
 }
 
 interface Both {
-  readonly _x: Logged<Clamped>;
+  _x: Logged<Clamped>;
 }
 
 function Both$set$x($self: Both, newValue: number): Both {

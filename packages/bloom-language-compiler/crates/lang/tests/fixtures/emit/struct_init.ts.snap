@@ -5,7 +5,7 @@ function $toFloat(text: string): number | undefined {
 
 export interface Temperature {
   readonly celsius: number;
-  readonly label: string;
+  label: string;
 }
 
 export function Temperature$$init$fahrenheit(fahrenheit: number): Temperature {

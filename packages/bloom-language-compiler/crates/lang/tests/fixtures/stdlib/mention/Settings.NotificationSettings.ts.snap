@@ -20,11 +20,11 @@ export const PrefKey$$self: Codec<PrefKey> = { decode: PrefKey$$decode, encode: 
 export const allPrefKeys: readonly PrefKey[] = ["likes", "boosts", "replies", "mentions", "follows"];
 
 export interface NotificationPrefs {
-  readonly likes: boolean;
-  readonly boosts: boolean;
-  readonly replies: boolean;
-  readonly mentions: boolean;
-  readonly follows: boolean;
+  likes: boolean;
+  boosts: boolean;
+  replies: boolean;
+  mentions: boolean;
+  follows: boolean;
 }
 
 export function NotificationPrefs$$decode(value: unknown, at: string): NotificationPrefs {
@@ -51,7 +51,7 @@ return { likes: (key === ("likes")) ? on : self.likes, boosts: (key === ("boosts
 
 export interface SettingsStore {
   readonly api: MentionAPI;
-  readonly cache: KeyValueStore;
+  cache: KeyValueStore;
 }
 export function SettingsStore$$default$cache(): KeyValueStore {
   return { name: "mention.settings" };
