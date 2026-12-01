@@ -2701,6 +2701,15 @@ impl<'a> Emitter<'a> {
         out
     }
 
+    /// Whether `name` is this file's `let name = defineTokens(…)`.
+    fn is_token_table(&self, name: &str) -> bool {
+        self.file.ast.items.iter().any(|i| match &i.kind {
+                ItemKind::Const(c) if c.name.name == name => matches!(&c.value.kind,
+                    ExprKind::Call(call) if matches!(&call.callee.kind, ExprKind::Name(f) if f == "defineTokens")),
+                _ => false,
+            })
+    }
+
     /// The default implementation of `protocol`'s requirement `name` in this file.
     fn default_of(&self, protocol: &str, name: &str) -> Option<FnDecl> {
         if !self.protocol_defaults(protocol).iter().any(|n| n == name) {
@@ -4864,8 +4873,10 @@ impl<'a> Emitter<'a> {
 
     /// `defineTokens({ scale: { name: value } })` (packages/bloom-language/src/tokens.ts): an object
     /// of the app's tokens, one nested object per scale. A length (`space`, `iconSize`,
-    /// `avatarSize`) is a `Dp`, a `leading` a `Double`, a `color` the colour its text names (a hex,
-    /// `rgb()`/`rgba()` of numbers, or `white`, `black`, `transparent`); a `motion` is reported.
+    /// `avatarSize`, `corner`, a `length` of points) is a `Dp`, a `length` that is a percentage a
+    /// `LengthFraction`, a `leading` a `Double`, a `color` the colour its text names (a hex,
+    /// `rgb()`/`rgba()` of numbers, or `white`, `black`, `transparent`); a `motion` is reported. A
+    /// token named by no identifier (`"48%"`, `"13"`) is `token_ident`'s name for it.
     fn define_tokens(&mut self, vis: &str, name: &str, scales: &[RecordEntry]) -> String {
         let mut out = format!("{vis}object {} {{\n", decl_name(name));
         for entry in scales {
@@ -4910,7 +4921,11 @@ impl<'a> Emitter<'a> {
                     _ => None,
                 };
                 let decl = match (scale.name.as_str(), number, text) {
-                    ("space" | "iconSize" | "avatarSize", Some(n), _) => Some(format!(
+                    // An app length that is a percentage of the parent (`"48%"`): its fraction, which
+                    // `bloomFrame` fills (`fillMaxWidth(0.48f)`).
+                    ("length", None, Some(t)) => percent_fraction(t)
+                        .map(|f| format!("LengthFraction = LengthFraction({}f)", kotlin_number(f))),
+                    ("space" | "iconSize" | "avatarSize" | "length" | "corner", Some(n), _) => Some(format!(
                         "androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp({}f)",
                         kotlin_number(n)
                     )),
@@ -4921,7 +4936,7 @@ impl<'a> Emitter<'a> {
                     _ => None,
                 };
                 match decl {
-                    Some(d) => out.push_str(&format!("    val {}: {d}\n", kw(&key.name))),
+                    Some(d) => out.push_str(&format!("    val {}: {d}\n", token_ident(&key.name))),
                     None => {
                         let what = format!("the `{}.{}` token of `defineTokens`", scale.name, key.name);
                         out.push_str(&format!("    // {}\n", self.unsupported(value.span, what)));
@@ -7043,6 +7058,16 @@ impl<'a> Emitter<'a> {
                     arms.join("; ")
                 )
             }
+            // `sk.length["48%"]`: a token of an app's `defineTokens` table, by its Kotlin name.
+            ExprKind::Index(base, index)
+                if let ExprKind::Field(table, _) = &base.kind
+                    && let ExprKind::Name(n) = &table.kind
+                    && self.is_token_table(n)
+                    && let ExprKind::Str { parts, .. } = &index.kind
+                    && let [StrPart::Text(key)] = parts.as_slice() =>
+            {
+                format!("{}.{}", self.expr(base), token_ident(key))
+            }
             // `grid[r, c]` of a type with a `subscript`: its lowered getter (`Grid$subscript`).
             ExprKind::Index(base, index)
                 if let Some(bloom_lang::backend::CallRes::Extension { func, .. }) =
@@ -8041,6 +8066,32 @@ fn literal_int(e: &Expr) -> Option<i64> {
 
 /// A field's name as a Kotlin identifier: a keyword or a name that is not one (`aria-label`, a
 /// quoted record key) in backticks.
+/// A `defineTokens` token's Kotlin name: an identifier as itself, any other name (`"48%"`, `"13"`,
+/// `"1.5"`) `_` and its characters, a `%` as `pct` (`_48pct`, `_13`, `_1_5`), so the JVM and dex
+/// take it.
+fn token_ident(name: &str) -> String {
+    let plain = name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if plain {
+        return kw(name);
+    }
+    let mut out = String::from("_");
+    for c in name.chars() {
+        match c {
+            '%' => out.push_str("pct"),
+            c if c.is_ascii_alphanumeric() => out.push(c),
+            _ => out.push('_'),
+        }
+    }
+    out
+}
+
+/// `"48%"`: 0.48, a percentage's fraction.
+fn percent_fraction(text: &str) -> Option<f64> {
+    let number: f64 = text.strip_suffix('%')?.parse().ok()?;
+    (number.is_finite() && number >= 0.0).then_some(number / 100.0)
+}
+
 fn ident(name: &str) -> String {
     let plain = name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');

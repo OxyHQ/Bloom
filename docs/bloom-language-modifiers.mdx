@@ -317,7 +317,7 @@ Rounds the box: a radius rung, `full`, or `concentric` (the radius of the shape 
 
 - Category: `paint`, draws a layer around or behind the view: fill, border, corner, glass, shadow, opacity
 - Parameters: [corner](bloom-language-tokens.mdx#corner); [cornerSide](bloom-language-tokens.mdx#cornerside) (optional)
-- Signature: `.corner(value: CornerName, side?: CornerSide)`
+- Signature: `.corner(value: CornerToken, side?: CornerSide)`
 - Taken by: every node (universal), and [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [errorBoundary](bloom-language-nodes.mdx#errorboundary)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `corner` tokens: `'none'`, `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'full'`, `'concentric'`, `'infinite'`, `'6'`, `'7'`, `'10'`, `'14'`, `'15'`, `'18'`, `'22'`

@@ -1,0 +1,13 @@
+// An app's lengths and corners (Mention's ContentSkeleton): `defineTokens({ length, corner })`, a
+// length points or a percentage of the parent, a corner a radius; a token named by no identifier
+// (`"48%"`, `"13"`) is read by its name (`sk.length["48%"]`).
+private let sk = defineTokens({ space: { "13": 13 }, length: { "48%": "48%", rail: 72 }, corner: { "5": 5 } })
+
+public struct Lines: View {
+  var body: some View {
+    VStack {
+      Text("x").frame(width: sk.length["48%"], height: sk.space["13"]).corner(sk.corner["5"])
+      Text("x").frame(width: sk.length.rail, height: sk.space["13"])
+    }
+  }
+}
