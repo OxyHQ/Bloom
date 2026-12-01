@@ -32,7 +32,7 @@ export interface Post {
   readonly id: string;
   readonly author: User;
   readonly createdAt: Date;
-  readonly likes: number;
+  likes: number;
   readonly tags: readonly string[];
   readonly replyTo: string | undefined;
   readonly visibility: Visibility;

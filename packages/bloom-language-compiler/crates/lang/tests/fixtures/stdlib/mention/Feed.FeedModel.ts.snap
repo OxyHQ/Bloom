@@ -9,21 +9,21 @@ import { type Post, type FeedPage, FeedPage$$self, Post$liked } from "../Posts/P
 export const log = { subsystem: "mention", category: "feed" };
 
 export interface FeedState {
-  readonly posts: readonly Post[];
-  readonly cursor?: string | undefined;
-  readonly hasMore: boolean;
-  readonly isLoading: boolean;
-  readonly failure?: APIFailure | undefined;
-  readonly loadedAt?: Date | undefined;
+  posts: Post[];
+  cursor?: string | undefined;
+  hasMore: boolean;
+  isLoading: boolean;
+  failure?: APIFailure | undefined;
+  loadedAt?: Date | undefined;
 }
 
 export function FeedState$merging(self: FeedState, page: FeedPage, refresh: boolean, now: Date): FeedState {
 const posts = refresh ? page.items : Array$uniqued(Array$appendingAll(self.posts, page.items), ($0: Post) => $0.id);
-return { posts: posts, cursor: page.nextCursor, hasMore: page.hasMore && (page.nextCursor != null), isLoading: false, loadedAt: now };
+return { posts: (posts as Post[]), cursor: page.nextCursor, hasMore: page.hasMore && (page.nextCursor != null), isLoading: false, loadedAt: now };
 }
 
 export function FeedState$updating(self: FeedState, id: string, update: (p0: Post) => Post): FeedState {
-return { posts: Array$updating(self.posts, ($0: Post) => $0.id === id, update), cursor: self.cursor, hasMore: self.hasMore, isLoading: self.isLoading, failure: self.failure, loadedAt: self.loadedAt };
+return { posts: (Array$updating(self.posts, ($0: Post) => $0.id === id, update) as Post[]), cursor: self.cursor, hasMore: self.hasMore, isLoading: self.isLoading, failure: self.failure, loadedAt: self.loadedAt };
 }
 
 export function FeedState$isStale(self: FeedState, now: Date, maxAge: Duration = Duration$$minutes(5.0)): boolean {
@@ -42,7 +42,7 @@ return FeedState$merging(state, page, refresh, Date$$get$now());
 } catch ($error) {
 const error = $error as Error;
 {
-return { posts: state.posts, cursor: state.cursor, hasMore: state.hasMore, isLoading: false, failure: normalized(error), loadedAt: state.loadedAt };
+return { posts: (state.posts as Post[]), cursor: state.cursor, hasMore: state.hasMore, isLoading: false, failure: normalized(error), loadedAt: state.loadedAt };
 }
 }
 }

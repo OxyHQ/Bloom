@@ -15,8 +15,8 @@ function $eq0(a: readonly [number, number], b: readonly [number, number]): boole
 export type Level = "low" | "high";
 
 export interface Version {
-  readonly major: number;
-  readonly minor: number;
+  major: number;
+  minor: number;
 }
 
 export function older(a: Version, b: Version): boolean {

@@ -1,7 +1,7 @@
 export type Level = "low" | "high";
 export interface Version {
-  readonly major: number;
-  readonly minor: number;
+  major: number;
+  minor: number;
 }
 export declare function older(a: Version, b: Version): boolean;
 export declare function atLeast(a: readonly [number, string], b: readonly [number, string]): boolean;
