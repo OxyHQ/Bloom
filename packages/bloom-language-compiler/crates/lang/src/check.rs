@@ -9780,7 +9780,23 @@ impl<'o> Checker<'o> {
                     .spec("8-effects-tasks-and-concurrency"),
             );
         }
+        // A member read on a call (`try await api.get(…).data`, `await load().next?.uppercased()`):
+        // Swift's `await` covers the whole postfix expression, so each Bloom async call in it is
+        // awaited where it is, and the member read on its value. With none (a TS promise at the
+        // end of a chain), the value is awaited as any other.
+        let member = reads_a_call(core);
+        let before = self.out.implicit_awaits.len();
+        if member {
+            self.covering += 1;
+        }
         let ty = self.expr(inner, None);
+        if member {
+            self.covering -= 1;
+            if self.out.implicit_awaits.len() > before {
+                self.out.covering_awaits.insert(expr.id);
+                return ty;
+            }
+        }
         match self.resolve(&ty) {
             Ty::Async(t) => {
                 self.out.awaits.insert(expr.id, AwaitRes::Bloom);
@@ -12471,6 +12487,32 @@ pub fn bloom_type_text(ty: &Ty, defs: &[Def]) -> Option<String> {
         Ty::Foreign(text) => format!("Foreign<{}>", crate::emit::string_literal(text)),
         other => Display { ty: other, defs }.to_string(),
     })
+}
+
+/// A member read (or subscript, or method call) whose receiver is, or reads from, a call:
+/// `api.get(…).data`, `load().items[0]`, `fetch().next?.uppercased()`. Under `await` each async
+/// call in it is awaited, not only the outermost.
+fn reads_a_call(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Call(call) => match &call.callee.kind {
+            ExprKind::Field(object, _) | ExprKind::OptField(object, _) => {
+                let mut object = &**object;
+                while let ExprKind::Paren(e) = &object.kind {
+                    object = e;
+                }
+                matches!(object.kind, ExprKind::Call(_)) || reads_a_call(object)
+            }
+            _ => false,
+        },
+        ExprKind::Field(object, _) | ExprKind::OptField(object, _) | ExprKind::Index(object, _) => {
+            let mut object = &**object;
+            while let ExprKind::Paren(e) = &object.kind {
+                object = e;
+            }
+            matches!(object.kind, ExprKind::Call(_)) || reads_a_call(object)
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]
