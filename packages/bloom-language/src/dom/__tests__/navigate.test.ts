@@ -27,4 +27,13 @@ describe('routeHref', () => {
   test('an undefined param is left out', () => {
     expect(routeHref('/search', { q: undefined, page: 1 })).toBe('/search?page=1');
   });
+
+  test("a query's own `?` is part of it", () => {
+    expect(routeHref('/search?q=what?', { page: 2 })).toBe('/search?q=what%3F&page=2');
+  });
+
+  test('a #fragment stays last', () => {
+    expect(routeHref('/p/[id]#replies', { id: 7, tab: 'all' })).toBe('/p/7?tab=all#replies');
+    expect(routeHref('/docs?v=2#top')).toBe('/docs?v=2#top');
+  });
 });

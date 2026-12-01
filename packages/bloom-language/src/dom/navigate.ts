@@ -12,7 +12,14 @@ type Place = readonly [href: string, params?: Readonly<Record<string, unknown>>]
  */
 export function routeHref(href: string, params?: Readonly<Record<string, unknown>>): string {
   const left = new Map(Object.entries(params ?? {}).filter(([, v]) => v !== undefined));
-  const [path = '', query = ''] = href.split('?', 2) as [string, string?];
+  // `path?query#hash`: the first `?` starts the query (a later one is part of it), and a fragment
+  // stays last.
+  const hashAt = href.indexOf('#');
+  const hash = hashAt === -1 ? '' : href.slice(hashAt);
+  const beforeHash = hashAt === -1 ? href : href.slice(0, hashAt);
+  const queryAt = beforeHash.indexOf('?');
+  const path = queryAt === -1 ? beforeHash : beforeHash.slice(0, queryAt);
+  const query = queryAt === -1 ? '' : beforeHash.slice(queryAt + 1);
   const segments = path.split('/').flatMap((segment) => {
     if (/^\(.+\)$/.test(segment)) return [];
     const dynamic = segment.match(/^\[(\.\.\.)?([^\]]+)\]$/);
@@ -27,7 +34,7 @@ export function routeHref(href: string, params?: Readonly<Record<string, unknown
   const search = new URLSearchParams(query);
   for (const [name, value] of left) search.append(name, String(value));
   const rest = search.toString();
-  return `${segments.join('/') || '/'}${rest ? `?${rest}` : ''}`;
+  return `${segments.join('/') || '/'}${rest ? `?${rest}` : ''}${hash}`;
 }
 
 /**
