@@ -14,6 +14,7 @@ inline fun LikedBy(name: String, modifier: Modifier = Modifier) {
   HStack(spacing = Space.xs, modifier = modifier) {
     Icon(Icons.heartFill, size = IconSize.sm, foreground = Colors.muted)
     Text("Liked by ${name}", font = Font.caption1)
+    Icon(Icons.broadcast, size = IconSize.xs)
   }
 }
 
