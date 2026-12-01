@@ -498,10 +498,19 @@ fn derive_struct(
     };
     let rest = s.fields.iter().find(|f| is_rest(f));
     let named: Vec<String> = s.fields.iter().filter(|f| !is_rest(f)).map(key_of).collect();
+    // A fixed `let` (`let paid = false`, `FieldDef::fixed`): the init leaves it out, so decoding
+    // does not read it (nor check it); encoding writes it.
+    let fixed = |field: &Field| {
+        field.default.as_ref().is_some_and(crate::check::is_fixed_literal)
+            && surface.members.iter().any(|m| {
+                matches!(&m.kind, TypeMemberKind::Stored { mutable: false, name, .. } if name.name == field.name.name)
+                    && !m.modifiers.is_static
+            })
+    };
     let mut items = Vec::new();
     if dec {
         let mut args = Vec::new();
-        for field in &s.fields {
+        for field in s.fields.iter().filter(|f| !fixed(f)) {
             if rest.is_some_and(|r| r.name.name == field.name.name) {
                 let f = g.name("jsonRest");
                 let keys = named.iter().map(|k| g.str(k)).collect();

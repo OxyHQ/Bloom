@@ -21,9 +21,9 @@ function $keyPathSet<S>(value: S, key: string | readonly string[], next: unknown
 }
 
 export interface Prefs {
-  hideLikes: boolean;
-  hideReplies: boolean;
-  name: string;
+  readonly hideLikes: boolean;
+  readonly hideReplies: boolean;
+  readonly name: string;
 }
 
 export function read(p: Prefs, key: $KeyPath<Prefs, boolean>): boolean {
@@ -45,9 +45,9 @@ return read(p, key);
 }
 
 export interface Counts {
-  likes: number;
-  title: string;
-  readonly id: string;
+  readonly likes: number;
+  readonly title: string;
+  readonly id: "";
 }
 
 export function bumped(c: Counts, key: $KeyPath<Counts, number>): Counts {
