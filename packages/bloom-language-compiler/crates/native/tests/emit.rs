@@ -77,10 +77,18 @@ fn the_android_project_is_written() {
         "app/src/main/AndroidManifest.xml",
         "app/src/main/kotlin/so/bloom/test/MainActivity.kt",
         "app/src/main/kotlin/so/oxy/bloom/ui/Views.kt",
+        "app/src/main/kotlin/so/oxy/bloom/std/Platform.kt",
     ] {
         assert!(dir.join(file).is_file(), "{file}");
     }
     let manifest = std::fs::read_to_string(dir.join("app/src/main/AndroidManifest.xml")).unwrap_or_default();
+    // `BloomPlatform.context` is set as the app starts, for an app's `extern native` objects.
+    assert!(
+        manifest.contains("android:name=\"so.oxy.bloom.std.BloomPlatformInit\"")
+            && manifest.contains("android:authorities=\"${applicationId}.bloom-platform\"")
+            && manifest.contains("android:exported=\"false\""),
+        "{manifest}"
+    );
     // aapt refuses `--` inside an XML comment.
     assert!(!manifest.split("<!--").skip(1).any(|c| c.split("-->").next().unwrap_or("").contains("--")));
     let _ = std::fs::remove_dir_all(&dir);
