@@ -70,43 +70,18 @@ runs:
         # save its own on main too, where this never ran, so it found nothing and
         # saved nothing. Its Gradle install (and that distribution's cache) stays.
         cache-provider: external
-    # The Kotlin compiler jars (about 56 MB each) and their POMs, verified, from
-    # the entry the Warm Android caches job saves on main (its `kotlin` entry).
-    # With them no Kotlin step touches the network: Maven Central answering 429
-    # and the GitHub fallback rate-limiting failed Bloom #1156 and #1183
-    # (2026-11-30). Without them (a new pin, before main has run) each step
-    # takes the usual probe and fallback route, with the job's token for the
-    # GitHub API. The path is the same literal as the warm job's: the cache
-    # version hashes it as written.
-    - name: Kotlin compiler cache key
-      id: kotlin
-      if: inputs.variant != 'legacy'
-      shell: bash
-      run: echo "key=$(python3 .github/scripts/verified-android-downloads.py kotlin-key --directory .)" >> "$GITHUB_OUTPUT"
-    - name: Restore the verified Kotlin compiler artifacts
-      if: inputs.variant != 'legacy'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ~/.cache/bloom-verified-kotlin
-        key: ${{ steps.kotlin.outputs.key }}
     - name: Prepare verified Kotlin transport fallback when required
       if: inputs.variant != 'legacy'
       shell: bash
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-      run: python3 .github/scripts/verified-android-downloads.py kotlin --version 2.2.0 --directory "$RUNNER_TEMP/bloom-verified-kotlin" --cache ~/.cache/bloom-verified-kotlin
+      run: python3 .github/scripts/verified-android-downloads.py kotlin --version 2.2.0 --directory "$RUNNER_TEMP/bloom-verified-kotlin"
     - name: Prepare verified root Kotlin transport when required
       if: inputs.variant != 'legacy'
       shell: bash
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-      run: python3 .github/scripts/verified-android-downloads.py kotlin --version 2.2.21 --directory "$RUNNER_TEMP/bloom-verified-kotlin" --cache ~/.cache/bloom-verified-kotlin
+      run: python3 .github/scripts/verified-android-downloads.py kotlin --version 2.2.21 --directory "$RUNNER_TEMP/bloom-verified-kotlin"
     - name: Prepare verified ReactAndroid Kotlin transport when required
       if: inputs.variant == 'predictive'
       shell: bash
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-      run: python3 .github/scripts/verified-android-downloads.py kotlin --version 2.2.10 --directory "$RUNNER_TEMP/bloom-verified-kotlin" --cache ~/.cache/bloom-verified-kotlin
+      run: python3 .github/scripts/verified-android-downloads.py kotlin --version 2.2.10 --directory "$RUNNER_TEMP/bloom-verified-kotlin"
 
     - shell: bash
       run: bun install --frozen-lockfile --ignore-scripts
