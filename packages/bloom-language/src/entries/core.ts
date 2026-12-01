@@ -85,7 +85,15 @@ export type {
   TimedMotionToken,
 } from '../motion/tokens';
 export { defineTokens } from '../tokens';
-export { Node, isNode } from '../node';
+export {
+  Node,
+  addModifiers,
+  beginModifiers,
+  endModifiers,
+  isNode,
+  modifierList,
+  type ModifierList,
+} from '../node';
 export type {
   ActionBarView,
   AppLayoutView,

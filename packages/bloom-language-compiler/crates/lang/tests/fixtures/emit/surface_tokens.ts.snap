@@ -1,5 +1,8 @@
-import { Button, HStack, Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
+import { Button, HStack, Text, VStack, addModifiers, inlineView, modifierList } from "@oxy.so/bloom-language/core";
 
+const $mods0 = modifierList((node) => node.font("headline").foreground("primary"));
+const $mods1 = modifierList((node) => node.font("caption-1").foreground("muted/10"));
+const $mods2 = modifierList((node) => node.spacing("2xl").padding("md"));
 export interface BadgeProps {
   readonly title: string;
   readonly detail: string;
@@ -7,7 +10,7 @@ export interface BadgeProps {
 export const Badge = inlineView(function Badge(props: BadgeProps) {
 "use no memo";
 const { title, detail } = props;
-return VStack(Text(title).font("headline").foreground("primary"), Text(detail).font("caption-1").foreground("muted/10")).spacing("2xl").padding("md");
+return addModifiers(VStack(addModifiers(Text(title), $mods0), addModifiers(Text(detail), $mods1)), $mods2);
 });
 
 const $view0 = Button(Text("Like"));

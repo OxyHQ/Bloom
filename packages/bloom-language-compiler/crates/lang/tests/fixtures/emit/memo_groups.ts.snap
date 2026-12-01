@@ -1,10 +1,21 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { HStack, RawText, Text, VStack, view } from "@oxy.so/bloom-language/core";
+import { HStack, RawText, Text, VStack, addModifiers, beginModifiers, endModifiers, modifierList, view } from "@oxy.so/bloom-language/core";
 import { useTranslation } from "react-i18next";
 
 const $view0 = Text("!").font("sm").foreground("muted");
+const $mods0 = modifierList((node) => node.foreground("muted").shrink("normal").font("sm").lines(1));
+const $mods1 = modifierList((node) => node.foreground("primary").font("sm").weight("semibold"));
+const $mods2 = modifierList((node) => node.hitSlop("md").role("button"));
+const $mods3 = modifierList((node) => node.margin("bottom", "6").align("center").spacing("6"));
 const $view1 = VStack(Text("!").font("md").foreground("muted")).frame({ width: "36", height: "36" }).background("background").corner("infinite").align("center").justify("center");
+const $mods4 = modifierList((node) => node.foreground("muted").font("xs").weight("semibold").textCase("uppercase").tracking("wide"));
+const $mods5 = modifierList((node) => node.foreground("foreground").font("md").weight("semibold").lines(3));
+const $mods6 = modifierList((node) => node.flex("1").shrink("normal").spacing("2xs"));
+const $mods7 = modifierList((node) => node.foreground("onPrimary").font("sm").weight("semibold"));
+const $mods8 = modifierList((node) => node.padding("horizontal", "14").padding("vertical", "6").background("primary").corner("infinite"));
+const $mods9 = modifierList((node) => node.padding("horizontal", "md").padding("vertical", "md").background("mutedFill").border("border", "thin").corner("lg").margin("top", "2xs").align("center").spacing("md").when("pressed", (v) => v.opacity("80")));
+const $mods10 = modifierList((node) => node.role("button"));
 export interface ContentWarningProps {
   readonly text: string;
   readonly revealed: boolean;
@@ -33,7 +44,7 @@ hide = $[3];
 }
 let $t0;
 if ($[20] !== revealed || $[21] !== text || $[22] !== label || $[23] !== hide || $[24] !== onToggle || $[25] !== show) {
-$t0 = (revealed) ? ($[10] !== text || $[11] !== label || $[12] !== hide || $[13] !== onToggle ? ($[10] = text, $[11] = label, $[12] = hide, $[13] = onToggle, $[14] = HStack($view0, ($[4] !== text || $[5] !== label ? ($[4] = text, $[5] = label, $[6] = RawText((!(text.length === 0)) ? `${label} · ${text}` : label).foreground("muted").shrink("normal").font("sm").lines(1)) : $[6]), ($[7] !== hide || $[8] !== onToggle ? ($[7] = hide, $[8] = onToggle, $[9] = VStack(RawText(hide).foreground("primary").font("sm").weight("semibold")).onPress(onToggle).hitSlop("md").role("button").label(hide)) : $[9])).margin("bottom", "6").align("center").spacing("6")) : $[14]) : HStack($view1, ($[15] !== label || $[16] !== text ? ($[15] = label, $[16] = text, $[17] = VStack(RawText(label).foreground("muted").font("xs").weight("semibold").textCase("uppercase").tracking("wide"), (!(text.length === 0)) ? RawText(text).foreground("foreground").font("md").weight("semibold").lines(3) : null).flex("1").shrink("normal").spacing("2xs")) : $[17]), ($[18] !== show ? ($[18] = show, $[19] = VStack(RawText(show).foreground("onPrimary").font("sm").weight("semibold")).padding("horizontal", "14").padding("vertical", "6").background("primary").corner("infinite")) : $[19])).padding("horizontal", "md").padding("vertical", "md").background("mutedFill").border("border", "thin").corner("lg").margin("top", "2xs").align("center").spacing("md").when("pressed", (v) => v.opacity("80")).onPress(onToggle).role("button").label((!(text.length === 0)) ? `${label}: ${text}. ${show}` : `${label}. ${show}`);
+$t0 = (revealed) ? ($[10] !== text || $[11] !== label || $[12] !== hide || $[13] !== onToggle ? ($[10] = text, $[11] = label, $[12] = hide, $[13] = onToggle, $[14] = addModifiers(HStack($view0, ($[4] !== text || $[5] !== label ? ($[4] = text, $[5] = label, $[6] = addModifiers(RawText((!(text.length === 0)) ? `${label} · ${text}` : label), $mods0)) : $[6]), ($[7] !== hide || $[8] !== onToggle ? ($[7] = hide, $[8] = onToggle, $[9] = endModifiers(addModifiers(beginModifiers(VStack(addModifiers(RawText(hide), $mods1))).onPress(onToggle), $mods2).label(hide))) : $[9])), $mods3)) : $[14]) : endModifiers(addModifiers(beginModifiers(HStack($view1, ($[15] !== label || $[16] !== text ? ($[15] = label, $[16] = text, $[17] = addModifiers(VStack(addModifiers(RawText(label), $mods4), (!(text.length === 0)) ? addModifiers(RawText(text), $mods5) : null), $mods6)) : $[17]), ($[18] !== show ? ($[18] = show, $[19] = addModifiers(VStack(addModifiers(RawText(show), $mods7)), $mods8)) : $[19])), $mods9).onPress(onToggle), $mods10).label((!(text.length === 0)) ? `${label}: ${text}. ${show}` : `${label}. ${show}`));
 $[20] = revealed;
 $[21] = text;
 $[22] = label;

@@ -215,6 +215,8 @@ struct Emitter<'a> {
     narrowed_from: HashMap<LocalId, LocalId>,
     /// Static trees hoisted to module scope, by their text.
     hoisted_trees: HashMap<String, String>,
+    /// The module's constant modifier runs (`$modsN = modifierList(…)`), by their text.
+    hoisted_lists: HashMap<String, String>,
     /// The item's expressions that are the same value on every evaluation (`mark_static`).
     statics: HashSet<ExprId>,
     /// Emitting a hoisted tree: what is inside it is not hoisted again.
@@ -361,6 +363,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         hoisted_fns: HashSet::default(),
         narrowed_from: ck.narrowed.values().map(|(narrowed, original)| (*narrowed, *original)).collect(),
         hoisted_trees: HashMap::default(),
+        hoisted_lists: HashMap::default(),
         statics: HashSet::default(),
         in_static: false,
         hoisting: None,
@@ -6561,33 +6564,12 @@ impl<'a> Emitter<'a> {
                 out
             }
             CallRes::Modifier { object } => {
-                let ExprKind::Field(receiver, name) = &call.callee.kind else { unreachable!() };
-                self.modifier_family(&name.name);
-                let receiver = self.operand(receiver);
-                let mut values: Vec<Frag> =
-                    call.args.iter().filter(|a| a.label.is_none()).map(|a| self.node_arg(&a.value)).collect();
-                if object {
-                    let entries: Vec<Frag> = call
-                        .args
-                        .iter()
-                        .filter_map(|a| a.label.as_ref().map(|l| (l, a)))
-                        .map(|(label, a)| {
-                            let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
-                            entry.f(self.expr(&a.value));
-                            entry
-                        })
-                        .collect();
-                    values.push(Frag::join(entries, ", ").wrap("{ ", " }"));
+                if let Some(chain) = self.open_chain(expr) {
+                    return chain;
                 }
-                if let Some(trailing) = &call.trailing {
-                    if self.ck.closures.get(&trailing.span).is_some_and(|c| c.builder) {
-                        values.extend(self.children(&trailing.body));
-                    } else {
-                        values.push(self.closure(trailing));
-                    }
-                }
-                let mut out = receiver;
-                out.s(".").mark(name.span).s(&name.name).f(Frag::join(values, ", ").wrap("(", ")"));
+                let ExprKind::Field(receiver, _) = &call.callee.kind else { unreachable!() };
+                let mut out = self.operand(receiver);
+                out.f(self.modifier_call(call, object));
                 out
             }
             // A task or an `.onChange` runs in an effect of its view: the chain is its receiver.
@@ -8656,15 +8638,7 @@ impl<'a> Emitter<'a> {
                 items.iter().fold(true, |all, e| go(e) & all)
             }
             ExprKind::Record(entries) => entries.iter().fold(true, |all, e| go(e.value()) & all),
-            ExprKind::Closure(c) => {
-                let mut only = !stmts_assign(&c.body);
-                crate::check::walk_stmts(&c.body, &mut |_, id| {
-                    if !self.module_name(id) {
-                        only = false;
-                    }
-                });
-                only
-            }
+            ExprKind::Closure(c) => self.closure_static(c),
             ExprKind::Call(call) => {
                 let node = matches!(
                     self.ck.calls.get(&expr.id),
@@ -8693,11 +8667,8 @@ impl<'a> Emitter<'a> {
                             _ => all = false,
                         }
                     }
-                    all && (self.ck.closures.get(&c.span).is_some_and(|i| i.builder) || {
-                        let mut only = !stmts_assign(&c.body);
-                        crate::check::walk_stmts(&c.body, &mut |_, id| only &= self.module_name(id));
-                        only
-                    })
+                    all && (self.ck.closures.get(&c.span).is_some_and(|i| i.builder)
+                        || self.closure_static(c))
                 });
                 // A stateful `.modifier(Gate())` (and the `Gate()` it is given) runs once per
                 // render, at the top of the view applying it: never a module constant.
@@ -8745,6 +8716,165 @@ impl<'a> Emitter<'a> {
                 self.ck.calls.get(&expr.id),
                 Some(CallRes::Node(_) | CallRes::Modifier { .. } | CallRes::Component | CallRes::View { .. })
             )
+    }
+
+    /// A modifier's call on its receiver: `.name(args)`.
+    fn modifier_call(&mut self, call: &Call, object: bool) -> Frag {
+        let ExprKind::Field(_, name) = &call.callee.kind else {
+            unreachable!("a modifier's callee is a member")
+        };
+        self.modifier_family(&name.name);
+        let mut values: Vec<Frag> =
+            call.args.iter().filter(|a| a.label.is_none()).map(|a| self.node_arg(&a.value)).collect();
+        if object {
+            let entries: Vec<Frag> = call
+                .args
+                .iter()
+                .filter_map(|a| a.label.as_ref().map(|l| (l, a)))
+                .map(|(label, a)| {
+                    let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
+                    entry.f(self.expr(&a.value));
+                    entry
+                })
+                .collect();
+            values.push(Frag::join(entries, ", ").wrap("{ ", " }"));
+        }
+        if let Some(trailing) = &call.trailing {
+            if self.ck.closures.get(&trailing.span).is_some_and(|c| c.builder) {
+                values.extend(self.children(&trailing.body));
+            } else {
+                values.push(self.closure(trailing));
+            }
+        }
+        let mut out = Frag::of(".");
+        out.mark(name.span).s(&name.name).f(Frag::join(values, ", ").wrap("(", ")"));
+        out
+    }
+
+    /// Whether a modifier's call is the same on every evaluation: its arguments and its trailing
+    /// closure are static (`.padding(.horizontal, .md)`, `.when(.pressed) { $0.opacity(0.8) }`).
+    fn constant_modifier(&self, call: &Call) -> bool {
+        call.args.iter().all(|a| self.statics.contains(&a.value.id))
+            && call.trailing.as_ref().is_none_or(|c| {
+                if self.ck.closures.get(&c.span).is_some_and(|i| i.builder) {
+                    c.body.iter().all(|stmt| match &stmt.kind {
+                        StmtKind::Expr(e) => self.statics.contains(&e.id),
+                        _ => false,
+                    })
+                } else {
+                    self.closure_static(c)
+                }
+            })
+    }
+
+    /// Whether a closure is the same function on every evaluation: it assigns nothing and reads
+    /// only names defined at module scope and its own (`{ $0.opacity(0.8) }`, `(v) => v.x`).
+    fn closure_static(&self, c: &Closure) -> bool {
+        let mut only = !stmts_assign(&c.body);
+        crate::check::walk_stmts(&c.body, &mut |_, id| {
+            let own = match self.ck.names.get(&id) {
+                Some(NameRes::Local(local)) => {
+                    let span = self.ck.locals[*local].span;
+                    span.start >= c.span.start && span.end <= c.span.end
+                }
+                _ => false,
+            };
+            only &= own || self.module_name(id);
+        });
+        only
+    }
+
+    /// A chain of two modifiers or more, built as one node: `endModifiers(beginModifiers(node,
+    /// $mods0).onPress(f).label(l))`. Each run of constant modifiers is a module constant
+    /// (`modifierList`), built once; the rest are added to the chain's own list in place, where
+    /// a plain chain builds a node and copies the list at each call (Mention's feed rows, measured
+    /// on Hermes). `None` for a chain of one, or under a module constant (built once anyway).
+    fn open_chain(&mut self, expr: &Expr) -> Option<Frag> {
+        if self.in_static || self.in_dom_view() {
+            return None;
+        }
+        // Outermost first; a static prefix is its own module constant, the chain's base.
+        let mut links: Vec<(&Call, bool)> = Vec::new();
+        let mut at = expr;
+        let base = loop {
+            let ExprKind::Call(call) = &at.kind else { break at };
+            match self.ck.calls.get(&at.id) {
+                Some(CallRes::Modifier { object })
+                    if !self.ck.view_modifiers.contains_key(&at.id)
+                        && (links.is_empty() || !self.hoistable(at)) =>
+                {
+                    links.push((call, *object));
+                    let ExprKind::Field(receiver, _) = &call.callee.kind else { return None };
+                    at = receiver;
+                }
+                // A task or an `.onChange` is its receiver (its effect is its view's).
+                Some(CallRes::Task | CallRes::OnChange(_)) => {
+                    let ExprKind::Field(receiver, _) = &call.callee.kind else { return None };
+                    at = receiver;
+                }
+                _ => break at,
+            }
+        };
+        if links.len() < 2 {
+            return None;
+        }
+        links.reverse();
+        // One run of constant modifiers on a base that changes: the base with the run added.
+        if links.iter().all(|(call, _)| self.constant_modifier(call)) {
+            let base = self.expr(base);
+            let list = self.modifier_list(&links);
+            self.import_name(LANGUAGE, "addModifiers");
+            return Some(base.wrap("addModifiers(", &format!(", {list})")));
+        }
+        self.import_name(LANGUAGE, "beginModifiers");
+        self.import_name(LANGUAGE, "endModifiers");
+        let mut out = self.expr(base).wrap("beginModifiers(", "");
+        let mut i = 0;
+        let mut first = true;
+        while i < links.len() {
+            let run = links[i..].iter().take_while(|(call, _)| self.constant_modifier(call)).count();
+            if run == 0 {
+                if first {
+                    out.s(")");
+                    first = false;
+                }
+                let (call, object) = links[i];
+                out.f(self.modifier_call(call, object));
+                i += 1;
+                continue;
+            }
+            let list = self.modifier_list(&links[i..i + run]);
+            if first {
+                out.s(&format!(", {list})"));
+                first = false;
+            } else {
+                self.import_name(LANGUAGE, "addModifiers");
+                out = out.wrap("addModifiers(", &format!(", {list})"));
+            }
+            i += run;
+        }
+        Some(out.wrap("endModifiers(", ")"))
+    }
+
+    /// A run of constant modifiers as a module constant, `const $mods0 = modifierList((node) =>
+    /// node.padding("horizontal", "md").background("mutedFill"))`; the same run twice is one.
+    fn modifier_list(&mut self, run: &[(&Call, bool)]) -> String {
+        let was_static = std::mem::replace(&mut self.in_static, true);
+        let mut chain = Frag::of("node");
+        for (call, object) in run {
+            chain.f(self.modifier_call(call, *object));
+        }
+        self.in_static = was_static;
+        if let Some(name) = self.hoisted_lists.get(&chain.text) {
+            return name.clone();
+        }
+        self.import_name(LANGUAGE, "modifierList");
+        let name = format!("$mods{}", self.hoisted_lists.len());
+        self.hoisted_lists.insert(chain.text.clone(), name.clone());
+        let mut decl = Frag::of(format!("const {name} = modifierList((node) => "));
+        decl.f(chain).s(");");
+        self.hoisted.push(decl);
+        name
     }
 
     /// `expr` (a static chain) as a module constant; the same tree twice is one constant.

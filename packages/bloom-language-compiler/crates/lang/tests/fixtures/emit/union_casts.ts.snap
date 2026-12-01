@@ -1,4 +1,4 @@
-import { Button, HStack, Text, inlineView } from "@oxy.so/bloom-language/core";
+import { Button, HStack, Text, beginModifiers, endModifiers, inlineView } from "@oxy.so/bloom-language/core";
 
 const TABS = ["videos", "following", "live"] as const;
 
@@ -40,6 +40,6 @@ export interface TabsProps {
 export const Tabs = inlineView(function Tabs(props: TabsProps) {
 "use no memo";
 const { selected, onSelect } = props;
-return HStack(...TABS.map((tab) => Button(Text(tab)).foreground((tab === selected) ? ("foreground") : ("muted")).onPress(() => onSelect(tab))));
+return HStack(...TABS.map((tab) => endModifiers(beginModifiers(Button(Text(tab))).foreground((tab === selected) ? ("foreground") : ("muted")).onPress(() => onSelect(tab)))));
 });
 

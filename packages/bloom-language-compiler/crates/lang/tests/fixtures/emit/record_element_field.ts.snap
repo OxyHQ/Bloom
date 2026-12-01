@@ -1,6 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Button, Text, toElement, view } from "@oxy.so/bloom-language/core";
+import { Button, Text, beginModifiers, endModifiers, toElement, view } from "@oxy.so/bloom-language/core";
 import { Dialog } from "@oxy.so/bloom-language/overlays";
 import type { Child } from "@oxy.so/bloom-language";
 import { present } from "@/ui/components";
@@ -26,7 +26,7 @@ saveAction = $[0];
 }
 let $t0;
 if ($[1] !== visible || $[2] !== onClose) {
-$t0 = $view1.header({ title: "Create", largeTitle: false, right: toElement(saveAction) }).presented([visible, (_: boolean) => onClose()] as const);
+$t0 = endModifiers(beginModifiers($view1).header({ title: "Create", largeTitle: false, right: toElement(saveAction) }).presented([visible, (_: boolean) => onClose()] as const));
 $[1] = visible;
 $[2] = onClose;
 $[3] = $t0;

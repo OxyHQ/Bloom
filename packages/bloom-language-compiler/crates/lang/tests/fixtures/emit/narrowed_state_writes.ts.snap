@@ -1,6 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Button, Text, VStack, view } from "@oxy.so/bloom-language/core";
+import { Button, Text, VStack, beginModifiers, endModifiers, view } from "@oxy.so/bloom-language/core";
 import { TextEditor } from "@oxy.so/bloom-language/inputs";
 import { useState } from "react";
 
@@ -14,9 +14,9 @@ let $t0;
 if ($[0] !== report) {
 $t0 = VStack($view0.onPress(() => {
 setReport("");
-}), (report != null) ? [TextEditor([report, setReport] as const), $view1.disabled((report.trim().length === 0)).onPress(() => {
+}), (report != null) ? [TextEditor([report, setReport] as const), endModifiers(beginModifiers($view1).disabled((report.trim().length === 0)).onPress(() => {
 setReport(undefined);
-})] : null);
+}))] : null);
 $[0] = report;
 $[1] = $t0;
 } else {
