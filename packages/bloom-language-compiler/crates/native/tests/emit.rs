@@ -86,6 +86,60 @@ fn the_android_project_is_written() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An application ID with a Java reserved word (`org.mention.app.native`, the native host's) keeps
+/// its ID; its code's package and `R` take the word with a `_`.
+#[test]
+fn a_reserved_word_in_the_application_id_is_kept_out_of_the_namespace() {
+    assert_eq!(bloom_native::android::namespace_of("org.mention.app.native"), "org.mention.app.native_");
+    assert_eq!(bloom_native::android::namespace_of("so.bloom.test"), "so.bloom.test");
+    let program = bench();
+    let dir = std::env::temp_dir().join(format!("bloom-native-ns-{}", std::process::id()));
+    bloom_native::android::write_project(&dir, &program, "org.mention.app.native").expect("project");
+    let gradle = std::fs::read_to_string(dir.join("app/build.gradle.kts")).unwrap_or_default();
+    let activity =
+        std::fs::read_to_string(dir.join("app/src/main/kotlin/org/mention/app/native_/MainActivity.kt"))
+            .unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(gradle.contains("namespace = \"org.mention.app.native_\""), "{gradle}");
+    assert!(gradle.contains("applicationId = \"org.mention.app.native\""), "{gradle}");
+    assert!(activity.starts_with("// Generated") && activity.contains("package org.mention.app.native_\n"), "{activity}");
+}
+
+/// The app's navigation on Compose (ADR 0004's native host): the stack, its routes' paths
+/// (`Routable`), and `push` / `dismiss` as the runtime's functions.
+#[test]
+fn navigation_is_the_runtimes_stack_over_routable_routes() {
+    let root = std::env::temp_dir().join(format!("bloom-native-nav-{}", std::process::id()));
+    let module = root.join("Sources/Nav");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Nav\",\n  platforms: [.android(26)],\n  targets: [.module(\"Nav\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("App.bloom"),
+        "public enum Route: Routable {\n  case home\n  case post(id: String)\n  case settings\n}\n\n\
+         public struct App: View {\n  var body: some View {\n    NavigationStack(root: Route.home, sheets: [Route.settings]) { route in\n      switch route {\n      case .home: Button(\"Open\") { push(Route.post(id: \"42\")) }\n      case .post(let id): Button(\"Back \\(id)\") { dismiss() }\n      case .settings: Text(\"Settings\")\n      }\n    }\n  }\n}\n",
+    )
+    .expect("source");
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let kt: String = files.iter().map(|f| f.text.clone()).collect();
+    for want in [
+        "sealed interface Route : Routable {",
+        "data object Home : Route { override val routeSegments: List<String> get() = listOf(\"home\") }",
+        "data class Post(val id: String) : Route { override val routeSegments: List<String> get() = listOf(\"post\", id.toString()) }",
+        "NavigationStack(root = Route.Home, sheets = listOf(Route.Settings), modifier = modifier) { route ->",
+        "push(Route.Post(id = \"42\"))",
+        "dismiss()",
+    ] {
+        assert!(kt.contains(want), "{want}\n{kt}");
+    }
+}
+
 #[test]
 fn swiftui_is_reported_not_built() {
     let program = bench();
