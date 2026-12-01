@@ -4416,6 +4416,11 @@ impl<'a> Emitter<'a> {
                     };
                     format!("{p}{}\n", self.unsupported(root.span, what))
                 }
+                // A node the runtime does not draw, inside a chain's base (`(if t { EmptyState(t) }
+                // else { EmptyState() }).style(.compact)`): reported, never emitted unresolved.
+                None if let Some((n, span)) = self.undrawn_node(e) => {
+                    format!("{p}{}\n", self.unsupported(span, format!("the `{n}` node")))
+                }
                 // A call that draws (`rows()`, `names(xs)`): a composable call, as it is.
                 None if matches!(e.kind, ExprKind::Call(_)) && matches!(self.ty_of(e), Some(Ty::View(_))) => {
                     format!("{p}{}\n", self.expr(e))
@@ -4630,6 +4635,26 @@ impl<'a> Emitter<'a> {
             None => drawn,
         };
         Some(format!("{drawn}{effects}"))
+    }
+
+    /// The first node `e` builds (outside its closures) that the runtime does not draw, and where.
+    fn undrawn_node(&self, e: &Expr) -> Option<(String, bloom_lang::Span)> {
+        let mut found = None;
+        bloom_lang::analysis::walk_expr(e, &mut |node| {
+            let bloom_lang::analysis::Node::Expr(x) = node else { return };
+            if found.is_some() || !matches!(x.kind, ExprKind::Call(_)) {
+                return;
+            }
+            // The checker's node is the language's even where a constant of the app takes its name
+            // (`let EmptyState = EmptyStateView`); a view the app declares under it is its own.
+            if let Some(bloom_lang::backend::CallRes::Node(n)) = self.file.checked.calls.get(&x.id)
+                && !NODES.contains(n)
+                && (!self.decls.views.contains_key(*n) || self.decls.view_aliases.contains_key(*n))
+            {
+                found = Some((n.to_string(), x.span));
+            }
+        });
+        found
     }
 
     /// In a `ViewModifier`'s body, `content` with its modifiers (`content.padding(.md)`): the
