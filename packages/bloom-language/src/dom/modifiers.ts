@@ -57,6 +57,16 @@ function length(v: string | number | null | undefined): string | undefined {
 
 function color(v: string | null | undefined): string | undefined {
   if (v == null) return undefined;
+  // A role at an opacity (`primary/10`): the role mixed with transparent in sRGB, as the React
+  // path's ink is (`style.ts`'s `webInk`).
+  const slash = v.indexOf('/');
+  if (slash > 0) {
+    const base = color(v.slice(0, slash));
+    const at = Number(tokens.opacity[v.slice(slash + 1)] ?? Number(v.slice(slash + 1)) / 100);
+    if (base !== undefined && Number.isFinite(at)) {
+      return `color-mix(in srgb, ${base} ${Number((at * 100).toFixed(4))}%, transparent)`;
+    }
+  }
   return tokens.colors[v] ?? v;
 }
 
@@ -382,7 +392,26 @@ export function m$lines(node: Node, v: Value<number>): BloomElement {
   return e;
 }
 
+/** `.monospacedDigit()`: figures of one width (CSS's `tabular-nums`), as React Native's `fontVariant`. */
+export function m$monospacedDigit(node: Node): BloomElement {
+  const e = element(node);
+  e.style.fontVariantNumeric = 'tabular-nums';
+  return e;
+}
+
 // ---- interaction and accessibility --------------------------------------------------
+
+/**
+ * `.hitSlop(.lg)`: how far outside its bounds a press still lands. React Native for Web does not
+ * extend a pressable's area (it drops `hitSlop`), so the DOM draws nothing for it either.
+ */
+export function m$hitSlop(
+  node: Node,
+  _edge?: Value<unknown>,
+  _value?: Value<unknown>,
+): BloomElement {
+  return element(node);
+}
 
 const FOCUSABLE = new Set(['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA']);
 

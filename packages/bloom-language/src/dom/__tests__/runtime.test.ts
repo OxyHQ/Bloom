@@ -36,6 +36,9 @@ import {
   m$title,
   Loading,
   m$background,
+  m$foreground,
+  m$hitSlop,
+  m$monospacedDigit,
   m$border,
   m$corner,
   m$disabled,
@@ -1487,6 +1490,50 @@ describe("EdgeScrim: Bloom's scrim, an SVG gradient over its box", () => {
       String(0.9888 * 0.6),
     ]);
     expect(first?.id).not.toBe(second?.id);
+    dispose();
+  });
+});
+
+describe('a role at an opacity, tabular figures and a hit slop', () => {
+  test('`primary/10` is the role mixed with transparent in sRGB, as the React path writes it', () => {
+    const e = m$foreground(m$background(Text('Hot'), 'primary/10'), 'destructive/60');
+    expect(e.style.backgroundColor).toBe('color-mix(in srgb, var(--primary) 10%, transparent)');
+    expect(e.style.color).toBe('color-mix(in srgb, var(--destructive) 60%, transparent)');
+    // A role alone is its variable.
+    expect(m$background(Text('Plain'), 'primary').style.backgroundColor).toBe('var(--primary)');
+  });
+
+  test('.monospacedDigit sets tabular figures; .hitSlop draws nothing, as react-native-web', () => {
+    const e = m$monospacedDigit(Text('10'));
+    expect(e.style.fontVariantNumeric).toBe('tabular-nums');
+    const slop = m$hitSlop(Text('More'), 'lg');
+    expect(slop.getAttribute('style') ?? '').toBe('');
+  });
+});
+
+describe('a Menu in a pressable row', () => {
+  test("its trigger's press opens the menu and does not press the row", async () => {
+    let rowPresses = 0;
+    const root = host();
+    const dispose = mount(
+      () =>
+        m$onPress(
+          HStack(
+            Text('Eurovision'),
+            Menu(m$label(Button(Text('More')), 'More options'), Item('Not interested')),
+          ),
+          () => {
+            rowPresses += 1;
+          },
+        ),
+      root,
+    );
+    (root.querySelector('[aria-label="More options"]') as HTMLElement).click();
+    await flush();
+    expect(rowPresses).toBe(0);
+    expect(document.querySelector('[role=menu]')).not.toBeNull();
+    (root.querySelector('.bl-text') as HTMLElement).click();
+    expect(rowPresses).toBe(1);
     dispose();
   });
 });
