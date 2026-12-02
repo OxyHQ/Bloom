@@ -1475,6 +1475,40 @@ impl<'s, 'i> Parser<'s, 'i> {
                             value: key,
                         }));
                     }
+                    // `@Spread let avatar: AvatarProps` (2.0): the fields of a struct or TS
+                    // interface, each a prop of this view (JSX's `{...props}`, so a caller writes
+                    // `AccountAvatar(size: .lg, account: a)`), and their whole value named, to hand
+                    // on as is (`Avatar(..avatar)`). 0.x wrote it `..avatar: AvatarProps`.
+                    (Some("Spread"), None) => {
+                        let Some(ty) = ty.clone() else {
+                            self.missing_prop_type(prop);
+                            continue;
+                        };
+                        let TypeKind::Named { name: type_name, .. } = &ty.kind else {
+                            self.error(
+                                Diagnostic::error(
+                                    "B0101",
+                                    ty.span,
+                                    "`@Spread` takes a struct or an interface",
+                                )
+                                .label("not a named type")
+                                .help(format!("write `@Spread let {}: AvatarProps`", prop.name))
+                                .spec("71-a-view"),
+                            );
+                            continue;
+                        };
+                        params.push(Param {
+                            label: None,
+                            name: type_name.clone(),
+                            rest: false,
+                            spread: true,
+                            whole: Some(prop.clone()),
+                            inout: false,
+                            ty: ty.clone(),
+                            default: None,
+                            span: member.span,
+                        });
+                    }
                     (Some("Binding"), _) => {
                         let Some(ty) = ty.clone() else {
                             self.missing_prop_type(prop);
