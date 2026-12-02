@@ -59,3 +59,14 @@ it('never writes an other key over a named one', () => {
   expect(JSON.parse(m.encodeName(name))).toEqual({ first: 'Ana' });
   expect(() => m.decodeName('[]')).toThrow();
 });
+
+it('keeps a "__proto__" wire key as a key, never as the prototype', () => {
+  const text = '{"first":"Ana","__proto__":{"polluted":true},"n":1}';
+  const name = m.decodeName(text);
+  expect(m.extraKeys(name)).toEqual(['__proto__', 'n']);
+  expect(Object.getPrototypeOf(name)).toBe(Object.prototype);
+  expect((name as { polluted?: unknown }).polluted).toBeUndefined();
+  const encoded = m.encodeName(name);
+  expect(JSON.parse(encoded)).toEqual(JSON.parse(text));
+  expect(Object.keys(JSON.parse(encoded))).toEqual(['first', '__proto__', 'n']);
+});

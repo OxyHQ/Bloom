@@ -889,9 +889,10 @@ fn helper_text(name: &str) -> &'static str {
         "index" => {
             "function $index(index: number): number | undefined {\n  return index < 0 ? undefined : index;\n}"
         }
-        // A `@rest` field's value: the struct's object less its named keys.
+        // A `@rest` field's value: the struct's object less its named keys, each an own key (a wire
+        // `"__proto__"` too: `fromEntries` defines it, where `out[key] =` would set the prototype).
         "rest" => {
-            "function $rest(value: object, named: readonly string[]): Readonly<Record<string, unknown>> {\n  const out: Record<string, unknown> = {};\n  for (const [key, member] of Object.entries(value)) {\n    if (!named.includes(key)) out[key] = member;\n  }\n  return out;\n}"
+            "function $rest(value: object, named: readonly string[]): Readonly<Record<string, unknown>> {\n  return Object.fromEntries(Object.entries(value).filter(([key]) => !named.includes(key)));\n}"
         }
         "errorField" => {
             "function $errorField(error: unknown, name: \"message\" | \"name\"): string {\n  if (typeof error !== \"object\" || error === null) return String(error);\n  const value = (error as Record<string, unknown>)[name];\n  if (typeof value === \"string\") return value;\n  const kind = (error as { kind?: unknown }).kind;\n  if (typeof kind === \"string\") return kind;\n  return name === \"name\" ? (error.constructor?.name ?? \"Error\") : String(error);\n}"
