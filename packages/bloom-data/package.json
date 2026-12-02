@@ -106,6 +106,7 @@
   },
   "packageManager": "bun@1.4.3",
   "devDependencies": {
+    "@tanstack/query-core": "5.108.4",
     "fake-indexeddb": "6.0.1"
   }
 }

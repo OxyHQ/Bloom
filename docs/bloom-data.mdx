@@ -343,6 +343,12 @@ copy (`Persister.destroy`): sign-out leaves nothing of the account behind.
 `sqlitePersister(open, remove)` deletes the file with `remove`
 (`() => SQLite.deleteDatabaseAsync(name)`); without it, it empties it.
 
+## Shared state across .bloom, TS and Android
+
+Which home a piece of shared state takes (a keyed query, an `@Observable` store, an entity), how a
+TS store becomes a facade over it, and how the keyed-query cache and an app's TanStack client are
+one cache (`connectQueryClient`) are in [Bloom stores](bloom-data-stores.mdx).
+
 ## Stores, accounts and the server
 
 A `Store` holds one account's data, or one server request's.
