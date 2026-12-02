@@ -1,0 +1,15 @@
+// The glyphs Mention's trend rows and their menu draw (TrendItemRow, WidgetItemMenu): a falling
+// trend's `.arrowDown` and "Not interested"'s `.eyeOff`, each a glyph value and drawn in place.
+private let fallingGlyph: Glyph = .arrowDown
+
+public struct TrendGlyphs: View {
+  let falling: Bool
+  var body: some View {
+    HStack {
+      if falling {
+        Icon(fallingGlyph)
+      }
+      Icon(.eyeOff)
+    }
+  }
+}
