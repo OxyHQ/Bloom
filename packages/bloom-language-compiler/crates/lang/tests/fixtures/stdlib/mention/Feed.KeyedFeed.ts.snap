@@ -1,5 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
+import { useLatest } from "@oxy.so/bloom-language";
 import { Button, HStack, ScrollView, Text, VStack, view } from "@oxy.so/bloom-language/core";
 import { useState } from "react";
 import { refreshAction } from "../../.bloom/std/Bloom/Concurrency.bloom";
@@ -29,6 +30,7 @@ const $ = $c(4);
 const { api } = props;
 const feed: PagedQueryState<FeedPage> = usePagedQuery(async (cursor: string | undefined, signal: AbortSignal) => await (MentionAPI$get(api, "feeds/home", FeedPage$$self, { "cursor": cursor ?? "" }, (((signal) ?? undefined) satisfies AbortSignal | undefined))), ["feed", "home"], undefined, $fn0, undefined, (Duration$$seconds)(30));
 const [like, setLike] = useState<Mutation<string, undefined>>(() => Mutation$$init(["post-like"], $fn2, undefined, undefined, undefined, async (id: string) => await (MentionAPI$post(api, `posts/${id}/like`))));
+useLatest(like, { perform: async (id: string) => await (MentionAPI$post(api, `posts/${id}/like`)) });
 const [__refreshing0, set__refreshing0] = useState<boolean>(false);
 let $t0;
 if ($[0] !== feed.pages || $[1] !== like || $[2] !== __refreshing0) {

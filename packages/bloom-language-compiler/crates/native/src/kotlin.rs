@@ -2567,7 +2567,10 @@ impl<'a> Emitter<'a> {
             }
             return format!("{decl}{set}");
         }
-        match (mutable && c.observable, value) {
+        // `@ObservationIgnored var`: a plain field, its writes never a recomposition (a `@State`
+        // Mutation's callbacks, written again in each composition: `state_refresh`).
+        let ignored = m.modifiers.attrs.iter().any(|a| a.name.name == "ObservationIgnored");
+        match (mutable && c.observable && !ignored, value) {
             (true, Some(v)) => {
                 let v = self.expr(v);
                 let state = match &written {
@@ -3291,6 +3294,7 @@ impl<'a> Emitter<'a> {
                         "  var {} by remember {{ mutableStateOf{ty}({value}) }}",
                         kw(&s.name.name)
                     );
+                    body.push_str(&self.state_refresh(&s.name.name, &s.value, 1));
                 }
                 // `@Environment(\.k) var k`: the value in scope. A built-in one is the runtime's
                 // (`Environment.disabled`); an app's `EnvironmentKey` is read from its key,
@@ -3718,7 +3722,11 @@ impl<'a> Emitter<'a> {
             StmtKind::Var(v) if v.state.is_some() => {
                 let ty = v.ty.as_ref().map(|t| format!("<{}>", self.ty(t))).unwrap_or_default();
                 let value = self.expr(&v.value);
-                format!("{p}var {} by remember {{ mutableStateOf{ty}({value}) }}\n", kw(&v.name.name))
+                let refresh = self.state_refresh(&v.name.name, &v.value, indent);
+                format!(
+                    "{p}var {} by remember {{ mutableStateOf{ty}({value}) }}\n{refresh}",
+                    kw(&v.name.name)
+                )
             }
             // A `var` that writes its array or dictionary in place: its own mutable storage.
             StmtKind::Var(v) if let Some(local) = self.owned_decl(v.name.span) => {
@@ -6595,6 +6603,21 @@ impl<'a> Emitter<'a> {
             }
         }
         format!("TextRun({})", parts.join(", "))
+    }
+
+    /// A `@State` instance's callbacks given again in each composition (`bloom_lang::refresh`),
+    /// as Compose's `rememberUpdatedState` writes its value: plain fields, never observed.
+    fn state_refresh(&mut self, name: &str, value: &Expr, indent: usize) -> String {
+        let p = pad(indent);
+        let mut out = String::new();
+        for (field, value) in bloom_lang::refresh::state_refreshes(&self.file.checked, value) {
+            let value = match value {
+                bloom_lang::refresh::RefreshValue::Arg(e) => self.expr(e),
+                bloom_lang::refresh::RefreshValue::Trailing(c) => self.closure(c),
+            };
+            let _ = writeln!(out, "{p}{}.{} = {value}", kw(name), kw(&field));
+        }
+        out
     }
 
     fn closure(&mut self, c: &Closure) -> String {

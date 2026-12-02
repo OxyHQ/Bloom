@@ -742,11 +742,15 @@ public final class Mutation<Input, Output> {
   public private(set) var isPending: Bool = false
   /// The last call's error (`none` once a call succeeds).
   public private(set) var error: Error? = none
-  @ObservationIgnored let perform: (Input) async throws -> Output
-  @ObservationIgnored let optimistic: ((QueryCache, Input) -> Unit)?
-  @ObservationIgnored let onSuccess: ((Output, Input) -> Unit)?
-  @ObservationIgnored let onError: ((Error, Input) -> Unit)?
-  @ObservationIgnored let onSettled: (() -> Unit)?
+  // Its closures: a `@State` Mutation's are given again on each render (`useLatest` on TS, a
+  // write in composition on Kotlin), so they read the current render's props and locale. A call
+  // reads `perform` and `optimistic` when it starts and its handlers when it ends, so a call in
+  // flight reports to the latest handlers (TanStack Query's). Never observed: a write is no render.
+  @ObservationIgnored var perform: (Input) async throws -> Output
+  @ObservationIgnored var optimistic: ((QueryCache, Input) -> Unit)?
+  @ObservationIgnored var onSuccess: ((Output, Input) -> Unit)?
+  @ObservationIgnored var onError: ((Error, Input) -> Unit)?
+  @ObservationIgnored var onSettled: (() -> Unit)?
 
   public init(
     key: QueryKey = [],

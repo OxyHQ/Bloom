@@ -286,6 +286,10 @@ pub struct ClassDef {
     pub sealed: Vec<String>,
     /// `let` fields: assigned in `init` only.
     pub constants: Vec<String>,
+    /// `@ObservationIgnored` fields: a write never notifies. A `var` of them that `init` sets from
+    /// its parameter of the same name is written again on each render when the instance is a
+    /// `@State`'s (`crate::refresh`).
+    pub unobserved: Vec<String>,
     /// `actor`: its `var`s are isolated, read from outside with `await` (Swift's).
     pub actor: bool,
     /// `@MainActor` (Swift's global actor): its members run on the main thread, read and called

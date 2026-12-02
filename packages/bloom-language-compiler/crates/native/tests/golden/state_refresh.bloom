@@ -1,0 +1,12 @@
+func toast(_ s: String) {}
+
+public struct LikeButton: View {
+  let id: String
+  let label: String
+  @State private var like = Mutation(key: ["like"], onSuccess: { _, _ in toast(label) }) { (id: String) in
+    id.count > 0
+  }
+  var body: some View {
+    Button(label) { like.start(id) }
+  }
+}
