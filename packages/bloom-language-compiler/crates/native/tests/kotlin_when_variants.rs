@@ -48,7 +48,7 @@ fn a_platform_variant_is_settled_at_compile_time() {
     }
 }
 
-/// A `Bool` of the app's: the variant's layout and paint while it holds.
+/// A `Bool` of the app's: the variant's layout (paint is reported) while it holds.
 #[test]
 fn a_bool_variant_applies_while_it_holds() {
     let text = clean("bool", "Text(\"a\").when(on) { v in v.aspectRatio(2) }");

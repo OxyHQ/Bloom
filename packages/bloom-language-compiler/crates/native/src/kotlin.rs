@@ -5288,8 +5288,8 @@ impl<'a> Emitter<'a> {
                 n if universal(n) && !node_owns(chain.name, n) => {
                     layout.push(self.layout_modifier(chain.name, n, call))
                 }
-                // `.when(on) { v in v.padding(4) }`: the variant's layout and paint, while `on`
-                // holds (a platform's variant is settled by `unwind`).
+                // `.when(on) { v in v.padding(4) }`: the variant's layout while `on` holds (its paint
+                // is reported; a platform's variant is settled by `unwind`).
                 "when" => {
                     if let Some(m) = self.bool_variant(chain.name, call) {
                         layout.push(m);
@@ -5515,9 +5515,9 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// `.when(on) { v in v.padding(4) }` on a `Bool`: the variant's layout and paint modifiers
-    /// while `on` holds (`.then(if (on) Modifier… else Modifier)`). A condition the view settles
-    /// as it renders (`.pressed`, `"dark"`, a breakpoint), and a variant's other modifiers, are
+    /// `.when(on) { v in v.padding(4) }` on a `Bool`: the variant's layout modifiers while `on`
+    /// holds (`.then(if (on) Modifier… else Modifier)`). A condition the view settles as it renders
+    /// (`.pressed`, `"dark"`, a breakpoint), and a variant's other modifiers (its paint), are
     /// reported until the runtime has them.
     fn bool_variant(&mut self, node: &str, call: &Call) -> Option<String> {
         if let Some(condition) = condition_token(call) {

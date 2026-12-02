@@ -1,6 +1,6 @@
 // `.when(condition) { v in v… }`: a platform's variant is settled at compile time (Android is
-// `native` and `android`, never `web` or `ios`); a `Bool`'s applies its layout and paint while it
-// holds. `.aspectRatio(n)` is a `Double` ratio, a whole number or an `Int` too.
+// `native` and `android`, never `web` or `ios`); a `Bool`'s applies its layout while it holds
+// (its paint is reported). `.aspectRatio(n)` is a `Double` ratio, a whole number or an `Int` too.
 
 public struct Tile: View {
   let square: Bool
