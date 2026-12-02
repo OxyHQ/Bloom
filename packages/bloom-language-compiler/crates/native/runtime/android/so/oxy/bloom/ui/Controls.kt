@@ -43,11 +43,17 @@ private val LocalMenuSelection = staticCompositionLocalOf<MenuSelection<Any?>?> 
 /** Closes the menu a row is drawn in (a row closes it once chosen). */
 private val LocalMenuDismiss = staticCompositionLocalOf<() -> Unit> { {} }
 
-/** `Menu(label) { … }`: the label, which opens its rows in a popup over the screen. */
+/**
+ * `Menu(label) { … }`: the label, which opens its rows in a popup over the screen. The trigger keeps
+ * to the start of its stack's cross axis (the top of a row, the leading side of a column), whatever
+ * the stack's `.align`, as React Native's trigger does (`TriggerSlot`'s wrapper is
+ * `alignSelf: 'flex-start'`); the menu's own `.alignSelf(…)` overrides it.
+ */
 @Composable
 fun Menu(label: @Composable () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   var open by remember { mutableStateOf(false) }
-  Box(modifier) {
+  // Innermost, so a parent-data modifier the caller passes (`.alignSelf`) is applied after it and wins.
+  Box(modifier.bloomAlignSelf(SelfAlign.start)) {
     Box(Modifier.clickable { open = true }) { label() }
     if (open) {
       Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
