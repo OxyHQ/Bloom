@@ -52,7 +52,7 @@ fn views_are_composables_with_state_and_effects() {
         "@Composable\nfun PostRow(post: Post, onLike: (Post) -> Unit, modifier: Modifier = Modifier) {"
     ));
     assert!(kt.contains("var prefs by remember { mutableStateOf(Prefs()) }"));
-    assert!(kt.contains("val scope = rememberCoroutineScope()"));
+    assert!(kt.contains("val scope = rememberBloomScope()"));
     assert!(kt.contains("suspend fun save(key: PrefKey, on: Boolean) {"));
     assert!(kt.contains("OnChange(prefs) { old, new ->"));
     assert!(kt.contains("when (val s1 = post.kind) {"));
