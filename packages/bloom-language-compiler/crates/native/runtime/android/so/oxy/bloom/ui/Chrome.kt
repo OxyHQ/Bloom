@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -624,6 +625,12 @@ fun ScreenChrome(
   val outer = LocalChromeInsets.current
   val density = androidx.compose.ui.platform.LocalDensity.current
   var footerHeight by remember { mutableStateOf(0.dp) }
+  // Bloom's Screen hides its footer while the software keyboard is up (`bottomBarKeyboardBehavior`
+  // 'hide', its default): a signed-out banner never rides above the keyboard, and the room it kept
+  // is the content's again.
+  val ime = WindowInsets.ime
+  val keyboardUp by remember(ime, density) { androidx.compose.runtime.derivedStateOf { ime.getBottom(density) > 0 } }
+  val showsFooter = footer != null && !keyboardUp
   // What the header reads of the page: its scroll and its first sticky row's docking.
   val scroll = remember { ScreenScroll() }
   // The screen's room starts below the status bar (the stack's `Screen`): the header's band.
@@ -635,7 +642,7 @@ fun ScreenChrome(
     CompositionLocalProvider(
       LocalChromeInsets provides outer.copy(
         top = top,
-        bottom = outer.bottom + footerHeight,
+        bottom = outer.bottom + (if (showsFooter) footerHeight else 0.dp),
         underlay = if (header != null && headerPlacement == ChromePlacement.overlay) top - outer.top else 0.dp,
       ),
       // A screen within this one does not speak for the page's bar.
@@ -645,7 +652,7 @@ fun ScreenChrome(
       content()
     }
     CompositionLocalProvider(LocalScreenScroll provides scroll) { header?.invoke() }
-    if (footer != null) {
+    if (showsFooter) {
       // At the foot of the room in scope: above the app's bar, or in its place.
       Box(
         Modifier
