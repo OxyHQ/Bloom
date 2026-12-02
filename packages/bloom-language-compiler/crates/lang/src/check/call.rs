@@ -264,6 +264,9 @@ impl Checker<'_> {
                     // `Redirect(to: "/login")`: a view that draws nothing and, when it appears,
                     // replaces the route on screen with the path (expo-router's `<Redirect href>`).
                     "Redirect" => return self.redirect(expr, call),
+                    // `Slot()`: where a layout draws the route below it, with no navigator of its
+                    // own (expo-router's `<Slot />`).
+                    "Slot" => return self.slot(expr, call),
                     "fail" => return self.fail(expr, call),
                     "sleep" => {
                         self.out.calls.insert(expr.id, CallRes::Sleep);
@@ -1441,6 +1444,30 @@ impl Checker<'_> {
     /// Positional arguments of fixed types (prelude functions, methods).
     /// Checks the arguments against `params`: whether one is a function that throws (a function
     /// named, or a closure whose `try` nothing in it catches).
+    /// `Slot()`: no arguments; a view (an embedded TS element on TS).
+    fn slot(&mut self, expr: &Expr, call: &Call) -> Ty {
+        self.out.calls.insert(expr.id, CallRes::Slot);
+        if !call.args.is_empty() || call.trailing.is_some() {
+            let span = call
+                .args
+                .first()
+                .map_or_else(|| call.trailing.as_deref().map_or(call.callee.span, |c| c.span), |a| a.span);
+            self.report(
+                Diagnostic::error("B0207", span, "`Slot` takes no arguments")
+                    .label("the route below the layout is what it draws")
+                    .help("write `Slot()`")
+                    .spec("9-navigation"),
+            );
+        }
+        for arg in &call.args {
+            self.expr(&arg.value, None);
+        }
+        if let Some(trailing) = &call.trailing {
+            self.closure(trailing, None, false);
+        }
+        Ty::View(Some("embed"))
+    }
+
     /// `Redirect(to: href)`: one `to:`, a `String` path; a view (an embedded TS element on TS).
     fn redirect(&mut self, expr: &Expr, call: &Call) -> Ty {
         self.out.calls.insert(expr.id, CallRes::Redirect);

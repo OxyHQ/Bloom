@@ -7309,6 +7309,14 @@ impl<'a> Emitter<'a> {
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
                 out
             }
+            // `Slot()`: the language router's `<Slot />` (expo-router's, a deck panel's own on the
+            // web), under a name no import of the file's takes.
+            CallRes::Slot => {
+                self.import_name(LANGUAGE, "Embed");
+                self.import_name("react/jsx-runtime", "jsx as $jsx");
+                self.import_name(ROUTER, "Slot as $Slot");
+                Frag::at(call.callee.span, "Embed($jsx($Slot, {}))")
+            }
             CallRes::Toast | CallRes::Navigate => {
                 // On the DOM, a place to go is a document's: the runtime's `$navigate`, never the
                 // React router (the page is the only one the DOM draws).

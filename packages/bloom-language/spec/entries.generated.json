@@ -124,6 +124,7 @@
       "Panel",
       "Redirect",
       "Sheet",
+      "Slot",
       "Stack",
       "TabView",
       "layout",
