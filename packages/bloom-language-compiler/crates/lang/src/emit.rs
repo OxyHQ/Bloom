@@ -963,6 +963,22 @@ impl<'a> Emitter<'a> {
                 if path.first().is_some_and(|p| p.name == "openURL"))
     }
 
+    /// `@Environment(\.safeAreaInsets)` or `\.contentInsets`, the built-in values (not an app's
+    /// key of that name): the DOM runtime's getter that reads it, `safeAreaInsets` or
+    /// `contentInsets`.
+    fn insets_key(&self, state: &StateDecl) -> Option<&'static str> {
+        if state.attr != StateAttr::Env || self.ck.env_keys.get(&state.span) != Some(&None) {
+            return None;
+        }
+        let ExprKind::KeyPath { path, .. } = &state.value.kind else { return None };
+        // Only the whole key (`\.safeAreaInsets`), never a longer path that starts with it.
+        match path.as_slice() {
+            [key] if key.name == "safeAreaInsets" => Some("safeAreaInsets"),
+            [key] if key.name == "contentInsets" => Some("contentInsets"),
+            _ => None,
+        }
+    }
+
     fn import_name(&mut self, module: &'static str, name: &str) {
         // A language value from the entry that exports it (`toElement` from `/core`, `Command`
         // from `/command`), never the root, which re-exports every one: a module carries the
