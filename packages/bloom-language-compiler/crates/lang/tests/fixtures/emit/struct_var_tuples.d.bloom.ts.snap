@@ -1,0 +1,11 @@
+export interface Place {
+  readonly id: string;
+  coordinates: [lng: number, lat: number];
+  route: [number, number][];
+  bounds?: [number, number, number, number] | undefined;
+  readonly origin: readonly [lng: number, lat: number];
+}
+export declare function makePlace(id: string, at: readonly [lng: number, lat: number], route: readonly (readonly [number, number])[]): Place;
+export declare function moved(place: Place, to: readonly [lng: number, lat: number]): Place;
+export declare function pinned(place: Place): Place;
+export declare function latitude(place: Place): number;
