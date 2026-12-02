@@ -1295,7 +1295,7 @@
       }
     },
     "scrollPosition": {
-      "$comment": "`.scrollPosition(id: $current)`: the id of the item at the list's top, as SwiftUI's: the list writes it when a scroll settles on another item (a page, with `.scrollTargetBehavior(.paging)`), and scrolls to the item whose id is written there. `none` until the first item settles.",
+      "$comment": "`.scrollPosition(id: $current)`: with `.scrollTargetBehavior(.paging)`, the id of the page in front, both ways, as SwiftUI's: the list writes it when a scroll settles on another page, and scrolls to the page whose id is written there (`none` until the first page settles). On a list that does not page it is a request: the row whose id is written scrolls to the top (animated, below the list's header), then the list writes `none` back, so writing the same id again scrolls again; an id no row has yet waits for the rows.",
       "fields": { "id": "binding" }
     },
     "placement": { "keys": ["sm", "md", "lg", "xl"], "tokens": "dialogPlacement" },

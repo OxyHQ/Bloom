@@ -47,7 +47,11 @@ type SharedListProps<T> = Omit<
 type FlatListLikeProps<T> = SharedListProps<T> &
   Pick<
     FlatListProps<T>,
-    'initialNumToRender' | 'maxToRenderPerBatch' | 'windowSize' | 'removeClippedSubviews'
+    | 'initialNumToRender'
+    | 'maxToRenderPerBatch'
+    | 'windowSize'
+    | 'removeClippedSubviews'
+    | 'onScrollToIndexFailed'
   >;
 
 // Built once at module scope: `createAnimatedComponent` returns a new component
@@ -125,6 +129,10 @@ function VirtualListNativeInner<T>(
   const header = renderSlot(ListHeaderComponent);
 
   const listRef = React.useRef<ListScrollHandle>(null);
+  const stickyOffset = React.useRef(stickyHeaderOffset);
+  stickyOffset.current = stickyHeaderOffset;
+  // `FlatList`'s tries to reach a row it had not laid out (`reachIndex`), a few for each request.
+  const reaching = React.useRef({ index: -1, tries: 0 });
 
   React.useImperativeHandle(
     ref,
@@ -139,9 +147,37 @@ function VirtualListNativeInner<T>(
           offset: params?.y ?? 0,
           animated: params?.animated ?? true,
         }),
+      // Below the header that overlaps the list, where a sticky row pins.
+      scrollToIndex: ({ index, animated }) => {
+        reaching.current = { index, tries: 0 };
+        listRef.current?.scrollToIndex({
+          index,
+          animated: animated ?? true,
+          viewOffset: stickyOffset.current,
+        });
+      },
     }),
     [],
   );
+
+  // `FlatList` scrolls only to a row it has laid out: go to where the row should be, then once more
+  // to the row the first scroll laid out (FlashList reaches any row itself).
+  const reachIndex = React.useCallback((info: { index: number; averageItemLength: number }) => {
+    if (reaching.current.index !== info.index) reaching.current = { index: info.index, tries: 0 };
+    // A few tries, each from closer: a row that never lays out ends the scroll there.
+    if (++reaching.current.tries > 3) return;
+    listRef.current?.scrollToOffset({
+      offset: info.averageItemLength * info.index,
+      animated: false,
+    });
+    requestAnimationFrame(() =>
+      listRef.current?.scrollToIndex({
+        index: info.index,
+        animated: true,
+        viewOffset: stickyOffset.current,
+      }),
+    );
+  }, []);
 
   const renderListItem = React.useCallback(
     (info: { item: T; index: number }) =>
@@ -218,6 +254,7 @@ function VirtualListNativeInner<T>(
       maxToRenderPerBatch={maxToRenderPerBatch}
       windowSize={windowSize}
       removeClippedSubviews={removeClippedSubviews}
+      onScrollToIndexFailed={reachIndex}
     />
   );
 }

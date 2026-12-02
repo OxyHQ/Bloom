@@ -3607,7 +3607,7 @@ How a scroll comes to rest: `paging`, one page (the list's height) at a time, ea
 
 ### `scrollPosition`
 
-The id of the item at the top, both ways (SwiftUI's `scrollPosition(id:)`): written when a scroll settles on another item, and scrolled to when the app writes another id.
+Paging, the id of the page in front, both ways (SwiftUI's `scrollPosition(id:)`). Not paging, a request: the row whose id is written scrolls to the top, then `undefined` is written back.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: `scrollPosition` (`id`: `binding`)
