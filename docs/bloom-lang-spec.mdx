@@ -971,8 +971,11 @@ written with a changed copy. Kotlin and Swift have value semantics of their own.
 
 `@Observable` makes the class a store with field-level subscriptions and no proxies: writes go
 through `$set(field, value)` (a write of the same value notifies nobody), and bloomc computes at
-compile time which fields each view reads of each model it holds (as `@State`, a prop or a
-`let`), including what the model's own members it calls read. The view subscribes to those
+compile time which fields each view reads of each model it holds (as `@State`, a prop, a
+`let` or an `@Environment` value), including what the model's own members it calls read. A
+member declared in another file (the class is the module's or an imported one's) reads every
+field while the view draws, since its body is not checked in the view's file; called only in a
+handler, an effect or a task, it subscribes to nothing. The view subscribes to those
 fields only (`useObserved(model, ["isLoading", "posts"])`) and draws again only when one of them
 changes; a cache that reads the model as a whole (a member call) depends on the subscription's
 version. A class compares by identity (`==` is `===`).
