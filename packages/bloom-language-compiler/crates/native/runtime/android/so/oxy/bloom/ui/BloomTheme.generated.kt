@@ -231,6 +231,17 @@ object Leading {
   val _96px: TextUnit = 96.sp
 }
 
+/** A text's letter spacing (`spec.scales.tracking`), in em of its size, as React Native's `letterSpacing`. */
+object Tracking {
+  val tight: TextUnit = (-0.025).em
+  val wide: TextUnit = 0.025.em
+  val wider: TextUnit = 0.05.em
+  val widest: TextUnit = 0.1.em
+  val _0_02em: TextUnit = (-0.02).em
+  val _0_01em: TextUnit = (-0.01).em
+  val _0_04em: TextUnit = 0.04.em
+}
+
 /** A border's width (`spec.scales.borderWidth`): `hairline` is the screen's thinnest line. */
 object BorderWidth {
   val _3: Dp = 3.dp

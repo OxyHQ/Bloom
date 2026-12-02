@@ -97,7 +97,7 @@ function fontObject(): string {
   ].join('\n');
 }
 
-/** `.weight()`, `.leading()` and a border's width, from the spec's scales. */
+/** `.weight()`, `.leading()`, `.tracking()` and a border's width, from the spec's scales. */
 function textAndLineScales(scales: Record<string, Record<string, unknown>>): string {
   const entries = (scale: Record<string, unknown> | undefined) =>
     Object.entries(scale ?? {}).filter(([k]) => !k.startsWith('$'));
@@ -108,6 +108,10 @@ function textAndLineScales(scales: Record<string, Record<string, unknown>>): str
     ...entries(scales.leading).map(([k, v]) => `  val ${tokenName(k)}: TextUnit = ${v}.em`),
     ...entries(scales.leadingPx).map(([k, v]) => `  val ${tokenName(k)}: TextUnit = ${v}.sp`),
   ];
+  // A negative value in parentheses: `-0.025.em` would negate `0.025.em`, the same, but reads as a typo.
+  const tracking = entries(scales.tracking).map(
+    ([k, v]) => `  val ${tokenName(k)}: TextUnit = ${Number(v) < 0 ? `(${v})` : v}.em`,
+  );
   const widths = entries(scales.borderWidth).map(([k, v]) =>
     v === 'hairline'
       ? `  val ${tokenName(k)}: Dp = Dp.Hairline`
@@ -122,6 +126,11 @@ function textAndLineScales(scales: Record<string, Record<string, unknown>>): str
     "/** A text's line height (`spec.scales.leading`, a multiple of its size, and `leadingPx`). */",
     'object Leading {',
     ...leading,
+    '}',
+    '',
+    "/** A text's letter spacing (`spec.scales.tracking`), in em of its size, as React Native's `letterSpacing`. */",
+    'object Tracking {',
+    ...tracking,
     '}',
     '',
     "/** A border's width (`spec.scales.borderWidth`): `hairline` is the screen's thinnest line. */",
