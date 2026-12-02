@@ -1,5 +1,27 @@
 # Changelog
 
+## 24.3.0
+
+`@oxy.so/bloom-language` 2.13.0 and `@oxy.so/bloom-language-compiler` 1.21.0 ship beside it.
+
+### Added
+
+- `VirtualListHandle.scrollToIndex({ index, animated })` scrolls an item of `data` to the top of
+  the list, below the header that overlaps it (where a sticky row pins), animated unless
+  `animated: false`. Native uses FlashList's own (`FlatList` without it, reaching a row it has not
+  laid out in a few tries); the web scrolls the Screen's scroller through the window virtualizer,
+  which lands on the row as the rows it passes measure, and scrolls a grid to the item's row.
+
+### Performance
+
+- `Shapes.Image` and `Avatar` validate an image source without allocating. Before, each render
+  built a key list and a set, and copied the URI with `trim()`. On a Pixel 8a Hermes heap profile
+  of the Mention feed, that copy was about 0.6 MB per fling window: avatar URIs are long signed URLs. (Its code already shipped in 24.2.0, whose notes left it out.)
+
+### Fixed
+
+- Keep a nested document panel's surface aligned with its sticky frame when a taller sibling panel extends the page.
+
 ## 24.2.0
 
 `@oxy.so/bloom-data` 0.4.0, `@oxy.so/bloom-language` 2.11.0 and `@oxy.so/bloom-language-compiler` 1.19.0 ship beside it.

@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/bloom-language-compiler-win32-x64-msvc",
-  "version": "1.20.0",
+  "version": "1.21.0",
   "cpu": [
     "x64"
   ],
