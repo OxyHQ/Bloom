@@ -452,6 +452,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn fix_writes_an_optional_chain_on_a_non_optional_as_a_member_read() {
+        // Shared types, ruling 16: `?.` on a value that is never `none` is a warning (B0951) whose
+        // fix `fmt --fix` writes; an optional's `?.` stays.
+        let source = "public struct Post {\n  public let title: String\n  public let note: String?\n}\n\npublic func title(_ p: Post) -> String { p?.title }\n\npublic func upper(_ p: Post) -> String { p?.title.uppercased() }\n\npublic func note(_ p: Post?) -> String? { p?.note }\n";
+        let fixed = fixed(source, Path::new("Fix.bloom"));
+        assert!(fixed.contains("{ p.title }"), "{fixed}");
+        assert!(fixed.contains("{ p.title.uppercased() }"), "{fixed}");
+        assert!(fixed.contains("{ p?.note }"), "{fixed}");
+    }
+
+    #[test]
     fn a_cache_round_trips() {
         let dir = std::env::temp_dir().join(format!("bloomc-cache-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
