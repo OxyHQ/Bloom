@@ -4915,12 +4915,54 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// A modifier chain on a view value (`dot.padding(…)`): `Box(Modifier…) { dot() }`, its layout
+    /// and paint modifiers on the box; any other is reported.
+    fn modified_view_value(&mut self, e: &Expr, indent: usize, outer: Option<&str>) -> Option<String> {
+        let mut mods: Vec<(&str, &Call)> = Vec::new();
+        let mut at = e;
+        while let ExprKind::Call(call) = &at.kind
+            && let ExprKind::Field(object, name) = &call.callee.kind
+        {
+            mods.push((name.name.as_str(), call));
+            at = object;
+        }
+        let ExprKind::Name(n) = &at.kind else { return None };
+        // A `ViewModifier`'s `content` takes its modifiers as its own (`content_expr`).
+        if mods.is_empty()
+            || self.modifier_content.as_deref() == Some(kw(n).as_str())
+            || !matches!(self.ty_of(at), Some(Ty::View(_)))
+        {
+            return None;
+        }
+        let p = pad(indent);
+        let mut layout = Vec::new();
+        for (name, call) in mods.iter() {
+            if universal(name) {
+                layout.push(self.layout_modifier("VStack", name, call));
+            } else {
+                self.unsupported(call.callee.span, format!("`.{name}` on a view value"));
+            }
+        }
+        // Read outermost first, Compose's order.
+        let base = outer.unwrap_or("Modifier");
+        Some(format!(
+            "{p}androidx.compose.foundation.layout.Box(modifier = {base}{}) {{\n{p}  {}()\n{p}}}\n",
+            layout.concat(),
+            kw(n)
+        ))
+    }
+
     fn view_stmt(&mut self, e: &Expr, indent: usize, modifier: Option<&str>) -> String {
         let p = pad(indent);
         if !self.view_lets.is_empty()
             && let Some(inlined) = self.inline_view_let(e)
         {
             return self.view_stmt(&inlined, indent, modifier);
+        }
+        // `dot.padding(.all, .xs)` on a view held as a value (a `View` prop, or one unwrapped by
+        // `if let`), a composable lambda: drawn in a box that wears the modifiers.
+        if let Some(text) = self.modified_view_value(e, indent, modifier) {
+            return text;
         }
         match &e.kind {
             ExprKind::None => String::new(),
@@ -6217,7 +6259,17 @@ impl<'a> Emitter<'a> {
             _ => None,
         };
         for (k, a) in call.args.iter().enumerate() {
-            let value = self.fit_arity(&a.value, fn_arity(callee_params.get(k)));
+            // A view built in place (`Header(followButton: Text("Follow"))`) for a view prop, which
+            // Kotlin holds as a composable lambda: `{ Text("Follow") }`.
+            let built_view = !a.spread
+                && matches!(a.value.kind, ExprKind::Call(_))
+                && matches!(self.ty_of(&a.value), Some(Ty::View(_)));
+            let value = if built_view {
+                let inner = self.view_stmt(&a.value, 1, None);
+                format!("{{\n{inner}}}")
+            } else {
+                self.fit_arity(&a.value, fn_arity(callee_params.get(k)))
+            };
             // `f(..xs)` into a variadic parameter: Kotlin's spread of an array.
             let value = if a.spread {
                 let to = match self.ty_of(&a.value) {
