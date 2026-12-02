@@ -18,7 +18,7 @@ data class Subscriptions(
 )
 
 fun Subscriptions__decode(value: JSONValue, at: String): Subscriptions {
-  return Subscriptions(count = Int__decode(jsonField(value, "count", at), "Subscriptions.count"), note = Optional__decode(jsonField(value, "note", at), "Subscriptions.note", String__decode) ?: "")
+  return Subscriptions(count = Int__decode(jsonField(value, "count", at), "Subscriptions.count"), note = Optional__decode(jsonField(value, "note", at), "Subscriptions.note", ::String__decode) ?: "")
 }
 
 fun Subscriptions__encode(value: Subscriptions): JSONValue {

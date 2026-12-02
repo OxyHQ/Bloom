@@ -421,8 +421,10 @@ struct's own `init`, in a `var` copy too; a new value is a new struct, `Prefs(..
 A `let` whose default is a `Bool`, `String` (no interpolation) or number literal is fixed, as
 Swift's memberwise init leaves it out: `let paidSubscriptionsAvailable = false` is never given
 (B0207), its TS type is the literal (`readonly paidSubscriptionsAvailable: false`), a derived
-`Codable` decoder does not read (nor check) it and the encoder writes it. A `var`, or a `let`
-with any other default, is given as before.
+`Codable` decoder does not read (nor check) it and the encoder writes it. Likewise a TS value
+taken as the struct (the interop rule) need not have it: the struct is always a copy that writes
+the literal (`{ id: plan.id, paid: false }`). A `var`, or a `let` with any other default, is given
+as before.
 
 **Initializers** (Swift's): a struct's `init(…)` sets `self`, field by field (`self.celsius =
 v`, or `celsius = v`) or whole (`self = Temperature(…)`), starting from the fields' defaults. It
@@ -1874,7 +1876,8 @@ semantics). Elsewhere the struct is made of its declared fields alone, a copy (`
 username: user.username }`), each nested part that is its struct already passed as it is (within
 a `Hashable` struct, whose key reads every field, each level is copied); a TS `null` in an
 optional field is `none` there. A field that does not fit is B0201, naming it. Natively it is a
-construction of the struct, field by field.
+construction of the struct, field by field. A struct with a fixed `let` is always a copy, which
+writes the literal whatever the TS object holds.
 
 ## 11. What bloomc emits
 

@@ -5,7 +5,7 @@ export interface Subscriptions {
   readonly kind: "subscriptions";
   readonly version: 2;
   readonly count: number;
-  readonly note: string;
+  note: string;
 }
 
 export function Subscriptions$$decode(value: unknown, at: string): Subscriptions {

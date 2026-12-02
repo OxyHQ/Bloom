@@ -3093,6 +3093,11 @@ impl<'o> Checker<'o> {
                 let have = self.out.defs[s].fields().to_vec();
                 seen.push((s, d));
                 for field in self.out.defs[d].fields().to_vec() {
+                    // A fixed `let` is never read from the TS value (as a decoder does not read
+                    // it): the struct is a copy that writes its literal (`plain_struct`).
+                    if field.fixed().is_some() {
+                        continue;
+                    }
                     let want = substitute(&field.ty, &args);
                     match have.iter().find(|f| f.name == field.name) {
                         Some(given) => {
