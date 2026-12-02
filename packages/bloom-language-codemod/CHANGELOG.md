@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.12.0
+
+### Added
+
+- A className written as `cn(…)` or `clsx(…)` is converted when it is static strings plus at most
+  one choice: a ternary of two static strings (or an absent branch), or `test && 'class'`. The
+  choice's condition may be a plain read or a string's own pure method (`!name.trim()`). In the
+  parity corpus, the call is replaced by its classes, with the choice decided by the region's
+  condition hole. (Its code already shipped in 0.11.0, whose notes left it out.)
+- React Native's `ScrollView` outside a Screen (a sheet's content) is the language's `ScrollView`.
+  It carries `keyboardShouldPersistTaps`, the scroll indicators, `contentContainerStyle`/`ClassName`
+  (as `.contentMargins`/`.contentView`) and `testID`. Parity folds its `contentContainerStyle` as a
+  style.
+- A padding, margin or gap class on Tailwind's spacing scale that the className table has no row
+  for (`m-6`, `gap-x-1.5`) maps to its space token when its points are one
+  (`.padding('all', '2xl')`).
+
 ## 0.11.0
 
 ### Added

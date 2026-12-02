@@ -1,5 +1,98 @@
 # Changelog
 
+## 1.20.0
+
+### Compatibility
+
+- Emits for `@oxy.so/bloom-language` 2.12.0: the DOM renderer's Metro check and `bloom new` pin
+  it, so an app on the DOM path moves the language and this compiler (1.20.0) together. `bloom new`
+  pins `@oxy.so/bloom-data` 0.5.0.
+
+### Added
+
+- `--renderer dom` lowers `.sticky()` and `.zIndex()` on a view instead of rejecting them (B0960). (Its code already shipped in 1.19.0, whose notes left it out.)
+- `EmptyView()` compiles on React and Kotlin (`so.oxy.bloom.ui.EmptyView`, which emits no layout
+  node). The DOM renderer does not draw it yet (B0961).
+- An exported `String`-raw enum is also a TS value of its name, the object of its cases' raw values
+  (`export const FeedCategory = { PUBLIC: "public", followers: "followers" } as const`), as the TS
+  enum or const object it replaces is read (`FeedCategory.PUBLIC`). A `CaseIterable` one's
+  `FeedCategory$$allCases` is now the literal tuple of its raw values (`["public", "followers"] as
+  const`; declared `readonly ["public", "followers"]`), still a `readonly FeedCategory[]`. (Its code already shipped in 1.19.0, whose notes left it out.)
+- Kotlin: an image source that is not a URL (an Oxy file id) loads through the app's resolver, as
+  Bloom's `ImageResolverProvider` does on React Native. The host registers one before its first
+  frame with `registerImageResolver { id, variant -> … }` (Mention: `cloud.oxy.so/<id>?variant=…`).
+  `Avatar` (and so each `AvatarGroup` face) resolves at its `variant`, `thumb` by default, and
+  `Image` at full size. An id with no resolver, or one it has no URL for, is no picture: the avatar
+  draws its initials. `isImageUrl` matches Bloom's (http(s), `data:`, `blob:`, `file:`, a
+  root-relative path).
+
+### Changed
+
+- `bloom migrate --from 0.x` writes a view's `effect` members as 2.0's modifiers on its body.
+  `effect(id: 0)` and `effect(id: ())` become `.onAppear { … }`, with a top-level `defer` as
+  `.onDisappear { … }`. `effect(id: x)` becomes `.task(id: x) { … }`, its `defer` running when the
+  task is cancelled. An `effect` with no `id:` still re-runs for what it reads, which no modifier
+  can say, so it stays as it is.
+- `bloom migrate --from 0.x` keeps a `@jsOptions` function's parameter labels, and writes a view's
+  value refs (`@ref x = v`) as 2.0's `@State` of a `Ref(v)` read as `x.value`. A ref handed to a
+  host view (`.ref(field)`, `.inputRef(field)`) becomes its `ViewRef<T>()`. (Its code already shipped in 1.19.0, whose notes left it out.)
+- A struct's `var` field is a mutable property in the emitted TS (`tags: string[]`,
+  `counts: Record<string, number>`, `mentions?: string[] | undefined`); a `let` stays `readonly`.
+  A TS reader that writes the struct (a backend's document) now type-checks. Where Bloom gives a
+  `var` list a list of its own (`readonly T[]`), the value is cast (`(tags as string[])`), with no
+  copy; Bloom's own writes still copy. Bloom hands lists over shared, so TS code that writes a
+  `var` list in place must own it (copy it first).
+- TS code that builds such a struct with a `readonly T[]` in a `var` list field now needs a copy
+  (`[...tags]`) or a cast (`tags as string[]`). (Its code already shipped in 1.19.0, whose notes left it out.)
+
+### Fixed
+
+- `bloom-lang-dts` writes no `Name.d.ts` for a platform split under the app's routes (`app/` or
+  `src/app/` under `--root`): Expo Router took `you.d.ts` for the route `/you.d`, and nothing imports
+  a route by its bare path. A split file it wrote there before is removed; `you.d.bloom.ts` is
+  still written.
+- A `public struct X: Screen` outside the app's routes is imported by another `.bloom` file (a
+  migrated route that renders it): B0603 "has no `pub` item" before. Drawn there, it is mounted as
+  the component it is (`Embed($jsx(X, { … }))`), as the screen's own file mounts it. A route's
+  screen stays its default export, which no module imports by name.
+- Kotlin: a view's `.onDisappear { … }` (a `defer` at the top of a view effect) runs when the view
+  leaves or the effect's id changes, as on React, and no longer as soon as the view appears. The
+  effect now waits for its cancellation (`awaitCancellation()`) before its `finally`.
+- A module whose `path:` leaves the package's directory (`.module("MentionTypes", path:
+  "../types/Sources/MentionTypes")`) reads each of its files once. Before, a file was its own
+  sibling under the `..` spelling, so every declaration was B0807 ("also declared in" itself). (Its code already shipped in 1.19.0, whose notes left it out.)
+- A slider's `.valueFormat { v in … }` and `.onCommit { v in … }` type `v` as the slider's value
+  (a `Double`; a range slider's `[lower, upper]`), so `v.rounded()` lowers to `Math.round(v)`. It
+  was left as `v.rounded()` in the TS output and threw when Mention's feed settings page drew.
+- A Bloom method JS has none of (`rounded`, `truncated`, `clamped`, `formatted`, `lowercased`,
+  `uppercased`, `trimmed`, `hasPrefix`, `hasSuffix`, `toInt`, `toFloat`, and a list's
+  `enumerated`, `compactMap`, …) on a value Bloom could not type (an untyped closure parameter, a TS
+  `any`, `number` or `string`) is error B0601, with the fix (give the value its type), instead of
+  output that throws at run time.
+- Kotlin: `defineTokens(color: { white: "white" })`, the labelled call of its one object parameter,
+  is the same token table as `defineTokens({ color: { white: "white" } })`. Before, each token was
+  read as a scale and reported as one that is not a record literal.
+- Kotlin: an enum case named by a Kotlin modifier or soft keyword (`external`, `contract`, `data`,
+  `value`, `open`…) now compiles. Its entry is declared backticked, and uses (`Mode.external`)
+  stay as written. Before this, kotlinc read the entry as a modifier and the whole enum class
+  failed to parse. Mention's shared job enums had two such cases. (Its code already shipped in 1.19.0, whose notes left it out.)
+- Kotlin: a view's own `func` given to `.onPress` by name (`.onPress(openAbout)`) now compiles on
+  a node, on a view's press modifier and on a run of text. It is called from a lambda, and an
+  `async` one is launched in the view's coroutine scope; before, the emitter passed the name of a
+  Kotlin local function, which kotlinc rejects. A closure-typed prop is still passed as it is. (Its code already shipped in 1.19.0, whose notes left it out.)
+- Kotlin: a `return` inside a `.task`, `.onAppear` or an effect member (`if isCancelled(error) { return }`
+  in its `catch`) leaves the effect, `return@LaunchedEffect`, instead of a bare `return` kotlinc
+  rejects inside the composable. (Its code already shipped in 1.19.0, whose notes left it out.)
+- Kotlin: a colour token at an opacity written as text (`"primary/10"`, inside a ternary too) is
+  the role's colour at that alpha. Before, it was emitted as `Colors.primary/10`.
+- Kotlin: a view held in a `let` in a body (`let row = HStack { … }.padding(…)`) is drawn where
+  it is used, with the modifiers each use adds (`row.border(…)` in one branch, `row` in the
+  other). Before, Compose held it as a value and called it (Mention's TrendItemRow).
+- Kotlin: `defineTokens({ space: { … }, avatarSize: { … }, color: { … }, leading: { … } })`,
+  an app's own tokens, is an object per scale, read as `sizes.space.trendW`. Lengths are `Dp`, a
+  leading a `Double`, and a colour the one its text names (a hex, `rgb()`/`rgba()`, `white`,
+  `black`, `transparent`). A `motion` token is reported. Before, the record was refused. (Its code already shipped in 1.19.0, whose notes left it out.)
+
 ## 1.19.0
 
 ### Compatibility
