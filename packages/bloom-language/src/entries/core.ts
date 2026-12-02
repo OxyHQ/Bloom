@@ -63,6 +63,7 @@ export { type SafeAreaEdgeInsets, useSafeAreaEdgeInsets } from '../safe-area-ins
 export { useContentEdgeInsets } from '../content-insets';
 export { inlineView, isViewFactory, view } from '../view';
 export { type LiveValue, useLiveState } from '../live-state';
+export { useLatest } from '../latest';
 export { Observable, useObserved } from '../observable';
 export { clear, identity, regular, GlassValue } from '../glass';
 export {

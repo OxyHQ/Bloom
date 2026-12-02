@@ -12772,6 +12772,21 @@ fn import_defs_into(here_defs: &mut Vec<Def>, defs: &[Def]) -> Vec<DefId> {
             here_defs[id].kind = whole.kind;
             here_defs[id].tagged = whole.tagged;
         }
+        // A class first read as a placeholder (its name, before its fields) gets what its members
+        // say of their fields: `private(set)`, `let`, `@ObservationIgnored` (`crate::refresh`).
+        if let (Some(here), Some(theirs)) = (here_defs[id].class.as_mut(), d.class.as_ref()) {
+            for (mine, more) in [
+                (&mut here.sealed, &theirs.sealed),
+                (&mut here.constants, &theirs.constants),
+                (&mut here.unobserved, &theirs.unobserved),
+            ] {
+                for name in more {
+                    if !mine.contains(name) {
+                        mine.push(name.clone());
+                    }
+                }
+            }
+        }
     }
     map
 }

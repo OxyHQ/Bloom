@@ -2661,7 +2661,10 @@ impl<'a> Emitter<'a> {
             }
             return format!("{decl}{set}");
         }
-        match (mutable && c.observable, value) {
+        // `@ObservationIgnored var`: a plain field, its writes never a recomposition (a `@State`
+        // Mutation's callbacks, written again in each composition: `state_refresh`).
+        let ignored = m.modifiers.attrs.iter().any(|a| a.name.name == "ObservationIgnored");
+        match (mutable && c.observable && !ignored, value) {
             (true, Some(v)) => {
                 let v = self.expr(v);
                 let state = match &written {
@@ -3404,12 +3407,16 @@ impl<'a> Emitter<'a> {
                         self.class_states.insert(s.name.name.clone());
                     }
                     let value = self.expr(&s.value);
-                    let ty = s.ty.as_ref().map(|t| format!("<{}>", self.ty(t))).unwrap_or_default();
+                    let ty = match s.ty.as_ref() {
+                        Some(t) => format!("<{}>", self.ty(t)),
+                        None => self.generic_class_state_ty(&s.value),
+                    };
                     let _ = writeln!(
                         body,
                         "  var {} by remember {{ mutableStateOf{ty}({value}) }}",
                         kw(&s.name.name)
                     );
+                    body.push_str(&self.state_refresh(&s.name.name, &s.value, 1));
                 }
                 // `@Environment(\.k) var k`: the value in scope. A built-in one is the runtime's
                 // (`Environment.disabled`); an app's `EnvironmentKey` is read from its key,
@@ -3830,9 +3837,16 @@ impl<'a> Emitter<'a> {
             StmtKind::Let(l) => self.let_stmt(l, indent),
             // `@State var x = v` in a hook function (2.0): the composable's own state, as a view's.
             StmtKind::Var(v) if v.state.is_some() => {
-                let ty = v.ty.as_ref().map(|t| format!("<{}>", self.ty(t))).unwrap_or_default();
+                let ty = match v.ty.as_ref() {
+                    Some(t) => format!("<{}>", self.ty(t)),
+                    None => self.generic_class_state_ty(&v.value),
+                };
                 let value = self.expr(&v.value);
-                format!("{p}var {} by remember {{ mutableStateOf{ty}({value}) }}\n", kw(&v.name.name))
+                let refresh = self.state_refresh(&v.name.name, &v.value, indent);
+                format!(
+                    "{p}var {} by remember {{ mutableStateOf{ty}({value}) }}\n{refresh}",
+                    kw(&v.name.name)
+                )
             }
             // A `var` that writes its array or dictionary in place: its own mutable storage.
             StmtKind::Var(v) if let Some(local) = self.owned_decl(v.name.span) => {
@@ -7073,6 +7087,45 @@ impl<'a> Emitter<'a> {
             }
         }
         format!("TextRun({})", parts.join(", "))
+    }
+
+    /// A `@State` holding a generic class built by its `init` (`Mutation(onSuccess: { _, _ in … })
+    /// { … }`), typed as the checker solved it (`<Mutation<String, Boolean>>`): Kotlin infers a
+    /// constructor's type arguments from the expected type, and with none it cannot type the
+    /// lambdas given before the one that fixes them.
+    fn generic_class_state_ty(&self, value: &Expr) -> String {
+        if !matches!(value.kind, ExprKind::Call(_)) {
+            return String::new();
+        }
+        let checked = &self.file.checked;
+        match checked.types.get(&value.id) {
+            Some(ty @ Ty::Adt(def, args)) if !args.is_empty() && checked.defs[*def].class.is_some() => {
+                self.kty(ty).map(|t| format!("<{t}>")).unwrap_or_default()
+            }
+            _ => String::new(),
+        }
+    }
+
+    /// A `@State` instance's callbacks given again after each composition that commits
+    /// (`bloom_lang::refresh`), in a `SideEffect` as TS's `useLatest` writes at commit: plain
+    /// fields, never observed, and a composition Compose throws away never reaches them.
+    fn state_refresh(&mut self, name: &str, value: &Expr, indent: usize) -> String {
+        let refreshes = bloom_lang::refresh::state_refreshes(&self.file.checked, value);
+        if refreshes.is_empty() {
+            return String::new();
+        }
+        let p = pad(indent);
+        let inner = pad(indent + 1);
+        let mut out = format!("{p}SideEffect {{\n");
+        for (field, value) in refreshes {
+            let value = match value {
+                bloom_lang::refresh::RefreshValue::Arg(e) => self.expr(e),
+                bloom_lang::refresh::RefreshValue::Trailing(c) => self.closure(c),
+            };
+            let _ = writeln!(out, "{inner}{}.{} = {value}", kw(name), kw(&field));
+        }
+        let _ = writeln!(out, "{p}}}");
+        out
     }
 
     fn closure(&mut self, c: &Closure) -> String {
