@@ -1,7 +1,7 @@
 import { act } from 'react-test-renderer';
 import { createElement, Suspense } from 'react';
 
-import { lazyView, preload } from '../lazy';
+import { lazyView, preload } from '../lazy-view';
 import { Text } from '../primitives';
 import { view } from '../view';
 import { hosts, mount, quietRenderer } from './support/mount';
