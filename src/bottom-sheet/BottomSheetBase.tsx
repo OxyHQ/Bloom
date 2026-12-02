@@ -353,7 +353,7 @@ export const BottomSheetBase = forwardRef(
     const requestPanDismiss = useCallback(
       (generation: number, velocity: number) => {
         if (closeGenerationRef.current !== generation || hasClosedRef.current) return;
-        if (onDismissAttempt && !onDismissAttempt()) {
+        if (onDismissAttempt && !onDismissAttempt('drag')) {
           animateMotionValue(offset, 0, SHEET_SPRING, false, undefined, velocity);
           return;
         }
@@ -631,7 +631,16 @@ export const BottomSheetBase = forwardRef(
 
     const handleBackdropPress = useCallback(() => {
       // Always animate close on backdrop press
-      if (onDismissAttempt && !onDismissAttempt()) {
+      if (onDismissAttempt && !onDismissAttempt('backdrop')) {
+        return;
+      }
+      dismiss();
+    }, [onDismissAttempt, dismiss]);
+
+    // Android Back (the shell's `onRequestClose`) and Escape: the system's back, which an owner
+    // may allow while it refuses the backdrop (`Dialog`'s `dismissOnBack`).
+    const handleBackRequest = useCallback(() => {
+      if (onDismissAttempt && !onDismissAttempt('back')) {
         return;
       }
       dismiss();
@@ -811,16 +820,12 @@ export const BottomSheetBase = forwardRef(
     );
 
     return (
-      <Shell
-        visible={rendered}
-        onRequestClose={handleBackdropPress}
-        keyboardHeight={keyboardHeight}
-      >
+      <Shell visible={rendered} onRequestClose={handleBackRequest} keyboardHeight={keyboardHeight}>
         {/* Web keyboard and focus: in on open, back on close, Tab kept in
                 the sheet, Escape a USER dismissal — through `onDismissAttempt`,
                 exactly like the backdrop. The sheet had no keyboard path at
                 all. Inside the shell's `OverlayRoot`; inert on native. */}
-        <ModalKeyboard panelRef={sheetRef} dismissible dismiss={handleBackdropPress} />
+        <ModalKeyboard panelRef={sheetRef} dismissible dismiss={handleBackRequest} />
         <View style={StyleSheet.absoluteFill}>
           {backdropComponent ? (
             <Animated.View style={[StyleSheet.absoluteFill, customBackdropStyle]}>

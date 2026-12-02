@@ -56,6 +56,7 @@ function dialogPropsFor(p: SurfacePresentation): Partial<DialogProps> {
     inset: p.inset,
     showHandle: p.showHandle,
     dismissOnBackdrop: p.dismissOnBackdrop,
+    dismissOnBack: p.dismissOnBack,
     contentPadding: p.contentPadding,
     header: p.header,
     frame: p.frame,
