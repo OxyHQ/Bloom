@@ -1,0 +1,25 @@
+import { toast } from "@oxy.so/bloom-language/core";
+
+export function report(message: string, detail: string): void {
+toast.error(message);
+toast.success("Saved", { description: detail });
+toast.warning(message);
+toast.info(message);
+toast.loading("Posting");
+toast(message);
+toast(message, { type: "warning" });
+}
+
+interface Local {
+
+}
+
+function Local$error(self: Local, m: string): string {
+return m;
+}
+
+export function shadowed(m: string): string {
+const toast = {};
+return Local$error(toast, m);
+}
+

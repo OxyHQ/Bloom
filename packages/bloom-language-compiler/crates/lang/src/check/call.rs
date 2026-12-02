@@ -49,6 +49,21 @@ impl Checker<'_> {
             self.out.calls.insert(expr.id, CallRes::TaskYield);
             return Ty::Async(Box::new(Ty::Unit));
         }
+        // `toast.error(m)`: Bloom's typed toast, as the TS the corpus migrates from writes it
+        // (`toast(m, type: "error")` is the callable's own spelling; each is emitted as written).
+        if let ExprKind::Field(object, member) = &call.callee.kind
+            && let ExprKind::Name(name) = &object.kind
+            && name == "toast"
+            && self.lookup("toast").is_none()
+            && let Some(kind) = super::TOAST_KINDS.iter().find(|kind| **kind == member.name)
+        {
+            self.out.calls.insert(expr.id, CallRes::ToastKind(kind));
+            for (index, arg) in call.args.iter().enumerate() {
+                let hint = (index == 0 && arg.label.is_none()).then_some(Ty::Str);
+                self.boundary(&arg.value, hint.as_ref());
+            }
+            return Ty::Unit;
+        }
         let task_allowed = std::mem::take(&mut self.task_allowed);
         // What the call is expected to give, for a generic method's result (`uris.map { … }` where
         // `[Item]` is expected: the closure gives `Item`s).
