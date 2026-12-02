@@ -4,6 +4,7 @@
  */
 export { layout } from './components';
 export { screen } from './screen-component';
+export { useScreenFocus } from './screen-focus';
 export { AppLayout, Stack, TabView } from './navigator-nodes';
 export { Destination, navigate, Panel, Sheet } from './nodes';
 export { routeParam, routeParams } from './route-params';

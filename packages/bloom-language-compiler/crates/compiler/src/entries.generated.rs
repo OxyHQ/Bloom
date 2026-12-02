@@ -628,6 +628,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("useNamespace", "@oxy.so/bloom-language/motion"),
     ("useObserved", "@oxy.so/bloom-language/core"),
     ("useSafeAreaEdgeInsets", "@oxy.so/bloom-language/core"),
+    ("useScreenFocus", "@oxy.so/bloom-language/router"),
     ("utf16Offset", "@oxy.so/bloom-language/text"),
     ("videoAttach", "@oxy.so/bloom-language/video-view"),
     ("videoPause", "@oxy.so/bloom-language/video-view"),

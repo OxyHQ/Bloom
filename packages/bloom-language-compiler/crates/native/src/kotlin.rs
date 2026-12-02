@@ -3374,11 +3374,19 @@ impl<'a> Emitter<'a> {
                 Member::Effect(e) => {
                     // A `return` in it leaves the effect's lambda: `return@LaunchedEffect`; its top-level
                     // `defer`s are its cleanup.
-                    let saved = self.return_label.replace("LaunchedEffect".into());
+                    // `.onScreenFocus`/`.onScreenBlur`: the runtime's `ScreenFocusEffect` runs the body
+                    // each time the screen comes into focus and cancels it (its `defer`s) when it
+                    // loses it (core42's `screen-focus-kotlin-spec.md`).
+                    let label = if e.focus { "ScreenFocusEffect" } else { "LaunchedEffect" };
+                    let saved = self.return_label.replace(label.into());
                     let outer = self.effect_body.replace(2);
                     let inner = self.block(&e.body.stmts, 2, Mode::Unit);
                     self.effect_body = outer;
                     self.return_label = saved;
+                    if e.focus {
+                        let _ = writeln!(body, "  ScreenFocusEffect {{\n{inner}  }}");
+                        continue;
+                    }
                     let key = match &e.id {
                         Some(id) if !matches!(id.kind, ExprKind::Unit) => self.expr(id),
                         _ => "Unit".into(),

@@ -10250,7 +10250,16 @@ impl<'a> Emitter<'a> {
     /// `effect { … }`: one `useEffect` on its reads (or `id:`); the `defer`s at its
     /// top are the cleanup it returns, last first.
     fn effect(&mut self, e: &EffectDecl) {
-        self.import_name("react", "useEffect");
+        // `.onScreenFocus`/`.onScreenBlur`: the router's `useScreenFocus` (expo-router's
+        // `useFocusEffect`, a deck panel's own on the web), which runs the latest body each time
+        // the screen comes into focus and its cleanup each time it loses it.
+        let hook = if e.focus {
+            self.import_name(ROUTER, "useScreenFocus");
+            "useScreenFocus"
+        } else {
+            self.import_name("react", "useEffect");
+            "useEffect"
+        };
         let deps = match &e.id {
             // `id: ()` (`.onAppear`): once, after the first render.
             Some(Expr { kind: ExprKind::Unit, .. }) => Vec::new(),
@@ -10282,7 +10291,7 @@ impl<'a> Emitter<'a> {
             }
         }
         let lines = self.bufs.pop().expect("the effect");
-        let mut out = Frag::at(e.keyword, "useEffect(() => {\n");
+        let mut out = Frag::at(e.keyword, format!("{hook}(() => {{\n"));
         out.reserve_lines(&lines);
         for line in lines {
             out.f(line).s("\n");
@@ -10308,7 +10317,11 @@ impl<'a> Emitter<'a> {
                 out.s("};\n");
             }
         }
-        out.s("}, ").f(Frag::join(deps, ", ").wrap("[", "]")).s(");");
+        if e.focus {
+            out.s("});");
+        } else {
+            out.s("}, ").f(Frag::join(deps, ", ").wrap("[", "]")).s(");");
+        }
         self.push_stmt(out);
     }
 
