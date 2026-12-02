@@ -15,6 +15,19 @@ use crate::ui::{self, ParamKind};
 
 impl Checker<'_> {
     pub(super) fn call(&mut self, expr: &Expr, call: &Call, expected: Option<&Ty>) -> Ty {
+        // `f({ clearCachedData })`: JS's object shorthand to the eye, a closure to Bloom.
+        for arg in &call.args {
+            if let ExprKind::Closure(c) = &arg.value.kind
+                && c.params.is_empty()
+                && !c.has_in
+                && c.ret.is_none()
+                && c.operator.is_none()
+                && let [stmt] = c.body.as_slice()
+                && matches!(&stmt.kind, StmtKind::Expr(Expr { kind: ExprKind::Name(_), .. }))
+            {
+                self.shorthand_args.insert(arg.value.id);
+            }
+        }
         let hook_allowed = std::mem::take(&mut self.hook_allowed) | self.hook_args.remove(&expr.id);
         // A hook given as an argument of a call that may call one is unconditional too.
         // Not in an optional chain (`title?.contains(useTerm())`): its arguments run only when

@@ -811,6 +811,9 @@ pub struct Checker<'o> {
     /// Calls that may be hooks as that call's arguments (`useAccount(useRoutedName())`): they
     /// run on every render, in the same order, as the call does.
     hook_args: HashSet<ExprId>,
+    /// `f({ clearCachedData })`: a parenthesised argument that is a closure of one bare name,
+    /// which reads as JS's object shorthand; an error where TS takes it unchecked.
+    shorthand_args: HashSet<ExprId>,
     /// In a hook function (`fn useX`): the scope depth of its body, whose `let`s and result
     /// may call hooks.
     hook_body: Option<usize>,
@@ -1041,6 +1044,7 @@ impl<'o> Checker<'o> {
             ts_vars: HashSet::default(),
             codecs_ahead: HashMap::default(),
             hook_args: HashSet::default(),
+            shorthand_args: HashSet::default(),
             hook_body: None,
             unique_id_state: None,
             hook_frame: None,
@@ -6285,6 +6289,25 @@ impl<'o> Checker<'o> {
 
     /// A ref is read and written in handlers, effects and tasks; while the view draws
     /// it would not be what the next render sees.
+    /// `resetViewerState({ clearCachedData })` where TS takes the argument unchecked: Bloom reads
+    /// `{ clearCachedData }` as a closure (`() => clearCachedData`), JS as an object.
+    fn shorthand_closure(&mut self, c: &Closure, span: Span) {
+        let Some(StmtKind::Expr(Expr { kind: ExprKind::Name(name), .. })) = c.body.first().map(|s| &s.kind)
+        else {
+            return;
+        };
+        self.report(
+            Diagnostic::error("B0201", span, format!("`{{ {name} }}` is a closure, not an object"))
+                .label(format!(
+                    "a closure returning `{name}` (`() => {name}`), passed where TS checks nothing"
+                ))
+                .help(format!(
+                    "write `{{ {name}: {name} }}` for an object, or `{{ () in {name} }}` for a closure"
+                ))
+                .spec("43-soundness-rules"),
+        );
+    }
+
     fn ref_in_render(&mut self, name: &str, span: Span) {
         self.report(
             Diagnostic::error("B0411", span, format!("`{name}` is a `@ref`, used while the view draws"))
@@ -7717,6 +7740,9 @@ impl<'o> Checker<'o> {
         }
         let ty = match (&expr.kind, &hint) {
             (ExprKind::Closure(c), None | Some(Ty::Foreign(_))) => {
+                if self.shorthand_args.remove(&expr.id) {
+                    self.shorthand_closure(c, expr.span);
+                }
                 let ty = self.closure(c, None, true);
                 self.out.types.insert(expr.id, ty.clone());
                 ty

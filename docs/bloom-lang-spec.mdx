@@ -350,6 +350,10 @@ type (`c ? "x" : d ? 1 : none` is B0201). A chain of any length does (`a ? "\(x)
   its fix. As Swift's, `rounded()`, `floor()`, `ceil()` and `truncated()` are `Double`s (JS's
   `Math.round` and the rest). `Int` → `Double` widens implicitly (4.2).
 - Exhaustive `match` (B0301 lists the missing cases); unreachable arms warn (B0302).
+- `{ name }` is a closure returning `name`, never JS's object shorthand. Passed in parentheses
+  where TS takes the argument unchecked (`Foreign`: `store.getState().reset({ clearCachedData })`)
+  it is B0201: write the object `{ clearCachedData: clearCachedData }` or the closure
+  `{ () in clearCachedData }`. Where the parameter's type is known it is checked as any value.
 - Values are immutable. `var` exists only as a local, and as a file's own `private var x: T = v`
   (2.0), a JS module `let` any of its functions and closures may write (a registry callback); it
   is no dependency and no state, so nothing re-renders on it. Any other module `var` is B0106.
