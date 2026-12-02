@@ -2797,6 +2797,7 @@ impl<'a> Emitter<'a> {
                 }
                 line.s(");");
                 self.push_stmt(line);
+                self.state_refresh(stmt.span, &name, &v.value);
             }
             // `@State var id = UniqueID()` in a hook function: `const id = useId()`.
             StmtKind::Var(v) if self.ck.unique_ids.contains(&v.value.id) => {
@@ -10312,6 +10313,29 @@ impl<'a> Emitter<'a> {
         self.push_stmt(out);
     }
 
+    /// A `@State` instance's callbacks given again on each render (`crate::refresh`): the
+    /// runtime's `useLatest(state, { field: value })`, a plain write of fields that never notify.
+    fn state_refresh(&mut self, span: Span, name: &str, value: &Expr) {
+        let refreshes = crate::refresh::state_refreshes(self.ck, value);
+        if refreshes.is_empty() {
+            return;
+        }
+        self.import_name(LANGUAGE, "useLatest");
+        let mut fields = Vec::new();
+        for (field, value) in refreshes {
+            let value = match value {
+                crate::refresh::RefreshValue::Arg(e) => self.expr(e),
+                crate::refresh::RefreshValue::Trailing(c) => self.closure(c),
+            };
+            let mut entry = Frag::of(format!("{}: ", prop_key(&field)));
+            entry.f(value);
+            fields.push(entry);
+        }
+        let mut line = Frag::at(span, format!("useLatest({name}, {{ "));
+        line.f(Frag::join(fields, ", ")).s(" });");
+        self.push_stmt(line);
+    }
+
     fn member(&mut self, member: &Member, locals: &[LocalId]) {
         match member {
             Member::Effect(e) => self.effect(e),
@@ -10466,6 +10490,9 @@ impl<'a> Emitter<'a> {
                     }
                 };
                 self.push_stmt(line);
+                if state.attr == StateAttr::State && !self.ck.unique_ids.contains(&state.value.id) {
+                    self.state_refresh(state.span, &name, &state.value);
+                }
                 if state.attr != StateAttr::Ref && !self.open_url(state) {
                     self.view.as_mut().expect("a view").reactive.insert(local);
                 }
