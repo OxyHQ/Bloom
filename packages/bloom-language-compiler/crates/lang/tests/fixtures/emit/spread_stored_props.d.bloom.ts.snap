@@ -1,0 +1,25 @@
+import type { ComposedView } from "@oxy.so/bloom-language";
+export interface AvatarSpec {
+  readonly name: string;
+  size: string;
+  ring: boolean;
+}
+export interface AccountAvatarProps {
+  readonly name: string;
+  readonly size?: string;
+  readonly ring?: boolean;
+  readonly handle: string;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(AccountAvatar())`), or from TSX as `toElement(AccountAvatar())`. */
+export declare const AccountAvatar: (props: AccountAvatarProps) => ComposedView;
+export interface CardProps {
+  readonly title: string;
+  readonly likes: number;
+  readonly subtitle?: string | undefined | null;
+  readonly onOpen?: (() => void) | undefined | null;
+  readonly pinned?: boolean;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Card())`), or from TSX as `toElement(Card())`. */
+export declare const Card: (props: CardProps) => ComposedView;
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Feed())`), or from TSX as `toElement(Feed())`. */
+export declare const Feed: () => ComposedView;
