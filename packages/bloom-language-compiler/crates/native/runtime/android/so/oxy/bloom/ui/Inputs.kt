@@ -49,13 +49,14 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextRange
@@ -887,6 +888,11 @@ private fun DividerDrawn(
   axis: Axis,
   modifier: Modifier,
 ) {
+  // In a menu, the line between rows: the menu's separator.
+  if (LocalInMenu.current) {
+    MenuSeparator(modifier.layoutId(MenuChild.divider))
+    return
+  }
   val p = BloomTheme.palette
   val line = tint ?: p.input
   if (axis == Axis.vertical) {

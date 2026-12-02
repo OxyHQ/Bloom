@@ -14,6 +14,7 @@ import {
   SubscriptionPrice as BloomSubscriptionPrice,
   type SubscriptionPriceValue,
 } from '@oxy.so/bloom/subscription-plans';
+import { TrustBadge as BloomTrustBadge } from '@oxy.so/bloom/trust-badge';
 import {
   UserHoverCard as BloomUserHoverCard,
   type UserHoverCardProps,
@@ -22,17 +23,27 @@ import type { BloomAppearance, BloomTone } from '@oxy.so/bloom/appearance';
 
 import type { Binding } from '../binding';
 import { type Child, Node, type ViewModifiers } from '../node';
-import type { ButtonMaterial, FollowButtonSize, ShelfLayout, SpaceToken } from '../tokens';
+import type {
+  ButtonMaterial,
+  ControlSize,
+  FollowButtonSize,
+  ShelfLayout,
+  SpaceToken,
+} from '../tokens';
 import { type ControlRenderer, defineControls } from './draw';
 import { length, product } from './product';
 
-/** Media and account pieces apps share: the follow button, shelves, subscription plans, a person's hover card. */
+/**
+ * Media and account pieces apps share: the follow button, shelves, subscription
+ * plans, a person's hover card and trust badge.
+ */
 export type MediaKind =
   | 'followButton'
   | 'shelf'
   | 'shelfSkeleton'
   | 'subscriptionPlans'
   | 'subscriptionPrice'
+  | 'trustBadge'
   | 'userHoverCard';
 
 type Drawn = 'style' | 'testID' | 'accessibilityLabel';
@@ -102,6 +113,14 @@ export interface ShelfSkeletonView extends ViewModifiers<ShelfSkeletonView> {
 export type SubscriptionPlansView = ViewModifiers<SubscriptionPlansView>;
 export type SubscriptionPriceView = ViewModifiers<SubscriptionPriceView>;
 export type UserHoverCardView = ViewModifiers<UserHoverCardView>;
+/**
+ * Bloom `TrustBadge`: the check-seal beside a person's name. `.onPress()` makes
+ * it a button; `.label()` replaces its "Trust level N of 100" name.
+ */
+export interface TrustBadgeView extends ViewModifiers<TrustBadgeView> {
+  /** `xs` 14, `sm` 16, `md` 18 (default), `lg` 22 points. */
+  size(value: ControlSize): TrustBadgeView;
+}
 
 export function FollowButton(
   following: Binding<boolean>,
@@ -125,6 +144,14 @@ export function SubscriptionPlans(
 /** Bloom `SubscriptionPrice` of `price` (its amount, currency and words). */
 export function SubscriptionPrice(price: SubscriptionPriceValue): SubscriptionPriceView {
   return new Node('subscriptionPrice', { options: price }, []);
+}
+/**
+ * Bloom `TrustBadge` at `score`, the account's reputation (clamped to 0 to 100):
+ * a solid seal, the theme's secondary grey at 1 blending to the verified blue at
+ * 100. Score 0 draws nothing.
+ */
+export function TrustBadge(score: number): TrustBadgeView {
+  return new Node('trustBadge', { score }, []);
 }
 export function UserHoverCard(
   displayName: string,
@@ -168,6 +195,10 @@ const MEDIA: Record<MediaKind, ControlRenderer> = {
     lengths: ['heroBackgroundHeight'],
   }),
   subscriptionPrice: product(BloomSubscriptionPrice),
+  trustBadge: product(BloomTrustBadge, {
+    press: true,
+    own: (d) => ({ size: d.own('size')?.value }),
+  }),
   userHoverCard: product(BloomUserHoverCard, { slots: ['action', 'badge', 'footer'] }),
 };
 defineControls(MEDIA);

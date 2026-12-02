@@ -43,8 +43,9 @@ public struct Tab<R> {
 }
 
 /// The app's navigation: `root` first, every other route pushed over it (`sheets:` presented as
-/// sheets), each drawn by `destination`. With `tabs:`, the root is the tab bar's pages.
-public func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], destination: (R) -> View) -> View {
+/// sheets), each drawn by `destination`. With `tabs:`, the root is the tab bar's pages; `action:`
+/// is the bar's primary action beside it (Bloom's FAB: its title, its icon, and the route it goes to).
+public func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], action: Tab<R>? = none, destination: (R) -> View) -> View {
   navigationRoot(destination)
 }
 

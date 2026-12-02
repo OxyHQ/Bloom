@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (436), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (437), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 The root, `@oxy.so/bloom-language`, holds the language's views, modifiers and values; each family of nodes is an entry of its own (`@oxy.so/bloom-language/<family>`), so an app's bundle carries only the families it imports. Each node names the module it is imported from.
 
@@ -320,6 +320,7 @@ This page is generated from `packages/bloom-language/spec/language.json` and the
 | [shelfSkeleton](#shelfskeleton) | `ShelfSkeleton` | `@oxy.so/bloom-language/media` |
 | [subscriptionPlans](#subscriptionplans) | `SubscriptionPlans` | `@oxy.so/bloom-language/media` |
 | [subscriptionPrice](#subscriptionprice) | `SubscriptionPrice` | `@oxy.so/bloom-language/media` |
+| [trustBadge](#trustbadge) | `TrustBadge` | `@oxy.so/bloom-language/media` |
 | [userHoverCard](#userhovercard) | `UserHoverCard` | `@oxy.so/bloom-language/media` |
 | [cardForm](#cardform) | `CardForm` | `@oxy.so/bloom-language/card-form` |
 | [cardFormCountry](#cardformcountry) | `CardFormCountry` | `@oxy.so/bloom-language/card-form` |
@@ -5589,6 +5590,22 @@ Takes the universal modifiers.
 Imported from `@oxy.so/bloom-language/media`.
 
 Takes the universal modifiers.
+
+### `trustBadge`
+
+- `TrustBadge(score: number)`: Bloom `TrustBadge` at `score`, the account's reputation (clamped to 0 to 100): a solid seal, the theme's secondary grey at 1 blending to the verified blue at 100. Score 0 draws nothing.
+
+Imported from `@oxy.so/bloom-language/media`.
+
+Token sets:
+
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+
+Modifiers:
+
+- [`.size()`](bloom-language-modifiers.mdx#size) `(value: ControlSize)`: `xs` 14, `sm` 16, `md` 18 (default), `lg` 22 points.
+
+And every universal modifier.
 
 ### `userHoverCard`
 
