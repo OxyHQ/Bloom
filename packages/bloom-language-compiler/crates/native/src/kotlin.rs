@@ -6929,9 +6929,15 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             // `.scrollTargetBehavior(.paging)`: the list pages ([PagingList]); `.scrollPosition(id:
-            // $current)`: the page in front, both ways, a `Binding`.
+            // $current)`: the page in front, both ways, a `Binding`; on a list that does not page, a
+            // row to scroll to the top, a request each time it is written.
             if node == "VirtualList" && *name == "scrollTargetBehavior" {
                 args.push("paging = true".to_string());
+                continue;
+            }
+            // `.screen()`: on the web the list scrolls the window (and binds the header to it); on
+            // Kotlin the first scroll of a screen is the screen's already, so it draws nothing.
+            if node == "VirtualList" && *name == "screen" {
                 continue;
             }
             if node == "VirtualList" && *name == "scrollPosition" {
