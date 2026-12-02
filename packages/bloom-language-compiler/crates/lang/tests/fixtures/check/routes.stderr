@@ -16,13 +16,13 @@ error[B0702]: `/posts/[id]` needs `id`
 help: navigate("/posts/[id]", id: …)
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#9-navigation
 
-error[B0702]: `/posts/[id]` has no parameter `slug`
-  --> check/routes.bloom:12:73
+error[B0702]: `/posts/[id]` has no parameter `ids`
+  --> check/routes.bloom:12:61
    |
-12 |       Button(Text("Extra")).onPress(navigate("/posts/[id]", id: postId, slug: slug))
-   |                                                                         ^^^^ not a parameter of this route
+12 |       Button(Text("Extra")).onPress(navigate("/posts/[id]", ids: postId, slug: slug))
+   |                                                             ^^^ not a parameter of this route
    |
-help: its parameters: id
+help: did you mean `id`? (a label that is not a `[param]` is a query parameter)
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#9-navigation
 
 error[B0701]: no route `/about` in the app

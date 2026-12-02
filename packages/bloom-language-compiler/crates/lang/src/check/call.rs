@@ -2970,14 +2970,22 @@ impl Checker<'_> {
         } else {
             Vec::new()
         };
+        let given: Vec<&str> =
+            call.args.iter().filter_map(|a| a.label.as_ref()).map(|l| l.name.as_str()).collect();
+        // A route's parameter misspelled (`ids:` for a missing `[id]`): reported once, as the
+        // misspelling, not also as the parameter not given.
+        let mut misspelled: Vec<&str> = Vec::new();
         for arg in call.args.iter().skip(1) {
             let Some(label) = &arg.label else { continue };
-            if !wanted.contains(&label.name.as_str()) {
-                let help = if wanted.is_empty() {
-                    format!("`{pattern}` takes no parameters here")
-                } else {
-                    format!("its parameters: {}", wanted.join(", "))
-                };
+            let segment = wanted.contains(&label.name.as_str());
+            // Any other label is the URL's query (`navigate("/search", q: text)` is
+            // `/search?q=…`), unless it is one edit from a `[param]` the call leaves out.
+            if !segment
+                && let Some(near) = wanted
+                    .iter()
+                    .find(|p| !given.contains(p) && crate::diagnostic::edit_distance(&label.name, p) <= 1)
+            {
+                misspelled.push(near);
                 self.report(
                     Diagnostic::error(
                         "B0702",
@@ -2985,7 +2993,9 @@ impl Checker<'_> {
                         format!("`{pattern}` has no parameter `{}`", label.name),
                     )
                     .label("not a parameter of this route")
-                    .help(help)
+                    .help(format!(
+                        "did you mean `{near}`? (a label that is not a `[param]` is a query parameter)"
+                    ))
                     .spec("9-navigation"),
                 );
                 continue;
@@ -2995,22 +3005,28 @@ impl Checker<'_> {
                 self.resolve(&ty),
                 Ty::Str | Ty::Strings(_) | Ty::Int | Ty::Float | Ty::Foreign(_) | Ty::Unknown
             ) {
+                let (what, label) = if segment {
+                    ("a route parameter", "in the path")
+                } else {
+                    ("a query parameter", "in the query")
+                };
                 self.report(
                     Diagnostic::error(
                         "B0702",
                         arg.value.span,
-                        format!("a route parameter is a string or a number, not {}", self.show(&ty)),
+                        format!("{what} is a string or a number, not {}", self.show(&ty)),
                     )
-                    .label("in the path")
+                    .label(label)
                     .help("pass the field the route names (`id: post.id`)")
                     .spec("9-navigation"),
                 );
             }
         }
-        let given: Vec<&str> =
-            call.args.iter().filter_map(|a| a.label.as_ref()).map(|l| l.name.as_str()).collect();
-        let missing: Vec<String> =
-            wanted.iter().filter(|p| !given.contains(p)).map(|p| format!("`{p}`")).collect();
+        let missing: Vec<String> = wanted
+            .iter()
+            .filter(|p| !given.contains(p) && !misspelled.contains(p))
+            .map(|p| format!("`{p}`"))
+            .collect();
         if !missing.is_empty() {
             self.report(
                 Diagnostic::error(

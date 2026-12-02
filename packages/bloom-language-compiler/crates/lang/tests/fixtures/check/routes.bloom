@@ -9,7 +9,7 @@ view Links(postId: Int, slug: String) {
       Button(Text("Post 7")).onPress(navigate("/posts/7?ref=feed"))
       Button(Text("Typo")).onPress(navigate("/setings/notifications"))
       Button(Text("No id")).onPress(navigate("/posts/[id]"))
-      Button(Text("Extra")).onPress(navigate("/posts/[id]", id: postId, slug: slug))
+      Button(Text("Extra")).onPress(navigate("/posts/[id]", ids: postId, slug: slug))
       Button(Text("Gone")).onPress(navigate("/about"))
     }
   }
