@@ -621,6 +621,12 @@ impl<'s, 'i> Parser<'s, 'i> {
 
     fn import(&mut self) -> Option<Import> {
         let start = self.bump();
+        // `import lazy { X } from "./X"`: views loaded when first drawn.
+        let lazy = matches!(self.tok(), Tok::Ident(word) if word == "lazy")
+            && matches!(self.nth(1), Tok::P(P::LBrace));
+        if lazy {
+            self.bump();
+        }
         // `import Bloom`, `import Mention.Posts`: a module by name (2.0).
         if matches!(self.tok(), Tok::Ident(_)) && !matches!(self.nth(1), Tok::Kw(Kw::From) | Tok::P(P::Comma))
         {
@@ -633,6 +639,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             let source = path.iter().map(|segment| segment.name.as_str()).collect::<Vec<_>>().join(".");
             return Some(Import {
                 kind: ImportKind::Module(path),
+                lazy: false,
                 source,
                 source_span,
                 span: start.to(source_span),
@@ -698,7 +705,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 return None;
             }
         };
-        Some(Import { kind, source, source_span, span: start.to(source_span), public: false })
+        Some(Import { kind, lazy, source, source_span, span: start.to(source_span), public: false })
     }
 
     /// The attributes and modifiers before a declaration: `@Observable public final`,

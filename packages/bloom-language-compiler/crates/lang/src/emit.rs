@@ -1098,9 +1098,44 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// Whether `callee` names a view of an `import lazy`.
+    fn lazy_callee(&self, callee: &Expr) -> bool {
+        matches!(self.ck.names.get(&callee.id), Some(NameRes::Local(l)) if self.ck.lazy_views.contains(l))
+    }
+
+    /// `import lazy { X } from "./X"`: one component per view, its module loaded by a plain
+    /// `import()` when it is first drawn or preloaded (`lazyView`, memoised), so the module is
+    /// a chunk of its own on the web and a static require on native (Metro inlines `import()`).
+    fn lazy_import(&mut self, import: &Import) -> Frag {
+        let ImportKind::Named(specs) = &import.kind else { return Frag::default() };
+        let mut out = Frag::default();
+        for spec in specs.iter().filter(|spec| !spec.type_only) {
+            self.import_name(LANGUAGE, "lazyView");
+            let (name, local) = (crate::nested::js(&spec.name.name), crate::nested::js(&spec.local().name));
+            out.mark(import.span);
+            out.s(&format!(
+                "const {local} = lazyView(() => import({}).then(($module) => $module.{name}));\n",
+                string_literal(&import.source)
+            ));
+        }
+        out
+    }
+
     fn import(&mut self, import: &Import) -> Frag {
         if matches!(import.kind, ImportKind::Module(_)) {
             return Frag::default();
+        }
+        if import.lazy {
+            if self.options.renderer == crate::Renderer::Dom {
+                self.diagnostics.push(
+                    crate::diagnostic::Diagnostic::error("B0960", import.span, "the DOM renderer does not draw a lazy view (`import lazy`) yet")
+                        .label("not drawn by the DOM renderer")
+                        .help("build this module for React (`--renderer react`), or add it to the DOM runtime (ADR 0004)")
+                        .toolchain("the-dom-renderer"),
+                );
+                return Frag::default();
+            }
+            return self.lazy_import(import);
         }
         // The DOM renderer draws Bloom's glyphs from its own table (`/dom/glyphs`), one
         // export each, never the React components `@oxy.so/bloom/icons/<Name>` are.
@@ -7010,6 +7045,51 @@ impl<'a> Emitter<'a> {
                 out
             }
             CallRes::New(def) => Frag::of(format!("new {}()", self.ck.defs[def].name)),
+            // `Deferred { X(…) } placeholder: { … }`: React's `Suspense`, its fallback the
+            // placeholder (`null` without one), its children the content.
+            CallRes::Deferred => {
+                self.import_name(LANGUAGE, "Embed");
+                self.import_name("react", "Suspense");
+                self.import_name("react/jsx-runtime", "jsx as $jsx");
+                let was_static = std::mem::replace(&mut self.in_static, false);
+                let rendered = |this: &mut Self, closure: &Closure| {
+                    let children = this.children(&closure.body);
+                    let one = if children.len() == 1 {
+                        children[0].clone()
+                    } else {
+                        Frag::join(children, ", ").wrap("[", "]")
+                    };
+                    one.wrap("$render(", ")")
+                };
+                let placeholder = call.args.iter().find_map(|a| match &a.value.kind {
+                    ExprKind::Closure(c) if a.label.as_ref().is_some_and(|l| l.name == "placeholder") => {
+                        Some(c)
+                    }
+                    _ => None,
+                });
+                let fallback = match placeholder {
+                    Some(c) => rendered(self, c),
+                    None => Frag::of("null"),
+                };
+                let content = match &call.trailing {
+                    Some(c) => rendered(self, c),
+                    None => Frag::of("null"),
+                };
+                self.in_static = was_static;
+                let mut out = Frag::at(call.callee.span, "Embed(($render) => $jsx(Suspense, { fallback: ");
+                out.f(fallback).s(", children: ").f(content).s(" }))");
+                out
+            }
+            // `preload(X)`: the lazy view's loader, started (`lazyView`'s, memoised).
+            CallRes::Preload => {
+                self.import_name(LANGUAGE, "preload");
+                let mut out = Frag::at(call.callee.span, "preload(");
+                if let Some(arg) = call.args.first() {
+                    out.f(self.expr(&arg.value));
+                }
+                out.s(")");
+                out
+            }
             CallRes::Spawn => {
                 let closure = call.trailing.as_deref().expect("`Task { … }`'s closure");
                 let saved = std::mem::replace(&mut self.conditional, 0);
@@ -7352,6 +7432,23 @@ impl<'a> Emitter<'a> {
                 // A `Screen` (a React component, its hooks the router's): `Embed($jsx(Loading, {}))`,
                 // an element mounted where it is drawn, never a call run where it is built (at
                 // module load, when a static node is hoisted).
+                // A lazy view (`import lazy`): its component (`lazyView`), mounted as an element.
+                if let ExprKind::Name(name) = &call.callee.kind
+                    && self.lazy_callee(&call.callee)
+                {
+                    self.import_name(LANGUAGE, "Embed");
+                    self.import_name("react/jsx-runtime", "jsx as $jsx");
+                    self.type_imports.entry("react".into()).or_default().insert("ComponentProps".into());
+                    let props = if entries.is_empty() {
+                        Frag::of("{}")
+                    } else {
+                        Frag::join(entries, ", ").wrap("{ ", " }")
+                    };
+                    let component = js_name(name);
+                    let mut out = Frag::of(format!("Embed($jsx({component}, "));
+                    out.f(props).s(&format!(" satisfies ComponentProps<typeof {component}>))"));
+                    return out;
+                }
                 if let ExprKind::Name(name) = &call.callee.kind
                     && self.screens.contains(name.as_str())
                 {

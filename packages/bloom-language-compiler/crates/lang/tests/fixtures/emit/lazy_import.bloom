@@ -1,0 +1,18 @@
+// `import lazy`: the view's module loads when a `Deferred` first draws it (its placeholder drawn
+// until then), or when `preload` starts it; a plain `import()` per name, no static import.
+import lazy { LazyPanel } from "./lazy_panel.bloom"
+
+public struct LazyHost: View {
+  let title: String
+
+  var body: some View {
+    VStack {
+      Deferred { LazyPanel(title: title) } placeholder: { Text("Loading") }
+      Deferred {
+        Text("Above")
+        LazyPanel(title: "Second")
+      }
+    }
+    .onAppear { preload(LazyPanel) }
+  }
+}

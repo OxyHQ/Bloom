@@ -236,6 +236,8 @@ export default grammar({
         'import',
         choice(
           seq(
+            // `import lazy { X } from "./X"`: views loaded when first drawn.
+            optional(field('lazy', 'lazy')),
             '{',
             optional(seq(commaSep1($.import_specifier), optional(','))),
             '}',
