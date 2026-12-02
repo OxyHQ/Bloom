@@ -158,6 +158,9 @@ struct ViewState {
     /// A menu's actions or content (`actions()`, `menu()`): a body the menu runs, as the TS
     /// wrote it, with no memo cache (the content's runs inside the component presenting it).
     menu: bool,
+    /// The `@State`s an async function or a `Task` reads (`live_states`): held by
+    /// `useLiveState`, and read live (`x$live.current`) in every function and closure.
+    live: HashSet<LocalId>,
 }
 
 struct Emitter<'a> {
@@ -295,6 +298,10 @@ struct Emitter<'a> {
     /// The file's own views with TS hooks (`let user = useAuth()`): on the DOM, a view calling one
     /// draws it through the React host that runs them (`$hooked`).
     hooked_views: HashSet<String>,
+    /// Inside a function, closure or `Task` of a view: its live states read `x$live.current`.
+    live_depth: usize,
+    /// The live state whose updater is being emitted (`setX((x) => …)`): it reads its argument.
+    live_off: Option<LocalId>,
     /// The names the module imports itself, by module (`useState` from `"react"`): the emitter's
     /// own import of one is that same binding, not a second declaration.
     user_imports: HashSet<(String, String)>,
@@ -419,6 +426,8 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
                 _ => None,
             })
             .collect(),
+        live_depth: 0,
+        live_off: None,
         hooked_views: file
             .items
             .iter()
@@ -1660,6 +1669,120 @@ impl<'a> Emitter<'a> {
             .any(|id| matches!(self.ck.names.get(id), Some(NameRes::Local(l)) if *l == local))
     }
 
+    /// Whether a read of `local` here is of its live value: a live state, read in a function,
+    /// closure or `Task` of its view (not in the render, and not in its own updater).
+    fn reads_live(&self, local: LocalId) -> bool {
+        self.live_depth > 0
+            && self.live_off != Some(local)
+            && self.view.as_ref().is_some_and(|v| v.live.contains(&local))
+    }
+
+    /// A read of `local`: its live value where [`Self::reads_live`], else its name.
+    fn read_name(&self, local: LocalId) -> String {
+        let name = self.local_name(local);
+        if self.reads_live(local) { format!("{name}$live.current") } else { name }
+    }
+
+    /// Whether `value` reads a live state where it is read live (`user`, `user.account`): a
+    /// condition's subject then takes a `const` of it, as Swift's `if let`/`guard let` binds the
+    /// value it read, and not a live path read again after an `await`.
+    fn reads_live_path(&self, value: &Expr) -> bool {
+        let mut root = value;
+        while let ExprKind::Field(inner, _) | ExprKind::OptField(inner, _) | ExprKind::Paren(inner) =
+            &root.kind
+        {
+            root = inner;
+        }
+        matches!(self.ck.names.get(&root.id), Some(NameRes::Local(local)) if self.reads_live(*local))
+    }
+
+    /// A view's `@State`s that an async function or a `Task` reads, and the view's functions
+    /// those call (transitively). A closure a render made outlives that render (an `await`, a
+    /// task started by a press), so it reads these live, as SwiftUI and Kotlin read state: a
+    /// read after a write (`user = found; await readPosts()`) sees the write.
+    fn live_states(&self, v: &ViewDecl, members: &[Vec<LocalId>]) -> HashSet<LocalId> {
+        let mut states: HashSet<LocalId> = HashSet::default();
+        let mut fns: HashMap<LocalId, &FnDecl> = HashMap::default();
+        for (member, locals) in v.members.iter().zip(members) {
+            match member {
+                Member::State(s)
+                    if s.attr == StateAttr::State && !self.ck.unique_ids.contains(&s.value.id) =>
+                {
+                    states.extend(locals.first().copied());
+                }
+                Member::Fn(f) => {
+                    if let Some(local) = locals.first() {
+                        fns.insert(*local, f);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if states.is_empty() {
+            return HashSet::default();
+        }
+        // The bodies that run after the render: async functions, and every `Task { }` and
+        // `.task { }` anywhere in the view.
+        let mut bodies: Vec<&[Stmt]> =
+            fns.values().filter(|f| f.is_async).map(|f| f.body.stmts.as_slice()).collect();
+        let mut everything: Vec<&Stmt> = v.body.stmts.iter().collect();
+        for member in &v.members {
+            match member {
+                Member::Fn(f) => everything.extend(f.body.stmts.iter()),
+                Member::Effect(e) => everything.extend(e.body.stmts.iter()),
+                _ => {}
+            }
+        }
+        for stmt in everything {
+            crate::analysis::walk_stmt(stmt, &mut |node| {
+                let crate::analysis::Node::Expr(e) = node else { return };
+                match &e.kind {
+                    ExprKind::Task(block) => bodies.push(&block.stmts),
+                    ExprKind::Closure(c) if self.ck.closures.get(&c.span).is_some_and(|i| i.is_async) => {
+                        bodies.push(&c.body);
+                    }
+                    // `Task { }`, `.task { }`, an async `.onChange { }`.
+                    ExprKind::Call(call) => {
+                        let Some(closure) = call.trailing.as_deref() else { return };
+                        let spawn = matches!(self.ck.calls.get(&e.id), Some(CallRes::Spawn));
+                        let task =
+                            matches!(&call.callee.kind, ExprKind::Field(_, name) if name.name == "task");
+                        let is_async = self.ck.closures.get(&closure.span).is_some_and(|i| i.is_async);
+                        if spawn || task || is_async {
+                            bodies.push(&closure.body);
+                        }
+                    }
+                    _ => {}
+                }
+            });
+        }
+        let mut live: HashSet<LocalId> = HashSet::default();
+        let mut seen: HashSet<LocalId> = HashSet::default();
+        while let Some(body) = bodies.pop() {
+            let mut called = Vec::new();
+            for stmt in body {
+                crate::analysis::walk_stmt(stmt, &mut |node| {
+                    let crate::analysis::Node::Expr(e) = node else { return };
+                    if let ExprKind::Name(_) = e.kind
+                        && let Some(NameRes::Local(local)) = self.ck.names.get(&e.id)
+                    {
+                        if states.contains(local) {
+                            live.insert(*local);
+                        } else if fns.contains_key(local) {
+                            called.push(*local);
+                        }
+                    }
+                });
+            }
+            for local in called {
+                if seen.insert(local) {
+                    bodies.push(&fns[&local].body.stmts);
+                }
+            }
+        }
+        live
+    }
+
     fn setter(&self, local: LocalId) -> String {
         self.view
             .as_ref()
@@ -2305,7 +2428,9 @@ impl<'a> Emitter<'a> {
     fn function(&mut self, f: &FnDecl, as_arrow: Option<()>) -> Frag {
         // `@jsNull`: each `none` it returns is `null`.
         let outer = std::mem::replace(&mut self.null_ret, self.ck.js_null.contains(&f.span));
+        self.live_depth += 1;
         let out = self.function_inner(f, as_arrow);
+        self.live_depth -= 1;
         self.null_ret = outer;
         out
     }
@@ -3088,6 +3213,14 @@ impl<'a> Emitter<'a> {
         // `xs += ys` of an array: a new one, `[...xs, ...ys]` (a literal's items in place).
         let list = op.is_some() && matches!(self.ck.types.get(&a.value.id), Some(Ty::List(_)));
         let awaited = expr_awaits(&a.value) && matches!(res, AssignRes::State { functional: true, .. });
+        // A live state's updater (`setX((x) => x + 1)`) reads its own argument, not the live value.
+        let updater = match res {
+            AssignRes::State { local, functional: true, .. } if !awaited => Some(local),
+            AssignRes::KeyPath { local, state: true } => Some(local),
+            _ => None,
+        };
+        let next_off = updater.or(self.live_off);
+        let outer_off = std::mem::replace(&mut self.live_off, next_off);
         let mut value = match &a.value.kind {
             _ if given.is_some() => given.expect("the new value"),
             ExprKind::List(items) if list && !awaited => {
@@ -3096,6 +3229,7 @@ impl<'a> Emitter<'a> {
             }
             _ => self.expr(&a.value),
         };
+        self.live_off = outer_off;
         // `state = await f(state)`: awaited before the update, which is not async.
         if awaited {
             let temp = self.temp();
@@ -3625,7 +3759,8 @@ impl<'a> Emitter<'a> {
                 if !(self.stable_path(value)
                     && !matches!(value.kind, ExprKind::Call(_))
                     && !self.var_rooted(value)
-                    && !self.through_class(value)) =>
+                    && !self.through_class(value)
+                    && !self.reads_live_path(value)) =>
             {
                 // `let x = v` unwraps; `case x = v` binds it whole.
                 let unwraps = matches!(clause, Cond::Let(..));
@@ -3745,6 +3880,7 @@ impl<'a> Emitter<'a> {
             && !matches!(value.kind, ExprKind::Call(_))
             && !self.var_rooted(value)
             && !self.through_class(value)
+            && !self.reads_live_path(value)
         {
             return self.expr(value).text;
         }
@@ -4437,7 +4573,9 @@ impl<'a> Emitter<'a> {
             ExprKind::None | ExprKind::Unit => Frag::of("undefined"),
             ExprKind::Task(block) => {
                 let saved = std::mem::replace(&mut self.conditional, 0);
+                self.live_depth += 1;
                 let body = self.block_body(&block.stmts, Tail::Discard, None);
+                self.live_depth -= 1;
                 self.conditional = saved;
                 body.wrap("void (async () => ", ")()")
             }
@@ -4445,7 +4583,7 @@ impl<'a> Emitter<'a> {
             // `x != none` narrowed `x` in its block: the narrowed name reads as this one does.
             ExprKind::Name(_) if self.ck.narrowed.contains_key(&expr.id) => {
                 let (narrowed, original) = self.ck.narrowed[&expr.id];
-                let text = self.local_name(original);
+                let text = self.read_name(original);
                 self.aliases.insert(narrowed, text.clone());
                 Frag::of(text)
             }
@@ -4471,7 +4609,7 @@ impl<'a> Emitter<'a> {
                         Frag::of(format!("{}[0]", self.local_name(*local)))
                     }
                 }
-                Some(NameRes::Local(local)) => Frag::of(self.local_name(*local)),
+                Some(NameRes::Local(local)) => Frag::of(self.read_name(*local)),
                 _ => Frag::of("undefined"),
             },
             // `.relative` where a `DateFormat` is expected: the struct's static member.
@@ -5701,7 +5839,12 @@ impl<'a> Emitter<'a> {
         let outer_inout = self.inout_ret.take();
         let null_ret = self.ck.closures.get(&c.span).is_some_and(|i| i.null_ret);
         let outer_null = std::mem::replace(&mut self.null_ret, null_ret);
+        // A closure inside a function or a `Task` runs after the render too; one the render
+        // calls (`items.map { … }`, a slot) reads the render's values.
+        let live = self.live_depth > 0;
+        self.live_depth += usize::from(live);
         let out = self.closure_inner(c);
+        self.live_depth -= usize::from(live);
         self.null_ret = outer_null;
         self.in_init = outer_init;
         self.inout_ret = outer_inout;
@@ -6502,7 +6645,9 @@ impl<'a> Emitter<'a> {
             CallRes::Spawn => {
                 let closure = call.trailing.as_deref().expect("`Task { … }`'s closure");
                 let saved = std::mem::replace(&mut self.conditional, 0);
+                self.live_depth += 1;
                 let body = self.block_body(&closure.body, Tail::Discard, None);
+                self.live_depth -= 1;
                 self.conditional = saved;
                 body.wrap("void (async () => ", ")()")
             }
@@ -9266,6 +9411,7 @@ impl<'a> Emitter<'a> {
             setters: HashMap::default(),
             versions: HashMap::default(),
             menu: false,
+            live: HashSet::default(),
         });
         self.memo_group = None;
         self.hook_fn = Some(HookFn { depth: 0, mutated });
@@ -9444,7 +9590,12 @@ impl<'a> Emitter<'a> {
         let reactive = info.props.iter().chain(self.ck.whole_props.iter()).copied().collect();
         // A modifier's body is built per call, with no memo cache of its own, as a menu's is.
         let menu = v.kind.is_menu() || v.kind == ViewKind::Modifier;
-        self.view = Some(ViewState { slots: 0, reactive, setters, versions: HashMap::default(), menu });
+        let live = if self.options.renderer == crate::Renderer::Dom {
+            HashSet::default()
+        } else {
+            self.live_states(v, &info.members)
+        };
+        self.view = Some(ViewState { slots: 0, reactive, setters, versions: HashMap::default(), menu, live });
         self.memo_group = None;
         self.bufs.push(Vec::new());
         // Props.
@@ -10042,7 +10193,7 @@ impl<'a> Emitter<'a> {
                         line
                     }
                     StateAttr::State => {
-                        self.import_name("react", "useState");
+                        let live = self.view.as_ref().is_some_and(|v| v.live.contains(&local));
                         let setter = self.setter(local);
                         let value = self.expr(&state.value);
                         let constant = matches!(
@@ -10053,8 +10204,17 @@ impl<'a> Emitter<'a> {
                                 | ExprKind::None
                                 | ExprKind::Str { .. }
                         );
-                        let mut line =
-                            Frag::at(state.span, format!("const [{name}, {setter}] = useState<{ts}>("));
+                        // A state an async function or a `Task` reads: its live value beside it.
+                        let mut line = if live {
+                            self.import_name(LANGUAGE, "useLiveState");
+                            Frag::at(
+                                state.span,
+                                format!("const [{name}, {setter}, {name}$live] = useLiveState<{ts}>("),
+                            )
+                        } else {
+                            self.import_name("react", "useState");
+                            Frag::at(state.span, format!("const [{name}, {setter}] = useState<{ts}>("))
+                        };
                         if constant {
                             line.f(value);
                         } else {
@@ -10311,7 +10471,9 @@ impl<'a> Emitter<'a> {
         self.import_name("react", "useEffect");
         let signal = "$signal".to_string();
         let saved = self.signal.replace(signal.clone());
+        self.live_depth += 1;
         let body = self.block_body(&trailing.body, Tail::Discard, Some(&signal));
+        self.live_depth -= 1;
         self.signal = saved;
         let deps: Vec<Frag> = call.args.iter().flat_map(|a| self.dep_values(&a.value)).collect();
         let mut line = Frag::at(
@@ -10346,7 +10508,11 @@ impl<'a> Emitter<'a> {
             self.aliases.insert(*new, value.clone());
         }
         let same = self.equal(&old, &value, ty, &mut Vec::new());
+        // An async one runs past the render that ran it: it reads the view's state live.
+        let live = info.as_ref().is_some_and(|i| i.is_async);
+        self.live_depth += usize::from(live);
         let body = self.block_body(&trailing.body, Tail::Discard, None);
+        self.live_depth -= usize::from(live);
         let mut line = Frag::at(
             call.callee.span,
             format!(

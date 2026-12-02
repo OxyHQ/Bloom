@@ -1,0 +1,50 @@
+// A view's state read by an async function or a Task is read live (SwiftUI and Kotlin read
+// state live): `readProfile` writes `user` and `readPosts` then reads it, on React through
+// `useLiveState`. A `guard let` takes the value it read; an updater reads its own argument.
+struct Account {
+  let id: String
+}
+
+func fetchAccount() async -> Account? { Account(id: "a") }
+func fetchPosts(_ id: String) async -> [String] { [id] }
+
+struct ProfileScreen: View {
+  @State var user: Account? = nil
+  @State var posts: [String] = []
+  @State var chosen = "posts"
+  @State var count = 0
+
+  func readPosts(fresh: Bool) async {
+    guard let u = user else { return }
+    let got = await fetchPosts(u.id + chosen)
+    posts = fresh ? got : posts + got
+    count += 1
+  }
+
+  func readProfile() async {
+    let found = await fetchAccount()
+    user = found
+    await readPosts(fresh: true)
+  }
+
+  func select(_ key: String) {
+    chosen = key
+    Task { await readPosts(fresh: true) }
+  }
+
+  var body: some View {
+    VStack {
+      Text("\(posts.count)")
+      Text("x").onPress { select("media") }
+    }
+    .task { await readProfile() }
+    .task(id: chosen) {
+      if let u = user {
+        posts = await fetchPosts(u.id)
+      }
+    }
+    .onChange(of: count) {
+      Task { posts = await fetchPosts(chosen) }
+    }
+  }
+}

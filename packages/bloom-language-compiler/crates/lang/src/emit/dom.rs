@@ -357,6 +357,7 @@ impl Emitter<'_> {
             setters,
             versions: HashMap::default(),
             menu: false,
+            live: HashSet::default(),
         });
         self.dom = Some(DomView::default());
         self.bufs.push(Vec::new());
