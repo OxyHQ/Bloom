@@ -17,11 +17,11 @@ data class PersonName(
 )
 
 fun PersonName__decode(value: JSONValue, at: String): PersonName {
-  return PersonName(Optional__decode(jsonField(value, "first", at), "PersonName.first", String__decode), Optional__decode(jsonField(value, "last_name", at), "PersonName.last", String__decode), jsonRest(value, listOf("first", "last_name"), at))
+  return PersonName(Optional__decode(jsonField(value, "first", at), "PersonName.first", ::String__decode), Optional__decode(jsonField(value, "last_name", at), "PersonName.last", ::String__decode), jsonRest(value, listOf("first", "last_name"), at))
 }
 
 fun PersonName__encode(value: PersonName): JSONValue {
-  return jsonObjectWithRest(mapOf("first" to Optional__encode(value.first, String__encode), "last_name" to Optional__encode(value.last, String__encode)), value.extra, listOf("first", "last_name"))
+  return jsonObjectWithRest(mapOf("first" to Optional__encode(value.first, ::String__encode), "last_name" to Optional__encode(value.last, ::String__encode)), value.extra, listOf("first", "last_name"))
 }
 
 val PersonName__self: Codec<PersonName> = Codec(decode = ::PersonName__decode, encode = ::PersonName__encode)

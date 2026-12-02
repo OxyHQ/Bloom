@@ -1,10 +1,6 @@
 import { type Fan, type FanName } from "@/fans";
 function $rest(value: object, named: readonly string[]): Readonly<Record<string, unknown>> {
-  const out: Record<string, unknown> = {};
-  for (const [key, member] of Object.entries(value)) {
-    if (!named.includes(key)) out[key] = member;
-  }
-  return out;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !named.includes(key)));
 }
 
 export type JSONValue = unknown;

@@ -1,11 +1,7 @@
 import { Dictionary$sortedEntries } from "../../.bloom/std/Bloom/Core.bloom";
 import { type JSONValue, type Codec, Optional$$decode, Optional$$encode, String$$decode, String$$encode, jsonField, jsonObjectWithRest, jsonRest, JSON$$decode, JSON$$encode, JSONValue$string } from "../../.bloom/std/Bloom/JSON.bloom";
 function $rest(value: object, named: readonly string[]): Readonly<Record<string, unknown>> {
-  const out: Record<string, unknown> = {};
-  for (const [key, member] of Object.entries(value)) {
-    if (!named.includes(key)) out[key] = member;
-  }
-  return out;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !named.includes(key)));
 }
 
 export interface PersonName {

@@ -2866,7 +2866,7 @@ impl<'o> Checker<'o> {
                 Some((_, at)) => self.rest_rules(field, &ty, mutable, *at, fields.iter().any(|f| f.rest)),
                 None => false,
             };
-                        fields.push(FieldDef {
+            fields.push(FieldDef {
                 name: field.name.name.clone(),
                 ty,
                 default,
