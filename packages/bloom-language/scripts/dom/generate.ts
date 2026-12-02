@@ -46,6 +46,7 @@ const { resolveMenuPalette } = await src('floating/menu-palette.ts');
 const { fontFamilies } = await src('fonts/tokens.ts');
 const { TYPE_SCALE } = await src('typography/scale.ts');
 const { parseRgba } = await src('theme/color-utils.ts');
+const { surfaceTextOn } = await src('styles/surface-levels.ts');
 
 const scale = (name: string) =>
   // A rung named by its own value (`"6": 6`) is the number the modifier reads anyway: left out.
@@ -390,6 +391,21 @@ for (const rung of RUNGS) {
   });
   if (rung.needs.length === 0) parts.push(rules);
   else needs(rung.needs, rules);
+}
+// An empty state's title is in Bloom's display face too (a dialog's part declares it as well).
+needs(['bl-empty'], `:root{--bl-font-display:${fontFamilies.display}}`);
+// An empty state's text, read relative to the surface it is on (`resolveEmptyStatePaint`,
+// `surfaceTextOn`): its title's and its description's ink at each rung.
+for (const rung of RUNGS) {
+  const { depth } = rung;
+  needs(
+    ['bl-empty', ...rung.needs],
+    moded(rung.at, (mode) => {
+      const step = rung.steps[mode][depth]!;
+      const paint = surfaceTextOn(step.theme, step.surface);
+      return { '--bl-es-text': paint.text, '--bl-es-text2': paint.textSecondary };
+    }),
+  );
 }
 // The switch's ON paint, per tone (it does not depend on the surface).
 for (const tone of TONES) {
