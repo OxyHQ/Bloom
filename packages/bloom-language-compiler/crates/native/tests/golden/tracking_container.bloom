@@ -1,0 +1,10 @@
+// `.tracking` on a container (the spec's trait a container hands down) is reported until
+// the Kotlin runtime has that trait: only Text takes a `tracking` parameter.
+struct Screen: View {
+  var body: some View {
+    VStack {
+      Text("Spaced").tracking(.wide)
+    }
+    .tracking(.wide)
+  }
+}
