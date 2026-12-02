@@ -461,10 +461,11 @@ with an `opacity` token for the amount: `text-muted-foreground/70` is
 `.foreground('muted/70')`, `bg-primary/10` `.background('primary/10')`.
 Native paints the role's colour at that alpha; the web paints an ink, a
 custom property declared in the language's ink sheet as the role mixed with
-transparent in sRGB (`--bl-muted-70: color-mix(in srgb, var(--muted-foreground)
-70%, transparent)`), exactly the role's colour at that alpha, as Bloom's
-`withAlpha` draws it (Tailwind's own mix is in oklab, which paints the same
-pixels); a class made from the role's class paints it, so a variant can
+transparent in oklab (`--bl-muted-70: color-mix(in oklab, var(--muted-foreground)
+70%, transparent)`), as Tailwind v4's opacity modifier mixes it: the role's colour
+at that alpha inside a shape, and its antialiased edges blended as the app's
+Tailwind classes blend them (an sRGB mix rounds them differently); a class made
+from the role's class paints it, so a variant can
 override it. An icon's fill is painted at that alpha from the theme.
 
 **Named rungs and numeric tokens.** A scale has two kinds of token, one

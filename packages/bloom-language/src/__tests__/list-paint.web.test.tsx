@@ -42,7 +42,7 @@ function before(prepainted: ThemeColors, token: ColorToken): string {
   const color = prepainted[COLORS[role].paint] as string;
   return opacity === undefined
     ? color
-    : `color-mix(in srgb, ${color} ${OPACITY[opacity] * 100}%, transparent)`;
+    : `color-mix(in oklab, ${color} ${OPACITY[opacity] * 100}%, transparent)`;
 }
 
 /** The colour a browser computes for a paint: its variables substituted, a mix with transparent applied. */
@@ -52,7 +52,7 @@ function resolve(value: string, vars: Record<string, string>): string {
     if (found === undefined) throw new Error(`no ${name}`);
     return found;
   });
-  const mix = /^color-mix\(in srgb, (.+) ([\d.]+)%, transparent\)$/.exec(substituted);
+  const mix = /^color-mix\(in oklab, (.+) ([\d.]+)%, transparent\)$/.exec(substituted);
   if (mix === null) return substituted;
   const [, color, percent] = mix as unknown as [string, string, string];
   const channels = parseRgba(color);

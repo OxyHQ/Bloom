@@ -122,7 +122,7 @@ export function composeGeometry<T extends object>(style: T): T {
  */
 function atOpacity(color: string, opacity: number): string {
   if (!IS_WEB || parseRgb(color) !== null) return withAlpha(color, opacity);
-  const mix = `color-mix(in srgb, ${color} ${opacity * 100}%, transparent)`;
+  const mix = `color-mix(in oklab, ${color} ${opacity * 100}%, transparent)`;
   const variable = /^var\(--([\w-]+)\)$/.exec(color)?.[1];
   if (variable === undefined) return mix;
   const name = `--bl-${variable}-${String(Number((opacity * 100).toFixed(4))).replace('.', '_')}`;

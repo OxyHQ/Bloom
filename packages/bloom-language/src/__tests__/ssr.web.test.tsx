@@ -13,6 +13,7 @@ import { webClasses, webSheet } from '../web-classes';
 const WEB_CLASS: Readonly<Record<string, string>> = Object.fromEntries(webClasses());
 const WEB_SHEET = webSheet();
 import { adoptInk, inkClass, languageSheets } from '../web-sheet';
+import { role, webInk } from '../style';
 
 jest.mock('react-native', () => ({
   ...jest.requireActual('react-native'),
@@ -64,7 +65,7 @@ describe('server-rendered HTML', () => {
     const base = WEB_CLASS['backgroundColor:@primary'] as string;
     const ink = 'var(--bl-primary-50)';
     expect(inkClass(base, 'primary/50', COLORS.primary.web, ink)).toBe(`${base}-primary-50`);
-    adoptInk('--bl-primary-50', `color-mix(in srgb, ${COLORS.primary.web} 50%, transparent)`);
+    adoptInk('--bl-primary-50', `color-mix(in oklab, ${COLORS.primary.web} 50%, transparent)`);
     // The variant sheets an earlier render drew sit between them.
     const sheets = languageSheets();
     const ids = sheets.map(([id]) => id);
@@ -72,6 +73,14 @@ describe('server-rendered HTML', () => {
     expect(ids[ids.length - 1]).toBe('bloom-language-ink');
     expect(sheets[1]?.[1]).toContain(`.${base}-primary-50`);
     expect(sheets[sheets.length - 1]?.[1]).toContain('--bl-primary-50:color-mix(');
+  });
+
+  it("mixes a role at an opacity in oklab, as Tailwind v4's opacity modifier", () => {
+    expect(webInk(role('destructive/10'))).toBe('var(--bl-destructive-10)');
+    const ink = languageSheets().at(-1)?.[1];
+    expect(ink).toContain(
+      `--bl-destructive-10:color-mix(in oklab, ${COLORS.destructive.web} 10%, transparent)`,
+    );
   });
 
   it('one inside another writes nothing, and no policy writes nothing', () => {
