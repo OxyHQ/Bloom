@@ -5513,6 +5513,32 @@ impl<'a> Emitter<'a> {
         {
             layout.push(".weight(1f, fill = false)".into());
         }
+        // A border's width is room in the view's layout on React Native, as its padding is (the
+        // runtime's `room`). A frame inside the border (`.frame(height: h).border(…, .bottom)`) is
+        // the whole box there, border included (Yoga's border-box): that border takes no room, or
+        // the box would grow past its frame. One on its side's axis counts, and either for an
+        // outline.
+        let fixes = |m: &str, side: &str| {
+            m.starts_with(".bloomFrame(")
+                && (m.contains(&format!("({side} = ")) || m.contains(&format!(", {side} = ")))
+        };
+        for i in 0..layout.len() {
+            if !(layout[i].starts_with(".bloomBorder(") && layout[i].ends_with(')')) {
+                continue;
+            }
+            let has = |e: &str| layout[i].contains(&format!("BorderEdge.{e}"));
+            let vertical = has("top") || has("bottom");
+            let horizontal = has("leading") || has("trailing") || has("left") || has("right");
+            let outline = !vertical && !horizontal;
+            let framed = layout[..i].iter().any(|f| {
+                ((vertical || outline) && fixes(f, "height"))
+                    || ((horizontal || outline) && fixes(f, "width"))
+            });
+            if framed {
+                layout[i].pop();
+                layout[i].push_str(", room = false)");
+            }
+        }
         // `.shrink().grow()`: the grow's weight alone.
         if layout.iter().any(|m| m == ".weight(1f)") {
             layout.retain(|m| m != ".weight(1f, fill = false)" && !m.starts_with(".flexShrink("));
