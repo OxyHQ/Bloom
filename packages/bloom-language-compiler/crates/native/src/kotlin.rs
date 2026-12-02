@@ -306,6 +306,10 @@ struct Emitter<'a> {
     /// its store: a write that bypasses the observers (the class's own `init`, the observers' own
     /// writes; the checker's raw `Place`) writes the store.
     observed_stores: HashMap<String, String>,
+    /// The stored fields of the class being emitted: a bare one in its methods is the field, even
+    /// where the checker resolves the name to an imported function (`settled[key] = v` beside
+    /// another module's `settled(_:)`).
+    class_fields: HashSet<String>,
     /// The closure about to be emitted is a binding's value (`let add = { tag in … }`): its
     /// parameters' Kotlin types, which Kotlin cannot infer there.
     annotate_closure: Option<Vec<String>>,
@@ -653,6 +657,7 @@ impl<'a> Emitter<'a> {
             type_subst: HashMap::new(),
             assoc_scope: Vec::new(),
             observed_stores: HashMap::new(),
+            class_fields: HashSet::new(),
             annotate_closure: None,
             closure_arity: None,
             ext_where: Vec::new(),
@@ -2459,6 +2464,16 @@ impl<'a> Emitter<'a> {
         let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
         let mut body = String::new();
         let saved_stores = std::mem::take(&mut self.observed_stores);
+        let fields = members
+            .iter()
+            .filter_map(|m| match &m.kind {
+                TypeMemberKind::Stored { name: field, .. } if !m.modifiers.is_static => {
+                    Some(field.name.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        let saved_fields = std::mem::replace(&mut self.class_fields, fields);
         for m in &members {
             if let TypeMemberKind::Stored { name: field, observers: Some(_), .. } = &m.kind
                 && !m.modifiers.is_static
@@ -2524,6 +2539,7 @@ impl<'a> Emitter<'a> {
         let methods = self.class_body(name, &rest, 1);
         self.actor = false;
         self.observed_stores = saved_stores;
+        self.class_fields = saved_fields;
         let methods = match compare {
             Some((_, member)) => format!("{methods}{member}"),
             None => methods,
@@ -7318,6 +7334,7 @@ impl<'a> Emitter<'a> {
             // (A name the checker types as a value, a member field named as a function, is the field.)
             ExprKind::Name(n)
                 if self.decls.funcs.contains_key(n)
+                    && !self.class_fields.contains(n)
                     && (!self.is_local(e) || self.is_module_fn(e))
                     && !self.deferred.contains(n)
                     && !matches!(self.ty_of(e), Some(t) if !matches!(t, Ty::Fn(_)))
