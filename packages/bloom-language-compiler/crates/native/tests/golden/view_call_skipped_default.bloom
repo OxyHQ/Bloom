@@ -1,0 +1,31 @@
+// feed-rows-1: a call that leaves a defaulted parameter out (`compact`) gives each later closure
+// its own parameter's arity, not the arity of the parameter at the argument's position: `onLike`
+// is `() -> Void`, so its closure is `{ … }`, never `{ _ -> … }`.
+
+public struct Post: Identifiable, Equatable {
+  public let id: String
+}
+
+public struct PostItem: View {
+  let post: Post
+  var compact: Bool = false
+  let onOpen: (Post) -> Void
+  let onLike: () -> Void
+
+  var body: some View {
+    Text(post.id).onPress { onLike() }
+  }
+}
+
+public struct Feed: View {
+  let posts: [Post]
+  @State var liked = 0
+
+  var body: some View {
+    VStack {
+      for post in posts {
+        PostItem(post: post, onOpen: { p in liked = 0 }, onLike: { liked += 1 })
+      }
+    }
+  }
+}
