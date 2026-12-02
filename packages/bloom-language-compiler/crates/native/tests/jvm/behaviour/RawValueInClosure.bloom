@@ -8,8 +8,8 @@ public enum PostLevel: Int {
   case low = 1, high = 2
 }
 
-public func postKindOf(_ raw: String?) -> PostKind? {
-  raw.flatMap { PostKind(rawValue: $0) }
+public func postKindsOrNil(_ names: [String]) -> [PostKind?] {
+  names.map { PostKind(rawValue: $0) }
 }
 
 public func postKinds(_ names: [String]) -> [PostKind] {
