@@ -658,6 +658,29 @@ internal fun textStyleOf(
 }
 
 /**
+ * [style] at React Native's text size: a whole number of pixels, the font's size rounded UP
+ * (`TextAttributeProps.setFontSize`: `ceil(toPixelFromSP(size))`, the system's font scale applied
+ * first). A title-2 at font scale 1.15 on a 2.625 screen is 61 px there, not 60.375, so its line is
+ * 1% wider (the display banner measured 667 against React Native's 676 px). A letter spacing in em
+ * keeps its pixels (React Native's is pixels over that rounded size).
+ */
+@Composable
+@androidx.compose.runtime.ReadOnlyComposable
+internal fun wholePx(style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.TextStyle {
+  val size = style.fontSize
+  if (!size.isSp) return style
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val px = with(density) { size.toPx() }
+  val whole = kotlin.math.ceil(px)
+  if (whole == px || whole <= 0f) return style
+  val spacing = style.letterSpacing
+  return style.copy(
+    fontSize = with(density) { whole.toSp() },
+    letterSpacing = if (spacing.isEm) androidx.compose.ui.unit.TextUnit(spacing.value * px / whole, androidx.compose.ui.unit.TextUnitType.Em) else spacing,
+  )
+}
+
+/**
  * `.textShadow(token)`: a shadow under the glyphs, as React Native's `textShadowColor`,
  * `textShadowOffset` and `textShadowRadius` draw it: the offset and the blur in points.
  */
@@ -699,7 +722,7 @@ fun Text(
   BasicText(
     textCase?.apply(text) ?: text,
     modifier.then(TextAtOwnHeight),
-    style = style,
+    style = wholePx(style),
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
   )
@@ -793,7 +816,7 @@ fun Text(
   BasicText(
     text,
     modifier.then(TextAtOwnHeight),
-    style = style,
+    style = wholePx(style),
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
   )
@@ -957,7 +980,7 @@ fun Avatar(
         modifier.size(size).clip(clip).background(tint.first),
         contentAlignment = Alignment.Center,
       ) {
-        BasicText(text, style = avatarInitialsType(maxWidth.value).copy(color = tint.second, fontFamily = BloomFonts.sans()))
+        BasicText(text, style = wholePx(avatarInitialsType(maxWidth.value).copy(color = tint.second, fontFamily = BloomFonts.sans())))
       }
       return
     }
@@ -1161,7 +1184,7 @@ fun Button(
 ) {
   val (font, weight) = buttonType(size)
   Button(
-    content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) },
+    content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight))) },
     onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, linkTone = linkTone, modifier = modifier,
   )
 }
@@ -1367,8 +1390,10 @@ fun GroupedSection(
       BasicText(
         title.uppercase(),
         Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 6.dp),
-        style = textStyleOf(Font.caption2Semibold.copy(letterSpacing = 0.6.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
-          .copy(color = Colors.muted, fontFamily = BloomFonts.sans()),
+        style = wholePx(
+          textStyleOf(Font.caption2Semibold.copy(letterSpacing = 0.6.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
+            .copy(color = Colors.muted, fontFamily = BloomFonts.sans()),
+        ),
       )
     }
     val gapYs = remember { IntArrayHolder() }
@@ -1469,10 +1494,14 @@ fun GroupedSectionItem(
       .graphicsLayer { alpha = if (pressed) 0.6f else 1f }
       .clickable(interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onPress)
   } else Modifier
-  val titleStyle = textStyleOf(Font.bodyMedium.copy(fontSize = 15.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
-    .copy(color = if (destructive) Colors.error else Colors.foreground, fontFamily = BloomFonts.sans())
-  val quiet = textStyleOf(Font.body2Regular, androidx.compose.ui.unit.TextUnit.Unspecified)
-    .copy(color = Colors.muted, fontFamily = BloomFonts.sans())
+  val titleStyle = wholePx(
+    textStyleOf(Font.bodyMedium.copy(fontSize = 15.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
+      .copy(color = if (destructive) Colors.error else Colors.foreground, fontFamily = BloomFonts.sans()),
+  )
+  val quiet = wholePx(
+    textStyleOf(Font.body2Regular, androidx.compose.ui.unit.TextUnit.Unspecified)
+      .copy(color = Colors.muted, fontFamily = BloomFonts.sans()),
+  )
   val text: @Composable (Modifier) -> Unit = { m ->
     Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
       BasicText(title, style = titleStyle, maxLines = if (lines <= 0L) Int.MAX_VALUE else lines.toInt(), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -1773,9 +1802,9 @@ private fun RollingCount(
   Box(Modifier.clipToBounds()) {
     val old = shownOld
     if (old != null && t < 1f) {
-      BasicText(old, Modifier.graphicsLayer { translationY = -d * t * density; alpha = 1f - t }, style = style)
+      BasicText(old, Modifier.graphicsLayer { translationY = -d * t * density; alpha = 1f - t }, style = wholePx(style))
     }
-    BasicText(text, Modifier.graphicsLayer { translationY = if (t < 1f) d * (1f - t) * density else 0f; alpha = if (t < 1f) t else 1f }, style = style)
+    BasicText(text, Modifier.graphicsLayer { translationY = if (t < 1f) d * (1f - t) * density else 0f; alpha = if (t < 1f) t else 1f }, style = wholePx(style))
   }
 }
 
@@ -1997,7 +2026,7 @@ fun FollowButton(
     Box(Modifier.height(24.dp).clipToBounds(), contentAlignment = Alignment.Center) {
       BasicText(
         label,
-        style = text,
+        style = wholePx(text),
         maxLines = 1,
         modifier = Modifier.graphicsLayer {
           alpha = 1f - progress
@@ -2006,7 +2035,7 @@ fun FollowButton(
       )
       BasicText(
         followingLabel,
-        style = text,
+        style = wholePx(text),
         maxLines = 1,
         modifier = Modifier.graphicsLayer {
           alpha = progress
