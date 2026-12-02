@@ -3298,14 +3298,9 @@ impl<'a> Emitter<'a> {
                         _ => None,
                     };
                     match key {
-                        Some(k) if self.decls.env_keys.contains(&k) => {
-                            let _ = writeln!(
-                                body,
-                                "  val {} = {}.{}.current",
-                                kw(&s.name.name),
-                                self.package,
-                                kw(&k)
-                            );
+                        Some(k) if let Some(package) = self.decls.env_keys.get(&k) => {
+                            let _ =
+                                writeln!(body, "  val {} = {package}.{}.current", kw(&s.name.name), kw(&k));
                         }
                         // `\.locale` (#1127): the standard library's `Locale` of the one the view is
                         // drawn in (the configuration's, which recomposes the view when it changes).
