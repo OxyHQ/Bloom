@@ -568,6 +568,9 @@ pub struct CheckResult {
     /// components the router draws, mounted as elements where they are drawn (`built_views`'
     /// screens are this file's own).
     pub imported_screens: HashSet<String>,
+    /// Each view with a handle (`public func`s), its own or imported, by its name: the handle's
+    /// type, what a `ViewRef<Field>` holds (`field?.focus()`).
+    pub view_handles: HashMap<String, Ty>,
     /// `lazy { import("./Panel").then { m in ({ default: m.Panel }) } }` (React's): the call
     /// whose loader the emitter wraps in the runtime's `lazyLoader`, so a module's `default` that
     /// is a Bloom view is drawn as a component, not called as one.
@@ -2227,6 +2230,11 @@ impl<'o> Checker<'o> {
             arity(self, 0);
             return Ty::Strings(set);
         }
+        // A view with a handle, as `ViewRef<Field>` names it: its handle.
+        if let Some(handle) = self.out.view_handles.get(&name.name).cloned() {
+            arity(self, 0);
+            return handle;
+        }
         let mut candidates: Vec<String> = self.type_names.keys().cloned().collect();
         candidates.extend(
             [
@@ -2539,6 +2547,7 @@ impl<'o> Checker<'o> {
                         self.modifier_decls.insert(v.name.name.clone(), modifier_keeps_state(v));
                     }
                     let ty = self.view_type(v);
+                    self.declare_handle(v);
                     Some(self.declare_unique(&v.name, ty, LocalKind::View))
                 }
                 // `T.self` of a `Codable` struct declared below its use (Swift reads a file's
@@ -3975,6 +3984,48 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// A view's handle, when it has `public func`s (`struct Field: View { public func focus() }`):
+    /// a record of those functions, named in TS by its fields (`{ readonly focus: () => void }`),
+    /// what a parent's `ViewRef<Field>` holds and calls (`field?.focus()`).
+    fn declare_handle(&mut self, v: &ViewDecl) {
+        let Some(surface) = v.surface.as_deref() else { return };
+        if v.kind != ViewKind::View {
+            return;
+        }
+        let mut fields = Vec::new();
+        for member in &surface.members {
+            if member.visibility != Visibility::Public || member.modifiers.is_static {
+                continue;
+            }
+            let TypeMemberKind::Func(f) = &member.kind else { continue };
+            let ty = self.fn_signature(f);
+            fields.push(FieldDef {
+                name: f.name.name.clone(),
+                ty,
+                default: FieldDefault::None,
+                mutable: false,
+                null: false,
+            });
+        }
+        if fields.is_empty() {
+            return;
+        }
+        let id = self.out.defs.len();
+        self.out.defs.push(Def {
+            name: format!("{}Handle", v.name.name),
+            generics: Vec::new(),
+            kind: DefKind::Struct(fields),
+            origin: Origin::Record,
+            class: None,
+            tagged: None,
+            own_init: false,
+            hashable: false,
+            error: false,
+            js_tag: None,
+        });
+        self.out.view_handles.insert(v.name.name.clone(), Ty::Adt(id, Vec::new()));
+    }
+
     /// A view's type: a function of its props, generic over its type parameters
     /// (`struct ProfileGridList<T: ProfileGridEntry>: View`), whose protocol bounds take a
     /// witness (passed as a prop) and whose shapes take none.
@@ -4696,6 +4747,9 @@ impl<'o> Checker<'o> {
                         self.out.imported_screens.insert(local.name.clone());
                     }
                     let id = self.declare_unique(local, remap(ty, &map), kind.clone());
+                    if let Some(handle) = module.handles.get(&name.name) {
+                        self.out.view_handles.insert(local.name.clone(), remap(handle, &map));
+                    }
                     // An `EnvironmentKey` of that module: its value's type, for `@Environment(\.key)`.
                     if let Some(value) = module.key_values.get(&name.name) {
                         self.key_values.insert(id, remap(value, &map));
@@ -4919,6 +4973,7 @@ impl<'o> Checker<'o> {
                         self.modifier_decls.insert(v.name.name.clone(), modifier_keeps_state(v));
                     }
                     let ty = self.view_type(v);
+                    self.declare_handle(v);
                     self.declare(&v.name, ty, LocalKind::View);
                 }
                 // `public struct X: Screen` outside the app's routes: its module's named export
@@ -11561,6 +11616,8 @@ struct Signatures {
     /// Its `EnvironmentKey`s' value types (`feedMode`: `FeedMode`), what an importer's
     /// `@Environment(\.feedMode)` reads.
     key_values: HashMap<String, Ty>,
+    /// Its views' handles (`Checker::view_handles`).
+    handles: HashMap<String, Ty>,
     /// Its `@Transparent` structs.
     transparent: HashSet<DefId>,
     /// Its enums declared `Comparable` (case order), and those it imports.
@@ -11725,6 +11782,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         named_aliases: sub.out.foreign_aliases.values().cloned().collect(),
         values,
         key_values,
+        handles: sub.out.view_handles.iter().map(|(name, ty)| (name.clone(), sub.zonk(ty))).collect(),
         transparent: std::mem::take(&mut sub.out.transparent),
         comparable: std::mem::take(&mut sub.comparable),
         modifiers: std::mem::take(&mut sub.modifier_decls),
@@ -11796,6 +11854,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
         named_aliases: HashSet::default(),
         values: HashMap::default(),
         key_values: HashMap::default(),
+        handles: HashMap::default(),
         transparent,
         comparable: HashSet::default(),
         modifiers: HashMap::default(),
