@@ -100,7 +100,8 @@ private fun length(value: Any?): Dp? = when (value) {
 
 /**
  * `.frame(width:height:minWidth:maxWidth:minHeight:maxHeight:)`: each a token or points.
- * `Length.full` fills the parent; `Length.auto` is the content's own.
+ * `Length.full` fills the parent; `Length.auto` is the content's own; a width's or a height's
+ * `LengthFraction` is that fraction of the parent (a bound's is not drawn: Compose has none).
  */
 fun Modifier.bloomFrame(
   width: Any? = null,
