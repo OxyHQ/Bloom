@@ -332,6 +332,16 @@ keeps focus in the input. `.floatingLabel`, `.completion`, `.multiline`, `.input
 own `.size` doesn't size it (a container's `.controlSize` does). `.collapsible`, `.presented`,
 `.tokens`, `.trigger` and `.trailing` are B0960. Their words are Bloom's English catalogs for now.
 
+**A ListItem** (`ListItem(title)`) is Bloom's row: its title on one line and `.supporting` under it
+(`.supportingLines` 1 to 3, or `adaptive` to the row's width), or `.content` in their place, after
+`.prefix` and before `.trailing`, with `.footnote` under it; `.density(compact)` and its
+`.compactPadding`. With `.onPress` a button over the whole row takes the press, named by `.label`
+or the title, and a pointer or keyboard focus shows the row's selected fill (as `.active()` does);
+`.disabled()` fades it. As on the React path, a press on what `.prefix` or `.content` draws is
+theirs, not the row's. Swipes, row actions, `.contextMenu`, `.checkable` selection, `.link`,
+`.onPrefetch` and `.attachments` are B0960, and so are `PersonRow`, `CallRow`,
+`ConversationRow` and `MailRow`.
+
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:
 coverage is measurable, and nothing falls back silently. During the migration such a view is

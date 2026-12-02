@@ -728,6 +728,174 @@ button {
 }
 /*end*/
 
+/*needs:bl-list*/
+/* ListItem (`list/ListItemBase.tsx`, `list-style.ts`): Bloom's swipe row clipping the row to its
+   corners; the row (a column, at least 56px, rounded 28) under the press target over all of it and
+   the body (a row at 10px insets, 10px apart). React Native's `box-none`: the body and its columns
+   take no pointer, what they hold does; the title's text takes none. The selected fill under a
+   pointer, while it holds keyboard focus and while active (`--bl-list-selected`, per depth). */
+.bl-list,
+.bl-list-row,
+.bl-list-body,
+.bl-list-leading,
+.bl-list-content,
+.bl-list-text,
+.bl-list-trailing,
+.bl-list-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex-shrink: 0;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 0;
+}
+.bl-list {
+  border-radius: 28px;
+  overflow: hidden;
+}
+.bl-list-row {
+  min-height: 56px;
+  border-radius: 28px;
+  container-type: inline-size;
+  transition: background-color 120ms;
+}
+.bl-list-disabled {
+  opacity: 0.5;
+}
+.bl-list-link,
+.bl-list-named {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.bl-list-link {
+  border-radius: 28px;
+}
+.bl-list-link:disabled,
+.bl-list-named {
+  pointer-events: none;
+}
+.bl-list-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.bl-list-row:has(:focus-visible),
+.bl-list-row[data-active="true"] {
+  background: var(--bl-list-selected);
+}
+@media (hover: hover) {
+  .bl-list-row[data-interactive="true"]:hover {
+    background: var(--bl-list-selected);
+  }
+}
+.bl-list-body {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  min-height: 56px;
+}
+.bl-list-body,
+.bl-list-leading,
+.bl-list-content,
+.bl-list-trailing,
+.bl-list-footer {
+  pointer-events: none;
+}
+.bl-list-leading > *,
+.bl-list-content > *,
+.bl-list-trailing > *,
+.bl-list-footer > * {
+  pointer-events: auto;
+}
+.bl-list-content > .bl-list-text {
+  pointer-events: none;
+}
+.bl-list-leading {
+  min-width: 36px;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+}
+.bl-list-content {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+.bl-list-text {
+  gap: 2px;
+}
+.bl-list-title,
+.bl-list-supporting {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bl-list-title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--foreground);
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.bl-list-supporting {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted-foreground);
+}
+.bl-list-supporting[data-lines="1"] {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.bl-list-supporting:not([data-lines="1"]) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+}
+.bl-list-supporting[data-lines="2"] {
+  -webkit-line-clamp: 2;
+}
+.bl-list-supporting[data-lines="3"],
+.bl-list-supporting[data-lines="adaptive"] {
+  -webkit-line-clamp: 3;
+}
+@container (max-width: 560px) {
+  .bl-list-supporting[data-lines="adaptive"] {
+    -webkit-line-clamp: 2;
+  }
+}
+@container (max-width: 380px) {
+  .bl-list-supporting[data-lines="adaptive"] {
+    -webkit-line-clamp: 1;
+  }
+}
+.bl-list-footer {
+  padding: 0 10px 8px;
+}
+.bl-list-body > .bl-list-leading ~ .bl-list-footer,
+.bl-list-row:has(> .bl-list-body > .bl-list-leading) > .bl-list-footer {
+  padding-left: 56px;
+}
+/* Compact (`bodyCompact`): at least 30px, 6px insets, 8px apart, its own vertical padding; what
+   leads it keeps to its content. */
+.bl-list-compact {
+  min-height: 30px;
+}
+.bl-list-compact > .bl-list-body {
+  min-height: 30px;
+  gap: 8px;
+  padding: var(--bl-list-compact-pad, 4px) 6px;
+}
+.bl-list-leading-compact {
+  min-width: 0;
+  min-height: 0;
+}
+/*end*/
+
 /*needs:bl-tf*/
 /* A text field (`text-field/TextField.tsx`) and a search (`search/Search.tsx`): the shell (Bloom's
    `FieldBox`, a row at the size's padding), the input (react-native-web's `TextInput`, the shell's

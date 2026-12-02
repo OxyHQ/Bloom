@@ -106,4 +106,12 @@ if [ "$view" = "Settings/Searches" ]; then
     --steps 'press:topics;type:news;press:searchTextInputClearBtn;type:abc;key:Enter;press:search;tab;key:Enter;press:label:Search;type:z' \
     --expect '3:out=query= submitted=none cleared=1' --expect '5:out=query=abc submitted=abc cleared=1' | tail -1
 fi
+# A screen of list rows: a press on a row, on its trailing button, on its own body and avatar (theirs,
+# not the row's, as on the React path), a disabled row, Tab and Enter and Space on the rows.
+if [ "$view" = "Settings/ListItems" ]; then
+  node "$here/verify-inputs.mjs" --react "$out/react" --dom "$out/dom" \
+    --steps 'press:ana-link;press:follow;press:oxy;press:oxy-link;press:nobody;press:disabled-link;press:active-link;tab;key:Enter;tab;key: ;tab;tab;key:Enter;press:compact-link;press:label:A named row' \
+    --expect '1:out=opened=ana follows=0' --expect '2:out=opened=ana follows=1' --expect '3:out=opened=ana follows=1' \
+    --expect '4:out=opened=ana follows=1' --expect '6:out=opened=ana follows=1' --expect '7:out=opened=active follows=1' | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

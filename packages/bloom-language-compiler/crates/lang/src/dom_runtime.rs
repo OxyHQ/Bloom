@@ -57,6 +57,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("sparkline.ts", include_str!("../../../../bloom-language/src/dom/sparkline.ts")),
     ("text-field.ts", include_str!("../../../../bloom-language/src/dom/text-field.ts")),
     ("text-field.generated.ts", include_str!("../../../../bloom-language/src/dom/text-field.generated.ts")),
+    ("list-item.ts", include_str!("../../../../bloom-language/src/dom/list-item.ts")),
 ];
 
 /// Whether the DOM's glyph table (`glyphs.generated.ts`) draws `name`: Bloom's one-path glyphs in a

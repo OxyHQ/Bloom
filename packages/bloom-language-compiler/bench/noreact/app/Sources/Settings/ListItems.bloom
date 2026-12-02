@@ -1,0 +1,68 @@
+// List rows on the DOM (ADR 0004): Bloom's `ListItem` as an app writes it. A titled row, one with
+// its supporting line, an avatar before and a time after, and Mention's who-to-follow row (its own
+// body, an avatar, a button at its end, a press that opens the profile). A press on a row, or on
+// its button, is written to a line, so a gate reads which one took it.
+
+private let PHOTO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAABJElEQVR42o2SQW0FMQwFzcAQfO0tEAJhIQRCIBhCIATCXuYeCIFgCIbwu9I/tKtuq0rv9MZWpIxFBBVMKEIVDqEJXXBhCFM4hSVsIYQURBRVTClKVQ6lKV1xZShTOZWlbCWUVEQMNcwoRjVer4+fWcY2wkhDpKAFK5TyPP3OLkQhCyIVrVj9a/qdqGRF5ECPh2l/KvNApKHtxlqjN7wxGvOOsiHS0X5f6PSOd0Zn3lF2RBz1r/ZwmtMdd4YznfMbTb88DHTcXxj0gQ/GYN5RjsvDROd9YdInPhmTeUc5Lw8nej790lOZ5+VhoQtb//CwyHV52OjGNmX/aXoTm9yXh0ADC0pQ45dbCnYQQcblIdHEkpLU5Eha0hNPRjKTM1nJTiLJ5BMsZdbAx28PjgAAAABJRU5ErkJggg=="
+
+private let rail = defineTokens({ avatarSize: { row: 36 }, space: { line: 2 } })
+
+public struct ListItems: View {
+  @State private var opened = ""
+  @State private var follows = 0
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .xs) {
+        ListItem("Notifications")
+        ListItem("Notifications").supporting("Mentions, replies and new followers")
+        ListItem("A row whose title is far too long to fit on one line of the page, so it ends early")
+          .supporting("And a supporting line that is just as long, so it also ends early on one line")
+        ListItem("Ana Pérez")
+          .supporting("@ana")
+          .prefix(Avatar("", { name: "Ana Pérez" }).size(rail.avatarSize.row))
+          .trailing(Text("2h").font(.sm).foreground(.muted))
+          .onPress { opened = "ana" }
+          .testID("ana")
+        ListItem("Oxy")
+          .supporting("oxy")
+          .prefix(Avatar(PHOTO, { name: "Oxy", placeholderColor: "#7C3AED" }).size(rail.avatarSize.row))
+          .content(VStack(spacing: rail.space.line) {
+            HStack(spacing: .xs) {
+              Text("Oxy").font(.md).weight(.semibold).leading("20px").lines(1)
+            }
+            Text("@oxy").font(.sm).leading("18px").foreground(.muted).lines(1)
+          })
+          .trailing(HStack(spacing: .md) {
+            Button("Follow") { follows += 1 }.size(.sm).testID("follow")
+          })
+          .onPress { opened = "oxy" }
+          .testID("oxy")
+        ListItem("Nobody")
+          .supporting("@nobody")
+          .prefix(Avatar("", { name: "Nobody", placeholderColor: "#0EA5E9" }).size(rail.avatarSize.row))
+          .content(VStack(spacing: rail.space.line) {
+            HStack(spacing: .xs) {
+              Text("A display name that is far too long for the rail").font(.md).weight(.semibold).leading("20px").lines(1)
+            }
+            Text("@a_handle_that_is_also_far_too_long_for_the_rail").font(.sm).leading("18px").foreground(.muted).lines(1)
+          })
+          .onPress { opened = "nobody" }
+          .testID("nobody")
+        ListItem("Named").supporting("Not pressable, named for assistive technology").label("A named row")
+        ListItem("Disabled").supporting("Its press does nothing").onPress { opened = "disabled" }.disabled().testID("disabled")
+        ListItem("Active").supporting("The open conversation").active(true).onPress { opened = "active" }.testID("active")
+        ListItem("Two lines")
+          .supporting("A supporting line long enough to wrap onto a second line of the row at a phone's width, and then a third one that ends")
+          .supportingLines(2)
+        ListItem("Adaptive")
+          .supporting("A supporting line long enough to wrap onto a second line of the row at a phone's width, and then a third one, and a fourth one that ends early at any width")
+          .supportingLines("adaptive")
+        ListItem("Compact").prefix(Avatar("", { name: "Compact" }).size(.xs)).density("compact").onPress { opened = "compact" }.testID("compact")
+        ListItem("With a footnote").supporting("@ana").prefix(Avatar("", { name: "Ana" }).size(rail.avatarSize.row)).footnote(Text("Followed by Bea and Carla").font(.xs))
+        Text("opened=\(opened) follows=\(follows)").testID("out")
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

@@ -1208,3 +1208,37 @@ fn a_collapsible_search_is_named_on_the_dom() {
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
     assert!(out.diagnostics[0].message.contains("`.collapsible`"), "{}", out.diagnostics[0].message);
 }
+
+/// List rows (the bench's ListItems screen): `ListItem` is the runtime's node, its slots, density
+/// and states its own modifiers, and `.onPress` its press target.
+#[test]
+fn list_items_are_the_runtimes_nodes() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/ListItems.bloom");
+    let root =
+        package("list-items", &[("Package.bloom", MANIFEST), ("Sources/Settings/ListItems.bloom", source)]);
+    let out = build(&root, "Sources/Settings/ListItems.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(
+        js.contains("m$supporting(ListItem(\"Notifications\"), \"Mentions, replies and new followers\")"),
+        "{js}"
+    );
+    assert!(js.contains("m$prefix(m$supporting(ListItem(\"Ana Pérez\"), \"@ana\"), m$size(Avatar("), "{js}");
+    assert!(js.contains("m$content(m$prefix(m$supporting(ListItem(\"Oxy\"), \"oxy\")"), "{js}");
+    assert!(js.contains("m$supportingLines(m$supporting(ListItem(\"Two lines\")"), "{js}");
+    assert!(js.contains("m$density(m$prefix(ListItem(\"Compact\")"), "{js}");
+    assert!(js.contains("m$active(m$supporting(ListItem(\"Active\")"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
+/// What a list row does not draw on the DOM yet (swipes, row actions, selection) is an error naming it.
+#[test]
+fn a_swiped_list_item_is_named_on_the_dom() {
+    let source = "public struct Rows: View {\n  var body: some View {\n    ListItem(\"Ana\").swipeEnabled(false)\n  }\n}\n";
+    let root =
+        package("swiped-rows", &[("Package.bloom", MANIFEST), ("Sources/Settings/Rows.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Rows.bloom", &dom());
+    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
+    assert!(out.diagnostics[0].message.contains("`.swipeEnabled`"), "{}", out.diagnostics[0].message);
+}
