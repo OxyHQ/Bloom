@@ -493,6 +493,7 @@ const NODES: &[&str] = &[
     "RawText",
     "TextEditor",
     "Menu",
+    "ListItem",
     "Section",
     "Item",
     "ErrorBoundary",
@@ -540,6 +541,8 @@ fn node_owns(node: &str, name: &str) -> bool {
             // A chip dims itself and takes no press (its close button neither); a chip row's
             // disabled state is what it says to assistive technology, as React Native's.
             | ("Chip" | "ChipRow", "disabled")
+            // A list row dims itself and takes no press; its `.label` is its name.
+            | ("ListItem", "disabled" | "label")
     )
 }
 
@@ -578,6 +581,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Button", "linkTone") => "LinkTone",
         ("Tabs", "style") => "TabsStyle",
         ("Tabs", "pressOpenTab") => "PressOpenTab",
+        ("ListItem", "density") => "ListItemDensity",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
         (_, "textCase") => "TextCase",
@@ -5286,9 +5290,10 @@ impl<'a> Emitter<'a> {
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
-        // tap), or, with none, a hold alone. Button and Action take no long press yet; a Chip's
-        // press and long press are its own (its pressed fill).
-        let pressable = !matches!(chain.name, "Button" | "Action" | "Chip");
+        // tap), or, with none, a hold alone. Button and Action take no long press yet.
+        // A list row's press is its own (its pressed tint and its name), not the view's.
+        let pressable = !matches!(chain.name, "Button" | "Action" | "Chip")
+            && !(chain.name == "ListItem" && !self.decls.views.contains_key("ListItem"));
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -6406,6 +6411,37 @@ impl<'a> Emitter<'a> {
                 ("AvatarGroup", "layout", Some(a)) if !matches!(&a.value.kind, ExprKind::ImplicitMember(l) if matches!(l.name.as_str(), "stack" | "row")) =>
                 {
                     self.unsupported(a.value.span, "AvatarGroup's cluster and conversation layouts");
+                    continue;
+                }
+                // A list row's slots: views drawn in it.
+                ("ListItem", "prefix" | "content" | "trailing", Some(a)) => self.view_arg(&a.value, indent),
+                // `.density("compact")`: the node's own density set, by name.
+                ("ListItem", "density", Some(a)) => {
+                    match self.file.checked.swift_tokens.get(&a.value.id).cloned().or_else(|| {
+                        match &a.value.kind {
+                            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                                [StrPart::Text(t)] => Some(t.clone()),
+                                _ => None,
+                            },
+                            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                            _ => None,
+                        }
+                    }) {
+                        Some(d) => format!("ListItemDensity.{}", token_name(&d)),
+                        None => format!("ListItemDensity.valueOf({})", self.expr(&a.value)),
+                    }
+                }
+                ("ListItem", "supporting", Some(a)) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    self.unsupported(a.value.span, "a list row's supporting view (a string is drawn)");
+                    continue;
+                }
+                (
+                    "ListItem",
+                    "footnote" | "attachments" | "link" | "onPrefetch" | "checkable" | "selecting"
+                    | "selectionLabel" | "rowActions" | "swipeActions" | "swipeEnabled" | "contextMenu",
+                    _,
+                ) => {
+                    self.unsupported(m.callee.span, format!("a list row's `.{name}`"));
                     continue;
                 }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
