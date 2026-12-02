@@ -5137,6 +5137,21 @@ impl<'a> Emitter<'a> {
     /// in the view's coroutine scope when it is `async`. Any other action (a closure, a
     /// closure-typed prop, a program function's `::f`) is passed as it is.
     fn press_action(&mut self, e: &Expr) -> String {
+        // `.onPress(c ? none : openAbout)`, `.onPress(c ? openA : openB)`: each branch a press of its
+        // own (a handler by name wrapped in a lambda), `none` no press; a lambda branch is
+        // parenthesised.
+        if let ExprKind::Ternary(c, a, b) = &e.kind {
+            let branch = |me: &mut Self, e: &Expr| match &e.kind {
+                ExprKind::None => "null".to_string(),
+                _ => {
+                    let text = me.press_action(e);
+                    if text.starts_with('{') { format!("({text})") } else { text }
+                }
+            };
+            let cond = self.expr(c);
+            let (a, b) = (branch(self, a), branch(self, b));
+            return format!("(if ({cond}) {a} else {b})");
+        }
         let text = self.expr(e);
         let handler = self
             .local_of(e)
@@ -6574,7 +6589,15 @@ impl<'a> Emitter<'a> {
                 binary(*op, a, b, count, int)
             }
             ExprKind::Ternary(c, a, b) => {
-                format!("(if ({}) {} else {})", self.expr(c), self.expr(a), self.expr(b))
+                // A closure in a branch is parenthesised (`(if (c) null else ({ open(x) }))`):
+                // bare, Kotlin reads `{ … }` as the branch's block, not as a lambda.
+                let branch = |me: &mut Self, e: &Expr| {
+                    let text = me.expr(e);
+                    if matches!(e.kind, ExprKind::Closure(_)) { format!("({text})") } else { text }
+                };
+                let cond = self.expr(c);
+                let (a, b) = (branch(self, a), branch(self, b));
+                format!("(if ({cond}) {a} else {b})")
             }
             // `await (a, b)` of `async let`s: all of them at once.
             ExprKind::Await(inner)
