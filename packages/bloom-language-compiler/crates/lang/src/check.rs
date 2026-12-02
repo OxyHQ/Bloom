@@ -4082,6 +4082,7 @@ impl<'o> Checker<'o> {
                 default: FieldDefault::None,
                 mutable: false,
                 null: false,
+                nullable: false,
             });
         }
         // `@Forwarded let ref: ViewRef<T>?`: the handle is `T`'s, resolved once every view of
