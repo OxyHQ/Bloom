@@ -44,7 +44,7 @@ cp "$HERE/tests/jvm/behaviour/"*.bloom "$OUT/behaviour-pkg/Sources/Behaviour/"
 mkdir -p "$OUT/regex-pkg/Sources/RegexSwift"
 printf 'let package = Package(\n  name: "RegexJvm",\n  platforms: [.android(26)],\n  targets: [.module("RegexSwift")]\n)\n' > "$OUT/regex-pkg/Package.bloom"
 cp "$C/test/packages/format-app/Sources/App/RegexSwift.bloom" "$OUT/regex-pkg/Sources/RegexSwift/"
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance main-actor:MainActorConformance regex:RegexConformance; do
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance main-actor:MainActorConformance regex:RegexConformance dialogs:DialogsConformance; do
   dir=${program%%:*}; harness=${program##*:}
   src="$HERE/tests/jvm/$dir"
   [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"
@@ -67,6 +67,11 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
   fi
   if [ "$dir" = regex ]; then
     std=(--std Regex); extra=("$STD/RegexExterns.kt")
+  fi
+  # dialogs: the standard library's Dialogs beside its externs (DialogsExterns.kt) and the host's
+  # requests (DialogQueue.kt, what DialogHost draws), answered by the harness.
+  if [ "$dir" = dialogs ]; then
+    std=(--std Dialogs); extra=("$STD/DialogsExterns.kt" "$STD/DialogQueue.kt")
   fi
   "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --out "$OUT/$dir/src"
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
