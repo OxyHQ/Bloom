@@ -1,0 +1,13 @@
+// A tab strip whose open tab, pressed again, reselects the screen (Explore's routed tabs).
+public struct Explore: View {
+  @State private var tab = "all"
+
+  var body: some View {
+    Tabs($tab) {
+      TabItem("all", "All")
+      TabItem("trending", "Trending")
+    }
+    .pressOpenTab(.reselect)
+    .style(.underline)
+  }
+}
