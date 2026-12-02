@@ -37,6 +37,20 @@ internal fun jsonMember(value: JSONValue, key: String): JSONValue {
   return if (map.containsKey(key)) map[key] else JSONAbsent
 }
 
+/**
+ * `value["key"]` or `value[i]` of a `JSONValue` (the checker's JSON reads): the object's member or the
+ * array's element, `null` (`none`) when the value is not an object or an array, has no such member
+ * or index, or holds JSON `null` there. A `none` receiver (`value?["key"]`) reads as `none`.
+ */
+fun bloomJsonRead(value: JSONValue, key: Any?): JSONValue {
+  val found = when (key) {
+    is String -> (value as? Map<*, *>)?.get(key)
+    is Number -> (value as? List<*>)?.getOrNull(key.toInt())
+    else -> null
+  }
+  return if (found === JSONAbsent) null else found
+}
+
 internal fun jsonKeys(value: JSONValue): List<String> =
   (value as? Map<*, *>)?.keys?.map { it as String } ?: emptyList()
 
