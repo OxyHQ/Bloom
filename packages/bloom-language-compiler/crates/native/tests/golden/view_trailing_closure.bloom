@@ -1,0 +1,36 @@
+// A trailing closure on a struct view fills its function prop, past a defaulted one left out
+// (`FlowAction(label:, pending:) { … }` with `var disabled = false` before `let action`).
+struct FlowAction: View {
+  let label: String
+  let pending: Bool
+  var disabled: Bool = false
+  let action: () -> Void
+
+  var body: some View {
+    Button(label) { action() }
+      .disabled(pending || disabled)
+  }
+}
+
+struct SubtleLink: View {
+  let label: String
+  var disabled: Bool = false
+  let action: () -> Void
+
+  var body: some View {
+    Button(label) { action() }
+      .disabled(disabled)
+  }
+}
+
+struct Screen: View {
+  @State var count: Int = 0
+
+  var body: some View {
+    VStack {
+      FlowAction(label: "Next", pending: false) { count += 1 }
+      FlowAction(label: "Again", pending: true, disabled: true) { count += 1 }
+      SubtleLink(label: "Back") { count -= 1 }
+    }
+  }
+}
