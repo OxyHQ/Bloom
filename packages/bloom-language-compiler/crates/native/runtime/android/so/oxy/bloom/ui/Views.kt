@@ -430,7 +430,7 @@ fun <T> VirtualList(
   // it (`.titleReveal(.onDock)`): 0 until the row is 12 from the header's foot, 1 once it is there
   // (Bloom's `HeaderDockProvider`). The lazy list's offsets start at its content's start, the
   // header's foot.
-  val firstSticky = sticky.firstOrNull()?.let { items[it].id }
+  val firstSticky = sticky.firstOrNull()?.let { keyOf(items[it], it) }
   val ramp = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
   val dock = remember(state, firstSticky, ramp) {
     firstSticky?.let { key ->
