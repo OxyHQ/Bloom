@@ -87,7 +87,10 @@ function LanguageVirtualList({
     if (target === undefined || target === null || !data) return;
     const index = data.findIndex((item, at) => Object.is(idOf(item as never, at), target));
     if (index < 0) return;
-    list.current?.scrollToIndex({ index });
+    // `scrollToIndex` is Bloom 24.3.0's; the peer allows 24.1.0, so an older Bloom skips it.
+    const handle = list.current;
+    if (typeof handle?.scrollToIndex === 'function') handle.scrollToIndex({ index });
+    else if (handle) warnNoScrollToIndex();
     write?.(undefined);
   }, [target, data, idOf, write]);
   const renderItem = useCallback(
@@ -101,6 +104,17 @@ function LanguageVirtualList({
     [row, draw.palette],
   );
   return createElement(BloomVirtualList as never, { ...props, ref: list, renderItem });
+}
+
+let warnedNoScrollToIndex = false;
+
+/** A Bloom older than 24.3.0 has no `VirtualListHandle.scrollToIndex`: said once, in development. */
+function warnNoScrollToIndex(): void {
+  if (process.env.NODE_ENV === 'production' || warnedNoScrollToIndex) return;
+  warnedNoScrollToIndex = true;
+  console.warn(
+    "[Bloom language] VirtualList's .scrollPosition(id:) did not scroll: this @oxy.so/bloom's VirtualList has no scrollToIndex. It needs @oxy.so/bloom 24.3.0 or later.",
+  );
 }
 
 const EMPTY: readonly unknown[] = Object.freeze([]);

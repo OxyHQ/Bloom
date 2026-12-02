@@ -26,9 +26,13 @@ export const ListItem = 'ListItem';
 export const ListSelectionBar = 'ListSelectionBar';
 /** The rows each `VirtualList` was asked to scroll to (`scrollToIndex`), through its handle, in order. */
 export const listScrolls: number[] = [];
+/** Set `scrollToIndex` false to draw the handle of a Bloom older than 24.3.0, which has none. */
+export const listHandle = { scrollToIndex: true };
 export function VirtualList({ ref, ...props }: { ref?: Ref<unknown> } & Record<string, unknown>) {
   useImperativeHandle(ref, () => ({
-    scrollToIndex: ({ index }: { index: number }) => listScrolls.push(index),
+    ...(listHandle.scrollToIndex
+      ? { scrollToIndex: ({ index }: { index: number }) => listScrolls.push(index) }
+      : {}),
     scrollToOffset: () => {},
     scrollTo: () => {},
   }));
