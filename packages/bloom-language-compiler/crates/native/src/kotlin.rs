@@ -575,6 +575,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Icon", "size") => "IconSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
+        ("Button", "linkTone") => "LinkTone",
         ("Tabs", "style") => "TabsStyle",
         ("Tabs", "pressOpenTab") => "PressOpenTab",
         (_, "contentFit") => "ContentFit",
@@ -5451,6 +5452,11 @@ impl<'a> Emitter<'a> {
                 }
                 _ => node_mods.push((name, call)),
             }
+        }
+        // `.linkTone(…)` gives way to a `.tint(…)` beside it, as React Native's Button reads the link
+        // palette only with no tone set: the runtime's tint defaults to primary and can't tell.
+        if chain.name == "Button" && node_mods.iter().any(|(name, _)| *name == "tint") {
+            node_mods.retain(|(name, _)| *name != "linkTone");
         }
         // A dashed or dotted border (`.border(…).borderStyle(.dashed)`); `solid` is the default.
         if let Some(style) = border_style.filter(|s| s != "solid") {
