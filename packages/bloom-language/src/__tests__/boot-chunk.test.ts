@@ -45,7 +45,12 @@ describe('the list family', () => {
     const fromBloom = readFileSync(join(src, 'controls/virtual-list.tsx'), 'utf8').match(
       /^import \{([^}]*)\} from '@oxy\.so\/bloom\/list';$/m,
     );
-    expect(fromBloom?.[1]?.trim()).toBe('VirtualList as BloomVirtualList');
+    // Only the component reaches the bundle: a `type` specifier is erased.
+    const values = fromBloom?.[1]
+      ?.split(',')
+      .map((name) => name.trim())
+      .filter((name) => name && !name.startsWith('type '));
+    expect(values).toEqual(['VirtualList as BloomVirtualList']);
     expect(imports('controls/list.tsx')).not.toContain('@oxy.so/bloom/screen');
   });
 
