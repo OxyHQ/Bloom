@@ -560,7 +560,8 @@ codec written. A `Codable` enum of plain cases is coded as its case's name (`"re
 payloads as Swift 5.5 synthesizes it, an object of its case's name holding the payloads by their
 labels (`{"circle": {"radius": 1}}`; `_0`, `_1`, … for unlabelled ones; `{"empty": {}}` for a case
 with none), and an unknown case is a decoding error naming the cases. A generic `Codable` enum is
-not yet. `Sendable` and other built-in protocols with nothing a body reads pass no witness.
+not yet. A `JSONValue` field (`[String: JSONValue]`, `[JSONValue]`) is free-form JSON, coded as it
+is: `JSONValue.self` decodes and encodes any value unchanged (TS's `unknown`, Kotlin's `Any?`). `Sendable` and other built-in protocols with nothing a body reads pass no witness.
 
 A type parameter may instead be bounded by a **shape**: a struct, a record type or a TS
 interface (`<T: ProfileGridEntry>`). A shape is structural, as TS's `T extends ProfileGridEntry`

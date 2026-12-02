@@ -7130,11 +7130,12 @@ impl<'a> Emitter<'a> {
                 }
             }
             ExprKind::Name(n) if n.contains("$$") => {
-                if self.decls.static_fns.contains(n) {
-                    format!("::{}", static_name(n))
-                } else {
-                    static_name(n)
-                }
+                // A static function as a value: its reference. One of a module not loaded beside
+                // this one (the standard library's `JSONValue$$decode` in a derived decoder,
+                // without `--std JSON`) is told by its type: a function, and no static `let`.
+                let function = self.decls.static_fns.contains(n)
+                    || (!self.decls.static_lets.contains(n) && matches!(self.ty_of(e), Some(Ty::Fn(_))));
+                if function { format!("::{}", static_name(n)) } else { static_name(n) }
             }
             // A top-level function as a value (`xs.map(format)`): a function reference.
             // (A name the checker types as a value, a member field named as a function, is the field.)

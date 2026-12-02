@@ -72,6 +72,17 @@ extension JSONValue {
   /// element that TS writes `null` (`["metrics", id, JSONValue.null]`), an object's member kept as
   /// `null`.
   public static let null: JSONValue = jsonNull()
+
+  /// Any JSON value, as it is: a `Codable` field of free-form JSON (`[String: JSONValue]`) keeps
+  /// what the wire holds, unchecked. Absent stays absent (left out when encoded); a field that
+  /// may be absent or `null` is a `JSONValue?`.
+  public static func decode(_ value: JSONValue, _ at: String) -> JSONValue { value }
+
+  /// The value as it is.
+  public static func encode(_ value: JSONValue) -> JSONValue { value }
+
+  /// The codec of JSON values, as they are.
+  public static let self: Codec<JSONValue> = Codec(decode: JSONValue.decode, encode: JSONValue.encode)
 }
 
 extension Error {

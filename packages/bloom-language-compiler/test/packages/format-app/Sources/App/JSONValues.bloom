@@ -1,0 +1,19 @@
+// A `JSONValue` field is free-form JSON, decoded and encoded as it is.
+
+public struct ModuleRef: Codable {
+  public let id: String
+  public let params: [String: JSONValue]? = none
+  public let raw: JSONValue
+  public let items: [JSONValue]
+}
+
+/// `text` decoded as a `ModuleRef` and encoded back.
+public func moduleRefRoundTrip(_ text: String) throws -> String {
+  let ref = try JSON.decode(ModuleRef.self, from: text)
+  return JSON.encode(ModuleRef.self, ref)
+}
+
+/// `text` decoded as a `JSONValue`, by its codec, and encoded back.
+public func jsonValueRoundTrip(_ text: String) throws -> String {
+  JSON.encode(JSONValue.self, try JSON.decode(JSONValue.self, from: text))
+}
