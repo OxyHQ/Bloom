@@ -518,6 +518,13 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
   private val warm = RenderNode("BloomMaterial.warmPage")
   private var warmedVersion = -1
   private var warms = 0
+  // The draws the feed brings under the glass only later (an image under a rounded clip, an avatar,
+  // an emoji, a gradient, a border), drawn once into a small layer as the page first shows: their
+  // GPU programs are made then, not when such a row first scrolls into the band mid-fling (new
+  // programs in "flush layers", 3-15 ms each: new content always enters the screen through the band
+  // at the bottom, so warming the page as it is cannot reach it). One clip kind a frame.
+  private val warmOps = RenderNode("BloomMaterial.warmOps")
+  private var opsStep = 0
 
   init {
     setWillNotDraw(false)
@@ -562,6 +569,7 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
     canvas.save()
     canvas.translate(-ox, -oy)
     warmPage(canvas)
+    warmOps(canvas)
     // Every drawn surface's state first, then the bands their glass samples.
     bandOf.clear()
     for (surface in surfaces) {
@@ -661,6 +669,22 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
     canvas.restoreToCount(save)
     // Drawn this frame only: its layer goes with the next.
     postOnAnimation { warm.discardDisplayList() }
+  }
+
+  private fun warmOps(canvas: Canvas) {
+    if (opsStep >= OpWarm.STEPS || !backdrop.node.hasDisplayList()) return
+    warmOps.setPosition(0, 0, OpWarm.SIZE, OpWarm.SIZE)
+    warmOps.setUseCompositingLayer(true, null)
+    warmOps.setAlpha(WARM_ALPHA)
+    val recording = warmOps.beginRecording(OpWarm.SIZE, OpWarm.SIZE)
+    OpWarm.draw(recording, opsStep)
+    warmOps.endRecording()
+    val save = canvas.save()
+    canvas.clipRect(0f, 0f, 1f, 1f)
+    canvas.drawRenderNode(warmOps)
+    canvas.restoreToCount(save)
+    opsStep++
+    if (opsStep < OpWarm.STEPS) postInvalidateOnAnimation() else postOnAnimation { warmOps.discardDisplayList() }
   }
 
   companion object {
@@ -848,5 +872,82 @@ fun rememberLongPressTick(): () -> Unit {
   val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
   return remember(haptics) {
     { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+  }
+}
+
+/**
+ * What a feed draws, as the band's layer draws it: each of these once under each kind of clip
+ * Compose gives a row (none, a rounded rect, a circle, a path), so the GPU programs of a row that
+ * reaches the glass only later already exist ([WindowGlass]'s warmOps).
+ */
+private object OpWarm {
+  const val SIZE = 96
+  const val STEPS = 4
+  private val paint = android.graphics.Paint()
+  private val software by lazy {
+    android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888).apply {
+      eraseColor(0xFF3366CC.toInt())
+      setPixel(0, 0, 0x80FFFFFF.toInt())
+    }
+  }
+  // Images arrive as hardware bitmaps (Coil's default).
+  private val hardware by lazy { software.copy(android.graphics.Bitmap.Config.HARDWARE, false) }
+  private val gradient = android.graphics.LinearGradient(0f, 0f, 0f, 20f, 0x00000000, 0x99000000.toInt(), android.graphics.Shader.TileMode.CLAMP)
+
+  fun draw(c: Canvas, step: Int) {
+    val save = c.save()
+    when (step) {
+      1 -> c.clipPath(android.graphics.Path().apply { addRoundRect(RectF(1f, 1f, 95f, 95f), 12f, 12f, android.graphics.Path.Direction.CW) })
+      2 -> c.clipPath(android.graphics.Path().apply { addRoundRect(RectF(1f, 1f, 95f, 95f), 47f, 47f, android.graphics.Path.Direction.CW) })
+      3 -> c.clipPath(android.graphics.Path().apply {
+        moveTo(48f, 1f)
+        cubicTo(90f, 1f, 95f, 6f, 95f, 48f)
+        cubicTo(95f, 90f, 90f, 95f, 48f, 95f)
+        cubicTo(6f, 95f, 1f, 90f, 1f, 48f)
+        cubicTo(1f, 6f, 6f, 1f, 48f, 1f)
+        close()
+      })
+    }
+    val p = paint
+    p.reset()
+    p.isAntiAlias = true
+    p.color = 0xFF202020.toInt()
+    c.drawRect(0f, 0f, 40f, 10f, p)
+    p.color = 0x80FF0000.toInt()
+    c.drawRect(3.5f, 12.25f, 40.5f, 20.75f, p)
+    p.color = 0xFF00AA00.toInt()
+    c.drawRoundRect(42f, 0f, 94f, 20f, 10f, 10f, p)
+    c.drawRoundRect(42f, 22f, 94f, 40f, 6f, 3f, p)
+    p.color = 0x99336699.toInt()
+    c.drawCircle(12f, 34f, 10f, p)
+    c.drawOval(24f, 24f, 40f, 44f, p)
+    p.style = android.graphics.Paint.Style.STROKE
+    p.strokeWidth = 1f
+    c.drawRoundRect(2f, 46f, 40f, 58f, 6f, 6f, p)
+    c.drawCircle(52f, 52f, 6f, p)
+    p.strokeWidth = 2f
+    c.drawLine(62f, 46f, 94f, 58f, p)
+    p.style = android.graphics.Paint.Style.FILL
+    c.drawPath(android.graphics.Path().apply { moveTo(66f, 42f); lineTo(94f, 42f); lineTo(80f, 56f); close() }, p)
+    p.shader = gradient
+    c.drawRect(0f, 60f, 30f, 80f, p)
+    p.shader = null
+    p.isFilterBitmap = true
+    c.drawBitmap(software, android.graphics.Rect(2, 2, 14, 14), RectF(32f, 60f, 62f, 90f), p)
+    c.drawBitmap(hardware, android.graphics.Rect(2, 2, 14, 14), RectF(64f, 60f, 94f, 90f), p)
+    p.alpha = 128
+    c.drawBitmap(hardware, null, RectF(0f, 80f, 16f, 96f), p)
+    p.alpha = 255
+    p.isFilterBitmap = false
+    c.drawBitmap(hardware, 18f, 80f, p)
+    c.drawBitmap(software, 18f, 80f, null)
+    val layer = c.saveLayerAlpha(0f, 0f, 20f, 20f, 128)
+    c.drawRect(0f, 0f, 20f, 20f, p)
+    c.restoreToCount(layer)
+    p.color = 0xFF000000.toInt()
+    p.textSize = 14f
+    c.drawText("Ag", 36f, 94f, p)
+    c.drawText("\uD83D\uDE00", 60f, 94f, p)
+    c.restoreToCount(save)
   }
 }
