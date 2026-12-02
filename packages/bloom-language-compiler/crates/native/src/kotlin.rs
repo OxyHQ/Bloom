@@ -3215,6 +3215,14 @@ impl<'a> Emitter<'a> {
         (format!("<{}> ", heads.join(", ")), where_clause)
     }
 
+    /// Whether `name` is one of the view's `static let`s (`static let fallback = …`).
+    fn view_static(v: &ViewDecl, name: &str) -> bool {
+        v.surface.iter().flat_map(|b| b.members.iter()).any(|m| {
+            m.modifiers.is_static
+                && matches!(&m.kind, TypeMemberKind::Stored { name: n, mutable: false, value: Some(_), .. } if n.name == name)
+        })
+    }
+
     fn view(&mut self, vis: &str, v: &ViewDecl) -> String {
         // A view's `static let fallback = …`: the type's top-level constant (`Card__fallback`), which
         // its own body reads unqualified too.
@@ -3360,6 +3368,15 @@ impl<'a> Emitter<'a> {
                 }
                 Member::State(s) => {
                     self.unsupported(s.span, format!("`@{}`", s.attr.word()));
+                }
+                // A `static let` (`view`): its body's unqualified name reads the type's constant,
+                // built once at the top level, never the value again on every recomposition.
+                Member::Let(l)
+                    if let PatternKind::Bind(n) = &l.pattern.kind
+                        && Self::view_static(v, &n.name) =>
+                {
+                    let constant = static_name(&bloom_lang::backend::mangle(&v.name.name, &n.name, true));
+                    let _ = writeln!(body, "  val {} = {constant}", kw(&n.name));
                 }
                 Member::Let(l) => body.push_str(&self.let_stmt(l, 1)),
                 Member::Fn(f) => body.push_str(&self.func("", f, None, 1)),
