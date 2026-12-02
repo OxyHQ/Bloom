@@ -8,7 +8,6 @@ import {
   GestureMotionNode,
   MotionNode,
   PressMotionNode,
-  PressScaleNode,
   ScrollLinkedMotionNode,
   ThemedMotion,
 } from './motion-node';
@@ -17,7 +16,6 @@ import { NumericRoll, TextRoll } from './text-roll';
 defineMotionLayer({
   MotionNode,
   PressMotionNode,
-  PressScaleNode,
   GestureMotionNode,
   ScrollLinkedMotionNode,
   ThemedMotion,

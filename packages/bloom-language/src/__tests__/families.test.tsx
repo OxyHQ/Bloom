@@ -82,14 +82,6 @@ const VIEWS: readonly (readonly [
     'motion',
     ({ VStack, namespace }) => VStack().matchedGeometry('hero', namespace),
   ],
-  [
-    'pressScale',
-    'motion',
-    ({ VStack }) =>
-      VStack()
-        .onPress(() => {})
-        .pressScale(),
-  ],
   ['contentTransition', 'motion', ({ Text }) => Text('1').contentTransition('numericText')],
   [
     'alert',
@@ -142,12 +134,29 @@ describe('the feature families', () => {
     ).not.toThrow();
   });
 
-  it('every modifier that moves a node is the motion family’s, but the two that only shape a motion another plays', () => {
+  it('a press and nothing else that plays draws with no family loaded: the core draws `.pressScale()`', () => {
+    expect(MODIFIER_FAMILY.pressScale).toBeUndefined();
+    const lang = core();
+    const pressed = lang
+      .VStack(lang.Text('a'))
+      .onPress(() => {})
+      .pressScale();
+    expect(() => lang.draw(lang.toElement(pressed))).not.toThrow();
+    // With anything that plays beside it, it is the motion layer's, and names its import.
+    expect(() => lang.draw(lang.toElement(pressed.animation('smooth', 1)))).toThrow(
+      "`.animation()` needs `import '@oxy.so/bloom-language/motion'`",
+    );
+  });
+
+  it('every modifier that moves a node is the motion family’s, but the two that only shape a motion another plays and the press the core draws', () => {
     // `.delay()` and `.anchor()` alone rest still (render.tsx, `restsStill`): they take effect
     // only beside a modifier that plays, which is the family's and brings its import.
-    const SHAPES_ONLY = new Set(['delay', 'anchor']);
+    // `.pressScale()` alone is core's (motion/press-scale.tsx); beside one that plays, that one
+    // brings the import.
+    const NOT_THE_FAMILYS = new Set(['delay', 'anchor', 'pressScale']);
     for (const kind of MOTION_KINDS)
-      if (!SHAPES_ONLY.has(kind)) expect([kind, MODIFIER_FAMILY[kind]]).toEqual([kind, 'motion']);
+      if (!NOT_THE_FAMILYS.has(kind))
+        expect([kind, MODIFIER_FAMILY[kind]]).toEqual([kind, 'motion']);
     // A text's roll plays through the motion layer too.
     expect(MODIFIER_FAMILY.contentTransition).toBe('motion');
   });

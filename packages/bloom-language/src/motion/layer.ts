@@ -8,6 +8,8 @@
  *
  * A node that needs the layer when it is not loaded throws, in every
  * environment, naming the import: an animation is never dropped in silence.
+ * `.pressScale()` alone needs none of it: the renderer draws it with
+ * `PressScaleNode` (press-scale.tsx), core's own.
  */
 import type { ComponentType, ReactElement, ReactNode } from 'react';
 
@@ -17,7 +19,6 @@ import type { Modifier } from '../node';
 export interface MotionLayer {
   readonly MotionNode: ComponentType<never>;
   readonly PressMotionNode: ComponentType<never>;
-  readonly PressScaleNode: ComponentType<never>;
   readonly GestureMotionNode: ComponentType<never>;
   readonly ScrollLinkedMotionNode: ComponentType<never>;
   readonly ThemedMotion: ComponentType<never>;

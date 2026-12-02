@@ -254,6 +254,7 @@ import {
   type Outer,
 } from './motion/plan';
 import { motionLayer } from './motion/layer';
+import { PressScaleNode } from './motion/press-scale';
 import { DepthStack } from './depth-stack';
 import { resolveAnchor, resolveDelay, resolveRotation, resolveScale } from './motion/tokens';
 import { PRESS_HOST_STYLE, ServerStyleSheet } from '@oxy.so/bloom/styles';
@@ -1393,6 +1394,16 @@ function drawMoving(
 ): ReactElement {
   const { palette } = ctx;
   const motion = p.motion as MotionPlan;
+  const props = {
+    key: p.id ?? key,
+    motion,
+    exit: p.id !== undefined && motion.transition !== undefined,
+    scope: ctx.animation,
+    content: (outer: Outer) => drawNode(node, p, ctx, undefined, outer),
+  };
+  // A press and nothing else that plays (no gesture, no colours): core's own, no layer.
+  if (motion.scrollLinked === undefined && pressesOnly(motion, ctx.animation))
+    return draw(PressScaleNode, props);
   // The motion layer is `/motion`'s: a node that plays without it throws, naming the import.
   const layer = motionLayer(node.modifiers);
   const component =
@@ -1403,18 +1414,9 @@ function drawMoving(
           motion.pinch !== undefined ||
           motion.doubleTap !== undefined
         ? layer.GestureMotionNode
-        : pressesOnly(motion, ctx.animation)
-          ? layer.PressScaleNode
-          : motion.pressScale
-            ? layer.PressMotionNode
-            : layer.MotionNode;
-  const props = {
-    key: p.id ?? key,
-    motion,
-    exit: p.id !== undefined && motion.transition !== undefined,
-    scope: ctx.animation,
-    content: (outer: Outer) => drawNode(node, p, ctx, undefined, outer),
-  };
+        : motion.pressScale
+          ? layer.PressMotionNode
+          : layer.MotionNode;
   // Native: a node that animates its colours takes its tree's paint (with the
   // surface fill, under `OnSurface`, when it paints it).
   if (!motion.colors || IS_WEB) return draw(component, props);

@@ -69,6 +69,12 @@ fn a_feature_familys_modifier_imports_its_family_and_a_plain_view_none() {
     let out = bloom_lang::compile(moving, "Pop.bloom", &bloom_lang::Options::default());
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
     assert_eq!(family_imports(&out.code), ["motion"], "{}", out.code);
+    // A press alone is the core renderer's (motion/press-scale.tsx): no motion layer to load.
+    let pressed = "public struct Press: View {\n  var body: some View { Button(\"a\") {}.pressScale() }\n}\n";
+    let out = bloom_lang::compile(pressed, "Press.bloom", &bloom_lang::Options::default());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(out.code.contains(".pressScale()"), "{}", out.code);
+    assert!(family_imports(&out.code).is_empty(), "{}", out.code);
 }
 
 /// Every emitted module that calls a modifier of the table imports the modifier's family.

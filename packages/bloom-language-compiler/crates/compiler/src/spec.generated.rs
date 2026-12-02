@@ -349,7 +349,6 @@ pub const MODIFIER_FAMILIES: &[(&str, &str)] = &[
     ("onDoubleTap", "motion"),
     ("pinch", "motion"),
     ("popover", "overlays"),
-    ("pressScale", "motion"),
     ("repeatForever", "motion"),
     ("rotation", "motion"),
     ("scale", "motion"),
