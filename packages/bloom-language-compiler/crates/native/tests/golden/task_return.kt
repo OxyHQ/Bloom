@@ -23,7 +23,7 @@ fun Loader(modifier: Modifier = Modifier) {
       }
     }
   }
-  LaunchedEffect(Unit) {
+  LaunchedEffect(Unit) { bloomCatching {
     try {
       items = fetch()
     } catch (error: Throwable) {
@@ -33,6 +33,6 @@ fun Loader(modifier: Modifier = Modifier) {
       }
       failed = true
     }
-  }
+  } }
 }
 
