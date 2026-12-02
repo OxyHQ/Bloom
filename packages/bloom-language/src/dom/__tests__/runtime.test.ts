@@ -45,6 +45,9 @@ import {
   m$font,
   m$leading,
   m$weight,
+  m$inverted,
+  m$style,
+  m$safeAreaPadding,
   m$dismissOnBackdrop,
   m$header,
   m$label,
@@ -724,6 +727,46 @@ describe("Bloom's type ramp", () => {
     expect(a!.style.getPropertyValue('--bl-ramp-leading')).toBe('initial');
     expect(b!.style.getPropertyValue('font-family')).toContain('JetBrains Mono');
     expect(b!.style.getPropertyValue('--bl-text-size')).toBe('');
+    dispose();
+  });
+});
+
+describe("the sign-in banner's pieces", () => {
+  test('.inverted() turns a button over; a plain button is no material', () => {
+    const root = host();
+    const dispose = mount(
+      () =>
+        VStack(
+          m$inverted(m$style(Button(Text('Create account')), 'solid')),
+          m$style(Button(Text('Sign in')), 'plain'),
+        ),
+      root,
+    );
+    const [inverted, plain] = [...root.querySelectorAll<HTMLElement>('.bl-button')];
+    expect(inverted!.classList.contains('bl-button-inverted')).toBe(true);
+    expect(inverted!.classList.contains('bl-material')).toBe(true);
+    expect(plain!.classList.contains('bl-material')).toBe(false);
+    dispose();
+  });
+
+  test(".safeAreaPadding(.bottom) adds the device's inset to the view's own padding", () => {
+    const root = host();
+    const dispose = mount(
+      () =>
+        VStack(
+          m$safeAreaPadding(m$padding(VStack(Text('a')), 'lg'), 'bottom'),
+          m$safeAreaPadding(VStack(Text('b')), 'horizontal'),
+        ),
+      root,
+    );
+    const [, a, b] = [...root.querySelectorAll<HTMLElement>('.bl-v')];
+    // jsdom does not parse `env()`: the browser gate (bench `Banner`) draws it.
+    expect(a!.style.getPropertyValue('padding-bottom')).toMatch(
+      /^calc\(16px \+ env\(.*safe-area-inset-bottom.*\)\)$/,
+    );
+    expect(a!.style.getPropertyValue('padding-top')).toBe('16px');
+    // A side it does not name keeps its own (jsdom drops a bare `env()` it names).
+    expect(b!.style.getPropertyValue('padding-bottom')).toBe('');
     dispose();
   });
 });

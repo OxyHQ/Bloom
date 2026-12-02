@@ -458,6 +458,48 @@ for (const style of BUTTON_STYLES) {
     );
   }
 }
+// An inverted button (`.inverted()`): Bloom's `inverted`, the page's reading pair turned over (the
+// text colour its fill, the background its label: `Button.web.tsx`'s `colors`), whatever its tone.
+for (const style of BUTTON_STYLES.filter((s) => s !== 'glass' && s !== 'glassProminent')) {
+  const key = `${style}-inverted`;
+  const paints = (rungs: typeof RUNGS) =>
+    rungs
+      .map(({ at, steps, depth }) =>
+        moded(at, (mode) => {
+          const step = steps[mode][depth]!;
+          const layer = resolveSurfaceLayer(step.theme, step.surface, step.level);
+          const palette = resolveButtonPalette(
+            style,
+            step.theme,
+            'neutral',
+            { background: step.theme.colors.text, foreground: step.theme.colors.background },
+            layer.fill,
+            'surface',
+          );
+          return {
+            [`--bl-b-${key}`]: palette.rest.background,
+            [`--bl-b-${key}-fg`]: palette.rest.foreground,
+            [`--bl-b-${key}-bd`]: palette.rest.border,
+            [`--bl-b-${key}-bw`]: `${palette.borderWidth}px`,
+            [`--bl-b-${key}-h`]: palette.hover.background,
+            [`--bl-b-${key}-a`]: palette.active.background,
+            [`--bl-b-${key}-d`]: palette.disabled.background,
+            [`--bl-b-${key}-dfg`]: palette.disabled.foreground,
+            [`--bl-b-${key}-sh`]: palette.shadow ? BUTTON_SHADOW[mode] : 'none',
+          };
+        }),
+      )
+      .join('\n');
+  const cls = `.bl-button.bl-button-${style}.bl-button-inverted`;
+  needs(
+    ['bl-button-inverted', style],
+    `${paints(RUNGS.filter((rung) => rung.needs.length === 0))}\n${cls}{--bl-btn-bg:var(--bl-b-${key});--bl-btn-fg:var(--bl-b-${key}-fg);--bl-btn-bd:var(--bl-b-${key}-bd);--bl-btn-bw:var(--bl-b-${key}-bw);--bl-btn-h:var(--bl-b-${key}-h);--bl-btn-a:var(--bl-b-${key}-a);--bl-btn-d:var(--bl-b-${key}-d);--bl-btn-dfg:var(--bl-b-${key}-dfg);--bl-btn-sh:var(--bl-b-${key}-sh)}`,
+  );
+  needs(
+    ['bl-dialog', 'bl-button-inverted', style],
+    paints(RUNGS.filter((rung) => rung.needs.length > 0)),
+  );
+}
 // Button sizes: Bloom's geometry (a pointer's; the touch target is the hit area, not the paint).
 for (const size of spec.enums.controlSize as string[]) {
   const g = resolveButtonGeometry(size);
