@@ -1,0 +1,20 @@
+// `toast(…)` (the checker's CallRes::Toast) on Kotlin: the runtime's `toast`, its options as named
+// arguments (`type`, `description`, `duration`, `id`), from a view's action and from a function.
+public struct Saver: View {
+  var body: some View {
+    VStack {
+      Button("Save") { toast("Saved") }
+      Button("Fail") { toast("Couldn't save", type: "error", description: "Try again later") }
+    }
+  }
+}
+
+public func failed(_ message: String) {
+  toast(message, type: "error")
+}
+
+public func uploading() -> Bool {
+  toast("Uploading…", type: "loading", id: "upload")
+  toast("Uploaded", type: "success", duration: 5000, id: "upload")
+  return true
+}
