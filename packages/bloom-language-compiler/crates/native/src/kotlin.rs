@@ -1504,6 +1504,20 @@ impl<'a> Emitter<'a> {
     /// Whether `e` is typed and never `none` (`?.` on it is read as `.`, B0951's warning).
     fn never_none(&self, e: &Expr) -> bool {
         matches!(self.ty_of(e), Some(t) if !matches!(t, Ty::Option(_) | Ty::Foreign(_) | Ty::Unknown | Ty::Var(_)))
+        }
+    /// `E.allCases`: the enum class's `entries`, less an `@unknownCase`'s case (no case to list,
+    /// as on TS).
+    fn all_cases(&self, n: &str) -> String {
+        let unknown = self.file.checked.defs.iter().find_map(|d| match &d.kind {
+            bloom_lang::backend::DefKind::Enum(variants) if d.name == n => {
+                variants.iter().find(|v| v.unknown).map(|v| v.name.clone())
+            }
+            _ => None,
+        });
+        match unknown {
+            Some(case) => format!("{n}.entries.filter {{ it != {n}.{} }}", kw(&case)),
+            None => format!("{n}.entries"),
+        }
     }
 
     /// `ty` as Bloom writes it, from the checker's definitions.
@@ -7999,7 +8013,7 @@ impl<'a> Emitter<'a> {
             && let ExprKind::Name(n) = &base.kind
             && self.decls.enums.contains_key(n)
         {
-            return format!("{n}.entries");
+            return self.all_cases(n);
         }
         // `T.m`, a static member: its top-level declaration (`Post.self` is `Post__self`), a
         // function read as a value being a reference to it.
@@ -8113,7 +8127,7 @@ impl<'a> Emitter<'a> {
         {
             // `PrefKey.allCases` (`CaseIterable`): an enum class's `entries`.
             if field.name == "allCases" {
-                return format!("{n}.entries");
+                return self.all_cases(n);
             }
             if info.has_payload() {
                 return format!("{n}.{}", case_class(&field.name));

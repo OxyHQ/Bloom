@@ -97,6 +97,12 @@ for ts in "$std"/*.ts; do
   # tsc reads `./Core.bloom` as the module `./Core`, which the copy is.
   sed -E 's/from "\.\/([A-Za-z]+)\.bloom"/from ".\/\1"/' "$ts" > "$out/$name"
 done
+# Package-compiled fixtures (tests/fixtures/stdlib), against the standard library they import: an
+# `@unknownCase` enum's case outside its TS union, compared and built as the enum.
+for snap in unknown-case; do
+  sed -E 's/from "\.\.\/\.\.\/\.bloom\/std\/Bloom\/([A-Za-z]+)\.bloom"/from ".\/\1"/' \
+    "$here/../fixtures/stdlib/$snap.ts.snap" > "$out/fixture-$snap.ts"
+done
 tsc="${TSC:-$(cd "$compiler/../.." && pwd)/node_modules/.bin/tsc}"
 # `data.ts` is checked against the data layer's own sources (`packages/bloom-data`).
 data="$(cd "$compiler/../bloom-data" && pwd)/src"

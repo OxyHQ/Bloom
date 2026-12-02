@@ -570,9 +570,10 @@ pub fn load_with_std(dir: &Path, std: &[&str]) -> Result<Program, Vec<Problem>> 
 }
 
 /// The standard library modules a module's Bloom code calls into: `JSON`'s coders read `URL`s
-/// and `Date`s (`Time`). `--std JSON` brings them.
+/// and `Date`s (`Time`), and log an `@unknownCase` enum's unknown values (`Logger`). `--std JSON`
+/// brings them.
 const STD_DEPENDS: &[(&str, &[&str])] = &[
-    ("JSON", &["Core", "URL", "Time"]),
+    ("JSON", &["Core", "URL", "Time", "Logger"]),
     ("URL", &["Core"]),
     ("Time", &["Core", "Localization"]),
     ("Localization", &["Core"]),

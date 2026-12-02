@@ -231,6 +231,9 @@ pub struct VariantDef {
     /// An `enum Tab: String`'s (or `: Int`'s) raw value (Swift's): written, or the case's name
     /// (`String`), or the one before it plus one (`Int`, from 0). In TS the case is its raw value.
     pub raw: Option<RawValue>,
+    /// `@unknownCase(other)`'s case: what an unlisted raw value decodes to. Not in the TS union
+    /// (TS's contracts list the known values), nor in `allCases` on either backend.
+    pub unknown: bool,
 }
 
 /// A raw-value enum's case's value (`VariantDef::raw`).
