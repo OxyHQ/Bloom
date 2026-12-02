@@ -138,3 +138,25 @@ test('a cold link to a sheet stays open after the pager reports its first page',
   ).toBe('search');
   act(() => (r as ReactTestRenderer).unmount());
 });
+
+test('canDismiss: a route over the first, or a tab other than the root', () => {
+  const store = new RouterStore(spec);
+  expect(store.canGoBack()).toBe(false);
+  store.push({ tag: 'post', id: '1' });
+  expect(store.canGoBack()).toBe(true);
+  store.back();
+  expect(store.canGoBack()).toBe(false);
+});
+
+test('with no stack registered, dismiss and canDismiss are expo-router’s back', () => {
+  jest.isolateModules(() => {
+    const back = jest.fn();
+    jest.doMock('expo-router', () => ({ router: { back, canGoBack: () => true } }), {
+      virtual: true,
+    });
+    const routing = require('../stdlib/Bloom/routing') as typeof import('../stdlib/Bloom/routing');
+    expect(routing.navigationCanGoBack()).toBe(true);
+    routing.navigationBack();
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+});

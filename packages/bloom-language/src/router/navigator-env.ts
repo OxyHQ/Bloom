@@ -12,9 +12,11 @@ export function useNavigatorEnv(): Env {
   const router = useRouter();
   return useMemo(
     () =>
-      navigatorEnv((href, params) =>
-        router.push((params ? { pathname: href, params } : href) as Href),
-      ),
+      navigatorEnv((href, params, options) => {
+        const to = (params ? { pathname: href, params } : href) as Href;
+        if (options?.replace) router.replace(to);
+        else router.push(to);
+      }),
     [router],
   );
 }

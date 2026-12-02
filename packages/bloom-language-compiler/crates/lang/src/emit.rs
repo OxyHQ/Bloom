@@ -7267,9 +7267,14 @@ impl<'a> Emitter<'a> {
                 };
                 let mut values: Vec<Frag> =
                     call.args.iter().filter(|a| a.label.is_none()).map(|a| self.expr(&a.value)).collect();
+                // `navigate(…, replace: true)`: an option, not a route parameter.
+                let is_replace = |a: &&crate::ast::Arg| {
+                    res == CallRes::Navigate && a.label.as_ref().is_some_and(|l| l.name == "replace")
+                };
                 let named: Vec<Frag> = call
                     .args
                     .iter()
+                    .filter(|a| !is_replace(a))
                     .filter_map(|a| a.label.as_ref().map(|l| (l, a)))
                     .map(|(label, a)| {
                         let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
@@ -7277,8 +7282,16 @@ impl<'a> Emitter<'a> {
                         entry
                     })
                     .collect();
+                let replace = call.args.iter().find(is_replace);
                 if !named.is_empty() {
                     values.push(Frag::join(named, ", ").wrap("{ ", " }"));
+                } else if replace.is_some() {
+                    values.push(Frag::of("undefined"));
+                }
+                if let Some(replace) = replace {
+                    let mut option = Frag::of("{ replace: ");
+                    option.f(self.expr(&replace.value)).s(" }");
+                    values.push(option);
                 }
                 let mut out = Frag::at(call.callee.span, name);
                 if name == "$navigate" {

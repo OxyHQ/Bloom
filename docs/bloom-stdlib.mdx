@@ -1339,7 +1339,11 @@ Goes to `route` in place of the screen in front.
 
 ### `func dismiss()`
 
-Back to the screen under this one (or closes the sheet in front).
+Back to the screen under this one (or closes the sheet in front). On an expo-router app that registers no stack, expo-router's `router.back()`.
+
+### `func canDismiss() -> Bool`
+
+Whether `dismiss()` has somewhere to go back to: a screen under this one, a tab other than the first, or (with no stack registered) expo-router's history.
 
 ### `func href<R>(_ route: R) -> String`
 
