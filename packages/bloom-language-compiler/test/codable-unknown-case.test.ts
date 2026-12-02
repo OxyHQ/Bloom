@@ -85,9 +85,9 @@ it('throws an EncodingError for the unknown case, and encodes the others', () =>
     kind: 'quote_post',
     kinds: ['reply'],
   });
-  expect(thrown(() => m.encodeWirePost({ id: 'p5', kind: 'other', kinds: [] }))).toBe(
-    'PostKind: `.other` is the unknown case, with no value of its own to encode',
-  );
+  expect(
+    thrown(() => m.encodeWirePost({ id: 'p5', kind: 'other' as string as PostKind, kinds: [] })),
+  ).toBe('PostKind: `.other` is the unknown case, with no value of its own to encode');
 });
 
 it('lists the known kinds only, and matches and builds the unknown one', () => {
