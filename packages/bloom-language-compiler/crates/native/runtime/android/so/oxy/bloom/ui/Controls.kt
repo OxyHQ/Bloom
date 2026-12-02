@@ -44,6 +44,13 @@ private val LocalMenuSelection = staticCompositionLocalOf<MenuSelection<Any?>?> 
 private val LocalMenuDismiss = staticCompositionLocalOf<() -> Unit> { {} }
 
 /**
+ * What pressing a trigger opens (a `Menu`'s rows), for the control its label is. A `Button` there
+ * presses as itself and then opens it, as React's `TriggerSlot` composes the child's `onPress` with
+ * the trigger's: the button's own press would otherwise take the tap, and the menu never open.
+ */
+internal val LocalTriggerPress = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/**
  * `Menu(label) { … }`: the label, which opens its rows in a popup over the screen. The trigger keeps
  * to the start of its stack's cross axis (the top of a row, the leading side of a column), whatever
  * the stack's `.align`, as React Native's trigger does (`TriggerSlot`'s wrapper is
@@ -54,7 +61,9 @@ fun Menu(label: @Composable () -> Unit, modifier: Modifier = Modifier, content: 
   var open by remember { mutableStateOf(false) }
   // Innermost, so a parent-data modifier the caller passes (`.alignSelf`) is applied after it and wins.
   Box(modifier.bloomAlignSelf(SelfAlign.start)) {
-    Box(Modifier.clickable { open = true }) { label() }
+    Box(Modifier.clickable { open = true }) {
+      CompositionLocalProvider(LocalTriggerPress provides { open = true }) { label() }
+    }
     if (open) {
       Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
         val shape = RoundedCornerShape(Corner.md)
