@@ -1,0 +1,6 @@
+import { type Subscriptions } from "./FixedLets.bloom";
+
+export function three(): Subscriptions {
+return { paidSubscriptionsAvailable: false, kind: "subscriptions", version: 2, note: "", count: 3 };
+}
+

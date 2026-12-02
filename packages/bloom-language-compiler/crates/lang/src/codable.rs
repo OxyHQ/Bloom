@@ -480,10 +480,21 @@ fn derive_struct(
             .and_then(|m| coding_key(&m.modifiers.attrs))
             .unwrap_or_else(|| field.name.name.clone())
     };
+    // A fixed `let` (`let paid = false`, `FieldDef::fixed`): the init leaves it out, so decoding
+    // does not read it (nor check it); encoding writes it. Derived before checking, from the
+    // tree: this must stay in step with `FieldDef::fixed` (`check::is_fixed_literal` on a `let`),
+    // which `fixed_lets.rs`'s `var` and interpolated cases hold it to.
+    let fixed = |field: &Field| {
+        field.default.as_ref().is_some_and(crate::check::is_fixed_literal)
+            && surface.members.iter().any(|m| {
+                matches!(&m.kind, TypeMemberKind::Stored { mutable: false, name, .. } if name.name == field.name.name)
+                    && !m.modifiers.is_static
+            })
+    };
     let mut items = Vec::new();
     if dec {
         let mut args = Vec::new();
-        for field in &s.fields {
+        for field in s.fields.iter().filter(|f| !fixed(f)) {
             let key = key_of(field);
             let at = format!("{ty}.{}", field.name.name);
             let value = {

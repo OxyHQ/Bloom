@@ -2807,11 +2807,16 @@ impl<'o> Checker<'o> {
                 self.duplicate(&field.name);
             }
             let ty = self.resolve_type(&field.ty);
+            let mutable = !lets.contains(&field.name.name.as_str());
             let default = match &field.default {
+                // A `let` of a `Bool`, `String` or number literal is fixed (`FieldDef::fixed`),
+                // its value written as another module's literal default is.
+                Some(expr) if !mutable && is_fixed_literal(expr) => {
+                    literal_text(expr).map_or(FieldDefault::Expr(expr.id), FieldDefault::Literal)
+                }
                 Some(expr) => FieldDefault::Expr(expr.id),
                 None => FieldDefault::None,
             };
-            let mutable = !lets.contains(&field.name.name.as_str());
             let null = match nulls.iter().find(|(n, _)| *n == field.name.name) {
                 Some((_, at)) if !matches!(ty, Ty::Option(_)) => {
                     self.report(
@@ -3105,6 +3110,11 @@ impl<'o> Checker<'o> {
                 let have = self.out.defs[s].fields().to_vec();
                 seen.push((s, d));
                 for field in self.out.defs[d].fields().to_vec() {
+                    // A fixed `let` is never read from the TS value (as a decoder does not read
+                    // it): the struct is a copy that writes its literal (`plain_struct`).
+                    if field.fixed().is_some() {
+                        continue;
+                    }
                     let want = substitute(&field.ty, &args);
                     match have.iter().find(|f| f.name == field.name) {
                         Some(given) => {
@@ -12722,6 +12732,17 @@ pub fn plain_text(parts: &[StrPart]) -> String {
             StrPart::Interp(_) => "",
         })
         .collect()
+}
+
+/// A `Bool`, `String` (no interpolation) or number literal, negated or not: what fixes a struct's
+/// `let` (`FieldDef::fixed`).
+pub(crate) fn is_fixed_literal(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Bool(_) => true,
+        ExprKind::Str { parts, .. } => parts.iter().all(|p| matches!(p, StrPart::Text(_))),
+        ExprKind::Unary(UnaryOp::Neg, inner) => matches!(inner.kind, ExprKind::Int(_) | ExprKind::Float(_)),
+        _ => false,
+    }
 }
 
 /// A literal default as TS text, for a struct imported from another module.

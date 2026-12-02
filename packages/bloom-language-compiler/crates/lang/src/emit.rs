@@ -1533,6 +1533,10 @@ impl<'a> Emitter<'a> {
     /// `Record<string, V>`), as a TS reader that writes the struct (a backend's document) has it.
     /// `vars`: the struct is written Swift's way (`Checked::swift_structs`).
     fn ts_field(&mut self, field: &FieldDef, vars: bool) -> String {
+        // A fixed `let` (`let paid = false`): its literal is its type.
+        if let Some(text) = field.fixed() {
+            return format!("readonly {}: {text};", prop_key(&field.name));
+        }
         let mutable = vars && field.mutable;
         let readonly = if mutable { "" } else { "readonly " };
         // A field whose default is `none` may be left out (`readonly boosts?: number`), as a TS
@@ -6325,10 +6329,15 @@ impl<'a> Emitter<'a> {
     }
 
     /// Whether the struct `def` may be the TS value itself (`ts_passes`): a plain object at
-    /// runtime, and not `Hashable`, whose key (`hashKey`) reads every field the object has.
+    /// runtime, and not `Hashable`, whose key (`hashKey`) reads every field the object has; nor
+    /// with a fixed `let`, which the TS value may lack or hold otherwise (the copy writes its
+    /// literal).
     fn plain_struct(&self, def: DefId) -> bool {
         let d = &self.ck.defs[def];
-        d.class.is_none() && !d.hashable && !self.ck.transparent.contains(&def)
+        d.class.is_none()
+            && !d.hashable
+            && !self.ck.transparent.contains(&def)
+            && d.fields().iter().all(|f| f.fixed().is_none())
     }
 
     /// A TS value `value` (of `src`) as the Bloom struct `dst` of its declared fields alone, a copy;
@@ -6371,8 +6380,10 @@ impl<'a> Emitter<'a> {
                         .iter()
                         .map(|f| {
                             let read = member_path(value, &f.name);
-                            let inner = match have.iter().find(|h| h.name == f.name) {
-                                Some(h) => {
+                            let inner = match (f.fixed(), have.iter().find(|h| h.name == f.name)) {
+                                // A fixed `let`: its literal, whatever the TS value holds.
+                                (Some(text), _) => text.to_string(),
+                                (None, Some(h)) => {
                                     let inner = this.ts_copy(&read, &h.ty, &f.ty, depth + 1, open, deep);
                                     // A TS `null` in an optional field is Bloom's `none`
                                     // (`undefined`), unless the field keeps it (`@jsNull`).
@@ -6383,7 +6394,7 @@ impl<'a> Emitter<'a> {
                                         inner
                                     }
                                 }
-                                None => "undefined".to_string(),
+                                (None, None) => "undefined".to_string(),
                             };
                             format!("{}: {inner}", prop_key(&f.name))
                         })
@@ -6420,11 +6431,14 @@ impl<'a> Emitter<'a> {
                     .iter()
                     .map(|f| {
                         let read = member_path(value, &f.name);
-                        format!(
-                            "{}: {}",
-                            prop_key(&f.name),
-                            self.ts_copy(&read, &Ty::Foreign("".into()), &f.ty, depth + 1, open, deep)
-                        )
+                        let inner = match f.fixed() {
+                            // A fixed `let`: its literal, whatever the TS value holds.
+                            Some(text) => text.to_string(),
+                            None => {
+                                self.ts_copy(&read, &Ty::Foreign("".into()), &f.ty, depth + 1, open, deep)
+                            }
+                        };
+                        format!("{}: {inner}", prop_key(&f.name))
                     })
                     .collect();
                 format!("({{ {} }})", fields.join(", "))

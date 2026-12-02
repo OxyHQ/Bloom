@@ -1,0 +1,27 @@
+// A TS value where a Bloom struct with a fixed `let` is expected (the interop rule): the fixed
+// `let` is not read from the TS value, as a decoder does not read it, so a TS type that lacks it
+// (`BarePlan`) or holds a wider type (`Plan.paid: boolean`) fits, and the value is always a copy
+// that writes the literal (`paid: false`), never the TS object passed through; a struct that holds
+// one (`Member`) is a copy at that field alone.
+import { loadAccount, loadPlan, type Account, type BarePlan, type Plan } from "@/plans"
+
+public struct Tier: Equatable {
+  let id: String
+  let paid = false
+  let label = "free"
+}
+
+public func tierOf(_ plan: Plan) -> Tier { plan }
+
+public func bare(_ plan: BarePlan) -> Tier { plan }
+
+public func loaded(_ id: String) -> Tier { loadPlan(id) }
+
+public struct Member: Equatable {
+  let name: String
+  let plan: Tier
+}
+
+public func member(_ account: Account) -> Member { account }
+
+public func loadedMember(_ id: String) -> Member { loadAccount(id) }

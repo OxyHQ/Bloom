@@ -1,0 +1,35 @@
+import { loadAccount, loadPlan, type Account, type BarePlan, type Plan } from "@/plans";
+
+export interface Tier {
+  readonly id: string;
+  readonly paid: false;
+  readonly label: "free";
+}
+
+export function tierOf(plan: Plan): Tier {
+return ({ id: plan.id, paid: false, label: "free" });
+}
+
+export function bare(plan: BarePlan): Tier {
+return ({ id: plan.id, paid: false, label: "free" });
+}
+
+export function loaded(id: string): Tier {
+const $t0 = loadPlan(id);
+return ({ id: $t0.id, paid: false, label: "free" });
+}
+
+export interface Member {
+  readonly name: string;
+  readonly plan: Tier;
+}
+
+export function member(account: Account): Member {
+return ({ name: account.name, plan: ({ id: account.plan.id, paid: false, label: "free" }) });
+}
+
+export function loadedMember(id: string): Member {
+const $t1 = loadAccount(id);
+return ({ name: $t1.name, plan: ({ id: $t1.plan.id, paid: false, label: "free" }) });
+}
+
