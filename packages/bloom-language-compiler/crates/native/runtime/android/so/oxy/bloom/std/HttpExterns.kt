@@ -1,25 +1,16 @@
 // The standard library's HTTP externs (stdlib/Bloom/HTTP.bloom's `extern module "./runtime"`)
 // on the JVM and Android, as the TypeScript runtime's over `fetch` (runtime.ts `request`):
-// one request over `HttpURLConnection` on the IO dispatcher, its status, headers (lower-cased
-// names) and body as text; a timeout or a cancellation throws. A status outside 200–299 is not
-// an error here: `HTTPClient.send` (written in Bloom) throws the `HTTPError`, as a
-// `BloomError` around it. ADR 0004's logic prototype; nothing of React Native is involved.
+// one request on the app's one OkHttp client (BloomHttp.shared, BloomHttp.kt), its status, headers
+// (lower-cased names) and body as text; a network failure or a timeout throws, and a cancelled
+// caller cancels the call. A status outside 200–299 is not an error here: `HTTPClient.send`
+// (written in Bloom) throws the `HTTPError`, as a `BloomError` around it. ADR 0004's logic
+// prototype; nothing of React Native is involved.
 package so.oxy.bloom.std
 
-import java.net.HttpURLConnection
-import java.net.URI
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-
-/**
- * The app host's answer to a request before the network, as an OkHttp interceptor or the React
- * Native bench's `fetch` gives one: a bench build's fixture, a test's server. `null` (the default,
- * and the interceptor's answer for a request it does not know): the network.
- */
-object BloomHttp {
-  @Volatile
-  var intercept: ((method: String, url: String, body: String?) -> HTTPReply?)? = null
-}
+import java.util.concurrent.TimeUnit
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 
 internal suspend fun request(
   method: String,
@@ -28,31 +19,29 @@ internal suspend fun request(
   body: String?,
   signal: TaskSignal?,
   timeoutMs: Double,
-): HTTPReply = withContext(Dispatchers.IO) {
-  BloomHttp.intercept?.invoke(method, url, body)?.let { return@withContext it }
-  val connection = URI(url).toURL().openConnection() as HttpURLConnection
-  try {
-    connection.requestMethod = method
-    connection.instanceFollowRedirects = true
-    if (timeoutMs > 0) {
-      connection.connectTimeout = timeoutMs.toInt()
-      connection.readTimeout = timeoutMs.toInt()
-    }
-    for ((name, value) in headers) connection.setRequestProperty(name, value)
-    if (body != null) {
-      connection.doOutput = true
-      connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-    }
-    val status = connection.responseCode
-    val stream = if (status in 200..399) connection.inputStream else connection.errorStream
-    val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+): HTTPReply {
+  (BloomHttp.intercept?.invoke(method, url, body) as? HTTPReply)?.let { return it }
+  val client = if (timeoutMs > 0) {
+    BloomHttp.shared.newBuilder()
+      .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+      .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+      .build()
+  } else {
+    BloomHttp.shared
+  }
+  val type = headers.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value
+  val payload = when {
+    body != null -> body.toRequestBody(type?.toMediaTypeOrNull())
+    method.uppercase() in setOf("POST", "PUT", "PATCH") -> ByteArray(0).toRequestBody(null)
+    else -> null
+  }
+  val built = Request.Builder().url(url).method(method, payload).apply {
+    for ((name, value) in headers) header(name, value)
+  }.build()
+  return BloomHttp.await(client.newCall(built)) { response ->
     val out = LinkedHashMap<String, String>()
-    for ((name, values) in connection.headerFields) {
-      if (name != null) out[name.lowercase()] = values.joinToString(", ")
-    }
-    HTTPReply(status.toLong(), text, out)
-  } finally {
-    connection.disconnect()
+    for (name in response.headers.names()) out[name.lowercase()] = response.headers(name).joinToString(", ")
+    HTTPReply(response.code.toLong(), response.body?.string() ?: "", out)
   }
 }
 
