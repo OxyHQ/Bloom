@@ -261,6 +261,15 @@ fun RowScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation
 @Composable
 fun ColumnScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.Spacer(modifier.weight(1f))
 
+/**
+ * `EmptyView()`: draws nothing and emits no layout node, so it takes no room and a stack gives it
+ * no spacing. A view that only runs effects has it as its body; its `.task`, `.onChange`,
+ * `.onAppear` and `.onDisappear` are the view's own effects, emitted beside it.
+ */
+@Suppress("UNUSED_PARAMETER")
+@Composable
+fun EmptyView(modifier: Modifier = Modifier) {}
+
 /** A scroll's direction (`.axis()`). */
 enum class Axis { horizontal, vertical }
 

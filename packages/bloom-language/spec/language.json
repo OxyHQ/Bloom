@@ -1556,7 +1556,7 @@
       "ref",
       "onLayout"
     ],
-    "hostViews": ["stack", "zstack", "spacer"],
+    "hostViews": ["stack", "zstack", "spacer", "emptyView"],
     "handlers": ["ref", "onLayout"]
   },
   "modifiers": {
@@ -2573,6 +2573,11 @@
     "spacer": {
       "constructors": ["Spacer"],
       "modifiers": []
+    },
+    "emptyView": {
+      "constructors": ["EmptyView"],
+      "universal": false,
+      "modifiers": ["id"]
     },
     "text": {
       "constructors": ["Text", "RawText"],
@@ -5312,6 +5317,7 @@
     "VStack": ["...children"],
     "ZStack": ["...children"],
     "Spacer": [],
+    "EmptyView": [],
     "Text": ["...text"],
     "RawText": ["...text"],
     "Icon": ["icon"],

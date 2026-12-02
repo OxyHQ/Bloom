@@ -1,0 +1,32 @@
+// `EmptyView()`: a view that only runs effects draws nothing. Its `.task`, `.onChange`,
+// `.onAppear` and `.onDisappear` are the view's effects; in a stack it takes no room or spacing.
+import Bloom
+
+public struct BootMilestone: View {
+  let name: String
+  @State var count = 0
+
+  var body: some View {
+    EmptyView()
+      .task(id: name) { count += 1 }
+      .onChange(of: count) { count = 2 }
+      .onAppear { count = 3 }
+      .onDisappear { count = 4 }
+  }
+}
+
+public struct Gaps: View {
+  let ready: Bool
+
+  var body: some View {
+    VStack(spacing: .sm) {
+      Text("a")
+      if ready {
+        Text("b")
+      } else {
+        EmptyView()
+      }
+      BootMilestone(name: "home")
+    }
+  }
+}

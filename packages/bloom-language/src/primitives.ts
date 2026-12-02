@@ -74,6 +74,7 @@ import {
   type ImageView,
   type LottieView,
   type SpacerView,
+  type EmptyViewView,
   type StackView,
   type ZStackView,
   type TextRun,
@@ -105,6 +106,11 @@ export function ZStack(...children: Child[]): ZStackView {
 /** Takes the free space along its stack's axis. */
 export function Spacer(): SpacerView {
   return new Node('spacer', null, NO_CHILDREN);
+}
+
+/** Draws nothing and takes no room: the body of a view that only runs effects (SwiftUI's `EmptyView`). */
+export function EmptyView(): EmptyViewView {
+  return new Node('emptyView', null, NO_CHILDREN);
 }
 
 /** Text. Runs are joined in order; a nested `Text` is an inline span with its own modifiers. */
