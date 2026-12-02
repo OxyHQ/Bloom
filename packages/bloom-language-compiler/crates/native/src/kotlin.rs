@@ -6161,13 +6161,32 @@ impl<'a> Emitter<'a> {
                         }
                         other => other,
                     };
+                    // Whether an argument names `p`: by its label, or a view's prop (no label of its
+                    // own) by its name.
+                    let named_by = |p: &ParamInfo| {
+                        given.contains(&Some(p.label.clone().unwrap_or_else(|| p.name.clone())))
+                    };
+                    // No labelled slot (a view's props): the first function prop no argument names,
+                    // past the unlabelled ones the positional arguments fill
+                    // (`FlowAction(label:, pending:) { … }` past a defaulted `disabled`).
+                    let slot = slot.or_else(|| {
+                        let positional = given.iter().filter(|l| l.is_none()).count();
+                        let mut unlabelled = 0;
+                        params.iter().position(|p| {
+                            if p.label.is_none() && !named_by(p) {
+                                unlabelled += 1;
+                                if unlabelled <= positional {
+                                    return false;
+                                }
+                            }
+                            p.closure && !named_by(p)
+                        })
+                    });
                     // A default before a parameter still to fill (`init(a:enabled: = true, _ f:)` called
                     // `S(a: 1) { … }`): the closure is that later one's, the default left out.
                     let slot = slot.map(|i| {
-                        let later = (i + 1..params.len()).find(|&j| {
-                            !params[j].has_default
-                                && params[j].label.as_ref().is_none_or(|l| !given.contains(&Some(l.clone())))
-                        });
+                        let later =
+                            (i + 1..params.len()).find(|&j| !params[j].has_default && !named_by(&params[j]));
                         match later {
                             Some(j) if params[i].has_default => j,
                             _ => i,
