@@ -5407,6 +5407,18 @@ impl<'a> Emitter<'a> {
     /// in the view's coroutine scope when it is `async`. Any other action (a closure, a
     /// closure-typed prop, a program function's `::f`) is passed as it is.
     fn press_action(&mut self, e: &Expr) -> String {
+        // `.onPress(c ? none : openAbout)`, `.onPress(c ? openA : openB)`: each branch a press of its
+        // own (a handler by name wrapped in a lambda), `none` no press; a lambda branch is
+        // parenthesised.
+        if let ExprKind::Ternary(c, a, b) = &e.kind {
+            let branch = |me: &mut Self, e: &Expr| match &e.kind {
+                ExprKind::None => "null".to_string(),
+                _ => lambda_value(me.press_action(e)),
+            };
+            let cond = self.expr(c);
+            let (a, b) = (branch(self, a), branch(self, b));
+            return format!("(if ({cond}) {a} else {b})");
+        }
         let text = self.expr(e);
         let handler = self
             .local_of(e)
