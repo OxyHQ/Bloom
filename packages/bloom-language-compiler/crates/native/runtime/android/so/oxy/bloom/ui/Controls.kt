@@ -27,8 +27,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import so.oxy.bloom.std.Binding
 
 /**
@@ -37,66 +47,237 @@ import so.oxy.bloom.std.Binding
  */
 class MenuSelection<T>(val get: () -> T?, val set: (T) -> Unit)
 
+/**
+ * `.menuStyle(…)`: `platform` (the default) is the platform's menu, `dropdown` Bloom's own. On
+ * this runtime both are Bloom's menu, presented as a phone presents it (the lens menu is next).
+ */
+enum class MenuStyle { platform, dropdown }
+
 /** The selection of the section being drawn, which its items check themselves against. */
 private val LocalMenuSelection = staticCompositionLocalOf<MenuSelection<Any?>?> { null }
 
-/** Closes the menu a row is drawn in (a row closes it once chosen). */
-private val LocalMenuDismiss = staticCompositionLocalOf<() -> Unit> { {} }
+/** Closes the menu a row is drawn in (a row closes it once chosen); `null` outside a menu. */
+private val LocalMenuDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** Whether a view is drawn among a menu's rows (a `Divider` is then the menu's separator). */
+val LocalInMenu = staticCompositionLocalOf { false }
 
 /**
- * `Menu(label) { … }`: the label, which opens its rows in a popup over the screen. The trigger keeps
- * to the start of its stack's cross axis (the top of a row, the leading side of a column), whatever
- * the stack's `.align`, as React Native's trigger does (`TriggerSlot`'s wrapper is
+ * A menu's geometry on a phone (Bloom's `resolveMenuDensity` at `md`, touch): 44dp rows, 8dp in,
+ * a 20dp glyph 8dp from the label, 2dp between rows, a 10dp corner; a check or a choice in a 36dp
+ * gutter with its 16dp tick 8dp from the edge.
+ */
+internal object MenuGeometry {
+  val rowHeight = 44.dp
+  val rowInset = 8.dp
+  val rowBlock = 4.dp
+  val rowGap = 2.dp
+  val itemGap = 8.dp
+  val leading = 20.dp
+  val gutter = 36.dp
+  val indicatorInset = 8.dp
+  val tick = 16.dp
+  val corner = 10.dp
+  /** The separator reaches past the panel's 8dp padding, 2dp above and below. */
+  val separatorReach = 8.dp
+  val separatorMargin = 2.dp
+}
+
+/**
+ * `Menu(label) { … }`: the label opens its rows. On a phone the rows are Bloom's menu sheet (React
+ * Native's `DropdownMenu` through `SheetShell`): a detached sheet over the blurred app, which a row
+ * closes once chosen. `presented` opens it from the app and hears it close, SwiftUI's
+ * `isPresented`. A section is set apart from the rows beside it, as Bloom's menu sets it apart.
+ * The trigger keeps to the start of its stack's cross axis (the top of a row, the leading side of a
+ * column), whatever the stack's `.align`, as React Native's trigger does (`TriggerSlot`'s wrapper is
  * `alignSelf: 'flex-start'`); the menu's own `.alignSelf(…)` overrides it.
  */
 @Composable
-fun Menu(label: @Composable () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  var open by remember { mutableStateOf(false) }
+fun Menu(
+  label: @Composable () -> Unit,
+  menuStyle: MenuStyle = MenuStyle.platform,
+  presented: Binding<Boolean>? = null,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  var own by remember { mutableStateOf(false) }
+  val open = presented?.get() ?: own
+  val setOpen: (Boolean) -> Unit = { next -> if (presented != null) presented.set(next) else own = next }
   // Innermost, so a parent-data modifier the caller passes (`.alignSelf`) is applied after it and wins.
-  Box(modifier.bloomAlignSelf(SelfAlign.start)) {
-    Box(Modifier.clickable { open = true }) { label() }
-    if (open) {
-      Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
-        val shape = RoundedCornerShape(Corner.md)
-        Column(
-          Modifier.widthIn(min = 200.dp).clip(shape).bloomMaterial(shape, Colors.card).padding(vertical = Space.xs),
-        ) {
-          CompositionLocalProvider(LocalMenuDismiss provides { open = false }) { content() }
-        }
-      }
+  Box(
+    modifier.bloomAlignSelf(SelfAlign.start).clickable(
+      interactionSource = remember { MutableInteractionSource() },
+      indication = null,
+      role = Role.Button,
+    ) { setOpen(true) },
+  ) { label() }
+  BloomSheet(open = open, onOpenChange = setOpen, gap = MenuGeometry.rowGap) {
+    CompositionLocalProvider(LocalMenuDismiss provides { setOpen(false) }, LocalInMenu provides true) {
+      MenuRows(content)
     }
   }
 }
 
-/** `Section { Item(…) … }.selection(…)`: a group of a menu's rows, choosing one of their tags. */
-@Suppress("UNCHECKED_CAST")
+/** What a child of a menu's rows is, to Bloom's `setApart`: a section, a divider, or a row. */
+internal enum class MenuChild { section, divider }
+
+/**
+ * The rows of a menu or a section, 2dp apart. A section is set apart from the rows beside it by a
+ * separator (Bloom's `setApart`: not at either end, nor beside a `Divider`), drawn here as the
+ * menu draws its separators ([MenuSeparator]).
+ */
 @Composable
-fun <T> Section(selection: MenuSelection<T>? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  Column(modifier) {
-    CompositionLocalProvider(LocalMenuSelection provides (selection as MenuSelection<Any?>?)) { content() }
+private fun MenuRows(content: @Composable () -> Unit) {
+  val border = Colors.border
+  val marks = remember { ArrayList<Float>() }
+  Layout(
+    content = content,
+    modifier = Modifier.drawBehind {
+      val reach = MenuGeometry.separatorReach.toPx()
+      for (y in marks) drawRect(border, topLeft = Offset(-reach, y), size = Size(size.width + reach * 2, 1f))
+    },
+  ) { measurables, constraints ->
+    val gap = MenuGeometry.rowGap.roundToPx()
+    val margin = MenuGeometry.separatorMargin.roundToPx()
+    val loose = constraints.copy(minHeight = 0)
+    val kinds = measurables.map { it.layoutId as? MenuChild }
+    val placeables = measurables.map { it.measure(loose) }
+    val ys = IntArray(placeables.size)
+    marks.clear()
+    var y = 0
+    for (i in placeables.indices) {
+      if (i > 0) {
+        y += gap
+        val apart = kinds[i] != MenuChild.divider && kinds[i - 1] != MenuChild.divider &&
+          (kinds[i] == MenuChild.section || kinds[i - 1] == MenuChild.section)
+        if (apart) {
+          y += margin
+          marks.add(y.toFloat())
+          y += 1 + margin + gap
+        }
+      }
+      ys[i] = y
+      y += placeables[i].height
+    }
+    layout(constraints.maxWidth, y) {
+      for (i in placeables.indices) placeables[i].place(0, ys[i])
+    }
   }
 }
 
-/** `Item("Anyone").tag("anyone")`: a menu's row, checked when its tag is the section's selection. */
+/** A menu's separator: one pixel of the border, reaching past the panel's 8dp padding, 2dp above and below. */
 @Composable
-fun Item(title: String, tag: Any? = null, onPress: (() -> Unit)? = null, modifier: Modifier = Modifier) {
-  val selection = LocalMenuSelection.current
-  val dismiss = LocalMenuDismiss.current
-  val chosen = selection != null && tag != null && selection.get() == tag
-  Row(
+fun MenuSeparator(modifier: Modifier = Modifier) {
+  val border = Colors.border
+  Box(
     modifier
       .fillMaxWidth()
-      .heightIn(min = 44.dp)
-      .clickable {
-        if (selection != null && tag != null) selection.set(tag)
+      .padding(vertical = MenuGeometry.separatorMargin)
+      .height(with(LocalDensity.current) { 1f.toDp() })
+      .drawBehind {
+        val reach = MenuGeometry.separatorReach.toPx()
+        drawRect(border, topLeft = Offset(-reach, 0f), size = Size(size.width + reach * 2, size.height))
+      },
+  )
+}
+
+/**
+ * `Section { Item(…) … }.selection(…)`: a group of a menu's rows (choosing one of their tags), under
+ * its title (Bloom's `DropdownMenuLabel`: a caption in the quiet ink), set apart from the rows
+ * beside it.
+ */
+@Suppress("UNCHECKED_CAST")
+@Composable
+fun Section(selection: MenuSelection<*>? = null, title: String? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  Column(modifier.layoutId(MenuChild.section), verticalArrangement = Arrangement.spacedBy(MenuGeometry.rowGap)) {
+    if (title != null) {
+      Text(
+        title,
+        font = Font.caption1Medium,
+        foreground = Colors.muted,
+        modifier = Modifier.padding(horizontal = MenuGeometry.rowInset, vertical = MenuGeometry.rowBlock),
+      )
+    }
+    CompositionLocalProvider(LocalMenuSelection provides (selection as MenuSelection<Any?>?)) { MenuRows(content) }
+  }
+}
+
+/**
+ * `Item("Anyone").tag("anyone")`: a menu's row: its glyph (`.icon`, 20dp in the menu's quiet ink,
+ * or the negative one of a `.destructive()` row), its title, and a tick when it is `.checked(…)` or
+ * its section's selection. Choosing it runs `onPress` and closes the menu (not with `.keepOpen()`).
+ * A `.subtitle(…)` is taken and not drawn: Bloom's DropdownMenu, which this sheet draws, has no
+ * second line (the spec: "drawn by the lens menu"), so the lens menu draws it when it lands here.
+ */
+@Composable
+fun Item(
+  title: String,
+  tag: Any? = null,
+  icon: IconData? = null,
+  iconSize: IconSize? = null,
+  iconForeground: Color? = null,
+  subtitle: String? = null,
+  destructive: Boolean = false,
+  disabled: Boolean = false,
+  checked: Boolean? = null,
+  keepOpen: Boolean = false,
+  onPress: (() -> Unit)? = null,
+  modifier: Modifier = Modifier,
+) {
+  val selection = LocalMenuSelection.current
+  val dismiss = LocalMenuDismiss.current
+  val choice = selection != null && tag != null
+  val chosen = if (choice) selection!!.get() == tag else checked == true
+  val gutter = choice || checked != null
+  val source = remember { MutableInteractionSource() }
+  val pressed by source.collectIsPressedAsState()
+  val ink = when {
+    disabled -> Colors.textTertiary
+    destructive -> Colors.errorText
+    else -> Colors.foreground
+  }
+  val highlight = !disabled && (pressed || chosen)
+  Box(
+    modifier
+      .fillMaxWidth()
+      .heightIn(min = MenuGeometry.rowHeight)
+      .clip(RoundedCornerShape(MenuGeometry.corner))
+      .background(if (highlight) Colors.surface else Color.Transparent)
+      .clickable(interactionSource = source, indication = null, enabled = !disabled, role = Role.Button) {
+        if (choice) selection!!.set(tag!!)
         onPress?.invoke()
-        dismiss()
-      }
-      .padding(horizontal = Space.md),
-    verticalAlignment = Alignment.CenterVertically,
+        if (!keepOpen) dismiss?.invoke()
+      },
+    contentAlignment = Alignment.CenterStart,
   ) {
-    BasicText(title, Modifier.weight(1f), style = Font.body.copy(color = Colors.foreground))
-    if (chosen) Icon(Icons.check, foreground = Colors.primary) else Spacer(Modifier.size(IconSize.sm.dp))
+    if (gutter && chosen) {
+      Box(Modifier.padding(start = MenuGeometry.indicatorInset).size(MenuGeometry.leading), contentAlignment = Alignment.Center) {
+        Icon(Icons.check, foreground = Colors.muted, modifier = Modifier.size(MenuGeometry.tick))
+      }
+    }
+    Row(
+      Modifier
+        .fillMaxWidth()
+        .padding(
+          start = if (gutter) MenuGeometry.gutter else MenuGeometry.rowInset,
+          end = MenuGeometry.rowInset,
+          top = MenuGeometry.rowBlock,
+          bottom = MenuGeometry.rowBlock,
+        ),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(MenuGeometry.itemGap),
+    ) {
+      if (icon != null) {
+        Box(Modifier.size(MenuGeometry.leading), contentAlignment = Alignment.Center) {
+          Icon(
+            icon,
+            size = iconSize ?: IconSize.md,
+            foreground = iconForeground ?: if (destructive) Colors.errorText else Colors.muted,
+          )
+        }
+      }
+      Text(title, font = Font.body, foreground = ink, lines = 1, modifier = Modifier.weight(1f))
+    }
   }
 }
 

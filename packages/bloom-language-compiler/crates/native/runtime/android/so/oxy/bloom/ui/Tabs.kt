@@ -87,7 +87,7 @@ fun <V> Tabs(
 ) {
   val state = remember(selection, style, pressOpenTab) { TabsState(selection, style, pressOpenTab) }
   val dark = LocalDark.current
-  val baseline = hairlineOn(LocalBacking.current ?: Colors.background, Colors.foreground, dark)
+  val baseline = hairlineOn(LocalBacking.current ?: Colors.page, Colors.foreground, dark)
   val underline = Colors.primary
   val chosen = selection.value
   val indicatorX = remember { Animatable(Float.NaN) }

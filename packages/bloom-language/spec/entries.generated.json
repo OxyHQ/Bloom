@@ -515,6 +515,7 @@
       "ShelfSkeleton",
       "SubscriptionPlans",
       "SubscriptionPrice",
+      "TrustBadge",
       "UserHoverCard"
     ],
     "media-controls": [

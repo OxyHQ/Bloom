@@ -174,7 +174,7 @@ private fun Modifier.bloomLens(value: GlassValue, corner: Dp): Modifier = compos
   val view = LocalView.current
   val density = LocalDensity.current.density
   val dark = LocalDark.current
-  val backing = (LocalBacking.current ?: Colors.background).toArgb()
+  val backing = (LocalBacking.current ?: Colors.page).toArgb()
   var frame by remember { mutableIntStateOf(0) }
   val lens = remember { PageLens(density, view.context) { frame++ } }
   DisposableEffect(lens) { onDispose { lens.release() } }
@@ -389,6 +389,13 @@ private fun Modifier.lensPress(jelly: GlassJelly, interactive: Boolean, onFrame:
  */
 val LocalFloatingRegion = staticCompositionLocalOf { false }
 
+/**
+ * Whether the screen in scope is drawn (a navigation stack's layer: not covered by a pushed
+ * screen, its tab in front). The window's glass is drawn over every screen, so a screen out of
+ * sight hides its floating glass by this.
+ */
+val LocalLayerVisible = staticCompositionLocalOf<() -> Boolean> { { true } }
+
 /** A floating region: its glass is the window's ([LocalFloatingRegion]). */
 @Composable
 fun FloatingRegion(content: @Composable () -> Unit) {
@@ -412,7 +419,17 @@ private fun Modifier.bloomWindowLens(value: GlassValue, corner: Dp): Modifier = 
   surface.dark = LocalDark.current
   surface.trigger = rememberLensTrigger(value)
   surface.corner = if (corner == Dp.Infinity) null else corner.value * density
-  surface.base = Colors.background.toArgb()
+  surface.base = Colors.page.toArgb()
+  // Read by the content's draw below: a change records the content again.
+  var recordings by remember { mutableIntStateOf(0) }
+  surface.record = { recordings++ }
+  val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+  val visible = LocalLayerVisible.current
+  surface.visible = visible
+  // A screen covered or brought back: the window draws its glass again, or no longer.
+  LaunchedEffect(surface, visible) {
+    androidx.compose.runtime.snapshotFlow { visible() }.collect { surface.overlay?.invalidate() }
+  }
   DisposableEffect(view) {
     val attach = {
       if (surface.overlay == null) {
@@ -445,6 +462,9 @@ private fun Modifier.bloomWindowLens(value: GlassValue, corner: Dp): Modifier = 
       surface.overlay?.invalidate()
     }
     .drawWithContent {
+      // A configuration change, or a lost recording ([WindowSurface.record]), records it anew.
+      recordings.let { }
+      configuration.let { }
       val canvas = drawContext.canvas
       if (!canvas.nativeCanvas.isHardwareAccelerated || surface.overlay == null) {
         // A software capture, or no window yet: the content in its place.
@@ -479,6 +499,15 @@ private class WindowSurface(val density: Float) {
   var base = android.graphics.Color.BLACK
   var trigger = GlassTriggerConfigRecord()
   var overlay: WindowGlass? = null
+  /** Whether the screen it is on is drawn ([LocalLayerVisible]): the window draws it only then. */
+  var visible: () -> Boolean = { true }
+  /**
+   * Asks the view to record its content again. [content] is a node of the surface's own, outside
+   * the view tree: when its display list is gone (a configuration change, the platform trimming
+   * hardware resources) and the view has nothing new to draw, nothing else would record it, and
+   * the window would draw the glass with no content (the chrome's glyphs lost after a rotation).
+   */
+  var record: () -> Unit = {}
 
   fun release() {
     renderer.release()
@@ -540,12 +569,17 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
     canvas.translate(-ox, -oy)
     for (surface in surfaces) {
       val rect = surface.rect
-      if (rect.width() < 1f || rect.height() < 1f) continue
+      if (rect.width() < 1f || rect.height() < 1f || !surface.visible()) continue
       val state = surface.state
       prepareLensState(state, surface.jelly, rect.left, rect.top, rect.width(), rect.height(), surface.corner, surface.dark, surface.trigger, menu, surface.density)
       surface.renderer.prepare(state)
       surface.renderer.drawGlass(canvas, backdrop, state, limits)
       if (surface.renderer.warmPipelines(canvas)) postInvalidateOnAnimation()
+      // The content's recording was dropped: the view records it again, and the next frame has it.
+      if (!surface.content.hasDisplayList()) {
+        surface.record()
+        continue
+      }
       val save = canvas.save()
       canvas.translate(state.incoming.left, state.incoming.top)
       canvas.scale(state.incoming.width() / rect.width(), state.incoming.height() / rect.height())
@@ -732,5 +766,66 @@ fun rememberLongPressTick(): () -> Unit {
   val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
   return remember(haptics) {
     { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+  }
+}
+
+/**
+ * A selection's tick (a tab chosen in the bar, a segment picked): the lens engine's press haptic,
+ * as Bloom's tab bar ticks on a tab's press. Here because the material is the one place that
+ * vibrates (`material_gate`).
+ */
+@Composable
+fun rememberSelectionTick(): () -> Unit {
+  val view = LocalView.current
+  return remember(view) { { GlassFeedback.tick(view) } }
+}
+
+/**
+ * The backdrop of an overlay in its own window (a sheet, a menu's sheet): the app behind it
+ * blurred, washed with the blur's dark tint and dimmed, as Bloom's `Backdrop` draws it
+ * (`overlay/Overlay.tsx`: expo-blur at `BACKDROP_BLUR_INTENSITY`, its dark wash, then
+ * `dimOpacity`). [progress] is the fade, 0 to 1. The blur is the platform's blur behind the
+ * window (Android 12+, where the device allows cross-window blur); without it the wash and the
+ * dim alone, as Bloom draws the backdrop when transparency is reduced.
+ */
+object OverlayBackdrop {
+  /** The blur behind the window at rest, in dp (expo-blur's intensity 80 on the 8a). */
+  const val BLUR_DP = 40f
+
+  /** expo-blur's dark tint at intensity 80: `rgba(25,25,25,~0.62)`. */
+  val wash = Color(0xFF191919)
+  const val WASH_ALPHA = 0.62f
+}
+
+/** The overlay's wash and dim over its window, at [progress] of the fade ([OverlayBackdrop]). */
+fun Modifier.bloomBackdrop(dim: Float, progress: () -> Float): Modifier = drawBehind {
+  val p = progress().coerceIn(0f, 1f)
+  if (p <= 0f) return@drawBehind
+  drawRect(OverlayBackdrop.wash.copy(alpha = OverlayBackdrop.WASH_ALPHA * p))
+  drawRect(Color.Black.copy(alpha = dim * p))
+}
+
+/**
+ * The blur behind an overlay's [window], following [progress] (0 to 1) each frame. A window whose
+ * device has no cross-window blur (or Android before 12) keeps the wash alone.
+ */
+@Composable
+fun BloomWindowBlur(window: android.view.Window, progress: () -> Float) {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+  val density = LocalDensity.current.density
+  LaunchedEffect(window) {
+    val manager = window.windowManager
+    if (!manager.isCrossWindowBlurEnabled) return@LaunchedEffect
+    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+    var last = -1
+    androidx.compose.runtime.snapshotFlow { progress() }.collect { p ->
+      val radius = (OverlayBackdrop.BLUR_DP * density * p.coerceIn(0f, 1f)).toInt()
+      if (radius != last) {
+        last = radius
+        val attrs = window.attributes
+        attrs.blurBehindRadius = radius
+        window.attributes = attrs
+      }
+    }
   }
 }

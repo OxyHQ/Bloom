@@ -452,6 +452,25 @@ object Environment {
     }
 
   /**
+   * `@Environment(\.contentInsets)`: the room a full-bleed view keeps clear, in points: the
+   * window's safe area plus the resting chrome the screen draws over its content (its header's band,
+   * the stack's bottom bar with its gap, [LocalChromeInsets]). Outside a screen, the safe area.
+   * The keyboard is not in it.
+   */
+  val contentInsets: SafeAreaPoints
+    @androidx.compose.runtime.Composable get() {
+      val safe = safeArea
+      val chrome = LocalChromeInsets.current
+      return SafeAreaPoints(
+        top = safe.top + chrome.top.value.toDouble(),
+        leading = safe.leading,
+        // The bar's footprint already holds the navigation bar's inset.
+        bottom = maxOf(safe.bottom, chrome.bottom.value.toDouble()),
+        trailing = safe.trailing,
+      )
+    }
+
+  /**
    * `@Environment(\.safeAreaInsets)`: the window's safe area (`WindowInsets.safeDrawing`: bars,
    * cutout, keyboard) in points (dp), leading and trailing by the layout direction.
    */

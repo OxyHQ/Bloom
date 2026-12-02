@@ -454,6 +454,8 @@ const NODES: &[&str] = &[
     "Section",
     "Item",
     "ErrorBoundary",
+    "TrustBadge",
+    "ButtonGroup",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -482,10 +484,10 @@ fn universal(name: &str) -> bool {
 fn node_owns(node: &str, name: &str) -> bool {
     matches!(
         (node, name),
-        ("GroupedSection" | "GroupedSectionItem", "title")
+        ("GroupedSection" | "GroupedSectionItem" | "Section", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
-            // field hands it to its control.
-            | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "Field" | "Label", "disabled")
+            // field hands it to its control; a menu row's is its own (no press, the quiet text).
+            | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "Field" | "Label" | "Item", "disabled")
     )
 }
 
@@ -506,6 +508,9 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Avatar", "shape") => "AvatarShape",
         ("AvatarGroup", "layout") => "AvatarGroupLayout",
         ("AvatarGroup", "overflow") => "AvatarGroupOverflow",
+        ("Menu", "menuStyle") => "MenuStyle",
+        ("Item", "iconSize") => "IconSize",
+        ("Item", "iconForeground") => "Colors",
         ("Icon", "size") => "IconSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
@@ -1870,7 +1875,11 @@ impl<'a> Emitter<'a> {
             .get(ty)
             .into_iter()
             .flatten()
-            .filter(|p| p.as_str() == "Identifiable" || self.decls.protocols.contains_key(p.as_str()))
+            .filter(|p| {
+                p.as_str() == "Identifiable"
+                    || p.as_str() == "Routable"
+                    || self.decls.protocols.contains_key(p.as_str())
+            })
             .map(|p| {
                 // A protocol with associated types: as this type gives them (`Container<Long>`).
                 let conformance = self.file.checked.conformances.iter().find(|c| {
@@ -1887,6 +1896,11 @@ impl<'a> Emitter<'a> {
                 if args.is_empty() { p.clone() } else { format!("{p}<{}>", args.join(", ")) }
             })
             .collect()
+    }
+
+    /// Whether `ty` conforms to the standard library's `Routable` (a `NavigationStack`'s routes).
+    fn routable(&self, ty: &str) -> bool {
+        self.decls.conforms.get(ty).is_some_and(|c| c.iter().any(|p| p == "Routable"))
     }
 
     /// A `Comparable` type with its own `static func <` (`T$$lt`): Kotlin's `Comparable<T>`, its
@@ -2294,7 +2308,11 @@ impl<'a> Emitter<'a> {
                 supers.push(format!("RawValued<{t}>"));
             }
             let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
-            let body = self.class_body(name, &members, 1);
+            let mut body = self.class_body(name, &members, 1);
+            if self.routable(name) {
+                // `Routable`: the case's path, `/settings` (the router's table, `navigation.rs`).
+                body.push_str("  override val routeSegments: List<String> get() = listOf(name)\n");
+            }
             let _ = write!(out, "{vis}enum class {name}{ctor}{supers} {{\n  {}", cases.join(", "));
             if body.is_empty() {
                 out.push_str("\n}\n");
@@ -2321,8 +2339,20 @@ impl<'a> Emitter<'a> {
         let _ = writeln!(out, "@Immutable\n{vis}sealed interface {name}{declared}{supers} {{");
         for v in &e.variants {
             let class = case_class(&v.name.name);
+            // `Routable`: the case's path, its name then its values (`/post/42`), as the router's
+            // table writes it (`navigation.rs`).
+            let route = |fields: &[String]| {
+                let mut segments = vec![format!("{:?}", v.name.name)];
+                segments.extend(fields.iter().map(|f| format!("{f}.toString()")));
+                format!(
+                    " {{ override val routeSegments: List<String> get() = listOf({}) }}",
+                    segments.join(", ")
+                )
+            };
+            let routable = self.routable(name);
             if v.payload.is_empty() {
-                let _ = writeln!(out, "  data object {class} : {name}{nothing}");
+                let body = if routable { route(&[]) } else { String::new() };
+                let _ = writeln!(out, "  data object {class} : {name}{nothing}{body}");
             } else {
                 let fields: Vec<String> = v
                     .payload
@@ -2333,8 +2363,18 @@ impl<'a> Emitter<'a> {
                         format!("val {}: {}", kw(&field), self.ty(&p.ty))
                     })
                     .collect();
-                let _ =
-                    writeln!(out, "  data class {class}{generics}({}) : {name}{generics}", fields.join(", "));
+                let names: Vec<String> = v
+                    .payload
+                    .iter()
+                    .enumerate()
+                    .map(|(i, p)| kw(&p.name.as_ref().map(|n| n.name.clone()).unwrap_or(format!("_{i}"))))
+                    .collect();
+                let body = if routable { route(&names) } else { String::new() };
+                let _ = writeln!(
+                    out,
+                    "  data class {class}{generics}({}) : {name}{generics}{body}",
+                    fields.join(", ")
+                );
             }
         }
         // Its members take its parameters in (`func isTo(_ v: T)`): Kotlin's `@UnsafeVariance`, as a
@@ -3330,15 +3370,14 @@ impl<'a> Emitter<'a> {
                                 kw(&s.name.name)
                             );
                         }
-                        // `\.contentInsets`: the safe area plus the screen's chrome, which the native
-                        // host measures (lang-native-host-3's `LocalChromeInsets`, #1287): reported
-                        // until it is there, never an unresolved name.
+                        // `\.contentInsets`: the room a full-bleed view keeps clear (the safe area and the
+                        // screen's resting chrome), as the std's `EdgeInsets`, in points.
                         Some(k) if k == "contentInsets" => {
-                            let todo = self.unsupported(
-                                s.value.span,
-                                "`\\.contentInsets` (the native host's chrome insets, coming with the native host)",
+                            let _ = writeln!(
+                                body,
+                                "  val {} = Environment.contentInsets.let {{ EdgeInsets(top = it.top, leading = it.leading, bottom = it.bottom, trailing = it.trailing) }}",
+                                kw(&s.name.name)
                             );
-                            let _ = writeln!(body, "  val {}: EdgeInsets = {todo}", kw(&s.name.name));
                         }
                         // `\.openURL` (#1155): `openURL(url)`, and `openURL(url) {{ accepted in … }}` told
                         // whether anything could open it; the std's `URL` by its `absoluteString`.
@@ -5123,10 +5162,13 @@ impl<'a> Emitter<'a> {
         let mut effects = String::new();
         let mut identity: Option<String> = None;
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
+        let mut screen_mods: Vec<(&str, &Call)> = Vec::new();
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
-        // tap), or, with none, a hold alone. Button and Action take no long press yet.
-        let pressable = !matches!(chain.name, "Button" | "Action");
+        // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
+        // these, of a TrustBadge (which it makes a button) and of a menu's `Item` (its row) is the
+        // node's own `onPress`.
+        let pressable = !matches!(chain.name, "Button" | "Action" | "TrustBadge" | "Item");
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -5220,11 +5262,11 @@ impl<'a> Emitter<'a> {
                 // other target it is reported until that host exists.
                 // (A node that gives one its own meaning keeps it: `GroupedSection`'s `title`.)
                 n if category(n) == "screen" && !node_owns(chain.name, n) => {
-                    if !self.island_target {
-                        self.unsupported(
-                            call.callee.span,
-                            format!("`.{n}` (the screen's chrome) outside an island, until the native host (ADR 0004)"),
-                        );
+                    // In an island the host's screen (React Native's) draws it; in a module of the
+                    // native host (one that is not an island) the runtime's `ScreenChrome` does
+                    // (below).
+                    if self.island.is_none() {
+                        screen_mods.push((n, call));
                     }
                 }
                 // A press on a view of the app (`MediaBox(…).onPress { }`): the view's modifier.
@@ -5338,6 +5380,9 @@ impl<'a> Emitter<'a> {
         } else {
             return None;
         };
+        // The screen's chrome (ADR 0004's native host): its header floating over it.
+        let drawn =
+            if screen_mods.is_empty() { drawn } else { self.screen_chrome(&screen_mods, drawn, indent) };
         let drawn = match identity {
             Some(k) => {
                 let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
@@ -5366,6 +5411,153 @@ impl<'a> Emitter<'a> {
             }
         });
         found
+    }
+
+    /// The screen's chrome around `drawn`, the screen's root view (ADR 0004's native host):
+    /// `ScreenChrome` with Bloom's floating `PageHeader`, from the screen's `.title`, `.toolbar`,
+    /// `.toolbarLeading` and `.onBack`, or from `.header(Header(…))` (its title, a text or a
+    /// view, and its own toolbars and `.titleAlign`); `.header(false)` draws none.
+    fn screen_chrome(&mut self, mods: &[(&str, &Call)], drawn: String, indent: usize) -> String {
+        let p = pad(indent);
+        let mut args: Vec<String> = Vec::new();
+        let mut none = false;
+        // The screen's own arguments (not its header's): `.ownScreen()` and `.screenBackground(…)`.
+        let mut own: Vec<String> = Vec::new();
+        for (name, call) in mods {
+            match *name {
+                // A surface of its own (a reel's player): drawn as it is, under the status bar, with
+                // no chrome. `.ownScreen(false)` keeps the screen.
+                "ownScreen" => {
+                    let v = call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+                    own.push(format!("ownScreen = {v}"));
+                }
+                "screenBackground" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.token_or_expr("Text", "foregroundStyle", &a.value);
+                        own.push(format!("background = {v}"));
+                    }
+                }
+                "title" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.expr(&a.value);
+                        args.push(format!("title = {v}"));
+                    }
+                }
+                "toolbar" | "toolbarLeading" => {
+                    let slot = if *name == "toolbar" { "toolbar" } else { "leading" };
+                    let views = self.chrome_views(call, indent + 2);
+                    args.push(format!("{slot} = {views}"));
+                }
+                "onBack" => {
+                    let action = match call.trailing.as_deref() {
+                        Some(c) => self.closure(c),
+                        None => call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default(),
+                    };
+                    args.push(format!("onBack = {action}"));
+                }
+                "header" => match call.args.first().map(|a| &a.value) {
+                    Some(v) if matches!(&v.kind, ExprKind::Bool(false)) => none = true,
+                    Some(v) if matches!(&v.kind, ExprKind::Bool(true)) => {}
+                    Some(v) => match unwind(v) {
+                        Some(h) if h.name == "Header" => {
+                            if let Some(t) = h.call.args.first() {
+                                if matches!(self.ty_of(&t.value), Some(Ty::View(_))) {
+                                    let view = self.view_arg(&t.value, indent + 2);
+                                    args.push(format!("titleView = {view}"));
+                                } else {
+                                    let v = self.expr(&t.value);
+                                    args.push(format!("title = {v}"));
+                                }
+                            }
+                            for (m, c) in &h.mods {
+                                match *m {
+                                    "toolbar" | "toolbarLeading" => {
+                                        let slot = if *m == "toolbar" { "toolbar" } else { "leading" };
+                                        let views = self.chrome_views(c, indent + 2);
+                                        args.push(format!("{slot} = {views}"));
+                                    }
+                                    "titleAlign" => {
+                                        if let Some(a) = c.args.first() {
+                                            let v = self.token_or_expr("Header", "textAlign", &a.value);
+                                            args.push(format!("titleAlign = {v}"));
+                                        }
+                                    }
+                                    "onBack" => {
+                                        let action = match c.trailing.as_deref() {
+                                            Some(cl) => self.closure(cl),
+                                            None => c
+                                                .args
+                                                .first()
+                                                .map(|a| self.expr(&a.value))
+                                                .unwrap_or_default(),
+                                        };
+                                        args.push(format!("onBack = {action}"));
+                                    }
+                                    // The header's presentation is the floating one on the native host.
+                                    "presentation" => {}
+                                    other => {
+                                        self.unsupported(
+                                            c.callee.span,
+                                            format!("the header's `.{other}` on the native host"),
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                        _ => {
+                            self.unsupported(
+                                v.span,
+                                "a `.header` other than `false` or a `Header(…)` on the native host",
+                            );
+                        }
+                    },
+                    None => {}
+                },
+                other => {
+                    self.unsupported(
+                        call.callee.span,
+                        format!("`.{other}` (the screen's chrome) on the native host"),
+                    );
+                }
+            }
+        }
+        // A screen whose only chrome modifiers are its own (`.ownScreen()`, `.screenBackground`)
+        // draws no header.
+        let chromed = mods.iter().any(|(n, _)| !matches!(*n, "ownScreen" | "screenBackground"));
+        let header = if none || !chromed {
+            "null".to_string()
+        } else {
+            format!(
+                "{{
+{p}  PageHeader({})
+{p}}}",
+                args.join(", ")
+            )
+        };
+        let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+        let own: String = own.iter().map(|a| format!(", {a}")).collect();
+        format!("{p}ScreenChrome(header = {header}{own}) {{\n{inner}{p}}}\n")
+    }
+
+    /// A toolbar's views (`.toolbar { … }` or `.toolbar(a, b)`), as a composable lambda.
+    fn chrome_views(&mut self, call: &Call, indent: usize) -> String {
+        let p = pad(indent);
+        let mut inner = String::new();
+        if let Some(c) = call.trailing.as_deref() {
+            self.scopes.push("row");
+            inner.push_str(&self.view_block(&c.body, indent + 1, None));
+            self.scopes.pop();
+        }
+        for a in &call.args {
+            match self.view_expr(&a.value, indent + 1, None) {
+                Some(text) => inner.push_str(&text),
+                None => {
+                    let what = self.unsupported(a.value.span, "this toolbar item");
+                    inner.push_str(&format!("{}{what}\n", pad(indent + 1)));
+                }
+            }
+        }
+        format!("{{\n{inner}{p}}}")
     }
 
     /// In a `ViewModifier`'s body, `content` with its modifiers (`content.padding(.md)`): the
@@ -6079,6 +6271,11 @@ impl<'a> Emitter<'a> {
                 args.push(format!("labels = DatePickerLabels({})", fields.join(", ")));
                 continue;
             }
+            // A TrustBadge's press is a button's tap: no hold or double tap of its own.
+            if node == "TrustBadge" && matches!(*name, "onLongPress" | "onDoubleTap") {
+                self.unsupported(m.callee.span, format!("`.{name}` on a TrustBadge"));
+                continue;
+            }
             let value = match (node, *name, arg) {
                 ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
                 // A group's diameter and gap: a token's length, a number of dp, or an app's own token.
@@ -6232,7 +6429,17 @@ impl<'a> Emitter<'a> {
             }
             ("NavigationStack", Some(c)) => {
                 let content = self.view_closure(c, indent);
-                format!("{p}NavigationStack({}) {content}\n", args.join(", "))
+                // The routes' type, written: Kotlin would take `root = Route.Home`'s own (the case's
+                // object) and cast every other route to it.
+                let routes = call
+                    .args
+                    .iter()
+                    .find(|a| a.label.as_ref().is_some_and(|l| l.name == "root"))
+                    .and_then(|a| self.ty_of(&a.value))
+                    .and_then(|t| self.kty(t))
+                    .map(|t| format!("<{t}>"))
+                    .unwrap_or_default();
+                format!("{p}NavigationStack{routes}({}) {content}\n", args.join(", "))
             }
             // Swift's trailing row (`VirtualList(people) { person in … }`, and with
             // `.enumerated()` `{ i, person in … }`): the runtime's row is handed
