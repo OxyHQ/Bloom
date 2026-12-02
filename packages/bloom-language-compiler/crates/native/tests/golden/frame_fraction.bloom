@@ -1,0 +1,10 @@
+// A frame's fraction of the parent (`"3/4"`, React's `75%`), beside a token and points.
+public struct Bars: View {
+  var body: some View {
+    VStack {
+      Text("three quarters").frame(width: "3/4")
+      Text("half, 14 high").frame(width: "1/2", height: "14")
+      Text("full").frame(width: .full)
+    }
+  }
+}

@@ -6398,6 +6398,15 @@ impl<'a> Emitter<'a> {
                     && set.token =>
             {
                 let class = token_set_class(&set.name);
+                // A fraction of the parent (`.frame(width: "3/4")`, React's `75%`): the runtime's
+                // `LengthFraction`, not a space token (`Space._3/4` would divide 3 dp by 4).
+                if class == "Length"
+                    && let Some((n, d)) = t.split_once('/')
+                    && let (Ok(n), Ok(d)) = (n.parse::<u32>(), d.parse::<u32>())
+                    && d > 0
+                {
+                    return format!("LengthFraction({n}f / {d}f)");
+                }
                 // A length's token of the space scale (`.frame(minHeight: "44")`).
                 let class = if class == "Length" && !matches!(t.as_str(), "full" | "auto") {
                     "Space".to_string()
