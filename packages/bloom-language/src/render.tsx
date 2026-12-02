@@ -3535,8 +3535,9 @@ const SKELETON_SHAPES = {
 
 /**
  * A skeleton shape: its frame is its size (a circle's and a pill's height, a
- * box's width and height), a box's corner its radius, a text line's height
- * the one its font sets. It draws nothing else of a chain.
+ * box's width and height), a box's corner its radius and its aspect ratio its
+ * own, a text line's height the one its font sets. It draws nothing else of a
+ * chain.
  */
 function drawSkeleton(
   node: Node,
@@ -3547,9 +3548,11 @@ function drawSkeleton(
   const { shape } = node.props as SkeletonProps;
   let frame: FrameSpec = {};
   let corner: CornerName | undefined;
+  let aspectRatio: number | undefined;
   for (const modifier of node.modifiers) {
     if (modifier.kind === 'frame') frame = { ...frame, ...modifier.value };
     if (modifier.kind === 'corner') corner = modifier.value;
+    if (modifier.kind === 'aspectRatio') aspectRatio = modifier.value;
   }
   const length = (token: FrameLength | undefined) =>
     token === undefined ? undefined : resolveLength(token);
@@ -3566,6 +3569,9 @@ function drawSkeleton(
     props.width = length(frame.width);
     props.height = length(frame.height);
     if (corner !== undefined && corner !== 'concentric') props.borderRadius = resolveCorner(corner);
+    // `.aspectRatio(r)`: the box's own (Bloom's `Skeleton.Box` `style={{ aspectRatio }}`), its
+    // height from its width.
+    if (aspectRatio !== undefined) props.style = { aspectRatio };
   } else {
     props.size = length(frame.height ?? frame.width);
   }
