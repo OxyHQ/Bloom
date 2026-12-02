@@ -1,0 +1,16 @@
+// `.when(condition) { v in v… }`: a platform's variant is settled at compile time (Android is
+// `native` and `android`, never `web` or `ios`); a `Bool`'s applies its layout and paint while it
+// holds. `.aspectRatio(n)` is a `Double` ratio, a whole number or an `Int` too.
+
+public struct Tile: View {
+  let square: Bool
+  let ratio: Int
+  var body: some View {
+    VStack {
+      Text("cover").aspectRatio(ratio)
+      Text("tile").when(square) { v in v.aspectRatio(1) }
+      Text("web only").when(.web) { v in v.aspectRatio(2) }
+    }
+    .when(.native) { v in v.aspectRatio(1) }
+  }
+}

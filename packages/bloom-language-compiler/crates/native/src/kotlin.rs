@@ -354,6 +354,8 @@ struct Chain<'e> {
     name: &'e str,
     call: &'e Call,
     mods: Vec<(&'e str, &'e Call)>,
+    /// The modifiers of a platform's variant (`.when("native") { v in … }`) spliced into `mods`.
+    variants: Vec<&'e Call>,
 }
 
 fn unwind(expr: &Expr) -> Option<Chain<'_>> {
@@ -368,11 +370,90 @@ fn unwind(expr: &Expr) -> Option<Chain<'_>> {
             }
             ExprKind::Name(name) => {
                 mods.reverse();
-                return Some(Chain { name, call, mods });
+                let mut variants = Vec::new();
+                let mods = settle_platform_variants(mods, &mut variants);
+                return Some(Chain { name, call, mods, variants });
             }
             _ => return None,
         }
     }
+}
+
+/// A `.when(…)` variant's condition when it names a token of the spec's `condition` set
+/// (`"native"`, `.pressed`), rather than a `Bool` of the app's.
+fn condition_token(call: &Call) -> Option<&str> {
+    match &call.args.first()?.value.kind {
+        ExprKind::Str { parts, .. } => match parts.as_slice() {
+            [StrPart::Text(t)] => Some(t.as_str()),
+            _ => None,
+        },
+        ExprKind::ImplicitMember(m) => Some(m.name.as_str()),
+        _ => None,
+    }
+}
+
+/// A platform condition as Android reads it: `native` and `android` always hold, `web` and
+/// `ios` never; any other condition is settled as the view renders (`None`).
+fn platform_holds(condition: &str) -> Option<bool> {
+    match condition {
+        "native" | "android" => Some(true),
+        "web" | "ios" => Some(false),
+        _ => None,
+    }
+}
+
+/// A `.when(c) { v in v.padding(…)… }` variant's modifiers, in source order (innermost first):
+/// the closure (trailing or the second argument) is one chain on its parameter.
+fn variant_mods(call: &Call) -> Option<Vec<(&str, &Call)>> {
+    let closure = match (call.trailing.as_deref(), call.args.get(1).map(|a| &a.value.kind)) {
+        (Some(c), _) => c,
+        (None, Some(ExprKind::Closure(c))) => c,
+        _ => return None,
+    };
+    let [param] = closure.params.as_slice() else { return None };
+    let [stmt] = closure.body.as_slice() else { return None };
+    let StmtKind::Expr(e) = &stmt.kind else { return None };
+    let mut mods = Vec::new();
+    let mut at = e;
+    while let ExprKind::Call(c) = &at.kind
+        && let ExprKind::Field(inner, name) = &c.callee.kind
+    {
+        mods.push((name.name.as_str(), c));
+        at = inner;
+    }
+    if !matches!(&at.kind, ExprKind::Name(n) if *n == param.name.name) {
+        return None;
+    }
+    mods.reverse();
+    Some(mods)
+}
+
+/// A variant under a platform condition is settled at compile time: on Android `.when("native")`'s
+/// modifiers are the view's own, in its place in the chain, and `.when(.web)`'s are dropped.
+fn settle_platform_variants<'e>(
+    mods: Vec<(&'e str, &'e Call)>,
+    variants: &mut Vec<&'e Call>,
+) -> Vec<(&'e str, &'e Call)> {
+    let mut settled = Vec::with_capacity(mods.len());
+    for (name, call) in mods {
+        if name == "when"
+            && let Some(holds) = condition_token(call).and_then(platform_holds)
+            && let Some(inner) = variant_mods(call)
+        {
+            if holds {
+                let inner = settle_platform_variants(inner, variants);
+                for (_, c) in &inner {
+                    if !variants.iter().any(|v| std::ptr::eq(*v, *c)) {
+                        variants.push(c);
+                    }
+                }
+                settled.extend(inner);
+            }
+            continue;
+        }
+        settled.push((name, call));
+    }
+    settled
 }
 
 /// Whether a statement of a stack's body draws a view that fills the stack's width
@@ -5071,6 +5152,9 @@ impl<'a> Emitter<'a> {
             return Some(drawn);
         }
         let chain = unwind(e)?;
+        for call in &chain.variants {
+            self.untyped_variant(call);
+        }
         // `Embed(children)`: a view handed in (a `View` prop) drawn where it stands, as React draws
         // the element it holds. A React element (a TS value) has no Kotlin view and stays reported.
         if chain.name == "Embed"
@@ -5203,6 +5287,13 @@ impl<'a> Emitter<'a> {
                 }
                 n if universal(n) && !node_owns(chain.name, n) => {
                     layout.push(self.layout_modifier(chain.name, n, call))
+                }
+                // `.when(on) { v in v.padding(4) }`: the variant's layout and paint, while `on`
+                // holds (a platform's variant is settled by `unwind`).
+                "when" => {
+                    if let Some(m) = self.bool_variant(chain.name, call) {
+                        layout.push(m);
+                    }
                 }
                 // `.cursor(.pointer)`: the web's pointer shape. React Native draws none on Android,
                 // so neither does Compose: nothing to pass, on any view.
@@ -5424,6 +5515,59 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// `.when(on) { v in v.padding(4) }` on a `Bool`: the variant's layout and paint modifiers
+    /// while `on` holds (`.then(if (on) Modifier… else Modifier)`). A condition the view settles
+    /// as it renders (`.pressed`, `"dark"`, a breakpoint), and a variant's other modifiers, are
+    /// reported until the runtime has them.
+    fn bool_variant(&mut self, node: &str, call: &Call) -> Option<String> {
+        if let Some(condition) = condition_token(call) {
+            self.unsupported(
+                call.callee.span,
+                format!("`.when(\"{condition}\")` (a variant the view settles as it renders)"),
+            );
+            return None;
+        }
+        let Some(mods) = variant_mods(call) else {
+            self.unsupported(
+                call.callee.span,
+                "a `.when(…)` whose variant is not one chain on its parameter",
+            );
+            return None;
+        };
+        let mut layout = Vec::new();
+        for (name, inner) in mods {
+            if self.untyped_variant(inner) {
+                continue;
+            }
+            if universal(name) && !node_owns(node, name) {
+                layout.push(self.layout_modifier(node, name, inner));
+            } else {
+                self.unsupported(inner.callee.span, format!("`.{name}` in a `.when(…)` variant"));
+            }
+        }
+        if layout.iter().all(String::is_empty) {
+            return None;
+        }
+        layout.reverse();
+        let on = self.expr(&call.args.first()?.value);
+        Some(format!(".then(if ({on}) Modifier{} else Modifier)", layout.concat()))
+    }
+
+    /// A variant's modifier whose token the checker left a plain string (`v.frame(minHeight:
+    /// "384")` in a `.when` closure, whose `v` it does not type yet): reported, since the runtime
+    /// would read `"384"` as no length at all.
+    fn untyped_variant(&mut self, call: &Call) -> bool {
+        let untyped = call.args.iter().find(|a| {
+            matches!(&a.value.kind, ExprKind::Str { parts, .. } if matches!(parts.as_slice(), [StrPart::Text(_)]))
+                && !matches!(self.ty_of(&a.value), Some(Ty::Strings(set)) if set.token)
+                && !self.file.checked.swift_tokens.contains_key(&a.value.id)
+        });
+        let Some(a) = untyped else { return false };
+        let span = a.value.span;
+        self.unsupported(span, "a token in a `.when(…)` variant, until the checker types the variant's view");
+        true
+    }
+
     fn layout_modifier(&mut self, node: &str, name: &str, call: &Call) -> String {
         // `.disabled(busy)`: no input, at Bloom's disabled opacity (`DISABLED_OPACITY`).
         if name == "disabled" {
@@ -5456,6 +5600,19 @@ impl<'a> Emitter<'a> {
         }
         if name == "scrollLinked" {
             return self.scroll_linked(call);
+        }
+        // `.aspectRatio(1)`: the runtime's ratio is a `Double`; a whole number is one too.
+        if name == "aspectRatio"
+            && let [a] = call.args.as_slice()
+        {
+            let ratio = match &a.value.kind {
+                ExprKind::Int(n) => format!("{n}.0"),
+                _ if matches!(self.ty_of(&a.value), Some(Ty::Int)) => {
+                    format!("({}).toDouble()", self.expr(&a.value))
+                }
+                _ => self.expr(&a.value),
+            };
+            return format!(".bloomAspectRatio({ratio})");
         }
         // `.zIndex(.raised)`, `.zIndex("20")`: the scale's token (`spec.scales.zIndex`) is its
         // level; a computed order is passed as it is.
