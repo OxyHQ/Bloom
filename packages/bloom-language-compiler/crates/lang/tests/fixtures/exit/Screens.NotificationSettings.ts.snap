@@ -8,7 +8,7 @@ import type { Child } from "@oxy.so/bloom-language";
 import { session, type NotificationPrefsModel, SettingsSkeleton, SignInPrompt, SettingsSection, type PrefKey, NotificationPrefsModel$$init, NotificationPrefsModel$binding, NotificationPrefsModel$load, PrefKey$$allCases, PrefKey$detail, PrefKey$title } from "../Settings/NotificationPrefs.bloom";
 
 const $env_session = session;
-const $fields0 = ["isSaving", "state"] as const;
+const $fields0 = ["enabled", "isSaving", "state"] as const;
 const $view1 = Loading().controlSize("sm");
 const $view2 = Spacer();
 export const NotificationSettings = view(function NotificationSettings() {
