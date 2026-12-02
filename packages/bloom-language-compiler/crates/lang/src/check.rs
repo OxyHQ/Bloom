@@ -173,6 +173,9 @@ pub enum CallRes {
     /// [`TOAST_KINDS`].
     ToastKind(&'static str),
     Navigate,
+    /// `Slot()`: where a layout draws the route below it, with no navigator of its own
+    /// (expo-router's `<Slot />`).
+    Slot,
     Binding,
     Sleep,
     /// `fail(e)`: `throw e`, an expression (`(() => { throw e; })()` where a value is needed).

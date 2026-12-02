@@ -500,6 +500,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("SkeletonGroup", "@oxy.so/bloom-language/core"),
     ("SleepScoreCard", "@oxy.so/bloom-language/chart-cards"),
     ("Slider", "@oxy.so/bloom-language/slider"),
+    ("Slot", "@oxy.so/bloom-language/router"),
     ("SocialButton", "@oxy.so/bloom-language/social-button"),
     ("SortableChip", "@oxy.so/bloom-language/sortable-chip-row"),
     ("SortableChipRow", "@oxy.so/bloom-language/sortable-chip-row"),

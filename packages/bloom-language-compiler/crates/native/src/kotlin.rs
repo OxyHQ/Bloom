@@ -5048,6 +5048,13 @@ impl<'a> Emitter<'a> {
             }
             // A view value (a prop of type `View`): drawn by calling it.
             ExprKind::Name(n) if matches!(self.ty_of(e), Some(Ty::View(_))) => format!("{p}{}()\n", kw(n)),
+            // `Slot()`: where a layout draws the route below it; the runtime's `Slot()` composable
+            // (core42's `slot-kotlin-spec.md`).
+            ExprKind::Call(_)
+                if self.file.checked.calls.get(&e.id) == Some(&bloom_lang::backend::CallRes::Slot) =>
+            {
+                format!("{p}Slot()\n")
+            }
             _ => match self.view_expr(e, indent, modifier) {
                 Some(text) => text,
                 // A node of Bloom's the runtime does not draw yet (`Header`): reported.

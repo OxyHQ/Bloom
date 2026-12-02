@@ -4,6 +4,8 @@
  */
 export { layout } from './components';
 export { screen } from './screen-component';
+// `Slot()` in Bloom: expo-router's `<Slot />`, a deck panel's own on the web.
+export { Slot } from '@oxy.so/bloom/panel-routing/expo-router';
 export { AppLayout, Stack, TabView } from './navigator-nodes';
 export { Destination, navigate, Panel, Sheet } from './nodes';
 export { routeParam, routeParams } from './route-params';

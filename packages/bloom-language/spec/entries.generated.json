@@ -121,6 +121,7 @@
       "Destination",
       "Panel",
       "Sheet",
+      "Slot",
       "Stack",
       "TabView",
       "layout",

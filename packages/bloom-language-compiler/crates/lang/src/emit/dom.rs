@@ -1406,6 +1406,7 @@ impl Emitter<'_> {
                 out
             }
             CallRes::Component => self.dom_component(expr, call),
+            CallRes::Slot => self.dom_unsupported(call.callee.span, "`Slot()` (the router's slot)"),
             _ => return None,
         })
     }
