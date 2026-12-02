@@ -287,13 +287,13 @@ private fun TabCapsule(items: List<BarItem>, selected: Int, onSelect: (Int) -> U
           BasicText(
             tab.title,
             Modifier.height(m.labelHeight),
-            style = atFontScale(Font.caption2).copy(
+            style = wholePx(atFontScale(Font.caption2).copy(
               fontSize = m.tabLabel.sp,
               lineHeight = 13.sp,
               fontWeight = FontWeight.SemiBold,
               color = tint,
               fontFamily = BloomFonts.sans(),
-            ),
+            )),
             maxLines = 1,
             overflow = TextOverflow.Clip,
           )
@@ -435,7 +435,7 @@ fun PageHeader(
               titleView != null -> CompositionLocalProvider(LocalIconSize provides 28.dp) { titleView() }
               title != null -> BasicText(
                 title,
-                style = atFontScale(Font.headline).copy(color = Colors.foreground, fontFamily = BloomFonts.sans()),
+                style = wholePx(atFontScale(Font.headline).copy(color = Colors.foreground, fontFamily = BloomFonts.sans())),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
