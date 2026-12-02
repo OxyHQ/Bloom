@@ -540,6 +540,9 @@ pub struct EffectDecl {
     pub id: Option<Expr>,
     pub body: Block,
     pub span: Span,
+    /// `.onScreenFocus { }` / `.onScreenBlur { }`: runs each time the screen comes into focus
+    /// (its `defer`s when it loses it), not once per mount.
+    pub focus: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
