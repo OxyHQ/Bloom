@@ -1,6 +1,11 @@
 //! A TS module that draws a migrated view as JSX (`<PostItem post={p} />`): a view is a node
-//! factory, not a React component, so `--write` draws it as `toElement(PostItem({ post: p }))`
-//! (a `key` is `toElement`'s second argument), importing `toElement` when the module does not.
+//! factory, not a React component, so `--write` draws it through a component of the module's own,
+//! `const PostItemView = (props) => toElement(PostItem(props))`, as `<PostItemView post={p} />`,
+//! importing `toElement` when the module does not. Never an inline `toElement(PostItem({ … }))`
+//! in a component's render: the React Compiler reads that call as one that may mutate what it is
+//! given, gives up on a component whose manual memo reads the same value (PreserveManualMemo),
+//! and skips the whole component, so every hook in it runs again (Mention's PostItem, +36 hooks a
+//! feed row). An inline call an earlier `--write` left is drawn the same way.
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
@@ -38,10 +43,21 @@ fn draw_pass(source: &str, filename: &str, names: &[String]) -> Option<String> {
         names: &'n [String],
         /// (span, replacement), outermost first.
         edits: Vec<(Span, String)>,
-        /// A JSX child: the node is written in braces.
-        in_children: bool,
+        /// The module may hold JSX (`.tsx`, `.jsx`): an inline call is redrawn as an element.
+        jsx: bool,
         /// A value was written as `Embed(…)`: the module imports `Embed` too.
         embeds: bool,
+        /// The views drawn through a component of the module's own, with its name
+        /// (`PostItem`, `PostItemView`).
+        drawn: Vec<(String, String)>,
+        /// The names the module binds at its top (imports, declarations): a view's component is
+        /// declared there, so only a view bound there is drawn through one.
+        module_names: Vec<String>,
+    }
+    /// A prop a view is given: `{...x}`, or `name={value}`.
+    enum Prop {
+        Spread(String),
+        Named(String, String),
     }
     impl Finder<'_, '_> {
         /// Whether a migrated view is drawn among `children`, at any depth.
@@ -114,13 +130,13 @@ fn draw_pass(source: &str, filename: &str, names: &[String]) -> Option<String> {
                         format!("Embed(<>{inner}</>)")
                     }
                 };
-                fields.push(format!("children: {children}"));
+                fields.push(Prop::Named("children".into(), children));
             }
             let mut key = None;
             for attribute in &e.opening_element.attributes {
                 match attribute {
                     JSXAttributeItem::SpreadAttribute(s) => {
-                        fields.push(format!("...{}", self.text(s.argument.span())))
+                        fields.push(Prop::Spread(self.text(s.argument.span()).to_string()))
                     }
                     JSXAttributeItem::Attribute(a) => {
                         let JSXAttributeName::Identifier(name) = &a.name else { return None };
@@ -135,24 +151,111 @@ fn draw_pass(source: &str, filename: &str, names: &[String]) -> Option<String> {
                         };
                         if name.name == "key" {
                             key = Some(value);
-                        } else if value == name.name.as_str() {
-                            fields.push(value);
                         } else {
-                            fields.push(format!("{}: {value}", name.name));
+                            fields.push(Prop::Named(name.name.to_string(), value));
                         }
                     }
                 }
             }
-            let props =
-                if fields.is_empty() { String::new() } else { format!("{{ {} }}", fields.join(", ")) };
-            let key = key.map(|k| format!(", {k}")).unwrap_or_default();
-            Some(format!("toElement({}({props}){key})", id.name))
+            Some(self.element(id.name.as_str(), fields, key))
+        }
+        /// `<XView a={b} key={k} />`: the view drawn through the module's component for it.
+        fn element(&mut self, view: &str, props: Vec<Prop>, key: Option<String>) -> String {
+            if !self.module_names.iter().any(|n| n == view) {
+                // A view bound in a function (a test's `const { Card } = jest.requireActual(…)`)
+                // has no module component to draw it: called where it is.
+                let fields: Vec<String> = props
+                    .iter()
+                    .map(|p| match p {
+                        Prop::Spread(x) => format!("...{x}"),
+                        Prop::Named(n, v) if n == v => v.clone(),
+                        Prop::Named(n, v) => format!("{n}: {v}"),
+                    })
+                    .collect();
+                let object =
+                    if fields.is_empty() { String::new() } else { format!("{{ {} }}", fields.join(", ")) };
+                let key = key.map(|k| format!(", {k}")).unwrap_or_default();
+                return format!("toElement({view}({object}){key})");
+            }
+            let mut attributes: Vec<String> = props
+                .iter()
+                .map(|p| match p {
+                    Prop::Spread(x) => format!("{{...{x}}}"),
+                    Prop::Named(n, v) => format!("{n}={{{v}}}"),
+                })
+                .collect();
+            let component = match self.drawn.iter().find(|(v, _)| v == view) {
+                Some((_, c)) => c.clone(),
+                None => {
+                    let c = component_name(self.source, view);
+                    self.drawn.push((view.to_string(), c.clone()));
+                    c
+                }
+            };
+            if let Some(key) = key {
+                attributes.push(format!("key={{{key}}}"));
+            }
+            if attributes.is_empty() {
+                format!("<{component} />")
+            } else {
+                format!("<{component} {} />", attributes.join(" "))
+            }
+        }
+        /// `toElement(X({ a: b }), k)` an earlier `--write` left in a render: `<XView a={b} key={k} />`.
+        fn inline_call(&mut self, call: &oxc_ast::ast::CallExpression) -> Option<String> {
+            use oxc_ast::ast::{Expression, ObjectPropertyKind, PropertyKey, PropertyKind};
+            let Expression::Identifier(callee) = &call.callee else { return None };
+            if callee.name != "toElement" || call.arguments.is_empty() || call.arguments.len() > 2 {
+                return None;
+            }
+            let Expression::CallExpression(inner) = call.arguments[0].as_expression()?.without_parentheses()
+            else {
+                return None;
+            };
+            let Expression::Identifier(view) = &inner.callee else { return None };
+            if !self.names.iter().any(|n| n == view.name.as_str()) || inner.arguments.len() > 1 {
+                return None;
+            }
+            if !self.module_names.iter().any(|n| n == view.name.as_str()) {
+                return None;
+            }
+            let mut attributes = Vec::new();
+            if let Some(props) = inner.arguments.first() {
+                let Expression::ObjectExpression(object) = props.as_expression()?.without_parentheses()
+                else {
+                    return None;
+                };
+                for property in &object.properties {
+                    match property {
+                        ObjectPropertyKind::SpreadProperty(s) => {
+                            attributes.push(Prop::Spread(self.text(s.argument.span()).to_string()))
+                        }
+                        ObjectPropertyKind::ObjectProperty(p) => {
+                            if p.kind != PropertyKind::Init || p.method || p.computed {
+                                return None;
+                            }
+                            let PropertyKey::StaticIdentifier(name) = &p.key else { return None };
+                            if name.name == "key" {
+                                return None;
+                            }
+                            attributes.push(Prop::Named(
+                                name.name.to_string(),
+                                self.text(p.value.span()).to_string(),
+                            ));
+                        }
+                    }
+                }
+            }
+            let key = match call.arguments.get(1) {
+                Some(k) => Some(self.text(k.as_expression()?.span()).to_string()),
+                None => None,
+            };
+            Some(self.element(view.name.as_str(), attributes, key))
         }
     }
     impl<'a> Visit<'a> for Finder<'_, '_> {
         fn visit_jsx_element(&mut self, e: &JSXElement<'a>) {
             if let Some(node) = self.node(e) {
-                let node = if self.in_children { format!("{{{node}}}") } else { node };
                 self.edits.push((e.span, node));
                 return;
             }
@@ -162,17 +265,32 @@ fn draw_pass(source: &str, filename: &str, names: &[String]) -> Option<String> {
             }
         }
         fn visit_jsx_child(&mut self, child: &JSXChild<'a>) {
-            let in_children = std::mem::replace(&mut self.in_children, matches!(child, JSXChild::Element(_)));
+            // `{toElement(X({ … }))}` among children: the element itself, out of its braces.
+            if self.jsx
+                && let JSXChild::ExpressionContainer(c) = child
+                && let Some(oxc_ast::ast::Expression::CallExpression(call)) =
+                    c.expression.as_expression().map(|e| e.without_parentheses())
+                && let Some(element) = self.inline_call(call)
+            {
+                self.edits.push((c.span, element));
+                return;
+            }
             oxc_ast_visit::walk::walk_jsx_child(self, child);
-            self.in_children = in_children;
         }
-        fn visit_jsx_expression_container(&mut self, c: &oxc_ast::ast::JSXExpressionContainer<'a>) {
-            let in_children = std::mem::replace(&mut self.in_children, false);
-            oxc_ast_visit::walk::walk_jsx_expression_container(self, c);
-            self.in_children = in_children;
+        fn visit_call_expression(&mut self, call: &oxc_ast::ast::CallExpression<'a>) {
+            if self.jsx
+                && let Some(element) = self.inline_call(call)
+            {
+                self.edits.push((call.span, element));
+                return;
+            }
+            oxc_ast_visit::walk::walk_call_expression(self, call);
         }
     }
-    let mut finder = Finder { source, names, edits: Vec::new(), in_children: false, embeds: false };
+    let jsx = source_type.is_jsx();
+    let module_names = top_level_names(&parsed.program);
+    let mut finder =
+        Finder { source, names, edits: Vec::new(), jsx, embeds: false, drawn: Vec::new(), module_names };
     finder.visit_program(&parsed.program);
     if finder.edits.is_empty() {
         return None;
@@ -184,16 +302,114 @@ fn draw_pass(source: &str, filename: &str, names: &[String]) -> Option<String> {
         out.replace_range(span.start as usize..span.end as usize, &text);
     }
     let out = import_to_element(&out, &parsed.program);
-    if !finder.embeds {
-        return Some(out);
+    let out = if finder.embeds {
+        // `Embed` beside `toElement`, from the module the file reads the language from.
+        let allocator = Allocator::default();
+        let parsed = Parser::new(&allocator, &out, source_type).parse();
+        if parsed.diagnostics.has_errors() {
+            return Some(out);
+        }
+        import_language_name(&out, &parsed.program, "Embed")
+    } else {
+        out
+    };
+    Some(with_components(&out, source_type, &finder.drawn))
+}
+
+/// The names `program` binds at its top: its imports' locals, its declarations' names.
+fn top_level_names(program: &oxc_ast::ast::Program) -> Vec<String> {
+    use oxc_ast::ast::{Declaration, Statement};
+    let mut out = Vec::new();
+    let declaration = |d: &Declaration, out: &mut Vec<String>| match d {
+        Declaration::VariableDeclaration(v) => {
+            for declarator in &v.declarations {
+                out.extend(declarator.id.get_binding_identifiers().iter().map(|b| b.name.to_string()));
+            }
+        }
+        Declaration::FunctionDeclaration(f) => out.extend(f.id.as_ref().map(|i| i.name.to_string())),
+        Declaration::ClassDeclaration(c) => out.extend(c.id.as_ref().map(|i| i.name.to_string())),
+        _ => {}
+    };
+    for statement in &program.body {
+        match statement {
+            Statement::ImportDeclaration(i) => {
+                for s in i.specifiers.iter().flatten() {
+                    out.push(s.local().name.to_string());
+                }
+            }
+            Statement::ExportDeclaration(e) => declaration(&e.declaration, &mut out),
+            _ => {
+                if let Some(d) = statement.as_declaration() {
+                    declaration(d, &mut out);
+                }
+            }
+        }
     }
-    // `Embed` beside `toElement`, from the module the file reads the language from.
+    out
+}
+
+/// The module's component drawing `view`: `PostItemView` (`ListView` → `ListViewElement`), or
+/// that with a number when the module already holds the name for something else.
+fn component_name(source: &str, view: &str) -> String {
+    let base = if view.ends_with("View") { format!("{view}Element") } else { format!("{view}View") };
+    let mut name = base.clone();
+    let mut n = 2;
+    loop {
+        if source.contains(&component_declaration(&name, view)) || !holds_word(source, &name) {
+            return name;
+        }
+        name = format!("{base}{n}");
+        n += 1;
+    }
+}
+
+/// Whether `source` names `word` (a whole identifier).
+fn holds_word(source: &str, word: &str) -> bool {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$';
+    source
+        .match_indices(word)
+        .any(|(i, _)| !source[..i].ends_with(ident) && !source[i + word.len()..].starts_with(ident))
+}
+
+/// `const PostItemView = (props) => toElement(PostItem(props));`, typed by the view's own props
+/// (a view with none takes none). A component of the module's own, made once: React keeps its
+/// identity, and the React Compiler compiles it and the components drawing it.
+fn component_declaration(name: &str, view: &str) -> String {
+    format!(
+        "const {name} = (props: Parameters<typeof {view}> extends [] ? Record<string, never> : NonNullable<Parameters<typeof {view}>[number]>) => toElement(({view} as (...args: unknown[]) => ReturnType<typeof {view}>)(props));"
+    )
+}
+
+/// `source` declaring the component of each of `views` it does not declare yet, after its imports.
+fn with_components(source: &str, source_type: SourceType, views: &[(String, String)]) -> String {
+    let declarations: Vec<String> = views
+        .iter()
+        .map(|(view, component)| component_declaration(component, view))
+        .filter(|declaration| !source.contains(declaration.as_str()))
+        .collect();
+    if declarations.is_empty() {
+        return source.to_string();
+    }
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, &out, source_type).parse();
-    if parsed.diagnostics.has_errors() {
-        return Some(out);
-    }
-    Some(import_language_name(&out, &parsed.program, "Embed"))
+    let parsed = Parser::new(&allocator, source, source_type).parse();
+    let after_imports = parsed
+        .program
+        .body
+        .iter()
+        .filter_map(|s| match s {
+            oxc_ast::ast::Statement::ImportDeclaration(i) => Some(i.span.end as usize),
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0);
+    let mut out = source.to_string();
+    let block = format!(
+        "\n\n// Each migrated view drawn through a component of this module's own (never an inline\n// `toElement(X({{ … }}))` in a render, which makes the React Compiler skip the component).\n{}",
+        declarations.join("\n")
+    );
+    let block = if after_imports == 0 { format!("{}\n", block.trim_start()) } else { block };
+    out.insert_str(after_imports, &block);
+    out
 }
 
 /// `source` (a TS module at `filename`) importing `toElement` from the language, if it does not.

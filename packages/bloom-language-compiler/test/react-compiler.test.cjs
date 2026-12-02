@@ -81,3 +81,32 @@ test('a view body, its returned chain lowered to a function that builds it, comp
   assert.match(code, /return \(\) => VStack/);
   assert.deepEqual(reactCompiled(code, 'body.tsx'), ['ok', 'ok']);
 });
+
+// `bloom migrate --write` in a TS module drawing a migrated view (crates/migrate's
+// tests/importer_component.rs writes these goldens): an inline `toElement(PostActions({ … }))`
+// in the render costs PostItem its compilation (a manual memo reads what the call is given),
+// the component the migration declares for the view does not.
+const IMPORTER = require('node:path').join(
+  __dirname,
+  '../crates/migrate/tests/fixtures/importer_component',
+);
+const read = (name) =>
+  require('node:fs').readFileSync(require('node:path').join(IMPORTER, name), 'utf8');
+
+test('a TS component drawing a migrated view inline gives up on its memo', () => {
+  const outcomes = reactCompiled(read('PostItemInline.tsx'), 'PostItem.tsx');
+  assert.ok(
+    outcomes.some((o) => o !== 'ok'),
+    JSON.stringify(outcomes),
+  );
+});
+
+test('a TS component drawing a migrated view through its module component compiles', () => {
+  for (const name of ['PostItem.out.tsx', 'PostItemInline.out.tsx']) {
+    const outcomes = reactCompiled(read(name), 'PostItem.tsx');
+    assert.ok(
+      outcomes.length > 0 && outcomes.every((o) => o === 'ok'),
+      `${name}: ${JSON.stringify(outcomes)}`,
+    );
+  }
+});
