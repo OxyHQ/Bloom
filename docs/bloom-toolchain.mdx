@@ -106,6 +106,15 @@ let package = Package(
 | `.tests(name, dependencies:)` | tests, in `Tests/<Name>/` |
 | `nativeExclude: ["dir", "file.bloom"]` (on `.app` and `.module`) | files and directories, relative to the target's directory as SwiftPM's `exclude:` paths are, that the native build (`bloom-native`, Kotlin + Compose) leaves out; the React Native and web builds still compile them |
 
+An npm package can ship a Bloom module for apps to import: `.package("OxyCore", npm:
+"@oxy.so/core", from: "7.69.0")` and `import OxyCore` read the module `OxyCore` of the Bloom
+package at `node_modules/@oxy.so/core/bloom/Package.bloom` (found as Node finds the package).
+The app checks against its sources and imports its names from the package's compiled entry,
+`@oxy.so/core/bloom`, which the package builds with `bloomc build --lib` and exports as one
+barrel. The module is never compiled into the app. The package's compiled code carries its own
+copy of the standard library files it reaches. The React Native and web builds only: the
+native build does not read it yet.
+
 Nothing depends on an `.app` or `.tests` target, and a binding module depends only
 on other binding modules. Mistakes are reported with the fix: an unknown argument
 names the closest one, an unknown target or package says which exist, and a cycle
