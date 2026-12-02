@@ -219,6 +219,47 @@ it('lets an explicitly unrestricted split envelope fill available shell space', 
   expect(fluid).toContain('flex:var(--fluid-panel-grow-1, 1) 1');
 });
 
+it('carries a taller sibling’s document track height into a nested split viewport', () => {
+  act(() =>
+    root.render(
+      <BloomThemeProvider>
+        <AppShell
+          layout="feed"
+          presentation="framed"
+          header={null}
+          testID="reader"
+          panelLayout={{
+            panels: [
+              {
+                id: 'main',
+                role: 'main',
+                group: {
+                  mode: 'split',
+                  axis: 'vertical',
+                  flow: 'bounded',
+                  singlePanelFlow: 'document',
+                  panels: [{ id: 'route', content: <input aria-label="Search" /> }],
+                },
+              },
+              { id: 'context', role: 'context', content: <div style={{ height: 1100 }} /> },
+            ],
+          }}
+        />
+      </BloomThemeProvider>,
+    ),
+  );
+  const group = host.querySelector<HTMLElement>('[data-testid="reader-panels-main-group"]');
+  const viewport = group?.querySelector<HTMLElement>(
+    '[data-testid="reader-panels-main-group-scroll"]',
+  );
+  if (!group || !viewport?.firstElementChild) {
+    throw new Error('Missing nested document viewport');
+  }
+  for (const layer of [group, viewport, viewport.firstElementChild]) {
+    expect(getComputedStyle(layer).flexGrow).toBe('1');
+  }
+});
+
 // A bounded group in a document-flow shell cannot borrow a flex height from
 // the document. Its owner must allocate the viewport before a surface clips it.
 it.each([false, true])(
