@@ -111,6 +111,14 @@ fun main() = runBlocking {
     .build()
   val url = { path: String -> server.base + path }
 
+  // 0. The host's `intercept` (a bench's fixture) answers the data layer, never the anonymous mode.
+  var asked = 0
+  BloomHttp.intercept = { _, _, _ -> asked += 1; null }
+  server.reset(Script.Answer(answer(200, "{}", "Content-Type: application/json")))
+  check("intercept: anonymous answer", BloomHttp.sendAnonymous("POST", url("/auth/login"), "{}")?.status, 200)
+  check("intercept: never asked by the anonymous mode", asked, 0)
+  BloomHttp.intercept = null
+
   // 1. A 200 `{data}` and a bare object arrive as they came, JSON intact, no Retry-After.
   for (body in listOf("""{"data":{"step":"code","requestSecret":"r"}}""", """{"available":true}""")) {
     server.reset(Script.Answer(answer(200, body, "Content-Type: application/json; charset=utf-8")))

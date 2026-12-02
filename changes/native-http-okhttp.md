@@ -10,3 +10,5 @@ section: Added
   redirects, a 15 s deadline, and every status but a redirect answered as it came, with
   `Retry-After` read as `@oxy.so/core` reads it. OxyCore's `AuthTransport` rides it on Android
   (`scripts/http-conformance.sh` holds it to the transport's contract against a scripted server).
+  `BloomHttp.intercept` (a bench build's fixture answers) lives here too and answers only the data
+  layer's requests, never the anonymous mode.

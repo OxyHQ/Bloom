@@ -20,6 +20,7 @@ internal suspend fun request(
   signal: TaskSignal?,
   timeoutMs: Double,
 ): HTTPReply {
+  (BloomHttp.intercept?.invoke(method, url, body) as? HTTPReply)?.let { return it }
   val client = if (timeoutMs > 0) {
     BloomHttp.shared.newBuilder()
       .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)

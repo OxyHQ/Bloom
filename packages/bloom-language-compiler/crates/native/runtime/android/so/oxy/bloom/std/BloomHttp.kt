@@ -53,6 +53,16 @@ object BloomHttp {
   private val NEEDS_BODY = setOf("POST", "PUT", "PATCH", "PROPPATCH", "REPORT")
 
   /**
+   * The app host's answer to a request before the network, as an OkHttp interceptor or the React
+   * Native bench's `fetch` gives one: a bench build's fixture, a test's server. `null` (the default,
+   * and the interceptor's answer for a request it does not know): the network. The data layer's
+   * requests ask it; the anonymous mode never does. Its answer is the standard library's
+   * `HTTPReply` (typed `Any?` here: this file ships without `--std HTTP`, which writes that type).
+   */
+  @Volatile
+  var intercept: ((method: String, url: String, body: String?) -> Any?)? = null
+
+  /**
    * The app's one client. A host may replace it (its own interceptors, pinning) before the first
    * request; the anonymous mode is always derived from it.
    */
