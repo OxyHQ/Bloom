@@ -1,0 +1,72 @@
+> model posts Post id memory
+> fetcher pages manual
+> source home posts home pages
+> refreshsource s1 home
+call pages #1
+> calls pages
+pages: 1 call(s); aborted: none; open: #1
+> resolve pages {"items":[{"id":"1"},{"id":"2"}],"next":"c1"}
+> await s1
+s1: ok none
+> sourceids home
+home: ["1","2"]
+> all posts
+posts: [{"id":"1"},{"id":"2"}]
+> moresource s2 home
+call pages #2 page="c1"
+> calls pages
+pages: 2 call(s); aborted: none; open: #2
+> resolve pages {"items":[{"id":"2"},{"id":"3"}],"next":null}
+> await s2
+s2: ok none
+> sourceids home
+home: ["1","2","3"]
+> moresource s3 home
+> await s3
+s3: ok none
+> calls pages
+pages: 2 call(s); aborted: none; open: none
+> refreshsource s4 home
+call pages #3
+> refreshsource s5 home
+call pages #4
+> calls pages
+pages: 4 call(s); aborted: #3; open: #4
+> resolve pages {"items":[{"id":"9"}],"next":null}
+> await s4
+s4: ok none
+> await s5
+s5: ok none
+> sourceids home
+home: ["9"]
+> all posts
+posts: [{"id":"1"},{"id":"2"},{"id":"3"},{"id":"9"}]
+> fetcher down fail down
+> source broken posts broken down
+> refreshsource f1 broken
+call down #1
+> advance 1000
+call down #2
+> advance 2000
+call down #3
+> advance 4000
+call down #4
+> calls down
+down: 4 call(s); aborted: none; open: none
+> await f1
+f1: ok none
+> sourceids broken
+broken: none
+> offline
+> refreshsource o1 home
+> calls pages
+pages: 4 call(s); aborted: #3; open: none
+> online
+call pages #5
+> calls pages
+pages: 5 call(s); aborted: #3; open: #5
+> resolve pages {"items":[{"id":"1"}],"next":null}
+> await o1
+o1: ok none
+> sourceids home
+home: ["1"]

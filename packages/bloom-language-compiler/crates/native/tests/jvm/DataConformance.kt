@@ -43,6 +43,30 @@ import so.oxy.bloom.std.queryRemove
 import so.oxy.bloom.std.queryRollback
 import so.oxy.bloom.std.querySet
 import so.oxy.bloom.std.queryUpdate
+import so.oxy.bloom.data.PersistBatch
+import so.oxy.bloom.data.Persister
+import so.oxy.bloom.data.OpenOptions
+import so.oxy.bloom.data.Store
+import so.oxy.bloom.data.StoredList
+import so.oxy.bloom.data.StoredRecord
+import so.oxy.bloom.data.setActiveStore
+import so.oxy.bloom.std.KeyPath
+import so.oxy.bloom.std.SourceRecords
+import so.oxy.bloom.std.SourcePage
+import so.oxy.bloom.std.actionCall
+import so.oxy.bloom.std.actionMake
+import so.oxy.bloom.std.compareBy
+import so.oxy.bloom.std.keyName
+import so.oxy.bloom.std.modelAll
+import so.oxy.bloom.std.modelDelete
+import so.oxy.bloom.std.modelGet
+import so.oxy.bloom.std.modelInsert
+import so.oxy.bloom.std.modelRegister
+import so.oxy.bloom.std.modelUpdate
+import so.oxy.bloom.std.realtimeListen
+import so.oxy.bloom.std.sourceMake
+import so.oxy.bloom.std.sourceMore
+import so.oxy.bloom.std.sourceRefresh
 
 private const val T0 = 1_000_000.0
 
@@ -222,6 +246,54 @@ private class JsonReader(val s: String) {
 private fun outcome(error: Throwable): String =
   if (error is CancellationException) "cancelled" else "error ${error.message}"
 
+/** A durable copy kept in memory: what one store writes, the next reads (as a relaunch would). */
+private class MemoryPersister : Persister {
+  val records = java.util.TreeMap<String, String>()
+  val lists = java.util.TreeMap<String, Pair<List<String>, String>>()
+
+  override suspend fun open(options: OpenOptions) {}
+
+  override suspend fun readRecords(type: String, ids: List<String>): List<StoredRecord> =
+    ids.mapNotNull { id -> records["$type/$id"]?.let { StoredRecord(id, it) } }
+
+  override suspend fun readList(type: String, key: String, recordType: String): StoredList? {
+    val (ids, json) = lists["$type/$key"] ?: return null
+    return StoredList(ids, json, readRecords(recordType, ids))
+  }
+
+  override suspend fun write(batch: PersistBatch) {
+    for (r in batch.records) if (r.json == null) records.remove("${r.type}/${r.id}") else records["${r.type}/${r.id}"] = r.json!!
+    for (l in batch.lists) {
+      if (l.ids == null || l.json == null) lists.remove("${l.type}/${l.key}") else lists["${l.type}/${l.key}"] = l.ids!! to l.json!!
+    }
+  }
+
+  override suspend fun close() {}
+
+  override suspend fun destroy() {
+    records.clear()
+    lists.clear()
+  }
+}
+
+private class Socket : so.oxy.bloom.data.EventSocket {
+  private val listeners = HashMap<String, LinkedHashSet<(Any?) -> Unit>>()
+
+  override fun on(event: String, listener: (Any?) -> Unit) {
+    listeners.getOrPut(event) { LinkedHashSet() }.add(listener)
+  }
+
+  override fun off(event: String, listener: (Any?) -> Unit) {
+    listeners[event]?.remove(listener)
+  }
+
+  fun emit(event: String, payload: Any?) {
+    for (listener in listeners[event]?.toList() ?: emptyList()) listener(payload)
+  }
+}
+
+private class Model(val handle: Any?, val key: String)
+
 private class Held(val keyed: KeyedQueryObserver?, val paged: PagedQueryObserver?, val stop: () -> Unit)
 
 private fun runScenario(source: String): String {
@@ -237,6 +309,14 @@ private fun runScenario(source: String): String {
   val ops = HashMap<String, Deferred<Any?>>()
   val captured = HashMap<String, Any?>()
   val cache = queryCacheShared()
+  val persisters = HashMap<String, MemoryPersister>()
+  val stores = LinkedHashMap<String, Store>()
+  val models = HashMap<String, Model>()
+  val sources = HashMap<String, Any?>()
+  val sockets = HashMap<String, Socket>()
+  val listening = LinkedHashMap<String, () -> Unit>()
+  fun model(id: String) = models[id] ?: error("no model $id")
+  setActiveStore(null)
 
   fun fetcher(name: String) = fetchers[name] ?: error("no fetcher $name")
 
@@ -437,6 +517,83 @@ private fun runScenario(source: String): String {
       "blur" -> DataEnvironment.setFocused(false)
       "online" -> DataEnvironment.setOnline(true)
       "offline" -> DataEnvironment.setOnline(false)
+      "persister" -> persisters[args[0]] = MemoryPersister()
+      "store" -> {
+        val store = Store(persister = args.getOrNull(1)?.let { persisters[it] })
+        stores[args[0]] = store
+        setActiveStore(store)
+      }
+      "closestore" -> stores[args[0]]?.close()
+      "flushstore" -> {
+        val store = stores.getValue(args[1])
+        start(args[0]) { store.flush().await(); null }
+      }
+      "stored" -> {
+        val p = persisters.getValue(args[0])
+        for ((k, json) in p.records) print("record $k: $json")
+        for ((k, l) in p.lists) print("list $k: ${json(l.first)} ${l.second}")
+      }
+      "model" -> {
+        val field = args[2]
+        val key = KeyPath<Any?, String>(field) { (it as Map<*, *>)[field] as String }
+        models[args[0]] = Model(modelRegister(args[1], key, args[3] == "persist"), field)
+      }
+      "insert" -> modelInsert(model(args[0]).handle, parseJSON(args[1]) as List<Any?>)
+      "record" -> print("${args[0]}/${args[1]} = ${show(modelGet<Any?>(model(args[0]).handle, args[1]))}")
+      "change" -> {
+        val fields = parseJSON(args[2]) as Map<*, *>
+        val changed = modelUpdate<Any?>(model(args[0]).handle, args[1]) { n -> LinkedHashMap(n as Map<*, *>).apply { putAll(fields) } }
+        print("changed: $changed")
+      }
+      "delete" -> print("deleted: ${modelDelete(model(args[0]).handle, args[1])}")
+      "all" -> print("${args[0]}: ${json(modelAll<Any?>(model(args[0]).handle))}")
+      "sorted" -> {
+        val m = model(args[0])
+        val sorted = modelAll<Any?>(m.handle).sortedWith(compareBy(args[1], args[2] == "reverse"))
+        print("sorted: ${json(sorted.map { (it as Map<*, *>)[m.key] })}")
+      }
+      "keyname" -> {
+        val path = if (args[0] == "none") null else KeyPath<Any?, Any?>(args[0]) { null }
+        print("keyName: ${show(keyName(path))}")
+      }
+      "action" -> {
+        val m = model(args[1])
+        val key = args[2]
+        val fields = parseJSON(args[3])
+        val f = fetcher(args[4])
+        val run =
+          actionMake<Any?, Any?>(
+            "change",
+            { partial ->
+              modelUpdate<Any?>(m.handle, key) { n -> LinkedHashMap(n as Map<*, *>).apply { putAll(partial as Map<*, *>) } }
+            },
+          ) { _ -> f.fetch(TaskSignal()) }
+        start(args[0]) { actionCall<Any?, Any?>(run, fields) }
+      }
+      "source" -> {
+        val m = model(args[1])
+        val f = fetcher(args[3])
+        sources[args[0]] =
+          sourceMake<Any?>(m.handle, args[2]) { cursor, signal ->
+            val page = f.fetch(signal, cursor ?: Fetcher.NO_PAGE) as Map<*, *>
+            SourcePage(page["items"] as List<Any?>, page["next"] as String?)
+          }
+      }
+      "refreshsource", "moresource" -> {
+        val handle = sources[args[1]]
+        if (command == "refreshsource") start(args[0]) { sourceRefresh(handle); null } else start(args[0]) { sourceMore(handle); null }
+      }
+      "sourceids" -> {
+        val handle = sources[args[0]] as SourceRecords
+        print("${args[0]}: ${show(handle.source.list.get(handle.name)?.ids)}")
+      }
+      "socket" -> sockets[args[0]] = Socket()
+      "listen" -> {
+        val m = model(args[3])
+        listening[args[0]] = realtimeListen(sockets.getValue(args[1]), mapOf(args[2] to { payload: Any? -> modelInsert(m.handle, listOf(payload)) }))
+      }
+      "emit" -> sockets.getValue(args[0]).emit(args[1], parseJSON(args[2]))
+      "unlisten" -> listening[args[0]]?.invoke()
       else -> error("unknown command: $line")
     }
     loop.drain()
@@ -446,7 +603,10 @@ private fun runScenario(source: String): String {
     held.keyed?.dispose()
     held.paged?.dispose()
   }
+  for (stop in listening.values) stop()
+  for (store in stores.values) store.close()
   loop.drain()
+  setActiveStore(null)
   queryCache.clear()
   loop.drain()
   return out.toString()
@@ -483,9 +643,35 @@ private fun threads(): Boolean {
   cache.set(listOf("threads", "listen"), "v")
   stop()
   observer.dispose()
+  // The app's code a store or cache write calls: a batch (a realtime handler), an updater, an entity's change.
+  val store = Store()
+  setActiveStore(store)
+  val batched = store.batch { otherThreadReads() }
+  var updated = "not called"
+  cache.update(listOf("threads", "update")) { updated = otherThreadReads(); "v" }
+  val notes = modelRegister("ThreadNote", KeyPath<Any?, String>("id") { (it as Map<*, *>)["id"] as String }, false)
+  modelInsert(notes, listOf(mapOf("id" to "1")))
+  var changed = "not called"
+  modelUpdate<Any?>(notes, "1") { changed = otherThreadReads(); it }
+  // An action's answer is written to the store it was called in, though another became active meanwhile.
+  val gate = CompletableDeferred<Unit>()
+  val call =
+    actionMake<Any?, Any?>("thread-action", null) { _ ->
+      gate.await()
+      modelInsert(notes, listOf(mapOf("id" to "2")))
+    }
+  val done = DataRuntime.scope.async(start = CoroutineStart.UNDISPATCHED) { actionCall<Any?, Any?>(call, null) }
+  setActiveStore(Store())
+  gate.complete(Unit)
+  kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(10_000) { done.await() } }
+  val landed = if (so.oxy.bloom.data.withStore(store) { modelGet<Any?>(notes, "2") } != null) "ok" else "in another store"
+  setActiveStore(null)
   cache.clear()
-  println("data-conformance: threads: a fetch reads on another thread: $fetched; a listener does: $heard")
-  return fetched == "ok" && heard == "ok"
+  println(
+    "data-conformance: threads: a fetch reads on another thread: $fetched; a listener does: $heard; " +
+      "a batch: $batched; an updater: $updated; an entity change: $changed; an action's answer in its store: $landed",
+  )
+  return listOf(fetched, heard, batched, updated, changed, landed).all { it == "ok" }
 }
 
 fun main(args: Array<String>) {

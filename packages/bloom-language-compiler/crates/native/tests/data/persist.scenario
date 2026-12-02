@@ -1,0 +1,23 @@
+# test/stdlib-models-persist.test.ts on both runtimes: a persisted @Model's index across launches.
+# The first insert of a launch reads the stored index before changing it, so the records of the
+# last launch stay listed.
+persister disk
+model tags PersistedTag name persist
+store first disk
+insert tags [{"name":"a"}]
+all tags
+advance 16
+stored disk
+store second disk
+insert tags [{"name":"b"}]
+all tags
+advance 16
+stored disk
+change tags a {"name":"a","seen":true}
+delete tags b
+flushstore f1 second
+await f1
+stored disk
+store third disk
+insert tags [{"name":"c"}]
+all tags

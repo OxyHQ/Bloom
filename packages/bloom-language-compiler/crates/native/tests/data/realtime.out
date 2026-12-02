@@ -1,0 +1,30 @@
+> model live Live id memory
+> socket sock
+> listen l1 sock update live
+> emit sock update {"id":"1","n":1}
+> emit sock update {"id":"1","n":2}
+> emit sock update {"id":"2","n":1}
+> all live
+live: []
+> advance 15
+> all live
+live: []
+> advance 1
+> all live
+live: [{"id":"1","n":2},{"id":"2","n":1}]
+> store a
+> emit sock update {"id":"3","n":1}
+> closestore a
+> store b
+> advance 16
+> all live
+live: []
+> emit sock update {"id":"4","n":1}
+> unlisten l1
+> advance 16
+> all live
+live: []
+> emit sock update {"id":"5","n":1}
+> advance 16
+> all live
+live: []

@@ -1,0 +1,33 @@
+> persister disk
+> model tags PersistedTag name persist
+> store first disk
+> insert tags [{"name":"a"}]
+> all tags
+tags: [{"name":"a"}]
+> advance 16
+> stored disk
+record PersistedTag/a: {"name":"a"}
+list PersistedTag.all/all: ["a"] {"hasMore":false,"visited":[],"updatedAt":0}
+> store second disk
+> insert tags [{"name":"b"}]
+> all tags
+tags: [{"name":"a"},{"name":"b"}]
+> advance 16
+> stored disk
+record PersistedTag/a: {"name":"a"}
+record PersistedTag/b: {"name":"b"}
+list PersistedTag.all/all: ["a","b"] {"hasMore":false,"visited":[],"updatedAt":0}
+> change tags a {"name":"a","seen":true}
+changed: true
+> delete tags b
+deleted: true
+> flushstore f1 second
+> await f1
+f1: ok none
+> stored disk
+record PersistedTag/a: {"name":"a","seen":true}
+list PersistedTag.all/all: ["a"] {"hasMore":false,"visited":[],"updatedAt":0}
+> store third disk
+> insert tags [{"name":"c"}]
+> all tags
+tags: [{"name":"a","seen":true},{"name":"c"}]

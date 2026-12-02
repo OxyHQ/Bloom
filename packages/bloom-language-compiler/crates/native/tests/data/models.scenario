@@ -1,0 +1,43 @@
+# test/stdlib-models.test.ts on both runtimes: @Model's store keeps records by their unique field,
+# each listed once in insertion order, changed and removed by key, sorted by a field (a Date-like
+# struct by its one number), and an action's optimistic change rolled back when it fails.
+model notes Note slug memory
+insert notes [{"slug":"a","text":"first","createdAt":{"timeIntervalSince1970":3}},{"slug":"b","text":"second","createdAt":{"timeIntervalSince1970":1}}]
+insert notes [{"slug":"a","text":"first,edited","createdAt":{"timeIntervalSince1970":3}},{"slug":"c","text":"third","createdAt":{"timeIntervalSince1970":2}}]
+all notes
+record notes a
+change notes b {"text":"changed"}
+record notes b
+change notes missing {}
+delete notes c
+delete notes c
+all notes
+insert notes [{"slug":"x","text":"x","createdAt":{"timeIntervalSince1970":5}},{"slug":"z","text":"z","createdAt":{"timeIntervalSince1970":9}}]
+sorted notes createdAt forward
+sorted notes createdAt reverse
+sorted notes slug reverse
+keyname createdAt
+keyname none
+insert notes [{"slug":"p","text":"before","createdAt":{"timeIntervalSince1970":1}}]
+fetcher refuse manual
+action r1 notes p {"text":"after"} refuse
+record notes p
+reject refuse refused
+await r1
+record notes p
+fetcher accept manual
+action r2 notes p {"text":"kept"} accept
+record notes p
+resolve accept "ok"
+await r2
+record notes p
+offline
+fetcher later manual
+action r3 notes p {"text":"offline"} later
+record notes p
+calls later
+online
+calls later
+resolve later "ok"
+await r3
+record notes p
