@@ -1073,6 +1073,8 @@ impl<'a> Emitter<'a> {
                 ),
                 _ => None,
             })
+            // Another file's (the standard library's `init`s).
+            .or_else(|| self.decls.lowered_params.get(func).cloned())
             .unwrap_or_default();
         let mut args = Vec::new();
         let mut named = false;
@@ -2242,7 +2244,13 @@ impl<'a> Emitter<'a> {
                     _ => entry_name(&v.name.name),
                 })
                 .collect();
-            let ctor = raw_ty.map(|t| format!("(val rawValue: {t})")).unwrap_or_default();
+            // A raw-valued enum codes as its raw value (`case fullTime = "full_time"` is `"full_time"`
+            // on the wire, as on TS): the runtime's `RawValued` gives `decodeCase` and `encodeCase` it.
+            let ctor = raw_ty.map(|t| format!("(override val rawValue: {t})")).unwrap_or_default();
+            let mut supers = supers.clone();
+            if let Some(t) = raw_ty {
+                supers.push(format!("RawValued<{t}>"));
+            }
             let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
             let body = self.class_body(name, &members, 1);
             let _ = write!(out, "{vis}enum class {name}{ctor}{supers} {{\n  {}", cases.join(", "));
@@ -4977,8 +4985,17 @@ impl<'a> Emitter<'a> {
         let press_fade = chain.mods.iter().find(|(name, _)| *name == "pressFade").map(|(_, call)| {
             call.args.first().and_then(|a| self.opacity_value(&a.value)).unwrap_or_else(|| "0.2".into())
         });
+        // `.borderStyle(.dashed)`: the view's border's line (React Native's `borderStyle`), drawn
+        // by its `.border`.
+        let mut border_style: Option<String> = None;
         for (name, call) in &chain.mods {
             match *name {
+                "borderStyle"
+                    if let [a] = call.args.as_slice()
+                        && let ExprKind::ImplicitMember(m) = &a.value.kind =>
+                {
+                    border_style = Some(m.name.clone());
+                }
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
                 // `.role(.button)`: what a screen reader calls the view.
@@ -5027,6 +5044,9 @@ impl<'a> Emitter<'a> {
                 n if universal(n) && !node_owns(chain.name, n) => {
                     layout.push(self.layout_modifier(chain.name, n, call))
                 }
+                // `.cursor(.pointer)`: the web's pointer shape. React Native draws none on Android,
+                // so neither does Compose: nothing to pass, on any view.
+                "cursor" => {}
                 // `.id(v)`: the view's identity, Compose's `key(v) { … }` (a new `v` is a new view).
                 "id" if call.args.len() == 1 => identity = Some(self.expr(&call.args[0].value)),
                 // ADR 0004 (the fully native host): the screen's chrome (`.title`, `.header(false)`,
@@ -5071,6 +5091,13 @@ impl<'a> Emitter<'a> {
                     layout.push(press)
                 }
                 _ => node_mods.push((name, call)),
+            }
+        }
+        // A dashed or dotted border (`.border(…).borderStyle(.dashed)`); `solid` is the default.
+        if let Some(style) = border_style.filter(|s| s != "solid") {
+            for m in layout.iter_mut().filter(|m| m.starts_with(".bloomBorder(") && m.ends_with(')')) {
+                m.pop();
+                m.push_str(&format!(", style = BorderStyle.{style})"));
             }
         }
         // A border on a rounded view follows its corner (`.border(…).corner(.lg)`), and the
@@ -5657,6 +5684,8 @@ impl<'a> Emitter<'a> {
             }
             args.push(text);
         }
+        // A `ScrollArea`'s `.contentMargins`, one padding each, in order.
+        let mut content_margins: Vec<String> = Vec::new();
         // The node's own modifiers, as its parameters.
         for (name, m) in mods {
             let arg = m.args.first();
@@ -5778,6 +5807,22 @@ impl<'a> Emitter<'a> {
                     // Written outermost last, as a view's chain is read.
                     layout.reverse();
                     args.push(format!("contentModifier = Modifier{}", layout.concat()));
+                }
+                continue;
+            }
+            // `.contentMargins(.horizontal, .lg)`: room inside the scroll's content, around what it
+            // scrolls (React Native's `contentContainerStyle` padding), as a padding has it.
+            if node == "ScrollArea" && *name == "contentMargins" {
+                content_margins.push(self.layout_modifier("ScrollView", "padding", m));
+                continue;
+            }
+            // `.scrollbar(.never)`: the platform's scroll indicator hidden. Compose draws none, so
+            // `never` is what it does; an indicator shown (`scroll`, `hover`, `always`) is not yet.
+            if node == "ScrollArea" && *name == "scrollbar" {
+                let never = matches!(arg.map(|a| &a.value.kind),
+                    Some(ExprKind::ImplicitMember(v)) if v.name == "never");
+                if !never {
+                    self.unsupported(m.callee.span, "a scroll indicator shown (`.scrollbar`)");
                 }
                 continue;
             }
@@ -5907,6 +5952,9 @@ impl<'a> Emitter<'a> {
                 inner.push_str(&self.view_expr(child, indent + 1, None).unwrap_or_default());
             }
             args.push(format!("content = {{\n{inner}{p}}}"));
+        }
+        if !content_margins.is_empty() {
+            args.push(format!("contentModifier = Modifier{}", content_margins.concat()));
         }
         if let Some(m) = modifier {
             args.push(format!("modifier = {m}"));
@@ -6108,6 +6156,26 @@ impl<'a> Emitter<'a> {
                     let given: Vec<Option<String>> =
                         call.args.iter().map(|a| a.label.as_ref().map(|l| l.name.clone())).collect();
                     let slot = params.iter().position(|p| p.label.is_some() && !given.contains(&p.label));
+                    // A slot that takes no function: the first parameter not given that does (an
+                    // unlabelled one first in the declaration, `useKeyedQuery(_ fetch:, key:, …)`).
+                    let slot = match slot {
+                        Some(i) if !params[i].closure => {
+                            // Unlabelled arguments fill the unlabelled parameters in order.
+                            let positional = given.iter().filter(|l| l.is_none()).count();
+                            let mut unlabelled = 0;
+                            params
+                                .iter()
+                                .position(|p| match &p.label {
+                                    Some(l) => p.closure && !given.contains(&Some(l.clone())),
+                                    None => {
+                                        unlabelled += 1;
+                                        p.closure && unlabelled > positional
+                                    }
+                                })
+                                .or(slot)
+                        }
+                        other => other,
+                    };
                     // A default before a parameter still to fill (`init(a:enabled: = true, _ f:)` called
                     // `S(a: 1) { … }`): the closure is that later one's, the default left out.
                     let slot = slot.map(|i| {
@@ -6413,6 +6481,15 @@ impl<'a> Emitter<'a> {
                     && set.token =>
             {
                 let class = token_set_class(&set.name);
+                // A fraction of the parent (`.frame(width: "3/4")`, React's `75%`): the runtime's
+                // `LengthFraction`, not a space token (`Space._3/4` would divide 3 dp by 4).
+                if class == "Length"
+                    && let Some((n, d)) = t.split_once('/')
+                    && let (Ok(n), Ok(d)) = (n.parse::<u32>(), d.parse::<u32>())
+                    && d > 0
+                {
+                    return format!("LengthFraction({n}f / {d}f)");
+                }
                 // A length's token of the space scale (`.frame(minHeight: "44")`).
                 let class = if class == "Length" && !matches!(t.as_str(), "full" | "auto") {
                     "Space".to_string()

@@ -68,6 +68,24 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/LoggerExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/LoggerExterns.kt"),
     ),
+    // Storage.bloom's stores: Bloom's own storage module's (`BloomStorage`, the files a React Native
+    // build links as its TurboModule), with the externs over them. An island never compiles Storage
+    // (`bloomc`'s islands take `JSON,Core`), so the module's classes are in an app once.
+    (
+        "Storage",
+        "so/oxy/bloom/storage/Stores.kt",
+        include_str!("../../../stdlib/Bloom/Native/BloomStorage/android/so/oxy/bloom/storage/Stores.kt"),
+    ),
+    (
+        "Storage",
+        "so/oxy/bloom/storage/Databases.kt",
+        include_str!("../../../stdlib/Bloom/Native/BloomStorage/android/so/oxy/bloom/storage/Databases.kt"),
+    ),
+    (
+        "Storage",
+        "so/oxy/bloom/std/StorageExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/StorageExterns.kt"),
+    ),
     // Data.bloom's keyed queries: the data layer (bloom-data's port) and the externs over it.
     (
         "Data",
@@ -478,12 +496,36 @@ dependencies {{
         &dir.join("app/src/main/res/values/styles.xml"),
         "<resources>\n  <style name=\"AppTheme\" parent=\"android:Theme.Material.Light.NoActionBar\">\n    <item name=\"android:windowBackground\">@android:color/white</item>\n  </style>\n</resources>\n",
     )?;
+    // The package's string catalogs, in the app's assets, registered before the first frame (as
+    // `bloom build` registers them on TypeScript; the runtime's LocalizationExterns.kt is in every
+    // build).
+    let catalogs_dir = dir.join("app/src/main/assets/bloom/localizable");
+    let _ = std::fs::remove_dir_all(&catalogs_dir);
+    let mut register_catalogs = "";
+    {
+        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(program.root.join(bloom_lang::i18n::DIR))
+            .map(|entries| {
+                entries
+                    .filter_map(|e| e.ok().map(|e| e.path()))
+                    .filter(|p| p.extension().is_some_and(|x| x == "json"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        files.sort();
+        for file in &files {
+            let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+            write(&catalogs_dir.join(file.file_name().unwrap_or_default()), &text)?;
+        }
+        if !files.is_empty() {
+            register_catalogs = "    so.oxy.bloom.std.registerBundledCatalogs(assets)\n";
+        }
+    }
     let app_package = crate::kotlin::package_of(&program.name, &app_module(program));
     let id_dir: std::path::PathBuf = id.split('.').collect();
     write(
         &dir.join("app/src/main/kotlin").join(id_dir).join("MainActivity.kt"),
         &format!(
-            "{header}package {id}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    setContent {{ BloomThemeProvider {{ App() }} }}\n  }}\n}}\n"
+            "{header}package {id}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    setContent {{ BloomThemeProvider {{ App() }} }}\n  }}\n}}\n"
         ),
     )?;
     for (path, text) in RUNTIME.iter().chain(ENGINE).chain(THEME_ENGINE).copied().chain(std_runtime(program))

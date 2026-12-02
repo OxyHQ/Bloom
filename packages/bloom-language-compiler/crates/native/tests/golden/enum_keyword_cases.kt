@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-enum class Mode(val rawValue: String) {
+enum class Mode(override val rawValue: String) : RawValued<String> {
   mention("mention"), `external`("external")
 }
 
@@ -23,7 +23,7 @@ fun Mode__encode(value: Mode): JSONValue {
 
 val Mode__self: Codec<Mode> = Codec(decode = ::Mode__decode, encode = ::Mode__encode)
 
-enum class Employment(val rawValue: String) {
+enum class Employment(override val rawValue: String) : RawValued<String> {
   fullTime("full_time"), `contract`("contract"), `data`("data"), `value`("value")
 }
 

@@ -229,6 +229,46 @@ fn a_struct_valued_default_of_another_module_is_taken() {
     assert!(text.contains("return FeedPost(\"1\")"), "{text}");
 }
 
+/// BloomData's keyed queries on Kotlin (format-app's KeyedQueries.bloom, test/keyed-queries.test.tsx's
+/// program): `@Query(key:)`'s fetch, a trailing closure, fills `useKeyedQuery`'s unlabelled first
+/// parameter (not the first defaulted one, `enabled`), and `QuerySpec(key:, staleTime:) { … }` names
+/// its arguments past the skipped `enabled`, the standard library's `init` read from its own file.
+#[test]
+fn keyed_queries_call_the_data_layer_by_its_parameters() {
+    let root = std::env::temp_dir().join(format!("bloom-native-keyed-{}", std::process::id()));
+    let module = root.join("Sources/Probe");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"DataJvm\",\n  platforms: [.android(26)],\n  targets: [.module(\"Probe\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("KeyedQueries.bloom"),
+        include_str!("../../../test/packages/format-app/Sources/App/KeyedQueries.bloom"),
+    )
+    .expect("source");
+    let program =
+        bloom_native::load_with_std(&root, &["Data"]).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String =
+        files.iter().filter(|f| f.path.ends_with("KeyedQueries.kt")).map(|f| f.text.clone()).collect();
+    assert!(
+        text.contains("useKeyedQuery(key = listOf(\"kfeed\", feedId), staleTime = Duration__seconds(60.0), fetch = { signal -> load(feedId) })"),
+        "{text}"
+    );
+    assert!(
+        text.contains("select = { items: List<String> -> items.count }, fetch = { _ -> load(feedId) })"),
+        "{text}"
+    );
+    assert!(
+        text.contains("QuerySpec__init_key_enabled_staleTime_gcTime_retry_persists__(listOf(\"kfeed\", id), staleTime = Duration__seconds(60.0), fetch = { signal -> load(id) })"),
+        "{text}"
+    );
+}
+
 /// The kotlin-compose build is Android's (#1152's compile conditions): `#if os(Android)` keeps its
 /// branch, and `os(web)`'s and `os(iOS)`'s are dropped, a web-only import with them.
 #[test]
@@ -347,4 +387,32 @@ fn a_program_of_the_data_module_is_written_its_runtime() {
         assert!(with.iter().any(|p| p == file), "{file} is not written for --std Data");
     }
     assert!(!paths(&[]).iter().any(|p| p.starts_with("so/oxy/bloom/data/")));
+}
+
+#[test]
+fn a_program_of_the_storage_module_is_written_bloom_storages_stores() {
+    // `--std Storage`: Storage.bloom's externs (`StorageExterns.kt`) over Bloom's own storage
+    // module's stores (`BloomStorage`'s Stores.kt and Databases.kt), the files a React Native build
+    // keeps the same values in. A program without Storage is written none of them.
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/NativeBench");
+    let paths = |std: &[&str]| -> Vec<String> {
+        let program =
+            bloom_native::load_modules(&dir, std, None).unwrap_or_else(|p| panic!("{}", p[0].message));
+        bloom_native::android::runtime_sources(&program)
+            .into_iter()
+            .map(|f| f.path.display().to_string())
+            .collect()
+    };
+    let with = paths(&["Storage"]);
+    for file in [
+        "so/oxy/bloom/storage/Stores.kt",
+        "so/oxy/bloom/storage/Databases.kt",
+        "so/oxy/bloom/std/StorageExterns.kt",
+    ] {
+        assert!(with.iter().any(|p| p == file), "{file} is not written for --std Storage");
+    }
+    let without = paths(&["JSON", "Core"]);
+    assert!(
+        !without.iter().any(|p| p.starts_with("so/oxy/bloom/storage/") || p.ends_with("StorageExterns.kt"))
+    );
 }
