@@ -1,0 +1,52 @@
+// `.onBack(action)`: the platform's BACK (Android's button and gesture) runs the action while it is
+// set; `none` leaves BACK to an outer view's `.onBack`, the navigation host, then the activity.
+// The innermost wins: the runtime's `OnBack` is drawn before its view, so it registers before
+// the view's content's (Compose's back dispatcher runs the last registered).
+
+public final class Steps {
+  public private(set) var step = 0
+
+  public var canGoBack: Bool {
+    return step > 0
+  }
+
+  public func next() {
+    step += 1
+  }
+
+  public func back() {
+    step -= 1
+  }
+}
+
+public struct StepsScreen: View {
+  let steps: Steps
+  let close: () -> Unit
+  @State var confirming = false
+
+  func dismiss() {
+    confirming = false
+  }
+
+  var body: some View {
+    VStack(spacing: .md) {
+      Text("Step \(steps.step)")
+      if confirming {
+        VStack {
+          Text("Leave?")
+        }
+        .onBack(dismiss)
+      }
+      Button("Next") { steps.next() }
+    }
+    .onBack(steps.canGoBack ? { steps.back() } : none)
+  }
+}
+
+public struct Sheet: View {
+  let close: () -> Unit
+
+  var body: some View {
+    Text("Sheet").onBack { close() }
+  }
+}
