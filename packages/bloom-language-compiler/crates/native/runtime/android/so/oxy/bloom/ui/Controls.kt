@@ -108,7 +108,7 @@ fun Menu(
   val open = presented?.get() ?: own
   val setOpen: (Boolean) -> Unit = { next -> if (presented != null) presented.set(next) else own = next }
   Box(
-    modifier.clickable(
+    modifier.bloomAlignSelf(SelfAlign.start).clickable(
       interactionSource = remember { MutableInteractionSource() },
       indication = null,
       role = Role.Button,
