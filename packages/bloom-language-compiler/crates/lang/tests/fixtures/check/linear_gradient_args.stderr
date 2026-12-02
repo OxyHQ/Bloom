@@ -68,3 +68,12 @@ error[B0502]: a gradient's colour is not the surface's own fill
    |
 help: name the colour: `.background`, `.card`, or a colour token at an opacity
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0502]: a gradient's colour is not the surface's own fill
+  --> check/linear_gradient_args.bloom:17:31
+   |
+17 |       LinearGradient(colors: [.raisedFill, .clear], startPoint: .top, endPoint: .bottom)
+   |                               ^^^^^^^^^^^ `.raisedFill` is the level above the surface it is drawn on
+   |
+help: name the colour: `.background`, `.card`, or a colour token at an opacity
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color

@@ -13,6 +13,7 @@ import {
   composeGeometry,
   type Geometry,
   type GeometryKey,
+  isSurfaceFill,
   type Paint,
   type PaintVariant,
 } from './paint';
@@ -262,7 +263,7 @@ function split(resolved: Resolved): {
 function namesSurface(resolved: Resolved, variants: VariantStyles): boolean {
   const surface = (style: Resolved) =>
     Object.values(style).some(
-      (value) => isRole(value as StyleValue) && (value as RoleRef).role === 'surfaceFill',
+      (value) => isRole(value as StyleValue) && isSurfaceFill((value as RoleRef).role),
     );
   return surface(resolved) || variants.some(([, styled]) => surface(styled));
 }
