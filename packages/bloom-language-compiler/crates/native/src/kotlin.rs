@@ -5679,6 +5679,12 @@ impl<'a> Emitter<'a> {
         // The node's own modifiers, as its parameters.
         for (name, m) in mods {
             let arg = m.args.first();
+            // `.tracking` is a text trait the spec lets a container hand down; only Text takes it
+            // on Kotlin so far (no `tracking` parameter elsewhere), so anything else is reported.
+            if *name == "tracking" && node != "Text" {
+                self.unsupported(m.callee.span, format!("`.tracking` on `{node}` (only on Text)"));
+                continue;
+            }
             // `.refreshable({ refreshing: r, onRefresh: { … } })`: the list's `refreshing` and
             // `onRefresh`. (A binding, or Swift's `.refreshable { await … }`, not yet.)
             if node == "VirtualList" && *name == "refreshable" {
