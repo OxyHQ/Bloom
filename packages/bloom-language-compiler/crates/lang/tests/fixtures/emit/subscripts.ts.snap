@@ -3,6 +3,13 @@ function $at<T>(items: readonly T[], at: number, item: T): readonly T[] {
   out[at] = item;
   return out;
 }
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
+function $put<V>(map: Record<string, V>, key: string, value: V): void {
+  if (key === "__proto__") Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });
+  else map[key] = value;
+}
 
 export interface Grid {
   cells: number[];
@@ -34,11 +41,11 @@ return self;
 }
 
 export function Board$set$subscript(self: Board, key: string, mark: string): void {
-self.marks[key] = mark;
+$put(self.marks, key, mark);
 }
 
 export function Board$subscript(self: Board, key: string): string {
-return self.marks[key] ?? "";
+return $own(self.marks, key) ?? "";
 }
 
 export function play(): readonly [number, number, string] {

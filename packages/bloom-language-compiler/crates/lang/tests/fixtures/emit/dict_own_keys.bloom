@@ -1,0 +1,9 @@
+// A `[String: V]` is a JS object on the TS backend: its subscript reads its own keys alone, never
+// one its prototype has (lang-mention-35: `table["constructor"]` was `Object`).
+private let colors: [String: String] = ["blue": "#1D9BF0", "plum": "#7C3AED"]
+
+public func colorOf(_ key: String) -> String? { colors[key] }
+
+public func countOf(_ counts: [String: Int], _ key: String) -> Int { counts[key] ?? 0 }
+
+public func hasKey(_ counts: [String: Int]?, _ key: String) -> Bool { counts?[key] != none }
