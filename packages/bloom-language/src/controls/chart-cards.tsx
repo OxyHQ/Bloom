@@ -21,8 +21,6 @@ import {
   type SleepMetric,
   SleepScoreCard as BloomSleepScoreCard,
   type SleepScoreCardProps,
-  Sparkline as BloomSparkline,
-  type SparklineProps,
   StageBarsCard as BloomStageBarsCard,
   type StageBarsCardProps,
   StepsCard as BloomStepsCard,
@@ -42,7 +40,6 @@ import type {
   ColorToken,
   RadarLegend,
   RadarVariant,
-  SparklineTone,
   SpaceToken,
 } from '../tokens';
 import { type ControlDraw, type ControlRenderer, defineControls } from './draw';
@@ -60,7 +57,6 @@ export type ChartCardKind =
   | 'lineChartCard'
   | 'radarChartCard'
   | 'sleepScoreCard'
-  | 'sparkline'
   | 'stageBarsCard'
   | 'stepsCard'
   | 'tokensChartCard';
@@ -106,10 +102,6 @@ export type SleepScoreCardOptions = Omit<
 > & {
   readonly height?: SpaceToken;
 };
-export type SparklineOptions = Omit<
-  SparklineProps,
-  Drawn | Inks | 'data' | 'tone' | 'width' | 'height' | 'shape' | 'fill'
-> & { readonly width?: SpaceToken; readonly height?: SpaceToken };
 export type StageBarsCardOptions = Omit<
   StageBarsCardProps,
   Drawn | 'mono' | 'activeIndex' | 'onActiveIndexChange' | 'range' | 'onRangeChange'
@@ -190,15 +182,6 @@ export interface RadarChartCardView extends ViewModifiers<RadarChartCardView> {
 export interface SleepScoreCardView extends ViewModifiers<SleepScoreCardView> {
   activeIndex(value: Bound<SleepScoreCardProps, 'activeIndex'>): SleepScoreCardView;
 }
-/** Bloom `Sparkline`: a small line of values. */
-export interface SparklineView extends ViewModifiers<SparklineView> {
-  /** `accent` (default), `positive`, `negative` or `neutral`. */
-  tint(value: SparklineTone): SparklineView;
-  /** `curved` (default) or `sharp`. */
-  shape(value: ChartShape): SparklineView;
-  /** The area under the line, filled. */
-  filled(value?: boolean): SparklineView;
-}
 /** Bloom `StageBarsCard`: a funnel's stages as bars. */
 export interface StageBarsCardView extends ViewModifiers<StageBarsCardView> {
   activeIndex(value: Bound<StageBarsCardProps, 'activeIndex'>): StageBarsCardView;
@@ -259,9 +242,6 @@ export function SleepScoreCard(
   options: SleepScoreCardOptions = {},
 ): SleepScoreCardView {
   return new Node('sleepScoreCard', { metrics, options }, []);
-}
-export function Sparkline(data: readonly number[], options: SparklineOptions = {}): SparklineView {
-  return new Node('sparkline', { data, options }, []);
 }
 export function StageBarsCard(options: StageBarsCardOptions = {}): StageBarsCardView {
   return new Node('stageBarsCard', { options }, []);
@@ -337,14 +317,6 @@ const CHART_CARDS: Record<ChartCardKind, ControlRenderer> = {
   sleepScoreCard: product(BloomSleepScoreCard, {
     bindings: { activeIndex: ['activeIndex', 'onActiveIndexChange'] },
     lengths: ['height'],
-  }),
-  sparkline: product(BloomSparkline, {
-    lengths: ['width', 'height'],
-    own: (d) => ({
-      tone: d.own('tint')?.value,
-      shape: d.own('shape')?.value,
-      fill: d.own('filled')?.value,
-    }),
   }),
   stageBarsCard: product(BloomStageBarsCard, {
     bindings: {

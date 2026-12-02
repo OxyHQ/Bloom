@@ -174,6 +174,7 @@ import type { StatCardKind } from './controls/stat-cards';
 import type { AiChatKind } from './controls/ai-chat';
 import type { ComposerPanelKind } from './controls/composer-panel';
 import type { ChartCardKind } from './controls/chart-cards';
+import type { SparklineKind } from './controls/sparkline';
 import type { ChatComposerKind } from './controls/chat-composer';
 import type {
   DialogAction,
@@ -1980,6 +1981,7 @@ export type NodeKind =
   | AgentAvatarKind
   | ChatComposerKind
   | ChartCardKind
+  | SparklineKind
   | ComposerPanelKind
   | AiChatKind
   | StatCardKind
