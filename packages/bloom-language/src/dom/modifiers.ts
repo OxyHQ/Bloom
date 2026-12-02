@@ -372,26 +372,80 @@ export function m$hidden(node: Node, v: Value<boolean> = true): BloomElement {
 // ---- type --------------------------------------------------------------------------
 
 /**
- * `.font(.md)` (a size), `.font("14")`. Its own size, and the size a text inside it takes
- * (`--bl-text-size`, which `.bl-text` reads): a stack's size reaches its texts, as the React
- * path's environment hands it down, and a text's own wins.
+ * A ramp family's type, as Bloom's `Text` sets its `variant` (`tokens.ts`'s `rampStep`): the
+ * size and tracking of the family, the big titles in the display face, and its line height at
+ * the text's weight. Only `title-3` has a line height of its own per weight (its regular step's,
+ * and its medium, semibold and bold steps'), and a text's weight may be set above or below the
+ * font: the family hands both down (`--bl-ramp-regular`, `--bl-ramp-weighted`), the step is
+ * picked from the weight in scope (`--bl-text-weight`), and a weight set further in picks again
+ * (`m$weight`). `.bl-text` reads `--bl-ramp-leading` under a leading of the chain's own.
+ */
+function rampCss(family: string): Css {
+  const steps = tokens.typeRamp[family]!;
+  const [size, regular, tracking] = steps.regular!;
+  const weighted = steps.medium![1];
+  // A ramp weight is a step of its own; light and extrabold are the regular step at that weight.
+  const step =
+    weighted === regular
+      ? px(regular)
+      : `calc(${px(regular)} + ${px(weighted - regular)} * clamp(0, (var(--bl-text-weight, 400) - 400) / 100, 1) * clamp(0, (750 - var(--bl-text-weight, 400)) / 50, 1))`;
+  return {
+    'font-size': px(size),
+    '--bl-text-size': px(size),
+    'letter-spacing': px(tracking),
+    'font-family': tokens.displayRamp.includes(family) ? tokens.fontFace.display : undefined,
+    '--bl-ramp-regular': px(regular),
+    '--bl-ramp-weighted': px(weighted),
+    '--bl-ramp-leading': step,
+  };
+}
+
+/** A font that is not a ramp family leaves the ramp's line height behind. */
+const NO_RAMP: Css = {
+  '--bl-ramp-regular': 'initial',
+  '--bl-ramp-weighted': 'initial',
+  '--bl-ramp-leading': 'initial',
+};
+
+/**
+ * `.font(.md)` (a size), `.font("14")`, `.font(.headline)` (a family of Bloom's type ramp,
+ * `rampCss`), `.font(.mono)` (a face). Its own type, and the type a text inside it takes
+ * (`--bl-text-size` and the ramp's line height, which `.bl-text` reads; the face and tracking
+ * inherit): a stack's reaches its texts, as the React path's environment hands it down, and a
+ * text's own wins.
  */
 export function m$font(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (f) => {
+    if (typeof f === 'string' && f in tokens.fontFace) return { 'font-family': tokens.fontFace[f] };
+    if (typeof f === 'string' && f in tokens.typeRamp) return rampCss(f);
     const t =
       typeof f === 'number'
         ? f
         : (tokens.fontSize[f] ?? (/^\d+(\.\d+)?$/.test(f) ? Number(f) : undefined));
     const size = t === undefined ? undefined : px(t);
-    return { 'font-size': size, '--bl-text-size': size };
+    return { 'font-size': size, '--bl-text-size': size, ...NO_RAMP };
   });
   return e;
 }
 
+/** The ramp steps a weight picks: its own (medium to bold), or the regular one (`rampStep`). */
+const RAMP_WEIGHTS = new Set(['medium', 'semibold', 'bold']);
+
+/**
+ * `.weight(.bold)`: its own, and its texts'. Under a ramp family, the family's step at this
+ * weight (`rampCss`).
+ */
 export function m$weight(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
-  bindStyle(e, v, (w) => ({ 'font-weight': String(tokens.weight[w] ?? w) }));
+  bindStyle(e, v, (w) => {
+    const weight = String(tokens.weight[w] ?? w);
+    return {
+      'font-weight': weight,
+      '--bl-text-weight': weight,
+      '--bl-ramp-leading': `var(${RAMP_WEIGHTS.has(w) ? '--bl-ramp-weighted' : '--bl-ramp-regular'})`,
+    };
+  });
   return e;
 }
 

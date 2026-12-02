@@ -44,6 +44,7 @@ import {
   m$disabled,
   m$font,
   m$leading,
+  m$weight,
   m$dismissOnBackdrop,
   m$header,
   m$label,
@@ -683,6 +684,46 @@ describe("a stack's text traits", () => {
     setSize('not a size');
     await flush();
     expect(stack.style.getPropertyValue('--bl-text-size')).toBe('');
+    dispose();
+  });
+});
+
+describe("Bloom's type ramp", () => {
+  test('.font(.title3) is its step: size, tracking, the display face, the line height by weight', () => {
+    const root = host();
+    const dispose = mount(
+      () =>
+        VStack(
+          m$font(Text('a'), 'title-3'),
+          m$font(Text('b'), 'caption-1'),
+          m$weight(m$font(Text('c'), 'headline'), 'bold'),
+        ),
+      root,
+    );
+    const [a, b, c] = [...root.querySelectorAll<HTMLElement>('.bl-text')];
+    expect(a!.style.getPropertyValue('--bl-text-size')).toBe('18px');
+    expect(a!.style.getPropertyValue('font-family')).toContain('BlomusModernus');
+    expect(a!.style.getPropertyValue('--bl-ramp-regular')).toBe('24px');
+    expect(a!.style.getPropertyValue('--bl-ramp-weighted')).toBe('26px');
+    // title-3's step follows the weight in scope, wherever it is set.
+    expect(a!.style.getPropertyValue('--bl-ramp-leading')).toContain('var(--bl-text-weight, 400)');
+    expect(b!.style.getPropertyValue('letter-spacing')).toBe('0.15px');
+    expect(b!.style.getPropertyValue('font-family')).toBe('');
+    expect(b!.style.getPropertyValue('--bl-ramp-leading')).toBe('16px');
+    // A weight picks the family's step for its texts.
+    expect(c!.style.getPropertyValue('--bl-text-weight')).toBe('700');
+    expect(c!.style.getPropertyValue('--bl-ramp-leading')).toBe('var(--bl-ramp-weighted)');
+    dispose();
+  });
+
+  test('a size rung leaves the ramp behind; a face sets only the face', () => {
+    const root = host();
+    const dispose = mount(() => VStack(m$font(Text('a'), 'lg'), m$font(Text('b'), 'mono')), root);
+    const [a, b] = [...root.querySelectorAll<HTMLElement>('.bl-text')];
+    expect(a!.style.getPropertyValue('--bl-text-size')).toBe('17px');
+    expect(a!.style.getPropertyValue('--bl-ramp-leading')).toBe('initial');
+    expect(b!.style.getPropertyValue('font-family')).toContain('JetBrains Mono');
+    expect(b!.style.getPropertyValue('--bl-text-size')).toBe('');
     dispose();
   });
 });
