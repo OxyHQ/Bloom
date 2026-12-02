@@ -2204,6 +2204,11 @@ type subscriptionPriceChecks = [
   Expect<'subscriptionPrice: the universal modifiers', Universal<View<'SubscriptionPrice'>>>,
 ];
 
+type trustBadgeChecks = [
+  Expect<'trustBadge: the universal modifiers', Universal<View<'TrustBadge'>>>,
+  Expect<"trustBadge.size(size: controlSize)", Ok<At<View<'TrustBadge'>['size'], '0'>, S['controlSize']>>,
+];
+
 type userHoverCardChecks = [
   Expect<'userHoverCard: the universal modifiers', Universal<View<'UserHoverCard'>>>,
 ];

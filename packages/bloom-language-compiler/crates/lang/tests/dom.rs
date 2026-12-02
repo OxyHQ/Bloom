@@ -1260,3 +1260,21 @@ fn fields_are_the_runtimes_nodes() {
     assert!(js.contains("m$disabled("), "{js}");
     assert!(!js.contains("\"react"), "{js}");
 }
+
+/// Trust badges (the bench's TrustBadges screen): `TrustBadge(score)` is the runtime's node, its
+/// size its own, a score a state reads bound where it is drawn.
+#[test]
+fn trust_badges_are_the_runtimes_nodes() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/TrustBadges.bloom");
+    let root = package(
+        "trust-badges",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/TrustBadges.bloom", source)],
+    );
+    let out = build(&root, "Sources/Settings/TrustBadges.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$size(TrustBadge(100), \"lg\")"), "{js}");
+    assert!(js.contains("m$label(TrustBadge($r(() => score())), \"Verified\")"), "{js}");
+    assert!(js.contains("m$onPress(TrustBadge(60), "), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}

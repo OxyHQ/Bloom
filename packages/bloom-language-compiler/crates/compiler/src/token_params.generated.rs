@@ -634,6 +634,7 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "shelf.spacing(space)", constructor: "Shelf", call: "Shelf().spacing(@)", sets: &["space"], tokens: &[], opacity: false },
     TokenParam { label: "shelfSkeleton.style(style: shelfLayout)", constructor: "ShelfSkeleton", call: "ShelfSkeleton().style(@)", sets: &["shelfLayout"], tokens: &[], opacity: false },
     TokenParam { label: "shelfSkeleton.spacing(space)", constructor: "ShelfSkeleton", call: "ShelfSkeleton().spacing(@)", sets: &["space"], tokens: &[], opacity: false },
+    TokenParam { label: "trustBadge.size(size: controlSize)", constructor: "TrustBadge", call: "TrustBadge().size(@)", sets: &["controlSize"], tokens: &[], opacity: false },
     TokenParam { label: "checkoutSheet.methodTitleAlign(methodTitleAlign)", constructor: "CheckoutSheet", call: "CheckoutSheet().methodTitleAlign(@)", sets: &["methodTitleAlign"], tokens: &[], opacity: false },
     TokenParam { label: "checkoutSheet.methodTitleVariant(typeRamp)", constructor: "CheckoutSheet", call: "CheckoutSheet().methodTitleVariant(@)", sets: &["typeRamp"], tokens: &[], opacity: false },
     TokenParam { label: "priceRangeFilter.style(style: priceScale)", constructor: "PriceRangeFilter", call: "PriceRangeFilter().style(@)", sets: &["priceScale"], tokens: &[], opacity: false },
