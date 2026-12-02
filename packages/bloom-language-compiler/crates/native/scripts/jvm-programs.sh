@@ -83,4 +83,6 @@ done
 bash "$HERE/scripts/data-conformance.sh" || status=1
 # The runtime's image sources (an id through the app's resolver) against Bloom's isImageUrl.
 bash "$HERE/scripts/image-sources-conformance.sh" || status=1
+# The runtime's character kinds (isLetter, isWhitespace, … on code points) against their regexes.
+bash "$HERE/scripts/character-kinds-conformance.sh" || status=1
 exit $status
