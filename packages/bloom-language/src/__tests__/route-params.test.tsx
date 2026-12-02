@@ -41,12 +41,12 @@ describe('routeParams', () => {
     act(() => {
       create(createElement(Route));
     });
-    expect(seen.at(-1)).toEqual({ id: 'p1' });
+    expect(seen[seen.length - 1]).toEqual({ id: 'p1' });
     params = { id: ['p2', 'p3'], mediaIndex: '4', thread: 't' };
     act(() => {
       create(createElement(Route, { thread: 'own' }));
     });
-    expect(seen.at(-1)).toEqual({ id: 'p2', mediaIndex: 4, thread: 'own' });
+    expect(seen[seen.length - 1]).toEqual({ id: 'p2', mediaIndex: 4, thread: 'own' });
     expect(Route.displayName).toBe('RouteParams(Watch)');
   });
 });
