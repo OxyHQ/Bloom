@@ -1,9 +1,9 @@
 export interface Counter {
-  readonly count: number;
-  readonly ratio: number;
-  readonly title: string;
-  readonly on: boolean;
-  readonly offset: number;
+  count: number;
+  ratio: number;
+  title: string;
+  on: boolean;
+  offset: number;
 }
 export declare function Counter$$default$title(): string;
 export declare function make(): number;

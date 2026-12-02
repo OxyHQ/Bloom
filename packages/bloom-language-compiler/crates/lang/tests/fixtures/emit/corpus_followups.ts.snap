@@ -15,7 +15,7 @@ export interface QueryResult<T> {
 export interface QueryOptions<T> {
   readonly queryKey: readonly string[];
   readonly queryFn: () => Promise<T>;
-  readonly enabled: boolean;
+  enabled: boolean;
 }
 
 export function useQuery<T>(options: QueryOptions<T>): QueryResult<T> {

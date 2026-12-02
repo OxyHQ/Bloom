@@ -10,8 +10,8 @@ export declare function Counter$set$count(self: Counter, newValue: number): void
 export declare function Counter$set$items(self: Counter, newValue: readonly number[]): void;
 export declare function Counter$$init(): Counter;
 export interface Gauge {
-  readonly level: number;
-  readonly changes: number;
+  level: number;
+  changes: number;
 }
 export declare function Gauge$set$level($self: Gauge, newValue: number): Gauge;
 export declare function run(): readonly [number, readonly string[], number, number];

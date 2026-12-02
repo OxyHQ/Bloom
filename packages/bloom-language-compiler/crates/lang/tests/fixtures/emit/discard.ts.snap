@@ -12,7 +12,7 @@ return $characterCount(text);
 }
 
 interface ParseError {
-  readonly message: string;
+  message: string;
 }
 
 export function discards(): number {
