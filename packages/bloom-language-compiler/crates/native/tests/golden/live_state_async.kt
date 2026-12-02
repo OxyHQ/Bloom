@@ -24,7 +24,7 @@ suspend fun fetchPosts(id: String): List<String> {
 
 @Composable
 fun ProfileScreen(modifier: Modifier = Modifier) {
-  val scope = rememberCoroutineScope()
+  val scope = rememberBloomScope()
   var user by remember { mutableStateOf<Account?>(null) }
   var posts by remember { mutableStateOf<List<String>>(listOf<String>()) }
   var chosen by remember { mutableStateOf("posts") }
@@ -52,17 +52,17 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
     Text("${posts.count}")
     Text("x", modifier = Modifier.bloomOnPress({ select("media") }))
   }
-  LaunchedEffect(Unit) {
+  LaunchedEffect(Unit) { bloomCatching {
     readProfile()
-  }
-  LaunchedEffect(chosen) {
+  } }
+  LaunchedEffect(chosen) { bloomCatching {
     run {
       val u = user
       if (u != null) {
         posts = fetchPosts(u.id)
       }
     }
-  }
+  } }
   OnChange(count) { _, _ ->
     scope.launch {
     posts = fetchPosts(chosen)
