@@ -3536,27 +3536,34 @@ impl Checker<'_> {
         }
     }
 
-    /// A builder closure: each line is a child.
     /// `Deferred { X(…) } placeholder: { … }`: the content, where a lazy view (`import lazy`)
     /// may be drawn, and an optional placeholder, drawn until each has loaded (itself eager).
+    /// `Deferred(after: preloadTagField()) { … }` also waits for that pending value to settle.
     fn deferred(&mut self, expr: &Expr, call: &Call) -> Ty {
         self.out.calls.insert(expr.id, CallRes::Deferred);
+        // A labelled closure written after the content (`} placeholder: { … }`) is the
+        // placeholder; `after:` is written in the parentheses before it.
+        let content_end = call.trailing.as_ref().map_or(u32::MAX, |c| c.span.end);
+        let mut after = false;
         for arg in &call.args {
+            let trailing = arg.span.start >= content_end;
             match (&arg.label, &arg.value.kind) {
-                (Some(label), ExprKind::Closure(placeholder))
-                    if label.name == "placeholder" && !call.parens =>
-                {
+                (Some(label), ExprKind::Closure(placeholder)) if label.name == "placeholder" && trailing => {
                     self.builder_closure(placeholder);
+                }
+                (Some(label), _) if label.name == "after" && !trailing && !after && !arg.spread => {
+                    after = true;
+                    self.deferred_after(arg);
                 }
                 _ => {
                     self.report(
                         Diagnostic::error(
                             "B0207",
                             arg.span,
-                            "`Deferred` takes its content and a `placeholder:`",
+                            "`Deferred` takes its content, a `placeholder:` and one `after:`",
                         )
-                        .label("not its content or its placeholder")
-                        .help("`Deferred { Panel(…) } placeholder: { Skeleton() }`")
+                        .label("not its content, its placeholder or what it waits for")
+                        .help("`Deferred(after: load()) { Panel(…) } placeholder: { Skeleton() }`")
                         .spec("10-modules-and-interop"),
                     );
                     self.expr(&arg.value, None);
@@ -3569,6 +3576,34 @@ impl Checker<'_> {
             self.deferred_depth -= 1;
         }
         Ty::View(Some("embed"))
+    }
+
+    /// `Deferred(after: preloadTagField())`: one pending value (a Bloom `async` call, a TS
+    /// promise), started once when the `Deferred` is first drawn; its placeholder stays until it
+    /// settles, a failure included (B0614).
+    fn deferred_after(&mut self, arg: &Arg) {
+        let ty = self.expr(&arg.value, None);
+        let pending = match self.resolve(&ty) {
+            Ty::Async(_) | Ty::Promise(_) | Ty::Foreign(_) | Ty::Unknown => true,
+            Ty::Option(inner) => matches!(self.resolve(&inner), Ty::Promise(_)),
+            _ => false,
+        };
+        if !pending {
+            let shown = self.show(&ty);
+            self.report(
+                Diagnostic::error(
+                    "B0614",
+                    arg.value.span,
+                    format!("`Deferred(after:)` waits for a pending async value, and this is {shown}"),
+                )
+                .label("nothing to wait for")
+                .help(
+                    "pass the pending call itself, without `await`: `Deferred(after: preloadTagField()) { … }` \
+                     (a Bloom `async` function's call or a TS `Promise`)",
+                )
+                .spec("10-modules-and-interop"),
+            );
+        }
     }
 
     /// `preload(X)`: starts loading a lazy view's module (B0613), as drawing it would.
@@ -3608,6 +3643,7 @@ impl Checker<'_> {
         Ty::Unit
     }
 
+    /// A builder closure: each line is a child.
     pub(super) fn builder_closure(&mut self, closure: &Closure) {
         if !closure.params.is_empty() {
             self.report(

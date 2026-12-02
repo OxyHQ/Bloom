@@ -270,6 +270,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("DataTableSelect", "@oxy.so/bloom-language/data-table"),
     ("DatePicker", "@oxy.so/bloom-language/date-picker"),
     ("DateRangePicker", "@oxy.so/bloom-language/date-picker"),
+    ("DeferredAfter", "@oxy.so/bloom-language/core"),
     ("Destination", "@oxy.so/bloom-language/router"),
     ("DestinationSuggestions", "@oxy.so/bloom-language/stay-search"),
     ("Dialog", "@oxy.so/bloom-language/overlays"),

@@ -3485,6 +3485,12 @@ impl<'a> Emitter<'a> {
             return false;
         }
         let Some(chain) = unwind(root) else { return false };
+        // `Deferred(after: load())` at the root: its effect and its state, as `.task`'s.
+        if chain.name == "Deferred"
+            && chain.call.args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == "after"))
+        {
+            return false;
+        }
         !chain.mods.iter().any(|(name, _)| matches!(*name, "task" | "onChange" | "onAppear" | "id"))
     }
 
@@ -5079,6 +5085,46 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// `Deferred(after: load()) { … } placeholder: { … }`: the content is a static call here, but
+    /// the placeholder stays until `load()` has finished (a failure too), run once in a
+    /// `LaunchedEffect`. A value with no Kotlin form (a TS promise) is reported, and the content
+    /// drawn at once so the file still compiles.
+    fn deferred_after(
+        &mut self,
+        after: &Expr,
+        content: &Closure,
+        placeholder: Option<&Closure>,
+        indent: usize,
+        outer: Option<&str>,
+    ) -> String {
+        let wait = match self.ty_of(after) {
+            // A Bloom `async` call: a suspend call, awaited where it stands.
+            Some(Ty::Async(_)) => self.expr(after),
+            // A platform promise (Concurrency's `Pending<T>`) held in a value: the runtime's `await`.
+            Some(Ty::Foreign(text))
+                if text.contains("Promise") && !matches!(after.kind, ExprKind::Call(_)) =>
+            {
+                format!("{}.await()", wrap_postfix(&self.expr(after)))
+            }
+            _ => {
+                let _ = self.unsupported(
+                    after.span,
+                    "`Deferred(after:)` of a value with no Kotlin form (a TS promise)",
+                );
+                return self.view_block(&content.body, indent, outer);
+            }
+        };
+        self.fresh += 1;
+        let name = format!("settled{}", self.fresh);
+        let (p, q, r) = (pad(indent), pad(indent + 1), pad(indent + 2));
+        let content = self.view_block(&content.body, indent + 2, outer);
+        let placeholder =
+            placeholder.map(|c| self.view_block(&c.body, indent + 2, outer)).unwrap_or_default();
+        format!(
+            "{p}run {{\n{q}var {name} by remember {{ mutableStateOf(false) }}\n{q}LaunchedEffect(Unit) {{\n{r}bloomTry {{ {wait} }}\n{r}{name} = true\n{q}}}\n{q}if ({name}) {{\n{content}{q}}} else {{\n{placeholder}{q}}}\n{p}}}\n"
+        )
+    }
+
     /// A view expression (a node or view call with its modifiers), drawn at `indent`.
     fn view_expr(&mut self, e: &Expr, indent: usize, outer: Option<&str>) -> Option<String> {
         if let Some(drawn) = self.content_expr(e, indent, outer) {
@@ -5096,6 +5142,17 @@ impl<'a> Emitter<'a> {
                 let what = format!("`.{name}` on `Deferred`");
                 let p = pad(indent);
                 return Some(format!("{p}{}\n", self.unsupported(call.callee.span, what)));
+            }
+            if let Some(after) =
+                chain.call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "after"))
+            {
+                let placeholder = chain.call.args.iter().find_map(|a| match &a.value.kind {
+                    ExprKind::Closure(c) if a.label.as_ref().is_some_and(|l| l.name == "placeholder") => {
+                        Some(c)
+                    }
+                    _ => None,
+                });
+                return Some(self.deferred_after(&after.value, content, placeholder, indent, outer));
             }
             return Some(self.view_block(&content.body, indent, outer));
         }
