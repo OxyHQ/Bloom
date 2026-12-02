@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-enum class PostKind(override val rawValue: String) : BloomRawValued {
+enum class PostKind(override val rawValue: String) : RawValued<String> {
   post("post"), quote("quote_post"), other("other")
 }
 
