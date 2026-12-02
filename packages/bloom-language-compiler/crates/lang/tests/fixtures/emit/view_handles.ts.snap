@@ -1,0 +1,107 @@
+// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
+import { c as $c } from "react/compiler-runtime";
+import { Button, Text, VStack, handleView, view } from "@oxy.so/bloom-language/core";
+import { TextField } from "@oxy.so/bloom-language/inputs";
+import { useImperativeHandle, useRef, useState } from "react";
+
+export type OuterHandle = { clear: () => void; reveal: (times: number) => number };
+export const Outer = handleView(function Outer(_props: Record<string, never>, $ref: import("react").Ref<{ clear: () => void; reveal: (times: number) => number }>) {
+"use no memo";
+const $ = $c(2);
+const ref = $ref;
+let $t0;
+if ($[0] !== ref) {
+$t0 = Labeled({ label: "Outer" }).ref(ref);
+$[0] = ref;
+$[1] = $t0;
+} else {
+$t0 = $[1];
+}
+return $t0;
+});
+
+export interface LabeledProps {
+  readonly label: string;
+}
+export type LabeledHandle = { clear: () => void; reveal: (times: number) => number };
+export const Labeled = handleView(function Labeled(props: LabeledProps, $ref: import("react").Ref<{ clear: () => void; reveal: (times: number) => number }>) {
+"use no memo";
+const $ = $c(3);
+const { label } = props;
+const field = $ref;
+let $t1;
+if ($[0] !== label || $[1] !== field) {
+$t1 = VStack(Text(label), Field({ label: label }).ref(field));
+$[0] = label;
+$[1] = field;
+$[2] = $t1;
+} else {
+$t1 = $[2];
+}
+return $t1;
+});
+
+export interface FieldProps {
+  readonly label: string;
+}
+export type FieldHandle = { clear: () => void; reveal: (times: number) => number };
+export const Field = handleView(function Field(props: FieldProps, $ref: import("react").Ref<{ clear: () => void; reveal: (times: number) => number }>) {
+"use no memo";
+const $ = $c(6);
+const { label } = props;
+const [text, setText] = useState<string>("");
+const [shown, setShown] = useState<number>(0);
+let clear: () => void;
+if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
+clear = (): void => {
+setText("");
+};
+$[0] = clear;
+} else {
+clear = $[0];
+}
+let reveal: (times: number) => number;
+if ($[1] !== shown) {
+reveal = (times: number): number => {
+const next = shown + times;
+setShown(next);
+return next;
+};
+$[1] = shown;
+$[2] = reveal;
+} else {
+reveal = $[2];
+}
+useImperativeHandle($ref, () => ({ clear, reveal }), [clear, reveal]);
+let $t2;
+if ($[3] !== text || $[4] !== label) {
+$t2 = TextField([text, setText] as const, label);
+$[3] = text;
+$[4] = label;
+$[5] = $t2;
+} else {
+$t2 = $[5];
+}
+return $t2;
+});
+
+const $view0 = Outer();
+const $view1 = Button(Text("Clear"));
+export const Form = view(function Form() {
+"use no memo";
+const $ = $c(1);
+const outer = useRef<{ clear: () => void; reveal: (times: number) => number } | null>(null);
+const [count, setCount] = useState<number>(0);
+let $t3;
+if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
+$t3 = VStack($view0.ref(outer), $view1.onPress(() => {
+(outer.current ?? undefined)?.clear();
+setCount((outer.current ?? undefined)?.reveal(2) ?? 0);
+}));
+$[0] = $t3;
+} else {
+$t3 = $[0];
+}
+return $t3;
+});
+

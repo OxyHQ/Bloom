@@ -1,4 +1,11 @@
-import { forwardRef, memo, type ComponentType, type ReactNode, type Ref } from 'react';
+import {
+  forwardRef,
+  memo,
+  type ComponentType,
+  type ForwardRefRenderFunction,
+  type ReactNode,
+  type Ref,
+} from 'react';
 
 import { Node, type Child, type ComposedView } from './node';
 import { drawRead } from './render';
@@ -104,14 +111,25 @@ export function handleView<H, P extends object = Record<string, never>>(
     return values === undefined ? drawn : rising(values, drawn);
   }
   ViewHost.displayName = body.name || 'View';
-  const component = memo(forwardRef(ViewHost), equal) as unknown as ComponentType<object>;
+  // `forwardRef` reads the props without `ref` and memo compares them: the body's own types.
+  const render = ViewHost as unknown as ForwardRefRenderFunction<H, object>;
+  const component = memo(
+    forwardRef(render),
+    equal as ((previous: object, next: object) => boolean) | undefined,
+  ) as unknown as ComponentType<object>;
   // The screen host reads a body without a ref (`throughViews`): `useImperativeHandle` of
   // `undefined` fills nothing.
-  const read = ((props: object) => body(props as P, null)) as (props: object) => Child | (() => Child);
+  const read = ((props: object) => body(props as P, null)) as (
+    props: object,
+  ) => Child | (() => Child);
   const factory: (
     ...props: Record<string, never> extends P ? [props?: P] : [props: P]
   ) => ComposedView = (...args) =>
-    new Node('view', { component, props: args[0] ?? NO_PROPS, body: read, handle: true }, NO_CHILDREN);
+    new Node(
+      'view',
+      { component, props: args[0] ?? NO_PROPS, body: read, handle: true },
+      NO_CHILDREN,
+    );
   FACTORIES.add(factory);
   return factory;
 }

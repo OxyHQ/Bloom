@@ -5027,8 +5027,9 @@ export interface ViewModifiers<Self> extends ViewNode, ScreenModifiers<Self> {
    * host, or the Bloom component that draws it), for what only a view
    * instance does (a visibility tracker, a measurement, a DOM lookup on the
    * web). A screen reads and writes state through bindings, not through it.
+   * On a view with a handle (`handleView`), the ref its body fills with the handle.
    */
-  ref(value: Ref<ViewInstance>): Self;
+  ref<T extends object = ViewInstance>(value: Ref<T>): Self;
   /**
    * An escape hatch: React Native's `onLayout` on the view's outermost box,
    * called with its frame after each layout that changes it. Laying a view out

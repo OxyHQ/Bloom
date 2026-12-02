@@ -1509,6 +1509,62 @@ impl<'s, 'i> Parser<'s, 'i> {
                             span: member.span,
                         });
                     }
+                    // `@Forwarded let ref: ViewRef<VideoViewHandle>?`: the ref a caller's
+                    // `.ref(r)` passes, passed on with `.ref(ref)`; never a prop.
+                    (Some("Forwarded"), _) => {
+                        let attr = attr.expect("an attribute");
+                        let target = ty.as_ref().and_then(|t| {
+                            let named = match &t.kind {
+                                TypeKind::Optional(inner) => inner.as_ref(),
+                                _ => t,
+                            };
+                            match &named.kind {
+                                TypeKind::Named { name, args, .. }
+                                    if name.name == "ViewRef" && args.len() == 1 =>
+                                {
+                                    Some(args[0].clone())
+                                }
+                                _ => None,
+                            }
+                        });
+                        let Some(target) = target else {
+                            self.error(
+                                Diagnostic::error(
+                                    "B0101",
+                                    prop.span,
+                                    format!("`@Forwarded let {}` is a `ViewRef<…>?`", prop.name),
+                                )
+                                .label("expected `: ViewRef<Handle>?`")
+                                .help(format!(
+                                    "write `@Forwarded let {}: ViewRef<TextInputInstance>?`, naming the view it passes the ref on to",
+                                    prop.name
+                                ))
+                                .spec("73-reactivity-compile-time"),
+                            );
+                            continue;
+                        };
+                        if let Some(value) = value {
+                            self.error(
+                                Diagnostic::error(
+                                    "B0101",
+                                    value.span,
+                                    format!("`@Forwarded let {}` takes no value", prop.name),
+                                )
+                                .label("the caller's `.ref(r)` fills it")
+                                .help("remove `= …`")
+                                .spec("73-reactivity-compile-time"),
+                            );
+                        }
+                        let span = target.span;
+                        members.push(Member::State(StateDecl {
+                            attr: StateAttr::Forwarded,
+                            attr_span: attr.span,
+                            name: prop.clone(),
+                            ty: Some(TypeExpr { kind: TypeKind::Optional(Box::new(target)), span }),
+                            span: member.span,
+                            value: self.expr_node(ExprKind::None, prop.span),
+                        }));
+                    }
                     (Some("Binding"), _) => {
                         let Some(ty) = ty.clone() else {
                             self.missing_prop_type(prop);

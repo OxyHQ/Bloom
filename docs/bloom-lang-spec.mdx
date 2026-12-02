@@ -995,6 +995,31 @@ object (`ticks = Ticks()`) draws again, as any `@State`. A host view's instance 
 TS prop `ref: field`) gives the ref itself for the host view to fill, and `field` reads as
 `ViewInstance?` outside the body (`none` until it is mounted). It compiles to
 `useRef<ViewInstance | null>(null)`, as 0.x's `@ref field: ViewInstance? = none` did.
+
+**A view's handle** is its `public func`s: what a parent holding a `ViewRef` of that view calls.
+
+```bloom
+public struct MentionTextInput: View {
+  @State private var input = ViewRef<TextInputInstance>()
+  public func focus() { input?.focus() }   // the handle
+  var body: some View { TextField($text, "Say something").inputRef(input) }
+}
+// a parent
+@State private var field = ViewRef<MentionTextInput>()
+MentionTextInput().ref(field)              // in the body
+field?.focus()                             // in a handler, an effect or a task
+```
+
+`ViewRef<MentionTextInput>` names the view and holds its handle, a record of those functions
+(`MentionTextInputHandle`), which read the view's latest state. A view that forwards its caller's
+ref instead declares `@Forwarded let ref: ViewRef<T>?` and passes it on with `.ref(ref)` to the
+view or host view it draws; its handle is then `T`'s. A forwarded ref is only passed on: reading
+or writing it is B0411, and a view has `public func`s or a forwarded ref, not both (B0101). On
+TS a view with a handle is `handleView` (`forwardRef` + `useImperativeHandle`), its
+`.d.bloom.ts` exports `MentionTextInputHandle` for a TSX caller's
+`toElement(MentionTextInput().ref(ref))`. Kotlin's (a composable's `ref: BloomRef<…>?`) is to
+come, and the DOM renderer does not draw one yet (B0960).
+
 A class declared in another file of the module is imported with its `init` (`Box(0)` is
 `Box$$init`), so a reference's class may live in its own file.
 
