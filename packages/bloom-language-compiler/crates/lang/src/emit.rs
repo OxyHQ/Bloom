@@ -9876,6 +9876,34 @@ impl<'a> Emitter<'a> {
             self.member(member, locals);
             self.subscribe(&observed, locals);
         }
+        // A view with a handle (`public func focus()`): the ref a caller's `.ref(r)` passes holds
+        // those functions, the current ones of each render.
+        let handle =
+            (v.kind == ViewKind::View).then(|| self.ck.view_handles.get(&v.name.name).cloned()).flatten();
+        if let Some(Ty::Adt(def, _)) = &handle {
+            let wanted: Vec<String> = self.ck.defs[*def].fields().iter().map(|f| f.name.clone()).collect();
+            let mut entries = Vec::new();
+            let mut deps = Vec::new();
+            for (member, locals) in v.members.iter().zip(&info.members) {
+                if let Member::Fn(f) = member
+                    && wanted.contains(&f.name.name)
+                    && let Some(local) = locals.first()
+                {
+                    let read = self.local_name(*local);
+                    let key = js_name(&f.name.name);
+                    entries.push(if read == key { key } else { format!("{key}: {read}") });
+                    if !read.starts_with('$') {
+                        deps.push(read);
+                    }
+                }
+            }
+            self.import_name("react", "useImperativeHandle");
+            self.push_stmt(Frag::of(format!(
+                "useImperativeHandle($ref, () => ({{ {} }}), [{}]);",
+                entries.join(", "),
+                deps.join(", ")
+            )));
+        }
         if v.kind.is_menu() {
             return self.menu_decl(
                 item,
@@ -9955,7 +9983,7 @@ impl<'a> Emitter<'a> {
         let name = &v.name.name;
         let (wrapper, module, prefix) = match v.kind {
             ViewKind::View => (
-                "view",
+                if handle.is_some() { "handleView" } else { "view" },
                 LANGUAGE,
                 format!(
                     "{}const {name} = ",
@@ -9991,6 +10019,19 @@ impl<'a> Emitter<'a> {
         };
         self.import_name(module, wrapper);
         let mut out = props_decl;
+        let param = match &handle {
+            Some(ty) => {
+                let ts = self.ts_type(ty);
+                // `export type FieldHandle = { … }`, for a TS caller's `useRef<FieldHandle>`.
+                if !prefix.is_empty() && prefix.starts_with("export ") {
+                    out.s(&format!("export type {name}Handle = {ts};\n"));
+                }
+                let props =
+                    if param.is_empty() { "_props: Record<string, never>".to_string() } else { param };
+                format!("{props}, $ref: import(\"react\").Ref<{ts}>")
+            }
+            None => param,
+        };
         out.mark(item.span)
             .s(&format!("{prefix}{wrapper}(function {name}{generics}({param}) {{\n"))
             .f(body)

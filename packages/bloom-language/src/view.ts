@@ -1,4 +1,4 @@
-import { memo, type ComponentType, type ReactNode } from 'react';
+import { forwardRef, memo, type ComponentType, type ReactNode, type Ref } from 'react';
 
 import { Node, type Child, type ComposedView } from './node';
 import { drawRead } from './render';
@@ -73,6 +73,45 @@ export function view<P extends object = Record<string, never>>(
     ...props: Record<string, never> extends P ? [props?: P] : [props: P]
   ) => ComposedView = (...args) =>
     new Node('view', { component, props: args[0] ?? NO_PROPS, body: read }, NO_CHILDREN);
+  FACTORIES.add(factory);
+  return factory;
+}
+
+/**
+ * A view with a handle: what the language compiler emits for a view with `public func`s, which a
+ * parent calls through a `ViewRef` of it (`field?.focus()`). Its body takes the ref a caller's
+ * `.ref(r)` passes as its second argument and fills it (`useImperativeHandle`); otherwise it is
+ * `view()`'s, one fiber, memoised the same way.
+ *
+ * ```ts
+ * const Field = handleView(function Field(props: { label: string }, ref: Ref<{ focus(): void }>) {
+ *   useImperativeHandle(ref, () => ({ focus }), [focus]);
+ *   return TextField(...);
+ * });
+ * Field({ label: 'Name' }).ref(fieldRef)
+ * ```
+ */
+export function handleView<H, P extends object = Record<string, never>>(
+  body: (props: P, ref: Ref<H>) => Child | (() => Child),
+  equal?: (previous: Readonly<P>, next: Readonly<P>) => boolean,
+): (...props: Record<string, never> extends P ? [props?: P] : [props: P]) => ComposedView {
+  // biome-ignore lint/correctness/noComponentHookFactories: handleView() defines one component per call by design
+  function ViewHost(props: P, ref: Ref<H>): ReactNode {
+    const built = body(props, ref);
+    const tree = typeof built === 'function' ? built() : built;
+    const values = risingOf(tree);
+    const drawn = drawRead(tree);
+    return values === undefined ? drawn : rising(values, drawn);
+  }
+  ViewHost.displayName = body.name || 'View';
+  const component = memo(forwardRef(ViewHost), equal) as unknown as ComponentType<object>;
+  // The screen host reads a body without a ref (`throughViews`): `useImperativeHandle` of
+  // `undefined` fills nothing.
+  const read = ((props: object) => body(props as P, null)) as (props: object) => Child | (() => Child);
+  const factory: (
+    ...props: Record<string, never> extends P ? [props?: P] : [props: P]
+  ) => ComposedView = (...args) =>
+    new Node('view', { component, props: args[0] ?? NO_PROPS, body: read, handle: true }, NO_CHILDREN);
   FACTORIES.add(factory);
   return factory;
 }

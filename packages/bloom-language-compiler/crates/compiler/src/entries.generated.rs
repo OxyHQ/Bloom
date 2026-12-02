@@ -597,6 +597,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("defineModifier", "@oxy.so/bloom-language/core"),
     ("defineTokens", "@oxy.so/bloom-language/core"),
     ("environmentValues", "@oxy.so/bloom-language/core"),
+    ("handleView", "@oxy.so/bloom-language/core"),
     ("hashKey", "@oxy.so/bloom-language/text"),
     ("identity", "@oxy.so/bloom-language/core"),
     ("inlineView", "@oxy.so/bloom-language/core"),

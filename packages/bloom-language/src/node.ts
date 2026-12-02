@@ -2156,9 +2156,12 @@ export type ViewNodeProps =
        * host's `throughViews`, which takes a screen's chrome from its body's root.
        */
       readonly body?: (props: object) => Child | (() => Child);
+      /** A view with a handle (`handleView`): a `.ref(r)` on it is its component's `ref`. */
+      readonly handle?: true;
     }
   | {
       readonly component?: undefined;
+      readonly handle?: undefined;
       readonly props?: undefined;
       /**
        * An inlined view's body (`inlineView`), built where it is called: drawn
@@ -2572,8 +2575,21 @@ export class Node {
   accessibilityState(value: AccessibilityState): Node {
     return this.with({ kind: 'accessibilityState', key: 'a11yState', value });
   }
-  ref(value: Ref<ViewInstance>): Node {
-    return this.with({ kind: 'ref', key: 'ref', value });
+  /**
+   * The ref a host view fills with its instance; on a view with a handle (`handleView`), the
+   * ref its body fills with the handle, handed to its component as React's `ref`.
+   */
+  ref<T extends object = ViewInstance>(value: Ref<T>): Node {
+    if (this.kind === 'view' && (this.props as ViewNodeProps).handle === true) {
+      const view = this.props as ViewNodeProps & { readonly props: object };
+      return new Node(
+        'view',
+        { ...view, props: { ...view.props, ref: value } },
+        this.children,
+        this.modifiers,
+      );
+    }
+    return this.with({ kind: 'ref', key: 'ref', value: value as Ref<ViewInstance> });
   }
   onLayout(value: ((event: LayoutChangeEvent) => void) | undefined): Node {
     return this.with({ kind: 'onLayout', key: 'onLayout', value });
