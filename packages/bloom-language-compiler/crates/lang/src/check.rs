@@ -478,7 +478,8 @@ pub struct CheckResult {
     /// Container` (an associated type), after its declared ones.
     pub assoc_generics: HashMap<Span, Vec<String>>,
     /// A TS value where a Bloom struct is expected (the interop rule): its type and the
-    /// struct's; the emitted value is the struct of its declared fields alone, a copy.
+    /// struct's; the emitted value is the TS value itself where the struct is a plain object
+    /// (`emit::ts_passes`), else the struct of its declared fields alone, a copy.
     pub ts_structs: HashMap<ExprId, (Ty, Ty)>,
     /// A `Foreign<"…">` alias the file declares or imports (`typealias Rows = Foreign<"{ … } |
     /// { … }">`): its text (or its mapped union's TS path) → the alias's name, which the emitted
@@ -1879,7 +1880,14 @@ impl<'o> Checker<'o> {
                         } else {
                             FieldDefault::None
                         };
-                        FieldDef { name: name.name.clone(), ty, default, mutable: true, null: false }
+                        FieldDef {
+                            name: name.name.clone(),
+                            ty,
+                            default,
+                            mutable: true,
+                            null: false,
+                            nullable: false,
+                        }
                     })
                     .collect();
                 self.record_type(fields)
@@ -2790,7 +2798,14 @@ impl<'o> Checker<'o> {
                 Some(_) => true,
                 None => false,
             };
-            fields.push(FieldDef { name: field.name.name.clone(), ty, default, mutable, null });
+            fields.push(FieldDef {
+                name: field.name.name.clone(),
+                ty,
+                default,
+                mutable,
+                null,
+                nullable: null,
+            });
         }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Struct(fields);
@@ -3051,15 +3066,23 @@ impl<'o> Checker<'o> {
     /// Whether the TS-typed `src` fits `dst` field by field (`ts_struct`), through optionals and
     /// lists; else the first field of `dst` that does not.
     fn ts_fits(&mut self, src: &Ty, dst: &Ty) -> Result<(), String> {
+        self.ts_fits_in(src, dst, &mut Vec::new())
+    }
+
+    /// `ts_fits`, with the struct pairs being checked (`seen`): a recursive struct (a reply's
+    /// `replies: [Reply]`) fits where its pair is being checked already.
+    fn ts_fits_in(&mut self, src: &Ty, dst: &Ty, seen: &mut Vec<(DefId, DefId)>) -> Result<(), String> {
         match (self.resolve(src), self.resolve(dst)) {
+            (Ty::Adt(s, _), Ty::Adt(d, _)) if seen.contains(&(s, d)) => Ok(()),
             (Ty::Adt(s, _), Ty::Adt(d, args)) if s != d && self.ts_struct(s, d) => {
                 let have = self.out.defs[s].fields().to_vec();
+                seen.push((s, d));
                 for field in self.out.defs[d].fields().to_vec() {
                     let want = substitute(&field.ty, &args);
                     match have.iter().find(|f| f.name == field.name) {
                         Some(given) => {
                             let given = given.ty.clone();
-                            if self.ts_fits(&given, &want).is_err() {
+                            if self.ts_fits_in(&given, &want, seen).is_err() {
                                 return Err(field.name.clone());
                             }
                         }
@@ -3067,6 +3090,7 @@ impl<'o> Checker<'o> {
                         None => return Err(field.name.clone()),
                     }
                 }
+                seen.pop();
                 Ok(())
             }
             // A TS type Bloom could not read (an index signature's `[key: string]: unknown`):
@@ -3076,8 +3100,8 @@ impl<'o> Checker<'o> {
             {
                 Ok(())
             }
-            (Ty::Option(a), Ty::Option(b)) | (Ty::List(a), Ty::List(b)) => self.ts_fits(&a, &b),
-            (a, Ty::Option(b)) if !matches!(a, Ty::Option(_)) => self.ts_fits(&a, &b),
+            (Ty::Option(a), Ty::Option(b)) | (Ty::List(a), Ty::List(b)) => self.ts_fits_in(&a, &b, seen),
+            (a, Ty::Option(b)) if !matches!(a, Ty::Option(_)) => self.ts_fits_in(&a, &b, seen),
             (a, b) => {
                 if self.coerce(&a, &b) {
                     Ok(())
@@ -3889,7 +3913,14 @@ impl<'o> Checker<'o> {
                     (true, other) => Ty::Option(Box::new(other)),
                 };
                 let default = if p.optional { FieldDefault::Undefined } else { FieldDefault::None };
-                FieldDef { name: p.name.unwrap_or_default(), ty, default, mutable: true, null: false }
+                FieldDef {
+                    name: p.name.unwrap_or_default(),
+                    ty,
+                    default,
+                    mutable: true,
+                    null: false,
+                    nullable: false,
+                }
             })
             .collect();
         let props = self.record_type(fields);
@@ -7452,9 +7483,9 @@ impl<'o> Checker<'o> {
         self.out.types.insert(expr.id, ty.clone());
         self.span_type((expr.span, ty.clone()));
         // A TS value where a Bloom struct is expected (the interop rule, spec 10): it fits by its
-        // fields, structurally, as TS's own types do; the struct is made of its declared fields
-        // alone (`ts_structs`), a copy, so nothing else of the TS object reaches `==`, Codable,
-        // `description` or a write. Bloom to Bloom stays nominal.
+        // fields, structurally, as TS's own types do (`ts_structs`): the value itself where the
+        // struct is a plain object, else a copy of its declared fields; either way nothing else of
+        // the TS object reaches `==`, Codable or a write. Bloom to Bloom stays nominal.
         if let Some(want @ Ty::Adt(target, _)) = expected.map(|e| self.resolve(e))
             && let Ty::Adt(source, _) = self.resolve(&ty)
             && source != target

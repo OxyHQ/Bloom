@@ -2293,6 +2293,7 @@ impl Mapper<'_> {
             default: FieldDefault::None,
             mutable: true,
             null: false,
+            nullable: false,
         }];
         // A field every member has, with one type, is the union's too (`block.domain`), as TS
         // reads it without narrowing.
@@ -2455,7 +2456,14 @@ impl Mapper<'_> {
                 let default = if member.optional { FieldDefault::Undefined } else { FieldDefault::None };
                 // `media: T | null`: `none` crosses as `null` (TS may test `=== null`).
                 let null = !member.optional && null_only(&member.ty);
-                FieldDef { name: member.name.clone(), ty, default, mutable: true, null }
+                FieldDef {
+                    name: member.name.clone(),
+                    ty,
+                    default,
+                    mutable: true,
+                    null,
+                    nullable: admits_null(&member.ty),
+                }
             })
             .collect()
     }
@@ -2503,6 +2511,15 @@ fn has_ref_prop(props: &TsType) -> bool {
 
 /// Whether a function returns an element (or `null` beside one).
 /// A TS type that admits `null` and not `undefined` (`T | null`): where Bloom's `none` is `null`.
+/// Whether a TS type admits `null` (`T | null`, `null`, `any`): a field of it may hold one.
+pub(crate) fn admits_null(ty: &TsType) -> bool {
+    match ty {
+        TsType::Null | TsType::Any => true,
+        TsType::Union(members) => members.iter().any(admits_null),
+        _ => false,
+    }
+}
+
 pub(crate) fn null_only(ty: &TsType) -> bool {
     matches!(ty, TsType::Union(members)
         if members.iter().any(|m| matches!(m, TsType::Null))

@@ -2464,6 +2464,7 @@ impl Checker<'_> {
                         default: FieldDefault::None,
                         mutable: true,
                         null: false,
+                        nullable: false,
                     });
                 }
                 RecordEntry::Spread(value) => {
@@ -2483,6 +2484,7 @@ impl Checker<'_> {
                                     default: FieldDefault::None,
                                     mutable: true,
                                     null: false,
+                                    nullable: false,
                                 });
                             }
                         }
@@ -3304,6 +3306,7 @@ impl Checker<'_> {
                 default: FieldDefault::None,
                 mutable: true,
                 null: false,
+                nullable: false,
             },
             FieldDef {
                 name: "index".into(),
@@ -3311,6 +3314,7 @@ impl Checker<'_> {
                 default: FieldDefault::None,
                 mutable: true,
                 null: false,
+                nullable: false,
             },
         ];
         let row = self.object_type(&name, fields);
@@ -3452,7 +3456,7 @@ impl Checker<'_> {
                 let optional = kind.ends_with('?');
                 let ty = self.field_type(kind);
                 let default = if optional { FieldDefault::Undefined } else { FieldDefault::None };
-                FieldDef { name: key.to_string(), ty, default, mutable: true, null: false }
+                FieldDef { name: key.to_string(), ty, default, mutable: true, null: false, nullable: false }
             })
             .collect();
         let ty = self.object_type(object, fields);

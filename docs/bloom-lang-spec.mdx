@@ -1849,11 +1849,16 @@ so a wrong path is a compile error.
 (`ProfileCard(profile: user)` of `profile: ProfileCardData`) when every stored field the struct
 declares is in it with a type that fits (through nested structs, optionals and lists); an
 optional field of the struct may be absent. TS's types are structural, and so is this rule at the
-TS boundary only: a Bloom struct to another is nominal, as in Swift. The struct is made of its
-declared fields alone, a copy (`{ id: user.id, username: user.username }`): a field the TS object
-carries and the struct does not declare never reaches its `==` or `Hashable`, its Codable
-encoding, its `description` or a copy of it, and a write to the struct never reaches the TS
-object (value semantics). A field that does not fit is B0201, naming it. Natively it is a
+TS boundary only: a Bloom struct to another is nominal, as in Swift. Where the struct is a plain
+object at runtime (not a class, not `@Transparent`, not `Hashable`, each field that may hold TS's
+`null` `@jsNull`), the struct is the TS value itself, not a copy: a field the TS object leaves out
+is never read, and the value keeps its identity (a memo's input, a cache key). A field it carries
+and the struct does not declare stays on the object unread: `==` and Codable read the declared
+fields by name, and a write to the struct makes a new object, never the TS object's (value
+semantics). Elsewhere the struct is made of its declared fields alone, a copy (`{ id: user.id,
+username: user.username }`), each nested part that is its struct already passed as it is (within
+a `Hashable` struct, whose key reads every field, each level is copied); a TS `null` in an
+optional field is `none` there. A field that does not fit is B0201, naming it. Natively it is a
 construction of the struct, field by field.
 
 ## 11. What bloomc emits

@@ -1,0 +1,69 @@
+// The interop rule's emit (core31's ruling): a TS value where a Bloom struct is expected passes
+// through as it is, the same object, when the struct is a plain object at runtime: through nested
+// structs, optionals and lists, and a recursive struct. A nested optional the TS object omits
+// (`commerce`) is never read, and `==` reads the declared fields alone (test/ts-pass-through.test.ts
+// runs it). A TS `null` (`parent: Reply | null`) passes into a
+// `@jsNull` field; where the struct's `none` is `undefined` (`Draft`), the value is a copy that
+// reads it as `none`.
+import { loadThread, type Reply, type Thread } from "@/threads"
+
+public struct Note: Equatable {
+  let id: String
+  let text: String
+  let replies: [Note]
+  @jsNull let parent: Note? = none
+}
+
+public struct Price: Equatable {
+  let price: Double
+}
+
+public struct Topic: Equatable {
+  let id: String
+  let root: Note
+  let commerce: Price? = none
+}
+
+public func topicOf(_ thread: Thread) -> Topic { thread }
+
+public func load(_ id: String) -> Topic { loadThread(id) }
+
+public func price(_ thread: Thread) -> Double? {
+  let topic: Topic = thread
+  return topic.commerce?.price
+}
+
+public func same(_ a: Thread, _ b: Thread) -> Bool {
+  let x: Topic = a
+  let y: Topic = b
+  return x == y
+}
+
+public struct Draft: Equatable {
+  let id: String
+  let parent: Note? = none
+}
+
+public func draftOf(_ reply: Reply) -> Draft { reply }
+
+/// Recursive, and not the TS value at runtime (`parent`'s `null`): a function that copies itself.
+public struct Branch: Equatable {
+  let id: String
+  let replies: [Branch]
+  let parent: Branch? = none
+}
+
+public func branchOf(_ reply: Reply) -> Branch { reply }
+
+/// `Hashable`: a set's element or a dictionary's key is hashed by every field its object has, so
+/// it is a copy of its declared fields, at each level.
+public struct Money: Hashable {
+  let price: Double
+}
+
+public struct Listing: Hashable {
+  let id: String
+  let commerce: Money? = none
+}
+
+public func listingOf(_ thread: Thread) -> Listing { thread }

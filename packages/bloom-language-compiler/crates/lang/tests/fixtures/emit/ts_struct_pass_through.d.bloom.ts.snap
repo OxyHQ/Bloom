@@ -1,0 +1,38 @@
+import type { Reply, Thread } from "@/threads";
+export interface Note {
+  readonly id: string;
+  readonly text: string;
+  readonly replies: readonly Note[];
+  readonly parent?: Note | null;
+}
+export interface Price {
+  readonly price: number;
+}
+export interface Topic {
+  readonly id: string;
+  readonly root: Note;
+  readonly commerce?: Price | undefined;
+}
+export declare function topicOf(thread: Thread): Topic;
+export declare function load(id: string): Topic;
+export declare function price(thread: Thread): number | undefined;
+export declare function same(a: Thread, b: Thread): boolean;
+export interface Draft {
+  readonly id: string;
+  readonly parent?: Note | undefined;
+}
+export declare function draftOf(reply: Reply): Draft;
+export interface Branch {
+  readonly id: string;
+  readonly replies: readonly Branch[];
+  readonly parent?: Branch | undefined;
+}
+export declare function branchOf(reply: Reply): Branch;
+export interface Money {
+  readonly price: number;
+}
+export interface Listing {
+  readonly id: string;
+  readonly commerce?: Money | undefined;
+}
+export declare function listingOf(thread: Thread): Listing;

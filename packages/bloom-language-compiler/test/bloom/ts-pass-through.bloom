@@ -1,0 +1,36 @@
+// The interop rule (core31's ruling): a TS value where a Bloom struct is expected is that value,
+// not a copy, when the struct is a plain object at runtime: a nested field it omits is never read,
+// and it keeps its identity. `==` reads the struct's declared fields alone.
+import { type Post } from "./ts-pass-through-types"
+
+public struct Price: Equatable {
+  let amount: Double
+  let currency: String
+}
+
+public struct Commerce: Equatable {
+  let price: Price
+}
+
+public struct Item: Equatable {
+  let id: String
+  let text: String
+  @jsNull let commerce: Commerce? = none
+  let replies: [Item]
+}
+
+/// The post as an `Item`: the same object.
+public func itemOf(_ post: Post) -> Item { post }
+
+/// Its price's amount, read through the optional `commerce` it may leave out.
+public func amountOf(_ post: Post) -> Double? {
+  let item: Item = post
+  return item.commerce?.price.amount
+}
+
+/// Whether two posts are the same item (`==` of the declared fields).
+public func sameItem(_ a: Post, _ b: Post) -> Bool {
+  let x: Item = a
+  let y: Item = b
+  return x == y
+}
