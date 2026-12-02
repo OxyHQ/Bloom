@@ -5,6 +5,9 @@ import { RiTeamLine } from "@oxy.so/bloom/icons/RiTeamLine";
 import { jsx as $jsx } from "react/jsx-runtime";
 import type { ComponentProps } from "react";
 import { Header, type IconComponent, NoteTipList } from "@/note-tips";
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
 
 export interface TipsViewProps {
   readonly closing: boolean;
@@ -18,7 +21,7 @@ return VStack(Embed($jsx(Header, { title: "Notes", leadingIcon: closing ? (RiClo
 const iconsByName: Readonly<Record<string, IconComponent>> = { "team": RiTeamLine, "close": RiCloseLine };
 
 export function iconNamed(name: string): IconComponent | undefined {
-return iconsByName[name];
+return $own(iconsByName, name);
 }
 
 export function iconFor(closing: boolean): IconComponent {

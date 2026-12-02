@@ -1,3 +1,7 @@
+function $put<V>(map: Record<string, V>, key: string, value: V): void {
+  if (key === "__proto__") Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });
+  else map[key] = value;
+}
 function $setCopy<T>(set: ReadonlySet<T>): Set<T> {
   return new (set.constructor as new (s: ReadonlySet<T>) => Set<T>)(set);
 }
@@ -16,7 +20,7 @@ let xs: number[] = ([] as number[]);
 xs.push(1);
 let d: Record<string, number> = ({} as Record<string, number>);
 const $t0 = "a";
-d[$t0] = 1;
+$put(d, $t0, 1);
 let s: Set<string> = new Set<string>();
 void s.add("x");
 void s.add("y");
