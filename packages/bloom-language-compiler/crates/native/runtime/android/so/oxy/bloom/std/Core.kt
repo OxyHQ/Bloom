@@ -16,6 +16,8 @@ value class UTF16View(val string: String) {
     get() = utf16Length(this.string)
   val isEmpty: Boolean
     get() = utf16Length(this.string) == 0L
+  val codeUnits: List<Long>
+    get() = utf16Units(this.string)
   fun slice(start: Long, end: Long): String {
     return utf16Slice(this.string, start, end)
   }

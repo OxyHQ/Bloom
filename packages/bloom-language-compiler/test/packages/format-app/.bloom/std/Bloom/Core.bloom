@@ -11,6 +11,7 @@ extern module "./runtime" {
   private func padStart(_ s: String, _ length: Int, _ pad: String) -> String
   private func padEnd(_ s: String, _ length: Int, _ pad: String) -> String
   private func utf16Length(_ s: String) -> Int
+  private func utf16Units(_ s: String) -> [Int]
   private func utf16Slice(_ s: String, _ start: Int, _ end: Int) -> String
   private func utf16IndexOf(_ s: String, _ sub: String, _ from: Int) -> Int
   private func utf16LastIndexOf(_ s: String, _ sub: String) -> Int
@@ -177,6 +178,10 @@ extension UTF16View {
 
   /// Whether the string has no code units.
   public var isEmpty: Bool { utf16Length(self.string) == 0 }
+
+  /// Each UTF-16 code unit as a number (JS's `charCodeAt(i)` for each `i`): a hash of a string as
+  /// TS computes it (`h * 31 + s.charCodeAt(i)`) reads the same numbers.
+  public var codeUnits: [Int] { utf16Units(self.string) }
 
   /// The units from `start` up to `end`, as a string (JS's `slice`: a negative offset counts
   /// from the end).
