@@ -36,15 +36,19 @@
  */
 import { build } from 'esbuild';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
+import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
+const { mapPool } = createRequire(import.meta.url)('./map-pool.cjs');
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = join(packageRoot, '../..');
 const report = process.argv.includes('--report');
 const KiB = 1024;
+/** Bundles in flight at once: one per core, no more (esbuild also spreads each over the cores). */
+const CONCURRENCY = Math.max(1, availableParallelism());
 
 /** The families the renderer draws itself (a modifier presents them): the root carries these. */
 const CORE = new Set(['confirmation-dialog', 'draw', 'overlays', 'product']);
@@ -87,21 +91,39 @@ const declared = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf
 const sideEffectsOf = (path) =>
   declared === true ||
   (Array.isArray(declared) && declared.some((listed) => join(packageRoot, listed) === path));
+/**
+ * Every bundle re-resolves the same ~1000 modules' imports, and each resolve
+ * here is a round trip from esbuild into this plugin and back: ~10 s a bundle,
+ * against under 1 s without the plugin. A resolution depends only on what is
+ * imported, from where and how, and the built tree does not change while this
+ * runs, so each is made once and shared by every bundle, concurrent ones
+ * included (what is kept is the promise).
+ */
+const resolutions = new Map();
+const resolveWithSideEffects = async (builder, args) => {
+  const resolved = await builder.resolve(args.path, {
+    kind: args.kind,
+    importer: args.importer,
+    resolveDir: args.resolveDir,
+    pluginData: { resolving: true },
+  });
+  if (resolved.errors.length > 0 || resolved.external) return resolved;
+  const own = relative(packageRoot, resolved.path);
+  if (own.startsWith('..') || !/^(lib|src)\//.test(own)) return resolved;
+  return { ...resolved, sideEffects: sideEffectsOf(resolved.path) };
+};
 const languageSideEffects = {
   name: 'language-side-effects',
   setup(builder) {
-    builder.onResolve({ filter: /.*/ }, async (args) => {
+    builder.onResolve({ filter: /.*/ }, (args) => {
       if (args.pluginData?.resolving) return undefined;
-      const resolved = await builder.resolve(args.path, {
-        kind: args.kind,
-        importer: args.importer,
-        resolveDir: args.resolveDir,
-        pluginData: { resolving: true },
-      });
-      if (resolved.errors.length > 0 || resolved.external) return resolved;
-      const own = relative(packageRoot, resolved.path);
-      if (own.startsWith('..') || !/^(lib|src)\//.test(own)) return resolved;
-      return { ...resolved, sideEffects: sideEffectsOf(resolved.path) };
+      const key = JSON.stringify([args.kind, args.resolveDir, args.importer, args.path]);
+      let resolution = resolutions.get(key);
+      if (resolution === undefined) {
+        resolution = resolveWithSideEffects(builder, args);
+        resolutions.set(key, resolution);
+      }
+      return resolution;
     });
   },
 };
@@ -217,8 +239,13 @@ for (const key of ['bytes', 'gzip'])
   if (root[key] > ROOT_BUDGET[key])
     problems.push(`the root's ${key} ${kib(root[key])} exceed the budget ${kib(ROOT_BUDGET[key])}`);
 
-for (const family of families) {
-  const entry = await measure('@oxy.so/bloom-language', `@oxy.so/bloom-language/${family}`);
+// The root's bundle above has made (and shared) every resolution the families have in common; each
+// family's entry is then a bundle of its own, run a few at a time, and read below in family order.
+const entries = await mapPool(families, CONCURRENCY, (family) =>
+  measure('@oxy.so/bloom-language', `@oxy.so/bloom-language/${family}`),
+);
+for (const [index, family] of families.entries()) {
+  const entry = entries[index];
   const added = entry.inputs.filter((input) => !rootInputs.has(input));
   const reached = new Set(added.map(familyOf).filter(Boolean));
   reached.delete(family);
