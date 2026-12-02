@@ -1,0 +1,21 @@
+// `Image(url, alt)` on Kotlin: the second argument is the image's alternative text (`""` for a
+// decorative image), and `.onError { _ in … }` runs when it fails to load (Mention's profile link
+// favicons and community icons fall back to a glyph).
+
+public struct LinkIcon: View {
+  let icon: String
+  @State var failed: Bool = false
+
+  var body: some View {
+    VStack {
+      if !failed {
+        Image(icon, "")
+          .contentFit(.cover)
+          .onError { _ in failed = true }
+      } else {
+        Icon(.link)
+      }
+      Image(icon, "Ada's avatar")
+    }
+  }
+}
