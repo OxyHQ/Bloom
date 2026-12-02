@@ -308,6 +308,13 @@ impl Emitter<'_> {
         if matches!(self.ck.types.get(&value.id), Some(Ty::View(_))) {
             return self.dom_child(value);
         }
+        self.dom_placed_value(value)
+    }
+
+    /// [`Self::dom_placed`] of what is a value where it goes, whatever its type: a node's glyph
+    /// (`Icon(on ? .volumeMute : .volumeUp)`) is the glyph's path, though a glyph component's
+    /// TS type, when Bloom's types resolve, is a view's.
+    fn dom_placed_value(&mut self, value: &Expr) -> Frag {
         // A closure reads when it runs; a binding (`$x`, `Binding(get:set:)`) holds its getter;
         // a `navigate(…)` reads its place when it is pressed (`$navigate`).
         if matches!(value.kind, ExprKind::Closure(_) | ExprKind::Binding(_))
@@ -1185,7 +1192,10 @@ impl Emitter<'_> {
                 let provided = self.dom.as_ref().and_then(|d| d.provided.get(&expr.id).cloned());
                 let mut values = Vec::new();
                 for (index, arg) in call.args.iter().enumerate() {
-                    let view = holds_views(self.ck.types.get(&arg.value.id));
+                    // The glyph of a node whose first parameter is an icon (`Icon`): a value.
+                    let glyph =
+                        index == 0 && arg.label.is_none() && crate::bloomui::ICON_NODES.contains(&ctor);
+                    let view = !glyph && holds_views(self.ck.types.get(&arg.value.id));
                     let value = match &provided {
                         Some(entries) if view => {
                             let (prelude, value) = self.dom_with_prelude(|this| this.dom_placed(&arg.value));
@@ -1194,6 +1204,7 @@ impl Emitter<'_> {
                             out.f(Self::dom_thunk(prelude, value)).s(")");
                             out
                         }
+                        _ if glyph => self.dom_placed_value(&arg.value),
                         _ => self.dom_placed(&arg.value),
                     };
                     let spread = arg.label.is_none()
