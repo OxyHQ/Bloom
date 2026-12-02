@@ -3521,7 +3521,7 @@ impl<'o> Checker<'o> {
     }
 
     /// `@Environment(\.k)`: the built-in value `k` (`disabled`, `controlSize`,
-    /// `buttonStyle`, `locale`, `safeAreaInsets`, `contentInsets`), or the environment key named `k` in scope (an
+    /// `buttonStyle`, `locale`, `pathname`, `safeAreaInsets`, `contentInsets`), or the environment key named `k` in scope (an
     /// app's own value).
     fn environment_key(&mut self, state: &StateDecl, key: &Ident, declared: Option<Ty>) -> Ty {
         let builtin = match key.name.as_str() {
@@ -3532,6 +3532,9 @@ impl<'o> Checker<'o> {
                 Some(TypeName::Def(def)) => Ty::Adt(def, Vec::new()),
                 _ => Ty::Foreign("import(\"@oxy.so/bloom-language\").BloomLocale".into()),
             }),
+            // The path of the route on screen (`/post/42`, expo-router's `usePathname()`): drawn
+            // again when the route changes.
+            "pathname" => Some(Ty::Str),
             // The action a view opens a link with (SwiftUI's `OpenURLAction`): `openURL(url)`, and
             // `openURL(url) { accepted in … }` (`callAsFunction(_:completion:)`), told whether the
             // system opened it.

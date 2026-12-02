@@ -1407,7 +1407,8 @@ same type, the room a full-bleed view keeps clear: the safe area plus the chrome
 over its content (its header, the bottom bar), resting values (not a collapse's frames), no
 keyboard, the safe area alone outside a screen; and
 `locale`, the `Locale` the view is drawn in: the provider's, `locale.identifier` its BCP 47 tag,
-drawn again when it changes; `openURL`, SwiftUI's `OpenURLAction`, a `(URL) -> Void` (or `openURL(url) { accepted in … }`, told whether the system opened it) that opens
+drawn again when it changes; `pathname`, the path of the route on screen (`/post/42`, expo-router's
+`usePathname()`) as a `String`, drawn again when the route changes; `openURL`, SwiftUI's `OpenURLAction`, a `(URL) -> Void` (or `openURL(url) { accepted in … }`, told whether the system opened it) that opens
 a link with the system, React Native's `Linking` on TS, the same function in every render) or the
 environment key named `k` that the file declares or imports, typed by the key's default: an app
 declares one at module level as `public let session = EnvironmentKey("session", default: Session.signedOut)`. A call takes more trailing closures
