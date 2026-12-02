@@ -1777,6 +1777,20 @@ so a wrong path is a compile error.
   them (the migration mode) keeps its import, and a name a file imports itself is never
   imported a second time. A class's `init` (`Box(0)`, `Box$$init`) is imported with the class.
 - **Bloom modules:** `import { PostRow } from "./PostRow.bloom"`.
+- **Lazy views:** `import lazy { ComposeScreen } from "./ComposeScreen"` names views (a `.bloom`
+  view or screen, or a TS component; anything else is B0611) whose module loads when one is first
+  drawn, not with the importing file. A lazy view is drawn only inside a `Deferred`'s content,
+  `Deferred { ComposeScreen(draft: d) } placeholder: { FormSkeleton() }`, which draws the
+  placeholder (nothing without one) until each lazy view in it has loaded; drawn anywhere else, in
+  the placeholder too, or used as a value, it is B0612. `preload(ComposeScreen)` starts the load
+  early (an idle moment, a hover); its argument is a lazy view (B0613). On TS each name is one
+  `lazyView(() => import("./ComposeScreen").then((m) => m.ComposeScreen))` (a plain `import()`,
+  no catch handler; the load is memoised and shared with `preload`, a failed one retried), so
+  the module is a chunk of its own on the web; `Deferred` is React's `Suspense`. On Kotlin one
+  APK holds every view: the call is static, `Deferred` draws its content and `preload` does
+  nothing. In a directory module a lazy import of a sibling file stays an import (of that
+  `.bloom` file). The DOM renderer does not draw a lazy view yet (B0960). `lazy { import(…) }`
+  below is the TS interop form it replaces.
 - **Platform files (2.0):** in a directory module, `X.native.bloom`, `X.ios.bloom`,
   `X.android.bloom` and `X.web.bloom` (and `X.bloom` beside them) are alternatives, one compiled
   per platform as Metro picks them, not siblings: they declare the same names without B0807. The

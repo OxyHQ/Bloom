@@ -418,6 +418,14 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         if let Some(sibling) = own_file_import(&import, &path, options)
             && own_files.contains(&sibling)
         {
+            // `import lazy { Panel } from "./Panel"`: loaded when first drawn, so the import stays,
+            // from the `.bloom` file itself (a sibling's names are otherwise in scope already).
+            if import.lazy {
+                let mut kept_import = import.clone();
+                kept_import.source = relative_specifier(&dir, &sibling);
+                kept.push(kept_import);
+                continue;
+            }
             // `import { ListCard as ListCardComponent, type ListCardData } from "@/…/ListCard"`:
             // a renaming is the only way to rename, so the renamed names stay, imported from the
             // `.bloom` file itself (`./ListCard.bloom`); the others are in scope already.
@@ -974,6 +982,7 @@ fn import_uses(
         let span = specs[0].span;
         file.imports.push(Import {
             kind: ImportKind::Named(specs),
+            lazy: false,
             source: specifier,
             source_span: span,
             span,

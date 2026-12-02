@@ -378,7 +378,12 @@ impl<'a> Formatter<'a> {
                     },
                 );
                 let specs = specs.wrap("{", line, "}");
-                concat(vec![text("import "), specs, text(" from "), source])
+                concat(vec![
+                    text(if import.lazy { "import lazy " } else { "import " }),
+                    specs,
+                    text(" from "),
+                    source,
+                ])
             }
         }
     }

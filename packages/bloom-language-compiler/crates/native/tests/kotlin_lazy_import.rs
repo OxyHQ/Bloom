@@ -1,0 +1,38 @@
+//! `import lazy` on the Kotlin backend: one APK holds every view, so a lazy view is a static call
+//! (as Metro inlines `import()`), `Deferred` draws its content and `preload` does nothing.
+
+/// A lazy import of a file of the same module stays an import (it is what makes the view lazy on
+/// the web), with no "is a file of this module" warning, and draws as the plain call.
+#[test]
+fn a_lazy_view_is_a_static_call_and_preload_does_nothing() {
+    let root = std::env::temp_dir().join(format!("bloom-native-lazy-import-{}", std::process::id()));
+    for (path, text) in [
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Lazy\",\n  platforms: [.android(26)],\n  targets: [.module(\"Screens\")]\n)\n",
+        ),
+        (
+            "Sources/Screens/Panel.bloom",
+            "public struct Panel: View {\n  let title: String\n  var body: some View { Text(title) }\n}\n",
+        ),
+        (
+            "Sources/Screens/Host.bloom",
+            "import lazy { Panel } from \"./Panel\"\n\npublic struct Host: View {\n  var body: some View {\n    VStack {\n      Deferred { Panel(title: \"Hi\") } placeholder: { Text(\"Loading\") }\n    }\n    .onAppear { preload(Panel) }\n  }\n}\n",
+        ),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("dir")).expect("package");
+        std::fs::write(path, text).expect("source");
+    }
+    let program = bloom_native::load(&root);
+    let _ = std::fs::remove_dir_all(&root);
+    let program =
+        program.unwrap_or_else(|p| panic!("{:?}", p.iter().map(|p| &p.message).collect::<Vec<_>>()));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let host = files.iter().find(|f| f.text.contains("fun Host(")).expect("Host's file");
+    assert!(host.text.contains("Panel(\"Hi\")"), "{}", host.text);
+    assert!(!host.text.contains("Loading"), "{}", host.text);
+    assert!(!host.text.contains("Deferred"), "{}", host.text);
+    assert!(!host.text.contains("preload"), "{}", host.text);
+}
