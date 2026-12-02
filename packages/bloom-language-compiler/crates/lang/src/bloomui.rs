@@ -756,6 +756,7 @@ pub fn lower(
             source,
             source_span: span,
             span,
+            public: false,
         });
     }
     diagnostics.append(&mut lowering.diagnostics);

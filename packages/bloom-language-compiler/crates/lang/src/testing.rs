@@ -128,6 +128,7 @@ pub fn lower(file: &mut File, source: &str, allowed: bool) -> Vec<Diagnostic> {
             source: RUNTIME.into(),
             source_span: span,
             span,
+            public: false,
         });
     }
     diagnostics

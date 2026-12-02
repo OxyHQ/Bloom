@@ -196,6 +196,7 @@ pub fn lower(file: &mut File) -> Vec<Diagnostic> {
                 source,
                 source_span: module.package.span,
                 span: module.package.span,
+                public: false,
             });
         }
     }

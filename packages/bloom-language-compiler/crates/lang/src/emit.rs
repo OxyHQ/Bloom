@@ -1101,6 +1101,36 @@ impl<'a> Emitter<'a> {
             "js" => return Frag::default(),
             other => other,
         };
+        // `public import { X, Y as Z } from "./M"`: TS's `export { X, Y as Z } from "./M"` (a
+        // type as `type X`), and the file's own import of the names besides (`default` is no
+        // binding of the file's).
+        if import.public
+            && let ImportKind::Named(specs) = &import.kind
+        {
+            let parts: Vec<String> = specs
+                .iter()
+                .map(|spec| {
+                    let kind = if spec.type_only || self.ck.type_only_imports.contains(&spec.span) {
+                        "type "
+                    } else {
+                        ""
+                    };
+                    let (name, local) =
+                        (crate::nested::js(&spec.name.name), crate::nested::js(&spec.local().name));
+                    if local == name { format!("{kind}{name}") } else { format!("{kind}{name} as {local}") }
+                })
+                .collect();
+            let mut out = Frag::at(
+                import.span,
+                format!("export {{ {} }} from {};\n", parts.join(", "), string_literal(specifier)),
+            );
+            let own: Vec<ImportSpec> = specs.iter().filter(|s| s.name.name != "default").cloned().collect();
+            if !own.is_empty() {
+                let plain = Import { kind: ImportKind::Named(own), public: false, ..import.clone() };
+                out.f(self.import(&plain));
+            }
+            return out;
+        }
         // The language's root, written (`import { opacity } from "@oxy.so/bloom-language"`): each
         // value from the entry that exports it, as the compiler's own imports are, so the file
         // never loads the root's every family (`import_name`). Its types are erased: the root's.
@@ -11074,6 +11104,29 @@ impl<'a> Emitter<'a> {
         let mut header = String::new();
         for import in &file.imports {
             let ImportKind::Named(specs) = &import.kind else { continue };
+            // `public import { X } from "./M"`: re-exported as the module re-exports it.
+            if import.public {
+                let parts: Vec<String> = specs
+                    .iter()
+                    .map(|spec| {
+                        let kind = if spec.type_only || self.ck.type_only_imports.contains(&spec.span) {
+                            "type "
+                        } else {
+                            ""
+                        };
+                        if spec.local().name == spec.name.name {
+                            format!("{kind}{}", spec.name.name)
+                        } else {
+                            format!("{kind}{} as {}", spec.name.name, spec.local().name)
+                        }
+                    })
+                    .collect();
+                header.push_str(&format!(
+                    "export {{ {} }} from {};\n",
+                    parts.join(", "),
+                    string_literal(&import.source)
+                ));
+            }
             let used: Vec<String> = specs
                 .iter()
                 .filter(|spec| mentions(&out, &spec.local().name))

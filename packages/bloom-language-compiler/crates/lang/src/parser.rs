@@ -577,6 +577,29 @@ impl<'s, 'i> Parser<'s, 'i> {
                 if let Some(import) = self.import() {
                     imports.push(import);
                 }
+            } else if matches!(self.tok(), Tok::Ident(word) if word == "public")
+                && matches!(self.nth(1), Tok::Kw(Kw::Import))
+            {
+                // `public import { X } from "./M"`: a re-export.
+                let start = self.bump();
+                if let Some(mut import) = self.import() {
+                    import.public = true;
+                    import.span = start.to(import.span);
+                    if matches!(import.kind, ImportKind::Named(_)) {
+                        imports.push(import);
+                    } else {
+                        self.error(
+                            Diagnostic::error(
+                                "B0106",
+                                import.span,
+                                "a `public import` names what it re-exports",
+                            )
+                            .label("not `{ names }`")
+                            .help("write `public import { X, Y as Z } from \"./M\"`")
+                            .spec("10-modules-and-interop"),
+                        );
+                    }
+                }
             } else if let Some(item) = self.item() {
                 items.push(item);
             }
@@ -613,6 +636,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 source,
                 source_span,
                 span: start.to(source_span),
+                public: false,
             });
         }
         let kind = if self.eat(P::Star) {
@@ -674,7 +698,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 return None;
             }
         };
-        Some(Import { kind, source, source_span, span: start.to(source_span) })
+        Some(Import { kind, source, source_span, span: start.to(source_span), public: false })
     }
 
     /// The attributes and modifiers before a declaration: `@Observable public final`,
@@ -812,16 +836,26 @@ impl<'s, 'i> Parser<'s, 'i> {
             _ => {
                 let found = describe(self.tok());
                 let span = self.span();
+                // `export { default } from "./Feed.web"` (TS's re-export): Bloom's `public import`.
+                let reexport = matches!(self.tok(), Tok::Ident(name) if name == "export")
+                    && matches!(self.nth(1), Tok::P(P::LBrace));
+                let typo = match self.tok() {
+                    Tok::Ident(name) if !reexport => keyword_typo(name),
+                    _ => None,
+                };
                 let mut diagnostic =
                     Diagnostic::error("B0106", span, format!("expected an item, found {found}"))
                         .label(
                             "a module holds imports, structs, enums, types, fns, views and `let` constants",
                         )
                         .spec("3-grammar-ebnf");
-                if let Tok::Ident(name) = self.tok()
-                    && let Some(kw) = keyword_typo(name)
-                {
+                if let Some(kw) = typo {
                     diagnostic = diagnostic.help(format!("write `{kw}`")).fix(span, kw);
+                } else if reexport {
+                    diagnostic = diagnostic
+                        .help("a re-export is a `public import`: `public import { default } from \"./Feed.web\"`")
+                        .fix(span, "public import")
+                        .spec("10-modules-and-interop");
                 }
                 self.error(diagnostic);
                 return None;
