@@ -1,12 +1,35 @@
+// A `@State` instance's callbacks follow the composition (`bloom_lang::refresh`): an
+// `@ObservationIgnored var` that `init` sets from its parameter of the same name is written again
+// in a `SideEffect` when the value reads the composition (`label`); the instance stays. Such a
+// field is a plain `var`, never snapshot state. A generic class's state is typed as solved.
+@Observable
+public final class Action<Input> {
+  public private(set) var runs: Int = 0
+  @ObservationIgnored var onDone: (Input, Int) -> Unit
+  @ObservationIgnored var perform: (Input) -> Bool
+
+  public init(onDone: (Input, Int) -> Unit, _ perform: (Input) -> Bool) {
+    self.onDone = onDone
+    self.perform = perform
+  }
+
+  public func run(_ input: Input) {
+    if self.perform(input) {
+      self.runs += 1
+      self.onDone(input, self.runs)
+    }
+  }
+}
+
 func toast(_ s: String) {}
 
 public struct LikeButton: View {
   let id: String
   let label: String
-  @State private var like = Mutation(key: ["like"], onSuccess: { _, _ in toast(label) }) { (id: String) in
+  @State private var like = Action(onDone: { _, _ in toast(label) }) { (id: String) in
     id.count > 0
   }
   var body: some View {
-    Button(label) { like.start(id) }
+    Button(label) { like.run(id) }
   }
 }

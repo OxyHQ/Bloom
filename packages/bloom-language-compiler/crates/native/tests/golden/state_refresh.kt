@@ -9,15 +9,35 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
+@Stable
+class Action<Input>(onDone: (Input, Long) -> Unit, perform: (Input) -> Boolean) {
+  var runs: Long by mutableStateOf<Long>(0L)
+    private set
+  var onDone: (Input, Long) -> Unit
+  var perform: (Input) -> Boolean
+
+  init {
+    this.onDone = onDone
+    this.perform = perform
+  }
+
+  fun run(input: Input) {
+    if (this.perform(input)) {
+      this.runs = Math.addExact(this.runs, 1L)
+      this.onDone(input, this.runs)
+    }
+  }
+}
+
 fun toast(s: String) {
 }
 
 @Composable
 fun LikeButton(id: String, label: String, modifier: Modifier = Modifier) {
-  var like by remember { mutableStateOf<Mutation<String, Boolean>>(Mutation(key = listOf("like"), onSuccess = { _, _ -> toast(label) }, { id: String -> id.count > 0L })) }
+  var like by remember { mutableStateOf<Action<String>>(Action(onDone = { _, _ -> toast(label) }, { id: String -> id.count > 0L })) }
   SideEffect {
-    like.onSuccess = { _, _ -> toast(label) }
+    like.onDone = { _, _ -> toast(label) }
   }
-  Button(label, modifier = modifier, onPress = { like.start(id) })
+  Button(label, modifier = modifier, onPress = { like.run(id) })
 }
 
