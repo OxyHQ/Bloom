@@ -1,0 +1,24 @@
+// A keyed query on the DOM (`@Query(key:)`, Bloom Data's cache, `$observe`): the page reads a
+// feed through the query layer, its key reading a state. "Next" moves the key; the previous
+// feed is shown while the next one loads (`keepsPrevious` is the default's own), and each read
+// is the cache's.
+
+public struct Queried: View {
+  @State private var page = 1
+  @Query(key: ["bench-feed", page])
+  private var feed: [String] = { signal in
+    try await sleep(for: .milliseconds(50))
+    return ["Post \(page * 10 + 1)", "Post \(page * 10 + 2)"]
+  }
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        Text(feed.value.map { items in "Page \(page): \(items.joined(separator: ", "))" } ?? (feed.isLoading ? "Loading" : "Idle"))
+          .testID("feed")
+        Button("Next") { page += 1 }.testID("next")
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

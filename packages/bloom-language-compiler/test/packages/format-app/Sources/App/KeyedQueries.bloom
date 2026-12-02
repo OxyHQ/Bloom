@@ -43,3 +43,54 @@ public func spec(_ id: String, _ load: (String) async throws -> [String]) -> Que
 public func fetchSpec(_ id: String, _ load: (String) async throws -> [String]) async throws -> [String] {
   try await QueryCache.shared.fetch(spec(id, load))
 }
+
+// The DOM renderer's reads (`observe…Query`): a query read with no renderer, told on each change,
+// reused with new arguments, and ended.
+
+public func observeFeed(
+  _ id: String,
+  _ load: (String) async throws -> [String],
+  _ onChange: () -> Unit,
+  _ reusing: QueryObservation<QueryState<[String]>>?,
+) -> QueryObservation<QueryState<[String]>> {
+  observeKeyedQuery({ signal in try await load(id) }, key: ["ofeed", id], onChange: onChange, reusing: reusing)
+}
+
+public func observeSpec(_ id: String, _ load: (String) async throws -> [String], _ onChange: () -> Unit) -> QueryObservation<QueryState<[String]>> {
+  observeQuerySpec(spec(id, load), onChange: onChange)
+}
+
+public func observeCount(_ id: String, _ load: (String) async throws -> [String], _ onChange: () -> Unit) -> QueryObservation<QueryState<Int>> {
+  observeSelectedQuery({ signal in try await load(id) }, key: ["ocount", id], select: { (items: [String]) in items.count }, onChange: onChange)
+}
+
+public struct ItemsPage {
+  public let items: [String]
+  public var next: Int? = none
+}
+
+public func observePages(_ onChange: () -> Unit) -> QueryObservation<PagedQueryState<ItemsPage>> {
+  observePagedQuery(
+    { page, signal in ItemsPage(items: ["p\(page)"], next: page < 2 ? page + 1 : none) },
+    key: ["opages"],
+    initialPage: 1,
+    nextPage: { last, _, _, pageParams in pageParams.contains(last.next ?? 0) ? none : last.next },
+    onChange: onChange,
+  )
+}
+
+public func observedText(_ observation: QueryObservation<QueryState<[String]>>) -> String {
+  let state = observation.state()
+  return state.value?.joined(separator: ", ") ?? (state.isLoading ? "loading" : "idle")
+}
+
+public func observedPages(_ observation: QueryObservation<PagedQueryState<ItemsPage>>) -> String {
+  let state = observation.state()
+  return "\(state.pages.flatMap { $0.items }.joined(separator: " ")) more \(state.hasMore)"
+}
+
+public func loadMorePages(_ observation: QueryObservation<PagedQueryState<ItemsPage>>) async throws {
+  try await observation.state().loadMore()
+}
+
+public func setObservedFeed(_ id: String, _ items: [String]) { QueryCache.shared.set(["ofeed", id], items) }
