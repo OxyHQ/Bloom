@@ -120,6 +120,7 @@
       "AppLayout",
       "Destination",
       "Panel",
+      "Redirect",
       "Sheet",
       "Stack",
       "TabView",
