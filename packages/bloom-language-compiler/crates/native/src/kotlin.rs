@@ -497,6 +497,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Tabs", "pressOpenTab") => "PressOpenTab",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
+        (_, "textCase") => "TextCase",
+        (_, "tracking") => "Tracking",
         ("LinearGradient", "color") => "Colors",
         ("LinearGradient", "anchor") => "Anchor",
         ("EdgeScrim", "color") => "Colors",
