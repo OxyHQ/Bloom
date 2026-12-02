@@ -26,6 +26,7 @@ import so.oxy.bloom.glassmenu.records.GlassTriggerConfigRecord
 import so.oxy.bloom.glassmenu.render.GlassRenderer
 import so.oxy.bloom.glassmenu.render.GlassSurfaceState
 import so.oxy.bloom.glassmenu.render.SharedStills
+import kotlin.math.max
 import kotlin.math.min
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollable
@@ -499,6 +500,24 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
   private val menu = GlassMenuConfigRecord()
   private val rootAt = IntArray(2)
   private val ownAt = IntArray(2)
+  // The page under the glass, one band per run of surfaces whose sampled regions share rows (a tab
+  // bar and its FAB are one): each band's lens is a layer of its own, so the page there is drawn
+  // once a frame and every glass in the band blurs that layer, where each glass used to draw the
+  // page's display list again into its own layer (on Home, three times a frame while it scrolls).
+  // The pixels are the same: the band holds the page at its own place, whole pixels, unscaled.
+  private val bands = ArrayList<Rect>()
+  private val bandLenses = ArrayList<so.oxy.bloom.glassmenu.backdrop.GlassLens>()
+  // Each drawn surface's sampled region this frame, in the order they arrived.
+  private val bandOf = LinkedHashMap<WindowSurface, Rect>()
+  private val reach = RectF()
+  private val region = Rect()
+  // The page drawn once into a layer as it is laid out (a few times, as the feed fills it): the
+  // GPU's pipelines for its draws into a layer are made then, not mid-fling when the page first
+  // reaches the glass (CreateGraphicsPipeline-CompileAfterCacheMiss, 7-13 ms a frame, in
+  // "flush layers"). It is drawn through one clipped pixel at near-zero alpha.
+  private val warm = RenderNode("BloomMaterial.warmPage")
+  private var warmedVersion = -1
+  private var warms = 0
 
   init {
     setWillNotDraw(false)
@@ -515,7 +534,11 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
 
   fun remove(surface: WindowSurface) {
     if (!surfaces.remove(surface)) return
+    bandOf.remove(surface)
     if (surfaces.isEmpty()) {
+      for (lens in bandLenses) lens.release()
+      bandLenses.clear()
+      warm.discardDisplayList()
       backdrop.unregister(this)
       root.removeView(this)
       byRoot.remove(root)
@@ -538,13 +561,26 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
     limits.set(0, 0, root.width, root.height)
     canvas.save()
     canvas.translate(-ox, -oy)
+    warmPage(canvas)
+    // Every drawn surface's state first, then the bands their glass samples.
+    bandOf.clear()
     for (surface in surfaces) {
       val rect = surface.rect
       if (rect.width() < 1f || rect.height() < 1f) continue
       val state = surface.state
       prepareLensState(state, surface.jelly, rect.left, rect.top, rect.width(), rect.height(), surface.corner, surface.dark, surface.trigger, menu, surface.density)
+      if (sampledRegion(surface, state)) bandOf[surface] = Rect(region)
+    }
+    joinBands()
+    val sources = bandSources()
+    for (surface in surfaces) {
+      val area = bandOf[surface] ?: continue
+      val band = bandIndex(area)
+      if (band < 0) continue
+      val rect = surface.rect
+      val state = surface.state
       surface.renderer.prepare(state)
-      surface.renderer.drawGlass(canvas, backdrop, state, limits)
+      surface.renderer.drawGlass(canvas, sources[band], state, limits)
       if (surface.renderer.warmPipelines(canvas)) postInvalidateOnAnimation()
       val save = canvas.save()
       canvas.translate(state.incoming.left, state.incoming.top)
@@ -555,10 +591,90 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
     canvas.restore()
   }
 
+  /**
+   * The page's region the surface's glass samples (root px, in [region]): its capture bounds and
+   * the blur's reach (`GlassRenderer.drawGlass`'s guard, at its widest: the menu's blur), on the
+   * band grid so a press's jelly does not move it. False when none of it is on screen.
+   */
+  private fun sampledRegion(surface: WindowSurface, state: GlassSurfaceState): Boolean {
+    val d = surface.density
+    val guard = max(2f * d, max(menu.blur, surface.trigger.blur) * d * 2f) + 2f
+    reach.set(state.captureBounds)
+    reach.inset(-guard, -guard)
+    region.set(
+      max(floorTo(reach.left), limits.left),
+      max(floorTo(reach.top), limits.top),
+      min(ceilTo(reach.right), limits.right),
+      min(ceilTo(reach.bottom), limits.bottom),
+    )
+    return !region.isEmpty
+  }
+
+  /**
+   * The bands: the surfaces' regions, joined while two share rows (a band grown onto another's
+   * rows takes it in), top to bottom.
+   */
+  private fun joinBands() {
+    bands.clear()
+    for (area in bandOf.values) bands.add(Rect(area))
+    var joined = true
+    while (joined) {
+      joined = false
+      outer@ for (i in bands.indices) {
+        for (j in i + 1 until bands.size) {
+          if (bands[i].top < bands[j].bottom && bands[i].bottom > bands[j].top) {
+            bands[i].union(bands[j])
+            bands.removeAt(j)
+            joined = true
+            break@outer
+          }
+        }
+      }
+    }
+    bands.sortBy { it.top }
+  }
+
+  private fun bandIndex(area: Rect): Int = bands.indexOfFirst { it.top <= area.top && it.bottom >= area.bottom }
+
+  /** Each band's lens node, a layer (its still at rest, the page while the band changes). */
+  private fun bandSources(): List<RenderNode> {
+    while (bandLenses.size > bands.size) bandLenses.removeAt(bandLenses.size - 1).release()
+    while (bandLenses.size < bands.size) {
+      bandLenses.add(backdrop.lens().also { it.node.setUseCompositingLayer(true, null) })
+    }
+    return bands.indices.map { bandLenses[it].sample(bands[it]) }
+  }
+
+  private fun warmPage(canvas: Canvas) {
+    if (warms >= WARM_PAGES || backdrop.version == warmedVersion || !backdrop.node.hasDisplayList()) return
+    warmedVersion = backdrop.version
+    warms++
+    warm.setPosition(0, 0, root.width, root.height)
+    warm.setUseCompositingLayer(true, null)
+    warm.setAlpha(WARM_ALPHA)
+    val recording = warm.beginRecording(root.width, root.height)
+    recording.drawRenderNode(backdrop.node)
+    warm.endRecording()
+    val save = canvas.save()
+    canvas.clipRect(0f, 0f, 1f, 1f)
+    canvas.drawRenderNode(warm)
+    canvas.restoreToCount(save)
+    // Drawn this frame only: its layer goes with the next.
+    postOnAnimation { warm.discardDisplayList() }
+  }
+
   companion object {
     private val byRoot = java.util.WeakHashMap<ViewGroup, WindowGlass>()
 
     fun obtain(root: ViewGroup): WindowGlass = byRoot.getOrPut(root) { WindowGlass(root) }
+
+    /** A band's edges, on this grid (px): a pressed glass's jelly stays inside its band. */
+    private const val BAND_GRID = 32
+    private const val WARM_PAGES = 4
+    private const val WARM_ALPHA = .004f
+
+    private fun floorTo(v: Float) = Math.floorDiv(kotlin.math.floor(v).toInt(), BAND_GRID) * BAND_GRID
+    private fun ceilTo(v: Float) = -Math.floorDiv(-kotlin.math.ceil(v).toInt(), BAND_GRID) * BAND_GRID
   }
 }
 
