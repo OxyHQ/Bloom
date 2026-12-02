@@ -369,6 +369,12 @@ points; a state can move it). A `ZStack` is as big as its largest child and cent
 places it at its `.alignment` (`.bottomTrailing`…), a later child over an earlier one.
 `.textAlign` aligns a text's lines.
 
+**An Image** (`Image(source, alt)`) is Bloom's: a box that takes its frame, corner and background,
+the picture under what it paints at its `.contentFit` (`cover` by default, `contain`, `fill`, or
+`none` and `scale-down`: its own size, scaled down to fit), and a hidden `<img>` named by `alt`. With
+`.aspectRatio` and no width or height of its own, a column gives it its width. `.tint`,
+`.crossFade`, `.onLoad` and `.onError` are B0960.
+
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:
 coverage is measurable, and nothing falls back silently. During the migration such a view is

@@ -1337,3 +1337,33 @@ fn offsets_and_alignments_are_the_runtimes_modifiers() {
     assert!(js.contains("m$textAlign(m$weight("), "{js}");
     assert!(!js.contains("\"react"), "{js}");
 }
+
+/// Images (the bench's Images screen): `Image` is the runtime's node, its source and name its
+/// arguments, `.contentFit` and `.aspectRatio` its own.
+#[test]
+fn images_are_the_runtimes_nodes() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Images.bloom");
+    let root = package("images", &[("Package.bloom", MANIFEST), ("Sources/Settings/Images.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Images.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(
+        js.contains("m$aspectRatio(m$frame(m$contentFit(Image($r(() => wide() ? WIDE : TALL)), \"cover\")"),
+        "{js}"
+    );
+    assert!(js.contains("m$contentFit(Image(TALL), \"contain\")"), "{js}");
+    assert!(js.contains("Image(WIDE, \"A field of four colours\")"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
+/// What an image does not draw on the DOM yet (its tint, its cross-fade, its load and error
+/// callbacks) is an error naming it.
+#[test]
+fn an_images_tint_is_named_on_the_dom() {
+    let source = "public struct Tinted: View {\n  var body: some View {\n    Image(\"a.png\").tint(.primary)\n  }\n}\n";
+    let root = package("tinted", &[("Package.bloom", MANIFEST), ("Sources/Settings/Tinted.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Tinted.bloom", &dom());
+    let messages: Vec<&str> = out.diagnostics.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(out.diagnostics.iter().map(|d| d.code).collect::<Vec<_>>(), ["B0960"], "{messages:#?}");
+    assert!(messages[0].contains("`.tint` on `Image`"), "{messages:#?}");
+}
