@@ -5071,6 +5071,20 @@ impl<'a> Emitter<'a> {
             return Some(drawn);
         }
         let chain = unwind(e)?;
+        // `Deferred { X(…) } placeholder: { … }`: a lazy view is a static call on native (one APK,
+        // as Metro inlines `import()`), so the content is drawn at once and the placeholder never.
+        if chain.name == "Deferred"
+            && let Some(content) = &chain.call.trailing
+            && let Some(bloom_lang::backend::CallRes::Deferred) =
+                self.file.checked.calls.get(&root_call(e).map_or(e.id, |r| r.id))
+        {
+            if let Some((name, call)) = chain.mods.first() {
+                let what = format!("`.{name}` on `Deferred`");
+                let p = pad(indent);
+                return Some(format!("{p}{}\n", self.unsupported(call.callee.span, what)));
+            }
+            return Some(self.view_block(&content.body, indent, outer));
+        }
         // `Embed(children)`: a view handed in (a `View` prop) drawn where it stands, as React draws
         // the element it holds. A React element (a TS value) has no Kotlin view and stays reported.
         if chain.name == "Embed"
@@ -7511,6 +7525,8 @@ impl<'a> Emitter<'a> {
             // `await Task.yield()`: the coroutine gives way once (Kotlin's `yield()`), as Swift's
             // task does and the TypeScript backend's microtask.
             Some(bloom_lang::backend::CallRes::TaskYield) => return "kotlinx.coroutines.yield()".into(),
+            // `preload(X)`: one APK holds every view, so there is nothing to load.
+            Some(bloom_lang::backend::CallRes::Preload) => return "Unit".into(),
             // `Int(x)` / `Double(n)` of a number: `Int` truncates toward zero (Kotlin's `toLong`
             // of a Double does), `Double` is the number itself.
             Some(bloom_lang::backend::CallRes::Convert { int }) if call.args.len() == 1 => {

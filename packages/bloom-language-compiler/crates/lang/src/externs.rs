@@ -193,6 +193,7 @@ pub fn lower(file: &mut File) -> Vec<Diagnostic> {
             };
             file.imports.push(Import {
                 kind: ImportKind::Namespace(Ident { name: ns, span: module.package.span }),
+                lazy: false,
                 source,
                 source_span: module.package.span,
                 span: module.package.span,

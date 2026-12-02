@@ -1,0 +1,23 @@
+// `Deferred { … } placeholder: { … }` on Kotlin: one APK holds every view (a lazy one is a static
+// call, as Metro inlines `import()`), so the content is drawn at once and the placeholder never.
+public struct Card: View {
+  let title: String
+
+  var body: some View {
+    Text(title)
+  }
+}
+
+public struct Screen: View {
+  let title: String
+
+  var body: some View {
+    VStack(spacing: .md) {
+      Deferred { Card(title: title) } placeholder: { Text("Loading") }
+      Deferred {
+        Text("Above")
+        Card(title: "Second")
+      }
+    }
+  }
+}

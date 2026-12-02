@@ -1,0 +1,10 @@
+// A view another fixture loads lazily (`lazy_import`): its module is a chunk of its own.
+public struct LazyPanel: View {
+  let title: String
+
+  var body: some View {
+    VStack {
+      Text(title)
+    }
+  }
+}
