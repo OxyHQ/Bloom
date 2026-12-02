@@ -53,6 +53,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("app-tokens.ts", include_str!("../../../../bloom-language/src/dom/app-tokens.ts")),
     ("avatar.ts", include_str!("../../../../bloom-language/src/dom/avatar.ts")),
     ("avatar.generated.ts", include_str!("../../../../bloom-language/src/dom/avatar.generated.ts")),
+    ("avatar-group.ts", include_str!("../../../../bloom-language/src/dom/avatar-group.ts")),
 ];
 
 /// Whether the DOM's glyph table (`glyphs.generated.ts`) draws `name`: Bloom's one-path glyphs in a

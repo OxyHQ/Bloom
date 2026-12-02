@@ -1124,3 +1124,22 @@ fn a_structs_var_fields_are_mutable_properties() {
     assert!(js.contains("  readonly frozen: readonly string[];\n"), "{js}");
     assert!(js.contains("tags: (tags as string[])"), "{js}");
 }
+
+/// Avatar groups (the bench's AvatarGroups screen): `AvatarGroup` is the runtime's node, its
+/// layout, overflow, ring and initials its own modifiers, and `.spacing` its row gap.
+#[test]
+fn avatar_groups_are_the_runtimes_nodes() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/AvatarGroups.bloom");
+    let root = package(
+        "avatar-groups",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/AvatarGroups.bloom", source)],
+    );
+    let out = build(&root, "Sources/Settings/AvatarGroups.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$layout(AvatarGroup(people), \"cluster\")"), "{js}");
+    assert!(js.contains("m$spacing(m$layout(AvatarGroup(people), \"row\"), \"xs\")"), "{js}");
+    assert!(js.contains("m$overflow(AvatarGroup(people), \"truncate\")"), "{js}");
+    assert!(js.contains("m$ringColor(AvatarGroup(people), \"primary\")"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}

@@ -193,6 +193,47 @@ function picture(
   return [img, s];
 }
 
+/** A ring over an avatar's edge: its width and colour (Bloom's `ring`, one colour). */
+export interface AvatarRingStyle {
+  readonly width: number;
+  readonly color: string;
+}
+
+/**
+ * The ring (`AvatarRing`, `Shapes.Border`): a circle is a round border; an outline, its stroke
+ * clipped by it, twice the width so the inner half shows.
+ */
+function ringOf(
+  size: number,
+  outline: readonly [string, number] | undefined,
+  { width, color }: AvatarRingStyle,
+): Element {
+  const thickness = Math.min(Math.max(0, width), size / 2);
+  if (!outline) {
+    const r = el('div', 'bl-avatar-ring');
+    r.style.borderWidth = `${thickness}px`;
+    r.style.borderColor = color;
+    r.style.borderRadius = `${size / 2}px`;
+    return r;
+  }
+  const [d, span] = outline;
+  const id = `bl-avatar-clip-${++clipIds}`;
+  const s = shapeSvg(size, span);
+  s.setAttribute('class', 'bl-avatar-ring');
+  const defs = doc().createElementNS(SVG_NS, 'defs');
+  const clip = doc().createElementNS(SVG_NS, 'clipPath');
+  clip.id = id;
+  clip.appendChild(svgPath(d));
+  defs.appendChild(clip);
+  const stroke = svgPath(d);
+  stroke.setAttribute('fill', 'none');
+  stroke.style.stroke = color;
+  stroke.setAttribute('stroke-width', String((2 * thickness * span) / size));
+  stroke.setAttribute('clip-path', `url(#${id})`);
+  s.append(defs, stroke);
+  return s;
+}
+
 type Stage = 'primary' | 'fallback' | 'placeholder';
 
 let characterWarned = false;
@@ -211,6 +252,8 @@ export function Avatar(
   const [tint, setTint] = $signal<string | undefined>(undefined);
   const [shape, setShape] = $signal('circle');
   const [alt, setAlt] = $signal<string | undefined>(undefined);
+  // A ring over the edge (an avatar group's shaped member: Bloom's `ring`).
+  const [ring, setRing] = $signal<AvatarRingStyle | undefined>(undefined);
   // A stage change (a failure, a retry) draws again; the stages restart when the sources change.
   const [tick, setTick] = $signal(0);
   let key = '';
@@ -256,6 +299,9 @@ export function Avatar(
       );
     }
     e.style.width = e.style.height = `${side}px`;
+    const edge = ring();
+    const draw = (...nodes: Element[]) =>
+      e.replaceChildren(...nodes, ...(edge ? [ringOf(side, outline, edge)] : []));
     const uri = stage === 'primary' ? primary : stage === 'fallback' ? fallback : undefined;
     if (uri) {
       const at = stage;
@@ -279,7 +325,7 @@ export function Avatar(
         }
         advance(fallback ? 'fallback' : 'placeholder');
       };
-      e.replaceChildren(...picture(uri, side, outline, label, 'var(--bl-avatar-loading)', failed));
+      draw(...picture(uri, side, outline, label, 'var(--bl-avatar-loading)', failed));
       return;
     }
     // What stands in: the initials on the disc, else Bloom's default picture.
@@ -316,7 +362,7 @@ export function Avatar(
     } else {
       front = picture(DEFAULT_AVATAR, side, outline, label, undefined);
     }
-    e.replaceChildren(disc, ...front);
+    draw(disc, ...front);
   });
   setReady(true);
   const radius = (v: string | number) => {
@@ -333,6 +379,7 @@ export function Avatar(
     shape: (v: Value<string | null | undefined>) => effect(() => setShape($v(v) ?? 'circle')),
     label: (v: Value<string | null | undefined>) => effect(() => setAlt($v(v) ?? undefined)),
     cornerRadius: (v: Value<string | number>) => effect(() => radius($v(v))),
+    ring: (v: AvatarRingStyle | undefined) => setRing(v),
   };
   return e;
 }
