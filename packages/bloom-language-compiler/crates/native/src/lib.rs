@@ -667,6 +667,33 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
             sets.push((target.name.clone(), graph.files_for(index, true), false));
         }
     }
+    // The Bloom modules npm packages ship (`.package("OxyCore", npm: "@oxy.so/core", from: …)`):
+    // React Native imports their compiled names from the package; here there is no such build, so
+    // their files compile into the app as modules of its own, against the app's one standard library.
+    match bloom_lang::modules::npm_modules(dir, true) {
+        Ok(npm) => {
+            for module in npm {
+                if sets.iter().any(|(n, _, _)| *n == module.name)
+                    || module_dirs.iter().any(|d| d.file_name().is_some_and(|f| *f == *module.name))
+                {
+                    problems.push(Problem {
+                        file: manifest_path.clone(),
+                        span: Span::default(),
+                        message: format!(
+                            "`{}` (from `{}`) has the name of one of this package's modules",
+                            module.name, module.npm
+                        ),
+                    });
+                    continue;
+                }
+                dirs.insert(module.name.clone(), module.dir);
+                sets.push((module.name, module.files, false));
+            }
+        }
+        Err(message) => {
+            problems.push(Problem { file: manifest_path.clone(), span: Span::default(), message })
+        }
+    }
     for module_dir in module_dirs {
         let module_name = module_dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let mut paths: Vec<PathBuf> = std::fs::read_dir(&module_dir)

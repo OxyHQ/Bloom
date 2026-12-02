@@ -198,35 +198,131 @@ thread_local! {
     static NPM_MODULES: RefCell<Vec<(PathBuf, String)>> = const { RefCell::new(Vec::new()) };
 }
 
-/// `import OxyCore` of `.package("OxyCore", npm: "@oxy.so/core", from: …)`: the module of that
-/// name in the Bloom package the npm package ships at `bloom/` (`node_modules/@oxy.so/core/bloom/
-/// Package.bloom`), found as Node finds the package (from `root` up). Its files are read for their
-/// declarations, as a module of this package's are, and its names are imported from the npm
-/// package's compiled `bloom` entry (`@oxy.so/core/bloom`), never compiled into the app.
-fn npm_module(root: &Path, npm: &str, name: &str) -> Option<Vec<PathBuf>> {
+/// The Bloom package the npm package `npm` ships at `bloom/` (`node_modules/@oxy.so/core/bloom`),
+/// found as Node finds the package: in `node_modules` from `root` up.
+fn npm_bloom_dir(root: &Path, npm: &str) -> Option<PathBuf> {
     let mut at = Some(root);
     while let Some(dir) = at {
         let bloom = dir.join("node_modules").join(npm).join("bloom");
         if bloom.join(package::MANIFEST).is_file() {
-            let loaded = load(&bloom);
-            let graph = loaded.as_ref().as_ref().ok()?;
-            let t = graph.target(name)?;
-            if !matches!(graph.manifest.targets[t].kind, TargetKind::Module) {
-                return None;
-            }
-            let module = graph.dir(t);
-            let specifier = format!("{npm}/bloom");
-            NPM_MODULES.with(|m| {
-                let mut m = m.borrow_mut();
-                if !m.iter().any(|(d, _)| *d == module) {
-                    m.push((module, specifier));
-                }
-            });
-            return Some(graph.files_for(t, false));
+            return Some(absolute(&bloom));
         }
         at = dir.parent();
     }
     None
+}
+
+/// `import OxyCore` of `.package("OxyCore", npm: "@oxy.so/core", from: …)`: the module of that
+/// name in the Bloom package the npm package ships at `bloom/` (`node_modules/@oxy.so/core/bloom/
+/// Package.bloom`), found as Node finds the package (from `root` up). Its files are read for their
+/// declarations, as a module of this package's are (the native build's without the module's
+/// `nativeExclude:` files), and its names are imported from the npm package's compiled `bloom`
+/// entry (`@oxy.so/core/bloom`), never compiled into the app.
+fn npm_module(root: &Path, npm: &str, name: &str, native: bool) -> Option<Vec<PathBuf>> {
+    let bloom = npm_bloom_dir(root, npm)?;
+    let loaded = load(&bloom);
+    let graph = loaded.as_ref().as_ref().ok()?;
+    let t = graph.target(name)?;
+    if !matches!(graph.manifest.targets[t].kind, TargetKind::Module) {
+        return None;
+    }
+    let module = graph.dir(t);
+    let specifier = format!("{npm}/bloom");
+    NPM_MODULES.with(|m| {
+        let mut m = m.borrow_mut();
+        if !m.iter().any(|(d, _)| *d == module) {
+            m.push((module, specifier));
+        }
+    });
+    Some(graph.files_for(t, native))
+}
+
+/// A Bloom module an npm package ships, as a native build compiles it into the app
+/// ([`npm_modules`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NpmModule {
+    /// The module's name (`OxyCore`).
+    pub name: String,
+    /// The npm package that ships it (`@oxy.so/core`).
+    pub npm: String,
+    /// The module's directory (`…/node_modules/@oxy.so/core/bloom/Sources/OxyCore`).
+    pub dir: PathBuf,
+    /// Its `.bloom` files, less its `nativeExclude:` ones when `native`.
+    pub files: Vec<PathBuf>,
+}
+
+/// Every Bloom module the package at `root` reaches through npm packages
+/// (`.package("OxyCore", npm: "@oxy.so/core", from: …)`), transitively: a module of one of them
+/// that depends on its own package's modules (`.module("OxyAccountUI", dependencies: [...])`) or
+/// on another npm package's (OxyAccountUI's `OxyCore`) brings them too. React Native and the web
+/// import a module's compiled names from its package (`npm_imports`); a native build has no such
+/// build to import, so it compiles these files into the app, against the app's one standard
+/// library. A dependency whose package is not installed, or ships no module of its name, is left
+/// out (its `import` is the checker's B0801). Two modules of one name from different directories
+/// are an error.
+pub fn npm_modules(root: &Path, native: bool) -> Result<Vec<NpmModule>, String> {
+    let mut out: Vec<NpmModule> = Vec::new();
+    // (the package whose manifest asks, the module's name, the npm package or None for a target of
+    // that same package)
+    let mut stack: Vec<(PathBuf, String, Option<String>)> = Vec::new();
+    let asks = |root: &Path,
+                stack: &mut Vec<(PathBuf, String, Option<String>)>,
+                names: Option<&[(String, Span)]>| {
+        let loaded = load(root);
+        let Ok(graph) = loaded.as_ref() else { return };
+        for dependency in &graph.manifest.dependencies {
+            let Some(npm) = dependency.npm.as_deref() else { continue };
+            if names.is_some_and(|n| !n.iter().any(|(n, _)| *n == dependency.name)) {
+                continue;
+            }
+            let (npm, _) = package::split_npm_spec(npm);
+            stack.push((graph.root.clone(), dependency.name.clone(), Some(npm.to_string())));
+        }
+        if let Some(names) = names {
+            for (name, _) in names {
+                if graph.target(name).is_some() {
+                    stack.push((graph.root.clone(), name.clone(), None));
+                }
+            }
+        }
+    };
+    asks(root, &mut stack, None);
+    while let Some((asker, name, npm)) = stack.pop() {
+        let (bloom, npm) = match npm {
+            Some(npm) => match npm_bloom_dir(&asker, &npm) {
+                Some(bloom) => (bloom, npm),
+                None => continue,
+            },
+            // A module of the npm package `asker` is: the same package's.
+            None => match out.iter().find(|m| m.dir.starts_with(&asker)) {
+                Some(m) => (asker.clone(), m.npm.clone()),
+                None => continue,
+            },
+        };
+        let loaded = load(&bloom);
+        let Ok(graph) = loaded.as_ref() else { continue };
+        let Some(t) = graph.target(&name) else { continue };
+        if !matches!(graph.manifest.targets[t].kind, TargetKind::Module) {
+            continue;
+        }
+        let dir = graph.dir(t);
+        if let Some(seen) = out.iter().find(|m| m.name == name) {
+            if seen.dir != dir {
+                return Err(format!(
+                    "two Bloom modules named `{name}`: {} (`{}`) and {} (`{npm}`)",
+                    seen.dir.display(),
+                    seen.npm,
+                    dir.display()
+                ));
+            }
+            continue;
+        }
+        out.push(NpmModule { name: name.clone(), npm, dir, files: graph.files_for(t, native) });
+        let wants = graph.manifest.targets[t].dependencies.clone();
+        asks(&bloom, &mut stack, Some(&wants));
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
 }
 
 /// Points `file`'s imports of an npm package's Bloom module (`../../node_modules/@oxy.so/core/
@@ -513,7 +609,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         out.diagnostics.extend(foreign_types(source));
     }
     for module_import in written {
-        if let Some(found) = resolve_import(graph, index, &module_import, &mut out) {
+        if let Some(found) = resolve_import(graph, index, &module_import, options.native, &mut out) {
             if imported.iter().any(|i| i.name == found.name) {
                 out.diagnostics.push(
                     Diagnostic::warning(
@@ -1143,6 +1239,7 @@ fn resolve_import(
     graph: &PackageGraph,
     index: usize,
     import: &ModuleImport,
+    native: bool,
     out: &mut Resolution,
 ) -> Option<Imported> {
     let manifest = &graph.manifest;
@@ -1229,7 +1326,7 @@ fn resolve_import(
         && let Some(npm) = dependency.npm.as_deref()
     {
         let (npm, _) = package::split_npm_spec(npm);
-        if let Some(files) = npm_module(&graph.root, npm, name) {
+        if let Some(files) = npm_module(&graph.root, npm, name, native) {
             return Some(Imported { name: name.to_string(), source: Source::Npm(files) });
         }
         out.diagnostics.push(
