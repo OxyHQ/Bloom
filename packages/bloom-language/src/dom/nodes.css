@@ -563,6 +563,9 @@ button {
 .bl-icon {
   display: flex;
   flex: none;
+  /* The glyph keeps its size: a padding is room around it (React draws the padding on a view
+     around the glyph), never taken from it. */
+  box-sizing: content-box;
   width: var(--bl-icon, 20px);
   height: var(--bl-icon, 20px);
   color: inherit;

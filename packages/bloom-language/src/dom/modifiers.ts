@@ -233,6 +233,9 @@ export function m$frame(
   const e = element(node);
   // A node whose frame is its own panel's (a dialog's width and ceiling) takes it.
   if (ownCall(e, 'frame', b === undefined ? [a] : [a, b])) return e;
+  // A framed Icon's frame is its whole box, its padding inside it, as React's view around the glyph
+  // (border-box); an unframed one keeps its glyph's size with the padding around it (nodes.css).
+  if (e.classList.contains('bl-icon')) e.style.boxSizing = 'border-box';
   bindStyle(e, a, (f) => {
     if (typeof f !== 'object' || f === null) {
       const css: Css = { width: length(f) };
@@ -534,6 +537,8 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
     e.tabIndex = 0;
     e.classList.add('bl-pressable');
     if (!e.hasAttribute('role')) e.setAttribute('role', 'button');
+    // A control is read: a glyph that is pressed (an `Icon`'s own `aria-hidden`) is not hidden.
+    e.removeAttribute('aria-hidden');
     e.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || (event.key === ' ' && e.getAttribute('role') !== 'link')) {
         event.preventDefault();

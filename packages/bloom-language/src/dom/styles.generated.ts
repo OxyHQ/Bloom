@@ -651,6 +651,6 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .bl-select-field>svg{flex-shrink:0;transition:transform 200ms ease}
 .bl-select[aria-expanded="true"] .bl-select-field>svg{transform:rotate(180deg)}
 @media (prefers-reduced-motion:reduce){.bl-select-field,.bl-select-field>svg{transition:none}
-}.bl-icon{display:flex;flex:none;width:var(--bl-icon,20px);height:var(--bl-icon,20px);color:inherit}
+}.bl-icon{display:flex;flex:none;box-sizing:content-box;width:var(--bl-icon,20px);height:var(--bl-icon,20px);color:inherit}
 .bl-icon>svg{width:100%;height:100%}
 `;

@@ -200,6 +200,8 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
   if (!(control instanceof HTMLButtonElement) && control.tabIndex < 0) {
     control.tabIndex = 0;
     if (!control.hasAttribute('role')) control.setAttribute('role', 'button');
+    // A trigger is read: a glyph that opens the menu (an `Icon`'s own `aria-hidden`) is not hidden.
+    control.removeAttribute('aria-hidden');
     control.addEventListener('keydown', (event) => {
       if (event.defaultPrevented || event.target !== control) return;
       if (event.key === 'Enter' || isSpace(event.key)) {
