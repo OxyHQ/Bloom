@@ -734,3 +734,64 @@ fun rememberLongPressTick(): () -> Unit {
     { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
   }
 }
+
+/**
+ * A selection's tick (a tab chosen in the bar, a segment picked): the lens engine's press haptic,
+ * as Bloom's tab bar ticks on a tab's press. Here because the material is the one place that
+ * vibrates (`material_gate`).
+ */
+@Composable
+fun rememberSelectionTick(): () -> Unit {
+  val view = LocalView.current
+  return remember(view) { { GlassFeedback.tick(view) } }
+}
+
+/**
+ * The backdrop of an overlay in its own window (a sheet, a menu's sheet): the app behind it
+ * blurred, washed with the blur's dark tint and dimmed, as Bloom's `Backdrop` draws it
+ * (`overlay/Overlay.tsx`: expo-blur at `BACKDROP_BLUR_INTENSITY`, its dark wash, then
+ * `dimOpacity`). [progress] is the fade, 0 to 1. The blur is the platform's blur behind the
+ * window (Android 12+, where the device allows cross-window blur); without it the wash and the
+ * dim alone, as Bloom draws the backdrop when transparency is reduced.
+ */
+object OverlayBackdrop {
+  /** The blur behind the window at rest, in dp (expo-blur's intensity 80 on the 8a). */
+  const val BLUR_DP = 40f
+
+  /** expo-blur's dark tint at intensity 80: `rgba(25,25,25,~0.62)`. */
+  val wash = Color(0xFF191919)
+  const val WASH_ALPHA = 0.62f
+}
+
+/** The overlay's wash and dim over its window, at [progress] of the fade ([OverlayBackdrop]). */
+fun Modifier.bloomBackdrop(dim: Float, progress: () -> Float): Modifier = drawBehind {
+  val p = progress().coerceIn(0f, 1f)
+  if (p <= 0f) return@drawBehind
+  drawRect(OverlayBackdrop.wash.copy(alpha = OverlayBackdrop.WASH_ALPHA * p))
+  drawRect(Color.Black.copy(alpha = dim * p))
+}
+
+/**
+ * The blur behind an overlay's [window], following [progress] (0 to 1) each frame. A window whose
+ * device has no cross-window blur (or Android before 12) keeps the wash alone.
+ */
+@Composable
+fun BloomWindowBlur(window: android.view.Window, progress: () -> Float) {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+  val density = LocalDensity.current.density
+  LaunchedEffect(window) {
+    val manager = window.windowManager
+    if (!manager.isCrossWindowBlurEnabled) return@LaunchedEffect
+    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+    var last = -1
+    androidx.compose.runtime.snapshotFlow { progress() }.collect { p ->
+      val radius = (OverlayBackdrop.BLUR_DP * density * p.coerceIn(0f, 1f)).toInt()
+      if (radius != last) {
+        last = radius
+        val attrs = window.attributes
+        attrs.blurBehindRadius = radius
+        window.attributes = attrs
+      }
+    }
+  }
+}
