@@ -487,6 +487,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("ZStack", "alignment") => "Align",
         ("HStack" | "VStack", "justify") => "Justify",
         (_, "font") => "Font",
+        // `.tracking(.wide)`: letter spacing, in em (spec `scales.tracking`).
+        (_, "tracking") => "Tracking",
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
         ("Avatar", "size") => "AvatarSize",
         ("Icon", "size") => "IconSize",

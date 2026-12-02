@@ -1,0 +1,12 @@
+// `.tracking(.wide)` on Kotlin: letter spacing from the spec's tracking scale, in em (Mention's
+// pinned podcast card's uppercase label).
+
+public struct PodcastLabel: View {
+  var body: some View {
+    VStack {
+      Text("PODCAST").font("11").weight(.semibold).tracking(.wide).foreground(.muted)
+      Text("Tight").tracking(.tight)
+      Text("Spaced").tracking("0.04em")
+    }
+  }
+}
