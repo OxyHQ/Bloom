@@ -1,0 +1,18 @@
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
+
+const colors: Readonly<Record<string, string>> = { "blue": "#1D9BF0", "plum": "#7C3AED" };
+
+export function colorOf(key: string): string | undefined {
+return $own(colors, key);
+}
+
+export function countOf(counts: Readonly<Record<string, number>>, key: string): number {
+return $own(counts, key) ?? 0;
+}
+
+export function hasKey(counts: Readonly<Record<string, number>> | undefined, key: string): boolean {
+return $own(counts, key) != null;
+}
+
