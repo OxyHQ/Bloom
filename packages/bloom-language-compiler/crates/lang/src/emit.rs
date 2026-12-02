@@ -7047,11 +7047,19 @@ impl<'a> Emitter<'a> {
             CallRes::New(def) => Frag::of(format!("new {}()", self.ck.defs[def].name)),
             // `Deferred { X(…) } placeholder: { … }`: React's `Suspense`, its fallback the
             // placeholder (`null` without one), its children the content.
+            // `Deferred(after: p)`: the runtime's `DeferredAfter`, a `Suspense` that also waits for
+            // `p`, started once per mount (`after` is called in a state initialiser).
             CallRes::Deferred => {
                 self.import_name(LANGUAGE, "Embed");
-                self.import_name("react", "Suspense");
+                let after = call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "after"));
+                if after.is_some() {
+                    self.import_name(LANGUAGE, "DeferredAfter");
+                } else {
+                    self.import_name("react", "Suspense");
+                }
                 self.import_name("react/jsx-runtime", "jsx as $jsx");
                 let was_static = std::mem::replace(&mut self.in_static, false);
+                let after = after.map(|a| self.expr(&a.value));
                 let rendered = |this: &mut Self, closure: &Closure| {
                     let children = this.children(&closure.body);
                     let one = if children.len() == 1 {
@@ -7076,7 +7084,15 @@ impl<'a> Emitter<'a> {
                     None => Frag::of("null"),
                 };
                 self.in_static = was_static;
-                let mut out = Frag::at(call.callee.span, "Embed(($render) => $jsx(Suspense, { fallback: ");
+                let mut out = Frag::at(call.callee.span, "Embed(($render) => $jsx(");
+                match after {
+                    Some(after) => {
+                        out.s("DeferredAfter, { after: () => ").f(after).s(", fallback: ");
+                    }
+                    None => {
+                        out.s("Suspense, { fallback: ");
+                    }
+                }
                 out.f(fallback).s(", children: ").f(content).s(" }))");
                 out
             }
