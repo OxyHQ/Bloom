@@ -34,7 +34,7 @@ suspend fun more(): List<String> {
 
 @Composable
 fun Tags(modifier: Modifier = Modifier) {
-  val scope = rememberCoroutineScope()
+  val scope = rememberBloomScope()
   var tags by remember { mutableStateOf<List<String>>(listOf<String>()) }
   VStack(modifier = modifier) {
     Button({

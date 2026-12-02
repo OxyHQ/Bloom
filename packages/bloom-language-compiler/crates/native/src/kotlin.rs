@@ -9,7 +9,7 @@
 //! | `func f(of name: String) async throws -> T` | `suspend fun f(of: String): T`: labels are Kotlin parameter names |
 //! | `struct Row: View { let post: Post; @State var x = 0; func f() {…}; var body … }` | `@Composable fun Row(post: Post, modifier: Modifier = Modifier)`, `var x by remember { mutableStateOf(0) }`, a local `fun f()` |
 //! | `.task { … }`, `.onAppear { … }`, `.onChange(of: v) { old, new in … }` | `LaunchedEffect(Unit) { … }`, `OnChange(v) { old, new -> … }` |
-//! | `task { await f() }` | `scope.launch { f() }` over `rememberCoroutineScope()` |
+//! | `task { await f() }` | `scope.launch { f() }` over `rememberBloomScope()` (a throw is logged) |
 //! | `VStack(spacing: .lg) { … }.padding(.horizontal, .lg)` | `VStack(spacing = Space.lg, modifier = Modifier.bloomPadding(Edge.horizontal, Space.lg)) { … }` |
 //! | `switch x { case .a: …; case .b(let v): … }` | `when (val s = x) { X.a -> …; is X.B -> { val v = s.v; … } }` |
 //!
@@ -3470,7 +3470,7 @@ impl<'a> Emitter<'a> {
                         Some(id) if !matches!(id.kind, ExprKind::Unit) => self.expr(id),
                         _ => "Unit".into(),
                     };
-                    let _ = writeln!(body, "  LaunchedEffect({key}) {{\n{inner}  }}");
+                    let _ = writeln!(body, "  LaunchedEffect({key}) {{ bloomCatching {{\n{inner}  }} }}");
                 }
                 // `static func ==`: Compose's strong skipping compares a row's props itself
                 // (stable values by `==`, lambdas by what they capture).
@@ -3480,7 +3480,7 @@ impl<'a> Emitter<'a> {
         let drawn = self.view_block(&v.body.stmts, 1, Some("modifier"));
         self.modifier_content = outer_content;
         self.locals.pop();
-        let scope_line = if self.needs_scope { "  val scope = rememberCoroutineScope()\n" } else { "" };
+        let scope_line = if self.needs_scope { "  val scope = rememberBloomScope()\n" } else { "" };
         // A stateless one-node view (the TypeScript backend's `inlineView`) is an inline
         // composable: no restart scope or skipping of its own, its body drawn in its caller's,
         // as it costs no component on React Native. Its lambdas are `noinline` (they are passed
@@ -5331,7 +5331,8 @@ impl<'a> Emitter<'a> {
                     let saved = self.return_label.replace("LaunchedEffect".into());
                     let inner = self.block(&body, indent + 1, Mode::Unit);
                     self.return_label = saved;
-                    let _ = write!(effects, "{p}LaunchedEffect({key}) {{\n{inner}{p}}}\n");
+                    let _ =
+                        write!(effects, "{p}LaunchedEffect({key}) {{ bloomCatching {{\n{inner}{p}}} }}\n");
                 }
                 "onChange" => {
                     let of = call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default();
