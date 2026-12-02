@@ -471,6 +471,14 @@ object Environment {
       )
     }
 
+  /** `@Environment(\.pathname)`: the path of the route in front (`/`, `/post/42`); `/` outside a navigator. */
+  val pathname: String
+    @androidx.compose.runtime.Composable get() = LocalNavigator.current.pathname
+
+  /** `Redirect(to:)`'s navigator: the one the view is drawn in (a no-op one outside any). */
+  val navigator: BloomNavigator
+    @androidx.compose.runtime.Composable get() = LocalNavigator.current
+
   /** `@Environment(\.openURL)`'s opener: whether an app took the link (`false`: none could). */
   val openUri: (String) -> Boolean
     @androidx.compose.runtime.Composable get() {
