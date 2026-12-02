@@ -31,6 +31,7 @@ const RUNTIME: &[(&str, &str)] = &[
         "so/oxy/bloom/std/NumberFormatExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/NumberFormatExterns.kt"),
     ),
+    ("so/oxy/bloom/std/BloomHttp.kt", include_str!("../runtime/android/so/oxy/bloom/std/BloomHttp.kt")),
     ("so/oxy/bloom/ui/Tokens.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Tokens.kt")),
     ("so/oxy/bloom/ui/ThemeProof.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ThemeProof.kt")),
     (
@@ -262,6 +263,8 @@ const PROFILEINSTALLER: &str = "1.4.0";
 const COROUTINES: &str = "1.10.2";
 /// Media3, the version expo-video ships (one ExoPlayer in an app that has both).
 const MEDIA3: &str = "1.9.1";
+/// OkHttp, the app's one HTTP client (`BloomHttp.kt`).
+const OKHTTP: &str = "4.12.0";
 
 /// The Kotlin runtime's sources, as files under a source root (`so/oxy/bloom/ui/Views.kt`).
 /// Bloom's colour engine, written once in Bloom (`packages/bloom-theme-engine`) and emitted by this
@@ -477,6 +480,7 @@ dependencies {{
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:{COROUTINES}")
   implementation("androidx.media3:media3-exoplayer:{MEDIA3}")
   implementation("androidx.media3:media3-exoplayer-hls:{MEDIA3}")
+  implementation("com.squareup.okhttp3:okhttp:{OKHTTP}")
 }}
 "#
         ),
