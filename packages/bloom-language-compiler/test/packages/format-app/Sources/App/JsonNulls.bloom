@@ -1,0 +1,15 @@
+// `JSONValue.null`: JSON's `null` as a value, kept as `null` in a list and an object, where
+// `none` is absent (TS's `undefined`).
+
+/// A query key with a `null` at its end, as TS's `[…, id ?? null]` writes it.
+public func nullKey(_ id: String?) -> [JSONValue] {
+  [String.encode("metrics"), id.map { String.encode($0) } ?? JSONValue.null]
+}
+
+/// An object whose `cursor` is `null`.
+public func nullMember() -> String {
+  JSON.stringify(jsonObject(["cursor": JSONValue.null, "absent": Optional.encode(none, String.encode)]))
+}
+
+/// Whether `JSONValue.null` reads as JSON's `null`.
+public func nullKind() -> Bool { JSONValue.null.string == none && JSON.stringify(JSONValue.null) == "null" }

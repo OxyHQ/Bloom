@@ -629,6 +629,7 @@ Lenient reads of a JSON value, each `none` when the value is not of that type, s
 - `var bool: Bool?`: The value as a Boolean.
 - `var array: [JSONValue]?`: The value as an array's elements.
 - `var object: [String: JSONValue]?`: The value as an object's members.
+- `static let null: JSONValue`: JSON's `null`: a value, where `none` would be absent (TS's `undefined`): a query key's element that TS writes `null` (`["metrics", id, JSONValue.null]`), an object's member kept as `null`.
 
 ### `extension Error`
 

@@ -1964,7 +1964,9 @@ react-query's under Bloom's names: `enabled`, `staleTime`/`gcTime`/`refetchInter
 { previous, previousKey in … }`. `QueryState` has `value`, `isLoading` (no data and no
 placeholder), `isStale`, `updatedAt`, `isFetching`, `isRefetching`, `error`, `isPlaceholder` and
 `refetch()`; `PagedQueryState` has `pages`, `pageParams`, `hasMore`, `isLoadingMore` and
-`loadMore()` besides. A key is `[JSONValue]` (strings, numbers, Booleans), compared by value;
+`loadMore()` besides. A key is `[JSONValue]` (strings, numbers, Booleans, and `JSONValue.null`,
+JSON's `null`, where TS writes `null`: `none` is `undefined`, which a prefix match tells apart; on
+the right of `??` it stays `null`), compared by value;
 `QueryCache.shared` (`get`, `set`, `update(key) { old in … }`, `invalidate(_:)` by prefix,
 `invalidate(exactly:)`, `invalidate(where:)`, `refetch`, `cancel`, `remove`, `fetch(spec)`,
 `prefetch(spec)`, `pending(key)`) reads and writes it. A paged key holds a `Paged<T>` (`pages`,
