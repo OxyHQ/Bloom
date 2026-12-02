@@ -270,6 +270,13 @@ extension Optional {
     value.map { wrapped($0) } ?? jsonAbsent()
   }
 
+  /// `null` when `none` (a `@jsNull` field's wire, written rather than left out).
+  public static func encodeNull(_ value: Wrapped?, _ wrapped: (Wrapped) -> JSONValue) -> JSONValue {
+    // Not `?? jsonNull()`: a TS `null` read through `??` is Bloom's `none`, so absent.
+    guard let present = value else { return jsonNull() }
+    return wrapped(present)
+  }
+
   public static func decoder(_ wrapped: (JSONValue, String) throws -> Wrapped) -> (JSONValue, String) throws -> Wrapped? {
     { value, at in try Optional.decode(value, at, wrapped) }
   }

@@ -473,13 +473,21 @@ fn derive_struct(
     let self_ty = g.named_type(&ty, Vec::new());
     let json = g.named_type("JSONValue", Vec::new());
     let string = g.named_type("String", Vec::new());
-    let key_of = |field: &Field| {
+    let member_of = |field: &Field| {
         surface
             .members
             .iter()
             .find(|m| matches!(&m.kind, TypeMemberKind::Stored { name, .. } if name.name == field.name.name))
+    };
+    let key_of = |field: &Field| {
+        member_of(field)
             .and_then(|m| coding_key(&m.modifiers.attrs))
             .unwrap_or_else(|| field.name.name.clone())
+    };
+    // `@jsNull`: `none` is the wire's `null` (`Optional.encodeNull`), not left out.
+    let null_of = |field: &Field| {
+        matches!(field.ty.kind, TypeKind::Optional(_))
+            && member_of(field).is_some_and(|m| m.modifiers.attrs.iter().any(|a| a.name.name == "jsNull"))
     };
     let mut items = Vec::new();
     if dec {
@@ -520,7 +528,19 @@ fn derive_struct(
                 let base = g.local("value");
                 g.expr(ExprKind::Field(Box::new(base), g.ident(&field.name.name)))
             };
-            entries.push((key, g.encode(&field.ty, read)?));
+            let encoded = match &field.ty.kind {
+                TypeKind::Optional(inner) if null_of(field) => {
+                    // Its TS value is `T | null`: read as Bloom's `none` (`?? undefined`), which
+                    // the coders take.
+                    let none = g.expr(ExprKind::None);
+                    let read = g.expr(ExprKind::Binary(BinaryOp::Default, Box::new(read), Box::new(none)));
+                    let inner = g.encoder(inner)?;
+                    let f = g.member("Optional", "encodeNull");
+                    g.call(f, vec![(None, read), (None, inner)])
+                }
+                _ => g.encode(&field.ty, read)?,
+            };
+            entries.push((key, encoded));
         }
         let map = g.expr(ExprKind::Map(entries));
         let f = g.name("jsonObject");
