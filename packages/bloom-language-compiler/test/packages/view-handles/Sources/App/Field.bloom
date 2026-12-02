@@ -1,0 +1,13 @@
+// A view with a handle: its `public func`s, which a parent holding a `ViewRef<Field>` calls.
+public struct Field: View {
+  let label: String
+  @State private var text = ""
+  @State private var shown = 0
+
+  public func clear() { text = "" }
+  public func reveal(_ times: Int) { shown += times }
+
+  var body: some View {
+    TextField($text, label)
+  }
+}

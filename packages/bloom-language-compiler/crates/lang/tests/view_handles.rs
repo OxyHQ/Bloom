@@ -109,3 +109,174 @@ fn a_parent_holds_another_files_view_handle_and_calls_it() {
     assert!(out.contains("(field.current ?? undefined)?.clear();"), "{out}");
     assert!(out.contains("(field.current ?? undefined)?.reveal(2);"), "{out}");
 }
+
+const INPUT: &str = r#"public protocol TextInputInstance {
+  func focus()
+}
+
+public struct MentionInput: View {
+  @Forwarded let ref: ViewRef<TextInputInstance>?
+  @State private var text = ""
+
+  var body: some View {
+    TextField($text, "Say something").ref(ref)
+  }
+}
+"#;
+
+const WRAPPER: &str = r#"public struct LabeledField: View {
+  @Forwarded let inner: ViewRef<Field>?
+
+  var body: some View {
+    VStack {
+      Text("Label")
+      Field(label: "Name").ref(inner)
+    }
+  }
+}
+"#;
+
+const OUTER: &str = r#"public struct Page: View {
+  @State private var field = ViewRef<LabeledField>()
+  var body: some View {
+    LabeledField().ref(field)
+      .onAppear { field?.clear() }
+  }
+}
+"#;
+
+fn diagnostics(root: &Path, file: &str, options: &Options) -> Vec<(String, String)> {
+    let path = root.join(file);
+    let source = std::fs::read_to_string(&path).unwrap();
+    let out = compile(&source, &path.to_string_lossy(), options);
+    out.diagnostics.iter().map(|d| (d.code.to_string(), d.rendered.clone())).collect()
+}
+
+#[test]
+fn a_forwarded_ref_is_the_callers_passed_on_to_a_host_view() {
+    let root = package("forward-host", &[("Sources/App/MentionInput.bloom", INPUT)]);
+    let out = code(&root, "Sources/App/MentionInput.bloom");
+    assert!(out.contains("export const MentionInput = handleView(function MentionInput("), "{out}");
+    assert!(out.contains("$ref: import(\"react\").Ref<TextInputInstance>"), "{out}");
+    assert!(out.contains("export type MentionInputHandle = TextInputInstance;"), "{out}");
+    assert!(out.contains("const ref = $ref;"), "{out}");
+    assert!(out.contains(".ref(ref)"), "{out}");
+    assert!(!out.contains("useImperativeHandle"), "{out}");
+}
+
+#[test]
+fn a_forwarded_ref_carries_another_views_handle_to_its_caller() {
+    let root = package(
+        "forward-view",
+        &[
+            ("Sources/App/Field.bloom", FIELD),
+            ("Sources/App/LabeledField.bloom", WRAPPER),
+            ("Sources/App/Page.bloom", OUTER),
+        ],
+    );
+    let wrapper = code(&root, "Sources/App/LabeledField.bloom");
+    assert!(wrapper.contains("Field({ label: \"Name\" }).ref(inner)"), "{wrapper}");
+    assert!(wrapper.contains("const inner = $ref;"), "{wrapper}");
+    // The caller holds Field's handle through the wrapper.
+    let page = code(&root, "Sources/App/Page.bloom");
+    assert!(
+        page.contains(
+            "const field = useRef<{ clear: () => void; reveal: (times: number) => void } | null>(null);"
+        ),
+        "{page}"
+    );
+    assert!(page.contains("(field.current ?? undefined)?.clear();"), "{page}");
+}
+
+#[test]
+fn a_forwarded_ref_is_only_passed_on() {
+    let root = package(
+        "forward-read",
+        &[(
+            "Sources/App/Input.bloom",
+            r#"public protocol TextInputInstance {
+  func focus()
+}
+
+public struct Input: View {
+  @Forwarded let ref: ViewRef<TextInputInstance>?
+  @State private var text = ""
+
+  func tap() { if ref != none { text = "x" } }
+
+  var body: some View {
+    TextField($text, "x").ref(ref).onSubmit { tap() }
+  }
+}
+"#,
+        )],
+    );
+    let found = diagnostics(&root, "Sources/App/Input.bloom", &Options::default());
+    assert!(
+        found.iter().any(|(code, text)| code == "B0411" && text.contains("forwarded ref, only passed on")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_view_forwards_its_ref_or_has_public_funcs_not_both() {
+    let root = package(
+        "forward-both",
+        &[(
+            "Sources/App/Input.bloom",
+            r#"public protocol TextInputInstance {
+  func focus()
+}
+
+public struct Input: View {
+  @Forwarded let ref: ViewRef<TextInputInstance>?
+  @State private var text = ""
+
+  public func clear() { text = "" }
+
+  var body: some View {
+    TextField($text, "x").ref(ref)
+  }
+}
+"#,
+        )],
+    );
+    let found = diagnostics(&root, "Sources/App/Input.bloom", &Options::default());
+    assert!(
+        found
+            .iter()
+            .any(|(code, text)| code == "B0101" && text.contains("forwards its ref and has `public func`s")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_forwarded_ref_names_its_viewref_type() {
+    let root = package(
+        "forward-untyped",
+        &[(
+            "Sources/App/Input.bloom",
+            "public struct Input: View {\n  @Forwarded let ref: String?\n  var body: some View { Text(\"x\") }\n}\n",
+        )],
+    );
+    let found = diagnostics(&root, "Sources/App/Input.bloom", &Options::default());
+    assert!(
+        found.iter().any(|(code, text)| code == "B0101" && text.contains("is a `ViewRef<…>?`")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn the_dom_renderer_does_not_draw_a_view_with_a_handle_yet() {
+    let root = package("dom", &[("Sources/App/Field.bloom", FIELD)]);
+    let options = Options {
+        renderer: bloom_lang::Renderer::Dom,
+        platform: Some(bloom_lang::Platform::Web),
+        ..Options::default()
+    };
+    let found = diagnostics(&root, "Sources/App/Field.bloom", &options);
+    assert!(
+        found.iter().any(|(code, text)| code == "B0960" && text.contains("a view with a handle")),
+        "{found:?}"
+    );
+}
