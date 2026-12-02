@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -630,7 +631,8 @@ fun ScreenChrome(
   }
   val outer = LocalChromeInsets.current
   val density = androidx.compose.ui.platform.LocalDensity.current
-  var footerHeight by remember { mutableStateOf(0.dp) }
+  // The footer's room from its top to the screen's foot (the app's bar under it, the navigation bar).
+  var footerRoom by remember { mutableStateOf(0.dp) }
   // Bloom's Screen hides its footer while the software keyboard is up (`bottomBarKeyboardBehavior`
   // 'hide', its default): a signed-out banner never rides above the keyboard, and the room it kept
   // is the content's again.
@@ -648,28 +650,40 @@ fun ScreenChrome(
     CompositionLocalProvider(
       LocalChromeInsets provides outer.copy(
         top = top,
-        bottom = outer.bottom + (if (showsFooter) footerHeight else 0.dp),
+        // Bloom's footer is placed `inset` (Screen's `bottomBarPlacement` default): the content's room
+        // ends 16 above it (`contentClearance`), so a list is cut there and never runs under the footer.
+        bottom = if (showsFooter) 0.dp else outer.bottom,
         underlay = if (header != null && headerPlacement == ChromePlacement.overlay) top - outer.top else 0.dp,
       ),
       // A screen within this one does not speak for the page's bar.
       LocalBarReplaced provides null,
       LocalScreenScroll provides scroll,
     ) {
-      content()
+      if (showsFooter) {
+        Box(Modifier.fillMaxSize().padding(bottom = footerRoom + FOOTER_CLEARANCE)) { content() }
+      } else {
+        content()
+      }
     }
     CompositionLocalProvider(LocalScreenScroll provides scroll) { header?.invoke() }
     if (showsFooter) {
       // At the foot of the room in scope: above the app's bar, or in its place.
+      // Above the navigation bar where nothing below has kept it clear (a tab page; a pushed screen's
+      // layer already has): React Native's main panel ends above it, and the banner pads its own foot.
       Box(
         Modifier
           .align(Alignment.BottomCenter)
           .fillMaxWidth()
+          .onSizeChanged { footerRoom = with(density) { it.height.toDp() } }
           .padding(bottom = outer.bottom)
-          .onSizeChanged { footerHeight = with(density) { it.height.toDp() } },
+          .windowInsetsPadding(WindowInsets.navigationBars),
       ) { footer() }
     }
   }
 }
+
+/** Bloom's Screen `contentClearance`: the room between an inset footer and the content above it. */
+private val FOOTER_CLEARANCE = 16.dp
 
 /** A glyph painted in its own colours (an agent's likeness), drawn where an `Icon` is. */
 class PaintedIcon(private val paint: @Composable (Dp, Modifier) -> Unit) : IconData(emptyList(), 24f, 24f, null) {
