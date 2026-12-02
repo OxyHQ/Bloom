@@ -89,6 +89,37 @@ class BloomPathNavigator(
   }
 }
 
+/**
+ * A navigator over an app's own stack (the `Navigation` a .bloom app emits), so `pathname` and
+ * `Redirect` follow what is on screen: [href] is the route in front as a path, read from snapshot
+ * state so a view reading `pathname` draws again; [pushPath] and [replacePath] open an app path
+ * (as a deep link does). Moves are posted to the main thread's next turn, and a link with a scheme
+ * goes to [openExternal], as in [BloomPathNavigator].
+ */
+class BloomRouteNavigator(
+  private val href: () -> String,
+  private val pushPath: (String) -> Unit,
+  private val replacePath: (String) -> Unit,
+  private val backOne: () -> Boolean,
+  private val openExternal: (String) -> Unit = {},
+) : BloomNavigator {
+  private val main = Handler(Looper.getMainLooper())
+
+  override val pathname: String get() = pathnameOf(href())
+
+  override fun push(path: String) {
+    if (isExternalPath(path)) return openExternal(path)
+    main.post { pushPath(path) }
+  }
+
+  override fun replace(path: String) {
+    if (isExternalPath(path)) return openExternal(path)
+    main.post { replacePath(path) }
+  }
+
+  override fun back(): Boolean = backOne()
+}
+
 /** A [BloomPathNavigator] kept across recompositions, opening external links with the platform's handler. */
 @Composable
 fun rememberPathNavigator(initial: String = "/"): BloomPathNavigator {

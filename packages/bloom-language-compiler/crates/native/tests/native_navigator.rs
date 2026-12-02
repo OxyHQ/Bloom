@@ -40,3 +40,11 @@ fn moves_wait_for_the_frame_and_links_leave_the_app() {
     // expo-router's usePathname(): no query, fragment or group segment.
     assert!(n.contains("substringBefore('#').substringBefore('?')"));
 }
+
+#[test]
+fn an_apps_own_stack_can_be_the_navigator() {
+    let n = runtime("Navigator.kt");
+    assert!(n.contains("class BloomRouteNavigator("));
+    assert!(n.contains("override val pathname: String get() = pathnameOf(href())"));
+    assert!(n.contains("main.post { replacePath(path) }"));
+}
