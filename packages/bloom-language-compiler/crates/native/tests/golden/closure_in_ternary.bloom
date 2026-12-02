@@ -1,0 +1,25 @@
+// A closure as a branch of a condition (Mention's PostItem: `onLane: ok ? { go("/a") } : none`): a
+// Kotlin lambda in parentheses, not the `if`'s block, whose value would be `Unit`; fitted to the
+// parameter it fills, as a closure written alone is.
+public struct Chip: View {
+  var onLane: (() -> Unit)? = none
+  var onPick: ((String) -> Unit)? = none
+
+  var body: some View {
+    Text("x")
+  }
+}
+
+public struct Lanes: View {
+  let ok: Bool
+  let go: (String) -> Unit
+  @State var picked = ""
+
+  var body: some View {
+    VStack {
+      Chip(onLane: ok ? { go("/a") } : none)
+      Chip(onLane: ok ? none : { go("/b") }, onPick: ok ? { p in picked = p } : none)
+      Chip(onLane: (ok ? { go("/c") } : { go("/d") }))
+    }
+  }
+}
