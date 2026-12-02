@@ -480,8 +480,10 @@ fn route_args(body: &str, routes: &[String]) -> Option<Vec<String>> {
             // one interpolation, not `\(a)-\(b)`
             !inner.contains("\\(")
         });
+        // navigate encodes a segment's value as it does a query's: an encoded one is handed on
+        // as it was before encoding, or it would be encoded twice.
         let value = match whole {
-            Some(expr) => expr.to_string(),
+            Some(_) => path_value(seg)?,
             None => format!("\"{seg}\""),
         };
         args.push(format!("{name}: {value}"));
@@ -1398,7 +1400,8 @@ mod tests {
         let source = "import { useRouter } from \"@/lib/navigation/router\"\n\n\
                       struct Row: View {\n  let job: Job\n  let router = useRouter()\n\n  \
                       func open() { router.push(\"/jobs/\\(job.id)\") }\n  \
-                      func author() { router.replace(\"/@\\(job.handle)\") }\n\n  \
+                      func author() { router.replace(\"/@\\(job.handle)\") }\n  \
+                      func apply() { router.push(\"/jobs/\\(percentEncoded(job.id))/apply\") }\n\n  \
                       var body: some View {\n    Text(\"New\").onPress { router.push(\"/jobs/create\") }\n  }\n}\n";
         let out = router_navigate(source, "a.bloom", &routes).expect("rewritten");
         assert!(out.contains("navigate(\"/jobs/[id]\", id: job.id)()"), "{out}");
@@ -1406,6 +1409,8 @@ mod tests {
             out.contains("navigate(\"/[username]\", username: \"@\\(job.handle)\", replace: true)()"),
             "{out}"
         );
+        // navigate encodes a segment: an encoded value is handed on as it was before encoding.
+        assert!(out.contains("navigate(\"/jobs/[id]/apply\", id: job.id)()"), "{out}");
         assert!(out.contains(".onPress(navigate(\"/jobs/create\"))"), "{out}");
         assert!(!out.contains("useRouter"), "{out}");
     }
