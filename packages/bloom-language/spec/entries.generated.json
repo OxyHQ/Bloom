@@ -124,6 +124,8 @@
       "TabView",
       "layout",
       "navigate",
+      "routeParam",
+      "routeParams",
       "screen"
     ],
     "screen-host": [

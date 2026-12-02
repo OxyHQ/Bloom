@@ -258,6 +258,37 @@ fn a_screen_is_default_only_in_a_route() {
     assert!(elsewhere.code.contains("export const Welcome = screen(function Welcome"), "{}", elsewhere.code);
 }
 
+/// A route's props are its URL's params (de-ts-2, Mention's `useLocalSearchParams` reads): the
+/// route default-exports the screen reading them (`routeParams`), each by its kind; an `Int`
+/// with no default or `none` is B0708 (an absent or malformed param has no value). Outside a
+/// route a screen's props stay its caller's.
+#[test]
+fn a_routes_props_are_its_urls_params() {
+    let source = "public struct WatchScreen: Screen {\n  let id: String\n  let mediaIndex: Int?\n  let thread: String?\n  var tab: String = \"all\"\n  var muted: Bool = false\n  let onDone: () -> Void\n\n  var body: some View { Text(\"\\(id) \\(mediaIndex ?? 0) \\(thread ?? \"\") \\(tab) \\(muted)\").onPress { onDone() } }\n}\n";
+    let route = compile(source, "app/watch/[id].bloom", &options());
+    assert!(route.diagnostics.is_empty(), "{:?}", route.diagnostics);
+    assert!(route.code.contains("const WatchScreen = screen(function WatchScreen"), "{}", route.code);
+    assert!(
+        route.code.contains(
+            "export default routeParams(WatchScreen, { id: \"string\", mediaIndex: \"int?\", thread: \"string?\", tab: \"string?\", muted: \"bool?\" });"
+        ),
+        "{}",
+        route.code
+    );
+    assert!(
+        route.code.contains("import { routeParams, screen } from \"@oxy.so/bloom-language/router\";"),
+        "{}",
+        route.code
+    );
+    let elsewhere = compile(source, "components/Watch.bloom", &options());
+    assert!(!elsewhere.code.contains("routeParams"), "{}", elsewhere.code);
+    let required = source.replace("let mediaIndex: Int?", "let mediaIndex: Int");
+    let bad = compile(&required, "app/watch/[id].bloom", &options());
+    assert!(bad.diagnostics.iter().any(|d| d.code == "B0708"), "{:?}", bad.diagnostics);
+    let fine = compile(&required, "components/Watch.bloom", &options());
+    assert!(!fine.diagnostics.iter().any(|d| d.code == "B0708"), "{:?}", fine.diagnostics);
+}
+
 /// A package's `exports` patterns (`"./icons/Ri*"`), resolved as Node and TS do: the longest
 /// matching prefix, its `*` replaced, `types` read before `react-native`, `import`, `default`.
 #[test]
