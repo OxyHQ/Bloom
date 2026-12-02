@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.12.0
+
+### Added
+
+- The DOM renderer (`/dom`) draws `.sticky()` on any view, held at its scroll container's edge (the
+  top by default, or `.bottom`) as the React path's web `position: sticky` at 0, and `.zIndex()`, a
+  level of Bloom's `Z_INDEX` scale by name (`.floating` is 10), a number or `auto`. (Its code already shipped in 2.11.0, whose notes left it out.)
+- `EmptyView()` (SwiftUI's): a view that draws nothing and takes no room, so a stack gives it no
+  spacing either. It is the body of a view that only runs effects: its `.task`, `.onChange`,
+  `.onAppear` and `.onDisappear` run as any body's do. It takes `.id()` and no other modifier.
+
+### Fixed
+
+- An environment value that is an object (an app's actions, a model) is told apart by identity.
+  Before, its modifier was keyed `env:name=[object Object]`, so every object of a key was
+  interned as the first one ever set, and a provider's new value read as an old one.
+  `EnvironmentValue` now admits objects, so `EnvironmentKey<T>`, `useEnvironment` and
+  `.environment()` take a struct without a cast. The environments derived under an object are
+  dropped with it, and its identity stays out of the style caches' key.
+- `Embed(children).environment(key, value)`: an environment value set on an embed, or above it in
+  the tree, reaches the plain React inside it (an `EnvContext` provider, as a `view()` body gets)
+  and a language root placed in it. Text traits alone still add no provider.
+
 ## 2.11.0
 
 ### Added
