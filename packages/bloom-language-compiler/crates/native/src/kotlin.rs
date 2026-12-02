@@ -6605,18 +6605,25 @@ impl<'a> Emitter<'a> {
         format!("TextRun({})", parts.join(", "))
     }
 
-    /// A `@State` instance's callbacks given again in each composition (`bloom_lang::refresh`),
-    /// as Compose's `rememberUpdatedState` writes its value: plain fields, never observed.
+    /// A `@State` instance's callbacks given again after each composition that commits
+    /// (`bloom_lang::refresh`), in a `SideEffect` as TS's `useLatest` writes at commit: plain
+    /// fields, never observed, and a composition Compose throws away never reaches them.
     fn state_refresh(&mut self, name: &str, value: &Expr, indent: usize) -> String {
+        let refreshes = bloom_lang::refresh::state_refreshes(&self.file.checked, value);
+        if refreshes.is_empty() {
+            return String::new();
+        }
         let p = pad(indent);
-        let mut out = String::new();
-        for (field, value) in bloom_lang::refresh::state_refreshes(&self.file.checked, value) {
+        let inner = pad(indent + 1);
+        let mut out = format!("{p}SideEffect {{\n");
+        for (field, value) in refreshes {
             let value = match value {
                 bloom_lang::refresh::RefreshValue::Arg(e) => self.expr(e),
                 bloom_lang::refresh::RefreshValue::Trailing(c) => self.closure(c),
             };
-            let _ = writeln!(out, "{p}{}.{} = {value}", kw(name), kw(&field));
+            let _ = writeln!(out, "{inner}{}.{} = {value}", kw(name), kw(&field));
         }
+        let _ = writeln!(out, "{p}}}");
         out
     }
 
