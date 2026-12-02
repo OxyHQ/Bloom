@@ -874,6 +874,10 @@ pub struct Checker<'o> {
     /// member of an `@Observable` class reads of its `self`.
     member_fn: Option<String>,
     member_reads: HashMap<String, HashSet<Read>>,
+    /// The functions this file declares (its classes' lowered members among them): a member
+    /// with no entry in `member_reads` reads nothing of its `self` only when it is one of these.
+    /// One read from another file (its module's or an imported one's) was never checked here.
+    own_fns: HashSet<String>,
     /// The constrained type parameters in scope: each one's name and bound.
     bounds_in_scope: Vec<(String, Bound)>,
     /// The type parameters in scope bounded by a shape (`<T: ProfileGridEntry>`): each one's
@@ -1061,6 +1065,7 @@ impl<'o> Checker<'o> {
             view_reads: Vec::new(),
             member_fn: None,
             member_reads: HashMap::default(),
+            own_fns: HashSet::default(),
             bounds_in_scope: Vec::new(),
             shapes_in_scope: Vec::new(),
             literal_record: false,
@@ -2532,6 +2537,7 @@ impl<'o> Checker<'o> {
                     let ty = self.js_options(item, ty, true);
                     self.js_null(item, &ty);
                     self.record_witness_params(f, &ty);
+                    self.own_fns.insert(f.name.name.clone());
                     Some(self.declare_unique(&f.name, ty, LocalKind::ModuleFn))
                 }
                 ItemKind::View(v) => {

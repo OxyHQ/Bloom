@@ -640,7 +640,14 @@ impl Checker<'_> {
         if !self.out.defs[def].class.as_ref().is_some_and(|c| c.observable) {
             return;
         }
-        if let Some(view) = self.view {
+        // A member of another file's class, called only in a handler, an effect or a task
+        // (`.refreshable { await model.refresh() }`): what it reads is never drawn, and it reads
+        // every field (`observed`), so it subscribes the view to nothing.
+        let elsewhere = matches!(&read, super::Read::Member(func) if !self.own_fns.contains(func.as_str()));
+        let drawing = self.frames.last().is_some_and(|f| f.render);
+        if let Some(view) = self.view
+            && (drawing || !elsewhere)
+        {
             self.view_reads.push((view, local, read.clone()));
         }
         if name == "self"
@@ -651,8 +658,8 @@ impl Checker<'_> {
     }
 
     /// The fields each view subscribes to, per model it holds: what it reads, and what the
-    /// model's members it calls read (transitively). A member of another module reads
-    /// every field.
+    /// model's members it calls read (transitively). A member declared in another file (of
+    /// its module or an imported one) reads every field.
     pub(super) fn observed(&mut self) {
         let reads = std::mem::take(&mut self.view_reads);
         let mut out: HashMap<usize, Vec<(super::LocalId, Vec<String>)>> = HashMap::default();
@@ -689,11 +696,10 @@ impl Checker<'_> {
                             self.fields_read(def, read, seen, out);
                         }
                     }
-                    None if self
-                        .out
-                        .locals
-                        .iter()
-                        .any(|l| l.name == *func && l.kind == super::LocalKind::ModuleFn) => {}
+                    // One of this file's that reads nothing of its `self`.
+                    None if self.own_fns.contains(func.as_str()) => {}
+                    // One of another file's (`OxyAuthState$isAuthenticated`, imported): its body
+                    // was not checked here, so it reads every field.
                     None => out.extend(self.out.defs[def].fields().iter().map(|f| f.name.clone())),
                 }
             }
