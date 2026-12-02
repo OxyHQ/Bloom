@@ -1448,12 +1448,12 @@ The reader can select and copy the text.
 
 ### `link`
 
-A link to `href`, drawn as Bloom's inline link (the primary ink, underlined, announced as a link): an anchor on the web, opened outside the app on native. Its own `.foreground()` replaces the ink; `.onPress()` replaces the opening.
+A link to `href`: an anchor on the web (the address on hover, a new tab on a middle or modified click), opened outside the app on native; its `.onPress()` replaces the opening on a plain click or tap (an app's own route), as Expo Router's `<Link asChild>` does. A text or a button is drawn as Bloom's inline link (the primary ink, underlined; its `.foreground()` replaces the ink); a stack is drawn as it is, and `undefined` is no link.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
-- Signature: `.link(href: string)`
-- Taken by: [text](bloom-language-nodes.mdx#text), [button](bloom-language-nodes.mdx#button), [navItem](bloom-language-nodes.mdx#navitem), [treeItem](bloom-language-nodes.mdx#treeitem), [listItem](bloom-language-nodes.mdx#listitem), [mailRow](bloom-language-nodes.mdx#mailrow), [breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem), [socialButton](bloom-language-nodes.mdx#socialbutton)
+- Signature: `.link(href: string | undefined)`
+- Taken by: [stack](bloom-language-nodes.mdx#stack), [text](bloom-language-nodes.mdx#text), [button](bloom-language-nodes.mdx#button), [navItem](bloom-language-nodes.mdx#navitem), [treeItem](bloom-language-nodes.mdx#treeitem), [listItem](bloom-language-nodes.mdx#listitem), [mailRow](bloom-language-nodes.mdx#mailrow), [breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem), [socialButton](bloom-language-nodes.mdx#socialbutton)
 
 ### `textAlign`
 

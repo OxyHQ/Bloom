@@ -5311,6 +5311,24 @@ impl<'a> Emitter<'a> {
                         );
                     }
                 }
+                // `.link(href)` on a stack: a link drawn as it is. With the view's own `.onPress` the
+                // press replaces the opening (the web keeps the address) and the view is announced as
+                // a link while `href` is one (`bloomLinkRole`); alone, a tap opens `href` with the
+                // platform's opener (`bloomLink`; none: no link).
+                "link" if matches!(chain.name, "HStack" | "VStack") => {
+                    // A written `.role` stays the view's: the link adds none.
+                    let has_role = chain.mods.iter().any(|(name, _)| *name == "role");
+                    if let Some(a) = call.args.first() {
+                        let href = self.expr(&a.value);
+                        if !has_press {
+                            let announce = if has_role { ", announce = false" } else { "" };
+                            layout.push(format!(".bloomLink({href}{announce})"));
+                        } else if !has_role {
+                            // Announced as a link only while there is one (`none`: the press alone).
+                            layout.push(format!(".bloomLinkRole({href})"));
+                        }
+                    }
+                }
                 // A press on a view of the app (`MediaBox(…).onPress { }`): the view's modifier.
                 "onPress" if pressable => {
                     let mut press = self.layout_modifier(chain.name, "onTapGesture", call);

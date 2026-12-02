@@ -1956,7 +1956,8 @@ export type NodeModifiers = {
     "axis",
     "hoverHighlight",
     "listMarker",
-    "avoidsKeyboard"
+    "avoidsKeyboard",
+    "link"
   ],
   "zstack": [
     "padding",
