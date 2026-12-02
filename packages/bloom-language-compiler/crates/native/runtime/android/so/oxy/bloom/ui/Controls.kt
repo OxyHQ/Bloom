@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -30,6 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import so.oxy.bloom.std.Binding
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 
 /**
  * A menu section's `.selection(Binding(get:, set:))`: the chosen value, `null` when no row is (as
@@ -50,30 +57,91 @@ private val LocalMenuDismiss = staticCompositionLocalOf<() -> Unit> { {} }
  */
 internal val LocalTriggerPress = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/** `Menu(…).menuStyle(…)`: the platform's menu, or Bloom's own dropdown on every platform. */
+enum class MenuStyle { platform, dropdown }
+
 /**
- * `Menu(label) { … }`: the label, which opens its rows in a popup over the screen. The trigger keeps
- * to the start of its stack's cross axis (the top of a row, the leading side of a column), whatever
- * the stack's `.align`, as React Native's trigger does (`TriggerSlot`'s wrapper is
- * `alignSelf: 'flex-start'`); the menu's own `.alignSelf(…)` overrides it.
+ * `Menu(trigger) { … }`: the trigger, which opens its rows in a popup over the screen, drawn as
+ * Bloom's dropdown under a finger (`resolveMenuDensity` at `md`, touch): a 16-round panel of the
+ * card material with 8 of padding, at least 266 wide, its rows 2 apart. `.label()` names the menu
+ * (the trigger's name too). Android's platform menu is Bloom's dropdown where the lens engine's
+ * glass menu cannot run, as here, so `.menuStyle()` draws the same. The trigger keeps to the start
+ * of its stack's cross axis (the top of a row, the leading side of a column), whatever the stack's
+ * `.align`, as React Native's trigger does (`TriggerSlot`'s wrapper is `alignSelf: 'flex-start'`);
+ * the menu's own `.alignSelf(…)` overrides it.
  */
 @Composable
-fun Menu(label: @Composable () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun Menu(
+  trigger: @Composable () -> Unit,
+  menuStyle: MenuStyle = MenuStyle.platform,
+  label: String? = null,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
   var open by remember { mutableStateOf(false) }
   // Innermost, so a parent-data modifier the caller passes (`.alignSelf`) is applied after it and wins.
   Box(modifier.bloomAlignSelf(SelfAlign.start)) {
-    Box(Modifier.clickable { open = true }) {
-      CompositionLocalProvider(LocalTriggerPress provides { open = true }) { label() }
+    Box(
+      Modifier.clickable { open = true }.semantics {
+        role = Role.Button
+        if (label != null) contentDescription = label
+      },
+    ) {
+      CompositionLocalProvider(LocalTriggerPress provides { open = true }) { trigger() }
     }
     if (open) {
-      Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
-        val shape = RoundedCornerShape(Corner.md)
+      val density = androidx.compose.ui.platform.LocalDensity.current
+      val position = remember(density) {
+        with(density) { MenuBelowTrigger(gap = 4.dp.roundToPx(), gutter = 8.dp.roundToPx()) }
+      }
+      Popup(
+        popupPositionProvider = position,
+        onDismissRequest = { open = false },
+        properties = PopupProperties(focusable = true),
+      ) {
+        val shape = RoundedCornerShape(16.dp)
         Column(
-          Modifier.widthIn(min = 200.dp).clip(shape).bloomMaterial(shape, Colors.card).padding(vertical = Space.xs),
+          Modifier
+            .widthIn(min = 266.dp)
+            .width(androidx.compose.foundation.layout.IntrinsicSize.Max)
+            .clip(shape)
+            .bloomMaterial(shape, Colors.card)
+            .padding(8.dp)
+            .semantics { if (label != null) contentDescription = label },
+          verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
           CompositionLocalProvider(LocalMenuDismiss provides { open = false }) { content() }
         }
       }
     }
+  }
+}
+
+/**
+ * Where Bloom's dropdown opens (`PopupPanel`'s `side: bottom`, `align: start`): 4 under its trigger,
+ * at its start, inside the window's 8 gutter; above the trigger when it has no room below.
+ */
+private class MenuBelowTrigger(private val gap: Int, private val gutter: Int) :
+  androidx.compose.ui.window.PopupPositionProvider {
+  override fun calculatePosition(
+    anchorBounds: androidx.compose.ui.unit.IntRect,
+    windowSize: androidx.compose.ui.unit.IntSize,
+    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+    popupContentSize: androidx.compose.ui.unit.IntSize,
+  ): androidx.compose.ui.unit.IntOffset {
+    val start = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) {
+      anchorBounds.left
+    } else {
+      anchorBounds.right - popupContentSize.width
+    }
+    val x = start.coerceIn(gutter, maxOf(gutter, windowSize.width - gutter - popupContentSize.width))
+    val below = anchorBounds.bottom + gap
+    val y = if (below + popupContentSize.height <= windowSize.height - gutter) {
+      below
+    } else {
+      maxOf(gutter, anchorBounds.top - gap - popupContentSize.height)
+    }
+    return androidx.compose.ui.unit.IntOffset(x, y)
   }
 }
 
@@ -86,25 +154,51 @@ fun <T> Section(selection: MenuSelection<T>? = null, modifier: Modifier = Modifi
   }
 }
 
-/** `Item("Anyone").tag("anyone")`: a menu's row, checked when its tag is the section's selection. */
+/**
+ * `Item("Share").icon(.upload2).onPress { … }`: a menu's row (Bloom's dropdown row under a finger:
+ * 44 tall, 8 across and 4 down, 10 round), its glyph first (20, in the quiet ink, the error's when
+ * `.destructive()`; `.iconSize()`, `.iconForeground()` over them) 8 before its label in the body
+ * type; checked when its tag is the section's selection. A press runs it and closes the menu;
+ * `.disabled()` rows take none and are quiet.
+ */
 @Composable
-fun Item(title: String, tag: Any? = null, onPress: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+fun Item(
+  title: String,
+  tag: Any? = null,
+  onPress: (() -> Unit)? = null,
+  icon: IconData? = null,
+  iconSize: IconSize = IconSize.md,
+  iconForeground: Color? = null,
+  destructive: Boolean = false,
+  disabled: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
   val selection = LocalMenuSelection.current
   val dismiss = LocalMenuDismiss.current
   val chosen = selection != null && tag != null && selection.get() == tag
+  val ink = when {
+    disabled -> Colors.muted
+    destructive -> Colors.errorText
+    else -> Colors.foreground
+  }
   Row(
     modifier
       .fillMaxWidth()
       .heightIn(min = 44.dp)
-      .clickable {
+      .clip(RoundedCornerShape(10.dp))
+      .clickable(enabled = !disabled) {
         if (selection != null && tag != null) selection.set(tag)
         onPress?.invoke()
         dismiss()
       }
-      .padding(horizontal = Space.md),
+      .padding(horizontal = 8.dp, vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    BasicText(title, Modifier.weight(1f), style = wholePx(Font.body.copy(color = Colors.foreground)))
+    if (icon != null) {
+      Icon(icon, iconSize, iconForeground ?: if (destructive) Colors.errorText else Colors.muted)
+    }
+    BasicText(title, Modifier.weight(1f), style = wholePx(Font.body.copy(color = ink)))
     if (chosen) Icon(Icons.check, foreground = Colors.primary) else Spacer(Modifier.size(IconSize.sm.dp))
   }
 }
