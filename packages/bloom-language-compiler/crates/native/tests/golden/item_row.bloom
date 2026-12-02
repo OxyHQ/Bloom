@@ -1,0 +1,30 @@
+// Bloom's list row `Row(title)` (its `Item`) on Kotlin, as Mention's pickers write it: the press,
+// the subtitle, a leading glyph, a trailing one only when chosen, the option role and the selected
+// state; and every other option (size, density, lines, disabled, destructive, active, highlighted).
+public struct Languages: View {
+  let tags: [String]
+  @State var active = "en"
+
+  var body: some View {
+    VStack {
+      Row("Post language")
+        .onPress { active = "en" }
+        .subtitle("English")
+        .leadingView(Icon(.global).size(.md).foregroundStyle(.foreground))
+        .trailing(Icon(.arrowRightS).foregroundStyle(.textTertiary))
+      for tag in tags {
+        let isActive = tag == active
+        Row(tag)
+          .onPress { active = tag }
+          .role(.option)
+          .selected(isActive)
+          .subtitle(isActive ? "Main language" : tag)
+          .trailing(if isActive { Icon(.checkboxCircleFill).size(.md).foregroundStyle(.primary) })
+          .id(tag)
+      }
+      Row("Small").size(.sm).density("compact").lines(2)
+      Row("Delete").destructive().disabled(active.isEmpty).onPress { active = "" }
+      Row("Here").active(true).highlighted()
+    }
+  }
+}

@@ -451,6 +451,7 @@ const NODES: &[&str] = &[
     "RawText",
     "TextEditor",
     "Menu",
+    "Row",
     "Section",
     "Item",
     "ErrorBoundary",
@@ -486,6 +487,8 @@ fn node_owns(node: &str, name: &str) -> bool {
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control.
             | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "Field" | "Label", "disabled")
+            // A list row dims itself and takes no press.
+            | ("Row", "disabled" | "subtitle")
     )
 }
 
@@ -5132,7 +5135,9 @@ impl<'a> Emitter<'a> {
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet.
-        let pressable = !matches!(chain.name, "Button" | "Action");
+        // A list row's press is its own (its pressed presence), not the view's.
+        let pressable = !matches!(chain.name, "Button" | "Action")
+            && !(chain.name == "Row" && !self.decls.views.contains_key("Row"));
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -6114,6 +6119,30 @@ impl<'a> Emitter<'a> {
                     self.unsupported(a.value.span, "AvatarGroup's cluster and conversation layouts");
                     continue;
                 }
+                // A list row's leading slot: a view drawn in it (`.trailing` is every node's).
+                // A list row's slot given only when a condition holds (`.trailing(if isActive {
+                // Icon(…) })`): no slot otherwise, as React's `Item` drops a null one and its gap.
+                ("Row", "leadingView" | "trailing", Some(a))
+                    if let ExprKind::If(i) = &a.value.kind
+                        && i.otherwise.is_none()
+                        && let Cond::Expr(c) = &i.cond =>
+                {
+                    let test = self.expr(c);
+                    let inner = self.view_block(&i.then.stmts, indent + 1, None);
+                    format!("if ({test}) {{ {{\n{inner}{p}}} }} else null")
+                }
+                ("Row", "leadingView", Some(a)) => self.view_arg(&a.value, indent),
+                // `.density("compact")`: the row's own density set, by name.
+                ("Row", "density", Some(a)) => match &a.value.kind {
+                    ExprKind::Str { parts, .. } if let [StrPart::Text(t)] = parts.as_slice() => {
+                        format!("RowDensity.{}", token_name(t))
+                    }
+                    _ => format!("RowDensity.valueOf({})", self.expr(&a.value)),
+                },
+                ("Row", "subtitle", Some(a)) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    self.unsupported(a.value.span, "a list row's subtitle view (a string is drawn)");
+                    continue;
+                }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
                 ("FollowButton", "material" | "iconOnly", _) => {
                     self.unsupported(m.callee.span, format!("the follow button's `.{name}()`"));
@@ -6146,7 +6175,11 @@ impl<'a> Emitter<'a> {
                     }
                 },
                 (_, "trailing", Some(a)) => {
-                    let inner = self.view_expr(&a.value, indent + 1, None).unwrap_or_default();
+                    // `.trailing(if isActive { Icon(…) })`: drawn when its condition holds.
+                    let inner = match &a.value.kind {
+                        ExprKind::If(i) => self.if_stmt(i, indent + 1, Mode::View, None),
+                        _ => self.view_expr(&a.value, indent + 1, None).unwrap_or_default(),
+                    };
                     format!("{{\n{inner}{p}}}")
                 }
                 // `.trailing { … }`: a builder of views, a composable lambda.
@@ -6292,6 +6325,8 @@ impl<'a> Emitter<'a> {
                 self.scopes.pop();
                 format!("{p}{node}({}) {{\n{body}{p}}}\n", args.join(", "))
             }
+            // `Row` is Bloom's `Item`, the runtime's `ItemRow` (Compose's `Row` is a layout).
+            ("Row", None) => format!("{p}ItemRow({})\n", args.join(", ")),
             (_, None) => format!("{p}{node}({})\n", args.join(", ")),
         }
     }
