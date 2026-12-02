@@ -11,6 +11,7 @@
 //! bloom add <package> [--from <version>] [--npm <npm-package>]
 //! bloom bind <npm-package>[@version] [--name <Name>]
 //! bloom migrate --from 0.x [--check] [--jobs N] <paths…>
+//! bloom gen illustrations <dir>… --out <dir> [--check]
 //! bloom lsp
 //! bloom ir [--platform android|ios] [--text] [--out <dir>]
 //! bloom abi [--platform android|ios] [--out <file>]
@@ -35,6 +36,7 @@ mod deps;
 mod dom;
 mod expo;
 mod files;
+mod illustrations;
 mod json;
 mod library;
 mod lsp;
@@ -61,6 +63,7 @@ const USAGE: &str = "usage:
   bloom add <package> [--from <version>] [--npm <npm-package>]
   bloom bind <npm-package>[@version] [--name <Name>]
   bloom migrate --from 0.x [--check] [--jobs N] <paths…>
+  bloom gen illustrations <dir>… --out <dir> [--check]
   bloom lsp
   bloom ir [--platform android|ios] [--text] [--out <dir>]
   bloom abi [--platform android|ios] [--out <file>]
@@ -342,6 +345,13 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
             Some("0.x") => build::migrate(&args.paths, args.check, jobs),
             Some(other) => Err(format!("migrate --from {other}: only 0.x is known")),
             None => Err("migrate needs --from 0.x".to_string()),
+        },
+        "gen" => match args.paths.split_first() {
+            Some((what, dirs)) if what.as_os_str() == "illustrations" => {
+                let out = args.out.as_deref().ok_or("gen illustrations needs --out <dir>")?;
+                illustrations::run(dirs, out, args.check)
+            }
+            _ => Err("gen takes what to generate: `bloom gen illustrations <dir>… --out <dir>`".into()),
         },
         "lsp" => lsp::serve(std::io::stdin().lock(), std::io::stdout().lock()),
         "ir" => updates::ir(&project::require(&[])?, args.platform, args.text, args.out.as_deref()),

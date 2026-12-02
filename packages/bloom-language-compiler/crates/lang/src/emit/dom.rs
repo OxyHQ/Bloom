@@ -57,6 +57,31 @@ pub(crate) const NODES: &[&str] = &[
     "Section",
 ];
 
+/// The standard library's views drawn with React alone, by their std file: a DOM view that calls one
+/// is B0960 (the React path's element is not a DOM node).
+pub(crate) const REACT_STD_VIEWS: &[(&str, &[&str])] = &[
+    // An illustration: react-native-svg in the app's theme (`illustration-canvas.ts`).
+    ("Illustration.bloom", &["IllustrationView"]),
+];
+
+/// The names `file` imports [`REACT_STD_VIEWS`] by (the standard library's implicit imports).
+pub(crate) fn react_std_views(file: &File) -> HashSet<String> {
+    let mut out = HashSet::default();
+    for import in &file.imports {
+        let ImportKind::Named(specs) = &import.kind else { continue };
+        let Some((_, views)) = REACT_STD_VIEWS
+            .iter()
+            .find(|(std, _)| import.source.ends_with(&format!(".bloom/std/Bloom/{std}")))
+        else {
+            continue;
+        };
+        for spec in specs.iter().filter(|s| views.contains(&s.name.name.as_str())) {
+            out.insert(spec.local().name.clone());
+        }
+    }
+    out
+}
+
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
 pub(crate) const MODIFIERS: &[&str] = &[
     // Layout.
@@ -1226,6 +1251,16 @@ impl Emitter<'_> {
     /// A call in a view's body under the DOM renderer, or `None` for [`Emitter::call_inner`]'s own.
     pub(super) fn dom_call(&mut self, expr: &Expr, call: &Call) -> Option<Frag> {
         let res = self.ck.calls.get(&expr.id)?.clone();
+        if let ExprKind::Name(name) = &call.callee.kind
+            && self.react_std_views.contains(name.as_str())
+        {
+            return Some(
+                self.dom_unsupported(
+                    call.callee.span,
+                    format!("`{name}`, an illustration (react-native-svg)"),
+                ),
+            );
+        }
         if matches!(res, CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_)) {
             self.dom_provide_chain(expr);
         }
