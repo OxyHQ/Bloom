@@ -9,4 +9,5 @@ section: Performance
   for a settings page that may never open. Until the chunk is in, a slider draws its box at its
   size (its label, its track's room) so nothing moves when it arrives; once it is in, every slider
   draws at once. An app that draws Bloom's `Slider` itself shares the chunk by loading it with
-  `import('@oxy.so/bloom/slider')`. Native is unchanged.
+  `import('@oxy.so/bloom/slider')`. A chunk that fails to load is not kept: the slider keeps its
+  box and the next one drawn loads it again. Native is unchanged.

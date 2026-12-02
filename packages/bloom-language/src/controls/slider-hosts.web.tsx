@@ -23,23 +23,43 @@ let loading: Promise<SliderModule> | undefined;
 let loaded: SliderModule | undefined;
 
 function sliders(): Promise<SliderModule> {
-  loading ??= import('@oxy.so/bloom/slider').then((module) => {
-    loaded = module;
-    return module;
-  });
+  loading ??= import('@oxy.so/bloom/slider').then(
+    (module) => {
+      loaded = module;
+      return module;
+    },
+    (error: unknown) => {
+      // A chunk that failed (offline, a deploy in between) is not kept: the next slider retries.
+      loading = undefined;
+      throw error;
+    },
+  );
   return loading;
 }
 
-/** Loads Bloom's slider module, so a slider drawn after it draws at once. */
+/** Loads Bloom's slider module, so a slider drawn after it draws at once; rejects when it failed. */
 export function loadSliders(): Promise<void> {
   return sliders().then(() => undefined);
 }
 
-/** Bloom's slider module once it is in (at once when it already is); loads it otherwise. */
+/**
+ * Bloom's slider module once it is in (at once when it already is); loads it otherwise. A failed
+ * load leaves the box drawn; the next slider mounted tries again.
+ */
 function useSliders(): SliderModule | undefined {
   const [module, setModule] = useState(loaded);
   useEffect(() => {
-    if (module === undefined) sliders().then(setModule);
+    if (module !== undefined) return;
+    let live = true;
+    sliders().then(
+      (next) => {
+        if (live) setModule(next);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
   }, [module]);
   return module;
 }
