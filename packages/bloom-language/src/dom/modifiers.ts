@@ -305,6 +305,10 @@ export function m$background(node: Node, v: Value<string>): BloomElement {
   return e;
 }
 
+/**
+ * `.corner(.md)`: rounds the view's own paint (its fill and border). It does not clip what is
+ * inside it, as on the React path (a `borderRadius`); clipping is `.clipped()`.
+ */
 export function m$corner(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   // A node whose corner is its own (a circle or a pill skeleton keeps its round) takes it.
@@ -313,7 +317,7 @@ export function m$corner(node: Node, v: Value<string | number>): BloomElement {
     // `.infinite` is a view's `INFINITE_RADIUS` (Tailwind's `rounded-full`), as on the React path.
     if (r === 'infinite') return { 'border-radius': 'calc(infinity * 1px)', overflow: 'hidden' };
     const t = typeof r === 'number' ? r : tokens.corner[r];
-    return { 'border-radius': t === undefined ? String(r) : px(t), overflow: 'hidden' };
+    return { 'border-radius': t === undefined ? String(r) : px(t) };
   });
   return e;
 }
