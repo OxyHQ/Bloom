@@ -1,0 +1,11 @@
+// A number a TS component draws as its child (`<CountLabel>{count}</CountLabel>`): React Native
+// draws it as its text, so it is the text node of its string.
+
+import { CountLabel } from "./count-label"
+
+public struct Count: View {
+  let count: Float
+  var body: some View {
+    VStack { CountLabel(tone: "muted") { RawText("\(count)") } }
+  }
+}

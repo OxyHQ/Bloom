@@ -1,0 +1,22 @@
+// A query spreading a policy another module exports: its options inlined in `@Query`'s order
+// (`meta: { persist: false }` is `persists: false`, kept out of the app's persisted storage).
+
+private func members(_ id: String) async -> [String] { [id] }
+
+public struct Members: View {
+  let id: String
+  @Query(key: ["members", id],
+    enabled: id.utf16.count > 0,
+    staleTime: .milliseconds(0),
+    gcTime: .milliseconds(0),
+    retry: .never,
+    refetchOnFocus: true,
+    persists: false) private var query = {
+    signal in
+    try await members(id)
+  }
+
+  var body: some View {
+    Text(query.value != none ? query.value.joined(", ") : "loading")
+  }
+}

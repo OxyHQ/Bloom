@@ -1,0 +1,37 @@
+// A next-page function that reads the page params (jobs/[id]/applications'
+// getNextJobApplicationPage): Bloom's `nextPage` takes TanStack's four (#1246), so the function is
+// `nextPage` itself; an arrow taking the four is a closure of four.
+
+import { nextUnvisited, type CursorPage } from "./paging"
+
+private func list(_ cursor: String?) async -> CursorPage {
+  { items: [cursor ?? ""], hasMore: false }
+}
+
+public struct Pages: View {
+  @PagedQuery(key: ["pages"],
+    initialPage: none,
+    nextPage: nextUnvisited) private var pagesQuery = {
+    pageParam, signal in
+    try await list(pageParam)
+  }
+  @PagedQuery(key: ["guarded"],
+    initialPage: none,
+    nextPage: {
+      last, _pages, _lastParam, params in
+      params.contains(last.nextCursor) ? none : last.nextCursor
+    }) private var guarded = {
+    pageParam, signal in
+    try await list(pageParam)
+  }
+  let items = (pagesQuery.isLoading ? none : pagesQuery)?.pages?.flatMap { page in page.items } ??
+    []
+  let more = (guarded.isLoading ? none : guarded)?.pages?.count ?? 0
+
+  var body: some View {
+    VStack {
+      Text(items.joined(", "))
+      Text("\(more)")
+    }
+  }
+}

@@ -1,0 +1,27 @@
+// TanStack's `useMutation` in a view: Bloom's `Mutation` (#1195), `mutate(x)` as `start(x)` and
+// `await mutateAsync(x)` as `try await m(x)`; `queryClient.invalidateQueries({ queryKey })` as
+// `QueryCache.shared.invalidate(k)`, and a destructured `refetch()` as the `@Query`'s.
+
+private func names() async -> [String] { ["a"] }
+
+private func remove(_ id: String) async -> [String] { [id] }
+
+public struct Names: View {
+  @Query(key: ["names"]) private var listQuery = { signal in try await names() }
+  let list = listQuery.value ?? []
+  @State private var removal = Mutation(
+    onSuccess: { _, _ in QueryCache.shared.invalidate(["names"]) },
+  ) { id: String in try await remove(id) }
+
+  var body: some View {
+    VStack {
+      Text(list.joined(", "))
+      Button(Text("Remove")).disabled(removal.isPending).onPress { removal.start("a") }
+      Button(Text("Remove now"))
+      .onPress {
+        try await removal("b")
+        try? await listQuery.refetch()
+      }
+    }
+  }
+}
