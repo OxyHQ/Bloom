@@ -62,7 +62,7 @@ public struct LikeButton: View {
         "{}",
         out.code
     );
-    assert!(out.code.contains("useLatest } from \"@oxy.so/bloom-language"), "{}", out.code);
+    assert!(out.code.contains("useLatest, view } from \"@oxy.so/bloom-language/core\""), "{}", out.code);
     // Right after the state, before anything the body draws.
     let state = out.code.find("const [like, setLike] = useState").expect("the state");
     let latest = out.code.find("useLatest(like").expect("the refresh");
