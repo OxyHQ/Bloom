@@ -5917,8 +5917,10 @@ impl<'a> Emitter<'a> {
                 let name = param_name(i, &p.name.name);
                 match ty {
                     Ty::Foreign(ref path) if path.is_empty() => name,
-                    // A view: where it is passed says which (TS's `V extends ViewModifiers<V>`).
-                    Ty::Var(_) | Ty::Unknown | Ty::View(None) => name,
+                    // A view: where it is passed says which (TS's `V extends ViewModifiers<V>`); a
+                    // `.when(c) { v in … }` variant's is the node it is on (`(variant: Self) => Self`),
+                    // which `Child` would widen.
+                    Ty::Var(_) | Ty::Unknown | Ty::View(_) => name,
                     // `reduce(into:)`'s result, written in place (`crate::cow`): TS's mutable type.
                     _ if self.owned_local(p.name.span).is_some() => {
                         format!("{name}: {}", self.ts_mutable(&ty))
