@@ -64,6 +64,64 @@ fn kw(name: &str) -> String {
     escape(name, KEYWORDS)
 }
 
+/// Kotlin's modifier and soft keywords (`external`, `data`, `contract`…). They are names almost
+/// everywhere, but an enum class's entry list reads one at the start of an entry as a modifier
+/// (`external("external")` does not parse), so an entry's declaration backticks them.
+const ENTRY_KEYWORDS: &[&str] = &[
+    "abstract",
+    "actual",
+    "annotation",
+    "by",
+    "companion",
+    "const",
+    "constructor",
+    "context",
+    "contract",
+    "crossinline",
+    "data",
+    "dynamic",
+    "enum",
+    "expect",
+    "external",
+    "field",
+    "file",
+    "final",
+    "get",
+    "import",
+    "infix",
+    "init",
+    "inline",
+    "inner",
+    "internal",
+    "lateinit",
+    "noinline",
+    "open",
+    "operator",
+    "out",
+    "override",
+    "param",
+    "private",
+    "property",
+    "protected",
+    "public",
+    "receiver",
+    "reified",
+    "sealed",
+    "set",
+    "setparam",
+    "suspend",
+    "tailrec",
+    "value",
+    "vararg",
+    "where",
+];
+
+/// An enum class entry's name as declared: a hard keyword escaped as anywhere (`kw`), and a
+/// modifier or soft keyword backticked too. Uses (`Kind.external`) need neither.
+fn entry_name(name: &str) -> String {
+    if ENTRY_KEYWORDS.contains(&name) { format!("`{name}`") } else { kw(name) }
+}
+
 /// The Kotlin package of a Bloom module.
 pub fn package_of(app: &str, module: &str) -> String {
     format!("bloom.{}.{}", app.to_lowercase(), module.to_lowercase())
@@ -175,6 +233,9 @@ struct Emitter<'a> {
     /// The methods of the view being emitted (its composable's local functions): one named as a
     /// value (`Binding(get: v, set: go)`) is a function reference, `::go`.
     view_methods: HashSet<String>,
+    /// The indent of a view effect's body (`.onAppear`, `.onDisappear`, `effect`): its top-level
+    /// `defer`s are its cleanup, run when the effect leaves (TS returns them from `useEffect`).
+    effect_body: Option<usize>,
     /// In a `ViewModifier`'s body: its `content` parameter (the view it wraps).
     modifier_content: Option<String>,
     /// The type parameters of the type whose members are being emitted.
@@ -350,6 +411,7 @@ const NODES: &[&str] = &[
     "Avatar",
     "Image",
     "Spacer",
+    "EmptyView",
     "ProgressView",
     "Toggle",
     "TextField",
@@ -488,6 +550,7 @@ impl<'a> Emitter<'a> {
             deferred: HashSet::new(),
             return_label: None,
             view_methods: HashSet::new(),
+            effect_body: None,
             modifier_content: None,
             owner_generics: Vec::new(),
             binding_props: Default::default(),
@@ -1696,9 +1759,27 @@ impl<'a> Emitter<'a> {
                 if let ExprKind::Call(call) = &c.value.kind
                     && matches!(&call.callee.kind, ExprKind::Name(n) if n == "defineTokens")
                     && let [arg] = call.args.as_slice()
+                    && arg.label.is_none()
                     && let ExprKind::Record(scales) = &arg.value.kind =>
             {
                 self.define_tokens(vis, &c.name.name, scales)
+            }
+            // `defineTokens(color: { white: "white" })`: the labelled call of its one object
+            // parameter, a scale per label.
+            ItemKind::Const(c)
+                if let ExprKind::Call(call) = &c.value.kind
+                    && matches!(&call.callee.kind, ExprKind::Name(n) if n == "defineTokens")
+                    && !call.args.is_empty()
+                    && call.args.iter().all(|a| a.label.is_some() && !a.spread) =>
+            {
+                let scales: Vec<RecordEntry> = call
+                    .args
+                    .iter()
+                    .filter_map(|a| {
+                        Some(RecordEntry::Field { key: a.label.clone()?, value: a.value.clone() })
+                    })
+                    .collect();
+                self.define_tokens(vis, &c.name.name, &scales)
             }
             ItemKind::Const(c) => {
                 let ty = c.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
@@ -2155,10 +2236,10 @@ impl<'a> Emitter<'a> {
                 .iter()
                 .enumerate()
                 .map(|(i, v)| match (raws.get(i).cloned().flatten(), raw_ty) {
-                    (Some(raw), Some(_)) => format!("{}({raw})", kw(&v.name.name)),
+                    (Some(raw), Some(_)) => format!("{}({raw})", entry_name(&v.name.name)),
                     // A `String` raw value not written is the case's name.
-                    (None, Some("String")) => format!("{}({:?})", kw(&v.name.name), v.name.name),
-                    _ => kw(&v.name.name),
+                    (None, Some("String")) => format!("{}({:?})", entry_name(&v.name.name), v.name.name),
+                    _ => entry_name(&v.name.name),
                 })
                 .collect();
             let ctor = raw_ty.map(|t| format!("(val rawValue: {t})")).unwrap_or_default();
@@ -3242,7 +3323,13 @@ impl<'a> Emitter<'a> {
                 Member::Let(l) => body.push_str(&self.let_stmt(l, 1)),
                 Member::Fn(f) => body.push_str(&self.func("", f, None, 1)),
                 Member::Effect(e) => {
+                    // A `return` in it leaves the effect's lambda: `return@LaunchedEffect`; its top-level
+                    // `defer`s are its cleanup.
+                    let saved = self.return_label.replace("LaunchedEffect".into());
+                    let outer = self.effect_body.replace(2);
                     let inner = self.block(&e.body.stmts, 2, Mode::Unit);
+                    self.effect_body = outer;
+                    self.return_label = saved;
                     let key = match &e.id {
                         Some(id) if !matches!(id.kind, ExprKind::Unit) => self.expr(id),
                         _ => "Unit".into(),
@@ -3488,8 +3575,19 @@ impl<'a> Emitter<'a> {
             }
             if let StmtKind::Defer(deferred) = &stmt.kind {
                 // `defer { … }`: the rest of the block runs in `try`, the deferred work in `finally`.
-                let rest = self.block(&stmts[i + 1..], indent + 1, mode);
+                // At the top of a view effect's body it is the effect's cleanup (`.onDisappear`):
+                // after the rest the effect waits until it is cancelled (the view leaves, or its
+                // id changes), so `finally` runs then and not as soon as the body ends.
+                let cleanup = self.effect_body == Some(indent);
+                let more = stmts[i + 1..].iter().any(|s| matches!(s.kind, StmtKind::Defer(_)));
+                let outer = std::mem::replace(&mut self.effect_body, (cleanup && more).then_some(indent + 1));
+                let mut rest = self.block(&stmts[i + 1..], indent + 1, mode);
+                self.effect_body = None;
                 let fin = self.block(&deferred.stmts, indent + 1, Mode::Unit);
+                self.effect_body = outer;
+                if cleanup && !more {
+                    let _ = writeln!(rest, "{}kotlinx.coroutines.awaitCancellation()", pad(indent + 1));
+                }
                 let p = pad(indent);
                 let _ = write!(out, "{p}try {{\n{rest}{p}}} finally {{\n{fin}{p}}}\n");
                 return out;
@@ -4908,7 +5006,11 @@ impl<'a> Emitter<'a> {
                         .iter()
                         .find(|a| a.label.as_ref().is_some_and(|l| l.name == "id"))
                         .map_or_else(|| "Unit".to_string(), |a| self.expr(&a.value));
+                    // A `return` in it (`if isCancelled(error) { return }`) leaves the effect's
+                    // lambda, not the composable around it: `return@LaunchedEffect`.
+                    let saved = self.return_label.replace("LaunchedEffect".into());
                     let inner = self.block(&body, indent + 1, Mode::Unit);
+                    self.return_label = saved;
                     let _ = write!(effects, "{p}LaunchedEffect({key}) {{\n{inner}{p}}}\n");
                 }
                 "onChange" => {

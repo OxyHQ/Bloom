@@ -25,6 +25,7 @@ fun ChannelInfoHost(modifier: Modifier = Modifier) {
   }
   LaunchedEffect(Unit) {
     try {
+      kotlinx.coroutines.awaitCancellation()
     } finally {
       globalShowChannelInfo = null
     }

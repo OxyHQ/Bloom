@@ -1,8 +1,8 @@
 export interface Draft {
-  readonly title: string;
-  readonly size: number;
-  readonly tags: readonly string[];
-  readonly ratio: number;
+  title: string;
+  size: number;
+  tags: string[];
+  ratio: number;
 }
 export declare function Draft$$default$title(): string;
 export declare function Draft$$default$size(): number;

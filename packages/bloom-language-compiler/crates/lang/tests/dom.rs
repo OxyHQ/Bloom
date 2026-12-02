@@ -192,6 +192,44 @@ fn what_the_runtime_does_not_draw_is_an_error_naming_it() {
     assert!(react.diagnostics.is_empty(), "{:#?}", react.diagnostics);
 }
 
+/// `.sticky` on a view (not only a shell's panel): the runtime's `m$sticky`, its edge as written.
+#[test]
+fn a_view_is_sticky_at_its_edge() {
+    let root = package(
+        "sticky",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Bar.bloom",
+                "public struct Bar: View {\n  var body: some View {\n    VStack {\n      Text(\"Top\").sticky()\n      Text(\"Bottom\").sticky(.bottom)\n    }\n  }\n}\n",
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/Bar.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$sticky(Text(\"Top\"))"), "{}", out.code);
+    assert!(out.code.contains("m$sticky(Text(\"Bottom\"), \"bottom\")"), "{}", out.code);
+}
+
+/// `.zIndex`: a level of Bloom's scale by its name, or a number.
+#[test]
+fn a_view_stacks_at_its_z_index() {
+    let root = package(
+        "z_index",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Over.bloom",
+                "public struct Over: View {\n  var body: some View {\n    ZStack {\n      Text(\"Raised\").zIndex(.floating)\n      Text(\"Under\").zIndex(\"-1\")\n    }\n  }\n}\n",
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/Over.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$zIndex(Text(\"Raised\"), \"floating\")"), "{}", out.code);
+    assert!(out.code.contains("m$zIndex(Text(\"Under\"), "), "{}", out.code);
+}
+
 #[test]
 fn a_module_with_no_view_is_the_same_under_either_renderer() {
     let source = r#"public struct Prefs: Equatable {
@@ -936,4 +974,21 @@ public struct Nav: View {
     // Not a reactive value: the place is read when it is pressed.
     assert!(js.contains("m$onPress(Text(\"Open the tag\"), $navigate(() => [\"/t/[tag]\", "), "{js}");
     assert!(js.contains("$navigate"), "{js}");
+}
+
+/// A struct's `var` is a mutable TS property on the DOM too, as on React's TS
+/// (`fixtures/emit/struct_var_fields`): a `let` stays `readonly`, and a list Bloom gives a `var`
+/// list is cast (`readonly T[]` is not a `T[]`).
+#[test]
+fn a_structs_var_fields_are_mutable_properties() {
+    let source = include_str!("fixtures/emit/struct_var_fields.bloom");
+    let root =
+        package("var-fields", &[("Package.bloom", MANIFEST), ("Sources/Settings/Draft.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Draft.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("  readonly id: string;\n  title: string;\n  tags: string[];\n"), "{js}");
+    assert!(js.contains("  counts: Record<string, number>;\n  mentions?: string[] | undefined;\n"), "{js}");
+    assert!(js.contains("  readonly frozen: readonly string[];\n"), "{js}");
+    assert!(js.contains("tags: (tags as string[])"), "{js}");
 }

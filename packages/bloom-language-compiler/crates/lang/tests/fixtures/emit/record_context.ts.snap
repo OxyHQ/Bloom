@@ -32,9 +32,9 @@ return $t0;
 });
 
 export interface Tag {
-  readonly id: string;
-  readonly label?: string | undefined;
-  readonly count?: number | undefined;
+  id: string;
+  label?: string | undefined;
+  count?: number | undefined;
 }
 
 export function tags(wide: boolean): number {

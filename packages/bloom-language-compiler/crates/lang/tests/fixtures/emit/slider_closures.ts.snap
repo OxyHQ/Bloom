@@ -1,0 +1,25 @@
+// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
+import { c as $c } from "react/compiler-runtime";
+import { view } from "@oxy.so/bloom-language/core";
+import { Slider } from "@oxy.so/bloom-language/slider";
+import { useState } from "react";
+
+const $fn0 = (v: number) => `${Math.round(v)} h`;
+export const HalfLife = view(function HalfLife() {
+"use no memo";
+const $ = $c(2);
+const [hours, setHours] = useState<number>(24);
+const [committed, setCommitted] = useState<number>(0);
+let $t0;
+if ($[0] !== hours) {
+$t0 = Slider([hours, setHours] as const, "Half-life").bounds(6, 72).step(1).onCommit((value: number) => {
+setCommitted(Math.round(value));
+}).valueFormat($fn0);
+$[0] = hours;
+$[1] = $t0;
+} else {
+$t0 = $[1];
+}
+return $t0;
+});
+

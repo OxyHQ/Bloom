@@ -77,9 +77,13 @@ export {
   hashKey,
   type InstalledClient,
   isAbort,
+  type ClientFilters,
+  type ClientQuery,
+  type ClientQueryState,
   type KeyFilter,
   keyStartsWith,
   OptimisticRecord,
+  partialMatchKey,
   QueryCache,
   type QueryEntryState,
   type QueryFetch,
@@ -92,6 +96,7 @@ export {
   type RefetchScope,
   replaceEqualDeep,
 } from './query';
+export { connectQueryClient } from './query-client';
 export { KeyedQueryObserver, PagedQueryObserver } from './query-observer';
 export {
   type KeyedQueryOptions,

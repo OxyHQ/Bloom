@@ -74,7 +74,11 @@ jobs:
   # event was already filtered by its paths (or is a release call or a
   # dispatch), so it builds. A diff that cannot be read builds.
   scope:
-    runs-on: ubuntu-latest
+    # One compare-API call: light-sized, so it takes a light Seldon VM while the
+    # router reads SELDON_CI_LIGHT_ROUTE as seldon-ci-light (same guard as
+    # validate.yml's gate: first attempt of a same-repository pull request or a
+    # merge group). A push, a re-run or a fork stays hosted.
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read

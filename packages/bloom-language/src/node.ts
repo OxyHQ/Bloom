@@ -228,6 +228,7 @@ import { regular, type GlassTransition, type GlassValue } from './glass';
 import { loopKeyframes, type KeyframesValue } from './motion/keyframes';
 import type { Namespace } from './motion/namespace';
 import { environmentValues, type EnvironmentKey, type EnvironmentValue } from './environment';
+import { environmentValueKey } from './env';
 import type { AnyView, ViewModifier } from './modifier';
 import type {
   AnchorName,
@@ -1859,6 +1860,7 @@ export type NodeKind =
   | 'stack'
   | 'zstack'
   | 'spacer'
+  | 'emptyView'
   | 'text'
   | 'icon'
   | 'avatar'
@@ -3443,7 +3445,7 @@ export class Node {
   environment<T extends EnvironmentValue>(key: EnvironmentKey<T>, value: T): Node {
     return this.with({
       kind: 'environment',
-      key: `env:${key.name}=${String(value)}`,
+      key: `env:${key.name}${environmentValueKey(value)}`,
       name: key.name,
       value,
     });
@@ -5776,6 +5778,15 @@ export interface ActionBarView extends ViewModifiers<ActionBarView> {
 }
 export type ActionGroupView = ViewModifiers<ActionGroupView>;
 export type SpacerView = ViewModifiers<SpacerView>;
+/**
+ * SwiftUI's `EmptyView`: draws nothing and takes no room, in a stack no
+ * spacing either. It is the body of a view that only runs effects: its
+ * `.task`, `.onChange`, `.onAppear` and `.onDisappear` run as any body's do.
+ */
+export interface EmptyViewView extends ViewNode {
+  /** Keys the view among its siblings (a list's item, a branch): its identity. */
+  id(value: string | number): EmptyViewView;
+}
 export type EmbedView = ViewModifiers<EmbedView>;
 /**
  * Several views as one, with no view of its own (React's fragment): each child

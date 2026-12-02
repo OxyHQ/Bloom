@@ -1,6 +1,6 @@
 export interface Temperature {
   readonly celsius: number;
-  readonly label: string;
+  label: string;
 }
 export declare function Temperature$$init$fahrenheit(fahrenheit: number): Temperature;
 export declare function Temperature$$init$reading(reading: string): Temperature | undefined;

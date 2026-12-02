@@ -9,10 +9,10 @@ export interface Hue {
 
 export interface ProfileCardData {
   readonly id: string;
-  readonly username?: string | undefined;
-  readonly avatar?: string | undefined;
-  readonly color?: Hue | undefined;
-  readonly bio: string;
+  username?: string | undefined;
+  avatar?: string | undefined;
+  color?: Hue | undefined;
+  bio: string;
 }
 
 export function handle(card: ProfileCardData): string {

@@ -1,8 +1,8 @@
 
 export interface Item {
-  readonly id: string;
-  readonly uri?: string | undefined;
-  readonly name?: string | undefined;
+  id: string;
+  uri?: string | undefined;
+  name?: string | undefined;
 }
 
 export function items(names: (readonly string[]) | undefined, uris: readonly string[]): readonly Item[] {
@@ -16,8 +16,8 @@ return all;
 }
 
 export interface Row {
-  readonly id: string;
-  readonly label?: string | undefined;
+  id: string;
+  label?: string | undefined;
 }
 
 export function rows(ids: readonly string[]): number {

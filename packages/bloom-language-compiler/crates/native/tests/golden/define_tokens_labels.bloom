@@ -1,0 +1,9 @@
+// `defineTokens(color: { … })`: the labelled call of its one object parameter (Mention's
+// PodcastSaveButton) is the same table as `defineTokens({ color: { … } })`, a scale per label.
+private let appColors = defineTokens(color: { white: "white" }, space: { gap: 6 })
+
+public struct SaveIcon: View {
+  var body: some View {
+    Text("x").foregroundStyle(appColors.color.white).padding(appColors.space.gap)
+  }
+}

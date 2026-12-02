@@ -302,6 +302,30 @@ export function m$opacity(node: Node, v: Value<string | number>): BloomElement {
   return e;
 }
 
+/**
+ * `.sticky(edge)`: held at its scroll container's edge (the top by default) once scrolled to it, in
+ * its parent's flow until then: the web's `position: sticky` at 0, as the React path draws it.
+ */
+export function m$sticky(node: Node, edge: Value<string | null | undefined> = 'top'): BloomElement {
+  const e = element(node);
+  // A node that holds itself in place (a shell's panel) takes it.
+  if (ownCall(e.$control ?? e, 'sticky', [edge])) return e;
+  bindStyle(e, edge, (v) => ({ position: 'sticky', [v ?? 'top']: '0' }));
+  return e;
+}
+
+/**
+ * `.zIndex(.floating)`: its stacking level among its siblings, a level of Bloom's `Z_INDEX`, a
+ * number, or `auto`.
+ */
+export function m$zIndex(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (z) => ({
+    'z-index': String(typeof z === 'number' ? z : (tokens.zIndex[z] ?? z)),
+  }));
+  return e;
+}
+
 /** Bloom's one glass material (`.bl-glass` in `nodes.css`). */
 export function m$glass(node: Node): BloomElement {
   const e = element(node);

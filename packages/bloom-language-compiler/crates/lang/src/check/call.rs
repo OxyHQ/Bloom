@@ -926,6 +926,33 @@ impl Checker<'_> {
                 let (def, targs) = (*def, targs.clone());
                 self.with_update(expr, call, def, targs)
             }
+            // `v.rounded()` of a value Bloom could not type (an untyped closure parameter, a TS
+            // value of no type or a JS primitive's): a Bloom method JS does not have, which TS
+            // would keep as written and which would throw when it runs ("v.rounded is not a
+            // function"). A TS value's list methods are the arm below's.
+            recv @ (Ty::Unknown | Ty::Foreign(_))
+                if untyped_value(recv)
+                    && (SWIFT_ONLY_VALUE_MEMBERS.contains(&member.name.as_str())
+                        || (matches!(recv, Ty::Unknown)
+                            && SWIFT_ONLY_MEMBERS.contains(&member.name.as_str()))) =>
+            {
+                self.report(
+                    Diagnostic::error(
+                        "B0601",
+                        member.span,
+                        format!("`.{}` is Bloom's, and this value's type is not known here", member.name),
+                    )
+                    .label("JS has no such method, so it would throw when it runs")
+                    .help(format!(
+                        "give the value its type (`{{ v: Float in … }}` for a closure's parameter, \
+                         `let x: Float = …`), and `.{}` is the type's",
+                        member.name
+                    ))
+                    .spec("47-the-foreign-boundary"),
+                );
+                self.args_unchecked(call);
+                Ty::Unknown
+            }
             // `trends.enumerated()` on a TS value Bloom could not type (`Foreign`): a Bloom list's
             // method JS does not have, which would throw at run time ("enumerated is not a
             // function"). TS's own members (`map`, `filter`, `slice`) stay TS's to check.
@@ -3960,6 +3987,7 @@ impl Checker<'_> {
                 .docs(ui::modifier_docs(&name.name)),
             );
         }
+        let node_kind = kind;
         let pairs = ui::paired(params, positional.len() + usize::from(call.trailing.is_some()));
         for (index, param) in pairs {
             let kind = ui::param_kind(spec, param);
@@ -3969,7 +3997,8 @@ impl Checker<'_> {
                 match kind {
                     ParamKind::Children | ParamKind::View => self.builder_closure(trailing),
                     _ => {
-                        let ty = self.closure(trailing, None, true);
+                        let expected = modifier_closure(node_kind, &name.name, trailing.params.len());
+                        let ty = self.closure(trailing, expected.as_ref(), true);
                         let _ = ty;
                     }
                 }
@@ -3996,7 +4025,11 @@ impl Checker<'_> {
                     self.boundary(value, ty.as_ref());
                 }
                 ParamKind::Any => {
-                    self.boundary(value, None);
+                    let expected = match &value.kind {
+                        ExprKind::Closure(c) => modifier_closure(node_kind, &name.name, c.params.len()),
+                        _ => None,
+                    };
+                    self.boundary(value, expected.as_ref());
                     self.element_fields(value, crate::ui::element_fields(&name.name));
                 }
             }
@@ -5246,6 +5279,78 @@ const SWIFT_ONLY_MEMBERS: &[&str] = &[
     "removingDuplicates",
     "chunked",
     "joined",
+];
+
+/// The function a slider's `.valueFormat { v in … }` or `.onCommit { v in … }` takes, for its
+/// first `arity` parameters, so `v` is typed (a `Double`; a range slider's, its `[lower, upper]`)
+/// and its methods lower (`v.rounded()` is `Math.round(v)`). Its result is the closure's own.
+fn modifier_closure(kind: &str, modifier: &str, arity: usize) -> Option<Ty> {
+    let value = match kind {
+        "slider" => Ty::Float,
+        "rangeSlider" => Ty::List(Box::new(Ty::Float)),
+        _ => return None,
+    };
+    let params = match modifier {
+        // `(value, index)`: the index of the thumb drawn.
+        "valueFormat" => vec![Ty::Float, Ty::Int],
+        "onCommit" => vec![value],
+        _ => return None,
+    };
+    if arity > params.len() {
+        return None;
+    }
+    let params = params
+        .into_iter()
+        .take(arity)
+        .map(|ty| ParamTy {
+            labelled: false,
+            positional: false,
+            name: None,
+            ty,
+            optional: false,
+            rest: false,
+            inout: false,
+            null: false,
+        })
+        .collect();
+    Some(Ty::Fn(Rc::new(FnTy {
+        params,
+        ret: Ty::Unknown,
+        is_async: false,
+        generics: 0,
+        ts: false,
+        options: false,
+        throws: false,
+        bounds: Vec::new(),
+        shapes: Vec::new(),
+        ret_null: false,
+    })))
+}
+
+/// A value Bloom could not type: none at all, an untyped closure parameter (`Foreign("")`), or a
+/// TS type with no Bloom methods (`any`, `unknown`, a JS `number` or `string`).
+fn untyped_value(ty: &Ty) -> bool {
+    match ty {
+        Ty::Unknown => true,
+        Ty::Foreign(text) => matches!(text.trim(), "" | "any" | "unknown" | "number" | "string"),
+        _ => false,
+    }
+}
+
+/// A number's or a string's Bloom methods JS has no method of the name for (`rounded`, not
+/// `toFixed`, which JS has): left on a value Bloom could not type, they would throw at run time.
+const SWIFT_ONLY_VALUE_MEMBERS: &[&str] = &[
+    "rounded",
+    "truncated",
+    "clamped",
+    "formatted",
+    "lowercased",
+    "uppercased",
+    "trimmed",
+    "hasPrefix",
+    "hasSuffix",
+    "toInt",
+    "toFloat",
 ];
 
 /// The opacity rung a written fraction equals (`0.5` is `half`, `0.4` the rung `"40"`): the scale

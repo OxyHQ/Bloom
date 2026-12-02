@@ -1,12 +1,12 @@
 export interface Note {
-  readonly text: string;
+  text: string;
 }
 export interface Draft {
-  readonly tags: readonly string[];
-  readonly counts: Readonly<Record<string, number>>;
-  readonly seen: ReadonlySet<number>;
-  readonly size: number;
-  readonly note: Note;
+  tags: string[];
+  counts: Record<string, number>;
+  seen: ReadonlySet<number>;
+  size: number;
+  note: Note;
 }
 export declare function Draft$$default$tags(): readonly string[];
 export declare function Draft$$default$counts(): Readonly<Record<string, number>>;

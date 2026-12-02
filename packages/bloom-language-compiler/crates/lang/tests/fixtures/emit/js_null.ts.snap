@@ -21,7 +21,7 @@ return (s.startsAt == null) ? "unscheduled" : s.name;
 
 export interface Engagement {
   readonly likes: number;
-  readonly boosts?: number | null;
+  boosts?: number | null;
 }
 
 export function fresh(): Engagement {

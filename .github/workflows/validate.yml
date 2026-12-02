@@ -75,6 +75,52 @@ jobs:
           VERIFY_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/merge-queue-verified.sh
+
+  # Fewer tests on each pull request (owner, 2026-12-01: "Menos pruebas en cada
+  # PR"): a pull request runs only the job families its paths can affect
+  # (.github/scripts/validate-scope.sh). A compiler change (its Rust crates,
+  # the Kotlin backend included, its stdlib and tests) runs build, language and
+  # Android default (the Kotlin goldens and JVM programs), not the React/DOM
+  # parity, the web bundle, the jest shards or the RN-only Android variants; a
+  # language/DOM TypeScript change runs build, language, bundle and parity, not
+  # jest or Android; docs and changes/ run build (Biome, the changelog check,
+  # types). Anything else, or a diff it cannot read, runs everything. The merge
+  # group never asks: it runs every family on the tree that lands, so nothing
+  # reaches main less tested than before. Pull requests only; skipped elsewhere.
+  scope:
+    name: Pull request scope
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      families: ${{ steps.scope.outputs.families }}
+      android: ${{ steps.scope.outputs.android }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: The classifier's own cases
+        run: bash .github/scripts/test-validate-scope.sh
+      - name: Which families this pull request needs
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # The files API lists at most 3,000 paths; at that size, or on any
+          # error, the list is empty and the classifier answers everything.
+          if files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)') \
+            && [ "$(grep -c . <<<"$files")" -lt 3000 ]; then :; else
+            echo "::warning::could not read this pull request's files; running every family"
+            files=
+          fi
+          out="$(printf '%s\n' "$files" | bash .github/scripts/validate-scope.sh)"
+          echo "$out" >> "$GITHUB_OUTPUT"
+          echo "$out"
   # Seldon-first routing (OxyHQ/oxy docs/engineering/build-and-deploy.md,
   # "Seldon-first routing"; the router is OxyHQ/oxy-infra runbook 70). The
   # heavy jobs (build, language, language-parity, tests, android) run on the
@@ -96,12 +142,12 @@ jobs:
   # checks (#1160, a clippy lint read as `Language packages: skipped`).
   build:
     name: Build, package and types
-    needs: provenance
+    needs: [provenance, scope]
     # Every heavy job carries this condition. `!cancelled()` because a
     # dependency on a SKIPPED job (every pull_request, merge_group and
     # dispatch run) would otherwise skip the dependent too; it runs unless
     # provenance positively answered verified.
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',build,')) }}
     # The jobs on this lane peak at 5.2-9.8 GB on Seldon (measured 2026-11-29/30;
     # Android legacy at 2.1 GB, kept with its matrix because Gradle sizes its
     # JVMs from RAM), so they ask for `seldon-ci-heavy` as well: a heavy 10 GiB
@@ -227,8 +273,8 @@ jobs:
   # only the built Bloom and language, so it runs beside this one.
   language:
     name: Language packages
-    needs: provenance
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
+    needs: [provenance, scope]
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',language,')) }}
     runs-on: *seldon-lane
     timeout-minutes: 45
     permissions: *lane-permissions
@@ -366,8 +412,8 @@ jobs:
   # heavy job.
   language-bundle:
     name: Language bundle weight
-    needs: provenance
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
+    needs: [provenance, scope]
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',language-bundle,')) }}
     runs-on: *seldon-lane
     timeout-minutes: 35
     permissions: *lane-permissions
@@ -415,8 +461,8 @@ jobs:
   # jest silently runs only part of the suite.
   language-parity:
     name: Language parity (${{ matrix.shard }}/2)
-    needs: provenance
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
+    needs: [provenance, scope]
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',language-parity,')) }}
     runs-on: *seldon-lane
     timeout-minutes: 35
     permissions: *lane-permissions
@@ -459,8 +505,8 @@ jobs:
   # jest silently runs only part of the suite.
   tests:
     name: Tests (${{ matrix.shard }}/5)
-    needs: provenance
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
+    needs: [provenance, scope]
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',tests,')) }}
     runs-on: *seldon-lane
     timeout-minutes: 20
     permissions: *lane-permissions
@@ -515,8 +561,8 @@ jobs:
   # what changed downloads.
   android:
     name: Android (${{ matrix.variant }})
-    needs: provenance
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
+    needs: [provenance, scope]
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',android,')) }}
     # Measured on Seldon 2026-11-28 (two runs, PR 1075): legacy 6 min, default
     # 5 min, predictive 12 min, against 1, 3 and 8 to 9 hosted. Slower, so the
     # router sends them here only while Seldon is the sooner start.
@@ -527,7 +573,8 @@ jobs:
     strategy: &android-strategy
       fail-fast: false
       matrix:
-        variant: [legacy, default, predictive]
+        # A Kotlin-backend-only pull request runs `default` alone (scope).
+        variant: ${{ fromJSON(github.event_name == 'pull_request' && needs.scope.result == 'success' && needs.scope.outputs.android != '[]' && needs.scope.outputs.android || '["legacy","default","predictive"]') }}
     steps: &android-steps
       - *lane-step
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -552,7 +599,7 @@ jobs:
   # android's rescue: reruns it hosted when it failed on Seldon.
   android-rescue:
     name: Android (${{ matrix.variant }}) · hosted rescue
-    needs: [provenance, android]
+    needs: [provenance, scope, android]
     if: ${{ !cancelled() && needs.android.result == 'failure' && (needs.android.outputs.lane == 'seldon' || (needs.android.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -720,6 +767,7 @@ jobs:
     needs:
       [
         provenance,
+        scope,
         build,
         build-rescue,
         language,
@@ -754,6 +802,8 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           FAMILIES: ${{ steps.route.outputs.families }}
           IS_DRAFT: ${{ github.event.pull_request.draft == true }}
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          SCOPE_FAMILIES: ${{ needs.scope.outputs.families }}
         run: |
           set -euo pipefail
           failures=()
@@ -778,6 +828,18 @@ jobs:
             verified=
           fi
 
+          # The pull request's scope: a family it does not need must be
+          # skipped. Without a successful scope (not a pull request, or the job
+          # failed and every family ran) every family is required.
+          scoped=
+          if [ "$EVENT_NAME" = pull_request ]; then
+            if [ "$SCOPE_RESULT" = success ] && [ -n "$SCOPE_FAMILIES" ]; then
+              scoped="$SCOPE_FAMILIES"
+            fi
+          elif [ "$SCOPE_RESULT" != skipped ]; then
+            failures+=("scope ran on $EVENT_NAME: $SCOPE_RESULT")
+          fi
+
           for job in build language language-bundle language-parity tests android; do
             case "$job" in
               # The family {job, job-rescue} stands on the route verdict:
@@ -794,6 +856,11 @@ jobs:
                 exit 1
                 ;;
             esac
+            if [ -n "$scoped" ] && [[ "$scoped" != *",$job,"* ]]; then
+              [ "$result" = skipped ] || failures+=("$job ran outside this pull request's scope: $result")
+              echo "$job: not in this pull request's scope ($scoped), skipped"
+              continue
+            fi
             if [ "$verified" = true ]; then
               [ "$result" = skipped ] || failures+=("$job ran on a queue-verified push: $result")
             elif [ "$result" != success ]; then

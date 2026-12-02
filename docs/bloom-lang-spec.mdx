@@ -250,7 +250,7 @@ members after `.` and the names of a struct's or a protocol's properties may be 
 | `(key: A, value: B)` | labelled tuple (Swift's): `t.key` is `t.0`; it converts to and from `(A, B)`; a dictionary's element, and `enumerated()`'s `(offset:, element:)` | array | `readonly [key: A, value: B]` |
 | `T?` | `Option<T>` | the value or `undefined` | `T \| undefined` |
 | `Result<T, E>` | success or error | `{ ok: true, value } \| { ok: false, error }` | the same union |
-| `struct S { … }` | nominal record | plain object | `interface S { readonly … }` |
+| `struct S { … }` | nominal record | plain object | `interface S { readonly … }`: a `let` is `readonly`; a `var` is a mutable property, its `[T]` a `T[]` and its `[String: V]` a `Record<string, V>`, which a TS reader may write (Bloom's own writes still copy). Bloom hands lists over shared, with no copy (a `var` list given one of Bloom's lists is cast to `T[]`), so a TS reader that writes a `var` list in place must own it: copy it first, or write a new one |
 | `enum E { a, b }` (no payloads) | | string literal | `"a" \| "b"` |
 | `enum Tab: String { home, search = "srch" }`, `enum L: Int { low = 1, mid }` | raw-value enum | its raw value | `"home" \| "srch"`, `1 \| 2`; an exported `String` one is also a value of its name, `const Tab = { home: "home", search: "srch" } as const` (a TS enum's members), and a `CaseIterable` one's `Tab$$allCases` is its raw values' tuple (`as const`) |
 | `enum E { a, b(T), c(post: P) }` | tagged union | `{ kind: "a" }`, `{ kind: "b", _0: T }`, `{ kind: "c", post: P }` (TS's discriminated union; `@jsTag("type")` picks the tag field) | the union |
@@ -1361,7 +1361,9 @@ only while the menu is open, given as a `Menu`'s child. Neither has a memo cache
 own, and neither takes a view's modifiers (B0501).
 A `struct X: Screen` (or `Layout`) is the file's default export only in a route, a file under the
 app's router folder (`app/`), as Expo Router takes it; anywhere else it is its named export, so a
-route that renders it imports it by name (`import { WelcomeScreen }`).
+route that renders it imports it by name (`import { WelcomeScreen }`), a `.bloom` route as a TS
+one does. Drawn there (`WelcomeScreen(title: t)`), it is mounted as the component it is
+(`Embed($jsx(WelcomeScreen, { title }))`), never called.
 A data `struct` takes Swift's members too (`public let id: String`, `public var likes: Int`,
 or `public var likes = 0`, typed by its literal: an `Int`, `Double`, `Bool` or `String`; any other
 value needs its type written, B0101):

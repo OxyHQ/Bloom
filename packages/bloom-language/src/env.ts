@@ -6,8 +6,56 @@ import type { TextTraits } from './style';
 import { isFontFamily } from './tokens';
 import type { LiveCondition, Planned } from './variants';
 
-/** What an environment value may be: a token or a plain value, never a raw style. */
-export type EnvironmentValue = string | number | boolean | null | undefined;
+/**
+ * What an environment value may be: a token, a plain value, or an object (an
+ * app's actions, a model), which the environment tells apart by identity.
+ */
+export type EnvironmentValue = string | number | boolean | object | null | undefined;
+
+/** Whether `value` is an object or a function: a value told apart by identity, not by text. */
+function held(value: unknown): value is object {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function';
+}
+
+const identities = new WeakMap<object, number>();
+let nextIdentity = 0;
+
+/**
+ * An environment value's part of its modifier's key (`.environment(key, value)`):
+ * a plain value's text (`=compact`), an object's identity (`#3`), so two
+ * objects are two environments and the same object is one.
+ */
+export function environmentValueKey(value: EnvironmentValue): string {
+  if (!held(value)) return `=${String(value)}`;
+  let id = identities.get(value);
+  if (id === undefined) {
+    id = nextIdentity++;
+    identities.set(value, id);
+  }
+  return `#${id}`;
+}
+
+/**
+ * The environments derived under an object value, by that object: dropped with
+ * it, so a provider whose value is a new object each render keeps none alive.
+ */
+const derivedByObject = new WeakMap<Env, WeakMap<object, Map<string, Env>>>();
+
+/** Where `parent` interns what it derives: its own map, or the one of the first object value set. */
+function internedIn(parent: Env, object: object | undefined): Map<string, Env> {
+  if (object === undefined) return parent.derived;
+  let byObject = derivedByObject.get(parent);
+  if (byObject === undefined) {
+    byObject = new WeakMap();
+    derivedByObject.set(parent, byObject);
+  }
+  let derived = byObject.get(object);
+  if (derived === undefined) {
+    derived = new Map();
+    byObject.set(object, derived);
+  }
+  return derived;
+}
 
 /**
  * The environment a view hands its descendants: the text and icon traits
@@ -154,9 +202,23 @@ export function deriveEnv(
   variants: readonly (readonly [Planned, Modifier])[] = [],
 ): Env {
   let key = '';
-  for (const modifier of modifiers) key += `;${envKey(modifier)}`;
-  for (const [condition, modifier] of variants) key += `;?${condition ?? ''}${envKey(modifier)}`;
-  let env = parent.derived.get(key);
+  // The style caches key on `Env.key`: an object value's identity stays out of it (what a
+  // style reads is the text traits and the plain values), so a new object each render adds
+  // no style. The first object set interns the environment by identity (`internedIn`).
+  let styleKey = '';
+  let object: object | undefined;
+  const add = (prefix: string, modifier: Modifier) => {
+    const part = `;${prefix}${envKey(modifier)}`;
+    key += part;
+    if (modifier.kind === 'environment' && held(modifier.value)) {
+      object ??= modifier.value;
+      styleKey += `;${prefix}env:${modifier.name}#`;
+    } else styleKey += part;
+  };
+  for (const modifier of modifiers) add('', modifier);
+  for (const [condition, modifier] of variants) add(`?${condition ?? ''}`, modifier);
+  const derived = internedIn(parent, object);
+  let env = derived.get(key);
   if (env) return env;
   const text: TextTraits = { ...parent.text };
   const own: Partial<TextTraits> = {};
@@ -188,7 +250,7 @@ export function deriveEnv(
   }
   text.variants = live.length > 0 ? live : undefined;
   env = {
-    key: `${parent.key}${key}`,
+    key: `${parent.key}${styleKey}`,
     text: Object.freeze(text) as TextTraits,
     values,
     inherited: values === parent.values ? parent.inherited : new Map(),
@@ -196,7 +258,7 @@ export function deriveEnv(
     navigate: parent.navigate,
     ...(parent.island ? { island: true } : null),
   };
-  parent.derived.set(key, env);
+  derived.set(key, env);
   return env;
 }
 

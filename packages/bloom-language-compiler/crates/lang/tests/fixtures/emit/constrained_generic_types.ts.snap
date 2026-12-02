@@ -6,7 +6,7 @@ function $eq1(a: number, b: number): boolean {
 }
 
 export interface Cache<K, V> {
-  readonly table: ReadonlyMap<K, V>;
+  table: ReadonlyMap<K, V>;
 }
 
 export function Cache$get<K, V>(self: Cache<K, V>, key: K, $w_K_Equatable: (a: K, b: K) => boolean): V | undefined {

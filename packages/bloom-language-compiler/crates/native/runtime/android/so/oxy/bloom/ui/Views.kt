@@ -261,6 +261,15 @@ fun RowScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation
 @Composable
 fun ColumnScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.Spacer(modifier.weight(1f))
 
+/**
+ * `EmptyView()`: draws nothing and emits no layout node, so it takes no room and a stack gives it
+ * no spacing. A view that only runs effects has it as its body; its `.task`, `.onChange`,
+ * `.onAppear` and `.onDisappear` are the view's own effects, emitted beside it.
+ */
+@Suppress("UNUSED_PARAMETER")
+@Composable
+fun EmptyView(modifier: Modifier = Modifier) {}
+
 /** A scroll's direction (`.axis()`). */
 enum class Axis { horizontal, vertical }
 
@@ -676,7 +685,11 @@ fun Avatar(
   modifier: Modifier = Modifier,
   name: String? = null,
   initials: String? = null,
+  // The rendition an id resolves at (Bloom's `Avatar` `variant`, `thumb` by default).
+  variant: String = "thumb",
 ) {
+  // An id (an Oxy file id) loads through the app's resolver; with none, it is no picture.
+  val source = resolveImageSource(source, variant)
   // Bloom's avatar: a circle, filled while its picture loads; with no picture, the initials disc
   // when it has a name or initials (Bloom's `Avatar` fallback), else the plain fill.
   if (source.isEmpty()) {
@@ -745,7 +758,8 @@ private fun avatarInitialsType(size: Float): TextStyle = when {
 /** `Image(url)`: decoded off the main thread at its drawn size, through [ImagePipeline]. */
 @Composable
 fun Image(source: String, contentFit: ContentFit = ContentFit.cover, modifier: Modifier = Modifier) {
-  BloomImage(source, contentFit, modifier)
+  // An id (a profile's banner, an Oxy file id) loads through the app's resolver, at full size.
+  BloomImage(resolveImageSource(source), contentFit, modifier)
 }
 
 // ---- controls ------------------------------------------------------------------------
