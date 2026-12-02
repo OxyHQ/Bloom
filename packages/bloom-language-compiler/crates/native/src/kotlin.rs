@@ -6738,7 +6738,13 @@ impl<'a> Emitter<'a> {
             // An `async let`'s value, read under its `await` (Swift's: every read is awaited).
             ExprKind::Name(n) if self.is_async_let(e) => format!("{}.await()", kw(n)),
             ExprKind::Name(n) if n == "$0" && self.shorthand_it => "it".into(),
-            ExprKind::Name(n) if self.binding_props.contains(n) => format!("{}.value", kw(n)),
+            // A `let code: Binding<String>` prop read where a binding is wanted (the checker types
+            // the read `Binding<…>`, `InputOtp(code)`) is the binding itself.
+            ExprKind::Name(n)
+                if self.binding_props.contains(n) && !matches!(self.ty_of(e), Some(Ty::Binding(_))) =>
+            {
+                format!("{}.value", kw(n))
+            }
             // A lowered static (`String$$decode` in derived code): a function as a value is a
             // reference, a `let` its value.
             // An owned `var` (or an `inout` parameter's box): read in place, or copied where the
