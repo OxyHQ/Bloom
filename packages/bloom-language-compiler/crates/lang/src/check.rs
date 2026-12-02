@@ -173,6 +173,11 @@ pub enum CallRes {
     /// [`TOAST_KINDS`].
     ToastKind(&'static str),
     Navigate,
+    /// `push(href: "/post/42")`, `replace(href:)`: the language router's move to a path (a web
+    /// URL opened outside the app), beside the standard library's `push(route)` of a `Routable`.
+    NavigateHref {
+        replace: bool,
+    },
     Binding,
     Sleep,
     /// `fail(e)`: `throw e`, an expression (`(() => { throw e; })()` where a value is needed).

@@ -220,6 +220,9 @@ struct Emitter<'a> {
     problems: Vec<Problem>,
     /// The view being emitted uses `task { }`: it needs a coroutine scope.
     needs_scope: bool,
+    /// The view moves with `push(href:)` / `replace(href:)`: it reads the navigator and the URL
+    /// opener (`Environment.navigator`, `Environment.openUri`) where it draws.
+    needs_navigator: bool,
     /// Names bound in the current function to their Bloom types, where known (receivers).
     locals: Vec<HashMap<String, String>>,
     /// `$0` in the closure being emitted is Kotlin's `it`.
@@ -561,6 +564,7 @@ impl<'a> Emitter<'a> {
             file,
             problems: Vec::new(),
             needs_scope: false,
+            needs_navigator: false,
             locals: vec![HashMap::new()],
             shorthand_it: false,
             fresh: 0,
@@ -3257,6 +3261,7 @@ impl<'a> Emitter<'a> {
 
     fn view_text_in(&mut self, vis: &str, v: &ViewDecl) -> String {
         self.needs_scope = false;
+        self.needs_navigator = false;
         let mut props = Vec::new();
         let mut scope = HashMap::new();
         for p in v.params.iter().flatten() {
@@ -3394,6 +3399,11 @@ impl<'a> Emitter<'a> {
         self.modifier_content = outer_content;
         self.locals.pop();
         let scope_line = if self.needs_scope { "  val scope = rememberCoroutineScope()\n" } else { "" };
+        let navigator_line = if self.needs_navigator {
+            "  val bloomNavigator = Environment.navigator\n  val bloomOpenUri = Environment.openUri\n"
+        } else {
+            ""
+        };
         // A stateless one-node view (the TypeScript backend's `inlineView`) is an inline
         // composable: no restart scope or skipping of its own, its body drawn in its caller's,
         // as it costs no component on React Native. Its lambdas are `noinline` (they are passed
@@ -3416,7 +3426,7 @@ impl<'a> Emitter<'a> {
         };
         let (generics, where_clause) = self.view_type_params(v);
         format!(
-            "@Composable\n{vis}{head}fun {generics}{}({}){where_clause} {{\n{scope_line}{body}{drawn}}}\n",
+            "@Composable\n{vis}{head}fun {generics}{}({}){where_clause} {{\n{scope_line}{navigator_line}{body}{drawn}}}\n",
             v.name.name,
             props.join(", ")
         )
@@ -7557,6 +7567,24 @@ impl<'a> Emitter<'a> {
             return self.call(_e, &plain);
         }
         match self.file.checked.calls.get(&_e.id) {
+            // `push(href: "/post/42")`, `replace(href:)`: the runtime navigator's move, read where
+            // the view draws; a web URL opens outside the app (`\.openURL`'s opener).
+            Some(bloom_lang::backend::CallRes::NavigateHref { replace }) => {
+                let move_name = if *replace { "replace" } else { "push" };
+                if !self.in_view {
+                    return self.unsupported(
+                        call.callee.span,
+                        format!(
+                            "`{move_name}(href:)` outside a view (the navigator is read where a view draws)"
+                        ),
+                    );
+                }
+                self.needs_navigator = true;
+                let href = call.args.first().map_or_else(|| "\"/\"".to_string(), |a| self.expr(&a.value));
+                return format!(
+                    "run {{ val bloomHref = {href}; if (bloomHref.startsWith(\"http://\") || bloomHref.startsWith(\"https://\")) {{ bloomOpenUri(bloomHref) }} else {{ bloomNavigator.{move_name}(bloomHref) }}; Unit }}"
+                );
+            }
             // `Int(exactly: x)`: `x` when it is a whole number in `Int`'s range, else `none`.
             Some(bloom_lang::backend::CallRes::Exactly) if call.args.len() == 1 => {
                 return format!("bloomExactly(({}).toDouble())", self.expr(&call.args[0].value));
