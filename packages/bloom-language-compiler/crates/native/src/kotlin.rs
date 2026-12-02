@@ -5192,6 +5192,23 @@ impl<'a> Emitter<'a> {
         let press_fade = chain.mods.iter().find(|(name, _)| *name == "pressFade").map(|(_, call)| {
             call.args.first().and_then(|a| self.opacity_value(&a.value)).unwrap_or_else(|| "0.2".into())
         });
+        // `.onBack(action)`: the platform's BACK (the button, the gesture) runs `action` while it is
+        // set; `none` leaves BACK to what is under it: an outer view's `.onBack`, the navigation
+        // host's Back, then the activity (it leaves the app). The runtime's `OnBack` goes before
+        // the view, so a view's handler registers before its content's and the innermost wins
+        // (Compose's back dispatcher runs the handler registered last). On the island target the
+        // host's screen (React Native's) handles BACK, as it draws the rest of the screen's chrome.
+        let mut on_back = String::new();
+        if !self.island_target && !node_owns(chain.name, "onBack") {
+            // Two on one view: the first (the innermost) registers last, so it wins.
+            for (_, call) in chain.mods.iter().filter(|(name, _)| *name == "onBack").rev() {
+                let action = match call.trailing.as_deref() {
+                    Some(c) => self.closure(c),
+                    None => call.args.first().map_or_else(|| "null".into(), |a| self.press_action(&a.value)),
+                };
+                let _ = writeln!(on_back, "{p}OnBack({action})");
+            }
+        }
         // `.borderStyle(.dashed)`: the view's border's line (React Native's `borderStyle`), drawn
         // by its `.border`.
         let mut border_style: Option<String> = None;
@@ -5261,6 +5278,7 @@ impl<'a> Emitter<'a> {
                 // the host's screen (React Native's) draws it, so an island's view ignores it; on any
                 // other target it is reported until that host exists.
                 // (A node that gives one its own meaning keeps it: `GroupedSection`'s `title`.)
+                // `.onBack` is the platform's BACK as well, drawn above (`on_back`).
                 n if category(n) == "screen" && !node_owns(chain.name, n) => {
                     // In an island the host's screen (React Native's) draws it; in a module of the
                     // native host (one that is not an island) the runtime's `ScreenChrome` does
@@ -5390,7 +5408,7 @@ impl<'a> Emitter<'a> {
             }
             None => drawn,
         };
-        Some(format!("{drawn}{effects}"))
+        Some(format!("{on_back}{drawn}{effects}"))
     }
 
     /// The first node `e` builds (outside its closures) that the runtime does not draw, and where.
@@ -5451,7 +5469,7 @@ impl<'a> Emitter<'a> {
                 "onBack" => {
                     let action = match call.trailing.as_deref() {
                         Some(c) => self.closure(c),
-                        None => call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default(),
+                        None => call.args.first().map(|a| self.press_action(&a.value)).unwrap_or_default(),
                     };
                     args.push(format!("onBack = {action}"));
                 }
