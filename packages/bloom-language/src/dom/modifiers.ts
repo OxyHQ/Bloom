@@ -47,7 +47,8 @@ function space(v: string | number | null | undefined): string | undefined {
   return /^\d+(\.\d+)?$/.test(v) ? `${v}px` : v;
 }
 
-function length(v: string | number | null | undefined): string | undefined {
+/** A length token (`full`, `1/2`), a space token, a number (points), or a CSS length as written. */
+export function length(v: string | number | null | undefined): string | undefined {
   if (v == null) return undefined;
   if (typeof v === 'number') return `${v}px`;
   const t = tokens.length[v];
@@ -306,6 +307,8 @@ export function m$background(node: Node, v: Value<string>): BloomElement {
 
 export function m$corner(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
+  // A node whose corner is its own (a circle or a pill skeleton keeps its round) takes it.
+  if (ownCall(e, 'corner', [v])) return e;
   bindStyle(e, v, (r) => {
     // `.infinite` is a view's `INFINITE_RADIUS` (Tailwind's `rounded-full`), as on the React path.
     if (r === 'infinite') return { 'border-radius': 'calc(infinity * 1px)', overflow: 'hidden' };

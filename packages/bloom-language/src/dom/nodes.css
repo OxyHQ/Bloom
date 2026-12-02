@@ -574,3 +574,46 @@ button {
   width: 100%;
   height: 100%;
 }
+
+/*needs:bl-skeleton*/
+/* Skeletons (`skeleton/Skeleton.tsx`): a muted shape that shimmers (Bloom's keyframes), still under
+   reduced motion. A text line is the leading around it (else 14px), its bar 0.7 of it. */
+@keyframes bloom-skeleton-shimmer {
+  0%,
+  100% {
+    opacity: var(--bloom-skeleton-opacity, 1);
+  }
+  50% {
+    opacity: calc(var(--bloom-skeleton-opacity, 1) * 0.4);
+  }
+}
+[data-bloom-skeleton-motion="animated"] {
+  animation: bloom-skeleton-shimmer 1500ms ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-bloom-skeleton-motion="animated"] {
+    animation: none;
+  }
+}
+.bl-skeleton {
+  background-color: var(--muted);
+  border-radius: 8px;
+}
+.bl-skeleton-circle {
+  justify-content: center;
+  align-items: center;
+  border-radius: 9999px;
+}
+.bl-skeleton-pill {
+  border-radius: 9999px;
+}
+.bl-skeleton-line {
+  flex: 1 1 0%;
+  font-size: var(--bl-text-size, 13px);
+  line-height: var(--bl-text-leading, 14px);
+  padding: 0.15lh 0;
+}
+.bl-skeleton-text {
+  height: 0.7lh;
+}
+/*end*/

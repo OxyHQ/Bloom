@@ -10,6 +10,8 @@
 //   weight, line height and letter spacing, and the paint it sits on, as pixels (3px before it).
 // - Each control is matched by its role and accessible name (`switch`, `button`, `progressbar`):
 //   its box, its state (`aria-checked`, `disabled`), and its paint at its start and its end.
+// - Each skeleton shape (`data-bloom-skeleton-motion`), in document order: its box, its fill and
+//   its corner, read from its style (its shimmer's opacity moves, so its pixels are not compared).
 //
 // Paint is compared in pixels, not computed styles: Bloom's material is baked on the React path
 // where its backdrop is flat and live here, which are the same pixels.
@@ -118,7 +120,17 @@ function seen() {
       disabled: el.getAttribute('aria-disabled') === 'true' || el.disabled === true,
     });
   }
-  return { texts, controls };
+  // Skeleton shapes: their fill and corner as styles (their opacity is mid-shimmer).
+  const shapes = [...document.querySelectorAll('[data-bloom-skeleton-motion]')].map((el, i) => {
+    const s = getComputedStyle(el);
+    return {
+      key: `shape ${i + 1}`,
+      box: box(el),
+      fill: s.backgroundColor,
+      corner: s.borderTopLeftRadius,
+    };
+  });
+  return { texts, controls, shapes };
 }
 
 const puppeteer = loadPuppeteer();
@@ -193,7 +205,7 @@ const differences = [];
 for (const scheme of ['light', 'dark']) {
   const react = await read('react', scheme);
   const dom = await read('dom', scheme);
-  for (const kind of ['texts', 'controls']) {
+  for (const kind of ['texts', 'controls', 'shapes']) {
     const a = byKey(react[kind]);
     const b = byKey(dom[kind]);
     for (const [key, r] of a) {

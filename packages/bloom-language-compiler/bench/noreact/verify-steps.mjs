@@ -2,7 +2,7 @@
 // A screen's interactions in Chrome (ADR 0004), on its two builds: the React path and the DOM
 // renderer, built from the same `.bloom` source. Each step presses a control by its `testID`
 // (a real mouse press, hit tested), then the two builds must show the same texts, in the same
-// order, and each `--expect id=text` must hold on both. `--kept id` marks that element at load
+// order, the same named groups (`role=group`, its name and `aria-busy`: a skeleton's region), and each `--expect id=text` must hold on both. `--kept id` marks that element at load
 // and checks, on the DOM build, that it is the same element after every step where it is still
 // drawn (updated in place, not built again).
 //
@@ -74,7 +74,11 @@ const read = (page) =>
       const text = n.data.trim();
       if (text && n.parentElement?.getClientRects().length) texts.push(text);
     }
-    return { byId, texts };
+    const groups = [...document.querySelectorAll('[role=group]')].map(
+      (g) =>
+        `${g.getAttribute('aria-label')}${g.getAttribute('aria-busy') === 'true' ? ' (busy)' : ''}`,
+    );
+    return { byId, texts, groups };
   });
 
 const press = async (page, id) => {
@@ -122,10 +126,10 @@ for (const which of ['react', 'dom']) {
   await page.close();
 }
 for (const [n, step] of ['(loaded)', ...steps].entries()) {
-  const a = seen.react[n].texts.join(' | ');
-  const b = seen.dom[n].texts.join(' | ');
+  const a = [...seen.react[n].texts, ...seen.react[n].groups.map((g) => `[${g}]`)].join(' | ');
+  const b = [...seen.dom[n].texts, ...seen.dom[n].groups.map((g) => `[${g}]`)].join(' | ');
   check(
-    `${n} ${step}: both builds show the same texts`,
+    `${n} ${step}: both builds show the same texts and groups`,
     a === b,
     a === b ? '' : `\n  react ${a}\n  dom   ${b}`,
   );

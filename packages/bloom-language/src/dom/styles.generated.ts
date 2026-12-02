@@ -653,4 +653,13 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 @media (prefers-reduced-motion:reduce){.bl-select-field,.bl-select-field>svg{transition:none}
 }.bl-icon{display:flex;flex:none;box-sizing:content-box;width:var(--bl-icon,20px);height:var(--bl-icon,20px);color:inherit}
 .bl-icon>svg{width:100%;height:100%}
+@keyframes bloom-skeleton-shimmer{0%,100%{opacity:var(--bloom-skeleton-opacity,1)}
+50%{opacity:calc(var(--bloom-skeleton-opacity,1) * 0.4)}
+}[data-bloom-skeleton-motion="animated"]{animation:bloom-skeleton-shimmer 1500ms ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){[data-bloom-skeleton-motion="animated"]{animation:none}
+}.bl-skeleton{background-color:var(--muted);border-radius:8px}
+.bl-skeleton-circle{justify-content:center;align-items:center;border-radius:9999px}
+.bl-skeleton-pill{border-radius:9999px}
+.bl-skeleton-line{flex:1 1 0%;font-size:var(--bl-text-size,13px);line-height:var(--bl-text-leading,14px);padding:0.15lh 0}
+.bl-skeleton-text{height:0.7lh}
 `;
