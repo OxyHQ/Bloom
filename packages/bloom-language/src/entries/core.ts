@@ -57,7 +57,8 @@ export {
 
 export type { GradientColors, GradientStop } from '../gradient';
 export { asComponent, lazyLoader } from '../lazy';
-export { DeferredAfter, lazyView, preload } from '../lazy-view';
+export { DeferredAfter } from '../deferred-after';
+export { lazyView, preload } from '../lazy-view';
 export { type BloomLocale, useLocale } from '../locale';
 export { openURLAction } from '../open-url';
 export { type SafeAreaEdgeInsets, useSafeAreaEdgeInsets } from '../safe-area-insets';

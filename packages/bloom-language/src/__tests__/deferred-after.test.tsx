@@ -1,7 +1,8 @@
 import { act } from 'react-test-renderer';
 import { createElement, useState } from 'react';
 
-import { DeferredAfter, lazyView } from '../lazy-view';
+import { DeferredAfter } from '../deferred-after';
+import { lazyView } from '../lazy-view';
 import { Text } from '../primitives';
 import { view } from '../view';
 import { hosts, mount, quietRenderer } from './support/mount';
