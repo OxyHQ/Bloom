@@ -553,6 +553,9 @@ pub enum StateAttr {
     Env,
     /// `@ref x = v`: a value that lives across renders without causing one (`useRef`).
     Ref,
+    /// `@Forwarded let ref: ViewRef<T>?`: the ref a caller's `.ref(r)` passes, which the view
+    /// passes on to one of its own (`.ref(ref)`); the view's handle is then `T`'s.
+    Forwarded,
 }
 
 impl StateAttr {
@@ -563,6 +566,7 @@ impl StateAttr {
             StateAttr::Record => "record",
             StateAttr::Env => "env",
             StateAttr::Ref => "ref",
+            StateAttr::Forwarded => "forwarded",
         }
     }
 }

@@ -1,0 +1,12 @@
+// A view that forwards its caller's ref to the field it draws: its handle is Field's.
+public struct LabeledField: View {
+  let label: String
+  @Forwarded let field: ViewRef<Field>?
+
+  var body: some View {
+    VStack {
+      Text(label)
+      Field(label: label).ref(field)
+    }
+  }
+}

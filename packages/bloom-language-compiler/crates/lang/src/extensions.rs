@@ -361,6 +361,7 @@ const BUILTIN_ATTRS: &[&str] = &[
     "FocusState",
     "AppStorage",
     "ViewBuilder",
+    "Forwarded",
 ];
 
 /// A declaration's property wrappers, outermost first (Swift's order: `@A @B var x` is

@@ -340,6 +340,10 @@ impl Emitter<'_> {
         if !v.generics.is_empty() {
             return self.dom_unsupported(v.name.span, "a generic view");
         }
+        if self.ck.view_handles.contains_key(&name) {
+            return self
+                .dom_unsupported(v.name.span, "a view with a handle (`public func`s or `@Forwarded`)");
+        }
         let info = self.ck.views.get(&index).cloned().unwrap_or_default();
         let mut setters = HashMap::default();
         for locals in &info.members {
@@ -537,6 +541,8 @@ impl Emitter<'_> {
                 let ts = self.ts_type(&ty);
                 let name = js_name(&self.ck.locals[local].name);
                 match state.attr {
+                    // A view with a handle stops at `dom_view_decl`.
+                    StateAttr::Forwarded => {}
                     StateAttr::Ref => {
                         let value =
                             if self.is_view_ref(local) { Frag::of("null") } else { self.expr(&state.value) };

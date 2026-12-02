@@ -1,0 +1,21 @@
+import type { ComposedView } from "@oxy.so/bloom-language";
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Outer())`), or from TSX as `toElement(Outer())`. */
+export declare const Outer: () => ComposedView;
+/** What a `.ref(r)` on `Outer` holds: its `public func`s, or the view it forwards the ref to. */
+export type OuterHandle = { clear: () => void; reveal: (times: number) => number };
+export interface LabeledProps {
+  readonly label: string;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Labeled())`), or from TSX as `toElement(Labeled())`. */
+export declare const Labeled: (props: LabeledProps) => ComposedView;
+/** What a `.ref(r)` on `Labeled` holds: its `public func`s, or the view it forwards the ref to. */
+export type LabeledHandle = { clear: () => void; reveal: (times: number) => number };
+export interface FieldProps {
+  readonly label: string;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Field())`), or from TSX as `toElement(Field())`. */
+export declare const Field: (props: FieldProps) => ComposedView;
+/** What a `.ref(r)` on `Field` holds: its `public func`s, or the view it forwards the ref to. */
+export type FieldHandle = { clear: () => void; reveal: (times: number) => number };
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Form())`), or from TSX as `toElement(Form())`. */
+export declare const Form: () => ComposedView;

@@ -917,11 +917,11 @@ A field of several controls (chips, two inputs): its label names the group, not 
 
 ### `ref`
 
-An escape hatch: the view's outermost box as React Native's view (its host, or the Bloom component that draws it), for what only a view instance does (a visibility tracker, a measurement, a DOM lookup on the web). A screen reads and writes state through bindings, not through it.
+An escape hatch: the view's outermost box as React Native's view (its host, or the Bloom component that draws it), for what only a view instance does (a visibility tracker, a measurement, a DOM lookup on the web). A screen reads and writes state through bindings, not through it. On a view with a handle (`handleView`), the ref its body fills with the handle.
 
 - Category: `identity`, the view's identity and host: its key, ref and layout callback
 - Parameters: a value
-- Signature: `.ref(value: Ref<ViewInstance>)`
+- Signature: `.ref(value: Ref<T>)`
 - Taken by: every node (universal)
 
 ### `onLayout`
