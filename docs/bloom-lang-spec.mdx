@@ -1932,15 +1932,15 @@ is never read, and the value keeps its identity (a memo's input, a cache key). A
 and the struct does not declare stays on the object unread: `==` and Codable read the declared
 fields by name, and a write to the struct makes a new object, never the TS object's (value
 semantics; a list read from it and written in place is copied first). The struct's value
-semantics then assume the TS side does not change that object in place after handing it over,
-as a React prop or a query cache's data is not. Elsewhere the struct is made of its declared fields alone, a copy (`{ id: user.id,
-username: user.username }`), each nested part that is its struct already passed as it is (within
-a `Hashable` struct, whose key reads every field, each level is copied); a TS `null` in an
-optional field is `none` there. A field that does not fit is B0201, naming it. Natively it is a
-construction of the struct, field by field. A struct with a fixed `let` is always a copy, which
-writes the literal whatever the TS object holds. A struct with a `@rest` field needs no TS field
-for it and is always a copy that keeps the TS object's other keys, which are its own (`{ ...fan,
-id: fan.id }`).
+semantics then assume the TS side does not change that object in place after handing it over, as a
+React prop or a query cache's data is not. Elsewhere the struct is made of its declared fields
+alone, a copy (`{ id: user.id, username: user.username }`), each nested part that is its struct
+already passed as it is (within a `Hashable` struct, whose key reads every field, each level is
+copied); a TS `null` in an optional field is `none` there. A field that does not fit is B0201,
+naming it. Natively it is a construction of the struct, field by field. A struct with a fixed `let`
+is always a copy, which writes the literal whatever the TS object holds. A struct with a `@rest`
+field needs no TS field for it and is always a copy that keeps the TS object's other keys, which are
+its own (`{ ...fan, id: fan.id }`).
 
 ## 11. What bloomc emits
 
