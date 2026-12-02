@@ -569,6 +569,12 @@ pub struct CheckResult {
     /// components the router draws, mounted as elements where they are drawn (`built_views`'
     /// screens are this file's own).
     pub imported_screens: HashSet<String>,
+    /// Each view with a handle (`public func`s), its own or imported, by its name: the handle's
+    /// type, what a `ViewRef<Field>` holds (`field?.focus()`).
+    pub view_handles: HashMap<String, Ty>,
+    /// `@Forwarded let ref: ViewRef<T>?`: each view's forwarded ref, a `LocalKind::Ref` that is
+    /// the caller's ref (`$ref` on TS), only passed on with `.ref(ref)`.
+    pub forwarded_refs: HashSet<LocalId>,
     /// `lazy { import("./Panel").then { m in ({ default: m.Panel }) } }` (React's): the call
     /// whose loader the emitter wraps in the runtime's `lazyLoader`, so a module's `default` that
     /// is a Bloom view is drawn as a component, not called as one.
@@ -2235,6 +2241,11 @@ impl<'o> Checker<'o> {
             arity(self, 0);
             return Ty::Strings(set);
         }
+        // A view with a handle, as `ViewRef<Field>` names it: its handle.
+        if let Some(handle) = self.out.view_handles.get(&name.name).cloned() {
+            arity(self, 0);
+            return handle;
+        }
         let mut candidates: Vec<String> = self.type_names.keys().cloned().collect();
         candidates.extend(
             [
@@ -2547,6 +2558,7 @@ impl<'o> Checker<'o> {
                         self.modifier_decls.insert(v.name.name.clone(), modifier_keeps_state(v));
                     }
                     let ty = self.view_type(v);
+                    self.declare_handle(v);
                     Some(self.declare_unique(&v.name, ty, LocalKind::View))
                 }
                 // `T.self` of a `Codable` struct declared below its use (Swift reads a file's
@@ -2564,6 +2576,7 @@ impl<'o> Checker<'o> {
                 self.out.items.insert(index, local);
             }
         }
+        self.forwarded_handles(file);
         self.conformances(file);
         // `var title = "a".uppercased()`: each such field's type, before anything reads it.
         self.infer_field_types(file, true);
@@ -4006,6 +4019,117 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// Each forwarding view's handle (`@Forwarded let ref: ViewRef<T>?`): `T`'s, once `T` (a view
+    /// of the file, in any order, or a forwarding one itself) has its own.
+    fn forwarded_handles(&mut self, file: &File) {
+        let mut pending: Vec<(String, TypeExpr)> = Vec::new();
+        for item in &file.items {
+            let ItemKind::View(v) = &item.kind else { continue };
+            if v.kind != ViewKind::View || self.out.view_handles.contains_key(&v.name.name) {
+                continue;
+            }
+            let has_funcs = v.surface.as_deref().is_some_and(|surface| {
+                surface.members.iter().any(|m| {
+                    m.visibility == Visibility::Public
+                        && !m.modifiers.is_static
+                        && matches!(m.kind, TypeMemberKind::Func(_))
+                })
+            });
+            if let (Some(first), false) = (forwarded_refs(v).first(), has_funcs)
+                && let Some(TypeExpr { kind: TypeKind::Optional(target), .. }) = &first.ty
+            {
+                pending.push((v.name.name.clone(), (**target).clone()));
+            }
+        }
+        // A target that is a forwarding view waits for it; a cycle resolves as it stands.
+        while !pending.is_empty() {
+            let waiting: HashSet<String> = pending.iter().map(|(name, _)| name.clone()).collect();
+            let head = |t: &TypeExpr| match &t.kind {
+                TypeKind::Named { name, .. } => Some(name.name.clone()),
+                _ => None,
+            };
+            let (ready, wait): (Vec<_>, Vec<_>) = pending
+                .iter()
+                .cloned()
+                .partition(|(_, target)| head(target).is_none_or(|h| !waiting.contains(&h)));
+            let ready = if ready.is_empty() { wait.clone() } else { ready };
+            for (name, target) in &ready {
+                let ty = self.resolve_type(target);
+                self.out.view_handles.insert(name.clone(), ty);
+            }
+            pending.retain(|(name, _)| !ready.iter().any(|(done, _)| done == name));
+        }
+    }
+
+    /// A view's handle, when it has `public func`s (`struct Field: View { public func focus() }`):
+    /// a record of those functions, named in TS by its fields (`{ readonly focus: () => void }`),
+    /// what a parent's `ViewRef<Field>` holds and calls (`field?.focus()`).
+    fn declare_handle(&mut self, v: &ViewDecl) {
+        let Some(surface) = v.surface.as_deref() else { return };
+        if v.kind != ViewKind::View {
+            return;
+        }
+        let mut fields = Vec::new();
+        for member in &surface.members {
+            if member.visibility != Visibility::Public || member.modifiers.is_static {
+                continue;
+            }
+            let TypeMemberKind::Func(f) = &member.kind else { continue };
+            let ty = self.fn_signature(f);
+            fields.push(FieldDef {
+                name: f.name.name.clone(),
+                ty,
+                default: FieldDefault::None,
+                mutable: false,
+                null: false,
+            });
+        }
+        // `@Forwarded let ref: ViewRef<T>?`: the handle is `T`'s, resolved once every view of
+        // the file has its own (`forwarded_handles`).
+        let forwarded = forwarded_refs(v);
+        if let Some(first) = forwarded.first() {
+            for extra in &forwarded[1..] {
+                self.report(
+                    Diagnostic::error("B0101", extra.attr_span, "a view forwards one ref")
+                        .label("a second `@Forwarded`")
+                        .with_label(first.attr_span, "the ref it forwards")
+                        .help("keep one `@Forwarded let`: a caller's `.ref(r)` fills one")
+                        .spec("73-reactivity-compile-time"),
+                );
+            }
+            if !fields.is_empty() {
+                self.report(
+                    Diagnostic::error(
+                        "B0101",
+                        first.attr_span,
+                        format!("`{}` forwards its ref and has `public func`s", v.name.name),
+                    )
+                    .label("its handle would be the forwarded view's")
+                    .help("a view's handle is its `public func`s or a forwarded ref: make the functions internal, or drop `@Forwarded`")
+                    .spec("73-reactivity-compile-time"),
+                );
+            }
+            return;
+        }
+        if fields.is_empty() {
+            return;
+        }
+        let id = self.out.defs.len();
+        self.out.defs.push(Def {
+            name: format!("{}Handle", v.name.name),
+            generics: Vec::new(),
+            kind: DefKind::Struct(fields),
+            origin: Origin::Record,
+            class: None,
+            tagged: None,
+            own_init: false,
+            hashable: false,
+            error: false,
+            js_tag: None,
+        });
+        self.out.view_handles.insert(v.name.name.clone(), Ty::Adt(id, Vec::new()));
+    }
+
     /// A view's type: a function of its props, generic over its type parameters
     /// (`struct ProfileGridList<T: ProfileGridEntry>: View`), whose protocol bounds take a
     /// witness (passed as a prop) and whose shapes take none.
@@ -4273,6 +4397,8 @@ impl<'o> Checker<'o> {
                             ty
                         }
                         StateAttr::Ref => self.expr(&state.value, declared.as_ref()),
+                        // The caller's ref, `ViewRef<T>?`.
+                        StateAttr::Forwarded => declared.unwrap_or(Ty::Unknown),
                         // A bloom-data store or an environment key: its value is the store's.
                         _ => {
                             self.boundary(&state.value, None);
@@ -4283,10 +4409,14 @@ impl<'o> Checker<'o> {
                         // `@State private var id = UniqueID()`: a stable identity, never set.
                         StateAttr::State if self.out.unique_ids.contains(&state.value.id) => LocalKind::Hook,
                         StateAttr::State => LocalKind::State,
-                        StateAttr::Ref => LocalKind::Ref,
+                        StateAttr::Ref | StateAttr::Forwarded => LocalKind::Ref,
                         _ => LocalKind::Hook,
                     };
-                    vec![self.declare(&state.name, ty, kind)]
+                    let local = self.declare(&state.name, ty, kind);
+                    if state.attr == StateAttr::Forwarded {
+                        self.out.forwarded_refs.insert(local);
+                    }
+                    vec![local]
                 }
                 Member::Let(stmt) => {
                     self.hook_allowed = true;
@@ -4727,6 +4857,9 @@ impl<'o> Checker<'o> {
                         self.out.imported_screens.insert(local.name.clone());
                     }
                     let id = self.declare_unique(local, remap(ty, &map), kind.clone());
+                    if let Some(handle) = module.handles.get(&name.name) {
+                        self.out.view_handles.insert(local.name.clone(), remap(handle, &map));
+                    }
                     // An `EnvironmentKey` of that module: its value's type, for `@Environment(\.key)`.
                     if let Some(value) = module.key_values.get(&name.name) {
                         self.key_values.insert(id, remap(value, &map));
@@ -4950,6 +5083,7 @@ impl<'o> Checker<'o> {
                         self.modifier_decls.insert(v.name.name.clone(), modifier_keeps_state(v));
                     }
                     let ty = self.view_type(v);
+                    self.declare_handle(v);
                     self.declare(&v.name, ty, LocalKind::View);
                 }
                 // `public struct X: Screen` outside the app's routes: its module's named export
@@ -4982,6 +5116,7 @@ impl<'o> Checker<'o> {
                 _ => {}
             }
         } // A stored property whose type is its default's, for an importer.
+        self.forwarded_handles(file);
         self.infer_field_types(file, false);
     }
 
@@ -6147,7 +6282,9 @@ impl<'o> Checker<'o> {
             }
             ty
         };
-        if info.kind == LocalKind::Ref && self.frames.last().is_some_and(|f| f.render) {
+        if self.out.forwarded_refs.contains(&local) {
+            self.forwarded_read(name, a.target.span);
+        } else if info.kind == LocalKind::Ref && self.frames.last().is_some_and(|f| f.render) {
             self.ref_in_render(name, a.target.span);
         }
         if info.kind == LocalKind::State
@@ -6279,6 +6416,16 @@ impl<'o> Checker<'o> {
 
     /// A ref is read and written in handlers, effects and tasks; while the view draws
     /// it would not be what the next render sees.
+    /// `@Forwarded let ref`: the caller's ref (a function or an object), only passed on.
+    fn forwarded_read(&mut self, name: &str, span: Span) {
+        self.report(
+            Diagnostic::error("B0411", span, format!("`{name}` is a forwarded ref, only passed on"))
+                .label("the caller's ref, filled by the view it is passed to")
+                .help(format!("pass it on as is: `.ref({name})`; to call the view yourself, hold a `ViewRef` of your own"))
+                .spec("73-reactivity-compile-time"),
+        );
+    }
+
     fn ref_in_render(&mut self, name: &str, span: Span) {
         self.report(
             Diagnostic::error("B0411", span, format!("`{name}` is a `@ref`, used while the view draws"))
@@ -8810,6 +8957,8 @@ impl<'o> Checker<'o> {
                 if self.ref_object {
                     // `.ref(x)`: the ref itself, for the host view to fill.
                     self.out.ref_objects.insert(expr.id);
+                } else if self.out.forwarded_refs.contains(&local) {
+                    self.forwarded_read(name, expr.span);
                 } else if self.frames.last().is_some_and(|f| f.render) {
                     self.ref_in_render(name, expr.span);
                 }
@@ -11589,6 +11738,17 @@ fn any_leaves<'e>(expr: &'e Expr, op: BinaryOp, out: &mut Vec<&'e Expr>) {
     }
 }
 
+/// A view's `@Forwarded let`s (one, or B0101).
+fn forwarded_refs(v: &ViewDecl) -> Vec<&StateDecl> {
+    v.members
+        .iter()
+        .filter_map(|m| match m {
+            Member::State(s) if s.attr == StateAttr::Forwarded => Some(s),
+            _ => None,
+        })
+        .collect()
+}
+
 /// A `.bloom` module's public signatures as its importers see them: its types
 /// (numbered from 0), its type names and values, and the files they were
 /// read from, with their stamps.
@@ -11604,6 +11764,8 @@ struct Signatures {
     /// Its `EnvironmentKey`s' value types (`feedMode`: `FeedMode`), what an importer's
     /// `@Environment(\.feedMode)` reads.
     key_values: HashMap<String, Ty>,
+    /// Its views' handles (`Checker::view_handles`).
+    handles: HashMap<String, Ty>,
     /// Its `@Transparent` structs.
     transparent: HashSet<DefId>,
     /// Its enums declared `Comparable` (case order), and those it imports.
@@ -11768,6 +11930,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         named_aliases: sub.out.foreign_aliases.values().cloned().collect(),
         values,
         key_values,
+        handles: sub.out.view_handles.iter().map(|(name, ty)| (name.clone(), sub.zonk(ty))).collect(),
         transparent: std::mem::take(&mut sub.out.transparent),
         comparable: std::mem::take(&mut sub.comparable),
         modifiers: std::mem::take(&mut sub.modifier_decls),
@@ -11839,6 +12002,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
         named_aliases: HashSet::default(),
         values: HashMap::default(),
         key_values: HashMap::default(),
+        handles: HashMap::default(),
         transparent,
         comparable: HashSet::default(),
         modifiers: HashMap::default(),
