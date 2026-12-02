@@ -3835,6 +3835,10 @@ impl<'o> Checker<'o> {
         let frame = is_hook_name(&f.name.name).then_some(self.frames.len() - 1);
         let outer_frame = std::mem::replace(&mut self.hook_frame, frame);
         self.block(&f.body, Some(&ret));
+        // `func badge() -> ReactElement { Text("x") }`: the view it returns is that element.
+        if is_element(&self.resolve(&ret)) {
+            self.element_body(&f.body.stmts);
+        }
         if init {
             self.init_flow(f, &fn_ty.ret, failable);
         }
@@ -11173,10 +11177,16 @@ impl<'o> Checker<'o> {
     /// A closure; `boundary`: TS takes it, so untyped parameters are TS's to infer.
     /// A closure's result where TS takes a React element: a Bloom view it gives crosses as one.
     pub(crate) fn element_tail(&mut self, c: &Closure) {
+        self.element_body(&c.body);
+    }
+
+    /// What a body gives where a React element is wanted (a closure TS takes, a `func … ->
+    /// ReactElement`): each view it returns crosses as an element.
+    fn element_body(&mut self, body: &[Stmt]) {
         // `{ surface in return Text("Details") }` and an early `return Text(…)` in an `if` or a
         // `guard`: each view it returns is an element too (not a nested closure's).
-        self.element_returns(&c.body);
-        let Some(Stmt { kind: StmtKind::Expr(tail), .. }) = c.body.last() else { return };
+        self.element_returns(body);
+        let Some(Stmt { kind: StmtKind::Expr(tail), .. }) = body.last() else { return };
         // `{ nested in (Row(post: nested)) }`: the view inside the parentheses.
         let mut tail: &Expr = tail;
         while let ExprKind::Paren(inner) = &tail.kind {

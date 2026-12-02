@@ -1,0 +1,33 @@
+// A view where TS takes a React element beside something else (`icon: ReactNode | ComponentType`,
+// `trailing?: ReactElement | string`), and a Bloom function declared to return a React element
+// (`-> ReactElement`): each crosses as an element, `toElement(view)` (mc10's InsightsDashboard).
+import { type ReactElement } from "react"
+import { type StatItem, StatList } from "@/element-union"
+
+func badge(_ name: String) -> ReactElement {
+  Text(name).weight("bold")
+}
+
+func marker(_ live: Bool) -> ReactElement {
+  if live {
+    return Text("live")
+  }
+  return Text("idle")
+}
+
+public struct Stats: View {
+  let likes: String
+  let live: Bool
+
+  var body: some View {
+    let items: [StatItem] = [
+      { label: likes, icon: Text("heart").foreground("muted") },
+      { label: "more", icon: Text("chat"), trailing: live ? Text("new") : "old" },
+    ]
+    VStack {
+      StatList(items: items)
+      Embed(badge(likes))
+      Embed(marker(live))
+    }
+  }
+}
