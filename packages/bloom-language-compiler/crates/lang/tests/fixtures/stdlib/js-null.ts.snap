@@ -4,12 +4,12 @@ import { Date$$init$_$strategy, Date$$init$millisecondsSince1970, Date$$init$tim
 export interface Note {
   readonly id: string;
   readonly deletedAt: Date | null;
-  readonly editedBy?: string | null;
-  readonly tags?: (readonly string[]) | undefined;
+  editedBy?: string | null;
+  tags?: string[] | undefined;
 }
 
 export function Note$$decode(value: unknown, at: string): Note {
-return { id: String$$decode(jsonField(value, "id", at), "Note.id"), deletedAt: (Optional$$decode(jsonField(value, "deletedAt", at), "Note.deletedAt", Date$$decode) ?? null), editedBy: (Optional$$decode(jsonField(value, "editedBy", at), "Note.editedBy", String$$decode) ?? null), tags: Optional$$decode(jsonField(value, "tags", at), "Note.tags", Array$$decoder(String$$decode)) };
+return { id: String$$decode(jsonField(value, "id", at), "Note.id"), deletedAt: (Optional$$decode(jsonField(value, "deletedAt", at), "Note.deletedAt", Date$$decode) ?? null), editedBy: (Optional$$decode(jsonField(value, "editedBy", at), "Note.editedBy", String$$decode) ?? null), tags: (Optional$$decode(jsonField(value, "tags", at), "Note.tags", Array$$decoder(String$$decode)) as string[] | undefined) };
 }
 
 export function Note$$encode(value: Note): unknown {
