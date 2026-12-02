@@ -1234,11 +1234,30 @@ impl<'a> Emitter<'a> {
                 }
                 let shadowed =
                     |name: &str| frames.get(name).is_some_and(|(module, local)| *local && !*module);
+                // `push(href:)`, `replace(href:)`: the router's, never the standard library's
+                // `push(route)` the word was imported for, when no use of it is that one.
+                let href_moves: HashSet<&str> = self
+                    .ck
+                    .calls
+                    .values()
+                    .filter_map(|c| match c {
+                        CallRes::NavigateHref { replace } => Some(if *replace { "replace" } else { "push" }),
+                        _ => None,
+                    })
+                    .collect();
                 let specs: Vec<&ImportSpec> = specs
                     .iter()
                     .filter(|spec| {
                         let name = spec.name.name.as_str();
                         if synthesized && !spec.type_only && spec.alias.is_none() && shadowed(name) {
+                            return false;
+                        }
+                        if synthesized
+                            && !spec.type_only
+                            && spec.alias.is_none()
+                            && href_moves.contains(name)
+                            && !frames.contains_key(name)
+                        {
                             return false;
                         }
                         // Built for the DOM, a keyed query's hook is typed by the checker and
@@ -7273,6 +7292,22 @@ impl<'a> Emitter<'a> {
                 let href = call.args.first().map_or(Frag::of("\"/\""), |a| self.expr(&a.value));
                 let mut out = Frag::at(call.callee.span, "Embed($jsx($Redirect, { href: ");
                 out.f(href).s(" }))");
+                out
+            }
+            // `push(href: "/post/42")`, `replace(href:)`: the language router's moves, under names
+            // no import of the file's takes.
+            CallRes::NavigateHref { replace } => {
+                let move_name = if replace { "replace" } else { "push" };
+                if self.options.renderer == crate::Renderer::Dom {
+                    return self.dom_unsupported(
+                        call.callee.span,
+                        format!("`{move_name}(href:)` (the router's move)"),
+                    );
+                }
+                self.import_name(ROUTER, &format!("{move_name} as ${move_name}"));
+                let href = call.args.first().map_or(Frag::of("\"/\""), |a| self.expr(&a.value));
+                let mut out = Frag::at(call.callee.span, format!("${move_name}("));
+                out.f(href).s(")");
                 out
             }
             CallRes::Ok | CallRes::Err => {

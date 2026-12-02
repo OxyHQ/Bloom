@@ -14,5 +14,6 @@ export { routeParam, routeParams } from './route-params';
 export { usePathname } from '@oxy.so/bloom/panel-routing/expo-router';
 // `Redirect(to:)` in Bloom: expo-router's `<Redirect href>`, a deck panel's own on the web.
 export { Redirect } from '@oxy.so/bloom/panel-routing/expo-router';
+export { push, replace } from './href';
 export type { RouteParamKind } from './route-params';
 export type { PrimaryDestination } from './primary';
