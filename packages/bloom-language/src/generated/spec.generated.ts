@@ -1180,6 +1180,10 @@ export const COLORS = {
   "surfaceFill": {
     "paint": "surfaceFill",
     "web": null
+  },
+  "raisedFill": {
+    "paint": "raisedFill",
+    "web": null
   }
 } as const;
 

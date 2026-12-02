@@ -8,13 +8,14 @@ import {
 } from 'react';
 import { Platform } from 'react-native';
 import { useWindowBreakpoint } from '@oxy.so/bloom/hooks';
-import { useSurfaceFill } from '@oxy.so/bloom/styles';
+import { surfaceFillOn, useSurfaceFill, useSurfaceLevelValue } from '@oxy.so/bloom/styles';
 import {
   parseRgb,
   readThemePaint,
   withAlpha,
   type Theme,
   type ThemeColors,
+  useTheme,
 } from '@oxy.so/bloom/theme';
 
 import { COLORS } from './generated/spec.generated';
@@ -58,22 +59,64 @@ export interface PaintVariant {
 const IS_WEB = Platform.OS === 'web';
 const resolved = new WeakMap<ThemeColors, WeakMap<Paint, Record<string, unknown>>>();
 
-const surfacePalettes = new WeakMap<ThemeColors, Map<string, ThemeColors>>();
 /**
- * The palette a leaf paints with: the theme's, and the fill of the surface it
- * sits on as the `surfaceFill` role (Bloom's `useSurfaceFill()`), one palette
- * per theme and fill, so what it paints is built once for each.
+ * The surface a leaf is drawn on, what `OnSurface` hands it: its fill (the
+ * `surfaceFill` role, Bloom's `useSurfaceFill()`) and the level above it (the
+ * `raisedFill` role), as Bloom's Card fills itself there (`resolveSurfaceLayer`):
+ * the page's card on the page itself, else `surfaceFillOn` the fill.
  */
-function onSurface(colors: ThemeColors, fill: string): ThemeColors {
-  let byFill = surfacePalettes.get(colors);
+export interface Surface {
+  readonly fill: string;
+  readonly raised: string;
+}
+
+const surfaces = new WeakMap<Theme, Map<string, Surface>>();
+/** The surface of `fill` at `level` in `theme`, one object per theme and fill, so a palette is built once for each. */
+export function surfaceOf(theme: Theme, fill: string, level: number): Surface {
+  const onPage = level === 0 && fill === theme.colors.background;
+  // A fill is a colour, never empty: the page's own key.
+  const key = onPage ? '' : fill;
+  let byFill = surfaces.get(theme);
   if (byFill === undefined) {
     byFill = new Map();
-    surfacePalettes.set(colors, byFill);
+    surfaces.set(theme, byFill);
   }
-  let palette = byFill.get(fill);
+  let surface = byFill.get(key);
+  if (surface === undefined) {
+    surface = Object.freeze({
+      fill,
+      raised: onPage ? theme.colors.card : surfaceFillOn(theme, fill),
+    });
+    byFill.set(key, surface);
+  }
+  return surface;
+}
+
+/** The surface around the caller (Bloom's `useSurfaceFill()` and its level): what `OnSurface` hands a leaf. */
+export function useSurface(): Surface {
+  return surfaceOf(useTheme(), useSurfaceFill(), useSurfaceLevelValue());
+}
+
+const surfacePalettes = new WeakMap<ThemeColors, WeakMap<Surface, ThemeColors>>();
+/**
+ * The palette a leaf paints with: the theme's, with the surface it sits on as
+ * the `surfaceFill` and `raisedFill` roles, one palette per theme and
+ * surface, so what it paints is built once for each.
+ */
+function onSurface(colors: ThemeColors, surface: Surface): ThemeColors {
+  let bySurface = surfacePalettes.get(colors);
+  if (bySurface === undefined) {
+    bySurface = new WeakMap();
+    surfacePalettes.set(colors, bySurface);
+  }
+  let palette = bySurface.get(surface);
   if (palette === undefined) {
-    palette = Object.freeze({ ...colors, [COLORS.surfaceFill.paint]: fill }) as ThemeColors;
-    byFill.set(fill, palette);
+    palette = Object.freeze({
+      ...colors,
+      [COLORS.surfaceFill.paint]: surface.fill,
+      [COLORS.raisedFill.paint]: surface.raised,
+    }) as ThemeColors;
+    bySurface.set(surface, palette);
   }
   return palette;
 }
@@ -136,27 +179,30 @@ export function paletteColor(colors: ThemeColors, role: ColorName): string {
 }
 
 /**
- * A palette with the surface fill a leaf was handed (`OnSurface`): the
- * theme's own when it was handed none, as a leaf whose paint names no
- * `surfaceFill` never is.
+ * A palette with the surface a leaf was handed (`OnSurface`): the theme's own
+ * when it was handed none, as a leaf whose paint reads no surface never is.
  */
-export function withSurface(colors: ThemeColors, surface: string | undefined): ThemeColors {
+export function withSurface(colors: ThemeColors, surface: Surface | undefined): ThemeColors {
   return surface === undefined ? colors : onSurface(colors, surface);
 }
 
-/** Whether a role is the surface fill, which only a leaf drawn `OnSurface` can paint. */
-export const isSurfaceFill = (role: ColorName | undefined): boolean => role === 'surfaceFill';
+/**
+ * Whether a role is read from the surface (its fill, `surfaceFill`, or the
+ * level above it, `raisedFill`), which only a leaf drawn `OnSurface` can paint.
+ */
+export const isSurfaceFill = (role: ColorName | undefined): boolean =>
+  role === 'surfaceFill' || role === 'raisedFill';
 
 /** A leaf's props, as the renderer assembles them. */
 type LeafProps = Record<string, unknown>;
 
 /**
- * Reads the surface fill (Bloom's `useSurfaceFill()`) and draws `leaf` with
- * it as `surface`. Drawn only around a leaf that paints `surfaceFill`, so no
- * other leaf reads the surface's context: a node costs what its JSX does.
+ * Reads the surface (`useSurface()`) and draws `leaf` with it as `surface`.
+ * Drawn only around a leaf that paints from the surface, so no other leaf
+ * reads the surface's context: a node costs what its JSX does.
  */
 function OnSurface({ leaf, ...props }: { leaf: unknown } & LeafProps): ReactElement {
-  return createElement(leaf as ComponentType<LeafProps>, { ...props, surface: useSurfaceFill() });
+  return createElement(leaf as ComponentType<LeafProps>, { ...props, surface: useSurface() });
 }
 OnSurface.displayName = 'BloomOnSurface';
 
@@ -372,8 +418,8 @@ export interface PaintedProps {
    * node's host takes as a prop of its own, `NodeHostProps`).
    */
   drawnIn: Palette;
-  /** The surface fill, handed in by `OnSurface` when the paint names it. */
-  surface?: string;
+  /** The surface, handed in by `OnSurface` when the paint reads it. */
+  surface?: Surface;
   children?: ReactNode;
   [prop: string]: unknown;
 }

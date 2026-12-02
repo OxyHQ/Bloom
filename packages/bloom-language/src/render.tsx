@@ -1379,7 +1379,7 @@ function restsStill(motion: MotionPlan): boolean {
   );
 }
 
-/** Whether a modifier paints the surface fill (`.background('surfaceFill')`, `'surfaceFill/50'`). */
+/** Whether a modifier paints from the surface (`.background('surfaceFill')`, `'surfaceFill/50'`, `'raisedFill'`). */
 function namesSurfaceFill(modifier: Modifier): boolean {
   const value = (modifier as { value?: unknown }).value;
   return typeof value === 'string' && isSurfaceFill(value.split('/')[0] as ColorName);
@@ -2323,16 +2323,17 @@ function gradientInk(palette: Palette, token: InkToken): string {
   if (fixed !== undefined) return fixed;
   const ref = ink(token);
   if (typeof ref === 'string') return ref;
-  // The surface's own fill is its leaf's to paint (`OnSurface`), and a gradient has none: the
-  // checker refuses it, and TS gets the page's background rather than no colour.
+  // The surface's own fill (and the level above it) is its leaf's to paint (`OnSurface`), and a
+  // gradient has none: the checker refuses it, and TS gets the page's (its background, its card)
+  // rather than no colour.
+  const page =
+    ref.role === 'surfaceFill' ? 'background' : ref.role === 'raisedFill' ? 'card' : null;
   const named =
-    ref.role === 'surfaceFill'
-      ? role(
-          ref.opacity === undefined
-            ? 'background'
-            : (`background/${ref.token.split('/')[1]}` as ColorToken),
-        )
-      : ref;
+    page === null
+      ? ref
+      : role(
+          ref.opacity === undefined ? page : (`${page}/${ref.token.split('/')[1]}` as ColorToken),
+        );
   if (IS_WEB && COLORS[named.role].web !== null) return webInk(named);
   return themeColor(palette.paint, named);
 }

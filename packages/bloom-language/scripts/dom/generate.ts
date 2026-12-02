@@ -53,6 +53,22 @@ const scale = (name: string) =>
       ([k, v]) => k !== '$comment' && String(v) !== k,
     ),
   );
+/**
+ * The roles no CSS variable of the theme holds (the spec's `null`), read from the surface the view
+ * is on: the fill a container publishes (`--bloom-surface`, else the page's background) and the
+ * level above it (`--bloom-surface-raised`, published beside it; else the page's card, as Bloom's
+ * Card fills a card on the page).
+ */
+const SURFACE_READS: Readonly<Record<string, string>> = {
+  surfaceFill: 'var(--bloom-surface, var(--background))',
+  raisedFill: 'var(--bloom-surface-raised, var(--card))',
+};
+function surfaceRead(role: string): string {
+  const css = SURFACE_READS[role];
+  if (css === undefined)
+    throw new Error(`the spec's colour role ${role} has no web value, and no surface reads it`);
+  return css;
+}
 const colors = Object.fromEntries(
   Object.entries(spec.colors as Record<string, unknown>)
     .filter(([k, v]) => k !== '$comment' && Array.isArray(v))
@@ -60,7 +76,7 @@ const colors = Object.fromEntries(
       const web = (v as [string, string | null])[1];
       const css =
         web == null
-          ? 'currentColor'
+          ? surfaceRead(k)
           : web.startsWith('#') || web === 'transparent'
             ? web
             : `var(--${web})`;

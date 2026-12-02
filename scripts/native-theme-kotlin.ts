@@ -141,11 +141,15 @@ function colorRoles(fields: Set<string>): string {
     const [, css] = value as [string, string | null];
     const name = tokenName(role);
     // No theme colour holds the surface fill (the spec's `$comment`): the fill of the surface the
-    // view sits on, which an island's host hands it (`backing`), else the page's background.
+    // view sits on, which an island's host hands it (`backing`), else the page's background. The
+    // raised fill is its next level, as Bloom's Card fills it (`resolveSurfaceLayer`): the page's
+    // card on the page, else `surfaceFillOn` the backing.
     if (css === null) {
-      lines.push(
-        `  val ${name}: Color @Composable @ReadOnlyComposable get() = LocalBacking.current ?: BloomTheme.palette.background`,
-      );
+      const read =
+        role === 'raisedFill'
+          ? 'LocalBacking.current?.let { surfaceFillOn(it) } ?: BloomTheme.palette.card'
+          : 'LocalBacking.current ?: BloomTheme.palette.background';
+      lines.push(`  val ${name}: Color @Composable @ReadOnlyComposable get() = ${read}`);
       continue;
     }
     if (css.startsWith('#')) {
