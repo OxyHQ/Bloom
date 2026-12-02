@@ -45,8 +45,17 @@ fn confirm_and_alert_are_the_standard_librarys() {
     let path = root.join("Sources/Posts/Delete.bloom");
     let out = compile(DELETE, &path.to_string_lossy(), &Options::default());
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("import { confirm, alert } from \"../../.bloom/std/Bloom/Dialogs.bloom\";"), "{}", out.code);
-    assert!(out.code.contains("confirm(\"Delete post?\", \"This can't be undone.\", \"Delete\", undefined, true)"), "{}", out.code);
+    assert!(
+        out.code.contains("import { confirm, alert } from \"../../.bloom/std/Bloom/Dialogs.bloom\";"),
+        "{}",
+        out.code
+    );
+    assert!(
+        out.code
+            .contains("confirm(\"Delete post?\", \"This can't be undone.\", \"Delete\", undefined, true)"),
+        "{}",
+        out.code
+    );
     let std = root.join(".bloom/std/Bloom");
     let sidecar = std::fs::read_to_string(std.join("dialogs.ts")).unwrap();
     assert!(sidecar.contains("from '@oxy.so/bloom/surfaces'"), "{sidecar}");
