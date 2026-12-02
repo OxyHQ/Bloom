@@ -29,7 +29,7 @@ fn a_set_line_height_is_react_natives_line_box() {
     assert!(line_box.contains("line.isSp -> line.value"), "{line_box}");
     assert!(line_box.contains("line.isEm && size.isSp -> line.value * size.value"), "{line_box}");
     assert!(line_box.contains("kotlin.math.ceil(with(density) {"), "{line_box}");
-    let whole = function(&views, "internal fun wholePx(");
+    let whole = function(&views, "private fun wholePxOf(");
     assert!(whole.contains("val box = rnLineBox(style.lineHeight, size, density)"), "{whole}");
     // Given to Compose as an em of the whole font, a hundredth under the box (Compose ceils it).
     assert!(
@@ -60,14 +60,14 @@ fn every_text_the_runtime_draws_goes_through_whole_px() {
 #[test]
 fn a_text_that_names_no_face_is_set_in_blooms_sans() {
     let views = runtime("Views.kt");
-    let whole = function(&views, "internal fun wholePx(");
+    let whole = function(&views, "private fun wholePxOf(");
     assert!(
-        whole.contains(
-            "val style = if (text.fontFamily == null) text.copy(fontFamily = BloomFonts.sans()) else text"
-        ),
+        whole.contains("val style = if (sans != null) text.copy(fontFamily = sans) else text"),
         "the runtime's own labels (Button, tabs, rows) were drawn in Roboto:\n{whole}"
     );
-    // `wholePx` is read-only, so the face it calls is too.
+    let call = function(&views, "internal fun wholePx(");
+    assert!(call.contains("val sans = if (text.fontFamily == null) BloomFonts.sans() else null"), "{call}");
+    // The face is read-only: no group of its own in every text.
     assert!(views.contains(
         "  @Composable\n  @androidx.compose.runtime.ReadOnlyComposable\n  fun sans(): androidx.compose.ui.text.font.FontFamily {"
     ));
@@ -76,8 +76,11 @@ fn a_text_that_names_no_face_is_set_in_blooms_sans() {
 #[test]
 fn a_line_box_under_the_faces_own_cuts_the_first_and_last_lines_too() {
     let views = runtime("Views.kt");
-    let whole = function(&views, "internal fun wholePx(");
-    assert!(whole.contains("return if (box > 0f) shrunkLines(sized, box, whole) else sized"), "{whole}");
+    let whole = function(&views, "private fun wholePxOf(");
+    assert!(
+        whole.contains("return if (box > 0f) shrunkLines(sized, box, whole, fonts) else sized"),
+        "{whole}"
+    );
     let shrunk = function(&views, "private fun shrunkLines(");
     // Only textStyleOf's untrimmed set line height, and only under the face's own line.
     assert!(
@@ -86,7 +89,7 @@ fn a_line_box_under_the_faces_own_cuts_the_first_and_last_lines_too() {
         ),
         "{shrunk}"
     );
-    assert!(shrunk.contains("if (box >= faceLine(face, px)) return style"), "{shrunk}");
+    assert!(shrunk.contains("if (box >= faceLine(style, px, fonts)) return style"), "{shrunk}");
     // Compose's fixed mode pads a shrunk first top and last bottom back to the face's (the stat
     // labels' 52 px box at a 44 px Inter came out at 54); tight mode, trimmed at both ends, keeps
     // every line at the box, as React Native's CustomLineHeightSpan cuts them.
@@ -95,4 +98,22 @@ fn a_line_box_under_the_faces_own_cuts_the_first_and_last_lines_too() {
     assert!(shrunk.contains("lines.alignment,"), "{shrunk}");
     let face = function(&views, "private fun faceLine(");
     assert!(face.contains("metrics.descent - metrics.ascent"), "{face}");
+}
+
+#[test]
+fn the_whole_pixel_style_is_worked_out_once_per_text_and_style() {
+    let views = runtime("Views.kt");
+    // native-parity-6's perf pair (12-02): the style was rebuilt, and the face resolved, on every
+    // recomposition of every text; a fling composes many rows.
+    let call = function(&views, "internal fun wholePx(");
+    assert!(
+        call.contains("androidx.compose.runtime.remember(text, sans, density, fonts) { wholePxOf(text, sans, density, fonts) }"),
+        "{call}"
+    );
+    // The face's line is cached by the style's font and size, bounded, and never keyed by the
+    // resolved Typeface: such a key would keep every face the resolver reloads (and its native memory) alive.
+    assert!(views.contains("private val faceLines = android.util.LruCache<FaceKey, Int>(64)"));
+    assert!(!views.contains("ConcurrentHashMap<Pair<android.graphics.Typeface?"));
+    let face = function(&views, "private fun faceLine(");
+    assert!(face.contains("faceLines.get(key)?.let { return it }"), "{face}");
 }

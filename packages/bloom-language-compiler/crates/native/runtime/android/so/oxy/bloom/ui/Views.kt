@@ -680,12 +680,23 @@ internal fun textStyleOf(
  * Roboto, narrower than Inter ("Create account" 324 px against React Native's 347 on the 8a).
  */
 @Composable
-@androidx.compose.runtime.ReadOnlyComposable
 internal fun wholePx(text: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.TextStyle {
-  val style = if (text.fontFamily == null) text.copy(fontFamily = BloomFonts.sans()) else text
+  val sans = if (text.fontFamily == null) BloomFonts.sans() else null
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val fonts = androidx.compose.ui.platform.LocalFontFamilyResolver.current
+  // Worked out once per text and style, not on every recomposition: a fling composes many rows.
+  return androidx.compose.runtime.remember(text, sans, density, fonts) { wholePxOf(text, sans, density, fonts) }
+}
+
+private fun wholePxOf(
+  text: androidx.compose.ui.text.TextStyle,
+  sans: androidx.compose.ui.text.font.FontFamily?,
+  density: androidx.compose.ui.unit.Density,
+  fonts: androidx.compose.ui.text.font.FontFamily.Resolver,
+): androidx.compose.ui.text.TextStyle {
+  val style = if (sans != null) text.copy(fontFamily = sans) else text
   val size = style.fontSize
   if (!size.isSp) return style
-  val density = androidx.compose.ui.platform.LocalDensity.current
   val px = with(density) { size.toPx() }
   val whole = kotlin.math.ceil(px)
   if (whole <= 0f) return style
@@ -709,7 +720,7 @@ internal fun wholePx(text: androidx.compose.ui.text.TextStyle): androidx.compose
       lineHeight = lineHeight,
     )
   }
-  return if (box > 0f) shrunkLines(sized, box, whole) else sized
+  return if (box > 0f) shrunkLines(sized, box, whole, fonts) else sized
 }
 
 /**
@@ -721,20 +732,15 @@ internal fun wholePx(text: androidx.compose.ui.text.TextStyle): androidx.compose
  * keeps them at the box. A box at or over the face's line keeps [textStyleOf]'s untrimmed style,
  * its extra split above and below every line.
  */
-@Composable
-@androidx.compose.runtime.ReadOnlyComposable
-private fun shrunkLines(style: androidx.compose.ui.text.TextStyle, box: Float, px: Float): androidx.compose.ui.text.TextStyle {
+private fun shrunkLines(
+  style: androidx.compose.ui.text.TextStyle,
+  box: Float,
+  px: Float,
+  fonts: androidx.compose.ui.text.font.FontFamily.Resolver,
+): androidx.compose.ui.text.TextStyle {
   val lines = style.lineHeightStyle ?: return style
   if (lines.trim != androidx.compose.ui.text.style.LineHeightStyle.Trim.None) return style
-  val face = runCatching {
-    androidx.compose.ui.platform.LocalFontFamilyResolver.current.resolve(
-      style.fontFamily,
-      style.fontWeight ?: androidx.compose.ui.text.font.FontWeight.Normal,
-      style.fontStyle ?: androidx.compose.ui.text.font.FontStyle.Normal,
-      style.fontSynthesis ?: androidx.compose.ui.text.font.FontSynthesis.All,
-    ).value as? android.graphics.Typeface
-  }.getOrNull()
-  if (box >= faceLine(face, px)) return style
+  if (box >= faceLine(style, px, fonts)) return style
   return style.copy(
     lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
       lines.alignment,
@@ -744,14 +750,35 @@ private fun shrunkLines(style: androidx.compose.ui.text.TextStyle, box: Float, p
   )
 }
 
-private val faceLines = java.util.concurrent.ConcurrentHashMap<Pair<android.graphics.Typeface?, Float>, Int>()
+private data class FaceKey(
+  val family: androidx.compose.ui.text.font.FontFamily?,
+  val weight: androidx.compose.ui.text.font.FontWeight?,
+  val style: androidx.compose.ui.text.font.FontStyle?,
+  val px: Float,
+)
+
+/**
+ * The faces' lines, a few dozen at most (a face and a size each). Keyed by the style's font, never
+ * by the resolved Typeface: a key holding a Typeface would keep every face the resolver reloads
+ * (and its font file's native memory) alive.
+ */
+private val faceLines = android.util.LruCache<FaceKey, Int>(64)
 
 /** The face's own line at [px], in whole pixels: its descent less its ascent, as a line measures it. */
-private fun faceLine(face: android.graphics.Typeface?, px: Float): Int =
-  faceLines.getOrPut(face to px) {
-    val metrics = android.graphics.Paint().apply { typeface = face; textSize = px }.fontMetricsInt
-    metrics.descent - metrics.ascent
-  }
+private fun faceLine(style: androidx.compose.ui.text.TextStyle, px: Float, fonts: androidx.compose.ui.text.font.FontFamily.Resolver): Int {
+  val key = FaceKey(style.fontFamily, style.fontWeight, style.fontStyle, px)
+  faceLines.get(key)?.let { return it }
+  val face = runCatching {
+    fonts.resolve(
+      style.fontFamily,
+      style.fontWeight ?: androidx.compose.ui.text.font.FontWeight.Normal,
+      style.fontStyle ?: androidx.compose.ui.text.font.FontStyle.Normal,
+      style.fontSynthesis ?: androidx.compose.ui.text.font.FontSynthesis.All,
+    ).value as? android.graphics.Typeface
+  }.getOrNull()
+  val metrics = android.graphics.Paint().apply { typeface = face; textSize = px }.fontMetricsInt
+  return (metrics.descent - metrics.ascent).also { faceLines.put(key, it) }
+}
 
 /**
  * React Native's line box for a set line height, in whole pixels (0 when none is set): the line
