@@ -82,6 +82,8 @@ object Icons {
   val externalLink = IconData(listOf("M10 6V8H5V19H16V14H18V20C18 20.5523 17.5523 21 17 21H4C3.44772 21 3 20.5523 3 20V7C3 6.44772 3.44772 6 4 6H10ZM21 3V11H19L18.9999 6.413L11.2071 14.2071L9.79289 12.7929L17.5849 5H13V3H21Z"), 24f, 24f, null)
   /** `.sparkling`: RiSparklingLine. */
   val sparkling = IconData(listOf("M14 4.4375C15.3462 4.4375 16.4375 3.34619 16.4375 2H17.5625C17.5625 3.34619 18.6538 4.4375 20 4.4375V5.5625C18.6538 5.5625 17.5625 6.65381 17.5625 8H16.4375C16.4375 6.65381 15.3462 5.5625 14 5.5625V4.4375ZM1 11C4.31371 11 7 8.31371 7 5H9C9 8.31371 11.6863 11 15 11V13C11.6863 13 9 15.6863 9 19H7C7 15.6863 4.31371 13 1 13V11ZM4.87601 12C6.18717 12.7276 7.27243 13.8128 8 15.124 8.72757 13.8128 9.81283 12.7276 11.124 12 9.81283 11.2724 8.72757 10.1872 8 8.87601 7.27243 10.1872 6.18717 11.2724 4.87601 12ZM17.25 14C17.25 15.7949 15.7949 17.25 14 17.25V18.75C15.7949 18.75 17.25 20.2051 17.25 22H18.75C18.75 20.2051 20.2051 18.75 22 18.75V17.25C20.2051 17.25 18.75 15.7949 18.75 14H17.25Z"), 24f, 24f, null)
+  /** `.more`: RiMoreLine. */
+  val more = IconData(listOf("M4.5 10.5C3.675 10.5 3 11.175 3 12C3 12.825 3.675 13.5 4.5 13.5C5.325 13.5 6 12.825 6 12C6 11.175 5.325 10.5 4.5 10.5ZM19.5 10.5C18.675 10.5 18 11.175 18 12C18 12.825 18.675 13.5 19.5 13.5C20.325 13.5 21 12.825 21 12C21 11.175 20.325 10.5 19.5 10.5ZM12 10.5C11.175 10.5 10.5 11.175 10.5 12C10.5 12.825 11.175 13.5 12 13.5C12.825 13.5 13.5 12.825 13.5 12C13.5 11.175 12.825 10.5 12 10.5Z"), 24f, 24f, null)
   /** `.pushpin`: RiPushpinLine. */
   val pushpin = IconData(listOf("M13.8273 1.69L22.3126 10.1753L20.8984 11.5895L20.1913 10.8824L15.9486 15.125L15.2415 18.6606L13.8273 20.0748L9.58466 15.8321L4.63492 20.7819L3.2207 19.3677L8.17045 14.4179L3.92781 10.1753L5.34202 8.76107L8.87756 8.05396L13.1202 3.81132L12.4131 3.10422L13.8273 1.69ZM14.5344 5.22554L9.86358 9.89637L7.0417 10.4607L13.5418 16.9609L14.1062 14.139L18.7771 9.46818L14.5344 5.22554Z"), 24f, 24f, null)
   /** `.group`: RiGroupLine. */
@@ -195,6 +197,7 @@ object Icons {
     icon === settings -> settingsFill
     icon === megaphone -> megaphoneFill
     icon === notification3 -> notification3Fill
+    icon === more -> moreFill
     icon === group -> groupFill
     icon === search -> searchFill
     icon === home5 -> home5Fill
@@ -211,7 +214,6 @@ object Icons {
     "share" -> share to share
     "bookmark" -> bookmark to bookmarkFill
     "verifiedBadgeFill" -> verifiedBadgeFill to verifiedBadgeFill
-    "moreFill" -> moreFill to moreFill
     "repeat2" -> repeat2 to repeat2
     "sendPlane" -> sendPlane to sendPlaneFill
     "volumeMute" -> volumeMute to volumeMute
@@ -238,6 +240,7 @@ object Icons {
     "upload2" -> upload2 to upload2
     "externalLink" -> externalLink to externalLink
     "sparkling" -> sparkling to sparkling
+    "more" -> more to moreFill
     "pushpin" -> pushpin to pushpin
     "group" -> group to groupFill
     "chat3" -> chat3 to chat3

@@ -22,6 +22,8 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          "mapPin", "flower", "arrowRightS", "lineChart", "hand", "notification3",
          "notification3Fill", "sendPlaneFill", "link", "arrowRightUp", "upload2",
          "externalLink", "sparkling",
+         # The profile header's ⋯ menu (ProfileMenu).
+         "more",
          # Profile: the pinned post's context line, and a community's badge.
          "pushpin", "group",
          # Notifications: the action badges (notificationDescriptors).
