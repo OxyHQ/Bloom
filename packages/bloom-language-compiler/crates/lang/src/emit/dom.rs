@@ -1019,6 +1019,24 @@ impl Emitter<'_> {
                 }
                 self.dom_select(expr.span, tests, arms, reactive)
             }
+            // `c ? Text("a") : Text("b")`: the branch `if c { … } else { … }` is, switched when `c`
+            // changes. (A ternary of components named as values, a glyph's, stays a value.)
+            ExprKind::Ternary(cond, then, otherwise)
+                if !self.dom_component_ref(then) && !self.dom_component_ref(otherwise) =>
+            {
+                let Some((test, reactive)) = self.dom_condition(&Cond::Expr(cond.clone())) else {
+                    return self.expr(expr);
+                };
+                let arms = [then, otherwise]
+                    .map(|arm| {
+                        self.dom_branch(std::slice::from_ref(&Stmt {
+                            kind: StmtKind::Expr((**arm).clone()),
+                            span: arm.span,
+                        }))
+                    })
+                    .to_vec();
+                self.dom_select(expr.span, vec![test], arms, reactive)
+            }
             ExprKind::Match(m) => {
                 let patterns: Vec<&Pattern> = m.arms.iter().map(|a| &a.pattern).collect();
                 let reactive = self.dom_reactive(&m.scrutinee);
@@ -1067,6 +1085,18 @@ impl Emitter<'_> {
                 Self::dom_thunk(prelude, value).wrap(&format!("{r}("), ")")
             }
             _ => self.expr(expr),
+        }
+    }
+
+    /// Whether `expr` names a TS component as a value (`RiHeartLine`), not a view drawn.
+    fn dom_component_ref(&self, expr: &Expr) -> bool {
+        match &expr.kind {
+            ExprKind::Paren(inner) => self.dom_component_ref(inner),
+            ExprKind::Name(_) => matches!(
+                self.ck.names.get(&expr.id),
+                Some(NameRes::Local(local)) if matches!(self.ck.locals[*local].kind, LocalKind::Component { .. })
+            ),
+            _ => false,
         }
     }
 
