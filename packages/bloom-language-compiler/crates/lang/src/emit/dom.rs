@@ -1560,7 +1560,7 @@ impl Emitter<'_> {
             None => "$new".to_string(),
         };
         let ts = self.ts_type(ty);
-        let same = self.equal("$a", "$b", ty, &mut Vec::new());
+        let same = self.equal_site("$a", "$b", ty);
         let body = self.block_body(&trailing.body, Tail::Discard, None);
         let asyn = if info.is_some_and(|i| i.is_async) { "async " } else { "" };
         let mut line = Frag::at(call.callee.span, format!("{on_change}<{ts}>("));

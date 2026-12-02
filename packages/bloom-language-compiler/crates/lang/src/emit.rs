@@ -5161,7 +5161,7 @@ impl<'a> Emitter<'a> {
             // Field by field, on paths: an operand that is not one is read once, into a temp.
             let a = self.path_or_temp(lhs);
             let b = self.path_or_temp(rhs);
-            let same = self.equal(&a, &b, &ty, &mut Vec::new());
+            let same = self.equal_site(&a, &b, &ty);
             return if op == BinaryOp::Ne { Frag::of(format!("!({same})")) } else { Frag::of(same) };
         }
         let left = self.operand(lhs);
@@ -8085,6 +8085,23 @@ impl Emitter<'_> {
     /// Whether `a` and `b` (paths) are equal as values of `ty`, inline; a
     /// recursive type compares through a module function. `seen`: the types
     /// being expanded.
+    /// core34 measurement (not for main): one comparison site, by BLOOM_EQ_MODE.
+    pub(crate) fn equal_site(&mut self, a: &str, b: &str, ty: &Ty) -> String {
+        let inline = self.equal(a, b, ty, &mut Vec::new());
+        if inline == format!("{a} === {b}") {
+            return inline;
+        }
+        match std::env::var("BLOOM_EQ_MODE").as_deref() {
+            Ok("mark") => format!("/*EQ<*/({inline})/*>EQ*/"),
+            Ok("helper") => format!("$eq({a}, {b})"),
+            Ok("fn") => {
+                let name = self.eq_helper(ty);
+                format!("{name}({a}, {b})")
+            }
+            _ => inline,
+        }
+    }
+
     fn equal(&mut self, a: &str, b: &str, ty: &Ty, seen: &mut Vec<DefId>) -> String {
         if crate::check::equality(&self.ck.defs, ty) == crate::check::Equality::Identity {
             return format!("{a} === {b}");
@@ -10270,7 +10287,7 @@ impl<'a> Emitter<'a> {
         if let Some(new) = params.get(1) {
             self.aliases.insert(*new, value.clone());
         }
-        let same = self.equal(&old, &value, ty, &mut Vec::new());
+        let same = self.equal_site(&old, &value, ty);
         let body = self.block_body(&trailing.body, Tail::Discard, None);
         let mut line = Frag::at(
             call.callee.span,
