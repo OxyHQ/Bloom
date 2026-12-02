@@ -1,0 +1,16 @@
+// `.clipped()` on Kotlin: the view's content inside its bounds (React Native's `overflow:
+// "hidden"`), rounded by its `.corner(…)`; `.clipped(false)` clips nothing. PostItem's quote and
+// poll cards clip to their corners.
+public struct QuoteCard: View {
+  let text: String
+  let open: Bool
+
+  var body: some View {
+    VStack(spacing: .sm) {
+      VStack { Text(text) }.padding(.md).corner(.lg).clipped()
+      VStack { Text(text) }.clipped()
+      VStack { Text(text) }.corner(.md).clipped(open)
+      VStack { Text(text) }.clipped(false)
+    }
+  }
+}
