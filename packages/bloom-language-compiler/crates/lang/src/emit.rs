@@ -1551,6 +1551,10 @@ impl<'a> Emitter<'a> {
     /// `Record<string, V>`), as a TS reader that writes the struct (a backend's document) has it.
     /// `vars`: the struct is written Swift's way (`Checked::swift_structs`).
     fn ts_field(&mut self, field: &FieldDef, vars: bool) -> String {
+        // A fixed `let` (`let paid = false`): its literal is its type.
+        if let Some(text) = field.fixed() {
+            return format!("readonly {}: {text};", prop_key(&field.name));
+        }
         let mutable = vars && field.mutable;
         let readonly = if mutable { "" } else { "readonly " };
         // A field whose default is `none` may be left out (`readonly boosts?: number`), as a TS
