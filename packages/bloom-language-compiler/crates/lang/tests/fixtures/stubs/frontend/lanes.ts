@@ -1,6 +1,6 @@
 // A TS hook whose return type TS infers (emit/ts_child_foreign_line): Bloom cannot read its type,
 // so `lane.name` is TS's own value there.
-import type { ReactNode } from "react";
+import type { ReactNode } from 'react';
 
 export interface Lane {
   id: string;
