@@ -949,6 +949,99 @@ button {
 }
 /*end*/
 
+/*needs:bl-ab*/
+/* An action bar (`engagement-bar/EngagementBar.tsx`, its paint `paint.ts`): a row of actions that
+   bleeds by an action's side padding, its trailing group filling what they leave and packing its
+   own at the far edge. Its size's glyph and count (`--bl-ab-icon`, `--bl-ab-count`) and its
+   colours are generated. */
+.bl-ab {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 0;
+  margin: 0 -6px;
+}
+.bl-ab-trailing {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 0;
+}
+/* An action (`EngagementAction.tsx`): react-native-web's pressable, a pill round its glyph and
+   count, in the rest colour, or its tone's while it is on (`aria-pressed`). Under a pointer or
+   held, its tone's wash (white on an image); a keyboard focus is ringed 2 px out. */
+.bl-act {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 0;
+  padding: 2px 6px;
+  border-radius: 9999px;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 150ms ease;
+  color: var(--bl-ab-rest);
+  --bl-act-tone: var(--bl-act-primary);
+  --bl-act-wash: var(--bl-act-primary-wash);
+}
+.bl-act[aria-pressed="true"] {
+  color: var(--bl-act-tone);
+}
+.bl-act > svg {
+  width: var(--bl-ab-icon);
+  height: var(--bl-ab-icon);
+}
+.bl-act-count {
+  position: relative;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    sans-serif;
+  font-size: var(--bl-ab-count);
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.bl-act[aria-pressed="true"] > .bl-act-count {
+  font-weight: 600;
+}
+.bl-act:not(:disabled):not([aria-disabled="true"]):hover,
+.bl-act:not(:disabled):not([aria-disabled="true"]):active {
+  background-color: var(--bl-ab-wash, var(--bl-act-wash));
+}
+.bl-act:disabled,
+.bl-act[aria-disabled="true"] {
+  cursor: default;
+}
+.bl-act:focus-visible {
+  outline: 2px solid var(--bl-ab-ring);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-act {
+    transition: none;
+  }
+}
+/*end*/
+
 /*needs:bl-trust*/
 /* TrustBadge (`trust-badge/TrustBadge.tsx`): a box of its size centring the seal. */
 .bl-trust {

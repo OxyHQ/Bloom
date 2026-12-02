@@ -61,6 +61,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("field.ts", include_str!("../../../../bloom-language/src/dom/field.ts")),
     ("trust-badge.ts", include_str!("../../../../bloom-language/src/dom/trust-badge.ts")),
     ("trust-badge.generated.ts", include_str!("../../../../bloom-language/src/dom/trust-badge.generated.ts")),
+    ("action-bar.ts", include_str!("../../../../bloom-language/src/dom/action-bar.ts")),
 ];
 
 /// Whether the DOM's glyph table (`glyphs.generated.ts`) draws `name`: Bloom's one-path glyphs in a

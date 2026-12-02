@@ -1,0 +1,62 @@
+// Action bars on the DOM (ADR 0004): Bloom's `EngagementBar` as a post row draws it. Like, reply,
+// repost, send and share, then save (and translate) pushed to the far edge; counts in a format of
+// the app's, a zero hidden, a toggled action in its tone; and a bar at each size. A press is
+// written to a line.
+
+func compact(_ n: Int) -> String {
+  n >= 1000 ? "\(n / 1000)K" : "\(n)"
+}
+
+public struct ActionBars: View {
+  @State private var liked = false
+  @State private var likes = 41
+  @State private var reposted = true
+  @State private var saved = false
+  @State private var translated = false
+  @State private var shares = 0
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        ActionBar {
+          Action(.like, "Like")
+          .count(likes)
+          .active(liked)
+          .tint(.error)
+          .onPress {
+            likes = liked ? likes - 1 : likes + 1
+            liked = !liked
+          }
+          .testID("like")
+          Action(.reply, "Reply").count(1200).onPress { shares += 0 }.testID("reply")
+          Action(.repost, "Repost options").count(3).active(reposted).tint(.success).onPress { reposted = !reposted }.testID("repost")
+          Action(.sendPlane, "Send in Allo").onPress { shares += 1 }.testID("send")
+          Action(.share, "Share").onPress { shares += 1 }.testID("share")
+        }
+        .trailing {
+          Action(.bookmark, "Save").count(saved ? 1 : 0).active(saved).onPress { saved = !saved }.testID("save")
+          Action(.translate2, "Translate").active(translated).onPress { translated = !translated }.testID("translate")
+        }
+        .countFormat(compact)
+        .frame(width: .full)
+        ActionBar {
+          Action(.like, "Like").count(0)
+          Action(.reply, "Reply").count(7)
+          Action(.share, "Share")
+        }
+        ActionBar {
+          Action(.like, "Like").count(5).active(true).tint(.error)
+          Action(.reply, "Reply").count(12)
+        }
+        .size(.sm)
+        ActionBar {
+          Action(.like, "Like").count(5)
+          Action(.reply, "Reply").count(12)
+        }
+        .size(.lg)
+        Text("likes=\(likes) liked=\(liked) reposted=\(reposted) saved=\(saved) translated=\(translated) shares=\(shares)").testID("out")
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

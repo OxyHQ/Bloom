@@ -129,4 +129,13 @@ if [ "$view" = "Settings/TrustBadges" ]; then
     --expect '1:out=score=92 pressed=1 rows=0' --expect '2:out=score=92 pressed=1 rows=1' \
     --expect '6:out=score=-28 pressed=1 rows=1' | tail -1
 fi
+# A screen of action bars: a like toggled on and off (its count and pressed state with it), a
+# repost and a save, Tab through the actions, and Enter on one, on both paths.
+if [ "$view" = "Settings/ActionBars" ]; then
+  node "$here/verify-inputs.mjs" --react "$out/react" --dom "$out/dom" \
+    --steps 'press:like;press:repost;press:save;press:like;press:translate;tab;tab;key:Enter;press:send' \
+    --expect '1:out=likes=42 liked=true reposted=true saved=false translated=false shares=0' \
+    --expect '4:out=likes=41 liked=false reposted=false saved=true translated=false shares=0' \
+    --expect '9:out=likes=41 liked=false reposted=false saved=true translated=true shares=1' | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

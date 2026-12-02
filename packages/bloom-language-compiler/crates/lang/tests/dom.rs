@@ -1278,3 +1278,40 @@ fn trust_badges_are_the_runtimes_nodes() {
     assert!(js.contains("m$onPress(TrustBadge(60), "), "{js}");
     assert!(!js.contains("\"react"), "{js}");
 }
+
+/// Action bars (the bench's ActionBars screen): `ActionBar` and `Action` are the runtime's nodes,
+/// a glyph of Bloom's social set is its table's (never the React component), and the trailing
+/// group, the count format and a count a state reads are the bar's and the action's own.
+#[test]
+fn action_bars_are_the_runtimes_nodes() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/ActionBars.bloom");
+    let root =
+        package("action-bars", &[("Package.bloom", MANIFEST), ("Sources/Settings/ActionBars.bloom", source)]);
+    let out = build(&root, "Sources/Settings/ActionBars.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("LikeIcon"), "{js}");
+    assert!(!js.contains("@oxy.so/bloom/icons/"), "{js}");
+    assert!(js.contains("m$count(Action(LikeIcon, \"Like\"), $r(() => likes()))"), "{js}");
+    assert!(js.contains("m$count(Action(ReplyIcon, \"Reply\"), 7)"), "{js}");
+    assert!(js.contains("m$trailing("), "{js}");
+    assert!(js.contains("m$countFormat("), "{js}");
+    assert!(js.contains("m$size(ActionBar("), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
+/// An action's options (its pop, count roll, busy spinner, active glyph) are an error naming them.
+#[test]
+fn an_actions_options_are_named_on_the_dom() {
+    let source = "public struct Bar: View {\n  var body: some View {\n    ActionBar {\n      Action(.like, \"Like\", [\"pop\": true])\n    }\n  }\n}\n";
+    let root =
+        package("action-options", &[("Package.bloom", MANIFEST), ("Sources/Settings/Bar.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Bar.bloom", &dom());
+    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert!(codes.contains(&"B0960"), "{:#?}", out.diagnostics);
+    assert!(
+        out.diagnostics.iter().any(|d| d.message.contains("`Action`'s options")),
+        "{:#?}",
+        out.diagnostics
+    );
+}
