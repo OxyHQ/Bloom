@@ -348,3 +348,31 @@ fn a_program_of_the_data_module_is_written_its_runtime() {
     }
     assert!(!paths(&[]).iter().any(|p| p.starts_with("so/oxy/bloom/data/")));
 }
+
+#[test]
+fn a_program_of_the_storage_module_is_written_bloom_storages_stores() {
+    // `--std Storage`: Storage.bloom's externs (`StorageExterns.kt`) over Bloom's own storage
+    // module's stores (`BloomStorage`'s Stores.kt and Databases.kt), the files a React Native build
+    // keeps the same values in. A program without Storage is written none of them.
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/NativeBench");
+    let paths = |std: &[&str]| -> Vec<String> {
+        let program =
+            bloom_native::load_modules(&dir, std, None).unwrap_or_else(|p| panic!("{}", p[0].message));
+        bloom_native::android::runtime_sources(&program)
+            .into_iter()
+            .map(|f| f.path.display().to_string())
+            .collect()
+    };
+    let with = paths(&["Storage"]);
+    for file in [
+        "so/oxy/bloom/storage/Stores.kt",
+        "so/oxy/bloom/storage/Databases.kt",
+        "so/oxy/bloom/std/StorageExterns.kt",
+    ] {
+        assert!(with.iter().any(|p| p == file), "{file} is not written for --std Storage");
+    }
+    let without = paths(&["JSON", "Core"]);
+    assert!(
+        !without.iter().any(|p| p.starts_with("so/oxy/bloom/storage/") || p.ends_with("StorageExterns.kt"))
+    );
+}
