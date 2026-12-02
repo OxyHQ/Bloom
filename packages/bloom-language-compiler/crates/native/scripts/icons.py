@@ -3,41 +3,36 @@
 the glyphs the runtime's programs use, as path data, each named as the language names it and
 resolved to its component as the checker resolves it (`bloomui::icon_component`: Bloom's own
 social glyphs by their name, every other a Remix icon, `Line` unless it says `Fill`).
-A real backend writes the glyphs a program uses; this list is the bench's and the M1 feed's.
+A real backend writes the glyphs a program uses; this set is the bench's, the M1 feed's and
+the native screens'.
 
-Usage: icons.py <Bloom checkout> <Icons.kt>"""
+The set is the directory scripts/glyphs: one file per glyph, `<name>.txt`, holding one line
+on what draws it. Icons.kt lists them sorted by name, so two pull requests adding a glyph
+each touch different files and different lines (one shared list made every icon PR conflict).
+To add a glyph: add its file, run this script, commit both.
+
+Usage: icons.py [--check] [<Bloom checkout> <Icons.kt>]
+  Without paths: this checkout and its Icons.kt. --check writes nothing and fails when
+  Icons.kt is not what this script writes (tests/icons_fresh.rs runs it)."""
 import re, sys, pathlib
-root = pathlib.Path(sys.argv[1])
-out = pathlib.Path(sys.argv[2])
+here = pathlib.Path(__file__).resolve().parent
+args = [a for a in sys.argv[1:] if a != "--check"]
+check = "--check" in sys.argv[1:]
+if len(args) not in (0, 2):
+    sys.exit(__doc__)
+root = pathlib.Path(args[0]) if args else here.parents[4]
+out = pathlib.Path(args[1]) if args else here.parent / "runtime/android/so/oxy/bloom/ui/Icons.kt"
 # The checker's OWN_ICONS and ICON_ALIASES (crates/lang/src/bloomui.rs).
 OWN = {"Like", "LikeFill", "Reply", "Repost", "MediaAttachment", "GifAttachment",
        "Share", "Bookmark", "BookmarkFill", "Menu"}
 ALIASES = {"verified": "verifiedBadge", "verifiedFill": "verifiedBadgeFill"}
-NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFill",
-         "verifiedBadgeFill", "moreFill", "repeat2", "sendPlane", "volumeMute", "volumeUp",
-         "play", "playFill", "home", "homeFill", "settings", "settingsFill",
-         "fediverse", "pencil", "megaphone", "camera", "mediaAttachment",
-         "cornerDownRight", "global", "lock",
-         # Profile: the controls, the meta line and the link chips.
-         "mapPin", "flower", "arrowRightS", "lineChart", "hand", "notification3",
-         "notification3Fill", "sendPlaneFill", "link", "arrowRightUp", "upload2",
-         "externalLink", "sparkling",
-         # Profile: the pinned post's context line, and a community's badge.
-         "pushpin", "group",
-         # Notifications: the action badges (notificationDescriptors).
-         "chat3", "at", "doubleQuotesL", "userAddFill", "editBox", "calendar", "groupFill",
-         # Notifications: a collaboration invite's answer.
-         "checkboxCircleFill", "closeCircle",
-         # Videos: the reel's music line.
-         "music2",
-         # A menu's chosen row.
-         "check",
-         # A secure field's reveal button; an admonition's glyph by its style.
-         "eye", "eyeOff", "information", "lightbulb", "alert", "forbid", "emotionUnhappy",
-         # A date picker's month steps.
-         "arrowLeftS",
-         # A trend's falling arrow (TrendItemRow).
-         "arrowDown"]
+glyphs = here / "glyphs"
+NAMES = []
+for entry in sorted(glyphs.iterdir()):
+    name = entry.name.removesuffix(".txt")
+    if entry.suffix != ".txt" or not re.fullmatch(r"[a-z][A-Za-z0-9]*", name):
+        sys.exit(f"icons.py: {entry}: a glyph is a file named <name>.txt, the name as the language spells it")
+    NAMES.append(name)
 
 def component(name):
     name = ALIASES.get(name, name)
@@ -88,4 +83,9 @@ lines += ["    else -> icon", "  }",
           "  fun named(name: String): Pair<IconData, IconData> = when (name) {",
           "    \"home\" -> home to homeFill", "    \"settings\" -> settings to settingsFill",
           "    else -> home to homeFill", "  }", "}", ""]
-out.write_text("\n".join(lines))
+text = "\n".join(lines)
+if check:
+    if not out.is_file() or out.read_text() != text:
+        sys.exit(f"icons.py: {out} is stale: run crates/native/scripts/icons.py and commit it")
+else:
+    out.write_text(text)
