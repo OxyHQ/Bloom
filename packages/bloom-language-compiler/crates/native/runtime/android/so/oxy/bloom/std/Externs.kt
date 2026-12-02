@@ -286,13 +286,15 @@ internal fun graphemes(s: String): List<String> = s.characters()
 
 // `Character.isLetter`, …: one grapheme cluster whose first scalar has the property, its marks
 // after it, as the TypeScript runtime's `isOne` tests it (JS's `\s` is spelt out: Java's is ASCII).
+// Kotlin's own `kotlin.text.Regex`, by its full name: the standard library's `Regex`
+// (stdlib/Bloom/Regex.bloom) is emitted into this package and would shadow it.
 private val characterKinds = mapOf(
-  "letter" to Regex("\\p{L}\\p{M}*"),
-  "number" to Regex("\\p{N}\\p{M}*"),
-  "whitespace" to Regex("[\\t\\n\\u000B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"),
-  "uppercase" to Regex("\\p{Lu}\\p{M}*"),
-  "lowercase" to Regex("\\p{Ll}\\p{M}*"),
-  "punctuation" to Regex("\\p{P}"),
+  "letter" to kotlin.text.Regex("\\p{L}\\p{M}*"),
+  "number" to kotlin.text.Regex("\\p{N}\\p{M}*"),
+  "whitespace" to kotlin.text.Regex("[\\t\\n\\u000B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"),
+  "uppercase" to kotlin.text.Regex("\\p{Lu}\\p{M}*"),
+  "lowercase" to kotlin.text.Regex("\\p{Ll}\\p{M}*"),
+  "punctuation" to kotlin.text.Regex("\\p{P}"),
 )
 
 internal fun isOne(s: String, kind: String): Boolean = characterKinds[kind]?.matches(s) ?: false
