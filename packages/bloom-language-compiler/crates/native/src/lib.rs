@@ -205,8 +205,9 @@ pub struct Decls {
     pub inherits: BTreeMap<String, Vec<String>>,
     /// The classes (reference types: their fields are written in place).
     pub classes: BTreeSet<String>,
-    /// The app's environment keys (`let session = EnvironmentKey(…)`).
-    pub env_keys: BTreeSet<String>,
+    /// The app's environment keys (`let session = EnvironmentKey(…)`), each to the Kotlin package
+    /// of the module that declares it (a view of another module reads it from there).
+    pub env_keys: BTreeMap<String, String>,
     /// Every static member, by its lowered name (`Post$$decode`, `String$$self`): a static
     /// function is a top-level Kotlin function `Post__decode`, a static `let` a top-level `val`.
     pub static_fns: BTreeSet<String>,
@@ -423,7 +424,8 @@ impl Decls {
                     if matches!(&c.value.kind, ExprKind::Call(call)
                         if matches!(&call.callee.kind, ExprKind::Name(n) if n == "EnvironmentKey")) =>
                 {
-                    self.env_keys.insert(c.name.name.clone());
+                    // Its package is the module's, set once the file is read (`load`).
+                    self.env_keys.entry(c.name.name.clone()).or_default();
                 }
                 ItemKind::View(v) => {
                     let props = v.params.iter().flatten().map(|p| param_info(p, false)).collect();
@@ -762,6 +764,14 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
                 problems.push(Problem { file: path.clone(), span: d.span, message: d.rendered.clone() });
             }
             decls.collect(&ast, &path);
+            let package = if is_std {
+                "so.oxy.bloom.std".to_string()
+            } else {
+                crate::kotlin::package_of(&name, &module_name)
+            };
+            for p in decls.env_keys.values_mut().filter(|p| p.is_empty()) {
+                p.clone_from(&package);
+            }
             decls.collect_statics(&checked.lowered);
             let types = checked.result.types(&source).into_iter().collect();
             files.push(SourceFile {
