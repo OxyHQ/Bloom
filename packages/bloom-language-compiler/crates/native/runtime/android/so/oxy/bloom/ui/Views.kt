@@ -877,10 +877,12 @@ fun Button(
   loading: Boolean = false,
   // `.pressed(on)`: a toggle's state (`pressed`, `aria-pressed`); none for a plain button.
   pressed: Boolean? = null,
+  // `.linkTone(…)`: a plain button drawn as a link.
+  linkTone: LinkTone? = null,
   modifier: Modifier = Modifier,
 ) {
   val (font, weight) = buttonType(size)
-  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, loading = loading, pressed = pressed, modifier = modifier)
+  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, loading = loading, pressed = pressed, linkTone = linkTone, modifier = modifier)
 }
 
 /**
@@ -909,12 +911,22 @@ fun Button(
   // `.pressed(on)`: a toggle's state (`pressed`, `aria-pressed`); none for a plain button. On, it
   // takes the selected paint.
   pressed: Boolean? = null,
+  // `.linkTone(…)`: a plain button drawn as a link (Bloom's `resolveLinkButtonPalette`): its label
+  // in the primary colour, the secondary text or the text colour, on no fill, pressed too; a
+  // pressed text link turns to the secondary text. Another style ignores it, as Bloom's does. No
+  // underline: Bloom's link underlines on hover alone, which a phone never sends. The emitter
+  // drops it beside a `.tint(…)`, which wins on React Native.
+  linkTone: LinkTone? = null,
   modifier: Modifier = Modifier,
 ) {
+  val link = if (style == ButtonStyle.plain) linkTone else null
   // The neutral tone on a surface (every style but plain) is the card in the text colour
   // (`resolveCanonicalButtonPalette`'s `neutralBase`); plain, the secondary text.
   val neutral = tint == Tone.neutral
   val (rest, restFg) = when {
+    link == LinkTone.primary -> Colors.transparent to Colors.primary
+    link == LinkTone.secondary -> Colors.transparent to Colors.muted
+    link == LinkTone.text -> Colors.transparent to Colors.foreground
     neutral && style == ButtonStyle.plain -> Colors.transparent to Colors.muted
     neutral && style != ButtonStyle.glass && style != ButtonStyle.glassProminent -> Colors.card to Colors.foreground
     else -> when (style) {
@@ -924,9 +936,14 @@ fun Button(
     }
   }
   val on = pressed == true
-  val bg = if (on) pressedFill(style, tint, rest) else rest
-  // A neutral plain button's label leaves the secondary text once it is on (`paint(2)`).
-  val fg = if (on && neutral && style == ButtonStyle.plain) Colors.foreground else restFg
+  val bg = if (on && link == null) pressedFill(style, tint, rest) else rest
+  // A neutral plain button's label leaves the secondary text once it is on (`paint(2)`); a text
+  // link's turns to it.
+  val fg = when {
+    on && link == LinkTone.text -> Colors.muted
+    on && link == null && neutral && style == ButtonStyle.plain -> Colors.foreground
+    else -> restFg
+  }
   // Bloom's control scale (docs/control-sizing.mdx): 24, 32, 36, 44 visible, each side's padding
   // plus the label's own (BUTTON_GEOMETRY). The press is Compose's `clickable`, which widens a
   // target under 48 dp to 48 without moving the layout: Android's touch area, the rule's `hitSlop`.
