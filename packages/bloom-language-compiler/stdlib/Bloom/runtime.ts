@@ -918,9 +918,49 @@ export function subscribeLocale(listener: () => void): () => void {
   return () => localeListeners.delete(listener);
 }
 
-/** Registers the strings of `locale` (`bloom build` registers the package's catalogs). */
+/**
+ * Registers the strings of `locale` (`bloom build` registers the package's catalogs). A catalog
+ * that arrives while views read the locale (one loaded on demand) draws them again.
+ */
 export function registerCatalog(locale: string, catalog: unknown): void {
   catalogs.set(locale, catalog as Catalog);
+  for (const listener of [...localeListeners]) listener();
+}
+
+/**
+ * A page's catalogs loaded on demand (the DOM renderer's build: each locale its own chunk): the
+ * reader's locale, its language and English, the strings a lookup falls back through, before the
+ * page draws, and again whenever `Locale.prefer` names another. Resolves once the first are
+ * registered or have failed: a chunk that fails never stops the page from drawing, and is
+ * retried on the next locale change.
+ */
+export function loadCatalogs(
+  loaders: Readonly<Record<string, () => Promise<{ readonly default: unknown }>>>,
+): Promise<void> {
+  const started = new Set<string>();
+  const load = (locale: string): Promise<void> => {
+    const wanted = [locale, locale.split('-')[0] ?? locale, 'en'].filter(
+      (name) => loaders[name] !== undefined && !started.has(name),
+    );
+    return Promise.all(
+      wanted.map((name) => {
+        started.add(name);
+        // A chunk that fails to load (offline, a deploy in between) fails alone: the page draws
+        // with the catalogs it has (a missing key shows its English, else the key), and the next
+        // locale change tries it again.
+        return (loaders[name] as () => Promise<{ readonly default: unknown }>)().then(
+          (module) => registerCatalog(name, module.default),
+          () => {
+            started.delete(name);
+          },
+        );
+      }),
+    ).then(() => undefined);
+  };
+  subscribeLocale(() => {
+    void load(preferredLocale());
+  });
+  return load(preferredLocale());
 }
 
 export function setPreferredLocale(locale: string): void {
