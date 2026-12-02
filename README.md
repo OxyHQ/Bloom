@@ -214,4 +214,4 @@ Issues and pull requests are welcome. Please run `bun run typescript` and `bun r
 
 ## License
 
-[The Breathe License 1.0](./LICENSE), The Oxy Collective, Inc.
+[The Breathe License 1.0](./LICENSE), Oxy Platforms, Inc.
