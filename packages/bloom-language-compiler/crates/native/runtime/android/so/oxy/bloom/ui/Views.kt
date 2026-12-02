@@ -609,7 +609,7 @@ internal fun textStyleOf(
 @Composable
 @androidx.compose.runtime.ReadOnlyComposable
 internal fun atFontScale(style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.TextStyle =
-  lineHeightAtFontScale(style, androidx.compose.ui.platform.LocalDensity.current)
+  style // nl28 bench: #1448 off (identity), so the bench measures #1528 alone
 
 internal fun lineHeightAtFontScale(
   style: androidx.compose.ui.text.TextStyle,
@@ -1307,7 +1307,7 @@ private fun toneSubtle(tint: Tone): Color {
 fun GroupedSection(title: String? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
     if (title != null) {
-      BasicText(title, Modifier.padding(horizontal = Space.xs), style = wholePx(atFontScale(Font.body2).copy(color = Colors.muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)))
+      BasicText(title, Modifier.padding(horizontal = Space.xs), style = wholePx(Font.body2.copy(color = Colors.muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)))
     }
     val ys = remember { IntArrayHolder() }
     val hairline = Colors.border
@@ -1363,8 +1363,8 @@ fun GroupedSectionItem(
     horizontalArrangement = Arrangement.spacedBy(Space.md),
   ) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space._2xs)) {
-      BasicText(title, style = wholePx(atFontScale(Font.body).copy(color = Colors.foreground, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)))
-      if (description != null) BasicText(description, style = wholePx(atFontScale(Font.body2).copy(color = Colors.muted)))
+      BasicText(title, style = wholePx(Font.body.copy(color = Colors.foreground, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)))
+      if (description != null) BasicText(description, style = wholePx(Font.body2.copy(color = Colors.muted)))
     }
     if (trailing != null) trailing()
   }
