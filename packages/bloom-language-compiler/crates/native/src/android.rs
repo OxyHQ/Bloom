@@ -62,6 +62,12 @@ const RUNTIME: &[(&str, &str)] = &[
 /// The runtime's externs of a standard library module that names that module's own types
 /// (`HTTPReply`, `HTTPError`): written only for a program that compiles the module (`--std HTTP`).
 const STD_RUNTIME: &[(&str, &str, &str)] = &[
+    // Illustration.bloom's `IllustrationView`: the art drawn on a Compose Canvas.
+    (
+        "Illustration",
+        "so/oxy/bloom/std/IllustrationCanvas.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/IllustrationCanvas.kt"),
+    ),
     (
         "HTTP",
         "so/oxy/bloom/std/HttpExterns.kt",

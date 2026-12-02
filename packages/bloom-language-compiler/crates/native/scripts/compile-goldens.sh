@@ -21,7 +21,7 @@ rm -rf "$W/app/src/main/kotlin"
 # the language's `Regex` lands in the package of their hand-written externs, which name Kotlin's
 # own in full (`kotlin.text.Regex`) or kotlinc reads the language's there (native-screens-search-2).
 # The JVM programs' stubs have no Compose or ICU.
-"$TARGET/debug/bloom-native" emit --target kotlin-compose "$C/examples/NativeBench" --std JSON,Core,Storage,Localization,Regex --android-project "$W" --app-id so.bloom.goldens
+"$TARGET/debug/bloom-native" emit --target kotlin-compose "$C/examples/NativeBench" --std JSON,Core,Storage,Localization,Regex,Illustration --android-project "$W" --app-id so.bloom.goldens
 mkdir -p "$W/app/src/main/kotlin/goldens"
 for kt in "$HERE"/tests/golden/*.kt; do
   # A golden with uncovered constructs has TODO()s; it still has to compile.
