@@ -1827,14 +1827,19 @@ impl<'s, 'i> Parser<'s, 'i> {
 
     /// `.onAppear { }` and `.onDisappear { }` at the end of a view's body: its effects, in
     /// order. `.onAppear` runs once after the first render (its id is `()`) and `.onDisappear`
-    /// is that effect's cleanup. (`.task`, `.task(id:)` and `.onChange(of:)` are modifiers of
+    /// is that effect's cleanup. `.onScreenFocus { }` and `.onScreenBlur { }` are the same on
+    /// the screen's focus: each time it comes into focus, and each time it loses it. (`.task`, `.task(id:)` and `.onChange(of:)` are modifiers of
     /// any node already.)
     fn peel_effects(&mut self, body: &mut Block) -> Vec<EffectDecl> {
         let mut effects = Vec::new();
         let Some(Stmt { kind: StmtKind::Expr(last), .. }) = body.stmts.last_mut() else { return effects };
         while let ExprKind::Call(call) = &last.kind {
             let ExprKind::Field(_, modifier) = &call.callee.kind else { break };
-            if !matches!(modifier.name.as_str(), "onAppear" | "onDisappear") || !call.args.is_empty() {
+            if !matches!(
+                modifier.name.as_str(),
+                "onAppear" | "onDisappear" | "onScreenFocus" | "onScreenBlur"
+            ) || !call.args.is_empty()
+            {
                 break;
             }
             let Some(closure) = call.trailing.as_deref() else { break };
@@ -1854,7 +1859,8 @@ impl<'s, 'i> Parser<'s, 'i> {
                 );
             }
             let block = Block { stmts: closure.body.clone(), span: closure.span };
-            let body = if modifier.name == "onDisappear" {
+            let focus = matches!(modifier.name.as_str(), "onScreenFocus" | "onScreenBlur");
+            let body = if matches!(modifier.name.as_str(), "onDisappear" | "onScreenBlur") {
                 Block {
                     stmts: vec![Stmt { kind: StmtKind::Defer(block), span: closure.span }],
                     span: closure.span,
@@ -1862,7 +1868,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             } else {
                 block
             };
-            effects.push(EffectDecl { keyword, id: Some(id), span: keyword.to(closure.span), body });
+            effects.push(EffectDecl { keyword, id: Some(id), span: keyword.to(closure.span), body, focus });
             let ExprKind::Call(call) = std::mem::replace(&mut last.kind, ExprKind::Error) else {
                 unreachable!()
             };
@@ -2788,7 +2794,13 @@ impl<'s, 'i> Parser<'s, 'i> {
                     None
                 };
                 let body = self.block();
-                Some(Member::Effect(EffectDecl { keyword, id, span: keyword.to(body.span), body }))
+                Some(Member::Effect(EffectDecl {
+                    keyword,
+                    id,
+                    span: keyword.to(body.span),
+                    body,
+                    focus: false,
+                }))
             }
             Tok::Kw(Kw::Var) => {
                 let span = self.span();

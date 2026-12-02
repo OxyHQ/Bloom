@@ -1661,6 +1661,11 @@ impl Emitter<'_> {
     /// `effect { … }` (`.onAppear`, `.onDisappear`): after the view is drawn, again when what it
     /// reads (or its `id:`) changes; its `defer`s are its cleanup.
     fn dom_effect(&mut self, e: &EffectDecl) {
+        if e.focus {
+            let _ = self
+                .dom_unsupported(e.keyword, "`.onScreenFocus`/`.onScreenBlur` (the router's screen focus)");
+            return;
+        }
         let effect = self.dom_import("$effect");
         let deps = match &e.id {
             Some(Expr { kind: ExprKind::Unit, .. }) => Some(Frag::of("() => []")),

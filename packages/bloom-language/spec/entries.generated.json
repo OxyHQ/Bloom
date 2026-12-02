@@ -132,7 +132,8 @@
       "routeParam",
       "routeParams",
       "screen",
-      "usePathname"
+      "usePathname",
+      "useScreenFocus"
     ],
     "screen-host": [
       "ScreenHost",

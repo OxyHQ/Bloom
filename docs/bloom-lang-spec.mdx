@@ -1389,6 +1389,10 @@ fiber as 0.x `view X(…)`: its stored `let`s, and `var`s with a default, are th
 `@Environment(\.key)` and `func` members are 0.x's `@state`, `@env` and `fn` members; `var body`
 is the body; `static func ==` is the memo comparator (0.x `equal(old, new)`); and `.onAppear` /
 `.onDisappear` at the end of the body are an effect with no dependencies and its cleanup.
+`.onScreenFocus { }` / `.onScreenBlur { }` there are the screen's focus effect and its cleanup:
+the latest body runs each time the screen comes into focus and the blur each time it loses it
+(the language router's `useScreenFocus`, expo-router's `useFocusEffect`; on Kotlin the runtime's
+`ScreenFocusEffect`, which cancels the body at the blur). The DOM renderer reports them.
 `.task`, `.task(id:)` and `.onChange(of:) { old, new in }` stay node modifiers (section 8).
 
 `@Spread let avatar: AvatarProps` makes the fields of a struct or TS interface props of the view,

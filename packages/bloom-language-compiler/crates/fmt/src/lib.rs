@@ -119,7 +119,8 @@ fn effects_as_modifiers(source: &str, file: &bloom_lang::ast::File) -> Option<St
             let assigns = i.then.stmts.iter().any(|s| slice(s.span).starts_with(&format!("{seen} = ")));
             (i.otherwise.is_none() && assigns).then_some(value.span)
         };
-        if effects.is_empty() || effects.iter().any(|e| e.id.is_none() && watched(e).is_none()) {
+        // `.onScreenFocus`/`.onScreenBlur` are 2.0's own: such a view stays as written.
+        if effects.is_empty() || effects.iter().any(|e| e.focus || (e.id.is_none() && watched(e).is_none())) {
             continue;
         }
         // A view that stays 0.x for another reason keeps its effects as written.
