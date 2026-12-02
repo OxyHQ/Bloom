@@ -51,8 +51,8 @@ fun Form(modifier: Modifier = Modifier) {
     Button({
       Text("Clear")
     }, onPress = { 
-    outer?.clear()
-    count = outer?.reveal(2L) ?: 0L
+    TODO()
+    count = TODO() ?: 0L
 })
   }
 }

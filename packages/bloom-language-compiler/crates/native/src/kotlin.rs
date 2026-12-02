@@ -256,6 +256,9 @@ struct Emitter<'a> {
     /// A view's `@State` holding an instance of a class (`@State var player = VideoPlayer(…)`):
     /// a reference, so a write to its field is the field's (`player.isMuted = m`), not a copy.
     class_states: std::collections::HashSet<String>,
+    /// The view's `@State var x = ViewRef<V>()` handles, reported uncovered (the Kotlin `BloomRef`
+    /// is to come): every expression reading one (`x?.clear()`) is a `TODO()`, so it compiles.
+    dropped_refs: std::collections::HashSet<String>,
     /// Static members of the item being emitted: top-level declarations (`Post__decode`),
     /// written after it. A static member has no companion object, so a call site, a derived
     /// coder and a witness all name it one way, as the TypeScript backend's `Post$$decode`.
@@ -574,6 +577,7 @@ impl<'a> Emitter<'a> {
             owner_generics: Vec::new(),
             binding_props: Default::default(),
             class_states: Default::default(),
+            dropped_refs: Default::default(),
             package: String::new(),
             private_names: Vec::new(),
             codecs: HashMap::new(),
@@ -1407,6 +1411,30 @@ impl<'a> Emitter<'a> {
         self.local_of(e)
             .and_then(|l| self.file.checked.locals.get(l))
             .is_some_and(|l| matches!(l.kind, bloom_lang::backend::LocalKind::ModuleFn))
+    }
+
+    /// Whether `e` is a chain (`outer?.reveal(2)`, `outer!.clear`) rooted at one of the view's
+    /// uncovered `ViewRef` states (`dropped_refs`, the checker's `Ref` locals), not another local
+    /// of the same name.
+    fn reads_dropped_ref(&self, e: &Expr) -> bool {
+        let mut cur = e;
+        loop {
+            match &cur.kind {
+                ExprKind::Field(base, _)
+                | ExprKind::OptField(base, _)
+                | ExprKind::Force(base)
+                | ExprKind::Paren(base) => cur = base,
+                ExprKind::Call(call) => cur = &call.callee,
+                ExprKind::Name(n) => {
+                    return self.dropped_refs.contains(n)
+                        && self
+                            .local_of(cur)
+                            .and_then(|l| self.file.checked.locals.get(l))
+                            .is_none_or(|l| matches!(l.kind, bloom_lang::backend::LocalKind::Ref));
+                }
+                _ => return false,
+            }
+        }
     }
 
     fn is_local(&self, e: &Expr) -> bool {
@@ -3295,6 +3323,14 @@ impl<'a> Emitter<'a> {
         self.locals.push(scope);
         let mut body = String::new();
         self.class_states.clear();
+        self.dropped_refs = v
+            .members
+            .iter()
+            .filter_map(|m| match m {
+                Member::State(s) if s.attr == StateAttr::Ref => Some(s.name.name.clone()),
+                _ => None,
+            })
+            .collect();
         for m in &v.members {
             match m {
                 Member::State(s) if s.attr == StateAttr::State => {
@@ -3399,6 +3435,7 @@ impl<'a> Emitter<'a> {
         }
         let drawn = self.view_block(&v.body.stmts, 1, Some("modifier"));
         self.modifier_content = outer_content;
+        self.dropped_refs.clear();
         self.locals.pop();
         let scope_line = if self.needs_scope { "  val scope = rememberCoroutineScope()\n" } else { "" };
         // A stateless one-node view (the TypeScript backend's `inlineView`) is an inline
@@ -6840,6 +6877,9 @@ impl<'a> Emitter<'a> {
     fn expr(&mut self, e: &Expr) -> String {
         if let Some(bound) = self.chained.get(&e.id) {
             return bound.clone();
+        }
+        if !self.dropped_refs.is_empty() && self.reads_dropped_ref(e) {
+            return "TODO()".into();
         }
         let mut text = self.expr_kind(e);
         // A value of a type declared `Error` where an `Error` (a `Throwable`) is taken: in the
