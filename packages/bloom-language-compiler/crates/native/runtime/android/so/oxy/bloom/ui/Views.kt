@@ -637,6 +637,11 @@ internal fun lineHeightAtFontScale(
  * curve (`resolveLineHeightInPx`, above 1.05), so the rounded-up font grew it too (the Profile
  * stat labels' 18 sp line box was 54 px against React Native's 52 on the 8a at 1.15).
  *
+ * A line box under the face's own height ([shrunkLines]) is that box on the first and last lines
+ * too, as React Native's `CustomLineHeightSpan` cuts them: Compose's fixed mode pads a shrunk first
+ * line's top and last line's bottom back to the face's (`getLineHeightPaddings`), so the stat
+ * labels' 52 px box at a 44 px Inter (54 px of ascent and descent) came out at 54.
+ *
  * A style that names no face is set in Bloom's sans ([BloomFonts]), as every React Native text of
  * Bloom's is: the runtime's own labels (a button's, a tab's, a row's) were drawn in the platform's
  * Roboto, narrower than Inter ("Create account" 324 px against React Native's 347 on the 8a).
@@ -659,16 +664,61 @@ internal fun wholePx(text: androidx.compose.ui.text.TextStyle): androidx.compose
   } else {
     style.lineHeight
   }
-  if (whole == px) return if (lineHeight == style.lineHeight) style else style.copy(lineHeight = lineHeight)
-  // An em letter spacing keeps its pixels: React Native's tracking is points worked out from the
-  // size before rounding (`resolveFont`'s `ofSize`), so it does not grow with the whole size.
-  val spacing = style.letterSpacing
+  val sized = if (whole == px) {
+    if (lineHeight == style.lineHeight) style else style.copy(lineHeight = lineHeight)
+  } else {
+    // An em letter spacing keeps its pixels: React Native's tracking is points worked out from the
+    // size before rounding (`resolveFont`'s `ofSize`), so it does not grow with the whole size.
+    val spacing = style.letterSpacing
+    style.copy(
+      fontSize = with(density) { whole.toSp() },
+      letterSpacing = if (spacing.isEm) androidx.compose.ui.unit.TextUnit(spacing.value * px / whole, androidx.compose.ui.unit.TextUnitType.Em) else spacing,
+      lineHeight = lineHeight,
+    )
+  }
+  return if (box > 0f) shrunkLines(sized, box, whole) else sized
+}
+
+/**
+ * [style] with its every line [box] pixels tall when that is under the face's own line at [px]
+ * (its ascent and descent, `Paint.getFontMetricsInt`), as React Native's `CustomLineHeightSpan`
+ * draws a line height smaller than the font: the first line's top and the last line's bottom are
+ * cut too. Compose's fixed mode pads them back to the face's (`LineHeightStyleSpan`'s
+ * `firstAscentDiff`, `TextLayout.getLineHeightPaddings`); its tight mode, trimmed at both ends,
+ * keeps them at the box. A box at or over the face's line keeps [textStyleOf]'s untrimmed style,
+ * its extra split above and below every line.
+ */
+@Composable
+@androidx.compose.runtime.ReadOnlyComposable
+private fun shrunkLines(style: androidx.compose.ui.text.TextStyle, box: Float, px: Float): androidx.compose.ui.text.TextStyle {
+  val lines = style.lineHeightStyle ?: return style
+  if (lines.trim != androidx.compose.ui.text.style.LineHeightStyle.Trim.None) return style
+  val face = runCatching {
+    androidx.compose.ui.platform.LocalFontFamilyResolver.current.resolve(
+      style.fontFamily,
+      style.fontWeight ?: androidx.compose.ui.text.font.FontWeight.Normal,
+      style.fontStyle ?: androidx.compose.ui.text.font.FontStyle.Normal,
+      style.fontSynthesis ?: androidx.compose.ui.text.font.FontSynthesis.All,
+    ).value as? android.graphics.Typeface
+  }.getOrNull()
+  if (box >= faceLine(face, px)) return style
   return style.copy(
-    fontSize = with(density) { whole.toSp() },
-    letterSpacing = if (spacing.isEm) androidx.compose.ui.unit.TextUnit(spacing.value * px / whole, androidx.compose.ui.unit.TextUnitType.Em) else spacing,
-    lineHeight = lineHeight,
+    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+      lines.alignment,
+      androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+      androidx.compose.ui.text.style.LineHeightStyle.Mode.Tight,
+    ),
   )
 }
+
+private val faceLines = java.util.concurrent.ConcurrentHashMap<Pair<android.graphics.Typeface?, Float>, Int>()
+
+/** The face's own line at [px], in whole pixels: its descent less its ascent, as a line measures it. */
+private fun faceLine(face: android.graphics.Typeface?, px: Float): Int =
+  faceLines.getOrPut(face to px) {
+    val metrics = android.graphics.Paint().apply { typeface = face; textSize = px }.fontMetricsInt
+    metrics.descent - metrics.ascent
+  }
 
 /**
  * React Native's line box for a set line height, in whole pixels (0 when none is set): the line

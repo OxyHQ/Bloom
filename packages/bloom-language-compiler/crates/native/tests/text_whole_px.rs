@@ -72,3 +72,27 @@ fn a_text_that_names_no_face_is_set_in_blooms_sans() {
         "  @Composable\n  @androidx.compose.runtime.ReadOnlyComposable\n  fun sans(): androidx.compose.ui.text.font.FontFamily {"
     ));
 }
+
+#[test]
+fn a_line_box_under_the_faces_own_cuts_the_first_and_last_lines_too() {
+    let views = runtime("Views.kt");
+    let whole = function(&views, "internal fun wholePx(");
+    assert!(whole.contains("return if (box > 0f) shrunkLines(sized, box, whole) else sized"), "{whole}");
+    let shrunk = function(&views, "private fun shrunkLines(");
+    // Only textStyleOf's untrimmed set line height, and only under the face's own line.
+    assert!(
+        shrunk.contains(
+            "if (lines.trim != androidx.compose.ui.text.style.LineHeightStyle.Trim.None) return style"
+        ),
+        "{shrunk}"
+    );
+    assert!(shrunk.contains("if (box >= faceLine(face, px)) return style"), "{shrunk}");
+    // Compose's fixed mode pads a shrunk first top and last bottom back to the face's (the stat
+    // labels' 52 px box at a 44 px Inter came out at 54); tight mode, trimmed at both ends, keeps
+    // every line at the box, as React Native's CustomLineHeightSpan cuts them.
+    assert!(shrunk.contains("androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,"), "{shrunk}");
+    assert!(shrunk.contains("androidx.compose.ui.text.style.LineHeightStyle.Mode.Tight,"), "{shrunk}");
+    assert!(shrunk.contains("lines.alignment,"), "{shrunk}");
+    let face = function(&views, "private fun faceLine(");
+    assert!(face.contains("metrics.descent - metrics.ascent"), "{face}");
+}
