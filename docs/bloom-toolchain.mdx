@@ -284,6 +284,21 @@ and End jump, Enter and Space choose. Choosing closes it unless the row keeps it
 Tab and a press outside (which goes no further) close it, and focus goes back to the trigger.
 `.presented($open)` binds whether it is open. `Submenu` and `.actions` are B0960 for now.
 
+**An Avatar** (`Avatar(source, options?)`) is Bloom's: the photo in its shape (a circle is a
+clipped box with the picture as its background and a hidden `<img>` that names it, `.label`; any
+other `.shape` the outline's SVG clipping it), the theme's tertiary fill until it arrives. A photo
+that fails shows `fallbackSource`, then the initials (`initials`, else the name's or the account's
+first letter) on the tint's disc (`.tint`, else the name's own) or the app's `placeholderColor`,
+else Bloom's default picture; a transient failure is asked for again 2 s and 8 s later. `.size` is
+a rung or an app token in points, and `.cornerRadius` is drawn. A source is a URL: a bare file id
+draws what stands in for it (the DOM has no image resolver yet), and a bot's character face draws
+its photo or initials for now. `.live`, `.liveBadge`, `.presence` and `.verified` are B0960.
+
+**App tokens** (`defineTokens`) are the runtime's own table on the DOM: a space, icon or avatar
+size is its points, a leading its ratio, a colour as written (and `.opacity("half")` that colour at
+an opacity, as on the React path). They are imported from the runtime, and what else the same
+import names stays where it is written from.
+
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:
 coverage is measurable, and nothing falls back silently. During the migration such a view is

@@ -1276,8 +1276,9 @@ AvatarGroup(members).layout('row').max(4).total(count).initials()
 
 `Avatar(source, options?)` is Bloom's `Avatar`: the image, else the account's
 character, else initials on a tinted disc. The options are its data: `name`,
-`initials`, `account`, `character`, `fallbackSource` and `variant` (the
-rendition of a file id).
+`initials`, `account`, `character`, `fallbackSource`, `variant` (the
+rendition of a file id) and `placeholderColor` (the app's colour behind the
+initials or the default picture, with a white letter unless `.tint` names one).
 
 - `.size()` is an avatar rung or an app token (`defineTokens({ avatarSize: {
   feed: 48 } })`); with none, Bloom's 40.

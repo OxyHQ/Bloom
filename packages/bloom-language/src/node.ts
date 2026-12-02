@@ -2078,6 +2078,11 @@ export interface AvatarOptions {
   readonly fallbackSource?: BloomAvatarProps['fallbackSource'];
   /** An explicit character; `null` draws the image even for a bot. */
   readonly character?: BloomAvatarProps['character'];
+  /**
+   * The app's colour behind the initials or the default picture (an account's seed colour), with
+   * a white letter unless `.tint` names a tint.
+   */
+  readonly placeholderColor?: string;
 }
 export interface AvatarGroupProps {
   readonly items: readonly AvatarGroupItem[];
