@@ -7623,11 +7623,15 @@ impl<'a> Emitter<'a> {
                 }
                 return format!("{}.copy({})", wrap_postfix(&b), args.join(", "));
             }
-            // `Tab(rawValue: s)`: the case of that raw value, or `none`.
+            // `Tab(rawValue: s)`: the case of that raw value, or `none`. The lookup's parameter is
+            // named: an implicit `it` would shadow a closure's `$0` in `s` (`{ Kind(rawValue: $0) }`
+            // compared each case with itself).
             Some(bloom_lang::backend::CallRes::RawInit(def)) if call.args.len() == 1 => {
                 let name = self.file.checked.defs.get(*def).map(|d| d.name.clone()).unwrap_or_default();
                 let v = self.expr(&call.args[0].value);
-                return format!("{name}.entries.firstOrNull {{ it.rawValue == {v} }}");
+                self.fresh += 1;
+                let e = format!("entry{}", self.fresh);
+                return format!("{name}.entries.firstOrNull {{ {e} -> {e}.rawValue == {v} }}");
             }
             // `Set(xs)`, `Map(pairs)`, `Set<Int>()`: a collection of the elements, or an empty one.
             Some(bloom_lang::backend::CallRes::Collection(ty)) => {

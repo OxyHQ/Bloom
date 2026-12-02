@@ -1,0 +1,21 @@
+// `Kind(rawValue: $0)` in a closure at run time: the lookup's own parameter must not shadow the
+// closure's `$0` (the Kotlin backend once compared each case with itself and always missed).
+public enum PostKind: String {
+  case note, reply, repost
+}
+
+public enum PostLevel: Int {
+  case low = 1, high = 2
+}
+
+public func postKindOf(_ raw: String?) -> PostKind? {
+  raw.flatMap { PostKind(rawValue: $0) }
+}
+
+public func postKinds(_ names: [String]) -> [PostKind] {
+  names.compactMap { PostKind(rawValue: $0) }
+}
+
+public func postLevels(_ ns: [Int]) -> [PostLevel] {
+  ns.compactMap { PostLevel(rawValue: $0) }
+}
