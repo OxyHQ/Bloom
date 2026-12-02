@@ -1,0 +1,31 @@
+// An app's own backend, bound to the Oxy session (@oxy.so/core's `createLinkedClient`, which
+// Mention's utils/api.ts wraps): every request carries the session's token and the reader's
+// language; a 401 refreshes the token once and retries.
+
+public struct LinkedClient: Equatable {
+  public let http: HTTPClient
+  public let session: OxySession
+  public let language: String
+}
+
+extension LinkedClient {
+  /// `GET path` as a `T`, signed; after a 401, signed again with a fresh token, once.
+  public func get<T>(_ path: String, as codec: Codec<T>, query: [String: String] = [:]) async throws -> T {
+    let token = try await self.session.token(now: Date.now.timeIntervalSince1970 * 1000.0)
+    do {
+      return try await self.signed(token).get(path, as: codec, query: query)
+    } catch let error as HTTPError {
+      if error.status != 401 {
+        throw error
+      }
+      let fresh = try await self.session.refresh(stale: token)
+      return try await self.signed(fresh).get(path, as: codec, query: query)
+    }
+  }
+
+  func signed(_ token: String) -> HTTPClient {
+    self.http
+      .adding(header: "Authorization", value: "Bearer \(token)")
+      .adding(header: "Accept-Language", value: self.language)
+  }
+}

@@ -1,0 +1,57 @@
+// Mention's feed page (shared-types' HydratedPost, the fields a row draws), decoded by the
+// Codable the compiler derives, and the read Mention's feedService makes.
+
+public struct PostAuthor: Codable, Equatable {
+  public let id: String
+  public let username: String
+  public let name: String
+  public let avatar: String?
+  public let verified: Bool
+}
+
+public struct PostStats: Codable, Equatable {
+  public let likes: Int
+  public let reposts: Int
+  public let replies: Int
+}
+
+public struct MediaItem: Codable, Equatable {
+  public let id: String
+  public let type: String
+  public let url: String
+}
+
+public struct HydratedPost: Codable, Equatable {
+  public let id: String
+  public let text: String
+  public let createdAt: String
+  public let author: PostAuthor
+  public let stats: PostStats
+  public let media: [MediaItem]
+  public let isLiked: Bool
+}
+
+public struct FeedPage: Codable, Equatable {
+  public let items: [HydratedPost]
+  public let nextCursor: String?
+  public let hasMore: Bool
+}
+
+/// The For You feed's next page (`feedService.getFeed`).
+public func feed(_ client: LinkedClient, cursor: String? = none) async throws -> FeedPage {
+  try await client.get("feed/for_you", as: FeedPage.self, query: cursor.map { ["cursor": $0] } ?? [:])
+}
+
+/// Decodes `text` `rounds` times; the milliseconds it took.
+public func decodeRounds(_ text: String, _ rounds: Int) throws -> Double {
+  let start = ContinuousClock.now.milliseconds
+  var count = 0
+  // A `while`: `for _ in` emits Kotlin's experimental unnamed local (`for (_ in …)`).
+  var round = 0
+  while round < rounds {
+    let page = try JSON.decode(FeedPage.self, from: text)
+    count += page.items.count
+    round += 1
+  }
+  return ContinuousClock.now.milliseconds - start
+}

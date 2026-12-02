@@ -1,0 +1,14 @@
+// ADR 0004's Bloom Updates measurement: the same screen code run ahead-of-time compiled
+// (Kotlin backend), interpreted from Bloom IR by the Bloom VM, and on Hermes (TypeScript
+// backend). Settings → Notifications' toggle logic, the feed rows' model and Mention's feed
+// page decode, each looped in Bloom so every engine runs the same loop.
+let package = Package(
+  name: "VMBench",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "23.9.1"),
+  ],
+  targets: [
+    .module("Screen"),
+  ]
+)
