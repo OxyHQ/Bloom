@@ -238,6 +238,9 @@ struct Emitter<'a> {
     deferred: HashSet<String>,
     /// `return` inside a lambda body (an actor's `isolated { }`): `return@label`.
     return_label: Option<String>,
+    /// The methods of the view being emitted (its composable's local functions): one named as a
+    /// value (`Binding(get: v, set: go)`) is a function reference, `::go`.
+    view_methods: HashSet<String>,
     /// The indent of a view effect's body (`.onAppear`, `.onDisappear`, `effect`): its top-level
     /// `defer`s are its cleanup, run when the effect leaves (TS returns them from `useEffect`).
     effect_body: Option<usize>,
@@ -621,6 +624,7 @@ impl<'a> Emitter<'a> {
             main_actor: false,
             deferred: HashSet::new(),
             return_label: None,
+            view_methods: HashSet::new(),
             effect_body: None,
             modifier_content: None,
             owner_generics: Vec::new(),
@@ -3305,9 +3309,19 @@ impl<'a> Emitter<'a> {
     }
 
     fn view_text(&mut self, vis: &str, v: &ViewDecl) -> String {
+        let methods = v
+            .members
+            .iter()
+            .filter_map(|m| match m {
+                Member::Fn(f) => Some(f.name.name.clone()),
+                _ => None,
+            })
+            .collect();
+        let saved_methods = std::mem::replace(&mut self.view_methods, methods);
         let saved = std::mem::replace(&mut self.in_view, true);
         let text = self.view_text_in(vis, v);
         self.in_view = saved;
+        self.view_methods = saved_methods;
         text
     }
 
@@ -5564,15 +5578,16 @@ impl<'a> Emitter<'a> {
             .local_of(e)
             .and_then(|l| self.file.checked.locals.get(l))
             .is_some_and(|l| matches!(l.kind, bloom_lang::backend::LocalKind::Handler));
-        let is_async = match (&e.kind, self.ty_of(e)) {
-            (ExprKind::Name(_), Some(Ty::Fn(f))) if handler && f.params.is_empty() => f.is_async,
+        let (name, is_async) = match (&e.kind, self.ty_of(e)) {
+            (ExprKind::Name(n), Some(Ty::Fn(f))) if handler && f.params.is_empty() => (kw(n), f.is_async),
             _ => return text,
         };
+        // Called by its own name: as a value it would be its reference (`::openAbout`).
         if is_async {
             self.needs_scope = true;
-            format!("{{ scope.launch {{ {}() }} }}", wrap_postfix(&text))
+            format!("{{ scope.launch {{ {name}() }} }}")
         } else {
-            format!("{{ {}() }}", wrap_postfix(&text))
+            format!("{{ {name}() }}")
         }
     }
 
@@ -7169,6 +7184,15 @@ impl<'a> Emitter<'a> {
                     && (!self.is_local(e) || self.is_module_fn(e))
                     && !self.deferred.contains(n)
                     && !matches!(self.ty_of(e), Some(t) if !matches!(t, Ty::Fn(_)))
+                    && !self.untyped_local(e, n) =>
+            {
+                format!("::{}", kw(n))
+            }
+            // A method of the view as a value (`Binding(get: tab, set: go)`): its local function's
+            // reference; a bare `go` would be a call missing its arguments.
+            ExprKind::Name(n)
+                if self.view_methods.contains(n)
+                    && matches!(self.ty_of(e), Some(Ty::Fn(_)))
                     && !self.untyped_local(e, n) =>
             {
                 format!("::{}", kw(n))
