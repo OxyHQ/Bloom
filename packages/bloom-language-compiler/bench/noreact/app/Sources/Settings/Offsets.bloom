@@ -1,0 +1,65 @@
+// Offsets, a ZStack's alignment and a text's alignment on the DOM (ADR 0004), as the shared post
+// row draws them: a context line hung 16 to the left of its column, a repost's avatar pair (each
+// avatar nudged 5.4 along both axes), a mute button at a video's bottom trailing corner, and a
+// centred line on a sensitive-media cover. An offset a state reads moves with it.
+
+let HANG = -16.0
+let SHIFT = 5.4
+let BACK = -5.4
+let DOT = 24.0
+let PAIR = 36.0
+let MUTE = 32.0
+let INSET = 10.0
+let MEDIA = 120.0
+let BOX_W = 200.0
+let BOX_H = 80.0
+
+public struct Offsets: View {
+  @State private var nudged = false
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .md) {
+        HStack(spacing: .xs) {
+          Icon(.repeat2).size("13").foregroundStyle(.muted)
+          Text("Ana reposted").font(.sm).weight(.semibold).foregroundStyle(.muted)
+        }
+        .offset(x: HANG)
+        ZStack {
+          VStack {}.frame(width: DOT, height: DOT).background(.primary).corner(.full).offset(x: SHIFT, y: BACK)
+          VStack {}.frame(width: DOT, height: DOT).background(.success).corner(.full).offset(x: BACK, y: SHIFT)
+        }
+        .frame(width: PAIR, height: PAIR)
+        ZStack {
+          VStack {}.frame(width: .full, height: MEDIA).background(.mutedFill)
+          ZStack { Icon(.volumeMute).size("18").foregroundStyle(.white) }
+          .frame(width: MUTE, height: MUTE)
+          .background(.black)
+          .padding(.all, INSET)
+        }
+        .alignment(.bottomTrailing)
+        ZStack {
+          VStack {}.frame(width: BOX_W, height: BOX_H).background(.mutedFill)
+          Text("top leading").font(.sm)
+        }
+        .alignment(.topLeading)
+        ZStack {
+          VStack {}.frame(width: BOX_W, height: BOX_H).background(.mutedFill)
+          Text("centred").font(.sm)
+        }
+        VStack(alignment: .center, spacing: .xs) {
+          Text("Sensitive content, a title long enough to wrap onto a second line here")
+          .font(.md)
+          .weight(.semibold)
+          .textAlign(.center)
+          Text("Tap to reveal").font(.sm).textAlign(.right).frame(width: .full)
+        }
+        .padding(.horizontal, .xxl)
+        Text("Moves").offset(x: nudged ? .lg : .none, y: nudged ? .xs : .none).testID("moved")
+        Button("Nudge") { nudged = !nudged }.testID("nudge")
+        Text("nudged=\(nudged)").testID("out")
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

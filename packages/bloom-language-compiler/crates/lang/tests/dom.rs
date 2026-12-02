@@ -1315,3 +1315,25 @@ fn an_actions_options_are_named_on_the_dom() {
         out.diagnostics
     );
 }
+
+/// The post row's placement (the bench's Offsets screen): `.offset` takes its axes as an object
+/// (a getter when a state moves it), `.alignment` is a ZStack's own and `.textAlign` a text's.
+#[test]
+fn offsets_and_alignments_are_the_runtimes_modifiers() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Offsets.bloom");
+    let root = package("offsets", &[("Package.bloom", MANIFEST), ("Sources/Settings/Offsets.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Offsets.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("{ x: HANG })"), "{js}");
+    assert!(js.contains("{ x: SHIFT, y: BACK })"), "{js}");
+    assert!(
+        js.contains(
+            "$r(() => ({ x: nudged() ? (\"lg\") : (\"none\"), y: nudged() ? (\"xs\") : (\"none\") }))"
+        ),
+        "{js}"
+    );
+    assert!(js.contains("\"bottom-trailing\")"), "{js}");
+    assert!(js.contains("m$textAlign(m$weight("), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
