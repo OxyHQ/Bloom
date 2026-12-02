@@ -5123,6 +5123,15 @@ impl<'a> Emitter<'a> {
                 m.push_str(&format!("{sep}corner = {radius})"));
             }
         }
+        // A view of the app whose body's root grows (`.grow()` there, React Native's root
+        // `flex: 1`): the weight is the caller's stack's, so the call passes it in, unless the
+        // call sizes it in the stack itself.
+        if self.decls.grows.contains(chain.name)
+            && matches!(self.scopes.last(), Some(&"row" | &"column"))
+            && !layout.iter().any(|m| m.starts_with(".weight(") || m.starts_with(".flexShrink("))
+        {
+            layout.push(".weight(1f)".into());
+        }
         // `.shrink().grow()`: the grow's weight alone.
         if layout.iter().any(|m| m == ".weight(1f)") {
             layout.retain(|m| m != ".weight(1f, fill = false)" && !m.starts_with(".flexShrink("));
