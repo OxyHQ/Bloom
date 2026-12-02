@@ -469,6 +469,14 @@ fn category(name: &str) -> &'static str {
         .map_or("node", |(_, c)| c)
 }
 
+/// The nodes whose disabled look on React Native is the fade to `DISABLED_OPACITY` (0.5), which
+/// `.disabled()` draws on Kotlin too: the switch (`Switch.tsx`, on Android), a tab (`Tabs.tsx`), a
+/// grouped row with a press (`GroupedSection.tsx`'s pressable branch), a menu row and an action
+/// bar's action (`EngagementAction.tsx`'s `DIMMED`). Any other view only stops
+/// taking presses, as React Native's press host; a button and the fields paint their own
+/// (`node_owns`).
+const DIMMED_WHEN_DISABLED: &[&str] = &["Toggle", "TabItem", "GroupedSectionItem", "Item", "Action"];
+
 /// A modifier drawn around any node: a layout or paint modifier (by the spec's category), a
 /// `Modifier` extension of the runtime (`Modifier.bloomPadding`). Text traits, environment
 /// values and a node's own options are its parameters.
@@ -492,6 +500,8 @@ fn node_owns(node: &str, name: &str) -> bool {
             | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "Field" | "Label", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
+            // A button paints its disabled state (the canonical palette's), at full opacity.
+            | ("Button", "disabled")
     )
 }
 
@@ -5290,6 +5300,17 @@ impl<'a> Emitter<'a> {
                 // Native has no sticky position and draws the view in place (the language's
                 // `sticky`), and so does Compose; a scroll's own sticky rows are `.stickyIndices()`.
                 "sticky" => {}
+                // A grouped row fades when disabled only if it is pressed (React Native's pressable
+                // branch); one with no press is drawn as it is.
+                "disabled"
+                    if chain.name == "GroupedSectionItem"
+                        && !chain
+                            .mods
+                            .iter()
+                            .any(|(m, _)| matches!(*m, "onPress" | "onTapGesture" | "onLongPress")) =>
+                {
+                    layout.push(self.layout_modifier("View", "disabled", call))
+                }
                 n if universal(n) && !node_owns(chain.name, n) => {
                     layout.push(self.layout_modifier(chain.name, n, call))
                 }
@@ -5514,10 +5535,15 @@ impl<'a> Emitter<'a> {
     }
 
     fn layout_modifier(&mut self, node: &str, name: &str, call: &Call) -> String {
-        // `.disabled(busy)`: no input, at Bloom's disabled opacity (`DISABLED_OPACITY`).
+        // `.disabled(busy)`: no input and no paint of its own, as React Native's press host; a
+        // control whose disabled look is the fade (`DIMMED_WHEN_DISABLED`) is drawn at 0.5.
         if name == "disabled" {
             let v = call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
-            return format!(".bloomDisabled({v})");
+            return if DIMMED_WHEN_DISABLED.contains(&node) {
+                format!(".bloomDisabled({v}, dims = true)")
+            } else {
+                format!(".bloomDisabled({v})")
+            };
         }
         // A Compose row already hands its last child the room left, and a child never grows
         // past its constraints: flex's `grow` and `shrink` have nothing to do.
