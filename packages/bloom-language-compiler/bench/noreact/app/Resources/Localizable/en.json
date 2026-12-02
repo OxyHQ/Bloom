@@ -1,0 +1,9 @@
+{
+  "localized.title": "Translated text",
+  "localized.body": "Every string on this screen comes from the package's catalogs, looked up in the preferred locale.",
+  "localized.greeting": "Hello, {name}",
+  "localized.count": { "one": "{count} item", "other": "{count} items" },
+  "localized.status.one": "Just one",
+  "localized.status.many": "More than one",
+  "localized.add": "Add one"
+}

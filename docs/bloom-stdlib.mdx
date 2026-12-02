@@ -1271,6 +1271,17 @@ The name `Locale.HourCycle` had before types nested.
 
 - `static func localized(_ key: String, args: [String: String] = [:], count: Double? = none, locale: String? = none, defaultValue: String? = none) -> String`: The string for `key` in the current locale, `{name}`s replaced from `args` and the plural form chosen by `count` (`{count}` replaced too); `key` itself when missing. `count` is a `Double` (an `Int` widens to it): CLDR plural rules take decimals too (`1.5` is `other` in English). `String(localized: "…")` is this, checked against the catalogs. In a view, it is looked up in the `locale` the view read with `useLocalization()` (the compiler passes it), so `Locale.prefer` re-draws the view. `defaultValue` (Swift's `String(localized:defaultValue:)`, i18next's) is what a key no catalog has shows, its `{name}`s and `{count}` filled; without one, the key itself.
 
+### `struct LocaleObservation`
+
+The preferred locale read with no renderer: its identifier now (`state()`), and `onChange` told when `Locale.prefer` changes it, until `dispose()`. A view built for the DOM reads it through its runtime's `$observe` (the compiler writes the read), as a React view reads it with `useLocalization()`; it is a struct of closures, so its TS object is `{ state, dispose }`.
+
+- `let state: () -> String`: The preferred locale's identifier now.
+- `let dispose: () -> Unit`: Ends the read: `onChange` is told nothing more.
+
+### `func observeLocale(onChange: () -> Unit) -> LocaleObservation`
+
+Reads the preferred locale with no renderer: see `LocaleObservation`.
+
 ### `func registerLocalizations(_ locale: String, _ catalog: JSONValue)`
 
 Registers a catalog (`bloom build` registers the package's own at startup).
