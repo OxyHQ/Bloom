@@ -309,7 +309,7 @@ fun TextEditor(text: Binding<String>, modifier: Modifier = Modifier) {
     BasicTextField(
       value = text.get(),
       onValueChange = { text.set(it) },
-      textStyle = Font.body.copy(color = fg),
+      textStyle = wholePx(Font.body.copy(color = fg)),
       modifier = Modifier.fillMaxWidth(),
     )
   }

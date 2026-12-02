@@ -661,9 +661,14 @@ internal fun textStyleOf(
  * [style] at React Native's text size: a whole number of pixels, the font's size rounded UP
  * (`TextAttributeProps.setFontSize`: `ceil(toPixelFromSP(size))`, the system's font scale applied
  * first). A title-2 at font scale 1.15 on a 2.625 screen is 61 px there, not 60.375, so its line is
- * 1% wider (the display banner measured 667 against React Native's 676 px). A letter spacing or a
- * line height in em (`.leading(.snug)`) keeps its pixels; a line height in sp is already fixed, and
- * an unspecified one is the face's own at the whole size, as React Native's is.
+ * 1% wider (the display banner measured 667 against React Native's 676 px). A letter spacing in em
+ * keeps its pixels; an unspecified line height is the face's own at the whole size, as React
+ * Native's is.
+ *
+ * A set line height is React Native's line box ([rnLineBox]), whatever the font's rounding: Compose
+ * keeps an sp line height in proportion to the scaled font once the font scale is on Android 14's
+ * curve (`resolveLineHeightInPx`, above 1.05), so the rounded-up font grew it too (the Profile
+ * stat labels' 18 sp line box was 54 px against React Native's 52 on the 8a at 1.15).
  */
 @Composable
 @androidx.compose.runtime.ReadOnlyComposable
@@ -673,16 +678,44 @@ internal fun wholePx(style: androidx.compose.ui.text.TextStyle): androidx.compos
   val density = androidx.compose.ui.platform.LocalDensity.current
   val px = with(density) { size.toPx() }
   val whole = kotlin.math.ceil(px)
-  if (whole == px || whole <= 0f) return style
-  // An em length keeps its pixels: React Native's leading and tracking are points worked out from
-  // the size before rounding (`resolveFont`'s `ofSize`), so neither grows with the whole size.
-  fun kept(length: androidx.compose.ui.unit.TextUnit) =
-    if (length.isEm) androidx.compose.ui.unit.TextUnit(length.value * px / whole, androidx.compose.ui.unit.TextUnitType.Em) else length
+  if (whole <= 0f) return style
+  val box = rnLineBox(style.lineHeight, size, density)
+  val lineHeight = if (box > 0f) {
+    // Compose ceils the line height too (`LineHeightStyleSpan`): a hundredth under the box keeps
+    // the float product of the em and the font's pixels from rounding up past it.
+    androidx.compose.ui.unit.TextUnit((box - .01f) / whole, androidx.compose.ui.unit.TextUnitType.Em)
+  } else {
+    style.lineHeight
+  }
+  if (whole == px) return if (lineHeight == style.lineHeight) style else style.copy(lineHeight = lineHeight)
+  // An em letter spacing keeps its pixels: React Native's tracking is points worked out from the
+  // size before rounding (`resolveFont`'s `ofSize`), so it does not grow with the whole size.
+  val spacing = style.letterSpacing
   return style.copy(
     fontSize = with(density) { whole.toSp() },
-    letterSpacing = kept(style.letterSpacing),
-    lineHeight = kept(style.lineHeight),
+    letterSpacing = if (spacing.isEm) androidx.compose.ui.unit.TextUnit(spacing.value * px / whole, androidx.compose.ui.unit.TextUnitType.Em) else spacing,
+    lineHeight = lineHeight,
   )
+}
+
+/**
+ * React Native's line box for a set line height, in whole pixels (0 when none is set): the line
+ * height in sp put through the device's font scale on its own (`PixelUtil.toPixelFromSP`, Android
+ * 14's curve included) and rounded up (`CustomLineHeightSpan`: `ceil(height)`). An em line height
+ * (`.leading(.snug)`) is the points React Native is given for it, the em of the size in sp.
+ */
+internal fun rnLineBox(
+  line: androidx.compose.ui.unit.TextUnit,
+  size: androidx.compose.ui.unit.TextUnit,
+  density: androidx.compose.ui.unit.Density,
+): Float {
+  val sp = when {
+    line.isSp -> line.value
+    line.isEm && size.isSp -> line.value * size.value
+    else -> return 0f
+  }
+  if (sp <= 0f) return 0f
+  return kotlin.math.ceil(with(density) { androidx.compose.ui.unit.TextUnit(sp, androidx.compose.ui.unit.TextUnitType.Sp).toPx() })
 }
 
 /**
