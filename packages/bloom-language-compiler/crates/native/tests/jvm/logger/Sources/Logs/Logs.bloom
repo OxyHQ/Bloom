@@ -12,3 +12,38 @@ public func logRun() {
   log.error("failed")
   print("plain")
 }
+
+/// The lines a sink collects.
+public final class SeenLines {
+  public var all: [String] = []
+}
+
+private func label(_ level: LogLevel) -> String {
+  switch level {
+  case .debug:
+    "debug"
+  case .info:
+    "info"
+  case .notice:
+    "notice"
+  case .warning:
+    "warning"
+  case .error:
+    "error"
+  case .fault:
+    "fault"
+  }
+}
+
+/// `Logger.setSink` (format-app's LogSinks.bloom): installs a sink, logs, and returns what it saw.
+public func sinkRun() -> [String] {
+  let seen = SeenLines()
+  Logger.setSink { level, subsystem, category, message in
+    seen.all.append("\(label(level)) \(subsystem):\(category) \(message)")
+  }
+  let log = Logger(subsystem: "mention", category: "auth")
+  log.notice("signed in")
+  log.fault("impossible")
+  print("plain")
+  return seen.all
+}
