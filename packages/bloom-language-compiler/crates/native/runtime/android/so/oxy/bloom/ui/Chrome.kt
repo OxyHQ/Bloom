@@ -161,10 +161,15 @@ object ChromeMetrics {
   /** A pushed screen's header sits this much lower than a tab page's (React Native's stack header on
    * the 8a: Profile's and Explore's controls 16 px below Home's). */
   val pushedLift = 6.dp
+  /** A pushed screen's band also ends this much further below its controls: React Native's stack
+   * header ends 68 below the status bar on the 8a (lift 6 + band 58 + 4), where a sticky row docks. */
+  val pushedFoot = 4.dp
   val headerStart = 12.dp
   val headerEnd = 20.dp
   /** Between the header's islands. */
   val headerGap = 8.dp
+  /** A start-aligned title's inset after the leading controls' gap (`TITLE_PADDING`). */
+  val titleInset = 4.dp
   /** What the header covers below the status bar: its row and the room under it. */
   val headerBand = 58.dp
 }
@@ -362,7 +367,9 @@ fun PageHeader(
   modifier: Modifier = Modifier,
 ) {
   val m = ChromeMetrics
-  val lift = if (LocalPushedScreen.current) m.pushedLift else 0.dp
+  val pushed = LocalPushedScreen.current
+  val lift = if (pushed) m.pushedLift else 0.dp
+  val foot = if (pushed) m.pushedFoot else 0.dp
   val scroll = LocalScreenScroll.current
   // The screen's first sticky row docks under the header (Bloom's `HeaderDockProvider`): the
   // header's opaque fill follows it whatever `titleReveal` says, as `PageHeader.tsx` draws its
@@ -397,7 +404,7 @@ fun PageHeader(
         Box(
           Modifier
             .fillMaxWidth()
-            .height(status + lift + m.headerBand)
+            .height(status + lift + m.headerBand + foot)
             .graphicsLayer { alpha = scroll.docked() }
             .background(fill),
         )
@@ -442,14 +449,21 @@ fun PageHeader(
         val lead = measurables[0].measure(loose)
         val trail = measurables[2].measure(loose)
         val gap = m.headerGap.roundToPx()
-        val leadEnd = if (lead.width > 0) lead.width + gap * 2 else 0
+        val centred = titleAlign == TextAlignment.center
+        // A start-aligned title follows the leading controls by the row's gap and its own inset
+        // (Bloom's `START_GAP` + `TITLE_PADDING`: 12, at React Native's x on the 8a).
+        val leadEnd = when {
+          lead.width <= 0 -> 0
+          centred -> lead.width + gap * 2
+          else -> lead.width + gap + m.titleInset.roundToPx()
+        }
         val room = (constraints.maxWidth - leadEnd - trail.width - (if (trail.width > 0) gap else 0)).coerceAtLeast(0)
         val mid = measurables[1].measure(loose.copy(maxWidth = room))
         val h = constraints.maxHeight
         layout(constraints.maxWidth, h) {
           lead.place(0, (h - lead.height) / 2)
           trail.place(constraints.maxWidth - trail.width, (h - trail.height) / 2)
-          val x = if (titleAlign == TextAlignment.center) leadEnd + (room - mid.width) / 2 else leadEnd
+          val x = if (centred) leadEnd + (room - mid.width) / 2 else leadEnd
           mid.place(x, (h - mid.height) / 2)
         }
       }
@@ -619,8 +633,10 @@ fun ScreenChrome(
   // What the header reads of the page: its scroll and its first sticky row's docking.
   val scroll = remember { ScreenScroll() }
   // The screen's room starts below the status bar (the stack's `Screen`): the header's band.
-  val lift = if (LocalPushedScreen.current) ChromeMetrics.pushedLift else 0.dp
-  val top = if (header != null) outer.top + lift + ChromeMetrics.headerBand else outer.top
+  // A pushed screen's band is lower and deeper (React Native's stack header): its sticky row docks there.
+  val pushed = LocalPushedScreen.current
+  val band = if (pushed) ChromeMetrics.pushedLift + ChromeMetrics.headerBand + ChromeMetrics.pushedFoot else ChromeMetrics.headerBand
+  val top = if (header != null) outer.top + band else outer.top
   Box(filled.fillMaxSize()) {
     CompositionLocalProvider(
       LocalChromeInsets provides outer.copy(
