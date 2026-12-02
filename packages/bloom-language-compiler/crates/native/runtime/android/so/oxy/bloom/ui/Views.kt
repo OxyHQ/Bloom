@@ -993,6 +993,8 @@ fun Button(
     }
   }
   val on = pressed == true
+  // A menu's trigger: the press opens it too, after the button's own (LocalTriggerPress).
+  val trigger = LocalTriggerPress.current
   val bg = if (on) pressedFill(style, tint, rest) else rest
   // A neutral plain button's label leaves the secondary text once it is on (`paint(2)`).
   val fg = if (on && neutral && style == ButtonStyle.plain) Colors.foreground else restFg
@@ -1020,7 +1022,10 @@ fun Button(
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
     modifier.height(h).then(material).then(if (on && glassy(style)) Modifier.background(bg, shape) else Modifier)
-      .clip(shape).clickable(enabled = !loading, interactionSource = null, indication = null, onClick = onPress)
+      .clip(shape).clickable(enabled = !loading, interactionSource = null, indication = null) {
+        onPress()
+        trigger?.invoke()
+      }
       .semantics { if (loading) stateDescription = "busy" }
       .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier)
       .padding(horizontal = padX),
