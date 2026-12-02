@@ -63,6 +63,13 @@ private val LocalMenuDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
 val LocalInMenu = staticCompositionLocalOf { false }
 
 /**
+ * What pressing a trigger opens (a `Menu`'s rows), for the control its label is. A `Button` there
+ * presses as itself and then opens it, as React's `TriggerSlot` composes the child's `onPress` with
+ * the trigger's: the button's own press would otherwise take the tap, and the menu never open.
+ */
+internal val LocalTriggerPress = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/**
  * A menu's geometry on a phone (Bloom's `resolveMenuDensity` at `md`, touch): 44dp rows, 8dp in,
  * a 20dp glyph 8dp from the label, 2dp between rows, a 10dp corner; a check or a choice in a 36dp
  * gutter with its 16dp tick 8dp from the edge.
@@ -106,7 +113,9 @@ fun Menu(
       indication = null,
       role = Role.Button,
     ) { setOpen(true) },
-  ) { label() }
+  ) {
+    CompositionLocalProvider(LocalTriggerPress provides { setOpen(true) }) { label() }
+  }
   BloomSheet(open = open, onOpenChange = setOpen, gap = MenuGeometry.rowGap) {
     CompositionLocalProvider(LocalMenuDismiss provides { setOpen(false) }, LocalInMenu provides true) {
       MenuRows(content)
