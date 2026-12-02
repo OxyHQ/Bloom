@@ -578,6 +578,19 @@ internal fun textStyleOf(
   if (font.lineHeight == unspecified) style = style.copy(lineHeight = unspecified)
   if (leading != unspecified) style = style.copy(lineHeight = leading)
   style = atFontScale(style)
+  // Lines break where React Native's Text breaks them on Android: its TextView's high-quality
+  // strategy (`textBreakStrategy` "highQuality", which weighs the whole paragraph), the platform's
+  // own strictness and word break, and no hyphenation (`android_hyphenationFrequency` "none").
+  // Compose's default is the greedy `LineBreak.Simple`, which fit a word more on a line than
+  // React Native does in the same box (Explore's posts on the Pixel 8a).
+  style = style.copy(
+    lineBreak = androidx.compose.ui.text.style.LineBreak(
+      strategy = androidx.compose.ui.text.style.LineBreak.Strategy.HighQuality,
+      strictness = androidx.compose.ui.text.style.LineBreak.Strictness.Default,
+      wordBreak = androidx.compose.ui.text.style.LineBreak.WordBreak.Default,
+    ),
+    hyphens = androidx.compose.ui.text.style.Hyphens.None,
+  )
   style = if (style.lineHeight == unspecified) {
     @Suppress("DEPRECATION")
     style.copy(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true))
