@@ -56,3 +56,19 @@ fn every_text_the_runtime_draws_goes_through_whole_px() {
     let editor = function(&controls, "fun TextEditor(");
     assert!(editor.contains("textStyle = wholePx(Font.body.copy(color = fg)),"), "{editor}");
 }
+
+#[test]
+fn a_text_that_names_no_face_is_set_in_blooms_sans() {
+    let views = runtime("Views.kt");
+    let whole = function(&views, "internal fun wholePx(");
+    assert!(
+        whole.contains(
+            "val style = if (text.fontFamily == null) text.copy(fontFamily = BloomFonts.sans()) else text"
+        ),
+        "the runtime's own labels (Button, tabs, rows) were drawn in Roboto:\n{whole}"
+    );
+    // `wholePx` is read-only, so the face it calls is too.
+    assert!(views.contains(
+        "  @Composable\n  @androidx.compose.runtime.ReadOnlyComposable\n  fun sans(): androidx.compose.ui.text.font.FontFamily {"
+    ));
+}

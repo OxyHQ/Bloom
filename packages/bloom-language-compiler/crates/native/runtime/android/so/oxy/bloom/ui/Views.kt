@@ -636,10 +636,15 @@ internal fun lineHeightAtFontScale(
  * keeps an sp line height in proportion to the scaled font once the font scale is on Android 14's
  * curve (`resolveLineHeightInPx`, above 1.05), so the rounded-up font grew it too (the Profile
  * stat labels' 18 sp line box was 54 px against React Native's 52 on the 8a at 1.15).
+ *
+ * A style that names no face is set in Bloom's sans ([BloomFonts]), as every React Native text of
+ * Bloom's is: the runtime's own labels (a button's, a tab's, a row's) were drawn in the platform's
+ * Roboto, narrower than Inter ("Create account" 324 px against React Native's 347 on the 8a).
  */
 @Composable
 @androidx.compose.runtime.ReadOnlyComposable
-internal fun wholePx(style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.TextStyle {
+internal fun wholePx(text: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.TextStyle {
+  val style = if (text.fontFamily == null) text.copy(fontFamily = BloomFonts.sans()) else text
   val size = style.fontSize
   if (!size.isSp) return style
   val density = androidx.compose.ui.platform.LocalDensity.current
@@ -820,6 +825,7 @@ object BloomFonts {
     androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("bloom-display", android.graphics.Typeface.NORMAL))
 
   @Composable
+  @androidx.compose.runtime.ReadOnlyComposable
   fun sans(): androidx.compose.ui.text.font.FontFamily {
     loaded?.let { return it }
     val context = androidx.compose.ui.platform.LocalContext.current
