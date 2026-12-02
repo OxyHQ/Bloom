@@ -104,7 +104,7 @@ fun Item(title: String, tag: Any? = null, onPress: (() -> Unit)? = null, modifie
       .padding(horizontal = Space.md),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    BasicText(title, Modifier.weight(1f), style = Font.body.copy(color = Colors.foreground))
+    BasicText(title, Modifier.weight(1f), style = wholePx(Font.body.copy(color = Colors.foreground)))
     if (chosen) Icon(Icons.check, foreground = Colors.primary) else Spacer(Modifier.size(IconSize.sm.dp))
   }
 }

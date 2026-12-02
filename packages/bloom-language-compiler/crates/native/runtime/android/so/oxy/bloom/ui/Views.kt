@@ -554,6 +554,29 @@ internal fun textStyleOf(
 }
 
 /**
+ * [style] at React Native's text size: a whole number of pixels, the font's size rounded UP
+ * (`TextAttributeProps.setFontSize`: `ceil(toPixelFromSP(size))`, the system's font scale applied
+ * first). A title-2 at font scale 1.15 on a 2.625 screen is 61 px there, not 60.375, so its line is
+ * 1% wider (the display banner measured 667 against React Native's 676 px). A letter spacing in em
+ * keeps its pixels (React Native's is pixels over that rounded size).
+ */
+@Composable
+@androidx.compose.runtime.ReadOnlyComposable
+internal fun wholePx(style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.TextStyle {
+  val size = style.fontSize
+  if (!size.isSp) return style
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val px = with(density) { size.toPx() }
+  val whole = kotlin.math.ceil(px)
+  if (whole == px || whole <= 0f) return style
+  val spacing = style.letterSpacing
+  return style.copy(
+    fontSize = with(density) { whole.toSp() },
+    letterSpacing = if (spacing.isEm) androidx.compose.ui.unit.TextUnit(spacing.value * px / whole, androidx.compose.ui.unit.TextUnitType.Em) else spacing,
+  )
+}
+
+/**
  * `.textShadow(token)`: a shadow under the glyphs, as React Native's `textShadowColor`,
  * `textShadowOffset` and `textShadowRadius` draw it: the offset and the blur in points.
  */
@@ -594,7 +617,7 @@ fun Text(
   BasicText(
     textCase?.apply(text) ?: text,
     modifier,
-    style = style,
+    style = wholePx(style),
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
   )
@@ -667,7 +690,7 @@ fun Text(
   BasicText(
     text,
     modifier,
-    style = style,
+    style = wholePx(style),
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
   )
@@ -774,7 +797,7 @@ fun Avatar(
         modifier.size(size).clip(clip).background(tint.first),
         contentAlignment = Alignment.Center,
       ) {
-        BasicText(text, style = avatarInitialsType(maxWidth.value).copy(color = tint.second, fontFamily = BloomFonts.sans()))
+        BasicText(text, style = wholePx(avatarInitialsType(maxWidth.value).copy(color = tint.second, fontFamily = BloomFonts.sans())))
       }
       return
     }
@@ -949,7 +972,7 @@ fun Button(
   modifier: Modifier = Modifier,
 ) {
   val (font, weight) = buttonType(size)
-  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, loading = loading, pressed = pressed, modifier = modifier)
+  Button(content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight))) }, onPress, size, style, tint, loading = loading, pressed = pressed, modifier = modifier)
 }
 
 /**
@@ -1080,7 +1103,7 @@ private fun toneSubtle(tint: Tone): Color {
 fun GroupedSection(title: String? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
     if (title != null) {
-      BasicText(title, Modifier.padding(horizontal = Space.xs), style = Font.body2.copy(color = Colors.muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
+      BasicText(title, Modifier.padding(horizontal = Space.xs), style = wholePx(Font.body2.copy(color = Colors.muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)))
     }
     val ys = remember { IntArrayHolder() }
     val hairline = Colors.border
@@ -1136,8 +1159,8 @@ fun GroupedSectionItem(
     horizontalArrangement = Arrangement.spacedBy(Space.md),
   ) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space._2xs)) {
-      BasicText(title, style = Font.body.copy(color = Colors.foreground, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
-      if (description != null) BasicText(description, style = Font.body2.copy(color = Colors.muted))
+      BasicText(title, style = wholePx(Font.body.copy(color = Colors.foreground, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)))
+      if (description != null) BasicText(description, style = wholePx(Font.body2.copy(color = Colors.muted)))
     }
     if (trailing != null) trailing()
   }
@@ -1396,9 +1419,9 @@ private fun RollingCount(
   Box(Modifier.clipToBounds()) {
     val old = shownOld
     if (old != null && t < 1f) {
-      BasicText(old, Modifier.graphicsLayer { translationY = -d * t * density; alpha = 1f - t }, style = style)
+      BasicText(old, Modifier.graphicsLayer { translationY = -d * t * density; alpha = 1f - t }, style = wholePx(style))
     }
-    BasicText(text, Modifier.graphicsLayer { translationY = if (t < 1f) d * (1f - t) * density else 0f; alpha = if (t < 1f) t else 1f }, style = style)
+    BasicText(text, Modifier.graphicsLayer { translationY = if (t < 1f) d * (1f - t) * density else 0f; alpha = if (t < 1f) t else 1f }, style = wholePx(style))
   }
 }
 
@@ -1434,7 +1457,7 @@ fun <T : Any> NavigationStack(root: T, tabs: List<Tab<T>> = emptyList(), modifie
             horizontalAlignment = Alignment.CenterHorizontally,
           ) {
             Icon(if (on) fill else icon, IconSize.lg, if (on) Colors.foreground else Colors.muted)
-            BasicText(tab.title, style = Font.caption2.copy(color = if (on) Colors.foreground else Colors.muted))
+            BasicText(tab.title, style = wholePx(Font.caption2.copy(color = if (on) Colors.foreground else Colors.muted)))
           }
         }
       }
@@ -1638,7 +1661,7 @@ fun FollowButton(
     Box(Modifier.height(24.dp).clipToBounds(), contentAlignment = Alignment.Center) {
       BasicText(
         label,
-        style = text,
+        style = wholePx(text),
         maxLines = 1,
         modifier = Modifier.graphicsLayer {
           alpha = 1f - progress
@@ -1647,7 +1670,7 @@ fun FollowButton(
       )
       BasicText(
         followingLabel,
-        style = text,
+        style = wholePx(text),
         maxLines = 1,
         modifier = Modifier.graphicsLayer {
           alpha = progress
