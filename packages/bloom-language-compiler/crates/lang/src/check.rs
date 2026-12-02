@@ -3544,7 +3544,7 @@ impl<'o> Checker<'o> {
             // `Locale`, its `identifier` the BCP 47 tag (`es-ES`).
             "locale" => Some(match self.type_names.get("Locale").cloned() {
                 Some(TypeName::Def(def)) => Ty::Adt(def, Vec::new()),
-                _ => Ty::Foreign("import(\"@oxy.so/bloom-language\").BloomLocale".into()),
+                _ => Ty::Foreign(BLOOM_LOCALE_TS.into()),
             }),
             // The path of the route on screen (`/post/42`, expo-router's `usePathname()`): drawn
             // again when the route changes.
@@ -6614,7 +6614,7 @@ impl<'o> Checker<'o> {
                                 }
                             }
                         }
-                        Ty::Foreign(text) => foreign_of(text, |t| format!("{t}[\"{}\"]", name.name)),
+                        Ty::Foreign(text) => foreign_field(text, &name.name),
                         Ty::Unknown => Ty::Unknown,
                         _ => {
                             self.pattern_mismatch(pattern, "a struct", &resolved);
@@ -8508,7 +8508,7 @@ impl<'o> Checker<'o> {
                         self.claim_link(expr, claim, &field);
                         self.rechain(expr, field)
                     }
-                    Ty::Foreign(text) => foreign_of(&text, |t| format!("{t}[\"{}\"]", name.name)),
+                    Ty::Foreign(text) => foreign_field(&text, &name.name),
                     Ty::Unknown => Ty::Unknown,
                     // `viewPost?.authors` where TS says `viewPost` is always there: kept, as a guard.
                     other if self.ts_claimed(object, &ty) => {
@@ -11294,7 +11294,7 @@ impl<'o> Checker<'o> {
             }
             (Ty::Foreign(text), _) => {
                 self.out.fields.insert(expr.id, FieldRes::Field);
-                foreign_of(text, |t| format!("{t}[\"{}\"]", name.name))
+                foreign_field(text, &name.name)
             }
             (Ty::Unknown, _) => Ty::Unknown,
             (Ty::Option(_), _) => {
