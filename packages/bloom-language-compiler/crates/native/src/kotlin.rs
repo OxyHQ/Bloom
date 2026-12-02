@@ -5512,6 +5512,9 @@ impl<'a> Emitter<'a> {
             let label = a.label.as_ref().map(|l| l.name.as_str());
             let text = match (node, label) {
                 ("Icon" | "Action", None) if positional == 0 => self.token_or_expr(node, "icon", &a.value),
+                // `Image(url, "Ada's avatar")`: the second is its alternative text (React Native's
+                // `accessibilityLabel`; `""` for a decorative image, which says nothing).
+                ("Image", None) if positional == 1 => format!("alt = {}", self.expr(&a.value)),
                 // `EdgeScrim(.bottom)`: the edge its colour is solid at, an `Edge`.
                 ("EdgeScrim", None) if positional == 0 => {
                     format!("edge = {}", self.token_or_expr(node, "edge", &a.value))
