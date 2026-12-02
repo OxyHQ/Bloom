@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +52,36 @@ class EmptyStateAction(
   val id: Any? = null,
 )
 
+/**
+ * `.padding(…)` written on a node that pads itself (an `EmptyState`), before any background, border
+ * or frame: the node's own padding, edge by edge, as React Native's `style` replaces the component's
+ * own (`EmptyState(…).padding(.vertical, 36)` is 36 above and below, not 48 + 36). A side it does not
+ * name is `null`: the node's own there. Read with the overloads `Modifier.bloomPadding` takes.
+ */
+class OwnPadding private constructor(val start: Dp?, val top: Dp?, val end: Dp?, val bottom: Dp?) {
+  constructor() : this(null, null, null, null)
+
+  fun padding(edge: Edge, value: Dp): OwnPadding = when (edge) {
+    Edge.all -> OwnPadding(value, value, value, value)
+    Edge.horizontal -> OwnPadding(value, top, value, bottom)
+    Edge.vertical -> OwnPadding(start, value, end, value)
+    Edge.top -> OwnPadding(start, value, end, bottom)
+    Edge.bottom -> OwnPadding(start, top, end, value)
+    Edge.leading -> OwnPadding(value, top, end, bottom)
+    Edge.trailing -> OwnPadding(start, top, value, bottom)
+  }
+
+  fun padding(value: Dp): OwnPadding = padding(Edge.all, value)
+
+  fun padding(edge: Edge, value: Double): OwnPadding = padding(edge, value.dp)
+
+  fun padding(value: Double): OwnPadding = padding(value.dp)
+
+  fun padding(edge: Edge, value: Long): OwnPadding = padding(edge, value.toInt().dp)
+
+  fun padding(value: Long): OwnPadding = padding(value.toInt().dp)
+}
+
 /** One rung of `EMPTY_STATE_GEOMETRY` (`src/empty-state/constants.ts`). */
 private class EmptyStateGeometry(
   val glyph: Dp,
@@ -83,7 +112,8 @@ private const val AA_GRAPHICAL = 3.0
 
 /**
  * `EmptyState("No relations yet") { … }`: nothing to show, said once (`src/empty-state/EmptyState.tsx`).
- * A column, centred, 48 above and below with 16 between its parts (the `compact` style: 24 and 12):
+ * A column, centred, 48 above and below with 16 between its parts (the `compact` style: 24 and 12;
+ * `.padding` written on it sets its own padding instead, [OwnPadding]):
  *
  * - the mark: `.illustration(v)` drawn as it is, else `.icon(g)`, bare in the graphical rung (the
  *   theme's text over the surface at 3:1, `textGraphical`) or, with `.media(.circle)`, on
@@ -113,6 +143,7 @@ fun EmptyState(
   suggestionsLabel: String? = null,
   caption: (@Composable () -> Unit)? = null,
   label: String? = null,
+  ownPadding: OwnPadding? = null,
   modifier: Modifier = Modifier,
   content: (@Composable () -> Unit)? = null,
 ) {
@@ -131,7 +162,14 @@ fun EmptyState(
     modifier
       .fillMaxWidth()
       .semantics { if (name != null) contentDescription = name }
-      .padding(vertical = g.paddingVertical),
+      // Its own padding (`.padding` written on it replaces it, a side at a time), on React
+      // Native's pixel grid as any written padding is.
+      .gridPadding(
+        ownPadding?.start ?: 0.dp,
+        ownPadding?.top ?: g.paddingVertical,
+        ownPadding?.end ?: 0.dp,
+        ownPadding?.bottom ?: g.paddingVertical,
+      ),
     verticalArrangement = Arrangement.spacedBy(g.gap, Alignment.CenterVertically),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {

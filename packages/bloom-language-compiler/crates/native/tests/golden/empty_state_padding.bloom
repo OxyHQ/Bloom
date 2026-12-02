@@ -1,0 +1,25 @@
+// `.padding` written on an EmptyState is its own padding, as React Native's `style` replaces the
+// component's (Mention's Starter packs tab: 36 above and below, 20 at the sides, not 48 + 36).
+// Only the paddings before any other box modifier, an edge at most once, are its own: one after
+// a background, or one repeating an edge, pads a box around it, as on React.
+
+public struct StarterPacks: View {
+  var body: some View {
+    VStack {
+      EmptyState("No starter packs")
+        .description("Starter packs you create appear here.")
+        .padding(.vertical, "36")
+        .padding(.horizontal, .xl)
+      EmptyState("Nothing yet")
+        .padding(.lg)
+        .label("Empty")
+      EmptyState("Filled")
+        .padding(.top, .sm)
+        .background(.surface)
+        .padding(.bottom, .xs)
+      EmptyState("Twice")
+        .padding(.vertical, "36")
+        .padding(.top, .sm)
+    }
+  }
+}
