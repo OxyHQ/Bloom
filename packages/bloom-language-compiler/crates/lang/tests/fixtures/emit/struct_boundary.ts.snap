@@ -7,7 +7,7 @@ export interface PostAuthor {
 
 export interface Post {
   readonly id: string;
-  readonly scheduledAt?: string | undefined;
+  scheduledAt?: string | undefined;
   readonly tags: readonly string[];
   readonly author: PostAuthor;
   readonly visibility: Audience;
