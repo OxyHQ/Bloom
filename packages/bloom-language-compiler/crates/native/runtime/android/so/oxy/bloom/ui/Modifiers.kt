@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
@@ -206,7 +207,9 @@ fun cornerShape(radius: Dp, side: CornerSide = CornerSide.all): Shape = when (si
  * behind the content. A line along one side stops short of a rounded corner at its ends, and a
  * side's line (left or right) draws that corner's quarter arc, so two edges' borders meet in one
  * curve, as React Native draws `borderLeftWidth` and `borderBottomWidth` under a
- * `borderBottomLeftRadius`.
+ * `borderBottomLeftRadius`. A line along one side takes its width inside the view, between its edge
+ * and its padding, as Yoga lays out `borderBottomWidth`: a list row's 0.5 rule is 1.3 px of its
+ * height on the 8a, and Mention's trend rows each sat that much higher than React Native's.
  */
 fun Modifier.bloomBorder(
   color: Color,
@@ -281,6 +284,24 @@ fun Modifier.bloomBorder(
       }
       else -> Unit
     }
+  }.then(edgeRoom(edge, width))
+}
+
+/**
+ * The room a line along one side takes in layout, as Yoga gives a side's border width: on the
+ * pixel grid for a side that follows the layout direction, at its points for `left` and `right`.
+ * A hairline (one device pixel, drawn over the edge) takes none.
+ */
+private fun edgeRoom(edge: BorderEdge, width: Dp): Modifier {
+  if (width == Dp.Hairline || width <= 0.dp) return Modifier
+  return when (edge) {
+    BorderEdge.top -> Modifier.gridPadding(0.dp, width, 0.dp, 0.dp)
+    BorderEdge.bottom -> Modifier.gridPadding(0.dp, 0.dp, 0.dp, width)
+    BorderEdge.leading -> Modifier.gridPadding(width, 0.dp, 0.dp, 0.dp)
+    BorderEdge.trailing -> Modifier.gridPadding(0.dp, 0.dp, width, 0.dp)
+    BorderEdge.left -> Modifier.absolutePadding(left = width)
+    BorderEdge.right -> Modifier.absolutePadding(right = width)
+    else -> Modifier
   }
 }
 
