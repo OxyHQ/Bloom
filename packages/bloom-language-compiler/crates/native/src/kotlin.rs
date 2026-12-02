@@ -7555,6 +7555,7 @@ impl<'a> Emitter<'a> {
                 // this one (the standard library's `JSONValue$$decode` in a derived decoder,
                 // without `--std JSON`) is told by its type: a function, and no static `let`.
                 let function = self.decls.static_fns.contains(n)
+                    || self.is_module_fn(e)
                     || (!self.decls.static_lets.contains(n) && matches!(self.ty_of(e), Some(Ty::Fn(_))));
                 if function { format!("::{}", static_name(n)) } else { static_name(n) }
             }
