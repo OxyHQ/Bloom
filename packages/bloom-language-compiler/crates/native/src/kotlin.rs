@@ -253,6 +253,9 @@ struct Emitter<'a> {
     codecs: HashMap<String, String>,
     /// The view's `@Binding` props: a read is `.value`, a write `.set(…)`, `$x` the binding.
     binding_props: std::collections::HashSet<String>,
+    /// This view's `@State private var field = ViewRef<Field>()`s of a view with a handle: a
+    /// `BloomRef`, read as its `current` (`field?.focus()`) and passed as itself (`.ref(field)`).
+    view_refs: std::collections::HashSet<String>,
     /// A view's `@State` holding an instance of a class (`@State var player = VideoPlayer(…)`):
     /// a reference, so a write to its field is the field's (`player.isMuted = m`), not a copy.
     class_states: std::collections::HashSet<String>,
@@ -570,6 +573,7 @@ impl<'a> Emitter<'a> {
             modifier_content: None,
             owner_generics: Vec::new(),
             binding_props: Default::default(),
+            view_refs: Default::default(),
             class_states: Default::default(),
             package: String::new(),
             private_names: Vec::new(),
@@ -685,14 +689,49 @@ impl<'a> Emitter<'a> {
     /// Whether `def` is a record shape (a record literal's or an inline record type's).
     fn is_record(&self, def: bloom_lang::backend::DefId) -> bool {
         self.file.checked.defs.get(def).is_some_and(|d| d.origin == bloom_lang::backend::Origin::Record)
+            && !self.is_handle_def(def)
+    }
+
+    /// Whether `def` is a view's handle (`FieldHandle`, the checker's record of its `public func`s):
+    /// an `interface` on Kotlin (`handle_interface`), no record class.
+    fn is_handle_def(&self, def: bloom_lang::backend::DefId) -> bool {
+        self.file.checked.view_handles.values().any(|t| matches!(t, Ty::Adt(d, _) if *d == def))
+    }
+
+    /// The Kotlin interface of a view's handle (`FieldHandle`), what a `ViewRef<Field>` holds: its
+    /// own `public func`s', or, for a view that forwards its ref, the view's it forwards to.
+    fn handle_interface(&self, view: &str) -> Option<String> {
+        match self.file.checked.view_handles.get(view)? {
+            Ty::Adt(id, args) if args.is_empty() && self.is_handle_def(*id) => {
+                Some(self.file.checked.defs.get(*id)?.name.clone())
+            }
+            _ => None,
+        }
+    }
+
+    /// A read of a view's ref: a forwarded one is the view's `ref` parameter; a `ViewRef` of its
+    /// own is its `BloomRef` where `.ref(x)` passes it, else what it holds (`x.current?.focus()`).
+    fn handle_ref_read(&self, e: &Expr, n: &str) -> Option<String> {
+        let local = self.local_of(e)?;
+        if self.file.checked.forwarded_refs.contains(&local) {
+            return Some("ref".into());
+        }
+        let info = self.file.checked.locals.get(local)?;
+        if info.kind != bloom_lang::backend::LocalKind::Ref || !self.view_refs.contains(n) {
+            return None;
+        }
+        Some(if self.file.checked.ref_objects.contains(&e.id) { kw(n) } else { format!("{}.current", kw(n)) })
     }
 
     /// This file's record shapes not yet in `done`, as data classes (a field that may be absent,
     /// `FieldDefault::Undefined`, defaults to null).
     fn record_classes(&self, done: &mut std::collections::HashSet<String>) -> String {
         let mut out = String::new();
-        for def in &self.file.checked.defs {
-            if def.origin != bloom_lang::backend::Origin::Record || !def.generics.is_empty() {
+        for (id, def) in self.file.checked.defs.iter().enumerate() {
+            if def.origin != bloom_lang::backend::Origin::Record
+                || !def.generics.is_empty()
+                || self.is_handle_def(id)
+            {
                 continue;
             }
             let class = Self::record_class(&def.name);
@@ -3266,6 +3305,13 @@ impl<'a> Emitter<'a> {
                 }
             }
         }
+        // A view with a handle (`public func`s, or `@Forwarded let ref: ViewRef<Inner>?`): a
+        // `ref` its caller's `.ref(r)` passes, filled with its handle (`BindHandle`) or passed on.
+        self.view_refs.clear();
+        let handle = self.view_handle(v);
+        if let Some((iface, _)) = &handle {
+            props.push(format!("ref: BloomRef<{iface}>? = null"));
+        }
         props.push("modifier: Modifier = Modifier".into());
         // `struct X: ViewModifier`: the view it wraps, drawn with the modifier its body gives it
         // (last, so a call site passes it as a trailing lambda).
@@ -3357,6 +3403,19 @@ impl<'a> Emitter<'a> {
                         }
                     }
                 }
+                // `@State private var field = ViewRef<Field>()` of a view with a handle: one
+                // `BloomRef` for the composition, which `.ref(field)` gives `Field` to fill.
+                Member::State(s)
+                    if s.attr == StateAttr::Ref
+                        && let Some(TypeKind::Optional(inner)) = s.ty.as_ref().map(|t| &t.kind)
+                        && let TypeKind::Named { name, .. } = &inner.kind
+                        && let Some(iface) = self.handle_interface(&name.name) =>
+                {
+                    self.view_refs.insert(s.name.name.clone());
+                    let _ = writeln!(body, "  val {} = remember {{ BloomRef<{iface}>() }}", kw(&s.name.name));
+                }
+                // `@Forwarded let ref`: the view's `ref` parameter (`view_handle`).
+                Member::State(s) if s.attr == StateAttr::Forwarded => {}
                 Member::State(s) => {
                     self.unsupported(s.span, format!("`@{}`", s.attr.word()));
                 }
@@ -3380,6 +3439,13 @@ impl<'a> Emitter<'a> {
                 // (stable values by `==`, lambdas by what they capture).
                 Member::Equal(_) => {}
             }
+        }
+        // Its handle, bound while it is composed: an object calling its functions' latest forms.
+        let mut iface_text = String::new();
+        if let Some((iface, Some(funcs))) = &handle {
+            let (decl, bind) = self.handle_object(v, iface, funcs);
+            iface_text = decl;
+            body.push_str(&bind);
         }
         let drawn = self.view_block(&v.body.stmts, 1, Some("modifier"));
         self.modifier_content = outer_content;
@@ -3406,11 +3472,104 @@ impl<'a> Emitter<'a> {
             ("", props)
         };
         let (generics, where_clause) = self.view_type_params(v);
+        let iface_text = if iface_text.is_empty() { iface_text } else { format!("{vis}{iface_text}\n") };
         format!(
-            "@Composable\n{vis}{head}fun {generics}{}({}){where_clause} {{\n{scope_line}{body}{drawn}}}\n",
+            "{iface_text}@Composable\n{vis}{head}fun {generics}{}({}){where_clause} {{\n{scope_line}{body}{drawn}}}\n",
             v.name.name,
             props.join(", ")
         )
+    }
+
+    /// A view's handle on Kotlin: its interface's name, and the names of its own `public func`s
+    /// that make it up (none for a view that forwards its ref, whose handle is the view's it
+    /// forwards to). A handle Kotlin cannot hold (a node's instance, a generic view's) is reported.
+    fn view_handle(&mut self, v: &ViewDecl) -> Option<(String, Option<Vec<String>>)> {
+        let forwarded = v.members.iter().find_map(|m| match m {
+            Member::State(s) if s.attr == StateAttr::Forwarded => Some(s),
+            _ => None,
+        });
+        if v.kind != ViewKind::View || !self.file.checked.view_handles.contains_key(&v.name.name) {
+            return None;
+        }
+        let span = forwarded.map_or(v.name.span, |s| s.attr_span);
+        let Some(iface) = self.handle_interface(&v.name.name) else {
+            self.unsupported(span, "a forwarded ref to a node's instance (a view's handle is drawn)");
+            return None;
+        };
+        if !v.generics.is_empty() {
+            self.unsupported(span, "a generic view with a handle");
+            return None;
+        }
+        if v.params.iter().flatten().any(|p| p.name.name == "ref") {
+            self.unsupported(span, "a view with a handle and a prop named `ref`");
+            return None;
+        }
+        if forwarded.is_some() {
+            return Some((iface, None));
+        }
+        let funcs = self.file.checked.view_handles.get(&v.name.name).and_then(|t| match t {
+            Ty::Adt(id, _) => self.file.checked.defs.get(*id),
+            _ => None,
+        });
+        let funcs = funcs.map(|d| d.fields().iter().map(|f| f.name.clone()).collect()).unwrap_or_default();
+        Some((iface, Some(funcs)))
+    }
+
+    /// `interface FieldHandle { fun focus() }` of a view's `public func`s, and the lines its body
+    /// binds it with: each function's latest form (`rememberUpdatedState`), and one remembered
+    /// object calling them, which `BindHandle` puts in the caller's `ref` while the view is drawn.
+    fn handle_object(&mut self, v: &ViewDecl, iface: &str, funcs: &[String]) -> (String, String) {
+        let mut decls = String::new();
+        let mut latest = String::new();
+        let mut overrides = String::new();
+        for m in &v.members {
+            let Member::Fn(f) = m else { continue };
+            if !funcs.contains(&f.name.name) {
+                continue;
+            }
+            if f.ret.as_ref().is_some_and(Self::is_drawn_result) || !f.generics.is_empty() {
+                self.unsupported(f.name.span, "a view's handle function that is generic or draws a view");
+                continue;
+            }
+            if f.params.iter().any(|p| p.rest || p.default.is_some()) {
+                self.unsupported(
+                    f.name.span,
+                    "a view's handle function with a variadic or defaulted parameter",
+                );
+                continue;
+            }
+            let params = self.params(&f.params, f.func);
+            let names: Vec<String> = f
+                .params
+                .iter()
+                .map(|p| {
+                    let info = crate::param_info(p, f.func);
+                    kw(&info.label.clone().unwrap_or_else(|| p.name.name.replace('$', "p")))
+                })
+                .collect();
+            let ret = match &f.ret {
+                Some(t) => format!(": {}", self.ty(t)),
+                None => String::new(),
+            };
+            let suspend = if f.is_async { "suspend " } else { "" };
+            let name = decl_name(&f.name.name);
+            let held = format!("{}Latest", f.name.name.replace('$', "_"));
+            let _ = writeln!(decls, "  {suspend}fun {name}({params}){ret}");
+            let _ = writeln!(latest, "  val {held} = rememberUpdatedState(::{name})");
+            let _ = writeln!(
+                overrides,
+                "      override {suspend}fun {name}({params}){ret} = {held}.value({})",
+                names.join(", ")
+            );
+        }
+        let decl = format!(
+            "/** What a `.ref(r)` on `{}` holds: its `public func`s. */\ninterface {iface} {{\n{decls}}}\n",
+            v.name.name
+        );
+        let bind = format!(
+            "{latest}  BindHandle(ref, remember {{\n    object : {iface} {{\n{overrides}    }}\n  }})\n"
+        );
+        (decl, bind)
     }
 
     /// Whether `ty` (a prop's Kotlin type, `RowRenderer` or `RowRenderer?`) names this file's
@@ -5314,11 +5473,21 @@ impl<'a> Emitter<'a> {
         let drawn = if NODES.contains(&chain.name) && !self.decls.views.contains_key(chain.name) {
             self.node(&chain, &node_mods, modifier, indent)
         } else if self.decls.views.contains_key(chain.name) || self.is_local_view_fn(chain.name) {
+            // `.ref(field)` on a view with a handle: its `ref` parameter, which the view fills.
+            let mut ref_arg = None;
             for (name, call) in &node_mods {
+                if *name == "ref"
+                    && self.handle_interface(chain.name).is_some()
+                    && let [a] = call.args.as_slice()
+                {
+                    ref_arg = Some(format!("ref = {}", self.expr(&a.value)));
+                    continue;
+                }
                 let span = call.callee.span;
                 self.unsupported(span, format!("`.{name}` on a view of the app"));
             }
             let mut args = self.call_args(chain.name, chain.call);
+            args.extend(ref_arg);
             let view = self.decls.view_aliases.get(chain.name).map_or(chain.name, String::as_str);
             match modifier {
                 // A view's own `func pick(…) -> some View` takes no modifier: its view is drawn in a
@@ -6829,6 +6998,7 @@ impl<'a> Emitter<'a> {
             ExprKind::Name(n) if self.is_async_let(e) => format!("{}.await()", kw(n)),
             ExprKind::Name(n) if n == "$0" && self.shorthand_it => "it".into(),
             ExprKind::Name(n) if self.binding_props.contains(n) => format!("{}.value", kw(n)),
+            ExprKind::Name(n) if let Some(read) = self.handle_ref_read(e, n) => read,
             // A lowered static (`String$$decode` in derived code): a function as a value is a
             // reference, a `let` its value.
             // An owned `var` (or an `inout` parameter's box): read in place, or copied where the
