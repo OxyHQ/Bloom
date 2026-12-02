@@ -4,6 +4,7 @@ import { act, create } from 'react-test-renderer';
 import { MOTION } from '@oxy.so/bloom/motion';
 
 import { Accordion } from '../controls/accordion';
+import { Sparkline } from '../controls/chart-cards';
 import { AgentChatHistory } from '../controls/agent-chat';
 import { ConversationSidebar } from '../controls/agents';
 import { CallScreen } from '../controls/call-ui';
@@ -19,7 +20,7 @@ import { RatingBar } from '../controls/rating';
 import { Meter } from '../controls/stat-bar';
 import { Tooltip } from '../controls/tooltip';
 import type { Child } from '../node';
-import { Text } from '../primitives';
+import { Text, VStack } from '../primitives';
 import { defineTokens } from '../tokens';
 import { toElement } from '../render';
 import { LIGHT, PaintContext } from './support/bloom-theme';
@@ -401,5 +402,22 @@ describe('a value inside Bloom’s own data', () => {
     const row = only(mount(toElement(MailRow(data).starred([false, star]))), 'ListItem');
     expect(row.props.mail).toEqual({ ...data, starred: false, onStarredChange: star });
     expect(only(mount(toElement(MailRow(data))), 'ListItem').props.mail).toBe(data);
+  });
+});
+
+describe('Sparkline: its line in a colour role', () => {
+  test(".foreground(role) paints the line, over .tint's tone; with neither, Bloom's default", () => {
+    const line = (chain: ReturnType<typeof Sparkline>) =>
+      only(mount(toElement(chain)), 'Sparkline').props as { color?: string; tone?: string };
+    const painted = line(Sparkline([1, 3, 2]).tint('positive').foreground('primary'));
+    expect(painted.color).toBe(LIGHT.primary);
+    expect(painted.tone).toBe('positive');
+    expect(line(Sparkline([1, 3, 2]).tint('negative')).color).toBeUndefined();
+    expect(line(Sparkline([1, 3, 2])).color).toBeUndefined();
+  });
+
+  test('a foreground handed down from above is not its own', () => {
+    const tree = mount(toElement(VStack(Sparkline([1, 2])).foreground('primary')));
+    expect((only(tree, 'Sparkline').props as { color?: string }).color).toBeUndefined();
   });
 });

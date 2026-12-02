@@ -1,0 +1,48 @@
+// Sparklines (Bloom's `Sparkline`): a small line of values, curved or sharp, filled to the floor
+// unless `.filled(false)`, in a tone (`.tint`) or a colour role (`.foreground`, over the tone).
+// "Next" gives the last one another series, and it is drawn again.
+
+private let sizes = defineTokens({ space: { trendW: 50, trendH: 24, wide: 160, tall: 48 } })
+private let brand = defineTokens({ color: { blue: "#1877f2" } })
+
+private let rising = [3, 4, 4, 6, 5, 8, 9, 12]
+private let falling = [12, 11, 9, 9, 7, 6, 4, 2]
+private let bumpy = [5, 9, 2, 8, 3, 7, 4, 6, 1, 9]
+
+public struct Sparklines: View {
+  @State private var other = false
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        HStack(spacing: .md) {
+          Sparkline(rising, { width: sizes.space.trendW, height: sizes.space.trendH }).shape(.sharp).foreground(.primary)
+          Sparkline(falling, { width: sizes.space.trendW, height: sizes.space.trendH }).shape(.sharp).foreground(.primary)
+          Sparkline(rising)
+          Sparkline(bumpy)
+        }
+        HStack(spacing: .md) {
+          Sparkline(rising).tint(.positive)
+          Sparkline(falling).tint(.negative)
+          Sparkline(bumpy).tint(.neutral)
+          Sparkline(bumpy).tint(.positive).foreground(.primary)
+        }
+        HStack(spacing: .md) {
+          Sparkline(bumpy, { width: sizes.space.wide, height: sizes.space.tall }).shape(.sharp)
+          Sparkline(bumpy, { width: sizes.space.wide, height: sizes.space.tall, strokeWidth: 3 }).filled(false)
+        }
+        HStack(spacing: .md) {
+          Sparkline([4, 4, 4, 4]).label("Flat")
+          Sparkline([7])
+          Sparkline(rising, { width: "4xl", height: "2xl" }).foreground(brand.color.blue)
+          Sparkline(falling).foreground(.muted).filled(false)
+        }
+        HStack(spacing: .md) {
+          Sparkline(other ? falling : bumpy, { width: sizes.space.wide, height: sizes.space.tall }).testID("swapped")
+          Button("Next") { other = !other }.testID("next")
+        }
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}
