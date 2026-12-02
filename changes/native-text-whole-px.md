@@ -14,3 +14,6 @@ section: Fixed
   (`CustomLineHeightSpan`), where Compose kept an sp line height in proportion to the scaled font,
   so the Profile stat labels' 18 sp line was 54 px against React Native's 52. The text editor's
   text is set the same way.
+- The Kotlin runtime's own labels (a `Button`'s, a tab's, a list row's, `GroupedSection`'s,
+  `FollowButton`'s, the text editor's) are set in Bloom's sans, Inter, as on React Native; they
+  were drawn in the platform's Roboto, narrower ("Create account" 324 px against 347 on the 8a).
