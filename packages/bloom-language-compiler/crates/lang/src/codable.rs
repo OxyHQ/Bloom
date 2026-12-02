@@ -452,7 +452,8 @@ fn derive(item: &Item, names: &mut BTreeSet<String>, diagnostics: &mut Vec<Diagn
                     }
                 };
             }
-            let items = derive_enum(&mut g, e, item.visibility, dec, enc);
+            let unknown = unknown_case(&item.modifiers.attrs);
+            let items = derive_enum(&mut g, e, item.visibility, dec, enc, unknown.as_deref());
             names.extend(g.names);
             items
         }
@@ -585,7 +586,26 @@ fn derive_transparent(
     Ok(items)
 }
 
-fn derive_enum(g: &mut Gen, e: &EnumDecl, visibility: Visibility, dec: bool, enc: bool) -> Vec<Item> {
+/// `@unknownCase(other)` on an enum: the case an unlisted raw value decodes to.
+pub(crate) fn unknown_case(attrs: &[Attr]) -> Option<String> {
+    let attr = attrs.iter().find(|a| a.name.name == "unknownCase")?;
+    match &attr.args.first()?.value.kind {
+        ExprKind::Name(name) => Some(name.clone()),
+        ExprKind::ImplicitMember(name) => Some(name.name.clone()),
+        _ => None,
+    }
+}
+
+/// `unknown`: the `@unknownCase` (checked by `Checker::unknown_case_rules`): an unlisted string
+/// decodes to it, and encoding it throws an `EncodingError` (it has no raw value of its own).
+fn derive_enum(
+    g: &mut Gen,
+    e: &EnumDecl,
+    visibility: Visibility,
+    dec: bool,
+    enc: bool,
+    unknown: Option<&str>,
+) -> Vec<Item> {
     let ty = e.name.name.clone();
     let self_ty = g.named_type(&ty, Vec::new());
     let json = g.named_type("JSONValue", Vec::new());
@@ -603,9 +623,25 @@ fn derive_enum(g: &mut Gen, e: &EnumDecl, visibility: Visibility, dec: bool, enc
         let names: Vec<String> = e.variants.iter().map(|v| format!("\"{}\"", v.name.name)).collect();
         let expected = g.str(&format!("one of {}", names.join(", ")));
         let list = g.expr(ExprKind::List(cases));
-        let f = g.name("decodeCase");
         let (v, a) = (g.local("value"), g.local("at"));
-        let call = g.call(f, vec![(None, v), (None, a), (None, list), (None, expected)]);
+        let call = match unknown {
+            Some(case) => {
+                let f = g.name("decodeCaseOr");
+                let other = {
+                    let base = g.name(&ty);
+                    g.expr(ExprKind::Field(Box::new(base), g.ident(case)))
+                };
+                let owner = g.str(&ty);
+                g.call(
+                    f,
+                    vec![(None, v), (None, a), (None, list), (None, expected), (None, other), (None, owner)],
+                )
+            }
+            None => {
+                let f = g.name("decodeCase");
+                g.call(f, vec![(None, v), (None, a), (None, list), (None, expected)])
+            }
+        };
         let value = g.expr(ExprKind::Throwing(TryKind::Plain, Box::new(call)));
         let params = vec![g.param("value", json.clone()), g.param("at", string.clone())];
         items.push(g.func(
@@ -620,7 +656,38 @@ fn derive_enum(g: &mut Gen, e: &EnumDecl, visibility: Visibility, dec: bool, enc
     if enc {
         let f = g.name("encodeCase");
         let v = g.local("value");
-        let value = g.call(f, vec![(None, v)]);
+        let mut value = g.call(f, vec![(None, v)]);
+        // `switch value { case .other: encodingFailure(…) default: encodeCase(value) }`.
+        if let Some(case) = unknown {
+            let failure = {
+                let f = g.name("encodingFailure");
+                let (at, reason) = (
+                    g.str(&ty),
+                    g.str(&format!("`.{case}` is the unknown case, with no value of its own to encode")),
+                );
+                g.call(f, vec![(None, at), (None, reason)])
+            };
+            let (span, other) = (g.fresh(), g.fresh());
+            let arms = vec![
+                Arm {
+                    pattern: Pattern {
+                        kind: PatternKind::Case { ty: None, name: g.ident(case), args: None },
+                        span,
+                    },
+                    guard: None,
+                    body: ArmBody::Expr(failure),
+                    span,
+                },
+                Arm {
+                    pattern: Pattern { kind: PatternKind::Wildcard, span: other },
+                    guard: None,
+                    body: ArmBody::Expr(value),
+                    span: other,
+                },
+            ];
+            let scrutinee = g.local("value");
+            value = g.expr(ExprKind::Match(MatchExpr { scrutinee: Box::new(scrutinee), arms, switch: true }));
+        }
         let params = vec![g.param("value", self_ty.clone())];
         items.push(g.func(
             crate::extensions::mangle(&ty, "encode", true),
