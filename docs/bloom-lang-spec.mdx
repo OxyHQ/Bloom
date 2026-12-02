@@ -1766,6 +1766,11 @@ language's panel-aware `navigate`); `navigate("/posts/[id]", id: post.id)` fills
 other label is the URL's query (`navigate("/search", q: text)` is `/search?q=…`), each a string
 or a number as a `[param]` is; a label one edit from a `[param]` the call leaves out is B0702
 (did you mean).
+A press modifier given one goes through the navigator the view is drawn under (a deck panel's
+own, on the web). Called, `navigate(…)()` goes there now, through the app's router: expo-router's
+on React, the stack's routes on Kotlin, and on the DOM the router the page registered, else the
+browser's location (the params fill the path's `[name]` segments, the rest are its query). It
+takes no arguments (B0207) and gives nothing, so it is a handler's line, not a builder's (B0201).
 Phase 1: the route table is read from the app's `app/` tree and routes become a generated enum,
 so a wrong path is a compile error.
 
