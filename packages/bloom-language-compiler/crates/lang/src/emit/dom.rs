@@ -95,6 +95,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "textAlign",
     // Interaction and accessibility.
     "onPress",
+    "cursor",
     "disabled",
     "role",
     "label",

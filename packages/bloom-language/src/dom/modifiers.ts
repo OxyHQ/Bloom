@@ -555,6 +555,16 @@ export function m$textAlign(node: Node, v: Value<string>): BloomElement {
 
 const FOCUSABLE = new Set(['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA']);
 
+/**
+ * `.cursor(.pointer)`: the pointer's shape over the view (CSS's `cursor`). A pressable already
+ * shows `pointer` (`.bl-pressable`); this is for any other shape, or any other view.
+ */
+export function m$cursor(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (c) => ({ cursor: c }));
+  return e;
+}
+
 /** `.onPress { … }`: a click, and Enter or Space where the element is not a native control. */
 export function m$onPress(node: Node, action: (() => unknown) | null | undefined): BloomElement {
   const e = element(node);
