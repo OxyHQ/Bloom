@@ -92,7 +92,33 @@ fun interface RouteTable {
 }
 
 /** A tab of a `NavigationStack`: its route, title and icon name. */
-class Tab<T>(val route: T, val title: String, val icon: String)
+class Tab<T>(
+  val route: T,
+  val title: String,
+  val icon: String,
+  /** A destination's glyphs (an `AppLayout`'s bar), in place of [icon]'s name. */
+  internal val glyph: IconData? = null,
+  internal val activeGlyph: IconData? = null,
+  /** A view in the glyph's place (the reader's avatar), told whether its tab is selected. */
+  internal val glyphView: (@Composable (Boolean) -> Unit)? = null,
+)
+
+/** An `AppLayout`'s bar: its `bar` destinations as the stack's tabs, each by the route its address opens. */
+@Suppress("UNCHECKED_CAST")
+private fun <T : Any> shellTabs(shell: AppShellState?, root: T): List<Tab<T>> =
+  shell?.barDestinations.orEmpty().mapNotNull { d ->
+    val route = routeOfHref(root, d.href) ?: return@mapNotNull null
+    Tab(route as T, d.label ?: d.name, "", d.icon, d.activeIcon, d.iconView)
+  }
+
+/** An `AppLayout`'s primary action as the bar's: its destination's route. */
+@Suppress("UNCHECKED_CAST")
+private fun <T : Any> shellAction(shell: AppShellState?, root: T): Tab<T>? {
+  val action = shell?.action ?: return null
+  val destination = shell.destination(action.destination) ?: return null
+  val route = routeOfHref(root, destination.href) ?: return null
+  return Tab(route as T, action.label, "", action.icon)
+}
 
 /** A screen on the stack: its route, the key its saved state is held by, and how far it is out. */
 @Stable
@@ -310,6 +336,12 @@ fun <T : Any> NavigationStack(
   modifier: Modifier = Modifier,
   content: @Composable (T) -> Unit,
 ) {
+  // Inside an `AppLayout` with destinations, its bar and its primary action are the stack's.
+  val shell = LocalAppShell.current
+  @Suppress("NAME_SHADOWING")
+  val tabs = remember(tabs, shell) { tabs.ifEmpty { shellTabs(shell, root) } }
+  @Suppress("NAME_SHADOWING")
+  val action = remember(action, shell) { action ?: shellAction(shell, root) }
   val scope = rememberCoroutineScope()
   val nav = remember {
     Navigator(root, tabs, sheets).also { created ->
@@ -401,6 +433,13 @@ private fun Layer(shown: () -> Boolean, content: @Composable () -> Unit) {
 internal val LocalOwnScreen = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
 
 /**
+ * Whether a tab page's screen draws its own bar in place of the app's (`.replacesBottomBar()`, set
+ * by its [ScreenChrome]): the page then keeps no room for the bar, and the bar is not drawn while
+ * the page is in front.
+ */
+internal val LocalBarReplaced = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/**
  * A screen's room: the status bar's inset kept clear, as SwiftUI's safe area is, unless the screen
  * is a surface of its own (a reel's player, a story viewer), which runs edge to edge.
  */
@@ -426,8 +465,11 @@ private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit) {
       }
       .background(Colors.page)
       .windowInsetsPadding(WindowInsets.navigationBars),
-  ) { Screen { draw(entry.route) } }
+  ) { CompositionLocalProvider(LocalPushedScreen provides true) { Screen { draw(entry.route) } } }
 }
+
+/** Whether the screen in scope was pushed over the stack's root (its header sits lower, [ChromeMetrics.pushedLift]). */
+internal val LocalPushedScreen = staticCompositionLocalOf { false }
 
 /** A sheet: risen from the bottom over a scrim, below the status bar; a tap on the scrim closes it. */
 @Composable
@@ -480,34 +522,49 @@ private fun <T : Any> TabPages(
 ) {
   val visited = remember { mutableStateListOf<Any>() }
   if (nav.selected !in visited) visited.add(nav.selected)
-  val insets = LocalChromeInsets.current.let { it.copy(bottom = it.bottom + barFootprint()) }
+  // Each page's `.replacesBottomBar()`, kept by route.
+  val replaced = remember { mutableMapOf<Any, androidx.compose.runtime.MutableState<Boolean>>() }
+  val base = LocalChromeInsets.current
+  val insets = base.copy(bottom = base.bottom + barFootprint())
   Box(Modifier.fillMaxSize()) {
     for (route in visited) {
       key(route) {
         Layer(shown = { nav.selected == route }) {
           val outer = LocalLayerVisible.current
           val visible = remember(route, outer) { { outer() && nav.selected == route } }
+          val own = replaced.getOrPut(route) { mutableStateOf(false) }
           CompositionLocalProvider(
             LocalRouteInFront provides (LocalRouteInFront.current && nav.selected == route),
-            LocalChromeInsets provides insets,
+            LocalChromeInsets provides (if (own.value) base else insets),
             LocalLayerVisible provides visible,
+            LocalBarReplaced provides own,
           ) {
             saved("tab:$route") { Screen { draw(route) } }
           }
         }
       }
     }
-    val items = remember(tabs) { tabs.map { tab -> barItem(tab.title, tab.icon) } }
-    val bar = remember(action) {
-      action?.let { a -> BarAction(a.title, Icons.named(a.icon).first) { nav.push(a.route) } }
+    val items = remember(tabs) {
+      tabs.map { tab ->
+        when {
+          tab.glyphView != null -> BarItem(tab.title, null, null, tab.glyphView)
+          tab.glyph != null -> BarItem(tab.title, tab.glyph, tab.activeGlyph ?: tab.glyph)
+          else -> barItem(tab.title, tab.icon)
+        }
+      }
     }
-    FloatingBottomBar(
-      items = items,
-      selected = tabs.indexOfFirst { it.route == nav.selected },
-      onSelect = { index -> nav.push(tabs[index].route) },
-      action = bar,
-      modifier = Modifier.align(Alignment.BottomCenter),
-    )
+    val bar = remember(action) {
+      action?.let { a -> BarAction(a.title, a.glyph ?: Icons.named(a.icon).first) { nav.push(a.route) } }
+    }
+    if (replaced[nav.selected]?.value != true) {
+      FloatingBottomBar(
+        items = items,
+        selected = tabs.indexOfFirst { it.route == nav.selected },
+        onSelect = { index -> nav.push(tabs[index].route) },
+        action = bar,
+        modifier = Modifier.align(Alignment.BottomCenter),
+      )
+    }
   }
 }
 

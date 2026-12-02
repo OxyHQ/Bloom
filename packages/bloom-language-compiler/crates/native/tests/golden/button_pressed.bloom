@@ -1,0 +1,22 @@
+// A toggle button on Kotlin (`.pressed(on)`): a poke that stays pressed once poked (Profile's
+// header), and a label's button in the same state. On, a button takes Bloom's selected paint and
+// announces its state as a toggle.
+public struct PokeRow: View {
+  let poked: Bool
+  let bold: Bool
+  let onPoke: () -> Void
+  let onBold: () -> Void
+
+  var body: some View {
+    HStack(spacing: .sm) {
+      Button(Text(poked ? "Poked" : "Poke"))
+        .pressed(poked)
+        .style(.subtle)
+        .tint(.neutral)
+        .onPress { onPoke() }
+      Button("Bold") { onBold() }
+        .pressed(bold)
+        .style(.plain)
+    }
+  }
+}

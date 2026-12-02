@@ -39,9 +39,18 @@ const RUNTIME: &[(&str, &str)] = &[
     ),
     ("so/oxy/bloom/ui/Views.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Views.kt")),
     ("so/oxy/bloom/ui/Controls.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Controls.kt")),
+    ("so/oxy/bloom/ui/ListItem.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ListItem.kt")),
     ("so/oxy/bloom/ui/Inputs.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Inputs.kt")),
     ("so/oxy/bloom/ui/Sheets.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Sheets.kt")),
     ("so/oxy/bloom/ui/Navigation.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Navigation.kt")),
+    ("so/oxy/bloom/ui/Shell.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Shell.kt")),
+    ("so/oxy/bloom/ui/Chips.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Chips.kt")),
+    ("so/oxy/bloom/ui/EmptyState.kt", include_str!("../runtime/android/so/oxy/bloom/ui/EmptyState.kt")),
+    (
+        "so/oxy/bloom/ui/SparklineGeometry.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/SparklineGeometry.kt"),
+    ),
+    ("so/oxy/bloom/ui/Sparkline.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Sparkline.kt")),
     ("so/oxy/bloom/ui/FlexRow.kt", include_str!("../runtime/android/so/oxy/bloom/ui/FlexRow.kt")),
     ("so/oxy/bloom/ui/FlexColumn.kt", include_str!("../runtime/android/so/oxy/bloom/ui/FlexColumn.kt")),
     ("so/oxy/bloom/ui/Grid.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Grid.kt")),
@@ -53,11 +62,14 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/Modifiers.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Modifiers.kt")),
     ("so/oxy/bloom/ui/Image.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Image.kt")),
     ("so/oxy/bloom/ui/Position.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Position.kt")),
+    ("so/oxy/bloom/ui/ImageSources.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ImageSources.kt")),
     ("so/oxy/bloom/ui/Icons.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Icons.kt")),
     ("so/oxy/bloom/ui/TrustBadge.kt", include_str!("../runtime/android/so/oxy/bloom/ui/TrustBadge.kt")),
     ("so/oxy/bloom/ui/Material.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Material.kt")),
     ("so/oxy/bloom/ui/Chrome.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Chrome.kt")),
     ("so/oxy/bloom/ui/DefaultAvatar.kt", include_str!("../runtime/android/so/oxy/bloom/ui/DefaultAvatar.kt")),
+    ("so/oxy/bloom/ui/Skeleton.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Skeleton.kt")),
+    ("so/oxy/bloom/ui/AvatarGroup.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AvatarGroup.kt")),
     ("so/oxy/bloom/color/Hct.kt", include_str!("../runtime/android/so/oxy/bloom/color/Hct.kt")),
 ];
 
@@ -73,6 +85,24 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "Logger",
         "so/oxy/bloom/std/LoggerExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/LoggerExterns.kt"),
+    ),
+    // Storage.bloom's stores: Bloom's own storage module's (`BloomStorage`, the files a React Native
+    // build links as its TurboModule), with the externs over them. An island never compiles Storage
+    // (`bloomc`'s islands take `JSON,Core`), so the module's classes are in an app once.
+    (
+        "Storage",
+        "so/oxy/bloom/storage/Stores.kt",
+        include_str!("../../../stdlib/Bloom/Native/BloomStorage/android/so/oxy/bloom/storage/Stores.kt"),
+    ),
+    (
+        "Storage",
+        "so/oxy/bloom/storage/Databases.kt",
+        include_str!("../../../stdlib/Bloom/Native/BloomStorage/android/so/oxy/bloom/storage/Databases.kt"),
+    ),
+    (
+        "Storage",
+        "so/oxy/bloom/std/StorageExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/StorageExterns.kt"),
     ),
     // Data.bloom's keyed queries: the data layer (bloom-data's port) and the externs over it.
     (
@@ -90,6 +120,11 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "Data",
         "so/oxy/bloom/std/DataExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/DataExterns.kt"),
+    ),
+    (
+        "Regex",
+        "so/oxy/bloom/std/RegexExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/RegexExterns.kt"),
     ),
 ];
 
@@ -577,12 +612,36 @@ dependencies {{
         &dir.join("app/src/main/res/values/styles.xml"),
         "<resources>\n  <style name=\"AppTheme\" parent=\"android:Theme.Material.Light.NoActionBar\">\n    <item name=\"android:windowBackground\">@android:color/white</item>\n  </style>\n</resources>\n",
     )?;
+    // The package's string catalogs, in the app's assets, registered before the first frame (as
+    // `bloom build` registers them on TypeScript; the runtime's LocalizationExterns.kt is in every
+    // build).
+    let catalogs_dir = dir.join("app/src/main/assets/bloom/localizable");
+    let _ = std::fs::remove_dir_all(&catalogs_dir);
+    let mut register_catalogs = "";
+    {
+        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(program.root.join(bloom_lang::i18n::DIR))
+            .map(|entries| {
+                entries
+                    .filter_map(|e| e.ok().map(|e| e.path()))
+                    .filter(|p| p.extension().is_some_and(|x| x == "json"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        files.sort();
+        for file in &files {
+            let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+            write(&catalogs_dir.join(file.file_name().unwrap_or_default()), &text)?;
+        }
+        if !files.is_empty() {
+            register_catalogs = "    so.oxy.bloom.std.registerBundledCatalogs(assets)\n";
+        }
+    }
     let app_package = crate::kotlin::package_of(&program.name, &app_module(program));
     let id_dir: std::path::PathBuf = namespace.split('.').collect();
     write(
         &dir.join("app/src/main/kotlin").join(id_dir).join("MainActivity.kt"),
         &format!(
-            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) intent?.data?.let {{ Navigation.open(it) }}\n    setContent {{ BloomThemeProvider {{ App() }} }}\n  }}\n\n  // A deep link while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    intent.data?.let {{ Navigation.open(it) }}\n  }}\n}}\n"
+            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) intent?.data?.let {{ Navigation.open(it) }}\n    setContent {{ BloomThemeProvider {{ App() }} }}\n  }}\n\n  // A deep link while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    intent.data?.let {{ Navigation.open(it) }}\n  }}\n}}\n"
         ),
     )?;
     for (path, text) in RUNTIME.iter().chain(ENGINE).chain(THEME_ENGINE).copied().chain(std_runtime(program))

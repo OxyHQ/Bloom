@@ -1,0 +1,21 @@
+// A `return` in a `.task` (and an effect member) leaves the effect, not the composable around it.
+public struct Loader: View {
+  @State private var items: [String] = []
+  @State private var failed = false
+
+  func fetch() async throws -> [String] { ["a"] }
+
+  var body: some View {
+    VStack {
+      for item in items { Text(item).id(item) }
+    }
+    .task {
+      do {
+        items = try await fetch()
+      } catch {
+        if failed { return }
+        failed = true
+      }
+    }
+  }
+}

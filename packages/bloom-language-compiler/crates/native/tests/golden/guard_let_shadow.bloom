@@ -1,0 +1,31 @@
+// `guard let x` over a local of the same name in the same Kotlin block (a `case let`'s binding,
+// a parameter): Kotlin rejects a second `val x`, so the local is smart cast instead.
+public enum Link: Equatable {
+  case search(query: String?)
+  case profile(handle: String?, tab: String?)
+  case home
+}
+
+public func path(_ link: Link) -> String {
+  switch link {
+  case let .search(query):
+    guard let query, !query.isEmpty else { return "/search" }
+    return "/search?q=\(query)"
+  case let .profile(handle, tab):
+    guard let handle else { return "/" }
+    guard let tab = tab else { return "/@\(handle)" }
+    return "/@\(handle)/\(tab)"
+  case .home:
+    return "/"
+  }
+}
+
+public func greeting(_ name: String?) -> String {
+  guard let name else { return "Hello" }
+  return "Hello, \(name)"
+}
+
+public func renamed(_ name: String?) -> Int {
+  guard let other = name else { return 0 }
+  return other.count
+}

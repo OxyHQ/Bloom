@@ -32,6 +32,11 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
@@ -42,6 +47,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.ui.graphics.Color
@@ -104,9 +113,12 @@ fun Modifier.bloomFrame(
   var m = this
   val w = length(width)
   val h = length(height)
-  // `Length.full` fills; the rest are points on React Native's pixel grid (`Grid.kt`).
+  // `Length.full` fills, a `LengthFraction` fills that much of the parent; the rest are points on
+  // React Native's pixel grid (`Grid.kt`).
   if (w == Dp.Infinity) m = m.fillMaxWidth()
   if (h == Dp.Infinity) m = m.fillMaxHeight()
+  (width as? LengthFraction)?.let { m = m.fillMaxWidth(it.fraction) }
+  (height as? LengthFraction)?.let { m = m.fillMaxHeight(it.fraction) }
   fun side(d: Dp?) = if (d == null || d == Dp.Infinity) Dp.Unspecified else d
   val gw = side(w)
   val gh = side(h)
@@ -126,6 +138,20 @@ fun Modifier.bloomOffset(x: Any? = null, y: Any? = null): Modifier =
 
 /** A border's edge: every side, or one. */
 enum class BorderEdge { all, top, bottom, leading, trailing, left, right }
+
+/**
+ * `.borderStyle()`: a border's line. Dashes and dots are as React Native's Android drawable draws
+ * them: dashes three widths long with three-width gaps, dots one width with one-width gaps.
+ */
+enum class BorderStyle {
+  solid, dashed, dotted;
+
+  internal fun pathEffect(stroke: Float): PathEffect? = when (this) {
+    solid -> null
+    dashed -> PathEffect.dashPathEffect(floatArrayOf(stroke * 3, stroke * 3))
+    dotted -> PathEffect.dashPathEffect(floatArrayOf(stroke, stroke))
+  }
+}
 
 /** The corners `.corner(_, side)` rounds: every one, a side's two, or one. */
 enum class CornerSide {
@@ -193,8 +219,25 @@ fun Modifier.bloomBorder(
   edge: BorderEdge = BorderEdge.all,
   corner: Dp = 0.dp,
   cornerSide: CornerSide = CornerSide.all,
+  style: BorderStyle = BorderStyle.solid,
 ): Modifier {
-  if (edge == BorderEdge.all) return border(width, color, cornerShape(corner, cornerSide))
+  if (edge == BorderEdge.all && style == BorderStyle.solid) return border(width, color, cornerShape(corner, cornerSide))
+  if (edge == BorderEdge.all) {
+    // A dashed or dotted outline, over what the view draws, on the stroke's centre line inside the
+    // box, its corners rounded as the solid one's shape is.
+    return drawWithContent {
+      drawContent()
+      val stroke = if (width == Dp.Hairline) 1f else width.toPx()
+      val half = stroke / 2
+      val shape = cornerShape(corner, cornerSide)
+      val inner = Size(size.width - stroke, size.height - stroke)
+      val outline = shape.createOutline(inner, layoutDirection, this)
+      val path = Path().apply { addOutline(outline) }
+      translate(half, half) {
+        drawPath(path, color, style = Stroke(stroke, pathEffect = style.pathEffect(stroke)))
+      }
+    }
+  }
   // Over what the view draws, as the whole border (`border`) is: a background chained after it
   // (`.background(…).border(…, .bottom)`, a row's rule under its fill) would cover a line drawn
   // behind.
@@ -202,6 +245,7 @@ fun Modifier.bloomBorder(
     drawContent()
     val stroke = if (width == Dp.Hairline) 1f else width.toPx()
     val half = stroke / 2
+    val effect = style.pathEffect(stroke)
     val rtl = layoutDirection == LayoutDirection.Rtl
     val w = size.width
     val h = size.height
@@ -222,7 +266,7 @@ fun Modifier.bloomBorder(
         else -> half to (h - half - d)
       }
       val start = floatArrayOf(180f, 270f, 0f, 90f)[i]
-      drawArc(color, start, 90f, false, Offset(x, y), Size(d, d), style = Stroke(stroke))
+      drawArc(color, start, 90f, false, Offset(x, y), Size(d, d), style = Stroke(stroke, pathEffect = effect))
     }
     val physical = when (edge) {
       BorderEdge.leading -> if (rtl) BorderEdge.right else BorderEdge.left
@@ -230,14 +274,14 @@ fun Modifier.bloomBorder(
       else -> edge
     }
     when (physical) {
-      BorderEdge.top -> drawLine(color, Offset(at(0), half), Offset(w - at(1), half), stroke)
-      BorderEdge.bottom -> drawLine(color, Offset(at(3), h - half), Offset(w - at(2), h - half), stroke)
+      BorderEdge.top -> drawLine(color, Offset(at(0), half), Offset(w - at(1), half), stroke, pathEffect = effect)
+      BorderEdge.bottom -> drawLine(color, Offset(at(3), h - half), Offset(w - at(2), h - half), stroke, pathEffect = effect)
       BorderEdge.left -> {
-        drawLine(color, Offset(half, at(0)), Offset(half, h - at(3)), stroke)
+        drawLine(color, Offset(half, at(0)), Offset(half, h - at(3)), stroke, pathEffect = effect)
         arc(0); arc(3)
       }
       BorderEdge.right -> {
-        drawLine(color, Offset(w - half, at(1)), Offset(w - half, h - at(2)), stroke)
+        drawLine(color, Offset(w - half, at(1)), Offset(w - half, h - at(2)), stroke, pathEffect = effect)
         arc(1); arc(2)
       }
       else -> Unit
@@ -245,7 +289,12 @@ fun Modifier.bloomBorder(
   }
 }
 
-fun Modifier.bloomBackground(color: Color): Modifier = background(color)
+/**
+ * `.background(c)`; on a rounded view whose corner is written before it, drawn in the corner's
+ * shape (`corner`, `cornerSide`), as React Native rounds a view's background whatever the order.
+ */
+fun Modifier.bloomBackground(color: Color, corner: Dp = 0.dp, cornerSide: CornerSide = CornerSide.all): Modifier =
+  if (corner == 0.dp) background(color) else background(color, cornerShape(corner, cornerSide))
 
 /** `.corner(radius, side)`: the box clipped to its rounded corners, every one or `side`'s. */
 fun Modifier.bloomCorner(radius: Dp, side: CornerSide = CornerSide.all): Modifier = clip(cornerShape(radius, side))
@@ -266,6 +315,8 @@ fun Modifier.bloomAspectRatio(ratio: Double): Modifier = aspectRatio(ratio.toFlo
  * `.onLongPress { }` on the same view, one gesture of both (Compose's `combinedClickable`): a hold
  * runs the long press and not the tap. Either records the view's bounds ([PressAnchor]), which a
  * host presents a menu from. With `.onDoubleTap { }`, a second tap runs it and not the tap.
+ * `onClickLabel` is the view's `.hint(…)`: what a screen reader says the tap does ("Double-tap to
+ * …"), Android's nearest to React Native's `accessibilityHint`.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun Modifier.bloomOnPress(
@@ -273,6 +324,7 @@ fun Modifier.bloomOnPress(
   onLongPress: (() -> Unit)? = null,
   onDoubleTap: (() -> Unit)? = null,
   pressFade: Float? = null,
+  onClickLabel: String? = null,
 ): Modifier = composed {
   val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
   val anchor = { placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) } }
@@ -290,7 +342,7 @@ fun Modifier.bloomOnPress(
     Modifier.graphicsLayer { this.alpha = alpha }
   } else Modifier
   if (onLongPress == null && onDoubleTap == null) {
-    then(faded).onPlaced { placed[0] = it }.clickable(interactionSource = source, indication = null) {
+    then(faded).onPlaced { placed[0] = it }.clickable(interactionSource = source, indication = null, onClickLabel = onClickLabel) {
       anchor()
       action()
     }
@@ -299,6 +351,7 @@ fun Modifier.bloomOnPress(
     then(faded).onPlaced { placed[0] = it }.combinedClickable(
       interactionSource = source,
       indication = null,
+      onClickLabel = onClickLabel,
       onLongClick = onLongPress?.let { hold ->
         {
           anchor()
@@ -334,6 +387,32 @@ fun Modifier.bloomRole(role: AccessibilityRole): Modifier = semantics {
     AccessibilityRole.header -> heading()
     else -> {}
   }
+}
+
+/**
+ * `.label(…)`: what a screen reader says for the view, React Native's `accessibilityLabel` (its
+ * content description, in place of the text inside). `group`: a pressed view or one with a role is
+ * one element, its children's texts merged into it, as React Native's accessible view reads.
+ */
+fun Modifier.bloomLabel(label: String, group: Boolean = false): Modifier =
+  semantics(mergeDescendants = group) { contentDescription = label }
+
+/**
+ * `.testID(…)`: the view's id for UI tests, React Native's `testID` (Android's resource id, as
+ * React Native sets `viewIdResourceName`: a test finds it by `By.res(id)`).
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+fun Modifier.bloomTestID(id: String): Modifier = semantics {
+  testTagsAsResourceId = true
+  testTag = id
+}
+
+/**
+ * `.liveRegion(.polite)`: a screen reader announces the view's changes, React Native's
+ * `accessibilityLiveRegion` (`.assertive` interrupts; `.none` emits nothing).
+ */
+fun Modifier.bloomLiveRegion(assertive: Boolean = false): Modifier = semantics {
+  liveRegion = if (assertive) LiveRegionMode.Assertive else LiveRegionMode.Polite
 }
 
 /** `.onLongPress { }` on a view with no `.onPress`: the hold alone; a tap passes through. */

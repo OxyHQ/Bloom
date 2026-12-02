@@ -1,0 +1,8 @@
+error[B0502]: an `AppLayout`'s `.sidebar` takes a `Sidebar`
+ --> check/app_layout_sidebar_not_sidebar.bloom:9:16
+  |
+9 |       .sidebar(Text("Menu"))
+  |                ^^^^^^^^^^^^ not a `Sidebar` node
+  |
+help: the shell draws a `Sidebar` as its sidebar, rail and drawer: `.sidebar(Sidebar()…)`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-modifiers.mdx#sidebar

@@ -1,0 +1,16 @@
+// `.sticky(.top)` on Kotlin: drawn in place, as React Native draws it (the language's `sticky`:
+// the web holds it at its scroll's edge), as Mention's search screen writes its header.
+public struct Header: View {
+  @State var query = ""
+
+  var body: some View {
+    ScrollView {
+      VStack {
+        Text("Search").padding(.md)
+      }
+      .background(.background)
+      .sticky(.top)
+      Text("Results").sticky()
+    }
+  }
+}

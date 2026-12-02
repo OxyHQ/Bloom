@@ -1,0 +1,19 @@
+// `@Environment(\.sidebar)`: the app shell's sidebar as the view sees it (Bloom's `useAppShell()`):
+// a menu button shown while the sidebar is a drawer, named by whether it is open.
+public struct MenuButton: View {
+  @Environment(\.sidebar) private var sidebar
+
+  var body: some View {
+    if sidebar.isAvailable {
+      Button(sidebar.isOpen ? "Close" : "Menu").onPress { sidebar.toggle() }
+    }
+  }
+}
+
+public struct DrawerFooter: View {
+  @Environment(\.sidebar) private var sidebar
+
+  var body: some View {
+    Button("Sign in").onPress { sidebar.close() }
+  }
+}

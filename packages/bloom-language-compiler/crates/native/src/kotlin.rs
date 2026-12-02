@@ -127,6 +127,14 @@ pub fn package_of(app: &str, module: &str) -> String {
     format!("bloom.{}.{}", app.to_lowercase(), module.to_lowercase())
 }
 
+/// The Kotlin package of the module an `import` names, beside `package` (`bloom.<app>.<module>`).
+fn package_of_import(package: &str, module: &str) -> String {
+    match package.rsplit_once('.') {
+        Some((app, _)) => format!("{app}.{}", module.to_lowercase()),
+        None => module.to_lowercase(),
+    }
+}
+
 pub fn emit(program: &Program) -> Result<Vec<Emitted>, Vec<Problem>> {
     let (out, problems) = emit_all(program);
     if problems.is_empty() { Ok(out) } else { Err(problems) }
@@ -230,6 +238,9 @@ struct Emitter<'a> {
     deferred: HashSet<String>,
     /// `return` inside a lambda body (an actor's `isolated { }`): `return@label`.
     return_label: Option<String>,
+    /// The methods of the view being emitted (its composable's local functions): one named as a
+    /// value (`Binding(get: v, set: go)`) is a function reference, `::go`.
+    view_methods: HashSet<String>,
     /// In a `ViewModifier`'s body: its `content` parameter (the view it wraps).
     modifier_content: Option<String>,
     /// The type parameters of the type whose members are being emitted.
@@ -279,6 +290,9 @@ struct Emitter<'a> {
     /// A body's views held in a `let` (`let row = HStack { … }.padding(…)`), drawn where they are
     /// used, with the modifiers each use adds (`row.border(…)` in one branch, `row` in the other).
     view_lets: HashMap<String, Expr>,
+    /// Inside a `.when`'s `{ v in v.… }`, whose `v` the checker leaves untyped: a token written as
+    /// text (`"background/80"`, `"sm"`) is read as the parameter's token.
+    text_tokens: bool,
     /// Emitting one of the checker's lowered member functions (`Counter$bump(inout self, …)`,
     /// `Gauge$set$level($self, newValue)`): its `self` is a parameter like any other, not `this`.
     lowered_fn: bool,
@@ -309,6 +323,9 @@ struct Emitter<'a> {
     /// The function being emitted draws a view (`-> View`, `-> View?`): its own `return v` (not a
     /// closure's) draws `v`, then returns.
     view_fn: bool,
+    /// Emitting a view's composable (its body and its members): a `Task { }` launches on the
+    /// view's `rememberCoroutineScope()`; anywhere else on the runtime's detached scope.
+    in_view: bool,
     /// Inside an `async let`'s structured scope (`coroutineScope`): a later one joins it.
     async_scope: bool,
 }
@@ -338,8 +355,42 @@ impl InitMode {
 /// in source order (innermost first).
 struct Chain<'e> {
     name: &'e str,
+    /// The base call's expression (`EmptyState(t)`), whose resolution the checker keeps.
+    id: bloom_lang::backend::ExprId,
     call: &'e Call,
     mods: Vec<(&'e str, &'e Call)>,
+}
+
+/// A chip's content (`Emitter::chip_parts`): the label's texts, and what leads and trails it.
+#[derive(Default)]
+struct ChipParts {
+    text: Vec<String>,
+    leading_icon: Option<String>,
+    trailing_icon: Option<String>,
+    leading: Option<String>,
+    trailing: Option<String>,
+}
+
+impl ChipParts {
+    /// The label: its one text, or its texts joined by a space.
+    fn label(&self) -> Option<String> {
+        match self.text.as_slice() {
+            [] => None,
+            [one] => Some(one.clone()),
+            many => Some(format!("listOf({}).joinToString(\" \")", many.join(", "))),
+        }
+    }
+
+    /// The runtime `Chip`'s arguments.
+    fn args(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        out.extend(self.label().map(|l| format!("text = {l}")));
+        out.extend(self.leading_icon.as_ref().map(|i| format!("leadingIcon = {i}")));
+        out.extend(self.trailing_icon.as_ref().map(|i| format!("trailingIcon = {i}")));
+        out.extend(self.leading.as_ref().map(|v| format!("leading = {v}")));
+        out.extend(self.trailing.as_ref().map(|v| format!("trailing = {v}")));
+        out
+    }
 }
 
 fn unwind(expr: &Expr) -> Option<Chain<'_>> {
@@ -354,7 +405,7 @@ fn unwind(expr: &Expr) -> Option<Chain<'_>> {
             }
             ExprKind::Name(name) => {
                 mods.reverse();
-                return Some(Chain { name, call, mods });
+                return Some(Chain { name, id: at.id, call, mods });
             }
             _ => return None,
         }
@@ -400,7 +451,9 @@ const NODES: &[&str] = &[
     "Text",
     "StatBar",
     "Icon",
+    "IconCircle",
     "Avatar",
+    "AvatarGroup",
     "Image",
     "Spacer",
     "ProgressView",
@@ -411,6 +464,7 @@ const NODES: &[&str] = &[
     "Label",
     "InputOtp",
     "Admonition",
+    "Search",
     "Button",
     "VStack",
     "HStack",
@@ -430,15 +484,23 @@ const NODES: &[&str] = &[
     "Video",
     "LinearGradient",
     "EdgeScrim",
+    "Skeleton",
+    "SkeletonGroup",
     "FollowButton",
     "RawText",
     "TextEditor",
     "Menu",
+    "ListItem",
     "Section",
     "Item",
     "ErrorBoundary",
     "TrustBadge",
     "ButtonGroup",
+    "FAB",
+    "Chip",
+    "ChipRow",
+    "EmptyState",
+    "Sparkline",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -462,6 +524,12 @@ fn universal(name: &str) -> bool {
         || (category(name) == "motion" && name == "scrollLinked")
 }
 
+/// Whether `node`'s runtime takes `.label(…)` as its own parameter (the text it draws or announces
+/// itself) rather than as the view's content description.
+fn owns_label(node: &str, name: &str) -> bool {
+    name == "label" && matches!(node, "EmptyState" | "Sparkline" | "SkeletonGroup")
+}
+
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
 /// (`GroupedSection(…).title("General")`), rather than the screen's.
 fn node_owns(node: &str, name: &str) -> bool {
@@ -470,7 +538,16 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem" | "Section", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control; a menu row's is its own (no press, the quiet text).
-            | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label" | "Item", "disabled")
+            | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label" | "Item" | "Search", "disabled")
+            // A FAB's own fill and label colour (a flat FAB in the app's colours), not a layer behind it.
+            | ("FAB", "background" | "foregroundStyle")
+            // A chip dims itself and takes no press (its close button neither); a chip row's
+            // disabled state is what it says to assistive technology, as React Native's.
+            | ("Chip" | "ChipRow", "disabled")
+            // A list row dims itself and takes no press; its `.label` is its name.
+            | ("ListItem", "disabled" | "label")
+            // A search's `.label` is its name and its placeholder (Bloom's `label` prop).
+            | ("Search", "label")
     )
 }
 
@@ -484,16 +561,35 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("HStack" | "VStack", "justify") => "Justify",
         (_, "font") => "Font",
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
-        ("Avatar", "size") => "AvatarSize",
+        ("Avatar" | "AvatarGroup", "size") => "AvatarSize",
+        ("AvatarGroup", "ringColor") => "Colors",
+        ("Avatar", "shape") => "AvatarShape",
+        ("AvatarGroup", "layout") => "AvatarGroupLayout",
+        ("AvatarGroup", "overflow") => "AvatarGroupOverflow",
         ("Menu", "menuStyle") => "MenuStyle",
+        ("FAB", "shape") => "FabShape",
         ("Item", "iconSize") => "IconSize",
         ("Item", "iconForeground") => "Colors",
-        ("Icon", "size") => "IconSize",
+        // The chips' and the empty state's own tokens (spec `enums`).
+        ("Chip", "size") => "ChipSize",
+        ("Chip", "style") => "ChipStyle",
+        ("Chip", "hue") => "ChipHue",
+        ("ChipRow", "contentInset" | "ringInset") => "Space",
+        ("ChipRow", "fade") => "Colors",
+        ("ChipRow", "keyboardTaps") => "KeyboardTaps",
+        ("EmptyState", "media") => "EmptyStateMedia",
+        ("EmptyState", "style") => "EmptyStateStyle",
+        // The sparkline's line colour and shape (spec `sparklineTone`, `chartShape`).
+        ("Sparkline", "tint") => "SparklineTone",
+        ("Sparkline", "shape") => "ChartShape",
+        ("Icon" | "IconCircle", "size") => "IconSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Tabs", "style") => "TabsStyle",
         ("StatBar", "tint" | "trackTint") => "Colors",
         ("StatBar", "thickness") => "Space",
+        ("ListItem", "density") => "ListItemDensity",
+        ("Tabs", "pressOpenTab") => "PressOpenTab",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
         (_, "textCase") => "TextCase",
@@ -510,6 +606,9 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "tint") => "Tone",
         (_, "icon") => "Icons",
         (_, "edge") => "Edge",
+        (_, "headerPlacement") => "ChromePlacement",
+        (_, "titleReveal") => "TitleReveal",
+        (_, "scrollEdge") => "ScrollEdge",
         (_, "length") => "Length",
         (_, "weight") => "Weight",
         (_, "leading") => "Leading",
@@ -549,6 +648,7 @@ impl<'a> Emitter<'a> {
             main_actor: false,
             deferred: HashSet::new(),
             return_label: None,
+            view_methods: HashSet::new(),
             modifier_content: None,
             owner_generics: Vec::new(),
             binding_props: Default::default(),
@@ -568,6 +668,7 @@ impl<'a> Emitter<'a> {
             nest: Vec::new(),
             chained: HashMap::new(),
             view_lets: HashMap::new(),
+            text_tokens: false,
             lowered_fn: false,
             type_subst: HashMap::new(),
             assoc_scope: Vec::new(),
@@ -578,6 +679,7 @@ impl<'a> Emitter<'a> {
             unsafe_variance: Vec::new(),
             fn_body: false,
             view_fn: false,
+            in_view: false,
             async_scope: false,
         }
     }
@@ -912,6 +1014,17 @@ impl<'a> Emitter<'a> {
     /// Whether `local` is an `inout` parameter of the function being emitted.
     fn local_is_inout(&self, local: bloom_lang::backend::LocalId) -> bool {
         self.file.checked.locals.get(local).is_some_and(|l| self.inout_params.contains(&l.span))
+    }
+
+    /// `guard let x` (or `guard let x = x`) over a `let` named `x`: a Kotlin `val` that may sit in
+    /// the same block (a `case let`'s binding), where a second `val x` is a conflicting
+    /// declaration. The `val` is smart cast after a null test instead.
+    fn smart_casts(&self, name: &str, value: &Expr) -> bool {
+        matches!(&value.kind, ExprKind::Name(m) if m == name)
+            && self
+                .local_of(value)
+                .and_then(|l| self.file.checked.locals.get(l))
+                .is_some_and(|l| matches!(l.kind, bloom_lang::backend::LocalKind::Let))
     }
 
     /// The local a name resolves to, by the checker.
@@ -1456,8 +1569,23 @@ impl<'a> Emitter<'a> {
         } else {
             out.push_str("import androidx.compose.runtime.*\nimport androidx.compose.ui.Modifier\nimport kotlinx.coroutines.launch\nimport so.oxy.bloom.ui.*\nimport so.oxy.bloom.std.*\n");
         }
-        // The standard library sees no app module.
+        // The standard library sees no app module; an app file sees the modules it imports (Swift's
+        // rule), so two modules' same names (`renderURL`, `PostUser`) never meet in one file. A
+        // package whose modules are not named by imports (one module, the islands' host) sees them
+        // all, as before.
+        let imported: Vec<String> = self
+            .file
+            .ast
+            .imports
+            .iter()
+            .map(|i| package_of_import(package, &i.source))
+            .filter(|p| packages.contains(p))
+            .collect();
+        let scoped = !imported.is_empty();
         for other in packages.iter().filter(|p| p.as_str() != package && package != "so.oxy.bloom.std") {
+            if scoped && !imported.contains(other) {
+                continue;
+            }
             let _ = writeln!(out, "import {other}.*");
         }
         out.push('\n');
@@ -3290,7 +3418,36 @@ impl<'a> Emitter<'a> {
         text
     }
 
+    /// Where a `Task { }` launches: the view's `rememberCoroutineScope()` (cancelled when the view
+    /// leaves) inside a view, else `bloomDetachedTasks`, the runtime's scope for work no view owns
+    /// (a plain function's fire-and-forget request).
+    fn task_scope(&mut self) -> &'static str {
+        if self.in_view {
+            self.needs_scope = true;
+            "scope"
+        } else {
+            "bloomDetachedTasks"
+        }
+    }
+
     fn view_text(&mut self, vis: &str, v: &ViewDecl) -> String {
+        let methods = v
+            .members
+            .iter()
+            .filter_map(|m| match m {
+                Member::Fn(f) => Some(f.name.name.clone()),
+                _ => None,
+            })
+            .collect();
+        let saved_methods = std::mem::replace(&mut self.view_methods, methods);
+        let saved = std::mem::replace(&mut self.in_view, true);
+        let text = self.view_text_in(vis, v);
+        self.in_view = saved;
+        self.view_methods = saved_methods;
+        text
+    }
+
+    fn view_text_in(&mut self, vis: &str, v: &ViewDecl) -> String {
         self.needs_scope = false;
         let mut props = Vec::new();
         let mut scope = HashMap::new();
@@ -3405,7 +3562,10 @@ impl<'a> Emitter<'a> {
                 Member::Let(l) => body.push_str(&self.let_stmt(l, 1)),
                 Member::Fn(f) => body.push_str(&self.func("", f, None, 1)),
                 Member::Effect(e) => {
+                    // A `return` in it leaves the effect's lambda: `return@LaunchedEffect`.
+                    let saved = self.return_label.replace("LaunchedEffect".into());
                     let inner = self.block(&e.body.stmts, 2, Mode::Unit);
+                    self.return_label = saved;
                     let key = match &e.id {
                         Some(id) if !matches!(id.kind, ExprKind::Unit) => self.expr(id),
                         _ => "Unit".into(),
@@ -3971,6 +4131,9 @@ impl<'a> Emitter<'a> {
                         format!("{p}if (!({c})) {{\n{otherwise}{p}}}\n")
                     }
                     Cond::Let(pat, value) => match &pat.kind {
+                        PatternKind::Bind(n) if self.smart_casts(&n.name, value) => {
+                            format!("{p}if ({} == null) {{\n{otherwise}{p}}}\n", kw(&n.name))
+                        }
                         // Annotated with the unwrapped type: a smart-cast `T & Any` would make a
                         // later `fold(first)` infer the non-null type.
                         PatternKind::Bind(n) => {
@@ -4216,6 +4379,9 @@ impl<'a> Emitter<'a> {
         match c {
             Cond::Expr(e) => format!("{p}if (!({})) {exit}\n", self.expr(e)),
             Cond::Let(pat, value) => match &pat.kind {
+                PatternKind::Bind(n) if self.smart_casts(&n.name, value) => {
+                    format!("{p}if ({} == null) {exit}\n", kw(&n.name))
+                }
                 PatternKind::Bind(n) => {
                     let v = self.expr(value);
                     let ty = self.binding_ty(n.span).map(|t| format!(": {t}")).unwrap_or_default();
@@ -4914,12 +5080,59 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// A modifier chain on a view value (`dot.padding(…)`): `Box(Modifier…) { dot() }`, its layout
+    /// and paint modifiers on the box; any other is reported.
+    fn modified_view_value(&mut self, e: &Expr, indent: usize, outer: Option<&str>) -> Option<String> {
+        let mut mods: Vec<(&str, &Call)> = Vec::new();
+        let mut at = e;
+        while let ExprKind::Call(call) = &at.kind
+            && let ExprKind::Field(object, name) = &call.callee.kind
+        {
+            mods.push((name.name.as_str(), call));
+            at = object;
+        }
+        let ExprKind::Name(n) = &at.kind else { return None };
+        // A `ViewModifier`'s `content` takes its modifiers as its own (`content_expr`).
+        if mods.is_empty()
+            || self.modifier_content.as_deref() == Some(kw(n).as_str())
+            || !matches!(self.ty_of(at), Some(Ty::View(_)))
+        {
+            return None;
+        }
+        let p = pad(indent);
+        let mut layout = Vec::new();
+        for (name, call) in mods.iter() {
+            if universal(name) {
+                layout.push(self.layout_modifier("VStack", name, call));
+            } else {
+                self.unsupported(call.callee.span, format!("`.{name}` on a view value"));
+            }
+        }
+        // Read outermost first, Compose's order.
+        let base = outer.unwrap_or("Modifier");
+        Some(format!(
+            "{p}androidx.compose.foundation.layout.Box(modifier = {base}{}) {{\n{p}  {}()\n{p}}}\n",
+            layout.concat(),
+            kw(n)
+        ))
+    }
+
     fn view_stmt(&mut self, e: &Expr, indent: usize, modifier: Option<&str>) -> String {
         let p = pad(indent);
         if !self.view_lets.is_empty()
             && let Some(inlined) = self.inline_view_let(e)
         {
             return self.view_stmt(&inlined, indent, modifier);
+        }
+        // `(if t { EmptyState(t) } else { EmptyState() }).style(.compact)`: the chain on each
+        // branch's view, as the branch drawn wears it.
+        if let Some(spread) = chain_into_branches(e) {
+            return self.view_stmt(&spread, indent, modifier);
+        }
+        // `dot.padding(.all, .xs)` on a view held as a value (a `View` prop, or one unwrapped by
+        // `if let`), a composable lambda: drawn in a box that wears the modifiers.
+        if let Some(text) = self.modified_view_value(e, indent, modifier) {
+            return text;
         }
         match &e.kind {
             ExprKind::None => String::new(),
@@ -4955,6 +5168,9 @@ impl<'a> Emitter<'a> {
                     let what = if *n == "Header" {
                         "`Header` (the screen's chrome) outside an island, until the native host (ADR 0004)"
                             .to_string()
+                    } else if *n == "AppLayout" {
+                        "`AppLayout` (the app's shell) outside an island, until the native host (ADR 0004)"
+                            .to_string()
                     } else {
                         format!("the `{n}` node")
                     };
@@ -4980,6 +5196,14 @@ impl<'a> Emitter<'a> {
             return Some(drawn);
         }
         let chain = unwind(e)?;
+        // `AppLayout { … }`: the app's shell, drawn by the runtime's `AppLayout` (ADR 0004).
+        if chain.name == "AppLayout"
+            && let Some(root) = root_call(e)
+            && let Some(bloom_lang::backend::CallRes::Node("AppLayout")) =
+                self.file.checked.calls.get(&root.id)
+        {
+            return Some(self.app_layout(&chain, indent, outer));
+        }
         // `v.modifier(X(…))`: `X` wraps `v` (everything before it); what follows applies to `X`.
         if let Some(k) = chain.mods.iter().rposition(|(name, _)| *name == "modifier")
             && let ExprKind::Field(inner, _) = &chain.mods[k].1.callee.kind
@@ -5020,8 +5244,11 @@ impl<'a> Emitter<'a> {
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
         // these, of a TrustBadge (which it makes a button) and of a menu's `Item` (its row) is the
-        // node's own `onPress`.
-        let pressable = !matches!(chain.name, "Button" | "Action" | "TrustBadge" | "Item");
+        // node's own `onPress`; a Chip's and a list row's too (its pressed tint and its name).
+        let pressable = !matches!(chain.name, "Button" | "Action" | "TrustBadge" | "Item" | "FAB" | "Chip")
+            && !(chain.name == "ListItem" && !self.decls.views.contains_key("ListItem"));
+        // `Skeleton(…)`, the language's (a view the app declares under its name is the app's).
+        let skeleton = chain.name == "Skeleton" && !self.decls.views.contains_key(chain.name);
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -5045,8 +5272,77 @@ impl<'a> Emitter<'a> {
         let press_fade = chain.mods.iter().find(|(name, _)| *name == "pressFade").map(|(_, call)| {
             call.args.first().and_then(|a| self.opacity_value(&a.value)).unwrap_or_else(|| "0.2".into())
         });
+        // `.borderStyle(.dashed)`: the view's border's line (React Native's `borderStyle`), drawn
+        // by its `.border`.
+        let mut border_style: Option<String> = None;
+        // `.hint(…)`: what the view's press does, said by a screen reader (React Native's
+        // `accessibilityHint`), as the press's click label; a view with no press has none to say.
+        let hint = chain
+            .mods
+            .iter()
+            .find(|(name, _)| *name == "hint")
+            .and_then(|(_, call)| call.args.first())
+            .map(|a| self.expr(&a.value));
         for (name, call) in &chain.mods {
+            // A skeleton draws its frame and corner as its size, and a text line's font and leading
+            // as its height, and nothing else of its chain (the TypeScript runtime's
+            // `drawSkeleton`): those are its parameters, the rest is not drawn. Its effects and
+            // identity are kept.
+            if skeleton && !matches!(*name, "task" | "onAppear" | "onChange" | "id") {
+                if matches!(*name, "frame" | "corner" | "font" | "leading" | "testID") {
+                    node_mods.push((name, call));
+                }
+                continue;
+            }
             match *name {
+                "borderStyle"
+                    if let [a] = call.args.as_slice()
+                        && let ExprKind::ImplicitMember(m) = &a.value.kind =>
+                {
+                    border_style = Some(m.name.clone());
+                }
+                // `.when(cond, { v in v.background(…).zIndex(…) })`: the closure's modifiers on the
+                // view while `cond` holds (the spec's `when(condition, variant)`), as one Compose
+                // modifier chosen by the condition. A modifier there that is not a layout or paint
+                // one is reported.
+                "when" => {
+                    let cond = call.args.first().map(|a| self.expr(&a.value));
+                    let closure = call.trailing.as_deref().or_else(|| {
+                        call.args.get(1).and_then(|a| match &a.value.kind {
+                            ExprKind::Closure(c) => Some(c),
+                            _ => None,
+                        })
+                    });
+                    let (Some(cond), Some(c)) = (cond, closure) else {
+                        self.unsupported(call.callee.span, "`.when` other than `(cond, { v in v.… })`");
+                        continue;
+                    };
+                    let body = match c.body.as_slice() {
+                        [Stmt { kind: StmtKind::Expr(e), .. }] if c.params.len() == 1 => Some(e.clone()),
+                        _ => None,
+                    };
+                    let Some(mut e) = body else {
+                        self.unsupported(call.callee.span, "`.when` other than `(cond, { v in v.… })`");
+                        continue;
+                    };
+                    let mut chosen = Vec::new();
+                    while let ExprKind::Call(inner) = &e.kind {
+                        let ExprKind::Field(object, member) = &inner.callee.kind else { break };
+                        let n = member.name.as_str();
+                        if universal(n) {
+                            self.text_tokens = true;
+                            chosen.push(self.layout_modifier(chain.name, n, inner));
+                            self.text_tokens = false;
+                        } else {
+                            self.unsupported(inner.callee.span, format!("`.{n}` in a `.when`"));
+                        }
+                        e = object.as_ref().clone();
+                    }
+                    // Read from the outside in, so already in Compose's order.
+                    if !chosen.is_empty() {
+                        layout.push(format!(".then(if ({cond}) Modifier{} else Modifier)", chosen.concat()));
+                    }
+                }
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
                 // `.role(.button)`: what a screen reader calls the view.
@@ -5074,7 +5370,11 @@ impl<'a> Emitter<'a> {
                         .iter()
                         .find(|a| a.label.as_ref().is_some_and(|l| l.name == "id"))
                         .map_or_else(|| "Unit".to_string(), |a| self.expr(&a.value));
+                    // A `return` in it (`if isCancelled(error) { return }`) leaves the effect's
+                    // lambda, not the composable around it: `return@LaunchedEffect`.
+                    let saved = self.return_label.replace("LaunchedEffect".into());
                     let inner = self.block(&body, indent + 1, Mode::Unit);
+                    self.return_label = saved;
                     let _ = write!(effects, "{p}LaunchedEffect({key}) {{\n{inner}{p}}}\n");
                 }
                 "onChange" => {
@@ -5088,9 +5388,50 @@ impl<'a> Emitter<'a> {
                     let inner = self.block(&body, indent + 1, Mode::Unit);
                     let _ = write!(effects, "{p}OnChange({of}) {{ {names} ->\n{inner}{p}}}\n");
                 }
+                // What a screen reader says for the view and a UI test finds it by (React Native's
+                // `accessibilityLabel` and `testID`).
+                // A node whose runtime takes its own `label` (`EmptyState`'s) keeps it as its argument.
+                // A labelled view that is pressed or has a role is read once, as one element (React
+                // Native's accessible view), its children's texts merged into it.
+                "label" | "testID"
+                    if !owns_label(chain.name, name)
+                        && !node_owns(chain.name, name)
+                        && let [a] = call.args.as_slice() =>
+                {
+                    let value = self.expr(&a.value);
+                    let group = *name == "label"
+                        && (has_press || chain.mods.iter().any(|(m, _)| *m == "role"))
+                        && pressable;
+                    let group = if group { ", group = true" } else { "" };
+                    layout.push(format!(".bloom{}({value}{group})", upper_first(name)));
+                }
+                // Read with the view's `.onPress` (above); a node that takes its own press (`Button`)
+                // and a view with none say nothing more.
+                "hint" => {}
+                // `.liveRegion(.polite)`: a screen reader announces the view's changes; `.none`
+                // announces nothing, React Native's default.
+                "liveRegion"
+                    if let [a] = call.args.as_slice()
+                        && let ExprKind::ImplicitMember(m) = &a.value.kind =>
+                {
+                    match m.name.as_str() {
+                        "polite" => layout.push(".bloomLiveRegion()".into()),
+                        "assertive" => layout.push(".bloomLiveRegion(assertive = true)".into()),
+                        _ => {}
+                    }
+                }
+                // `.sticky(.top)`: held at its scroll's edge on the web (CSS `position: sticky`). React
+                // Native has no sticky position and draws the view in place (the language's
+                // `sticky`), and so does Compose; a scroll's own sticky rows are `.stickyIndices()`.
+                "sticky" => {}
+                // Probe only: `.hitSlop` — Compose's `clickable` already widens a target under 48 dp.
+                "hitSlop" => {}
                 n if universal(n) && !node_owns(chain.name, n) => {
                     layout.push(self.layout_modifier(chain.name, n, call))
                 }
+                // `.cursor(.pointer)`: the web's pointer shape. React Native draws none on Android,
+                // so neither does Compose: nothing to pass, on any view.
+                "cursor" => {}
                 // `.id(v)`: the view's identity, Compose's `key(v) { … }` (a new `v` is a new view).
                 "id" if call.args.len() == 1 => identity = Some(self.expr(&call.args[0].value)),
                 // ADR 0004 (the fully native host): the screen's chrome (`.title`, `.header(false)`,
@@ -5121,6 +5462,12 @@ impl<'a> Emitter<'a> {
                         press.pop();
                         press.push_str(&format!(", onDoubleTap = {action})"));
                     }
+                    if let Some(label) = &hint
+                        && press.ends_with(')')
+                    {
+                        press.pop();
+                        press.push_str(&format!(", onClickLabel = {label})"));
+                    }
                     if let Some(fade) = &press_fade
                         && press.ends_with(')')
                     {
@@ -5137,6 +5484,13 @@ impl<'a> Emitter<'a> {
                 _ => node_mods.push((name, call)),
             }
         }
+        // A dashed or dotted border (`.border(…).borderStyle(.dashed)`); `solid` is the default.
+        if let Some(style) = border_style.filter(|s| s != "solid") {
+            for m in layout.iter_mut().filter(|m| m.starts_with(".bloomBorder(") && m.ends_with(')')) {
+                m.pop();
+                m.push_str(&format!(", style = BorderStyle.{style})"));
+            }
+        }
         // A border on a rounded view follows its corner (`.border(…).corner(.lg)`), and the
         // corners it rounds (`.corner(.sm, .bottomLeading)`).
         if let Some(corner) = layout.iter().find_map(|m| {
@@ -5151,6 +5505,13 @@ impl<'a> Emitter<'a> {
                 m.pop();
                 m.push_str(&format!(", corner = {radius}{rounds})"));
             }
+            // A background written after the corner (`.corner(.infinite).when(c, { v in
+            // v.background(…) })`) is drawn outside its clip; React Native rounds a view's
+            // background whatever the order, so that one is drawn in the corner's shape.
+            let at = layout.iter().position(|m| m.starts_with(".bloomCorner(")).unwrap_or(usize::MAX);
+            for m in layout.iter_mut().skip(at.saturating_add(1)) {
+                *m = round_backgrounds(m, &radius, &rounds);
+            }
             // The material's surface too (`.glass().corner(.lg)`): a capsule otherwise.
             for m in layout.iter_mut().filter(|m| {
                 (m.starts_with(".bloomGlass(") || m.starts_with(".bloomBlur(")) && m.ends_with(')')
@@ -5159,6 +5520,18 @@ impl<'a> Emitter<'a> {
                 let sep = if m.ends_with('(') { "" } else { ", " };
                 m.push_str(&format!("{sep}corner = {radius})"));
             }
+        }
+        // A text line's skeleton is `flex: 1` (`Skeleton.Text`'s `textOuter`): in a row it takes
+        // the room left, up to its frame's width (no wider than its content: `fill = false`).
+        if skeleton
+            && self.scopes.last() == Some(&"row")
+            && chain
+                .call
+                .args
+                .first()
+                .is_some_and(|a| skeleton_shape(&self.file.checked, &a.value).as_deref() == Some("text"))
+        {
+            layout.push(".weight(1f, fill = false)".into());
         }
         // `.shrink().grow()`: the grow's weight alone.
         if layout.iter().any(|m| m == ".weight(1f)") {
@@ -5173,8 +5546,17 @@ impl<'a> Emitter<'a> {
             (None, true) => None,
             (None, false) => Some(format!("Modifier{}", layout.concat())),
         };
-        // A view the program declares under a node's name (its own `Section`) is the program's.
-        let drawn = if NODES.contains(&chain.name) && !self.decls.views.contains_key(chain.name) {
+        // A view the program declares under a node's name (its own `Section`) is the program's; a
+        // constant naming one of its views (`let EmptyState = EmptyStateView`) is not, where the
+        // checker reads the call as the language's node (that module's own `EmptyState(t)`).
+        let node = NODES.contains(&chain.name)
+            && (!self.decls.views.contains_key(chain.name)
+                || self.decls.view_aliases.contains_key(chain.name)
+                    && matches!(
+                        self.file.checked.calls.get(&chain.id),
+                        Some(bloom_lang::backend::CallRes::Node(_))
+                    ));
+        let drawn = if node {
             self.node(&chain, &node_mods, modifier, indent)
         } else if self.decls.views.contains_key(chain.name) || self.is_local_view_fn(chain.name) {
             for (name, call) in &node_mods {
@@ -5202,8 +5584,11 @@ impl<'a> Emitter<'a> {
             return None;
         };
         // The screen's chrome (ADR 0004's native host): its header floating over it.
-        let drawn =
-            if screen_mods.is_empty() { drawn } else { self.screen_chrome(&screen_mods, drawn, indent) };
+        let drawn = if screen_mods.is_empty() {
+            drawn
+        } else {
+            self.screen_chrome(chain.name, &screen_mods, drawn, indent)
+        };
         let drawn = match identity {
             Some(k) => {
                 let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
@@ -5238,10 +5623,14 @@ impl<'a> Emitter<'a> {
     /// `ScreenChrome` with Bloom's floating `PageHeader`, from the screen's `.title`, `.toolbar`,
     /// `.toolbarLeading` and `.onBack`, or from `.header(Header(…))` (its title, a text or a
     /// view, and its own toolbars and `.titleAlign`); `.header(false)` draws none.
-    fn screen_chrome(&mut self, mods: &[(&str, &Call)], drawn: String, indent: usize) -> String {
+    fn screen_chrome(&mut self, root: &str, mods: &[(&str, &Call)], drawn: String, indent: usize) -> String {
         let p = pad(indent);
         let mut args: Vec<String> = Vec::new();
         let mut none = false;
+        // `.screenScroll(…)`: who scrolls the screen. `auto` (the default) is the screen's own
+        // viewport: a stack at its root scrolls in a `ScrollView`, which keeps the chrome's room at
+        // either end (a list at the root scrolls itself). `content` and `none` leave it as it is.
+        let mut scrolls = root == "VStack";
         // The screen's own arguments (not its header's): `.ownScreen()` and `.screenBackground(…)`.
         let mut own: Vec<String> = Vec::new();
         for (name, call) in mods {
@@ -5257,6 +5646,38 @@ impl<'a> Emitter<'a> {
                         let v = self.token_or_expr("Text", "foregroundStyle", &a.value);
                         own.push(format!("background = {v}"));
                     }
+                }
+                // `.footer { … }`: the screen's own bar at its foot (a sign-in banner, a reply
+                // prompt), over the content, which keeps its room clear. Its options (placement,
+                // keyboard) are the web's and React Native's.
+                "footer" => {
+                    if call.args.len() > 1 {
+                        self.unsupported(call.args[1].value.span, "`.footer`'s options on the native host");
+                    }
+                    let view = self.footer_view(call, indent + 1);
+                    own.push(format!("footer = {view}"));
+                }
+                // `.headerPlacement(.overlay)`: the header paints over the content, which starts at
+                // the screen's top (a profile's banner under it); a list's sticky rows still pin
+                // below it.
+                "headerPlacement" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.token_or_expr("Screen", "headerPlacement", &a.value);
+                        own.push(format!("headerPlacement = {v}"));
+                    }
+                }
+                "screenScroll" => {
+                    scrolls = root == "VStack"
+                        && match call.args.first().map(|a| &a.value.kind) {
+                            Some(ExprKind::ImplicitMember(m)) => m.name.as_str() == "auto",
+                            _ => true,
+                        };
+                }
+                // `.replacesBottomBar()`: while the screen is in front, its footer takes the place
+                // of the app's bottom bar.
+                "replacesBottomBar" => {
+                    let v = call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+                    own.push(format!("replacesBottomBar = {v}"));
                 }
                 "title" => {
                     if let Some(a) = call.args.first() {
@@ -5275,6 +5696,20 @@ impl<'a> Emitter<'a> {
                         None => call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default(),
                     };
                     args.push(format!("onBack = {action}"));
+                }
+                // `.scrollEdge(…)`: the floating header's scrim over the content scrolled under it.
+                "scrollEdge" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.token_or_expr("Screen", "scrollEdge", &a.value);
+                        args.push(format!("scrollEdge = {v}"));
+                    }
+                }
+                // `.backLabel(…)`: the back button's accessible name.
+                "backLabel" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.expr(&a.value);
+                        args.push(format!("backLabel = {v}"));
+                    }
                 }
                 "header" => match call.args.first().map(|a| &a.value) {
                     Some(v) if matches!(&v.kind, ExprKind::Bool(false)) => none = true,
@@ -5314,8 +5749,24 @@ impl<'a> Emitter<'a> {
                                         };
                                         args.push(format!("onBack = {action}"));
                                     }
-                                    // The header's presentation is the floating one on the native host.
-                                    "presentation" => {}
+                                    // When the title shows (`.onDock`: as the first sticky row
+                                    // docks under the header, which turns opaque), and the scrim.
+                                    "titleReveal" | "scrollEdge" => {
+                                        if let Some(a) = c.args.first() {
+                                            let v = self.token_or_expr("Header", m, &a.value);
+                                            args.push(format!("{m} = {v}"));
+                                        }
+                                    }
+                                    "backLabel" => {
+                                        if let Some(a) = c.args.first() {
+                                            let v = self.expr(&a.value);
+                                            args.push(format!("backLabel = {v}"));
+                                        }
+                                    }
+                                    // The header's presentation is the floating one on the native
+                                    // host, and it is always Bloom's own header in the page
+                                    // (`.inPage()`): Android has no system bar to give it to.
+                                    "presentation" | "inPage" => {}
                                     other => {
                                         self.unsupported(
                                             c.callee.span,
@@ -5342,9 +5793,20 @@ impl<'a> Emitter<'a> {
                 }
             }
         }
-        // A screen whose only chrome modifiers are its own (`.ownScreen()`, `.screenBackground`)
-        // draws no header.
-        let chromed = mods.iter().any(|(n, _)| !matches!(*n, "ownScreen" | "screenBackground"));
+        // A screen whose only chrome modifiers are its own (`.ownScreen()`, `.screenBackground`,
+        // `.footer`, `.replacesBottomBar`) draws no header.
+        let chromed = mods.iter().any(|(n, _)| {
+            !matches!(
+                *n,
+                "ownScreen"
+                    | "screenBackground"
+                    | "footer"
+                    | "replacesBottomBar"
+                    | "headerPlacement"
+                    | "screenScroll"
+                    | "scrollEdge"
+            )
+        });
         let header = if none || !chromed {
             "null".to_string()
         } else {
@@ -5355,12 +5817,287 @@ impl<'a> Emitter<'a> {
                 args.join(", ")
             )
         };
+        let drawn = if scrolls {
+            let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+            format!("{p}ScrollView {{\n{inner}{p}}}\n")
+        } else {
+            drawn
+        };
         let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
         let own: String = own.iter().map(|a| format!(", {a}")).collect();
         format!("{p}ScreenChrome(header = {header}{own}) {{\n{inner}{p}}}\n")
     }
 
+    /// `AppLayout { navigator }` with its destinations, primary action, drawer and sidebar: the
+    /// runtime's `AppLayout` (Bloom's `AppShell` on a phone): the destinations are the stack's
+    /// bar and the drawer's rows, `.sidebar(Sidebar()…)` the drawer's look and footer.
+    fn app_layout(&mut self, chain: &Chain<'_>, indent: usize, outer: Option<&str>) -> String {
+        let p = pad(indent);
+        let mut args: Vec<String> = Vec::new();
+        for (name, call) in &chain.mods {
+            match *name {
+                "destinations" => {
+                    let mut rows = Vec::new();
+                    for a in &call.args {
+                        rows.push(self.destination(&a.value, indent + 2));
+                    }
+                    let inner: String = rows.iter().map(|r| format!("{p}    {r},\n")).collect();
+                    args.push(format!("destinations = listOf(\n{inner}{p}  )"));
+                }
+                "primaryAction" => {
+                    let vals: Vec<String> = call.args.iter().map(|a| self.expr(&a.value)).collect();
+                    if vals.len() == 3 {
+                        args.push(format!(
+                            "primaryAction = ShellAction(icon = {}, label = {}, destination = {})",
+                            vals[0], vals[1], vals[2]
+                        ));
+                    } else {
+                        self.unsupported(
+                            call.callee.span,
+                            "`.primaryAction` without its icon, label and destination",
+                        );
+                    }
+                }
+                "drawer" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.expr(&a.value);
+                        args.push(format!("drawer = {v}"));
+                    }
+                }
+                "sidebar" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.sidebar_spec(&a.value, indent + 1);
+                        args.push(format!("sidebar = {v}"));
+                    }
+                }
+                "onReselect" => {
+                    let action = match call.trailing.as_deref() {
+                        Some(c) => self.closure(c),
+                        None => call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default(),
+                    };
+                    args.push(format!("onReselect = {action}"));
+                }
+                // The room around the drawer (Bloom's `gutter`, 12 by default).
+                "gutter" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.expr(&a.value);
+                        args.push(format!("gutter = {v}"));
+                    }
+                }
+                // The web's and the wide layouts' options: a phone's shell has no panels or reserved
+                // bar room, and its bar is drawn by the stack.
+                "shellLayout"
+                | "shellPresentation"
+                | "panelGap"
+                | "reserveBottomBarSpace"
+                | "testID"
+                | "id"
+                | "bottomBar" => {}
+                other => {
+                    self.unsupported(
+                        call.callee.span,
+                        format!("`AppLayout`'s `.{other}` on the native host"),
+                    );
+                }
+            }
+        }
+        if let Some(o) = outer {
+            args.push(format!("modifier = {o}"));
+        }
+        let content = if let Some(c) = chain.call.trailing.as_deref() {
+            self.scopes.push("other");
+            let body = self.view_block(&c.body, indent + 1, None);
+            self.scopes.pop();
+            body
+        } else if let Some(a) = chain.call.args.first() {
+            self.view_stmt(&a.value, indent + 1, None)
+        } else {
+            String::new()
+        };
+        let args = if args.is_empty() {
+            String::new()
+        } else {
+            let inner: String = args.iter().map(|a| format!("{p}  {a},\n")).collect();
+            format!("(\n{inner}{p})")
+        };
+        format!("{p}AppLayout{args} {{\n{content}{p}}}\n")
+    }
+
+    /// A `Destination(name, href)` and its options, as the runtime's `Destination`.
+    fn destination(&mut self, e: &Expr, indent: usize) -> String {
+        let Some(chain) = unwind(e).filter(|c| c.name == "Destination") else {
+            return self.unsupported(e.span, "a destination other than `Destination(…)` on the native host");
+        };
+        let mut args: Vec<String> = chain.call.args.iter().map(|a| self.expr(&a.value)).collect();
+        for (name, call) in &chain.mods {
+            let value = call.args.first().map(|a| &a.value);
+            match *name {
+                "label" | "badge" | "sidebarAfter" | "activeIcon" => {
+                    if let Some(v) = value {
+                        let v = self.expr(v);
+                        args.push(format!("{name} = {v}"));
+                    }
+                }
+                // A glyph, or a view drawn in the glyph's place (the reader's avatar), told whether
+                // its destination is selected.
+                "icon" => match value {
+                    Some(v)
+                        if let ExprKind::Name(n) = &v.kind
+                            && self.decls.views.contains_key(n.as_str()) =>
+                    {
+                        args.push(format!("iconView = {{ _ -> {}() }}", kw(n)));
+                    }
+                    Some(v) => {
+                        let v = self.expr(v);
+                        args.push(format!("icon = {v}"));
+                    }
+                    None => {}
+                },
+                "page" | "bar" | "sidebar" => {
+                    let v = value.map_or_else(|| "true".to_string(), |v| self.expr(v));
+                    args.push(format!("{name} = {v}"));
+                }
+                "onPress" | "onLongPress" => {
+                    let action = match call.trailing.as_deref() {
+                        Some(c) => self.closure(c),
+                        None => value.map(|v| self.expr(v)).unwrap_or_default(),
+                    };
+                    args.push(format!("{name} = {action}"));
+                }
+                // Mounted ahead on the web's pager; the native stack keeps a visited tab composed.
+                "preload" | "id" => {}
+                other => {
+                    self.unsupported(
+                        call.callee.span,
+                        format!("a destination's `.{other}` on the native host"),
+                    );
+                }
+            }
+        }
+        let _ = indent;
+        format!("Destination({})", args.join(", "))
+    }
+
+    /// `Sidebar()…` given to `.sidebar`: the drawer's look and its footer.
+    fn sidebar_spec(&mut self, e: &Expr, indent: usize) -> String {
+        let p = pad(indent);
+        // A sidebar bound to a name: its value, a `SidebarSpec` too.
+        if matches!(e.kind, ExprKind::Name(_)) {
+            return self.expr(e);
+        }
+        let Some(chain) = unwind(e).filter(|c| c.name == "Sidebar") else {
+            return self
+                .unsupported(e.span, "a `.sidebar` other than `Sidebar()…` on the native host");
+        };
+        if !chain.call.args.is_empty() || chain.call.trailing.is_some() {
+            self.unsupported(
+                chain.call.callee.span,
+                "a sidebar's own rows on the native host (its rows are the destinations)",
+            );
+        }
+        let mut args: Vec<String> = Vec::new();
+        for (name, call) in &chain.mods {
+            let value = call.args.first().map(|a| &a.value);
+            match *name {
+                "surface" | "size" | "contentAlignment" | "searchable" | "themeToggle" => {
+                    if let Some(v) = value {
+                        let v = self.expr(v);
+                        args.push(format!("{name} = {v}"));
+                    }
+                }
+                // `.footer { collapsed in … }` or `.footer { … }`: drawn at the drawer's foot (a
+                // phone's drawer is never folded to its icons).
+                "footer" | "header" => {
+                    let view = match (call.trailing.as_deref(), value) {
+                        (Some(c), _) if !c.params.is_empty() => self.view_closure(c, indent + 1),
+                        (Some(c), _) => {
+                            self.scopes.push("other");
+                            let body = self.view_block(&c.body, indent + 2, None);
+                            self.scopes.pop();
+                            format!("{{ _ ->\n{body}{p}  }}")
+                        }
+                        (None, Some(v)) => format!("{{ _ -> {} }}", self.view_arg(v, indent + 1)),
+                        (None, None) => continue,
+                    };
+                    args.push(format!("{name} = {view}"));
+                }
+                // `.logo({ icon: Mark(), onPress: { … }, accessibilityLabel: "…" })`: the mark in the
+                // drawer's header row (a 36 box), what pressing it does and what it is called.
+                "logo" => match value.map(|v| &v.kind) {
+                    Some(ExprKind::Record(entries)) => {
+                        for entry in entries {
+                            match entry {
+                                RecordEntry::Field { key, value } if key.name == "icon" => {
+                                    let view = self.view_arg(value, indent + 1);
+                                    args.push(format!("logo = {view}"));
+                                }
+                                RecordEntry::Field { key, value } if key.name == "onPress" => {
+                                    let action = match &value.kind {
+                                        ExprKind::Closure(c) => self.closure(c),
+                                        _ => self.expr(value),
+                                    };
+                                    args.push(format!("onLogoPress = {action}"));
+                                }
+                                RecordEntry::Field { key, value } if key.name == "accessibilityLabel" => {
+                                    let v = self.expr(value);
+                                    args.push(format!("logoLabel = {v}"));
+                                }
+                                RecordEntry::Field { key, .. } => {
+                                    self.unsupported(
+                                        key.span,
+                                        format!("a sidebar logo's `{}` on the native host", key.name),
+                                    );
+                                }
+                                RecordEntry::Spread(v) => {
+                                    self.unsupported(
+                                        v.span,
+                                        "a spread in a sidebar's logo on the native host",
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    _ => {
+                        self.unsupported(
+                            call.callee.span,
+                            "a sidebar's `.logo` other than `{ icon:, onPress: }`",
+                        );
+                    }
+                },
+                "label" | "testID" | "id" => {}
+                other => {
+                    self.unsupported(call.callee.span, format!("a sidebar's `.{other}` on the native host"));
+                }
+            }
+        }
+        if args.is_empty() {
+            return "SidebarSpec()".into();
+        }
+        let inner: String = args.iter().map(|a| format!("{p}  {a},\n")).collect();
+        format!("SidebarSpec(\n{inner}{p})")
+    }
+
     /// A toolbar's views (`.toolbar { … }` or `.toolbar(a, b)`), as a composable lambda.
+    /// `.footer`'s view, its trailing closure or its first argument, as a composable lambda.
+    fn footer_view(&mut self, call: &Call, indent: usize) -> String {
+        let p = pad(indent);
+        let mut inner = String::new();
+        if let Some(c) = call.trailing.as_deref() {
+            self.scopes.push("other");
+            inner.push_str(&self.view_block(&c.body, indent + 1, None));
+            self.scopes.pop();
+        } else if let Some(a) = call.args.first() {
+            match self.view_expr(&a.value, indent + 1, None) {
+                Some(text) => inner.push_str(&text),
+                None => {
+                    let what = self.unsupported(a.value.span, "this footer");
+                    inner.push_str(&format!("{}{what}\n", pad(indent + 1)));
+                }
+            }
+        }
+        format!("{{\n{inner}{p}}}")
+    }
+
     fn chrome_views(&mut self, call: &Call, indent: usize) -> String {
         let p = pad(indent);
         let mut inner = String::new();
@@ -5471,6 +6208,32 @@ impl<'a> Emitter<'a> {
                 return format!(".flexShrink({factor})");
             }
             return ".weight(1f, fill = false)".into();
+        }
+        // `.flex("1")`: Tailwind's flex utility (`spec.scales.flex`, [grow, shrink, basis]). In a
+        // stack, a grow is a weight (`1`, `auto` and `grow` take the room left); `initial` only
+        // shrinks, as `.shrink()` does; `none` neither. Outside a stack: nothing.
+        if name == "flex" {
+            if !matches!(self.scopes.last(), Some(&"row" | &"column")) {
+                return String::new();
+            }
+            let token = match call.args.first().map(|a| &a.value.kind) {
+                Some(ExprKind::Str { parts, .. }) => match parts.as_slice() {
+                    [StrPart::Text(t)] => Some(t.as_str()),
+                    _ => None,
+                },
+                Some(ExprKind::ImplicitMember(m)) => Some(m.name.as_str()),
+                _ => None,
+            };
+            return match token {
+                Some("1" | "auto" | "grow") => ".weight(1f)".into(),
+                Some("initial") if self.scopes.last() == Some(&"row") => ".flexShrink(1f)".into(),
+                Some("initial") => ".weight(1f, fill = false)".into(),
+                Some("none") => String::new(),
+                _ => {
+                    self.unsupported(call.callee.span, "this `.flex`");
+                    String::new()
+                }
+            };
         }
         if name == "scrollLinked" {
             return self.scroll_linked(call);
@@ -5752,6 +6515,19 @@ impl<'a> Emitter<'a> {
             ExprKind::ImplicitMember(m) => {
                 format!("{}.{}", length_or_space(token_class(node, param), &m.name), token_name(&m.name))
             }
+            ExprKind::Str { parts, .. }
+                if self.text_tokens
+                    && let [StrPart::Text(token)] = parts.as_slice() =>
+            {
+                let class = length_or_space(token_class(node, param), token);
+                match token.split_once('/') {
+                    Some((role, pct)) => {
+                        let alpha = pct.parse::<f64>().unwrap_or(100.0) / 100.0;
+                        format!("{class}.{}.copy(alpha = {alpha}f)", token_name(role))
+                    }
+                    None => format!("{class}.{}", token_name(token)),
+                }
+            }
             // A token chosen by a condition (`Icon(muted ? .volumeMute : .volumeUp)`): each
             // branch is the parameter's token.
             ExprKind::Ternary(c, a, b) => {
@@ -5784,16 +6560,49 @@ impl<'a> Emitter<'a> {
         if runs {
             args.push(self.text_runs(&call.args));
         }
+        // `Chip("All")`, `Chip(Icon(.link), Text("Links"))`: its label and the glyphs or views
+        // before and after it, as Bloom's TypeScript runtime reads them (`chipContent`).
+        let chip = node == "Chip";
+        if chip {
+            let mut items: Vec<&Expr> = call.args.iter().map(|a| &a.value).collect();
+            if let Some(c) = call.trailing.as_deref() {
+                items.extend(c.body.iter().filter_map(|s| match &s.kind {
+                    StmtKind::Expr(e) => Some(e),
+                    _ => None,
+                }));
+            }
+            let parts = self.chip_parts(&items, indent, true);
+            args.extend(parts.args());
+        }
         // The constructor's own arguments.
         let mut positional = 0;
         let mut children: Vec<&Expr> = Vec::new();
-        for a in call.args.iter().filter(|_| !runs) {
+        for a in call.args.iter().filter(|_| !runs && !chip) {
             let label = a.label.as_ref().map(|l| l.name.as_str());
             let text = match (node, label) {
-                ("Icon" | "Action", None) if positional == 0 => self.token_or_expr(node, "icon", &a.value),
+                // `EmptyState("No relations yet", Text("…"))`: its title, then its content.
+                ("EmptyState", None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    positional += 1;
+                    children.push(&a.value);
+                    continue;
+                }
+                ("EmptyState", None) if positional == 0 => format!("title = {}", self.expr(&a.value)),
+                ("Sparkline", None) if positional == 0 => format!("data = {}", self.expr(&a.value)),
+                // `Sparkline(values, { width: "96", height: "36", strokeWidth: 2 })`: its size, rungs
+                // of the space scale (`lengths`), and its stroke.
+                ("Sparkline", None) if positional == 1 => {
+                    positional += 1;
+                    self.sparkline_options(&a.value, &mut args);
+                    continue;
+                }
+                ("Icon" | "IconCircle" | "Action", None) if positional == 0 => self.token_or_expr(node, "icon", &a.value),
                 // `EdgeScrim(.bottom)`: the edge its colour is solid at, an `Edge`.
                 ("EdgeScrim", None) if positional == 0 => {
                     format!("edge = {}", self.token_or_expr(node, "edge", &a.value))
+                }
+                // `Skeleton("pill")`: the shape, a `SkeletonShape`.
+                ("Skeleton", None) if positional == 0 => {
+                    format!("shape = {}", self.skeleton_shape_arg(&a.value))
                 }
                 ("VStack" | "HStack" | "ZStack", Some(l)) => {
                     format!("{} = {}", kw(l), self.token_or_expr(node, l, &a.value))
@@ -5912,6 +6721,13 @@ impl<'a> Emitter<'a> {
                     }
                     continue;
                 }
+                // `AvatarGroup(faces)`: the app's members as the runtime's `AvatarFace`s.
+                ("AvatarGroup", None) if positional == 0 => {
+                    positional += 1;
+                    let items = self.avatar_faces(&a.value);
+                    args.push(format!("items = {items}"));
+                    continue;
+                }
                 // `Avatar(url, { name: n, initials: i })`: the fallback disc's name and initials.
                 ("Avatar", None) if positional == 1 => {
                     positional += 1;
@@ -5948,9 +6764,32 @@ impl<'a> Emitter<'a> {
             }
             args.push(text);
         }
+        if node == "Skeleton" {
+            let size = self.skeleton_size(mods);
+            args.extend(size);
+        }
+        // A `ScrollArea`'s `.contentMargins`, one padding each, in order.
+        let mut content_margins: Vec<String> = Vec::new();
         // The node's own modifiers, as its parameters.
-        for (name, m) in mods {
+        for (name, m) in mods.iter().filter(|_| node != "Skeleton") {
             let arg = m.args.first();
+            // A collapsible search (its button, `.presented`), its tokens and its trailing action
+            // are not drawn yet; the field is.
+            if node == "Search"
+                && matches!(
+                    *name,
+                    "collapsible"
+                        | "presented"
+                        | "tokens"
+                        | "trigger"
+                        | "trailing"
+                        | "inputRef"
+                        | "onSelectionChange"
+                )
+            {
+                self.unsupported(m.callee.span, format!("Search's `.{name}`"));
+                continue;
+            }
             // `.refreshable({ refreshing: r, onRefresh: { … } })`: the list's `refreshing` and
             // `onRefresh`. (A binding, or Swift's `.refreshable { await … }`, not yet.)
             if node == "VirtualList" && *name == "refreshable" {
@@ -6072,6 +6911,22 @@ impl<'a> Emitter<'a> {
                 }
                 continue;
             }
+            // `.contentMargins(.horizontal, .lg)`: room inside the scroll's content, around what it
+            // scrolls (React Native's `contentContainerStyle` padding), as a padding has it.
+            if node == "ScrollArea" && *name == "contentMargins" {
+                content_margins.push(self.layout_modifier("ScrollView", "padding", m));
+                continue;
+            }
+            // `.scrollbar(.never)`: the platform's scroll indicator hidden. Compose draws none, so
+            // `never` is what it does; an indicator shown (`scroll`, `hover`, `always`) is not yet.
+            if node == "ScrollArea" && *name == "scrollbar" {
+                let never = matches!(arg.map(|a| &a.value.kind),
+                    Some(ExprKind::ImplicitMember(v)) if v.name == "never");
+                if !never {
+                    self.unsupported(m.callee.span, "a scroll indicator shown (`.scrollbar`)");
+                }
+                continue;
+            }
             // `.scrollTargetBehavior(.paging)`: the list pages ([PagingList]); `.scrollPosition(id:
             // $current)`: the page in front, both ways, a `Binding`.
             if node == "VirtualList" && *name == "scrollTargetBehavior" {
@@ -6095,7 +6950,73 @@ impl<'a> Emitter<'a> {
             }
             let value = match (node, *name, arg) {
                 ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
+                // A sparkline's own options are its tint, shape, fill and name; `.foreground` as its
+                // line's colour (#1332) is not read yet.
+                ("Sparkline", n, _) if !matches!(n, "tint" | "shape" | "filled" | "label") => {
+                    self.unsupported(m.callee.span, format!("a sparkline's `.{n}`"));
+                    continue;
+                }
+                // A group's diameter and gap: a token's length, a number of dp, or an app's own token.
+                ("AvatarGroup", "size" | "spacing", Some(a)) => self.dp_arg(node, name, &a.value),
+                // `.size(small ? .lg : appTokens.avatarSize.row)`: a token and an app's `Dp`, so
+                // both as a diameter in dp (Avatar's `Dp` overload).
+                ("Avatar", "size", Some(a)) if matches!(a.value.kind, ExprKind::Ternary(..)) => {
+                    self.dp_arg(node, name, &a.value)
+                }
+                // `.shape(.squircle)`: the circle and the squircle are drawn; Bloom's other shapes not yet.
+                ("Avatar", "shape", Some(a)) if !matches!(&a.value.kind, ExprKind::ImplicitMember(m) if matches!(m.name.as_str(), "circle" | "squircle")) =>
+                {
+                    self.unsupported(a.value.span, "an avatar shape other than `.circle` and `.squircle`");
+                    continue;
+                }
+                // A rendition for an image resolver (`"thumb"`): Kotlin loads the URL as it is.
+                ("AvatarGroup", "variant", _) => continue,
+                ("AvatarGroup", "initials", _) => "true".to_string(),
+                // The cluster layouts, a press on a member, its hover card and its rendition are
+                // not drawn on Kotlin yet.
+                ("AvatarGroup", "onPressItem" | "hoverCard" | "itemAction" | "motion" | "shape", _) => {
+                    self.unsupported(m.callee.span, format!("AvatarGroup's `.{name}`"));
+                    continue;
+                }
+                ("AvatarGroup", "layout", Some(a)) if !matches!(&a.value.kind, ExprKind::ImplicitMember(l) if matches!(l.name.as_str(), "stack" | "row")) =>
+                {
+                    self.unsupported(a.value.span, "AvatarGroup's cluster and conversation layouts");
+                    continue;
+                }
+                // A list row's slots: views drawn in it.
+                ("ListItem", "prefix" | "content" | "trailing", Some(a)) => self.view_arg(&a.value, indent),
+                // `.density("compact")`: the node's own density set, by name.
+                ("ListItem", "density", Some(a)) => {
+                    match self.file.checked.swift_tokens.get(&a.value.id).cloned().or_else(|| {
+                        match &a.value.kind {
+                            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                                [StrPart::Text(t)] => Some(t.clone()),
+                                _ => None,
+                            },
+                            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                            _ => None,
+                        }
+                    }) {
+                        Some(d) => format!("ListItemDensity.{}", token_name(&d)),
+                        None => format!("ListItemDensity.valueOf({})", self.expr(&a.value)),
+                    }
+                }
+                ("ListItem", "supporting", Some(a)) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    self.unsupported(a.value.span, "a list row's supporting view (a string is drawn)");
+                    continue;
+                }
+                (
+                    "ListItem",
+                    "footnote" | "attachments" | "link" | "onPrefetch" | "checkable" | "selecting"
+                    | "selectionLabel" | "rowActions" | "swipeActions" | "swipeEnabled" | "contextMenu",
+                    _,
+                ) => {
+                    self.unsupported(m.callee.span, format!("a list row's `.{name}`"));
+                    continue;
+                }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
+                // Probe only: a button's `.shape(.circle)` — the header's controls are the chrome's circle.
+                ("Button", "shape", _) => continue,
                 ("FollowButton", "material" | "iconOnly", _) => {
                     self.unsupported(m.callee.span, format!("the follow button's `.{name}()`"));
                     continue;
@@ -6143,10 +7064,40 @@ impl<'a> Emitter<'a> {
                     ExprKind::Name(n) if self.decls.funcs.contains_key(n.as_str()) => format!("::{}", kw(n)),
                     _ => self.expr(&a.value),
                 },
-                (_, "onPress", _) => match m.trailing.as_deref() {
+                (_, "onPress", _) | ("Chip", "onLongPress", _) => match m.trailing.as_deref() {
                     Some(c) => self.closure(c),
                     None => arg.map(|a| self.press_action(&a.value)).unwrap_or_default(),
                 },
+                ("Chip", "onDoubleTap", _) => {
+                    self.unsupported(m.callee.span, "a chip's `.onDoubleTap`");
+                    continue;
+                }
+                // `.onClose(remove, "Remove Rust")`: the close button's action, and its name.
+                ("Chip", "onClose", _) => {
+                    if let Some(l) = m.args.get(1) {
+                        let l = self.expr(&l.value);
+                        args.push(format!("closeLabel = {l}"));
+                    }
+                    match m.trailing.as_deref() {
+                        Some(c) => self.closure(c),
+                        None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
+                    }
+                }
+                // An empty state's actions and suggestions: `Button(…)`s, read as the TypeScript
+                // runtime reads them (`emptyStateAction`, `suggestion`).
+                ("EmptyState", "action" | "secondaryAction", Some(a)) => self.empty_state_action(&a.value),
+                ("EmptyState", "suggestions", _) => {
+                    let mut items = Vec::new();
+                    for a in &m.args {
+                        if a.spread {
+                            items.push(self.unsupported(a.value.span, "spread suggestions"));
+                        } else {
+                            items.push(self.empty_state_action(&a.value));
+                        }
+                    }
+                    format!("listOf({})", items.join(", "))
+                }
+                ("EmptyState", "illustration" | "caption", Some(a)) => self.view_arg(&a.value, indent),
                 // A list's slots (`.headerContent(FocalPost(…))`): a view, a composable lambda,
                 // drawn as the list's first or last item, or in place of its rows when it has none.
                 ("VirtualList", "headerContent" | "footerContent" | "emptyState", Some(a)) => {
@@ -6205,10 +7156,15 @@ impl<'a> Emitter<'a> {
         }
         if !children.is_empty() {
             let mut inner = String::new();
+            self.scopes.push("other");
             for child in children {
                 inner.push_str(&self.view_expr(child, indent + 1, None).unwrap_or_default());
             }
+            self.scopes.pop();
             args.push(format!("content = {{\n{inner}{p}}}"));
+        }
+        if !content_margins.is_empty() {
+            args.push(format!("contentModifier = Modifier{}", content_margins.concat()));
         }
         if let Some(m) = modifier {
             args.push(format!("modifier = {m}"));
@@ -6216,6 +7172,16 @@ impl<'a> Emitter<'a> {
         // Children: a trailing builder, or a Button's action.
         let trailing = call.trailing.as_deref();
         match (node, trailing) {
+            // A chip's builder is its content, read above.
+            ("Chip", Some(_)) => format!("{p}Chip({})\n", args.join(", ")),
+            // `Button { Icon(.arrowUp); Text("New") }.onPress(f)`: with no label, or a press given
+            // by `.onPress`, the trailing closure is the button's content (its views, in a row as
+            // React Native's button lays its children), not its action.
+            ("Button", Some(c)) if call.args.is_empty() || mods.iter().any(|(n, _)| *n == "onPress") => {
+                let content = self.view_closure(c, indent);
+                args.insert(0, format!("content = {{ ButtonRow {content} }}"));
+                format!("{p}Button({})\n", args.join(", "))
+            }
             ("Button", Some(c)) => {
                 args.push(format!("onPress = {}", self.closure(c)));
                 format!("{p}Button({})\n", args.join(", "))
@@ -6279,7 +7245,7 @@ impl<'a> Emitter<'a> {
                 }
                 self.scopes.push(match node {
                     "HStack" => "row",
-                    "VStack" | "ScrollView" => "column",
+                    "VStack" | "ScrollView" | "SkeletonGroup" => "column",
                     _ => "other",
                 });
                 let body = self.view_block(&c.body, indent + 1, None);
@@ -6288,6 +7254,258 @@ impl<'a> Emitter<'a> {
             }
             (_, None) => format!("{p}{node}({})\n", args.join(", ")),
         }
+    }
+
+    /// A chip's content (or a button's, read as an empty state's action), as Bloom's TypeScript
+    /// runtime reads it (`chipContent`): its texts are the label, joined by a space; a bare glyph
+    /// before the label leads it and one after trails it; any other view (drawn only when `views`)
+    /// leads or trails it as it is.
+    fn chip_parts(&mut self, items: &[&Expr], indent: usize, views: bool) -> ChipParts {
+        let mut parts = ChipParts::default();
+        for e in items {
+            if let Some(chain) = unwind(e) {
+                if chain.name == "Text"
+                    && chain.call.trailing.is_none()
+                    && let [a] = chain.call.args.as_slice()
+                    && !a.spread
+                    && a.label.is_none()
+                    && !matches!(self.ty_of(&a.value), Some(Ty::View(_)))
+                {
+                    parts.text.push(self.expr(&a.value));
+                    continue;
+                }
+                if chain.name == "Icon"
+                    && chain.mods.is_empty()
+                    && let [a] = chain.call.args.as_slice()
+                {
+                    let icon = self.token_or_expr("Icon", "icon", &a.value);
+                    let slot = if parts.text.is_empty() {
+                        &mut parts.leading_icon
+                    } else {
+                        &mut parts.trailing_icon
+                    };
+                    slot.get_or_insert(icon);
+                    continue;
+                }
+            }
+            if matches!(self.ty_of(e), Some(Ty::View(_))) {
+                let before = parts.text.is_empty();
+                let free = if before { parts.leading.is_none() } else { parts.trailing.is_none() };
+                if views && free {
+                    let view = self.view_arg(e, indent);
+                    if before {
+                        parts.leading = Some(view);
+                    } else {
+                        parts.trailing = Some(view);
+                    }
+                }
+            } else {
+                parts.text.push(self.expr(e));
+            }
+        }
+        parts
+    }
+
+    /// A sparkline's options record: `width` and `height` as the runtime's `Space` rungs (a written
+    /// token of the space scale, as Bloom's TypeScript runtime resolves them), `strokeWidth` a number.
+    fn sparkline_options(&mut self, value: &Expr, args: &mut Vec<String>) {
+        let ExprKind::Record(entries) = &value.kind else {
+            self.unsupported(value.span, "sparkline options that are not a record literal");
+            return;
+        };
+        let space = bloom_language_compiler::spec::TOKEN_SETS
+            .iter()
+            .find(|(set, _)| *set == "space")
+            .map_or(&[][..], |(_, tokens)| *tokens);
+        for entry in entries {
+            match entry {
+                RecordEntry::Field { key, value } if matches!(key.name.as_str(), "width" | "height") => {
+                    match &value.kind {
+                        ExprKind::Str { parts, .. }
+                            if let [StrPart::Text(token)] = parts.as_slice()
+                                && space.contains(&token.as_str()) =>
+                        {
+                            args.push(format!("{} = Space.{}", key.name, token_name(token)));
+                        }
+                        _ => {
+                            self.unsupported(
+                                value.span,
+                                format!("a sparkline's `{}` other than a written space token", key.name),
+                            );
+                        }
+                    }
+                }
+                RecordEntry::Field { key, value } if key.name == "strokeWidth" => {
+                    let v = self.expr(value);
+                    args.push(format!("strokeWidth = ({v}).toDouble()"));
+                }
+                RecordEntry::Field { key, .. } => {
+                    self.unsupported(key.span, format!("the sparkline option `{}`", key.name));
+                }
+                RecordEntry::Spread(value) => {
+                    self.unsupported(value.span, "a spread sparkline option");
+                }
+            }
+        }
+    }
+
+    /// `.action(Button("Retry") { … })`, a suggestion: the runtime's `EmptyStateAction`, the
+    /// button's label, leading glyph, press, `.disabled()`, `.loading()`, `.label()` and `.id()`.
+    fn empty_state_action(&mut self, e: &Expr) -> String {
+        let Some(chain) = unwind(e).filter(|c| c.name == "Button") else {
+            return self
+                .unsupported(e.span, "an empty state's action or suggestion that is not a `Button(…)`");
+        };
+        let mut items = Vec::new();
+        let mut press = None;
+        for a in &chain.call.args {
+            match a.label.as_ref().map(|l| l.name.as_str()) {
+                Some("action") => {
+                    press = Some(match &a.value.kind {
+                        ExprKind::Closure(c) => self.closure(c),
+                        _ => self.expr(&a.value),
+                    })
+                }
+                Some(l) => {
+                    let what = format!("the button argument `{l}:` in an empty state");
+                    self.unsupported(a.value.span, what);
+                }
+                None => items.push(&a.value),
+            }
+        }
+        if let Some(c) = chain.call.trailing.as_deref() {
+            press = Some(self.closure(c));
+        }
+        let parts = self.chip_parts(&items, 0, false);
+        let mut fields = vec![format!("label = {}", parts.label().unwrap_or_else(|| "\"\"".into()))];
+        if let Some(icon) = parts.leading_icon {
+            fields.push(format!("icon = {icon}"));
+        }
+        for (name, call) in &chain.mods {
+            let value = call.args.first().map(|a| self.expr(&a.value));
+            match *name {
+                "onPress" => {
+                    press = Some(match call.trailing.as_deref() {
+                        Some(c) => self.closure(c),
+                        None => value.unwrap_or_default(),
+                    })
+                }
+                "disabled" => fields.push(format!("disabled = {}", value.unwrap_or_else(|| "true".into()))),
+                "loading" => fields.push(format!("loading = {}", value.unwrap_or_else(|| "true".into()))),
+                "label" => fields.extend(value.map(|v| format!("accessibilityLabel = {v}"))),
+                "id" => fields.extend(value.map(|v| format!("id = {v}"))),
+                // What else a button says (its style, size, tone) is the empty state's to choose.
+                _ => {}
+            }
+        }
+        if let Some(press) = press {
+            fields.push(format!("onPress = {press}"));
+        }
+        format!("EmptyStateAction({})", fields.join(", "))
+    }
+
+    /// A skeleton's shape (`"pill"`, a condition of them): the runtime's `SkeletonShape`; a shape
+    /// computed as it renders, by its name.
+    fn skeleton_shape_arg(&mut self, e: &Expr) -> String {
+        if let Some(shape) = skeleton_shape(&self.file.checked, e) {
+            return format!("SkeletonShape.{}", token_name(&shape));
+        }
+        match &e.kind {
+            ExprKind::Paren(inner) => self.skeleton_shape_arg(inner),
+            ExprKind::Ternary(c, a, b) => {
+                let cond = self.expr(c);
+                let a = self.skeleton_shape_arg(a);
+                let b = self.skeleton_shape_arg(b);
+                format!("(if ({cond}) {a} else {b})")
+            }
+            _ => format!("SkeletonShape.valueOf({})", self.expr(e)),
+        }
+    }
+
+    /// A skeleton's size from its own modifiers, as `drawSkeleton` reads them: its frames' `width`
+    /// and `height` (a later frame's side winning), its last corner's radius (none when it is
+    /// `.concentric`), a text line's font and leading, and its test ID.
+    fn skeleton_size(&mut self, mods: &[(&str, &Call)]) -> Vec<String> {
+        let mut width = None;
+        let mut height = None;
+        let mut corner = None;
+        let mut font = None;
+        let mut leading = None;
+        let mut test_id = None;
+        for (name, m) in mods {
+            match *name {
+                "frame" => {
+                    for a in &m.args {
+                        match a.label.as_ref().map(|l| l.name.as_str()) {
+                            Some("width") => width = Some(self.token_or_expr("Skeleton", "length", &a.value)),
+                            Some("height") => {
+                                height = Some(self.token_or_expr("Skeleton", "length", &a.value))
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                "corner" => {
+                    corner = m.args.first().and_then(|a| match &a.value.kind {
+                        ExprKind::ImplicitMember(c) if c.name == "concentric" => None,
+                        _ => Some(self.token_or_expr("Skeleton", "corner", &a.value)),
+                    });
+                }
+                "font" => font = m.args.first().map(|a| self.token_or_expr("Skeleton", "font", &a.value)),
+                "leading" => {
+                    leading = m.args.first().map(|a| self.token_or_expr("Skeleton", "leading", &a.value))
+                }
+                "testID" => test_id = m.args.first().map(|a| self.expr(&a.value)),
+                _ => {}
+            }
+        }
+        [
+            ("width", width),
+            ("height", height),
+            ("corner", corner),
+            ("font", font),
+            ("leading", leading),
+            ("testID", test_id),
+        ]
+        .into_iter()
+        .filter_map(|(param, value)| value.map(|v| format!("{param} = {v}")))
+        .collect()
+    }
+
+    /// A length in dp: a token of the parameter's scale (`.md` is `AvatarSize.md.dp`, `.sm` of
+    /// spacing `Space.sm`), or a `Dp` the app declares (`feedCardSizes.avatarSize.member`).
+    fn dp_arg(&mut self, node: &str, param: &str, e: &Expr) -> String {
+        if let ExprKind::Ternary(c, a, b) = &e.kind {
+            let c = self.expr(c);
+            let (a, b) = (self.dp_arg(node, param, a), self.dp_arg(node, param, b));
+            return format!("(if ({c}) {a} else {b})");
+        }
+        let text = self.token_or_expr(node, param, e);
+        if text.starts_with("AvatarSize.") { format!("{text}.dp") } else { text }
+    }
+
+    /// `AvatarGroup(faces)`: the app's members (a list of its own struct, `FeedCardFace(id:, uri:)`)
+    /// as the runtime's `AvatarFace`s, each field Bloom's `AvatarGroupItem` reads taken by its
+    /// name. A list that is not of one of the app's structs is reported.
+    fn avatar_faces(&mut self, e: &Expr) -> String {
+        const FIELDS: [&str; 6] = ["id", "uri", "name", "displayName", "username", "initials"];
+        let element = match self.ty_of(e) {
+            Some(Ty::List(inner)) => match inner.as_ref() {
+                Ty::Adt(id, _) => self.file.checked.defs.get(*id).map(|d| d.name.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(fields) = element.and_then(|n| self.decls.structs.get(&n).cloned()) else {
+            return self.unsupported(e.span, "AvatarGroup's members other than a list of the app's structs");
+        };
+        let list = self.expr(e);
+        let named: Vec<String> = fields
+            .iter()
+            .filter(|f| FIELDS.contains(&f.name.as_str()))
+            .map(|f| format!("{n} = it.{k}", n = f.name, k = kw(&f.name)))
+            .collect();
+        format!("{list}.map {{ AvatarFace({}) }}", named.join(", "))
     }
 
     /// A view value as an argument: `{ Text("Like") }`.
@@ -6368,10 +7586,20 @@ impl<'a> Emitter<'a> {
                     })
                     .map(|(i, _)| i)
             });
-            // Its type is the filled parameter's, not the k-th one's: past a skipped default
-            // (`PostItem(post:, onLike: { … })`) the k-th is another parameter, of another arity.
-            let target = callee_params.get(found.unwrap_or(k));
-            let value = self.fit_arity(&a.value, fn_arity(target));
+            // Its type is that parameter's, not the k-th's: a labelled argument past a defaulted
+            // one (`ProfileScreen(username, row:, onBack: { dismiss() })`) takes its own arity.
+            let slot = found.unwrap_or(k);
+            // A view built in place (`Header(followButton: Text("Follow"))`) for a view prop, which
+            // Kotlin holds as a composable lambda: `{ Text("Follow") }`.
+            let built_view = !a.spread
+                && matches!(a.value.kind, ExprKind::Call(_))
+                && matches!(self.ty_of(&a.value), Some(Ty::View(_)));
+            let value = if built_view {
+                let inner = self.view_stmt(&a.value, 1, None);
+                format!("{{\n{inner}}}")
+            } else {
+                self.fit_arity(&a.value, fn_arity(callee_params.get(slot)))
+            };
             // `f(..xs)` into a variadic parameter: Kotlin's spread of an array.
             let value = if a.spread {
                 let to = match self.ty_of(&a.value) {
@@ -6387,7 +7615,7 @@ impl<'a> Emitter<'a> {
             } else {
                 value
             };
-            let value = match target {
+            let value = match callee_params.get(slot) {
                 Some(target) if self.file.checked.widened.contains(&a.value.id) => {
                     self.widened(value, target)
                 }
@@ -6708,6 +7936,13 @@ impl<'a> Emitter<'a> {
     }
 
     fn expr_kind(&mut self, e: &Expr) -> String {
+        // A `Sidebar()…` held as a value (`let footerless = Sidebar().surface(.docked)`): the
+        // runtime's `SidebarSpec`, as `.sidebar` takes it.
+        if let Some(root) = root_call(e)
+            && let Some(bloom_lang::backend::CallRes::Node("Sidebar")) = self.file.checked.calls.get(&root.id)
+        {
+            return self.sidebar_spec(e, 0);
+        }
         match &e.kind {
             // An integer literal is a `Long` (`Int` is 64-bit), or a `Double` where one is expected.
             ExprKind::Int(n) => match self.ty_of(e) {
@@ -6728,6 +7963,15 @@ impl<'a> Emitter<'a> {
                     && set.token =>
             {
                 let class = token_set_class(&set.name);
+                // A fraction of the parent (`.frame(width: "3/4")`, React's `75%`): the runtime's
+                // `LengthFraction`, not a space token (`Space._3/4` would divide 3 dp by 4).
+                if class == "Length"
+                    && let Some((n, d)) = t.split_once('/')
+                    && let (Ok(n), Ok(d)) = (n.parse::<u32>(), d.parse::<u32>())
+                    && d > 0
+                {
+                    return format!("LengthFraction({n}f / {d}f)");
+                }
                 // A length's token of the space scale (`.frame(minHeight: "44")`).
                 let class = if class == "Length" && !matches!(t.as_str(), "full" | "auto") {
                     "Space".to_string()
@@ -6788,6 +8032,15 @@ impl<'a> Emitter<'a> {
                     && (!self.is_local(e) || self.is_module_fn(e))
                     && !self.deferred.contains(n)
                     && !matches!(self.ty_of(e), Some(t) if !matches!(t, Ty::Fn(_)))
+                    && !self.untyped_local(e, n) =>
+            {
+                format!("::{}", kw(n))
+            }
+            // A method of the view as a value (`Binding(get: tab, set: go)`): its local function's
+            // reference; a bare `go` would be a call missing its arguments.
+            ExprKind::Name(n)
+                if self.view_methods.contains(n)
+                    && matches!(self.ty_of(e), Some(Ty::Fn(_)))
                     && !self.untyped_local(e, n) =>
             {
                 format!("::{}", kw(n))
@@ -7130,9 +8383,8 @@ impl<'a> Emitter<'a> {
                 text.trim().to_string()
             }
             ExprKind::Task(block) => {
-                self.needs_scope = true;
                 let body = self.block(&block.stmts, 2, Mode::Unit);
-                format!("scope.launch {{\n{body}  }}")
+                format!("{}.launch {{\n{body}  }}", self.task_scope())
             }
             ExprKind::Record(entries) => self.record_literal(e, entries),
             ExprKind::KeyPath { path, chained, .. } => self.key_path(e, path, chained),
@@ -7317,6 +8569,8 @@ impl<'a> Emitter<'a> {
         }
         let ty = self.receiver_type(base).unwrap_or_default();
         let b = self.expr(base);
+        // Through an optional chain (`name?.isEmpty`) the receiver is the optional's value.
+        let ty = ty.trim_end_matches('?');
         let list = ty.starts_with('[');
         let string = ty == "String";
         // `PostKind.text`: a payload enum's case without a payload is an object.
@@ -7693,14 +8947,14 @@ impl<'a> Emitter<'a> {
                 };
                 let n = overload.as_deref().unwrap_or(n.as_str());
                 // `Binding(get: v, set: f)`: a value and its setter.
-                // `Task { … }` in a handler: launched on the view's scope.
+                // `Task { … }` in a handler: launched on the view's scope (outside a view, on the
+                // runtime's detached one, fired and forgotten as the TypeScript runtime's).
                 if n == "Task"
                     && call.args.is_empty()
                     && let Some(c) = call.trailing.as_deref()
                 {
-                    self.needs_scope = true;
                     let body = self.block(&c.body, 2, Mode::Unit);
-                    return format!("scope.launch {{\n{body}  }}");
+                    return format!("{}.launch {{\n{body}  }}", self.task_scope());
                 }
                 // The stdlib's `VideoPlayer(url:)`: the runtime's media3 player, of the URL's text.
                 if n == "VideoPlayer"
@@ -8354,6 +9608,19 @@ fn token_set_class(set: &str) -> String {
 
 /// A length's token: `Length`'s own (`full`, `auto`), else the space scale's (`.frame(minHeight:
 /// "44")`, `.frame(width: .lg)`), which the TypeScript checker takes for a length too.
+/// A skeleton's shape when it is written (`"text"`, a token the checker gave), by name.
+fn skeleton_shape(checked: &bloom_lang::backend::CheckResult, e: &Expr) -> Option<String> {
+    let shape = checked.swift_tokens.get(&e.id).cloned().or_else(|| match &e.kind {
+        ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+        ExprKind::Str { parts, .. } => match parts.as_slice() {
+            [StrPart::Text(t)] => Some(t.clone()),
+            _ => None,
+        },
+        _ => None,
+    })?;
+    matches!(shape.as_str(), "text" | "circle" | "pill" | "box").then_some(shape)
+}
+
 fn length_or_space(class: &'static str, token: &str) -> &'static str {
     if class == "Length" && !matches!(token, "full" | "auto") { "Space" } else { class }
 }
@@ -8408,6 +9675,117 @@ fn app_color(text: &str) -> Option<String> {
         "transparent" => Some("androidx.compose.ui.graphics.Color.Transparent".into()),
         _ => None,
     }
+}
+
+/// `(if c { A } else { B }).m(…)` (or `c ? A : B`): the `if` with `.m(…)` on each branch's view
+/// (`if c { A.m(…) } else { B.m(…) }`), or `None` when `e` is no modifier chain on a condition.
+fn chain_into_branches(e: &Expr) -> Option<Expr> {
+    let mut mods: Vec<&Call> = Vec::new();
+    let mut base = e;
+    while let ExprKind::Call(call) = &base.kind
+        && let ExprKind::Field(object, _) = &call.callee.kind
+    {
+        mods.push(call);
+        base = object;
+    }
+    if mods.is_empty() {
+        return None;
+    }
+    while let ExprKind::Paren(inner) = &base.kind {
+        base = inner;
+    }
+    if !matches!(base.kind, ExprKind::If(_) | ExprKind::Ternary(..)) {
+        return None;
+    }
+    // Each modifier call rebuilt around `view`, innermost first (as written, left to right).
+    let wear = |view: &Expr| -> Expr {
+        let mut out = view.clone();
+        for call in mods.iter().rev() {
+            let mut c = (*call).clone();
+            if let ExprKind::Field(_, name) = &call.callee.kind {
+                c.callee = Box::new(Expr {
+                    id: call.callee.id,
+                    kind: ExprKind::Field(Box::new(out), name.clone()),
+                    span: call.callee.span,
+                });
+            }
+            out = Expr { id: e.id, kind: ExprKind::Call(c), span: e.span };
+        }
+        out
+    };
+    fn block_wearing(b: &Block, wear: &dyn Fn(&Expr) -> Expr) -> Block {
+        let mut b = b.clone();
+        if let Some(Stmt { kind: StmtKind::Expr(last), .. }) = b.stmts.last_mut() {
+            *last = wear(last);
+        }
+        b
+    }
+    fn if_wearing(i: &IfExpr, wear: &dyn Fn(&Expr) -> Expr) -> IfExpr {
+        IfExpr {
+            cond: i.cond.clone(),
+            then: block_wearing(&i.then, wear),
+            otherwise: i.otherwise.as_ref().map(|o| {
+                Box::new(match o.as_ref() {
+                    Else::Block(b) => Else::Block(block_wearing(b, wear)),
+                    Else::If(x) => match &x.kind {
+                        ExprKind::If(inner) => Else::If(Expr {
+                            id: x.id,
+                            kind: ExprKind::If(if_wearing(inner, wear)),
+                            span: x.span,
+                        }),
+                        _ => Else::If(x.clone()),
+                    },
+                })
+            }),
+        }
+    }
+    match &base.kind {
+        ExprKind::If(i) => {
+            Some(Expr { id: base.id, kind: ExprKind::If(if_wearing(i, &wear)), span: base.span })
+        }
+        ExprKind::Ternary(c, a, b) => Some(Expr {
+            id: base.id,
+            kind: ExprKind::Ternary(c.clone(), Box::new(wear(a)), Box::new(wear(b))),
+            span: base.span,
+        }),
+        _ => None,
+    }
+}
+
+/// Each `.bloomBackground(color)` in `m` drawn in a corner's shape: `, corner = radius` (and its
+/// `rounds`, `, cornerSide = side`) before its closing parenthesis.
+fn round_backgrounds(m: &str, radius: &str, rounds: &str) -> String {
+    const HEAD: &str = ".bloomBackground(";
+    let mut out = String::new();
+    let mut rest = m;
+    while let Some(i) = rest.find(HEAD) {
+        let start = i + HEAD.len();
+        out.push_str(&rest[..start]);
+        let mut depth = 1;
+        let mut end = None;
+        for (j, ch) in rest[start..].char_indices() {
+            match ch {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(start + j);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(end) = end else {
+            out.push_str(&rest[start..]);
+            return out;
+        };
+        out.push_str(&rest[start..end]);
+        out.push_str(&format!(", corner = {radius}{rounds})"));
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 fn is_edge(name: &str) -> bool {

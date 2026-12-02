@@ -1,0 +1,25 @@
+// A view built in place for a view prop (`Header(followButton: Text("Follow"))`) is a composable
+// lambda, and a modifier on a view value (`dot.padding(…)`, a prop unwrapped by `if let`) goes on a
+// box around it (Mention's ProfileHeader).
+public struct Header: View {
+  var followButton: View? = none
+  var presence: View? = none
+
+  var body: some View {
+    VStack {
+      Text("name")
+      if let b = followButton {
+        b
+      }
+      if let dot = presence {
+        dot.padding(.all, .xs)
+      }
+    }
+  }
+}
+
+public struct Profile: View {
+  var body: some View {
+    Header(followButton: Text("Follow"), presence: Text("•").foregroundStyle(.primary))
+  }
+}

@@ -82,4 +82,8 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
 done
 # The data layer (Data.bloom's runtime) against the TypeScript one, scenario by scenario.
 bash "$HERE/scripts/data-conformance.sh" || status=1
+# The sparkline's geometry, case for case with the TypeScript tests.
+bash "$HERE/scripts/sparkline-conformance.sh" || status=1
+# The runtime's image sources (an id through the app's resolver) against Bloom's isImageUrl.
+bash "$HERE/scripts/image-sources-conformance.sh" || status=1
 exit $status

@@ -51,6 +51,8 @@ export function tokenSetsOf(spec) {
       ...enums.cornerExtra.filter((name) => name !== 'concentric'),
     ],
     columnWidth: [...Object.keys(scales.space), ...enums.columnWidthExtra],
+    // A shell panel's widths: the space scale, or points (a column's width, `.width(620)`).
+    panelWidth: Object.keys(scales.space),
     // `.separator()` is a grouped section's and a list's: either's separators.
     separator: [...new Set([...enums.groupedSeparator, ...enums.listSeparator])],
     font: [...typeFamiliesOf(typeRamp), ...Object.keys(scales.fontSize), ...enums.fontFamily],

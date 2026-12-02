@@ -1,0 +1,18 @@
+// Bloom's `Search` field as Mention's search screen writes it (components/search/SearchScreen.bloom):
+// its query binding, `.label` as its name and placeholder, `.autoFocus`, the return key's
+// `.onSubmit` and the ✕'s `.onClearText`; a `.placeholder` of its own, a disabled one, and the
+// keyboard options it shares with `TextField`.
+public struct SearchBar: View {
+  @State var query = ""
+  @State var submitted = ""
+  @State var busy = false
+
+  var body: some View {
+    VStack(spacing: .md) {
+      Search($query).label("Search Mention").autoFocus().onSubmit { submitted = query }.onClearText { query = "" }.margin(.md)
+      Search($query).placeholder("People, posts, feeds").submitLabel(.go).maxLength(64)
+      Search($query).disabled(busy).keyboard(.webSearch).autocapitalize(.words).autocorrect(true)
+      Text(submitted)
+    }
+  }
+}

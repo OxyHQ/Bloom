@@ -24,6 +24,9 @@ object Length {
   val auto: Dp = Dp.Unspecified
 }
 
+/** A length that is a fraction of the parent's (`.frame(width: "3/4")`, React's `75%`). */
+data class LengthFraction(val fraction: Float)
+
 enum class Edge { all, horizontal, vertical, top, bottom, leading, trailing }
 
 /** A VStack's alignment of its children across. */

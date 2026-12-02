@@ -279,12 +279,30 @@ fun ColumnScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundat
 /** A scroll's direction (`.axis()`). */
 enum class Axis { horizontal, vertical }
 
-/** `ScrollArea { … }.axis(.horizontal)`: its content scrolled along the axis. */
+/**
+ * `ScrollArea { … }.axis(.horizontal)`: its content scrolled along the axis, laid out along it as
+ * React Native's content container lays it (a column, or a row when horizontal), `.spacing()`
+ * apart, inside `.contentMargins()` (`contentModifier`, the container's padding, which scrolls
+ * with the content).
+ */
 @Composable
-fun ScrollArea(axis: Axis = Axis.vertical, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun ScrollArea(
+  axis: Axis = Axis.vertical,
+  spacing: Dp = 0.dp,
+  contentModifier: Modifier = Modifier,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
   val state = rememberScrollState()
-  val scrolled = if (axis == Axis.horizontal) modifier.horizontalScroll(state) else modifier.verticalScroll(state)
-  Box(scrolled) { content() }
+  if (axis == Axis.horizontal) {
+    Row(modifier.horizontalScroll(state).then(contentModifier), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+      content()
+    }
+  } else {
+    Column(modifier.verticalScroll(state).then(contentModifier), verticalArrangement = Arrangement.spacedBy(spacing)) {
+      content()
+    }
+  }
 }
 
 /** `ScrollView { … }`: a vertical scroll of a column. */
@@ -305,8 +323,11 @@ fun ScrollView(
   }
   // The screen's chrome (the floating header and bar) keeps its room at either end of the scroll.
   val chrome = LocalChromeInsets.current
-  Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top))
+  val scrolled = rememberScrollState()
+  // The screen's header reads the page's scroll (its `.scrollEdge`): the first scroll claims it.
+  SpeakForScreen(remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }, null)
+  Column(modifier.fillMaxSize().verticalScroll(scrolled)) {
+    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top - chrome.underlay))
     Column(
       Modifier.fillMaxWidth().then(contentModifier),
       verticalArrangement = Arrangement.spacedBy(contentSpacing),
@@ -364,15 +385,51 @@ fun <T : Identifiable> VirtualList(
   }
   // The list's scroll for `.scrollLinked` inside it, read in a draw layer only (no recomposition).
   val offset = remember(state) { ScrollOffset { listScrollOffset(state) } }
+  // The screen's header reads the page's scroll, and how far the first sticky row has docked under
+  // it (`.titleReveal(.onDock)`): 0 until the row is 12 from the header's foot, 1 once it is there
+  // (Bloom's `HeaderDockProvider`). The lazy list's offsets start at its content's start, the
+  // header's foot.
+  val firstSticky = sticky.firstOrNull()?.let { items[it].id }
+  val ramp = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
+  val dock = remember(state, firstSticky, ramp) {
+    firstSticky?.let { key ->
+      {
+        val at = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+        if (at == null) 0f else ((ramp - at.offset) / ramp).coerceIn(0f, 1f)
+      }
+    }
+  }
+  SpeakForScreen(offset, dock)
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
   // The chrome floating over the list (a header, the bar): its first and last rows rest clear of it.
   val chrome = LocalChromeInsets.current
   LazyColumn(
     modifier.fillMaxSize(),
     state = state,
-    contentPadding = androidx.compose.foundation.layout.PaddingValues(top = chrome.top, bottom = chrome.bottom),
+    // Under an overlaid header the first content starts at the screen's top: the header item is
+    // drawn risen by the underlay (and takes that much less room), so the padding, where a sticky
+    // row pins, stays below the whole header; without a header item, the padding is the rest.
+    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+      top = if (headerContent == null) chrome.top - chrome.underlay else chrome.top,
+      bottom = chrome.bottom,
+    ),
   ) {
-    if (headerContent != null) item(key = LIST_HEADER, contentType = LIST_HEADER) { headerContent() }
+    if (headerContent != null) {
+      item(key = LIST_HEADER, contentType = LIST_HEADER) {
+        val rise = chrome.underlay
+        if (rise > 0.dp) {
+          Box(
+            Modifier.layout { measurable, constraints ->
+              val placeable = measurable.measure(constraints)
+              val by = rise.roundToPx().coerceAtMost(placeable.height)
+              layout(placeable.width, placeable.height - by) { placeable.place(0, -by) }
+            },
+          ) { headerContent() }
+        } else {
+          headerContent()
+        }
+      }
+    }
     if (items.isEmpty() && emptyState != null) item(key = LIST_EMPTY, contentType = LIST_EMPTY) { emptyState() }
     // The rows as runs between the sticky ones, each run one interval of the lazy list.
     var from = 0
@@ -385,7 +442,19 @@ fun <T : Identifiable> VirtualList(
       }
       if (at < items.size) {
         val item = items[at]
-        stickyHeader(key = item.id, contentType = LIST_STICKY) { row(VirtualListRow(item, at.toLong())) }
+        val key = item.id
+        stickyHeader(key = key, contentType = LIST_STICKY) {
+          // Compose pins a sticky row at the viewport's top edge, over the list's top padding:
+          // moved down by as much as it is pinned above the content's start, it pins below the
+          // floating header, as Bloom's sticky rows do (read in the layer: no recomposition).
+          Box(
+            Modifier.graphicsLayer {
+              val info = state.layoutInfo
+              val offset = info.visibleItemsInfo.firstOrNull { it.key == key }?.offset ?: 0
+              translationY = (-offset).coerceIn(0, info.beforeContentPadding).toFloat()
+            },
+          ) { row(VirtualListRow(item, at.toLong())) }
+        }
       }
       from = at + 1
     }
@@ -599,6 +668,9 @@ fun Text(
   tracking: Double? = null,
   modifier: Modifier = Modifier,
 ) {
+  // A FAB's label: 8 after its glyph, folded away while the FAB is collapsed.
+  val fabLabel = LocalFabLabel.current
+  if (fabLabel == false) return
   val color = foreground ?: currentForeground
   var style = textStyleOf(font, leading).copy(color = color, fontFamily = BloomFonts.sans())
   if (tracking != null) style = style.copy(letterSpacing = tracking.em)
@@ -608,7 +680,7 @@ fun Text(
   if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
   BasicText(
     textCase?.apply(text) ?: text,
-    modifier.then(TextAtOwnHeight),
+    (if (fabLabel == true) modifier.padding(start = 8.dp) else modifier).then(TextAtOwnHeight),
     style = style,
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
@@ -768,24 +840,56 @@ fun Icon(icon: IconData, size: IconSize = IconSize.sm, foreground: Color? = null
   }
 }
 
+/**
+ * Bloom's `IconCircle`: a glyph in the primary ink on the primary-subtle disc, 64 across (52 at
+ * `lg`), the glyph at its icon size. A frame from the caller (`.frame(width:height:)`) sizes the disc
+ * instead, as the React style does.
+ */
+@Composable
+fun IconCircle(icon: IconData, size: IconSize = IconSize.xl, modifier: Modifier = Modifier) {
+  val side = if (size == IconSize.lg) 52.dp else 64.dp
+  Box(modifier.size(side).clip(CircleShape).background(BloomTheme.palette.primarySubtle), contentAlignment = Alignment.Center) {
+    Icon(icon, size, Colors.primary)
+  }
+}
+
 @Composable
 fun Avatar(
-  source: String,
+  source: String?,
   size: AvatarSize = AvatarSize.md,
   modifier: Modifier = Modifier,
   name: String? = null,
   initials: String? = null,
+  shape: AvatarShape = AvatarShape.circle,
+  // The rendition an id resolves at (Bloom's `Avatar` `variant`, `thumb` by default).
+  variant: String = "thumb",
+) = Avatar(source, size.dp, modifier, name, initials, shape, variant)
+
+/** `Avatar(url).size(28)`, or an app's own size token (`defineTokens({ avatarSize: { … } })`): a diameter. */
+@Composable
+fun Avatar(
+  source: String?,
+  size: Dp,
+  modifier: Modifier = Modifier,
+  name: String? = null,
+  initials: String? = null,
+  shape: AvatarShape = AvatarShape.circle,
+  variant: String = "thumb",
 ) {
+  // No picture (`none`, or an empty URL): the initials disc, or the plain fill. An id (an Oxy file
+  // id) loads through the app's resolver; with none, it is no picture.
+  val source = resolveImageSource(source.orEmpty(), variant)
+  val clip = shape.shape
   // Bloom's avatar: a circle, filled while its picture loads; with no picture, the initials disc
   // when it has a name or initials (Bloom's `Avatar` fallback), else the plain fill.
-  if (source.isEmpty()) {
+  if (source.isNullOrEmpty()) {
     val text = initials?.trim()?.takeIf { it.isNotEmpty() } ?: name?.let(::avatarInitial)
     if (text != null) {
       val tint = avatarTint(if (initials.isNullOrBlank() && !name.isNullOrBlank()) avatarTintForName(name) else "neutral")
       // The initial's type follows the disc as drawn: a frame past the size rungs (Profile's 82)
       // takes the large rule (Bloom's `getInitialsTextStyle`), not the rung's.
       androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier.size(size.dp).clip(CircleShape).background(tint.first),
+        modifier.size(size).clip(clip).background(tint.first),
         contentAlignment = Alignment.Center,
       ) {
         BasicText(text, style = atFontScale(avatarInitialsType(maxWidth.value)).copy(color = tint.second, fontFamily = BloomFonts.sans()))
@@ -793,9 +897,9 @@ fun Avatar(
       return
     }
   }
-  val box = modifier.size(size.dp).clip(CircleShape).background(Colors.surface)
+  val box = modifier.size(size).clip(clip).background(Colors.surface)
   // No picture, no name: Bloom's default avatar (its placeholder stage).
-  if (source.isEmpty()) {
+  if (source.isNullOrEmpty()) {
     androidx.compose.foundation.Image(
       DefaultAvatar.image,
       contentDescription = null,
@@ -803,7 +907,44 @@ fun Avatar(
       contentScale = androidx.compose.ui.layout.ContentScale.Crop,
     )
   } else {
-    BloomImage(source, ContentFit.cover, box, benchMark = false)
+    BloomImage(source!!, ContentFit.cover, box, benchMark = false)
+  }
+}
+
+/** `Avatar.shape`: Bloom's circle, or its squircle (`SQUIRCLE_PATH`, a superellipse of exponent 4.5). */
+enum class AvatarShape(val shape: androidx.compose.ui.graphics.Shape) {
+  circle(CircleShape),
+  squircle(SquircleShape),
+}
+
+/** Bloom's squircle (`src/shapes/squircle-path.ts`): its outline on a 0..1 square, scaled to the box. */
+object SquircleShape : androidx.compose.ui.graphics.Shape {
+  private val outline: List<Pair<Float, Float>> = listOf(
+    0f to 0.5f, 0.00122f to 0.31674f, 0.00489f to 0.25123f, 0.01103f to 0.20331f, 0.01969f to 0.16478f,
+    0.03097f to 0.13257f, 0.04495f to 0.10518f, 0.0618f to 0.08177f, 0.08177f to 0.0618f, 0.10518f to 0.04495f,
+    0.13257f to 0.03097f, 0.16478f to 0.01969f, 0.20331f to 0.01103f, 0.25123f to 0.00489f, 0.31674f to 0.00122f,
+    0.5f to 0f, 0.68895f to 0.0014f, 0.7564f to 0.00561f, 0.80559f to 0.01267f, 0.84499f to 0.02264f,
+    0.87771f to 0.03564f, 0.9053f to 0.05181f, 0.92862f to 0.07138f, 0.94819f to 0.0947f, 0.96436f to 0.12228f,
+    0.97736f to 0.15501f, 0.98733f to 0.19441f, 0.99439f to 0.2436f, 0.9986f to 0.31105f, 1f to 0.5f,
+    0.9986f to 0.68895f, 0.99439f to 0.7564f, 0.98733f to 0.80559f, 0.97736f to 0.84499f, 0.96436f to 0.87771f,
+    0.94819f to 0.9053f, 0.92862f to 0.92862f, 0.9053f to 0.94819f, 0.87771f to 0.96436f, 0.84499f to 0.97736f,
+    0.80559f to 0.98733f, 0.7564f to 0.99439f, 0.68895f to 0.9986f, 0.5f to 1f, 0.31105f to 0.9986f,
+    0.2436f to 0.99439f, 0.19441f to 0.98733f, 0.15501f to 0.97736f, 0.12228f to 0.96436f, 0.0947f to 0.94819f,
+    0.07138f to 0.92862f, 0.05181f to 0.9053f, 0.03564f to 0.87771f, 0.02264f to 0.84499f, 0.01267f to 0.80559f,
+    0.00561f to 0.7564f, 0.0014f to 0.68895f,
+  )
+
+  override fun createOutline(
+    size: androidx.compose.ui.geometry.Size,
+    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+    density: androidx.compose.ui.unit.Density,
+  ): androidx.compose.ui.graphics.Outline {
+    val path = androidx.compose.ui.graphics.Path()
+    outline.forEachIndexed { i, (x, y) ->
+      if (i == 0) path.moveTo(x * size.width, y * size.height) else path.lineTo(x * size.width, y * size.height)
+    }
+    path.close()
+    return androidx.compose.ui.graphics.Outline.Generic(path)
   }
 }
 
@@ -854,7 +995,8 @@ private fun avatarInitialsType(size: Float): TextStyle = when {
 /** `Image(url)`: decoded off the main thread at its drawn size, through [ImagePipeline]. */
 @Composable
 fun Image(source: String, contentFit: ContentFit = ContentFit.cover, modifier: Modifier = Modifier) {
-  BloomImage(source, contentFit, modifier)
+  // An id (a profile's banner, an Oxy file id) loads through the app's resolver, at full size.
+  BloomImage(resolveImageSource(source), contentFit, modifier)
 }
 
 // ---- controls ------------------------------------------------------------------------
@@ -930,10 +1072,16 @@ fun Button(
   style: ButtonStyle = ButtonStyle.solid,
   tint: Tone = Tone.primary,
   loading: Boolean = false,
+  inverted: Boolean = false,
+  // `.pressed(on)`: a toggle's state (`pressed`, `aria-pressed`); none for a plain button.
+  pressed: Boolean? = null,
   modifier: Modifier = Modifier,
 ) {
   val (font, weight) = buttonType(size)
-  Button(content = { BasicText(label, style = atFontScale(font).copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, loading = loading, modifier = modifier)
+  Button(
+    content = { BasicText(label, style = atFontScale(font).copy(color = currentForeground, fontWeight = weight)) },
+    onPress, size, style, tint, loading = loading, inverted = inverted, pressed = pressed, modifier = modifier,
+  )
 }
 
 /**
@@ -944,6 +1092,16 @@ private fun buttonType(size: ControlSize) = when (size) {
   ControlSize.xs -> Font.caption1 to androidx.compose.ui.text.font.FontWeight.SemiBold
   ControlSize.sm, ControlSize.md -> Font.body to androidx.compose.ui.text.font.FontWeight.Medium
   ControlSize.lg -> Font.headline to androidx.compose.ui.text.font.FontWeight.Medium
+}
+
+/**
+ * `Button { Icon(.arrowUp); Text("New") }`: a button's views side by side, centred on the line and
+ * 2 apart (`BUTTON_GEOMETRY`'s gap, src/button/shared.ts), as React Native's button lays its
+ * children.
+ */
+@Composable
+fun ButtonRow(content: @Composable RowScope.() -> Unit) {
+  Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically, content = content)
 }
 
 /** `Button(Text("Like")).onPress { … }`: a button whose content is a view; its text takes the button's foreground. */
@@ -961,6 +1119,12 @@ fun Button(
   loading: Boolean = false,
   // `.label("Share")`: what assistive technology reads (an icon-only button's name).
   label: String? = null,
+  // `.inverted()`: the theme's text colour as the fill and its background as the label, a
+  // high-contrast action (Bloom's `inverted`: a signed-out banner's "Create account").
+  inverted: Boolean = false,
+  // `.pressed(on)`: a toggle's state (`pressed`, `aria-pressed`); none for a plain button. On, it
+  // takes the selected paint.
+  pressed: Boolean? = null,
   modifier: Modifier = Modifier,
 ) {
   val named = if (label == null) modifier else modifier.semantics { contentDescription = label }
@@ -973,7 +1137,8 @@ fun Button(
   // The neutral tone on a surface (every style but plain) is the card in the text colour
   // (`resolveCanonicalButtonPalette`'s `neutralBase`); plain, the secondary text.
   val neutral = tint == Tone.neutral
-  val (bg, fg) = when {
+  val (rest, restFg) = when {
+    inverted -> Colors.foreground to Colors.background
     neutral && style == ButtonStyle.plain -> Colors.transparent to Colors.muted
     neutral && style != ButtonStyle.glass && style != ButtonStyle.glassProminent -> Colors.card to Colors.foreground
     else -> when (style) {
@@ -982,6 +1147,10 @@ fun Button(
       ButtonStyle.outline, ButtonStyle.plain -> Colors.transparent to tint.color
     }
   }
+  val on = pressed == true
+  val bg = if (on) pressedFill(style, tint, rest) else rest
+  // A neutral plain button's label leaves the secondary text once it is on (`paint(2)`).
+  val fg = if (on && neutral && style == ButtonStyle.plain) Colors.foreground else restFg
   // Bloom's control scale (docs/control-sizing.mdx): 24, 32, 36, 44 visible, each side's padding
   // plus the label's own (BUTTON_GEOMETRY). The press is Compose's `clickable`, which widens a
   // target under 48 dp to 48 without moving the layout: Android's touch area, the rule's `hitSlop`.
@@ -996,7 +1165,8 @@ fun Button(
   // with the lens engine's jelly.
   val shape = RoundedCornerShape(h / 2)
   val material = when (style) {
-    ButtonStyle.plain -> Modifier
+    // A plain button has no surface: on, its fill is the tone's wash alone.
+    ButtonStyle.plain -> if (on) Modifier.background(bg, shape) else Modifier
     ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive(), h / 2)
     ButtonStyle.glassProminent -> Modifier.bloomGlass(GlassValue.regular.tint(tint.color).interactive(), h / 2)
     ButtonStyle.outline -> Modifier.bloomMaterial(shape, fill = null).border(1.dp, Colors.border, shape)
@@ -1004,8 +1174,10 @@ fun Button(
   }
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
-    named.height(h).then(material).clip(shape).clickable(enabled = !loading, interactionSource = null, indication = null, onClick = onPress)
+    named.height(h).then(material).then(if (on && glassy(style)) Modifier.background(bg, shape) else Modifier)
+      .clip(shape).clickable(enabled = !loading, interactionSource = null, indication = null, onClick = onPress)
       .semantics { if (loading) stateDescription = "busy" }
+      .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier)
       .padding(horizontal = padX),
     contentAlignment = Alignment.Center,
   ) {
@@ -1014,6 +1186,40 @@ fun Button(
       CompositionLocalProvider(LocalForeground provides color) { content() }
     }
     if (loading) BloomSpinner(20.dp, color)
+  }
+}
+
+private fun glassy(style: ButtonStyle) = style == ButtonStyle.glass || style == ButtonStyle.glassProminent
+
+/**
+ * A pressed button's fill: Bloom's `selected` paint, the palette's `active` state
+ * (`resolveCanonicalButtonPalette`'s `paint(2)`). Neutral: the tertiary background (popover) on a
+ * surface, the muted wash when plain. A tone: its subtle wash when plain or outlined, else its fill
+ * 8% toward black. Over glass the fill is laid on the glass.
+ */
+@Composable
+private fun pressedFill(style: ButtonStyle, tint: Tone, rest: Color): Color {
+  if (tint == Tone.neutral) return if (style == ButtonStyle.plain) Colors.mutedFill else Colors.popover
+  return when (style) {
+    ButtonStyle.plain, ButtonStyle.outline -> toneSubtle(tint)
+    ButtonStyle.glass -> Colors.popover
+    else -> androidx.compose.ui.graphics.lerp(rest, Colors.black, 0.08f)
+  }
+}
+
+/** A tone's subtle wash (`resolveAccentColors(…, 'subtle')`'s tint). */
+@Composable
+private fun toneSubtle(tint: Tone): Color {
+  val p = BloomTheme.palette
+  return when (tint) {
+    Tone.neutral -> Colors.mutedFill
+    Tone.accent, Tone.vivid, Tone.primary -> p.primarySubtle
+    Tone.support, Tone.secondary -> p.secondarySubtle
+    Tone.action, Tone.tertiary -> p.tertiarySubtle
+    Tone.success -> p.successSubtle
+    Tone.warning -> p.warningSubtle
+    Tone.danger, Tone.error -> p.errorSubtle
+    Tone.info -> p.infoSubtle
   }
 }
 
@@ -1414,6 +1620,28 @@ fun LinearGradient(
 }
 
 /**
+ * The screen's page: the first vertical scroll of a screen ([ScreenChrome]) gives its header the
+ * page's offset and its docking row, while it is composed; a scroll inside it does not.
+ */
+@Composable
+private fun SpeakForScreen(offset: ScrollOffset, dock: (() -> Float)?) {
+  val screen = LocalScreenScroll.current ?: return
+  DisposableEffect(screen, offset, dock) {
+    val claimed = screen.offset == null || screen.offset === offset
+    if (claimed) {
+      screen.offset = offset
+      screen.dock = dock
+    }
+    onDispose {
+      if (claimed && screen.offset === offset) {
+        screen.offset = null
+        screen.dock = null
+      }
+    }
+  }
+}
+
+/**
  * How much of an `EdgeScrim`'s colour survives down its ramp, 17 stops from its solid edge:
  * smoothstep, as Bloom's `EdgeScrim.tsx` draws it (`SCRIM_STOPS`, rounded to 4 places).
  */
@@ -1561,3 +1789,11 @@ fun FollowButton(
     }
   }
 }
+
+/**
+ * Where a `Task { }` outside any view runs (a plain function's fire-and-forget request, as the
+ * TypeScript runtime starts one and lets it finish): on the main thread, as a view's own scope, and
+ * no failure of one cancels another.
+ */
+val bloomDetachedTasks: kotlinx.coroutines.CoroutineScope =
+  kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)

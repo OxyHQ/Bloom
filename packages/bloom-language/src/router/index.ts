@@ -7,3 +7,5 @@ export { screen } from './screen-component';
 export { AppLayout, Stack, TabView } from './navigator-nodes';
 export { Destination, navigate, Panel, Sheet } from './nodes';
 export type { PrimaryDestination } from './primary';
+export { useShellSidebar } from './shell-sidebar';
+export type { ShellSidebar } from './shell-sidebar';

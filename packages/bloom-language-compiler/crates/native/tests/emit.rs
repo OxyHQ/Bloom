@@ -603,3 +603,251 @@ fn an_own_screen_runs_under_the_status_bar_on_its_own_background() {
         "{text}"
     );
 }
+
+#[test]
+fn a_screens_back_label_names_its_back_button_and_an_in_page_header_is_the_native_one() {
+    let root = std::env::temp_dir().join(format!("bloom-native-back-label-{}", std::process::id()));
+    let module = root.join("Sources/Back");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Back\",\n  platforms: [.android(26)],\n  targets: [.module(\"Back\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Back.bloom"),
+        "public struct Search: View {\n\
+         \x20 var body: some View {\n\
+         \x20   Text(\"Results\")\n\
+         \x20     .title(\"Search\")\n\
+         \x20     .backLabel(\"Back\")\n\
+         \x20 }\n\
+         }\n\
+         public struct Explore: View {\n\
+         \x20 var body: some View {\n\
+         \x20   Text(\"Trends\")\n\
+         \x20     .header(Header(\"Explore\").presentation(.floating).backLabel(\"Atrás\").inPage())\n\
+         \x20 }\n\
+         }\n",
+    )
+    .expect("source");
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(text.contains("PageHeader(title = \"Search\", backLabel = \"Back\")"), "{text}");
+    assert!(text.contains("PageHeader(title = \"Explore\", backLabel = \"Atrás\")"), "{text}");
+}
+
+#[test]
+fn a_stack_at_a_screens_root_scrolls_in_its_viewport_unless_it_says_otherwise() {
+    let root = std::env::temp_dir().join(format!("bloom-native-screen-scroll-{}", std::process::id()));
+    let module = root.join("Sources/Scroll");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Scroll\",\n  platforms: [.android(26)],\n  targets: [.module(\"Scroll\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Scroll.bloom"),
+        "public struct Explore: View {\n\
+         \x20 var body: some View {\n\
+         \x20   VStack { Text(\"Trends\") }\n\
+         \x20     .title(\"Explore\")\n\
+         \x20 }\n\
+         }\n\
+         public struct Canvas: View {\n\
+         \x20 var body: some View {\n\
+         \x20   VStack { Text(\"Map\") }\n\
+         \x20     .title(\"Map\")\n\
+         \x20     .screenScroll(.none)\n\
+fn a_header_that_reveals_its_title_on_dock_and_a_screens_scroll_edge() {
+    let root = std::env::temp_dir().join(format!("bloom-native-dock-{}", std::process::id()));
+    let module = root.join("Sources/Dock");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Dock\",\n  platforms: [.android(26)],\n  targets: [.module(\"Dock\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Dock.bloom"),
+        "public struct Profile: View {\n\
+         \x20 var body: some View {\n\
+         \x20   Text(\"Posts\")\n\
+         \x20     .header(Header(\"Nate\").titleReveal(.onDock))\n\
+         \x20     .scrollEdge(.auto)\n\
+         \x20 }\n\
+         }\n\
+         public struct Feed: View {\n\
+         \x20 var body: some View {\n\
+         \x20   Text(\"Feed\")\n\
+         \x20     .scrollEdge(.none)\n\
+         \x20 }\n\
+         }\n",
+    )
+    .expect("source");
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    let explore = text.split("fun Explore(").nth(1).expect("Explore");
+    let explore = explore.split("fun Canvas(").next().unwrap_or(explore);
+    assert!(explore.contains("ScrollView {"), "{text}");
+    let canvas = text.split("fun Canvas(").nth(1).expect("Canvas");
+    let canvas = canvas.split("fun Explore(").next().unwrap_or(canvas);
+    assert!(!canvas.contains("ScrollView {"), "{text}");
+    assert!(
+        text.contains(
+            "PageHeader(title = \"Nate\", titleReveal = TitleReveal.onDock, scrollEdge = ScrollEdge.auto)"
+        ),
+        "{text}"
+    );
+    // A scroll edge alone draws no header.
+    assert!(text.contains("ScreenChrome(header = null)"), "{text}");
+}
+
+#[test]
+fn a_screens_footer_replaces_the_bar_and_its_header_overlays_the_content() {
+    let root = std::env::temp_dir().join(format!("bloom-native-footer-{}", std::process::id()));
+    let module = root.join("Sources/Footer");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Footer\",\n  platforms: [.android(26)],\n  targets: [.module(\"Footer\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Footer.bloom"),
+        "public struct Home: View {\n\
+         \x20 let signedIn: Bool\n\
+         \x20 var body: some View {\n\
+         \x20   Text(\"Feed\")\n\
+         \x20     .footer {\n\
+         \x20       Text(\"Sign in\")\n\
+         \x20     }\n\
+         \x20     .replacesBottomBar(!signedIn)\n\
+         \x20 }\n\
+         }\n\
+         public struct Profile: View {\n\
+         \x20 let banner: Bool\n\
+         \x20 var body: some View {\n\
+         \x20   Text(\"Profile\")\n\
+         \x20     .title(\"Nate\")\n\
+         \x20     .headerPlacement(banner ? .overlay : .inset)\n\
+         \x20 }\n\
+         }\n",
+    )
+    .expect("source");
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    // A footer alone draws no header; it is the screen's own argument, as is its bar's replacement.
+    assert!(text.contains("ScreenChrome(header = null, footer = {"), "{text}");
+    assert!(text.contains("replacesBottomBar = !signedIn"), "{text}");
+    assert!(
+        text.contains("headerPlacement = (if (banner) ChromePlacement.overlay else ChromePlacement.inset)"),
+        "{text}"
+    );
+}
+
+/// A view exported under a node's name (Mention's `public let EmptyState = EmptyStateView`): in its
+/// own module's file, the checker's `EmptyState(…)` is the language's node, drawn by the runtime's
+/// `EmptyState` with its modifiers; in another file the name is the app's view.
+#[test]
+fn a_view_alias_under_a_node_name_draws_the_node_where_the_checker_reads_one() {
+    let root = std::env::temp_dir().join(format!("bloom-native-alias-node-{}", std::process::id()));
+    let module = root.join("Sources/App");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"AliasPkg\",\n  platforms: [.android(26)],\n  targets: [.module(\"App\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("EmptyStateView.bloom"),
+        include_str!("../../lang/tests/fixtures/emit/view_alias_node_name.bloom"),
+    )
+    .expect("source");
+    std::fs::write(
+        module.join("Other.bloom"),
+        "public struct Other: View {\n  var body: some View {\n    EmptyState(title: \"Nothing\")\n  }\n}\n",
+    )
+    .expect("source");
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text = |name: &str| -> String {
+        files.iter().filter(|f| f.path.ends_with(name)).map(|f| f.text.clone()).collect()
+    };
+    let own = text("EmptyStateView.kt");
+    assert!(
+        own.contains("EmptyState(title = title!!, style = EmptyStateStyle.compact, modifier = modifier)"),
+        "{own}"
+    );
+    assert!(!own.contains("EmptyStateView(title!!"), "{own}");
+    let other = text("Other.kt");
+    assert!(other.contains("EmptyStateView(\"Nothing\""), "{other}");
+}
+
+/// An avatar group's cluster layouts, a press on a member and its hover card are not drawn on
+/// Kotlin yet, nor members that are not one of the app's structs: each is a problem naming it.
+#[test]
+fn an_avatar_group_reports_what_it_does_not_draw() {
+    let root = std::env::temp_dir().join(format!("bloom-native-avatars-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let module = root.join("Sources/Faces");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Faces\",\n  platforms: [.android(26)],\n  targets: [.module(\"Faces\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Faces.bloom"),
+        "public struct Face {\n  public var id: String\n}\n\npublic struct Faces: View {\n  let faces: [Face]\n  let names: [String]\n  var body: some View {\n    VStack {\n      AvatarGroup(faces).layout(.cluster)\n      AvatarGroup(faces).onPressItem { item, index in print(index) }\n      AvatarGroup(names)\n    }\n  }\n}\n",
+    )
+    .expect("source");
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (_, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "kotlin-compose: AvatarGroup's cluster and conversation layouts is not supported by this backend yet",
+            "kotlin-compose: AvatarGroup's `.onPressItem` is not supported by this backend yet",
+            "kotlin-compose: AvatarGroup's members other than a list of the app's structs is not supported by this backend yet",
+        ],
+fn a_program_of_the_storage_module_is_written_bloom_storages_stores() {
+    // `--std Storage`: Storage.bloom's externs (`StorageExterns.kt`) over Bloom's own storage
+    // module's stores (`BloomStorage`'s Stores.kt and Databases.kt), the files a React Native build
+    // keeps the same values in. A program without Storage is written none of them.
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/NativeBench");
+    let paths = |std: &[&str]| -> Vec<String> {
+        let program =
+            bloom_native::load_modules(&dir, std, None).unwrap_or_else(|p| panic!("{}", p[0].message));
+        bloom_native::android::runtime_sources(&program)
+            .into_iter()
+            .map(|f| f.path.display().to_string())
+            .collect()
+    };
+    let with = paths(&["Storage"]);
+    for file in [
+        "so/oxy/bloom/storage/Stores.kt",
+        "so/oxy/bloom/storage/Databases.kt",
+        "so/oxy/bloom/std/StorageExterns.kt",
+    ] {
+        assert!(with.iter().any(|p| p == file), "{file} is not written for --std Storage");
+    }
+    let without = paths(&["JSON", "Core"]);
+    assert!(
+        !without.iter().any(|p| p.starts_with("so/oxy/bloom/storage/") || p.ends_with("StorageExterns.kt"))
+    );
+}
