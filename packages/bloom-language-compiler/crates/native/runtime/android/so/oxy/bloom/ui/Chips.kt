@@ -481,7 +481,7 @@ internal object HueMath {
  * the label (one line, ellipsised); a glyph before the text leads it, one after trails it, each in
  * the rung's icon slot; any other view before or after is drawn in that slot as it is.
  *
- * `.style()` (`subtle` by default), `.tint()` (`neutral`), `.size()` (`md`) and `.hue()` paint it by
+ * `.style()` (`subtle` by default), `.tint()` (`neutral`, also for a `none` tint), `.size()` (`md`) and `.hue()` paint it by
  * `resolveChipPaint`; `.selected()` or a `.toggle($on)` binding promotes it to the brand tone (or
  * turns an `inverted` pill over). The fill is the surface material ([bloomMaterial]: the body and
  * the native edge), inside the outline's border. A press is the background alone (no scale, no
@@ -498,7 +498,7 @@ fun Chip(
   leading: (@Composable () -> Unit)? = null,
   trailing: (@Composable () -> Unit)? = null,
   style: ChipStyle = ChipStyle.subtle,
-  tint: Tone = Tone.neutral,
+  tint: Tone? = null,
   size: ChipSize = ChipSize.md,
   hue: ChipHue? = null,
   toggle: Binding<Boolean>? = null,
@@ -513,7 +513,7 @@ fun Chip(
 ) {
   val on = toggle?.get() ?: selected
   val g = CHIP_GEOMETRY.getValue(size)
-  val paint = chipPaint(style, tint, on, hue)
+  val paint = chipPaint(style, tint ?: Tone.neutral, on, hue)
   val interactive = onPress != null || onLongPress != null || toggle != null
   var pressed by remember { mutableStateOf(false) }
   val fill = if (pressed && !disabled) paint.pressed else paint.background
