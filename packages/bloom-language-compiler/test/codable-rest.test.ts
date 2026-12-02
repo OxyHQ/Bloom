@@ -60,6 +60,14 @@ it('never writes an other key over a named one', () => {
   expect(() => m.decodeName('[]')).toThrow();
 });
 
+it('keeps a wire key named like the rest field among the other keys', () => {
+  // `extra` is no field's coded key (the rest field has none), so it is one of the others.
+  const name = m.decodeName('{"first":"Ana","extra":"x"}');
+  expect(m.extraKeys(name)).toEqual(['extra']);
+  expect(m.extraString(name, 'extra')).toBe('x');
+  expect(JSON.parse(m.encodeName(name))).toEqual({ first: 'Ana', extra: 'x' });
+});
+
 it('keeps a "__proto__" wire key as a key, never as the prototype', () => {
   const text = '{"first":"Ana","__proto__":{"polluted":true},"n":1}';
   const name = m.decodeName(text);
