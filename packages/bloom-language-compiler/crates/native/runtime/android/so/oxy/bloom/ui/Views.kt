@@ -657,7 +657,7 @@ fun Text(
   val fabLabel = LocalFabLabel.current
   if (fabLabel == false) return
   val color = foreground ?: currentForeground
-  var style = textStyleOf(font, leading).copy(color = color, fontFamily = BloomFonts.sans())
+  var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
   if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
@@ -701,7 +701,7 @@ fun Text(
   modifier: Modifier = Modifier,
 ) {
   val color = foreground ?: currentForeground
-  var style = textStyleOf(font, leading).copy(color = color, fontFamily = BloomFonts.sans())
+  var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
   if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
@@ -748,12 +748,47 @@ fun Text(
  */
 object BloomFonts {
   @Volatile private var loaded: androidx.compose.ui.text.font.FontFamily? = null
+  @Volatile private var display: androidx.compose.ui.text.font.FontFamily? = null
+
+  /**
+   * The family a display step of the ramp carries (`Font.title2Bold`, `Font.largeTitle`…): a
+   * marker [of] draws as BlomusModernus. Bloom sets `large-title-*`, `display-*` and
+   * `title-1/2/3-*` in its display face (`Typography.tsx`'s `isDisplayVariant`).
+   */
+  val displayFace: androidx.compose.ui.text.font.FontFamily =
+    androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("bloom-display", android.graphics.Typeface.NORMAL))
 
   @Composable
   fun sans(): androidx.compose.ui.text.font.FontFamily {
     loaded?.let { return it }
     val context = androidx.compose.ui.platform.LocalContext.current
     return load(context).also { loaded = it }
+  }
+
+  /** The face [style] is drawn in: Bloom's display face for a display step, Inter for the rest. */
+  @Composable
+  fun of(style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.font.FontFamily =
+    if (style.fontFamily == displayFace) display() else sans()
+
+  /**
+   * BlomusModernus, its Regular (400) and Bold (700) cuts as one family, so a weight picks the cut
+   * as CSS font matching does (`fonts/display-face.ts`): above 500 the Bold, 500 and below the
+   * Regular, never a synthesized bold of the Regular. With no display face in the app's assets
+   * (`fonts/BlomusModernus-Regular.ttf`, `-Bold.ttf`), Inter.
+   */
+  @Composable
+  fun display(): androidx.compose.ui.text.font.FontFamily {
+    display?.let { return it }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val assets = context.applicationContext.assets
+    val regular = "fonts/BlomusModernus-Regular.ttf"
+    val bold = "fonts/BlomusModernus-Bold.ttf"
+    val present = listOf(regular, bold).all { runCatching { assets.open(it).close() }.isSuccess }
+    if (!present) return sans()
+    return androidx.compose.ui.text.font.FontFamily(
+      androidx.compose.ui.text.font.Font(regular, assets, androidx.compose.ui.text.font.FontWeight.Normal),
+      androidx.compose.ui.text.font.Font(bold, assets, androidx.compose.ui.text.font.FontWeight.Bold),
+    ).also { display = it }
   }
 
   private fun load(context: android.content.Context): androidx.compose.ui.text.font.FontFamily {

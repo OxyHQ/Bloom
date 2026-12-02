@@ -267,10 +267,10 @@ private fun Glyph(icon: IconData, size: Dp, color: Color) {
   }
 }
 
-/** A ramp style drawn as Bloom's `Text` draws it (its line height, Inter). */
+/** A ramp style drawn as Bloom's `Text` draws it (its line height, Inter or the display face). */
 @Composable
 private fun rampStyle(style: TextStyle, color: Color): TextStyle =
-  textStyleOf(style, TextUnit.Unspecified).copy(color = color, fontFamily = BloomFonts.sans())
+  textStyleOf(style, TextUnit.Unspecified).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
 
 // ---- the field a control is in (src/field/context.ts) -----------------------------------------
 
