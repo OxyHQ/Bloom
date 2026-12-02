@@ -1,28 +1,8 @@
-// `import lazy`'s runtime, a module of its own: a lazy boundary on an app's boot path brings
-// only this (Metro keeps whole modules), not `lazyLoader`'s older `lazy { }` form.
+// `import lazy`'s runtime, a module of its own and kept small: a lazy boundary on an app's boot
+// path brings only this (Metro keeps whole modules), not `lazy.ts`'s older `lazy { }` form.
 import { type ComponentType, type LazyExoticComponent, lazy } from 'react';
 import { toElement } from './render';
 import { isViewFactory } from './view';
-
-/** Each Bloom view's component, made once: React keeps a component's identity across renders. */
-const COMPONENTS = new WeakMap<object, ComponentType<object>>();
-
-/**
- * `value` as a React component: a Bloom view (a `view()`'s factory, which builds a node) drawn as
- * an element, any other value as it is.
- */
-export function asComponent<T>(value: T): T | ComponentType<object> {
-  if (!isViewFactory(value)) return value;
-  let component = COMPONENTS.get(value);
-  if (component === undefined) {
-    const factory = value;
-    const LazyView = (props: object) => toElement(factory(props));
-    LazyView.displayName = factory.name || 'View';
-    component = LazyView;
-    COMPONENTS.set(value, component);
-  }
-  return component;
-}
 
 /** A lazily loaded view's props: a Bloom view's (a `view()`'s factory) or a React component's. */
 export type LazyViewProps<V> =
@@ -32,33 +12,34 @@ export type LazyViewProps<V> =
       ? NonNullable<A[0]>
       : never;
 
-/** Each lazy view's loader, which `preload` starts. */
-const LOADERS = new WeakMap<object, () => Promise<unknown>>();
+/** A lazy view: React's lazy component, carrying the loader `preload` starts. */
+type Preloadable = { $load?: () => Promise<unknown> };
 
 /**
  * A view whose module loads when it is first drawn (React's `lazy`), or when `preload` starts it:
  * what the language compiler emits for each name of `import lazy { X } from "./X"`, as
  * `lazyView(() => import("./X").then((m) => m.X))`. The load is memoised, so drawing and
- * preloading share one; a failed load is forgotten, so the next one tries again. The module's
- * value may be a Bloom view, drawn as a component (`asComponent`).
+ * preloading share one; a failed load is forgotten, so the next one tries again. A Bloom view (a
+ * `view()`'s factory) is drawn as a component of its own, made once with the load.
  */
 export function lazyView<V>(
   load: () => Promise<V>,
 ): LazyExoticComponent<ComponentType<LazyViewProps<V>>> {
   let loading: Promise<{ default: ComponentType<LazyViewProps<V>> }> | undefined;
-  const loader = () => {
-    loading ??= load().then(
-      (value) => ({ default: asComponent(value) as ComponentType<LazyViewProps<V>> }),
+  const loader = () =>
+    (loading ??= load().then(
+      (value) => {
+        if (!isViewFactory(value)) return { default: value as ComponentType<LazyViewProps<V>> };
+        const LazyView = (props: LazyViewProps<V>) => toElement(value(props as object));
+        LazyView.displayName = value.name || 'View';
+        return { default: LazyView };
+      },
       (error: unknown) => {
         loading = undefined;
         throw error;
       },
-    );
-    return loading;
-  };
-  const component = lazy(loader);
-  LOADERS.set(component, loader);
-  return component;
+    ));
+  return Object.assign(lazy(loader), { $load: loader });
 }
 
 /**
@@ -67,5 +48,5 @@ export function lazyView<V>(
  * the draw to meet (and retry).
  */
 export function preload(view: object): void {
-  LOADERS.get(view)?.().catch(() => undefined);
+  (view as Preloadable).$load?.().catch(() => undefined);
 }

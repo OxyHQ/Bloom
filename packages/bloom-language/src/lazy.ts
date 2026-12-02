@@ -1,7 +1,26 @@
 import type { ComponentType } from 'react';
-import { asComponent } from './lazy-view';
+import { toElement } from './render';
+import { isViewFactory } from './view';
 
-export { asComponent };
+/** Each Bloom view's component, made once: React keeps a component's identity across renders. */
+const COMPONENTS = new WeakMap<object, ComponentType<object>>();
+
+/**
+ * `value` as a React component: a Bloom view (a `view()`'s factory, which builds a node) drawn as
+ * an element, any other value as it is.
+ */
+export function asComponent<T>(value: T): T | ComponentType<object> {
+  if (!isViewFactory(value)) return value;
+  let component = COMPONENTS.get(value);
+  if (component === undefined) {
+    const factory = value;
+    const LazyView = (props: object) => toElement(factory(props));
+    LazyView.displayName = factory.name || 'View';
+    component = LazyView;
+    COMPONENTS.set(value, component);
+  }
+  return component;
+}
 
 /**
  * A React `lazy` loader whose module's `default` may be a Bloom view: what the language compiler

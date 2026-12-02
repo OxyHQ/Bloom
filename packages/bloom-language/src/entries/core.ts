@@ -56,8 +56,8 @@ export {
 } from '../primitives';
 
 export type { GradientColors, GradientStop } from '../gradient';
-export { lazyLoader } from '../lazy';
-export { asComponent, lazyView, preload } from '../lazy-view';
+export { asComponent, lazyLoader } from '../lazy';
+export { lazyView, preload } from '../lazy-view';
 export { type BloomLocale, useLocale } from '../locale';
 export { openURLAction } from '../open-url';
 export { type SafeAreaEdgeInsets, useSafeAreaEdgeInsets } from '../safe-area-insets';
