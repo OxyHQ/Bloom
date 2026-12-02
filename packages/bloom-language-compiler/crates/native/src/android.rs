@@ -89,6 +89,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/StorageExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/StorageExterns.kt"),
     ),
+    // Pasteboard.bloom's `Pasteboard.general`: the system's ClipboardManager, as text.
+    (
+        "Pasteboard",
+        "so/oxy/bloom/std/PasteboardExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/PasteboardExterns.kt"),
+    ),
     // Data.bloom's keyed queries: the data layer (bloom-data's port) and the externs over it.
     (
         "Data",

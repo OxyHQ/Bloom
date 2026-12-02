@@ -567,7 +567,8 @@ class TextShadowSpec(val argb: Long, val x: Float, val y: Float, val radius: Flo
 
 /**
  * `Text(…)`: Bloom's `Text` in Bloom's sans face, at its type (`textStyleOf`); then `.weight()`
- * over it, as the TypeScript runtime's `textStyle` writes them.
+ * over it, as the TypeScript runtime's `textStyle` writes them. `.tracking()` (a [Tracking], in em
+ * of the text's size) replaces the type's own letter spacing, as React Native's `letterSpacing`.
  */
 @Composable
 fun Text(
@@ -811,17 +812,32 @@ private fun avatarInitialsType(size: Float): TextStyle = when {
   )
 }
 
-/** `Image(url)`: decoded off the main thread at its drawn size, through [ImagePipeline]. */
+/**
+ * `Image(url, alt)`: decoded off the main thread at its drawn size, through [ImagePipeline]. `alt`
+ * names it to accessibility (BloomImage reads it as its `accessibilityLabel`); an empty one is
+ * decorative. `.onError { message in … }` hears a load that failed.
+ */
 @Composable
-fun Image(source: String, contentFit: ContentFit = ContentFit.cover, modifier: Modifier = Modifier) {
+fun Image(
+  source: String,
+  alt: String? = null,
+  contentFit: ContentFit = ContentFit.cover,
+  onError: ((String) -> Unit)? = null,
+  modifier: Modifier = Modifier,
+) {
+  val named = if (alt.isNullOrEmpty()) modifier else modifier.semantics {
+    contentDescription = alt
+    role = Role.Image
+  }
   // An id (a profile's banner, an Oxy file id) loads through the app's resolver, at full size.
-  BloomImage(resolveImageSource(source), contentFit, modifier)
+  BloomImage(resolveImageSource(source), contentFit, named, onError = onError)
 }
 
 // ---- controls ------------------------------------------------------------------------
 
+/** `ProgressView()`: a turning arc, muted unless `.foreground()` colours it. */
 @Composable
-fun ProgressView(size: ControlSize = ControlSize.md, modifier: Modifier = Modifier) {
+fun ProgressView(size: ControlSize = ControlSize.md, foreground: Color? = null, modifier: Modifier = Modifier) {
   val d = when (size) {
     ControlSize.xs -> 12.dp
     ControlSize.sm -> 16.dp
@@ -831,7 +847,7 @@ fun ProgressView(size: ControlSize = ControlSize.md, modifier: Modifier = Modifi
   val turn by rememberInfiniteTransition("spin").animateFloat(
     0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), "turn",
   )
-  val arc = Colors.muted
+  val arc = foreground ?: Colors.muted
   Canvas(modifier.size(d)) {
     drawArc(arc, turn, 270f, false, style = Stroke(width = 2.dp.toPx()))
   }
