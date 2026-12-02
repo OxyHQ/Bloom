@@ -1,6 +1,9 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
 import { Text, view } from "@oxy.so/bloom-language/core";
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
 
 export interface User {
   readonly name: string;
@@ -30,7 +33,7 @@ return xs[0] ?? (-1);
 }
 
 export function lookup(d: Readonly<Record<string, number>>, key: string): number {
-return d[key] ?? 0;
+return $own(d, key) ?? 0;
 }
 
 export interface RowProps {
