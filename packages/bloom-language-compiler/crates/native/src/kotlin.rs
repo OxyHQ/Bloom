@@ -4910,6 +4910,18 @@ impl<'a> Emitter<'a> {
             return Some(drawn);
         }
         let chain = unwind(e)?;
+        // `Embed(children)`: a view handed in (a `View` prop) drawn where it stands, as React draws
+        // the element it holds. A React element (a TS value) has no Kotlin view and stays reported.
+        if chain.name == "Embed"
+            && chain.mods.is_empty()
+            && chain.call.trailing.is_none()
+            && let [a] = chain.call.args.as_slice()
+            && !a.spread
+            && a.label.is_none()
+            && matches!(self.ty_of(&a.value), Some(Ty::View(_)))
+        {
+            return Some(self.view_stmt(&a.value, indent, outer));
+        }
         // `v.modifier(X(…))`: `X` wraps `v` (everything before it); what follows applies to `X`.
         if let Some(k) = chain.mods.iter().rposition(|(name, _)| *name == "modifier")
             && let ExprKind::Field(inner, _) = &chain.mods[k].1.callee.kind
