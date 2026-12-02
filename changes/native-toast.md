@@ -4,10 +4,14 @@ bump: minor
 section: Added
 ---
 
-- `toast(…)` on Kotlin: the runtime's `toast(message, type:, description:, duration:, id:)` and
-  `BloomToaster`, the stack Bloom's React Native toaster draws on a phone: the notification card at
-  its compact scale (radius 16, 1 px outline, a 28 status disc with the success, error, warning or
-  info glyph, or the spinner for `loading`), the newest in front at the bottom edge with up to three
-  collapsed behind it, each dismissed after its duration (3 s) or with a swipe to the left; a toast
-  with the `id` of one on screen replaces it. A `bloom-native --android-project` app mounts the
-  toaster over its `App`.
+- Bloom's toaster on Kotlin, `BloomToastStack`. While it is drawn it is the app's
+  `BloomToaster.show`, so every `toast(…)` and `toast.success(…)`-style call lands on it, not the
+  platform's plain toast. It draws the stack as Bloom's React Native toaster does on a phone:
+  - The notification card at its compact scale: radius 16, a 1 px outline, and a 28 status disc
+    with the success, error, warning or info glyph, or the spinner for `loading`.
+  - The newest toast is in front at the bottom edge, with up to three collapsed behind it.
+  - Each toast is dismissed after its duration (3 s; a `loading` toast stays) or with a swipe to
+    the left, unless it is `dismissible: false`.
+  - A toast with the `id` of one already on screen replaces it.
+
+  A `bloom-native --android-project` app draws the stack over its `App`.
