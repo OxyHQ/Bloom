@@ -82,6 +82,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "background",
     "corner",
     "border",
+    "borderStyle",
     "opacity",
     "glass",
     "blur",

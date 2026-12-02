@@ -25,6 +25,10 @@ export interface BloomElement extends HTMLElement {
   $own?: Record<string, (...args: never[]) => void>;
   /** A paint (background, glass, border) is applied: a padding after it wraps the element. */
   $painted?: boolean;
+  /** The edges `.border()` drew (`top`, `inline-start`…), which `.borderStyle()` restyles. */
+  $borderSides?: readonly string[];
+  /** `.borderStyle()`'s line, which a `.border()` applied after it draws with. */
+  $borderStyle?: string;
   /** The node's kind, when it takes a built-in environment value (`taker` in `modifiers.ts`). */
   $kind?: string;
   /** The control a layout wrapper holds (a padding after a paint): its chain's own modifiers reach it. */
