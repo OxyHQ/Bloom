@@ -5659,6 +5659,29 @@ impl<'a> Emitter<'a> {
         // Flex's grow and shrink are a weight in the parent stack (Compose's `RowScope` or
         // `ColumnScope`): `grow` takes the room left; `shrink` gives way first, measured after
         // its siblings (`fill = false`: no wider than its content). Outside a stack: nothing.
+        // `.flex("1")`, `.flex(.auto)`: the spec's flex tokens as grow and shrink (`scales.flex`:
+        // `1`, `auto` and `grow` grow, `initial` only shrinks, `none` does neither).
+        let name = if name == "flex" {
+            let token = call.args.first().and_then(|a| match &a.value.kind {
+                ExprKind::Str { parts, .. } => match parts.as_slice() {
+                    [StrPart::Text(t)] => Some(t.clone()),
+                    _ => None,
+                },
+                ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                _ => None,
+            });
+            match token.as_deref() {
+                Some("1" | "auto" | "grow") => "grow",
+                Some("initial") => "shrink",
+                Some("none") => return String::new(),
+                _ => {
+                    self.unsupported(call.callee.span, "`.flex` other than a token of `scales.flex`");
+                    return String::new();
+                }
+            }
+        } else {
+            name
+        };
         if matches!(name, "grow" | "shrink") {
             if !matches!(self.scopes.last(), Some(&"row" | &"column")) {
                 return String::new();

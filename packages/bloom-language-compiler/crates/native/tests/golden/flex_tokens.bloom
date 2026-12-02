@@ -1,0 +1,18 @@
+// `.flex` takes the spec's flex tokens (`scales.flex`): `1`, `auto` and `grow` grow in a stack,
+// `initial` only shrinks, `none` does neither; outside a stack it does nothing.
+struct Screen: View {
+  var body: some View {
+    VStack {
+      HStack {
+        Text("Grows").flex("1")
+        Text("Auto").flex(.auto)
+        Text("Shrinks").flex(.initial)
+        Text("Fixed").flex(.none)
+      }
+      Text("Column").flex("1")
+      ZStack {
+        Text("Alone").flex("1")
+      }
+    }
+  }
+}
