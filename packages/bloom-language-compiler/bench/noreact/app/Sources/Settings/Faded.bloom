@@ -1,0 +1,32 @@
+// A press that fades (`.pressFade`), React Native's `TouchableOpacity`: Mention's trend rows and
+// filter chips fade to 0.7 while pressed. At rest nothing changes; held, the row is drawn at its
+// opacity; released, it comes back (to its own `.opacity()`, if it has one).
+
+public struct Faded: View {
+  @State private var presses = 0
+
+  var body: some View {
+    VStack(spacing: .md) {
+      VStack { Text("A row that fades to 70 (pressed \(presses))") }
+        .padding(.md)
+        .background(.card)
+        .role(.button)
+        .onPress { presses += 1 }
+        .pressFade("70")
+      VStack { Text("A row at TouchableOpacity's own 0.2") }
+        .padding(.md)
+        .background(.card)
+        .role(.button)
+        .onPress { presses += 1 }
+        .pressFade()
+      VStack { Text("A half-opaque row that fades further") }
+        .padding(.md)
+        .background(.primary)
+        .opacity(.half)
+        .role(.button)
+        .onPress { presses += 1 }
+        .pressFade("30")
+    }
+    .padding(.horizontal, .lg)
+  }
+}
