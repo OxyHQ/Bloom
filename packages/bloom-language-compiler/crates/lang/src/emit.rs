@@ -4206,6 +4206,18 @@ impl<'a> Emitter<'a> {
         props
     }
 
+    /// `Embed(x)` with nothing else (no label, spread, builder or modifier): `x`.
+    fn bare_embed<'e>(&self, expr: &'e Expr) -> Option<&'e Expr> {
+        let ExprKind::Call(call) = &expr.kind else { return None };
+        if self.ck.calls.get(&expr.id) != Some(&CallRes::Node("Embed")) || call.trailing.is_some() {
+            return None;
+        }
+        match call.args.as_slice() {
+            [arg] if arg.label.is_none() && !arg.spread => Some(&arg.value),
+            _ => None,
+        }
+    }
+
     /// Whether `expr` is a tree of TS components alone (`Suspense(fallback: none) { Panel(…) }`):
     /// no modifier, no Bloom node and no branch in it, so it is a React element as TS writes it.
     fn ts_tree(&self, expr: &Expr) -> bool {
@@ -4320,6 +4332,15 @@ impl<'a> Emitter<'a> {
             let location = self.expr(&location.value);
             out.s("{ color: ").f(color).s(", location: ").f(location).s(" }");
             return out;
+        }
+        // `Embed(x)` where TS takes a React element: `x`'s element alone (the TS element, or
+        // `toElement(x)`), never `toElement(Embed(…))` around it.
+        if self.ck.elements.contains(&expr.id)
+            && self.hoisting != Some(expr.id)
+            && let Some(inner) = self.bare_embed(expr)
+            && self.ck.elements.contains(&inner.id)
+        {
+            return self.expr(inner);
         }
         // A tree of TS components alone where TS takes a React element: the TS element itself,
         // as the TS wrote it (no `LanguageRoot`, no `Embed` layers).
