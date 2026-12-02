@@ -261,6 +261,9 @@ impl Checker<'_> {
                         }
                         return if name == "toast" { Ty::Unit } else { Ty::Foreign("Navigation".into()) };
                     }
+                    // `Redirect(to: "/login")`: a view that draws nothing and, when it appears,
+                    // replaces the route on screen with the path (expo-router's `<Redirect href>`).
+                    "Redirect" => return self.redirect(expr, call),
                     "fail" => return self.fail(expr, call),
                     "sleep" => {
                         self.out.calls.insert(expr.id, CallRes::Sleep);
@@ -1438,6 +1441,32 @@ impl Checker<'_> {
     /// Positional arguments of fixed types (prelude functions, methods).
     /// Checks the arguments against `params`: whether one is a function that throws (a function
     /// named, or a closure whose `try` nothing in it catches).
+    /// `Redirect(to: href)`: one `to:`, a `String` path; a view (an embedded TS element on TS).
+    fn redirect(&mut self, expr: &Expr, call: &Call) -> Ty {
+        self.out.calls.insert(expr.id, CallRes::Redirect);
+        let well_formed = call.trailing.is_none()
+            && matches!(call.args.as_slice(), [arg] if !arg.spread && arg.label.as_ref().is_some_and(|l| l.name == "to"));
+        if !well_formed {
+            let span = call.args.first().map_or(call.callee.span, |a| a.span);
+            self.report(
+                Diagnostic::error("B0207", span, "`Redirect` takes one argument, `to:`, the path to go to")
+                    .label("not `to: path`")
+                    .help("write `Redirect(to: \"/login\")`")
+                    .spec("9-navigation"),
+            );
+        }
+        for arg in &call.args {
+            let ty = self.expr(&arg.value, Some(&Ty::Str));
+            if well_formed && !self.coerce(&ty, &Ty::Str) {
+                self.mismatch(arg.value.span, &ty, &Ty::Str);
+            }
+        }
+        if let Some(trailing) = &call.trailing {
+            self.closure(trailing, None, false);
+        }
+        Ty::View(Some("embed"))
+    }
+
     fn positional(&mut self, call: &Call, params: &[Ty]) -> bool {
         self.positional_in(call, params, false)
     }

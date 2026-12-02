@@ -1796,6 +1796,10 @@ own, on the web). Called, `navigate(…)()` goes there now, through the app's ro
 on React, the stack's routes on Kotlin, and on the DOM the router the page registered, else the
 browser's location (the params fill the path's `[name]` segments, the rest are its query). It
 takes no arguments (B0207) and gives nothing, so it is a handler's line, not a builder's (B0201).
+`Redirect(to: "/login")` is a view that draws nothing and, when it appears, replaces the route on
+screen with the path (expo-router's `<Redirect href>`, the language router's, a deck panel's own
+on the web; on Kotlin the runtime navigator's `replace`). It takes one `to:`, a `String`; anything
+else is B0207. A `Redirect` the file declares or imports is that one, never the built-in.
 Phase 1: the route table is read from the app's `app/` tree and routes become a generated enum,
 so a wrong path is a compile error.
 
@@ -1810,7 +1814,7 @@ so a wrong path is a compile error.
   bloom-data entities, lists and models, which are explicit stores.
 - **Prelude** (always in scope): the core types, `ok`/`err`/`none`, `all`/`race`/`sleep`, every
   node of `spec/language.json` (`VStack`, `Text`, `Button`, …) with its modifiers, `Embed`,
-  `toast`, `navigate`. `toast` is written two ways, each emitted as written: the callable,
+  `toast`, `navigate`, `Redirect`. `toast` is written two ways, each emitted as written: the callable,
   `toast(m)` and `toast(m, type: kind)` (`toast(m, { type: kind })`, its options an object only
   when one is named), and Bloom's typed members, `toast.success(m)`, `.error`, `.warning`, `.info`
   and `.loading` (`toast.error(m)`), each taking the callable's named options besides.
