@@ -1,0 +1,13 @@
+import { Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
+import { type Note } from "@/draft-intersection";
+
+export interface NoteRowsProps {
+  readonly notes: readonly Note[];
+  readonly onPick: (p0: Note) => void;
+}
+export const NoteRows = inlineView(function NoteRows(props: NoteRowsProps) {
+"use no memo";
+const { notes, onPick } = props;
+return VStack(...notes.map((note) => Text(`${note.items.length}`).onPress(() => onPick(note))));
+});
+
