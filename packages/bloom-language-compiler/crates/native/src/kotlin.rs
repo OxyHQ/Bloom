@@ -479,9 +479,10 @@ fn universal(name: &str) -> bool {
 }
 
 /// Whether `node`'s runtime takes `.label(…)` as its own parameter (the text it draws or announces
-/// itself) rather than as the view's content description.
+/// itself) rather than as the view's content description. `Toggle`'s is the switch's own
+/// accessibility label (`Toggle(…).label("Sync")`, as SettingsSection's rows write it).
 fn owns_label(node: &str, name: &str) -> bool {
-    name == "label" && matches!(node, "EmptyState" | "Sparkline" | "SkeletonGroup")
+    name == "label" && matches!(node, "EmptyState" | "Sparkline" | "SkeletonGroup" | "Toggle")
 }
 
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
