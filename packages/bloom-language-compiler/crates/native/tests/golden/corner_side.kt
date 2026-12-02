@@ -14,7 +14,7 @@ val ELBOW_WIDTH = 11.0
 @Composable
 inline fun Elbow(height: Double, modifier: Modifier = Modifier) {
   VStack(spacing = Space.none, modifier = modifier) {
-    VStack(spacing = Space.none, modifier = Modifier.bloomCorner(Corner.sm, CornerSide.bottomLeading).bloomBorder(Colors.border, BorderWidth.thick, BorderEdge.bottom, corner = Corner.sm, cornerSide = CornerSide.bottomLeading).bloomBorder(Colors.border, BorderWidth.thick, BorderEdge.left, corner = Corner.sm, cornerSide = CornerSide.bottomLeading).bloomFrame(width = ELBOW_WIDTH, height = height)) {
+    VStack(spacing = Space.none, modifier = Modifier.bloomCorner(Corner.sm, CornerSide.bottomLeading).bloomBorder(Colors.border, BorderWidth.thick, BorderEdge.bottom, corner = Corner.sm, cornerSide = CornerSide.bottomLeading, room = false).bloomBorder(Colors.border, BorderWidth.thick, BorderEdge.left, corner = Corner.sm, cornerSide = CornerSide.bottomLeading, room = false).bloomFrame(width = ELBOW_WIDTH, height = height)) {
     }
     Text("top", modifier = Modifier.bloomCorner(Corner.md, CornerSide.top).bloomBackground(Colors.surface).bloomPadding(Edge.all, Space.sm))
     Text("all", modifier = Modifier.bloomCorner(Corner.lg).bloomBorder(Colors.border, corner = Corner.lg).bloomPadding(Edge.all, Space.sm))

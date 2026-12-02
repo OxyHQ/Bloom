@@ -1,0 +1,21 @@
+// A border's width is room in the view's layout, as on React Native (Yoga lays a border out as it
+// does a padding): a bordered list's row is that much taller, so its rows do not drift. A fixed
+// frame inside the border (`.frame(height:).border(…)`) is the whole box, border included
+// (border-box): that border takes no room. A frame outside it keeps its size and the border's room
+// comes out of the content.
+
+public struct BorderRoom: View {
+  var body: some View {
+    VStack {
+      HStack {
+        Text("Who to follow")
+      }
+      .padding(.vertical, .md)
+      .border(.border, .thin, .bottom)
+      Text("framed inside").frame(height: .xl).border(.border, .thin, .bottom)
+      Text("framed outside").border(.border, .thin, .bottom).frame(height: .xl)
+      Text("outline").padding(.all, .sm).border(.border)
+      Text("side").frame(height: .xl).border(.border, .thick, .leading)
+    }
+  }
+}
