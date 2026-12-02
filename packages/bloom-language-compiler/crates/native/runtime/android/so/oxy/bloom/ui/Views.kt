@@ -749,6 +749,19 @@ fun Icon(icon: IconData, size: IconSize = IconSize.sm, foreground: Color? = null
   }
 }
 
+/**
+ * Bloom's `IconCircle`: a glyph in the primary ink on the primary-subtle disc, 64 across (52 at
+ * `lg`), the glyph at its icon size. A frame from the caller (`.frame(width:height:)`) sizes the disc
+ * instead, as the React style does.
+ */
+@Composable
+fun IconCircle(icon: IconData, size: IconSize = IconSize.xl, modifier: Modifier = Modifier) {
+  val side = if (size == IconSize.lg) 52.dp else 64.dp
+  Box(modifier.size(side).clip(CircleShape).background(BloomTheme.palette.primarySubtle), contentAlignment = Alignment.Center) {
+    Icon(icon, size, Colors.primary)
+  }
+}
+
 @Composable
 fun Avatar(
   source: String?,

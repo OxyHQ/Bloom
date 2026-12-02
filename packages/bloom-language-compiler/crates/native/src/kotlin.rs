@@ -454,6 +454,7 @@ const SWIFT_SPELLED: &[&str] =
 const NODES: &[&str] = &[
     "Text",
     "Icon",
+    "IconCircle",
     "Avatar",
     "AvatarGroup",
     "Image",
@@ -575,7 +576,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("ChipRow", "keyboardTaps") => "KeyboardTaps",
         ("EmptyState", "media") => "EmptyStateMedia",
         ("EmptyState", "style") => "EmptyStateStyle",
-        ("Icon", "size") => "IconSize",
+        ("Icon" | "IconCircle", "size") => "IconSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Button", "linkTone") => "LinkTone",
@@ -5998,7 +5999,7 @@ impl<'a> Emitter<'a> {
                     continue;
                 }
                 ("EmptyState", None) if positional == 0 => format!("title = {}", self.expr(&a.value)),
-                ("Icon" | "Action", None) if positional == 0 => self.token_or_expr(node, "icon", &a.value),
+                ("Icon" | "IconCircle" | "Action", None) if positional == 0 => self.token_or_expr(node, "icon", &a.value),
                 // `EdgeScrim(.bottom)`: the edge its colour is solid at, an `Edge`.
                 ("EdgeScrim", None) if positional == 0 => {
                     format!("edge = {}", self.token_or_expr(node, "edge", &a.value))
