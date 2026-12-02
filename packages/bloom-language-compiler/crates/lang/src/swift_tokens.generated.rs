@@ -249,6 +249,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("stepperStyle", &[("separate", "separate"), ("outline", "outline")]),
     ("stickyEdge", &[("top", "top"), ("bottom", "bottom")]),
     ("submitLabel", &[("done", "done"), ("go", "go"), ("next", "next"), ("search", "search"), ("send", "send")]),
+    ("supportingLines", &[("adaptive", "adaptive")]),
     ("swipeDirection", &[("left", "left"), ("right", "right"), ("up", "up"), ("down", "down")]),
     ("tableAlign", &[("start", "start"), ("center", "center"), ("end", "end")]),
     ("tableSize", &[("sm", "sm"), ("md", "md")]),

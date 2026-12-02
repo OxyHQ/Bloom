@@ -80,6 +80,8 @@ const motion = withoutComment(spec.motion);
 const loops = withoutComment(spec.loops);
 // The parameters that take points besides their tokens: each one an object or a modifier's own set.
 const pointParams = spec.points.params;
+// The parameters that take a whole number written out besides their tokens: each a modifier's own set.
+const numberParams = spec.numbers.params;
 for (const kind of [...spec.reads.nothing, ...spec.reads.handlers])
   if (!(kind in modifiers)) throw new Error(`reads: ${kind} is no modifier`);
 for (const kind of spec.reads.handlers)
@@ -90,6 +92,11 @@ for (const kind of spec.reads.hostViews)
 for (const param of pointParams)
   if (!(param in objects) && !Object.values(modifiers).some((params) => params.includes(param)))
     throw new Error(`points: ${param} is no object and no modifier's parameter`);
+for (const param of numberParams) {
+  if (!(param in spec.enums) || !Object.values(modifiers).some((params) => params.includes(param)))
+    throw new Error(`numbers: ${param} is no token set a modifier takes`);
+  if (pointParams.includes(param)) throw new Error(`numbers: ${param} takes points already`);
+}
 
 /** A motion token with its easing resolved to its curve: a Bloom `MotionSpec`. */
 const motionSpecs = Object.fromEntries(
@@ -752,6 +759,9 @@ pub const FADING_LOOPS: &[&str] = ${rustList(
 
 /// The parameters that take points (a number the view computes as it renders) besides their tokens.
 pub const POINT_PARAMS: &[&str] = ${rustList(pointParams)};
+
+/// The parameters that take a whole number written out besides their tokens (\`supportingLines(2)\`).
+pub const NUMBER_PARAMS: &[&str] = ${rustList(numberParams)};
 
 /// The modifiers that place, size or name a view, reading nothing where a tree starts (\`reads.nothing\`).
 pub const READS_NOTHING: &[&str] = ${rustList(spec.reads.nothing)};

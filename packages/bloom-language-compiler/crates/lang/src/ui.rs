@@ -6,8 +6,8 @@ use rustc_hash::FxHashMap as HashMap;
 use std::rc::Rc;
 
 use bloom_language_compiler::spec::{
-    ELEMENT_FIELDS, MODIFIERS, NODES, NONE_MODIFIERS, NodeSpec, OBJECT_FIELDS, OBJECTS, POINT_PARAMS,
-    SIGNATURES, TOKEN_SETS,
+    ELEMENT_FIELDS, MODIFIERS, NODES, NONE_MODIFIERS, NUMBER_PARAMS, NodeSpec, OBJECT_FIELDS, OBJECTS,
+    POINT_PARAMS, SIGNATURES, TOKEN_SETS,
 };
 use bloom_language_compiler::{Doc, Tour};
 
@@ -71,6 +71,12 @@ pub const BOOL_SETS: &[&str] = &["hitTesting", "condition", "accessibilityChecke
 
 pub fn takes_bool(set: &str) -> bool {
     BOOL_SETS.contains(&set)
+}
+
+/// The token sets whose parameter also takes a whole number written out (`spec.numbers`):
+/// `.supportingLines(2)` as `.supportingLines(.adaptive)`.
+pub fn takes_number(set: &str) -> bool {
+    NUMBER_PARAMS.contains(&set)
 }
 
 pub fn str_set(name: &str) -> Rc<StrSet> {
@@ -272,20 +278,28 @@ pub fn takers(modifier: &str) -> Vec<&'static str> {
 
 /// A token by its Swift name in `set` (`.xxl` → `"2xl"`), from the generated table.
 pub fn swift_token(set: &str, swift: &str) -> Option<&'static str> {
-    crate::swift_tokens::SWIFT_TOKENS
-        .iter()
-        .find(|(name, _)| *name == set)
-        .and_then(|(_, pairs)| pairs.iter().find(|(name, _)| *name == swift))
-        .map(|(_, token)| *token)
+    match crate::swift_tokens::SWIFT_TOKENS.iter().find(|(name, _)| *name == set) {
+        Some((_, pairs)) => pairs.iter().find(|(name, _)| *name == swift).map(|(_, token)| *token),
+        None => node_densities(set).iter().find(|density| **density == swift).copied(),
+    }
 }
 
 /// The Swift names of `set`'s tokens, for `did you mean`.
 pub fn swift_names(set: &str) -> impl Iterator<Item = &'static str> {
-    crate::swift_tokens::SWIFT_TOKENS
-        .iter()
-        .find(|(name, _)| *name == set)
+    let generated = crate::swift_tokens::SWIFT_TOKENS.iter().find(|(name, _)| *name == set);
+    let densities = if generated.is_some() { &[][..] } else { node_densities(set) };
+    generated
         .into_iter()
         .flat_map(|(_, pairs)| pairs.iter().map(|(name, _)| *name))
+        .chain(densities.iter().copied())
+}
+
+/// A node's own densities when `set` is one ([`density_set`]'s `listItemDensity`): no spec token
+/// set, so the generated Swift names miss them, and each one is its own Swift name (`.compact`).
+fn node_densities(set: &str) -> &'static [&'static str] {
+    set.strip_suffix("Density")
+        .and_then(|kind| NODES.iter().find(|node| node.kind == kind))
+        .map_or(&[], |node| node.densities)
 }
 
 #[cfg(test)]
