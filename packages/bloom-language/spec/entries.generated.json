@@ -127,6 +127,8 @@
       "TabView",
       "layout",
       "navigate",
+      "push",
+      "replace",
       "routeParam",
       "routeParams",
       "screen",
