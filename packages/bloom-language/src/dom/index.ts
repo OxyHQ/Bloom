@@ -47,6 +47,7 @@ export {
   Skeleton,
   SkeletonGroup,
   RawText,
+  ScrollArea,
   ScrollView,
   SettingsSection,
   SettingsSelect,

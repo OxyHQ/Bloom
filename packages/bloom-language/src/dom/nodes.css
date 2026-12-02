@@ -63,6 +63,46 @@ button {
 .bl-react {
   display: contents;
 }
+/* `ScrollArea` (`layout/ScrollArea.web.tsx`): a frame, its viewport react-native-web's scroll view
+   (`commonStyle`, `baseVertical`/`baseHorizontal`, the bar hidden), and the content's stack. */
+.bl-sa {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 1;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+}
+.bl-sa-viewport {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  transform: translateZ(0);
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  position: relative;
+  box-sizing: border-box;
+}
+.bl-sa-h > .bl-sa-viewport {
+  flex-direction: row;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.bl-sa-content {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  position: relative;
+  box-sizing: border-box;
+}
+.bl-sa-h > .bl-sa-viewport > .bl-sa-content {
+  flex-direction: row;
+}
 .bl-scroll {
   display: flex;
   flex-direction: column;
