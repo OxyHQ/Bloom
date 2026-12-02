@@ -1,0 +1,13 @@
+// A string's or a list's own members read through an optional chain: `isEmpty()` and `count`, as
+// on the value itself.
+public func blank(_ name: String?) -> Bool {
+  name?.isEmpty ?? true
+}
+
+public func untagged(_ tags: [String]?) -> Bool {
+  tags?.isEmpty ?? true
+}
+
+public func letters(_ name: String?) -> Int {
+  name?.count ?? 0
+}
