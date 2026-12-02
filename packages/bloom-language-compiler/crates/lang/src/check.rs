@@ -173,6 +173,9 @@ pub enum CallRes {
     /// [`TOAST_KINDS`].
     ToastKind(&'static str),
     Navigate,
+    /// `Redirect(to: href)`: a view that draws nothing and, when it appears, replaces the route
+    /// on screen with `href` (expo-router's `<Redirect href>`).
+    Redirect,
     Binding,
     Sleep,
     /// `fail(e)`: `throw e`, an expression (`(() => { throw e; })()` where a value is needed).

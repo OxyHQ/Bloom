@@ -458,6 +458,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("RatingSummary", "@oxy.so/bloom-language/rating"),
     ("RawText", "@oxy.so/bloom-language/core"),
     ("ReactionPicker", "@oxy.so/bloom-language/chat-composer"),
+    ("Redirect", "@oxy.so/bloom-language/router"),
     ("RentPaymentList", "@oxy.so/bloom-language/tenancy"),
     ("RentalActionCard", "@oxy.so/bloom-language/listing-actions"),
     ("ResizeHandle", "@oxy.so/bloom-language/layout"),

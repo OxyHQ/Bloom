@@ -7210,6 +7210,17 @@ impl<'a> Emitter<'a> {
                 }
             }
             CallRes::Method { recv, name } => self.method(expr, call, recv, name),
+            // `Redirect(to: href)`: the language router's `<Redirect href>` (expo-router's, a deck
+            // panel's own on the web), under a name no import of the file's takes.
+            CallRes::Redirect => {
+                self.import_name(LANGUAGE, "Embed");
+                self.import_name("react/jsx-runtime", "jsx as $jsx");
+                self.import_name(ROUTER, "Redirect as $Redirect");
+                let href = call.args.first().map_or(Frag::of("\"/\""), |a| self.expr(&a.value));
+                let mut out = Frag::at(call.callee.span, "Embed($jsx($Redirect, { href: ");
+                out.f(href).s(" }))");
+                out
+            }
             CallRes::Ok | CallRes::Err => {
                 self.uses_result = true;
                 let value = call.args.first().map_or(Frag::of("undefined"), |a| self.expr(&a.value));

@@ -1406,6 +1406,9 @@ impl Emitter<'_> {
                 out
             }
             CallRes::Component => self.dom_component(expr, call),
+            CallRes::Redirect => {
+                self.dom_unsupported(call.callee.span, "`Redirect(to:)` (the router's redirect)")
+            }
             _ => return None,
         })
     }

@@ -7,5 +7,7 @@ export { screen } from './screen-component';
 export { AppLayout, Stack, TabView } from './navigator-nodes';
 export { Destination, navigate, Panel, Sheet } from './nodes';
 export { routeParam, routeParams } from './route-params';
+// `Redirect(to:)` in Bloom: expo-router's `<Redirect href>`, a deck panel's own on the web.
+export { Redirect } from '@oxy.so/bloom/panel-routing/expo-router';
 export type { RouteParamKind } from './route-params';
 export type { PrimaryDestination } from './primary';

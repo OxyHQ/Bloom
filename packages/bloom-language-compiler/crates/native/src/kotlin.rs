@@ -5048,6 +5048,17 @@ impl<'a> Emitter<'a> {
             }
             // A view value (a prop of type `View`): drawn by calling it.
             ExprKind::Name(n) if matches!(self.ty_of(e), Some(Ty::View(_))) => format!("{p}{}()\n", kw(n)),
+            // `Redirect(to: href)`: draws nothing; once it appears, the runtime's navigator puts the
+            // path in place of the route in front (expo-router's `<Redirect href>`). The navigator
+            // and the path are read in the composition, the replace runs in the effect.
+            ExprKind::Call(call)
+                if self.file.checked.calls.get(&e.id) == Some(&bloom_lang::backend::CallRes::Redirect) =>
+            {
+                let href = call.args.first().map_or_else(|| "\"/\"".to_string(), |a| self.expr(&a.value));
+                format!(
+                    "{p}run {{\n{p}  val bloomRedirectNavigator = Environment.navigator\n{p}  val bloomRedirectTo = {href}\n{p}  LaunchedEffect(Unit) {{ bloomRedirectNavigator.replace(bloomRedirectTo) }}\n{p}}}\n"
+                )
+            }
             _ => match self.view_expr(e, indent, modifier) {
                 Some(text) => text,
                 // A node of Bloom's the runtime does not draw yet (`Header`): reported.
