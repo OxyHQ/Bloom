@@ -3288,7 +3288,10 @@ impl<'a> Emitter<'a> {
                         self.class_states.insert(s.name.name.clone());
                     }
                     let value = self.expr(&s.value);
-                    let ty = s.ty.as_ref().map(|t| format!("<{}>", self.ty(t))).unwrap_or_default();
+                    let ty = match s.ty.as_ref() {
+                        Some(t) => format!("<{}>", self.ty(t)),
+                        None => self.generic_class_state_ty(&s.value),
+                    };
                     let _ = writeln!(
                         body,
                         "  var {} by remember {{ mutableStateOf{ty}({value}) }}",
@@ -3720,7 +3723,10 @@ impl<'a> Emitter<'a> {
             StmtKind::Let(l) => self.let_stmt(l, indent),
             // `@State var x = v` in a hook function (2.0): the composable's own state, as a view's.
             StmtKind::Var(v) if v.state.is_some() => {
-                let ty = v.ty.as_ref().map(|t| format!("<{}>", self.ty(t))).unwrap_or_default();
+                let ty = match v.ty.as_ref() {
+                    Some(t) => format!("<{}>", self.ty(t)),
+                    None => self.generic_class_state_ty(&v.value),
+                };
                 let value = self.expr(&v.value);
                 let refresh = self.state_refresh(&v.name.name, &v.value, indent);
                 format!(
@@ -6603,6 +6609,23 @@ impl<'a> Emitter<'a> {
             }
         }
         format!("TextRun({})", parts.join(", "))
+    }
+
+    /// A `@State` holding a generic class built by its `init` (`Mutation(onSuccess: { _, _ in … })
+    /// { … }`), typed as the checker solved it (`<Mutation<String, Boolean>>`): Kotlin infers a
+    /// constructor's type arguments from the expected type, and with none it cannot type the
+    /// lambdas given before the one that fixes them.
+    fn generic_class_state_ty(&self, value: &Expr) -> String {
+        if !matches!(value.kind, ExprKind::Call(_)) {
+            return String::new();
+        }
+        let checked = &self.file.checked;
+        match checked.types.get(&value.id) {
+            Some(ty @ Ty::Adt(def, args)) if !args.is_empty() && checked.defs[*def].class.is_some() => {
+                self.kty(ty).map(|t| format!("<{t}>")).unwrap_or_default()
+            }
+            _ => String::new(),
+        }
     }
 
     /// A `@State` instance's callbacks given again after each composition that commits

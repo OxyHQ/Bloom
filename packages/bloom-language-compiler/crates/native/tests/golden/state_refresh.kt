@@ -14,7 +14,7 @@ fun toast(s: String) {
 
 @Composable
 fun LikeButton(id: String, label: String, modifier: Modifier = Modifier) {
-  var like by remember { mutableStateOf(Mutation(key = listOf("like"), onSuccess = { _, _ -> toast(label) }, { id: String -> id.count > 0L })) }
+  var like by remember { mutableStateOf<Mutation<String, Boolean>>(Mutation(key = listOf("like"), onSuccess = { _, _ -> toast(label) }, { id: String -> id.count > 0L })) }
   SideEffect {
     like.onSuccess = { _, _ -> toast(label) }
   }
