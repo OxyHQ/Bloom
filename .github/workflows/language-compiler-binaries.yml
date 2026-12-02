@@ -25,6 +25,13 @@ name: Language compiler binaries
 #   and installed on every platform before such a change lands. merge_group has
 #   no path filter, so the `scope` job reads the group's diff and the builds
 #   skip when nothing of the compiler changed;
+#   a merge group builds and installs every platform EXCEPT the two darwin
+#   ones (2026-12-02): the org's ~5 hosted macOS slots made merge groups wait
+#   45-84 min for them, and this workflow is not a required check. A pull
+#   request that changes the crates, the push to main and the release still
+#   build and install darwin, so a darwin-only break is caught by the pull
+#   request or right after landing, not by the queue. The release builds its
+#   own binaries (release: true) and never reads this run's artifacts;
 # - a push to main that touches the compiler runs it again, on the merged tree.
 # A new compiler version is still rebuilt and verified by the release that
 # publishes it.
@@ -132,6 +139,8 @@ jobs:
           - { runner: windows-2025, target: x86_64-pc-windows-msvc }
           # The WASI fallback: napi-rs links emnapi (the devDependency) for it.
           - { runner: ubuntu-24.04, target: wasm32-wasip1-threads }
+        # Merge groups skip darwin (the header says why); pack and install follow.
+        exclude: ${{ fromJSON(github.event_name == 'merge_group' && '[{"target":"x86_64-apple-darwin"},{"target":"aarch64-apple-darwin"}]' || '[]') }}
     defaults:
       run:
         shell: bash
@@ -203,6 +212,8 @@ jobs:
           merge-multiple: true
       # Every target in package.json's napi.targets: a missing file fails here.
       - name: Pack the compiler and its platform packages
+        env:
+          PACK_SKIP_PLATFORMS: ${{ github.event_name == 'merge_group' && 'darwin-x64,darwin-arm64' || '' }}
         run: node packages/bloom-language-compiler/scripts/pack-prebuilt.mjs artifacts packed
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -224,6 +235,7 @@ jobs:
           - { runner: macos-15-intel, platform: darwin-x64 }
           - { runner: macos-15, platform: darwin-arm64 }
           - { runner: windows-2025, platform: win32-x64-msvc }
+        exclude: ${{ fromJSON(github.event_name == 'merge_group' && '[{"platform":"darwin-x64"},{"platform":"darwin-arm64"}]' || '[]') }}
     defaults:
       run:
         shell: bash

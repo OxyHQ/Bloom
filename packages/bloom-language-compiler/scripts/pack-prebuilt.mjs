@@ -12,6 +12,13 @@
  * compiler is packed with every platform package as an optional dependency at
  * its version, as `bun pm pack` writes `workspace:*`. A missing file fails the
  * pack.
+ *
+ * `PACK_SKIP_PLATFORMS` (comma-separated platform names, e.g.
+ * `darwin-x64,darwin-arm64`) names platforms the run deliberately did not
+ * build: they are neither required nor packed. The merge queue sets it for the
+ * two darwin platforms (the workflow's header says why); every other run,
+ * and the release, leaves it empty, so a missing build still fails. An unknown
+ * name fails, so a typo cannot quietly skip nothing.
  */
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -30,15 +37,31 @@ const pack = (dir) =>
   execFileSync('npm', ['pack', '--pack-destination', out], { cwd: dir, encoding: 'utf8' }).trim();
 
 const platforms = platformPackages();
+const skipped = new Set(
+  (process.env.PACK_SKIP_PLATFORMS ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean),
+);
+const unknown = [...skipped].filter((name) => !platforms.some(({ platform }) => platform === name));
+if (unknown.length) throw new Error(`PACK_SKIP_PLATFORMS names no platform: ${unknown.join(', ')}`);
 for (const { platform, dir } of platforms)
   cpSync(dir, join(stage, 'npm', platform), { recursive: true });
 const copied = copyBuilt(artifacts, (platform) => join(stage, 'npm', platform));
-const missing = platforms.filter(({ platform }) => !copied.includes(platform));
+const missing = platforms.filter(
+  ({ platform }) => !copied.includes(platform) && !skipped.has(platform),
+);
 if (missing.length)
   throw new Error(
     `${artifacts} has no build for ${missing.map(({ platform }) => platform).join(', ')}`,
   );
-for (const { platform } of platforms) console.log(`packed ${pack(join(stage, 'npm', platform))}`);
+for (const { platform } of platforms) {
+  if (skipped.has(platform)) {
+    console.log(`skipped ${platform} (PACK_SKIP_PLATFORMS)`);
+    continue;
+  }
+  console.log(`packed ${pack(join(stage, 'npm', platform))}`);
+}
 
 // The compiler as published: its own files, its platform packages at their versions.
 const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
