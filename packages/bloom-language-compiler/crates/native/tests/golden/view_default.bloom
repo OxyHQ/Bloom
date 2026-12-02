@@ -1,0 +1,35 @@
+// A view passed as a value with a fallback (`a ?? b`): the first view when there is one, else the
+// second (Mention's profile header: a host's own menu, else ProfileMenu). The first is an optional
+// function of the view's (`moreMenu?.(account)`, drawn as it is called) or an optional view (a lambda),
+// and a chain falls through each.
+struct Menu: View {
+  let name: String
+
+  var body: some View {
+    Text(name)
+  }
+}
+
+struct Summary: View {
+  let menu: View?
+
+  var body: some View {
+    VStack {
+      if let menu = menu { menu }
+    }
+  }
+}
+
+public struct Profile: View {
+  let account: String
+  var moreMenu: ((String) -> View)? = none
+  var badge: View? = none
+
+  var body: some View {
+    VStack {
+      Summary(menu: moreMenu?.(account) ?? Menu(name: account))
+      Summary(menu: badge ?? Text("none"))
+      Summary(menu: moreMenu?.(account) ?? badge ?? Menu(name: "fallback"))
+    }
+  }
+}

@@ -4584,6 +4584,18 @@ impl<'a> Emitter<'a> {
                     format!("{p}if ({cond}) {{\n{then}{p}}} else {{\n{other}{p}}}\n")
                 }
             }
+            // `moreMenu?.(account) ?? ProfileMenu(…)`: the first view when there is one, else the
+            // second (a chain, `a ?? b ?? C()`, falls through each). A call draws as it is
+            // evaluated and is null when its callee is `none` (`moreMenu?.invoke(account)`); a
+            // view passed as a value is a lambda, called.
+            ExprKind::Binary(BinaryOp::Default, a, b) if self.builds_view(b) => {
+                let first = match &a.kind {
+                    ExprKind::Call(_) => self.expr(a),
+                    _ => format!("{}?.invoke()", wrap_postfix(&self.expr(a))),
+                };
+                let other = self.view_stmt(b, indent + 1, modifier);
+                format!("{p}if ({first} == null) {{\n{other}{p}}}\n")
+            }
             // A modifier's `content`: drawn with the modifier it is given.
             ExprKind::Name(n) if self.modifier_content.as_deref() == Some(kw(n).as_str()) => {
                 self.content_expr(e, indent, modifier).unwrap_or_default()
@@ -5716,6 +5728,13 @@ impl<'a> Emitter<'a> {
                 let text = self.view_expr(e, 2, None)?;
                 Some(format!("{{\n{text}  }}"))
             }
+            // `moreMenu?.(account) ?? ProfileMenu(…)`: the first view when there is one, else the
+            // second. A call draws as it is evaluated and is null when its callee is `none`
+            // (`moreMenu?.invoke(account)`); a view passed as a value is a lambda, called.
+            ExprKind::Binary(BinaryOp::Default, _, b) if self.builds_view(b) => {
+                let text = self.view_stmt(e, 2, None);
+                Some(format!("{{\n{text}  }}"))
+            }
             _ => None,
         }
     }
@@ -5726,6 +5745,7 @@ impl<'a> Emitter<'a> {
         match &e.kind {
             ExprKind::Paren(inner) => self.builds_view(inner),
             ExprKind::Ternary(_, a, b) => self.builds_view(a) || self.builds_view(b),
+            ExprKind::Binary(BinaryOp::Default, _, b) => self.builds_view(b),
             ExprKind::Call(_) => matches!(self.ty_of(e), Some(Ty::View(_))),
             _ => false,
         }
