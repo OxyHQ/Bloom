@@ -1,0 +1,20 @@
+// A text's alignment (`.textAlign`): Mention's sign-in invitation centres its title and its line,
+// and an error message centres under its retry. Each value, on one line and wrapped onto two.
+
+public struct Aligned: View {
+  var body: some View {
+    VStack(spacing: .md) {
+      Text("Don’t miss what’s happening").font(.xl).weight(.bold).textAlign(.center)
+      Text("People on Mention are the first to know.").foreground(.muted).textAlign(.center)
+      Text("A centred line long enough to wrap onto a second line at the bench's width, as an error does.")
+        .textAlign(.center)
+      Text("At the end of the line").textAlign(.end)
+      Text("At the start of the line").textAlign(.start)
+      Text("On the right").textAlign(.right)
+      Text("On the left").textAlign(.left)
+      Text("Justified across the width, long enough to wrap onto a second line at the bench's width so its first line spreads.")
+        .textAlign(.justify)
+    }
+    .padding(.horizontal, .lg)
+  }
+}
