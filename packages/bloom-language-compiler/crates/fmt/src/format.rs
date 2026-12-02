@@ -378,7 +378,8 @@ impl<'a> Formatter<'a> {
                     },
                 );
                 let specs = specs.wrap("{", line, "}");
-                concat(vec![text("import "), specs, text(" from "), source])
+                let keyword = if import.public { "public import " } else { "import " };
+                concat(vec![text(keyword), specs, text(" from "), source])
             }
         }
     }

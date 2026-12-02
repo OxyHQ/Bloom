@@ -232,6 +232,9 @@ pub struct Summary {
     pub protocols: Vec<String>,
     /// Its conformances' witnesses (`Post$$Titled`), with their protocols and who sees them.
     pub witnesses: Vec<(String, String, Access)>,
+    /// The names its `public import`s re-export (`public import { X, Y as Z } from "./M"`: `X`,
+    /// `Z`): another module's importer sees them as the module's public names.
+    pub reexports: Vec<(String, Span)>,
 }
 
 /// The top-level items of the file at `path` (read once per change).
@@ -265,6 +268,17 @@ fn summarize(file: &File) -> Summary {
     Summary {
         members: Vec::new(),
         witnesses: Vec::new(),
+        reexports: file
+            .imports
+            .iter()
+            .filter(|i| i.public)
+            .flat_map(|i| match &i.kind {
+                crate::ast::ImportKind::Named(specs) => {
+                    specs.iter().map(|s| (s.local().name.clone(), s.local().span)).collect()
+                }
+                _ => Vec::new(),
+            })
+            .collect(),
         protocols: file
             .items
             .iter()
@@ -415,6 +429,17 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         // (a TS import the codemod kept, written before that file was Bloom too): its names are
         // in scope already, as a sibling's are, so the import is dropped rather than read as TS,
         // which would hide them.
+        // A `public import` of one is kept, from the `.bloom` file itself: it is the file's
+        // re-export (`export { X } from …`).
+        if import.public
+            && let Some(sibling) = own_file_import(&import, &path, options)
+            && own_files.contains(&sibling)
+        {
+            let mut kept_import = import.clone();
+            kept_import.source = relative_specifier(&dir, &sibling);
+            kept.push(kept_import);
+            continue;
+        }
         if let Some(sibling) = own_file_import(&import, &path, options)
             && own_files.contains(&sibling)
         {
@@ -520,6 +545,29 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
                                 module: import.name.clone(),
                                 file: file_path.clone(),
                             });
+                        }
+                    }
+                }
+                // What its files re-export (`public import { X } from "…"`), unless one of its
+                // files declares that name public itself: the module's public names too.
+                for file_path in graph.files_for(*t, options.native) {
+                    for (name, _) in &summary(&file_path).reexports {
+                        let declared = offered.get(name).is_some_and(|offers| {
+                            offers
+                                .iter()
+                                .any(|o| matches!(o, Offer::Bloom { module, .. } if *module == import.name))
+                        });
+                        if !declared {
+                            hidden.remove(name);
+                            offer(
+                                &mut offered,
+                                name,
+                                Offer::Bloom {
+                                    file: file_path.clone(),
+                                    module: import.name.clone(),
+                                    own: false,
+                                },
+                            );
                         }
                     }
                 }
@@ -977,6 +1025,7 @@ fn import_uses(
             source: specifier,
             source_span: span,
             span,
+            public: false,
         });
     }
 }

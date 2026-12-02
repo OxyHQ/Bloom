@@ -11767,9 +11767,25 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
     let mut sub = Checker::new(&source, &path.to_string_lossy(), options);
     sub.declare_signatures(&file, specifier);
     SHELLS.with(|s| s.set(outer_shells));
+    // What a plain `import` brings is the file's own (TS's import): an importer of this module
+    // sees it only through a `public import` (`export { X } from …`), or where an item of the
+    // file declares the name too.
+    let declared: HashSet<&str> = file.items.iter().map(|i| i.kind.name().name.as_str()).collect();
+    let private_imports: HashSet<String> = file
+        .imports
+        .iter()
+        .filter(|i| !i.public)
+        .flat_map(|i| match &i.kind {
+            ImportKind::Named(specs) => specs.iter().map(|s| s.local().name.clone()).collect(),
+            ImportKind::Namespace(name) => vec![name.name.clone()],
+            ImportKind::Module(_) => Vec::new(),
+        })
+        .filter(|name| !declared.contains(name.as_str()))
+        .collect();
     let types = sub
         .type_names
         .iter()
+        .filter(|(name, _)| !private_imports.contains(*name))
         .filter_map(|(name, t)| match t {
             TypeName::Def(def) => Some((name.clone(), *def)),
             _ => None,
@@ -11786,6 +11802,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         .collect();
     let values = sub.scopes[0]
         .iter()
+        .filter(|(name, _)| !private_imports.contains(*name))
         .map(|(name, id)| {
             let local = &sub.out.locals[*id];
             (name.clone(), (sub.zonk(&local.ty), local.kind.clone()))

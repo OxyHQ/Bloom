@@ -1778,6 +1778,16 @@ so a wrong path is a compile error.
   them (the migration mode) keeps its import, and a name a file imports itself is never
   imported a second time. A class's `init` (`Box(0)`, `Box$$init`) is imported with the class.
 - **Bloom modules:** `import { PostRow } from "./PostRow.bloom"`.
+- **Re-exports:** `public import { X, Y as Z } from "./M"` re-exports those names: TS's
+  `export { X, Y as Z } from "./M"` in the module and its `.d.bloom.ts` (a Bloom type as `type X`),
+  and the file's own import of them besides. `public import { default } from "./M"` re-exports a TS
+  module's default (`export { default } from "./M"`), so a platform shim is a file of conditional
+  re-exports: `#if os(web)` `public import { default } from "./Feed.web"` `#else`
+  `public import { default } from "./Feed.native"` `#endif`. The names are the module's public
+  API: a `.bloom` importer of the file, and another module's `import Api`, reads them with their
+  types; Kotlin reads the source declaration itself (no wrapper). A plain `import` stays the
+  file's own (an importer naming it is B0603), and TS's `export { … } from` is B0106 with
+  `public import` as its fix.
 - **Platform files (2.0):** in a directory module, `X.native.bloom`, `X.ios.bloom`,
   `X.android.bloom` and `X.web.bloom` (and `X.bloom` beside them) are alternatives, one compiled
   per platform as Metro picks them, not siblings: they declare the same names without B0807. The

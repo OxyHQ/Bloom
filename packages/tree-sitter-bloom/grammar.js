@@ -229,8 +229,10 @@ export default grammar({
 
     // ---- imports ------------------------------------------------------------------------
 
+    /** `public import { X, Y as Z } from "./M"` re-exports the names it imports. */
     import_declaration: ($) =>
       seq(
+        optional(field('visibility', $.visibility_modifier)),
         'import',
         choice(
           seq(

@@ -53,6 +53,9 @@ pub struct Import {
     pub source: String,
     pub source_span: Span,
     pub span: Span,
+    /// `public import { X, Y as Z } from "./M"`: a re-export, its names this module's own
+    /// public API too (TS's `export { X, Y as Z } from "./M"`).
+    pub public: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
