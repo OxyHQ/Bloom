@@ -5061,6 +5061,13 @@ impl<'a> Emitter<'a> {
                     "{p}run {{\n{p}  val bloomRedirectNavigator = Environment.navigator\n{p}  val bloomRedirectTo = {href}\n{p}  LaunchedEffect(Unit) {{ bloomRedirectNavigator.replace(bloomRedirectTo) }}\n{p}}}\n"
                 )
             }
+            // `Slot()`: where a layout draws the route below it; the runtime's `Slot()` composable
+            // (core42's `slot-kotlin-spec.md`).
+            ExprKind::Call(_)
+                if self.file.checked.calls.get(&e.id) == Some(&bloom_lang::backend::CallRes::Slot) =>
+            {
+                format!("{p}Slot()\n")
+            }
             _ => match self.view_expr(e, indent, modifier) {
                 Some(text) => text,
                 // A node of Bloom's the runtime does not draw yet (`Header`): reported.

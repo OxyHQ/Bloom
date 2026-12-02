@@ -176,6 +176,9 @@ pub enum CallRes {
     /// `Redirect(to: href)`: a view that draws nothing and, when it appears, replaces the route
     /// on screen with `href` (expo-router's `<Redirect href>`).
     Redirect,
+    /// `Slot()`: where a layout draws the route below it, with no navigator of its own
+    /// (expo-router's `<Slot />`).
+    Slot,
     Binding,
     Sleep,
     /// `fail(e)`: `throw e`, an expression (`(() => { throw e; })()` where a value is needed).

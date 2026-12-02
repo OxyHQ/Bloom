@@ -1758,6 +1758,10 @@ or a number as a `[param]` is; a label one edit from a `[param]` the call leaves
 screen with the path (expo-router's `<Redirect href>`, the language router's, a deck panel's own
 on the web; on Kotlin the runtime navigator's `replace`). It takes one `to:`, a `String`; anything
 else is B0207. A `Redirect` the file declares or imports is that one, never the built-in.
+`Slot()` is where a layout draws the route below it, with no navigator of its own (expo-router's
+`<Slot />`, the language router's, a deck panel's own on the web; on Kotlin the runtime's
+`Slot()`). It may sit anywhere in a layout's body (`VStack { Header(); Slot() }`) and takes no
+arguments; any is B0207. A `Slot` the file declares or imports is that one, never the built-in.
 Phase 1: the route table is read from the app's `app/` tree and routes become a generated enum,
 so a wrong path is a compile error.
 
@@ -1772,7 +1776,7 @@ so a wrong path is a compile error.
   bloom-data entities, lists and models, which are explicit stores.
 - **Prelude** (always in scope): the core types, `ok`/`err`/`none`, `all`/`race`/`sleep`, every
   node of `spec/language.json` (`VStack`, `Text`, `Button`, …) with its modifiers, `Embed`,
-  `toast`, `navigate`, `Redirect`. `toast` is written two ways, each emitted as written: the callable,
+  `toast`, `navigate`, `Redirect`, `Slot`. `toast` is written two ways, each emitted as written: the callable,
   `toast(m)` and `toast(m, type: kind)` (`toast(m, { type: kind })`, its options an object only
   when one is named), and Bloom's typed members, `toast.success(m)`, `.error`, `.warning`, `.info`
   and `.loading` (`toast.error(m)`), each taking the callable's named options besides.
