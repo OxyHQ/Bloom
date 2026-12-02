@@ -134,6 +134,8 @@ const FILL: ViewStyle = {
   minHeight: 0,
   minWidth: 0,
 };
+/** Document groups grow to their track's height while keeping their natural content height. */
+const DOCUMENT_FILL: ViewStyle = { minWidth: 0, flexGrow: 1 };
 /** A layout group: bounded on both axes, growing and shrinking from its content. */
 const GROUP_BOX: ViewStyle = {
   minHeight: 0,
@@ -266,13 +268,13 @@ export function createPanelLayoutView(
     const handle = useRef({ getScrollableNode: () => node.current as HTMLElement });
     if (Platform.OS === 'web')
       return (
-        <View style={document ? { minWidth: 0 } : FILL} testID={testID}>
+        <View style={document ? DOCUMENT_FILL : FILL} testID={testID}>
           <View
             ref={(value) => {
               node.current = value;
             }}
             style={[
-              document ? { minWidth: 0 } : FILL,
+              document ? DOCUMENT_FILL : FILL,
               {
                 overflowX: enabled ? (horizontal ? 'auto' : 'hidden') : 'visible',
                 overflowY: enabled ? (horizontal ? 'hidden' : 'auto') : 'visible',
@@ -1748,7 +1750,7 @@ export function createPanelLayoutView(
                       }
                     : {}),
                 } as WebCssStyle,
-                document ? {} : FILL,
+                document ? DOCUMENT_FILL : FILL,
                 !document && !viewportOwned && region?.flow === 'document'
                   ? {
                       height: webViewportHeightMinus(
