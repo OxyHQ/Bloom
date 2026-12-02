@@ -611,9 +611,10 @@ let text = JSON.encode(Post.self, post)
 ```
 
 Each field decodes by its type: `String`, `Int`, `Double`, `Bool`, `Date` (ISO 8601,
-or milliseconds since 1970), `URL`, another `Codable` type, `[T]`, `T?` and
-`[String: T]`. A case-only enum decodes from its case name. A value of the wrong type
-throws a `DecodingError` naming the type and the field.
+or milliseconds since 1970), `URL`, another `Codable` type, `[T]`, `T?`,
+`[String: T]` and a tuple of 2 to 4 items (a JSON array, `[lng, lat]`). A case-only enum decodes
+from its case name. A value of the wrong type throws a `DecodingError` naming the type and the
+field.
 
 ### `typealias JSONValue`
 
@@ -724,6 +725,54 @@ The case a Codable enum with payloads is coded as (Swift 5.5's `{"circle": {"rad
 - `static func encode(_ value: [String: Value], _ element: (Value) -> JSONValue) -> JSONValue`
 - `static func decoder(_ element: (JSONValue, String) throws -> Value) -> (JSONValue, String) throws -> [String: Value]`
 - `static func encoder(_ element: (Value) -> JSONValue) -> ([String: Value]) -> JSONValue`
+
+### `func decodeTuple2<A, B>(_ value: JSONValue, _ at: String, _ a: (JSONValue, String) throws -> A, _ b: (JSONValue, String) throws -> B) throws -> (A, B)`
+
+A pair from an array of two, its items decoded by `a` and `b`.
+
+### `func decodeTuple3<A, B, C>(_ value: JSONValue, _ at: String, _ a: (JSONValue, String) throws -> A, _ b: (JSONValue, String) throws -> B, _ c: (JSONValue, String) throws -> C) throws -> (A, B, C)`
+
+A triple from an array of three.
+
+### `func decodeTuple4<A, B, C, D>(_ value: JSONValue, _ at: String, _ a: (JSONValue, String) throws -> A, _ b: (JSONValue, String) throws -> B, _ c: (JSONValue, String) throws -> C, _ d: (JSONValue, String) throws -> D) throws -> (A, B, C, D)`
+
+A tuple of four from an array of four.
+
+### `func tuple2Decoder<A, B>(_ a: (JSONValue, String) throws -> A, _ b: (JSONValue, String) throws -> B) -> (JSONValue, String) throws -> (A, B)`
+
+The decoder of pairs (for a pair inside a list or an optional).
+
+### `func tuple3Decoder<A, B, C>(_ a: (JSONValue, String) throws -> A, _ b: (JSONValue, String) throws -> B, _ c: (JSONValue, String) throws -> C) -> (JSONValue, String) throws -> (A, B, C)`
+
+The decoder of triples.
+
+### `func tuple4Decoder<A, B, C, D>(_ a: (JSONValue, String) throws -> A, _ b: (JSONValue, String) throws -> B, _ c: (JSONValue, String) throws -> C, _ d: (JSONValue, String) throws -> D) -> (JSONValue, String) throws -> (A, B, C, D)`
+
+The decoder of tuples of four.
+
+### `func encodeTuple2<A, B>(_ value: (A, B), _ a: (A) -> JSONValue, _ b: (B) -> JSONValue) -> JSONValue`
+
+A pair as an array of two.
+
+### `func encodeTuple3<A, B, C>(_ value: (A, B, C), _ a: (A) -> JSONValue, _ b: (B) -> JSONValue, _ c: (C) -> JSONValue) -> JSONValue`
+
+A triple as an array of three.
+
+### `func encodeTuple4<A, B, C, D>(_ value: (A, B, C, D), _ a: (A) -> JSONValue, _ b: (B) -> JSONValue, _ c: (C) -> JSONValue, _ d: (D) -> JSONValue) -> JSONValue`
+
+A tuple of four as an array of four.
+
+### `func tuple2Encoder<A, B>(_ a: (A) -> JSONValue, _ b: (B) -> JSONValue) -> ((A, B)) -> JSONValue`
+
+The encoder of pairs.
+
+### `func tuple3Encoder<A, B, C>(_ a: (A) -> JSONValue, _ b: (B) -> JSONValue, _ c: (C) -> JSONValue) -> ((A, B, C)) -> JSONValue`
+
+The encoder of triples.
+
+### `func tuple4Encoder<A, B, C, D>(_ a: (A) -> JSONValue, _ b: (B) -> JSONValue, _ c: (C) -> JSONValue, _ d: (D) -> JSONValue) -> ((A, B, C, D)) -> JSONValue`
+
+The encoder of tuples of four.
 
 ### `func decodeCase<T>(_ value: JSONValue, _ at: String, _ cases: [T], _ expected: String) -> T`
 

@@ -15,9 +15,10 @@
 //     let text = JSON.encode(Post.self, post)
 //
 // Each field decodes by its type: `String`, `Int`, `Double`, `Bool`, `Date` (ISO 8601,
-// or milliseconds since 1970), `URL`, another `Codable` type, `[T]`, `T?` and
-// `[String: T]`. A case-only enum decodes from its case name. A value of the wrong type
-// throws a `DecodingError` naming the type and the field.
+// or milliseconds since 1970), `URL`, another `Codable` type, `[T]`, `T?`,
+// `[String: T]` and a tuple of 2 to 4 items (a JSON array, `[lng, lat]`). A case-only enum decodes
+// from its case name. A value of the wrong type throws a `DecodingError` naming the type and the
+// field.
 
 /// A JSON value as parsed: what the derived decoders read.
 public typealias JSONValue = Foreign<"unknown">
@@ -285,6 +286,135 @@ extension Dictionary {
   public static func encoder(_ element: (Value) -> JSONValue) -> ([String: Value]) -> JSONValue {
     { value in Dictionary.encode(value, element) }
   }
+}
+
+// A tuple is a JSON array of its items, in order (`(Double, Double)` is `[lng, lat]`, TS's
+// `readonly [number, number]`); its labels are Bloom's alone. An array of another length does not
+// decode. One function per arity: overloads are told apart by their labels.
+
+/// The items of `value`, an array of exactly `arity`.
+private func tupleItems(_ value: JSONValue, _ at: String, _ arity: Int) -> [JSONValue] {
+  if jsonKind(value) != "array" { return decodingFailure(value, at, "an array of \(arity)") }
+  let items = jsonItems(value)
+  if items.count != arity {
+    let expected = "an array of \(arity)"
+    let found = "an array of \(items.count)"
+    throw DecodingError(at: at, expected: expected, found: found, message: "\(at): expected \(expected), found \(found)")
+  }
+  return items
+}
+
+/// A pair from an array of two, its items decoded by `a` and `b`.
+public func decodeTuple2<A, B>(
+  _ value: JSONValue,
+  _ at: String,
+  _ a: (JSONValue, String) throws -> A,
+  _ b: (JSONValue, String) throws -> B,
+) throws -> (A, B) {
+  let items = tupleItems(value, at, 2)
+  return (try a(items[0], "\(at)[0]"), try b(items[1], "\(at)[1]"))
+}
+
+/// A triple from an array of three.
+public func decodeTuple3<A, B, C>(
+  _ value: JSONValue,
+  _ at: String,
+  _ a: (JSONValue, String) throws -> A,
+  _ b: (JSONValue, String) throws -> B,
+  _ c: (JSONValue, String) throws -> C,
+) throws -> (A, B, C) {
+  let items = tupleItems(value, at, 3)
+  return (try a(items[0], "\(at)[0]"), try b(items[1], "\(at)[1]"), try c(items[2], "\(at)[2]"))
+}
+
+/// A tuple of four from an array of four.
+public func decodeTuple4<A, B, C, D>(
+  _ value: JSONValue,
+  _ at: String,
+  _ a: (JSONValue, String) throws -> A,
+  _ b: (JSONValue, String) throws -> B,
+  _ c: (JSONValue, String) throws -> C,
+  _ d: (JSONValue, String) throws -> D,
+) throws -> (A, B, C, D) {
+  let items = tupleItems(value, at, 4)
+  return (try a(items[0], "\(at)[0]"), try b(items[1], "\(at)[1]"), try c(items[2], "\(at)[2]"), try d(items[3], "\(at)[3]"))
+}
+
+/// The decoder of pairs (for a pair inside a list or an optional).
+public func tuple2Decoder<A, B>(
+  _ a: (JSONValue, String) throws -> A,
+  _ b: (JSONValue, String) throws -> B,
+) -> (JSONValue, String) throws -> (A, B) {
+  { value, at in try decodeTuple2(value, at, a, b) }
+}
+
+/// The decoder of triples.
+public func tuple3Decoder<A, B, C>(
+  _ a: (JSONValue, String) throws -> A,
+  _ b: (JSONValue, String) throws -> B,
+  _ c: (JSONValue, String) throws -> C,
+) -> (JSONValue, String) throws -> (A, B, C) {
+  { value, at in try decodeTuple3(value, at, a, b, c) }
+}
+
+/// The decoder of tuples of four.
+public func tuple4Decoder<A, B, C, D>(
+  _ a: (JSONValue, String) throws -> A,
+  _ b: (JSONValue, String) throws -> B,
+  _ c: (JSONValue, String) throws -> C,
+  _ d: (JSONValue, String) throws -> D,
+) -> (JSONValue, String) throws -> (A, B, C, D) {
+  { value, at in try decodeTuple4(value, at, a, b, c, d) }
+}
+
+/// A pair as an array of two.
+public func encodeTuple2<A, B>(_ value: (A, B), _ a: (A) -> JSONValue, _ b: (B) -> JSONValue) -> JSONValue {
+  jsonOfArray([a(value.0), b(value.1)])
+}
+
+/// A triple as an array of three.
+public func encodeTuple3<A, B, C>(
+  _ value: (A, B, C),
+  _ a: (A) -> JSONValue,
+  _ b: (B) -> JSONValue,
+  _ c: (C) -> JSONValue,
+) -> JSONValue {
+  jsonOfArray([a(value.0), b(value.1), c(value.2)])
+}
+
+/// A tuple of four as an array of four.
+public func encodeTuple4<A, B, C, D>(
+  _ value: (A, B, C, D),
+  _ a: (A) -> JSONValue,
+  _ b: (B) -> JSONValue,
+  _ c: (C) -> JSONValue,
+  _ d: (D) -> JSONValue,
+) -> JSONValue {
+  jsonOfArray([a(value.0), b(value.1), c(value.2), d(value.3)])
+}
+
+/// The encoder of pairs.
+public func tuple2Encoder<A, B>(_ a: (A) -> JSONValue, _ b: (B) -> JSONValue) -> ((A, B)) -> JSONValue {
+  { value in encodeTuple2(value, a, b) }
+}
+
+/// The encoder of triples.
+public func tuple3Encoder<A, B, C>(
+  _ a: (A) -> JSONValue,
+  _ b: (B) -> JSONValue,
+  _ c: (C) -> JSONValue,
+) -> ((A, B, C)) -> JSONValue {
+  { value in encodeTuple3(value, a, b, c) }
+}
+
+/// The encoder of tuples of four.
+public func tuple4Encoder<A, B, C, D>(
+  _ a: (A) -> JSONValue,
+  _ b: (B) -> JSONValue,
+  _ c: (C) -> JSONValue,
+  _ d: (D) -> JSONValue,
+) -> ((A, B, C, D)) -> JSONValue {
+  { value in encodeTuple4(value, a, b, c, d) }
 }
 
 /// A case-only enum's value from its case name, one of `cases`.
