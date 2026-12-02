@@ -22,6 +22,7 @@
 import { doc, el } from './core';
 import { taker } from './environment';
 import { RiCloseLine, RiEyeLine, RiEyeOffLine, RiSearchLine } from './glyphs.generated';
+import type { FieldControl, FieldControlled } from './field';
 import type { BloomElement } from './nodes';
 import { $v, effect, type Value } from './reactive';
 import { TEXT_FIELD_WORDS } from './text-field.generated';
@@ -175,9 +176,12 @@ function field(
   let onSubmit: (() => unknown) | null | undefined;
   let onClear: (() => unknown) | null | undefined;
   let focusBinding: FocusBinding | undefined;
+  // The enclosing `Field`'s wiring (`field.ts`): its name, id, description, and its constraints.
+  let field: FieldControl | undefined;
   const showName = () => {
     const text = name ?? (search ? TEXT_FIELD_WORDS.search : '');
-    setAttr(input, 'aria-label', text || null);
+    // A field's label names the input (`accessibleName`); the placeholder stays the input's own.
+    setAttr(input, 'aria-label', field?.labelText() || text || null);
     setAttr(input, 'placeholder', placeholder === null ? null : placeholder || text || null);
   };
   const showType = () => {
@@ -187,13 +191,14 @@ function field(
   };
   const showState = () => {
     // A field that takes no typing is Bloom's disabled one (`TextFieldInput` reports it up).
-    const off = disabled || !editable;
+    const off = disabled || !editable || field?.disabled() === true;
+    const wrong = invalid || field?.invalid() === true;
     input.disabled = off;
     input.readOnly = off;
     setAttr(input, 'aria-disabled', off ? 'true' : null);
-    setAttr(input, 'aria-invalid', invalid ? 'true' : null);
+    setAttr(input, 'aria-invalid', wrong ? 'true' : null);
     e.classList.toggle('bl-tf-disabled', off);
-    e.classList.toggle('bl-tf-invalid', invalid);
+    e.classList.toggle('bl-tf-invalid', wrong);
     if (reveal) (reveal.firstChild as HTMLButtonElement).disabled = off;
     if (clear) clear.disabled = off;
   };
@@ -422,6 +427,16 @@ function field(
     });
   }
   e.$own = { ...e.$own, ...handlers };
+  (e as FieldControlled).$field = (control: FieldControl) => {
+    field = control;
+    effect(() => {
+      setAttr(input, 'id', control.id() ?? null);
+      setAttr(input, 'aria-describedby', control.describedBy() ?? null);
+      setAttr(input, 'aria-required', control.required() ? 'true' : null);
+      showName();
+      showState();
+    });
+  };
   return taker(e, kind);
 }
 

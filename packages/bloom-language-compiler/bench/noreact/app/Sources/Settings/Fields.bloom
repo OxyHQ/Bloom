@@ -1,0 +1,46 @@
+// Fields on the DOM (ADR 0004): Bloom's `Field` as the sign-in screen writes it. Its label above a
+// text field (the label names the input), a description under it, and an error that replaces the
+// description and makes the field invalid; a required field and a disabled one. "Check" shows the
+// error and "Clear" takes it away, so a gate reads both.
+
+public struct Fields: View {
+  @State private var identifier = ""
+  @State private var password = ""
+  @State private var name = "Ada"
+  @State private var error: String? = nil
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        Field("Email or username") {
+          TextField($identifier, "Email or username").contentType(.username).keyboard(.emailAddress).testID("identifier")
+        }
+        .error(error)
+        .description("The one you signed up with")
+        Field("Password") {
+          SecureField($password, "Password").revealable().contentType(.currentPassword).testID("password")
+        }
+        .description("At least 8 characters")
+        Field("Name") {
+          TextField($name, "Name")
+        }
+        .required()
+        Field("Disabled") {
+          TextField($name, "Disabled")
+        }
+        .description("You cannot change it")
+        .disabled()
+        Field("Always wrong") {
+          TextField($name, "Always wrong")
+        }
+        .error("That name is taken")
+        HStack(spacing: .sm) {
+          Button("Check") { error = "No account goes by that name" }.testID("check")
+          Button("Clear") { error = nil }.testID("clear")
+        }
+        Text("identifier=\(identifier) password=\(password.count)").testID("out")
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

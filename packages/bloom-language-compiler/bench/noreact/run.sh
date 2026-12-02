@@ -114,4 +114,11 @@ if [ "$view" = "Settings/ListItems" ]; then
     --expect '1:out=opened=ana follows=0' --expect '2:out=opened=ana follows=1' --expect '3:out=opened=ana follows=1' \
     --expect '4:out=opened=ana follows=1' --expect '6:out=opened=ana follows=1' --expect '7:out=opened=active follows=1' | tail -1
 fi
+# A screen of fields: typing into a field's text field, its error shown (the field invalid) and
+# cleared, the reveal eye, a press on a disabled one, and Tab through them.
+if [ "$view" = "Settings/Fields" ]; then
+  node "$here/verify-inputs.mjs" --react "$out/react" --dom "$out/dom" \
+    --steps 'press:identifier;type:ada;tab;type:secret12;press:check;press:identifier;press:clear;press:label:Show password;press:label:Disabled;tab;tab' \
+    --expect '2:out=identifier=ada password=0' --expect '4:out=identifier=ada password=8' | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

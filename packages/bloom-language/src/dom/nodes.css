@@ -896,6 +896,59 @@ button {
 }
 /*end*/
 
+/*needs:bl-field*/
+/* Field (`field/Field.tsx`): the full width, the label (`label/Label.tsx`: body-medium, 4px above
+   the control; the required asterisk 2px after it in the error colour), the control, and the hint
+   (caption-1-medium, 4px under it and its own 1px): the description, or the error. A disabled
+   field's label and description are quiet. The colours are the text field palette's, per depth. */
+.bl-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex-shrink: 0;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  position: relative;
+  /* React Native's view is a stacking context (z-index 0): the live fill of the control inside
+     reads its backdrop within it, and rasters as Bloom's does. */
+  z-index: 0;
+  width: 100%;
+}
+.bl-field-label,
+.bl-field-hint {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  position: relative;
+}
+.bl-field-label {
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--bl-field-text);
+}
+.bl-field-required {
+  margin-left: 2px;
+  color: var(--bl-field-error);
+}
+.bl-field-hint {
+  margin-top: 4px;
+  padding-top: 1px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.15px;
+  color: var(--bl-field-hint);
+}
+.bl-field-hint.bl-field-error {
+  color: var(--bl-field-error);
+}
+.bl-field-quiet {
+  color: var(--bl-field-quiet);
+}
+/*end*/
+
 /*needs:bl-tf*/
 /* A text field (`text-field/TextField.tsx`) and a search (`search/Search.tsx`): the shell (Bloom's
    `FieldBox`, a row at the size's padding), the input (react-native-web's `TextInput`, the shell's
