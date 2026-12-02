@@ -17,8 +17,8 @@ TARGET=${CARGO_TARGET_DIR:-$C/target}
 cargo build -q --manifest-path "$C/Cargo.toml" -p bloom_native
 rm -rf "$W/app/src/main/kotlin"
 # The standard library's Bloom modules compile through the backend beside the bench (Storage too:
-# its externs over BloomStorage's stores).
-"$TARGET/debug/bloom-native" emit --target kotlin-compose "$C/examples/NativeBench" --std JSON,Core,Storage --android-project "$W" --app-id so.bloom.goldens
+# its externs over BloomStorage's stores; Pasteboard, its externs over the ClipboardManager).
+"$TARGET/debug/bloom-native" emit --target kotlin-compose "$C/examples/NativeBench" --std JSON,Core,Storage,Pasteboard --android-project "$W" --app-id so.bloom.goldens
 mkdir -p "$W/app/src/main/kotlin/goldens"
 for kt in "$HERE"/tests/golden/*.kt; do
   # A golden with uncovered constructs has TODO()s; it still has to compile.
