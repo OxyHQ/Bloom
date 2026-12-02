@@ -1,4 +1,4 @@
-import { Text, VStack, defineModifier, inlineView } from "@oxy.so/bloom-language/core";
+import { Text, VStack, addModifiers, defineModifier, inlineView, modifierList } from "@oxy.so/bloom-language/core";
 import type { ViewModifier } from "@oxy.so/bloom-language";
 import { card } from "@/components/modifiers";
 
@@ -18,7 +18,8 @@ const { look = undefined } = props;
 return $view1.modifier(look ?? (((card) ?? undefined) satisfies ViewModifier | undefined));
 });
 
-const framed = defineModifier((v) => v.padding("md").background("card"));
+const $mods0 = modifierList((node) => node.padding("md").background("card"));
+const framed = defineModifier((v) => addModifiers(v, $mods0));
 
 const tagged = defineModifier((v) => v.padding("horizontal", "xs"));
 

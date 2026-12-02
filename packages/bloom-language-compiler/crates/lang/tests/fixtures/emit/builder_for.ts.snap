@@ -1,15 +1,16 @@
-import { Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
+import { Text, VStack, addModifiers, beginModifiers, endModifiers, inlineView, modifierList } from "@oxy.so/bloom-language/core";
 import { opacity } from "@oxy.so/bloom-language/motion";
 import "@oxy.so/bloom-language/motion";
 
 const $view0 = Text("Spread");
 const $view1 = Text("A sibling follows");
+const $mods0 = modifierList((node) => node.transition(opacity));
 export interface ListsProps {
   readonly titles: readonly string[];
 }
 export const Lists = inlineView(function Lists(props: ListsProps) {
 "use no memo";
 const { titles } = props;
-return VStack(VStack($view0, ...titles.map((title) => Text(title).id(title))), VStack(titles.map((title) => Text(title)), $view1), VStack(titles.map((title) => Text(title).id(title).transition(opacity))));
+return VStack(VStack($view0, ...titles.map((title) => Text(title).id(title))), VStack(titles.map((title) => Text(title)), $view1), VStack(titles.map((title) => endModifiers(addModifiers(beginModifiers(Text(title)).id(title), $mods0)))));
 });
 

@@ -1,6 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Text, view } from "@oxy.so/bloom-language/core";
+import { Text, beginModifiers, endModifiers, modifierList, view } from "@oxy.so/bloom-language/core";
 import { VirtualList } from "@oxy.so/bloom-language/list";
 import { useEffect, useRef, useState } from "react";
 
@@ -10,6 +10,7 @@ export interface Reel {
 }
 
 const $fn0 = (row: { item: Reel; index: number }) => Text(row.item.title);
+const $mods0 = modifierList((node) => node.scrollTargetBehavior("paging"));
 export interface ReelsProps {
   readonly reels: readonly Reel[];
   readonly onPage: (p0: string) => void;
@@ -32,7 +33,7 @@ onPage(current);
 }, [current]);
 let $t1;
 if ($[0] !== reels || $[1] !== current) {
-$t1 = VirtualList(reels, $fn0).scrollTargetBehavior("paging").scrollPosition({ id: [current, setCurrent] as const });
+$t1 = endModifiers(beginModifiers(VirtualList(reels, $fn0), $mods0).scrollPosition({ id: [current, setCurrent] as const }));
 $[0] = reels;
 $[1] = current;
 $[2] = $t1;

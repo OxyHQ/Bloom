@@ -1,6 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Button, Text, VStack, view } from "@oxy.so/bloom-language/core";
+import { Button, Text, VStack, beginModifiers, endModifiers, view } from "@oxy.so/bloom-language/core";
 import { useId, useState } from "react";
 import { type UniqueID } from "../../.bloom/std/Bloom/Core.bloom";
 import { type Codec, type JSONValue, String$$decode, String$$encode, JSON$$decode, JSON$$encode } from "../../.bloom/std/Bloom/JSON.bloom";
@@ -70,9 +70,9 @@ const id = useId();
 const [count, setCount] = useState<number>(0);
 let $t0;
 if ($[6] !== label || $[7] !== id || $[8] !== count) {
-$t0 = VStack(($[0] !== label || $[1] !== id ? ($[0] = label, $[1] = id, $[2] = Text(label).testID(id)) : $[2]), ($[3] !== count || $[4] !== id ? ($[3] = count, $[4] = id, $[5] = Button(Text(`${count}`)).testID(id).onPress(() => {
+$t0 = VStack(($[0] !== label || $[1] !== id ? ($[0] = label, $[1] = id, $[2] = Text(label).testID(id)) : $[2]), ($[3] !== count || $[4] !== id ? ($[3] = count, $[4] = id, $[5] = endModifiers(beginModifiers(Button(Text(`${count}`))).testID(id).onPress(() => {
 setCount((count) => count + (1));
-})) : $[5]));
+}))) : $[5]));
 $[6] = label;
 $[7] = id;
 $[8] = count;

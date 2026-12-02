@@ -2175,24 +2175,22 @@ export type ViewNodeProps =
  * costs one comparison per render.
  */
 export interface Rendered {
-  readonly env: unknown;
-  readonly provided: unknown;
-  readonly animation: unknown;
-  readonly scoped: unknown;
+  /**
+   * The renderer's context it was drawn in (environment, animation scope, palette, inside a
+   * text or a row): compared by those fields, never changed once made. Held whole, so a node's
+   * first render allocates three fields, not one per field it is compared on.
+   */
+  readonly ctx: unknown;
   readonly key: string | number | undefined;
-  /** Drawn inside a text, as an inline span. */
-  readonly inText: boolean | undefined;
-  /** Drawn as a child of an `HStack`. */
-  readonly inRow: boolean | undefined;
-  /** The palette its tree paints from: a theme switch draws it again. */
-  readonly palette: unknown;
   readonly element: ReactNode;
 }
 
 /**
  * One node of the tree: a kind, its props, its children, and the ordered list
  * of modifiers chained onto it. A chain call never changes the node it is
- * called on; it returns a new node with one more modifier.
+ * called on; it returns a new node with one more modifier. A compiled chain
+ * (`beginModifiers` … `endModifiers`) is the one exception while it is built:
+ * a node of its own, whose calls add to it in place.
  *
  * Every modifier method exists here; the exported constructor types
  * (`TextView`, `StackView`…) expose only the ones that apply to each kind.
@@ -2202,6 +2200,11 @@ export class Node {
   rendered: Rendered | undefined = undefined;
   /** What the tree reads where it starts (the renderer's `readsOf`), once known. Internal to the renderer. */
   reads: number | undefined = undefined;
+  /**
+   * A compiled chain being built (`beginModifiers`): its modifiers are its own array, and a
+   * modifier is added to it in place, until `endModifiers` closes it. A closed node is a value.
+   */
+  buildingChain = false;
 
   constructor(
     readonly kind: NodeKind,
@@ -2211,6 +2214,10 @@ export class Node {
   ) {}
 
   private with(modifier: Modifier): Node {
+    if (this.buildingChain) {
+      (this.modifiers as Modifier[]).push(modifier);
+      return this;
+    }
     return new Node(this.kind, this.props, this.children, [...this.modifiers, modifier]);
   }
 
@@ -3425,6 +3432,8 @@ export class Node {
       phases.map((phase) => motion?.(phase) ?? PHASE_MOTION),
     );
     const [rest] = phases;
+    // `build` is the app's: it is given a value, never a chain still being built.
+    this.buildingChain = false;
     return (rest === undefined ? this : build(this, rest)).keyframes(keyframes, trigger);
   }
   matchedGeometry(id: string, namespace: Namespace): Node {
@@ -3455,6 +3464,8 @@ export class Node {
   }
   modifier<A extends readonly unknown[]>(value: ViewModifier<A> | undefined, ...args: A): Node {
     if (value === undefined) return this;
+    // The modifier's body is the app's: it is given a value, never a chain still being built.
+    this.buildingChain = false;
     return value.apply(this as unknown as AnyView, ...args) as unknown as Node;
   }
   buttonStyle(value: ButtonStyle): Node {
@@ -6463,4 +6474,49 @@ export interface TabNavigatorView extends ViewNode {
 
 export function isNode(value: unknown): value is Node {
   return value instanceof Node;
+}
+
+/**
+ * Modifiers whose arguments never change, built once (at module scope) for compiled chains:
+ * `modifierList((node) => node.padding('horizontal', 'md').background('mutedFill'))`.
+ * `addModifiers` and `beginModifiers` append them to a chain without building them again.
+ */
+export type ModifierList = readonly Modifier[] & { readonly __modifierList: true };
+
+export function modifierList(build: (node: Node) => ViewNode): ModifierList {
+  const blank = new Node('stack', undefined, []);
+  const built = build(blank);
+  if (built.kind !== blank.kind || built.props !== blank.props || built.children !== blank.children)
+    throw new Error('modifierList: a modifier list only adds modifiers to the node it is given');
+  return built.modifiers as ModifierList;
+}
+
+/**
+ * What the language compiler writes for a chain of modifiers: `endModifiers(beginModifiers(node,
+ * list).onPress(f).label(l))`. `T` is any node's type (`TextView`, `DialogView`), kept as it is so
+ * its own modifiers type-check; not every one of them extends `ViewNode`. The chain is one node, whose modifiers are added in place, where
+ * each call of a plain chain builds a node and copies the list. `node` itself is not changed.
+ */
+export function beginModifiers<T>(node: T, list?: ModifierList): T {
+  const n = node as unknown as Node;
+  const modifiers = list === undefined ? [...n.modifiers] : [...n.modifiers, ...list];
+  const open = new Node(n.kind, n.props, n.children, modifiers);
+  open.buildingChain = true;
+  return open as unknown as T;
+}
+
+/** `list` added to a chain `beginModifiers` opened (or to a copy of a closed node). */
+export function addModifiers<T>(node: T, list: ModifierList): T {
+  const n = node as unknown as Node;
+  if (n.buildingChain) {
+    (n.modifiers as Modifier[]).push(...list);
+    return node;
+  }
+  return new Node(n.kind, n.props, n.children, [...n.modifiers, ...list]) as unknown as T;
+}
+
+/** Closes a chain `beginModifiers` opened: from here on it is a value, as any other node. */
+export function endModifiers<T>(node: T): T {
+  (node as unknown as Node).buildingChain = false;
+  return node;
 }
