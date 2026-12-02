@@ -670,12 +670,27 @@ object BloomFonts {
     val path = "fonts/Inter.ttf"
     val present = runCatching { assets.open(path).close() }.isSuccess
     if (!present) return androidx.compose.ui.text.font.FontFamily.Default
-    // One regular face: a heavier weight is drawn as Android draws a React Native text's
-    // (the platform's synthesized weight over the file's face).
+    // The file is Inter's variable face (Bloom's `InterVariable.ttf`, which React Native loads
+    // as `Inter`): one face per weight, each the file at that `wght`, so a bold run is Inter Bold
+    // (its own outlines and wider advances, as on React Native) and never a regular face
+    // thickened by the platform. A weight between them takes the nearest, as Android's does.
     return androidx.compose.ui.text.font.FontFamily(
-      androidx.compose.ui.text.font.Font(path, assets, androidx.compose.ui.text.font.FontWeight.Normal),
+      INTER_WEIGHTS.map { w ->
+        val weight = androidx.compose.ui.text.font.FontWeight(w)
+        androidx.compose.ui.text.font.Font(
+          path,
+          assets,
+          weight,
+          variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(
+            androidx.compose.ui.text.font.FontVariation.weight(w),
+          ),
+        )
+      },
     )
   }
+
+  /** Inter's named weights (Thin to Black), the instances its `wght` axis spans. */
+  private val INTER_WEIGHTS = intArrayOf(100, 200, 300, 400, 500, 600, 700, 800, 900).toList()
 }
 
 /** A glyph: SVG path data in a view box, filled or stroked. */
