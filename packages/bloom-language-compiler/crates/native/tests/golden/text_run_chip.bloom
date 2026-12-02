@@ -1,0 +1,20 @@
+// A run of a Text with its own size and highlight: PostItem's thread-position chip
+// (`Text(" 1/3 ").font("11").background(.surface)`). A run's `.corner` and `.label` draw nothing on
+// Android, as React Native's nested Text there ignores `borderRadius` and has no label of its own.
+
+public struct ThreadChip: View {
+  let author: String
+  let index: Int
+  let count: Int
+  var body: some View {
+    Text(
+      author,
+      Text(" \(index)/\(count) ")
+        .font("11")
+        .foregroundStyle(.muted)
+        .background(.surface)
+        .corner(.full)
+        .label("Post \(index) of \(count) in thread")
+    )
+  }
+}

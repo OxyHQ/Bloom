@@ -6548,7 +6548,8 @@ impl<'a> Emitter<'a> {
         out
     }
 
-    /// One run: a string, or `Text(s)` with its colour, weight, decoration, link or press.
+    /// One run: a string, or `Text(s)` with its colour, weight, size, highlight, decoration, link
+    /// or press.
     fn text_run(&mut self, e: &Expr) -> String {
         match &e.kind {
             ExprKind::Paren(inner) => return self.text_run(inner),
@@ -6583,6 +6584,17 @@ impl<'a> Emitter<'a> {
                     parts.push(format!("{param} = {value}"));
                 }
                 ("link", Some(a)) => parts.push(format!("href = {}", self.expr(&a.value))),
+                // `.font("11")`: the run's size (and the token's weight when the run sets none).
+                ("font", Some(a)) => {
+                    parts.push(format!("font = {}", self.token_or_expr("Text", "font", &a.value)))
+                }
+                // `.background(.surface)`: a highlight behind the run's glyphs (SpanStyle's).
+                ("background", Some(a)) => {
+                    parts.push(format!("background = {}", self.token_or_expr("Text", "background", &a.value)))
+                }
+                // React Native's Android ignores `borderRadius` on a nested Text, and a span has no
+                // accessibility label of its own (the paragraph's text is read): neither draws.
+                ("corner" | "label", _) => {}
                 ("onPress", _) => {
                     let action = match call.trailing.as_deref() {
                         Some(c) => self.closure(c),
