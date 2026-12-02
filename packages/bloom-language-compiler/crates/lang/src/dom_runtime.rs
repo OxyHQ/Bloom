@@ -48,6 +48,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("navigate.ts", include_str!("../../../../bloom-language/src/dom/navigate.ts")),
     ("open-url.ts", include_str!("../../../../bloom-language/src/dom/open-url.ts")),
     ("insets.ts", include_str!("../../../../bloom-language/src/dom/insets.ts")),
+    ("navigation.ts", include_str!("../../../../bloom-language/src/dom/navigation.ts")),
     ("menu.ts", include_str!("../../../../bloom-language/src/dom/menu.ts")),
 ];
 
