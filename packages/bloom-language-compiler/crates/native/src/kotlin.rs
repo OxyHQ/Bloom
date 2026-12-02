@@ -475,6 +475,7 @@ const NODES: &[&str] = &[
     "GroupedSection",
     "GroupedSectionItem",
     "SettingsSection",
+    "Grid",
     "ActionBar",
     "Action",
     "NavigationStack",
@@ -548,6 +549,9 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("HStack" | "VStack", "justify") => "Justify",
         // A settings section's label inset, a rung of the space scale.
         ("SettingsSection", "inset") => "Space",
+        // A grid's narrowest cell (a rung of the space scale) and its flow (spec `gridFlow`).
+        ("Grid", "minCellWidth") => "Space",
+        ("Grid", "flow") => "GridFlow",
         (_, "font") => "Font",
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
         ("Avatar" | "AvatarGroup", "size") => "AvatarSize",
@@ -5951,6 +5955,12 @@ impl<'a> Emitter<'a> {
                     }
                     continue;
                 }
+                // `Grid(cells…)`, `Grid(xs.map { … })`: its cells are its content.
+                ("Grid", None) => {
+                    positional += 1;
+                    children.push(&a.value);
+                    continue;
+                }
                 // `Field("Email", TextField(…))`: the children after the label are its content.
                 ("Field", None) if positional >= 1 && matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
                     positional += 1;
@@ -6447,7 +6457,10 @@ impl<'a> Emitter<'a> {
             let mut inner = String::new();
             self.scopes.push("other");
             for child in children {
-                inner.push_str(&self.view_expr(child, indent + 1, None).unwrap_or_default());
+                match self.mapped_views(child, indent + 1) {
+                    Some(text) => inner.push_str(&text),
+                    None => inner.push_str(&self.view_expr(child, indent + 1, None).unwrap_or_default()),
+                }
             }
             self.scopes.pop();
             args.push(format!("content = {{\n{inner}{p}}}"));
@@ -6855,6 +6868,34 @@ impl<'a> Emitter<'a> {
             }
         }
         out
+    }
+
+    /// A list of views as a node's children (`Grid([0, 1].map { i in Cell(i) })`): a loop over the
+    /// list drawing the closure's views for each element, as a `for` in a builder does.
+    fn mapped_views(&mut self, e: &Expr, indent: usize) -> Option<String> {
+        let ExprKind::Call(call) = &e.kind else { return None };
+        let ExprKind::Field(base, method) = &call.callee.kind else { return None };
+        // A list's or an array's `.map` only: an optional's `.map` is one value or none, not a loop.
+        if method.name != "map" || !matches!(self.ty_of(base), Some(Ty::List(_))) {
+            return None;
+        }
+        let c = call.trailing.as_deref().or(match call.args.as_slice() {
+            [x] => match &x.value.kind {
+                ExprKind::Closure(c) => Some(c),
+                _ => None,
+            },
+            _ => None,
+        })?;
+        if c.params.len() > 1 {
+            return None;
+        }
+        let p = pad(indent);
+        let list = self.expr(base);
+        let param = c.params.first().map_or_else(|| "it".to_string(), |q| kw(&q.name.name));
+        self.scopes.push("other");
+        let body = self.view_block(&c.body, indent + 1, None);
+        self.scopes.pop();
+        Some(format!("{p}for ({param} in {list}) {{\n{body}{p}}}\n"))
     }
 
     /// A `Text`'s runs as the runtime's `List<TextRun>`: each argument a run, a spread

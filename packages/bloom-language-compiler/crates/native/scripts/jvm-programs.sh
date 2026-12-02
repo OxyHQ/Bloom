@@ -83,4 +83,6 @@ done
 bash "$HERE/scripts/data-conformance.sh" || status=1
 # The runtime's image sources (an id through the app's resolver) against Bloom's isImageUrl.
 bash "$HERE/scripts/image-sources-conformance.sh" || status=1
+# A grid's column count (ResponsiveGrid's rule).
+bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
 exit $status
