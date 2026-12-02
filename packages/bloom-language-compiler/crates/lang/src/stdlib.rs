@@ -60,7 +60,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("system-clipboard.web.ts", include_str!("../../../stdlib/Bloom/system-clipboard.web.ts")),
     ("routing.ts", include_str!("../../../stdlib/Bloom/routing.ts")),
     // Dialogs.bloom's: Bloom's surfaces (`@oxy.so/bloom/surfaces`).
-    ("dialogs.ts", include_str!("../../../stdlib/Bloom/dialogs.ts")),
+    ("system-dialogs.ts", include_str!("../../../stdlib/Bloom/system-dialogs.ts")),
     ("players.ts", include_str!("../../../stdlib/Bloom/players.ts")),
     ("routing-expo.ts", include_str!("../../../stdlib/Bloom/routing-expo.ts")),
     ("router.ts", include_str!("../../../stdlib/Bloom/router.ts")),

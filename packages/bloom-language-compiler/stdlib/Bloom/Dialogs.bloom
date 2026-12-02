@@ -9,7 +9,7 @@
 // Each is Bloom's own dialog on every platform: Bloom's surfaces (`@oxy.so/bloom/surfaces`,
 // stacked over whatever is open) on React Native and the web, the host's dialog on Kotlin.
 
-extern module "./dialogs" {
+extern module "./system-dialogs" {
   private func dialogConfirm(_ title: String, _ message: String?, _ confirmLabel: String?, _ cancelLabel: String?, _ destructive: Bool) async throws -> Bool
   private func dialogAlert(_ title: String, _ message: String?) async throws
 }

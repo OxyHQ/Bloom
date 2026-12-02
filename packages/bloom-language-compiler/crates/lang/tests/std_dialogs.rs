@@ -57,7 +57,7 @@ fn confirm_and_alert_are_the_standard_librarys() {
         out.code
     );
     let std = root.join(".bloom/std/Bloom");
-    let sidecar = std::fs::read_to_string(std.join("dialogs.ts")).unwrap();
+    let sidecar = std::fs::read_to_string(std.join("system-dialogs.ts")).unwrap();
     assert!(sidecar.contains("from '@oxy.so/bloom/surfaces'"), "{sidecar}");
     let module = compile(
         &std::fs::read_to_string(std.join("Dialogs.bloom")).unwrap(),
@@ -65,7 +65,7 @@ fn confirm_and_alert_are_the_standard_librarys() {
         &Options::default(),
     );
     assert!(module.diagnostics.is_empty(), "{}", rendered(&module));
-    assert!(module.code.contains("from \"./dialogs\""), "{}", module.code);
+    assert!(module.code.contains("from \"./system-dialogs\""), "{}", module.code);
 }
 
 #[test]
