@@ -75,7 +75,7 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
   if [ "$dir" = codable ]; then
     rm -rf "$OUT/codable-pkg" && cp -r "$src" "$OUT/codable-pkg" && src="$OUT/codable-pkg"
     mkdir -p "$src/Sources/Codable" && cp "$C/test/packages/format-app/Sources/App/UnknownCases.bloom" "$src/Sources/Codable/"
-    std=(--std JSON); extra=("$STD/Externs.kt" "$STD/LoggerExterns.kt")
+    std=(--std JSON); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/LoggerExterns.kt")
     stubs=JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,MathStubs,CodableStubs
   fi
   "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --out "$OUT/$dir/src"
@@ -95,4 +95,6 @@ bash "$HERE/scripts/data-conformance.sh" || status=1
 bash "$HERE/scripts/image-sources-conformance.sh" || status=1
 # A grid's column count (ResponsiveGrid's rule).
 bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
+# The runtime's character kinds (isLetter, isWhitespace, … on code points) against their regexes.
+bash "$HERE/scripts/character-kinds-conformance.sh" || status=1
 exit $status
