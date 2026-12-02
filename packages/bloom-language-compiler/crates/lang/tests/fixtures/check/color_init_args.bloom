@@ -1,0 +1,14 @@
+// `Color(…)`'s initializers: a hex that is none, a channel outside 0 to 1, and labels no
+// initializer takes are errors where they are written.
+
+public struct Swatches: View {
+  var body: some View {
+    VStack {
+      Text("a").foreground(Color(hex: "#12345"))
+      Text("b").foreground(Color(hex: "8b5cf6"))
+      Text("c").foreground(Color(red: 139, green: 92, blue: 246))
+      Text("d").foreground(Color(white: 0.5))
+      Text("e").foreground(Color(hex: "#fff"))
+    }
+  }
+}

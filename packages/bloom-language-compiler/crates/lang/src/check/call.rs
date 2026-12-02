@@ -64,6 +64,15 @@ impl Checker<'_> {
             }
             return Ty::Unit;
         }
+        // `Color(red: 0.5, green: 0.4, blue: 0.9)`, `Color(hex: "#8b5cf6")`: an app colour, unless
+        // the file names a `Color` of its own.
+        if let ExprKind::Name(name) = &call.callee.kind
+            && name == "Color"
+            && self.lookup("Color").is_none()
+            && !self.type_names.contains_key("Color")
+        {
+            return self.color_init(expr, call);
+        }
         let task_allowed = std::mem::take(&mut self.task_allowed);
         // What the call is expected to give, for a generic method's result (`uris.map { … }` where
         // `[Item]` is expected: the closure gives `Item`s).
@@ -4296,6 +4305,110 @@ impl Checker<'_> {
         }
     }
 
+    /// `Color(red:green:blue:)`, `Color(red:green:blue:opacity:)` (SwiftUI's sRGB, each channel a
+    /// `Double` from 0 to 1) or `Color(hex:)` (Bloom's, a `String`): an app colour, typed as a
+    /// colour (`Color`), so it goes wherever a colour token does. Written out, its value is
+    /// known here (`CallRes::Color`'s `argb`), and a hex that is none, or a channel outside 0 to
+    /// 1, is an error.
+    fn color_init(&mut self, expr: &Expr, call: &Call) -> Ty {
+        let color = Ty::Strings(ui::str_set("color"));
+        let labels: Vec<&str> =
+            call.args.iter().map(|a| a.label.as_ref().map_or("_", |l| l.name.as_str())).collect();
+        let hex = match labels.as_slice() {
+            ["hex"] => true,
+            ["red", "green", "blue"] | ["red", "green", "blue", "opacity"] => false,
+            _ => {
+                self.args_unchecked(call);
+                self.report(
+                    Diagnostic::error(
+                        "B0207",
+                        call.callee.span,
+                        "`Color(…)` takes `red:green:blue:` (and `opacity:`), or `hex:`",
+                    )
+                    .label("no such initializer")
+                    .help("write `Color(red: 0.55, green: 0.36, blue: 0.96)` or `Color(hex: \"#8b5cf6\")`")
+                    .docs(ui::token_docs(&ui::str_set("color"))),
+                );
+                self.out.types.insert(expr.id, color.clone());
+                return color;
+            }
+        };
+        if call.trailing.is_some() {
+            self.report(
+                Diagnostic::error("B0207", call.callee.span, "`Color(…)` takes no closure")
+                    .label("a trailing closure")
+                    .help("write its channels or its hex as arguments: `Color(hex: \"#8b5cf6\")`")
+                    .docs(ui::token_docs(&ui::str_set("color"))),
+            );
+        }
+        let argb = if hex {
+            let value = &call.args[0].value;
+            self.expr(value, Some(&Ty::Str));
+            match &value.kind {
+                ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => {
+                    let text = super::plain_text(parts);
+                    let argb = hex_argb(&text);
+                    if argb.is_none() {
+                        self.report(
+                            Diagnostic::error("B0502", value.span, format!("`{text}` is no hex colour"))
+                                .label("not `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`")
+                                .help(
+                                    "write the colour's hex, its alpha last: `\"#8b5cf6\"`, `\"#8b5cf680\"`",
+                                )
+                                .docs(ui::token_docs(&ui::str_set("color"))),
+                        );
+                    }
+                    argb
+                }
+                _ => None,
+            }
+        } else {
+            let mut bytes = Vec::new();
+            for arg in &call.args {
+                self.expr(&arg.value, Some(&Ty::Float));
+                let written = match &arg.value.kind {
+                    ExprKind::Int(n) => Some(*n as f64),
+                    ExprKind::Float(f) => Some(*f),
+                    ExprKind::Unary(UnaryOp::Neg, inner) => match inner.kind {
+                        ExprKind::Int(n) => Some(-(n as f64)),
+                        ExprKind::Float(f) => Some(-f),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(v) = written
+                    && !(0.0..=1.0).contains(&v)
+                {
+                    let label = arg.label.as_ref().map_or("", |l| l.name.as_str());
+                    self.report(
+                        Diagnostic::error(
+                            "B0502",
+                            arg.value.span,
+                            format!("`{label}:` is a fraction from 0 to 1, not {v}"),
+                        )
+                        .label("outside 0 to 1")
+                        .help(if v > 1.0 && v <= 255.0 {
+                            format!("a byte is the fraction {v} / 255, or write the colour as `Color(hex:)`")
+                        } else {
+                            "write a fraction from 0 to 1".to_string()
+                        })
+                        .docs(ui::token_docs(&ui::str_set("color"))),
+                    );
+                }
+                bytes.push(written.map(channel_byte));
+            }
+            if bytes.len() == 3 {
+                bytes.push(Some(255));
+            }
+            match bytes.as_slice() {
+                [Some(r), Some(g), Some(b), Some(a)] => Some(a << 24 | r << 16 | g << 8 | b),
+                _ => None,
+            }
+        };
+        self.out.calls.insert(expr.id, CallRes::Color { hex, argb });
+        color
+    }
+
     fn task(&mut self, expr: &Expr, call: &Call, name: &Ident, recv: &Ty, allowed: bool) -> Ty {
         if !allowed {
             self.report(
@@ -5273,6 +5386,28 @@ fn written_number(value: &Expr) -> Option<String> {
         ExprKind::Unary(UnaryOp::Neg, inner) => written_number(inner).map(|n| format!("-{n}")),
         _ => None,
     }
+}
+
+/// A colour written as a hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`: CSS's, the alpha last) as
+/// `0xAARRGGBB`; `None` when it is no hex.
+pub(crate) fn hex_argb(text: &str) -> Option<u32> {
+    let digits = text.strip_prefix('#')?;
+    if !digits.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let full: String = match digits.len() {
+        3 | 4 => digits.chars().flat_map(|c| [c, c]).collect(),
+        6 | 8 => digits.to_string(),
+        _ => return None,
+    };
+    let rgb = u32::from_str_radix(&full[..6], 16).ok()?;
+    let alpha = if full.len() == 8 { u32::from_str_radix(&full[6..], 16).ok()? } else { 0xff };
+    Some(alpha << 24 | rgb)
+}
+
+/// A channel from 0 to 1 as a byte, clamped (SwiftUI's `Color(red:green:blue:)`).
+pub(crate) fn channel_byte(value: f64) -> u32 {
+    (value.clamp(0.0, 1.0) * 255.0).round() as u32
 }
 
 /// `1st`, `2nd`, `3rd`, `4th`…
