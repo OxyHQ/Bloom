@@ -363,6 +363,20 @@ pub fn foreign_of(text: &str, f: impl FnOnce(&str) -> String) -> Ty {
     if text.is_empty() { Ty::Foreign("".into()) } else { Ty::Foreign(f(text).into()) }
 }
 
+/// The TS type of `@Environment(\.locale)` in a file that doesn't import the standard library's
+/// `Localization` (which declares `Locale`): Bloom's `BloomLocale`, `{ readonly identifier: string }`.
+pub const BLOOM_LOCALE_TS: &str = "import(\"@oxy.so/bloom-language\").BloomLocale";
+
+/// The type of field `name` of the foreign (TS) type `text`: `text["name"]`, except a field the
+/// compiler knows, which keeps its Bloom type (`BloomLocale`'s `identifier` is a `String`, so
+/// Kotlin calls `isEmpty()` on it as on any string).
+pub fn foreign_field(text: &str, name: &str) -> Ty {
+    if text == BLOOM_LOCALE_TS && name == "identifier" {
+        return Ty::Str;
+    }
+    foreign_of(text, |t| format!("{t}[\"{name}\"]"))
+}
+
 /// Replaces `Ty::Param(i)` with `args[i]`.
 pub fn substitute(ty: &Ty, args: &[Ty]) -> Ty {
     if args.is_empty() {
