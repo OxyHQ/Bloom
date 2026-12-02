@@ -20,8 +20,9 @@ rm -rf "$W/app/src/main/kotlin"
 # its externs over BloomStorage's stores; Pasteboard, its externs over the ClipboardManager), Regex
 # with Core and Localization as an app loads them: the language's `Regex` lands in the package of
 # their hand-written externs, which name Kotlin's own in full (`kotlin.text.Regex`) or kotlinc reads
-# the language's there (native-screens-search-2). The JVM programs' stubs have no Compose or ICU.
-"$TARGET/debug/bloom-native" emit --target kotlin-compose "$C/examples/NativeBench" --std JSON,Core,Storage,Localization,Regex,Pasteboard --android-project "$W" --app-id so.bloom.goldens
+# the language's there (native-screens-search-2). Dialogs too: its host (DialogHost.kt, Compose) and
+# the activity that places it. The JVM programs' stubs have no Compose or ICU.
+"$TARGET/debug/bloom-native" emit --target kotlin-compose "$C/examples/NativeBench" --std JSON,Core,Storage,Localization,Regex,Pasteboard,Dialogs --android-project "$W" --app-id so.bloom.goldens
 mkdir -p "$W/app/src/main/kotlin/goldens"
 for kt in "$HERE"/tests/golden/*.kt; do
   # A golden with uncovered constructs has TODO()s; it still has to compile.
