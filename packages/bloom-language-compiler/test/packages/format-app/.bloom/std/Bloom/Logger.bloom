@@ -5,11 +5,12 @@
 //     log.error("like failed: \(error.localizedDescription)")
 //
 // Lines go to the console (`debug` only in development builds) unless a sink is
-// installed (a crash reporter's binding, a test).
+// installed (`Logger.setSink`: an app's own logger, a crash reporter, a test).
 
 extern module "./runtime" {
   private func logLine(_ level: String, _ subsystem: String, _ category: String, _ message: String)
   private func isDevelopment() -> Bool
+  private func setLogSink(_ sink: (String, String, String, String) -> Void)
 }
 
 /// How severe a log line is.
@@ -28,6 +29,24 @@ public struct Logger: Equatable {
   public let subsystem: String
   /// The part of it (`feed`, `auth`).
   public var category: String = ""
+}
+
+/// The level a sink's line names (`levelName`'s inverse).
+private func levelOf(_ name: String) -> LogLevel {
+  switch name {
+  case "debug":
+    .debug
+  case "notice":
+    .notice
+  case "warning":
+    .warning
+  case "error":
+    .error
+  case "fault":
+    .fault
+  default:
+    .info
+  }
 }
 
 private func levelName(_ level: LogLevel) -> String {
@@ -71,6 +90,13 @@ extension Logger {
 
   /// A bug: a state the code holds impossible.
   public func fault(_ message: String) { self.log(.fault, message) }
+
+  /// Sends every line from now on (every `Logger`'s, and `print`'s) to `sink` instead of the
+  /// console: its level, subsystem, category and message. An app installs its own logger or crash
+  /// reporter here, once at start; `debug` lines still reach it only in development builds.
+  public static func setSink(_ sink: (LogLevel, String, String, String) -> Void) {
+    setLogSink { level, subsystem, category, message in sink(levelOf(level), subsystem, category, message) }
+  }
 }
 
 /// Writes `items` to the console, separated by spaces (Swift's `print`).
