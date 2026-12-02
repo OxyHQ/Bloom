@@ -127,7 +127,8 @@
       "navigate",
       "routeParam",
       "routeParams",
-      "screen"
+      "screen",
+      "usePathname"
     ],
     "screen-host": [
       "ScreenHost",

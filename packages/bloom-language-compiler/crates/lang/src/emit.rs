@@ -10414,7 +10414,7 @@ impl<'a> Emitter<'a> {
                     StateAttr::Env => {
                         let own_hook = self.ck.env_keys.get(&state.span) == Some(&None)
                             && matches!(&state.value.kind, ExprKind::KeyPath { path, .. }
-                                if path.first().is_some_and(|p| matches!(p.name.as_str(), "locale" | "safeAreaInsets" | "contentInsets")));
+                                if path.first().is_some_and(|p| matches!(p.name.as_str(), "locale" | "pathname" | "safeAreaInsets" | "contentInsets")));
                         if !own_hook {
                             self.import_name(LANGUAGE, "useEnvironment");
                         }
@@ -10437,6 +10437,15 @@ impl<'a> Emitter<'a> {
                             {
                                 self.import_name(LANGUAGE, "useLocale");
                                 line = Frag::at(state.span, format!("const {name} = useLocale("));
+                            }
+                            // `@Environment(\.pathname)`: the route's path, the router's `usePathname()`
+                            // (expo-router's, a deck panel's own on the web), under a name no import of
+                            // the file's takes.
+                            (Some(None), ExprKind::KeyPath { path, .. })
+                                if path.first().is_some_and(|p| p.name == "pathname") =>
+                            {
+                                self.import_name(ROUTER, "usePathname as $usePathname");
+                                line = Frag::at(state.span, format!("const {name} = $usePathname("));
                             }
                             // `@Environment(\.safeAreaInsets)`: the device's insets as `EdgeInsets`.
                             (Some(None), ExprKind::KeyPath { path, .. })

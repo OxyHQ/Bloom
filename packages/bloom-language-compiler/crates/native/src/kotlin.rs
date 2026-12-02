@@ -3358,6 +3358,8 @@ impl<'a> Emitter<'a> {
                                 kw(&s.name.name)
                             );
                         }
+                        // Any other built-in (`\.disabled`, `\.pathname`): the runtime's value of that
+                        // name, `Environment.pathname` the path of the route in front.
                         Some(k) => {
                             let _ = writeln!(body, "  val {} = Environment.{}", kw(&s.name.name), kw(&k));
                         }
