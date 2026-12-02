@@ -68,6 +68,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/HttpExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/HttpExterns.kt"),
     ),
+    // Dialogs.bloom's: the host's dialogs (`bloomDialogs`), which the app's host installs.
+    (
+        "Dialogs",
+        "so/oxy/bloom/std/DialogsExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/DialogsExterns.kt"),
+    ),
     (
         "Logger",
         "so/oxy/bloom/std/LoggerExterns.kt",

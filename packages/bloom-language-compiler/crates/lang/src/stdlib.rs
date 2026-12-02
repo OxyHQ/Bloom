@@ -38,6 +38,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Localization.bloom", include_str!("../../../stdlib/Bloom/Localization.bloom")),
     ("LocalizationHook.bloom", include_str!("../../../stdlib/Bloom/LocalizationHook.bloom")),
     ("Navigation.bloom", include_str!("../../../stdlib/Bloom/Navigation.bloom")),
+    ("Dialogs.bloom", include_str!("../../../stdlib/Bloom/Dialogs.bloom")),
     ("Data.bloom", include_str!("../../../stdlib/Bloom/Data.bloom")),
     ("Documents.bloom", include_str!("../../../stdlib/Bloom/Documents.bloom")),
     // `DocumentPicker`'s native interface, which no module imports (`document-picker.ts` calls
@@ -58,6 +59,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("system-clipboard.ts", include_str!("../../../stdlib/Bloom/system-clipboard.ts")),
     ("system-clipboard.web.ts", include_str!("../../../stdlib/Bloom/system-clipboard.web.ts")),
     ("routing.ts", include_str!("../../../stdlib/Bloom/routing.ts")),
+    // Dialogs.bloom's: Bloom's surfaces (`@oxy.so/bloom/surfaces`).
+    ("dialogs.ts", include_str!("../../../stdlib/Bloom/dialogs.ts")),
     ("players.ts", include_str!("../../../stdlib/Bloom/players.ts")),
     ("routing-expo.ts", include_str!("../../../stdlib/Bloom/routing-expo.ts")),
     ("router.ts", include_str!("../../../stdlib/Bloom/router.ts")),
