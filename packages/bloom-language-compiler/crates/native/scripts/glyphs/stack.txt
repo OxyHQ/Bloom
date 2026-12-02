@@ -1,0 +1,1 @@
+A profile's media grid: a post of several pictures (MediaGrid's RiStackLine).
