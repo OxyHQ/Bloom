@@ -518,6 +518,70 @@ fn node_owns(node: &str, name: &str) -> bool {
     )
 }
 
+/// The box modifiers of React's renderer (bloom-language's `LAYER_RANK`), besides `padding`: a
+/// padding written after one of them pads a box around it.
+const BOX_MODIFIERS: &[&str] = &[
+    "safeAreaPadding",
+    "frame",
+    "aspectRatio",
+    "overlay",
+    "background",
+    "glass",
+    "blur",
+    "border",
+    "borderColor",
+    "borderStyle",
+    "ring",
+    "corner",
+    "cornerCurve",
+    "clipped",
+    "opacity",
+    "shadow",
+];
+
+/// The `.padding`s (by their place in the chain) a node that pads itself takes as its own padding
+/// ([`OwnPadding`] in the runtime): those React's renderer puts in the node's innermost box, which
+/// is the component's `style` and so replaces its own padding (`style.ts`, `addToLayers`). They are
+/// the paddings written before any other box modifier, an edge at most once; a padding after them
+/// pads a box around the node, as on React. Only `EmptyState` pads itself so far.
+fn own_paddings(node: &str, mods: &[(&str, &Call)]) -> Vec<usize> {
+    if node != "EmptyState" {
+        return Vec::new();
+    }
+    let mut own = Vec::new();
+    let mut edges = 0u8;
+    for (i, (name, call)) in mods.iter().enumerate() {
+        if *name == "padding" {
+            // An edge's sides: top, bottom, leading, trailing. A computed edge is not read.
+            let bits = match call.args.as_slice() {
+                [a] if !matches!(&a.value.kind, ExprKind::ImplicitMember(m) if is_edge(&m.name)) => 0b1111,
+                [e, _] => match &e.value.kind {
+                    ExprKind::ImplicitMember(m) => match m.name.as_str() {
+                        "all" => 0b1111,
+                        "vertical" => 0b0011,
+                        "horizontal" => 0b1100,
+                        "top" => 0b0001,
+                        "bottom" => 0b0010,
+                        "leading" => 0b0100,
+                        "trailing" => 0b1000,
+                        _ => 0,
+                    },
+                    _ => 0,
+                },
+                _ => 0,
+            };
+            if bits == 0 || edges & bits != 0 {
+                break;
+            }
+            edges |= bits;
+            own.push(i);
+        } else if BOX_MODIFIERS.contains(name) {
+            break;
+        }
+    }
+    own
+}
+
 /// The token class an implicit member is read from, by the modifier or argument it is in.
 fn token_class(node: &str, param: &str) -> &'static str {
     match (node, param) {
@@ -4991,6 +5055,12 @@ impl<'a> Emitter<'a> {
         let mut identity: Option<String> = None;
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
         let mut layout: Vec<String> = Vec::new();
+        // The paddings a node that pads itself takes as its own, by their place in the chain.
+        let own_padding = if NODES.contains(&chain.name) && !self.decls.views.contains_key(chain.name) {
+            own_paddings(chain.name, &chain.mods)
+        } else {
+            Vec::new()
+        };
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet; a Chip's
         // press and long press are its own (its pressed fill).
@@ -5018,7 +5088,7 @@ impl<'a> Emitter<'a> {
         let press_fade = chain.mods.iter().find(|(name, _)| *name == "pressFade").map(|(_, call)| {
             call.args.first().and_then(|a| self.opacity_value(&a.value)).unwrap_or_else(|| "0.2".into())
         });
-        for (name, call) in &chain.mods {
+        for (i, (name, call)) in chain.mods.iter().enumerate() {
             match *name {
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
@@ -5065,6 +5135,8 @@ impl<'a> Emitter<'a> {
                     let inner = self.block(&body, indent + 1, Mode::Unit);
                     let _ = write!(effects, "{p}OnChange({of}) {{ {names} ->\n{inner}{p}}}\n");
                 }
+                // `EmptyState(…).padding(.vertical, 36)`: the node's own padding (its parameter).
+                "padding" if own_padding.contains(&i) => node_mods.push((name, call)),
                 n if universal(n) && !node_owns(chain.name, n) => {
                     layout.push(self.layout_modifier(chain.name, n, call))
                 }
@@ -5727,9 +5799,23 @@ impl<'a> Emitter<'a> {
             }
             args.push(text);
         }
+        // An `EmptyState`'s own padding (`OwnPadding`), its edges in the order written.
+        let mut own_padding: Vec<String> = Vec::new();
         // The node's own modifiers, as its parameters.
         for (name, m) in mods {
             let arg = m.args.first();
+            if node == "EmptyState" && *name == "padding" {
+                // The modifier's own arguments, read by `OwnPadding.padding`'s overloads, which
+                // mirror `Modifier.bloomPadding`'s. Any other form is reported, never passed on.
+                let written = self.layout_modifier(node, name, m);
+                match written.strip_prefix(".bloomPadding(") {
+                    Some(args) => own_padding.push(format!(".padding({args}")),
+                    None => {
+                        self.unsupported(m.callee.span, "this `.padding` as an EmptyState's own padding");
+                    }
+                }
+                continue;
+            }
             // `.refreshable({ refreshing: r, onRefresh: { … } })`: the list's `refreshing` and
             // `onRefresh`. (A binding, or Swift's `.refreshable { await … }`, not yet.)
             if node == "VirtualList" && *name == "refreshable" {
@@ -6000,6 +6086,9 @@ impl<'a> Emitter<'a> {
                 other => other,
             };
             args.push(format!("{param} = {value}"));
+        }
+        if !own_padding.is_empty() {
+            args.push(format!("ownPadding = OwnPadding(){}", own_padding.concat()));
         }
         if !children.is_empty() {
             let mut inner = String::new();
