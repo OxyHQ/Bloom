@@ -129,7 +129,8 @@
       "navigate",
       "routeParam",
       "routeParams",
-      "screen"
+      "screen",
+      "useNavigator"
     ],
     "screen-host": [
       "ScreenHost",
