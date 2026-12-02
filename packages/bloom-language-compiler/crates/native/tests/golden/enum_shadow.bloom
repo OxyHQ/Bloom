@@ -1,0 +1,23 @@
+// A payload enum whose cases are named like the types Kotlin imports by default (`list`, `map`,
+// `string`): its case classes take a `_`, so inside the sealed interface `List<String>` and a
+// `String` field still name Kotlin's (a Routable route's `list(id:)`, lang-native-host-7).
+public enum Route: Codable, Equatable {
+  case home
+  case list(id: String)
+  case map(key: String)
+  case string(s: String)
+
+  func path(_ segments: [String]) -> [String] {
+    switch self {
+    case .home: return segments
+    case .list(let id): return segments + [id]
+    case .map(let key): return [key]
+    case .string(let s): return [s]
+    }
+  }
+}
+
+public func routes() -> [Route] {
+  let a: Route = .list(id: "1")
+  return [a, Route.map(key: "k"), .string(s: "s"), .home]
+}

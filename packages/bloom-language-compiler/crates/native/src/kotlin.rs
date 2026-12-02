@@ -25,8 +25,8 @@ use bloom_lang::ast::*;
 use bloom_lang::backend::Ty;
 
 use crate::{
-    Decls, Emitted, EnumInfo, ParamInfo, Problem, Program, SourceFile, escape, is_synthetic, static_name,
-    upper_first,
+    Decls, Emitted, EnumInfo, ParamInfo, Problem, Program, SourceFile, case_class, escape, is_synthetic,
+    static_name, upper_first,
 };
 
 const KEYWORDS: &[&str] = &[
@@ -2276,7 +2276,7 @@ impl<'a> Emitter<'a> {
         let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
         let _ = writeln!(out, "@Immutable\n{vis}sealed interface {name}{declared}{supers} {{");
         for v in &e.variants {
-            let class = upper_first(&v.name.name);
+            let class = case_class(&v.name.name);
             if v.payload.is_empty() {
                 let _ = writeln!(out, "  data object {class} : {name}{nothing}");
             } else {
@@ -4518,7 +4518,7 @@ impl<'a> Emitter<'a> {
                 if !info.has_payload() {
                     return (format!("{ty}.{}", kw(&name.name)), String::new());
                 }
-                let class = upper_first(&name.name);
+                let class = case_class(&name.name);
                 let fields = info.payload(&name.name).map(|f| f.to_vec()).unwrap_or_default();
                 if fields.is_empty() {
                     return (format!("{ty}.{class}"), String::new());
@@ -6476,7 +6476,7 @@ impl<'a> Emitter<'a> {
         let ty = self.ty_of(e).map(|t| self.bloom_name(t)).or_else(|| self.type_at(e.span).map(String::from));
         match ty.map(|t| strip_type_args(t.trim_end_matches('?'))) {
             Some(ty) => match self.decls.enums.get(&ty) {
-                Some(info) if info.has_payload() => format!("{ty}.{}", upper_first(&name.name)),
+                Some(info) if info.has_payload() => format!("{ty}.{}", case_class(&name.name)),
                 _ => format!("{ty}.{}", kw(&name.name)),
             },
             None => self.unsupported(e.span, format!("`.{}` (its type is unknown here)", name.name)),
@@ -7130,7 +7130,7 @@ impl<'a> Emitter<'a> {
                 return format!("{n}.entries");
             }
             if info.has_payload() {
-                return format!("{n}.{}", upper_first(&field.name));
+                return format!("{n}.{}", case_class(&field.name));
             }
         }
         // `summary?.labels.pinned`: Swift's chain stops at the first none, so every member after a
@@ -7445,7 +7445,7 @@ impl<'a> Emitter<'a> {
                 let types: Vec<String> = types.iter().map(|t| self.ty(t)).collect();
                 let (callee, params) = match self.decls.enums.get(&name.name) {
                     Some(info) if info.has_payload() => {
-                        (format!("{}.{}", name.name, upper_first(&member.name)), None)
+                        (format!("{}.{}", name.name, case_class(&member.name)), None)
                     }
                     _ => {
                         let nested = format!("{}.{}", name.name, member.name);
@@ -7612,7 +7612,7 @@ impl<'a> Emitter<'a> {
                     && info.has_payload()
                 {
                     let args = self.args_by(None, call);
-                    return format!("{ty}.{}({})", upper_first(&method.name), args.join(", "));
+                    return format!("{ty}.{}({})", case_class(&method.name), args.join(", "));
                 }
                 let recv_ty = self.receiver_type(base).unwrap_or_default();
                 let recv_ty = recv_ty.trim_end_matches('?').to_string();
