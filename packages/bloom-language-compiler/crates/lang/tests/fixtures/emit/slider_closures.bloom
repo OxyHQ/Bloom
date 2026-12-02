@@ -1,0 +1,14 @@
+// A slider's `.valueFormat { v in … }` and `.onCommit { v in … }` take the slider's value, a
+// `Double`, so `v.rounded()` lowers (mc2: it was left as `v.rounded()` and threw when the page drew).
+public struct HalfLife: View {
+  @State var hours: Double = 24
+  @State var committed: Double = 0
+
+  var body: some View {
+    Slider($hours, "Half-life")
+      .bounds(6, 72)
+      .step(1)
+      .onCommit { value in committed = value.rounded() }
+      .valueFormat { v in "\(v.rounded()) h" }
+  }
+}
