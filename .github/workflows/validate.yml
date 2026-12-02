@@ -753,6 +753,89 @@ jobs:
           path: ${{ steps.entry.outputs.paths }}
           key: ${{ steps.entry.outputs.key }}
 
+  # FAIL FAST IN THE MERGE QUEUE. `CI complete` waits for every job, so a
+  # group whose fate was sealed early still held the queue's head until its
+  # slowest job ended: on 12-02 "Language packages" failed at 13:01 and the
+  # group reported at 13:43, and four groups in a row did the same
+  # (#1385's stale snapshot). Each family's final verdict now cancels the
+  # rest of a merge group's run at once. `CI complete` is `if: always()`, so it
+  # still runs after the cancel and reports a FAILURE (the failed family, and
+  # every cancelled one, judge as failed), never a skip; the queue then drops
+  # the entry and rebuilds the groups behind it ~25-40 min sooner.
+  #
+  # "Final" is the rescue rule read backwards: a job that failed on Seldon has
+  # a hosted rescue coming, so only a failure on the hosted lane, or a failed
+  # rescue, cancels. Merge groups only: a pull request run keeps going, so its
+  # author sees every failure at once. One small job per family, and the only
+  # jobs here with `actions: write` (to cancel their own run): the heavy jobs
+  # keep `contents: read`, so no test or dependency code holds a token that
+  # can cancel or dispatch a workflow.
+  build-fail-fast:
+    name: Build, package and types · fail fast
+    needs: [build, build-rescue]
+    if: ${{ !cancelled() && github.event_name == 'merge_group' && ((needs.build.result == 'failure' && needs.build.outputs.lane == 'hosted') || needs.build-rescue.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps: &fail-fast-steps
+      - name: Cancel the rest of this merge group's run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "::error::A required family failed for good; cancelling the rest of this merge group so CI complete reports now."
+          gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+
+  language-fail-fast:
+    name: Language packages · fail fast
+    needs: [language, language-rescue]
+    if: ${{ !cancelled() && github.event_name == 'merge_group' && ((needs.language.result == 'failure' && needs.language.outputs.lane == 'hosted') || needs.language-rescue.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps: *fail-fast-steps
+
+  language-bundle-fail-fast:
+    name: Language bundle weight · fail fast
+    needs: [language-bundle, language-bundle-rescue]
+    if: ${{ !cancelled() && github.event_name == 'merge_group' && ((needs.language-bundle.result == 'failure' && needs.language-bundle.outputs.lane == 'hosted') || needs.language-bundle-rescue.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps: *fail-fast-steps
+
+  language-parity-fail-fast:
+    name: Language parity · fail fast
+    needs: [language-parity, language-parity-rescue]
+    if: ${{ !cancelled() && github.event_name == 'merge_group' && ((needs.language-parity.result == 'failure' && needs.language-parity.outputs.lane == 'hosted') || needs.language-parity-rescue.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps: *fail-fast-steps
+
+  tests-fail-fast:
+    name: Tests · fail fast
+    needs: [tests, tests-rescue]
+    if: ${{ !cancelled() && github.event_name == 'merge_group' && ((needs.tests.result == 'failure' && needs.tests.outputs.lane == 'hosted') || needs.tests-rescue.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps: *fail-fast-steps
+
+  android-fail-fast:
+    name: Android · fail fast
+    needs: [android, android-rescue]
+    if: ${{ !cancelled() && github.event_name == 'merge_group' && ((needs.android.result == 'failure' && needs.android.outputs.lane == 'hosted') || needs.android-rescue.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps: *fail-fast-steps
+
   # The one required check of the main merge queue: green only when every job
   # above is, so a skipped or cancelled shard can never read as a pass. The ONE
   # legitimate skip is a push whose exact SHA already passed this job in the
