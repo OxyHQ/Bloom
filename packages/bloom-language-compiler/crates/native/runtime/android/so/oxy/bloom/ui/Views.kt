@@ -821,10 +821,11 @@ fun Button(
   style: ButtonStyle = ButtonStyle.solid,
   tint: Tone = Tone.primary,
   loading: Boolean = false,
+  disabled: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val (font, weight) = buttonType(size)
-  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, loading = loading, modifier = modifier)
+  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, loading = loading, disabled = disabled, modifier = modifier)
 }
 
 /**
@@ -850,12 +851,17 @@ fun Button(
   // `.loading(busy)`: the content hidden in place (the button keeps its size and rest paint) under
   // the platform's small spinner in the label's colour, and no press (Bloom's `ButtonLoading`).
   loading: Boolean = false,
+  // `.disabled(v)`: `resolveCanonicalButtonPalette`'s disabled paint (the hover neutral,
+  // backgroundSecondary, under the tertiary text; clear when plain, at full opacity) and no press.
+  disabled: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   // The neutral tone on a surface (every style but plain) is the card in the text colour
   // (`resolveCanonicalButtonPalette`'s `neutralBase`); plain, the secondary text.
   val neutral = tint == Tone.neutral
   val (bg, fg) = when {
+    disabled && style == ButtonStyle.plain -> Colors.transparent to BloomTheme.palette.faintForeground
+    disabled -> BloomTheme.palette.surface to BloomTheme.palette.faintForeground
     neutral && style == ButtonStyle.plain -> Colors.transparent to Colors.muted
     neutral && style != ButtonStyle.glass && style != ButtonStyle.glassProminent -> Colors.card to Colors.foreground
     else -> when (style) {
@@ -881,13 +887,17 @@ fun Button(
     ButtonStyle.plain -> Modifier
     ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive(), h / 2)
     ButtonStyle.glassProminent -> Modifier.bloomGlass(GlassValue.regular.tint(tint.color).interactive(), h / 2)
-    ButtonStyle.outline -> Modifier.bloomMaterial(shape, fill = null).border(1.dp, Colors.border, shape)
+    // A disabled outline button is the disabled fill, with no border (the canonical palette's).
+    ButtonStyle.outline -> if (disabled) Modifier.bloomMaterial(shape, bg) else Modifier.bloomMaterial(shape, fill = null).border(1.dp, Colors.border, shape)
     else -> Modifier.bloomMaterial(shape, bg)
   }
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
-    modifier.height(h).then(material).clip(shape).clickable(enabled = !loading, interactionSource = null, indication = null, onClick = onPress)
-      .semantics { if (loading) stateDescription = "busy" }
+    modifier.height(h).then(material).clip(shape).clickable(enabled = !loading && !disabled, interactionSource = null, indication = null, onClick = onPress)
+      .semantics {
+        if (loading) stateDescription = "busy"
+        if (disabled) this.disabled()
+      }
       .padding(horizontal = padX),
     contentAlignment = Alignment.Center,
   ) {

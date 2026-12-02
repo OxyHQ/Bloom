@@ -1,0 +1,31 @@
+// `.disabled(…)` on Kotlin as on React Native: a view's is its press host's `disabled`, which takes
+// no input and draws nothing (no fade: Mention's signed-out profile avatar keeps its colour). A
+// node that paints its own disabled state (a button loading its poke, a field) keeps its paint, and
+// the controls whose disabled look is the fade (a switch, a tab, a grouped row that is pressed, a
+// menu row, an action) fade; a grouped row with no press does not.
+public struct ProfileHead: View {
+  let signedIn: Bool
+  let poking: Bool
+  @State var sharing = false
+  @State var tab = "posts"
+  let open: () -> Void
+  let poke: () -> Void
+
+  var body: some View {
+    HStack(spacing: .md) {
+      Avatar("https://example.com/a.png").onPress(open).disabled(!signedIn)
+      VStack { Text("name"); Text("handle") }.onPress(open).disabled(!signedIn)
+      Button("Poke") { poke() }.disabled(poking)
+      Toggle($sharing).disabled(poking)
+      GroupedSection {
+        GroupedSectionItem("Sharing").onPress(open).disabled(!signedIn)
+        GroupedSectionItem("Handle").description("Set when you sign in").disabled(!signedIn)
+      }
+      Tabs($tab) {
+        TabItem("posts", "Posts")
+        TabItem("likes", "Likes").disabled(!signedIn)
+      }
+      ActionBar { Action(.like, "Like").onPress(poke).disabled(!signedIn) }
+    }
+  }
+}

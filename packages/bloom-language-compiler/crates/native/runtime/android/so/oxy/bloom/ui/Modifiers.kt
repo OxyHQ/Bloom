@@ -514,14 +514,18 @@ fun Modifier.bloomScrollLinked(
 }
 
 /**
- * `.disabled(v)`: the view takes no input and is drawn at Bloom's disabled opacity
- * (`DISABLED_OPACITY`, 0.5); its semantics say disabled.
+ * `.disabled(v)`: the view takes no input and its semantics say disabled. It is drawn as it is: on
+ * React Native a view's `.disabled` is its press host's `disabled` (render.tsx), which blocks the
+ * press and paints nothing. [dims] is for a control whose disabled look on React Native is the fade
+ * to `DISABLED_OPACITY` (0.5): a switch, a tab, a pressable grouped row, a menu row. A node with a
+ * disabled paint of its own (a button, a field) draws it from its own `disabled` parameter.
  */
-fun Modifier.bloomDisabled(disabled: Boolean): Modifier =
+fun Modifier.bloomDisabled(disabled: Boolean, dims: Boolean = false): Modifier =
   if (!disabled) {
     this
   } else {
-    this.alpha(0.5f)
+    this
+      .then(if (dims) Modifier.alpha(0.5f) else Modifier)
       .semantics { this.disabled() }
       .pointerInput(Unit) {
         awaitPointerEventScope {
