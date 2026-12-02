@@ -1,0 +1,13 @@
+// `?.` on a value that is never `none` (B0951's warning, which `fmt --fix` rewrites): read as `.`,
+// so its type stays the member's (Kotlin's `?.` would make it nullable).
+public struct Post {
+  public let title: String
+
+  public func shout() -> String { title.uppercased() }
+}
+
+public func title(_ p: Post) -> String { p?.title }
+
+public func shout(_ p: Post) -> String { p?.shout() }
+
+public func length(_ p: Post?) -> Int? { p?.title.count }

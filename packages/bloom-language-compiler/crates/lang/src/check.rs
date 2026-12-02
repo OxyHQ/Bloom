@@ -2720,6 +2720,23 @@ impl<'o> Checker<'o> {
         self.duplicate_of(name, false);
     }
 
+    /// `?.` on a value that is never `none` (`post?.title` of a `Post`): read as `.`, a warning
+    /// whose fix (`at`, the `?.`, to `.`) `fmt --fix` and `migrate` write (B0951's, as a
+    /// deprecated spelling's).
+    pub(crate) fn warn_optional_chain(&mut self, span: Span, shown: &str, at: Span) {
+        self.report(
+            Diagnostic::warning(
+                "B0951",
+                span,
+                format!("`?.` reads an optional, and this is {shown}: it is read as `.`"),
+            )
+            .label("never `none`")
+            .help("write `.`: the value is always there")
+            .fix(at, ".")
+            .spec("45-enums-option-and-result"),
+        );
+    }
+
     /// `fns`: two functions (overloads with the same labels, Swift's invalid redeclaration).
     fn duplicate_of(&mut self, name: &Ident, fns: bool) {
         let overload = fns || crate::extensions::overload_base(&name.name).is_some();
@@ -8392,16 +8409,11 @@ impl<'o> Checker<'o> {
                         self.rechain(expr, field)
                     }
                     other => {
-                        self.report(
-                            Diagnostic::error(
-                                "B0201",
-                                name.span,
-                                format!("`?.` reads an optional, and this is {}", self.show(&other)),
-                            )
-                            .label("never `none`")
-                            .help(format!("write `.{}`", name.name))
-                            .fix(Span::new(name.span.start - 2, name.span.start), ".")
-                            .spec("45-enums-option-and-result"),
+                        let shown = self.show(&other);
+                        self.warn_optional_chain(
+                            name.span,
+                            &shown,
+                            Span::new(name.span.start - 2, name.span.start),
                         );
                         self.member(expr, &other, name, object.span)
                     }
@@ -9129,18 +9141,11 @@ impl<'o> Checker<'o> {
                 }
                 (_, true) => {
                     let shown = self.show(&at);
-                    self.report(
-                        Diagnostic::error(
-                            "B0201",
-                            field.span,
-                            format!("`?.` reads an optional, and this is {shown}"),
-                        )
-                        .label("never `none`")
-                        .fix(Span::new(field.span.start - 2, field.span.start), ".")
-                        .help("write `.`: the value is always there")
-                        .spec("45-enums-option-and-result"),
+                    self.warn_optional_chain(
+                        field.span,
+                        &shown,
+                        Span::new(field.span.start - 2, field.span.start),
                     );
-                    return Ty::Unknown;
                 }
                 _ => {}
             }

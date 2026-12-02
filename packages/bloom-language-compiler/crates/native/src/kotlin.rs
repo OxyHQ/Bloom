@@ -1484,6 +1484,11 @@ impl<'a> Emitter<'a> {
         self.file.checked.types.get(&e.id)
     }
 
+    /// Whether `e` is typed and never `none` (`?.` on it is read as `.`, B0951's warning).
+    fn never_none(&self, e: &Expr) -> bool {
+        matches!(self.ty_of(e), Some(t) if !matches!(t, Ty::Option(_) | Ty::Foreign(_) | Ty::Unknown | Ty::Var(_)))
+    }
+
     /// `ty` as Bloom writes it, from the checker's definitions.
     fn bloom_name(&self, ty: &Ty) -> String {
         bloom_lang::backend::display(ty, &self.file.checked)
@@ -7459,6 +7464,9 @@ impl<'a> Emitter<'a> {
             {
                 self.bound_non_null(base, |s| s.field(e, base, field))
             }
+            // `post?.title` of a `Post` (B0951's warning: read as `.`): Kotlin's `?.` would make it
+            // `String?`.
+            ExprKind::OptField(base, field) if self.never_none(base) => self.field(e, base, field),
             ExprKind::OptField(base, field) => format!("{}?.{}", self.expr(base), kw(&field.name)),
             // `value["key"]`, `value[i]`, `value?["key"]` of a `JSONValue`: its member or element,
             // `none` when it has none there (TS's `$json`).
@@ -7804,6 +7812,10 @@ impl<'a> Emitter<'a> {
         if let ExprKind::OptField(object, method) = &call.callee.kind {
             let mut plain = call.clone();
             plain.callee.kind = ExprKind::Field(object.clone(), method.clone());
+            // `post?.describe()` of a `Post` (B0951's warning): the call as `.` writes it.
+            if self.never_none(object) {
+                return self.call(_e, &plain);
+            }
             let object = object.as_ref().clone();
             return self.bound_non_null(&object, |s| s.call(_e, &plain));
         }
