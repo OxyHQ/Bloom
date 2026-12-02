@@ -363,10 +363,13 @@ fun PageHeader(
   val m = ChromeMetrics
   val lift = if (LocalPushedScreen.current) m.pushedLift else 0.dp
   val scroll = LocalScreenScroll.current
-  val docks = titleReveal == TitleReveal.onDock && scroll != null
+  // The screen's first sticky row docks under the header (Bloom's `HeaderDockProvider`): the
+  // header's opaque fill follows it whatever `titleReveal` says, as `PageHeader.tsx` draws its
+  // dock fill; `titleReveal` drives the title alone.
+  val docking = scroll?.dock != null
   // Behind the islands, from the window's top (over the status bar) to the header's foot: the
   // scrim (`.scrollEdge`), fading out as the header docks, and the docked header's opaque fill.
-  if (scroll != null && (docks || (scrollEdge != null && scrollEdge != ScrollEdge.none))) {
+  if (scroll != null && (docking || (scrollEdge != null && scrollEdge != ScrollEdge.none))) {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val fill = Colors.surfaceFill
     Box(
@@ -381,14 +384,14 @@ fun PageHeader(
         Column(
           Modifier.fillMaxSize().graphicsLayer {
             val edge = if (scrollEdge == ScrollEdge.always) 1f else (scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f)
-            alpha = edge * (if (docks) 1f - scroll.docked() else 1f)
+            alpha = edge * (if (docking) 1f - scroll.docked() else 1f)
           },
         ) {
           Box(Modifier.fillMaxWidth().height(status).background(fill))
           EdgeScrim(color = fill, modifier = Modifier.height(lift + m.headerTop + m.control + SCRIM_TAIL))
         }
       }
-      if (docks) {
+      if (docking) {
         // Bloom's docked fill: the header's own band, opaque once the row has docked.
         Box(
           Modifier
