@@ -7723,8 +7723,14 @@ impl<'o> Checker<'o> {
                 // A literal where a TS type is expected (`tsFunc([{ a }, { b }])`): each element and
                 // field is TS's to check on its own, not typed from its sibling.
                 let foreign_literal = literal_shaped(expr);
-                let ty = self
-                    .infer(expr, hint.as_ref().filter(|h| foreign_literal || !matches!(h, Ty::Foreign(_))));
+                // `.team` where TS takes an icon component (`leadingIcon: c ? .close : .menu`, a
+                // record's `icon:`): the implicit member is read against that type, a glyph.
+                let implicit =
+                    matches!(expr.kind, ExprKind::ImplicitMember(_)) || implicit_root(expr).is_some();
+                let ty = self.infer(
+                    expr,
+                    hint.as_ref().filter(|h| foreign_literal || implicit || !matches!(h, Ty::Foreign(_))),
+                );
                 if matches!(expr.kind, ExprKind::Field(..) | ExprKind::OptField(..)) && !self.paths.is_empty()
                 {
                     self.narrowed_path(expr, ty)
