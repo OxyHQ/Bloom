@@ -1163,7 +1163,8 @@ impl<'a> Emitter<'a> {
                         _ => "mutableListOf()".into(),
                     }
                 } else {
-                    let items: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
+                    let items: Vec<String> =
+                        items.iter().map(|i| comparison_apart(i, self.expr(i))).collect();
                     format!("mutableListOf({})", items.join(", "))
                 }
             }
@@ -7323,6 +7324,64 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// A call with `..r` among its arguments (`Row(..last, replyBranch: b)`), each parameter named:
+    /// the spread struct's field of its name, or an argument written for it, the later one winning
+    /// (as the checker orders them). The spread is read once per field, so it is a name or a path.
+    fn spread_record_args(&mut self, params: &[ParamInfo], call: &Call) -> Vec<String> {
+        let mut slots: Vec<Option<String>> = vec![None; params.len()];
+        let mut at = 0usize;
+        for a in &call.args {
+            if a.spread && a.label.is_none() {
+                let Some(Ty::Adt(def, _)) = self.ty_of(&a.value).cloned() else { continue };
+                if !is_path(&a.value) {
+                    self.unsupported(
+                        a.value.span,
+                        "a spread of a computed value into a call (`let` it first)",
+                    );
+                    continue;
+                }
+                let base = self.expr(&a.value);
+                let fields: Vec<String> = self
+                    .file
+                    .checked
+                    .defs
+                    .get(def)
+                    .map(|d| d.fields().iter().map(|f| f.name.clone()).collect())
+                    .unwrap_or_default();
+                for (i, p) in params.iter().enumerate() {
+                    if fields.contains(&p.name) {
+                        slots[i] = Some(format!("{}.{}", wrap_postfix(&base), ident(&p.name)));
+                    }
+                }
+                continue;
+            }
+            let label = a.label.as_ref().map(|l| l.name.clone());
+            let slot = match &label {
+                Some(l) => params.iter().position(|p| {
+                    p.label.as_deref() == Some(l.as_str()) || (p.label.is_none() && p.name == *l)
+                }),
+                None => params.iter().enumerate().skip(at).find(|(_, p)| p.label.is_none()).map(|(i, _)| i),
+            };
+            let Some(i) = slot else {
+                self.unsupported(a.value.span, "an argument this call has no parameter for");
+                continue;
+            };
+            if label.is_none() {
+                at = i + 1;
+            }
+            let value = self.expr(&a.value);
+            slots[i] = Some(value);
+        }
+        params
+            .iter()
+            .zip(slots)
+            .filter_map(|(p, v)| {
+                let name = p.label.clone().unwrap_or(p.name.clone());
+                v.map(|v| format!("{} = {v}", kw(&name)))
+            })
+            .collect()
+    }
+
     fn call_args(&mut self, callee: &str, call: &Call) -> Vec<String> {
         let params: Option<Vec<ParamInfo>> = self
             .decls
@@ -7349,7 +7408,18 @@ impl<'a> Emitter<'a> {
             Some(Ty::Fn(f)) => Some(f.params.len()),
             _ => None,
         };
-        for (k, a) in call.args.iter().enumerate() {
+        // `Row(..last, replyBranch: b)`: a struct's fields spread as the arguments, each named.
+        let record_spread = call
+            .args
+            .iter()
+            .any(|a| a.spread && a.label.is_none() && matches!(self.ty_of(&a.value), Some(Ty::Adt(..))));
+        if let Some(params) = params
+            && record_spread
+        {
+            out = self.spread_record_args(params, call);
+            named = true;
+        }
+        for (k, a) in call.args.iter().enumerate().filter(|_| !(record_spread && params.is_some())) {
             let label = a.label.as_ref().map(|l| l.name.clone());
             // The parameter this argument fills: the first one from here on with its label
             // (Swift's order). A view's props have no labels of their own: an argument's label is
@@ -7378,7 +7448,9 @@ impl<'a> Emitter<'a> {
                 let inner = self.view_stmt(&a.value, 1, None);
                 format!("{{\n{inner}}}")
             } else {
-                self.fit_arity(&a.value, fn_arity(target))
+                let value = self.fit_arity(&a.value, fn_arity(target));
+                // `f(i < n, i > 0)`: Kotlin reads `< n, i >` as type arguments.
+                if a.spread { value } else { comparison_apart(&a.value, value) }
             };
             // `f(..xs)` into a variadic parameter: Kotlin's spread of an array.
             let value = if a.spread {
@@ -8049,7 +8121,7 @@ impl<'a> Emitter<'a> {
                 _ => "mapOf()".into(),
             },
             ExprKind::List(items) => {
-                let items: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
+                let items: Vec<String> = items.iter().map(|i| comparison_apart(i, self.expr(i))).collect();
                 format!("listOf({})", items.join(", "))
             }
             ExprKind::Map(entries) => {
@@ -9366,6 +9438,29 @@ impl Coll {
 
 /// `text` where a postfix member follows it (`.toList()`): parenthesized unless it is a path,
 /// a call or already parenthesized.
+/// An argument or list element that compares with `<` or `>` at its top level, in parentheses:
+/// Kotlin reads `f(i < n, i > 0)` as `i` given the type arguments `<n, i>`.
+fn comparison_apart(e: &Expr, text: String) -> String {
+    fn bare(e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Binary(BinaryOp::Lt | BinaryOp::Gt | BinaryOp::Le | BinaryOp::Ge, ..) => true,
+            ExprKind::Binary(_, a, b) => bare(a) || bare(b),
+            ExprKind::Unary(_, inner) => bare(inner),
+            _ => false,
+        }
+    }
+    if bare(e) { format!("({text})") } else { text }
+}
+
+/// A name or a path of fields (`last`, `self.row.last`): read twice, it is read the same.
+fn is_path(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Name(_) => true,
+        ExprKind::Field(base, _) => is_path(base),
+        _ => false,
+    }
+}
+
 fn wrap_postfix(text: &str) -> String {
     let simple = (text.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') && !text.contains(".."))
         || (text.ends_with(')') && balanced_call(text))
