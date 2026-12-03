@@ -1,0 +1,43 @@
+import SwiftUI
+import BloomUI
+import IslandKeyedSuggestions
+
+@main
+struct IslandCheck: App {
+  init() { IslandKeyedSuggestions__register() }
+
+  var body: some Scene { WindowGroup { CheckScreen() } }
+}
+
+private struct CompiledChoices: UIViewControllerRepresentable {
+  let choices: [Choice]
+  let scheme: String
+  let onEvent: (String, String) -> Void
+
+  func makeUIViewController(context: Context) -> BloomIslandController { BloomIslandController() }
+
+  func updateUIViewController(_ controller: BloomIslandController, context: Context) {
+    controller.onEvent = onEvent
+    let bytes = try! JSONEncoder().encode(["choices": choices])
+    controller.update(name: "IslandKeyedSuggestions", key: "", props: String(decoding: bytes, as: UTF8.self),
+                      preset: "", scheme: scheme, colors: #"{"foreground":"#2255bb"}"#)
+  }
+}
+
+private struct CheckScreen: View {
+  @State private var swapped = false
+  @State private var event = "None"
+
+  var body: some View {
+    let first = Choice(id: "a", title: "First choice")
+    let second = Choice(id: "b", title: "Second choice")
+    return SwiftUI.VStack {
+      CompiledChoices(choices: swapped ? [second, first] : [first, second], scheme: swapped ? "dark" : "light") { name, payload in
+        guard name == "onPick", let value = try? JSONDecoder().decode(String.self, from: Data(payload.utf8)) else { return }
+        event = value
+      }.frame(height: 60)
+      SwiftUI.Text("Picked \(event)").accessibilityIdentifier("last-pick")
+      SwiftUI.Button("Reorder") { swapped.toggle() }
+    }
+  }
+}

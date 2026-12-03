@@ -473,6 +473,20 @@ fully native host (ADR 0004) gives Kotlin a screen of its own:
   draws `fallback`, whose `retry()` creates a new child. A crash in a measure or draw pass would
   still need the host's handler.
 
+
+### Building an Apple island
+
+The Swift backend reads the checked `.bloom` module. From the compiler workspace, build a standalone Swift package with its generated SwiftUI view and the `Bloom`, `BloomTheme` and `BloomUI` runtimes.
+
+```sh
+cargo run --locked -p bloom_native --bin bloom-native -- emit \
+  --target swiftui /path/to/package --module ComposerSuggestions \
+  --swift-package /path/to/build/CompiledSuggestions
+swift build --package-path /path/to/build/CompiledSuggestions
+```
+
+The application registers the generated `ComposerSuggestions__register()` entry before mounting the native view. Each instance accepts its own JSON props and sends a typed event through its host. On a Mac with Xcode, an installed iPhone simulator and XcodeGen, `crates/native/scripts/test-swiftui-island.sh` builds and taps a generated list, then repeats the interaction after a reorder. The backend and Foundation runtime originate in [Nate Isern’s SwiftUI implementation](https://github.com/OxyHQ/Bloom/pull/1076).
+
 ## Conformance
 
 One suite, `packages/bloom-language-compiler/conformance/`: each case is a `.bloom` program and

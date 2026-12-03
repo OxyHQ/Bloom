@@ -7,7 +7,7 @@ use std::process::ExitCode;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: bloom-native emit --target kotlin-compose|swiftui <package dir> --out <dir> [--module A,B] [--std JSON,Core] [--runtime] [--android-project <dir> --app-id <id>]"
+        "usage: bloom-native emit --target kotlin-compose|swiftui <package dir> --out <dir> [--module A,B] [--std JSON,Core] [--runtime] [--android-project <dir> | --ios-project <dir> | --swift-package <dir>] [--app-id <id>]"
     );
     ExitCode::from(2)
 }
@@ -21,6 +21,8 @@ fn main() -> ExitCode {
     let mut package = None;
     let mut out = None;
     let mut project = None;
+    let mut ios_project = None;
+    let mut swift_package = None;
     let mut app_id = None;
     let mut std_modules: Vec<String> = Vec::new();
     let mut only: Option<Vec<String>> = None;
@@ -35,6 +37,14 @@ fn main() -> ExitCode {
             "--out" => {
                 i += 1;
                 out = args.get(i).map(PathBuf::from);
+            }
+            "--ios-project" => {
+                i += 1;
+                ios_project = args.get(i).map(PathBuf::from);
+            }
+            "--swift-package" => {
+                i += 1;
+                swift_package = args.get(i).map(PathBuf::from);
             }
             "--android-project" => {
                 i += 1;
@@ -63,6 +73,17 @@ fn main() -> ExitCode {
         i += 1;
     }
     let (Some(target), Some(package)) = (target, package) else { return usage() };
+    if (ios_project.is_some() || swift_package.is_some()) && target != bloom_native::Target::SwiftUI
+        || project.is_some() && target != bloom_native::Target::KotlinCompose
+        || [project.is_some(), ios_project.is_some(), swift_package.is_some()]
+            .into_iter()
+            .filter(|v| *v)
+            .count()
+            > 1
+        || runtime && target == bloom_native::Target::SwiftUI
+    {
+        return usage();
+    }
     let started = std::time::Instant::now();
     let std: Vec<&str> = std_modules.iter().map(String::as_str).collect();
     let mut program = match bloom_native::load_modules(&package, &std, only.as_deref()) {
@@ -76,7 +97,7 @@ fn main() -> ExitCode {
     };
     // An app project (`--android-project`, ADR 0004's native host): the modules named are the
     // app's root, not islands in a React Native host, so the app draws its screens' chrome.
-    if project.is_some() {
+    if project.is_some() || ios_project.is_some() {
         program.islands.clear();
     }
     let emitted = match bloom_native::emit(&program, target) {
@@ -94,6 +115,21 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if let Some(dir) = &ios_project {
+        let id = app_id.unwrap_or_else(|| format!("so.bloom.{}.swiftui", program.name.to_lowercase()));
+        if let Err(error) = bloom_native::swift::project::write_project(dir, &program, &emitted, &id) {
+            eprintln!("bloom-native: {error}");
+            return ExitCode::FAILURE;
+        }
+        return ExitCode::SUCCESS;
+    }
+    if let Some(dir) = &swift_package {
+        if let Err(error) = bloom_native::swift::project::write_library(dir, &program, &emitted) {
+            eprintln!("bloom-native: {error}");
+            return ExitCode::FAILURE;
+        }
+        return ExitCode::SUCCESS;
+    }
     let root = match (&project, &out) {
         (Some(project), _) => project.join("app/src/main/kotlin"),
         (None, Some(out)) => out.clone(),

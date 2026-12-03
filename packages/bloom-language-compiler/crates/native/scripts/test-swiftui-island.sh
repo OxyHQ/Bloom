@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Build a generated island against the installed iOS SDK and exercise its real controls in Simulator.
+set -euo pipefail
+native=$(cd "$(dirname "$0")/.." && pwd)
+compiler=$(cd "$native/../.." && pwd)
+work=$(mktemp -d "${TMPDIR:-/tmp}/bloom-swiftui-island.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+module=IslandKeyedSuggestions
+mkdir -p "$work/fixture/Sources/$module" "$work/check"
+cp "$native/tests/golden-swift/island_keyed_suggestions.bloom" "$work/fixture/Sources/$module/Choices.bloom"
+cat > "$work/fixture/Package.bloom" <<MANIFEST
+let package = Package(name: "IslandFixture", platforms: [.iOS(17)], targets: [.module("$module", native: .island)])
+MANIFEST
+cp -R "$native/tests/apple-island/." "$work/check/"
+cargo run --locked --manifest-path "$compiler/Cargo.toml" -p bloom_native --bin bloom-native -- \
+  emit --target swiftui "$work/fixture" --module "$module" --swift-package "$work/check/Generated"
+(
+  cd "$work/check"
+  xcodegen generate --quiet
+  simulator=${BLOOM_IOS_SIMULATOR:-$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+runtimes = json.load(sys.stdin)["devices"]
+for runtime, devices in reversed(list(runtimes.items())):
+    if ".iOS-" in runtime:
+        for device in devices:
+            if device["name"].startswith("iPhone"):
+                print(device["udid"])
+                sys.exit(0)
+sys.exit("An available iPhone simulator is required")')}
+  xcodebuild test -quiet -scheme IslandCheck -project IslandCheck.xcodeproj \
+    -destination "platform=iOS Simulator,id=$simulator" -parallel-testing-enabled NO \
+    CODE_SIGNING_ALLOWED=NO
+)
