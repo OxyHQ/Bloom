@@ -197,6 +197,7 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "groupedSection.separator(groupedSeparator)", constructor: "GroupedSection", call: "GroupedSection().separator(@)", sets: &["groupedSeparator"], tokens: &[], opacity: false },
     TokenParam { label: "groupedSection.radius(cardRadius)", constructor: "GroupedSection", call: "GroupedSection().radius(@)", sets: &["cardRadius"], tokens: &[], opacity: false },
     TokenParam { label: "groupedSection.density(density)", constructor: "GroupedSection", call: "GroupedSection().density(@)", sets: &[], tokens: &["comfortable", "compact"], opacity: false },
+    TokenParam { label: "groupedSectionItem.role(role)", constructor: "GroupedSectionItem", call: "GroupedSectionItem().role(@)", sets: &["role"], tokens: &[], opacity: false },
     TokenParam { label: "groupedSectionItem.padding(edge)", constructor: "GroupedSectionItem", call: "GroupedSectionItem().padding(@, v)", sets: &["edge"], tokens: &[], opacity: false },
     TokenParam { label: "groupedSectionItem.padding(padding)", constructor: "GroupedSectionItem", call: "GroupedSectionItem().padding(@)", sets: &["padding"], tokens: &[], opacity: false },
     TokenParam { label: "groupedSectionItem.shrink(shrink)", constructor: "GroupedSectionItem", call: "GroupedSectionItem().shrink(@)", sets: &["shrink"], tokens: &[], opacity: false },
