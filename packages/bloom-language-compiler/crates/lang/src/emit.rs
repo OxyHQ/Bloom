@@ -295,6 +295,9 @@ struct Emitter<'a> {
     /// The names of the file's lowered functions (`Client$send$0$to`): a `@jsClass` member's
     /// is found among them (`Self::lowered_member`).
     own_fns: HashSet<String>,
+    /// The standard library's views that only React draws (`dom::REACT_STD_VIEWS`), by the name
+    /// this file imports them as: on the DOM renderer, a call of one is B0960.
+    react_std_views: HashSet<String>,
     /// The file's own views with TS hooks (`let user = useAuth()`): on the DOM, a view calling one
     /// draws it through the React host that runs them (`$hooked`).
     hooked_views: HashSet<String>,
@@ -418,6 +421,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             .filter(|i| matches!(i.kind, ItemKind::View(_) | ItemKind::Const(_)))
             .map(|i| i.kind.name().name.clone())
             .collect(),
+        react_std_views: dom::react_std_views(file),
         own_fns: file
             .items
             .iter()
