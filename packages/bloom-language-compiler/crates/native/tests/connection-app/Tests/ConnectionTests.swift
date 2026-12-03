@@ -3,6 +3,7 @@ import UIKit
 import XCTest
 import Network
 @testable import ConnectionCheckAppHost
+import Bloom
 import BloomUI
 
 @MainActor final class ConnectionTests: XCTestCase {
@@ -61,8 +62,15 @@ import BloomUI
     try await settle()
     XCTAssertIdentical(findProbe(controller.view), page)
     let offlineY = page.convert(.zero, to: window).y
-    XCTAssertGreaterThan(offlineY - initialY, 12)
-    XCTAssertLessThan(offlineY - initialY, safeTop)
+    let label = UIHostingController(rootView:
+      BloomThemeProvider {
+        BloomUI.Text(BloomConnectionMessages.text(.offline, locale: BloomLocale.current.identifier))
+          .bloomFont(.caption1).bloomWeight(.medium)
+          .padding(.vertical, 4)
+      })
+    let reference = label.sizeThatFits(in: CGSize(width: window.bounds.width, height: 1024)).height
+    XCTAssertGreaterThan(reference, 12)
+    XCTAssertEqual(offlineY - initialY, reference, accuracy: 1)
     connection.receive(.satisfied)
     try await settle()
     XCTAssertEqual(page.convert(.zero, to: window).y, offlineY, accuracy: 1)
