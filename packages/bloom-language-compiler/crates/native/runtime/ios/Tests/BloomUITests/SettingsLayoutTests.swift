@@ -15,6 +15,18 @@ import Testing
     #expect(try height(GroupedSectionItem("Alerts").lines(0)) == height(GroupedSectionItem("Alerts")))
   }
 
+  @Test func importButtonKeepsItsSizeAndThemeWhileLoading() throws {
+    let button = BloomUI.Button(BloomUI.Text("Import skill")).tint(.action)
+    #expect(button.material == .glassProminent(.tertiary))
+    #expect(button.inkKey == "tertiaryForeground")
+    let ready = try #require(ImageRenderer(content: button).cgImage)
+    let loading = try #require(ImageRenderer(content: button.loading()).cgImage)
+    #expect(ready.width == loading.width)
+    #expect(ready.height == loading.height)
+    #expect(button.tint(.danger).inkKey == "errorForeground")
+    #expect(button.style(.outline).inkKey == "tertiarySubtleForeground")
+  }
+
   @Test func innerTextUsesItsOwnSizeAndLeading() throws {
     let content = BloomUI.Text("Details")
       .bloomFont(14).bloomLeading(20)

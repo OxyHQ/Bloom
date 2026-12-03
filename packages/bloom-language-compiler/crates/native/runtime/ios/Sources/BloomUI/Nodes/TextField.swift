@@ -6,6 +6,8 @@ import SwiftUI
 public struct TextField: View {
   @Binding var text: String
   let placeholder: String
+  private var capitalization: Tokens.Autocapitalize?
+  private var correction: Bool?
   @Environment(\.bloomPalette) private var palette
 
   public init(_ text: Binding<String>, _ placeholder: String = "") {
@@ -14,12 +16,39 @@ public struct TextField: View {
   }
 
   public var body: some View {
-    SwiftUI.TextField(placeholder, text: $text)
+    let field = SwiftUI.TextField(placeholder, text: $text)
       .font(BloomTextStyle.step(.body).font)
       .foregroundStyle(palette.color(.foreground))
       .padding(.horizontal, 12)
       .frame(minHeight: 36)
       .background(palette.color(.input), in: RoundedRectangle(cornerRadius: 12, style: .circular))
+    #if os(iOS)
+    switch capitalization {
+    case .some(.none): corrected(field.textInputAutocapitalization(.never))
+    case .sentences: corrected(field.textInputAutocapitalization(.sentences))
+    case .words: corrected(field.textInputAutocapitalization(.words))
+    case .characters: corrected(field.textInputAutocapitalization(.characters))
+    case nil: corrected(field)
+    }
+    #else
+    corrected(field)
+    #endif
+  }
+
+  @ViewBuilder private func corrected<V: View>(_ field: V) -> some View {
+    if let correction { field.autocorrectionDisabled(!correction) } else { field }
+  }
+
+  public func autocapitalize(_ value: Tokens.Autocapitalize) -> Self {
+    var field = self
+    field.capitalization = value
+    return field
+  }
+
+  public func autocorrect(_ enabled: Bool) -> Self {
+    var field = self
+    field.correction = enabled
+    return field
   }
 }
 #endif

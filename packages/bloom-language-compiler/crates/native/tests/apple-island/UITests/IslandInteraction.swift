@@ -1,6 +1,21 @@
 import XCTest
 
 final class IslandInteraction: XCTestCase {
+  func testTextEntryAndSubmittingDeliverTheEditedValue() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments.append("-test-form")
+    app.launch()
+    let source = app.textFields["Source"]
+    XCTAssertTrue(source.waitForExistence(timeout: 15), app.debugDescription)
+    source.tap()
+    source.typeText("skill-file")
+    let save = app.buttons["Import"]
+    XCTAssertTrue(save.isEnabled)
+    save.tap()
+    XCTAssertEqual(app.staticTexts["saved-value"].label, "skill-file")
+  }
+
   func testNativeRowsKeepTheirEventsAfterReordering() throws {
     continueAfterFailure = false
     let app = XCUIApplication()

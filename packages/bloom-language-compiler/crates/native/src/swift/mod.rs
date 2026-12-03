@@ -1384,9 +1384,7 @@ impl Emitter<'_> {
                 v.params.iter().flatten().map(|p| (p.name.clone(), p.ty.clone(), p.default.clone())).collect()
             }
         };
-        let mut body = String::from(
-            "  let json = (try? JSON.parse(props.isEmpty ? \"{}\" : props)) ?? jsonObject([:])\n",
-        );
+        let mut body = String::new();
         let mut args = Vec::new();
         for (prop, ty, default) in &props {
             let n = kw(&prop.name);
@@ -1406,6 +1404,9 @@ impl Emitter<'_> {
                     args.push(format!("{n}: {emit}"));
                 }
                 _ => {
+                    if body.is_empty() {
+                        body.push_str("  let json = (try? JSON.parse(props.isEmpty ? \"{}\" : props)) ?? jsonObject([:])\n");
+                    }
                     let swift = self.ty(ty);
                     let (inner, optional) = match &ty.kind {
                         TypeKind::Optional(i) => (self.ty(i), true),
@@ -1447,6 +1448,7 @@ pub(crate) struct Witnesses {
     pub(crate) thrown: HashSet<String>,
     /// The views with a view-typed prop (`let content: View`): their trailing closure draws.
     pub(crate) child_views: HashSet<String>,
+    builder_slots: std::collections::HashMap<String, Vec<String>>,
     protocols: std::collections::HashMap<String, (bool, Vec<String>)>,
 }
 
@@ -1456,6 +1458,7 @@ impl Witnesses {
         let mut protocols = std::collections::HashMap::new();
         let mut thrown = HashSet::new();
         let mut child_views = HashSet::new();
+        let mut builder_slots = std::collections::HashMap::new();
         fn note(thrown: &mut HashSet<String>, f: &FnDecl) {
             if let Some(Throws { ty: Some(t), .. }) = &f.throws
                 && let Some(n) = crate::type_name(t)
@@ -1474,6 +1477,34 @@ impl Witnesses {
                         }
                         _ => false,
                     };
+                    if let Some(surface) = &v.surface
+                        && !surface
+                            .members
+                            .iter()
+                            .any(|m| matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name == "init"))
+                    {
+                        let mut children = Vec::new();
+                        let mut functions = Vec::new();
+                        for m in &surface.members {
+                            if m.modifiers.attrs.is_empty()
+                                && !m.modifiers.is_static
+                                && let TypeMemberKind::Stored { name, ty: Some(t), value: None, .. } = &m.kind
+                            {
+                                if viewish(t) {
+                                    children.push(name.name.clone());
+                                } else if matches!(&t.kind, TypeKind::Fn { ret, .. } if viewish(ret)) {
+                                    functions.push(name.name.clone());
+                                }
+                            }
+                        }
+                        if !children.is_empty() {
+                            child_views.insert(v.name.name.clone());
+                        }
+                        children.extend(functions);
+                        if !children.is_empty() {
+                            builder_slots.insert(v.name.name.clone(), children);
+                        }
+                    }
                     if v.params.iter().flatten().any(|p| viewish(&p.ty)) {
                         child_views.insert(v.name.name.clone());
                     }
@@ -1521,7 +1552,7 @@ impl Witnesses {
                 }
             }
         }
-        Witnesses { public_types, thrown, child_views, protocols }
+        Witnesses { public_types, thrown, child_views, builder_slots, protocols }
     }
 }
 

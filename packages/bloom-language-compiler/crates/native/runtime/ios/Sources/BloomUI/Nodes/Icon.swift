@@ -253,7 +253,7 @@ public struct Icon: View {
 
   public var body: some View {
     let side = CGFloat(points ?? size.value)
-    let color = palette.color(ink.foreground ?? BloomColor(.foreground))
+    let color = ink.foregroundColor(in: palette)
     let shape = GlyphShape(glyph)
     Group {
       if let stroke = glyph.strokeWidth {

@@ -55,7 +55,7 @@ public struct Text: View, TextRunConvertible {
     if let size = top.pointSize { m.pointSize = size; m.font = nil }
     if let leading = top.leading { m.leading = leading }
     if let w = top.weight { m.weight = w }
-    if let c = top.foreground { m.foreground = c }
+    if let c = top.foregroundSource { m.foregroundSource = c }
     if let o = top.opacity { m.opacity = o }
     return m
   }
@@ -78,7 +78,7 @@ public struct Text: View, TextRunConvertible {
       return text + SwiftUI.Text(verbatim: run.content)
         .font(s.font)
         .tracking(CGFloat(s.tracking))
-        .foregroundColor(palette.color(runInk.foreground ?? BloomColor(.foreground)))
+        .foregroundColor(runInk.foregroundColor(in: palette))
     }
     return drawn
       .lineSpacing(CGFloat(leading.between))

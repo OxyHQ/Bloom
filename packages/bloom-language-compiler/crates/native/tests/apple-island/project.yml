@@ -21,6 +21,8 @@ targets:
     dependencies:
       - package: Fixture
         product: IslandKeyedSuggestions
+      - package: Fixture
+        product: NewSkill
       - package: BloomRuntime
         product: BloomUI
   IslandCheckUITests:

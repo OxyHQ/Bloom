@@ -1,12 +1,24 @@
 import SwiftUI
 import BloomUI
 import IslandKeyedSuggestions
+import NewSkill
 
 @main
 struct IslandCheck: App {
-  init() { IslandKeyedSuggestions__register() }
+  init() {
+    IslandKeyedSuggestions__register()
+    NewSkill__register()
+  }
 
-  var body: some Scene { WindowGroup { CheckScreen() } }
+  var body: some Scene {
+    WindowGroup {
+      if ProcessInfo.processInfo.arguments.contains("-test-form") {
+        NativeFormScreen()
+      } else {
+        CheckScreen()
+      }
+    }
+  }
 }
 
 private struct CompiledChoices: UIViewControllerRepresentable {
@@ -45,5 +57,30 @@ private struct CheckScreen: View {
       }.frame(height: 30)
       SwiftUI.Text("Picked \(secondEvent)").accessibilityIdentifier("second-pick")
     }
+  }
+}
+
+private struct NativeFormScreen: View {
+  @State private var saved = ""
+
+  var body: some View {
+    SwiftUI.VStack {
+      CompiledForm { name, json in
+        guard name == "onSave", let value = try? JSONDecoder().decode(String.self, from: Data(json.utf8)) else { return }
+        saved = value
+      }.frame(height: 120)
+      SwiftUI.Text(saved).accessibilityIdentifier("saved-value")
+    }
+  }
+}
+
+private struct CompiledForm: UIViewControllerRepresentable {
+  let onEvent: (String, String) -> Void
+
+  func makeUIViewController(context: Context) -> BloomIslandController { BloomIslandController() }
+
+  func updateUIViewController(_ controller: BloomIslandController, context: Context) {
+    controller.onEvent = onEvent
+    controller.update(name: "NewSkill", key: "", props: "{}", preset: "", scheme: "light", colors: "{}")
   }
 }

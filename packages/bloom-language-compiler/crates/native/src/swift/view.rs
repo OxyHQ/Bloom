@@ -615,14 +615,29 @@ impl Emitter<'_> {
             "Button" => call.args.iter().all(|a| a.label.as_ref().is_some_and(|l| l.name == "action")),
             other => nodes::takes_children(other) || self.view_has_children(other),
         };
-        let args: Vec<String> = call
-            .args
-            .iter()
+        // Synthesised Swift initializers place their @ViewBuilder slots after the ordinary
+        // props. Move only the slot closures; the remaining arguments keep evaluation order.
+        let slots = self.program_witnesses.and_then(|w| w.builder_slots.get(name));
+        let mut arguments: Vec<_> = call.args.iter().collect();
+        if let Some(slots) = slots {
+            arguments.sort_by_key(|a| {
+                a.label
+                    .as_ref()
+                    .and_then(|label| slots.iter().position(|slot| slot == &label.name))
+                    .map(|i| i + 1)
+                    .unwrap_or(0)
+            });
+        }
+        let args: Vec<String> = arguments
+            .into_iter()
             .map(|a| {
                 let value = match &a.value.kind {
                     // `VirtualList(posts, { row in PostRow(…) })`: a row builder.
                     ExprKind::Closure(c)
-                        if matches!(name, "VirtualList" | "List" | "ForEach" | "NavigationStack") =>
+                        if matches!(name, "VirtualList" | "List" | "ForEach" | "NavigationStack")
+                            || a.label
+                                .as_ref()
+                                .is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name))) =>
                     {
                         self.view_closure(c, indent)
                     }

@@ -8,13 +8,31 @@ import SwiftUI
 
 // ---- inherited: what a subtree's text and glyphs draw with ---------------------------
 
+/// Author-facing color roles and the component palette both resolve against the current theme.
+enum BloomForeground: Sendable, Equatable {
+  case role(BloomColor)
+  case themeKey(String)
+}
+
 /// The text and glyph style a subtree inherits.
 public struct BloomInk: Sendable, Equatable {
   public var font: Tokens.Font? = nil
   var pointSize: Double? = nil
   var leading: BloomLeading? = nil
   public var weight: Tokens.Weight? = nil
-  public var foreground: BloomColor? = nil
+  var foregroundSource: BloomForeground? = nil
+  public var foreground: BloomColor? {
+    get { if case .role(let color) = foregroundSource { return color }; return nil }
+    set { foregroundSource = newValue.map(BloomForeground.role) }
+  }
+
+  func foregroundColor(in palette: BloomPalette) -> SwiftUI.Color {
+    switch foregroundSource {
+    case .role(let color): palette.color(color)
+    case .themeKey(let key): palette.color(key)
+    case nil: palette.color(.foreground)
+    }
+  }
   public var opacity: Double? = nil
   public init() {}
 }
@@ -68,6 +86,10 @@ extension View {
   /// at an opacity (`.primary.opacity(0.5)`).
   public func bloomForeground(_ color: BloomColor) -> some View {
     transformEnvironment(\.bloomInk) { $0.foreground = color }
+  }
+
+  func bloomForeground(themeKey: String) -> some View {
+    transformEnvironment(\.bloomInk) { $0.foregroundSource = .themeKey(themeKey) }
   }
 
   /// `.label("Likes")`: what VoiceOver reads.

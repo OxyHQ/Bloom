@@ -110,6 +110,9 @@ public struct Button<Label: View>: View {
   var side: Tokens.ControlSize = .md
   var appearance: Tokens.ButtonStyle = .solid
   var tone: Tokens.Tone? = nil
+  var isLoading = false
+  var isDisabled = false
+  @Environment(\.bloomPalette) private var palette
 
   public init(action: @escaping @MainActor () -> Void, @ViewBuilder label: () -> Label) {
     self.label = label()
@@ -135,21 +138,34 @@ public struct Button<Label: View>: View {
   /// for everything on iOS): solid is prominent glass in the accent, subtle and outline are
   /// glass tinted with it, plain draws nothing until pressed. Before iOS 26, and under reduce
   /// transparency or increased contrast, the material paints its fallback.
+  var fillRole: Tokens.Color? {
+    switch tone ?? .accent {
+    case .neutral: nil
+    case .accent, .vivid: .primary
+    case .support: .secondary
+    case .action: .tertiary
+    case .success: .success
+    case .warning: .warning
+    case .danger: .error
+    case .info: .info
+    }
+  }
+
   var material: BloomMaterial {
     switch appearance {
-    case .solid, .glassProminent: .glassProminent(.primary)
-    case .subtle, .outline: .glass(.regular, tint: .primary, opacity: MaterialTokens.opacity(.subtle), interactive: true)
+    case .solid, .glassProminent:
+      fillRole.map(BloomMaterial.glassProminent) ?? .glass(.regular, interactive: true)
+    case .subtle, .outline:
+      .glass(.regular, tint: fillRole, opacity: MaterialTokens.opacity(.subtle), interactive: true)
     case .plain: .flat
     case .glass: .glass(.regular, interactive: true)
     }
   }
 
-  var ink: Tokens.Color {
-    switch appearance {
-    case .solid, .glassProminent: .onPrimary
-    case .glass: .foreground
-    default: .primaryText
-    }
+  var inkKey: String {
+    guard let fillRole, appearance != .glass else { return "text" }
+    let prefix = fillRole.rawValue
+    return prefix + ((appearance == .solid || appearance == .glassProminent) ? "Foreground" : "SubtleForeground")
   }
 
   public var body: some View {
@@ -157,11 +173,21 @@ public struct Button<Label: View>: View {
     return label
       .bloomFont(m.font)
       .bloomWeight(m.weight)
-      .bloomForeground(BloomColor(ink))
+      .bloomForeground(themeKey: inkKey)
+      .opacity(isLoading ? 0 : 1)
+      .overlay {
+        if isLoading {
+          SwiftUI.ProgressView().controlSize(.small).tint(palette.color(inkKey))
+        }
+      }
       .padding(.horizontal, m.padding + m.labelPadding)
       .frame(minHeight: m.height)
       .bloomPress(material, in: Capsule(), pressedFill: appearance == .plain ? "primarySubtle" : nil) { action?() }
+      .disabled(isDisabled || isLoading)
   }
+
+  public func loading(_ value: Bool = true) -> Self { var b = self; b.isLoading = value; return b }
+  public func bloomDisabled(_ value: Bool = true) -> Self { var b = self; b.isDisabled = value; return b }
 
   public func size(_ size: Tokens.ControlSize) -> Self { var b = self; b.side = size; return b }
   public func style(_ style: Tokens.ButtonStyle) -> Self { var b = self; b.appearance = style; return b }
