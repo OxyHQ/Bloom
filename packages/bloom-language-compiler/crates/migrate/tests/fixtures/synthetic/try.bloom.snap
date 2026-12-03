@@ -1,0 +1,54 @@
+// try shapes: state writes before the first await, a destructured await, and a
+// block of several awaits (a `Result` closure, each await propagating).
+
+import { confirm, load, save, saveLogger, unsave } from "./api"
+
+private func resolveUrl(_ id: String) async -> String {
+  do {
+    let { data } = try await load(id)
+    return data.url
+  } catch { return id }
+}
+
+/// Outside a `try`, a rejection propagates (`try await`, the function `async throws`); a global regex is the stdlib `Regex`.
+private func warm(_ id: String) async throws {
+  let { data } = try await load(id)
+  saveLogger.debug(data.url.trimmed())
+}
+
+private func confirmUnsave(_ id: String) async throws {
+  if !((try await confirm("Remove?"))) { return }
+  saveLogger.debug(id)
+}
+
+public struct SaveToggle: View {
+  let id: String
+  let saved: Bool
+  @State private var busy = false
+  @State private var failed = false
+
+  func onToggle() async {
+    defer { busy = false }
+    do {
+      busy = true
+      saveLogger.debug("toggling")
+      if saved { try await unsave(id) } else { try await save(id) }
+      failed = false
+    } catch { failed = true }
+  }
+
+  func onLoad() async {
+    do {
+      busy = true
+      let url = await resolveUrl(id)
+      saveLogger.debug(url)
+    } catch { failed = true }
+  }
+
+  var body: some View {
+    Button(Text(failed ? "Retry" : saved ? "Saved" : "Save"))
+    .disabled(busy)
+    .onPress { task { await onToggle() } }
+    .onLongPress { task { await onLoad() } }
+  }
+}

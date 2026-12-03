@@ -970,13 +970,14 @@ function kbd(d: ControlDraw): ReactElement {
 
 function errorBoundary(d: ControlDraw): ReactElement {
   const fallback = d.own('fallback')?.value;
-  // A view of what it caught is drawn where the boundary is, as a view is.
+  // A view of what it caught is drawn where the boundary is, reading what it takes
+  // there only when it is drawn (`later`): the boundary itself reads nothing.
   const drawn =
     typeof fallback === 'function'
-      ? (context: ErrorBoundaryFallbackContext) => d.render(fallback(context))
+      ? (context: ErrorBoundaryFallbackContext) => d.later(fallback(context))
       : fallback === undefined
         ? undefined
-        : d.render(fallback);
+        : d.later(fallback);
   return d.component(
     BloomErrorBoundary,
     {

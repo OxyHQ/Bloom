@@ -220,6 +220,9 @@ struct Emitter<'a> {
     problems: Vec<Problem>,
     /// The view being emitted uses `task { }`: it needs a coroutine scope.
     needs_scope: bool,
+    /// The view moves with `push(href:)` / `replace(href:)`: it reads the navigator and the URL
+    /// opener (`Environment.navigator`, `Environment.openUri`) where it draws.
+    needs_navigator: bool,
     /// Names bound in the current function to their Bloom types, where known (receivers).
     locals: Vec<HashMap<String, String>>,
     /// `$0` in the closure being emitted is Kotlin's `it`.
@@ -275,6 +278,10 @@ struct Emitter<'a> {
     /// The program is emitted for islands (`bloom-native emit --module …`): its views are drawn in a
     /// host's screen, which draws the screen's chrome.
     island_target: bool,
+    /// The spans of the view being emitted's root views (its body's own, through `if` and
+    /// ternaries): the screen's root view. `.onBack` puts the header's back arrow only there; on an
+    /// inner view (a confirmation box) it is only the platform's BACK.
+    root_views: Vec<Span>,
     /// Copy-on-write (the checker's `copy_on_write`): the `var`s that own their array or
     /// dictionary (a `MutableList`/`MutableMap`, written in place) and the reads that copy one.
     cow: bloom_lang::backend::Cow,
@@ -355,6 +362,34 @@ impl InitMode {
     /// The local that holds field `name` while the `init` builds the value.
     fn local(&self, name: &str) -> String {
         if self.clash.contains(name) { format!("{name}_") } else { kw(name) }
+    }
+}
+
+/// The spans of a view body's root views: its own expressions, and the branches of an `if` or a
+/// ternary at its top (each branch is the screen's root while it is drawn).
+fn root_views(stmts: &[Stmt], out: &mut Vec<Span>) {
+    fn expr(e: &Expr, out: &mut Vec<Span>) {
+        match &e.kind {
+            ExprKind::Paren(inner) => expr(inner, out),
+            ExprKind::Ternary(_, a, b) => {
+                expr(a, out);
+                expr(b, out);
+            }
+            ExprKind::If(i) => {
+                root_views(&i.then.stmts, out);
+                match i.otherwise.as_deref() {
+                    Some(Else::Block(b)) => root_views(&b.stmts, out),
+                    Some(Else::If(e)) => expr(e, out),
+                    None => {}
+                }
+            }
+            _ => out.push(e.span),
+        }
+    }
+    for stmt in stmts {
+        if let StmtKind::Expr(e) = &stmt.kind {
+            expr(e, out);
+        }
     }
 }
 
@@ -564,12 +599,11 @@ fn category(name: &str) -> &'static str {
 /// `Modifier` extension of the runtime (`Modifier.bloomPadding`). Text traits, environment
 /// values and a node's own options are its parameters.
 fn universal(name: &str) -> bool {
-    // Of the motion modifiers, `.scrollLinked` (the view's transform and opacity through the scroll)
-    // is the one the runtime draws on any view; `scale`, `rotation` and `anchor` are not yet.
+    // The runtime draws both scroll-linked transforms and fixed rotations on any view.
     name == "onTapGesture"
-        || name == "disabled"
+        || matches!(name, "disabled" | "testID" | "liveRegion")
         || matches!(category(name), "layout" | "paint")
-        || (category(name) == "motion" && name == "scrollLinked")
+        || (category(name) == "motion" && matches!(name, "scrollLinked" | "rotation"))
 }
 
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
@@ -583,6 +617,9 @@ fn node_owns(node: &str, name: &str) -> bool {
             | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "Field" | "Label" | "Item", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
+            // A menu's `.label` names it (not the screen's chrome); a menu row's `.subtitle` is its own.
+            | ("Menu", "label")
+            | ("Item", "subtitle")
     )
 }
 
@@ -624,12 +661,15 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Video", "videoGravity") => "VideoGravity",
         ("Video", "controls") => "VideoControls",
         (_, "corner") => "Corner",
+        (_, "rotation") => "Rotation",
+        (_, "liveRegion") => "LiveRegion",
         // `ActionBar.tint`: the bar's surface (`engagementBarTone`), not an action's tone.
         ("ActionBar", "tint") => "EngagementBarTone",
         ("Divider", "tint") => "Colors",
         (_, "tint") => "Tone",
         (_, "icon") => "Icons",
         (_, "edge") => "Edge",
+        (_, "headerPlacement") => "ChromePlacement",
         (_, "length") => "Length",
         (_, "weight") => "Weight",
         (_, "leading") => "Leading",
@@ -661,6 +701,7 @@ impl<'a> Emitter<'a> {
             file,
             problems: Vec::new(),
             needs_scope: false,
+            needs_navigator: false,
             locals: vec![HashMap::new()],
             shorthand_it: false,
             fresh: 0,
@@ -683,6 +724,7 @@ impl<'a> Emitter<'a> {
             static_owner: None,
             island: None,
             island_target: false,
+            root_views: Vec::new(),
             cow: bloom_lang::backend::copy_on_write(&file.lowered, &file.checked),
             inout_params: Default::default(),
             inout_boxes: HashMap::new(),
@@ -2465,7 +2507,12 @@ impl<'a> Emitter<'a> {
             let mut body = self.class_body(name, &members, 1);
             if self.routable(name) {
                 // `Routable`: the case's path, `/settings` (the router's table, `navigation.rs`).
-                body.push_str("  override val routeSegments: List<String> get() = listOf(name)\n");
+                body.push_str(
+                    "  override val routeSegments: List<String> get() = listOf(routeSegment(name))\n",
+                );
+                // The way back, for a deep link: the case whose name is the path's one segment.
+                body.push_str("  override val routeTable: RouteTable? get() = Companion\n\n");
+                body.push_str("  companion object : RouteTable {\n    override fun route(segments: List<String>): Any? =\n      if (segments.size == 1) entries.firstOrNull { routeSegment(it.name) == segments[0] } else null\n  }\n");
             }
             let _ = write!(out, "{vis}enum class {name}{ctor}{supers} {{\n  {}", cases.join(", "));
             if body.is_empty() {
@@ -2495,13 +2542,19 @@ impl<'a> Emitter<'a> {
             let class = case_class(&v.name.name);
             // `Routable`: the case's path, its name then its values (`/post/42`), as the router's
             // table writes it (`navigation.rs`).
+            // An Optional last value that is `none` is left off the path (`/search`).
+            let optional_last = v.payload.last().is_some_and(|p| matches!(p.ty.kind, TypeKind::Optional(_)));
             let route = |fields: &[String]| {
-                let mut segments = vec![format!("{:?}", v.name.name)];
-                segments.extend(fields.iter().map(|f| format!("{f}.toString()")));
-                format!(
-                    " {{ override val routeSegments: List<String> get() = listOf({}) }}",
-                    segments.join(", ")
-                )
+                let mut segments = vec![format!("{:?}", route_segment(&v.name.name))];
+                let required = if optional_last { fields.len() - 1 } else { fields.len() };
+                segments.extend(fields[..required].iter().map(|f| format!("{f}.toString()")));
+                let list = format!("listOf({})", segments.join(", "));
+                let list = if optional_last {
+                    format!("{list} + listOfNotNull({}?.toString())", fields[required])
+                } else {
+                    list
+                };
+                format!(" {{ override val routeSegments: List<String> get() = {list} }}")
             };
             let routable = self.routable(name);
             if v.payload.is_empty() {
@@ -2536,11 +2589,77 @@ impl<'a> Emitter<'a> {
         let saved = std::mem::replace(&mut self.unsafe_variance, names.clone());
         let body = self.class_body(name, &members, 1);
         self.unsafe_variance = saved;
+        if self.routable(name) && names.is_empty() {
+            out.push('\n');
+            out.push_str(&self.route_table(e));
+        }
         if !body.is_empty() {
             out.push('\n');
             out.push_str(&body);
         }
         out.push_str("}\n");
+        out
+    }
+
+    /// A `Routable` enum's way back from a path to a route (a deep link, `Navigation.open`): each
+    /// case whose values a path segment can hold (text, numbers, `Bool`), by its name and its
+    /// values' segments (`/post/42` is `.post(id: "42")`), as the router's table writes them.
+    fn route_table(&mut self, e: &EnumDecl) -> String {
+        let mut out = String::from(
+            "  override val routeTable: RouteTable? get() = Companion\n\n  companion object : RouteTable {\n    override fun route(segments: List<String>): Any? {\n",
+        );
+        for v in &e.variants {
+            let class = upper_first(&v.name.name);
+            let n = v.payload.len();
+            // Only the last value may be absent, and only when it is Optional.
+            let optional_last = v.payload.last().is_some_and(|p| matches!(p.ty.kind, TypeKind::Optional(_)));
+            let mut values = Vec::new();
+            for (i, p) in v.payload.iter().enumerate() {
+                let ty = self.ty(&p.ty);
+                let optional = optional_last && i + 1 == n;
+                let base = ty.trim_end_matches('?');
+                // A required value from its segment; an Optional last one `null` when left off.
+                let (at, or) = if optional {
+                    (format!("segments.getOrNull({})", i + 1), "")
+                } else {
+                    (format!("segments[{}]", i + 1), " ?: return null")
+                };
+                let q = if optional { "?" } else { "" };
+                let value = match base {
+                    "String" => at,
+                    "Long" => format!("{at}{q}.toLongOrNull(){or}"),
+                    "Int" => format!("{at}{q}.toIntOrNull(){or}"),
+                    "Double" => format!("{at}{q}.toDoubleOrNull(){or}"),
+                    "Boolean" => format!("{at}{q}.toBooleanStrictOrNull(){or}"),
+                    // A value no path segment holds: no link opens this case.
+                    _ => {
+                        values.clear();
+                        break;
+                    }
+                };
+                values.push(value);
+            }
+            if values.len() != n {
+                continue;
+            }
+            let size = if optional_last {
+                format!("(segments.size == {} || segments.size == {})", n, n + 1)
+            } else {
+                format!("segments.size == {}", n + 1)
+            };
+            let _ = writeln!(out, "      if ({size} && segments[0] == {:?}) {{", route_segment(&v.name.name));
+            if v.payload.is_empty() {
+                let _ = writeln!(out, "        return {class}");
+            } else {
+                for (i, value) in values.iter().enumerate() {
+                    let _ = writeln!(out, "        val v{i} = {value}");
+                }
+                let args: Vec<String> = (0..values.len()).map(|i| format!("v{i}")).collect();
+                let _ = writeln!(out, "        return {class}({})", args.join(", "));
+            }
+            out.push_str("      }\n");
+        }
+        out.push_str("      return null\n    }\n  }\n");
         out
     }
 
@@ -3484,6 +3603,7 @@ impl<'a> Emitter<'a> {
 
     fn view_text_in(&mut self, vis: &str, v: &ViewDecl) -> String {
         self.needs_scope = false;
+        self.needs_navigator = false;
         let mut props = Vec::new();
         let mut scope = HashMap::new();
         for p in v.params.iter().flatten() {
@@ -3623,11 +3743,19 @@ impl<'a> Emitter<'a> {
                 Member::Effect(e) => {
                     // A `return` in it leaves the effect's lambda: `return@LaunchedEffect`; its top-level
                     // `defer`s are its cleanup.
-                    let saved = self.return_label.replace("LaunchedEffect".into());
+                    // `.onScreenFocus`/`.onScreenBlur`: the runtime's `ScreenFocusEffect` runs the body
+                    // each time the screen comes into focus and cancels it (its `defer`s) when it
+                    // loses it (core42's `screen-focus-kotlin-spec.md`).
+                    let label = if e.focus { "ScreenFocusEffect" } else { "LaunchedEffect" };
+                    let saved = self.return_label.replace(label.into());
                     let outer = self.effect_body.replace(2);
                     let inner = self.block(&e.body.stmts, 2, Mode::Unit);
                     self.effect_body = outer;
                     self.return_label = saved;
+                    if e.focus {
+                        let _ = writeln!(body, "  ScreenFocusEffect {{\n{inner}  }}");
+                        continue;
+                    }
                     let key = match &e.id {
                         Some(id) if !matches!(id.kind, ExprKind::Unit) => self.expr(id),
                         _ => "Unit".into(),
@@ -3639,11 +3767,20 @@ impl<'a> Emitter<'a> {
                 Member::Equal(_) => {}
             }
         }
+        let mut roots = Vec::new();
+        root_views(&v.body.stmts, &mut roots);
+        let outer_roots = std::mem::replace(&mut self.root_views, roots);
         let drawn = self.view_block(&v.body.stmts, 1, Some("modifier"));
+        self.root_views = outer_roots;
         self.modifier_content = outer_content;
         self.dropped_refs.clear();
         self.locals.pop();
         let scope_line = if self.needs_scope { "  val scope = rememberBloomScope()\n" } else { "" };
+        let navigator_line = if self.needs_navigator {
+            "  val bloomNavigator = Environment.navigator\n  val bloomOpenUri = Environment.openUri\n"
+        } else {
+            ""
+        };
         // A stateless one-node view (the TypeScript backend's `inlineView`) is an inline
         // composable: no restart scope or skipping of its own, its body drawn in its caller's,
         // as it costs no component on React Native. Its lambdas are `noinline` (they are passed
@@ -3666,7 +3803,7 @@ impl<'a> Emitter<'a> {
         };
         let (generics, where_clause) = self.view_type_params(v);
         format!(
-            "@Composable\n{vis}{head}fun {generics}{}({}){where_clause} {{\n{scope_line}{body}{drawn}}}\n",
+            "@Composable\n{vis}{head}fun {generics}{}({}){where_clause} {{\n{scope_line}{navigator_line}{body}{drawn}}}\n",
             v.name.name,
             props.join(", ")
         )
@@ -5311,6 +5448,24 @@ impl<'a> Emitter<'a> {
             }
             // A view value (a prop of type `View`): drawn by calling it.
             ExprKind::Name(n) if matches!(self.ty_of(e), Some(Ty::View(_))) => format!("{p}{}()\n", kw(n)),
+            // `Redirect(to: href)`: draws nothing; once it appears, the runtime's navigator puts the
+            // path in place of the route in front (expo-router's `<Redirect href>`). The navigator
+            // and the path are read in the composition, the replace runs in the effect.
+            ExprKind::Call(call)
+                if self.file.checked.calls.get(&e.id) == Some(&bloom_lang::backend::CallRes::Redirect) =>
+            {
+                let href = call.args.first().map_or_else(|| "\"/\"".to_string(), |a| self.expr(&a.value));
+                format!(
+                    "{p}run {{\n{p}  val bloomRedirectNavigator = Environment.navigator\n{p}  val bloomRedirectTo = {href}\n{p}  LaunchedEffect(Unit) {{ bloomRedirectNavigator.replace(bloomRedirectTo) }}\n{p}}}\n"
+                )
+            }
+            // `Slot()`: where a layout draws the route below it; the runtime's `Slot()` composable
+            // (core42's `slot-kotlin-spec.md`).
+            ExprKind::Call(_)
+                if self.file.checked.calls.get(&e.id) == Some(&bloom_lang::backend::CallRes::Slot) =>
+            {
+                format!("{p}Slot()\n")
+            }
             _ => match self.view_expr(e, indent, modifier) {
                 Some(text) => text,
                 // A node of Bloom's the runtime does not draw yet (`Header`): reported.
@@ -5451,6 +5606,23 @@ impl<'a> Emitter<'a> {
         let press_fade = chain.mods.iter().find(|(name, _)| *name == "pressFade").map(|(_, call)| {
             call.args.first().and_then(|a| self.opacity_value(&a.value)).unwrap_or_else(|| "0.2".into())
         });
+        // `.onBack(action)`: the platform's BACK (the button, the gesture) runs `action` while it is
+        // set; `none` leaves BACK to what is under it: an outer view's `.onBack`, the navigation
+        // host's Back, then the activity (it leaves the app). The runtime's `OnBack` goes before
+        // the view, so a view's handler registers before its content's and the innermost wins
+        // (Compose's back dispatcher runs the handler registered last). On the island target the
+        // host's screen (React Native's) handles BACK, as it draws the rest of the screen's chrome.
+        let mut on_back = String::new();
+        if !self.island_target && !node_owns(chain.name, "onBack") {
+            // Two on one view: the first (the innermost) registers last, so it wins.
+            for (_, call) in chain.mods.iter().filter(|(name, _)| *name == "onBack").rev() {
+                let action = match call.trailing.as_deref() {
+                    Some(c) => self.closure(c),
+                    None => call.args.first().map_or_else(|| "null".into(), |a| self.press_action(&a.value)),
+                };
+                let _ = writeln!(on_back, "{p}OnBack({action})");
+            }
+        }
         // `.borderStyle(.dashed)`: the view's border's line (React Native's `borderStyle`), drawn
         // by its `.border`.
         let mut border_style: Option<String> = None;
@@ -5532,11 +5704,14 @@ impl<'a> Emitter<'a> {
                 // the host's screen (React Native's) draws it, so an island's view ignores it; on any
                 // other target it is reported until that host exists.
                 // (A node that gives one its own meaning keeps it: `GroupedSection`'s `title`.)
+                // `.onBack` is the platform's BACK as well, drawn above (`on_back`).
                 n if category(n) == "screen" && !node_owns(chain.name, n) => {
                     // In an island the host's screen (React Native's) draws it; in a module of the
                     // native host (one that is not an island) the runtime's `ScreenChrome` does
-                    // (below).
-                    if self.island.is_none() {
+                    // (below). `.onBack` gives the header its back arrow only on the screen's root
+                    // view; on an inner view it is only the platform's BACK (`on_back`).
+                    let inner_back = n == "onBack" && !self.root_views.contains(&e.span);
+                    if self.island.is_none() && !inner_back {
                         screen_mods.push((n, call));
                     }
                 }
@@ -5705,7 +5880,7 @@ impl<'a> Emitter<'a> {
             }
             None => drawn,
         };
-        Some(format!("{drawn}{effects}"))
+        Some(format!("{on_back}{drawn}{effects}"))
     }
 
     /// The first node `e` builds (outside its closures) that the runtime does not draw, and where.
@@ -5751,6 +5926,31 @@ impl<'a> Emitter<'a> {
                         let v = self.token_or_expr("Text", "foregroundStyle", &a.value);
                         own.push(format!("background = {v}"));
                     }
+                }
+                // `.footer { … }`: the screen's own bar at its foot (a sign-in banner, a reply
+                // prompt), over the content, which keeps its room clear. Its options (placement,
+                // keyboard) are the web's and React Native's.
+                "footer" => {
+                    if call.args.len() > 1 {
+                        self.unsupported(call.args[1].value.span, "`.footer`'s options on the native host");
+                    }
+                    let view = self.footer_view(call, indent + 1);
+                    own.push(format!("footer = {view}"));
+                }
+                // `.headerPlacement(.overlay)`: the header paints over the content, which starts at
+                // the screen's top (a profile's banner under it); a list's sticky rows still pin
+                // below it.
+                "headerPlacement" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.token_or_expr("Screen", "headerPlacement", &a.value);
+                        own.push(format!("headerPlacement = {v}"));
+                    }
+                }
+                // `.replacesBottomBar()`: while the screen is in front, its footer takes the place
+                // of the app's bottom bar.
+                "replacesBottomBar" => {
+                    let v = call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+                    own.push(format!("replacesBottomBar = {v}"));
                 }
                 "title" => {
                     if let Some(a) = call.args.first() {
@@ -5836,9 +6036,14 @@ impl<'a> Emitter<'a> {
                 }
             }
         }
-        // A screen whose only chrome modifiers are its own (`.ownScreen()`, `.screenBackground`)
-        // draws no header.
-        let chromed = mods.iter().any(|(n, _)| !matches!(*n, "ownScreen" | "screenBackground"));
+        // A screen whose only chrome modifiers are its own (`.ownScreen()`, `.screenBackground`,
+        // `.footer`, `.replacesBottomBar`) draws no header.
+        let chromed = mods.iter().any(|(n, _)| {
+            !matches!(
+                *n,
+                "ownScreen" | "screenBackground" | "footer" | "replacesBottomBar" | "headerPlacement"
+            )
+        });
         let header = if none || !chromed {
             "null".to_string()
         } else {
@@ -5855,6 +6060,26 @@ impl<'a> Emitter<'a> {
     }
 
     /// A toolbar's views (`.toolbar { … }` or `.toolbar(a, b)`), as a composable lambda.
+    /// `.footer`'s view, its trailing closure or its first argument, as a composable lambda.
+    fn footer_view(&mut self, call: &Call, indent: usize) -> String {
+        let p = pad(indent);
+        let mut inner = String::new();
+        if let Some(c) = call.trailing.as_deref() {
+            self.scopes.push("other");
+            inner.push_str(&self.view_block(&c.body, indent + 1, None));
+            self.scopes.pop();
+        } else if let Some(a) = call.args.first() {
+            match self.view_expr(&a.value, indent + 1, None) {
+                Some(text) => inner.push_str(&text),
+                None => {
+                    let what = self.unsupported(a.value.span, "this footer");
+                    inner.push_str(&format!("{}{what}\n", pad(indent + 1)));
+                }
+            }
+        }
+        format!("{{\n{inner}{p}}}")
+    }
+
     fn chrome_views(&mut self, call: &Call, indent: usize) -> String {
         let p = pad(indent);
         let mut inner = String::new();
@@ -6109,6 +6334,8 @@ impl<'a> Emitter<'a> {
                     ("corner", _) => "corner",
                     ("padding" | "margin", _) => "spacing",
                     ("background", _) => "background",
+                    ("rotation", _) => "rotation",
+                    ("liveRegion", _) => "liveRegion",
                     ("alignSelf", _) => "alignSelf",
                     _ => "value",
                 };
@@ -6740,6 +6967,15 @@ impl<'a> Emitter<'a> {
                     self.unsupported(a.value.span, "a list row's subtitle view (a string is drawn)");
                     continue;
                 }
+                // A menu row's key chord and a menu's own actions are not drawn on Kotlin yet.
+                ("Item", "shortcut", _) => {
+                    self.unsupported(m.callee.span, format!("a menu row's `.{name}`"));
+                    continue;
+                }
+                ("Menu", "actions", _) => {
+                    self.unsupported(m.callee.span, format!("a menu's `.{name}`"));
+                    continue;
+                }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
                 ("FollowButton", "material" | "iconOnly", _) => {
                     self.unsupported(m.callee.span, format!("the follow button's `.{name}()`"));
@@ -7248,7 +7484,8 @@ impl<'a> Emitter<'a> {
         out
     }
 
-    /// One run: a string, or `Text(s)` with its colour, weight, decoration, link or press.
+    /// One run: a string, or `Text(s)` with its colour, weight, size, highlight, decoration, link
+    /// or press.
     fn text_run(&mut self, e: &Expr) -> String {
         match &e.kind {
             ExprKind::Paren(inner) => return self.text_run(inner),
@@ -7283,6 +7520,17 @@ impl<'a> Emitter<'a> {
                     parts.push(format!("{param} = {value}"));
                 }
                 ("link", Some(a)) => parts.push(format!("href = {}", self.expr(&a.value))),
+                // `.font("11")`: the run's size (and the token's weight when the run sets none).
+                ("font", Some(a)) => {
+                    parts.push(format!("font = {}", self.token_or_expr("Text", "font", &a.value)))
+                }
+                // `.background(.surface)`: a highlight behind the run's glyphs (SpanStyle's).
+                ("background", Some(a)) => {
+                    parts.push(format!("background = {}", self.token_or_expr("Text", "background", &a.value)))
+                }
+                // React Native's Android ignores `borderRadius` on a nested Text, and a span has no
+                // accessibility label of its own (the paragraph's text is read): neither draws.
+                ("corner" | "label", _) => {}
                 ("onPress", _) => {
                     let action = match call.trailing.as_deref() {
                         Some(c) => self.closure(c),
@@ -8285,6 +8533,24 @@ impl<'a> Emitter<'a> {
             return self.call(_e, &plain);
         }
         match self.file.checked.calls.get(&_e.id) {
+            // `push(href: "/post/42")`, `replace(href:)`: the runtime navigator's move, read where
+            // the view draws; a web URL opens outside the app (`\.openURL`'s opener).
+            Some(bloom_lang::backend::CallRes::NavigateHref { replace }) => {
+                let move_name = if *replace { "replace" } else { "push" };
+                if !self.in_view {
+                    return self.unsupported(
+                        call.callee.span,
+                        format!(
+                            "`{move_name}(href:)` outside a view (the navigator is read where a view draws)"
+                        ),
+                    );
+                }
+                self.needs_navigator = true;
+                let href = call.args.first().map_or_else(|| "\"/\"".to_string(), |a| self.expr(&a.value));
+                return format!(
+                    "run {{ val bloomHref = {href}; if (bloomHref.startsWith(\"http://\") || bloomHref.startsWith(\"https://\")) {{ bloomOpenUri(bloomHref) }} else {{ bloomNavigator.{move_name}(bloomHref) }}; Unit }}"
+                );
+            }
             // `Int(exactly: x)`: `x` when it is a whole number in `Int`'s range, else `none`.
             Some(bloom_lang::backend::CallRes::Exactly) if call.args.len() == 1 => {
                 return format!("bloomExactly(({}).toDouble())", self.expr(&call.args[0].value));
@@ -8408,11 +8674,15 @@ impl<'a> Emitter<'a> {
                 }
                 return format!("{}.copy({})", wrap_postfix(&b), args.join(", "));
             }
-            // `Tab(rawValue: s)`: the case of that raw value, or `none`.
+            // `Tab(rawValue: s)`: the case of that raw value, or `none`. The lookup's parameter is
+            // named: an implicit `it` would shadow a closure's `$0` in `s` (`{ Kind(rawValue: $0) }`
+            // compared each case with itself).
             Some(bloom_lang::backend::CallRes::RawInit(def)) if call.args.len() == 1 => {
                 let name = self.file.checked.defs.get(*def).map(|d| d.name.clone()).unwrap_or_default();
                 let v = self.expr(&call.args[0].value);
-                return format!("{name}.entries.firstOrNull {{ it.rawValue == {v} }}");
+                self.fresh += 1;
+                let e = format!("entry{}", self.fresh);
+                return format!("{name}.entries.firstOrNull {{ {e} -> {e}.rawValue == {v} }}");
             }
             // `Set(xs)`, `Map(pairs)`, `Set<Int>()`: a collection of the elements, or an empty one.
             Some(bloom_lang::backend::CallRes::Collection(ty)) => {
@@ -9344,4 +9614,21 @@ fn names(set: &BTreeSet<String>) -> String {
 /// Whether an item is declared `@MainActor`.
 fn is_main_actor(item: &Item) -> bool {
     item.modifiers.attrs.iter().any(|a| a.name.name == "MainActor")
+}
+
+/// A `Routable` case's path segment: its name in kebab-case (`trendGraph` is `trend-graph`), as
+/// the router's table spells it (bloomc's `navigation::segment`, `routing.ts`'s `routeSegment`).
+fn route_segment(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if c.is_ascii_uppercase() {
+            if !out.is_empty() {
+                out.push('-');
+            }
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }

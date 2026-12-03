@@ -1,0 +1,15 @@
+// `Kind(rawValue: $0)` inside a closure: the case lookup names its own parameter, so the
+// closure's `$0` (Kotlin's `it`) is not shadowed by the lookup's (each case compared with
+// itself, a silent miss). native-postitem-9's post kinds.
+
+public enum Kind: String {
+  case note, reply, repost
+}
+
+public func kindOf(_ raw: String?) -> Kind? {
+  raw.flatMap { Kind(rawValue: $0) }
+}
+
+public func kinds(_ names: [String]) -> [Kind] {
+  names.compactMap { Kind(rawValue: $0) }
+}

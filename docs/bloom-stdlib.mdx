@@ -1494,7 +1494,9 @@ The routes are the enum's cases: `bloom build` reads the enum from the module gr
 writes the router's route table from it (each case a route, its associated values the
 route's typed parameters, `sheets:` presented over the stack, `tabs:` the tab bar's
 pages), so a deep link (`<app>://post/42`, a web URL) opens the screen the
-`destination` draws for `Route.post(id: "42")`.
+`destination` draws for `Route.post(id: "42")`. A case's path segment is its name in
+kebab-case (`case trendGraph` is `/trend-graph`), and an Optional last value may be left
+off (`case search(query: String?)` is `/search` and `/search/<query>`).
 
 ### `protocol Routable`
 
@@ -1522,7 +1524,11 @@ Goes to `route` in place of the screen in front.
 
 ### `func dismiss()`
 
-Back to the screen under this one (or closes the sheet in front).
+Back to the screen under this one (or closes the sheet in front). On an expo-router app that registers no stack, expo-router's `router.back()`.
+
+### `func canDismiss() -> Bool`
+
+Whether `dismiss()` has somewhere to go back to: a screen under this one, a tab other than the first, or (with no stack registered) expo-router's history.
 
 ### `func href<R>(_ route: R) -> String`
 

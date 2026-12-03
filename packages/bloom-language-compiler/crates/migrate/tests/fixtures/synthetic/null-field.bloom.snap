@@ -1,0 +1,14 @@
+// A record field TS declares `T | null` is `@jsNull` (an optional one `@jsNull var … = none`), so TS builds it with `null`.
+
+public struct Counts {
+  @jsNull let replies: Float?
+  let likes: Float
+  @jsNull var saves: Float? = none
+}
+
+public struct Count: View {
+  let counts: Counts
+  var body: some View {
+    Text("\(counts.replies ?? counts.likes)")
+  }
+}

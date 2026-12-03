@@ -1,0 +1,44 @@
+// React Native's FlatList as Bloom's VirtualList (main's ruling: a behaviour proof, render-2's list
+// trace): the data and a named row are the list and its trailing row, and keyExtractor,
+// keyboardShouldPersistTaps, the empty, header and footer content and onEndReached are its
+// modifiers. A list with a prop the trace has not proven (a class, an end threshold) stays React
+// Native's.
+
+public struct Lane {
+  let id: String
+  let name: String
+}
+
+private let keyExtractor = { lane: Lane in lane.id }
+
+public struct LanePicker: View {
+  let lanes: [Lane]
+  let onMore: () -> Unit
+  func renderItem(_ item: Lane) -> View { Text(item.name) }
+
+  var body: some View {
+    VStack {
+      VirtualList(lanes) { item in renderItem(item) }
+      .itemKey(keyExtractor)
+      .emptyState(Text("No lanes"))
+      .onEndReached(onMore)
+      .keyboardTaps(.handled)
+    }
+  }
+}
+
+// An inline row is the trailing row; an end threshold is onEndReached's, hidden scroll indicators
+// `.scrollbar(.never)`, and the list's classes the modifiers the codemod writes for them.
+public struct Results: View {
+  let lanes: [Lane]
+  let onMore: () -> Unit
+  var body: some View {
+    VStack {
+      VirtualList(lanes) { item in Text(item.name) }
+      .itemKey(keyExtractor)
+      .onEndReached(onMore, 0.4)
+      .scrollbar(.never)
+      .frame(maxHeight: "300")
+    }
+  }
+}

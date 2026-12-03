@@ -348,7 +348,7 @@ fun ScrollView(
   // The screen's chrome (the floating header and bar) keeps its room at either end of the scroll.
   val chrome = LocalChromeInsets.current
   Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top))
+    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top - chrome.underlay))
     Column(
       Modifier.fillMaxWidth().then(contentModifier),
       verticalArrangement = Arrangement.spacedBy(contentSpacing),
@@ -428,9 +428,30 @@ fun <T : Identifiable> VirtualList(
   LazyColumn(
     modifier.fillMaxSize(),
     state = state,
-    contentPadding = androidx.compose.foundation.layout.PaddingValues(top = chrome.top, bottom = chrome.bottom),
+    // Under an overlaid header the first content starts at the screen's top: the header item is
+    // drawn risen by the underlay (and takes that much less room), so the padding, where a sticky
+    // row pins, stays below the whole header; without a header item, the padding is the rest.
+    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+      top = if (headerContent == null) chrome.top - chrome.underlay else chrome.top,
+      bottom = chrome.bottom,
+    ),
   ) {
-    if (headerContent != null) item(key = LIST_HEADER, contentType = LIST_HEADER) { headerContent() }
+    if (headerContent != null) {
+      item(key = LIST_HEADER, contentType = LIST_HEADER) {
+        val rise = chrome.underlay
+        if (rise > 0.dp) {
+          Box(
+            Modifier.layout { measurable, constraints ->
+              val placeable = measurable.measure(constraints)
+              val by = rise.roundToPx().coerceAtMost(placeable.height)
+              layout(placeable.width, placeable.height - by) { placeable.place(0, -by) }
+            },
+          ) { headerContent() }
+        } else {
+          headerContent()
+        }
+      }
+    }
     if (items.isEmpty() && emptyState != null) item(key = LIST_EMPTY, contentType = LIST_EMPTY) { emptyState() }
     // The rows as runs between the sticky ones, each run one interval of the lazy list.
     var from = 0
@@ -443,7 +464,19 @@ fun <T : Identifiable> VirtualList(
       }
       if (at < items.size) {
         val item = items[at]
-        stickyHeader(key = item.id, contentType = LIST_STICKY) { row(VirtualListRow(item, at.toLong())) }
+        val key = item.id
+        stickyHeader(key = key, contentType = LIST_STICKY) {
+          // Compose pins a sticky row at the viewport's top edge, over the list's top padding:
+          // moved down by as much as it is pinned above the content's start, it pins below the
+          // floating header, as Bloom's sticky rows do (read in the layer: no recomposition).
+          Box(
+            Modifier.graphicsLayer {
+              val info = state.layoutInfo
+              val offset = info.visibleItemsInfo.firstOrNull { it.key == key }?.offset ?: 0
+              translationY = (-offset).coerceIn(0, info.beforeContentPadding).toFloat()
+            },
+          ) { row(VirtualListRow(item, at.toLong())) }
+        }
       }
       from = at + 1
     }
@@ -627,7 +660,7 @@ fun Text(
   modifier: Modifier = Modifier,
 ) {
   val color = foreground ?: currentForeground
-  var style = textStyleOf(font, leading).copy(color = color, fontFamily = BloomFonts.sans())
+  var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
   if (tracking != null) style = style.copy(letterSpacing = tracking.em)
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
@@ -644,7 +677,9 @@ fun Text(
 
 /**
  * A run of a [Text] (`Text("a ", Text("b").foregroundStyle(.primary))`): its own colour, weight,
- * decoration, and a link (`href`, opened by the platform) or a press of its own.
+ * decoration, and a link (`href`, opened by the platform) or a press of its own. `font` sizes the
+ * run (its weight too when the run sets none); `background` highlights behind its glyphs, as React
+ * Native's nested Text's `backgroundColor` does on Android (whose nested Text ignores a radius).
  */
 class TextRun(
   val text: String,
@@ -655,6 +690,8 @@ class TextRun(
   val strike: Boolean = false,
   val href: String? = null,
   val onPress: (() -> Unit)? = null,
+  val font: androidx.compose.ui.text.TextStyle? = null,
+  val background: Color? = null,
 )
 
 /**
@@ -689,7 +726,7 @@ fun Text(
   modifier: Modifier = Modifier,
 ) {
   val color = foreground ?: currentForeground
-  var style = textStyleOf(font, leading).copy(color = color, fontFamily = BloomFonts.sans())
+  var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
   if (tracking != null) style = style.copy(letterSpacing = tracking.em)
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
@@ -701,7 +738,9 @@ fun Text(
       for (run in runs) {
         val span = androidx.compose.ui.text.SpanStyle(
           color = run.color ?: Color.Unspecified,
-          fontWeight = run.weight,
+          fontSize = run.font?.fontSize ?: androidx.compose.ui.unit.TextUnit.Unspecified,
+          fontWeight = run.weight ?: run.font?.fontWeight,
+          background = run.background ?: Color.Unspecified,
           fontStyle = if (run.italic) androidx.compose.ui.text.font.FontStyle.Italic else null,
           textDecoration = androidx.compose.ui.text.style.TextDecoration.combine(
             listOfNotNull(
@@ -737,12 +776,47 @@ fun Text(
  */
 object BloomFonts {
   @Volatile private var loaded: androidx.compose.ui.text.font.FontFamily? = null
+  @Volatile private var display: androidx.compose.ui.text.font.FontFamily? = null
+
+  /**
+   * The family a display step of the ramp carries (`Font.title2Bold`, `Font.largeTitle`…): a
+   * marker [of] draws as BlomusModernus. Bloom sets `large-title-*`, `display-*` and
+   * `title-1/2/3-*` in its display face (`Typography.tsx`'s `isDisplayVariant`).
+   */
+  val displayFace: androidx.compose.ui.text.font.FontFamily =
+    androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("bloom-display", android.graphics.Typeface.NORMAL))
 
   @Composable
   fun sans(): androidx.compose.ui.text.font.FontFamily {
     loaded?.let { return it }
     val context = androidx.compose.ui.platform.LocalContext.current
     return load(context).also { loaded = it }
+  }
+
+  /** The face [style] is drawn in: Bloom's display face for a display step, Inter for the rest. */
+  @Composable
+  fun of(style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.font.FontFamily =
+    if (style.fontFamily == displayFace) display() else sans()
+
+  /**
+   * BlomusModernus, its Regular (400) and Bold (700) cuts as one family, so a weight picks the cut
+   * as CSS font matching does (`fonts/display-face.ts`): above 500 the Bold, 500 and below the
+   * Regular, never a synthesized bold of the Regular. With no display face in the app's assets
+   * (`fonts/BlomusModernus-Regular.ttf`, `-Bold.ttf`), Inter.
+   */
+  @Composable
+  fun display(): androidx.compose.ui.text.font.FontFamily {
+    display?.let { return it }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val assets = context.applicationContext.assets
+    val regular = "fonts/BlomusModernus-Regular.ttf"
+    val bold = "fonts/BlomusModernus-Bold.ttf"
+    val present = listOf(regular, bold).all { runCatching { assets.open(it).close() }.isSuccess }
+    if (!present) return sans()
+    return androidx.compose.ui.text.font.FontFamily(
+      androidx.compose.ui.text.font.Font(regular, assets, androidx.compose.ui.text.font.FontWeight.Normal),
+      androidx.compose.ui.text.font.Font(bold, assets, androidx.compose.ui.text.font.FontWeight.Bold),
+    ).also { display = it }
   }
 
   private fun load(context: android.content.Context): androidx.compose.ui.text.font.FontFamily {
@@ -1036,10 +1110,14 @@ fun Button(
   loading: Boolean = false,
   // `.pressed(on)`: a toggle's state (`pressed`, `aria-pressed`); none for a plain button.
   pressed: Boolean? = null,
+  inverted: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val (font, weight) = buttonType(size)
-  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, loading = loading, pressed = pressed, modifier = modifier)
+  Button(
+    content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) },
+    onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, modifier = modifier,
+  )
 }
 
 /**
@@ -1070,6 +1148,9 @@ fun Button(
   pressed: Boolean? = null,
   // `.label("Share")`: what assistive technology reads (an icon-only button's name).
   label: String? = null,
+  // `.inverted()`: the theme's text colour as the fill and its background as the label, a
+  // high-contrast action (Bloom's `inverted`: a signed-out banner's "Create account").
+  inverted: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val named = if (label == null) modifier else modifier.semantics { contentDescription = label }
@@ -1083,6 +1164,7 @@ fun Button(
   // (`resolveCanonicalButtonPalette`'s `neutralBase`); plain, the secondary text.
   val neutral = tint == Tone.neutral
   val (rest, restFg) = when {
+    inverted -> Colors.foreground to Colors.background
     neutral && style == ButtonStyle.plain -> Colors.transparent to Colors.muted
     neutral && style != ButtonStyle.glass && style != ButtonStyle.glassProminent -> Colors.card to Colors.foreground
     else -> when (style) {

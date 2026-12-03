@@ -1251,11 +1251,30 @@ impl<'a> Emitter<'a> {
                 }
                 let shadowed =
                     |name: &str| frames.get(name).is_some_and(|(module, local)| *local && !*module);
+                // `push(href:)`, `replace(href:)`: the router's, never the standard library's
+                // `push(route)` the word was imported for, when no use of it is that one.
+                let href_moves: HashSet<&str> = self
+                    .ck
+                    .calls
+                    .values()
+                    .filter_map(|c| match c {
+                        CallRes::NavigateHref { replace } => Some(if *replace { "replace" } else { "push" }),
+                        _ => None,
+                    })
+                    .collect();
                 let specs: Vec<&ImportSpec> = specs
                     .iter()
                     .filter(|spec| {
                         let name = spec.name.name.as_str();
                         if synthesized && !spec.type_only && spec.alias.is_none() && shadowed(name) {
+                            return false;
+                        }
+                        if synthesized
+                            && !spec.type_only
+                            && spec.alias.is_none()
+                            && href_moves.contains(name)
+                            && !frames.contains_key(name)
+                        {
                             return false;
                         }
                         // Built for the DOM, a keyed query's hook is typed by the checker and
@@ -7427,6 +7446,33 @@ impl<'a> Emitter<'a> {
                 }
             }
             CallRes::Method { recv, name } => self.method(expr, call, recv, name),
+            // `Redirect(to: href)`: the language router's `<Redirect href>` (expo-router's, a deck
+            // panel's own on the web), under a name no import of the file's takes.
+            CallRes::Redirect => {
+                self.import_name(LANGUAGE, "Embed");
+                self.import_name("react/jsx-runtime", "jsx as $jsx");
+                self.import_name(ROUTER, "Redirect as $Redirect");
+                let href = call.args.first().map_or(Frag::of("\"/\""), |a| self.expr(&a.value));
+                let mut out = Frag::at(call.callee.span, "Embed($jsx($Redirect, { href: ");
+                out.f(href).s(" }))");
+                out
+            }
+            // `push(href: "/post/42")`, `replace(href:)`: the language router's moves, under names
+            // no import of the file's takes.
+            CallRes::NavigateHref { replace } => {
+                let move_name = if replace { "replace" } else { "push" };
+                if self.options.renderer == crate::Renderer::Dom {
+                    return self.dom_unsupported(
+                        call.callee.span,
+                        format!("`{move_name}(href:)` (the router's move)"),
+                    );
+                }
+                self.import_name(ROUTER, &format!("{move_name} as ${move_name}"));
+                let href = call.args.first().map_or(Frag::of("\"/\""), |a| self.expr(&a.value));
+                let mut out = Frag::at(call.callee.span, format!("${move_name}("));
+                out.f(href).s(")");
+                out
+            }
             CallRes::Ok | CallRes::Err => {
                 self.uses_result = true;
                 let value = call.args.first().map_or(Frag::of("undefined"), |a| self.expr(&a.value));
@@ -7461,6 +7507,14 @@ impl<'a> Emitter<'a> {
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
                 out
             }
+            // `Slot()`: the language router's `<Slot />` (expo-router's, a deck panel's own on the
+            // web), under a name no import of the file's takes.
+            CallRes::Slot => {
+                self.import_name(LANGUAGE, "Embed");
+                self.import_name("react/jsx-runtime", "jsx as $jsx");
+                self.import_name(ROUTER, "Slot as $Slot");
+                Frag::at(call.callee.span, "Embed($jsx($Slot, {}))")
+            }
             CallRes::Toast | CallRes::Navigate => {
                 // On the DOM, a place to go is a document's: the runtime's `$navigate`, never the
                 // React router (the page is the only one the DOM draws).
@@ -7475,9 +7529,14 @@ impl<'a> Emitter<'a> {
                 };
                 let mut values: Vec<Frag> =
                     call.args.iter().filter(|a| a.label.is_none()).map(|a| self.expr(&a.value)).collect();
+                // `navigate(…, replace: true)`: an option, not a route parameter.
+                let is_replace = |a: &&crate::ast::Arg| {
+                    res == CallRes::Navigate && a.label.as_ref().is_some_and(|l| l.name == "replace")
+                };
                 let named: Vec<Frag> = call
                     .args
                     .iter()
+                    .filter(|a| !is_replace(a))
                     .filter_map(|a| a.label.as_ref().map(|l| (l, a)))
                     .map(|(label, a)| {
                         let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
@@ -7485,8 +7544,16 @@ impl<'a> Emitter<'a> {
                         entry
                     })
                     .collect();
+                let replace = call.args.iter().find(is_replace);
                 if !named.is_empty() {
                     values.push(Frag::join(named, ", ").wrap("{ ", " }"));
+                } else if replace.is_some() {
+                    values.push(Frag::of("undefined"));
+                }
+                if let Some(replace) = replace {
+                    let mut option = Frag::of("{ replace: ");
+                    option.f(self.expr(&replace.value)).s(" }");
+                    values.push(option);
                 }
                 let mut out = Frag::at(call.callee.span, name);
                 if name == "$navigate" {
@@ -10584,7 +10651,16 @@ impl<'a> Emitter<'a> {
     /// `effect { … }`: one `useEffect` on its reads (or `id:`); the `defer`s at its
     /// top are the cleanup it returns, last first.
     fn effect(&mut self, e: &EffectDecl) {
-        self.import_name("react", "useEffect");
+        // `.onScreenFocus`/`.onScreenBlur`: the router's `useScreenFocus` (expo-router's
+        // `useFocusEffect`, a deck panel's own on the web), which runs the latest body each time
+        // the screen comes into focus and its cleanup each time it loses it.
+        let hook = if e.focus {
+            self.import_name(ROUTER, "useScreenFocus");
+            "useScreenFocus"
+        } else {
+            self.import_name("react", "useEffect");
+            "useEffect"
+        };
         let deps = match &e.id {
             // `id: ()` (`.onAppear`): once, after the first render.
             Some(Expr { kind: ExprKind::Unit, .. }) => Vec::new(),
@@ -10616,7 +10692,7 @@ impl<'a> Emitter<'a> {
             }
         }
         let lines = self.bufs.pop().expect("the effect");
-        let mut out = Frag::at(e.keyword, "useEffect(() => {\n");
+        let mut out = Frag::at(e.keyword, format!("{hook}(() => {{\n"));
         out.reserve_lines(&lines);
         for line in lines {
             out.f(line).s("\n");
@@ -10642,7 +10718,11 @@ impl<'a> Emitter<'a> {
                 out.s("};\n");
             }
         }
-        out.s("}, ").f(Frag::join(deps, ", ").wrap("[", "]")).s(");");
+        if e.focus {
+            out.s("});");
+        } else {
+            out.s("}, ").f(Frag::join(deps, ", ").wrap("[", "]")).s(");");
+        }
         self.push_stmt(out);
     }
 
