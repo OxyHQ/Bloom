@@ -398,7 +398,7 @@ export function renderBloomThemeKotlin(): string {
     dpObject('Space', "The language's space scale (`spec.scales.space`).", scales.space ?? {}),
     dpObject('Corner', "The language's corner scale (`spec.scales.corner`).", scales.corner ?? {}),
     dpEnum('IconSize', "An icon's size (`spec.scales.iconSize`).", scales.iconSize ?? {}),
-    "/** A fixed turn in degrees about the visual centre (spec.scales.rotation). */",
+    '/** A fixed turn in degrees about the visual centre (spec.scales.rotation). */',
     `enum class Rotation(val degrees: Float) { ${Object.entries(scales.rotation ?? {})
       .filter(([, degrees]) => typeof degrees === 'number')
       .map(([name, degrees]) => `${tokenName(name)}(${degrees}f)`)
