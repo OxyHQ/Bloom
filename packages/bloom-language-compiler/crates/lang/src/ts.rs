@@ -1306,6 +1306,17 @@ impl Mapper<'_> {
                 ..Mapped::default()
             });
         }
+        // React's own element types, imported by name (`import { type ReactElement } from
+        // "react"`): named as React names them, so a Bloom view crosses into one as an element
+        // (`func badge() -> ReactElement { Text("x") }` returns `toElement(Text("x"))`).
+        if matches!(name, "ReactNode" | "ReactElement")
+            && file.path.to_string_lossy().contains("@types/react/")
+        {
+            return Some(Mapped {
+                ty: Some(Ty::Foreign(format!("import(\"react\").{name}").into())),
+                ..Mapped::default()
+            });
+        }
         let local = match file.exports.get(name) {
             Some(Export::Local(local)) => local.clone(),
             Some(Export::From(specifier, imported)) => {
@@ -1861,6 +1872,18 @@ impl Mapper<'_> {
             self.ty(file, only, scope, &inner_path, depth)
         } else if let Some(tagged) = self.tagged_union(file, &rest, scope, &inner_path, depth) {
             tagged
+        } else if !path.is_empty()
+            && let Some(element) = rest.iter().find_map(|m| match m {
+                TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str()) => {
+                    Some(if r.ends_with("ReactNode") { "ReactNode" } else { "ReactElement" })
+                }
+                _ => None,
+            })
+        {
+            // A React element or something else (`icon: ReactNode | IconComponent`): a Bloom view
+            // given there crosses as an element, as where TS takes only one. The union with that
+            // element named first is the same TS type, so its text still annotates it.
+            return Ty::Foreign(format!("import(\"react\").{element} | {path}").into());
         } else {
             return Ty::Foreign(path.into());
         };
