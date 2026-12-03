@@ -1,6 +1,6 @@
 import { createElement, type DependencyList, use, useContext, useId, useMemo } from 'react';
 import { Platform } from 'react-native';
-import { BloomThemeContext } from './BloomThemeProvider';
+import { BloomThemeContext } from './context';
 import { useTheme } from './use-theme';
 import { ThemeScopeContext } from './color-scope/context';
 import { PrepaintThemeContext, usePrepaintThemeConfig } from './prepaint/context';

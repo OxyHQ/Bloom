@@ -52,6 +52,7 @@ const SUBPATHS = /** @type {const} */ ([
   // `provider/scroll-provider{,.web}.ts` filename fork this comment used to
   // name is gone — two identical files were dead weight.)
   ['./provider', 'provider/index.ts'],
+  ['./dom-paints', 'dom-paints/index.ts'],
   ['./surfaces', 'surfaces/index.ts'],
   ['./surface', 'surface/index.ts'],
   // The floating island of controls (`BlurIsland`) on the shared material, and the
