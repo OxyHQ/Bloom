@@ -10,6 +10,8 @@ order: 70
 
 Use `useConnectionNoticeHeight()` from `@oxy.so/bloom/connection-status` when a keyboard frame needs the window position of its content. It returns zero while the notice is hidden.
 
+Web layouts with fixed headers can position their controls below the notice with `var(--bloom-connection-notice-height, 0px)`. The notice remains at the top while a document scrolls.
+
 ## Standalone toast for apps without a Bloom provider
 
 Mount it once and the app announces losing and regaining its connection.

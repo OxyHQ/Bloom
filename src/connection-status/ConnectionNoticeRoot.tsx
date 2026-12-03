@@ -12,6 +12,8 @@ import {
   WindowSafeAreaInsetsContext,
 } from '../layout/safe-area-ownership';
 import { useMessages } from '../locale/messages';
+import { WEB_POSITION_STICKY, type WebCssStyle } from '../styles/web-view-style';
+import { Z_INDEX } from '../styles/z-index';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
 import { CONNECTION_STATUS_MESSAGES } from './messages';
@@ -51,8 +53,12 @@ function ConnectionNotice({ children }: { children: ReactNode }) {
     () => (visible ? { ...consumed, top: Math.max(insets.top, consumed.top) } : consumed),
     [visible, insets.top, consumed],
   );
+  const documentInsets: WebCssStyle | undefined =
+    Platform.OS === 'web' && visible
+      ? { '--bloom-connection-notice-height': `${height}px` }
+      : undefined;
   return (
-    <View style={styles.frame}>
+    <View style={[styles.frame, documentInsets]}>
       {visible && (
         <View
           key="notice"
@@ -60,6 +66,7 @@ function ConnectionNotice({ children }: { children: ReactNode }) {
           onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
           style={[
             styles.notice,
+            Platform.OS === 'web' && styles.documentNotice,
             {
               backgroundColor: colors.backgroundSecondary,
               paddingTop: Math.max(0, insets.top - consumed.top) + 4,
@@ -107,4 +114,5 @@ export function ConnectionNoticeRoot({ children }: { children: ReactNode }) {
 const styles = StyleSheet.create({
   frame: { flex: 1, minHeight: 0 },
   notice: { flexShrink: 0, alignItems: 'center', paddingBottom: 4 },
+  documentNotice: { position: WEB_POSITION_STICKY, top: 0, zIndex: Z_INDEX.floating },
 });

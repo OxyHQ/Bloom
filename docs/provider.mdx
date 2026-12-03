@@ -19,6 +19,8 @@ import { expoRouterScrollAdapter } from '@oxy.so/bloom/scroll/expo-router';
 </BloomProvider>
 ```
 
+The application root shows a localized [connection notice](/docs/connection-status) in the top safe area when connectivity drops. An application that currently wraps its routes in `BloomThemeProvider` can pass its existing theme props to `BloomProvider` to adopt the shared behavior.
+
 Pass `locale` to set the language every Bloom component below speaks — dates,
 month names and Bloom's own strings (Cancel, Apply, …). Unset, components follow
 the runtime's locale; a component's own `locale` prop still wins. See
