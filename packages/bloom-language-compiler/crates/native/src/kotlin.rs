@@ -303,6 +303,9 @@ struct Emitter<'a> {
     /// A body's views held in a `let` (`let row = HStack { … }.padding(…)`), drawn where they are
     /// used, with the modifiers each use adds (`row.border(…)` in one branch, `row` in the other).
     view_lets: HashMap<String, Expr>,
+    /// Inside a `.when`'s `{ v in v.… }`, whose `v` the checker leaves untyped: a token written as
+    /// text (`"background/80"`, `"sm"`) is read as the parameter's token.
+    text_tokens: bool,
     /// Emitting one of the checker's lowered member functions (`Counter$bump(inout self, …)`,
     /// `Gauge$set$level($self, newValue)`): its `self` is a parameter like any other, not `this`.
     lowered_fn: bool,
@@ -422,6 +425,19 @@ fn unwind(expr: &Expr) -> Option<Chain<'_>> {
             _ => return None,
         }
     }
+}
+
+/// Text that names a token, as a variant writes one before the checker types it: a name
+/// (`"floating"`, `"background"`), with a color's opacity after a slash (`"background/80"`). A
+/// number (`"384"`) is not one.
+fn token_text(text: &str) -> bool {
+    let (name, pct) = match text.split_once('/') {
+        Some((name, pct)) => (name, Some(pct)),
+        None => (text, None),
+    };
+    name.starts_with(|c: char| c.is_ascii_alphabetic())
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        && pct.is_none_or(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// A `.when(…)` variant's condition when it names a token of the spec's `condition` set
@@ -732,6 +748,7 @@ impl<'a> Emitter<'a> {
             nest: Vec::new(),
             chained: HashMap::new(),
             view_lets: HashMap::new(),
+            text_tokens: false,
             lowered_fn: false,
             type_subst: HashMap::new(),
             assoc_scope: Vec::new(),
@@ -5503,7 +5520,7 @@ impl<'a> Emitter<'a> {
         }
         let chain = unwind(e)?;
         for call in &chain.variants {
-            self.untyped_variant(call);
+            self.untyped_variant(call, false);
         }
         // `Embed(children)`: a view handed in (a `View` prop) drawn where it stands, as React draws
         // the element it holds. A React element (a TS value) has no Kotlin view and stays reported.
@@ -5783,6 +5800,13 @@ impl<'a> Emitter<'a> {
             for m in layout.iter_mut().filter(|m| m.starts_with(".bloomBorder(") && m.ends_with(')')) {
                 m.pop();
                 m.push_str(&format!(", corner = {radius}{rounds})"));
+            }
+            // A background written after the corner (`.corner(.infinite).when(c, { v in
+            // v.background(…) })`) is drawn outside its clip; React Native rounds a view's
+            // background whatever the order, so that one is drawn in the corner's shape.
+            let at = layout.iter().position(|m| m.starts_with(".bloomCorner(")).unwrap_or(usize::MAX);
+            for m in layout.iter_mut().skip(at.saturating_add(1)) {
+                *m = round_backgrounds(m, &radius, &rounds);
             }
             // The material's surface too (`.glass().corner(.lg)`): a capsule otherwise.
             for m in layout.iter_mut().filter(|m| {
@@ -6182,11 +6206,15 @@ impl<'a> Emitter<'a> {
         };
         let mut layout = Vec::new();
         for (name, inner) in mods {
-            if self.untyped_variant(inner) {
+            if self.untyped_variant(inner, true) {
                 continue;
             }
             if universal(name) && !node_owns(node, name) {
+                // The checker leaves the variant's `v` untyped: a token written as text
+                // (`v.background("background/80")`, `.zIndex("floating")`) is the parameter's token.
+                self.text_tokens = true;
                 layout.push(self.layout_modifier(node, name, inner));
+                self.text_tokens = false;
             } else {
                 self.unsupported(inner.callee.span, format!("`.{name}` in a `.when(…)` variant"));
             }
@@ -6201,11 +6229,14 @@ impl<'a> Emitter<'a> {
 
     /// A variant's modifier whose token the checker left a plain string (`v.frame(minHeight:
     /// "384")` in a `.when` closure, whose `v` it does not type yet): reported, since the runtime
-    /// would read `"384"` as no length at all.
-    fn untyped_variant(&mut self, call: &Call) -> bool {
+    /// would read `"384"` as no length at all. With `named`, a string that names a token
+    /// (`"background/80"`, `"floating"`: [token_text]) is read as one and not reported.
+    fn untyped_variant(&mut self, call: &Call, named: bool) -> bool {
         let untyped = call.args.iter().find(|a| {
-            matches!(&a.value.kind, ExprKind::Str { parts, .. } if matches!(parts.as_slice(), [StrPart::Text(_)]))
-                && !matches!(self.ty_of(&a.value), Some(Ty::Strings(set)) if set.token)
+            matches!(&a.value.kind, ExprKind::Str { parts, .. } if match parts.as_slice() {
+                [StrPart::Text(t)] => !(named && token_text(t)),
+                _ => false,
+            }) && !matches!(self.ty_of(&a.value), Some(Ty::Strings(set)) if set.token)
                 && !self.file.checked.swift_tokens.contains_key(&a.value.id)
         });
         let Some(a) = untyped else { return false };
@@ -6266,6 +6297,32 @@ impl<'a> Emitter<'a> {
                 return format!(".flexShrink({factor})");
             }
             return ".weight(1f, fill = false)".into();
+        }
+        // `.flex("1")`: Tailwind's flex utility (`spec.scales.flex`, [grow, shrink, basis]). In a
+        // stack, a grow is a weight (`1`, `auto` and `grow` take the room left); `initial` only
+        // shrinks, as `.shrink()` does; `none` neither. Outside a stack: nothing.
+        if name == "flex" {
+            if !matches!(self.scopes.last(), Some(&"row" | &"column")) {
+                return String::new();
+            }
+            let token = match call.args.first().map(|a| &a.value.kind) {
+                Some(ExprKind::Str { parts, .. }) => match parts.as_slice() {
+                    [StrPart::Text(t)] => Some(t.as_str()),
+                    _ => None,
+                },
+                Some(ExprKind::ImplicitMember(m)) => Some(m.name.as_str()),
+                _ => None,
+            };
+            return match token {
+                Some("1" | "auto" | "grow") => ".weight(1f)".into(),
+                Some("initial") if self.scopes.last() == Some(&"row") => ".flexShrink(1f)".into(),
+                Some("initial") => ".weight(1f, fill = false)".into(),
+                Some("none") => String::new(),
+                _ => {
+                    self.unsupported(call.callee.span, "this `.flex`");
+                    String::new()
+                }
+            };
         }
         if name == "scrollLinked" {
             return self.scroll_linked(call);
@@ -6481,6 +6538,19 @@ impl<'a> Emitter<'a> {
         match &value.kind {
             ExprKind::ImplicitMember(m) => {
                 format!("{}.{}", length_or_space(token_class(node, param), &m.name), token_name(&m.name))
+            }
+            ExprKind::Str { parts, .. }
+                if self.text_tokens
+                    && let [StrPart::Text(token)] = parts.as_slice() =>
+            {
+                let class = length_or_space(token_class(node, param), token);
+                match token.split_once('/') {
+                    Some((role, pct)) => {
+                        let alpha = pct.parse::<f64>().unwrap_or(100.0) / 100.0;
+                        format!("{class}.{}.copy(alpha = {alpha}f)", token_name(role))
+                    }
+                    None => format!("{class}.{}", token_name(token)),
+                }
             }
             // A token chosen by a condition (`Icon(muted ? .volumeMute : .volumeUp)`): each
             // branch is the parameter's token.
@@ -7098,6 +7168,14 @@ impl<'a> Emitter<'a> {
         // Children: a trailing builder, or a Button's action.
         let trailing = call.trailing.as_deref();
         match (node, trailing) {
+            // `Button { Icon(.arrowUp); Text("New") }.onPress(f)`: with no label, or a press given
+            // by `.onPress`, the trailing closure is the button's content (its views, in a row as
+            // React Native's button lays its children), not its action.
+            ("Button", Some(c)) if call.args.is_empty() || mods.iter().any(|(n, _)| *n == "onPress") => {
+                let content = self.view_closure(c, indent);
+                args.insert(0, format!("content = {{ ButtonRow {content} }}"));
+                format!("{p}Button({})\n", args.join(", "))
+            }
             ("Button", Some(c)) => {
                 args.push(format!("onPress = {}", self.closure(c)));
                 format!("{p}Button({})\n", args.join(", "))
@@ -9541,6 +9619,42 @@ fn app_color(text: &str) -> Option<String> {
         "transparent" => Some("androidx.compose.ui.graphics.Color.Transparent".into()),
         _ => None,
     }
+}
+
+/// Each `.bloomBackground(color)` in `m` drawn in a corner's shape: `, corner = radius` (and its
+/// `rounds`, `, cornerSide = side`) before its closing parenthesis.
+fn round_backgrounds(m: &str, radius: &str, rounds: &str) -> String {
+    const HEAD: &str = ".bloomBackground(";
+    let mut out = String::new();
+    let mut rest = m;
+    while let Some(i) = rest.find(HEAD) {
+        let start = i + HEAD.len();
+        out.push_str(&rest[..start]);
+        let mut depth = 1;
+        let mut end = None;
+        for (j, ch) in rest[start..].char_indices() {
+            match ch {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(start + j);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(end) = end else {
+            out.push_str(&rest[start..]);
+            return out;
+        };
+        out.push_str(&rest[start..end]);
+        out.push_str(&format!(", corner = {radius}{rounds})"));
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 fn is_edge(name: &str) -> bool {

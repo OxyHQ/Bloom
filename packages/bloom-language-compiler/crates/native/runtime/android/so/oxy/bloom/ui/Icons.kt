@@ -16,6 +16,8 @@ object Icons {
   val arrowRightS = IconData(listOf("M13.1717 12.0007L8.22192 7.05093L9.63614 5.63672L16.0001 12.0007L9.63614 18.3646L8.22192 16.9504L13.1717 12.0007Z"), 24f, 24f, null)
   /** `.arrowRightUp`: RiArrowRightUpLine. */
   val arrowRightUp = IconData(listOf("M16.0037 9.41421L7.39712 18.0208L5.98291 16.6066L14.5895 8H7.00373V6H18.0037V17H16.0037V9.41421Z"), 24f, 24f, null)
+  /** `.arrowUp`: RiArrowUpLine. */
+  val arrowUp = IconData(listOf("M13.0001 7.82843V20H11.0001V7.82843L5.63614 13.1924L4.22192 11.7782L12.0001 4L19.7783 11.7782L18.3641 13.1924L13.0001 7.82843Z"), 24f, 24f, null)
   /** `.at`: RiAtLine. */
   val at = IconData(listOf("M20 12C20 7.58172 16.4183 4 12 4C7.58172 4 4 7.58172 4 12C4 16.4183 7.58172 20 12 20C13.6418 20 15.1681 19.5054 16.4381 18.6571L17.5476 20.3214C15.9602 21.3818 14.0523 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12V13.5C22 15.433 20.433 17 18.5 17C17.2958 17 16.2336 16.3918 15.6038 15.4659C14.6942 16.4115 13.4158 17 12 17C9.23858 17 7 14.7614 7 12C7 9.23858 9.23858 7 12 7C13.1258 7 14.1647 7.37209 15.0005 8H17V13.5C17 14.3284 17.6716 15 18.5 15C19.3284 15 20 14.3284 20 13.5V12ZM12 9C10.3431 9 9 10.3431 9 12C9 13.6569 10.3431 15 12 15C13.6569 15 15 13.6569 15 12C15 10.3431 13.6569 9 12 9Z"), 24f, 24f, null)
   /** `.bookmark`: BookmarkIcon. */
@@ -32,6 +34,8 @@ object Icons {
   val check = IconData(listOf("M9.9997 15.1709L19.1921 5.97852L20.6063 7.39273L9.9997 17.9993L3.63574 11.6354L5.04996 10.2212L9.9997 15.1709Z"), 24f, 24f, null)
   /** `.checkboxCircleFill`: RiCheckboxCircleFill. */
   val checkboxCircleFill = IconData(listOf("M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22ZM17.4571 9.45711L11 15.9142L6.79289 11.7071L8.20711 10.2929L11 13.0858L16.0429 8.04289L17.4571 9.45711Z"), 24f, 24f, null)
+  /** `.close`: RiCloseLine. */
+  val close = IconData(listOf("M11.9997 10.5865L16.9495 5.63672L18.3637 7.05093L13.4139 12.0007L18.3637 16.9504L16.9495 18.3646L11.9997 13.4149L7.04996 18.3646L5.63574 16.9504L10.5855 12.0007L5.63574 7.05093L7.04996 5.63672L11.9997 10.5865Z"), 24f, 24f, null)
   /** `.closeCircle`: RiCloseCircleLine. */
   val closeCircle = IconData(listOf("M12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22ZM12 20C16.4183 20 20 16.4183 20 12C20 7.58172 16.4183 4 12 4C7.58172 4 4 7.58172 4 12C4 16.4183 7.58172 20 12 20ZM12 10.5858L14.8284 7.75736L16.2426 9.17157L13.4142 12L16.2426 14.8284L14.8284 16.2426L12 13.4142L9.17157 16.2426L7.75736 14.8284L10.5858 12L7.75736 9.17157L9.17157 7.75736L12 10.5858Z"), 24f, 24f, null)
   /** `.cornerDownRight`: RiCornerDownRightLine. */
@@ -202,6 +206,7 @@ object Icons {
     "arrowLeftS" -> arrowLeftS to arrowLeftS
     "arrowRightS" -> arrowRightS to arrowRightS
     "arrowRightUp" -> arrowRightUp to arrowRightUp
+    "arrowUp" -> arrowUp to arrowUp
     "at" -> at to at
     "bookmark" -> bookmark to bookmarkFill
     "calendar" -> calendar to calendar
@@ -209,6 +214,7 @@ object Icons {
     "chat3" -> chat3 to chat3
     "check" -> check to check
     "checkboxCircleFill" -> checkboxCircleFill to checkboxCircleFill
+    "close" -> close to close
     "closeCircle" -> closeCircle to closeCircle
     "cornerDownRight" -> cornerDownRight to cornerDownRight
     "doubleQuotesL" -> doubleQuotesL to doubleQuotesL
