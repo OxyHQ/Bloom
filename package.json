@@ -1338,6 +1338,20 @@
         "default": "./lib/commonjs/settings-modal/fields.js"
       }
     },
+    "./settings-modal/page-actions": {
+      "react-native": {
+        "types": "./lib/typescript/module/settings-modal/page-actions.d.ts",
+        "default": "./src/settings-modal/page-actions.tsx"
+      },
+      "import": {
+        "types": "./lib/typescript/module/settings-modal/page-actions.d.ts",
+        "default": "./lib/module/settings-modal/page-actions.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/settings-modal/page-actions.d.ts",
+        "default": "./lib/commonjs/settings-modal/page-actions.js"
+      }
+    },
     "./auth-card": {
       "react-native": {
         "types": "./lib/typescript/module/auth-card/index.d.ts",
@@ -4688,6 +4702,9 @@
       ],
       "settings-modal/fields": [
         "./lib/typescript/module/settings-modal/fields.d.ts"
+      ],
+      "settings-modal/page-actions": [
+        "./lib/typescript/module/settings-modal/page-actions.d.ts"
       ],
       "auth-card": [
         "./lib/typescript/module/auth-card/index.d.ts"

@@ -167,6 +167,7 @@ const SUBPATHS = /** @type {const} */ ([
   ['./settings-modal/modal', 'settings-modal/modal.ts'],
   // The committing text/date fields, without the dialog or its pages.
   ['./settings-modal/fields', 'settings-modal/fields.ts'],
+  ['./settings-modal/page-actions', 'settings-modal/page-actions.tsx'],
   ['./auth-card', 'auth-card/index.ts'],
   ['./agent-thinking', 'agent-thinking/index.ts'],
   ['./agent-reply', 'agent-reply/index.ts'],
