@@ -9,7 +9,7 @@
  */
 import type { Href } from 'expo-router';
 
-import type { Navigate } from '../dom/navigation';
+import type { Navigate, NavigateOptions } from '../dom/navigation';
 import {
   Navigation,
   Node,
@@ -28,6 +28,7 @@ export function Sheet(name: string): RouteView {
 
 interface ImperativeRouter {
   push(href: Href): void;
+  replace(href: Href): void;
 }
 
 let expoRouter: ImperativeRouter | null | undefined;
@@ -46,10 +47,13 @@ function loadExpoRouter(): ImperativeRouter | null {
 // A called `navigate(…)()` goes through expo-router's own router (the app's, outside any panel),
 // as `router.push` does in a TSX handler; a press goes through the view's navigator instead.
 // Without expo-router it goes through the app's `setNavigator`, else nowhere (a warning).
-const expoNavigate: Navigate = (href, params) => {
+const expoNavigate: Navigate = (href, params, options) => {
   const router = loadExpoRouter();
-  if (router !== null) router.push((params ? { pathname: href, params } : href) as Href);
-  else if (process.env.NODE_ENV !== 'production') {
+  const to = (params ? { pathname: href, params } : href) as Href;
+  if (router !== null) {
+    if (options?.replace) router.replace(to);
+    else router.push(to);
+  } else if (process.env.NODE_ENV !== 'production') {
     console.warn(
       `[Bloom language] navigate('${href}') was called with no router: expo-router is not installed.`,
     );
@@ -70,8 +74,9 @@ const expoNavigate: Navigate = (href, params) => {
 export function navigate(
   href: Href,
   params?: Readonly<Record<string, string | number>>,
+  options?: NavigateOptions,
 ): Navigation {
-  return new Navigation(href as string, params, expoNavigate);
+  return new Navigation(href as string, params, options, expoNavigate);
 }
 
 /**

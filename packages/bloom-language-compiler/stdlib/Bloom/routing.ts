@@ -30,6 +30,8 @@ export type NavigationDriver = {
   push(route: Route): void;
   replace(route: Route): void;
   back(): void;
+  /** Whether `back` has somewhere to go (`canDismiss()`). */
+  canGoBack?(): boolean;
 };
 
 /** The app's route table, from its `Routable` enum (written by `bloom build`). */
@@ -115,7 +117,33 @@ export function navigationReplace<R>(route: R): void {
   installed().driver.replace(route as Route);
 }
 
+/** expo-router's own `router`, for an app that registers no table (an expo-router app). */
+function expoRouter(): { back(): void; canGoBack(): boolean } | undefined {
+  try {
+    return (require('expo-router') as { router?: { back(): void; canGoBack(): boolean } }).router;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether `dismiss()` has somewhere to go: the stack's, else expo-router's history. */
+export function navigationCanGoBack(): boolean {
+  if (table) return table.driver.canGoBack?.() ?? false;
+  const router = expoRouter();
+  if (router) return router.canGoBack();
+  // Neither: no NavigationStack is mounted, said as `dismiss()` says it.
+  return installed().driver.canGoBack?.() ?? false;
+}
+
 export function navigationBack(): void {
+  // An app on expo-router with no table of its own: its router's back, as `router.back()`.
+  if (!table) {
+    const router = expoRouter();
+    if (router) {
+      router.back();
+      return;
+    }
+  }
   installed().driver.back();
 }
 
