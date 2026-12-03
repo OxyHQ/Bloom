@@ -727,6 +727,35 @@ object BloomFonts {
 
   /** Inter's named weights (Thin to Black), the instances its `wght` axis spans. */
   private val INTER_WEIGHTS = intArrayOf(100, 200, 300, 400, 500, 600, 700, 800, 900).toList()
+
+  @Volatile private var displayLoaded: androidx.compose.ui.text.font.FontFamily? = null
+
+  /**
+   * Bloom's display face (BlomusModernus), which React Native's `Text` gives a heading on a phone
+   * (`Typography.tsx`, `DISPLAY_FONT_FAMILY`): its Regular cut up to 500 and its Bold cut above
+   * (`displayFaceFamily`), each declared at every weight it stands for, so a 500 is the Regular cut
+   * as drawn (no synthetic bold, as on React Native). From the app's assets
+   * (`fonts/BlomusModernus-Regular.ttf`, `-Bold.ttf`); the text face (`sans`) where the app has none.
+   */
+  @Composable
+  fun display(): androidx.compose.ui.text.font.FontFamily {
+    displayLoaded?.let { return it }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return loadDisplay(context).also { displayLoaded = it }
+  }
+
+  private fun loadDisplay(context: android.content.Context): androidx.compose.ui.text.font.FontFamily {
+    val assets = context.applicationContext.assets
+    fun present(path: String) = runCatching { assets.open(path).close() }.isSuccess
+    val regular = "fonts/BlomusModernus-Regular.ttf"
+    if (!present(regular)) return load(context)
+    val bold = "fonts/BlomusModernus-Bold.ttf".takeIf(::present) ?: regular
+    return androidx.compose.ui.text.font.FontFamily(
+      INTER_WEIGHTS.map { w ->
+        androidx.compose.ui.text.font.Font(if (w > 500) bold else regular, assets, androidx.compose.ui.text.font.FontWeight(w))
+      },
+    )
+  }
 }
 
 /** A glyph: SVG path data in a view box, filled or stroked. */
