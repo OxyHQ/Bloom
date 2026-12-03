@@ -478,6 +478,17 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
   private var themeScheme: String? = null
   private var themeColors: Map<String, Long>? = null
   private var themeSet = false
+  private var lastContentWidth = -1
+  private var lastContentHeight = -1
+
+  var measureContent: Boolean = false
+    set(value) {
+      if (field == value) return
+      field = value
+      lastContentWidth = -1
+      lastContentHeight = -1
+      requestLayout()
+    }
 
   internal val reactApplicationContext: ReactContext get() = reactContext.reactApplicationContext
 
@@ -522,6 +533,10 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
   }
 
   override fun onDetachedFromWindow() {
+    removeCallbacks(measureAndLayout)
+    layoutScheduled = false
+    lastContentWidth = -1
+    lastContentHeight = -1
     super.onDetachedFromWindow()
     slot.detach(this)
   }
@@ -532,13 +547,21 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
       (compose.parent as? ViewGroup)?.removeView(compose)
       addView(compose, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
-    if (isAttachedToWindow) post(measureAndLayout)
+    scheduleLayout()
   }
 
   // React Native lays its views out itself and drops a child's `requestLayout`: the island's
   // content (set after attach, and on every size change it asks for) would never be measured.
   // The view measures and lays itself out at its current size instead, on the next frame.
+  private var layoutScheduled = false
+  private fun scheduleLayout() {
+    if (!isAttachedToWindow || layoutScheduled) return
+    layoutScheduled = true
+    post(measureAndLayout)
+  }
+
   private val measureAndLayout = Runnable {
+    layoutScheduled = false
     measure(
       MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
       MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
@@ -546,9 +569,34 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
     layout(left, top, right, bottom)
   }
 
+  // Yoga owns the outer box. Inline content measures its Compose subtree once at the
+  // available width with free height, even before Yoga has given that box a height.
+  override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+    val width = MeasureSpec.getSize(widthSpec)
+    val child = getChildAt(0)
+    if (!measureContent || !isAttachedToWindow || width == 0 || child == null ||
+        MeasureSpec.getMode(widthSpec) != MeasureSpec.EXACTLY) {
+      super.onMeasure(widthSpec, heightSpec)
+      return
+    }
+    child.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+    val intrinsicHeight = child.measuredHeight
+    setMeasuredDimension(width, resolveSize(intrinsicHeight, heightSpec))
+    if (width == lastContentWidth && intrinsicHeight == lastContentHeight) return
+    val dispatcher = UIManagerHelper.getEventDispatcherForReactTag(reactContext, id) ?: return
+    val density = resources.displayMetrics.density.toDouble()
+    lastContentWidth = width
+    lastContentHeight = intrinsicHeight
+    val data = Arguments.createMap().apply {
+      putDouble("width", width / density)
+      putDouble("height", intrinsicHeight / density)
+    }
+    dispatcher.dispatchEvent(IslandEvent(UIManagerHelper.getSurfaceId(this), id, data, CONTENT_SIZE))
+  }
+
   override fun requestLayout() {
     super.requestLayout()
-    if (isAttachedToWindow) post(measureAndLayout)
+    scheduleLayout()
   }
 
   /** React Native destroyed this host: its keyed island goes with it when no other host shows it. */
@@ -567,15 +615,16 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
     dispatcher.dispatchEvent(IslandEvent(UIManagerHelper.getSurfaceId(this), id, data))
   }
 
-  private class IslandEvent(surfaceId: Int, viewId: Int, private val data: WritableMap) :
+  private class IslandEvent(surfaceId: Int, viewId: Int, private val data: WritableMap, private val eventName: String = EVENT) :
     Event<IslandEvent>(surfaceId, viewId) {
-    override fun getEventName(): String = EVENT
+    override fun getEventName(): String = eventName
 
     override fun getEventData(): WritableMap = data
   }
 
   companion object {
     const val EVENT = "topIslandEvent"
+    const val CONTENT_SIZE = "topIslandContentSizeChange"
   }
 }
 
@@ -626,8 +675,16 @@ class BloomIslandViewManager : SimpleViewManager<BloomIslandView>() {
     view.setThemeScheme(scheme)
   }
 
+  @ReactProp(name = "measureContent", defaultBoolean = false)
+  fun setMeasureContent(view: BloomIslandView, enabled: Boolean) { view.measureContent = enabled }
+
+  override fun getExportedViewConstants(): Map<String, Any> = mapOf("islandContentSizeVersion" to 1)
+
   override fun getExportedCustomDirectEventTypeConstants(): Map<String, Any> =
-    mapOf(BloomIslandView.EVENT to mapOf("registrationName" to "onIslandEvent"))
+    mapOf(
+      BloomIslandView.EVENT to mapOf("registrationName" to "onIslandEvent"),
+      BloomIslandView.CONTENT_SIZE to mapOf("registrationName" to "onIslandContentSizeChange"),
+    )
 
   companion object {
     const val NAME = "BloomIsland"

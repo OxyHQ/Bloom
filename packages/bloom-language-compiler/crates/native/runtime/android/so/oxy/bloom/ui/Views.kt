@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -1264,7 +1265,7 @@ private fun toneSubtle(tint: Tone): Color {
 
 // ---- grouped settings ----------------------------------------------------------------
 
-/** `GroupedSection { … }.title(t)`: a titled card of rows with hairlines between them. */
+/** `GroupedSection { … }.title(t)`: a titled card with a narrow gap revealing the backing between its rows. */
 @Composable
 fun GroupedSection(title: String? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -1272,24 +1273,27 @@ fun GroupedSection(title: String? = null, modifier: Modifier = Modifier, content
       BasicText(title, Modifier.padding(horizontal = Space.xs), style = Font.body2.copy(color = Colors.muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
     }
     val ys = remember { IntArrayHolder() }
-    val hairline = Colors.border
+    val backing = LocalBacking.current ?: Colors.page
     Layout(
       content = content,
       modifier = Modifier
         .fillMaxWidth()
         // The card is a surface of the material: its body and the native edge.
-        .bloomMaterial(RoundedCornerShape(Corner.lg), Colors.surface)
-        .clip(RoundedCornerShape(Corner.lg))
+        .bloomMaterial(RoundedCornerShape(Corner._3xl), Colors.surface)
+        .clip(RoundedCornerShape(Corner._3xl))
         .drawBehind {
-          for (i in 1 until ys.count) drawRect(hairline, Offset(16.dp.toPx(), ys.values[i].toFloat()), androidx.compose.ui.geometry.Size(size.width, 0.5.dp.toPx()))
+          val gap = Space._2xs.roundToPx().toFloat()
+          for (i in 1 until ys.count) drawRect(backing, Offset(0f, ys.values[i] - gap), androidx.compose.ui.geometry.Size(size.width, gap))
         },
     ) { measurables, constraints ->
       val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0)) }
-      val height = placeables.sumOf { it.height }
+      val gap = Space._2xs.roundToPx()
+      val height = placeables.sumOf { it.height } + gap * (placeables.size - 1).coerceAtLeast(0)
       ys.ensure(placeables.size)
       layout(constraints.maxWidth, height) {
         var y = 0
         placeables.forEachIndexed { i, p ->
+          if (i > 0) y += gap
           ys.values[i] = y
           p.place(0, y)
           y += p.height
@@ -1308,7 +1312,8 @@ internal class IntArrayHolder {
   }
 }
 
-/** A row of a grouped section: a title, its description, and a trailing control. */
+/** GroupedSectionItem lays out its trailing control at its natural width. A wrapping row
+ * gives the text at least 140dp before moving the control onto its own line. */
 @Composable
 fun GroupedSectionItem(
   title: String,
@@ -1317,20 +1322,49 @@ fun GroupedSectionItem(
   trailing: (@Composable () -> Unit)? = null,
   onPress: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
+  lines: Long = 1L,
+  descriptionLines: Long = 2L,
 ) {
   val press = if (onPress != null) Modifier.clickable(onClick = onPress) else Modifier
-  Row(
-    modifier.fillMaxWidth().then(press).padding(horizontal = Space.lg, vertical = Space.md),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(Space.md),
-  ) {
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space._2xs)) {
-      BasicText(title, style = Font.body.copy(color = Colors.foreground, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
-      if (description != null) BasicText(description, style = Font.body2.copy(color = Colors.muted))
+  Layout(
+    modifier = modifier.fillMaxWidth().then(press).heightIn(min = 52.dp)
+      .padding(horizontal = Space.lg, vertical = Space.md),
+    content = {
+      Column(verticalArrangement = Arrangement.spacedBy(Space._2xs)) {
+        BasicText(title, style = Font.body.copy(fontSize = 15.sp, color = Colors.foreground, fontWeight = FontWeight.Medium),
+          maxLines = groupedLineLimit(lines), overflow = TextOverflow.Ellipsis)
+        if (!description.isNullOrEmpty()) BasicText(description, style = Font.body2.copy(color = Colors.muted),
+          maxLines = groupedLineLimit(descriptionLines), overflow = TextOverflow.Ellipsis)
+      }
+      if (trailing != null) Box { trailing() }
+    },
+  ) { children, constraints ->
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val control = children.getOrNull(1)?.measure(loose)
+    val horizontalGap = if (control == null) 0 else Space.md.roundToPx()
+    val reserved = (control?.width ?: 0) + horizontalGap
+    val wraps = wrapControl && control != null && constraints.hasBoundedWidth &&
+      constraints.maxWidth - reserved < 140.dp.roundToPx()
+    val textWidth = if (!constraints.hasBoundedWidth || wraps) constraints.maxWidth else (constraints.maxWidth - reserved).coerceAtLeast(0)
+    val text = children.first().measure(loose.copy(
+      minWidth = if (constraints.hasBoundedWidth) textWidth else 0, maxWidth = textWidth,
+    ))
+    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(constraints.minWidth, text.width + reserved)
+    val rowGap = if (wraps) Space.sm.roundToPx() else 0
+    val contentHeight = if (wraps) text.height + rowGap + control!!.height else maxOf(text.height, control?.height ?: 0)
+    val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(width, height) {
+      text.placeRelative(0, if (wraps) 0 else (height - text.height) / 2)
+      if (control != null) {
+        if (wraps) control.placeRelative(0, text.height + rowGap)
+        else control.placeRelative(width - control.width, (height - control.height) / 2)
+      }
     }
-    if (trailing != null) trailing()
   }
 }
+
+private fun groupedLineLimit(lines: Long): Int =
+  if (lines <= 0) Int.MAX_VALUE else lines.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
 // ---- the post's action bar -----------------------------------------------------------
 // Bloom's EngagementBar (src/engagement-bar), at its `md` geometry: a 20 glyph, 6/2 padding,
