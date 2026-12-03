@@ -225,6 +225,13 @@ extension View {
     }
   }
 
+  public func bloomRotation(_ token: Tokens.Rotation) -> some View { rotationEffect(.degrees(token.value)) }
+  public func bloomRotation(_ degrees: Double) -> some View { rotationEffect(.degrees(degrees)) }
+
+  public func bloomLiveRegion(_ policy: Tokens.LiveRegion) -> some View {
+    environment(\.bloomLiveRegion, policy)
+  }
+
   public func bloomOpacity(_ opacity: Double) -> some View { self.opacity(opacity) }
 
   public func bloomOpacity(_ opacity: Tokens.Opacity) -> some View { self.opacity(opacity.value) }

@@ -3,6 +3,21 @@
 // out as React Native's iOS text does, and `lines` with a tail ellipsis.
 #if canImport(SwiftUI)
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+
+private struct LiveRegionKey: EnvironmentKey {
+  static let defaultValue = Tokens.LiveRegion.none
+}
+extension EnvironmentValues {
+  var bloomLiveRegion: Tokens.LiveRegion {
+    get { self[LiveRegionKey.self] }
+    set { self[LiveRegionKey.self] = newValue }
+  }
+}
 
 /// One run of a `Text`: its characters and the ink it sets over the text's own.
 public struct TextRun: Sendable, Equatable {
@@ -19,12 +34,20 @@ extension String: TextRunConvertible {
   public var textRuns: [TextRun] { [TextRun(content: self)] }
 }
 
+/// Logical and physical multiline alignments supported by the native SwiftUI text view.
+public enum BloomTextAlignment { case start, center, end, left, right }
+
 public struct Text: View, TextRunConvertible {
   var runs: [TextRun]
   /// The ink set on the text itself (`Text(s).foregroundStyle(.muted)`): over the subtree's.
   var own = BloomInk()
   var maxLines: Int? = nil
   var truncation: SwiftUI.Text.TruncationMode = .tail
+  var alignment: BloomTextAlignment?
+  @Environment(\.multilineTextAlignment) private var inheritedAlignment
+  @Environment(\.layoutDirection) private var direction
+  var tabularDigits = false
+  @Environment(\.bloomLiveRegion) private var liveRegion
   @Environment(\.bloomInk) private var ink
   @Environment(\.bloomPalette) private var palette
 
@@ -76,16 +99,53 @@ public struct Text: View, TextRunConvertible {
       let runInk = merged(run.ink, over: whole)
       let s = style(runInk)
       return text + SwiftUI.Text(verbatim: run.content)
-        .font(s.font)
+        .font(tabularDigits ? s.font.monospacedDigit() : s.font)
         .tracking(CGFloat(s.tracking))
         .foregroundColor(runInk.foregroundColor(in: palette))
     }
-    return drawn
+    let text = drawn
+      .multilineTextAlignment(drawnAlignment)
       .lineSpacing(CGFloat(leading.between))
       .padding(.vertical, CGFloat(leading.around))
       .lineLimit(maxLines)
       .truncationMode(truncation)
+    if liveRegion == .none {
+      text
+    } else {
+      let content = runs.map(\.content).joined()
+      text.onAppear { announce(content) }.onChange(of: content) { announce($0) }
+    }
   }
+
+  private func announce(_ content: String) {
+    guard !content.isEmpty else { return }
+    #if canImport(UIKit)
+    guard UIAccessibility.isVoiceOverRunning else { return }
+    let announcement = NSAttributedString(string: content, attributes: [
+      .accessibilitySpeechQueueAnnouncement: liveRegion == .polite,
+    ])
+    UIAccessibility.post(notification: .announcement, argument: announcement)
+    #elseif canImport(AppKit)
+    guard NSWorkspace.shared.isVoiceOverEnabled, let app = NSApp else { return }
+    NSAccessibility.post(element: app, notification: .announcementRequested, userInfo: [
+      .announcement: content, .priority: (liveRegion == .polite ? NSAccessibilityPriorityLevel.medium : .high).rawValue,
+    ])
+    #endif
+  }
+
+  private var drawnAlignment: SwiftUI.TextAlignment {
+    switch alignment {
+    case nil: inheritedAlignment
+    case .center: .center
+    case .start: .leading
+    case .end: .trailing
+    case .left: direction == .leftToRight ? .leading : .trailing
+    case .right: direction == .leftToRight ? .trailing : .leading
+    }
+  }
+
+  public func textAlign(_ value: BloomTextAlignment) -> Text { var t = self; t.alignment = value; return t }
+  public func monospacedDigit(_ enabled: Bool = true) -> Text { var t = self; t.tabularDigits = enabled; return t }
 
   /// `.lines(2)`: at most two lines, the rest an ellipsis (`numberOfLines`).
   public func lines(_ n: Int) -> Text { var t = self; t.maxLines = n > 0 ? n : nil; return t }

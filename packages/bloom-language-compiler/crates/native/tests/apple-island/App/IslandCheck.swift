@@ -2,12 +2,14 @@ import SwiftUI
 import BloomUI
 import IslandKeyedSuggestions
 import NewSkill
+import ControlFace
 
 @main
 struct IslandCheck: App {
   init() {
     IslandKeyedSuggestions__register()
     NewSkill__register()
+    ControlFace__register()
     registerMeasuredNote()
   }
 
@@ -15,6 +17,8 @@ struct IslandCheck: App {
     WindowGroup {
       if ProcessInfo.processInfo.arguments.contains("-measure") {
         MeasuredPanel()
+      } else if ProcessInfo.processInfo.arguments.contains("-test-control") {
+        NativeControlScreen()
       } else if ProcessInfo.processInfo.arguments.contains("-test-form") {
         NativeFormScreen()
       } else {
@@ -85,5 +89,19 @@ private struct CompiledForm: UIViewControllerRepresentable {
   func updateUIViewController(_ controller: BloomIslandController, context: Context) {
     controller.onEvent = onEvent
     controller.update(name: "NewSkill", key: "", props: "{}", preset: "", scheme: "light", colors: "{}")
+  }
+}
+
+private struct NativeControlScreen: View {
+  @State private var active = false
+  @State private var selected = false
+
+  var body: some View {
+    SwiftUI.VStack {
+      BloomIslandRoot(name: "ControlFace", props: "{\"active\":\(active),\"selected\":\(selected)}") { name, _ in
+        if name == "onToggle" { selected.toggle() }
+      }
+      SwiftUI.Button("Enable control") { active = true }
+    }
   }
 }

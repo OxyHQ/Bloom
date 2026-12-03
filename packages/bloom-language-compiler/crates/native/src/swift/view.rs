@@ -719,6 +719,7 @@ fn numeric_modifier_arg(modifier: &str, e: &Expr) -> Option<String> {
             | "inset"
             | "size"
             | "aspectRatio"
+            | "rotation"
     ) {
         return None;
     }
