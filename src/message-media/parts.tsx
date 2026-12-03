@@ -25,6 +25,7 @@ import { useCommonMessages } from '../locale/common-messages';
 import { useMessages } from '../locale/messages';
 import { MESSAGE_MEDIA_MESSAGES } from './messages';
 import { useReducedTransparency } from '../theme/reduced-transparency';
+import { IS_WEB } from '../styles/platform';
 import { MeterRing } from '../stat-bar';
 import { useInteractionState } from '../hooks/use-interaction-state';
 
