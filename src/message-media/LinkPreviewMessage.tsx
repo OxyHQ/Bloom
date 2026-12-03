@@ -171,7 +171,7 @@ function LinkPreviewMessageComponent({
     <MediaPressable
       accessibilityLabel={accessibilityLabel ?? heading}
       role="link"
-      href={url}
+      href={IS_WEB ? url : undefined}
       onPress={handlePress}
       ring={paint.ring}
       style={[root, style ?? null]}

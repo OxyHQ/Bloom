@@ -4,7 +4,6 @@ import { Pressable, View, type PressableProps, type StyleProp, type ViewStyle } 
 import { BloomImage } from '../image';
 
 import { webDataSet } from '../styles/web-data';
-import { IS_WEB } from '../styles/platform';
 import { RiCloseLine } from '../icons/remix/RiCloseLine';
 import { RiErrorWarningFill } from '../icons/remix/RiErrorWarningFill';
 import { RiEyeOffLine } from '../icons/remix/RiEyeOffLine';
@@ -25,7 +24,6 @@ import type { MessageMediaSource } from './types';
 import { useCommonMessages } from '../locale/common-messages';
 import { useMessages } from '../locale/messages';
 import { MESSAGE_MEDIA_MESSAGES } from './messages';
-import { IS_WEB } from '../styles/platform';
 import { useReducedTransparency } from '../theme/reduced-transparency';
 import { MeterRing } from '../stat-bar';
 import { useInteractionState } from '../hooks/use-interaction-state';
@@ -65,6 +63,7 @@ export function HoldPressable({ onLongPress, ...props }: PressableProps) {
 
 export interface MediaPressableProps {
   onPress?: PressableProps['onPress'];
+  /** The native browser anchor, when this pressable links to a URL on web. */
   href?: string;
   disabled?: boolean;
   accessibilityLabel: string;
@@ -118,9 +117,7 @@ export const MediaPressable = memo(function MediaPressable({
   return (
     <HoldPressable
       {...webDataSet({ bloomMessageMediaPressable: '' })}
-      {...(IS_WEB && href
-        ? { href, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } }
-        : {})}
+      {...(href ? { href, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } } : {})}
       role={role}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
