@@ -56,7 +56,8 @@ export type MessageMediaState = 'idle' | 'sending' | 'failed';
 // ---------------------------------------------------------------------------
 
 export interface ImageMessageProps extends MessageMediaToneProps {
-  source: MessageMediaSource;
+  /** The frame keeps the same size while the source is empty or still resolving. */
+  source?: MessageMediaSource;
   /** Rendition forwarded to the {@link ImageResolver} for a bare file ID. */
   sourceVariant?: string;
   /**

@@ -85,7 +85,8 @@ undefined, so the control can leave that gesture to its parent.
 
 | prop                              | decides                                                             |
 | --------------------------------- | ------------------------------------------------------------------- |
-| `aspectRatio` / `maxWidth` / `maxHeight` | the frame; the photo is fitted inside both caps, never cropped |
+| `source` | the photo. An absent or empty source draws the same frame while a private URL resolves. |
+| `aspectRatio` / `maxWidth` / `maxHeight` | the frame fits both caps and shrinks proportionally in a narrower bubble |
 | `placeholderColor`                | the fill shown until the photo paints. Bloom decodes no blurhash — that needs a decoder dependency; pass the average colour the decoder gives you |
 | `spoiler` / `spoilerLabel` / `onReveal` | hides the photo until pressed. Revealing LATCHES               |
 | `state` / `progress` / `onCancel` / `onRetry` | `'sending'` draws the ring, `'failed'` the retry row     |
