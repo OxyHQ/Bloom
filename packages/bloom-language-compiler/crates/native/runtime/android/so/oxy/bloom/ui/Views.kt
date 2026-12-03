@@ -367,10 +367,9 @@ fun <T : Identifiable> VirtualList(
     }
     return
   }
-  // Compose's cache window: rows within one viewport ahead of the scroll (either way) are
-  // composed and measured in idle frame time before they appear, and rows within half a viewport
-  // behind stay composed, so a short scroll back does not compose them again. The default
-  // prefetches a single row ahead.
+  // Compose's cache window: rows within half a viewport ahead of the scroll (either way) are
+  // composed and measured in idle frame time before they appear; rows behind are not kept. The
+  // default prefetches a single row ahead.
   val state = rememberLazyListState(cacheWindow = LIST_CACHE_WINDOW)
   val sticky = remember(stickyIndices, items.size) {
     stickyIndices.orEmpty().map { it.toInt() }.filter { it in items.indices }.distinct().sorted()
@@ -560,9 +559,9 @@ private const val LIST_FOOTER = "\u0000bloom:footer"
 private const val LIST_EMPTY = "\u0000bloom:empty"
 private const val LIST_STICKY = "\u0000bloom:sticky"
 
-/** VirtualList's cache window (Compose's `LazyLayoutCacheWindow`): one viewport ahead, half behind. */
+/** VirtualList's cache window (Compose's `LazyLayoutCacheWindow`): half a viewport ahead, none behind. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private val LIST_CACHE_WINDOW = LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 0.5f)
+private val LIST_CACHE_WINDOW = LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0f)
 
 /** What a list's row is handed: the item and its index (as the TypeScript runtime's FlashList row). */
 class VirtualListRow<T>(val item: T, val index: Long)
