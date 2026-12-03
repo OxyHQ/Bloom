@@ -2,7 +2,7 @@ import { type Codec, Double$$decode, Double$$encode, Int$$decode, Int$$encode, t
 
 export interface ImageMedia {
   readonly url: string;
-  readonly width?: number | undefined;
+  width?: number | undefined;
 }
 
 export function ImageMedia$$decode(value: unknown, at: string): ImageMedia {

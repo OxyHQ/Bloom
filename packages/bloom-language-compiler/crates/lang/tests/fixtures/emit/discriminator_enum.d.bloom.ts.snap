@@ -1,6 +1,6 @@
 export interface ImageMedia {
   readonly url: string;
-  readonly width?: number | undefined;
+  width?: number | undefined;
 }
 export interface VideoMedia {
   readonly url: string;

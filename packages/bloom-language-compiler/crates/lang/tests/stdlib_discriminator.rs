@@ -70,4 +70,3 @@ fn a_discriminated_enum_is_coded_flat() {
         assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code, "{name}");
     }
 }
-
