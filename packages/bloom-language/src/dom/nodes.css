@@ -90,7 +90,8 @@ button {
 }
 /* Like react-native-web Text, the outer run starts at the logical leading edge even in a
    centered button. A span inside another run follows that run's alignment. */
-.bl-text, .bl-raw {
+.bl-text,
+.bl-raw {
   text-align: start;
 }
 :is(.bl-text, .bl-raw) .bl-text,
