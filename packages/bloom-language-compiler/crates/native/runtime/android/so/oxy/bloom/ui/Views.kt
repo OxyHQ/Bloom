@@ -94,6 +94,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.platform.LocalDensity
 import so.oxy.bloom.std.Binding
 import so.oxy.bloom.std.Identifiable
 
@@ -602,6 +604,7 @@ class VirtualListRow<T>(val item: T, val index: Long)
  * the face's ascent and descent plus its padding), unless `.leading()` sets it. A set line
  * height is every line's whole height, as React Native draws it.
  */
+@Composable
 internal fun textStyleOf(
   font: androidx.compose.ui.text.TextStyle,
   leading: androidx.compose.ui.unit.TextUnit,
@@ -610,6 +613,13 @@ internal fun textStyleOf(
   var style = Font.body.merge(font)
   if (font.lineHeight == unspecified) style = style.copy(lineHeight = unspecified)
   if (leading != unspecified) style = style.copy(lineHeight = leading)
+  // Compose otherwise scales the sp ratio between line height and font size.
+  // Android scales them independently on its nonlinear accessibility curve.
+  if (style.lineHeight.isSp && style.fontSize.isSp && style.fontSize.value > 0f) {
+    val density = LocalDensity.current
+    val relative = with(density) { (style.lineHeight.toPx() / style.fontSize.toPx()).em }
+    style = style.copy(lineHeight = relative)
+  }
   style = if (style.lineHeight == unspecified) {
     @Suppress("DEPRECATION")
     style.copy(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true))
