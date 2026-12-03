@@ -139,6 +139,7 @@
       "routeParam",
       "routeParams",
       "screen",
+      "useNavigator",
       "usePathname",
       "useScreenFocus"
     ],

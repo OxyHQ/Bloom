@@ -1828,6 +1828,11 @@ own, on the web). Called, `navigate(…)()` goes there now, through the app's ro
 on React, the stack's routes on Kotlin, and on the DOM the router the page registered, else the
 browser's location (the params fill the path's `[name]` segments, the rest are its query). It
 takes no arguments (B0207) and gives nothing, so it is a handler's line, not a builder's (B0201).
+On React a view that holds a `navigate` reads its router once (`useNavigator()`, the layout's or
+screen's navigator, else Bloom's panel-aware router, as a TSX component's `useRouter()`), and each
+`navigate` in it goes through that router first, its handlers' too; a view drawn inline keeps no hook
+and its presses go through the navigator they are drawn under. A press with no navigator above it (a
+tree a TSX app draws with `toElement`) goes as the place's own call does.
 `Redirect(to: "/login")` is a view that draws nothing and, when it appears, replaces the route on
 screen with the path (expo-router's `<Redirect href>`, the language router's, a deck panel's own
 on the web; on Kotlin the runtime navigator's `replace`). It takes one `to:`, a `String`; anything
