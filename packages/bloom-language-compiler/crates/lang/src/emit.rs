@@ -7810,8 +7810,14 @@ impl<'a> Emitter<'a> {
                 self.string(&[StrPart::Interp(value)])
             }
             CallRes::Convert { int } => {
-                let value = call.args.first().map_or(Frag::of("0"), |a| self.expr(&a.value));
-                if int { value.wrap("Math.trunc(", ")") } else { value }
+                let Some(arg) = call.args.first() else { return Frag::of("0") };
+                if int {
+                    self.expr(&arg.value).wrap("Math.trunc(", ")")
+                } else {
+                    // A widening conversion vanishes in JS. Keep the operand's grouping
+                    // when its enclosing operator binds more tightly than the argument.
+                    self.operand(&arg.value)
+                }
             }
             // `Task.yield()`: a promise that settles on the next microtask.
             CallRes::TaskYield => Frag::of("Promise.resolve()"),
