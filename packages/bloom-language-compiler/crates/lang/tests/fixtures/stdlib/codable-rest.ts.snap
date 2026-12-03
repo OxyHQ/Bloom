@@ -1,5 +1,8 @@
 import { Dictionary$sortedEntries } from "../../.bloom/std/Bloom/Core.bloom";
 import { type JSONValue, type Codec, Optional$$decode, Optional$$encode, String$$decode, String$$encode, jsonField, jsonObjectWithRest, jsonRest, JSON$$decode, JSON$$encode, JSONValue$string } from "../../.bloom/std/Bloom/JSON.bloom";
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
 function $rest(value: object, named: readonly string[]): Readonly<Record<string, unknown>> {
   return Object.fromEntries(Object.entries(value).filter(([key]) => !named.includes(key)));
 }
@@ -33,7 +36,7 @@ return Dictionary$sortedEntries($rest(name, ["first", "last"])).map(($0: readonl
 }
 
 export function extraString(name: PersonName, key: string): string | undefined {
-const $t0 = $rest(name, ["first", "last"])[key];
+const $t0 = $own($rest(name, ["first", "last"]), key);
 return ($t0 == null ? undefined : JSONValue$string($t0));
 }
 

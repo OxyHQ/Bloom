@@ -1,11 +1,14 @@
 import { type JSONValue, JSONValue$string } from "../../.bloom/std/Bloom/JSON.bloom";
 import { type PersonName } from "./CodableRest.bloom";
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
 function $rest(value: object, named: readonly string[]): Readonly<Record<string, unknown>> {
   return Object.fromEntries(Object.entries(value).filter(([key]) => !named.includes(key)));
 }
 
 export function nickname(name: PersonName): string | undefined {
-const $t0 = $rest(name, ["first", "last"])["nickname"];
+const $t0 = $own($rest(name, ["first", "last"]), "nickname");
 return ($t0 == null ? undefined : JSONValue$string($t0));
 }
 
