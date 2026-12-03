@@ -5,6 +5,7 @@
     "": {
       "name": "@oxy.so/bloom",
       "dependencies": {
+        "@oxy.so/bloom-lens": "workspace:^",
         "@tanstack/react-virtual": "^3.14.23",
         "emoji-regex": "10.6.0",
         "react-remove-scroll-bar": "^2.3.8",
@@ -55,7 +56,6 @@
       },
       "peerDependencies": {
         "@lottiefiles/dotlottie-react": ">=0.13.0",
-        "@oxy.so/bloom-lens": "workspace:>=1.0.0",
         "@react-native-community/netinfo": ">=11.1.0",
         "@react-native-masked-view/masked-view": "^0.3.2",
         "@shopify/flash-list": ">=2.0.0",
@@ -83,7 +83,6 @@
       },
       "optionalPeers": [
         "@lottiefiles/dotlottie-react",
-        "@oxy.so/bloom-lens",
         "@react-native-community/netinfo",
         "@react-native-masked-view/masked-view",
         "@shopify/flash-list",
@@ -132,6 +131,9 @@
     "packages/bloom-language": {
       "name": "@oxy.so/bloom-language",
       "version": "2.14.0",
+      "dependencies": {
+        "@oxy.so/bloom-lens": "workspace:^",
+      },
       "devDependencies": {
         "@oxy.so/bloom": "file:../..",
       },
@@ -248,6 +250,11 @@
         "react": "*",
         "react-native": "*",
       },
+      "optionalPeers": [
+        "expo",
+        "react",
+        "react-native",
+      ],
     },
     "packages/bloom-text": {
       "name": "@oxy.so/bloom-text",
@@ -3034,6 +3041,8 @@
     "@oxc-resolver/binding-wasm32-wasi/@emnapi/core": ["@emnapi/core@1.11.0", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.2", "tslib": "^2.4.0" } }, "sha512-l9Oo58x0HOP5znGzVhYW9U3e5wVuA4LAZU2AGezTmkhO1CgQRFDhDg4nneHsu/t3WniXg9QrG2nIXL/ZS8ln8Q=="],
 
     "@oxc-resolver/binding-wasm32-wasi/@emnapi/runtime": ["@emnapi/runtime@1.11.0", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-55coeOFKHv1ywEcUXJtWU5f+Jr/W5tZDvZig8DLKSwUN1JpROQ4rk/SNOQiFWmaR/VKF4zuFyW1B8JduOSv6Pg=="],
+
+    "@oxy.so/bloom-language/@oxy.so/bloom": ["@oxy.so/bloom@root:", {}],
 
     "@react-native/babel-plugin-codegen/@babel/traverse": ["@babel/traverse@7.29.10", "", { "dependencies": { "@babel/code-frame": "^7.29.7", "@babel/generator": "^7.29.8", "@babel/helper-globals": "^7.29.7", "@babel/parser": "^7.29.9", "@babel/template": "^7.29.7", "@babel/types": "^7.29.8", "debug": "^4.3.1" } }, "sha512-B3lYAs2nkKskbgQ1nfy8Ma9ao9Q1rntTAQHrzzyDuj+TSO+X3le6PfWwqDvodsb+OumE10eMFfuMCTQSQ5iuIQ=="],
 

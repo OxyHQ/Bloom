@@ -1846,5 +1846,8 @@
   },
   "devDependencies": {
     "@oxy.so/bloom": "file:../.."
+  },
+  "dependencies": {
+    "@oxy.so/bloom-lens": "workspace:^"
   }
 }

@@ -30,5 +30,16 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "peerDependenciesMeta": {
+    "expo": {
+      "optional": true
+    },
+    "react-native": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
   }
 }
