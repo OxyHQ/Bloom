@@ -260,12 +260,18 @@ function MessageBubbleComponent({
   // Rich children may have focusable attachments and links of their own. A named,
   // accessible parent would absorb them on native. Keep spoken delivery details on
   // the metadata row when it exists. A supplied label is an explicit group summary.
+  const containsNativeControl =
+    media != null ||
+    (replyTo !== undefined && onPressReply !== undefined) ||
+    (failed && onRetry !== undefined);
   const exposeChildren =
-    !interactive &&
     !deleted &&
-    (children != null || (replyTo !== undefined && onPressReply !== undefined)) &&
+    selected === undefined &&
     accessibilityLabel === undefined &&
-    (hasMeta || (!pending && !failed));
+    ((!IS_WEB && containsNativeControl) ||
+      (!interactive &&
+        (children != null || (replyTo !== undefined && onPressReply !== undefined)) &&
+        (hasMeta || (!pending && !failed))));
   const metadataName =
     exposeChildren && hasMeta
       ? bubbleAccessibleName({ ...metadata, extras: [...metadata.extras, authorSignature] })
@@ -410,11 +416,13 @@ function MessageBubbleComponent({
     </View>
   );
 
+  const wrapsControls = IS_WEB ? holdsControls : exposeChildren;
   const bubble = interactive ? (
     <Pressable
-      role={holdsControls ? undefined : 'button'}
-      accessible={holdsControls ? undefined : true}
-      accessibilityLabel={name}
+      role={wrapsControls ? undefined : 'button'}
+      // Native Pressable defaults to an accessibility element unless explicitly false.
+      accessible={wrapsControls ? (IS_WEB ? undefined : false) : true}
+      accessibilityLabel={!IS_WEB && exposeChildren ? undefined : name}
       aria-pressed={selected === undefined ? undefined : selected}
       accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={handlePress}
