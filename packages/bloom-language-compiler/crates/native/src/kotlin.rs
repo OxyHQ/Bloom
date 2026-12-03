@@ -633,9 +633,11 @@ fn universal(name: &str) -> bool {
 
 /// Whether `node`'s runtime takes `.label(…)` as its own parameter (the text it draws or announces
 /// itself) rather than as the view's content description. `Toggle`'s is the switch's own
-/// accessibility label (`Toggle(…).label("Sync")`, as SettingsSection's rows write it).
+/// accessibility label (`Toggle(…).label("Sync")`, as SettingsSection's rows write it), and a
+/// `TrustBadge`'s names its button. A `Button` of content (`Button(Icon(.search)).label("Search")`)
+/// takes its own too; a `Button("Send")`'s is the view's (the arm reads the call).
 fn owns_label(node: &str, name: &str) -> bool {
-    name == "label" && matches!(node, "EmptyState" | "Sparkline" | "SkeletonGroup" | "Toggle")
+    name == "label" && matches!(node, "EmptyState" | "Sparkline" | "SkeletonGroup" | "Toggle" | "TrustBadge")
 }
 
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
@@ -5787,20 +5789,6 @@ impl<'a> Emitter<'a> {
                 }
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
-                "testID"
-                    if matches!(chain.name, "HStack" | "VStack" | "ZStack" | "Icon")
-                        && let [a] = call.args.as_slice() =>
-                {
-                    layout.push(format!(".bloomTestID({})", self.expr(&a.value)));
-                }
-                // A stack's label describes its whole accessible element, including a press
-                // made from the stack. Its layout function only takes geometry and children.
-                "label"
-                    if matches!(chain.name, "HStack" | "VStack" | "ZStack")
-                        && let [a] = call.args.as_slice() =>
-                {
-                    layout.push(format!(".bloomLabel({})", self.expr(&a.value)));
-                }
                 // `.role(.button)`: what a screen reader calls the view.
                 "role"
                     if let [a] = call.args.as_slice()
@@ -5858,6 +5846,13 @@ impl<'a> Emitter<'a> {
                 // Native's accessible view), its children's texts merged into it.
                 "label" | "testID"
                     if !owns_label(chain.name, name)
+                        && !(*name == "label"
+                            && chain.name == "Button"
+                            && chain
+                                .call
+                                .args
+                                .first()
+                                .is_none_or(|a| matches!(self.ty_of(&a.value), Some(Ty::View(_)))))
                         && !node_owns(chain.name, name)
                         && let [a] = call.args.as_slice() =>
                 {

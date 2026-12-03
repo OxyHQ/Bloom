@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
@@ -437,11 +436,6 @@ enum class AccessibilityRole {
   progressbar, imagebutton, summary, option, listbox,
 }
 
-fun Modifier.bloomTestID(id: String?): Modifier = if (id == null) this else testTag(id)
-
-/** The accessible name of a stack, independent of the children it contains. */
-fun Modifier.bloomLabel(label: String?): Modifier = if (label == null) this else semantics { contentDescription = label }
-
 /** The view's role, as Compose's semantics name it; a role Compose has no name for adds nothing. */
 fun Modifier.bloomRole(role: AccessibilityRole): Modifier = semantics {
   when (role) {
@@ -474,18 +468,18 @@ fun Modifier.bloomLinkRole(href: String?): Modifier =
 
 /**
  * `.label(…)`: what a screen reader says for the view, React Native's `accessibilityLabel` (its
- * content description, in place of the text inside). `group`: a pressed view or one with a role is
+ * content description, in place of the text inside; `null` is none). `group`: a pressed view or one with a role is
  * one element, its children's texts merged into it, as React Native's accessible view reads.
  */
-fun Modifier.bloomLabel(label: String, group: Boolean = false): Modifier =
-  semantics(mergeDescendants = group) { contentDescription = label }
+fun Modifier.bloomLabel(label: String?, group: Boolean = false): Modifier =
+  if (label == null) this else semantics(mergeDescendants = group) { contentDescription = label }
 
 /**
  * `.testID(…)`: the view's id for UI tests, React Native's `testID` (Android's resource id, as
  * React Native sets `viewIdResourceName`: a test finds it by `By.res(id)`).
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-fun Modifier.bloomTestID(id: String): Modifier = semantics {
+fun Modifier.bloomTestID(id: String?): Modifier = if (id == null) this else semantics {
   testTagsAsResourceId = true
   testTag = id
 }
