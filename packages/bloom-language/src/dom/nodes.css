@@ -353,6 +353,35 @@
   opacity: 0.7;
   pointer-events: none;
 }
+/* The finger targets the whole button. Its material layers keep the authored
+   height, centered in the target, as in button/Button.web.tsx. */
+@media (pointer: coarse) {
+  .bl-button {
+    min-width: 44px;
+    min-height: 44px;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .bl-button::before,
+  .bl-button::after {
+    height: inherit;
+    margin-block: auto;
+    box-sizing: border-box;
+  }
+  .bl-button::before {
+    border: var(--bl-btn-bw, 0px) solid var(--bl-btn-bd, transparent);
+    box-shadow: var(--bl-btn-sh, none);
+  }
+  .bl-button.bl-shape-circle::before,
+  .bl-button.bl-shape-circle::after {
+    aspect-ratio: 1;
+    margin-inline: auto;
+  }
+  .bl-button.bl-button-glass,
+  .bl-button.bl-button-glassProminent {
+    height: 44px;
+  }
+}
 .bl-progress {
   align-self: center;
   flex: none;

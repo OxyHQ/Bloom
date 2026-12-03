@@ -595,7 +595,12 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .bl-button-glassProminent{--bl-fill:var(--bl-btn-bg)}
 .bl-button.bl-shape-circle{aspect-ratio:1;padding:0}
 .bl-button.bl-loading{opacity:0.7;pointer-events:none}
-.bl-progress{align-self:center;flex:none;border-radius:9999px;border:3px solid color-mix(in srgb,var(--muted-foreground) 25%,transparent);border-top-color:var(--muted-foreground);animation:bl-spin 0.8s linear infinite}
+@media (pointer:coarse){.bl-button{min-width:44px;min-height:44px;border-color:transparent;box-shadow:none}
+.bl-button::before,.bl-button::after{height:inherit;margin-block:auto;box-sizing:border-box}
+.bl-button::before{border:var(--bl-btn-bw,0px) solid var(--bl-btn-bd,transparent);box-shadow:var(--bl-btn-sh,none)}
+.bl-button.bl-shape-circle::before,.bl-button.bl-shape-circle::after{aspect-ratio:1;margin-inline:auto}
+.bl-button.bl-button-glass,.bl-button.bl-button-glassProminent{height:44px}
+}.bl-progress{align-self:center;flex:none;border-radius:9999px;border:3px solid color-mix(in srgb,var(--muted-foreground) 25%,transparent);border-top-color:var(--muted-foreground);animation:bl-spin 0.8s linear infinite}
 .bl-progress-md{width:24px;height:24px}
 .bl-progress-sm{width:16px;height:16px;border-width:2px}
 .bl-progress-lg{width:32px;height:32px}
