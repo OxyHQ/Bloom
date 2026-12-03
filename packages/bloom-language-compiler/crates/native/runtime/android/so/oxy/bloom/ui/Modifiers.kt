@@ -3,6 +3,8 @@
 // emitter writes them in reverse order.
 package so.oxy.bloom.ui
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
@@ -516,6 +518,10 @@ object PressAnchor {
 /** Bloom's inherited `.disabled()`: a subtree's controls stop taking input. */
 val LocalDisabled = androidx.compose.runtime.compositionLocalOf { false }
 
+/** Window insets already consumed by a row outside the application content. The environment
+ * reads raw platform insets, while layout modifiers track consumption through the layout tree. */
+internal val LocalAppConsumedInsets = androidx.compose.runtime.compositionLocalOf { WindowInsets(0, 0, 0, 0) }
+
 /** The built-in environment values (`@Environment(\.disabled)`). */
 object Environment {
   val disabled: Boolean
@@ -559,7 +565,7 @@ object Environment {
     @androidx.compose.runtime.Composable get() {
       val density = androidx.compose.ui.platform.LocalDensity.current
       val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
-      val insets = androidx.compose.foundation.layout.WindowInsets.safeDrawing
+      val insets = WindowInsets.safeDrawing.exclude(LocalAppConsumedInsets.current)
       val left = insets.getLeft(density, direction) / density.density.toDouble()
       val right = insets.getRight(density, direction) / density.density.toDouble()
       val rtl = direction == androidx.compose.ui.unit.LayoutDirection.Rtl
