@@ -705,6 +705,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "icon") => "Icons",
         (_, "edge") => "Edge",
         (_, "headerPlacement") => "ChromePlacement",
+        (_, "titleReveal") => "TitleReveal",
+        (_, "scrollEdge") => "ScrollEdge",
         (_, "length") => "Length",
         (_, "weight") => "Weight",
         (_, "leading") => "Leading",
@@ -6034,8 +6036,11 @@ impl<'a> Emitter<'a> {
             return None;
         };
         // The screen's chrome (ADR 0004's native host): its header floating over it.
-        let drawn =
-            if screen_mods.is_empty() { drawn } else { self.screen_chrome(&screen_mods, drawn, indent) };
+        let drawn = if screen_mods.is_empty() {
+            drawn
+        } else {
+            self.screen_chrome(chain.name, &screen_mods, drawn, indent)
+        };
         let drawn = match identity {
             Some(k) => {
                 let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
@@ -6070,10 +6075,14 @@ impl<'a> Emitter<'a> {
     /// `ScreenChrome` with Bloom's floating `PageHeader`, from the screen's `.title`, `.toolbar`,
     /// `.toolbarLeading` and `.onBack`, or from `.header(Header(…))` (its title, a text or a
     /// view, and its own toolbars and `.titleAlign`); `.header(false)` draws none.
-    fn screen_chrome(&mut self, mods: &[(&str, &Call)], drawn: String, indent: usize) -> String {
+    fn screen_chrome(&mut self, root: &str, mods: &[(&str, &Call)], drawn: String, indent: usize) -> String {
         let p = pad(indent);
         let mut args: Vec<String> = Vec::new();
         let mut none = false;
+        // `.screenScroll(…)`: who scrolls the screen. `auto` (the default) is the screen's own
+        // viewport: a stack at its root scrolls in a `ScrollView`, which keeps the chrome's room at
+        // either end (a list at the root scrolls itself). `content` and `none` leave it as it is.
+        let mut scrolls = root == "VStack";
         // The screen's own arguments (not its header's): `.ownScreen()` and `.screenBackground(…)`.
         let mut own: Vec<String> = Vec::new();
         for (name, call) in mods {
@@ -6109,6 +6118,13 @@ impl<'a> Emitter<'a> {
                         own.push(format!("headerPlacement = {v}"));
                     }
                 }
+                "screenScroll" => {
+                    scrolls = root == "VStack"
+                        && match call.args.first().map(|a| &a.value.kind) {
+                            Some(ExprKind::ImplicitMember(m)) => m.name.as_str() == "auto",
+                            _ => true,
+                        };
+                }
                 // `.replacesBottomBar()`: while the screen is in front, its footer takes the place
                 // of the app's bottom bar.
                 "replacesBottomBar" => {
@@ -6132,6 +6148,20 @@ impl<'a> Emitter<'a> {
                         None => call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default(),
                     };
                     args.push(format!("onBack = {action}"));
+                }
+                // `.scrollEdge(…)`: the floating header's scrim over the content scrolled under it.
+                "scrollEdge" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.token_or_expr("Screen", "scrollEdge", &a.value);
+                        args.push(format!("scrollEdge = {v}"));
+                    }
+                }
+                // `.backLabel(…)`: the back button's accessible name.
+                "backLabel" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.expr(&a.value);
+                        args.push(format!("backLabel = {v}"));
+                    }
                 }
                 "header" => match call.args.first().map(|a| &a.value) {
                     Some(v) if matches!(&v.kind, ExprKind::Bool(false)) => none = true,
@@ -6171,8 +6201,24 @@ impl<'a> Emitter<'a> {
                                         };
                                         args.push(format!("onBack = {action}"));
                                     }
-                                    // The header's presentation is the floating one on the native host.
-                                    "presentation" => {}
+                                    // When the title shows (`.onDock`: as the first sticky row
+                                    // docks under the header, which turns opaque), and the scrim.
+                                    "titleReveal" | "scrollEdge" => {
+                                        if let Some(a) = c.args.first() {
+                                            let v = self.token_or_expr("Header", m, &a.value);
+                                            args.push(format!("{m} = {v}"));
+                                        }
+                                    }
+                                    "backLabel" => {
+                                        if let Some(a) = c.args.first() {
+                                            let v = self.expr(&a.value);
+                                            args.push(format!("backLabel = {v}"));
+                                        }
+                                    }
+                                    // The header's presentation is the floating one on the native
+                                    // host, and it is always Bloom's own header in the page
+                                    // (`.inPage()`): Android has no system bar to give it to.
+                                    "presentation" | "inPage" => {}
                                     other => {
                                         self.unsupported(
                                             c.callee.span,
@@ -6204,7 +6250,13 @@ impl<'a> Emitter<'a> {
         let chromed = mods.iter().any(|(n, _)| {
             !matches!(
                 *n,
-                "ownScreen" | "screenBackground" | "footer" | "replacesBottomBar" | "headerPlacement"
+                "ownScreen"
+                    | "screenBackground"
+                    | "footer"
+                    | "replacesBottomBar"
+                    | "headerPlacement"
+                    | "screenScroll"
+                    | "scrollEdge"
             )
         });
         let header = if none || !chromed {
@@ -6216,6 +6268,12 @@ impl<'a> Emitter<'a> {
 {p}}}",
                 args.join(", ")
             )
+        };
+        let drawn = if scrolls {
+            let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+            format!("{p}ScrollView {{\n{inner}{p}}}\n")
+        } else {
+            drawn
         };
         let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
         let own: String = own.iter().map(|a| format!(", {a}")).collect();

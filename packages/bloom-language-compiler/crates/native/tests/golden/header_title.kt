@@ -18,8 +18,10 @@ inline fun ExploreScreen(noinline search: () -> Unit, modifier: Modifier = Modif
         }, onPress = { search() }, label = "Search")
       })
   }) {
-    VStack(modifier = modifier) {
-      Text("Trending")
+    ScrollView {
+      VStack(modifier = modifier) {
+        Text("Trending")
+      }
     }
   }
 }

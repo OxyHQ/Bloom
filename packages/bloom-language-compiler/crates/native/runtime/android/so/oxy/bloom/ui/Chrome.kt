@@ -23,12 +23,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -45,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -79,6 +83,46 @@ data class ChromeInsets(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val underlay:
 
 /** `.headerPlacement(…)`: the header keeps its room above the content, or paints over it. */
 enum class ChromePlacement { inset, overlay }
+
+/**
+ * `Header(…).titleReveal(…)`: when the header's title shows. `always` and `auto` (a header with no
+ * docking row keeps its title): from the start. `onDock`: as the screen's first sticky row docks
+ * under the header, with the header's opaque fill ([ScreenScroll.docked]). `onScroll`: as the page
+ * scrolls under it.
+ */
+enum class TitleReveal { auto, always, onScroll, onDock }
+
+/**
+ * `.scrollEdge(…)`: the floating header's scrim over the content scrolled under it, the page's
+ * colour solid over the status bar and fading across the header's row (Bloom's `EdgeScrim`).
+ * `auto` fades it in over the first 20 of scroll, `always` keeps it, `none` draws none.
+ */
+enum class ScrollEdge { auto, always, none }
+
+/**
+ * The screen's scroll as its header reads it (Bloom's `HeaderDockProvider`): the page's offset and
+ * how far its first sticky row has docked under the header, 0 to 1 over the last 12 before it
+ * pins. The screen's first vertical list (or scroll) speaks for it; both are read in a draw layer.
+ */
+class ScreenScroll {
+  internal var offset: ScrollOffset? by mutableStateOf(null)
+  internal var dock: (() -> Float)? by mutableStateOf(null)
+
+  /** The page's scroll from its top, in px (0 at rest or with nothing registered). */
+  fun offsetPx(): Float = offset?.px() ?: 0f
+
+  /** The first sticky row's docking, 0 (below the header) to 1 (pinned under it). */
+  fun docked(): Float = dock?.invoke() ?: 0f
+}
+
+/** The screen's [ScreenScroll], provided by [ScreenChrome] to its content and its header. */
+val LocalScreenScroll = staticCompositionLocalOf<ScreenScroll?> { null }
+
+/** Bloom's `DEFAULT_THRESHOLD`: the scroll over which `ScrollEdge.auto` fades its scrim in. */
+private const val SCRIM_THRESHOLD = 20f
+
+/** Bloom's `OUTER_INSET`: the scrim runs this far past the header's row. */
+private val SCRIM_TAIL = 12.dp
 
 /**
  * The chrome over the content in scope: a header at the top, the bar at the bottom. The runtime's
@@ -116,10 +160,18 @@ object ChromeMetrics {
   val control = 44.dp
   /** The header's row: below the status bar, and in from the sides. */
   val headerTop = 6.dp
+  /** A pushed screen's header sits this much lower than a tab page's (React Native's stack header on
+   * the 8a: Profile's and Explore's controls 16 px below Home's). */
+  val pushedLift = 6.dp
+  /** A pushed screen's band also ends this much further below its controls: React Native's stack
+   * header ends 68 below the status bar on the 8a (lift 6 + band 58 + 4), where a sticky row docks. */
+  val pushedFoot = 4.dp
   val headerStart = 12.dp
   val headerEnd = 20.dp
   /** Between the header's islands. */
   val headerGap = 8.dp
+  /** A start-aligned title's inset after the leading controls' gap (`TITLE_PADDING`). */
+  val titleInset = 4.dp
   /** What the header covers below the status bar: its row and the room under it. */
   val headerBand = 58.dp
 }
@@ -300,7 +352,8 @@ internal val LocalButtonGroup = staticCompositionLocalOf { false }
  * bar's edge), the leading
  * controls from the start (12 in), the actions at the end (20 in), each an island of glass 44
  * high, 8 apart, and the title between them (centred in the room left, or at the start). Over the
- * content, which scrolls under it: the window draws its glass ([FloatingRegion]).
+ * content, which scrolls under it: the window draws its glass ([FloatingRegion]). `backLabel`: the
+ * back button's accessible name (`.backLabel(…)`).
  */
 @Composable
 fun PageHeader(
@@ -310,19 +363,74 @@ fun PageHeader(
   leading: (@Composable () -> Unit)? = null,
   toolbar: (@Composable () -> Unit)? = null,
   onBack: (() -> Unit)? = null,
+  backLabel: String = "Back",
+  titleReveal: TitleReveal = TitleReveal.always,
+  scrollEdge: ScrollEdge? = null,
   modifier: Modifier = Modifier,
 ) {
   val m = ChromeMetrics
+  val pushed = LocalPushedScreen.current
+  val lift = if (pushed) m.pushedLift else 0.dp
+  val foot = if (pushed) m.pushedFoot else 0.dp
+  val scroll = LocalScreenScroll.current
+  // The screen's first sticky row docks under the header (Bloom's `HeaderDockProvider`): the
+  // header's opaque fill follows it whatever `titleReveal` says, as `PageHeader.tsx` draws its
+  // dock fill; `titleReveal` drives the title alone.
+  val docking = scroll?.dock != null
+  // Behind the islands, from the window's top (over the status bar) to the header's foot: the
+  // scrim (`.scrollEdge`), fading out as the header docks, and the docked header's opaque fill.
+  if (scroll != null && (docking || (scrollEdge != null && scrollEdge != ScrollEdge.none))) {
+    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val fill = Colors.surfaceFill
+    Box(
+      Modifier.fillMaxWidth().layout { measurable, constraints ->
+        val up = status.roundToPx()
+        val tall = up + (lift + m.headerTop + m.control + SCRIM_TAIL).roundToPx()
+        val placeable = measurable.measure(constraints.copy(minHeight = tall, maxHeight = tall))
+        layout(placeable.width, 0) { placeable.place(0, -up) }
+      },
+    ) {
+      if (scrollEdge != null && scrollEdge != ScrollEdge.none) {
+        Column(
+          Modifier.fillMaxSize().graphicsLayer {
+            val edge = if (scrollEdge == ScrollEdge.always) 1f else (scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f)
+            alpha = edge * (if (docking) 1f - scroll.docked() else 1f)
+          },
+        ) {
+          Box(Modifier.fillMaxWidth().height(status).background(fill))
+          EdgeScrim(color = fill, modifier = Modifier.height(lift + m.headerTop + m.control + SCRIM_TAIL))
+        }
+      }
+      if (docking) {
+        // Bloom's docked fill: the header's own band, opaque once the row has docked.
+        Box(
+          Modifier
+            .fillMaxWidth()
+            .height(status + lift + m.headerBand + foot)
+            .graphicsLayer { alpha = scroll.docked() }
+            .background(fill),
+        )
+      }
+    }
+  }
   FloatingRegion {
     CompositionLocalProvider(LocalHeaderControls provides true) {
       Layout(
-        modifier = modifier.fillMaxWidth().padding(top = m.headerTop, start = m.headerStart, end = m.headerEnd).height(m.control),
+        modifier = modifier.fillMaxWidth().padding(top = lift + m.headerTop, start = m.headerStart, end = m.headerEnd).height(m.control),
         content = {
           Row(horizontalArrangement = Arrangement.spacedBy(m.headerGap), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) HeaderIconButton(Icons.arrowLeft, "Back", onBack)
+            if (onBack != null) HeaderIconButton(Icons.arrowLeft, backLabel, onBack)
             leading?.invoke()
           }
-          Box(contentAlignment = Alignment.Center) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = when {
+              titleReveal == TitleReveal.onDock && scroll != null -> Modifier.graphicsLayer { alpha = scroll.docked() }
+              titleReveal == TitleReveal.onScroll && scroll != null ->
+                Modifier.graphicsLayer { alpha = (scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f) }
+              else -> Modifier
+            },
+          ) {
             when {
               // A view in the title's place (an app's mark): drawn at the header's 28.
               titleView != null -> CompositionLocalProvider(LocalIconSize provides 28.dp) { titleView() }
@@ -345,14 +453,21 @@ fun PageHeader(
         val lead = measurables[0].measure(loose)
         val trail = measurables[2].measure(loose)
         val gap = m.headerGap.roundToPx()
-        val leadEnd = if (lead.width > 0) lead.width + gap * 2 else 0
+        val centred = titleAlign == TextAlignment.center
+        // A start-aligned title follows the leading controls by the row's gap and its own inset
+        // (Bloom's `START_GAP` + `TITLE_PADDING`: 12, at React Native's x on the 8a).
+        val leadEnd = when {
+          lead.width <= 0 -> 0
+          centred -> lead.width + gap * 2
+          else -> lead.width + gap + m.titleInset.roundToPx()
+        }
         val room = (constraints.maxWidth - leadEnd - trail.width - (if (trail.width > 0) gap else 0)).coerceAtLeast(0)
         val mid = measurables[1].measure(loose.copy(maxWidth = room))
         val h = constraints.maxHeight
         layout(constraints.maxWidth, h) {
           lead.place(0, (h - lead.height) / 2)
           trail.place(constraints.maxWidth - trail.width, (h - trail.height) / 2)
-          val x = if (titleAlign == TextAlignment.center) leadEnd + (room - mid.width) / 2 else leadEnd
+          val x = if (centred) leadEnd + (room - mid.width) / 2 else leadEnd
           mid.place(x, (h - mid.height) / 2)
         }
       }
@@ -518,34 +633,59 @@ fun ScreenChrome(
   }
   val outer = LocalChromeInsets.current
   val density = androidx.compose.ui.platform.LocalDensity.current
-  var footerHeight by remember { mutableStateOf(0.dp) }
+  // The footer's room from its top to the screen's foot (the app's bar under it, the navigation bar).
+  var footerRoom by remember { mutableStateOf(0.dp) }
+  // Bloom's Screen hides its footer while the software keyboard is up (`bottomBarKeyboardBehavior`
+  // 'hide', its default): a signed-out banner never rides above the keyboard, and the room it kept
+  // is the content's again.
+  val ime = WindowInsets.ime
+  val keyboardUp by remember(ime, density) { androidx.compose.runtime.derivedStateOf { ime.getBottom(density) > 0 } }
+  val showsFooter = footer != null && !keyboardUp
+  // What the header reads of the page: its scroll and its first sticky row's docking.
+  val scroll = remember { ScreenScroll() }
   // The screen's room starts below the status bar (the stack's `Screen`): the header's band.
-  val top = if (header != null) outer.top + ChromeMetrics.headerBand else outer.top
+  // A pushed screen's band is lower and deeper (React Native's stack header): its sticky row docks there.
+  val pushed = LocalPushedScreen.current
+  val band = if (pushed) ChromeMetrics.pushedLift + ChromeMetrics.headerBand + ChromeMetrics.pushedFoot else ChromeMetrics.headerBand
+  val top = if (header != null) outer.top + band else outer.top
   Box(filled.fillMaxSize()) {
     CompositionLocalProvider(
       LocalChromeInsets provides outer.copy(
         top = top,
-        bottom = outer.bottom + footerHeight,
+        // Bloom's footer is placed `inset` (Screen's `bottomBarPlacement` default): the content's room
+        // ends 16 above it (`contentClearance`), so a list is cut there and never runs under the footer.
+        bottom = if (showsFooter) 0.dp else outer.bottom,
         underlay = if (header != null && headerPlacement == ChromePlacement.overlay) top - outer.top else 0.dp,
       ),
       // A screen within this one does not speak for the page's bar.
       LocalBarReplaced provides null,
+      LocalScreenScroll provides scroll,
     ) {
-      content()
+      if (showsFooter) {
+        Box(Modifier.fillMaxSize().padding(bottom = footerRoom + FOOTER_CLEARANCE)) { content() }
+      } else {
+        content()
+      }
     }
-    header?.invoke()
-    if (footer != null) {
+    CompositionLocalProvider(LocalScreenScroll provides scroll) { header?.invoke() }
+    if (showsFooter) {
       // At the foot of the room in scope: above the app's bar, or in its place.
+      // Above the navigation bar where nothing below has kept it clear (a tab page; a pushed screen's
+      // layer already has): React Native's main panel ends above it, and the banner pads its own foot.
       Box(
         Modifier
           .align(Alignment.BottomCenter)
           .fillMaxWidth()
+          .onSizeChanged { footerRoom = with(density) { it.height.toDp() } }
           .padding(bottom = outer.bottom)
-          .onSizeChanged { footerHeight = with(density) { it.height.toDp() } },
+          .windowInsetsPadding(WindowInsets.navigationBars),
       ) { footer() }
     }
   }
 }
+
+/** Bloom's Screen `contentClearance`: the room between an inset footer and the content above it. */
+private val FOOTER_CLEARANCE = 16.dp
 
 /** A glyph painted in its own colours (an agent's likeness), drawn where an `Icon` is. */
 class PaintedIcon(private val paint: @Composable (Dp, Modifier) -> Unit) : IconData(emptyList(), 24f, 24f, null) {

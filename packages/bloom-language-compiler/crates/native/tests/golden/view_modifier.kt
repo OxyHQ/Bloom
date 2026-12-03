@@ -40,10 +40,12 @@ fun Feeds(names: List<String>, modifier: Modifier = Modifier) {
     ScreenChrome(header = {
       PageHeader(title = "Feeds")
     }) {
-      VStack(modifier = contentModifier) {
-        for (name in names) {
-          Card() { contentModifier ->
-            Text(name, modifier = contentModifier)
+      ScrollView {
+        VStack(modifier = contentModifier) {
+          for (name in names) {
+            Card() { contentModifier ->
+              Text(name, modifier = contentModifier)
+            }
           }
         }
       }
