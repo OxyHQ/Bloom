@@ -17,7 +17,7 @@
 // (a binding that refuses a change keeps its text, as a controlled input does). `.editable(false)`
 // is Bloom's disabled field, as `TextFieldInput` reports it up to its shell. A search's own
 // collapsing (`.collapsible`, `.presented`), its tokens and its trailing action are not drawn on
-// the DOM yet (B0960), nor a floating label, a completion or a multi-line field.
+// the DOM yet (B0960), nor a floating label or a completion.
 
 import { doc, el } from './core';
 import { taker } from './environment';
@@ -134,7 +134,7 @@ function field(
 ): BloomElement {
   const search = kind === 'search';
   const e: BloomElement = el('div', search ? 'bl-tf bl-tf-pill' : 'bl-tf');
-  const input = el('input', 'bl-tf-input');
+  let input: HTMLInputElement | HTMLTextAreaElement = el('input', 'bl-tf-input');
   // react-native-web's defaults, then a search's own (`Search.tsx`).
   input.setAttribute('autocapitalize', search ? 'none' : 'sentences');
   input.setAttribute('autocomplete', search ? 'off' : 'on');
@@ -182,7 +182,7 @@ function field(
   };
   const showType = () => {
     const [type, mode] = keyboardOf(keyboard, inputMode);
-    setAttr(input, 'type', secure && !revealed ? 'password' : type);
+    if (input.tagName === 'INPUT') setAttr(input, 'type', secure && !revealed ? 'password' : type);
     setAttr(input, 'inputmode', mode);
   };
   const showState = () => {
@@ -203,42 +203,92 @@ function field(
   const showClear = () => {
     if (clear) clear.style.display = value.length > 0 ? '' : 'none';
   };
-  effect(() => {
-    value = $v(binding[0]) ?? '';
-    if (input.value !== value) input.value = value;
+  let composing = false;
+  let pendingMultiline: boolean | undefined;
+  function syncValue() {
+    const held = $v(binding[0]) ?? '';
+    if (!composing && input.value !== held) input.value = held;
+    value = held;
     showClear();
+  }
+  effect(syncValue);
+  // A controlled binding may normalize or refuse an edit. The browser owns the marked text
+  // until the IME commits it. Assigning to value earlier cancels the candidate and moves the caret.
+  e.addEventListener('compositionstart', (event) => {
+    if (event.target === input) composing = true;
   });
-  input.addEventListener('input', () => {
-    void binding[1](input.value);
+  e.addEventListener('compositionend', (event) => {
+    if (event.target !== input) return;
+    composing = false;
     queueMicrotask(() => {
-      const held = $v(binding[0]) ?? '';
-      if (input.value !== held) input.value = held;
+      syncValue();
+      if (pendingMultiline !== undefined) {
+        const mode = pendingMultiline;
+        pendingMultiline = undefined;
+        setMultiline(mode);
+      }
     });
   });
+  e.addEventListener('input', (event) => {
+    if (event.target !== input) return;
+    void binding[1](input.value);
+    if (!composing) queueMicrotask(syncValue);
+  });
 
-  // Focus: the ring and the focused placeholder, and the app's binding.
-  input.addEventListener('focus', () => {
+  // Listen on the shell so a change between single-line and multiline editing keeps one set of
+  // handlers, and subsequent draft or presentation updates keep the same focused editing node.
+  e.addEventListener('focusin', (event) => {
+    if (event.target !== input) return;
     e.classList.add('bl-tf-focused');
     if (focusBinding) void focusBinding[1](true);
   });
-  input.addEventListener('blur', () => {
+  e.addEventListener('focusout', (event) => {
+    if (event.target !== input) return;
     e.classList.remove('bl-tf-focused');
     if (focusBinding) void focusBinding[1](false);
   });
-  // The shell's press focuses the input (`TextField`'s `onClick`).
   e.addEventListener('click', () => input.focus());
-  // react-native-web's keys: none leaves the input; Enter submits and leaves the field.
-  input.addEventListener('keydown', (event) => {
+  e.addEventListener('keydown', (event) => {
+    if (event.target !== input) return;
     event.stopPropagation();
-    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229)
+    if (input.tagName === 'TEXTAREA' || composing || event.isComposing || event.keyCode === 229)
       return;
-    if (event.defaultPrevented) return;
+    if (event.key !== 'Enter' || event.shiftKey || event.defaultPrevented) return;
     if (onSubmit) {
       event.preventDefault();
       void onSubmit();
     }
-    setTimeout(() => input.blur(), 0);
+    const submitted = input;
+    setTimeout(() => submitted.blur(), 0);
   });
+
+  function setMultiline(multiline: boolean) {
+    // A secure field keeps its password control; textarea has no secure-entry type.
+    if (secure) return;
+    if (composing) {
+      pendingMultiline = multiline;
+      return;
+    }
+    if (multiline === (input.tagName === 'TEXTAREA')) return;
+    const previous = input;
+    const focused = previous.ownerDocument.activeElement === previous;
+    const next = multiline ? el('textarea', 'bl-tf-input') : el('input', 'bl-tf-input');
+    for (const { name, value: attribute } of Array.from(previous.attributes)) {
+      if (name !== 'type') next.setAttribute(name, attribute);
+    }
+    next.value = previous.value;
+    const start = previous.selectionStart;
+    const end = previous.selectionEnd;
+    const direction = previous.selectionDirection;
+    input = next;
+    composing = false;
+    showType();
+    previous.replaceWith(next);
+    if (focused) next.focus({ preventScroll: true });
+    if (start !== null && end !== null && next.selectionStart !== null) {
+      next.setSelectionRange(start, end, direction ?? 'none');
+    }
+  }
 
   if (search) {
     icon = el('div', 'bl-tf-glyph');
@@ -355,13 +405,13 @@ function field(
       }),
     autoFocus: () => {
       input.autofocus = true;
-      whenConnected(input, () => input.focus());
+      whenConnected(e, () => input.focus());
     },
     focused: (b: FocusBinding) => {
       focusBinding = b;
       effect(() => {
         const want = !!$v(b[0]);
-        whenConnected(input, () => {
+        whenConnected(e, () => {
           const has = doc().activeElement === input;
           if (want && !has) input.focus();
           else if (!want && has) input.blur();
@@ -375,6 +425,7 @@ function field(
     };
   } else {
     Object.assign(handlers, {
+      multiline: (v: Value<boolean> = true) => effect(() => setMultiline(!!$v(v))),
       invalid: (v: Value<boolean> = true) =>
         effect(() => {
           invalid = !!$v(v);

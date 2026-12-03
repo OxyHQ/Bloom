@@ -6,7 +6,9 @@
 // and the screen's texts. Each `--expect n:id=text` must hold on both.
 //
 // A step is `press:<target>` (a test ID, or `label:<name>` for the element so named), `key:<Key>`
-// (`key:Shift+Enter` holds Shift), `type:<text>` (into what has focus), or `tab`.
+// (`key:Shift+Enter` holds Shift), `type:<text>`, or `tab`. `ime:<text>` and `commit:<text>`
+// drive the browser’s composition. `select:start,end` marks the range in the focused editor and
+// `invoke:<id>` delivers an app event without changing keyboard focus.
 //
 //   node verify-inputs.mjs --react <dir> --dom <dir> --steps 'press:name;type:Ada;key:Enter' \
 //     [--expect '3:out=name=Ada']          (exit 1 on any failure)
@@ -87,7 +89,7 @@ const read = (page) =>
       !el || el === document.body
         ? 'body'
         : `${el.tagName.toLowerCase()} ${el.getAttribute('aria-label') ?? el.textContent.trim()}`;
-    const inputs = [...document.querySelectorAll('input')].map(
+    const inputs = [...document.querySelectorAll('input, textarea')].map(
       (i) => `${i.value} [${ATTRS.map((a) => `${a}=${i.getAttribute(a) ?? '-'}`).join(' ')}]`,
     );
     const buttons = [...document.querySelectorAll('button')]
@@ -102,7 +104,12 @@ const read = (page) =>
       const text = n.data.trim();
       if (text && n.parentElement?.getClientRects().length) texts.push(text);
     }
-    return { inputs, buttons, focus: name(document.activeElement), byId, texts };
+    const active = document.activeElement;
+    const selection =
+      typeof active?.selectionStart === 'number'
+        ? [active.selectionStart, active.selectionEnd, active.selectionDirection]
+        : [];
+    return { inputs, buttons, focus: name(active), selection, byId, texts };
   });
 
 const center = (page, target) =>
@@ -115,7 +122,7 @@ const center = (page, target) =>
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
   }, target);
 
-async function run(page, step) {
+async function run(page, client, step) {
   const [verb, ...rest] = step.split(':');
   const what = rest.join(':');
   if (verb === 'press') {
@@ -129,6 +136,21 @@ async function run(page, step) {
     for (const k of keys.slice(0, -1).reverse()) await page.keyboard.up(k);
   } else if (verb === 'type') {
     await page.keyboard.type(what);
+  } else if (verb === 'ime') {
+    await client.send('Input.imeSetComposition', {
+      text: what,
+      selectionStart: what.length,
+      selectionEnd: what.length,
+    });
+  } else if (verb === 'commit') {
+    await client.send('Input.insertText', { text: what });
+  } else if (verb === 'select') {
+    await page.evaluate(
+      ([start, end]) => document.activeElement.setSelectionRange(start, end, 'backward'),
+      what.split(',').map(Number),
+    );
+  } else if (verb === 'invoke') {
+    await page.$eval(`[data-testid="${what}"]`, (el) => el.click());
   } else if (verb === 'tab') {
     await page.keyboard.press('Tab');
   } else {
@@ -144,9 +166,10 @@ for (const which of ['react', 'dom']) {
   await page.goto(`http://127.0.0.1:${port}/${which}/`, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
   await settle(800);
+  const client = await page.createCDPSession();
   seen[which] = [];
   for (const [n, step] of ['(loaded)', ...steps].entries()) {
-    if (n > 0) await run(page, step);
+    if (n > 0) await run(page, client, step);
     const now = await read(page);
     seen[which][n] = now;
     for (const e of expects.filter((e) => e.step === n))
@@ -159,7 +182,7 @@ for (const which of ['react', 'dom']) {
   await page.close();
 }
 for (const [n, step] of ['(loaded)', ...steps].entries()) {
-  for (const part of ['inputs', 'buttons', 'focus', 'texts']) {
+  for (const part of ['inputs', 'buttons', 'focus', 'selection', 'texts']) {
     const a = [seen.react[n][part]].flat().join('\n    ');
     const b = [seen.dom[n][part]].flat().join('\n    ');
     check(`${n} ${step}: the same ${part}`, a === b, a === b ? '' : `\n  react ${a}\n  dom   ${b}`);

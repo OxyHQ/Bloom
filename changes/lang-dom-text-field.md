@@ -12,3 +12,5 @@ section: Added
   `.revealable()` eye, `.keyboard`, `.inputMode`, `.contentType`, `.submitLabel`, `.onSubmit`,
   `.autocapitalize`, `.autocorrect`, `.maxLength`, `.autoFocus` and `.focused` are drawn, and so is
   a search's clear button (`.onClearText`). Its stylesheet is kept only on a page that draws one.
+
+- A multiline draft uses a native HTML textarea, keeps keyboard focus on a newline and preserves an IME composition while surrounding application state changes.

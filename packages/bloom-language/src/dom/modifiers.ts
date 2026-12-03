@@ -598,6 +598,7 @@ export const m$message = /* @__PURE__ */ ownModifier('message');
 export const m$buttons = /* @__PURE__ */ ownModifier('buttons');
 
 // A text field's and a search's own (`TextField`, `SecureField`, `Search`).
+export const m$multiline = /* @__PURE__ */ ownModifier('multiline');
 export const m$placeholder = /* @__PURE__ */ ownModifier('placeholder');
 export const m$invalid = /* @__PURE__ */ ownModifier('invalid');
 export const m$revealable = /* @__PURE__ */ ownModifier('revealable');

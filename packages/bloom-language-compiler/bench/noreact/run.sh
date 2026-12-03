@@ -75,4 +75,11 @@ if [ "$view" = "Settings/Searches" ]; then
     --steps 'press:topics;type:news;press:searchTextInputClearBtn;type:abc;key:Enter;press:search;tab;key:Enter;press:label:Search;type:z' \
     --expect '3:out=query= submitted=none cleared=1' --expect '5:out=query=abc submitted=abc cleared=1' | tail -1
 fi
+# A multiline message drafted with an IME while transcript updates arrive. Enter adds a line.
+if [ "$view" = "Settings/ComposeMessage" ]; then
+  node "$here/verify-inputs.mjs" --react "$out/react" --dom "$out/dom" \
+    --steps 'press:draft;type:Hola ;ime:にほ;invoke:receive;ime:日本;commit:日本;key:Enter;type:Otra;select:0,4;invoke:receive;press:send' \
+    --expect '4:received=Received: 1' --expect '10:received=Received: 2' --expect '11:sent=Hola 日本
+Otra' | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

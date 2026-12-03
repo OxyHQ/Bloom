@@ -701,6 +701,7 @@ needs(
     ),
     `:root{--bl-tf-radius:${textField.TEXT_FIELD_RADIUS}px;--bl-tf-ring-w:${textField.TEXT_FIELD_RING_WIDTH}px;--bl-tf-rest-w:${textField.TEXT_FIELD_REST_BORDER_WIDTH}px;--bl-tf-inset:${textField.TEXT_FIELD_INPUT_INSET}px;--bl-tf-lead:${textField.TEXT_FIELD_LEADING_GAP}px;--bl-tf-trail:${textField.TEXT_FIELD_TRAILING_GAP}px;--bl-tf-icon-size:${textField.TEXT_FIELD_ICON_SIZE}px;--bl-tf-ms:${textField.TEXT_FIELD_TRANSITION_MS}ms}`,
     ...textFieldSizes,
+    `.bl-tf>textarea.bl-tf-input{height:auto;min-height:${textField.TEXT_FIELD_MULTILINE_MIN_HEIGHT}px;padding-block:${textField.TEXT_FIELD_MULTILINE_PADDING}px;font-size:${textField.TEXT_FIELD_TEXT.fontSize}px;font-weight:${textField.TEXT_FIELD_TEXT.fontWeight};line-height:${textField.TEXT_FIELD_TEXT.lineHeight}px}`,
   ].join('\n'),
 );
 needs(

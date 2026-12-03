@@ -174,6 +174,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "trailingIcon",
     "keyboard",
     "inputMode",
+    "multiline",
     "autocapitalize",
     "autocorrect",
     "contentType",

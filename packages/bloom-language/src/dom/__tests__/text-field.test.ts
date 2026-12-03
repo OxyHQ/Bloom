@@ -20,6 +20,7 @@ import {
   m$keyboard,
   m$label,
   m$maxLength,
+  m$multiline,
   m$onClearText,
   m$onSubmit,
   m$placeholder,
@@ -52,12 +53,12 @@ function placed<T extends HTMLElement>(e: T): T {
 
 const inputOf = (e: HTMLElement) => e.querySelector('input') as HTMLInputElement;
 
-function typeInto(input: HTMLInputElement, value: string) {
+function typeInto(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
   input.value = value;
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-function key(input: HTMLInputElement, init: KeyboardEventInit) {
+function key(input: HTMLInputElement | HTMLTextAreaElement, init: KeyboardEventInit) {
   const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
   input.dispatchEvent(event);
   return event;
@@ -110,6 +111,61 @@ describe("TextField: Bloom's TextField on the DOM", () => {
     typeInto(held, 'nope');
     await flush();
     expect(held.value).toBe('xyz');
+  });
+
+  test('keeps the composing range until the browser commits, even when the binding normalizes it', async () => {
+    const [read, write] = text('hello');
+    const [many, setMany] = $signal(false);
+    const field = placed(
+      m$multiline(TextField([read, (draft) => write(draft.toUpperCase())], 'Message'), many),
+    );
+    const editor = inputOf(field);
+    editor.focus();
+    editor.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    typeInto(editor, 'hello é');
+    setMany(true);
+    editor.setSelectionRange(6, 7);
+    await flush();
+    expect([editor.value, editor.selectionStart, editor.selectionEnd]).toEqual(['hello é', 6, 7]);
+    expect(key(editor, { key: 'Enter' }).defaultPrevented).toBe(false);
+    editor.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    await flush();
+    const textarea = field.querySelector('textarea');
+    expect(textarea?.value).toBe('HELLO É');
+    expect(document.activeElement).toBe(textarea);
+  });
+
+  test('multiline keeps the draft, selection and focus and accepts a newline without submitting', async () => {
+    const draft = text('first line');
+    const [many, setMany] = $signal(false);
+    const submit = jest.fn();
+    const field = placed(m$multiline(m$onSubmit(TextField(draft, 'Message'), submit), many));
+    const single = inputOf(field);
+    single.focus();
+    single.setSelectionRange(2, 5, 'backward');
+    setMany(true);
+    await flush();
+    const editor = field.querySelector('textarea');
+    if (!editor) throw new Error('Missing multiline editor');
+    expect([
+      document.activeElement,
+      editor.value,
+      editor.selectionStart,
+      editor.selectionEnd,
+      editor.selectionDirection,
+    ]).toEqual([editor, 'first line', 2, 5, 'backward']);
+    expect(key(editor, { key: 'Enter' }).defaultPrevented).toBe(false);
+    typeInto(editor, 'first line\nsecond line');
+    await flush();
+    expect(submit).toHaveBeenCalledTimes(0);
+    expect(draft[0]()).toBe('first line\nsecond line');
+    expect(document.activeElement).toBe(editor);
+    setMany(false);
+    await flush();
+    expect(document.activeElement).toBe(inputOf(field));
+    expect(inputOf(placed(m$multiline(SecureField(text('hidden'), 'Password')))).type).toBe(
+      'password',
+    );
   });
 
   test('Enter submits and leaves the field; Shift+Enter and composition do not; no key leaves', async () => {

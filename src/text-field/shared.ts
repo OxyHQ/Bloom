@@ -90,6 +90,11 @@ export const TEXT_FIELD_TRANSITION_MS = animation.duration.fast;
 /** `text-body-regular` — the control. */
 export const TEXT_FIELD_TEXT = TYPE_SCALE['body-regular'];
 
+/** Minimum height and vertical padding of the multiline editor on every backend. */
+export const TEXT_FIELD_MULTILINE_PADDING = 8;
+export const TEXT_FIELD_MULTILINE_MIN_HEIGHT =
+  3 * TEXT_FIELD_TEXT.lineHeight + 2 * TEXT_FIELD_MULTILINE_PADDING;
+
 /**
  * A single-line field's value text at a size: `body` (14/20) from `sm` up, and `caption-1` (12/16) at
  * `xs`, as an `xs` Button's label is. A 24 `xs` field around a 20pt line had 2pt above and below; its

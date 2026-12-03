@@ -1,0 +1,20 @@
+// Edit a draft while the transcript changes, then send the complete multiline message.
+public struct ComposeMessage: View {
+  @State private var draft = ""
+  @State private var sent = ""
+  @State private var received = 0
+
+  var body: some View {
+    VStack(spacing: .sm) {
+      Text("Received: \(received)").testID("received")
+      Button("Receive").onPress { received += 1 }.testID("receive")
+      TextField($draft, "Message").multiline().testID("draft")
+      Button("Send").onPress {
+        sent = draft
+        draft = ""
+      }.testID("send")
+      Text(sent).testID("sent")
+    }
+    .padding(.md)
+  }
+}
