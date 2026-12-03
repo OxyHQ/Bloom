@@ -88,7 +88,7 @@ export type {
   TimedMotionName,
   TimedMotionToken,
 } from '../motion/tokens';
-export { defineTokens } from '../tokens';
+export { colorHex, colorRGB, defineTokens } from '../tokens';
 export { Node, isNode } from '../node';
 export type {
   ActionBarView,

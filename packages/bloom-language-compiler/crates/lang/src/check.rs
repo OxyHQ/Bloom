@@ -134,6 +134,14 @@ pub enum CallRes {
     Exactly,
     /// `await Task.yield()`: one microtask's deferral (`Promise.resolve()`).
     TaskYield,
+    /// `Color(red:green:blue:opacity:)` (SwiftUI's sRGB initializer, each channel 0 to 1) or
+    /// `Color(hex: "#8b5cf6")` (Bloom's): an app colour, the same in both schemes, wherever a
+    /// colour goes. `argb`: its value when every argument is written out (`0xAARRGGBB`), so a
+    /// backend writes it as a constant.
+    Color {
+        hex: bool,
+        argb: Option<u32>,
+    },
     Struct(DefId),
     Partial(DefId),
     /// `s.with(field: v)`.
