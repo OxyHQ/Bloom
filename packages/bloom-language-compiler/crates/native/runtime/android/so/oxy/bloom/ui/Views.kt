@@ -1082,11 +1082,11 @@ fun BloomSpinner(diameter: androidx.compose.ui.unit.Dp, color: Color, modifier: 
 fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary, modifier: Modifier = Modifier) {
   val on = isOn.get()
   val track by animateColorAsState(if (on) tint.color else Colors.mutedFill, label = "track")
-  val thumb by animateDpAsState(if (on) 22.dp else 2.dp, label = "thumb")
+  val thumb by animateDpAsState(if (on) 20.dp else 2.dp, label = "thumb")
   Box(
     modifier
-      .size(width = 48.dp, height = 28.dp)
-      .clip(RoundedCornerShape(14.dp))
+      .size(width = 44.dp, height = 26.dp)
+      .clip(RoundedCornerShape(13.dp))
       .background(track)
       .toggleable(
         value = on,
@@ -1097,7 +1097,7 @@ fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary
       )
       .semantics { contentDescription = label },
   ) {
-    Box(Modifier.offset(x = thumb, y = 2.dp).size(24.dp).clip(CircleShape).background(Colors.white))
+    Box(Modifier.offset(x = thumb, y = 2.dp).size(22.dp).clip(CircleShape).background(Colors.white))
   }
 }
 
@@ -1268,7 +1268,7 @@ private fun toneSubtle(tint: Tone): Color {
 /** `GroupedSection { … }.title(t)`: a titled card with a narrow gap revealing the backing between its rows. */
 @Composable
 fun GroupedSection(title: String? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+  Column(modifier.fillMaxWidth().padding(bottom = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
     if (title != null) {
       BasicText(title, Modifier.padding(horizontal = Space.xs), style = Font.body2.copy(color = Colors.muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
     }
@@ -1331,10 +1331,10 @@ fun GroupedSectionItem(
       .padding(horizontal = Space.lg, vertical = Space.md),
     content = {
       Column(verticalArrangement = Arrangement.spacedBy(Space._2xs)) {
-        BasicText(title, style = Font.body.copy(fontSize = 15.sp, color = Colors.foreground, fontWeight = FontWeight.Medium),
-          maxLines = groupedLineLimit(lines), overflow = TextOverflow.Ellipsis)
-        if (!description.isNullOrEmpty()) BasicText(description, style = Font.body2.copy(color = Colors.muted),
-          maxLines = groupedLineLimit(descriptionLines), overflow = TextOverflow.Ellipsis)
+        Text(title, font = Font.body.copy(fontSize = 15.sp), weight = FontWeight.Medium,
+          foreground = Colors.foreground, lines = groupedLineLimit(lines))
+        if (!description.isNullOrEmpty()) Text(description, font = Font.body2,
+          foreground = Colors.muted, lines = groupedLineLimit(descriptionLines))
       }
       if (trailing != null) Box { trailing() }
     },
@@ -1363,8 +1363,8 @@ fun GroupedSectionItem(
   }
 }
 
-private fun groupedLineLimit(lines: Long): Int =
-  if (lines <= 0) Int.MAX_VALUE else lines.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+private fun groupedLineLimit(lines: Long): Long? =
+  if (lines <= 0) null else lines.coerceAtMost(Int.MAX_VALUE.toLong())
 
 // ---- the post's action bar -----------------------------------------------------------
 // Bloom's EngagementBar (src/engagement-bar), at its `md` geometry: a 20 glyph, 6/2 padding,
