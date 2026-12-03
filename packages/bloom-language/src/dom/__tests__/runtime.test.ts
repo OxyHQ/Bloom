@@ -20,6 +20,7 @@ import {
   $hooked,
   $optionalSlot,
   environmentValues,
+  GroupedSection,
   GroupedSectionItem,
   HStack,
   Item,
@@ -62,6 +63,7 @@ import {
   m$size,
   m$trailing,
   m$wrapControl,
+  m$separator,
   mount,
   $observe,
   $observed,
@@ -292,6 +294,25 @@ describe('nodes and modifiers', () => {
     await flush();
     expect(on()).toBe(true);
     expect(button.getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('changing the group separator keeps its rows mounted', async () => {
+    const [mode, setMode] = $signal<'line' | 'space' | 'none'>('line');
+    const root = host();
+    const dispose = mount(
+      () =>
+        m$separator(GroupedSection(GroupedSectionItem('First'), GroupedSectionItem('Last')), mode),
+      root,
+    );
+    const group = root.querySelector('.bl-grouped')!;
+    const last = group.lastElementChild;
+    for (const value of ['line', 'none', 'space'] as const) {
+      setMode(value);
+      await flush();
+      expect(group.getAttribute('data-bl-separator')).toBe(value);
+      expect(group.lastElementChild).toBe(last);
+    }
+    dispose();
   });
 
   test('wrapping the control changes its layout and preserves its own hit target', async () => {

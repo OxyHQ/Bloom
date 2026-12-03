@@ -131,6 +131,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "chevron",
     "trailing",
     "wrapControl",
+    "separator",
     "size",
     "controlSize",
     "style",

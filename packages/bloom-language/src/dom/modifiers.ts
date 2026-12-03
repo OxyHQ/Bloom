@@ -538,6 +538,7 @@ export const m$value = /* @__PURE__ */ ownModifier('value');
 export const m$chevron = /* @__PURE__ */ ownModifier('chevron');
 export const m$trailing = /* @__PURE__ */ ownModifier('trailing');
 export const m$wrapControl = /* @__PURE__ */ ownModifier('wrapControl');
+export const m$separator = /* @__PURE__ */ ownModifier('separator');
 export const m$size = /* @__PURE__ */ ownModifier('size');
 /**
  * `.controlSize()` sets the size every control inside takes when it names none: the compiler

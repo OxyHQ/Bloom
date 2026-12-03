@@ -36,6 +36,16 @@ fn build(root: &Path, file: &str, options: &Options) -> bloom_lang::Output {
 }
 
 #[test]
+fn grouped_separator_is_emitted_on_the_section() {
+    let source = r#"view Rows {
+      body { GroupedSection { GroupedSectionItem("Language") }.separator(.line) }
+    }"#;
+    let out = compile(source, "Rows.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$separator(GroupedSection("), "{}", out.code);
+}
+
+#[test]
 fn grouped_row_parts_are_emitted_as_dom_modifiers() {
     let source = r#"view Row {
       body {
