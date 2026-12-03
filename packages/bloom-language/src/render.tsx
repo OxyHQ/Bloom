@@ -216,6 +216,7 @@ import {
   type AvatarSizeToken,
   type FrameLength,
   type CornerName,
+  type CornerToken,
   type SpaceToken,
   resolveIconSize,
   tokenKey,
@@ -3551,7 +3552,7 @@ function drawSkeleton(
 ): ReactElement {
   const { shape } = node.props as SkeletonProps;
   let frame: FrameSpec = {};
-  let corner: CornerName | undefined;
+  let corner: CornerToken | undefined;
   let aspectRatio: number | undefined;
   for (const modifier of node.modifiers) {
     if (modifier.kind === 'frame') frame = { ...frame, ...modifier.value };
