@@ -19,6 +19,20 @@ extension EnvironmentValues {
   }
 }
 
+extension Tokens.TextCase {
+  func applied(to content: String) -> String {
+    switch self {
+    case .uppercase: content.uppercased()
+    case .lowercase: content.lowercased()
+    case .capitalize:
+      content.split(separator: " ", omittingEmptySubsequences: false).map { word in
+        guard let first = word.first else { return "" }
+        return first.uppercased() + word.dropFirst()
+      }.joined(separator: " ")
+    }
+  }
+}
+
 /// One run of a `Text`: its characters and the ink it sets over the text's own.
 public struct TextRun: Sendable, Equatable {
   var content: String
@@ -77,6 +91,8 @@ public struct Text: View, TextRunConvertible {
     if let f = top.font { m.font = f; m.pointSize = nil }
     if let size = top.pointSize { m.pointSize = size; m.font = nil }
     if let leading = top.leading { m.leading = leading }
+    if let tracking = top.tracking { m.tracking = tracking }
+    if let textCase = top.textCase { m.textCase = textCase }
     if let w = top.weight { m.weight = w }
     if let c = top.foregroundSource { m.foregroundSource = c }
     if let o = top.opacity { m.opacity = o }
@@ -88,6 +104,7 @@ public struct Text: View, TextRunConvertible {
     if let size = ink.pointSize { resolved.size = size }
     if let weight = ink.weight { resolved.weight = weight.number }
     if let leading = ink.leading { resolved.lineHeight = leading.resolved(for: resolved.size) }
+    if let tracking = ink.tracking { resolved.tracking = tracking.resolved(for: resolved.size) }
     return resolved
   }
 
@@ -98,7 +115,7 @@ public struct Text: View, TextRunConvertible {
     let drawn: SwiftUI.Text = runs.reduce(SwiftUI.Text(verbatim: "")) { text, run in
       let runInk = merged(run.ink, over: whole)
       let s = style(runInk)
-      return text + SwiftUI.Text(verbatim: run.content)
+      return text + SwiftUI.Text(verbatim: runInk.textCase?.applied(to: run.content) ?? run.content)
         .font(tabularDigits ? s.font.monospacedDigit() : s.font)
         .tracking(CGFloat(s.tracking))
         .foregroundColor(runInk.foregroundColor(in: palette))
@@ -112,7 +129,9 @@ public struct Text: View, TextRunConvertible {
     if liveRegion == .none {
       text
     } else {
-      let content = runs.map(\.content).joined()
+      let content = runs.map { run in
+        (run.ink.textCase ?? whole.textCase)?.applied(to: run.content) ?? run.content
+      }.joined()
       text.onAppear { announce(content) }.onChange(of: content) { announce($0) }
     }
   }
@@ -167,6 +186,12 @@ public struct Text: View, TextRunConvertible {
   public func bloomForeground(_ color: BloomColor) -> Text { var t = self; t.own.foreground = color; return t }
 
   public func bloomWeight(_ weight: Tokens.Weight) -> Text { var t = self; t.own.weight = weight; return t }
+
+  public func textCase(_ value: Tokens.TextCase) -> Text { var t = self; t.own.textCase = value; return t }
+
+  public func bloomTracking(_ token: Tokens.Tracking) -> Text { bloomTracking(.em(token.value)) }
+
+  public func bloomTracking(_ amount: BloomTracking) -> Text { var t = self; t.own.tracking = amount; return t }
 
   public func bloomFont(_ font: Tokens.Font) -> Text { var t = self; t.own.font = font; t.own.pointSize = nil; return t }
 

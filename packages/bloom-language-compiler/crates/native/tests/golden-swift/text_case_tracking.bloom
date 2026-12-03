@@ -1,0 +1,10 @@
+struct LinkSite: View {
+  let name: String
+  var body: some View {
+    VStack {
+      Text(name).font(.caption2).weight(.medium).tracking(.wide).textCase(.uppercase).lines(1)
+      Text(name).textCase(.lowercase).tracking("0.04em")
+      Text(name).textCase(.capitalize).tracking("-0.5px")
+    }
+  }
+}

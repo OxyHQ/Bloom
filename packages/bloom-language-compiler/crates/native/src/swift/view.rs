@@ -727,6 +727,7 @@ fn numeric_modifier_arg(modifier: &str, e: &Expr) -> Option<String> {
     if !matches!(
         modifier,
         "font"
+            | "tracking"
             | "leading"
             | "spacing"
             | "padding"
@@ -744,6 +745,14 @@ fn numeric_modifier_arg(modifier: &str, e: &Expr) -> Option<String> {
     }
     let ExprKind::Str { parts, .. } = &e.kind else { return None };
     let [StrPart::Text(text)] = parts.as_slice() else { return None };
+    if modifier == "tracking" {
+        let (number, unit) = text
+            .strip_suffix("em")
+            .map(|n| (n, "em"))
+            .or_else(|| text.strip_suffix("px").map(|n| (n, "points")))?;
+        let n: f64 = number.parse().ok()?;
+        return n.is_finite().then(|| format!(".{unit}({n:?})"));
+    }
     let text = if modifier == "leading" { text.strip_suffix("px")? } else { text.as_str() };
     let n: f64 = text.parse().ok()?;
     n.is_finite().then(|| format!("{n:?}"))
