@@ -398,6 +398,12 @@ export function renderBloomThemeKotlin(): string {
     dpObject('Space', "The language's space scale (`spec.scales.space`).", scales.space ?? {}),
     dpObject('Corner', "The language's corner scale (`spec.scales.corner`).", scales.corner ?? {}),
     dpEnum('IconSize', "An icon's size (`spec.scales.iconSize`).", scales.iconSize ?? {}),
+    "/** A fixed turn in degrees about the visual centre (spec.scales.rotation). */",
+    `enum class Rotation(val degrees: Float) { ${Object.entries(scales.rotation ?? {})
+      .filter(([, degrees]) => typeof degrees === 'number')
+      .map(([name, degrees]) => `${tokenName(name)}(${degrees}f)`)
+      .join(', ')} }`,
+    '',
     dpEnum('AvatarSize', "An avatar's size (`spec.scales.avatarSize`).", scales.avatarSize ?? {}),
     fontObject(),
     textAndLineScales(spec.scales as unknown as Record<string, Record<string, unknown>>),

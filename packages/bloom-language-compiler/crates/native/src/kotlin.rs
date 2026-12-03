@@ -599,12 +599,11 @@ fn category(name: &str) -> &'static str {
 /// `Modifier` extension of the runtime (`Modifier.bloomPadding`). Text traits, environment
 /// values and a node's own options are its parameters.
 fn universal(name: &str) -> bool {
-    // Of the motion modifiers, `.scrollLinked` (the view's transform and opacity through the scroll)
-    // is the one the runtime draws on any view; `scale`, `rotation` and `anchor` are not yet.
+    // The runtime draws both scroll-linked transforms and fixed rotations on any view.
     name == "onTapGesture"
-        || name == "disabled"
+        || matches!(name, "disabled" | "testID" | "liveRegion")
         || matches!(category(name), "layout" | "paint")
-        || (category(name) == "motion" && name == "scrollLinked")
+        || (category(name) == "motion" && matches!(name, "scrollLinked" | "rotation"))
 }
 
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
@@ -662,6 +661,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Video", "videoGravity") => "VideoGravity",
         ("Video", "controls") => "VideoControls",
         (_, "corner") => "Corner",
+        (_, "rotation") => "Rotation",
+        (_, "liveRegion") => "LiveRegion",
         // `ActionBar.tint`: the bar's surface (`engagementBarTone`), not an action's tone.
         ("ActionBar", "tint") => "EngagementBarTone",
         ("Divider", "tint") => "Colors",
@@ -6333,6 +6334,8 @@ impl<'a> Emitter<'a> {
                     ("corner", _) => "corner",
                     ("padding" | "margin", _) => "spacing",
                     ("background", _) => "background",
+                    ("rotation", _) => "rotation",
+                    ("liveRegion", _) => "liveRegion",
                     ("alignSelf", _) => "alignSelf",
                     _ => "value",
                 };

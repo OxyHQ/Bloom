@@ -1,0 +1,13 @@
+/// The action keeps the handset horizontal and the notice alone is a polite live region.
+public struct CallActions: View {
+  let muted: Bool
+  let notice: String
+
+  var body: some View {
+    HStack {
+      Icon(muted ? .micOff : .mic).size("31")
+      Icon(.phoneFill).size("31").rotation("135").foreground(.onError)
+      Text(notice).liveRegion(.polite).testID("notice")
+    }
+  }
+}
