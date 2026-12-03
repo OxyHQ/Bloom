@@ -7,18 +7,17 @@
 // `dismiss` drive the stack in front, as the router does today.
 #if canImport(SwiftUI)
 import SwiftUI
-import Observation
 import Bloom
 
 /// The navigation state of the app: each tab's stack, the selected tab, the sheet in front.
-@MainActor @Observable
-public final class BloomRouter {
+@MainActor
+public final class BloomRouter: ObservableObject {
   /// The router of the app's `NavigationStack` (the one `push(_:)` drives).
   public static var current: BloomRouter? = nil
 
-  var paths: [Int: [AnyHashable]] = [:]
-  var selected = 0
-  var sheet: AnyHashable? = nil
+  @Published var paths: [Int: [AnyHashable]] = [:]
+  @Published var selected = 0
+  @Published var sheet: AnyHashable? = nil
   var sheetRoutes: Set<AnyHashable> = []
 
   public init() {}
@@ -81,7 +80,7 @@ public struct NavigationStack<R: Hashable, Destination: View>: View {
   let tabs: [Bloom.Tab<R>]
   let sheets: [R]
   let destination: (R) -> Destination
-  @State private var router = BloomRouter()
+  @StateObject private var router = BloomRouter()
   @Environment(\.bloomTabBarStyle) private var tabBarStyle
 
   public init(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], @ViewBuilder destination: @escaping (R) -> Destination) {
@@ -174,7 +173,7 @@ struct TabBarHost: View {
       .ignoresSafeArea(edges: .bottom)
       .padding(.bottom, CGFloat(inset))
     }
-    .onChange(of: scrollY) { _, y in
+    .onChange(of: scrollY) { y in
       guard let target = minimizer.target(scrolledTo: y), target != minimized else { return }
       if reduceMotion {
         minimized = target
@@ -182,7 +181,7 @@ struct TabBarHost: View {
         withAnimation(BloomMotion.expand) { minimized = target }
       }
     }
-    .onChange(of: selection) { _, _ in withAnimation(BloomMotion.expand) { minimized = 0 } }
+    .onChange(of: selection) { _ in withAnimation(BloomMotion.expand) { minimized = 0 } }
   }
 }
 

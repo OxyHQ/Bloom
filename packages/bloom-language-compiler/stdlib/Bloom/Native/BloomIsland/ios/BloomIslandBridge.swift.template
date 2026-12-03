@@ -1,0 +1,40 @@
+// Generated together with the compiled islands. CocoaPods exposes this class to Fabric.
+import UIKit
+import BloomUI
+__IMPORTS__
+
+@MainActor @objc(BloomIslandBridge)
+public final class BloomIslandBridge: NSObject {
+  private static let registered: Void = {
+__REGISTER__
+  }()
+
+  private let island = BloomIslandController()
+
+  @objc public override init() {
+    _ = Self.registered
+    super.init()
+  }
+
+  @objc public static var registeredNames: [String] {
+    _ = registered
+    return BloomIslands.registered
+  }
+
+  @objc public var viewController: UIViewController { island }
+  @objc public var onEvent: ((String, String) -> Void)? {
+    get { island.onEvent }
+    set { island.onEvent = newValue }
+  }
+
+  @objc public func update(name: String, key: String, props: String, preset: String, scheme: String, colors: String) {
+    island.update(name: name, key: key, props: props, preset: preset, scheme: scheme, colors: colors)
+  }
+
+  @objc public static func setProps(_ key: String, json: String) {
+    BloomIslandChannel.setProps(key, json: json)
+  }
+  @objc public static func setTheme(_ key: String, preset: String?, scheme: String?) {
+    BloomIslandChannel.setTheme(key, preset: preset, scheme: scheme)
+  }
+}

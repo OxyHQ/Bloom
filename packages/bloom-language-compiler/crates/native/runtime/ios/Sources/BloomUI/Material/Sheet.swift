@@ -49,9 +49,11 @@ struct DetachedSheet<Body: View>: ViewModifier {
             layer(proxy)
           }
           .ignoresSafeArea()
+          .transition(.move(edge: .bottom).combined(with: .opacity))
         }
       }
-      .onChange(of: isPresented, initial: true) { _, now in
+      .onAppear { if isPresented { present() } }
+      .onChange(of: isPresented) { now in
         now ? present() : leave()
       }
   }
@@ -125,10 +127,14 @@ struct DetachedSheet<Body: View>: ViewModifier {
   private func leave() {
     guard shown else { return }
     withAnimation(BloomMotion.sheetFade) { opacity = 0 }
-    withAnimation(BloomMotion.sheetLeave, completionCriteria: .logicallyComplete) {
-      offset = height
-    } completion: {
-      if !isPresented { shown = false }
+    if #available(iOS 17, macOS 14, *) {
+      withAnimation(BloomMotion.sheetLeave, completionCriteria: .logicallyComplete) {
+        offset = height
+      } completion: {
+        if !isPresented { shown = false }
+      }
+    } else {
+      withAnimation(BloomMotion.sheetLeave) { shown = false }
     }
   }
 }

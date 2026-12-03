@@ -77,7 +77,7 @@ public struct Text: View, TextRunConvertible {
       return text + SwiftUI.Text(verbatim: run.content)
         .font(s.font)
         .tracking(CGFloat(s.tracking))
-        .foregroundStyle(palette.color(runInk.foreground ?? BloomColor(.foreground)))
+        .foregroundColor(palette.color(runInk.foreground ?? BloomColor(.foreground)))
     }
     return drawn
       .lineSpacing(CGFloat(leading.between))

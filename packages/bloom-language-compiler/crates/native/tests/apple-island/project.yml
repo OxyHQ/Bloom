@@ -1,7 +1,7 @@
 name: IslandCheck
 options:
   deploymentTarget:
-    iOS: '17.0'
+    iOS: '16.4'
 packages:
   Fixture:
     path: Generated

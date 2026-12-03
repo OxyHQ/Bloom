@@ -15,7 +15,6 @@
 import SwiftUI
 import Bloom
 import Foundation
-import Observation
 import BloomTheme
 
 /// The registered islands: each one's entry, which decodes its props (JSON) and draws it, its
@@ -53,11 +52,11 @@ public enum BloomIslands {
 /// `setTheme(key, preset, scheme)`): a keyed island's data and theme, set off React's commit, so
 /// a feed's posts reach the island the moment the list has them. An island with an `islandKey`
 /// draws the latest of these over its own `props`.
-@MainActor @Observable
-public final class BloomIslandStore {
+@MainActor
+public final class BloomIslandStore: ObservableObject {
   public static let shared = BloomIslandStore()
-  var props: [String: String] = [:]
-  var themes: [String: (preset: String?, scheme: String?)] = [:]
+  @Published fileprivate var props: [String: String] = [:]
+  @Published fileprivate var themes: [String: (preset: String?, scheme: String?)] = [:]
 
   public func setProps(_ key: String, _ json: String) {
     if props[key] != json { props[key] = json }
@@ -90,12 +89,17 @@ public struct BloomIslandRoot: View {
   }
 
   public var body: some View {
-    let store = BloomIslandStore.shared
-    let keyed = key.flatMap { store.props[$0] }
-    let theme = key.flatMap { store.themes[$0] }
+    if let key {
+      KeyedIsland(key: key, root: self)
+    } else {
+      content(keyed: nil, theme: nil)
+    }
+  }
+
+  fileprivate func content(keyed: String?, theme: (preset: String?, scheme: String?)?) -> some View {
     let presetName = theme?.preset ?? preset
     let schemeName = theme?.scheme ?? scheme
-    BloomThemeProvider(
+    return BloomThemeProvider(
       preset: presetName.flatMap { AppColorName(rawValue: $0) } ?? .oxy,
       scheme: schemeName == "dark" ? .dark : schemeName == "light" ? .light : .system,
       overrides: colors, fillsBackground: false
@@ -105,20 +109,37 @@ public struct BloomIslandRoot: View {
   }
 }
 
+private struct KeyedIsland: View {
+  let key: String
+  let root: BloomIslandRoot
+  @ObservedObject private var store = BloomIslandStore.shared
+
+  var body: some View {
+    root.content(keyed: store.props[key], theme: store.themes[key])
+  }
+}
+
 #if canImport(UIKit)
 import UIKit
 
 /// The island's view controller, which the `BloomIsland` Fabric component adds as a child:
 /// props in through `update`, events out through `onEvent(name, payload)`.
-@MainActor
-public final class BloomIslandController: UIHostingController<BloomIslandRoot> {
+@MainActor @objc(BloomIslandController)
+public final class BloomIslandController: UIViewController {
+  private let host = UIHostingController(rootView: BloomIslandRoot(name: "", props: "{}", emit: { _, _ in }))
   @objc public var onEvent: ((String, String) -> Void)?
   private var state = (name: "", key: "", props: "{}", preset: "", scheme: "", colors: "")
 
   @objc public init() {
-    super.init(rootView: BloomIslandRoot(name: "", props: "{}", emit: { _, _ in }))
+    super.init(nibName: nil, bundle: nil)
+    host.sizingOptions = [.intrinsicContentSize]
+  }
+
+  public override func loadView() {
+    addChild(host)
+    view = host.view
     view.backgroundColor = .clear
-    sizingOptions = [.intrinsicContentSize]
+    host.didMove(toParent: self)
   }
 
   @available(*, unavailable)
@@ -142,7 +163,7 @@ public final class BloomIslandController: UIHostingController<BloomIslandRoot> {
     let next = (name, key, props, preset, scheme, colors)
     guard next != state else { return }
     state = next
-    rootView = BloomIslandRoot(
+    host.rootView = BloomIslandRoot(
       name: name, key: key.isEmpty ? nil : key, props: props.isEmpty ? "{}" : props,
       preset: preset.isEmpty ? nil : preset, scheme: scheme.isEmpty ? nil : scheme, colors: Self.themeColors(colors)
     ) { [weak self] event, payload in self?.onEvent?(event, payload) }

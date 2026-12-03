@@ -23,7 +23,7 @@ public struct ScrollView<Content: View>: View {
           }
         }
     }
-    .coordinateSpace(.named(ScrollSpace.name))
+    .coordinateSpace(name: ScrollSpace.name)
   }
 }
 

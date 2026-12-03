@@ -82,7 +82,7 @@ public struct Action: View {
         // The count rolls as it changes (the new value in, the old one out: motion's `roll`).
         SwiftUI.Text(verbatim: format?(number) ?? Self.compact(number))
           .font(.custom("Inter", size: 13).weight(isActive ? .semibold : .regular).monospacedDigit())
-          .contentTransition(.numericText(value: Double(number)))
+          .contentTransition(.numericText())
           .animation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.4), value: number)
       }
     }
@@ -95,7 +95,7 @@ public struct Action: View {
         pressedOn = !isActive
         press?()
       }
-      .onChange(of: isActive) { _, on in
+      .onChange(of: isActive) { on in
         // The pop: a press that turned it on (not props arriving on).
         if on && pressedOn {
           var t = Transaction()

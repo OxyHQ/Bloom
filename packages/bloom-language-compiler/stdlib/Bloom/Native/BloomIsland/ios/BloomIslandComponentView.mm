@@ -6,13 +6,11 @@
 // BloomIslandViewNativeComponent.ts, beside it; React Native's codegen writes the C++ props and
 // the descriptor it uses.
 //
-// NOT BUILT YET: it needs the Mac lane (Xcode, React Native 0.88's iOS codegen over the spec)
-// to compile; the Swift it hosts (BloomUI's `BloomIslandController`) type-checks on Linux.
 #import <React/RCTViewComponentView.h>
 #import <react/renderer/components/BloomIslandSpec/ComponentDescriptors.h>
 #import <react/renderer/components/BloomIslandSpec/Props.h>
 #import <react/renderer/components/BloomIslandSpec/RCTComponentViewHelpers.h>
-#import <BloomUI/BloomUI-Swift.h>
+#import "BloomIsland-Swift.h"
 #import <react/renderer/components/BloomIslandSpec/EventEmitters.h>
 #import "BloomIslandsModule.h"
 
@@ -22,7 +20,8 @@ using namespace facebook::react;
 @end
 
 @implementation BloomIslandComponentView {
-  BloomIslandController *_controller;
+  BloomIslandBridge *_island;
+  UIViewController *_controller;
   NSString *_key;
 }
 
@@ -37,9 +36,10 @@ using namespace facebook::react;
     static const auto defaultProps = std::make_shared<const BloomIslandProps>();
     _props = defaultProps;
     _key = @"";
-    _controller = [BloomIslandController new];
+    _island = [BloomIslandBridge new];
+    _controller = _island.viewController;
     __weak BloomIslandComponentView *weakSelf = self;
-    _controller.onEvent = ^(NSString *name, NSString *payload) {
+    _island.onEvent = ^(NSString *name, NSString *payload) {
       BloomIslandComponentView *strongSelf = weakSelf;
       if (!strongSelf) return;
       if (strongSelf->_eventEmitter) {
@@ -76,7 +76,7 @@ using namespace facebook::react;
 {
   [super prepareForRecycle];
   _key = @"";
-  [_controller updateWithName:@"" key:@"" props:@"{}" preset:@"" scheme:@"" colors:@""];
+  [_island updateWithName:@"" key:@"" props:@"{}" preset:@"" scheme:@"" colors:@""];
 }
 
 static NSString *str(const std::string &s) { return [NSString stringWithUTF8String:s.c_str()]; }
@@ -85,7 +85,7 @@ static NSString *str(const std::string &s) { return [NSString stringWithUTF8Stri
 {
   const auto &next = *std::static_pointer_cast<const BloomIslandProps>(props);
   _key = str(next.islandKey);
-  [_controller updateWithName:str(next.island)
+  [_island updateWithName:str(next.island)
                           key:_key
                         props:str(next.props)
                        preset:str(next.themePreset)

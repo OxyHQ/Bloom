@@ -7,7 +7,7 @@ import PackageDescription
 
 let package = Package(
   name: "BloomRuntime",
-  platforms: [.iOS(.v17), .macOS(.v14)],
+  platforms: [.iOS("16.4"), .macOS(.v13)],
   products: [
     .library(name: "Bloom", targets: ["Bloom"]),
     .library(name: "BloomTheme", targets: ["BloomTheme"]),

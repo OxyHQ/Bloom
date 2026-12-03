@@ -3,9 +3,8 @@
 // (BloomUI's `BloomIslandStore`), and islands' events reach JavaScript as `DeviceEventEmitter`'s
 // `BloomIslandEvent` ({ key, name, payload }), which Mention's FeedIslandList listens to.
 //
-// NOT BUILT YET: it needs the Mac lane, as BloomIslandComponentView.mm does.
 #import "BloomIslandsModule.h"
-#import <BloomUI/BloomUI-Swift.h>
+#import "BloomIsland-Swift.h"
 
 static __weak BloomIslandsModule *shared;
 
@@ -25,6 +24,11 @@ RCT_EXPORT_MODULE(BloomIslands)
   return self;
 }
 
+- (NSDictionary *)constantsToExport
+{
+  return @{@"directEventVersion": @1, @"registeredIslands": [BloomIslandBridge registeredNames]};
+}
+
 - (NSArray<NSString *> *)supportedEvents { return @[ @"BloomIslandEvent" ]; }
 
 - (void)startObserving { _listening = YES; }
@@ -40,7 +44,7 @@ RCT_EXPORT_MODULE(BloomIslands)
 
 RCT_EXPORT_METHOD(setProps:(NSString *)key json:(NSString *)json)
 {
-  [BloomIslandChannel setProps:key json:json];
+  [BloomIslandBridge setProps:key json:json];
 }
 
 // `prepare(key, island)`: Android composes a keyed island ahead of its host (a screen about to
@@ -52,7 +56,7 @@ RCT_EXPORT_METHOD(prepare:(NSString *)key island:(NSString *)island)
 
 RCT_EXPORT_METHOD(setTheme:(NSString *)key preset:(nullable NSString *)preset scheme:(nullable NSString *)scheme)
 {
-  [BloomIslandChannel setTheme:key preset:preset scheme:scheme];
+  [BloomIslandBridge setTheme:key preset:preset scheme:scheme];
 }
 
 @end

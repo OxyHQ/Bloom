@@ -108,7 +108,7 @@ public struct BloomTabBar: View {
     .frame(height: CGFloat(M.height))
     .padding(.horizontal, CGFloat(M.margin))
     .bloomHaptic(haptics ? .tap : nil, trigger: ticks)
-    .onChange(of: selection) { _, now in
+    .onChange(of: selection) { now in
       // Selected elsewhere (a route, a reselect): the highlight springs there.
       if !dragging { withAnimation(BloomMotion.select) { slide = Double(now) } }
     }

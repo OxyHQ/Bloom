@@ -14,6 +14,7 @@ public enum BloomHaptic: Sendable, Equatable {
   case warning
   case error
 
+  @available(iOS 17.0, macOS 14.0, *)
   var feedback: SensoryFeedback {
     switch self {
     case .tap: .impact(weight: .light)
@@ -45,7 +46,24 @@ struct HapticModifier<T: Equatable>: ViewModifier {
 
   func body(content: Content) -> some View {
     if let haptic, enabled {
-      content.sensoryFeedback(haptic.feedback, trigger: trigger)
+      if #available(iOS 17.0, macOS 14.0, *) {
+        content.sensoryFeedback(haptic.feedback, trigger: trigger)
+      } else {
+        content.onChange(of: trigger) { _ in
+          #if canImport(UIKit)
+          switch haptic {
+          case .tap: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+          case .confirm: UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+          case .selection: UISelectionFeedbackGenerator().selectionChanged()
+          case .success: UINotificationFeedbackGenerator().notificationOccurred(.success)
+          case .warning: UINotificationFeedbackGenerator().notificationOccurred(.warning)
+          case .error: UINotificationFeedbackGenerator().notificationOccurred(.error)
+          }
+          #elseif canImport(AppKit)
+          NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+          #endif
+        }
+      }
     } else {
       content
     }
