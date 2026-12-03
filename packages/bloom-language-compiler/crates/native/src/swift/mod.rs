@@ -130,7 +130,7 @@ const RENAMES: &str = include_str!("../../runtime/ios/Sources/Bloom/Renames.swif
 
 /// The language's own names that are Swift's under another (not the standard library's).
 const LANGUAGE_RENAMES: &[(&str, &str)] =
-    &[("Float", "Double"), ("Unit", "Void"), ("Dictionary", "OrderedDictionary")];
+    &[("Float", "Double"), ("Unit", "Void"), ("Dictionary", "OrderedDictionary"), ("Color", "BloomColor")];
 
 /// `(Bloom, Swift)` type names, and `(type, member, Swift member)`.
 pub(crate) struct Renames {

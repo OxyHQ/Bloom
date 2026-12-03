@@ -15,7 +15,9 @@ struct IslandCheck: App {
 
   var body: some Scene {
     WindowGroup {
-      if ProcessInfo.processInfo.arguments.contains("-measure") {
+      if ProcessInfo.processInfo.arguments.contains("-test-map") {
+        PressCheck()
+      } else if ProcessInfo.processInfo.arguments.contains("-measure") {
         MeasuredPanel()
       } else if ProcessInfo.processInfo.arguments.contains("-test-control") {
         NativeControlScreen()
@@ -102,6 +104,20 @@ private struct NativeControlScreen: View {
         if name == "onToggle" { selected.toggle() }
       }
       SwiftUI.Button("Enable control") { active = true }
+    }
+  }
+}
+
+private struct PressCheck: View {
+  @State private var opens = 0
+  @State private var holds = 0
+  var body: some View {
+    SwiftUI.VStack {
+      SwiftUI.Text("Open location")
+        .bloomFrame(width: .full, height: 100.0)
+        .bloomOnPress { opens += 1 }
+        .bloomOnLongPress { holds += 1 }
+      SwiftUI.Text("\(opens) opens, \(holds) holds").accessibilityIdentifier("receipts")
     }
   }
 }

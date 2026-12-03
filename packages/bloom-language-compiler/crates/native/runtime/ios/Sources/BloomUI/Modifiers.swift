@@ -189,6 +189,14 @@ extension View {
     frame(width: width.map { CGFloat($0) }, height: height.map { CGFloat($0) })
   }
 
+  /// A relative or tokenised axis can be paired with a measured axis.
+  public func bloomFrame(width: Tokens.Length, height: Double) -> some View {
+    FrameHost(width: width, height: nil, content: frame(height: CGFloat(height)))
+  }
+  public func bloomFrame(width: Double, height: Tokens.Length) -> some View {
+    FrameHost(width: nil, height: height, content: frame(width: CGFloat(width)))
+  }
+
   /// `.aspectRatio(r)`: the height is the width over `r` (React Native's `aspectRatio`).
   public func bloomAspectRatio(_ ratio: Double) -> some View {
     BloomAspectRatioLayout(ratio: ratio) { self }
@@ -242,12 +250,12 @@ extension View {
   }
 
   /// `.onPress { … }` on a view that is not a control: a plain press (no paint, no haptic).
-  public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> some View {
-    bloomPress(.flat, in: Rectangle(), action: action)
+  public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> BloomPressTarget<Self> {
+    BloomPressTarget(label: self, tap: action, hold: nil)
   }
 
-  public func bloomOnLongPress(_ action: @escaping @MainActor () -> Void) -> some View {
-    onLongPressGesture(perform: action)
+  @ViewBuilder public func bloomOnLongPress(_ action: (@MainActor () -> Void)?) -> some View {
+    if let action { onLongPressGesture(perform: action) } else { self }
   }
 
   func transformFlex(_ change: (inout BloomFlex) -> Void) -> some View {
@@ -285,6 +293,35 @@ struct FlexHost<Content: View>: View {
   let content: Content
   var body: some View {
     content.layoutValue(key: BloomFlexKey.self, value: flex)
+  }
+}
+
+/// Keep tap, hold and VoiceOver activation on the same hit area. SwiftUI's exclusive
+/// gesture lets an enclosing ScrollView win a drag and prevents tap after a successful hold.
+public struct BloomPressTarget<Label: View>: View {
+  let label: Label
+  let tap: @MainActor () -> Void
+  let hold: (@MainActor () -> Void)?
+
+  public func bloomOnLongPress(_ action: (@MainActor () -> Void)?) -> Self {
+    BloomPressTarget(label: label, tap: tap, hold: action)
+  }
+
+  @ViewBuilder public var body: some View {
+    if let hold {
+      label.contentShape(Rectangle())
+        .gesture(LongPressGesture().exclusively(before: TapGesture()).onEnded { value in
+          switch value {
+          case .first: hold()
+          case .second: tap()
+          }
+        })
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { tap() }
+    } else {
+      label.bloomPress(.flat, in: Rectangle(), action: tap)
+    }
   }
 }
 

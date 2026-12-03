@@ -44,11 +44,12 @@ public struct BloomPalette: Sendable {
   /// A role's colour (`Tokens.Color.muted` is `textSecondary`).
   public func rgba(_ role: Tokens.Color) -> BloomRGBA { rgba(role.themeKey ?? "text") }
 
-  public func color(_ c: BloomColor) -> SwiftUI.Color {
-    var v = rgba(c.role)
+  public func resolved(_ c: BloomColor) -> BloomRGBA {
+    var v = c.literal.map { BloomRGBA(red: $0.r / 255, green: $0.g / 255, blue: $0.b / 255, alpha: $0.a) } ?? rgba(c.role)
     if let o = c.opacity { v.alpha *= o }
-    return v.color
+    return v
   }
+  public func color(_ c: BloomColor) -> SwiftUI.Color { resolved(c).color }
   public func color(_ key: String) -> SwiftUI.Color { rgba(key).color }
 
   public func overriding(_ colors: [String: BloomRGBA]) -> Self {

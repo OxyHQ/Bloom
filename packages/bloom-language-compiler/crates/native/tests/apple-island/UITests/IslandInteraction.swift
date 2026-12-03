@@ -1,6 +1,18 @@
 import XCTest
 
 final class IslandInteraction: XCTestCase {
+  func testLocationTapAndHoldAreMutuallyExclusive() {
+    let app = XCUIApplication()
+    app.launchArguments.append("-test-map")
+    app.launch()
+    let map = app.buttons["Open location"]
+    XCTAssertTrue(map.waitForExistence(timeout: 10))
+    map.press(forDuration: 0.9)
+    XCTAssertEqual(app.staticTexts["receipts"].label, "0 opens, 1 holds")
+    map.tap()
+    XCTAssertEqual(app.staticTexts["receipts"].label, "1 opens, 1 holds")
+  }
+
   func testIconButtonKeepsItsDrawnTargetStatesAndEvent() {
     continueAfterFailure = false
     let app = XCUIApplication()

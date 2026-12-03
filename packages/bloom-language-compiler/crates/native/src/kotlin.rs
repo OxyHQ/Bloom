@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use bloom_lang::ast::*;
 use bloom_lang::backend::Ty;
 
+use crate::replace_ident;
 use crate::{
     Decls, Emitted, EnumInfo, ParamInfo, Problem, Program, SourceFile, case_class, escape, is_synthetic,
     static_name, upper_first,
@@ -9331,26 +9332,6 @@ fn balanced_call(text: &str) -> bool {
 fn lower_first(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_lowercase().collect::<String>() + c.as_str()).unwrap_or_default()
-}
-
-/// `text` with each whole identifier `name` replaced by `with`.
-fn replace_ident(text: &str, name: &str, with: &str) -> String {
-    let ident = |c: char| c.is_alphanumeric() || c == '_';
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(at) = rest.find(name) {
-        let before = rest[..at].chars().next_back().or_else(|| out.chars().next_back());
-        let after = rest[at + name.len()..].chars().next();
-        out.push_str(&rest[..at]);
-        if !before.is_some_and(ident) && !after.is_some_and(ident) {
-            out.push_str(with);
-        } else {
-            out.push_str(name);
-        }
-        rest = &rest[at + name.len()..];
-    }
-    out.push_str(rest);
-    out
 }
 
 /// A type's name without its arguments: `Paged<String>.Step` is `Paged.Step`.
