@@ -121,6 +121,7 @@ import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.facebook.react.BaseReactPackage
+import com.facebook.react.ViewManagerOnDemandReactPackage
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReactApplicationContext
@@ -141,7 +142,7 @@ import so.oxy.bloom.ui.PressAnchor
 import so.oxy.bloom.ui.DEFAULT_PRESET
 
 /** Registers the `BloomIsland` view and the `BloomIslands` module (autolinked by `bloom build android`). */
-class BloomIslandPackage : BaseReactPackage() {
+class BloomIslandPackage : BaseReactPackage(), ViewManagerOnDemandReactPackage {
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
     if (name == NativeBloomIslandsSpec.NAME) BloomIslandsModule(reactContext) else null
 
@@ -158,6 +159,12 @@ class BloomIslandPackage : BaseReactPackage() {
         )
     )
   }
+
+  override fun getViewManagerNames(reactContext: ReactApplicationContext): Collection<String> =
+    listOf(BloomIslandViewManager.NAME)
+
+  override fun createViewManager(reactContext: ReactApplicationContext, viewManagerName: String): ViewManager<in Nothing, in Nothing>? =
+    if (viewManagerName == BloomIslandViewManager.NAME) BloomIslandViewManager() else null
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<in Nothing, in Nothing>> =
     listOf(BloomIslandViewManager())
@@ -941,7 +948,14 @@ mod tests {
     #[test]
     fn the_package_hosts_an_island_in_a_compose_view() {
         let text = package_source();
-        assert!(text.contains("class BloomIslandPackage : BaseReactPackage()"), "{text}");
+        assert!(text.contains("BaseReactPackage(), ViewManagerOnDemandReactPackage"), "{text}");
+        assert!(text.contains("listOf(BloomIslandViewManager.NAME)"), "{text}");
+        assert!(
+            text.contains(
+                "if (viewManagerName == BloomIslandViewManager.NAME) BloomIslandViewManager() else null"
+            ),
+            "{text}"
+        );
         assert!(text.contains("const val NAME = \"BloomIsland\""), "{text}");
         assert!(text.contains("@ReactProp(name = \"island\")"), "{text}");
         // React Native drops a child's `requestLayout`: the island measures itself.
