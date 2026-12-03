@@ -3352,6 +3352,7 @@ function renderHost(
             : element,
         pressAround: (drawn) => pressAround(palette, p, behaviour, key, drawn),
         render: (child) => renderChild(child, ctx, undefined),
+        later: (child) => renderLater(child, ctx),
         runs: (runs) => {
           const drawn = renderRuns(Array.isArray(runs) ? runs : [runs as TextRun], ctx);
           return drawn.length === 1 ? drawn[0] : draw(Fragment, null, ...drawn);
@@ -4083,6 +4084,20 @@ function Retheme({ child, ctx }: { child: Child; ctx: Context }): ReactNode {
 }
 Retheme.displayName = 'BloomLanguage';
 
+/**
+ * A child drawn only later (what a boundary draws when it catches): in `ctx` when
+ * the tree read its environment and its theme, else as a root of its own
+ * (`LanguageRoot`), which reads what the child takes where it is drawn. A tree
+ * that read neither has no in-tree environment of its own (any change to it
+ * reads both, `readsOf`), so the root sees what the tree would have.
+ */
+function renderLater(child: Child, ctx: Context): ReactNode {
+  if (child === undefined || child === null || child === false) return null;
+  return ctx.env === ROOT_ENV || ctx.palette === NO_PALETTE
+    ? draw(LanguageRoot, { node: child })
+    : renderChild(child, ctx, undefined);
+}
+
 /** `child` as a tree of its own (`Retheme`), or nothing when there is none. */
 function renderTree(child: Child, ctx: Context): ReactNode {
   return child === undefined || child === null || child === false
@@ -4262,6 +4277,10 @@ function nodeReads(node: Node): number {
     case 'avatarGroup':
       // Bloom's own component, handed its props as they are (`OWN_READS_NOTHING`).
       break;
+    case 'errorBoundary':
+      // Its content is drawn here; what it draws when it catches reads on its own
+      // (`ControlDraw.later`), so a boundary around content that reads nothing reads nothing.
+      break;
     default:
       return READS_BOTH;
   }
@@ -4328,6 +4347,9 @@ const OWN_READS_NOTHING: Readonly<Record<string, ReadonlySet<string>>> = {
     'hoverCard',
     'variant',
   ]),
+  // A boundary's texts and handlers are Bloom's props as they are, and its fallback is drawn
+  // only when it catches, reading where it is drawn then (`ControlDraw.later`).
+  errorBoundary: new Set(['title', 'message', 'retryLabel', 'resetKey', 'onError', 'fallback']),
   [RAW_TEXT]: new Set([
     'font',
     'weight',
