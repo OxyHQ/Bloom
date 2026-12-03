@@ -22,6 +22,7 @@ extern module "./runtime" {
   private func formatDateFields(_ ms: Double, _ locale: String, _ options: [String: String], _ timeZone: String) -> String
   private func formatRelative(_ value: Double, _ unit: String, _ locale: String, _ style: String) -> String
   private func dateParts(_ ms: Double, _ utc: Bool) -> DateComponents
+  private func sameCalendarDay(_ a: Date, _ b: Date, _ utc: Bool) -> Bool
   private func dateFromParts(
     _ year: Int,
     _ month: Int,
@@ -476,5 +477,5 @@ extension Calendar {
   }
 
   /// Whether `a` and `b` fall on the same day.
-  public func isSameDay(_ a: Date, _ b: Date) -> Bool { self.startOfDay(a) == self.startOfDay(b) }
+  public func isSameDay(_ a: Date, _ b: Date) -> Bool { sameCalendarDay(a, b, self.utc) }
 }
