@@ -32,21 +32,29 @@ fun StepsScreen(steps: Steps, close: () -> Unit, modifier: Modifier = Modifier) 
     confirming = false
   }
   OnBack((if (steps.canGoBack) ({ steps.back() }) else null))
-  VStack(spacing = Space.md, modifier = modifier) {
-    Text("Step ${steps.step}")
-    if (confirming) {
-      OnBack({ dismiss() })
-      VStack() {
-        Text("Leave?")
+  ScreenChrome(header = {
+    PageHeader(onBack = (if (steps.canGoBack) ({ steps.back() }) else null))
+  }) {
+    VStack(spacing = Space.md, modifier = modifier) {
+      Text("Step ${steps.step}")
+      if (confirming) {
+        OnBack({ dismiss() })
+        VStack() {
+          Text("Leave?")
+        }
       }
+      Button("Next", onPress = { steps.next() })
     }
-    Button("Next", onPress = { steps.next() })
   }
 }
 
 @Composable
 inline fun Sheet(noinline close: () -> Unit, modifier: Modifier = Modifier) {
   OnBack({ close() })
-  Text("Sheet", modifier = modifier)
+  ScreenChrome(header = {
+    PageHeader(onBack = { close() })
+  }) {
+    Text("Sheet", modifier = modifier)
+  }
 }
 

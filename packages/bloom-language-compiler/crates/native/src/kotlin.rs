@@ -272,6 +272,10 @@ struct Emitter<'a> {
     /// The program is emitted for islands (`bloom-native emit --module …`): its views are drawn in a
     /// host's screen, which draws the screen's chrome.
     island_target: bool,
+    /// The spans of the view being emitted's root views (its body's own, through `if` and
+    /// ternaries): the screen's root view. `.onBack` puts the header's back arrow only there; on an
+    /// inner view (a confirmation box) it is only the platform's BACK.
+    root_views: Vec<Span>,
     /// Copy-on-write (the checker's `copy_on_write`): the `var`s that own their array or
     /// dictionary (a `MutableList`/`MutableMap`, written in place) and the reads that copy one.
     cow: bloom_lang::backend::Cow,
@@ -348,6 +352,34 @@ impl InitMode {
     /// The local that holds field `name` while the `init` builds the value.
     fn local(&self, name: &str) -> String {
         if self.clash.contains(name) { format!("{name}_") } else { kw(name) }
+    }
+}
+
+/// The spans of a view body's root views: its own expressions, and the branches of an `if` or a
+/// ternary at its top (each branch is the screen's root while it is drawn).
+fn root_views(stmts: &[Stmt], out: &mut Vec<Span>) {
+    fn expr(e: &Expr, out: &mut Vec<Span>) {
+        match &e.kind {
+            ExprKind::Paren(inner) => expr(inner, out),
+            ExprKind::Ternary(_, a, b) => {
+                expr(a, out);
+                expr(b, out);
+            }
+            ExprKind::If(i) => {
+                root_views(&i.then.stmts, out);
+                match i.otherwise.as_deref() {
+                    Some(Else::Block(b)) => root_views(&b.stmts, out),
+                    Some(Else::If(e)) => expr(e, out),
+                    None => {}
+                }
+            }
+            _ => out.push(e.span),
+        }
+    }
+    for stmt in stmts {
+        if let StmtKind::Expr(e) = &stmt.kind {
+            expr(e, out);
+        }
     }
 }
 
@@ -590,6 +622,7 @@ impl<'a> Emitter<'a> {
             static_owner: None,
             island: None,
             island_target: false,
+            root_views: Vec::new(),
             cow: bloom_lang::backend::copy_on_write(&file.lowered, &file.checked),
             inout_params: Default::default(),
             inout_boxes: HashMap::new(),
@@ -3489,7 +3522,11 @@ impl<'a> Emitter<'a> {
                 Member::Equal(_) => {}
             }
         }
+        let mut roots = Vec::new();
+        root_views(&v.body.stmts, &mut roots);
+        let outer_roots = std::mem::replace(&mut self.root_views, roots);
         let drawn = self.view_block(&v.body.stmts, 1, Some("modifier"));
+        self.root_views = outer_roots;
         self.modifier_content = outer_content;
         self.dropped_refs.clear();
         self.locals.pop();
@@ -5365,8 +5402,10 @@ impl<'a> Emitter<'a> {
                 n if category(n) == "screen" && !node_owns(chain.name, n) => {
                     // In an island the host's screen (React Native's) draws it; in a module of the
                     // native host (one that is not an island) the runtime's `ScreenChrome` does
-                    // (below).
-                    if self.island.is_none() {
+                    // (below). `.onBack` gives the header its back arrow only on the screen's root
+                    // view; on an inner view it is only the platform's BACK (`on_back`).
+                    let inner_back = n == "onBack" && !self.root_views.contains(&e.span);
+                    if self.island.is_none() && !inner_back {
                         screen_mods.push((n, call));
                     }
                 }

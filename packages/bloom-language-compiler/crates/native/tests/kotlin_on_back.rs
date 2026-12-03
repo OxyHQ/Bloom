@@ -62,3 +62,26 @@ fn an_island_leaves_back_to_its_host() {
     let text = emit("island", source, Some(&["Back".to_string()]));
     assert!(!text.contains("OnBack("), "{text}");
 }
+
+/// On the native host the screen's root view's `.onBack` is also the header's back arrow
+/// (`ScreenChrome`'s `PageHeader`), beside the platform's BACK.
+#[test]
+fn the_root_views_on_back_is_the_headers_back_arrow() {
+    let source = "public struct Screen: View {\n  let close: () -> Unit\n  var body: some View {\n    VStack { Text(\"Hi\") }\n    .onBack { close() }\n  }\n}\n";
+    let text = emit("root", source, None);
+    assert!(text.contains("OnBack({ close() })"), "{text}");
+    assert!(text.contains("PageHeader(onBack = { close() }"), "{text}");
+    assert_eq!(text.matches("ScreenChrome(").count(), 1, "{text}");
+}
+
+/// An inner view's `.onBack` (a "Leave?" confirmation box) is only the platform's BACK: no
+/// header of its own inside the screen, and the screen's root keeps its arrow.
+#[test]
+fn an_inner_views_on_back_is_only_the_platforms_back() {
+    let source = "public struct Screen: View {\n  @State var confirming = false\n  let close: () -> Unit\n  func dismiss() {\n    confirming = false\n  }\n  var body: some View {\n    VStack {\n      if confirming {\n        VStack { Text(\"Leave?\") }\n        .onBack(dismiss)\n      }\n    }\n    .onBack { close() }\n  }\n}\n";
+    let text = emit("inner-box", source, None);
+    assert!(text.contains("OnBack({ dismiss() })"), "{text}");
+    assert!(!text.contains("PageHeader(onBack = { dismiss() }"), "{text}");
+    assert!(text.contains("PageHeader(onBack = { close() }"), "{text}");
+    assert_eq!(text.matches("ScreenChrome(").count(), 1, "{text}");
+}
