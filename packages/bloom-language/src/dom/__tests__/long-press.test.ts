@@ -32,12 +32,18 @@ it('holds once, suppresses the following tap, and cancels on scrolling, touch ca
     pointer(map, 'pointerdown');
     jest.advanceTimersByTime(550);
     pointer(map, 'pointerup');
+    expect(map.dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true }))).toBe(
+      true,
+    );
     click(map);
     expect(open).toHaveBeenCalledTimes(1);
     setHandler(hold);
     pointer(map, 'pointerdown');
     jest.advanceTimersByTime(550);
     pointer(map, 'pointerup');
+    expect(map.dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true }))).toBe(
+      false,
+    );
     click(map);
     expect(hold).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledTimes(1);

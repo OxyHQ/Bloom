@@ -510,6 +510,15 @@ export function m$onLongPress(
     doc.addEventListener('pointermove', move, true);
     doc.defaultView?.addEventListener('blur', cancel);
   });
+  // Touch browsers hit-test again for their compatibility click. A menu opened by
+  // the hold can then receive that click on its backdrop instead of on this node.
+  e.addEventListener(
+    'touchend',
+    (event) => {
+      if (held && event.cancelable) event.preventDefault();
+    },
+    { passive: false },
+  );
   e.addEventListener(
     'click',
     (event) => {
