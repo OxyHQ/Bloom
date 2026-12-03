@@ -9,7 +9,7 @@ set -e
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 C=$(cd "$HERE/../.." && pwd)
 W=${GOLDEN_DIR:-$HOME/.local/share/bloom-lang/nativebackend/goldens}
-GRADLE_HOME_DIR=${GRADLE_USER_HOME_DIR:-$HOME/.local/share/bloom-lang/nativebackend/gradle-home}
+GRADLE_HOME_DIR=${GRADLE_USER_HOME_DIR:-${GRADLE_USER_HOME:-$HOME/.gradle}}
 export ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk} ANDROID_SDK_ROOT=${ANDROID_HOME:-$HOME/Android/Sdk}
 export GRADLE_USER_HOME=$GRADLE_HOME_DIR
 unset TMPDIR

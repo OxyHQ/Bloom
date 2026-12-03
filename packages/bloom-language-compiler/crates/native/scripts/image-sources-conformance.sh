@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The runtime's image sources (ui/ImageSources.kt: Bloom's ImageResolver and isImageUrl, no Android)
 # compiled with their JVM harness and checked case by case.
-# Uses the Kotlin compiler from the native backend's Gradle cache (GRADLE_USER_HOME_DIR).
+# Uses the Kotlin compiler from the Gradle cache (GRADLE_USER_HOME_DIR, else GRADLE_USER_HOME, else ~/.gradle).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-C=${GRADLE_USER_HOME_DIR:-$HOME/.local/share/bloom-lang/nativebackend/gradle-home}/caches/modules-2/files-2.1
+C=${GRADLE_USER_HOME_DIR:-${GRADLE_USER_HOME:-$HOME/.gradle}}/caches/modules-2/files-2.1
 jar() { find "$C/$1" -name "*.jar" ! -name "*sources*" | sort | tail -1; }
 STDLIB=$(jar org.jetbrains.kotlin/kotlin-stdlib/2.2.10)
 CP="$(jar org.jetbrains.kotlin/kotlin-compiler-embeddable/2.2.10):$STDLIB:$(jar org.jetbrains.kotlin/kotlin-script-runtime/2.2.10):$(jar org.jetbrains.kotlin/kotlin-reflect/1.6.10):$(jar org.jetbrains.kotlin/kotlin-daemon-embeddable/2.2.10):$(jar org.jetbrains.intellij.deps/trove4j):$(jar org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm):$(jar org.jetbrains/annotations/13.0)"
