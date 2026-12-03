@@ -46,18 +46,12 @@ private struct Boom: Error, Equatable {}
 
   @Test func sleepStopsWhenItsSignalFires() async throws {
     let signal = TaskSignal()
-    let clock = ContinuousClock.now
-    Task {
-      try await Task.sleep(for: .milliseconds(20))
-      signal.cancel()
-    }
-    do {
-      try await sleep(for: .seconds(5), cancellation: signal)
-      Issue.record("slept through the signal")
-    } catch {
-      #expect(isCancelled(error))
-    }
-    #expect(clock.elapsed < .seconds(2))
+    // The cancellation result proves the sleeper did not reach its deadline. How long the
+    // test task waits for the executor to resume is unrelated to that contract.
+    let waiter = Task { try await sleep(for: .seconds(60), cancellation: signal) }
+    try await Task.sleep(for: .milliseconds(20))
+    signal.cancel()
+    await #expect(throws: CancellationError.self) { try await waiter.value }
     try await sleep(for: .milliseconds(1))
     try await sleep(for: .milliseconds(-5))
   }
