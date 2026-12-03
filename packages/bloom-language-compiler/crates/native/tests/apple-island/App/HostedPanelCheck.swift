@@ -38,7 +38,8 @@ private struct HostPanel: UIViewControllerRepresentable {
 }
 
 struct HostedPanelCheck: View {
-  @State private var swapped = false, removed = false
+  @State private var swapped = false
+  @State private var removed = false
   @State private var selected = "None"
   var body: some View {
     SwiftUI.VStack {
