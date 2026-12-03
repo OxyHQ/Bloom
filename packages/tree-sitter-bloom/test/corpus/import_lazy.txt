@@ -1,0 +1,61 @@
+=====================================
+Lazy imports, Deferred and preload
+=====================================
+
+import lazy { ComposeScreen, Panel as P } from "./ComposeScreen"
+
+public struct Host: View {
+  var body: some View {
+    Deferred { ComposeScreen() } placeholder: { Text("…") }
+      .onAppear { preload(ComposeScreen) }
+  }
+}
+
+---
+
+(source_file
+  (import_declaration
+    (import_specifier
+      (identifier))
+    (import_specifier
+      (identifier)
+      (identifier))
+    (string_literal
+      (string_content)))
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (inheritance_clause
+      (user_type
+        (type_identifier)))
+    (struct_body
+      (property_declaration
+        (identifier)
+        (opaque_type
+          (user_type
+            (type_identifier)))
+        (block
+          (call_expression
+            (navigation_expression
+              (call_expression
+                (identifier)
+                (closure_expression
+                  (call_expression
+                    (identifier)
+                    (value_arguments)))
+                (identifier)
+                (closure_expression
+                  (call_expression
+                    (identifier)
+                    (value_arguments
+                      (value_argument
+                        (string_literal
+                          (string_content)))))))
+              (identifier))
+            (closure_expression
+              (call_expression
+                (identifier)
+                (value_arguments
+                  (value_argument
+                    (identifier)))))))))))

@@ -1314,6 +1314,11 @@ impl Emitter<'_> {
             self.dom_provide_chain(expr);
         }
         Some(match res {
+            // A lazy view loads through React's `lazy` and `Suspense` (`import lazy`).
+            CallRes::Deferred | CallRes::Preload => {
+                let what = if res == CallRes::Deferred { "`Deferred`" } else { "`preload`" };
+                return Some(self.dom_unsupported(call.callee.span, format!("{what} (a lazy view's)")));
+            }
             CallRes::Node(ctor) => {
                 if !NODES.contains(&ctor) {
                     return Some(self.dom_unsupported(call.callee.span, format!("`{ctor}`")));
