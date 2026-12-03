@@ -210,6 +210,7 @@ object Icons {
     "arrowRightUp" -> arrowRightUp to arrowRightUp
     "arrowUp" -> arrowUp to arrowUp
     "at" -> at to at
+    "barChartBox" -> barChartBox to barChartBox
     "bookmark" -> bookmark to bookmarkFill
     "calendar" -> calendar to calendar
     "camera" -> camera to camera
