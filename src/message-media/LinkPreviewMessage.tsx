@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useMemo } from 'react';
-import { View } from 'react-native';
-import { openExternal } from '../hooks/link-activation';
+import { View, type GestureResponderEvent } from 'react-native';
+import { isPlainLinkActivation, openExternal } from '../hooks/link-activation';
+import { IS_WEB } from '../styles/platform';
 
 import { fontSize, space } from '../styles/tokens';
 import type { WebCssStyle } from '../styles/web-view-style';
@@ -77,13 +78,21 @@ function LinkPreviewMessageComponent({
   const site = siteName ?? host;
   const heading = title ?? host ?? url;
 
-  const handlePress = useCallback(() => {
-    if (onPress) {
-      onPress();
-      return;
-    }
-    openExternal(url);
-  }, [onPress, url]);
+  const handlePress = useCallback(
+    (event: GestureResponderEvent) => {
+      if (IS_WEB) {
+        // The real anchor owns Enter, modified clicks and the system's link menu.
+        if (onPress && isPlainLinkActivation(event)) {
+          event.preventDefault();
+          onPress();
+        }
+        return;
+      }
+      if (onPress) onPress();
+      else openExternal(url);
+    },
+    [onPress, url],
+  );
 
   const root: WebCssStyle = {
     width,
@@ -162,6 +171,7 @@ function LinkPreviewMessageComponent({
     <MediaPressable
       accessibilityLabel={accessibilityLabel ?? heading}
       role="link"
+      href={url}
       onPress={handlePress}
       ring={paint.ring}
       style={[root, style ?? null]}

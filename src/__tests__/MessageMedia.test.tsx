@@ -480,7 +480,9 @@ describe('accessibility names', () => {
       />,
     );
     const link = byTestId('link');
-    expect(link.getAttribute('role')).toBe('link');
+    expect(link.tagName).toBe('A');
+    expect(link.getAttribute('href')).toBe('https://www.example.invalid/a');
+    expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('aria-label')).toBe('example.invalid');
     expect(byTestId('projected').textContent).toBe('example.invalid / example.invalid');
     act(() => link.click());
@@ -507,7 +509,9 @@ describe('accessibility names', () => {
 
     mount(<LinkPreviewMessage url="https://example.invalid/a" title="A guide" testID="link" />);
     const link = byTestId('link');
-    expect(link.getAttribute('role')).toBe('link');
+    expect(link.tagName).toBe('A');
+    expect(link.getAttribute('href')).toBe('https://example.invalid/a');
+    expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('aria-label')).toBe('A guide');
   });
 

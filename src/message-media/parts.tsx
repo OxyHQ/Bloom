@@ -4,6 +4,7 @@ import { Pressable, View, type PressableProps, type StyleProp, type ViewStyle } 
 import { BloomImage } from '../image';
 
 import { webDataSet } from '../styles/web-data';
+import { IS_WEB } from '../styles/platform';
 import { RiCloseLine } from '../icons/remix/RiCloseLine';
 import { RiErrorWarningFill } from '../icons/remix/RiErrorWarningFill';
 import { RiEyeOffLine } from '../icons/remix/RiEyeOffLine';
@@ -63,7 +64,8 @@ export function HoldPressable({ onLongPress, ...props }: PressableProps) {
 // ---------------------------------------------------------------------------
 
 export interface MediaPressableProps {
-  onPress?: () => void;
+  onPress?: PressableProps['onPress'];
+  href?: string;
   disabled?: boolean;
   accessibilityLabel: string;
   accessibilityHint?: string;
@@ -90,6 +92,7 @@ export const MediaPressable = memo(function MediaPressable({
   accessibilityLabel,
   accessibilityHint,
   role = 'button',
+  href,
   ring,
   style,
   children,
@@ -115,6 +118,9 @@ export const MediaPressable = memo(function MediaPressable({
   return (
     <HoldPressable
       {...webDataSet({ bloomMessageMediaPressable: '' })}
+      {...(IS_WEB && href
+        ? { href, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } }
+        : {})}
       role={role}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
