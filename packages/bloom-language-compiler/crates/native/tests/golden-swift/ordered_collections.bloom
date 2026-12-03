@@ -18,3 +18,11 @@ func pair(_ a: Int, _ b: String) -> (Int, String) { (a, b) }
 func defaulted(_ flag: Bool?, _ a: Int, _ b: Int) -> Bool { flag ?? a == b }
 
 func both(_ xs: [Int], _ ys: [Int]) -> [Int] { [..xs, 0, ..ys] }
+
+func emptyNested() -> [[Int]] { [[Int]]() }
+
+func tally() -> [String: Int] {
+  var values = [String: Int]()
+  values["first"] = 1
+  return values
+}

@@ -152,6 +152,8 @@ impl Emitter<'_> {
                     .collect();
                 format!("\\{root}{path}")
             }
+            // The parser stores the full collection type in the single argument of `[T]()` and `[K: V]()`.
+            ExprKind::TypeApply { name, args } if name.name == "[]" && args.len() == 1 => self.ty(&args[0]),
             ExprKind::TypeApply { name, args } => {
                 let args: Vec<String> = args.iter().map(|a| self.ty(a)).collect();
                 renamed_type(&name.name, &args)

@@ -33,3 +33,13 @@ func defaulted(_ flag: Bool?, _ a: Int, _ b: Int) -> Bool {
 func both(_ xs: [Int], _ ys: [Int]) -> [Int] {
   return (xs + [0] + ys)
 }
+
+func emptyNested() -> [[Int]] {
+  return [[Int]]()
+}
+
+func tally() -> OrderedDictionary<String, Int> {
+  var values = OrderedDictionary<String, Int>()
+  values["first"] = 1
+  return values
+}
