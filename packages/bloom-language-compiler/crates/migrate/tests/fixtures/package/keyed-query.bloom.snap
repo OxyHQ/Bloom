@@ -1,0 +1,31 @@
+// TanStack's `useQuery` in a view: Bloom's `@Query(key:, …)` (#1195), its result read from the
+// `QueryState` (`data` is `value`, `isPending` is `isLoading`, v5's `isLoading` is
+// `isLoading && isFetching`), and `await q.refetch()`, which never rejects, as `try? await`.
+
+private func names(_ id: String) async -> [String] { [id] }
+
+public struct Names: View {
+  let id: String
+  @Query(key: ["names", id],
+    enabled: id.utf16.count > 0,
+    staleTime: .minutes(5),
+    retry: .count(1)) private var listQuery = {
+    signal in
+    try await names(id)
+  }
+  let list = listQuery.value ?? []
+  let isLoading = (listQuery.isLoading && listQuery.isFetching)
+  @Query(key: ["other", id],
+    keepsPrevious: true) private var other = {
+    signal in
+    try await names(id)
+  }
+
+  var body: some View {
+    VStack {
+      Text(isLoading ? "loading" : list.joined(", "))
+      Text(other.isLoading ? "waiting" : "\(other.value?.count ?? 0)")
+      Button(Text("Again")).onPress { try? await other.refetch() }
+    }
+  }
+}

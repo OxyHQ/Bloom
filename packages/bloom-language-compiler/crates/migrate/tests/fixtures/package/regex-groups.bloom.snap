@@ -1,0 +1,11 @@
+// JS's number of a regex group that is digits whenever the match is (`m[1]` of `(\d\d)`): an `Int`.
+
+public func Label() -> View { Text("x") }
+
+private let TIME = try! Regex("^([01]?\\d|2[0-3]):([0-5]\\d)\$")
+
+public func minutes(_ text: String) -> Float? {
+  let match_ = TIME.firstMatch(in: text.trimmed())
+  if match_ == none { return none }
+  (Int(match_.group(1) ?? "") ?? 0) * 60 + (Int(match_.group(2) ?? "") ?? 0)
+}

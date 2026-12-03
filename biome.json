@@ -26,6 +26,7 @@
       "!src/icons/remix",
       "!src/theme/__tests__/fixtures",
       "!src/theme/__tests__/__fixtures__",
+      "!packages/bloom-language-compiler/crates/migrate/tests/fixtures",
       "!src/agent-avatar/__tests__/artwork-golden.json",
       "!packages/bloom-lens/src/menu",
       "!packages/bloom-lens/src/chrome",

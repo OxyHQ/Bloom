@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/androidres", "crates/bloomc", "crates/compiler", "crates/fmt", "crates/ir", "crates/lang", "crates/native", "crates/node"]
+members = ["crates/androidres", "crates/bloomc", "crates/compiler", "crates/fmt", "crates/ir", "crates/lang", "crates/migrate", "crates/native", "crates/node"]
 
 [workspace.package]
 edition = "2024"

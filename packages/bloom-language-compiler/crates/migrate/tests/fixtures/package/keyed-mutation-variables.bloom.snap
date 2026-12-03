@@ -1,0 +1,22 @@
+// A mutation's `variables` (the last call's input, jobs/create's `publishingIntent`) is a state
+// the perform's start sets; `isError` is its `error`.
+
+import { jobs } from "./jobs"
+
+public struct Create: View {
+  @State private var createMutationVariables: { id: String, publish: Bool }? = none
+  @State private var createMutation = Mutation { payload: { id: String, publish: Bool } in
+    createMutationVariables = payload
+    try await jobs.create(payload)
+  }
+  let publishing = createMutationVariables?.publish == true
+
+  var body: some View {
+    VStack {
+      Text((createMutation.error != none) ? "failed" : "ok")
+      Button(Text("Publish"))
+      .loading(createMutation.isPending && publishing)
+      .onPress { createMutation.start({ id: "a", publish: true }) }
+    }
+  }
+}
