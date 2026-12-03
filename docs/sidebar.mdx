@@ -263,6 +263,18 @@ its own label and `actions`. A section's `items` are rows listed directly under
 its label, before any folders: use them when the section IS the list. Keep
 `folders` for collections the user made.
 
+Use `SidebarSection` inside `beforeTree` for custom content such as a grid of
+shortcuts. It inherits the sidebar's text style and palette and uses the same
+heading insets and 10 px content gap as the tree. Optional `actions` sit at the
+end of the heading row. Tree sections that collapse retain a labelled disclosure;
+on the web that disclosure sits inside the section heading.
+
+```tsx
+import { Sidebar, SidebarSection } from '@oxy.so/bloom/sidebar';
+
+<Sidebar beforeTree={<SidebarSection title="Pinned"><PinnedLinks /></SidebarSection>} />
+```
+
 ```tsx
 <Sidebar
   items={NAV}
@@ -616,8 +628,10 @@ lift gesture instead; its avatar remains available for selection.
 
 Pass content-only menu items (including submenus and radio groups) through
 `contextMenu`. ListItem owns desktop right click, keyboard menu and hover actions,
-and hides the overflow button on touch. The application can reuse the same menu
-content in a selection toolbar through `header` for mobile commands. `disabled`
+and hides the overflow button on touch. Pass the selected name or count as
+`contextualHeader.title`, a cancel button as `leading` and the row's existing
+menu as `actions`. The sidebar updates its fixed `PageHeader` in place and keeps its
+collapse or drawer-close button available. Clearing the selection restores the logo. `disabled`
 blocks selection, navigation, disclosure, dragging and incoming drops. Existing `actions` remains
 an independent slot for indicators or other controls owned by the application.
 

@@ -90,7 +90,9 @@ function bloomFiles(dir) {
     if (entry.isDirectory()) {
       return entry.name.startsWith('.') || entry.name === 'node_modules' ? [] : bloomFiles(full);
     }
-    return entry.name.endsWith('.bloom') ? [full] : [];
+    // A manifest (`Package.bloom`, `Module.bloom`) is not a module source.
+    const manifest = entry.name === 'Package.bloom' || entry.name === 'Module.bloom';
+    return entry.name.endsWith('.bloom') && !manifest ? [full] : [];
   });
 }
 

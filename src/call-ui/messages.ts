@@ -14,7 +14,7 @@ import { corner } from './message-helpers';
  */
 export interface CallUiMessages {
   status: CallStatusLabels;
-  controls: CallControlLabels;
+  controls: CallControlLabels & Required<Pick<CallControlLabels, 'muteOutput' | 'unmuteOutput'>>;
   /** `CallScreen`'s own chrome, beside the status lines. */
   screen: {
     minimise: string;
@@ -66,6 +66,8 @@ export const CALL_UI_MESSAGES: MessageCatalog<CallUiMessages> = defineMessages<C
       unmute: 'Unmute',
       speakerOn: 'Turn speaker on',
       speakerOff: 'Turn speaker off',
+      muteOutput: 'Mute call audio',
+      unmuteOutput: 'Unmute call audio',
       videoOn: 'Turn camera on',
       videoOff: 'Turn camera off',
       flipCamera: 'Flip camera',

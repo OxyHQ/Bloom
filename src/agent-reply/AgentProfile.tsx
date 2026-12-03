@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
-import { AgentAvatar } from '../agent-avatar';
+import { AvatarGroup } from '../avatar-group';
 import { webDataSet } from '../styles/web-data';
 import { createTokenStyles, useColorTokens } from '../theme/color-tokens';
 import { Text } from '../typography';
@@ -104,24 +104,18 @@ export function AgentProfile({
         aria-hidden
         style={[styles.art, { opacity: avatarHidden ? 0 : 1 }]}
       >
-        {agents.slice(0, 3).map((agent, index) => {
-          const single = agents.length === 1;
-          const size = single ? 56 : 36;
-          return (
-            <View
-              key={agent.id}
-              style={{
-                position: 'absolute',
-                width: size,
-                height: size,
-                insetInlineStart: single ? 0 : index === 1 ? 20 : index === 2 ? 10 : 0,
-                top: index === 2 ? 20 : 0,
-              }}
-            >
-              <AgentAvatar character={agent.avatar} size={size} reactionKey={reaction} />
-            </View>
-          );
-        })}
+        <AvatarGroup
+          layout="conversation"
+          max={3}
+          size={56}
+          reactionKey={reaction}
+          items={agents.map((agent) => ({
+            id: agent.id,
+            name: agent.name,
+            kind: 'bot',
+            character: agent.avatar,
+          }))}
+        />
       </View>
       <View pointerEvents="none" style={styles.capsule}>
         <View

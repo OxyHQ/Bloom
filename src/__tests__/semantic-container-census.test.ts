@@ -66,6 +66,7 @@ const CLASSIFIED: Record<string, string> = {
   // Hosts that are never flattened.
   Pressable: 'accessible by default: forms a stacking context',
   AriaPressable: 'a Pressable',
+  MenuActionHost: 'a native Pressable or a web button or anchor',
   HoldPressable: 'a Pressable',
   ScrollArea: 'a ScrollView host, which is never flattened',
   RNText: 'a Text host: its role is a leaf role or the web’s',

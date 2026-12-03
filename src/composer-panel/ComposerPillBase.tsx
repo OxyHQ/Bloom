@@ -1,3 +1,5 @@
+import { ChatComposerBar, ChatComposerControl } from '../chat-composer/ChatComposerBar';
+import { CHAT_FIELD_RADIUS, separatedChatFieldSlot } from '../chat-composer/bar-layout';
 import { useComposerLoaderPaint, useReportComposerRadius } from '../composer-loader/context';
 import { useComposerButton } from './context';
 import { COMPOSER_BUTTON_LAYOUT } from './button-layout';
@@ -43,6 +45,7 @@ import { AddMenu } from './AddMenu';
 import { AttachmentStrip } from './AttachmentStrip';
 import { Collapsible } from '../collapsible';
 import { ComposerDock } from './ComposerDock';
+import { MicButton, SendButton, StopButton } from './ComposerControls';
 import { ComposerTrailingActions } from './ComposerTrailingActions';
 import { PermissionMenu } from './PermissionMenu';
 import { useComposerPopover } from './context';
@@ -51,6 +54,7 @@ import { useAttachmentLabels } from './use-attachment-labels';
 import {
   ATTACHMENTS_REVEAL,
   composerAddMenu,
+  isComposerEmpty,
   CONTROL_SIZE,
   DEFAULT_EFFORT,
   EFFORT_WIDTH,
@@ -449,6 +453,10 @@ function ModelMenu({
  * active `ComposerLoader` behind the pill shows through them.
  */
 export function ComposerPillBase({
+  layout = 'pill',
+  replyPreview,
+  renderEmojiPicker,
+  renderChatSurface,
   value,
   defaultValue = '',
   onValueChange,
@@ -599,6 +607,56 @@ export function ComposerPillBase({
     [inputRef],
   );
 
+  const [emojiEdit, setEmojiEdit] = useState<{
+    before: string;
+    text: string;
+    caret: number;
+    focus: boolean;
+  } | null>(null);
+  const hasFocused = useRef(false);
+  const insertEmoji = useCallback(
+    (emoji: string, { focus = true }: { focus?: boolean } = {}) => {
+      if (!emoji) return;
+      const input = fieldRef.current;
+      const webField = IS_WEB ? (input as unknown as HTMLTextAreaElement | null) : null;
+      // Repeated picks can arrive before the next animation frame restores the DOM selection.
+      const pendingCaret = emojiEdit?.text === text ? emojiEdit.caret : undefined;
+      const from =
+        pendingCaret ??
+        (hasFocused.current
+          ? (webField?.selectionStart ?? selectionRef.current.start)
+          : text.length);
+      const to =
+        pendingCaret ??
+        (hasFocused.current ? (webField?.selectionEnd ?? selectionRef.current.end) : text.length);
+      const start = Math.min(text.length, Math.max(0, Math.min(from, to)));
+      const end = Math.min(text.length, Math.max(start, from, to));
+      const next = text.slice(0, start) + emoji + text.slice(end);
+      const caret = start + emoji.length;
+      setEmojiEdit({ before: text, text: next, caret, focus });
+      setText(next);
+    },
+    [text, setText, emojiEdit],
+  );
+  useLayoutEffect(() => {
+    if (!emojiEdit) return;
+    if (emojiEdit.text !== text) {
+      if (emojiEdit.before !== text) setEmojiEdit(null);
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const input = fieldRef.current;
+      setEmojiEdit(null);
+      if (!input) return;
+      const { caret } = emojiEdit;
+      selectionRef.current = { start: caret, end: caret };
+      if (emojiEdit.focus) input.focus();
+      if (IS_WEB) (input as unknown as HTMLTextAreaElement).setSelectionRange(caret, caret);
+      else input.setSelection(caret, caret);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [text, emojiEdit]);
+
   // Android's controlled TextInput can collapse a live caret to the end when
   // the stop control or loader changes the pill during a focused edit. Capture
   // its last selection before the native update, then restore it after layout.
@@ -640,11 +698,13 @@ export function ComposerPillBase({
     [palette, frosted],
   );
 
+  const chat = layout === 'chat';
+  const sendDisabled = disabled || (chat && isComposerEmpty(text, attachments));
   const submit = useCallback(() => {
-    if (disabled || busy) return;
+    if (sendDisabled || busy) return;
     onSubmit?.(text);
     if (value === undefined) setText('');
-  }, [disabled, busy, onSubmit, text, value, setText]);
+  }, [sendDisabled, busy, onSubmit, text, value, setText]);
 
   const onKeyPress = useCallback(
     (event: TextInputKeyPressEvent) => {
@@ -680,7 +740,7 @@ export function ComposerPillBase({
         native.key !== 'Enter' ||
         native.shiftKey ||
         native.isComposing ||
-        disabled ||
+        sendDisabled ||
         busy
       ) {
         return;
@@ -688,7 +748,7 @@ export function ComposerPillBase({
       event.preventDefault();
       submit();
     },
-    [submit, disabled, busy, onKeyPressProp],
+    [submit, sendDisabled, busy, onKeyPressProp],
   );
 
   /*
@@ -724,7 +784,7 @@ export function ComposerPillBase({
    * for a status tab: its flat foot needs a card edge to sit on, not the crown of a circle.
    */
   const stacked = multiLine || hasAttachments || errorMessage !== undefined || status != null;
-  const radius = stacked ? 26 : 9999;
+  const radius = chat ? CHAT_FIELD_RADIUS : stacked ? 26 : 9999;
   // A loader around the pill paints its container and traces its rim: it follows this radius.
   useReportComposerRadius(radius);
 
@@ -753,7 +813,8 @@ export function ComposerPillBase({
     flexDirection: 'column',
     borderRadius: radius,
     boxShadow:
-      [surface ? palette.shadowXs : undefined, errorRing].filter(Boolean).join(', ') || undefined,
+      [surface && !chat ? palette.shadowXs : undefined, errorRing].filter(Boolean).join(', ') ||
+      undefined,
     '--bloom-composer-ring': palette.focusRing,
   };
   const rowStyle: WebCssStyle = {
@@ -766,19 +827,58 @@ export function ComposerPillBase({
     padding: 8,
   };
 
-  const fieldStyle: WebCssStyle = {
-    height: fieldHeight,
-    minWidth: 0,
-    flex: 1,
-    // The fade that hints at overflowing text is a ONE-LINE affordance: on a
-    // grown field it would dim the end of every line.
-    ...(IS_WEB && !focused && !multiLine
-      ? {
-          maskImage: 'linear-gradient(to right, #000 calc(100% - 32px), transparent 100%)',
-          WebkitMaskImage: 'linear-gradient(to right, #000 calc(100% - 32px), transparent 100%)',
-        }
-      : null),
-  };
+  const fieldStyle: WebCssStyle = chat
+    ? separatedChatFieldSlot
+    : {
+        height: fieldHeight,
+        minWidth: 0,
+        flex: 1,
+        // The fade that hints at overflowing text is a ONE-LINE affordance: on a
+        // grown field it would dim the end of every line.
+        ...(IS_WEB && !focused && !multiLine
+          ? {
+              maskImage: 'linear-gradient(to right, #000 calc(100% - 32px), transparent 100%)',
+              WebkitMaskImage:
+                'linear-gradient(to right, #000 calc(100% - 32px), transparent 100%)',
+            }
+          : null),
+      };
+
+  const empty = isComposerEmpty(text, attachments);
+  const stopping = busy && onStop !== undefined;
+  const micOutside = chat && showVoice !== false && !stopping && (empty || voice !== 'idle');
+  const addControl =
+    addMenu.length > 0 ? (
+      <View style={{ position: 'relative', flexShrink: 0 }}>
+        <FrostedChip shown={frosted} radius={CONTROL_SIZE / 2} dark={theme.isDark} />
+        <AddMenu
+          attachmentDisc={chat}
+          palette={palette}
+          groups={addMenu}
+          onSelect={onAddMenuSelect}
+          labels={addMenuLabels}
+          testID={testID ? `${testID}-add` : undefined}
+        />
+      </View>
+    ) : null;
+  const chatMic = micOutside ? (
+    <MicButton
+      standalone
+      state={voice}
+      onToggle={() => setVoice(voice === 'recording' ? 'idle' : 'recording')}
+      label={labels.voice}
+      transcribingLabel={labels.transcribing}
+      palette={controlPalette}
+    />
+  ) : null;
+  const chatAction = stopping ? (
+    <StopButton onPress={onStop} label={labels.stop} />
+  ) : empty && emptyAction != null ? (
+    emptyAction
+  ) : micOutside ? null : (
+    <SendButton chat disabled={sendDisabled || busy} onPress={submit} label={labels.send} />
+  );
+  const Row = chat ? ChatComposerBar : View;
 
   const pill = (
     <PillRoot
@@ -807,7 +907,7 @@ export function ComposerPillBase({
         });
       }}
       style={[pillStyle, style]}
-      surface={surface}
+      surface={!chat && surface}
       radius={typeof customSurface?.borderRadius === 'number' ? customSurface.borderRadius : radius}
     >
       <Collapsible open={hasAttachments} transition={ATTACHMENTS_REVEAL} keepMounted={false}>
@@ -822,19 +922,21 @@ export function ComposerPillBase({
           />
         </View>
       </Collapsible>
-      <View style={rowStyle}>
-        {addMenu.length > 0 ? (
-          <View style={{ position: 'relative', flexShrink: 0 }}>
-            <FrostedChip shown={frosted} radius={CONTROL_SIZE / 2} dark={theme.isDark} />
-            <AddMenu
-              palette={palette}
-              groups={addMenu}
-              onSelect={onAddMenuSelect}
-              labels={addMenuLabels}
-              testID={testID ? `${testID}-add` : undefined}
-            />
-          </View>
-        ) : null}
+      <Row
+        {...(chat
+          ? {
+              surface,
+              replyPreview,
+              separatedControls: true,
+              leadingControl: addControl,
+              innerAction: chatAction,
+              trailingControl: chatMic,
+              renderSurface: renderChatSurface,
+              testID: testID ? `${testID}-bar` : undefined,
+            }
+          : { style: rowStyle })}
+      >
+        {chat ? null : addControl}
 
         {permissions && permissions.length > 0 ? (
           <View style={{ flexShrink: 0 }}>
@@ -888,7 +990,10 @@ export function ComposerPillBase({
             }}
             onKeyPress={onKeyPress}
             onSubmitEditing={submit}
-            onFocus={() => setFocused(true)}
+            onFocus={() => {
+              hasFocused.current = true;
+              setFocused(true);
+            }}
             onBlur={() => setFocused(false)}
             placeholder={isCompact ? compactPlaceholder : placeholder}
             placeholderTextColor={palette.textTertiary}
@@ -937,34 +1042,38 @@ export function ComposerPillBase({
           </View>
         ) : null}
 
-        <View
-          style={{
-            flexShrink: 0,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 8,
-            paddingLeft: 6,
-          }}
-        >
-          <ComposerTrailingActions
-            showVoice={showVoice}
-            palette={controlPalette}
-            voice={voice}
-            onVoiceChange={setVoice}
-            text={text}
-            attachments={attachments}
-            busy={busy}
-            disabled={disabled}
-            onStop={onStop}
-            onSubmit={submit}
-            emptyAction={emptyAction}
-            labels={labels}
-            micBackdrop={
-              <FrostedChip shown={frosted} radius={CONTROL_SIZE / 2} dark={theme.isDark} />
-            }
-          />
-        </View>
-      </View>
+        {chat ? (
+          <ChatComposerControl>{renderEmojiPicker?.(insertEmoji)}</ChatComposerControl>
+        ) : (
+          <View
+            style={{
+              flexShrink: 0,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              paddingLeft: 6,
+            }}
+          >
+            <ComposerTrailingActions
+              showVoice={showVoice}
+              palette={controlPalette}
+              voice={voice}
+              onVoiceChange={setVoice}
+              text={text}
+              attachments={attachments}
+              busy={busy}
+              disabled={sendDisabled}
+              onStop={onStop}
+              onSubmit={submit}
+              emptyAction={emptyAction}
+              labels={labels}
+              micBackdrop={
+                <FrostedChip shown={frosted} radius={CONTROL_SIZE / 2} dark={theme.isDark} />
+              }
+            />
+          </View>
+        )}
+      </Row>
       {errorMessage !== undefined ? (
         <View
           role="alert"

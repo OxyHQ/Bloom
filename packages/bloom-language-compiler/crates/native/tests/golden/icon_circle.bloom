@@ -1,0 +1,11 @@
+// Bloom's IconCircle on Kotlin: a glyph on the primary-subtle disc (64 across, 52 at `lg`), and a
+// caller's frame sizing the disc, as Mention's StarterPackCard draws a pack with no faces.
+public struct PackMarks: View {
+  var body: some View {
+    HStack {
+      IconCircle(.rocket2)
+      IconCircle(.rocket2).size(.lg)
+      IconCircle(.rocket2).frame(width: "4xl", height: "4xl")
+    }
+  }
+}

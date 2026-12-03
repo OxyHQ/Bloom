@@ -1,6 +1,11 @@
-import React, { memo } from 'react';
+import { type FC, memo, useMemo } from 'react';
 
+import {
+  AvatarGroupFramesContext,
+  createAvatarGroupFrames,
+} from '../agent-avatar/avatar-group-frames';
 import { AvatarGroupBase } from './AvatarGroupBase';
+import { renderLocalAvatarGroupMask } from './AvatarGroupLocalMask';
 import type { AvatarGroupProps } from './types';
 
 /**
@@ -12,8 +17,13 @@ import type { AvatarGroupProps } from './types';
  * props are accepted for API parity but intentionally do nothing (no hover on
  * touch devices). The web fork (`AvatarGroup.web.tsx`) wires up the hover card.
  */
-const AvatarGroupComponent: React.FC<AvatarGroupProps> = (props) => {
-  return <AvatarGroupBase {...props} />;
+const AvatarGroupComponent: FC<AvatarGroupProps> = (props) => {
+  const frames = useMemo(createAvatarGroupFrames, []);
+  return (
+    <AvatarGroupFramesContext value={frames}>
+      <AvatarGroupBase {...props} renderLocalMask={renderLocalAvatarGroupMask} />
+    </AvatarGroupFramesContext>
+  );
 };
 
 export const AvatarGroup = memo(AvatarGroupComponent);

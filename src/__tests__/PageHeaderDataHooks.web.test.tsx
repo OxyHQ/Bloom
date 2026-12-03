@@ -7,6 +7,7 @@
  * web, while native drew it.
  */
 import { act } from 'react';
+import { within } from '@testing-library/dom';
 import { createRoot, type Root } from 'react-dom/client';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
@@ -58,4 +59,37 @@ it("so the stylesheet's compact and navigation rules find their bar", () => {
     ).toBe(true);
   }
   expect(header({}).getAttribute('data-bloom-page-header-density')).toBe('default');
+});
+
+it('keeps the portrait and name in one focusable control with feedback scoped to the name', () => {
+  const open = jest.fn();
+  const node = header({
+    title: 'Mira',
+    titleVisual: <span data-testid="portrait" />,
+    titleAlign: 'center',
+    titleLayout: 'stacked',
+    titleAppearance: 'capsule',
+    onPressTitle: open,
+    titleAccessibilityLabel: 'Open Mira',
+  });
+  const action = within(node).getByRole('button', { name: 'Open Mira' });
+  const chip = within(action).getByTestId('header-title-capsule');
+  const portrait = within(action).getByTestId('portrait');
+  expect(action.hasAttribute('data-bloom-page-header-portrait-action')).toBe(true);
+  expect(chip.hasAttribute('data-bloom-page-header-name-chip')).toBe(true);
+  expect(action.getAttribute('aria-label')).toBe('Open Mira');
+  expect(action.tabIndex).toBe(0);
+  expect(chip.contains(portrait)).toBe(false);
+  expect(chip.textContent).toBe('Mira');
+  expect(action.querySelectorAll('button, [role="button"], [tabindex="0"]')).toHaveLength(0);
+  act(() => portrait.click());
+  act(() => chip.click());
+  expect(open).toHaveBeenCalledTimes(2);
+
+  const css = document.getElementById('bloom-page-header-layout')?.textContent;
+  expect(css).toContain('[data-bloom-page-header-name-chip]:hover');
+  expect(css).toMatch(
+    /\[data-bloom-page-header-portrait-action\]:focus-visible\s+\[data-bloom-page-header-name-chip\]\s*\{\s*outline:/,
+  );
+  expect(css).not.toContain('[data-bloom-page-header-portrait-action]:hover');
 });

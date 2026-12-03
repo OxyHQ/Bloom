@@ -185,7 +185,9 @@ const OptionRow = memo(function OptionRow({
       role={multiple ? 'checkbox' : 'radio'}
       accessibilityLabel={option.label}
       aria-checked={picked}
-      accessibilityState={{ checked: picked }}
+      disabled={!onPress}
+      aria-disabled={!onPress}
+      accessibilityState={{ checked: picked, disabled: !onPress }}
       onPress={onPress}
       style={rowStyle}
       testID={testID}
@@ -222,6 +224,7 @@ function PollMessageComponent({
   anonymous = false,
   quiz = false,
   voted = false,
+  busy = false,
   showResults = false,
   onVote,
   onViewResults,
@@ -266,8 +269,11 @@ function PollMessageComponent({
   const total = totalVotes ?? options.reduce((sum, option) => sum + (option.votes ?? 0), 0);
 
   const isPicked = useCallback(
-    (option: PollOption) => (results ? option.selected === true : pending.includes(option.id)),
-    [results, pending],
+    (option: PollOption) =>
+      results || (!multiple && option.selected !== undefined)
+        ? option.selected === true
+        : pending.includes(option.id),
+    [results, multiple, pending],
   );
 
   const pick = useCallback(
@@ -280,7 +286,7 @@ function PollMessageComponent({
         );
         return;
       }
-      setPending([option.id]);
+      if (option.selected === undefined) setPending([option.id]);
       onVote?.([option.id]);
     },
     [multiple, onVote],
@@ -322,6 +328,7 @@ function PollMessageComponent({
       collapsable={false}
       role="group"
       accessibilityLabel={question}
+      aria-busy={busy}
       // `maxWidth`: a bubble narrower than `width` (a phone, with the bubble's own
       // padding kept) shrinks the block instead of clipping it.
       style={[{ width, maxWidth: '100%', borderRadius: radius }, style ?? null]}
@@ -355,7 +362,7 @@ function PollMessageComponent({
             picked={isPicked(option)}
             paint={paint}
             messages={messages}
-            onPress={results ? undefined : () => pick(option)}
+            onPress={results || busy ? undefined : () => pick(option)}
             testID={testID ? `${testID}-option-${option.id}` : undefined}
           />
         ))}
@@ -368,7 +375,9 @@ function PollMessageComponent({
           onHoverOut={onActionHoverOut}
           role="button"
           accessibilityLabel={action.label}
-          onPress={action.press}
+          disabled={busy}
+          aria-disabled={busy}
+          onPress={busy ? undefined : action.press}
           style={actionStyle}
           testID={testID ? `${testID}-action` : undefined}
         >

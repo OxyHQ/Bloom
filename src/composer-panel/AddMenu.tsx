@@ -8,6 +8,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { CHAT_DISC_SIZE } from '../chat-composer/bar-layout';
+import { RiAttachmentLine } from '../icons/remix/RiAttachmentLine';
 import { RiAddLine } from '../icons/remix/RiAddLine';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { Text } from '../typography';
@@ -24,6 +26,7 @@ import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 const EASE = Easing.bezier(0.25, 0.1, 0.25, 1);
 
 interface AddMenuProps {
+  attachmentDisc?: boolean;
   palette: ComposerPalette;
   groups: ReadonlyArray<ComposerPanelAddMenuGroup>;
   onSelect?: (rowId: string) => void;
@@ -45,7 +48,14 @@ interface AddMenuProps {
  *           `DropdownMenuCheckboxItem` whose mark is at the end; an icon (20, or 24 artwork) leads,
  *           the label is body-medium primary with its description inline, secondary
  */
-export function AddMenu({ palette, groups, onSelect, labels, testID }: AddMenuProps) {
+export function AddMenu({
+  attachmentDisc = false,
+  palette,
+  groups,
+  onSelect,
+  labels,
+  testID,
+}: AddMenuProps) {
   const Button = useComposerButton();
   const D = useComposerDropdown();
   const [open, setOpen] = useState(false);
@@ -65,8 +75,8 @@ export function AddMenu({ palette, groups, onSelect, labels, testID }: AddMenuPr
   );
 
   const triggerStyle: WebCssStyle = {
-    width: CONTROL_SIZE,
-    height: CONTROL_SIZE,
+    width: attachmentDisc ? CHAT_DISC_SIZE : CONTROL_SIZE,
+    height: attachmentDisc ? CHAT_DISC_SIZE : CONTROL_SIZE,
     flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
@@ -79,7 +89,7 @@ export function AddMenu({ palette, groups, onSelect, labels, testID }: AddMenuPr
     <D.DropdownMenu open={open} onOpenChange={setOpen}>
       <D.DropdownMenuTrigger asChild label={labels.add}>
         <Button
-          appearance="subtle"
+          appearance={attachmentDisc ? 'solid' : 'subtle'}
           tone="neutral"
           iconOnly
           testID={testID}
@@ -87,9 +97,13 @@ export function AddMenu({ palette, groups, onSelect, labels, testID }: AddMenuPr
           accessibilityLabel={labels.add}
           style={[COMPOSER_BUTTON_LAYOUT, triggerStyle]}
         >
-          <Animated.View style={glyphStyle}>
-            <RiAddLine width={20} height={20} fill={palette.iconPrimary} />
-          </Animated.View>
+          {attachmentDisc ? (
+            <RiAttachmentLine width={22} height={22} fill={palette.iconPrimary} />
+          ) : (
+            <Animated.View style={glyphStyle}>
+              <RiAddLine width={20} height={20} fill={palette.iconPrimary} />
+            </Animated.View>
+          )}
         </Button>
       </D.DropdownMenuTrigger>
       <D.DropdownMenuContent

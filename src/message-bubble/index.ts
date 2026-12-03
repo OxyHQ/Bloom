@@ -1,3 +1,5 @@
+export { standaloneEmojiText } from './standalone-emoji';
+export { ReactionDock } from './ReactionDock';
 export { MessageBubble } from './MessageBubble';
 export { MessageGroup } from './MessageGroup';
 export { MessageList } from './MessageList';

@@ -29,6 +29,7 @@ export function createScrollSurface(ScrollArea: ComponentType<ScrollAreaProps>) 
   function Content({
     children,
     stickyHeader,
+    insetScrollbarForStickyHeader,
     stickyFooter,
     hostStyle,
     fadeColor,
@@ -42,6 +43,7 @@ export function createScrollSurface(ScrollArea: ComponentType<ScrollAreaProps>) 
     animatedHandler,
     contentContainerStyle,
     onLayout,
+    scrollIndicatorInsets,
     ...props
   }: ScrollSurfaceProps) {
     useInteractiveWebCss('bloom-scroll-surface', SCROLL_SURFACE_CSS);
@@ -112,6 +114,14 @@ export function createScrollSurface(ScrollArea: ComponentType<ScrollAreaProps>) 
           {...webDataSet({ bloomScrollSurface: '' })}
           style={{ height: '100%' }}
           {...props}
+          scrollIndicatorInsets={
+            insetScrollbarForStickyHeader && sticky && !props.horizontal && headerHeight > 0
+              ? {
+                  ...scrollIndicatorInsets,
+                  top: Math.max(scrollIndicatorInsets?.top ?? 0, headerHeight),
+                }
+              : scrollIndicatorInsets
+          }
           viewportOverlay={viewportOverlay}
           contentContainerStyle={
             hasChrome ? [{ flexGrow: 1 }, contentContainerStyle] : contentContainerStyle

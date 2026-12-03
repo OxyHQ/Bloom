@@ -264,6 +264,23 @@ describe('Carousel', () => {
     expect(alone.queryByLabelText('Next slide')).toBeNull();
   });
 
+  it('keeps full slides inside both insets and updates their snap positions on resize', () => {
+    const api = renderWithTheme(gallery({ inset: 24, gap: 12 }, 3));
+    const track = api.UNSAFE_getByType('ScrollView' as unknown as React.ComponentType);
+    for (const viewport of [400, 600]) {
+      const slideWidth = viewport - 48;
+      const step = slideWidth + 12;
+      fireEvent(track, 'layout', layout(0, viewport));
+      fireEvent(track, 'contentSizeChange', viewport + 2 * step, 100);
+      for (const i of [0, 1, 2]) {
+        const slide = api.getByTestId(`slide-${i}`);
+        expect(slide).toHaveStyle({ width: slideWidth });
+        fireEvent(slide, 'layout', layout(24 + i * step, slideWidth));
+      }
+      expect(track.props.snapToOffsets).toEqual([0, step, 2 * step]);
+    }
+  });
+
   it('pads the track by `inset` and snaps a slide to the inset, not flush', () => {
     const api = renderWithTheme(
       <Carousel accessibilityLabel="Inset" inset={12} gap={12}>

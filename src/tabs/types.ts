@@ -80,6 +80,8 @@ export interface TabsProps {
    * set of tabs (e.g. 2–3). Defaults to `false`.
    */
   fullWidth?: boolean;
+  /** Fade overflowing tabs to transparency when the strip sits on a translucent surface. */
+  fadeMode?: 'overlay' | 'mask';
   /**
    * The strip's accessible name — the `tablist`'s `aria-label` on web ("Account
    * sections"). The tab labels name the TABS, not the set of them. Ignored on

@@ -197,6 +197,18 @@ impl Checker<'_> {
                 if let Some(local) = found {
                     let declared = self.out.locals[local].name.clone();
                     self.used_value(&declared, local, call.callee.span);
+                    if self.out.lazy_views.contains(&local) && self.deferred_depth == 0 {
+                        self.report(
+                            Diagnostic::error(
+                                "B0612",
+                                call.callee.span,
+                                format!("`{name}` loads lazily: draw it inside a `Deferred`"),
+                            )
+                            .label("its module may not be loaded here")
+                            .help(format!("`Deferred {{ {name}(…) }} placeholder: {{ … }}` draws the placeholder until it loads"))
+                            .spec("10-modules-and-interop"),
+                        );
+                    }
                     if matches!(self.out.locals[local].kind, LocalKind::ModuleFn)
                         && self.main_fns.contains(&declared)
                     {
@@ -260,6 +272,9 @@ impl Checker<'_> {
                     self.used(name, call.callee.span);
                 }
                 match name.as_str() {
+                    // `Deferred { X(…) } placeholder: { … }`: lazy views drawn once loaded.
+                    "Deferred" if call.trailing.is_some() => return self.deferred(expr, call),
+                    "preload" => return self.preload(expr, call),
                     // `Task { … }` (2.0): starts the work and goes on, as 0.x `task { … }`.
                     "Task" if call.args.is_empty() && call.trailing.is_some() => {
                         let closure = call.trailing.as_deref().expect("checked");
@@ -3674,6 +3689,113 @@ impl Checker<'_> {
                     .spec("45-enums-option-and-result"),
             );
         }
+    }
+
+    /// `Deferred { X(…) } placeholder: { … }`: the content, where a lazy view (`import lazy`)
+    /// may be drawn, and an optional placeholder, drawn until each has loaded (itself eager).
+    /// `Deferred(after: preloadTagField()) { … }` also waits for that pending value to settle.
+    fn deferred(&mut self, expr: &Expr, call: &Call) -> Ty {
+        self.out.calls.insert(expr.id, CallRes::Deferred);
+        // A labelled closure written after the content (`} placeholder: { … }`) is the
+        // placeholder; `after:` is written in the parentheses before it.
+        let content_end = call.trailing.as_ref().map_or(u32::MAX, |c| c.span.end);
+        let mut after = false;
+        for arg in &call.args {
+            let trailing = arg.span.start >= content_end;
+            match (&arg.label, &arg.value.kind) {
+                (Some(label), ExprKind::Closure(placeholder)) if label.name == "placeholder" && trailing => {
+                    self.builder_closure(placeholder);
+                }
+                (Some(label), _) if label.name == "after" && !trailing && !after && !arg.spread => {
+                    after = true;
+                    self.deferred_after(arg);
+                }
+                _ => {
+                    self.report(
+                        Diagnostic::error(
+                            "B0207",
+                            arg.span,
+                            "`Deferred` takes its content, a `placeholder:` and one `after:`",
+                        )
+                        .label("not its content, its placeholder or what it waits for")
+                        .help("`Deferred(after: load()) { Panel(…) } placeholder: { Skeleton() }`")
+                        .spec("10-modules-and-interop"),
+                    );
+                    self.expr(&arg.value, None);
+                }
+            }
+        }
+        if let Some(content) = &call.trailing {
+            self.deferred_depth += 1;
+            self.builder_closure(content);
+            self.deferred_depth -= 1;
+        }
+        Ty::View(Some("embed"))
+    }
+
+    /// `Deferred(after: preloadTagField())`: one pending value (a Bloom `async` call, a TS
+    /// promise), started once when the `Deferred` is first drawn; its placeholder stays until it
+    /// settles, a failure included (B0614).
+    fn deferred_after(&mut self, arg: &Arg) {
+        let ty = self.expr(&arg.value, None);
+        let pending = match self.resolve(&ty) {
+            Ty::Async(_) | Ty::Promise(_) | Ty::Foreign(_) | Ty::Unknown => true,
+            Ty::Option(inner) => matches!(self.resolve(&inner), Ty::Promise(_)),
+            _ => false,
+        };
+        if !pending {
+            let shown = self.show(&ty);
+            self.report(
+                Diagnostic::error(
+                    "B0614",
+                    arg.value.span,
+                    format!("`Deferred(after:)` waits for a pending async value, and this is {shown}"),
+                )
+                .label("nothing to wait for")
+                .help(
+                    "pass the pending call itself, without `await`: `Deferred(after: preloadTagField()) { … }` \
+                     (a Bloom `async` function's call or a TS `Promise`)",
+                )
+                .spec("10-modules-and-interop"),
+            );
+        }
+    }
+
+    /// `preload(X)`: starts loading a lazy view's module (B0613), as drawing it would.
+    fn preload(&mut self, expr: &Expr, call: &Call) -> Ty {
+        self.out.calls.insert(expr.id, CallRes::Preload);
+        let lazy = match (call.args.as_slice(), &call.trailing) {
+            ([arg], None) if arg.label.is_none() && !arg.spread => match &arg.value.kind {
+                ExprKind::Name(name) => {
+                    self.lookup(name).filter(|l| self.out.lazy_views.contains(l)).map(|l| (arg, l))
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        match lazy {
+            Some((arg, local)) => {
+                self.out.names.insert(arg.value.id, NameRes::Local(local));
+                let ty = self.out.locals[local].ty.clone();
+                self.out.types.insert(arg.value.id, ty);
+            }
+            None => {
+                self.report(
+                    Diagnostic::error(
+                        "B0613",
+                        call.callee.span,
+                        "`preload` takes one view of an `import lazy`",
+                    )
+                    .label("not a lazily imported view")
+                    .help("`import lazy { Panel } from \"./Panel\"`, then `preload(Panel)`")
+                    .spec("10-modules-and-interop"),
+                );
+                for arg in &call.args {
+                    self.expr(&arg.value, None);
+                }
+            }
+        }
+        Ty::Unit
     }
 
     /// A builder closure: each line is a child.

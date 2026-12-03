@@ -227,6 +227,9 @@ struct Emitter<'a> {
     locals: Vec<HashMap<String, String>>,
     /// `$0` in the closure being emitted is Kotlin's `it`.
     shorthand_it: bool,
+    /// The chain's `.anchor(…)` (the runtime's `Anchor`) while its modifiers are drawn: the point
+    /// its `.rotation` turns about.
+    rotation_anchor: Option<String>,
     /// The enum the statement being emitted switches over, for its patterns.
     fresh: u32,
     /// The layout scopes the view being emitted is drawn in, innermost last: `row` (an
@@ -555,6 +558,7 @@ const SWIFT_SPELLED: &[&str] =
 const NODES: &[&str] = &[
     "Text",
     "Icon",
+    "IconCircle",
     "Avatar",
     "AvatarGroup",
     "Image",
@@ -595,6 +599,7 @@ const NODES: &[&str] = &[
     "TextEditor",
     "Menu",
     "Row",
+    "Card",
     "Section",
     "Item",
     "ErrorBoundary",
@@ -616,11 +621,14 @@ fn category(name: &str) -> &'static str {
 /// values and a node's own options are its parameters.
 fn universal(name: &str) -> bool {
     // Of the motion modifiers, `.scrollLinked` (the view's transform and opacity through the scroll)
-    // is the one the runtime draws on any view; `scale`, `rotation` and `anchor` are not yet.
+    // and `.rotation` (a turn in its draw layer, about the chain's `.anchor`) are the ones the
+    // runtime draws on any view; `scale` and `anchor` alone are not yet.
     name == "onTapGesture"
         || name == "disabled"
         || matches!(category(name), "layout" | "paint")
-        || (category(name) == "motion" && name == "scrollLinked")
+        || (category(name) == "motion" && matches!(name, "scrollLinked" | "rotation"))
+        // SwiftUI's `.rotationEffect(_:anchor:)`, as written (the native tree's form).
+        || name == "rotationEffect"
 }
 
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
@@ -637,6 +645,9 @@ fn node_owns(node: &str, name: &str) -> bool {
             // A menu's `.label` names it (not the screen's chrome); a menu row's `.subtitle` is its own.
             | ("Menu", "label")
             | ("Item", "subtitle")
+            // A card's padding is inside its fill and border (React Native's style), and its
+            // `.clipped()` clips its content to its corner, not its shadow.
+            | ("Card", "padding" | "clipped")
     )
 }
 
@@ -653,6 +664,10 @@ fn token_class(node: &str, param: &str) -> &'static str {
         // A grid's narrowest cell (a rung of the space scale) and its flow (spec `gridFlow`).
         ("Grid", "minCellWidth") => "Space",
         ("Grid", "flow") => "GridFlow",
+        // A grouped section's card fill and what sets its rows apart (spec `groupedSectionStyle`,
+        // `groupedSeparator`).
+        ("GroupedSection", "style") => "GroupedSectionStyle",
+        ("GroupedSection", "separator") => "GroupedSeparator",
         (_, "font") => "Font",
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
         ("Avatar" | "AvatarGroup", "size") => "AvatarSize",
@@ -663,11 +678,16 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Menu", "menuStyle") => "MenuStyle",
         ("Item", "iconSize") => "IconSize",
         ("Item", "iconForeground") => "Colors",
-        ("Icon", "size") => "IconSize",
+        ("Icon" | "IconCircle", "size") => "IconSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
+        ("Button", "linkTone") => "LinkTone",
         ("Tabs", "style") => "TabsStyle",
         ("Tabs", "pressOpenTab") => "PressOpenTab",
+        ("Card", "style") => "CardStyle",
+        ("Card", "radius") => "Corner",
+        ("Card", "elevation") => "CardElevation",
+        ("Card", "outline") => "CardBorder",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
         (_, "textCase") => "TextCase",
@@ -719,6 +739,7 @@ impl<'a> Emitter<'a> {
             needs_navigator: false,
             locals: vec![HashMap::new()],
             shorthand_it: false,
+            rotation_anchor: None,
             fresh: 0,
             scopes: Vec::new(),
             actor: false,
@@ -1163,7 +1184,8 @@ impl<'a> Emitter<'a> {
                         _ => "mutableListOf()".into(),
                     }
                 } else {
-                    let items: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
+                    let items: Vec<String> =
+                        items.iter().map(|i| comparison_apart(i, self.expr(i))).collect();
                     format!("mutableListOf({})", items.join(", "))
                 }
             }
@@ -3888,6 +3910,12 @@ impl<'a> Emitter<'a> {
             return false;
         }
         let Some(chain) = unwind(root) else { return false };
+        // `Deferred(after: load())` at the root: its effect and its state, as `.task`'s.
+        if chain.name == "Deferred"
+            && chain.call.args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == "after"))
+        {
+            return false;
+        }
         !chain.mods.iter().any(|(name, _)| matches!(*name, "task" | "onChange" | "onAppear" | "id"))
     }
 
@@ -5513,6 +5541,46 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// `Deferred(after: load()) { … } placeholder: { … }`: the content is a static call here, but
+    /// the placeholder stays until `load()` has finished (a failure too), run once in a
+    /// `LaunchedEffect`. A value with no Kotlin form (a TS promise) is reported, and the content
+    /// drawn at once so the file still compiles.
+    fn deferred_after(
+        &mut self,
+        after: &Expr,
+        content: &Closure,
+        placeholder: Option<&Closure>,
+        indent: usize,
+        outer: Option<&str>,
+    ) -> String {
+        let wait = match self.ty_of(after) {
+            // A Bloom `async` call: a suspend call, awaited where it stands.
+            Some(Ty::Async(_)) => self.expr(after),
+            // A platform promise (Concurrency's `Pending<T>`) held in a value: the runtime's `await`.
+            Some(Ty::Foreign(text))
+                if text.contains("Promise") && !matches!(after.kind, ExprKind::Call(_)) =>
+            {
+                format!("{}.await()", wrap_postfix(&self.expr(after)))
+            }
+            _ => {
+                let _ = self.unsupported(
+                    after.span,
+                    "`Deferred(after:)` of a value with no Kotlin form (a TS promise)",
+                );
+                return self.view_block(&content.body, indent, outer);
+            }
+        };
+        self.fresh += 1;
+        let name = format!("settled{}", self.fresh);
+        let (p, q, r) = (pad(indent), pad(indent + 1), pad(indent + 2));
+        let content = self.view_block(&content.body, indent + 2, outer);
+        let placeholder =
+            placeholder.map(|c| self.view_block(&c.body, indent + 2, outer)).unwrap_or_default();
+        format!(
+            "{p}run {{\n{q}var {name} by remember {{ mutableStateOf(false) }}\n{q}LaunchedEffect(Unit) {{\n{r}bloomTry {{ {wait} }}\n{r}{name} = true\n{q}}}\n{q}if ({name}) {{\n{content}{q}}} else {{\n{placeholder}{q}}}\n{p}}}\n"
+        )
+    }
+
     /// A view expression (a node or view call with its modifiers), drawn at `indent`.
     fn view_expr(&mut self, e: &Expr, indent: usize, outer: Option<&str>) -> Option<String> {
         if let Some(drawn) = self.content_expr(e, indent, outer) {
@@ -5521,6 +5589,31 @@ impl<'a> Emitter<'a> {
         let chain = unwind(e)?;
         for call in &chain.variants {
             self.untyped_variant(call, false);
+        }
+        // `Deferred { X(…) } placeholder: { … }`: a lazy view is a static call on native (one APK,
+        // as Metro inlines `import()`), so the content is drawn at once and the placeholder never.
+        if chain.name == "Deferred"
+            && let Some(content) = &chain.call.trailing
+            && let Some(bloom_lang::backend::CallRes::Deferred) =
+                self.file.checked.calls.get(&root_call(e).map_or(e.id, |r| r.id))
+        {
+            if let Some((name, call)) = chain.mods.first() {
+                let what = format!("`.{name}` on `Deferred`");
+                let p = pad(indent);
+                return Some(format!("{p}{}\n", self.unsupported(call.callee.span, what)));
+            }
+            if let Some(after) =
+                chain.call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "after"))
+            {
+                let placeholder = chain.call.args.iter().find_map(|a| match &a.value.kind {
+                    ExprKind::Closure(c) if a.label.as_ref().is_some_and(|l| l.name == "placeholder") => {
+                        Some(c)
+                    }
+                    _ => None,
+                });
+                return Some(self.deferred_after(&after.value, content, placeholder, indent, outer));
+            }
+            return Some(self.view_block(&content.body, indent, outer));
         }
         // `Embed(children)`: a view handed in (a `View` prop) drawn where it stands, as React draws
         // the element it holds. A React element (a TS value) has no Kotlin view and stays reported.
@@ -5595,10 +5688,12 @@ impl<'a> Emitter<'a> {
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
-        // these, of a TrustBadge (which it makes a button) and of a menu's `Item` (its row) is the
-        // node's own `onPress`. A list row's press is its own (its pressed presence), not the view's.
-        let pressable = !matches!(chain.name, "Button" | "Action" | "TrustBadge" | "Item")
-            && !(chain.name == "Row" && !self.decls.views.contains_key("Row"));
+        // these, of a TrustBadge (which it makes a button), of a menu's `Item` (its row) and of a
+        // grouped section's row (its chevron and pressed paint are the row's) is the node's own
+        // `onPress`. A list row's press is its own (its pressed presence), not the view's.
+        let pressable =
+            !matches!(chain.name, "Button" | "Action" | "TrustBadge" | "Item" | "GroupedSectionItem")
+                && !(chain.name == "Row" && !self.decls.views.contains_key("Row"));
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -5642,6 +5737,29 @@ impl<'a> Emitter<'a> {
         // `.borderStyle(.dashed)`: the view's border's line (React Native's `borderStyle`), drawn
         // by its `.border`.
         let mut border_style: Option<String> = None;
+        // `.rotation(…).anchor(.top)` (`.rotationEffect(_:anchor:)`): the turn is about the anchor.
+        let rotates = chain.mods.iter().any(|(name, _)| *name == "rotation");
+        let anchor = chain
+            .mods
+            .iter()
+            .rev()
+            .find(|(name, _)| *name == "anchor")
+            .filter(|_| rotates)
+            .and_then(|(_, call)| call.args.first())
+            .and_then(|a| {
+                self.file.checked.swift_tokens.get(&a.value.id).cloned().or(match &a.value.kind {
+                    ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                    ExprKind::Str { parts, .. } => match parts.as_slice() {
+                        [StrPart::Text(t)] => Some(t.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+            })
+            .map(|t| format!("Anchor.{}", token_name(&t)));
+        // This chain's own, restored after it (a view drawn inside it sets its own, and a path
+        // that reaches `layout_modifier` with no chain of its own reads none).
+        let outer_anchor = std::mem::replace(&mut self.rotation_anchor, anchor);
         for (name, call) in &chain.mods {
             match *name {
                 "borderStyle"
@@ -5659,6 +5777,8 @@ impl<'a> Emitter<'a> {
                 {
                     layout.push(format!(".bloomRole(AccessibilityRole.{})", m.name));
                 }
+                // Read with the chain's `.rotation` above.
+                "anchor" if rotates => {}
                 "onLongPress" if pressable => {
                     if !has_press && let Some(action) = &long_press {
                         layout.push(format!(".bloomOnLongPress({action})"));
@@ -5780,6 +5900,11 @@ impl<'a> Emitter<'a> {
                 _ => node_mods.push((name, call)),
             }
         }
+        // `.linkTone(…)` gives way to a `.tint(…)` beside it, as React Native's Button reads the link
+        // palette only with no tone set: the runtime's tint defaults to primary and can't tell.
+        if chain.name == "Button" && node_mods.iter().any(|(name, _)| *name == "tint") {
+            node_mods.retain(|(name, _)| *name != "linkTone");
+        }
         // A dashed or dotted border (`.border(…).borderStyle(.dashed)`); `solid` is the default.
         if let Some(style) = border_style.filter(|s| s != "solid") {
             for m in layout.iter_mut().filter(|m| m.starts_with(".bloomBorder(") && m.ends_with(')')) {
@@ -5787,6 +5912,7 @@ impl<'a> Emitter<'a> {
                 m.push_str(&format!(", style = BorderStyle.{style})"));
             }
         }
+        self.rotation_anchor = outer_anchor;
         // A border on a rounded view follows its corner (`.border(…).corner(.lg)`), and the
         // corners it rounds (`.corner(.sm, .bottomLeading)`).
         if let Some(corner) = layout.iter().find_map(|m| {
@@ -6364,6 +6490,39 @@ impl<'a> Emitter<'a> {
                 return format!(".bloomZIndex({n}L)");
             }
         }
+        // `.rotationEffect(.degrees(a))`, `.rotationEffect(.radians(r), anchor: .top)` (SwiftUI's, as
+        // written): the same turn, its anchor its own.
+        if name == "rotationEffect"
+            && let Some(angle) = call.args.first().filter(|a| a.label.is_none())
+        {
+            let degrees = self.angle_degrees(&angle.value);
+            let anchor = call
+                .args
+                .iter()
+                .find(|a| a.label.as_ref().is_some_and(|l| l.name == "anchor"))
+                .and_then(|a| {
+                    self.file.checked.swift_tokens.get(&a.value.id).cloned().or(match &a.value.kind {
+                        ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                        _ => None,
+                    })
+                })
+                .map(|t| format!("Anchor.{}", token_name(&t)));
+            return match anchor {
+                Some(anchor) => format!(".bloomRotation({degrees}, {anchor})"),
+                None => format!(".bloomRotation({degrees})"),
+            };
+        }
+        // `.rotation(.quarter)`, `.rotation(angle)` (`.rotationEffect(.degrees(angle))`): a turn in
+        // degrees, a token as its degrees, about the chain's `.anchor` (its centre by default).
+        if name == "rotation"
+            && let [a] = call.args.as_slice()
+        {
+            let degrees = self.rotation_degrees(&a.value);
+            return match self.rotation_anchor.clone() {
+                Some(anchor) => format!(".bloomRotation({degrees}, {anchor})"),
+                None => format!(".bloomRotation({degrees})"),
+            };
+        }
         // `.opacity(.half)`, `.opacity("55")`, `.opacity(busy ? .half : .opaque)`: each token as
         // its fraction of the opacity scale.
         if name == "opacity"
@@ -6448,6 +6607,71 @@ impl<'a> Emitter<'a> {
                 }
             }
             _ => format!("{b}{dot}bloomSlice({})", self.expr(index)),
+        }
+    }
+
+    /// SwiftUI's `Angle` as written (`.degrees(a)`, `.radians(r)`, `.zero`, with or without
+    /// `Angle.`) in degrees, a Kotlin Double.
+    fn angle_degrees(&mut self, e: &Expr) -> String {
+        let unit = |callee: &Expr| -> Option<String> {
+            match &callee.kind {
+                ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                ExprKind::Field(object, m) if matches!(&object.kind, ExprKind::Name(n) if n == "Angle") => {
+                    Some(m.name.clone())
+                }
+                _ => None,
+            }
+        };
+        match &e.kind {
+            ExprKind::Call(call)
+                if let [value] = call.args.as_slice()
+                    && let Some(unit) = unit(&call.callee) =>
+            {
+                let v = match &value.value.kind {
+                    ExprKind::Int(n) => format!("{n}.0"),
+                    ExprKind::Float(f) => format!("{f:?}"),
+                    _ => format!("({}).toDouble()", self.expr(&value.value)),
+                };
+                match unit.as_str() {
+                    "degrees" => v,
+                    "radians" => format!("Math.toDegrees({v})"),
+                    other => self.unsupported(e.span, format!("the angle `.{other}`")),
+                }
+            }
+            _ if unit(e).as_deref() == Some("zero") => "0.0".into(),
+            _ => self.unsupported(e.span, "this `Angle`"),
+        }
+    }
+
+    /// A turn in degrees as a Kotlin Double: a rotation token as its degrees (`spec.scales.rotation`),
+    /// through a ternary's branches, or the number computed.
+    fn rotation_degrees(&mut self, e: &Expr) -> String {
+        let token = self.file.checked.swift_tokens.get(&e.id).cloned().or(match &e.kind {
+            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                [StrPart::Text(t)] => Some(t.clone()),
+                _ => None,
+            },
+            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+            _ => None,
+        });
+        if let Some(token) = token {
+            return match token.as_str() {
+                "none" => "0.0".into(),
+                "quarter" => "90.0".into(),
+                "half" => "180.0".into(),
+                n => match n.parse::<f64>() {
+                    Ok(d) => format!("{d:?}"),
+                    Err(_) => self.unsupported(e.span, format!("the rotation `{n}`")),
+                },
+            };
+        }
+        match &e.kind {
+            ExprKind::Paren(inner) => self.rotation_degrees(inner),
+            ExprKind::Ternary(cond, a, b) => {
+                let (a, b) = (self.rotation_degrees(a), self.rotation_degrees(b));
+                format!("(if ({}) {a} else {b})", self.expr(cond))
+            }
+            _ => format!("({}).toDouble()", self.expr(e)),
         }
     }
 
@@ -6590,7 +6814,9 @@ impl<'a> Emitter<'a> {
         for a in call.args.iter().filter(|_| !runs) {
             let label = a.label.as_ref().map(|l| l.name.as_str());
             let text = match (node, label) {
-                ("Icon" | "Action", None) if positional == 0 => self.token_or_expr(node, "icon", &a.value),
+                ("Icon" | "IconCircle" | "Action", None) if positional == 0 => {
+                    self.token_or_expr(node, "icon", &a.value)
+                }
                 // `EdgeScrim(.bottom)`: the edge its colour is solid at, an `Edge`.
                 ("EdgeScrim", None) if positional == 0 => {
                     format!("edge = {}", self.token_or_expr(node, "edge", &a.value))
@@ -6641,6 +6867,12 @@ impl<'a> Emitter<'a> {
                 }
                 // `Grid(cells…)`, `Grid(xs.map { … })`: its cells are its content.
                 ("Grid", None) => {
+                    positional += 1;
+                    children.push(&a.value);
+                    continue;
+                }
+                // `Card(VStack { … })`: its views are its content.
+                ("Card", None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
                     positional += 1;
                     children.push(&a.value);
                     continue;
@@ -6763,9 +6995,15 @@ impl<'a> Emitter<'a> {
         }
         // A `ScrollArea`'s `.contentMargins`, one padding each, in order.
         let mut content_margins: Vec<String> = Vec::new();
+        // A card's padding, inside its fill (`contentModifier`), in the order written.
+        let mut card_padding: Vec<String> = Vec::new();
         // The node's own modifiers, as its parameters.
         for (name, m) in mods {
             let arg = m.args.first();
+            if node == "Card" && *name == "padding" {
+                card_padding.push(self.layout_modifier(node, name, m));
+                continue;
+            }
             // `.refreshable({ refreshing: r, onRefresh: { … } })`: the list's `refreshing` and
             // `onRefresh`. (A binding, or Swift's `.refreshable { await … }`, not yet.)
             if node == "VirtualList" && *name == "refreshable" {
@@ -7043,6 +7281,34 @@ impl<'a> Emitter<'a> {
                     self.unsupported(m.callee.span, format!("a menu's `.{name}`"));
                     continue;
                 }
+                // The card's rung by default (`panel` is the same 20 on a phone; `concentric` is the
+                // web's).
+                ("Card", "radius", Some(a))
+                    if matches!(
+                        self.file.checked.swift_tokens.get(&a.value.id).map(String::as_str).or(
+                            match &a.value.kind {
+                                ExprKind::ImplicitMember(m) => Some(m.name.as_str()),
+                                _ => None,
+                            }
+                        ),
+                        Some("panel" | "concentric")
+                    ) =>
+                {
+                    continue;
+                }
+                ("Card", "tint", Some(a)) if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "neutral") =>
+                {
+                    continue;
+                }
+                ("Card", "elevation", Some(a)) if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "floating") =>
+                {
+                    self.unsupported(a.value.span, "a card's `floating` elevation");
+                    continue;
+                }
+                ("Card", "tint" | "align" | "justify" | "cornerCurve", _) => {
+                    self.unsupported(m.callee.span, format!("a card's `.{name}`"));
+                    continue;
+                }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
                 ("FollowButton", "material" | "iconOnly", _) => {
                     self.unsupported(m.callee.span, format!("the follow button's `.{name}()`"));
@@ -7074,7 +7340,13 @@ impl<'a> Emitter<'a> {
                         format!("MenuSelection({{ {b}.get() }}, {{ {b}.set(it) }})")
                     }
                 },
-                (_, "trailing", Some(a)) => {
+                // A grouped section's density and radius are not drawn on Kotlin yet (the
+                // comfortable card, radius 28).
+                ("GroupedSection", "density" | "radius", _) => {
+                    self.unsupported(m.callee.span, format!("GroupedSection's `.{name}`"));
+                    continue;
+                }
+                (_, "trailing" | "leadingView", Some(a)) => {
                     // `.trailing(if isActive { Icon(…) })`: drawn when its condition holds.
                     let inner = match &a.value.kind {
                         ExprKind::If(i) => self.if_stmt(i, indent + 1, Mode::View, None),
@@ -7148,6 +7420,10 @@ impl<'a> Emitter<'a> {
                 other => other,
             };
             args.push(format!("{param} = {value}"));
+        }
+        if !card_padding.is_empty() {
+            card_padding.reverse();
+            args.push(format!("contentModifier = Modifier{}", card_padding.concat()));
         }
         if !children.is_empty() {
             let mut inner = String::new();
@@ -7323,6 +7599,64 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// A call with `..r` among its arguments (`Row(..last, replyBranch: b)`), each parameter named:
+    /// the spread struct's field of its name, or an argument written for it, the later one winning
+    /// (as the checker orders them). The spread is read once per field, so it is a name or a path.
+    fn spread_record_args(&mut self, params: &[ParamInfo], call: &Call) -> Vec<String> {
+        let mut slots: Vec<Option<String>> = vec![None; params.len()];
+        let mut at = 0usize;
+        for a in &call.args {
+            if a.spread && a.label.is_none() {
+                let Some(Ty::Adt(def, _)) = self.ty_of(&a.value).cloned() else { continue };
+                if !is_path(&a.value) {
+                    self.unsupported(
+                        a.value.span,
+                        "a spread of a computed value into a call (`let` it first)",
+                    );
+                    continue;
+                }
+                let base = self.expr(&a.value);
+                let fields: Vec<String> = self
+                    .file
+                    .checked
+                    .defs
+                    .get(def)
+                    .map(|d| d.fields().iter().map(|f| f.name.clone()).collect())
+                    .unwrap_or_default();
+                for (i, p) in params.iter().enumerate() {
+                    if fields.contains(&p.name) {
+                        slots[i] = Some(format!("{}.{}", wrap_postfix(&base), ident(&p.name)));
+                    }
+                }
+                continue;
+            }
+            let label = a.label.as_ref().map(|l| l.name.clone());
+            let slot = match &label {
+                Some(l) => params.iter().position(|p| {
+                    p.label.as_deref() == Some(l.as_str()) || (p.label.is_none() && p.name == *l)
+                }),
+                None => params.iter().enumerate().skip(at).find(|(_, p)| p.label.is_none()).map(|(i, _)| i),
+            };
+            let Some(i) = slot else {
+                self.unsupported(a.value.span, "an argument this call has no parameter for");
+                continue;
+            };
+            if label.is_none() {
+                at = i + 1;
+            }
+            let value = self.expr(&a.value);
+            slots[i] = Some(value);
+        }
+        params
+            .iter()
+            .zip(slots)
+            .filter_map(|(p, v)| {
+                let name = p.label.clone().unwrap_or(p.name.clone());
+                v.map(|v| format!("{} = {v}", kw(&name)))
+            })
+            .collect()
+    }
+
     fn call_args(&mut self, callee: &str, call: &Call) -> Vec<String> {
         let params: Option<Vec<ParamInfo>> = self
             .decls
@@ -7349,7 +7683,18 @@ impl<'a> Emitter<'a> {
             Some(Ty::Fn(f)) => Some(f.params.len()),
             _ => None,
         };
-        for (k, a) in call.args.iter().enumerate() {
+        // `Row(..last, replyBranch: b)`: a struct's fields spread as the arguments, each named.
+        let record_spread = call
+            .args
+            .iter()
+            .any(|a| a.spread && a.label.is_none() && matches!(self.ty_of(&a.value), Some(Ty::Adt(..))));
+        if let Some(params) = params
+            && record_spread
+        {
+            out = self.spread_record_args(params, call);
+            named = true;
+        }
+        for (k, a) in call.args.iter().enumerate().filter(|_| !(record_spread && params.is_some())) {
             let label = a.label.as_ref().map(|l| l.name.clone());
             // The parameter this argument fills: the first one from here on with its label
             // (Swift's order). A view's props have no labels of their own: an argument's label is
@@ -7378,7 +7723,9 @@ impl<'a> Emitter<'a> {
                 let inner = self.view_stmt(&a.value, 1, None);
                 format!("{{\n{inner}}}")
             } else {
-                self.fit_arity(&a.value, fn_arity(target))
+                let value = self.fit_arity(&a.value, fn_arity(target));
+                // `f(i < n, i > 0)`: Kotlin reads `< n, i >` as type arguments.
+                if a.spread { value } else { comparison_apart(&a.value, value) }
             };
             // `f(..xs)` into a variadic parameter: Kotlin's spread of an array.
             let value = if a.spread {
@@ -8049,7 +8396,7 @@ impl<'a> Emitter<'a> {
                 _ => "mapOf()".into(),
             },
             ExprKind::List(items) => {
-                let items: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
+                let items: Vec<String> = items.iter().map(|i| comparison_apart(i, self.expr(i))).collect();
                 format!("listOf({})", items.join(", "))
             }
             ExprKind::Map(entries) => {
@@ -8644,6 +8991,8 @@ impl<'a> Emitter<'a> {
                 let name = if *hex { "bloomHexColor" } else { "bloomColor" };
                 return format!("{name}({})", args.join(", "));
             }
+            // `preload(X)`: one APK holds every view, so there is nothing to load.
+            Some(bloom_lang::backend::CallRes::Preload) => return "Unit".into(),
             // `Int(x)` / `Double(n)` of a number: `Int` truncates toward zero (Kotlin's `toLong`
             // of a Double does), `Double` is the number itself.
             Some(bloom_lang::backend::CallRes::Convert { int }) if call.args.len() == 1 => {
@@ -9366,6 +9715,29 @@ impl Coll {
 
 /// `text` where a postfix member follows it (`.toList()`): parenthesized unless it is a path,
 /// a call or already parenthesized.
+/// An argument or list element that compares with `<` or `>` at its top level, in parentheses:
+/// Kotlin reads `f(i < n, i > 0)` as `i` given the type arguments `<n, i>`.
+fn comparison_apart(e: &Expr, text: String) -> String {
+    fn bare(e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Binary(BinaryOp::Lt | BinaryOp::Gt | BinaryOp::Le | BinaryOp::Ge, ..) => true,
+            ExprKind::Binary(_, a, b) => bare(a) || bare(b),
+            ExprKind::Unary(_, inner) => bare(inner),
+            _ => false,
+        }
+    }
+    if bare(e) { format!("({text})") } else { text }
+}
+
+/// A name or a path of fields (`last`, `self.row.last`): read twice, it is read the same.
+fn is_path(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Name(_) => true,
+        ExprKind::Field(base, _) => is_path(base),
+        _ => false,
+    }
+}
+
 fn wrap_postfix(text: &str) -> String {
     let simple = (text.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') && !text.contains(".."))
         || (text.ends_with(')') && balanced_call(text))

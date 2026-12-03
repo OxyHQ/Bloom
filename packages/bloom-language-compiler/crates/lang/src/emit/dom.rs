@@ -108,6 +108,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "glass",
     "blur",
     "hidden",
+    // Motion: a turn (`.rotationEffect`'s lowering) and the point it turns about.
+    "rotation",
+    "anchor",
     // Type.
     "font",
     "weight",
@@ -1127,7 +1130,7 @@ impl Emitter<'_> {
                 Cond::Let(pattern, value) => {
                     let PatternKind::Bind(name) = &pattern.kind else { return None };
                     let ty = self.ck.pattern_tys.get(&value.span).cloned().unwrap_or(Ty::Unknown);
-                    if !matches!(ty, Ty::Option(_)) {
+                    if !super::unwrapped(&ty) {
                         return None;
                     }
                     let value_reactive = self.dom_reactive(value);
@@ -1312,6 +1315,11 @@ impl Emitter<'_> {
             self.dom_provide_chain(expr);
         }
         Some(match res {
+            // A lazy view loads through React's `lazy` and `Suspense` (`import lazy`).
+            CallRes::Deferred | CallRes::Preload => {
+                let what = if res == CallRes::Deferred { "`Deferred`" } else { "`preload`" };
+                return Some(self.dom_unsupported(call.callee.span, format!("{what} (a lazy view's)")));
+            }
             CallRes::Node(ctor) => {
                 if !NODES.contains(&ctor) {
                     return Some(self.dom_unsupported(call.callee.span, format!("`{ctor}`")));

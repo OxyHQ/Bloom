@@ -326,9 +326,11 @@ fun PageHeader(
             when {
               // A view in the title's place (an app's mark): drawn at the header's 28.
               titleView != null -> CompositionLocalProvider(LocalIconSize provides 28.dp) { titleView() }
+              // React Native's PageHeader title: a heading, `headline-medium` (16/22, 500) in
+              // Bloom's display face, as React Native's `Text` draws a heading on a phone.
               title != null -> BasicText(
                 title,
-                style = Font.headline.copy(color = Colors.foreground, fontFamily = BloomFonts.sans()),
+                style = Font.headlineMedium.copy(color = Colors.foreground, fontFamily = BloomFonts.display()),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )

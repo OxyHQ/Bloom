@@ -2664,6 +2664,16 @@
           }
         ]
       },
+      "lazy": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "lazy",
+            "named": false
+          }
+        ]
+      },
       "module": {
         "multiple": false,
         "required": false,

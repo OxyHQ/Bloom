@@ -38,7 +38,7 @@ export interface DrawerSwipeOptions {
   /** Where `progress` stood when the active drag began. */
   start: SharedValue<number>;
   reducedMotion: boolean;
-  /** JS: a drag toward open began (an `overlay` drawer must mount to be seen). */
+  /** JS: mount the mobile drawer's contents as soon as the opening gesture activates. */
   onOpenDragStart: () => void;
   /** JS: the release landed, open or closed. */
   onSettle: (open: boolean) => void;
@@ -120,17 +120,13 @@ export function useDrawerSwipe({
           const next = start.value + (dir * event.translationX) / span;
           progress.value = Math.min(1, Math.max(0, next));
         })
-        .onEnd((event) => {
+        .onEnd((event, success) => {
           'worklet';
           const velocity = dir * event.velocityX;
-          const target =
-            Math.abs(velocity) > DRAWER_SWIPE.flingVelocity
-              ? velocity > 0
-                ? 1
-                : 0
-              : progress.value > 0.5
-                ? 1
-                : 0;
+          const releasedOpen =
+            Math.abs(velocity) > DRAWER_SWIPE.flingVelocity ? velocity > 0 : progress.value > 0.5;
+          // A system cancellation returns to the state the gesture started from.
+          const target = Number(success ? releasedOpen : !opening);
           if (reducedMotion) {
             progress.value = target;
             runOnJS(onSettle)(target === 1);

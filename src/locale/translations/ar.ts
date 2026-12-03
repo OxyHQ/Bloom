@@ -1451,6 +1451,8 @@ const CALL_UI_MESSAGES: Translations['CALL_UI_MESSAGES'] = {
     unmute: 'إلغاء كتم الميكروفون',
     speakerOn: 'تشغيل مكبر الصوت',
     speakerOff: 'إيقاف مكبر الصوت',
+    muteOutput: 'كتم صوت المكالمة',
+    unmuteOutput: 'إلغاء كتم صوت المكالمة',
     videoOn: 'تشغيل الكاميرا',
     videoOff: 'إيقاف الكاميرا',
     flipCamera: 'تبديل الكاميرا',

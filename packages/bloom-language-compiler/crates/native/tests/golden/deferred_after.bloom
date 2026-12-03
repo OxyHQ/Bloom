@@ -1,0 +1,23 @@
+// `Deferred(after: warm()) { … } placeholder: { … }` on Kotlin: the content is a static call, but
+// the placeholder stays until the async call is done (a failure too), run once in a LaunchedEffect.
+public struct Card: View {
+  let title: String
+
+  var body: some View {
+    Text(title)
+  }
+}
+
+func warm() async -> Int {
+  1
+}
+
+public struct Screen: View {
+  let title: String
+
+  var body: some View {
+    VStack(spacing: .md) {
+      Deferred(after: warm()) { Card(title: title) } placeholder: { Text("Loading") }
+    }
+  }
+}

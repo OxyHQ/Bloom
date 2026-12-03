@@ -86,6 +86,7 @@ function LinkPreviewMessageComponent({
 
   const root: WebCssStyle = {
     width,
+    maxWidth: '100%',
     flexDirection: 'row',
     gap: space.md,
     paddingLeft: space.md,
@@ -116,11 +117,10 @@ function LinkPreviewMessageComponent({
         </Text>
       ) : null}
       {layout === 'large' && image ? (
-        <View style={{ paddingTop: space.sm }}>
+        <View style={{ marginTop: space.sm, width: '100%', aspectRatio: 1 / 0.52 }}>
           <MediaImage
             source={image}
             sourceVariant={imageVariant}
-            height={Math.round((width - space.md - RULE_WIDTH) * 0.52)}
             radius={Math.min(radius, 12)}
             placeholder={paint.placeholder}
             testID={testID ? `${testID}-cover` : undefined}

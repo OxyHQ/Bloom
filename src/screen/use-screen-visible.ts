@@ -1,12 +1,13 @@
+import { useContext } from 'react';
 import { useAppForeground } from '../hooks/use-app-state';
-import { useScreenContext } from './context';
+import { ScreenHostContext, useScreenContext } from './context';
 
 /**
- * Whether the reader can see this screen: its `Screen` is active (the focused
- * route, the visible panel, the foreground page) and the app is in the
- * foreground. Outside a `Screen` only the app's state counts.
+ * A route can render components directly or through a Screen. Both its host
+ * and any surrounding Screen must be active while the app is in front.
  */
 export function useScreenVisible(): boolean {
-  const active = useScreenContext()?.active ?? true;
-  return useAppForeground() && active;
+  const host = useContext(ScreenHostContext);
+  const screen = useScreenContext();
+  return useAppForeground() && host.active && (screen?.active ?? true);
 }

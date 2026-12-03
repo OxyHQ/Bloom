@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 import { createTokenStyles } from '../theme/color-tokens';
+import { LineFitProvider } from '../typography/LineFitProvider';
 import type { AgentReplyBubbleProps } from './types';
 
 /** The side padding, in px, that the top and bottom are made to look like. */
@@ -17,8 +18,17 @@ const useStyles = createTokenStyles((t) => ({
  * the top and bottom padding is the side padding less half of that leading. Say what the text is
  * set in with `text` when it is not Bloom's body (14 on 20).
  */
-export function AgentReplyBubble({ children, style, text = BODY }: AgentReplyBubbleProps) {
+export function AgentReplyBubble({
+  children,
+  style,
+  lineFitWidth = 0,
+  text = BODY,
+}: AgentReplyBubbleProps) {
   const themed = useStyles();
   const vertical = Math.max(0, INSET - (text.lineHeight - text.fontSize) / 2);
-  return <View style={[themed.bubble, { paddingVertical: vertical }, style]}>{children}</View>;
+  return (
+    <View style={[themed.bubble, { paddingVertical: vertical }, style]}>
+      <LineFitProvider width={lineFitWidth}>{children}</LineFitProvider>
+    </View>
+  );
 }

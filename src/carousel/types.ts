@@ -106,7 +106,7 @@ export interface CarouselProps {
 export interface CarouselItemProps {
   children: ReactNode;
   /**
-   * Slide width. Defaults to the track's full width, so exactly one slide is
+   * Slide width. Defaults to the width between the track's insets, so one slide is
    * in view; pass a smaller number for a gallery that peeks the next slide.
    */
   width?: number;

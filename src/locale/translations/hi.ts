@@ -1238,6 +1238,8 @@ const CALL_UI_MESSAGES: Translations['CALL_UI_MESSAGES'] = {
     unmute: 'अनम्यूट करें',
     speakerOn: 'स्पीकर चालू करें',
     speakerOff: 'स्पीकर बंद करें',
+    muteOutput: 'कॉल की आवाज़ बंद करें',
+    unmuteOutput: 'कॉल की आवाज़ चालू करें',
     videoOn: 'कैमरा चालू करें',
     videoOff: 'कैमरा बंद करें',
     flipCamera: 'कैमरा बदलें',

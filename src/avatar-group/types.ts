@@ -78,6 +78,8 @@ export interface AvatarGroupProps {
   variant?: string;
   /** Character motion for each member. Defaults to Avatar's `auto`; reduced motion always wins. */
   motion?: AvatarMotion;
+  /** Changes play a reaction on every visible Gemie. */
+  reactionKey?: number;
   /**
    * Maximum number of avatars to render before collapsing into the overflow
    * chip. Defaults to 5 for `'stack'`/`'row'`, and to 20 for `'cluster'` (which
@@ -107,6 +109,11 @@ export interface AvatarGroupProps {
    * avatars read as punched out of the surface behind them.
    */
   ringColor?: string;
+  /**
+   * Cut a gap into overlapping avatars. Defaults to true unless ringColor is supplied.
+   * Follows round avatars and the live silhouettes of Gemies.
+   */
+  transparentSeparator?: boolean;
   /**
    * Thickness of that ring, px; `0` draws none. It sits inside `size`, so a
    * face is `size - 2 × ringWidth` across. Defaults to `1`. `layout='stack'` only.

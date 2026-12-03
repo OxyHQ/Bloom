@@ -1,4 +1,6 @@
 export { Avatar } from './Avatar';
+export { AvatarSelection } from './AvatarSelection';
+export type { AvatarSelectionProps } from './AvatarSelection';
 export { AvatarPlaceholderProvider } from './context';
 export type { AvatarPlaceholderConfig } from './context';
 export type {

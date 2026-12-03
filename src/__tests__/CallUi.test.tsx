@@ -13,6 +13,7 @@ import { List, ListItem } from '../list/index.web';
 import type React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 
@@ -46,6 +47,8 @@ const motion = ((globalThis as { __callMotion?: MotionState }).__callMotion ??= 
   repeats: 0,
 });
 
+import { useTheme } from '../theme/use-theme';
+import { SurfaceLevelProvider } from '../styles/surface-levels';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import {
   CallControls,
@@ -231,6 +234,44 @@ describe('CallControls', () => {
     expect(end.getAttribute('aria-pressed')).toBeNull();
   });
 
+  it('keeps hang up available between output and mic while dialing', () => {
+    const end = jest.fn();
+    mount(
+      <CallControls
+        controls={['output', 'end', 'mute']}
+        disabledControls={['output', 'mute']}
+        captions={{ output: 'Audio' }}
+        onOutputMutedChange={() => undefined}
+        onMutedChange={() => undefined}
+        onEndCall={end}
+        showLabels
+        testID="c"
+      />,
+    );
+    const bar = byTestId('c');
+    expect(
+      Array.from(bar.querySelectorAll('[role="button"]'), (el) => el.getAttribute('data-testid')),
+    ).toEqual(['c-output', 'c-end', 'c-mute']);
+    expect(byTestId('c-output').getAttribute('aria-disabled')).toBe('true');
+    expect(byTestId('c-mute').getAttribute('aria-disabled')).toBe('true');
+    expect(byTestId('c-output').getAttribute('aria-label')).toBe('Mute call audio');
+    expect(bar.textContent).toContain('Audio');
+    press(byTestId('c-end'));
+    expect(end).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores muted output independently of microphone and speaker routing', () => {
+    const change = jest.fn();
+    mount(<CallControls outputMuted onOutputMutedChange={change} testID="c" />);
+    const audio = byTestId('c-output');
+    expect(audio.getAttribute('aria-pressed')).toBe('true');
+    expect(audio.getAttribute('aria-label')).toBe('Unmute call audio');
+    expect(maybe('c-speaker')).toBeNull();
+    expect(maybe('c-mute')).toBeNull();
+    press(audio);
+    expect(change).toHaveBeenCalledWith(false);
+  });
+
   it('disables every button at once, and says so', () => {
     mount(
       <CallControls
@@ -251,6 +292,144 @@ describe('CallControls', () => {
 // ---------------------------------------------------------------------------
 
 describe('CallScreen', () => {
+  it('places a live avatar in the immersive header, above the status and notice', () => {
+    mount(
+      <CallScreen
+        presentation="immersive"
+        name="Pepe"
+        avatarSlot={<span data-testid="character" />}
+        notice="One minute left"
+        status="active"
+        duration="00:42"
+        onMinimise={() => undefined}
+        testID="c"
+      />,
+    );
+    expect(byTestId('c-header').contains(byTestId('character'))).toBe(true);
+    expect(byTestId('c-header-title').textContent).toBe('Pepe');
+    expect(byTestId('c-status').textContent).toBe('00:42');
+    expect(byTestId('c-notice').textContent).toBe('One minute left');
+    expect(byTestId('c-notice').getAttribute('aria-live')).toBe('polite');
+  });
+
+  it.each(['light', 'dark'] as const)(
+    'uses the %s app palette throughout an audio call',
+    (mode) => {
+      function Identity() {
+        const theme = useTheme();
+        return (
+          <span
+            data-testid="chat-identity"
+            style={{ backgroundColor: theme.colors.background, color: theme.colors.text }}
+          >
+            Pepe
+          </span>
+        );
+      }
+      mount(
+        <CallScreen
+          surface="app"
+          presentation="immersive"
+          name="Pepe"
+          status="active"
+          header={<Identity />}
+          backdrop={<span />}
+          controls={{ onEndCall: () => {}, onMutedChange: () => {} }}
+          testID="c"
+        />,
+        mode,
+      );
+      expect(maybe('chat-identity')).not.toBeNull();
+      expect(maybe('c-header')).toBeNull();
+      expect(getComputedStyle(byTestId('c')).backgroundColor).toBe(
+        getComputedStyle(byTestId('chat-identity')).backgroundColor,
+      );
+      expect(getComputedStyle(byTestId('c-status')).color).toBe(
+        getComputedStyle(byTestId('chat-identity')).color,
+      );
+    },
+  );
+
+  it('keeps the panel visible behind an app call with a decorative backdrop', () => {
+    mount(
+      <SurfaceLevelProvider level={1} fill="#596058">
+        <CallScreen name="Pepe" status="active" surface="app" backdrop={<span />} testID="c" />
+      </SurfaceLevelProvider>,
+    );
+    expect(getComputedStyle(byTestId('c')).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(maybe('call-stage-backdrop')).toBeNull();
+  });
+
+  it('uses a decorative backdrop only when there is no remote video', () => {
+    const backdrop = <span data-testid="waves" />;
+    mount(<CallScreen name="Pepe" status="calling" presentation="immersive" backdrop={backdrop} />);
+    expect(byTestId('waves').closest('[aria-hidden="true"]')).toBeTruthy();
+    expect(maybe('call-stage-backdrop')).toBeNull();
+    mount(
+      <CallScreen
+        name="Pepe"
+        status="active"
+        mode="video"
+        remoteVideo={<span data-testid="remote" />}
+        backdrop={backdrop}
+      />,
+    );
+    expect(maybe('waves')).toBeNull();
+    expect(byTestId('remote')).toBeTruthy();
+  });
+
+  it('keeps the centered identity below the header in the standard presentation', () => {
+    mount(
+      <CallScreen
+        name="Pepe"
+        avatarSlot={<span data-testid="character" />}
+        status="calling"
+        testID="c"
+      />,
+    );
+    expect(byTestId('c-header').contains(byTestId('character'))).toBe(false);
+    expect(byTestId('c-identity-scroll').contains(byTestId('character'))).toBe(true);
+    expect(byTestId('c-name').textContent).toBe('Pepe');
+    expect(byTestId('c-status').textContent).toBe('Calling…');
+  });
+
+  it('respects the full-screen safe areas and keeps the accent behind the gradient', () => {
+    mount(
+      <SafeAreaInsetsContext.Provider value={{ top: 40, bottom: 36, left: 11, right: 7 }}>
+        <CallScreen
+          presentation="immersive"
+          accentColor="#ee8822"
+          name="Pepe"
+          status="calling"
+          testID="c"
+        />
+      </SafeAreaInsetsContext.Provider>,
+    );
+    const geometry = window.getComputedStyle(byTestId('c'));
+    expect(geometry.backgroundColor).toBe('rgb(238, 136, 34)');
+    expect(Number.parseInt(geometry.paddingTop, 10)).toBeGreaterThan(40);
+    expect(Number.parseInt(geometry.paddingBottom, 10)).toBeGreaterThan(36);
+    expect(geometry.paddingLeft).toBe('11px');
+    expect(geometry.paddingRight).toBe('7px');
+  });
+
+  it('can hang up from the minimised pill while its microphone is unavailable', () => {
+    const onEndCall = jest.fn();
+    mount(
+      <CallScreen
+        name="Pepe"
+        status="calling"
+        minimised
+        onMinimise={() => undefined}
+        controls={{ disabledControls: ['mute'], onMutedChange: () => undefined, onEndCall }}
+        testID="c"
+      />,
+    );
+    expect(byTestId('c-mute').getAttribute('aria-disabled')).toBe('true');
+    press(byTestId('c-end'));
+    expect(onEndCall).toHaveBeenCalledTimes(1);
+  });
+
   it('names the top-bar buttons, and counts the participants on one of them', () => {
     const onMinimise = jest.fn();
     const onOpenChat = jest.fn();

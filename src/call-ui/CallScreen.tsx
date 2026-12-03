@@ -1,5 +1,8 @@
-import { memo, useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { memo, useContext, useMemo } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { useSurfaceLevelValue } from '../styles/surface-levels';
+import { NO_SAFE_AREA_INSETS, useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
 
 import { Button } from '../button';
 import { PageHeader } from '../page-header';
@@ -57,6 +60,9 @@ const BOTTOM_SCRIM_HEIGHT = 200;
 
 function CallScreenComponent({
   mode = 'voice',
+  presentation = 'standard',
+  avatarSlot,
+  notice,
   name,
   subtitle,
   avatar,
@@ -65,7 +71,10 @@ function CallScreenComponent({
   duration,
   statusText,
   accentColor,
+  surface: requestedSurface,
   encryption,
+  backdrop,
+  header,
   remoteVideo,
   localVideo,
   localVideoCorner = 'top-right',
@@ -86,7 +95,12 @@ function CallScreenComponent({
 }: CallScreenProps) {
   const { messages } = useMessages(CALL_UI_MESSAGES);
   const theme = useTheme();
-  const paint = useMemo(() => resolveCallPaint(theme, accentColor), [theme, accentColor]);
+  const surfaceLevel = useSurfaceLevelValue();
+  const surface = mode === 'video' && remoteVideo != null ? 'media' : requestedSurface;
+  const paint = useMemo(
+    () => resolveCallPaint(theme, accentColor, surface),
+    [theme, accentColor, surface],
+  );
   const l = useMemo(
     () => ({ ...messages.status, ...messages.screen, ...labels }),
     [messages, labels],
@@ -95,6 +109,12 @@ function CallScreenComponent({
   const line = resolveCallStatusLine({ status, duration, statusText, labels: l });
   const live = callIsLive(status);
   const onStage = mode === 'video' && remoteVideo !== undefined;
+  const immersive = presentation === 'immersive' && mode === 'voice';
+  // A decorative backdrop composes over the panel that already paints the page.
+  const hostedBackdrop = surface === 'app' && surfaceLevel > 0 && backdrop != null;
+  const { height } = useWindowDimensions();
+  const short = height < 520;
+  const insets = useCssSafeAreaInsets(useContext(SafeAreaInsetsContext) ?? NO_SAFE_AREA_INSETS);
 
   if (minimised) {
     return (
@@ -104,9 +124,11 @@ function CallScreenComponent({
         statusText={status === 'active' ? statusText : line}
         mode={mode}
         muted={controls?.muted}
+        muteDisabled={controls?.disabled || controls?.disabledControls?.includes('mute')}
         onMutedChange={controls?.onMutedChange}
         onExpand={onMinimise}
         onEndCall={controls?.onEndCall}
+        surface={surface}
         accentColor={accentColor}
         style={style}
         testID={testID}
@@ -114,17 +136,28 @@ function CallScreenComponent({
     );
   }
 
+  const visual = avatarSlot ?? (
+    <Avatar
+      source={avatar}
+      variant={avatarVariant}
+      name={name}
+      size={immersive ? 68 : AVATAR_SIZE}
+      testID={testID ? `${testID}-avatar` : undefined}
+    />
+  );
   const identity = (
     <View style={{ alignItems: 'center', gap: 6 }}>
-      <Text
-        variant="title-1-semibold"
-        numberOfLines={1}
-        style={{ color: paint.onStage, textAlign: 'center' }}
-        testID={testID ? `${testID}-name` : undefined}
-      >
-        {name}
-      </Text>
-      {subtitle === undefined ? null : (
+      {immersive ? null : (
+        <Text
+          variant="title-1-semibold"
+          numberOfLines={1}
+          style={{ color: paint.onStage, textAlign: 'center' }}
+          testID={testID ? `${testID}-name` : undefined}
+        >
+          {name}
+        </Text>
+      )}
+      {immersive || subtitle === undefined ? null : (
         <Text
           variant="body-regular"
           numberOfLines={1}
@@ -134,13 +167,27 @@ function CallScreenComponent({
         </Text>
       )}
       <Text
-        variant="body-medium"
-        numberOfLines={1}
-        style={{ color: paint.onStageMuted, textAlign: 'center' }}
+        variant={immersive ? 'title-1-semibold' : 'body-medium'}
+        numberOfLines={immersive ? undefined : 1}
+        style={[
+          { color: immersive ? paint.onStage : paint.onStageMuted, textAlign: 'center' },
+          immersive && { fontVariant: ['tabular-nums'] },
+        ]}
         testID={testID ? `${testID}-status` : undefined}
       >
         {line}
       </Text>
+      {notice ? (
+        <Text
+          variant="body-regular"
+          accessibilityLiveRegion="polite"
+          aria-live="polite"
+          style={{ color: paint.onStage, textAlign: 'center' }}
+          testID={testID ? `${testID}-notice` : undefined}
+        >
+          {notice}
+        </Text>
+      ) : null}
       {encryption === undefined ? null : (
         <View
           style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}
@@ -165,9 +212,17 @@ function CallScreenComponent({
         {
           flex: 1,
           minHeight: 0,
-          backgroundColor: paint.stage,
           overflow: 'hidden',
-          borderRadius: CALL_UI_RADIUS.stage,
+          borderRadius: immersive ? 0 : CALL_UI_RADIUS.stage,
+        },
+        !hostedBackdrop && {
+          backgroundColor: immersive && backdrop == null ? paint.stageAccent : paint.stage,
+        },
+        immersive && {
+          paddingTop: insets.top + (header != null ? 0 : short ? 10 : 38),
+          paddingBottom: Math.max(insets.bottom, 14) + (short ? 4 : 28),
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
         },
         style,
       ]}
@@ -177,67 +232,85 @@ function CallScreenComponent({
         <View style={StyleSheet.absoluteFill} testID={testID ? `${testID}-remote` : undefined}>
           {remoteVideo}
         </View>
+      ) : backdrop != null ? (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden>
+          {backdrop}
+        </View>
       ) : (
-        <CallStageBackdrop paint={paint} />
+        <CallStageBackdrop paint={paint} immersive={immersive && surface !== 'app'} />
       )}
 
       {onStage ? (
         <CallScrim paint={paint} edge="bottom" height={BOTTOM_SCRIM_HEIGHT} opacity={0.78} />
       ) : null}
 
-      <PageHeader
-        onBack={null}
-        sticky={false}
-        tone="onImage"
-        scrim={onStage ? 'always' : 'none'}
-        title={topBarSlot}
-        leading={
-          onMinimise === undefined ? null : (
-            <Button
-              tone="neutral"
-              appearance="outline"
-              iconOnly
-              leadingIcon={RiCollapseDiagonalLine}
-              accessibilityLabel={l.minimise}
-              onPress={onMinimise}
-              testID={testID ? `${testID}-minimise` : undefined}
-            />
-          )
-        }
-        actions={
-          onOpenChat || onOpenParticipants ? (
-            <Button.Group>
-              {onOpenChat === undefined ? null : (
-                <Button
-                  tone="neutral"
-                  appearance="outline"
-                  iconOnly
-                  leadingIcon={RiChat3Line}
-                  accessibilityLabel={l.chat}
-                  onPress={onOpenChat}
-                  testID={testID ? `${testID}-chat` : undefined}
-                />
-              )}
-              {onOpenParticipants === undefined ? null : (
-                <Button
-                  tone="neutral"
-                  appearance="outline"
-                  iconOnly
-                  leadingIcon={RiGroupLine}
-                  accessibilityLabel={
-                    participantCount === undefined
-                      ? l.participants
-                      : `${l.participants} (${participantCount})`
-                  }
-                  onPress={onOpenParticipants}
-                  testID={testID ? `${testID}-participants` : undefined}
-                />
-              )}
-            </Button.Group>
-          ) : undefined
-        }
-        testID={testID ? `${testID}-header` : undefined}
-      />
+      {header ?? (
+        <PageHeader
+          onBack={null}
+          sticky={false}
+          tone={surface === 'app' && !onStage ? undefined : 'onImage'}
+          scrim={onStage ? 'always' : 'none'}
+          title={immersive ? name : topBarSlot}
+          {...(immersive
+            ? ({
+                overline: topBarSlot,
+                subtitle,
+                titleVisual: visual,
+                titleAlign: 'center',
+                titleLayout: 'stacked',
+                titleVariant: 'title-3-semibold',
+                safeArea: false,
+                style: styles.immersiveHeader,
+              } as const)
+            : {})}
+          leading={
+            onMinimise === undefined ? null : (
+              <Button
+                tone="neutral"
+                appearance="outline"
+                iconOnly
+                leadingIcon={RiCollapseDiagonalLine}
+                accessibilityLabel={l.minimise}
+                onPress={onMinimise}
+                testID={testID ? `${testID}-minimise` : undefined}
+              />
+            )
+          }
+          actions={
+            onOpenChat || onOpenParticipants ? (
+              <Button.Group>
+                {onOpenChat === undefined ? null : (
+                  <Button
+                    tone="neutral"
+                    appearance="outline"
+                    iconOnly
+                    leadingIcon={RiChat3Line}
+                    accessibilityLabel={l.chat}
+                    onPress={onOpenChat}
+                    testID={testID ? `${testID}-chat` : undefined}
+                  />
+                )}
+                {onOpenParticipants === undefined ? null : (
+                  <Button
+                    tone="neutral"
+                    appearance="outline"
+                    iconOnly
+                    leadingIcon={RiGroupLine}
+                    accessibilityLabel={
+                      participantCount === undefined
+                        ? l.participants
+                        : `${l.participants} (${participantCount})`
+                    }
+                    onPress={onOpenParticipants}
+                    testID={testID ? `${testID}-participants` : undefined}
+                  />
+                )}
+              </Button.Group>
+            ) : undefined
+          }
+          testID={testID ? `${testID}-header` : undefined}
+        />
+      )}
 
       {/* Identity can scroll within the stage; controls retain their own space. */}
       <ScrollArea
@@ -245,22 +318,15 @@ function CallScreenComponent({
         contentContainerStyle={{
           flexGrow: 1,
           alignItems: 'center',
-          justifyContent: onStage ? 'flex-start' : 'center',
+          justifyContent: onStage || immersive ? 'flex-start' : 'center',
+          paddingTop: immersive ? (short ? 12 : 32) : 0,
           gap: 24,
           paddingRight: onStage ? 16 : 24,
           paddingLeft: onStage ? 16 : 24,
         }}
         testID={testID ? `${testID}-identity-scroll` : undefined}
       >
-        {onStage ? null : (
-          <Avatar
-            source={avatar}
-            variant={avatarVariant}
-            name={name}
-            size={AVATAR_SIZE}
-            testID={testID ? `${testID}-avatar` : undefined}
-          />
-        )}
+        {onStage || immersive ? null : visual}
         {identity}
       </ScrollArea>
 
@@ -294,7 +360,8 @@ function CallScreenComponent({
         style={{ flexGrow: 0, flexShrink: 1, minHeight: 0 }}
         contentContainerStyle={{
           paddingRight: 16,
-          paddingBottom: 24,
+          paddingBottom: immersive ? 0 : 24,
+          ...(immersive ? styles.immersiveControls : {}),
           paddingLeft: 16,
           paddingTop: 8,
         }}
@@ -304,7 +371,9 @@ function CallScreenComponent({
           controlsSlot
         ) : controls !== undefined && live ? (
           <CallControls
+            surface={surface}
             {...controls}
+            size={controls.size ?? (immersive ? 'xl' : undefined)}
             accentColor={controls.accentColor ?? accentColor}
             testID={testID ? `${testID}-controls` : undefined}
           />
@@ -313,6 +382,11 @@ function CallScreenComponent({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  immersiveHeader: { width: '100%', maxWidth: 640, alignSelf: 'center' },
+  immersiveControls: { width: '100%', maxWidth: 422, alignSelf: 'center' },
+});
 
 export const CallScreen = memo(CallScreenComponent);
 CallScreen.displayName = 'CallScreen';

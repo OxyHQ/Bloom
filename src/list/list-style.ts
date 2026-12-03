@@ -26,6 +26,8 @@ export const LIST_CSS = `
  [data-bloom-list-row][data-interactive="true"]:hover { background:var(--bloom-list-selected); }
  [data-bloom-list-row]:hover [data-bloom-list-actions] { display:flex !important; visibility:visible; pointer-events:auto; }
  [data-bloom-list-row][data-has-actions="true"]:hover [data-bloom-list-meta] { display:none !important; }
+}
+@media (any-hover:hover) {
  [data-bloom-list-identity]:hover [data-bloom-list-selection] { opacity:1 !important; }
  [data-bloom-list-identity]:hover [data-bloom-list-portrait] { opacity:0; }
 }

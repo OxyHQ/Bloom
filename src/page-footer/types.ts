@@ -28,6 +28,8 @@ export interface PageFooterProps {
    * unmeasured content, fading in over scrollThreshold of remaining content.
    */
   scrim?: 'auto' | 'always' | 'none';
+  /** Fade within the bottom edge only, or protect the full measured toolbar (default). */
+  scrimExtent?: 'edge' | 'toolbar';
   /** Distance from the bottom over which the automatic scrim fades. Default 20. */
   scrollThreshold?: number;
   /** Opaque gradient color; defaults to the containing surface's fill. */

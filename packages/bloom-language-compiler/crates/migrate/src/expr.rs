@@ -1785,10 +1785,13 @@ impl Tr<'_> {
         while let Expression::StaticMemberExpression(m) = root {
             root = &m.object;
         }
+        // A `.bloom` module's function (`EmptyState({ error: { onRetry } })`) is Bloom's: its
+        // closure slots are typed (`async throws`), so their `await`s are `try await`.
         matches!(root, Expression::Identifier(id)
             if self.imported.contains(id.name.as_str())
                 && !self.lang.contains_key(id.name.as_str())
-                && !self.react.contains_key(id.name.as_str()))
+                && !self.react.contains_key(id.name.as_str())
+                && !self.import_sources.get(id.name.as_str()).is_some_and(|s| s.ends_with(".bloom")))
     }
 
     /// `Array.from` itself, not a local or an import of that name.

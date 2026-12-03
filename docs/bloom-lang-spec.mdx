@@ -1591,6 +1591,13 @@ channels and draws a string that is no hex as transparent. TS: the language's `c
 `colorRGB` (an `AppColorToken`; `Color` is `InkToken`); the DOM renderer: the CSS string; Kotlin:
 Compose's `Color` (`Color(0xFF8B5CF6L)`, the runtime's `bloomColor` / `bloomHexColor`).
 
+**Turns.** `.rotation(_:)` takes a rotation token (`.none`, `"45"`, `.quarter`, `.half`) or degrees
+computed as the view renders (a `Double`, as a frame's points are; a number written out is a token).
+SwiftUI's `.rotationEffect(.degrees(a))`, `.rotationEffect(.radians(r))`, `.rotationEffect(.zero)` and
+`anchor:` are BloomUI's: the `.rotation` in degrees (a token when written out as one, radians times
+180/π) and the chain's `.anchor`. React Native and the web turn the view's transform; Kotlin its
+draw layer (`bloomRotation`), about the anchor; the layout is the unturned view's, as SwiftUI's.
+
 **Scroll-linked modifiers.** `.scrollLinked(over: 0...expandedHeight, scale: 0.45, x:, y: 16,
 opacity: "half", anchor: .center)` ties a view's transform and opacity to the nearest enclosing
 scroll's offset (Bloom's `useScrollOffset`: a list's, a scroll area's, the screen's): as the offset
@@ -1821,6 +1828,11 @@ own, on the web). Called, `navigate(…)()` goes there now, through the app's ro
 on React, the stack's routes on Kotlin, and on the DOM the router the page registered, else the
 browser's location (the params fill the path's `[name]` segments, the rest are its query). It
 takes no arguments (B0207) and gives nothing, so it is a handler's line, not a builder's (B0201).
+On React a view that holds a `navigate` reads its router once (`useNavigator()`, the layout's or
+screen's navigator, else Bloom's panel-aware router, as a TSX component's `useRouter()`), and each
+`navigate` in it goes through that router first, its handlers' too; a view drawn inline keeps no hook
+and its presses go through the navigator they are drawn under. A press with no navigator above it (a
+tree a TSX app draws with `toElement`) goes as the place's own call does.
 `Redirect(to: "/login")` is a view that draws nothing and, when it appears, replaces the route on
 screen with the path (expo-router's `<Redirect href>`, the language router's, a deck panel's own
 on the web; on Kotlin the runtime navigator's `replace`). It takes one `to:`, a `String`; anything
@@ -1870,11 +1882,36 @@ so a wrong path is a compile error.
   types; Kotlin reads the source declaration itself (no wrapper). A plain `import` stays the
   file's own (an importer naming it is B0603), and TS's `export { … } from` is B0106 with
   `public import` as its fix.
+- **Lazy views:** `import lazy { ComposeScreen } from "./ComposeScreen"` names views (a `.bloom`
+  view or screen, or a TS component; anything else is B0611) whose module loads when one is first
+  drawn, not with the importing file. A lazy view is drawn only inside a `Deferred`'s content,
+  `Deferred { ComposeScreen(draft: d) } placeholder: { FormSkeleton() }`, which draws the
+  placeholder (nothing without one) until each lazy view in it has loaded; drawn anywhere else, in
+  the placeholder too, or used as a value, it is B0612. `preload(ComposeScreen)` starts the load
+  early (an idle moment, a hover); its argument is a lazy view (B0613).
+  `Deferred(after: preloadTagField()) { … } placeholder: { … }` also keeps the placeholder until that
+  pending value (a TS promise or a Bloom `async` call, started once per mount) has settled, a
+  rejection included; anything else is B0614. On TS each name is one
+  `lazyView(() => import("./ComposeScreen").then((m) => m.ComposeScreen))` (a plain `import()`,
+  no catch handler; the load is memoised and shared with `preload`, a failed one retried), so
+  the module is a chunk of its own on the web; `Deferred` is React's `Suspense` (the runtime's
+  `DeferredAfter` with `after:`). On Kotlin one APK holds every view: the call is static,
+  `Deferred` draws its content (once `after:`'s async call is done, run in a `LaunchedEffect`)
+  and `preload` does nothing. In a directory module a lazy import of a sibling file stays an
+  import (of that `.bloom` file). The DOM renderer does not draw a lazy view yet (B0960). `lazy { import(…) }`
+  below is the TS interop form it replaces.
 - **Platform files (2.0):** in a directory module, `X.native.bloom`, `X.ios.bloom`,
   `X.android.bloom` and `X.web.bloom` (and `X.bloom` beside them) are alternatives, one compiled
   per platform as Metro picks them, not siblings: they declare the same names without B0807. The
   module's other files import them by the base name (`./X`), which the checker reads from the
   first of `native`, `ios`, `android`, `web` that exists.
+- **Module manifests (2.0):** with `.modules(in: "Sources")` among a package's targets, every
+  `Sources/<Name>/Module.bloom` (`let module = Module(dependencies: ["Posts"])`, `.module`'s
+  labels without the name) declares module `<Name>`, in the same graph as `Package.bloom`'s own
+  targets: its imports are checked against its `dependencies:` (B0802), cycles across the files
+  are B0805, and a module declared in both places is B0813. `.app(…, dependencies: .everyModule)`
+  depends on every module of the package. `Package.bloom` and `Module.bloom` are manifests, never
+  module sources ([the toolchain](bloom-toolchain.mdx#modulebloom)).
 - **File scope (2.0):** a directory module's files share one namespace, so two `internal` or
   `public` declarations of one name are B0807. A `private` declaration is its file's only, as
   TS's file scope is: it may share a sibling's name, which it shadows inside its own file (the

@@ -1,5 +1,6 @@
+import { webDataSet } from '../styles/web-data';
 import type React from 'react';
-import { memo, useMemo } from 'react';
+import { memo, useId, useMemo } from 'react';
 import type { ComponentRef } from 'react';
 import {
   Pressable,
@@ -12,14 +13,18 @@ import {
 } from 'react-native';
 
 import { tryResolveAvatarCharacter } from '../agent-avatar/character';
+import { AvatarSilhouetteContext } from '../agent-avatar/context';
 import { Avatar } from '../avatar';
+import { MaskedAvatarCircle } from '../avatar/MaskedAvatarCircle';
 import { pickAccountCharacter } from '../avatar/account';
 import type { AvatarMotion } from '../avatar/types';
+import { useDirectionProps, useIsRtl } from '../hooks/use-is-rtl';
 import { useMessages } from '../locale/messages';
 import { useColorTokens } from '../theme/color-tokens';
 import { fontSize } from '../styles/tokens';
 import { computeClusterLayout } from './cluster-layout';
 import { computeConversationLayout } from './conversation-layout';
+import type { AvatarGroupMaskCell } from './mask-geometry';
 import { AVATAR_GROUP_MESSAGES } from './messages';
 import type { AvatarGroupItem, AvatarGroupProps } from './types';
 
@@ -104,6 +109,30 @@ export interface AvatarGroupCellHoverHandlers {
 
 interface AvatarGroupBaseProps extends AvatarGroupProps {
   hoverHandlers?: AvatarGroupCellHoverHandlers;
+  renderMasks?: (cells: AvatarGroupMaskCell[], gap: number) => React.ReactNode;
+  renderLocalMask?: (cells: AvatarGroupMaskCell[], index: number, gap: number) => React.ReactNode;
+}
+
+/** Every overlapping face shares the same local position and diameter as its mask. */
+function layoutMasks(
+  prefix: string,
+  faces: boolean[],
+  gap: number,
+  placement: (index: number) => { x: number; y: number; diameter: number },
+) {
+  return faces.map((character, index) => {
+    const position = placement(index);
+    return {
+      ...position,
+      silhouetteId: character ? `${prefix}-shape-${index}` : undefined,
+      maskId: `${prefix}-mask-${index}`,
+      inner: Math.max(1, position.diameter - gap * 2),
+    };
+  });
+}
+
+function canMask(shape: AvatarGroupProps['shape'], characters: boolean[]) {
+  return shape === undefined || shape === 'circle' || characters.every(Boolean);
 }
 
 /**
@@ -121,11 +150,14 @@ function AvatarGroupCell({
   testID,
   variant,
   motion,
+  reactionKey,
   showInitials,
   cellStyle,
   wrapperStyle,
   onPressItem,
   hoverHandlers,
+  maskCell,
+  maskDefinition,
 }: {
   item: AvatarGroupItem;
   index: number;
@@ -134,11 +166,14 @@ function AvatarGroupCell({
   testID?: string;
   variant?: string;
   motion?: AvatarMotion;
+  reactionKey?: number;
   showInitials: boolean;
   cellStyle: StyleProp<ViewStyle>;
   wrapperStyle: StyleProp<ViewStyle>;
   onPressItem?: (item: AvatarGroupItem, index: number) => void;
   hoverHandlers?: AvatarGroupCellHoverHandlers;
+  maskCell?: AvatarGroupMaskCell;
+  maskDefinition?: React.ReactNode;
 }) {
   const name = getItemName(item);
   // The handle is trimmed for the same reason the name is: `item.username` of
@@ -152,11 +187,11 @@ function AvatarGroupCell({
 
   // A character is its own silhouette: clipping it to the cell's circle would cut it and a circular
   // ring would not follow it, so it is drawn unclipped with a gap cut around its outline instead.
-  const silhouette = hasCharacter(item);
+  const silhouette = maskCell ? maskCell.silhouetteId !== undefined : hasCharacter(item);
   const expressive = silhouette || (shape !== undefined && shape !== 'circle');
   const frame = StyleSheet.flatten(cellStyle);
   const halo =
-    silhouette && typeof frame?.borderWidth === 'number' && frame.borderWidth > 0
+    silhouette && !maskCell && typeof frame?.borderWidth === 'number' && frame.borderWidth > 0
       ? { width: frame.borderWidth, color: String(frame.borderColor) }
       : undefined;
   const shapeRing =
@@ -175,7 +210,9 @@ function AvatarGroupCell({
       style={
         expressive
           ? [cellStyle, { borderWidth: 0, borderRadius: 0, overflow: 'visible' }]
-          : cellStyle
+          : maskCell
+            ? [cellStyle, { borderWidth: 0 }]
+            : cellStyle
       }
     >
       {/*
@@ -187,19 +224,33 @@ function AvatarGroupCell({
         `showInitials` is set, in which case the item's name renders a colored
         initial.
       */}
-      <Avatar
-        source={item.uri ?? undefined}
-        account={{ kind: item.kind, character: item.character }}
-        name={showInitials ? name : undefined}
-        initials={item.initials}
-        variant={variant}
-        motion={motion}
-        size={innerSize + (shapeRing?.width ?? 0) * 2}
-        ring={shapeRing}
-        halo={halo}
-        shape={shape}
-        testID={testID}
-      />
+      <AvatarSilhouetteContext
+        value={
+          maskCell
+            ? {
+                Circle: MaskedAvatarCircle,
+                outlineId: maskCell.silhouetteId,
+                maskId: index > 0 ? maskCell.maskId : undefined,
+                maskDefinition,
+              }
+            : null
+        }
+      >
+        <Avatar
+          source={item.uri ?? undefined}
+          account={{ kind: item.kind, character: item.character }}
+          name={showInitials ? name : undefined}
+          initials={item.initials}
+          variant={variant}
+          motion={motion}
+          reactionKey={reactionKey}
+          size={innerSize + (shapeRing?.width ?? 0) * 2}
+          ring={shapeRing}
+          halo={halo}
+          shape={shape}
+          testID={testID}
+        />
+      </AvatarSilhouetteContext>
     </View>
   );
 
@@ -234,19 +285,26 @@ const AvatarGroupBaseComponent: React.FC<AvatarGroupBaseProps> = ({
   size = 32,
   variant = 'thumb',
   motion,
+  reactionKey,
   max,
   total,
   overlap,
   spacing,
   ringColor,
+  transparentSeparator = ringColor === undefined,
   ringWidth: ringWidthProp,
   showInitials = false,
   onPressItem,
   style,
   testID,
   hoverHandlers,
+  renderMasks,
+  renderLocalMask,
 }) => {
   const tokens = useColorTokens();
+  const rtl = useIsRtl();
+  const directionProps = useDirectionProps();
+  const maskPrefix = `bloom-avatar-group-${useId().replace(/[^\w-]/g, '')}`;
   const isCluster = layout === 'cluster' || layout === 'conversation';
   const ringWidth = ringWidthProp ?? DEFAULT_RING_WIDTH;
   const isRow = layout === 'row';
@@ -273,11 +331,28 @@ const AvatarGroupBaseComponent: React.FC<AvatarGroupBaseProps> = ({
 
   const realTotal = total ?? items.length;
   const overflow = overflowMode === 'truncate' ? 0 : Math.max(0, realTotal - shown.length);
+  const characters = useMemo(() => shown.map(hasCharacter), [shown]);
+  const circles = overflow > 0 ? [...characters, false] : characters;
+  const maskCells =
+    !isRow &&
+    !isCluster &&
+    transparentSeparator &&
+    effectiveOverlap > 0 &&
+    ring > 0 &&
+    circles.length > 1 &&
+    (renderMasks || renderLocalMask) &&
+    canMask(shape, characters)
+      ? layoutMasks(maskPrefix, circles, ring, (index) => ({
+          x: (rtl ? -1 : 1) * index * (size + itemMargin),
+          y: 0,
+          diameter: size,
+        }))
+      : undefined;
 
   // Stack: each cell is a circular, clipped container with a `ringWidth` border,
   // and the inner Avatar is inset by the border on both sides. Row: no ring, so
   // the Avatar fills the full cell.
-  const innerSize = isRow ? size : size - ring * 2;
+  const innerSize = isRow ? size : Math.max(1, size - ring * 2);
   const cellStyle = useMemo((): ViewStyle => {
     if (isRow) {
       return {
@@ -327,12 +402,13 @@ const AvatarGroupBaseComponent: React.FC<AvatarGroupBaseProps> = ({
         accessibilityLabel={accessibilityLabel}
         overflowMode={overflowMode ?? (layout === 'conversation' ? 'truncate' : 'count')}
         ringWidthOverride={
-          layout === 'conversation' ? (ringWidthProp ?? (size >= 40 ? 2 : 1.5)) : undefined
+          ringWidthProp ?? (layout === 'conversation' ? (size >= 40 ? 2 : 1.5) : undefined)
         }
         items={items}
         size={size}
         variant={variant}
         motion={motion}
+        reactionKey={reactionKey}
         max={max}
         total={total}
         ring={ringFill}
@@ -341,17 +417,23 @@ const AvatarGroupBaseComponent: React.FC<AvatarGroupBaseProps> = ({
         style={style}
         testID={testID}
         hoverHandlers={hoverHandlers}
+        maskPrefix={maskPrefix}
+        renderMasks={transparentSeparator ? renderMasks : undefined}
+        renderLocalMask={transparentSeparator ? renderLocalMask : undefined}
       />
     );
   }
 
   return (
     <View
+      {...directionProps}
+      {...webDataSet({ bloomAvatarPointerGroup: '' })}
       style={[styles.row, style]}
       testID={testID}
       role={accessibilityLabel && !interactive ? 'img' : undefined}
       accessibilityLabel={accessibilityLabel}
     >
+      {maskCells ? renderMasks?.(maskCells, ring) : null}
       {shown.map((item, index) => {
         // The horizontal margin and stacking order live on the outermost row
         // element so layout and hit-testing stay aligned with the visual
@@ -359,7 +441,7 @@ const AvatarGroupBaseComponent: React.FC<AvatarGroupBaseProps> = ({
         // (descending zIndex); in row mode there is no overlap so stacking
         // order is irrelevant.
         const wrapperStyle: ViewStyle = {
-          ...(index > 0 && { marginLeft: itemMargin }),
+          ...(index > 0 && { marginStart: itemMargin }),
           ...(isRow ? {} : { zIndex: shown.length - index }),
         };
 
@@ -372,11 +454,14 @@ const AvatarGroupBaseComponent: React.FC<AvatarGroupBaseProps> = ({
             shape={shape}
             variant={variant}
             motion={motion}
+            reactionKey={reactionKey}
             showInitials={showInitials}
             cellStyle={cellStyle}
             wrapperStyle={wrapperStyle}
             onPressItem={onPressItem}
             hoverHandlers={hoverHandlers}
+            maskCell={maskCells?.[index]}
+            maskDefinition={maskCells ? renderLocalMask?.(maskCells, index, ring) : undefined}
           />
         );
       })}
@@ -386,11 +471,13 @@ const AvatarGroupBaseComponent: React.FC<AvatarGroupBaseProps> = ({
           count={overflow}
           cellStyle={cellStyle}
           wrapperStyle={{
-            ...(shown.length > 0 && { marginLeft: itemMargin }),
+            ...(shown.length > 0 && { marginStart: itemMargin }),
             ...(isRow ? {} : { zIndex: 0 }),
           }}
           textStyle={overflowTextStyle}
-          plain={shown.some(hasCharacter)}
+          plain={characters.some(Boolean)}
+          maskCell={maskCells?.[shown.length]}
+          maskDefinition={maskCells ? renderLocalMask?.(maskCells, shown.length, ring) : undefined}
           onPress={overflowOnPress}
         />
       )}
@@ -408,6 +495,7 @@ interface ClusterAvatarGroupProps {
   size: number;
   variant?: string;
   motion?: AvatarMotion;
+  reactionKey?: number;
   max?: number;
   total?: number;
   ring: string;
@@ -416,6 +504,9 @@ interface ClusterAvatarGroupProps {
   style?: StyleProp<ViewStyle>;
   testID?: string;
   hoverHandlers?: AvatarGroupCellHoverHandlers;
+  maskPrefix: string;
+  renderMasks?: AvatarGroupBaseProps['renderMasks'];
+  renderLocalMask?: AvatarGroupBaseProps['renderLocalMask'];
 }
 
 /**
@@ -436,6 +527,7 @@ const ClusterAvatarGroup: React.FC<ClusterAvatarGroupProps> = ({
   size,
   variant,
   motion,
+  reactionKey,
   max,
   total,
   ring,
@@ -444,7 +536,12 @@ const ClusterAvatarGroup: React.FC<ClusterAvatarGroupProps> = ({
   style,
   testID,
   hoverHandlers,
+  maskPrefix,
+  renderMasks,
+  renderLocalMask,
 }) => {
+  const rtl = useIsRtl();
+  const directionProps = useDirectionProps();
   const cap = Math.max(1, conversation ? Math.min(4, max ?? 4) : (max ?? CLUSTER_DEFAULT_MAX));
   const realTotal = total ?? items.length;
   const hasOverflow = overflowMode !== 'truncate' && realTotal > cap;
@@ -455,9 +552,9 @@ const ClusterAvatarGroup: React.FC<ClusterAvatarGroupProps> = ({
   const overflow = hasOverflow ? Math.max(0, realTotal - shown.length) : 0;
   const bubbleCount = shown.length + (overflow > 0 ? 1 : 0);
   const ringWidth =
-    conversation && bubbleCount === 1
+    bubbleCount === 1
       ? 0
-      : (ringWidthOverride ?? Math.max(1, Math.round(size * CLUSTER_RING_RATIO)));
+      : Math.max(0, ringWidthOverride ?? Math.max(1, Math.round(size * CLUSTER_RING_RATIO)));
   const bubbles = useMemo(
     () =>
       conversation
@@ -466,6 +563,23 @@ const ClusterAvatarGroup: React.FC<ClusterAvatarGroupProps> = ({
     [conversation, bubbleCount, size, ringWidth],
   );
   const interactive = typeof onPressItem === 'function';
+  const characters = useMemo(() => shown.map(hasCharacter), [shown]);
+  const faces = overflow > 0 ? [...characters, false] : characters;
+  const maskCells =
+    ringWidth > 0 &&
+    faces.length > 1 &&
+    (renderMasks || renderLocalMask) &&
+    canMask(shape, characters)
+      ? layoutMasks(maskPrefix, faces, ringWidth, (index) => {
+          const bubble = bubbles[index]!;
+          const diameter = bubble.d * size;
+          return {
+            x: (rtl ? 1 - bubble.cx : bubble.cx) * size - diameter / 2,
+            y: bubble.cy * size - diameter / 2,
+            diameter,
+          };
+        })
+      : undefined;
 
   // Pressing "+N" surfaces the first hidden member (parity with the stack).
   const firstHidden = items[shown.length];
@@ -490,7 +604,7 @@ const ClusterAvatarGroup: React.FC<ClusterAvatarGroupProps> = ({
         }}
         wrapperStyle={{
           position: 'absolute',
-          left: overflowBubble.cx * size - diameter / 2,
+          start: overflowBubble.cx * size - diameter / 2,
           top: overflowBubble.cy * size - diameter / 2,
           width: diameter,
           height: diameter,
@@ -501,7 +615,11 @@ const ClusterAvatarGroup: React.FC<ClusterAvatarGroupProps> = ({
           fontSize: Math.max(fontSize._2xs, Math.round(diameter * 0.34)),
           fontWeight: '600',
         }}
-        plain={shown.some(hasCharacter)}
+        plain={characters.some(Boolean)}
+        maskCell={maskCells?.[shown.length]}
+        maskDefinition={
+          maskCells ? renderLocalMask?.(maskCells, shown.length, ringWidth) : undefined
+        }
         onPress={overflowOnPress}
       />
     );
@@ -509,6 +627,8 @@ const ClusterAvatarGroup: React.FC<ClusterAvatarGroupProps> = ({
 
   return (
     <View
+      {...directionProps}
+      {...webDataSet({ bloomAvatarPointerGroup: '' })}
       style={[{ width: size, height: size }, style]}
       testID={testID}
       role={accessibilityLabel && !interactive ? 'img' : undefined}
@@ -521,6 +641,7 @@ const ClusterAvatarGroup: React.FC<ClusterAvatarGroupProps> = ({
         conversation && !accessibilityLabel && !interactive ? 'no-hide-descendants' : undefined
       }
     >
+      {maskCells ? renderMasks?.(maskCells, ringWidth) : null}
       {shown.map((item, index) => {
         const bubble = bubbles[index];
         if (!bubble) return null;
@@ -528,7 +649,7 @@ const ClusterAvatarGroup: React.FC<ClusterAvatarGroupProps> = ({
         const inner = Math.max(1, diameter - ringWidth * 2);
         const wrapperStyle: ViewStyle = {
           position: 'absolute',
-          left: bubble.cx * size - diameter / 2,
+          start: bubble.cx * size - diameter / 2,
           top: bubble.cy * size - diameter / 2,
           width: diameter,
           height: diameter,
@@ -556,11 +677,14 @@ const ClusterAvatarGroup: React.FC<ClusterAvatarGroupProps> = ({
             testID={testID ? `${testID}-face-${index}` : undefined}
             variant={variant}
             motion={motion}
+            reactionKey={reactionKey}
             showInitials={showInitials}
             cellStyle={cellStyle}
             wrapperStyle={wrapperStyle}
             onPressItem={onPressItem}
             hoverHandlers={hoverHandlers}
+            maskCell={maskCells?.[index]}
+            maskDefinition={maskCells ? renderLocalMask?.(maskCells, index, ringWidth) : undefined}
           />
         );
       })}
@@ -575,6 +699,8 @@ function OverflowCircle({
   wrapperStyle,
   textStyle,
   plain = false,
+  maskCell,
+  maskDefinition,
   onPress,
 }: {
   count: number;
@@ -583,6 +709,8 @@ function OverflowCircle({
   textStyle: TextStyle;
   /** Just the count, no chip: beside characters, whose silhouettes are not circles. */
   plain?: boolean;
+  maskCell?: AvatarGroupMaskCell;
+  maskDefinition?: React.ReactNode;
   onPress?: () => void;
 }) {
   const tokens = useColorTokens();
@@ -592,7 +720,20 @@ function OverflowCircle({
   // matching the original Mention `ResponsiveAvatarStack` count circle. Layout
   // (margin for the facepile, absolute coords for the cluster) is supplied by
   // the caller via `wrapperStyle`.
-  const circle = (
+  const circle = maskCell ? (
+    <View style={[cellStyle, { borderWidth: 0 }]}>
+      <MaskedAvatarCircle
+        maskId={maskCell.maskId}
+        maskDefinition={maskDefinition}
+        size={maskCell.inner}
+        background={plain ? undefined : tokens.mutedForeground}
+        text={`+${count}`}
+        alt={onPress ? '' : messages.more(count)}
+        textStyle={plain ? { ...textStyle, fontWeight: '700' } : textStyle}
+        textColor={plain ? tokens.mutedForeground : OVERFLOW_TEXT_COLOR}
+      />
+    </View>
+  ) : (
     <View
       style={[cellStyle, plain ? styles.plainCount : { backgroundColor: tokens.mutedForeground }]}
     >

@@ -595,6 +595,22 @@ describe('accessibility STATE reaches the DOM', () => {
     expect(byTestId('voted-total').textContent).toBe('4 votes');
   });
 
+  it('keeps a controlled ballot unchanged on failure or withdrawal and prevents repeat votes while saving', () => {
+    const onVote = jest.fn();
+    const options = [
+      { id: 'a', label: 'First', selected: false },
+      { id: 'b', label: 'Second', selected: false },
+    ];
+    mount(<PollMessage question="Where?" options={options} onVote={onVote} testID="poll" />);
+    act(() => byTestId('poll-option-a').click());
+    expect(onVote).toHaveBeenCalledWith(['a']);
+    expect(byTestId('poll-option-a').getAttribute('aria-checked')).toBe('false');
+    mount(<PollMessage question="Where?" options={options} onVote={onVote} busy testID="poll" />);
+    expect(byTestId('poll-option-a').getAttribute('aria-disabled')).toBe('true');
+    act(() => byTestId('poll-option-a').click());
+    expect(onVote).toHaveBeenCalledTimes(1);
+  });
+
   it('draws no empty subline once the results show', () => {
     // The hint goes when results show; an empty Text still took a line on
     // Android, leaving a gap under the question after every vote.
