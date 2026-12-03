@@ -217,7 +217,11 @@ extension View {
   /// `.border(.border, .hairline)`, `.border(.border, .hairline, .bottom)`: a line in a colour
   /// role, inside the view's bounds (React Native's border), round with the view's corner.
   public func bloomBorder(_ color: BloomColor, _ width: Tokens.BorderWidth = .hairline, _ edge: Tokens.BorderEdge = .all) -> some View {
-    modifier(BorderPaint(color: color, width: width, edge: edge))
+    modifier(BorderPaint(color: color, points: width.value, edge: edge))
+  }
+
+  public func bloomBorder(_ color: BloomColor, _ points: Double, _ edge: Tokens.BorderEdge = .all) -> some View {
+    modifier(BorderPaint(color: color, points: points, edge: edge))
   }
 
   /// `.offset(x: -16)`: moved where it is drawn, its room kept.
@@ -363,7 +367,7 @@ extension EnvironmentValues {
 
 struct BorderPaint: ViewModifier {
   let color: BloomColor
-  let width: Tokens.BorderWidth
+  let points: Double?
   let edge: Tokens.BorderEdge
   @Environment(\.bloomPalette) private var palette
   @Environment(\.bloomCornerRadius) private var radius
@@ -372,7 +376,7 @@ struct BorderPaint: ViewModifier {
 
   func body(content: Content) -> some View {
     // `hairline` is React Native's `StyleSheet.hairlineWidth`: one device pixel.
-    let w = CGFloat(width.value ?? Double(1 / scale))
+    let w = max(0, CGFloat(points ?? Double(1 / scale)))
     let ink = palette.color(color)
     return content.overlay {
       switch edge {

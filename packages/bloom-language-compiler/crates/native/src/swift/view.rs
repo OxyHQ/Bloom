@@ -428,8 +428,7 @@ impl Emitter<'_> {
         out
     }
 
-    /// `for x in xs { … }` in a builder: a `ForEach` keyed by position, as the TypeScript
-    /// backend keys it.
+    /// A view loop keeps its explicit row identity, falling back to position for unkeyed rows.
     fn for_each(&mut self, f: &ForStmt, indent: usize) -> String {
         let p = pad(indent);
         // `for (i, x) in xs.enumerated()`: the positions are the pairs' own.
@@ -491,7 +490,15 @@ impl Emitter<'_> {
         let ctor = constructor(chain.base).map(str::to_string);
         let base = self.view_base(chain.base, ctor.as_deref(), indent);
         let (mut own, mut rest) = (Vec::new(), Vec::new());
-        for (name, call, span) in &chain.mods {
+        // A Bloom border and adjacent corner describe one shape. SwiftUI propagates
+        // the corner radius inward, so the border must be inside that corner.
+        let mut mods = chain.mods;
+        for i in 1..mods.len() {
+            if mods[i - 1].0.name == "corner" && mods[i].0.name == "border" {
+                mods.swap(i - 1, i);
+            }
+        }
+        for (name, call, span) in &mods {
             let is_own = ctor.as_deref().is_some_and(|c| nodes::is_own(c, &name.name));
             let text = self.modifier(name, call, *span, indent, is_own);
             if is_own { own.push(text) } else { rest.push(text) }
@@ -507,9 +514,11 @@ impl Emitter<'_> {
         let args: Vec<String> = call
             .args
             .iter()
-            .map(|a| {
-                let value = numeric_modifier_arg(&name.name, &a.value)
-                    .unwrap_or_else(|| self.view_arg(&a.value, indent));
+            .enumerate()
+            .map(|(index, a)| {
+                let length = if name.name == "border" && index == 1 { "borderWidth" } else { &name.name };
+                let value =
+                    numeric_modifier_arg(length, &a.value).unwrap_or_else(|| self.view_arg(&a.value, indent));
                 match &a.label {
                     Some(l) => format!("{}: {value}", label(&l.name)),
                     None => value,
@@ -714,6 +723,7 @@ fn numeric_modifier_arg(modifier: &str, e: &Expr) -> Option<String> {
             | "padding"
             | "margin"
             | "corner"
+            | "borderWidth"
             | "frame"
             | "offset"
             | "inset"
@@ -730,15 +740,20 @@ fn numeric_modifier_arg(modifier: &str, e: &Expr) -> Option<String> {
     n.is_finite().then(|| format!("{n:?}"))
 }
 
-/// The field that keys a single row explicitly, as in `Row(item).id(item.key)`.
+/// Key path for one explicitly keyed row, e.g. `.id(item.key)` or `.id(item)`.
 fn row_identity<'a>(f: &'a ForStmt, variable: &str) -> Option<&'a str> {
     let [stmt] = f.body.stmts.as_slice() else { return None };
     let StmtKind::Expr(expr) = &stmt.kind else { return None };
     let chain = unwind(expr);
     let (_, call, _) = chain.mods.iter().rev().find(|(modifier, _, _)| modifier.name == "id")?;
     let [arg] = call.args.as_slice() else { return None };
-    let ExprKind::Field(base, field) = &arg.value.kind else { return None };
-    matches!(&base.kind, ExprKind::Name(n) if n == variable).then_some(field.name.as_str())
+    match &arg.value.kind {
+        ExprKind::Name(n) if n == variable => Some("self"),
+        ExprKind::Field(base, field) if matches!(&base.kind, ExprKind::Name(n) if n == variable) => {
+            Some(field.name.as_str())
+        }
+        _ => None,
+    }
 }
 
 /// `xs` of `xs.enumerated()`.
