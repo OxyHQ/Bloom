@@ -18,3 +18,6 @@ section: Added
 - A module that exports one of its views under a node's name (`public let EmptyState =
   EmptyStateView`) draws Bloom's node where its own file calls the node, with that call's modifiers,
   instead of calling its own view again. Other files still get the app's view.
+- EmptyState's title and description on Kotlin are pinned to React Native's type: a test reads
+  `EMPTY_STATE_GEOMETRY` and `TYPE_SCALE` and fails if the runtime's style (`headline-semibold`
+  for `comfortable`, `body-medium` for `compact`) or its size, line height or weight drifts.
