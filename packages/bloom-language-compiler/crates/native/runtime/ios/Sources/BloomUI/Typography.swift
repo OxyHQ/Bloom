@@ -72,10 +72,10 @@ public struct BloomTextStyle: Sendable, Equatable {
 
   // Native names embedded in the TTF files. Bloom's public family aliases are also used by
   // JS hosts, but CoreText resolves the alias "Inter" to the system fallback.
-  static let interFace = "InterVariable"
-  private var nativeFace: String {
+  public static let interPostScriptName = "InterVariable"
+  public var postScriptName: String {
     switch family {
-    case "Inter": return Self.interFace
+    case "Inter": return Self.interPostScriptName
     case "BlomusModernus-Regular": return "BlomusModernus-Reg"
     default: return family
     }
@@ -83,7 +83,7 @@ public struct BloomTextStyle: Sendable, Equatable {
 
   /// SwiftUI's font for the style. Inter is one variable file: its weight is the axis.
   public var font: SwiftUI.Font {
-    let base = SwiftUI.Font.custom(nativeFace, size: size)
+    let base = SwiftUI.Font.custom(postScriptName, size: size)
     return family == "Inter" ? base.weight(Self.swiftWeight(weight)) : base
   }
 

@@ -18,7 +18,7 @@ public struct GroupedSection<Content: View>: View {
     BloomFlexLayout(axis: .vertical) {
       if let heading {
         SwiftUI.Text(verbatim: heading.uppercased())
-          .font(.custom(BloomTextStyle.interFace, size: 11).weight(.semibold))
+          .font(.custom(BloomTextStyle.interPostScriptName, size: 11).weight(.semibold))
           .tracking(0.6)
           .foregroundStyle(palette.color(.muted))
           .padding(.horizontal, 20)
@@ -29,7 +29,7 @@ public struct GroupedSection<Content: View>: View {
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .circular))
       if let footnote {
         SwiftUI.Text(verbatim: footnote)
-          .font(.custom(BloomTextStyle.interFace, size: 12))
+          .font(.custom(BloomTextStyle.interPostScriptName, size: 12))
           .foregroundStyle(palette.color(.textTertiary))
           .padding(.horizontal, 20)
           .padding(.top, 6)
@@ -59,13 +59,13 @@ public struct GroupedSectionItem: View {
     let row = WrapControlLayout(wraps: wraps) {
       BloomFlexLayout(axis: .vertical, gap: 2) {
         SwiftUI.Text(verbatim: title)
-          .font(.custom(BloomTextStyle.interFace, size: 15).weight(.medium))
+          .font(.custom(BloomTextStyle.interPostScriptName, size: 15).weight(.medium))
           .lineSpacing(20 - 15 * BloomTextStyle.interLineRatio)
           .foregroundStyle(palette.color(isDestructive ? .error : .foreground))
           .lineLimit(1)
         if let detail {
           SwiftUI.Text(verbatim: detail)
-            .font(.custom(BloomTextStyle.interFace, size: 13))
+            .font(.custom(BloomTextStyle.interPostScriptName, size: 13))
             .lineSpacing(18 - 13 * BloomTextStyle.interLineRatio)
             .foregroundStyle(palette.color(.muted))
             .lineLimit(2)

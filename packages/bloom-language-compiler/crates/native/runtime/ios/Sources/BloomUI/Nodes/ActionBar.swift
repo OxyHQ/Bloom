@@ -81,7 +81,7 @@ public struct Action: View {
       if let number, number != 0 {
         // The count rolls as it changes (the new value in, the old one out: motion's `roll`).
         SwiftUI.Text(verbatim: format?(number) ?? Self.compact(number))
-          .font(.custom(BloomTextStyle.interFace, size: 13).weight(isActive ? .semibold : .regular).monospacedDigit())
+          .font(.custom(BloomTextStyle.interPostScriptName, size: 13).weight(isActive ? .semibold : .regular).monospacedDigit())
           .contentTransition(.numericText())
           .animation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.4), value: number)
       }
