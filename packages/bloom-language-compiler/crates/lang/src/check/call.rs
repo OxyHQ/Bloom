@@ -190,8 +190,11 @@ impl Checker<'_> {
                     return match &info.kind {
                         LocalKind::Component { props } => self.component_call(expr, call, props),
                         LocalKind::View => self.view_call(expr, call, &info.ty),
-                        LocalKind::Import { hook: true } | LocalKind::ModuleFn
-                            if !matches!(info.kind, LocalKind::ModuleFn) || super::is_hook_name(name) =>
+                        // An imported hook, or a module function or constant named `use[A-Z]…`
+                        // (`private let useTextStyles = createTokenStyles { … }`): it runs on
+                        // every render, never cached behind the memo's sentinel.
+                        LocalKind::Import { hook: true } | LocalKind::ModuleFn | LocalKind::ModuleConst
+                            if matches!(info.kind, LocalKind::Import { .. }) || super::is_hook_name(name) =>
                         {
                             if !hook_allowed {
                                 self.report(
