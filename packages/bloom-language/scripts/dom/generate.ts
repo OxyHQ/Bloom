@@ -21,6 +21,7 @@
 //   bun run generate:dom [--check]   (in packages/bloom-language)
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { minify } from './minify';
 
 const here = import.meta.dir;
 const bloom = join(here, '../../../..');
@@ -662,16 +663,6 @@ const css = [
   minify(readFileSync(join(out, 'nodes.css'), 'utf8')),
   '',
 ].join('\n');
-
-/** The nodes' rules as one line each: whitespace around punctuation dropped (no `calc()` here). */
-function minify(text: string): string {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\s+/g, ' ')
-    .replace(/\s*([{};:,>+])\s*/g, '$1')
-    .replace(/;}/g, '}\n')
-    .trim();
-}
 
 // Every glyph of Bloom's set that is one path (`createSinglePathSVG`), one export each, so a page
 // carries the glyphs it draws: `Icon(.edit)` imports `RiEditLine` from here on the DOM.
