@@ -243,7 +243,7 @@ struct Initials: View {
     SwiftUI.ZStack {
       Circle().fill(palette.color(.popover))
       SwiftUI.Text(verbatim: name.first.map { String($0).uppercased() } ?? "")
-        .font(.custom("Inter", fixedSize: diameter <= 24 ? 10 : diameter <= 32 ? 16 : 18).weight(.semibold))
+        .font(.custom(BloomTextStyle.interFace, fixedSize: diameter <= 24 ? 10 : diameter <= 32 ? 16 : 18).weight(.semibold))
         .foregroundStyle(palette.color(.muted))
     }
   }
