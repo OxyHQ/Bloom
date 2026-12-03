@@ -45,6 +45,12 @@ import {
   m$disabled,
   m$font,
   m$leading,
+  m$leadingView,
+  m$lines,
+  m$description,
+  m$descriptionLines,
+  m$value,
+  m$chevron,
   m$dismissOnBackdrop,
   m$header,
   m$label,
@@ -283,13 +289,83 @@ describe('nodes and modifiers', () => {
     expect(button.getAttribute('aria-checked')).toBe('true');
   });
 
-  test('a row that wraps its control presses it from anywhere on the row', async () => {
+  test('wrapping the control changes its layout and preserves its own hit target', async () => {
     const [on, setOn] = $signal(false);
+    const [wraps, setWraps] = $signal(true);
     const root = host();
-    mount(() => m$trailing(m$wrapControl(GroupedSectionItem('Likes')), Toggle([on, setOn])), root);
+    mount(
+      () => m$trailing(m$wrapControl(GroupedSectionItem('Likes'), wraps), Toggle([on, setOn])),
+      root,
+    );
+    const row = root.firstElementChild as HTMLElement;
+    expect(row.classList.contains('bl-item-wraps')).toBe(true);
+    expect(row.hasAttribute('aria-label')).toBe(false);
     (root.querySelector('.bl-item-title') as HTMLElement).click();
     await flush();
+    expect(on()).toBe(false);
+    (row.querySelector('[role=switch]') as HTMLElement).click();
+    setWraps(false);
+    await flush();
     expect(on()).toBe(true);
+    expect(row.classList.contains('bl-item-wraps')).toBe(false);
+  });
+
+  test('a settings row orders its slots and updates its name, value and line limits in place', async () => {
+    const [title, setTitle] = $signal('Phone');
+    const [value, setValue] = $signal('Android');
+    const [lines, setLines] = $signal(2);
+    const [explicitChevron, setChevron] = $signal(false);
+    let presses = 0;
+    const root = host();
+    mount(() => {
+      const row = m$onPress(GroupedSectionItem(title), () => {
+        presses++;
+      });
+      m$trailing(row, Text('End'));
+      m$value(row, value);
+      m$leadingView(row, Text('Start'));
+      m$description(row, 'System settings');
+      m$lines(row, lines);
+      m$descriptionLines(row, 0);
+      return row;
+    }, root);
+    const row = root.firstElementChild as BloomElement;
+    expect([...row.children].map((child) => child.classList.item(0))).toEqual([
+      'bl-item-leading',
+      'bl-item-text',
+      'bl-item-value',
+      'bl-item-trailing',
+      'bl-item-chevron',
+    ]);
+    expect(row.getAttribute('role')).toBe('button');
+    expect(row.getAttribute('aria-label')).toBe('Phone');
+    expect(row.getAttribute('aria-valuetext')).toBe('Android');
+    expect(row.style.getPropertyValue('--bl-item-title-lines')).toBe('2');
+    expect(row.classList.contains('bl-item-description-unlimited')).toBe(true);
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(presses).toBe(1);
+    setTitle('Updated');
+    setValue('');
+    setLines(0);
+    await flush();
+    expect(row.getAttribute('aria-label')).toBe('Updated');
+    expect(row.hasAttribute('aria-valuetext')).toBe(false);
+    expect((row.querySelector('.bl-item-value') as HTMLElement).hidden).toBe(true);
+    expect(row.classList.contains('bl-item-title-unlimited')).toBe(true);
+    const labelled = host();
+    mount(
+      () =>
+        m$onPress(
+          m$label(m$chevron(GroupedSectionItem(title), explicitChevron), 'Details'),
+          () => {},
+        ),
+      labelled,
+    );
+    expect(labelled.firstElementChild?.getAttribute('aria-label')).toBe('Details');
+    expect(labelled.querySelector('.bl-item-chevron')).toBeNull();
+    setChevron(true);
+    await flush();
+    expect(labelled.querySelector('.bl-item-chevron')).toBeTruthy();
   });
 
   test('a padding after a paint is outside it: the painted element is wrapped', () => {

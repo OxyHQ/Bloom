@@ -430,6 +430,7 @@ export function m$leading(node: Node, v: Value<string | number>): BloomElement {
 /** `.lines(n)`: at most `n` lines, the last one ellipsized. */
 export function m$lines(node: Node, v: Value<number>): BloomElement {
   const e = element(node);
+  if (ownCall(e.$control ?? e, 'lines', [v])) return e;
   bindStyle(e, v, (n) =>
     n === 1
       ? {
@@ -456,6 +457,7 @@ const FOCUSABLE = new Set(['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA']);
 export function m$onPress(node: Node, action: (() => unknown) | null | undefined): BloomElement {
   const e = element(node);
   if (ownCall(e, 'onPress', [action]) || !action) return e;
+  ownCall(e, 'didAddPress', []);
   e.addEventListener('click', (event) => {
     if (e.getAttribute('aria-disabled') === 'true') return;
     // The innermost pressable takes the press, as a native nested press does.
@@ -470,6 +472,7 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
     e.classList.add('bl-pressable');
     if (!e.hasAttribute('role')) e.setAttribute('role', 'button');
     e.addEventListener('keydown', (event) => {
+      if (event.target !== e) return;
       if (event.key === 'Enter' || (event.key === ' ' && e.getAttribute('role') !== 'link')) {
         event.preventDefault();
         e.click();
@@ -554,6 +557,10 @@ function ownModifier(name: string) {
 
 export const m$title = /* @__PURE__ */ ownModifier('title');
 export const m$description = /* @__PURE__ */ ownModifier('description');
+export const m$descriptionLines = /* @__PURE__ */ ownModifier('descriptionLines');
+export const m$leadingView = /* @__PURE__ */ ownModifier('leadingView');
+export const m$value = /* @__PURE__ */ ownModifier('value');
+export const m$chevron = /* @__PURE__ */ ownModifier('chevron');
 export const m$trailing = /* @__PURE__ */ ownModifier('trailing');
 export const m$wrapControl = /* @__PURE__ */ ownModifier('wrapControl');
 export const m$size = /* @__PURE__ */ ownModifier('size');
