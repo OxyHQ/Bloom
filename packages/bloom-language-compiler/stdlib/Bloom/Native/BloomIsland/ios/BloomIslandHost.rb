@@ -18,6 +18,7 @@ def bloom_island_podspec(host, pod_root = host, supporting_products: [])
     s.swift_version = '6.0'
     s.static_framework = true
     s.source_files = "#{sources}/*.{h,mm,swift}"
+    s.private_header_files = "#{sources}/BloomIntrinsicShadowNode.h"
     install_modules_dependencies(s)
     spm_dependency(s, url: (host.parent + 'BloomRuntime').to_s, requirement: {}, products: ['BloomUI'])
     spm_dependency(s, url: host.parent.to_s, requirement: {}, products: products)

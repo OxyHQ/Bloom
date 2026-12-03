@@ -12,6 +12,7 @@
 #import <react/renderer/components/BloomIslandSpec/RCTComponentViewHelpers.h>
 #import "BloomIsland-Swift.h"
 #import <react/renderer/components/BloomIslandSpec/EventEmitters.h>
+#import "BloomIntrinsicShadowNode.h"
 #import "BloomIslandsModule.h"
 
 using namespace facebook::react;
@@ -25,11 +26,18 @@ using namespace facebook::react;
   NSString *_key;
   NSMutableArray<UIView<RCTComponentViewProtocol> *> *_children;
   BOOL _usesSlots;
+  BOOL _sizesToContent;
+  BOOL _reportsContentSize;
+  BOOL _committedHeightThisTurn;
+  NSUInteger _generation;
+  CGSize _observedSize;
+  CGFloat _submittedHeight;
+  bloom::IslandNode::ConcreteState::Shared _heightState;
 }
 
 + (ComponentDescriptorProvider)componentDescriptorProvider
 {
-  return concreteComponentDescriptorProvider<BloomIslandComponentDescriptor>();
+  return concreteComponentDescriptorProvider<bloom::IslandDescriptor>();
 }
 
 - (instancetype)initWithFrame:(CGRect)frame
@@ -38,15 +46,20 @@ using namespace facebook::react;
     static const auto defaultProps = std::make_shared<const BloomIslandProps>();
     _props = defaultProps;
     _key = @"";
+    _submittedHeight = -1;
     _children = [NSMutableArray new];
     _island = [BloomIslandBridge new];
     _controller = _island.viewController;
     __weak BloomIslandComponentView *weakSelf = self;
     _island.onContentSizeChange = ^(CGSize size) {
       BloomIslandComponentView *view = weakSelf;
-      if (!view || !view->_eventEmitter || !view->_island.measureContent) return;
-      const auto emitter = std::static_pointer_cast<const BloomIslandEventEmitter>(view->_eventEmitter);
-      emitter->onIslandContentSizeChange({.width = (float)size.width, .height = (float)size.height});
+      if (!view || !view->_island.measureContent) return;
+      view->_observedSize = size;
+      [view submitObservedSize:EventQueue::UpdateMode::unstable_Immediate];
+      if (view->_reportsContentSize && view->_eventEmitter) {
+        const auto emitter = std::static_pointer_cast<const BloomIslandEventEmitter>(view->_eventEmitter);
+        emitter->onIslandContentSizeChange({.width = (float)size.width, .height = (float)size.height});
+      }
     };
     _island.onEvent = ^(NSString *name, NSString *payload) {
       BloomIslandComponentView *strongSelf = weakSelf;
@@ -64,6 +77,47 @@ using namespace facebook::react;
     self.contentView = _controller.view;
   }
   return self;
+}
+
+// SwiftUI measures its visible tree. Submit the size directly to Fabric without waiting for
+// a JS event and render. A second change in the same turn is coalesced: feedback between a
+// parent and child must never synchronously relayout the tree without a bound.
+- (void)submitObservedSize:(EventQueue::UpdateMode)mode
+{
+  if (!_sizesToContent || !_heightState || _committedHeightThisTurn || _observedSize.width <= 0) return;
+  const CGFloat pixel = 1 / MAX(self.traitCollection.displayScale, 1);
+  if (std::abs(_observedSize.width - self.bounds.size.width) > pixel / 2) return;
+  const float height = (float)_observedSize.height;
+  if (!std::isfinite(height) || height < 0 || _submittedHeight == height) return;
+  _submittedHeight = height;
+  if (mode == EventQueue::UpdateMode::unstable_Immediate) {
+    _committedHeightThisTurn = YES;
+    const NSUInteger generation = _generation;
+    __weak BloomIslandComponentView *weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      BloomIslandComponentView *view = weakSelf;
+      if (!view || view->_generation != generation) return;
+      view->_committedHeightThisTurn = NO;
+      [view submitObservedSize:EventQueue::UpdateMode::Asynchronous];
+    });
+  }
+  _heightState->updateState([height](const bloom::IntrinsicHeight &previous)
+      -> std::shared_ptr<const bloom::IntrinsicHeight> {
+    if (previous.height == height) return nullptr;
+    return std::make_shared<const bloom::IntrinsicHeight>(bloom::IntrinsicHeight{height});
+  }, mode);
+}
+
+- (void)layoutSubviews
+{
+  [super layoutSubviews];
+  [self submitObservedSize:EventQueue::UpdateMode::unstable_Immediate];
+}
+
+- (void)updateState:(State::Shared const &)state oldState:(State::Shared const &)oldState
+{
+  [super updateState:state oldState:oldState];
+  _heightState = std::static_pointer_cast<const bloom::IslandNode::ConcreteState>(state);
 }
 
 - (void)didMoveToWindow
@@ -116,6 +170,13 @@ using namespace facebook::react;
   [_island clearSlots];
   [_children removeAllObjects];
   _usesSlots = NO;
+  _sizesToContent = NO;
+  _reportsContentSize = NO;
+  _committedHeightThisTurn = NO;
+  _observedSize = CGSizeZero;
+  _submittedHeight = -1;
+  _heightState.reset();
+  _generation++;
   _island.measureContent = NO;
   [_island updateWithName:@"" key:@"" props:@"{}" preset:@"" scheme:@"" colors:@""];
 }
@@ -127,7 +188,10 @@ static NSString *str(const std::string &s) { return [NSString stringWithUTF8Stri
   const auto &next = *std::static_pointer_cast<const BloomIslandProps>(props);
   _key = str(next.islandKey);
   [self setUsesSlots:next.hostContentSlots];
-  _island.measureContent = next.measureContent;
+  _reportsContentSize = next.measureContent;
+  if (!_sizesToContent && next.sizeToContent) _submittedHeight = -1;
+  _sizesToContent = next.sizeToContent;
+  _island.measureContent = _reportsContentSize || _sizesToContent;
   [_island updateWithName:str(next.island)
                           key:_key
                         props:str(next.props)

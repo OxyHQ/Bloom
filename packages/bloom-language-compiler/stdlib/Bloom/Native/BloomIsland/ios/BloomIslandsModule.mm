@@ -26,7 +26,7 @@ RCT_EXPORT_MODULE(BloomIslands)
 
 - (NSDictionary *)constantsToExport
 {
-  return @{@"directEventVersion": @1, @"islandContentSizeVersion": @1, @"hostContentSlotsVersion": @1, @"registeredIslands": [BloomIslandBridge registeredNames]};
+  return @{@"directEventVersion": @1, @"islandContentSizeVersion": @1, @"intrinsicHeightVersion": @1, @"hostContentSlotsVersion": @1, @"registeredIslands": [BloomIslandBridge registeredNames]};
 }
 
 - (NSArray<NSString *> *)supportedEvents { return @[ @"BloomIslandEvent" ]; }

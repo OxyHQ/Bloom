@@ -204,6 +204,7 @@ fn write_islands_host(dir: &Path, islands: &[String]) -> Result<(), String> {
     }
     for (to, source) in [
         ("ios/BloomIslandComponentView.mm", host_file!("BloomIslandComponentView.mm")),
+        ("ios/BloomIntrinsicShadowNode.h", host_file!("BloomIntrinsicShadowNode.h")),
         ("ios/BloomIslandsModule.h", host_file!("BloomIslandsModule.h")),
         ("ios/BloomIslandsModule.mm", host_file!("BloomIslandsModule.mm")),
         ("specs/BloomIslandViewNativeComponent.ts", host_file!("BloomIslandViewNativeComponent.ts")),

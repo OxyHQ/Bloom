@@ -393,6 +393,10 @@ A natively compiled `.bloom` screen runs inside today's React Native app as one 
   `index`, `width` and `height` in points. Use a stable React key for each child and
   send its measured dimensions when its content or available width changes. The native
   view keeps its responders, accessibility and state when its SwiftUI position changes.
+- **Intrinsic height on iOS.** When the host advertises `intrinsicHeightVersion: 1`,
+  `sizeToContent` lets the rendered SwiftUI subtree set its own Fabric height at the
+  width assigned by Yoga. The host can keep its native content slots. Set
+  `measureContent` separately when JavaScript also needs a size notification.
 - **The host side.** The stdlib's `Island(name, props:, onEvent:)` (`stdlib/Bloom/Island.bloom`)
   over `extern native "BloomIsland"`: the component `BloomIsland` with `island: String`, `props:
   String` (the props as one JSON object) and `onIslandEvent: { name, payload }` (the event prop's
