@@ -56,9 +56,10 @@ public struct Toggle: View {
     .contentShape(Rectangle().inset(by: -8))
     .onTapGesture { isOn.toggle() }
     .bloomHaptic(.selection, trigger: isOn)
-    .accessibilityLabel(title ?? accessibilityTitle ?? "")
-    .accessibilityValue(isOn ? "1" : "0")
-    .accessibilityAddTraits(.isButton)
+    .accessibilityRepresentation {
+      SwiftUI.Toggle(isOn: $isOn) { SwiftUI.Text(verbatim: title ?? accessibilityTitle ?? "") }
+        .toggleStyle(.switch)
+    }
     return Group {
       if let title {
         SwiftUI.HStack(spacing: 0) {
