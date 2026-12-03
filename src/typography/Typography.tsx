@@ -20,8 +20,6 @@ import { TYPE_SCALE } from './scale';
 import { DESKTOP_TYPE_SCALE, desktopTracking } from './desktop-scale';
 import { useTypographyScope } from './TypographyScope';
 import { DescriptionSource } from './DescriptionSource';
-import { NativeFittedText } from './FittedText';
-import { WebFittedText } from './WebFittedText';
 import { LineFitContext } from './context';
 import { IS_WEB } from '../styles/platform';
 import type { BlockquoteProps, TextProps } from './types';
@@ -99,10 +97,9 @@ const DESKTOP_DEFAULT_TEXT_TYPOGRAPHY: TextStyle = {
  * variants). A caller's `style` overrides the defaults.
  */
 function BubbleParagraph(props: RNTextProps) {
-  const constraintWidth = useContext(LineFitContext);
-  if (constraintWidth === null) return <RNText {...props} />;
-  const Paragraph = IS_WEB ? WebFittedText : NativeFittedText;
-  return <Paragraph {...props} constraintWidth={constraintWidth} />;
+  const fit = useContext(LineFitContext);
+  if (fit === null) return <RNText {...props} />;
+  return <fit.Paragraph {...props} constraintWidth={fit.width} />;
 }
 
 const TextComponent = function Text({ children, style, variant, fitLines, ...rest }: TextProps) {

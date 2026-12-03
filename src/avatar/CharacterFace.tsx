@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { AgentAvatar } from '../agent-avatar/AgentAvatar';
 
 import { AGENT_AVATAR_MESSAGES } from '../agent-avatar/messages';
 import { avatarCharacterOf, type ResolvedAvatarCharacter } from '../agent-avatar/character';
@@ -8,14 +8,6 @@ import type { VectorHalo } from '../agent-avatar/vector-halo';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 import { useMessages } from '../locale/messages';
 import type { AvatarMotion } from './types';
-
-/**
- * The renderer and its geometry code load on first use, so an app's first paint carries none
- * of it. The reserved box stays empty until the character has a frame to show.
- */
-const AgentAvatar = lazy(() =>
-  import('../agent-avatar/AgentAvatar').then((module) => ({ default: module.AgentAvatar })),
-);
 
 /** Visible characters animate at every size; explicit never and reduced motion win. */
 export function characterIsLive({
@@ -89,20 +81,16 @@ export function CharacterFace({
   const written = useMemo(() => avatarCharacterOf(character), [character]);
 
   return (
-    <View style={{ width: size, height: size }}>
-      <Suspense fallback={null}>
-        <AgentAvatar
-          character={written}
-          size={size}
-          halo={halo}
-          portrait={!live}
-          paused={!live}
-          workingKey={live ? (workingKey ?? (episodes > 0 ? episodes : undefined)) : undefined}
-          reactionKey={live ? reactionKey : undefined}
-          accessibilityLabel={label}
-          onReady={live ? () => setReady(true) : undefined}
-        />
-      </Suspense>
-    </View>
+    <AgentAvatar
+      character={written}
+      size={size}
+      halo={halo}
+      portrait={!live}
+      paused={!live}
+      workingKey={live ? (workingKey ?? (episodes > 0 ? episodes : undefined)) : undefined}
+      reactionKey={live ? reactionKey : undefined}
+      accessibilityLabel={label}
+      onReady={live ? () => setReady(true) : undefined}
+    />
   );
 }

@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 import { createTokenStyles } from '../theme/color-tokens';
-import { LineFitContext } from '../typography/context';
+import { LineFitProvider } from '../typography/LineFitProvider';
 import type { AgentReplyBubbleProps } from './types';
 
 /** The side padding, in px, that the top and bottom are made to look like. */
@@ -28,7 +28,7 @@ export function AgentReplyBubble({
   const vertical = Math.max(0, INSET - (text.lineHeight - text.fontSize) / 2);
   return (
     <View style={[themed.bubble, { paddingVertical: vertical }, style]}>
-      <LineFitContext.Provider value={lineFitWidth}>{children}</LineFitContext.Provider>
+      <LineFitProvider width={lineFitWidth}>{children}</LineFitProvider>
     </View>
   );
 }

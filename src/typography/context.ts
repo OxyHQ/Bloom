@@ -1,4 +1,8 @@
-import { createContext } from 'react';
+import { createContext, type ComponentType } from 'react';
+import type { TextProps } from 'react-native';
 
-/** The available row, independent of the width of its fitted paragraphs. */
-export const LineFitContext = createContext<number | null>(null);
+/** The bubble supplies its paragraph renderer so ordinary text never loads line measurement. */
+export const LineFitContext = createContext<{
+  width: number;
+  Paragraph: ComponentType<TextProps & { constraintWidth: number }>;
+} | null>(null);

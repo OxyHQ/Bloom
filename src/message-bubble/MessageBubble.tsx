@@ -9,7 +9,7 @@ import Animated, {
 
 import { CHAT_INDICATORS_MESSAGES } from '../chat-indicators/messages';
 import { useMessages } from '../locale/messages';
-import { LineFitContext } from '../typography/context';
+import { LineFitProvider } from '../typography/LineFitProvider';
 import { webDataSet } from '../styles/web-data';
 import { adoptStyleSheet } from '../styles/adopt-style-sheet';
 import type { WebCssStyle } from '../styles/web-view-style';
@@ -509,7 +509,7 @@ function MessageBubbleComponent({
           onSwipeReply={onSwipeReply}
           style={{ maxWidth, alignItems: outgoing ? 'flex-end' : 'flex-start' }}
         >
-          <LineFitContext.Provider value={lineFitWidth}>{column}</LineFitContext.Provider>
+          <LineFitProvider width={lineFitWidth}>{column}</LineFitProvider>
         </SwipeToReply>
         {failed && onRetry !== undefined && !outgoing ? (
           <RetryButton onPress={onRetry} label={text_.retry} color={paint.failed} />

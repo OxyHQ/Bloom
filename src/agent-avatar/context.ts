@@ -1,4 +1,5 @@
 import { createContext, type ReactNode } from 'react';
+import type { MaskedAvatarCircle } from '../avatar/MaskedAvatarCircle';
 import type { VectorAssetLoader } from './vector-types';
 
 export type AvatarSnapshot = Readonly<{ uri: string }>;
@@ -35,4 +36,5 @@ export const AvatarSilhouetteContext = createContext<{
   outlineId?: string;
   maskId?: string;
   maskDefinition?: ReactNode;
+  Circle?: typeof MaskedAvatarCircle;
 } | null>(null);

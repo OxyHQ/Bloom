@@ -228,6 +228,7 @@ function AvatarGroupCell({
         value={
           maskCell
             ? {
+                Circle: MaskedAvatarCircle,
                 outlineId: maskCell.silhouetteId,
                 maskId: index > 0 ? maskCell.maskId : undefined,
                 maskDefinition,

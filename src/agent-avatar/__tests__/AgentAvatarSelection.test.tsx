@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import { Path } from 'react-native-svg';
 import { RiCheckLine } from '../../icons/remix/RiCheckLine';
@@ -6,6 +6,8 @@ import { Border, Fill } from '../../shapes';
 import { BloomThemeProvider } from '../../theme/BloomThemeProvider';
 import { AgentAvatarSelection } from '../AgentAvatarSelection';
 import type { AvatarCharacter } from '../character';
+import { defaultVectorAssetLoader } from '../default-catalog';
+import { loadVectorPortrait } from '../vector-portrait';
 import type { VectorAssetLoader } from '../vector-types';
 
 it.each<{ variant: string; character: AvatarCharacter; size: number }>([
@@ -51,14 +53,15 @@ it.each<[string, AvatarCharacter]>([
     </BloomThemeProvider>
   );
   const tree = render(selection(false));
-  await waitFor(() => {
-    const silhouette = tree
-      .UNSAFE_queryAllByType(Path)
-      .find((path) => path.props.fillRule === 'nonzero');
-    expect(silhouette?.props.d).toMatch(/^M/);
-    expect(silhouette?.props.fillOpacity ?? 1).toBe(1);
-    expect(silhouette?.props.stroke).toBeUndefined();
+  await act(async () => {
+    await loadVectorPortrait(character, defaultVectorAssetLoader);
   });
+  const silhouette = tree
+    .UNSAFE_queryAllByType(Path)
+    .find((path) => path.props.fillRule === 'nonzero');
+  expect(silhouette?.props.d).toMatch(/^M/);
+  expect(silhouette?.props.fillOpacity ?? 1).toBe(1);
+  expect(silhouette?.props.stroke).toBeUndefined();
   const frame = tree.getByTestId('silhouette', { includeHiddenElements: true });
   expect(StyleSheet.flatten(frame.props.style)?.opacity ?? 1).toBe(1);
   expect(tree.UNSAFE_queryAllByType(Fill)).toHaveLength(0);
