@@ -1561,8 +1561,10 @@ fun GroupedSection(
       BasicText(
         caption,
         Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
-        style = textStyleOf(Font.caption1Regular, androidx.compose.ui.unit.TextUnit.Unspecified)
-          .copy(color = Colors.textTertiary, fontFamily = BloomFonts.sans()),
+        style = wholePx(
+          textStyleOf(Font.caption1Regular, androidx.compose.ui.unit.TextUnit.Unspecified)
+            .copy(color = Colors.textTertiary, fontFamily = BloomFonts.sans()),
+        ),
       )
     }
   }
@@ -1615,21 +1617,17 @@ fun GroupedSectionItem(
       .graphicsLayer { alpha = if (pressed) 0.6f else 1f }
       .clickable(interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onPress)
   } else Modifier
-  val titleStyle = wholePx(
-    textStyleOf(Font.bodyMedium.copy(fontSize = 15.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
-      .copy(color = if (destructive) Colors.error else Colors.foreground, fontFamily = BloomFonts.sans()),
-  )
-  val quiet = wholePx(
-    textStyleOf(Font.body2Regular, androidx.compose.ui.unit.TextUnit.Unspecified)
-      .copy(color = Colors.muted, fontFamily = BloomFonts.sans()),
-  )
+  val titleStyle = textStyleOf(Font.bodyMedium.copy(fontSize = 15.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
+    .copy(color = if (destructive) Colors.error else Colors.foreground, fontFamily = BloomFonts.sans())
+  val quiet = textStyleOf(Font.body2Regular, androidx.compose.ui.unit.TextUnit.Unspecified)
+    .copy(color = Colors.muted, fontFamily = BloomFonts.sans())
   val text: @Composable (Modifier) -> Unit = { m ->
     Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      BasicText(title, style = titleStyle, maxLines = if (lines <= 0L) Int.MAX_VALUE else lines.toInt(), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+      BasicText(title, style = wholePx(titleStyle), maxLines = if (lines <= 0L) Int.MAX_VALUE else lines.toInt(), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
       if (!description.isNullOrEmpty()) {
         BasicText(
           description,
-          style = quiet,
+          style = wholePx(quiet),
           maxLines = if (descriptionLines <= 0L) Int.MAX_VALUE else descriptionLines.toInt(),
           overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
@@ -1638,7 +1636,7 @@ fun GroupedSectionItem(
   }
   val hasChevron = chevron ?: (onPress != null)
   val tail: @Composable () -> Unit = {
-    if (!value.isNullOrEmpty()) BasicText(value, style = quiet, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    if (!value.isNullOrEmpty()) BasicText(value, style = wholePx(quiet), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     if (trailing != null) trailing()
     if (hasChevron) Icon(Icons.arrowRightS, IconSize.sm, Colors.textTertiary)
   }
