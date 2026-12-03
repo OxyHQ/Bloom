@@ -103,7 +103,9 @@ Set `presentation="immersive"` for a full-screen voice call. The stage uses the 
 actions, and the controls clear the bottom safe area. Pass an animated avatar through
 `avatarSlot` or an image through `avatar`. The existing `status` and formatted `duration` drive
 the prominent status line. Pass a transient `notice` such as a time-limit warning to show it
-under the status.
+under the status. To supply a compiled voice interface, pass its status and controls together
+through `voiceBody`. The slot fills the remaining height below the header and above the bottom
+safe area. The screen keeps ownership of its backdrop and header.
 
 ### The PiP moves by PRESS
 

@@ -68,6 +68,7 @@ type CallScreenSlots =
   | 'avatarSlot'
   | 'remoteVideo'
   | 'localVideo'
+  | 'voiceBody'
   | 'controlsSlot'
   | 'topBarSlot';
 /**
@@ -234,7 +235,15 @@ const CALL_UIS: Record<CallUiKind, ControlRenderer> = {
   callScreen: product(BloomCallScreen, {
     ...look,
     bindings: { localVideoCorner: ['localVideoCorner', 'onMoveLocal'] },
-    slots: ['backdrop', 'avatarSlot', 'remoteVideo', 'localVideo', 'controlsSlot', 'topBarSlot'],
+    slots: [
+      'backdrop',
+      'avatarSlot',
+      'remoteVideo',
+      'localVideo',
+      'controlsSlot',
+      'voiceBody',
+      'topBarSlot',
+    ],
     lengths: ['localVideoWidth'],
     own: (d) => {
       const { encryption } = (d.node.props as { options: CallScreenOptions }).options;

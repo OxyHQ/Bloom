@@ -292,6 +292,26 @@ describe('CallControls', () => {
 // ---------------------------------------------------------------------------
 
 describe('CallScreen', () => {
+  it('keeps the immersive voice header and backdrop around a single custom body', () => {
+    mount(
+      <CallScreen
+        name="Pepe"
+        status="calling"
+        presentation="immersive"
+        header={<span data-testid="chat-header" />}
+        backdrop={<span data-testid="waves" />}
+        voiceBody={<button data-testid="voice-actions">End</button>}
+        controls={{ onEndCall: () => {} }}
+        testID="call"
+      />,
+    );
+    expect(byTestId('call').contains(byTestId('chat-header'))).toBe(true);
+    expect(byTestId('call').contains(byTestId('waves'))).toBe(true);
+    expect(byTestId('call').contains(byTestId('voice-actions'))).toBe(true);
+    expect(maybe('call-controls')).toBeNull();
+    expect(maybe('call-status')).toBeNull();
+  });
+
   it('places a live avatar in the immersive header, above the status and notice', () => {
     mount(
       <CallScreen
