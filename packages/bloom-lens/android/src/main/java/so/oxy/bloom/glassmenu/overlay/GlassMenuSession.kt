@@ -82,6 +82,10 @@ internal class GlassMenuSession(
   private var child: GlassSubmenuLayer? = null
   // The root row that opened the submenu: it is drawn by the submenu (as its header), not by the root.
   private var openedRow: GlassRow? = null
+  // Root node ids are even. Each submenu gets its own range of odd ids so stale
+  // TalkBack actions cannot accidentally activate a different row at the same index.
+  private var childNodeBase = 1
+  private var nextChildNodeBase = 1
   // A tap that arrived during a submenu transition, run when it ends.
   private var hasPendingUp = false
   private var pendingUpX = 0f
@@ -163,6 +167,7 @@ internal class GlassMenuSession(
     }
     overlay.requestFrame()
     overlay.invalidate()
+    overlay.accessibleRowsChanged()
   }
 
   fun reopen() {
@@ -266,6 +271,7 @@ internal class GlassMenuSession(
         child = null
         openedRow = null
         rowsDirty = true
+        overlay.accessibleRowsChanged()
       }
     }
     runPendingUp()
@@ -539,10 +545,7 @@ internal class GlassMenuSession(
         val row = content.rowAt(x - target.left, y - target.top + scroll)
         when {
           dismissOnUp -> overlay.requestClose()
-          row != null && row.back && !scrolling -> leaveLevel()
-          row != null && row.submenu && !scrolling && GLASS_SUBMENU_LAYERS -> enterLayer(row)
-          row != null && row.submenu && !scrolling -> enterLevel(row.item)
-          row != null && !scrolling -> select(row.index)
+          row != null && !scrolling -> activateRootRow(row)
           else -> highlight(null, immediate = false)
         }
       }
@@ -609,6 +612,9 @@ internal class GlassMenuSession(
     }
     child = layer
     openedRow = row
+    childNodeBase = nextChildNodeBase
+    nextChildNodeBase += 2 * layer.content.rows.size
+    overlay.accessibleRowsChanged()
     rowsDirty = true
     // The row that opens the submenu leaves its press/hover state at once: the tap's highlight must not fade
     // out over the header while it is opened.
@@ -641,7 +647,7 @@ internal class GlassMenuSession(
       return
     }
     val row = content.rowAt(x - target.left, y - target.top + scroll) ?: return
-    if (row.submenu) enterLayer(row) else if (row.selectable) select(row.index)
+    if (row.selectable) activateRootRow(row)
   }
 
   // Clears the root's press/hover plate at once (no animation): the highlight is a state of the tap, not of the panel.
@@ -721,8 +727,14 @@ internal class GlassMenuSession(
     }
   }
 
-  fun select(index: Int) {
-    val row = content.rows.firstOrNull { it.index == index }?.takeIf { it.selectable } ?: return
+  private fun activateRootRow(row: GlassRow) {
+    when {
+      row.back -> { leaveLevel(); return }
+      row.submenu -> {
+        if (GLASS_SUBMENU_LAYERS) enterLayer(row) else enterLevel(row.item)
+        return
+      }
+    }
     anchor.notifySelect(row.item, row.index)
     if (row.item.keepOpen) {
       highlight(null, immediate = false)
@@ -731,15 +743,45 @@ internal class GlassMenuSession(
     }
   }
 
-  fun rowIndexAt(x: Float, y: Float): Int = content.rowAt(x - target.left, y - target.top + scroll)?.index ?: -1
+  fun accessibleRows(): List<GlassRow> =
+    if (expanded) (child?.content ?: content).rows.filterNot { it.isSeparator } else emptyList()
 
-  fun accessibleRows(): List<GlassRow> = if (expanded) content.rows.filter { !it.isSeparator } else emptyList()
+  fun virtualId(row: GlassRow): Int = row.index * 2 + if (child == null) 0 else childNodeBase
+
+  fun accessibleRow(id: Int): GlassRow? {
+    if (!expanded) return null
+    val offset = id - (if (child == null) 0 else childNodeBase)
+    if (offset < 0 || offset % 2 != 0) return null
+    return (child?.content ?: content).rows.getOrNull(offset / 2)?.takeUnless { it.isSeparator }
+  }
+
+  fun accessibleRowAt(x: Float, y: Float): GlassRow? {
+    val layer = child
+    val bounds = layer?.target ?: target
+    if (!expanded || !bounds.contains(x, y)) return null
+    val localX = x - bounds.left
+    val localY = y - bounds.top + if (layer == null) scroll else 0f
+    return (layer?.content ?: content).rows.firstOrNull { !it.isSeparator && it.rect.contains(localX, localY) }
+  }
+
+  fun activateAccessibleRow(id: Int): Boolean {
+    val row = accessibleRow(id)?.takeIf { it.selectable } ?: return false
+    val layer = child
+    if (layer == null) activateRootRow(row)
+    else if (layer.closing) return false
+    else if (row.back) closeChild()
+    else selectChild(layer, row)
+    return true
+  }
 
   fun screenRect(row: GlassRow?): Rect {
     val rect = row?.rect ?: return Rect(0, 0, 1, 1)
+    val layer = child
+    val bounds = layer?.target ?: target
+    val top = bounds.top - if (layer == null) scroll else 0f
     return Rect(
-      (target.left + rect.left).toInt(), (target.top + rect.top - scroll).toInt(),
-      (target.left + rect.right).toInt(), (target.top + rect.bottom - scroll).toInt(),
+      (bounds.left + rect.left).toInt(), (top + rect.top).toInt(),
+      (bounds.left + rect.right).toInt(), (top + rect.bottom).toInt(),
     )
   }
 

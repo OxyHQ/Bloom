@@ -412,17 +412,21 @@ internal class GlassMenuOverlay private constructor(
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     if (session?.expanded == true && event.keyCode == KeyEvent.KEYCODE_BACK) {
-      if (event.action == KeyEvent.ACTION_UP) requestClose()
+      if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) invokeMenuBack()
       return true
     }
     return super.dispatchKeyEvent(event)
+  }
+
+  private fun invokeMenuBack() {
+    if (session?.backGestureInvoke() != true) requestClose()
   }
 
   private fun registerBack() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || backCallback != null) return
     val dispatcher = findOnBackInvokedDispatcher() ?: return
     val callback: OnBackInvokedCallback =
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) PredictiveBack() else OnBackInvokedCallback { requestClose() }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) PredictiveBack() else OnBackInvokedCallback { invokeMenuBack() }
     dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
     backCallback = callback
   }
@@ -445,8 +449,7 @@ internal class GlassMenuOverlay private constructor(
     }
 
     override fun onBackInvoked() {
-      val active = session
-      if (active == null || !active.backGestureInvoke()) requestClose()
+      invokeMenuBack()
     }
   }
 
@@ -460,16 +463,21 @@ internal class GlassMenuOverlay private constructor(
   override fun dispatchHoverEvent(event: MotionEvent): Boolean =
     accessibility.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
 
+  fun accessibleRowsChanged() = accessibility.invalidateRoot()
+
   private inner class MenuAccessibility : ExploreByTouchHelper(this) {
-    override fun getVirtualViewAt(x: Float, y: Float): Int =
-      session?.rowIndexAt(x, y)?.takeIf { it >= 0 } ?: INVALID_ID
+    override fun getVirtualViewAt(x: Float, y: Float): Int {
+      val active = session ?: return INVALID_ID
+      return active.accessibleRowAt(x, y)?.let(active::virtualId) ?: INVALID_ID
+    }
 
     override fun getVisibleVirtualViews(ids: MutableList<Int>) {
-      session?.accessibleRows()?.forEach { ids.add(it.index) }
+      val active = session ?: return
+      active.accessibleRows().forEach { ids.add(active.virtualId(it)) }
     }
 
     override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
-      val row = session?.accessibleRows()?.firstOrNull { it.index == id }
+      val row = session?.accessibleRow(id)
       node.text = row?.item?.title ?: ""
       node.className = "android.widget.Button"
       node.isCheckable = row?.item?.checked != null
@@ -484,8 +492,7 @@ internal class GlassMenuOverlay private constructor(
 
     override fun onPerformActionForVirtualView(id: Int, action: Int, arguments: Bundle?): Boolean {
       if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
-      session?.select(id) ?: return false
-      return true
+      return session?.activateAccessibleRow(id) == true
     }
   }
 

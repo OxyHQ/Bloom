@@ -8,6 +8,7 @@ version = '0.1.0'
 
 android {
   namespace "so.oxy.bloom.glassmenu"
+  testOptions.unitTests.includeAndroidResources = true
   lintOptions {
     abortOnError false
   }
@@ -18,4 +19,7 @@ dependencies {
   implementation project(':oxy.so-bloom-lens-engine')
   implementation 'com.facebook.react:react-android'
   implementation 'androidx.customview:customview:1.1.0'
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.robolectric:robolectric:4.15.1'
+  testImplementation 'org.mockito:mockito-core:5.14.2'
 }
