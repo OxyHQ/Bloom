@@ -564,6 +564,7 @@ const NODES: &[&str] = &[
     "GroupedSection",
     "GroupedSectionItem",
     "SettingsSection",
+    "SettingsSelect",
     "Grid",
     "ActionBar",
     "Action",
@@ -615,7 +616,7 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem" | "Section", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control; a menu row's is its own (no press, the quiet text).
-            | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "Field" | "Label" | "Item", "disabled")
+            | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "SettingsSelect" | "Field" | "Label" | "Item", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
             | ("GroupedSectionItem", "disabled")
@@ -6651,6 +6652,38 @@ impl<'a> Emitter<'a> {
                     }
                     continue;
                 }
+                // Project each choice lazily. The app owns its choice type (struct or record);
+                // the shared select reads the same value/label fields as the DOM renderer.
+                ("SettingsSelect", None) if positional == 2 => {
+                    positional += 1;
+                    if matches!(&a.value.kind, ExprKind::List(items) if items.is_empty()) {
+                        args.extend(
+                            ["items = emptyList<String>()", "itemValue = { it }", "itemLabel = { it }"]
+                                .map(str::to_owned),
+                        );
+                    } else {
+                        let fields = match self.ty_of(&a.value) {
+                            Some(Ty::List(inner)) if let Ty::Adt(id, _) = inner.as_ref() => {
+                                self.file.checked.defs.get(*id).map(|d| d.fields())
+                            }
+                            _ => None,
+                        };
+                        if !fields.is_some_and(|fields| {
+                            ["value", "label"].iter().all(|name| {
+                                fields.iter().any(|field| field.name == *name && field.ty == Ty::Str)
+                            })
+                        }) {
+                            self.unsupported(
+                                a.value.span,
+                                "SettingsSelect choices without string value and label fields",
+                            );
+                        }
+                        args.push(format!("items = {}", self.expr(&a.value)));
+                        args.push("itemValue = { it.value }".into());
+                        args.push("itemLabel = { it.label }".into());
+                    }
+                    continue;
+                }
                 // `AvatarGroup(faces)`: the app's members as the runtime's `AvatarFace`s.
                 ("AvatarGroup", None) if positional == 0 => {
                     positional += 1;
@@ -6915,6 +6948,8 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             let value = match (node, *name, arg) {
+                // Width describes the anchored web popover; the Android select owns its sheet width.
+                ("SettingsSelect", "width", _) => continue,
                 ("GroupedSectionItem", "wrapControl" | "chevron", None) => "true".to_string(),
                 // A group's diameter and gap: a token's length, a number of dp, or an app's own token.
                 ("AvatarGroup", "size" | "spacing", Some(a)) => self.dp_arg(node, name, &a.value),
@@ -7009,10 +7044,7 @@ impl<'a> Emitter<'a> {
                 },
                 (_, "trailing", Some(a)) => {
                     // `.trailing(if isActive { Icon(…) })`: drawn when its condition holds.
-                    let inner = match &a.value.kind {
-                        ExprKind::If(i) => self.if_stmt(i, indent + 1, Mode::View, None),
-                        _ => self.view_expr(&a.value, indent + 1, None).unwrap_or_default(),
-                    };
+                    let inner = self.view_stmt(&a.value, indent + 1, None);
                     format!("{{\n{inner}{p}}}")
                 }
                 // `.trailing { … }`: a builder of views, a composable lambda.
