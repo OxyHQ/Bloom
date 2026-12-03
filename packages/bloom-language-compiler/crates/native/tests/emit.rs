@@ -290,6 +290,19 @@ fn the_build_is_android_for_compile_conditions() {
     )
     .expect("source");
     let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let ios = bloom_native::load_modules_for_target(
+        &root,
+        &[],
+        Some(&["Probe".into()]),
+        bloom_native::Target::SwiftUI,
+    )
+    .unwrap_or_else(|p| panic!("{}", p[0].message));
+    assert!(ios.islands.is_empty(), "an ordinary module with view slots cannot be a JSON event bridge");
+    let swift = bloom_native::emit(&ios, bloom_native::Target::SwiftUI)
+        .unwrap_or_else(|p| panic!("{}", p[0].message));
+    let swift = swift.into_iter().map(|f| f.text).collect::<String>();
+    assert!(swift.contains("\"iOS\"") && swift.contains("\"elsewhere\""), "{swift}");
+    assert!(!swift.contains("@web") && !swift.contains("on Android"), "{swift}");
     let (files, problems) = bloom_native::kotlin::emit_all(&program);
     let _ = std::fs::remove_dir_all(&root);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());

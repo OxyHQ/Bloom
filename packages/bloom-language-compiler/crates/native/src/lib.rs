@@ -609,6 +609,17 @@ fn module_closure(sets: &[(String, Vec<PathBuf>, bool)], only: &[String]) -> BTr
 /// (`--module FeedIsland`): the others are neither checked nor emitted, so an island compiles
 /// while the rest of the app is TypeScript the native backend cannot read.
 pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result<Program, Vec<Problem>> {
+    load_modules_for_target(dir, std, only, Target::KotlinCompose)
+}
+
+/// Load under the compile conditions of the requested emitter. The Kotlin entry point keeps
+/// its original module selection contract. Swift derives island entries from the manifest.
+pub fn load_modules_for_target(
+    dir: &Path,
+    std: &[&str],
+    only: Option<&[String]>,
+    target: Target,
+) -> Result<Program, Vec<Problem>> {
     // Absolute: the checker resolves the standard library's own imports (`./URL.bloom`) from
     // each file's path, which a relative package path breaks.
     let dir = &std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
@@ -619,9 +630,8 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
     let name = package_name(&manifest).unwrap_or_else(|| "App".into());
     // The app's settings (`bloom build` checks the manifest itself; here a manifest that does
     // not evaluate leaves the defaults).
-    let app = bloom_lang::package::parse(&manifest, &manifest_path.to_string_lossy())
-        .map(|m| m.app)
-        .unwrap_or_default();
+    let parsed = bloom_lang::package::parse(&manifest, &manifest_path.to_string_lossy()).ok();
+    let app = parsed.as_ref().map(|manifest| manifest.app.clone()).unwrap_or_default();
     let sources = dir.join("Sources");
     // `Sources/`'s directories that no target of the manifest names: a module each, its files
     // those at its top.
@@ -632,11 +642,13 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
         .filter(|p| p.is_dir())
         .collect();
     module_dirs.sort();
-    // The build is Android's (the kotlin-compose target): `#if os(Android)` holds, `#if os(web)` and
-    // `#if os(iOS)` do not (#1152's compile conditions).
+    let platform = match target {
+        Target::KotlinCompose => bloom_lang::Platform::Android,
+        Target::SwiftUI => bloom_lang::Platform::Ios,
+    };
     let options = bloom_lang::Options {
         root: Some(dir.to_path_buf()),
-        platform: Some(bloom_lang::Platform::Android),
+        platform: Some(platform),
         native: true,
         ..Default::default()
     };
@@ -696,6 +708,10 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
                 })
                 .collect());
         }
+        let _conditions = bloom_lang::conditions::enter(bloom_lang::conditions::Conditions {
+            platform: options.platform,
+            debug: Some(options.debug.unwrap_or(options.dev)),
+        });
         let keep = module_closure(&sets, only);
         sets.retain(|(n, _, is_std)| *is_std || keep.contains(n));
     }
@@ -753,7 +769,15 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
         modules.push(Module { name: module_name, dir, files, std: is_std });
     }
     decls.resolve();
-    let islands = only.map(<[String]>::to_vec).unwrap_or_default();
+    let islands = match target {
+        Target::KotlinCompose => only.map(<[String]>::to_vec).unwrap_or_default(),
+        Target::SwiftUI => parsed
+            .into_iter()
+            .flat_map(|manifest| manifest.targets)
+            .filter(|target| target.island && modules.iter().any(|module| module.name == target.name))
+            .map(|target| target.name)
+            .collect(),
+    };
     if problems.is_empty() {
         Ok(Program { name, modules, decls, islands, app, root: dir.to_path_buf() })
     } else {

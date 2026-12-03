@@ -18,6 +18,8 @@
 // Date.distance(to:) -> Date.duration(to:)
 // Double.rounded() -> Double.bloomRounded()
 // String.capitalized -> String.capitalizedFirst
+// String.utf16 -> String.bloomUTF16
+// UTF16View -> BloomUTF16View
 //
 // The table above is what the emitter reads: one `Bloom name -> Swift name` per line, types
 // first, then members (`Type.member` on both sides). Everything else in the standard library

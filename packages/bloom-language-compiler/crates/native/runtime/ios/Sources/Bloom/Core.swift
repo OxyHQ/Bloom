@@ -4,7 +4,48 @@ import Foundation
 
 // MARK: - String
 
+/// Bloom code uses integer offsets and string slices when it works with UTF-16.
+public struct BloomUTF16View: Hashable, Sendable {
+  public let string: String
+  public init(string: String) { self.string = string }
+  public var count: Int { string.utf16.count }
+  public var isEmpty: Bool { string.isEmpty }
+  public var codeUnits: [Int] { string.utf16.map(Int.init) }
+
+  public func slice(_ start: Int, _ end: Int) -> String {
+    let (from, to) = sliceBounds(count, start, end)
+    guard to > from else { return "" }
+    return (string as NSString).substring(with: NSRange(location: from, length: to - from))
+  }
+  public func prefix(_ n: Int) -> String { slice(0, max(n, 0)) }
+  public func suffix(_ n: Int) -> String { slice(max(0, count - max(n, 0)), count) }
+
+  public func firstIndex(of sub: String, from: Int = 0) -> Int? {
+    let offset = max(0, min(count, from))
+    if sub.isEmpty { return offset }
+    let range = (string as NSString).range(of: sub, options: .literal, range: NSRange(location: offset, length: count - offset))
+    return range.location == NSNotFound ? nil : range.location
+  }
+  public func lastIndex(of sub: String) -> Int? {
+    if sub.isEmpty { return count }
+    let range = (string as NSString).range(of: sub, options: [.backwards, .literal])
+    return range.location == NSNotFound ? nil : range.location
+  }
+
+  private func padding(to length: Int, with pad: String) -> String {
+    let missing = length - min(count, length)
+    let width = pad.utf16.count
+    guard missing > 0, width > 0 else { return "" }
+    let fill = String(repeating: pad, count: (missing - 1) / width + 1)
+    return fill.bloomUTF16.prefix(missing)
+  }
+  public func paddingStart(to length: Int, with pad: String = " ") -> String { padding(to: length, with: pad) + string }
+  public func paddingEnd(to length: Int, with pad: String = " ") -> String { string + padding(to: length, with: pad) }
+}
+
 extension String {
+  public var bloomUTF16: BloomUTF16View { BloomUTF16View(string: self) }
+
   /// The user-perceived characters (extended grapheme clusters), each a string: Bloom's
   /// `Character` is a `String`. `"👍🏽".characters.count == 1`.
   public var characters: [String] { map { String($0) } }

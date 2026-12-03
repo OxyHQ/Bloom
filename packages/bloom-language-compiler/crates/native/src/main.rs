@@ -86,7 +86,7 @@ fn main() -> ExitCode {
     }
     let started = std::time::Instant::now();
     let std: Vec<&str> = std_modules.iter().map(String::as_str).collect();
-    let mut program = match bloom_native::load_modules(&package, &std, only.as_deref()) {
+    let mut program = match bloom_native::load_modules_for_target(&package, &std, only.as_deref(), target) {
         Ok(p) => p,
         Err(problems) => {
             for p in problems {

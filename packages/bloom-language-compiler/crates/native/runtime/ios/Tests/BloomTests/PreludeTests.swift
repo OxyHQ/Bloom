@@ -14,6 +14,18 @@ import Testing
     #expect("👍🏽ok".count == 3)
   }
 
+  @Test func utf16OffsetsAndSlices() {
+    let text = "👍🏽|x|".bloomUTF16
+    #expect(text.count == 7)
+    #expect(text.firstIndex(of: "|") == 4)
+    #expect(text.lastIndex(of: "|") == 6)
+    #expect(text.prefix(4) == "👍🏽")
+    #expect(text.slice(-2, -1) == "x")
+    #expect(text.slice(5, 2) == "")
+    #expect(text.paddingStart(to: 9, with: ".") == "..👍🏽|x|")
+    #expect(text.lastIndex(of: "missing") == nil)
+  }
+
   @Test func prefixesAndTrim() {
     #expect("hello".startsWith("he"))
     #expect(!"hello".startsWith("lo"))

@@ -20,7 +20,7 @@ private struct CompiledChoices: UIViewControllerRepresentable {
     controller.onEvent = onEvent
     let bytes = try! JSONEncoder().encode(["choices": choices])
     controller.update(name: "IslandKeyedSuggestions", key: "", props: String(decoding: bytes, as: UTF8.self),
-                      preset: "", scheme: scheme, colors: #"{"foreground":"#2255bb"}"#)
+                      preset: "", scheme: scheme, colors: ##"{"foreground":"#2255bb"}"##)
   }
 }
 

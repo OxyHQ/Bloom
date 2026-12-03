@@ -9,7 +9,7 @@ fn collect(root: &Path, path: &Path, files: &mut Vec<String>) {
         for entry in fs::read_dir(path).expect("read Swift runtime directory") {
             collect(root, &entry.expect("read runtime entry").path(), files);
         }
-    } else {
+    } else if matches!(path.extension().and_then(|ext| ext.to_str()), Some("swift" | "json" | "mjs")) {
         let relative = path.strip_prefix(root).unwrap().to_str().expect("UTF-8 project paths");
         files.push(relative.replace('\\', "/"));
     }
