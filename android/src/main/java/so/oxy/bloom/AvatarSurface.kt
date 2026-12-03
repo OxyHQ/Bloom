@@ -3,8 +3,8 @@ package so.oxy.bloom
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
+import so.oxy.bloom.AvatarLoopPainter.Frame
+import so.oxy.bloom.AvatarLoopPainter.FramePath
 import android.os.SystemClock
 import android.util.Base64
 import android.view.Choreographer
@@ -54,9 +54,6 @@ class AvatarSurface(context: Context) : View(context) {
   /** `epoch` is a `performance.now()` reading (ms, CLOCK_MONOTONIC on Android) at loop time `time` s. */
   data class Clock(val epoch: Double, val time: Double)
 
-  private class FramePath(val d: Path, val clip: Path?, val fill: Int, val fillAlpha: Int, val stroke: Int?, val strokeAlpha: Int, val strokeWidth: Float)
-  private class Frame(val viewBox: FloatArray, val alpha: Int, val paths: List<FramePath>)
-
   var nextFrame: ReadableMap? = null
   var nextKey: String? = null
   var nextTracks: ReadableMap? = null
@@ -76,15 +73,7 @@ class AvatarSurface(context: Context) : View(context) {
   private var ticking = false
   private var visible = true
 
-  private val density = resources.displayMetrics.density
-  private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-  // As react-native-svg draws a stroke: butt caps, miter joins, its miter limit scaled by density.
-  private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    style = Paint.Style.STROKE
-    strokeCap = Paint.Cap.BUTT
-    strokeJoin = Paint.Join.MITER
-    strokeMiter = 4f * density
-  }
+  private val painter = AvatarLoopPainter(resources.displayMetrics.density)
   private val tick = Choreographer.FrameCallback { frameTimeNanos -> onTick(frameTimeNanos) }
 
   init {
@@ -201,55 +190,8 @@ class AvatarSurface(context: Context) : View(context) {
         val at = clock ?: return
         loopIndex = playing.index(at.time + (System.nanoTime() / 1e6 - at.epoch) / 1000.0)
       }
-      drawLoopFrame(canvas, playing, loopIndex)
-    } else frame?.let { drawFrame(canvas, it) }
-  }
-
-  private fun fit(canvas: Canvas, viewBox: FloatArray) {
-    if (viewBox[2] <= 0f || viewBox[3] <= 0f) return
-    // xMidYMid meet, as an <Svg viewBox> fills its box.
-    val scale = minOf(width / viewBox[2], height / viewBox[3])
-    canvas.translate((width - viewBox[2] * scale) / 2f - viewBox[0] * scale, (height - viewBox[3] * scale) / 2f - viewBox[1] * scale)
-    canvas.scale(scale, scale)
-  }
-
-  private fun drawPath(canvas: Canvas, d: Path, clip: Path?, fill: Int, fillAlpha: Int, stroke: Int?, strokeAlpha: Int, strokeWidth: Float) {
-    val saved = canvas.save()
-    if (clip != null) canvas.clipPath(clip)
-    if (fillAlpha > 0) {
-      fillPaint.color = fill
-      fillPaint.alpha = fillAlpha
-      canvas.drawPath(d, fillPaint)
-    }
-    if (stroke != null && strokeAlpha > 0 && strokeWidth > 0f) {
-      strokePaint.color = stroke
-      strokePaint.alpha = strokeAlpha
-      strokePaint.strokeWidth = strokeWidth
-      canvas.drawPath(d, strokePaint)
-    }
-    canvas.restoreToCount(saved)
-  }
-
-  private fun drawLoopFrame(canvas: Canvas, playing: AvatarLoop, index: Int) {
-    val saved = canvas.save()
-    fit(canvas, playing.viewBox)
-    for (track in playing.tracks) {
-      val opacity = track.opacity[index]
-      drawPath(
-        canvas, track.d[index], track.clip?.get(index), track.fill, alpha(opacity * track.fillOpacity),
-        track.stroke, alpha(opacity), track.strokeWidth,
-      )
-    }
-    canvas.restoreToCount(saved)
-  }
-
-  private fun drawFrame(canvas: Canvas, shown: Frame) {
-    val saved = canvas.save()
-    // A group's opacity is one layer, as react-native-svg draws `<G opacity>`.
-    if (shown.alpha < 255) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), shown.alpha)
-    fit(canvas, shown.viewBox)
-    for (path in shown.paths) drawPath(canvas, path.d, path.clip, path.fill, path.fillAlpha, path.stroke, path.strokeAlpha, path.strokeWidth)
-    canvas.restoreToCount(saved)
+      painter.draw(canvas, playing, loopIndex, width.toFloat(), height.toFloat())
+    } else frame?.let { painter.draw(canvas, it, width.toFloat(), height.toFloat()) }
   }
 
   private fun parseFrame(map: ReadableMap): Frame? = try {
@@ -306,7 +248,7 @@ class AvatarSurface(context: Context) : View(context) {
 
   companion object {
     /** react-native-svg's rounding of an opacity to a paint alpha. */
-    fun alpha(opacity: Float) = Math.round(255f * opacity).coerceIn(0, 255)
+    fun alpha(opacity: Float) = AvatarLoopPainter.alpha(opacity)
 
     private fun floats(array: ReadableArray) = FloatArray(array.size()) { array.getDouble(it).toFloat() }
     private fun strings(array: ReadableArray) = List(array.size()) { array.getString(it)!! }

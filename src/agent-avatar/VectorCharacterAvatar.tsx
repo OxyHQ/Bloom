@@ -66,6 +66,7 @@ import {
   paintVectorCharacter,
   VECTOR_REST_CLIPS,
   vectorGeometryKey,
+  vectorRestRecipe,
 } from './vector-compose';
 import { renderVectorFrame } from './vector-frame';
 import { haloSurfaceStyle, vectorSilhouettePath, withHalo } from './vector-halo';
@@ -637,10 +638,7 @@ function AnimatedVectorCharacterAvatar(props: Props) {
         loop && NativeSurface
           ? vectorLoopKey(
               loop,
-              JSON.stringify([
-                vectorGeometryKey(latestResolved.current),
-                latestResolved.current.paint,
-              ]),
+              vectorRestRecipe(latestResolved.current),
               asset.clips.idle,
               () => vectorLoopFrame(loop, 0, () => draw('idle', vectorLoopTime(loop, 0))).drawing,
             )
