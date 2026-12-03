@@ -615,9 +615,9 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
     dispatcher.dispatchEvent(IslandEvent(UIManagerHelper.getSurfaceId(this), id, data))
   }
 
-  private class IslandEvent(surfaceId: Int, viewId: Int, private val data: WritableMap, private val eventName: String = EVENT) :
+  private class IslandEvent(surfaceId: Int, viewId: Int, private val data: WritableMap, private val dispatchName: String = EVENT) :
     Event<IslandEvent>(surfaceId, viewId) {
-    override fun getEventName(): String = eventName
+    override fun getEventName(): String = dispatchName
 
     override fun getEventData(): WritableMap = data
   }
@@ -993,6 +993,15 @@ mod tests {
         assert!(text.contains("apply plugin: \"com.facebook.react\""), "{text}");
         assert!(text.contains("libraryName = \"BloomIslands\""), "{text}");
         assert!(text.contains("codegenJavaPackageName = \"so.oxy.bloom.islands\""), "{text}");
+    }
+
+    #[test]
+    fn inline_measurement_is_opt_in_and_has_its_own_direct_event() {
+        let text = package_source();
+        assert!(text.contains("@ReactProp(name = \"measureContent\", defaultBoolean = false)"));
+        assert!(text.contains("\"islandContentSizeVersion\" to 1"));
+        assert!(text.contains("const val CONTENT_SIZE = \"topIslandContentSizeChange\""));
+        assert!(text.contains("\"registrationName\" to \"onIslandContentSizeChange\""));
     }
 
     #[test]
