@@ -1,0 +1,23 @@
+// A text column that grows (`.grow()`, as `.flex("1")` does) between a mark and a chevron, in a
+// bordered card, as Mention's Who to follow invite banner: the column takes the room the mark and
+// the chevron leave, so the chevron sits at the card's trailing edge (Yoga's flex-grow box).
+struct GrowInRow: View {
+  var body: View {
+    HStack(spacing: "10") {
+      HStack { Icon(.groupFill).size("18") }
+      .frame(width: .xl, height: .xl)
+      .corner(.full)
+      VStack {
+        Text("Invite Friends & Family").weight(.bold)
+        Text("Share Mention with people you know").font(.xs)
+      }
+      .grow()
+      Icon(.arrowRightS).size("18")
+    }
+    .align(.center)
+    .padding("10")
+    .border(.border, .thin, .all)
+    .corner(.xl)
+    .margin(.horizontal, .lg)
+  }
+}
