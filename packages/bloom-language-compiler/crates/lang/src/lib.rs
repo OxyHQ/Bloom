@@ -408,6 +408,9 @@ pub fn compile(source: &str, filename: &str, options: &Options) -> Output {
         dependencies,
     };
     if errors.is_empty() {
+        // An npm package's Bloom module is imported from the package's build (`@oxy.so/core/bloom`).
+        let mut file = file;
+        modules::npm_imports(&mut file, &at);
         let emitted = emit::emit(&file, &checked, source, &at, options);
         errors.extend(emitted.diagnostics);
         if errors.is_empty() {

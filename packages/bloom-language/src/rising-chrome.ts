@@ -17,7 +17,12 @@ import {
 
 import { isNode, type Child, type Node } from './node';
 
-/** The chrome a descendant view may set: the header's, never what a node takes as its own. */
+/**
+ * The chrome a descendant view may set: the header's (and where it sits, its Back and what a press
+ * on the screen's own destination does), never what a node takes as its own. A host view around a
+ * shared screen (a route drawing `ProfileScreen` with the web's slots) gives its screen the overlay
+ * header, the Back and the reselect the shared screen's root declares.
+ */
 export const RISING_KEYS = [
   'title',
   'titleDisplay',
@@ -26,6 +31,9 @@ export const RISING_KEYS = [
   'toolbarLeading',
   'backLabel',
   'scrollEdge',
+  'headerPlacement',
+  'onBack',
+  'onReselect',
 ] as const;
 
 /** Nodes whose `title` / `subtitle` are their own (a menu section's, a settings row's). */
@@ -35,6 +43,11 @@ const OWN_TITLES: ReadonlySet<string> = new Set([
   'settingsItem',
   'header',
   'dialog',
+]);
+
+/** Rising keys a node takes as its own (an `AppLayout`'s reselect is its destinations'). */
+const OWN_KEYS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['appLayout', new Set(['onReselect'])],
 ]);
 
 export type RisingValues = Readonly<Record<string, unknown>>;
@@ -88,14 +101,45 @@ export const RisingContext = createContext<RisingStore | null>(null);
 /** The rising chrome a node declares, or none. */
 export function risingOf(node: Child): RisingValues | undefined {
   if (!isNode(node) || OWN_TITLES.has(node.kind)) return undefined;
+  const own = OWN_KEYS.get(node.kind);
   let out: Record<string, unknown> | undefined;
   for (const modifier of (node as Node).modifiers) {
-    if ((RISING_KEYS as readonly string[]).includes(modifier.kind)) {
+    if ((RISING_KEYS as readonly string[]).includes(modifier.kind) && !own?.has(modifier.kind)) {
       out ??= {};
       out[modifier.kind] = 'value' in modifier ? modifier.value : true;
     }
   }
   return out;
+}
+
+type Action = (...args: unknown[]) => unknown;
+
+/** One key's stable action: it calls the latest function the view gave for that key. */
+interface Trampoline {
+  latest: Action;
+  readonly call: Action;
+}
+
+/**
+ * `values` with each function (`onBack`, `onReselect`) swapped for its key's trampoline, so a view
+ * that re-renders with a new closure writes the same value and the screen's chrome is not drawn
+ * again; the trampoline calls the newest closure. `null` (a hidden Back) and the rest stay as given.
+ */
+function steadied(values: RisingValues, trampolines: Map<string, Trampoline>): RisingValues {
+  let out: Record<string, unknown> | undefined;
+  for (const key in values) {
+    const value = values[key];
+    if (typeof value !== 'function') continue;
+    let trampoline = trampolines.get(key);
+    if (trampoline === undefined) {
+      const made: Trampoline = { latest: value as Action, call: (...args) => made.latest(...args) };
+      trampoline = made;
+      trampolines.set(key, made);
+    } else trampoline.latest = value as Action;
+    out ??= { ...values };
+    out[key] = trampoline.call;
+  }
+  return out ?? values;
 }
 
 /**
@@ -106,8 +150,11 @@ export function useRisingChrome(values: RisingValues | undefined): void {
   const store = useContext(RisingContext);
   const token = useRef<object>(null);
   token.current ??= {};
+  const trampolines = useRef<Map<string, Trampoline>>(null);
   useLayoutEffect(() => {
-    if (store !== null && token.current !== null) store.set(token.current, values);
+    if (store === null || token.current === null) return;
+    trampolines.current ??= new Map();
+    store.set(token.current, values && steadied(values, trampolines.current));
   }, [store, values]);
   useLayoutEffect(() => {
     const own = token.current;

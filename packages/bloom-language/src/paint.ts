@@ -533,15 +533,46 @@ function conditionedProps(
   return props;
 }
 
-/** The props a varied paint draws under `tier`, the scheme and the state of the view it belongs to. */
-function picked(props: PaintedProps, tier: Tier, state: Interaction): ReactElement {
-  const { paint, drawnIn, surface } = props;
+/** The variants of `paint` that hold under `tier`, the scheme and `state`, a bit each. */
+function holdingOf(paint: Paint, tier: Tier, dark: boolean, state: Interaction): number {
   let holding = 0;
   (paint.variants ?? []).forEach((variant, index) => {
-    if (holds(variant.condition, tier, drawnIn.theme.isDark, state)) holding |= 1 << index;
+    if (holds(variant.condition, tier, dark, state)) holding |= 1 << index;
   });
-  const chosen = conditionedProps(withSurface(drawnIn.paint, surface), paint, holding);
-  return drawLeaf(paintedHost(props, chosen));
+  return holding;
+}
+
+/** The host and props a varied paint draws under `tier`, the scheme and the state of the view it belongs to. */
+function pickedLeaf(props: PaintedProps, tier: Tier, state: Interaction): [unknown, LeafProps] {
+  const { paint, drawnIn, surface } = props;
+  const holding = holdingOf(paint, tier, drawnIn.theme.isDark, state);
+  return paintedHost(props, conditionedProps(withSurface(drawnIn.paint, surface), paint, holding));
+}
+
+function picked(props: PaintedProps, tier: Tier, state: Interaction): ReactElement {
+  return drawLeaf(pickedLeaf(props, tier, state));
+}
+
+const PRESSED: Interaction = Object.freeze({ ...IDLE, pressed: true });
+
+/**
+ * A pressable box's painted props at rest and pressed, for a `Pressable` that
+ * draws its pressed variants from its own pressed state (`pressedByHost`), as
+ * React Native's `style={({ pressed }) => …}` does: no component, hook or
+ * context read of its own. Undefined when the paint needs a leaf of its own (a
+ * surface fill, a breakpoint) or a variant changes more than the style.
+ */
+export function pressedLeaves(
+  palette: Palette,
+  props: LeafProps & { paint: Paint },
+): readonly [LeafProps, LeafProps] | undefined {
+  if (paintsSurface(props.paint) || answersTier(props.paint)) return undefined;
+  const leaf = { ...props, drawnIn: palette } as PaintedProps;
+  const [, idle] = pickedLeaf(leaf, 'base', IDLE);
+  const [, pressed] = pickedLeaf(leaf, 'base', PRESSED);
+  for (const key of new Set([...Object.keys(idle), ...Object.keys(pressed)]))
+    if (key !== 'style' && idle[key] !== pressed[key]) return undefined;
+  return [idle, pressed];
 }
 
 /**

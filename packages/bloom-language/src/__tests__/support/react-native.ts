@@ -6,19 +6,21 @@ export const Text = 'Text';
 
 type PressChildren = ReactNode | ((state: { pressed: boolean }) => ReactNode);
 type Handler = ((event?: unknown) => void) | undefined;
+type PressStyle = (state: { pressed: boolean }) => unknown;
 
 /**
- * React Native's `Pressable` drawn as the host `name`. Its children may be a
- * function of whether it is pressed, as React Native's may: then it holds that
- * state, set by its press in and out, and draws the children for it. Otherwise
- * it is the host itself, its props as they were handed.
+ * React Native's `Pressable` drawn as the host `name`. Its children and its
+ * style may be functions of whether it is pressed, as React Native's may: then
+ * it holds that state, set by its press in and out, and draws them for it.
+ * Otherwise it is the host itself, its props as they were handed.
  */
 export function usePressHost(
   name: string,
   { children, ...props }: { children?: PressChildren; [prop: string]: unknown },
 ): ReactElement {
   const [pressed, setPressed] = useState(false);
-  if (typeof children !== 'function') return createElement(name, props, children);
+  if (typeof children !== 'function' && typeof props.style !== 'function')
+    return createElement(name, props, children);
   const onPressIn = (event?: unknown) => {
     setPressed(true);
     (props.onPressIn as Handler)?.(event);
@@ -27,7 +29,10 @@ export function usePressHost(
     setPressed(false);
     (props.onPressOut as Handler)?.(event);
   };
-  return createElement(name, { ...props, onPressIn, onPressOut }, children({ pressed }));
+  const style =
+    typeof props.style === 'function' ? (props.style as PressStyle)({ pressed }) : props.style;
+  const drawn = typeof children === 'function' ? children({ pressed }) : children;
+  return createElement(name, { ...props, style, onPressIn, onPressOut }, drawn);
 }
 
 export function Pressable(props: { children?: PressChildren; [prop: string]: unknown }) {

@@ -1,0 +1,33 @@
+// A closure argument past a skipped default takes the arity of the parameter its label fills, not
+// of the parameter at its position: `onLike: { … }` here is a `() -> Void`, though the argument at
+// that position in the declaration is `onLink`'s `(String) -> Void`.
+
+struct Row: View {
+  let title: String
+  var dense: Bool = false
+  let onOpen: (String) -> Void
+  var onLink: (String) -> Void = { _ in }
+  var onMedia: (Int) -> Void = { _ in }
+  var onLike: () -> Void = {}
+  var onMute: () -> Void = {}
+
+  var body: some View {
+    Text(title).onPress { onLike() }
+  }
+}
+
+func ping(_ text: String, loud: Bool = false, then: () -> Void = {}, done: (Int) -> Void = { _ in }) {
+  then()
+  done(text.count)
+}
+
+struct List: View {
+  var body: some View {
+    Row(title: "a", onOpen: { id in print(id) }, onLike: { print("like") }, onMute: { print("mute") })
+  }
+}
+
+func run() {
+  ping("x", done: { n in print("\(n)") })
+  ping("y", then: { print("then") })
+}

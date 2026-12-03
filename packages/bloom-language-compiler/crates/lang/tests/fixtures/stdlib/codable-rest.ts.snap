@@ -1,0 +1,50 @@
+import { Dictionary$sortedEntries } from "../../.bloom/std/Bloom/Core.bloom";
+import { type JSONValue, type Codec, Optional$$decode, Optional$$encode, String$$decode, String$$encode, jsonField, jsonObjectWithRest, jsonRest, JSON$$decode, JSON$$encode, JSONValue$string } from "../../.bloom/std/Bloom/JSON.bloom";
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
+function $rest(value: object, named: readonly string[]): Readonly<Record<string, unknown>> {
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !named.includes(key)));
+}
+
+export interface PersonName {
+  readonly first: string | undefined;
+  readonly last: string | undefined;
+  readonly [key: string]: unknown;
+}
+
+export function PersonName$$decode(value: unknown, at: string): PersonName {
+return { ...$rest(jsonRest(value, ["first", "last_name"], at), ["first", "last"]), first: Optional$$decode(jsonField(value, "first", at), "PersonName.first", String$$decode), last: Optional$$decode(jsonField(value, "last_name", at), "PersonName.last", String$$decode) };
+}
+
+export function PersonName$$encode(value: PersonName): unknown {
+return jsonObjectWithRest({ "first": Optional$$encode(value.first, String$$encode), "last_name": Optional$$encode(value.last, String$$encode) }, $rest(value, ["first", "last"]), ["first", "last_name"]);
+}
+
+export const PersonName$$self: Codec<PersonName> = { decode: PersonName$$decode, encode: PersonName$$encode };
+
+export function decodeName(text: string): PersonName {
+return JSON$$decode(PersonName$$self, text);
+}
+
+export function encodeName(name: PersonName): string {
+return JSON$$encode(PersonName$$self, name);
+}
+
+export function extraKeys(name: PersonName): readonly string[] {
+return Dictionary$sortedEntries($rest(name, ["first", "last"])).map(($0: readonly [string, unknown]) => $0[0]);
+}
+
+export function extraString(name: PersonName, key: string): string | undefined {
+const $t0 = $own($rest(name, ["first", "last"]), key);
+return ($t0 == null ? undefined : JSONValue$string($t0));
+}
+
+export function makeName(first: string, nickname: string): PersonName {
+return { ...$rest({ "nickname": String$$encode(nickname) }, ["first", "last"]), first: first, last: undefined };
+}
+
+export function renamed(name: PersonName, first: string): PersonName {
+return { ...$rest($rest(name, ["first", "last"]), ["first", "last"]), first: first, last: name.last };
+}
+

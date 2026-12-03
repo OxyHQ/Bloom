@@ -7,9 +7,16 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { Platform } from 'react-native';
+import { Platform, Pressable } from 'react-native';
 
-import { IDLE, type Interaction, InteractionContext, type Palette, paintedLeaf } from './paint';
+import {
+  IDLE,
+  type Interaction,
+  InteractionContext,
+  type Palette,
+  paintedLeaf,
+  pressedLeaves,
+} from './paint';
 import type { StyleOut } from './style';
 import type { LiveCondition } from './variants';
 
@@ -112,6 +119,34 @@ function TrackedStateHost({ host, out, states, palette, ...props }: StateHostPro
 }
 
 export const StateHost = Platform.OS === 'web' ? WebStateHost : TrackedStateHost;
+
+/**
+ * A pressable box whose only live variants are `pressed` ones on its own style
+ * (native): React Native's `Pressable` draws them from its own pressed state,
+ * `style={({ pressed }) => …}`, as an app writes it. No `StateHost`, no
+ * `InteractionContext` and no `Conditioned` leaf: a press re-renders the
+ * Pressable alone. Undefined when the box needs a `StateHost` (another state,
+ * another host, a paint that needs a leaf of its own).
+ */
+export function pressedByHost(
+  host: unknown,
+  out: StyleOut,
+  states: readonly LiveCondition[],
+  palette: Palette,
+  props: Record<string, unknown>,
+): [unknown, Record<string, unknown>] | undefined {
+  if (Platform.OS === 'web' || host !== Pressable || out.paint === undefined) return undefined;
+  if (states.length !== 1 || states[0] !== 'pressed') return undefined;
+  // A moving box's motion style (`Outer`) comes after its own, as `TrackedStateHost` puts it.
+  const motion = props.style as readonly unknown[] | undefined;
+  const own =
+    motion === undefined ? out.style : out.style === undefined ? motion : [out.style, ...motion];
+  const leaves = pressedLeaves(palette, { ...props, style: own, paint: out.paint });
+  if (leaves === undefined) return undefined;
+  const [idle, pressed] = leaves;
+  const style = ({ pressed: on }: { pressed: boolean }) => (on ? pressed.style : idle.style);
+  return [host, { ...idle, style }];
+}
 
 type Report = (key: keyof Interaction, on: boolean) => void;
 

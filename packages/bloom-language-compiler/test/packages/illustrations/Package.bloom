@@ -1,0 +1,7 @@
+// The art of test/illustration.test.tsx: `bloom gen illustrations svg --out Sources/Art`.
+let package = Package(
+  name: "Illustrations",
+  targets: [
+    .module("Art"),
+  ]
+)

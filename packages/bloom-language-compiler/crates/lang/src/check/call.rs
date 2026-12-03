@@ -77,6 +77,15 @@ impl Checker<'_> {
             }
             return Ty::Unit;
         }
+        // `Color(red: 0.5, green: 0.4, blue: 0.9)`, `Color(hex: "#8b5cf6")`: an app colour, unless
+        // the file names a `Color` of its own.
+        if let ExprKind::Name(name) = &call.callee.kind
+            && name == "Color"
+            && self.lookup("Color").is_none()
+            && !self.type_names.contains_key("Color")
+        {
+            return self.color_init(expr, call);
+        }
         let task_allowed = std::mem::take(&mut self.task_allowed);
         // What the call is expected to give, for a generic method's result (`uris.map { … }` where
         // `[Item]` is expected: the closure gives `Item`s).
@@ -190,8 +199,11 @@ impl Checker<'_> {
                     return match &info.kind {
                         LocalKind::Component { props } => self.component_call(expr, call, props),
                         LocalKind::View => self.view_call(expr, call, &info.ty),
-                        LocalKind::Import { hook: true } | LocalKind::ModuleFn
-                            if !matches!(info.kind, LocalKind::ModuleFn) || super::is_hook_name(name) =>
+                        // An imported hook, or a module function or constant named `use[A-Z]…`
+                        // (`private let useTextStyles = createTokenStyles { … }`): it runs on
+                        // every render, never cached behind the memo's sentinel.
+                        LocalKind::Import { hook: true } | LocalKind::ModuleFn | LocalKind::ModuleConst
+                            if matches!(info.kind, LocalKind::Import { .. }) || super::is_hook_name(name) =>
                         {
                             if !hook_allowed {
                                 self.report(
@@ -2506,6 +2518,7 @@ impl Checker<'_> {
                         mutable: true,
                         null: false,
                         nullable: false,
+                        rest: false,
                     });
                 }
                 RecordEntry::Spread(value) => {
@@ -2526,6 +2539,7 @@ impl Checker<'_> {
                                     mutable: true,
                                     null: false,
                                     nullable: false,
+                                    rest: false,
                                 });
                             }
                         }
@@ -3223,14 +3237,12 @@ impl Checker<'_> {
             }
             self.node_arg(&arg.value, param);
             // `Embed(c ? Text(…) : rows)`: Embed takes a React node, so Bloom views (one, or a
-            // list of them) cross as one, `toElement(…)`, as where any TS takes an element.
-            // A TS component's element given as is (`Embed(Chart(…))`) is one already; a value
-            // typed by one only (a closure giving `EmptyState(…)` or `Text(…)`) is a node.
-            let element_already = matches!(self.out.calls.get(&arg.value.id), Some(CallRes::Component))
-                || matches!(&arg.value.kind, ExprKind::Call(c) if matches!(&c.callee.kind, ExprKind::Name(n) if n == "Embed"));
+            // list of them) cross as one, `toElement(…)`, as where any TS takes an element. A TS
+            // component's call (`Embed(Chart(…))`) and an `Embed(…)` are views too (each is an
+            // `Embed` node at run time): its element is the TS element itself (`ts_tree`), never
+            // the node, which React cannot draw ("Objects are not valid as a React child").
             if ctor == "Embed"
                 && let Some(ty) = self.out.types.get(&arg.value.id).cloned()
-                && !(element_already && matches!(self.resolve(&ty), Ty::View(Some("embed"))))
                 && (self.is_view(&ty) || self.child_list(&ty).is_some())
             {
                 self.out.elements.insert(arg.value.id);
@@ -3362,6 +3374,7 @@ impl Checker<'_> {
                 mutable: true,
                 null: false,
                 nullable: false,
+                rest: false,
             },
             FieldDef {
                 name: "index".into(),
@@ -3370,6 +3383,7 @@ impl Checker<'_> {
                 mutable: true,
                 null: false,
                 nullable: false,
+                rest: false,
             },
         ];
         let row = self.object_type(&name, fields);
@@ -3511,7 +3525,15 @@ impl Checker<'_> {
                 let optional = kind.ends_with('?');
                 let ty = self.field_type(kind);
                 let default = if optional { FieldDefault::Undefined } else { FieldDefault::None };
-                FieldDef { name: key.to_string(), ty, default, mutable: true, null: false, nullable: false }
+                FieldDef {
+                    name: key.to_string(),
+                    ty,
+                    default,
+                    mutable: true,
+                    null: false,
+                    nullable: false,
+                    rest: false,
+                }
             })
             .collect();
         let ty = self.object_type(object, fields);
@@ -4222,6 +4244,13 @@ impl Checker<'_> {
             self.span_type((value.span, ty));
             return;
         }
+        // `.supportingLines(2)`: a count the runtime takes as a number, its range TypeScript's.
+        if ui::takes_number(&set.name)
+            && written_number(value).is_some_and(|number| number.parse::<u32>().is_ok())
+        {
+            self.expr(value, Some(&Ty::Int));
+            return;
+        }
         if let Some(number) = written_number(value) {
             // `.opacity(0.5)`: the rung of that value (`half`; `0.4` is `"40"`).
             let token =
@@ -4349,6 +4378,110 @@ impl Checker<'_> {
                 self.token_arg(value, set, modifier);
             }
         }
+    }
+
+    /// `Color(red:green:blue:)`, `Color(red:green:blue:opacity:)` (SwiftUI's sRGB, each channel a
+    /// `Double` from 0 to 1) or `Color(hex:)` (Bloom's, a `String`): an app colour, typed as a
+    /// colour (`Color`), so it goes wherever a colour token does. Written out, its value is
+    /// known here (`CallRes::Color`'s `argb`), and a hex that is none, or a channel outside 0 to
+    /// 1, is an error.
+    fn color_init(&mut self, expr: &Expr, call: &Call) -> Ty {
+        let color = Ty::Strings(ui::str_set("color"));
+        let labels: Vec<&str> =
+            call.args.iter().map(|a| a.label.as_ref().map_or("_", |l| l.name.as_str())).collect();
+        let hex = match labels.as_slice() {
+            ["hex"] => true,
+            ["red", "green", "blue"] | ["red", "green", "blue", "opacity"] => false,
+            _ => {
+                self.args_unchecked(call);
+                self.report(
+                    Diagnostic::error(
+                        "B0207",
+                        call.callee.span,
+                        "`Color(…)` takes `red:green:blue:` (and `opacity:`), or `hex:`",
+                    )
+                    .label("no such initializer")
+                    .help("write `Color(red: 0.55, green: 0.36, blue: 0.96)` or `Color(hex: \"#8b5cf6\")`")
+                    .docs(ui::token_docs(&ui::str_set("color"))),
+                );
+                self.out.types.insert(expr.id, color.clone());
+                return color;
+            }
+        };
+        if call.trailing.is_some() {
+            self.report(
+                Diagnostic::error("B0207", call.callee.span, "`Color(…)` takes no closure")
+                    .label("a trailing closure")
+                    .help("write its channels or its hex as arguments: `Color(hex: \"#8b5cf6\")`")
+                    .docs(ui::token_docs(&ui::str_set("color"))),
+            );
+        }
+        let argb = if hex {
+            let value = &call.args[0].value;
+            self.expr(value, Some(&Ty::Str));
+            match &value.kind {
+                ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => {
+                    let text = super::plain_text(parts);
+                    let argb = hex_argb(&text);
+                    if argb.is_none() {
+                        self.report(
+                            Diagnostic::error("B0502", value.span, format!("`{text}` is no hex colour"))
+                                .label("not `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`")
+                                .help(
+                                    "write the colour's hex, its alpha last: `\"#8b5cf6\"`, `\"#8b5cf680\"`",
+                                )
+                                .docs(ui::token_docs(&ui::str_set("color"))),
+                        );
+                    }
+                    argb
+                }
+                _ => None,
+            }
+        } else {
+            let mut bytes = Vec::new();
+            for arg in &call.args {
+                self.expr(&arg.value, Some(&Ty::Float));
+                let written = match &arg.value.kind {
+                    ExprKind::Int(n) => Some(*n as f64),
+                    ExprKind::Float(f) => Some(*f),
+                    ExprKind::Unary(UnaryOp::Neg, inner) => match inner.kind {
+                        ExprKind::Int(n) => Some(-(n as f64)),
+                        ExprKind::Float(f) => Some(-f),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(v) = written
+                    && !(0.0..=1.0).contains(&v)
+                {
+                    let label = arg.label.as_ref().map_or("", |l| l.name.as_str());
+                    self.report(
+                        Diagnostic::error(
+                            "B0502",
+                            arg.value.span,
+                            format!("`{label}:` is a fraction from 0 to 1, not {v}"),
+                        )
+                        .label("outside 0 to 1")
+                        .help(if v > 1.0 && v <= 255.0 {
+                            format!("a byte is the fraction {v} / 255, or write the colour as `Color(hex:)`")
+                        } else {
+                            "write a fraction from 0 to 1".to_string()
+                        })
+                        .docs(ui::token_docs(&ui::str_set("color"))),
+                    );
+                }
+                bytes.push(written.map(channel_byte));
+            }
+            if bytes.len() == 3 {
+                bytes.push(Some(255));
+            }
+            match bytes.as_slice() {
+                [Some(r), Some(g), Some(b), Some(a)] => Some(a << 24 | r << 16 | g << 8 | b),
+                _ => None,
+            }
+        };
+        self.out.calls.insert(expr.id, CallRes::Color { hex, argb });
+        color
     }
 
     fn task(&mut self, expr: &Expr, call: &Call, name: &Ident, recv: &Ty, allowed: bool) -> Ty {
@@ -5333,6 +5466,28 @@ fn written_number(value: &Expr) -> Option<String> {
     }
 }
 
+/// A colour written as a hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`: CSS's, the alpha last) as
+/// `0xAARRGGBB`; `None` when it is no hex.
+pub(crate) fn hex_argb(text: &str) -> Option<u32> {
+    let digits = text.strip_prefix('#')?;
+    if !digits.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let full: String = match digits.len() {
+        3 | 4 => digits.chars().flat_map(|c| [c, c]).collect(),
+        6 | 8 => digits.to_string(),
+        _ => return None,
+    };
+    let rgb = u32::from_str_radix(&full[..6], 16).ok()?;
+    let alpha = if full.len() == 8 { u32::from_str_radix(&full[6..], 16).ok()? } else { 0xff };
+    Some(alpha << 24 | rgb)
+}
+
+/// A channel from 0 to 1 as a byte, clamped (SwiftUI's `Color(red:green:blue:)`).
+pub(crate) fn channel_byte(value: f64) -> u32 {
+    (value.clamp(0.0, 1.0) * 255.0).round() as u32
+}
+
 /// `1st`, `2nd`, `3rd`, `4th`…
 fn ordinal(n: usize) -> String {
     let suffix = match (n % 10, n % 100) {
@@ -5515,9 +5670,32 @@ pub(super) fn js_spelling(
         bare = inner;
     }
     let recv_text = text(bare.span);
+    // A subscript's receiver as written: `(xs ?? []).slice(0, 5)` is `(xs ?? [])[0..<5]`, never
+    // `xs ?? [][0..<5]` (the slice of `[]`). A receiver of `.member` is a postfix operand already.
+    let postfix = text(receiver.span);
     let plain: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_none() && !a.spread).collect();
     let unlabelled = plain.len() == call.args.len();
     let arg = |i: usize| plain.get(i).map(|a| text(a.value.span));
+    // A range's bound: in parentheses unless it is one operand already (`xs.slice(a ?? 0, n)` is
+    // `xs[(a ?? 0)..<n]`; `a ?? 0..<n` is `a ?? (0..<n)`).
+    let bound = |i: usize| {
+        plain.get(i).map(|a| {
+            let operand = matches!(
+                a.value.kind,
+                ExprKind::Int(_)
+                    | ExprKind::Float(_)
+                    | ExprKind::Name(_)
+                    | ExprKind::Paren(_)
+                    | ExprKind::Field(..)
+                    | ExprKind::OptField(..)
+                    | ExprKind::Index(..)
+                    | ExprKind::OptIndex(..)
+                    | ExprKind::Call(_)
+                    | ExprKind::Force(_)
+            );
+            if operand { text(a.value.span) } else { format!("({})", text(a.value.span)) }
+        })
+    };
     // The call from its member's name to its end, as written.
     let tail = |name: &str, args: String| -> String { format!("{name}({args})") };
     let trailing = call.trailing.is_some();
@@ -5553,11 +5731,13 @@ pub(super) fn js_spelling(
             ("firstIndex(of:)", tail("firstIndex", format!("of: {}", arg(0)?)))
         }
         (Ty::List(_), "at", 1, true) => ("element(at:)", tail("element", format!("at: {}", arg(0)?))),
-        (Ty::List(_), "slice", 2, true) => ("xs[a..<b]", format!("@{recv_text}[{}..<{}]", arg(0)?, arg(1)?)),
-        (Ty::Str | Ty::Strings(_), "slice", 2, true) => {
-            ("s[a..<b]", format!("@{recv_text}[{}..<{}]", arg(0)?, arg(1)?))
+        (Ty::List(_), "slice", 2, true) => {
+            ("xs[a..<b]", format!("@{postfix}[{}..<{}]", bound(0)?, bound(1)?))
         }
-        (Ty::Str | Ty::Strings(_), "slice", 1, true) => ("s[a...]", format!("@{recv_text}[{}...]", arg(0)?)),
+        (Ty::Str | Ty::Strings(_), "slice", 2, true) => {
+            ("s[a..<b]", format!("@{postfix}[{}..<{}]", bound(0)?, bound(1)?))
+        }
+        (Ty::Str | Ty::Strings(_), "slice", 1, true) => ("s[a...]", format!("@{postfix}[{}...]", bound(0)?)),
         // A JS match array has no Swift spelling to rewrite to: said, not fixed.
         (Ty::Str | Ty::Strings(_), "match", 1, true) => {
             ("firstMatch(of:)` or `matches(of:)` with a `Regex", "!".into())

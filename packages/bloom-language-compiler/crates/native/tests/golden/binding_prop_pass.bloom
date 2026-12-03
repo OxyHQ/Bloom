@@ -1,0 +1,22 @@
+// A `Binding` prop passed where a binding is wanted passes the binding itself (`InputOtp(code)`,
+// a child view's `Binding` prop), while `@Binding var` reads its value.
+struct CodeStep: View {
+  let code: Binding<String>
+  @Binding var label: String
+
+  var body: some View {
+    VStack {
+      Text(label)
+      InputOtp(code)
+      CodeField(code: code)
+    }
+  }
+}
+
+struct CodeField: View {
+  let code: Binding<String>
+
+  var body: some View {
+    InputOtp(code)
+  }
+}

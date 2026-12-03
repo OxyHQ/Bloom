@@ -159,6 +159,7 @@ impl Checker<'_> {
                 mutable: *mutable,
                 null: false,
                 nullable: false,
+                rest: false,
             });
         }
         self.generics.clear();

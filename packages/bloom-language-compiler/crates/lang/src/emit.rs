@@ -295,6 +295,9 @@ struct Emitter<'a> {
     /// The names of the file's lowered functions (`Client$send$0$to`): a `@jsClass` member's
     /// is found among them (`Self::lowered_member`).
     own_fns: HashSet<String>,
+    /// The standard library's views that only React draws (`dom::REACT_STD_VIEWS`), by the name
+    /// this file imports them as: on the DOM renderer, a call of one is B0960.
+    react_std_views: HashSet<String>,
     /// The file's own views with TS hooks (`let user = useAuth()`): on the DOM, a view calling one
     /// draws it through the React host that runs them (`$hooked`).
     hooked_views: HashSet<String>,
@@ -418,6 +421,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             .filter(|i| matches!(i.kind, ItemKind::View(_) | ItemKind::Const(_)))
             .map(|i| i.kind.name().name.clone())
             .collect(),
+        react_std_views: dom::react_std_views(file),
         own_fns: file
             .items
             .iter()
@@ -888,6 +892,11 @@ fn helper_text(name: &str) -> &'static str {
         }
         "index" => {
             "function $index(index: number): number | undefined {\n  return index < 0 ? undefined : index;\n}"
+        }
+        // A `@rest` field's value: the struct's object less its named keys, each an own key (a wire
+        // `"__proto__"` too: `fromEntries` defines it, where `out[key] =` would set the prototype).
+        "rest" => {
+            "function $rest(value: object, named: readonly string[]): Readonly<Record<string, unknown>> {\n  return Object.fromEntries(Object.entries(value).filter(([key]) => !named.includes(key)));\n}"
         }
         "errorField" => {
             "function $errorField(error: unknown, name: \"message\" | \"name\"): string {\n  if (typeof error !== \"object\" || error === null) return String(error);\n  const value = (error as Record<string, unknown>)[name];\n  if (typeof value === \"string\") return value;\n  const kind = (error as { kind?: unknown }).kind;\n  if (typeof kind === \"string\") return kind;\n  return name === \"name\" ? (error.constructor?.name ?? \"Error\") : String(error);\n}"
@@ -1473,6 +1482,15 @@ impl<'a> Emitter<'a> {
             Ty::Binding(t) => {
                 self.type_imports.entry(LANGUAGE.into()).or_default().insert("Binding".into());
                 format!("Binding<{}>", self.ts_type(t))
+            }
+            // A colour: a role, a role at an opacity, or an app colour (`Color(hex:)`), as the
+            // runtime paints each (React's `InkToken`; a CSS string on the DOM renderer).
+            Ty::Strings(set) if set.token && set.name == "color" => {
+                if self.options.renderer == crate::Renderer::Dom {
+                    return "string".into();
+                }
+                self.type_imports.entry(LANGUAGE.into()).or_default().insert("InkToken".into());
+                "InkToken".into()
             }
             Ty::Strings(set) => set.values.iter().map(|v| string_literal(v)).collect::<Vec<_>>().join(" | "),
             // A `Foreign<"…">` alias the file declares or imports: its name (`foreign_aliases`).
@@ -2338,6 +2356,31 @@ impl<'a> Emitter<'a> {
         format!("{props_name}<{}>", args.join(", "))
     }
 
+    /// A struct's `@rest` field (by `ty`, optional or not): its name, and the named keys its
+    /// value leaves out as a TS array (`["first", "last"]`).
+    fn rest_of(&self, ty: &Ty) -> Option<(String, String)> {
+        let ty = match ty {
+            Ty::Option(inner) => &**inner,
+            other => other,
+        };
+        let Ty::Adt(def, _) = ty else { return None };
+        let fields = match &self.ck.defs.get(*def)?.kind {
+            DefKind::Struct(fields) => fields,
+            _ => return None,
+        };
+        let rest = fields.iter().find(|f| f.rest)?;
+        let named: Vec<String> = fields.iter().filter(|f| !f.rest).map(|f| string_literal(&f.name)).collect();
+        Some((rest.name.clone(), format!("[{}]", named.join(", "))))
+    }
+
+    /// `$rest(value, [named])`: a `@rest` field's value read from its struct's object.
+    fn rest_read(&mut self, value: Frag, named: &str) -> Frag {
+        self.helpers.insert("rest");
+        let mut out = Frag::of("$rest(");
+        out.f(value).s(&format!(", {named})"));
+        out
+    }
+
     fn def_of(&self, name: &str) -> Option<DefId> {
         self.ck.defs.iter().position(|d| d.name == name && d.origin == Origin::Local)
     }
@@ -2355,12 +2398,18 @@ impl<'a> Emitter<'a> {
             );
         }
         let vars = self.ck.swift_structs.contains(&def);
-        let fields: Vec<String> = self.ck.defs[def]
+        let mut fields: Vec<String> = self.ck.defs[def]
             .fields()
             .to_vec()
             .iter()
+            .filter(|f| !f.rest)
             .map(|f| format!("  {}", self.ts_field(f, vars)))
             .collect();
+        // `@rest`: the object's other keys are its own (`{ …named } & { readonly [key: string]:
+        // unknown }`), as the wire's are.
+        if self.ck.defs[def].fields().iter().any(|f| f.rest) {
+            fields.push("  readonly [key: string]: unknown;".into());
+        }
         Frag::at(
             s.name.span,
             format!(
@@ -4288,6 +4337,18 @@ impl<'a> Emitter<'a> {
         props
     }
 
+    /// `Embed(x)` with nothing else (no label, spread, builder or modifier): `x`.
+    fn bare_embed<'e>(&self, expr: &'e Expr) -> Option<&'e Expr> {
+        let ExprKind::Call(call) = &expr.kind else { return None };
+        if self.ck.calls.get(&expr.id) != Some(&CallRes::Node("Embed")) || call.trailing.is_some() {
+            return None;
+        }
+        match call.args.as_slice() {
+            [arg] if arg.label.is_none() && !arg.spread => Some(&arg.value),
+            _ => None,
+        }
+    }
+
     /// Whether `expr` is a tree of TS components alone (`Suspense(fallback: none) { Panel(…) }`):
     /// no modifier, no Bloom node and no branch in it, so it is a React element as TS writes it.
     fn ts_tree(&self, expr: &Expr) -> bool {
@@ -4402,6 +4463,15 @@ impl<'a> Emitter<'a> {
             let location = self.expr(&location.value);
             out.s("{ color: ").f(color).s(", location: ").f(location).s(" }");
             return out;
+        }
+        // `Embed(x)` where TS takes a React element: `x`'s element alone (the TS element, or
+        // `toElement(x)`), never `toElement(Embed(…))` around it.
+        if self.ck.elements.contains(&expr.id)
+            && self.hoisting != Some(expr.id)
+            && let Some(inner) = self.bare_embed(expr)
+            && self.ck.elements.contains(&inner.id)
+        {
+            return self.expr(inner);
         }
         // A tree of TS components alone where TS takes a React element: the TS element itself,
         // as the TS wrote it (no `LanguageRoot`, no `Embed` layers).
@@ -5577,6 +5647,22 @@ impl<'a> Emitter<'a> {
             }
             return out;
         }
+        // `name.extra` of a `@rest` field: the object less its named keys.
+        if res == Some(FieldRes::Field)
+            && let Some((rest, named)) = self.rest_of(&self.expr_ty(object))
+            && rest == name.name
+        {
+            if opt || self.ck.chain_links.contains(&object.id) {
+                let value = self.path_or_temp(object);
+                let read = self.rest_read(Frag::of(value.clone()), &named);
+                let mut out = Frag::of(format!("({value} == null ? undefined : "));
+                out.f(read).s(")");
+                self.guarded.insert(expr.id);
+                return out;
+            }
+            let value = self.expr(object);
+            return self.rest_read(value, &named);
+        }
         let wraps = match &res {
             Some(FieldRes::Extension(_) | FieldRes::Witness { .. }) => true,
             Some(FieldRes::Prop { recv, name: prop }) => !matches!(
@@ -6406,13 +6492,14 @@ impl<'a> Emitter<'a> {
     /// Whether the struct `def` may be the TS value itself (`ts_passes`): a plain object at
     /// runtime, and not `Hashable`, whose key (`hashKey`) reads every field the object has; nor
     /// with a fixed `let`, which the TS value may lack or hold otherwise (the copy writes its
-    /// literal).
+    /// literal); nor with a `@rest` field, whose copy spreads the TS object's other keys under its
+    /// named fields.
     fn plain_struct(&self, def: DefId) -> bool {
         let d = &self.ck.defs[def];
         d.class.is_none()
             && !d.hashable
             && !self.ck.transparent.contains(&def)
-            && d.fields().iter().all(|f| f.fixed().is_none())
+            && d.fields().iter().all(|f| f.fixed().is_none() && !f.rest)
     }
 
     /// A TS value `value` (of `src`) as the Bloom struct `dst` of its declared fields alone, a copy;
@@ -6450,9 +6537,10 @@ impl<'a> Emitter<'a> {
                 let deep = deep || self.ck.defs[*d].hashable;
                 let fields = |this: &Self, value: &str, open: &mut Vec<(DefId, DefId, bool)>| {
                     let have = this.ck.defs[*s].fields();
-                    let fields: Vec<String> = this.ck.defs[*d]
+                    let mut fields: Vec<String> = this.ck.defs[*d]
                         .fields()
                         .iter()
+                        .filter(|f| !f.rest)
                         .map(|f| {
                             let read = member_path(value, &f.name);
                             let inner = match (f.fixed(), have.iter().find(|h| h.name == f.name)) {
@@ -6474,6 +6562,10 @@ impl<'a> Emitter<'a> {
                             format!("{}: {inner}", prop_key(&f.name))
                         })
                         .collect();
+                    // A `@rest` struct keeps the TS object's other keys: they are its own.
+                    if this.ck.defs[*d].fields().iter().any(|f| f.rest) {
+                        fields.insert(0, format!("...{value}"));
+                    }
                     format!("({{ {} }})", fields.join(", "))
                 };
                 open.push((*s, *d, false));
@@ -6501,9 +6593,10 @@ impl<'a> Emitter<'a> {
                     return value.to_string();
                 }
                 let deep = deep || self.ck.defs[*d].hashable;
-                let fields: Vec<String> = self.ck.defs[*d]
+                let mut fields: Vec<String> = self.ck.defs[*d]
                     .fields()
                     .iter()
+                    .filter(|f| !f.rest)
                     .map(|f| {
                         let read = member_path(value, &f.name);
                         let inner = match f.fixed() {
@@ -6516,6 +6609,9 @@ impl<'a> Emitter<'a> {
                         format!("{}: {inner}", prop_key(&f.name))
                     })
                     .collect();
+                if self.ck.defs[*d].fields().iter().any(|f| f.rest) {
+                    fields.insert(0, format!("...({value} as object)"));
+                }
                 format!("({{ {} }})", fields.join(", "))
             }
             (Ty::Option(a), Ty::Option(b)) => {
@@ -7176,7 +7272,8 @@ impl<'a> Emitter<'a> {
                 } else if let Some(trailing) = &call.trailing {
                     // A trailing `for` fills a rest parameter as its parent's own children.
                     let rest = crate::ui::signature(ctor).last().is_some_and(|p| p.starts_with("..."));
-                    values.extend(self.children_spreading(&trailing.body, rest));
+                    let runs = matches!(ctor, "Text" | "RawText");
+                    values.extend(self.children_spreading(&trailing.body, rest, runs));
                 }
                 let mut out = Frag::at(call.callee.span, ctor);
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
@@ -7497,6 +7594,29 @@ impl<'a> Emitter<'a> {
             }
             // `Task.yield()`: a promise that settles on the next microtask.
             CallRes::TaskYield => Frag::of("Promise.resolve()"),
+            // `Color(hex:)` / `Color(red:green:blue:opacity:)`: the runtime's app colour (React's
+            // `AppColorToken`, the DOM renderer's CSS string), a known value as its hex.
+            CallRes::Color { hex, argb } => {
+                let dom = self.options.renderer == crate::Renderer::Dom;
+                if let Some(argb) = argb {
+                    let text = argb_hex(argb);
+                    if dom {
+                        return Frag::of(string_literal(&text));
+                    }
+                    self.import_name(LANGUAGE, "colorHex");
+                    return Frag::of(format!("colorHex({})", string_literal(&text)));
+                }
+                let name = if hex { "colorHex" } else { "colorRGB" };
+                if dom {
+                    self.dom_import(name);
+                } else {
+                    self.import_name(LANGUAGE, name);
+                }
+                let values: Vec<Frag> = call.args.iter().map(|a| self.expr(&a.value)).collect();
+                let mut out = Frag::at(call.callee.span, name);
+                out.f(Frag::join(values, ", ").wrap("(", ")"));
+                out
+            }
             // `Int(exactly: x)`: `(Number.isInteger(x) ? x : undefined)`, `x` read once.
             CallRes::Exactly => {
                 let Some(arg) = call.args.first() else { return Frag::of("undefined") };
@@ -7629,6 +7749,10 @@ impl<'a> Emitter<'a> {
         let given: HashMap<&str, &Expr> =
             call.args.iter().filter_map(|a| a.label.as_ref().map(|l| (l.name.as_str(), &a.value))).collect();
         let mut entries: Vec<Frag> = Vec::new();
+        // A `@rest` field's value: spread first (`{ ...$rest(extra, [named]), first: … }`), so the
+        // named fields are the object's own and the others its keys.
+        let rest_named = self.rest_of(&Ty::Adt(def, Vec::new())).map(|(_, named)| named);
+        let mut rest_value: Option<Frag> = None;
         if partial {
             for arg in call.args.iter().filter(|a| a.spread) {
                 let mut entry = Frag::of("...");
@@ -7651,6 +7775,15 @@ impl<'a> Emitter<'a> {
             }
             for field in &fields {
                 if given.contains_key(field.name.as_str()) {
+                    continue;
+                }
+                if field.rest {
+                    // A spread struct's other keys (the last spread's), or the default.
+                    rest_value = match spreads.last() {
+                        Some((subject, _, true)) => Some(Frag::of(format!("({subject} ?? {{}})"))),
+                        Some((subject, _, false)) => Some(Frag::of(subject.clone())),
+                        None => self.field_default(field),
+                    };
                     continue;
                 }
                 // `QueryOptions(queryKey:, queryFn:)`: an option left out is not in the object,
@@ -7691,6 +7824,10 @@ impl<'a> Emitter<'a> {
         }
         for arg in &call.args {
             if let Some(label) = &arg.label {
+                if rest_named.is_some() && fields.iter().any(|f| f.rest && f.name == label.name) {
+                    rest_value = Some(self.expr(&arg.value));
+                    continue;
+                }
                 // `enabled: none` given for a field that may be absent is left out, as a field
                 // not given is.
                 if matches!(arg.value.kind, ExprKind::None)
@@ -7718,6 +7855,11 @@ impl<'a> Emitter<'a> {
                 entry.f(value);
                 entries.push(entry);
             }
+        }
+        if let (Some(named), Some(value)) = (&rest_named, rest_value) {
+            let mut entry = Frag::of("...");
+            entry.f(self.rest_read(value, named));
+            entries.insert(0, entry);
         }
         if entries.is_empty() { Frag::of("{}") } else { Frag::join(entries, ", ").wrap("{ ", " }") }
     }
@@ -8186,7 +8328,7 @@ impl<'a> Emitter<'a> {
 
     /// A builder's lines as children: views, `if`/`match` (one slot each), `for` (a list).
     fn children(&mut self, stmts: &[Stmt]) -> Vec<Frag> {
-        self.children_spreading(stmts, false)
+        self.children_spreading(stmts, false, false)
     }
 
     /// [`Self::children`]; `rest`: they fill a rest parameter, so a last `for` whose
@@ -8194,7 +8336,10 @@ impl<'a> Emitter<'a> {
     /// (`...xs.map(…)`): its items are the parent's children, keyed by their `.id()`
     /// as in a list, with no list slot (`Presence`, one fiber) around them. Nothing
     /// follows them, so no sibling shifts when the list's length changes.
-    fn children_spreading(&mut self, stmts: &[Stmt], rest: bool) -> Vec<Frag> {
+    /// `runs`: they are a `Text`'s runs (`Text { for p in parts { … } }`), which are
+    /// never a list: every `for` is spread, each iteration's runs flattened in order
+    /// (`...xs.flatMap(…)` when it draws more than one), wherever it stands.
+    fn children_spreading(&mut self, stmts: &[Stmt], rest: bool, runs: bool) -> Vec<Frag> {
         let last = stmts.iter().rposition(|s| matches!(s.kind, StmtKind::Expr(_) | StmtKind::For(_)));
         let mut out = Vec::new();
         for (index, stmt) in stmts.iter().enumerate() {
@@ -8251,6 +8396,7 @@ impl<'a> Emitter<'a> {
                     self.bufs.push(Vec::new());
                     let children = self.children(&f.body.stmts);
                     let stmts = self.bufs.pop().expect("the loop");
+                    let many = children.len() != 1;
                     let value = if children.len() == 1 {
                         children.into_iter().next().expect("one")
                     } else {
@@ -8266,13 +8412,24 @@ impl<'a> Emitter<'a> {
                         b.s("return ").f(value).s(";\n}");
                         b
                     };
-                    let spread = rest
-                        && last == Some(index)
-                        && matches!(f.body.stmts.as_slice(), [.., Stmt { kind: StmtKind::Expr(e), .. }] if plain_item(e))
-                        && f.body.stmts.iter().filter(|s| !matches!(s.kind, StmtKind::Let(_))).count() == 1;
+                    let spread = runs
+                        || rest
+                            && last == Some(index)
+                            && matches!(f.body.stmts.as_slice(), [.., Stmt { kind: StmtKind::Expr(e), .. }] if plain_item(e))
+                            && f.body.stmts.iter().filter(|s| !matches!(s.kind, StmtKind::Let(_))).count()
+                                == 1;
                     let mut line = if spread { Frag::of("...") } else { Frag::default() };
-                    let map = if counted.is_some() { ", " } else { ".map(" };
+                    let map = if counted.is_some() {
+                        ", "
+                    } else if runs && many {
+                        ".flatMap("
+                    } else {
+                        ".map("
+                    };
                     line.f(iter).mark(stmt.span).s(&format!("{map}({target}) => ")).f(body).s(")");
+                    if runs && many && counted.is_some() {
+                        line.s(".flat()");
+                    }
                     out.push(line);
                 }
                 _ => {}
@@ -8618,6 +8775,16 @@ impl Emitter<'_> {
                         let parts = fields
                             .iter()
                             .map(|f| {
+                                // A `@rest` field: the objects' other keys.
+                                if f.rest
+                                    && let Some((_, named)) = self.rest_of(ty)
+                                {
+                                    let (ra, rb) = (
+                                        self.rest_read(Frag::of(a), &named).text,
+                                        self.rest_read(Frag::of(b), &named).text,
+                                    );
+                                    return self.equal(&ra, &rb, &substitute(&f.ty, args), seen);
+                                }
                                 self.equal(
                                     &member_path(a, &f.name),
                                     &member_path(b, &f.name),
@@ -11551,5 +11718,15 @@ fn route_param_kind(ty: &Ty, defaulted: bool) -> Option<&'static str> {
         (Ty::Float, true) => Some("number?"),
         (Ty::Bool, true) => Some("bool?"),
         _ => None,
+    }
+}
+
+/// `0xAARRGGBB` as CSS's hex: `#rrggbb`, or `#rrggbbaa` when it is not opaque.
+fn argb_hex(argb: u32) -> String {
+    let alpha = argb >> 24;
+    if alpha == 0xff {
+        format!("#{:06x}", argb & 0xff_ffff)
+    } else {
+        format!("#{:06x}{alpha:02x}", argb & 0xff_ffff)
     }
 }

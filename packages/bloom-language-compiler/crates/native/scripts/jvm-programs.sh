@@ -5,7 +5,7 @@
 # calls (Std.kt, Builtins.kt, InPlace.kt) and the JVM stubs, and run by its harness
 # (tests/jvm/<Name>Conformance.kt) against the TypeScript test's values.
 # BLOOM_NATIVE: the bloom-native binary (default: built from this checkout, in CARGO_TARGET_DIR).
-# Uses the Kotlin compiler from the native backend's Gradle cache (GRADLE_USER_HOME_DIR).
+# Uses the Kotlin compiler from the Gradle cache (GRADLE_USER_HOME_DIR, else GRADLE_USER_HOME, else ~/.gradle).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 C=$(cd "$HERE/../.." && pwd)
@@ -13,7 +13,7 @@ if [ -z "${BLOOM_NATIVE:-}" ]; then
   cargo build -q --manifest-path "$C/Cargo.toml" -p bloom_native
   BLOOM_NATIVE="${CARGO_TARGET_DIR:-$C/target}/debug/bloom-native"
 fi
-G=${GRADLE_USER_HOME_DIR:-$HOME/.local/share/bloom-lang/nativebackend/gradle-home}/caches/modules-2/files-2.1
+G=${GRADLE_USER_HOME_DIR:-${GRADLE_USER_HOME:-$HOME/.gradle}}/caches/modules-2/files-2.1
 jar() { find "$G/$1" -name "*.jar" ! -name "*sources*" | sort | tail -1; }
 STDLIB=$(jar org.jetbrains.kotlin/kotlin-stdlib/2.2.10)
 COROUTINES=$(jar org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm)
@@ -93,4 +93,6 @@ done
 bash "$HERE/scripts/data-conformance.sh" || status=1
 # The runtime's image sources (an id through the app's resolver) against Bloom's isImageUrl.
 bash "$HERE/scripts/image-sources-conformance.sh" || status=1
+# A grid's column count (ResponsiveGrid's rule).
+bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
 exit $status

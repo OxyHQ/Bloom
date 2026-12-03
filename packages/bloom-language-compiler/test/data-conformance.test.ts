@@ -20,10 +20,13 @@
  *   `interval=`, `focus=false`, `enabled=false`, `keep`, `select=count|first`, `placeholder=<v>`.
  * - `paged <id> <key> <fetcher> last=<n> [options]` (pages numbered from 0), `more <op> <id>`,
  *   `refetch <op> <id>`.
+ * - `updatewhere <prefix> (merge <object>|none)`: `update(where:)` of the keys starting with
+ *   `<prefix>`, merging `<object>` into each value.
  * - `get|set|update (append <v>|none)|invalidate [exact] [refetch=all|none]|cancel|remove|holds|hash <key>`,
  *   `prefix <key> <prefix>`, `capture <key>` / `same <key>` (identity of the value held).
  * - `fetch|prefetch <op> <key> <fetcher> [stale=] [retry=]`, `refetchkeys <op> <key>`,
- *   `mutate <op> <key> <input> <fetcher> [optimistic=<key>:<v>]` (Data.bloom's `Mutation`),
+ *   `mutate <op> <key> <input> <fetcher> [optimistic=<key>:<v>] [optimisticwhere=<prefix>:<object>]`
+ *   (Data.bloom's `Mutation`; the second merges `<object>` by `update(where:)`),
  *   `pendingargs <key>`, `await <op>`.
  * - `advance <ms>`, `focus`, `blur`, `online`, `offline`.
  * - `@Model` stores (models.ts's externs): `persister <name>` (a durable copy in memory, kept across
@@ -78,6 +81,7 @@ import {
   queryRollback,
   querySet,
   queryUpdate,
+  queryUpdateWhere,
   realtimeListen,
   type SourceHandle,
   sourceMake,
@@ -423,6 +427,16 @@ async function runScenario(source: string): Promise<string> {
           queryUpdate<unknown[]>(queryCache, key(), (old) => [...(old ?? []), item]);
         }
         break;
+      case 'updatewhere': {
+        const prefix = key();
+        const patch = args[1] === 'none' ? undefined : JSON.parse(args[2] as string);
+        queryUpdateWhere<Record<string, unknown>>(
+          queryCache,
+          (k) => keyStartsWith(k, prefix),
+          (old) => (patch === undefined ? undefined : { ...old, ...patch }),
+        );
+        break;
+      }
       case 'invalidate': {
         const refetch = args.find((w) => w.startsWith('refetch='))?.slice(8) ?? 'active';
         queryInvalidate(queryCache, key(), args.includes('exact'), undefined, refetch);
@@ -478,6 +492,7 @@ async function runScenario(source: string): Promise<string> {
         const input = JSON.parse(args[2] as string);
         const f = fetcher(args[3] as string);
         const optimistic = args.find((w) => w.startsWith('optimistic='))?.slice(11);
+        const optimisticWhere = args.find((w) => w.startsWith('optimisticwhere='))?.slice(16);
         start(
           args[0] as string,
           (async () => {
@@ -490,6 +505,18 @@ async function runScenario(source: string): Promise<string> {
               const value = JSON.parse(optimistic.slice(at + 1));
               record = queryOptimistic(queryCache, () =>
                 queryUpdate(queryCache, target, () => value),
+              );
+            }
+            if (optimisticWhere !== undefined) {
+              const at = optimisticWhere.indexOf(']:') + 1;
+              const prefix = JSON.parse(optimisticWhere.slice(0, at)) as Key;
+              const patch = JSON.parse(optimisticWhere.slice(at + 1));
+              record = queryOptimistic(queryCache, () =>
+                queryUpdateWhere<Record<string, unknown>>(
+                  queryCache,
+                  (k) => keyStartsWith(k, prefix),
+                  (old) => ({ ...old, ...patch }),
+                ),
               );
             }
             try {

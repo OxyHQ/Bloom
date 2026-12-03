@@ -1,10 +1,10 @@
 import type { BloomSize, BloomTone } from '@oxy.so/bloom/appearance';
-import { RangeSlider as BloomRangeSlider, Slider as BloomSlider } from '@oxy.so/bloom/slider';
 
 import type { Binding } from '../binding';
 import { Node, type ViewModifiers } from '../node';
 import { resolveSpace, type ColorToken, type SpaceToken } from '../tokens';
 import { type ControlDraw, type ControlRenderer, defineControls } from './draw';
+import { RangeSliderHost, SliderHost } from './slider-hosts';
 
 /** A value on a continuum, or a range of one (Bloom `slider`). */
 export type SliderKind = 'slider' | 'rangeSlider';
@@ -84,10 +84,10 @@ function sliderProps(d: ControlDraw): Record<string, unknown> {
   return props;
 }
 
-function draw(host: unknown) {
+function draw(host: unknown, range: boolean) {
   return (d: ControlDraw) => {
     const props = sliderProps(d);
-    if (host === BloomRangeSlider) {
+    if (range) {
       const labels = d.own('labels')?.value as { lower: string; upper: string } | undefined;
       props.thumbLabels = labels === undefined ? undefined : [labels.lower, labels.upper];
     }
@@ -100,7 +100,7 @@ function draw(host: unknown) {
 }
 
 const SLIDERS: Record<SliderKind, ControlRenderer> = {
-  slider: draw(BloomSlider),
-  rangeSlider: draw(BloomRangeSlider),
+  slider: draw(SliderHost, false),
+  rangeSlider: draw(RangeSliderHost, true),
 };
 defineControls(SLIDERS);

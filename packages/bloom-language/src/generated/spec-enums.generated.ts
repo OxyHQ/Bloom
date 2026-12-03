@@ -1458,6 +1458,9 @@ export const ENUMS = {
     "comfortable",
     "compact"
   ],
+  "supportingLines": [
+    "adaptive"
+  ],
   "mailComposeStyle": [
     "sheet",
     "docked"

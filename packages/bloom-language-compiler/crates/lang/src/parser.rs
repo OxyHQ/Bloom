@@ -708,7 +708,7 @@ impl<'s, 'i> Parser<'s, 'i> {
         let mut modifiers = Modifiers::default();
         loop {
             match self.tok().clone() {
-                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || matches!(n.as_str(), "extern" | "jsOptions" | "jsNull" | "jsTag" | "jsClass" | "available" | "propertyWrapper" | "unknownCase")) =>
+                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || matches!(n.as_str(), "extern" | "jsOptions" | "jsNull" | "jsTag" | "jsClass" | "available" | "propertyWrapper" | "unknownCase" | "rest")) =>
                 {
                     let start = self.bump();
                     let name = self.ident("an attribute");
@@ -4312,8 +4312,10 @@ impl<'s, 'i> Parser<'s, 'i> {
                 has_in = true;
             }
         }
-        // `{ (post: Post) in … }`: one parameter in parentheses (Swift's way), not a 1-tuple.
-        let tuple = tuple && has_in && params.len() != 1;
+        // `{ (post: Post) in … }`: one parameter in parentheses (Swift's way), not a 1-tuple; and
+        // `{ (ok: Bool, s: String) in … }`, typed, Swift's parameter list, not a tuple's names (a
+        // function of one tuple still takes it apart: `splat_closures`).
+        let tuple = tuple && has_in && params.len() != 1 && params.iter().all(|p| p.ty.is_none());
         if !has_in {
             params.clear();
             ret = None;

@@ -459,8 +459,10 @@ fun Video(
     VideoGravity.fit -> ContentFit.contain
     null -> contentFit
   }
-  val playing = player.isPlaying
-  val warm = LocalVideoWarm.current
+  // A screen under another, or a tab not in front, keeps its composition but plays nothing.
+  val inFront = LocalRouteInFront.current
+  val playing = player.isPlaying && inFront
+  val warm = LocalVideoWarm.current && inFront
   val muted = player.isMuted
   val loops = player.loops
   SideEffect {
@@ -541,5 +543,8 @@ fun Video(
     }
   }
   DisposableEffect(player) { onDispose { player.pause() } }
+  // Covered by another screen or tab: paused (it plays again as it comes on screen).
+  val inFront = LocalRouteInFront.current
+  androidx.compose.runtime.LaunchedEffect(inFront) { if (!inFront) player.pause() }
   Video(player, poster, contentFit, videoGravity, controls, modifier.then(watch))
 }

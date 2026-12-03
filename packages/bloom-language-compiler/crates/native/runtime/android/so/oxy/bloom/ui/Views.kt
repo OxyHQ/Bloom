@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
@@ -123,6 +124,34 @@ internal fun justifySpread(justify: Justify, free: Float, count: Int): Pair<Floa
     Justify.around -> free / count / 2f to free / count
     Justify.evenly -> free / (count + 1) to free / (count + 1)
   }
+}
+
+/**
+ * A wrapping row's `.justify(…)` on each of its lines, beside the gap, as Yoga places a
+ * `flexWrap: 'wrap'` row's lines with `justifyContent` (`end` puts a full-width row's one line
+ * against its trailing edge). The gap is [spacing], which FlowRow also breaks lines by; in a
+ * right-to-left layout the line runs from the right.
+ */
+internal class WrapJustify(private val justify: Justify, override val spacing: Dp) : Arrangement.Horizontal {
+  override fun androidx.compose.ui.unit.Density.arrange(
+    totalSize: Int,
+    sizes: IntArray,
+    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+    outPositions: IntArray,
+  ) {
+    val gap = spacing.roundToPx()
+    val used = sizes.sum() + gap * (sizes.size - 1).coerceAtLeast(0)
+    val (lead, extra) = justifySpread(justify, (totalSize - used).toFloat(), sizes.size)
+    val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+    var x = lead
+    sizes.forEachIndexed { index, size ->
+      val start = kotlin.math.round(x).toInt()
+      outPositions[index] = if (rtl) totalSize - start - size else start
+      x += size + gap + extra
+    }
+  }
+
+  override fun toString() = "WrapJustify($justify, $spacing)"
 }
 
 /**
@@ -186,7 +215,7 @@ fun HStack(
     if (wrap) {
       androidx.compose.foundation.layout.FlowRow(
         modifier,
-        horizontalArrangement = Arrangement.spacedBy(gap),
+        horizontalArrangement = if (justify == Justify.start) Arrangement.spacedBy(gap) else WrapJustify(justify, gap),
         verticalArrangement = Arrangement.spacedBy(lines),
         itemVerticalAlignment = across,
       ) { content() }
@@ -316,12 +345,18 @@ fun ScrollView(
     HAlign.trailing, HAlign.end -> Alignment.End
     else -> Alignment.Start
   }
-  Column(
-    modifier.fillMaxSize().verticalScroll(rememberScrollState()).then(contentModifier),
-    verticalArrangement = Arrangement.spacedBy(contentSpacing),
-    horizontalAlignment = across,
-    content = content,
-  )
+  // The screen's chrome (the floating header and bar) keeps its room at either end of the scroll.
+  val chrome = LocalChromeInsets.current
+  Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top))
+    Column(
+      Modifier.fillMaxWidth().then(contentModifier),
+      verticalArrangement = Arrangement.spacedBy(contentSpacing),
+      horizontalAlignment = across,
+      content = content,
+    )
+    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.bottom))
+  }
 }
 
 /**
@@ -388,7 +423,13 @@ fun <T : Identifiable> VirtualList(
   // The list's scroll for `.scrollLinked` inside it, read in a draw layer only (no recomposition).
   val offset = remember(state) { ScrollOffset { listScrollOffset(state) } }
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
-  LazyColumn(modifier.fillMaxSize(), state = state) {
+  // The chrome floating over the list (a header, the bar): its first and last rows rest clear of it.
+  val chrome = LocalChromeInsets.current
+  LazyColumn(
+    modifier.fillMaxSize(),
+    state = state,
+    contentPadding = androidx.compose.foundation.layout.PaddingValues(top = chrome.top, bottom = chrome.bottom),
+  ) {
     if (headerContent != null) item(key = LIST_HEADER, contentType = LIST_HEADER) { headerContent() }
     if (items.isEmpty() && emptyState != null) item(key = LIST_EMPTY, contentType = LIST_EMPTY) { emptyState() }
     // The rows as runs between the sticky ones, each run one interval of the lazy list.
@@ -567,13 +608,14 @@ class TextShadowSpec(val argb: Long, val x: Float, val y: Float, val radius: Flo
 
 /**
  * `Text(…)`: Bloom's `Text` in Bloom's sans face, at its type (`textStyleOf`); then `.weight()`
- * over it, as the TypeScript runtime's `textStyle` writes them.
+ * over it, as the TypeScript runtime's `textStyle` writes them. `.tracking()` (a [Tracking], in em
+ * of the text's size) replaces the type's own letter spacing, as React Native's `letterSpacing`.
  */
 @Composable
 fun Text(
   text: String,
-  font: androidx.compose.ui.text.TextStyle = Font.body,
-  weight: androidx.compose.ui.text.font.FontWeight? = null,
+  font: androidx.compose.ui.text.TextStyle = LocalLabelType.current?.first ?: Font.body,
+  weight: androidx.compose.ui.text.font.FontWeight? = LocalLabelType.current?.second,
   leading: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
   foreground: Color? = null,
   lines: Long? = null,
@@ -593,7 +635,7 @@ fun Text(
   if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
   BasicText(
     textCase?.apply(text) ?: text,
-    modifier,
+    modifier.then(TextAtOwnHeight),
     style = style,
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
@@ -614,6 +656,21 @@ class TextRun(
   val href: String? = null,
   val onPress: (() -> Unit)? = null,
 )
+
+/**
+ * A text drawn whole in a box shorter than its lines (`HStack { … }.frame(height: 18)` around a
+ * line that is 19 tall at the device's font scale). React Native lets a text's lines overflow
+ * their box (`overflow: visible`), centred by the row's alignment. Compose measures the text under
+ * the box's height and cuts off the last line's descenders. Here the text is measured at its own
+ * height and keeps it. A layout taller than its constraints is centred over the space it's given
+ * (Compose's placement of an oversized child), so the line overflows the box evenly above and
+ * below it, as on React Native, and the box's own size is unchanged. `.clipped()` or a `.corner`
+ * on the box still clips.
+ */
+private val TextAtOwnHeight = Modifier.layout { measurable, constraints ->
+  val placeable = measurable.measure(constraints.copy(maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+  layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
 
 /** A `Text` of runs: one paragraph, wrapped and ellipsized as one, each run styled as it says. */
 @Composable
@@ -666,7 +723,7 @@ fun Text(
   }
   BasicText(
     text,
-    modifier,
+    modifier.then(TextAtOwnHeight),
     style = style,
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
@@ -717,14 +774,22 @@ object BloomFonts {
 }
 
 /** A glyph: SVG path data in a view box, filled or stroked. */
-class IconData(val paths: List<String>, val width: Float, val height: Float, val stroke: Float?) {
+open class IconData(val paths: List<String>, val width: Float, val height: Float, val stroke: Float?) {
   val parsed: List<Path> by lazy { paths.map { PathParser().parsePathString(it).toPath() } }
 }
 
+/** `Icon(.name)`: a glyph of Bloom's set; `.label("…")` is what a screen reader says for it. */
 @Composable
-fun Icon(icon: IconData, size: IconSize = IconSize.sm, foreground: Color? = null, modifier: Modifier = Modifier) {
+fun Icon(icon: IconData, size: IconSize = IconSize.sm, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) {
   val color = foreground ?: currentForeground
-  Canvas(modifier.size(size.dp)) {
+  @Suppress("NAME_SHADOWING")
+  val modifier = if (label == null) modifier else modifier.semantics { contentDescription = label }
+  // In a header's control, the control's glyph size (Bloom's floating controls).
+  if (icon is PaintedIcon) {
+    icon.Draw(LocalIconSize.current ?: size.dp, modifier)
+    return
+  }
+  Canvas(modifier.size(LocalIconSize.current ?: size.dp)) {
     val s = this.size.width / icon.width
     scale(s, s, pivot = Offset.Zero) {
       for (p in icon.parsed) {
@@ -763,7 +828,7 @@ fun Avatar(
   val source = resolveImageSource(source.orEmpty(), variant)
   val clip = shape.shape
   // Bloom's avatar: a circle, filled while its picture loads; with no picture, the initials disc
-  // when it has a name or initials (Bloom's `Avatar` fallback), else the plain fill.
+  // when it has a name or initials (Bloom's `Avatar` fallback), else Bloom's default avatar.
   if (source.isEmpty()) {
     val text = initials?.trim()?.takeIf { it.isNotEmpty() } ?: name?.let(::avatarInitial)
     if (text != null) {
@@ -780,7 +845,17 @@ fun Avatar(
     }
   }
   val box = modifier.size(size).clip(clip).background(Colors.surface)
-  if (source.isEmpty()) Box(box) else BloomImage(source, ContentFit.cover, box, benchMark = false)
+  // No picture, no name: Bloom's default avatar (its placeholder stage).
+  if (source.isEmpty()) {
+    androidx.compose.foundation.Image(
+      DefaultAvatar.image,
+      contentDescription = null,
+      modifier = box,
+      contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+    )
+  } else {
+    BloomImage(source, ContentFit.cover, box, benchMark = false)
+  }
 }
 
 /** `Avatar.shape`: Bloom's circle, or its squircle (`SQUIRCLE_PATH`, a superellipse of exponent 4.5). */
@@ -864,17 +939,32 @@ private fun avatarInitialsType(size: Float): TextStyle = when {
   )
 }
 
-/** `Image(url)`: decoded off the main thread at its drawn size, through [ImagePipeline]. */
+/**
+ * `Image(url, alt)`: decoded off the main thread at its drawn size, through [ImagePipeline]. `alt`
+ * names it to accessibility (BloomImage reads it as its `accessibilityLabel`); an empty one is
+ * decorative. `.onError { message in … }` hears a load that failed.
+ */
 @Composable
-fun Image(source: String, contentFit: ContentFit = ContentFit.cover, modifier: Modifier = Modifier) {
+fun Image(
+  source: String,
+  alt: String? = null,
+  contentFit: ContentFit = ContentFit.cover,
+  onError: ((String) -> Unit)? = null,
+  modifier: Modifier = Modifier,
+) {
+  val named = if (alt.isNullOrEmpty()) modifier else modifier.semantics {
+    contentDescription = alt
+    role = Role.Image
+  }
   // An id (a profile's banner, an Oxy file id) loads through the app's resolver, at full size.
-  BloomImage(resolveImageSource(source), contentFit, modifier)
+  BloomImage(resolveImageSource(source), contentFit, named, onError = onError)
 }
 
 // ---- controls ------------------------------------------------------------------------
 
+/** `ProgressView()`: a turning arc, muted unless `.foreground()` colours it. */
 @Composable
-fun ProgressView(size: ControlSize = ControlSize.md, modifier: Modifier = Modifier) {
+fun ProgressView(size: ControlSize = ControlSize.md, foreground: Color? = null, modifier: Modifier = Modifier) {
   val d = when (size) {
     ControlSize.xs -> 12.dp
     ControlSize.sm -> 16.dp
@@ -884,7 +974,7 @@ fun ProgressView(size: ControlSize = ControlSize.md, modifier: Modifier = Modifi
   val turn by rememberInfiniteTransition("spin").animateFloat(
     0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), "turn",
   )
-  val arc = Colors.muted
+  val arc = foreground ?: Colors.muted
   Canvas(modifier.size(d)) {
     drawArc(arc, turn, 270f, false, style = Stroke(width = 2.dp.toPx()))
   }
@@ -978,8 +1068,17 @@ fun Button(
   // `.pressed(on)`: a toggle's state (`pressed`, `aria-pressed`); none for a plain button. On, it
   // takes the selected paint.
   pressed: Boolean? = null,
+  // `.label("Share")`: what assistive technology reads (an icon-only button's name).
+  label: String? = null,
   modifier: Modifier = Modifier,
 ) {
+  val named = if (label == null) modifier else modifier.semantics { contentDescription = label }
+  // In a floating header or a button group: Bloom's floating control (its island of glass, or
+  // its segment of the group's).
+  if (LocalHeaderControls.current || LocalButtonGroup.current) {
+    ChromeButton(content, onPress, named)
+    return
+  }
   // The neutral tone on a surface (every style but plain) is the card in the text colour
   // (`resolveCanonicalButtonPalette`'s `neutralBase`); plain, the secondary text.
   val neutral = tint == Tone.neutral
@@ -1021,7 +1120,7 @@ fun Button(
   }
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
-    modifier.height(h).then(material).then(if (on && glassy(style)) Modifier.background(bg, shape) else Modifier)
+    named.height(h).then(material).then(if (on && glassy(style)) Modifier.background(bg, shape) else Modifier)
       .clip(shape).clickable(enabled = !loading, interactionSource = null, indication = null) {
         onPress()
         trigger?.invoke()
@@ -1399,46 +1498,6 @@ private fun RollingCount(
       BasicText(old, Modifier.graphicsLayer { translationY = -d * t * density; alpha = 1f - t }, style = style)
     }
     BasicText(text, Modifier.graphicsLayer { translationY = if (t < 1f) d * (1f - t) * density else 0f; alpha = if (t < 1f) t else 1f }, style = style)
-  }
-}
-
-// ---- navigation ----------------------------------------------------------------------
-
-/** A tab of a `NavigationStack`: its route, title and icon name. */
-class Tab<T>(val route: T, val title: String, val icon: String)
-
-/** `NavigationStack(root:tabs:) { route in … }`: the tab in front over a bottom bar. */
-@Composable
-fun <T : Any> NavigationStack(root: T, tabs: List<Tab<T>> = emptyList(), modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
-  var selected by remember { mutableStateOf(root) }
-  val holder = rememberSaveableStateHolder()
-  Column(modifier.fillMaxSize().background(Colors.background).windowInsetsPadding(WindowInsets.statusBars)) {
-    Box(Modifier.weight(1f).fillMaxWidth()) {
-      holder.SaveableStateProvider(selected.toString()) { content(selected) }
-    }
-    if (tabs.isNotEmpty()) {
-      Box(Modifier.fillMaxWidth().height(0.5.dp).background(Colors.border))
-      Row(
-        Modifier.fillMaxWidth().background(Colors.background).windowInsetsPadding(WindowInsets.navigationBars).height(56.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        for (tab in tabs) {
-          val on = tab.route == selected
-          val (icon, fill) = Icons.named(tab.icon)
-          Column(
-            Modifier
-              .weight(1f)
-              .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { selected = tab.route }
-              .semantics { contentDescription = tab.title },
-            horizontalAlignment = Alignment.CenterHorizontally,
-          ) {
-            Icon(if (on) fill else icon, IconSize.lg, if (on) Colors.foreground else Colors.muted)
-            BasicText(tab.title, style = Font.caption2.copy(color = if (on) Colors.foreground else Colors.muted))
-          }
-        }
-      }
-    }
   }
 }
 

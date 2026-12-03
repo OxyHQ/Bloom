@@ -1,0 +1,7 @@
+import type { ComposedView } from "@oxy.so/bloom-language";
+export interface StatsProps {
+  readonly likes: string;
+  readonly live: boolean;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Stats())`), or from TSX as `toElement(Stats())`. */
+export declare const Stats: (props: StatsProps) => ComposedView;

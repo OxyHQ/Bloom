@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.14.0
+
+### Added
+
+- `.link(href)` on a stack (`VStack`, `HStack`): the stack is a link, drawn as it is (no ink).
+  On the web it is an anchor (the address on hover, a new tab on a middle or modified click; an
+  address outside the app opens in a new tab); natively a tap opens it outside the app. Its own
+  `.onPress()` replaces the opening on a plain click or tap, the anchor's navigation prevented,
+  as Expo Router's `<Link asChild>` does. `undefined` is no link, and `.link()` now takes it on
+  every node that has one.
+- `TrustBadge(score)` (`@oxy.so/bloom-language/media`): Bloom's `TrustBadge`, the reputation
+  check-seal beside a person's name, at the account's score (0 to 100), with
+  `.size(xs | sm | md | lg)`. `.onPress()` makes it a button and `.label()` replaces its "Trust
+  level N of 100" name. It needs `@oxy.so/bloom` 23.13.0,
+  the first release with `@oxy.so/bloom/trust-badge`.
+- `handleView(body, equal?)`: a view with a handle, what the compiler emits for a view with
+  `public func`s or a forwarded ref. Its body takes the ref a caller's `.ref(r)` passes as its
+  second argument (`forwardRef`), memoised as `view()`'s. `Node.ref()` is generic over what the
+  ref holds, and on such a view hands the ref to its component as React's `ref`.
+- `@oxy.so/bloom-language/router` exports `usePathname` (Bloom's panel-aware one: expo-router's
+  path, a deck panel's own on the web), which `@Environment(\.pathname)` compiles to.
+- `useLatest(target, fields)`: writes a `@State` instance's closures again each time a render
+  commits, for bloomc's refreshed `@State` callbacks (a `Mutation`'s `onSuccess:` reading a prop). (Its code already shipped in 2.13.0, whose notes left it out.)
+
+### Fixed
+
+- `navigate(…)()` called in a handler goes there now on React and the DOM, as it does on Kotlin.
+  It used to throw a TypeError ("not a function") on the web.
+  - `navigate(…)` returns a `Navigation` that is a function and still `instanceof Navigation`. A
+    press modifier given one still goes through the navigator the view is drawn under.
+  - Called, it goes through the router an app set with `setNavigator`, else expo-router's `router`
+    (React). On the DOM, `$navigate` (#1323) goes through an app's `setNavigator` too (a React app
+    hosting DOM views), else this tab's location.
+  - The DOM runtime (`@oxy.so/bloom-language/dom`) exports `Navigation` and `setNavigator`.
+
 ## 2.13.0
 
 ### Compatibility

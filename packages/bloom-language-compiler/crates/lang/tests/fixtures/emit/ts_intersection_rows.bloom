@@ -1,0 +1,16 @@
+// A list of a TS type whose field is an intersection (`items: Array<NoteBox & { id; text }>`),
+// read by `ts_intersection_sheet.bloom`, which names the same TS type itself.
+import { type Note } from "@/draft-intersection"
+
+public struct NoteRows: View {
+  let notes: [Note]
+  let onPick: (Note) -> Unit
+
+  var body: some View {
+    VStack {
+      for note in notes {
+        Text("\(note.items.count)").onPress { onPick(note) }
+      }
+    }
+  }
+}

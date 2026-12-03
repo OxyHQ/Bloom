@@ -1,0 +1,432 @@
+// BloomUI's navigation on Compose (stdlib/Bloom/Navigation.bloom; ADR 0004's native host): the
+// app's `NavigationStack(root:tabs:sheets:) { route in … }` as a stack of routes the runtime owns,
+// with no React Native and no Navigation library in between.
+//
+// - `push(route)` slides the route's screen in over the one in front (a `sheets:` route rises as a
+//   sheet instead); `dismiss()` and the platform's Back (predictive on Android 14+) take it away;
+//   `replace(route)` swaps the screen in front.
+// - With `tabs:`, the root is the tab bar's pages; a tab's route pushed selects it.
+// - A screen under another stays composed, so its `@State`, its lists' scroll and its loaded data
+//   are there when it is back in front (SwiftUI's `NavigationStack` keeps them too), but it is
+//   neither measured nor drawn while a screen covers it.
+//
+// SwiftUI's side (the Mac lane) maps one to one: `NavigationStack(path:)` over the same routes,
+// `.sheet(item:)` for `sheets:`, `TabView` for `tabs:`.
+package so.oxy.bloom.ui
+
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/**
+ * An enum of the app's screens (`Routable`): the path of each case, as the router's table writes
+ * it (`case post(id: String)` is `["post", "42"]`, `/post/42`). The backend writes it for every
+ * enum that conforms.
+ */
+interface Routable {
+  val routeSegments: List<String>
+}
+
+/** A tab of a `NavigationStack`: its route, title and icon name. */
+class Tab<T>(val route: T, val title: String, val icon: String)
+
+/** A screen on the stack: its route, the key its saved state is held by, and how far it is out. */
+@Stable
+internal class RouteEntry(val route: Any, val key: Long, val sheet: Boolean, shown: Boolean) {
+  /** 0: in front, at rest. 1: out (to the right for a pushed screen, below for a sheet). */
+  val out = Animatable(if (shown) 0f else 1f)
+
+  /** Going away: no longer the screen Back or `dismiss()` takes. */
+  var leaving by mutableStateOf(false)
+}
+
+/** The navigation a `NavigationStack` draws: the tab in front, and the screens pushed over it. */
+@Stable
+class Navigator internal constructor(
+  internal val root: Any,
+  internal val tabs: List<Tab<*>>,
+  internal val sheetRoutes: List<Any>,
+) {
+  internal var selected by mutableStateOf<Any>(tabs.firstOrNull()?.route ?: root)
+  internal val entries = mutableStateListOf<RouteEntry>()
+  internal var scope: CoroutineScope? = null
+  private var nextKey = 1L
+
+  /** The screen Back takes away, if any. */
+  internal fun top(): RouteEntry? = entries.lastOrNull { !it.leaving }
+
+  /** Whether Back has somewhere to go in this stack: a screen pushed, or a tab other than the first. */
+  val canGoBack: Boolean
+    get() = top() != null || (tabs.isNotEmpty() && selected != tabs.first().route)
+
+  /** A `sheets:` route: one of the listed values, or a case of one listed (`.compose(replyTo:)`). */
+  private fun isSheet(route: Any): Boolean =
+    sheetRoutes.any { it == route || (it !is Enum<*> && it.javaClass == route.javaClass) }
+
+  fun push(route: Any) {
+    if (tabs.any { it.route == route }) {
+      selected = route
+      popAll()
+      return
+    }
+    if (tabs.isEmpty() && route == root) {
+      popAll()
+      return
+    }
+    val entry = RouteEntry(route, nextKey++, isSheet(route), shown = scope == null)
+    entries.add(entry)
+    scope?.launch { entry.out.animateTo(0f, ENTER) }
+  }
+
+  fun replace(route: Any) {
+    val top = top()
+    if (top == null) {
+      if (tabs.any { it.route == route }) selected = route
+      return
+    }
+    val index = entries.indexOf(top)
+    entries[index] = RouteEntry(route, nextKey++, isSheet(route), shown = true)
+  }
+
+  /** Back: the screen in front away, or the first tab. False when there is nowhere to go. */
+  fun back(): Boolean {
+    val top = top()
+    if (top == null) {
+      if (tabs.isNotEmpty() && selected != tabs.first().route) {
+        selected = tabs.first().route!!
+        return true
+      }
+      return false
+    }
+    leave(top)
+    return true
+  }
+
+  internal fun leave(entry: RouteEntry) {
+    entry.leaving = true
+    val scope = scope
+    if (scope == null) {
+      entries.remove(entry)
+      return
+    }
+    scope.launch {
+      entry.out.animateTo(1f, EXIT)
+      entries.remove(entry)
+    }
+  }
+
+  private fun popAll() {
+    for (entry in entries.toList()) if (!entry.leaving) leave(entry)
+  }
+
+  /** `href(route)`: `/` for the root, else the route's path (`/post/42`). */
+  fun href(route: Any): String {
+    if (route == root || (tabs.isNotEmpty() && route == tabs.first().route)) return "/"
+    val segments = (route as? Routable)?.routeSegments ?: listOf(route.toString())
+    return segments.joinToString("/", prefix = "/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+  }
+
+  internal companion object {
+    val ENTER = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+    val EXIT = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+  }
+}
+
+/** The navigation in scope: the innermost `NavigationStack` drawn. */
+object Navigation {
+  @Volatile
+  internal var current: Navigator? = null
+
+  /** The navigator `push`, `replace` and `dismiss` act on (the host's, for a deep link or a test). */
+  val navigator: Navigator? get() = current
+}
+
+/** Whether the screen this is drawn in is the one in front (a covered screen is not). */
+val LocalRouteInFront = staticCompositionLocalOf { true }
+
+/** Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`. */
+fun push(route: Any) {
+  Navigation.current?.push(route)
+}
+
+/** Goes to `route` in place of the screen in front. */
+fun replace(route: Any) {
+  Navigation.current?.replace(route)
+}
+
+/** Back to the screen under this one (or closes the sheet in front). */
+fun dismiss() {
+  Navigation.current?.back()
+}
+
+/** The address of `route` (`"/post/42"`). */
+fun href(route: Any): String = Navigation.current?.href(route) ?: "/"
+
+/**
+ * `NavigationStack(root:tabs:sheets:) { route in … }`: `root` (or, with `tabs:`, the tab in front
+ * over a bottom bar), each route pushed over it drawn by `content`, Back and `dismiss()` taking
+ * them away.
+ */
+@Composable
+fun <T : Any> NavigationStack(
+  root: T,
+  tabs: List<Tab<T>> = emptyList(),
+  sheets: List<T> = emptyList(),
+  action: Tab<T>? = null,
+  modifier: Modifier = Modifier,
+  content: @Composable (T) -> Unit,
+) {
+  val scope = rememberCoroutineScope()
+  val nav = remember { Navigator(root, tabs, sheets) }
+  nav.scope = scope
+  DisposableEffect(nav) {
+    val outer = Navigation.current
+    Navigation.current = nav
+    onDispose { if (Navigation.current === nav) Navigation.current = outer }
+  }
+  // The platform's Back. A pushed screen or a sheet follows the predictive gesture; let go, it
+  // leaves; cancelled, it slides back in.
+  PredictiveBackHandler(enabled = nav.canGoBack) { progress ->
+    val top = nav.top()
+    if (top == null) {
+      progress.collect {}
+      nav.back()
+      return@PredictiveBackHandler
+    }
+    try {
+      progress.collect { event -> top.out.snapTo(event.progress * 0.9f) }
+      nav.leave(top)
+    } catch (e: CancellationException) {
+      scope.launch { top.out.animateTo(0f, Navigator.ENTER) }
+      throw e
+    }
+  }
+  val holder = rememberSaveableStateHolder()
+  @Suppress("UNCHECKED_CAST")
+  val draw: @Composable (Any) -> Unit = { route -> content(route as T) }
+  // The layer that hides everything under it: the top pushed screen at rest.
+  val cover by remember(nav) {
+    derivedStateOf { nav.entries.indexOfLast { !it.sheet && !it.leaving && it.out.value == 0f } }
+  }
+  Box(modifier.fillMaxSize().background(Colors.page)) {
+    // The base: the root, or the tab bar's pages.
+    Layer(shown = { cover < 0 }) {
+      // The window's glass of the base (its header, the bar) is out of sight once a screen is
+      // pushed over it, and back once none is.
+      val baseVisible = remember(nav) { { nav.entries.isEmpty() } }
+      CompositionLocalProvider(LocalRouteInFront provides (nav.entries.isEmpty()), LocalLayerVisible provides baseVisible) {
+        if (tabs.isEmpty()) {
+          holder.SaveableStateProvider("root") { Screen { draw(root) } }
+        } else {
+          TabPages(nav, tabs, action, holder::SaveableStateProvider, draw)
+        }
+      }
+    }
+    for ((index, entry) in nav.entries.withIndex()) {
+      key(entry.key) {
+        Layer(shown = { cover <= index }) {
+          val visible = remember(entry) { { nav.entries.lastOrNull() === entry || nav.entries.indexOf(entry) == nav.entries.size - 2 && nav.entries.last().leaving } }
+          CompositionLocalProvider(LocalRouteInFront provides (index == nav.entries.lastIndex), LocalLayerVisible provides visible) {
+            holder.SaveableStateProvider(entry.key) {
+              if (entry.sheet) SheetLayer(nav, entry, draw) else PushedLayer(entry, draw)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/** A layer of the stack: composed always, measured and drawn only while [shown]. */
+@Composable
+private fun Layer(shown: () -> Boolean, content: @Composable () -> Unit) {
+  Box(
+    Modifier.layout { measurable, constraints ->
+      if (!shown()) {
+        layout(constraints.maxWidth, constraints.maxHeight) {}
+      } else {
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+      }
+    },
+  ) { content() }
+}
+
+/**
+ * Whether the screen in a stack's `Screen` is a surface of its own (`.ownScreen()`, set by its
+ * [ScreenChrome]): the `Screen` then keeps no room for the status bar, and the surface runs under it.
+ */
+internal val LocalOwnScreen = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/**
+ * A screen's room: the status bar's inset kept clear, as SwiftUI's safe area is, unless the screen
+ * is a surface of its own (a reel's player, a story viewer), which runs edge to edge.
+ */
+@Composable
+private fun Screen(content: @Composable () -> Unit) {
+  val own = remember { mutableStateOf(false) }
+  Box(Modifier.fillMaxSize().then(if (own.value) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars))) {
+    CompositionLocalProvider(LocalOwnScreen provides own) { content() }
+  }
+}
+
+/** A pushed screen: slid in from the end, opaque. */
+@Composable
+private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit) {
+  Box(
+    Modifier
+      .fillMaxSize()
+      .layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) {
+          placeable.placeRelativeWithLayer(0, 0) { translationX = entry.out.value * placeable.width }
+        }
+      }
+      .background(Colors.page)
+      .windowInsetsPadding(WindowInsets.navigationBars),
+  ) { Screen { draw(entry.route) } }
+}
+
+/** A sheet: risen from the bottom over a scrim, below the status bar; a tap on the scrim closes it. */
+@Composable
+private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any) -> Unit) {
+  Box(Modifier.fillMaxSize()) {
+    Box(
+      Modifier
+        .fillMaxSize()
+        .layout { measurable, constraints ->
+          val placeable = measurable.measure(constraints)
+          layout(placeable.width, placeable.height) {
+            placeable.placeWithLayer(0, 0) { alpha = 1f - entry.out.value }
+          }
+        }
+        .background(Color.Black.copy(alpha = 0.4f))
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+          if (!entry.leaving) nav.leave(entry)
+        },
+    )
+    Box(
+      Modifier
+        .fillMaxSize()
+        .windowInsetsPadding(WindowInsets.statusBars)
+        .padding(top = 12.dp)
+        .layout { measurable, constraints ->
+          val placeable = measurable.measure(constraints)
+          layout(placeable.width, placeable.height) {
+            placeable.placeWithLayer(0, 0) { translationY = entry.out.value * placeable.height }
+          }
+        }
+        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+        .background(Colors.page)
+        .windowInsetsPadding(WindowInsets.navigationBars),
+    ) { draw(entry.route) }
+  }
+}
+
+/**
+ * The tab bar's pages (each visited one kept composed), edge to edge, under Bloom's floating
+ * bottom bar ([FloatingBottomBar]) and its action: a page's scroll runs under the bar, its last row
+ * resting clear of it ([LocalChromeInsets]).
+ */
+@Composable
+private fun <T : Any> TabPages(
+  nav: Navigator,
+  tabs: List<Tab<T>>,
+  action: Tab<T>?,
+  saved: @Composable (Any, @Composable () -> Unit) -> Unit,
+  draw: @Composable (Any) -> Unit,
+) {
+  val visited = remember { mutableStateListOf<Any>() }
+  if (nav.selected !in visited) visited.add(nav.selected)
+  val insets = LocalChromeInsets.current.let { it.copy(bottom = it.bottom + barFootprint()) }
+  Box(Modifier.fillMaxSize()) {
+    for (route in visited) {
+      key(route) {
+        Layer(shown = { nav.selected == route }) {
+          val outer = LocalLayerVisible.current
+          val visible = remember(route, outer) { { outer() && nav.selected == route } }
+          CompositionLocalProvider(
+            LocalRouteInFront provides (LocalRouteInFront.current && nav.selected == route),
+            LocalChromeInsets provides insets,
+            LocalLayerVisible provides visible,
+          ) {
+            saved("tab:$route") { Screen { draw(route) } }
+          }
+        }
+      }
+    }
+    val items = remember(tabs) { tabs.map { tab -> barItem(tab.title, tab.icon) } }
+    val bar = remember(action) {
+      action?.let { a -> BarAction(a.title, Icons.named(a.icon).first) { nav.push(a.route) } }
+    }
+    FloatingBottomBar(
+      items = items,
+      selected = tabs.indexOfFirst { it.route == nav.selected },
+      onSelect = { index -> nav.push(tabs[index].route) },
+      action = bar,
+      modifier = Modifier.align(Alignment.BottomCenter),
+    )
+  }
+}
+
+/**
+ * A tab's item: its glyph by name (its filled form when selected), or `"avatar"`: the reader's
+ * avatar in the glyph's place (Mention's Profile tab), Bloom's empty avatar until there is one.
+ */
+private fun barItem(title: String, icon: String): BarItem {
+  if (icon == "avatar") {
+    return BarItem(title, null, null) { selected ->
+      Box(
+        Modifier
+          .fillMaxSize()
+          .clip(androidx.compose.foundation.shape.CircleShape)
+          .background(if (selected) Colors.primary else Colors.mutedFill),
+      )
+    }
+  }
+  val (line, fill) = Icons.named(icon)
+  return BarItem(title, line, fill)
+}

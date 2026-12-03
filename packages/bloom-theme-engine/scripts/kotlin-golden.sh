@@ -5,7 +5,7 @@
 # checks and stubs of Android and Compose, which the engine does not touch), and runs the goldens.
 #
 # BLOOM_NATIVE: the bloom-native binary (default: built from this checkout, in CARGO_TARGET_DIR).
-# GRADLE_USER_HOME_DIR: the Gradle cache holding the Kotlin compiler (the native backend's).
+# GRADLE_USER_HOME_DIR: the Gradle cache holding the Kotlin compiler (else GRADLE_USER_HOME, else ~/.gradle).
 set -euo pipefail
 PKG=$(cd "$(dirname "$0")/.." && pwd)
 ROOT=$(cd "$PKG/../.." && pwd)
@@ -14,7 +14,7 @@ if [ -z "${BLOOM_NATIVE:-}" ]; then
   (cd "$ROOT/packages/bloom-language-compiler" && cargo build -q -p bloom_native)
   BLOOM_NATIVE="${CARGO_TARGET_DIR:-$ROOT/packages/bloom-language-compiler/target}/debug/bloom-native"
 fi
-C=${GRADLE_USER_HOME_DIR:-$HOME/.local/share/bloom-lang/nativebackend/gradle-home}/caches/modules-2/files-2.1
+C=${GRADLE_USER_HOME_DIR:-${GRADLE_USER_HOME:-$HOME/.gradle}}/caches/modules-2/files-2.1
 jar() { find "$C/$1" -name "*.jar" ! -name "*sources*" | sort | tail -1; }
 STDLIB=$(jar org.jetbrains.kotlin/kotlin-stdlib/2.2.10)
 COROUTINES=$(jar org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm)

@@ -134,6 +134,14 @@ pub enum CallRes {
     Exactly,
     /// `await Task.yield()`: one microtask's deferral (`Promise.resolve()`).
     TaskYield,
+    /// `Color(red:green:blue:opacity:)` (SwiftUI's sRGB initializer, each channel 0 to 1) or
+    /// `Color(hex: "#8b5cf6")` (Bloom's): an app colour, the same in both schemes, wherever a
+    /// colour goes. `argb`: its value when every argument is written out (`0xAARRGGBB`), so a
+    /// backend writes it as a constant.
+    Color {
+        hex: bool,
+        argb: Option<u32>,
+    },
     Struct(DefId),
     Partial(DefId),
     /// `s.with(field: v)`.
@@ -1902,6 +1910,7 @@ impl<'o> Checker<'o> {
                             mutable: true,
                             null: false,
                             nullable: false,
+                            rest: false,
                         }
                     })
                     .collect();
@@ -2818,6 +2827,21 @@ impl<'o> Checker<'o> {
                 })
                 .collect()
         });
+        // `@rest let extra: [String: JSONValue]`: the object's other keys (one per struct).
+        let rests: Vec<(&str, Span)> = s.surface.as_ref().map_or_else(Vec::new, |body| {
+            body.members
+                .iter()
+                .filter_map(|m| match &m.kind {
+                    TypeMemberKind::Stored { name, .. } => m
+                        .modifiers
+                        .attrs
+                        .iter()
+                        .find(|a| a.name.name == "rest")
+                        .map(|a| (name.name.as_str(), a.span)),
+                    _ => None,
+                })
+                .collect()
+        });
         for field in &s.fields {
             if fields.iter().any(|f| f.name == field.name.name) {
                 self.duplicate(&field.name);
@@ -2846,6 +2870,10 @@ impl<'o> Checker<'o> {
                 Some(_) => true,
                 None => false,
             };
+            let rest = match rests.iter().find(|(n, _)| *n == field.name.name) {
+                Some((_, at)) => self.rest_rules(field, &ty, mutable, *at, fields.iter().any(|f| f.rest)),
+                None => false,
+            };
             fields.push(FieldDef {
                 name: field.name.name.clone(),
                 ty,
@@ -2853,10 +2881,43 @@ impl<'o> Checker<'o> {
                 mutable,
                 null,
                 nullable: null,
+                rest,
             });
         }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Struct(fields);
+    }
+
+    /// Whether a `@rest` field is one (B0832 when it is not): a `let` of `[String: JSONValue]`,
+    /// the struct's only one (`earlier`: one came before it).
+    fn rest_rules(&mut self, field: &Field, ty: &Ty, mutable: bool, at: Span, earlier: bool) -> bool {
+        let wrong = if earlier {
+            Some(("a struct has one `@rest` field", "another `@rest` field holds the other keys"))
+        } else if !match ty {
+            // A type not found is reported where it is written.
+            Ty::Unknown => true,
+            Ty::Map(v) => {
+                matches!(&**v, Ty::Unknown) || matches!(&**v, Ty::Foreign(text) if &**text == "unknown")
+            }
+            _ => false,
+        } {
+            Some(("`@rest` is for a `[String: JSONValue]` field", "the object's other keys are JSON values"))
+        } else if mutable {
+            Some(("a `@rest` field is a `let`", "the other keys are set when the struct is made"))
+        } else {
+            None
+        };
+        let Some((message, label)) = wrong else { return true };
+        self.report(
+            Diagnostic::error("B0832", at, message)
+                .label(label)
+                .help(format!(
+                    "declare it `@rest public let {}: [String: JSONValue]`, or remove `@rest`",
+                    field.name.name
+                ))
+                .spec("44-structs"),
+        );
+        false
     }
 
     /// Each stored property of `file`'s structs whose type is its default's (`var title =
@@ -3126,7 +3187,8 @@ impl<'o> Checker<'o> {
             (Ty::Adt(s, _), Ty::Adt(d, args)) if s != d && self.ts_struct(s, d) => {
                 let have = self.out.defs[s].fields().to_vec();
                 seen.push((s, d));
-                for field in self.out.defs[d].fields().to_vec() {
+                // A `@rest` field is the TS object's other keys, whatever they are.
+                for field in self.out.defs[d].fields().to_vec().into_iter().filter(|f| !f.rest) {
                     // A fixed `let` is never read from the TS value (as a decoder does not read
                     // it): the struct is a copy that writes its literal (`plain_struct`).
                     if field.fixed().is_some() {
@@ -3557,7 +3619,7 @@ impl<'o> Checker<'o> {
             // `Locale`, its `identifier` the BCP 47 tag (`es-ES`).
             "locale" => Some(match self.type_names.get("Locale").cloned() {
                 Some(TypeName::Def(def)) => Ty::Adt(def, Vec::new()),
-                _ => Ty::Foreign("import(\"@oxy.so/bloom-language\").BloomLocale".into()),
+                _ => Ty::Foreign(BLOOM_LOCALE_TS.into()),
             }),
             // The path of the route on screen (`/post/42`, expo-router's `usePathname()`): drawn
             // again when the route changes.
@@ -3923,6 +3985,10 @@ impl<'o> Checker<'o> {
         let frame = is_hook_name(&f.name.name).then_some(self.frames.len() - 1);
         let outer_frame = std::mem::replace(&mut self.hook_frame, frame);
         self.block(&f.body, Some(&ret));
+        // `func badge() -> ReactElement { Text("x") }`: the view it returns is that element.
+        if is_element(&self.resolve(&ret)) {
+            self.element_body(&f.body.stmts);
+        }
         if init {
             self.init_flow(f, &fn_ty.ret, failable);
         }
@@ -3977,6 +4043,7 @@ impl<'o> Checker<'o> {
                     mutable: true,
                     null: false,
                     nullable: false,
+                    rest: false,
                 }
             })
             .collect();
@@ -4127,6 +4194,7 @@ impl<'o> Checker<'o> {
                 mutable: false,
                 null: false,
                 nullable: false,
+                rest: false,
             });
         }
         // `@Forwarded let ref: ViewRef<T>?`: the handle is `T`'s, resolved once every view of
@@ -6762,7 +6830,7 @@ impl<'o> Checker<'o> {
                                 }
                             }
                         }
-                        Ty::Foreign(text) => foreign_of(text, |t| format!("{t}[\"{}\"]", name.name)),
+                        Ty::Foreign(text) => foreign_field(text, &name.name),
                         Ty::Unknown => Ty::Unknown,
                         _ => {
                             self.pattern_mismatch(pattern, "a struct", &resolved);
@@ -7738,12 +7806,20 @@ impl<'o> Checker<'o> {
         }
         let mut ty = self.infer(expr, expected);
         // `await a() + b()`: each Bloom async call the `await` covers is awaited where it is.
-        if self.covering > 0
-            && !matches!(expr.kind, ExprKind::Await(_) | ExprKind::Paren(_))
-            && let Ty::Async(inner) = self.resolve(&ty)
-        {
-            self.out.implicit_awaits.insert(expr.id);
-            ty = *inner;
+        if self.covering > 0 && !matches!(expr.kind, ExprKind::Await(_) | ExprKind::Paren(_)) {
+            match self.resolve(&ty) {
+                Ty::Async(inner) => {
+                    self.out.implicit_awaits.insert(expr.id);
+                    ty = *inner;
+                }
+                // `await field?.save() ?? false`: an optional chain's async call is awaited
+                // where it is too, its value optional (`await undefined` is `undefined`).
+                Ty::Option(opt) if let Ty::Async(inner) = self.resolve(&opt) => {
+                    self.out.implicit_awaits.insert(expr.id);
+                    ty = Ty::Option(inner);
+                }
+                _ => {}
+            }
         }
         // A function value that does not await, where a Bloom `async` one is expected
         // (`let load: () async -> Int = count`): the emitter wraps it in an `async` function.
@@ -8656,7 +8732,7 @@ impl<'o> Checker<'o> {
                         self.claim_link(expr, claim, &field);
                         self.rechain(expr, field)
                     }
-                    Ty::Foreign(text) => foreign_of(&text, |t| format!("{t}[\"{}\"]", name.name)),
+                    Ty::Foreign(text) => foreign_field(&text, &name.name),
                     Ty::Unknown => Ty::Unknown,
                     // `viewPost?.authors` where TS says `viewPost` is always there: kept, as a guard.
                     other if self.ts_claimed(object, &ty) => {
@@ -11444,7 +11520,7 @@ impl<'o> Checker<'o> {
             }
             (Ty::Foreign(text), _) => {
                 self.out.fields.insert(expr.id, FieldRes::Field);
-                foreign_of(text, |t| format!("{t}[\"{}\"]", name.name))
+                foreign_field(text, &name.name)
             }
             (Ty::Unknown, _) => Ty::Unknown,
             (Ty::Option(_), _) => {
@@ -11494,10 +11570,16 @@ impl<'o> Checker<'o> {
     /// A closure; `boundary`: TS takes it, so untyped parameters are TS's to infer.
     /// A closure's result where TS takes a React element: a Bloom view it gives crosses as one.
     pub(crate) fn element_tail(&mut self, c: &Closure) {
+        self.element_body(&c.body);
+    }
+
+    /// What a body gives where a React element is wanted (a closure TS takes, a `func … ->
+    /// ReactElement`): each view it returns crosses as an element.
+    fn element_body(&mut self, body: &[Stmt]) {
         // `{ surface in return Text("Details") }` and an early `return Text(…)` in an `if` or a
         // `guard`: each view it returns is an element too (not a nested closure's).
-        self.element_returns(&c.body);
-        let Some(Stmt { kind: StmtKind::Expr(tail), .. }) = c.body.last() else { return };
+        self.element_returns(body);
+        let Some(Stmt { kind: StmtKind::Expr(tail), .. }) = body.last() else { return };
         // `{ nested in (Row(post: nested)) }`: the view inside the parentheses.
         let mut tail: &Expr = tail;
         while let ExprKind::Paren(inner) = &tail.kind {

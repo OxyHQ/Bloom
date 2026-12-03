@@ -30,6 +30,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("PasteboardNative.bloom", include_str!("../../../stdlib/Bloom/PasteboardNative.bloom")),
     ("Image.bloom", include_str!("../../../stdlib/Bloom/Image.bloom")),
     ("Video.bloom", include_str!("../../../stdlib/Bloom/Video.bloom")),
+    ("Illustration.bloom", include_str!("../../../stdlib/Bloom/Illustration.bloom")),
     ("Splash.bloom", include_str!("../../../stdlib/Bloom/Splash.bloom")),
     ("Island.bloom", include_str!("../../../stdlib/Bloom/Island.bloom")),
     ("Concurrency.bloom", include_str!("../../../stdlib/Bloom/Concurrency.bloom")),
@@ -62,6 +63,10 @@ pub const SOURCES: &[(&str, &str)] = &[
     // Dialogs.bloom's: Bloom's surfaces (`@oxy.so/bloom/surfaces`).
     ("system-dialogs.ts", include_str!("../../../stdlib/Bloom/system-dialogs.ts")),
     ("players.ts", include_str!("../../../stdlib/Bloom/players.ts")),
+    // `Illustration.bloom`'s drawing, with react-native-svg and the theme: imported only by the
+    // module of an illustration a view draws (not `illustration.ts`, which a case-blind file
+    // system reads as `Illustration.ts`).
+    ("illustration-canvas.ts", include_str!("../../../stdlib/Bloom/illustration-canvas.ts")),
     ("routing-expo.ts", include_str!("../../../stdlib/Bloom/routing-expo.ts")),
     ("router.ts", include_str!("../../../stdlib/Bloom/router.ts")),
     ("models.ts", include_str!("../../../stdlib/Bloom/models.ts")),

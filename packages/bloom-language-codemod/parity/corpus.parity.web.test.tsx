@@ -8,6 +8,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { webTree } from '../../bloom-language/parity/support/web';
+import { loadSliders } from '../../bloom-language/src/controls/slider-hosts';
 import { bloom22Web } from './support/web-frames';
 import { bloom23Labels, withBloom23Changes } from './support/bloom-23-changes';
 import { CORPUS, expectSame, loadCorpus } from './support/corpus';
@@ -19,6 +20,9 @@ const met = new Set<string>();
 
 beforeAll(() => {
   insertRules(jsdomRules(css));
+  // The web loads Bloom's sliders with the first one drawn (controls/slider-hosts.web.tsx);
+  // loaded first, the corpus's sliders draw at once, as on a page that already drew one.
+  return loadSliders();
 });
 
 afterAll(() => {
