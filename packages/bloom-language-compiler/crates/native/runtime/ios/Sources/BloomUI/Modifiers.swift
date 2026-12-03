@@ -169,14 +169,25 @@ extension View {
     padding(edge.set, CGFloat(points))
   }
 
-  /// `.grow()`: `flex: 1` in a Bloom stack (grow 1, shrink 1, basis 0).
-  public func bloomGrow() -> some View {
-    transformFlex { $0.grow = 1; $0.shrink = 1; $0.zeroBasis = true }
+  /// Bloom's flex utilities write the same factors as the shared language scale.
+  @ViewBuilder public func bloomFlex(_ token: Tokens.Flex) -> some View {
+    switch token {
+    case .one: layoutValue(key: FlexGrowKey.self, value: 1)
+        .layoutValue(key: FlexShrinkKey.self, value: 1).layoutValue(key: FlexZeroBasisKey.self, value: true)
+    case .auto: layoutValue(key: FlexGrowKey.self, value: 1)
+        .layoutValue(key: FlexShrinkKey.self, value: 1).layoutValue(key: FlexZeroBasisKey.self, value: false)
+    case .initial: layoutValue(key: FlexGrowKey.self, value: 0)
+        .layoutValue(key: FlexShrinkKey.self, value: 1).layoutValue(key: FlexZeroBasisKey.self, value: false)
+    case .none: layoutValue(key: FlexGrowKey.self, value: 0)
+        .layoutValue(key: FlexShrinkKey.self, value: 0).layoutValue(key: FlexZeroBasisKey.self, value: false)
+    case .grow: layoutValue(key: FlexGrowKey.self, value: 1)
+    }
   }
 
-  /// `.shrink(.normal)`: `flexShrink`.
+  public func bloomGrow() -> some View { bloomFlex(.one) }
+
   public func bloomShrink(_ shrink: Tokens.Shrink = .normal) -> some View {
-    transformFlex { $0.shrink = shrink.value }
+    layoutValue(key: FlexShrinkKey.self, value: shrink.value)
   }
 
   /// `.frame(width: .full)`, `.frame(width: .lg)`, `.frame(height: …)`.
@@ -262,11 +273,7 @@ extension View {
     if let action { onLongPressGesture(perform: action) } else { self }
   }
 
-  func transformFlex(_ change: (inout BloomFlex) -> Void) -> some View {
-    var flex = BloomFlex()
-    change(&flex)
-    return FlexHost(flex: flex, content: self)
-  }
+
 }
 
 /// A maximum only constrains the proposal. A short child keeps its ideal width on an
@@ -288,15 +295,6 @@ private struct BloomMaximumSize: Layout {
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
-  }
-}
-
-/// Merges a child's flex factors (`.grow().shrink(.normal)`), outermost wins per field.
-struct FlexHost<Content: View>: View {
-  let flex: BloomFlex
-  let content: Content
-  var body: some View {
-    content.layoutValue(key: BloomFlexKey.self, value: flex)
   }
 }
 

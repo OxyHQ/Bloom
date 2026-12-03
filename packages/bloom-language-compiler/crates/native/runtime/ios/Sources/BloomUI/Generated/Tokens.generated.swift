@@ -1480,12 +1480,13 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
   }
 
-  /// `flex`: 4 token(s).
+  /// `flex`: 5 token(s).
   public enum Flex: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case auto = "auto"
     case initial = "initial"
     case none = "none"
     case grow = "grow"
+    case one = "1"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .auto }

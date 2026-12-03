@@ -42,6 +42,21 @@ struct BloomFlexKey: LayoutValueKey {
   static let defaultValue = BloomFlex()
 }
 
+// Independent layout values let a later shrink or frame leave the growth and basis in place.
+struct FlexGrowKey: LayoutValueKey { static let defaultValue = 0.0 }
+struct FlexShrinkKey: LayoutValueKey { static let defaultValue = 0.0 }
+struct FlexZeroBasisKey: LayoutValueKey { static let defaultValue = false }
+
+private extension LayoutSubview {
+  var bloomFlex: BloomFlex {
+    var result = self[BloomFlexKey.self]
+    result.grow = self[FlexGrowKey.self]
+    result.shrink = self[FlexShrinkKey.self]
+    result.zeroBasis = self[FlexZeroBasisKey.self]
+    return result
+  }
+}
+
 /// Yoga's row and column, the subset Bloom's stacks use.
 public struct BloomFlexLayout: Layout {
   public var axis: Axis
@@ -91,7 +106,7 @@ public struct BloomFlexLayout: Layout {
   }
 
   private func alignment(of child: LayoutSubview) -> BloomCrossAlign {
-    child[BloomFlexKey.self].alignSelf ?? align
+    child.bloomFlex.alignSelf ?? align
   }
 
   private func isFullCross(_ flex: BloomFlex) -> Bool { axis == .vertical ? flex.fullWidth : flex.fullHeight }
@@ -101,7 +116,7 @@ public struct BloomFlexLayout: Layout {
   /// fit-content size otherwise.
   private func crossProposal(_ child: LayoutSubview, room: CGFloat?, main: CGFloat?) -> CGFloat? {
     guard let room else { return nil }
-    let flex = child[BloomFlexKey.self]
+    let flex = child.bloomFlex
     if alignment(of: child) == .stretch || isFullCross(flex) { return room }
     let ideal = crossOf(child.sizeThatFits(propose(main: main, cross: nil)))
     return min(ideal, room)
@@ -117,7 +132,7 @@ public struct BloomFlexLayout: Layout {
     var basis: [CGFloat] = []
     var crosses: [CGFloat?] = []
     for child in children {
-      let flex = child[BloomFlexKey.self]
+      let flex = child.bloomFlex
       let c = crossProposal(child, room: crossRoom, main: nil)
       crosses.append(c)
       // `flex: 1` with no room to grow into (a scroll's content): the content's size, where Yoga
@@ -135,14 +150,14 @@ public struct BloomFlexLayout: Layout {
     if let mainRoom {
       let free = mainRoom - gaps - basis.reduce(0, +)
       if free > 0 {
-        let grows = children.map { $0[BloomFlexKey.self].grow }
+        let grows = children.map { $0.bloomFlex.grow }
         let total = grows.reduce(0, +)
         if total > 0 {
           for i in mains.indices where grows[i] > 0 { mains[i] += free * grows[i] / total }
         }
       } else if free < 0 {
         // Yoga scales each child's shrink by its basis.
-        let weights = children.indices.map { children[$0][BloomFlexKey.self].shrink * basis[$0] }
+        let weights = children.indices.map { children[$0].bloomFlex.shrink * basis[$0] }
         let total = weights.reduce(0, +)
         if total > 0 {
           for i in mains.indices where weights[i] > 0 { mains[i] = max(0, mains[i] + free * weights[i] / total) }
@@ -152,7 +167,7 @@ public struct BloomFlexLayout: Layout {
     // 3. Each child's cross size at its resolved main size.
     var lines: [Line] = []
     for (i, child) in children.enumerated() {
-      let flex = child[BloomFlexKey.self]
+      let flex = child.bloomFlex
       let measured = child.sizeThatFits(propose(main: mains[i], cross: crosses[i]))
       var c = crossOf(measured)
       if let room = crossRoom, alignment(of: child) == .stretch || isFullCross(flex) { c = room }
@@ -169,7 +184,7 @@ public struct BloomFlexLayout: Layout {
     cache.key = Key(main: main(proposal), cross: cross(proposal))
     let gaps = gap * CGFloat(max(0, subviews.count - 1))
     let content = lines.map(\.main).reduce(0, +) + gaps
-    let grows = subviews.contains { $0[BloomFlexKey.self].grow > 0 }
+    let grows = subviews.contains { $0.bloomFlex.grow > 0 }
     let mainSize = (grows || justify != .start) ? (finite(main(proposal)) ?? content) : content
     let crossContent = lines.map(\.cross).max() ?? 0
     let crossSize = finite(cross(proposal)) ?? crossContent

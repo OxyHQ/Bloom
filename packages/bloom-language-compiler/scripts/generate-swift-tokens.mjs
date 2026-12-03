@@ -37,6 +37,8 @@ export function swiftName(token) {
  * transparent colour. */
 const ALIASES = {
   // SwiftUI's `Color.clear`.
+  // The numeric flex token can be passed to Swift by its raw string or enum case.
+  flex: { one: '1' },
   color: { clear: 'transparent' },
   alignment: {
     top: 'start',
@@ -191,7 +193,7 @@ for (const [set, tokens] of Object.entries(sets).sort(([a], [b]) => a.localeComp
   for (const [name, token] of Object.entries(ALIASES[set] ?? {})) {
     if (tokens.includes(token) && !seen.has(name)) {
       seen.add(name);
-      cases.push([name, token, true]);
+      cases.push([name, token, cases.some(([, value]) => value === token)]);
     }
   }
   if (cases.length === 0) continue;

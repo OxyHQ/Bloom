@@ -98,7 +98,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("featureFilterStyle", &[("chips", "chips"), ("checkboxes", "checkboxes")]),
     ("fileMessageStyle", &[("bubble", "bubble"), ("compact", "compact")]),
     ("filterTriggerSize", &[("sm", "sm"), ("md", "md"), ("lg", "lg")]),
-    ("flex", &[("auto", "auto"), ("initial", "initial"), ("none", "none"), ("grow", "grow")]),
+    ("flex", &[("auto", "auto"), ("initial", "initial"), ("none", "none"), ("grow", "grow"), ("one", "1")]),
     ("floatingAlign", &[("start", "start"), ("center", "center"), ("end", "end")]),
     ("floatingSide", &[("top", "top"), ("bottom", "bottom"), ("left", "left"), ("right", "right")]),
     ("followButtonSize", &[("sm", "sm"), ("md", "md"), ("lg", "lg")]),
