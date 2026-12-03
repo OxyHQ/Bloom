@@ -1,0 +1,15 @@
+// `Button(Icon(.more))`: a button whose only content is an icon is React's square icon button
+// (`isSquare`), a circle as wide as it is high with the icon button's glyph (a profile's "…").
+// A button with a label beside its icon stays a text button.
+
+public struct MoreButton: View {
+  let label: String
+  let onMore: () -> Void
+
+  var body: some View {
+    HStack(spacing: "sm") {
+      Button(Icon(.more)).style(.subtle).label(label).onPress { onMore() }
+      Button(HStack(spacing: "xs") { Icon(.more); Text(label) }).style(.subtle).onPress { onMore() }
+    }
+  }
+}
