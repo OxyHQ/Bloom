@@ -61,6 +61,12 @@ import {
   formatUnreadCount,
   presenceSizeForAvatar,
 } from '../chat-indicators';
+import { TypingWave as NativeWave } from '../chat-indicators/TypingWave.native';
+import {
+  typingHeight,
+  typingWidth,
+  typingProgress,
+} from '../chat-indicators/typing-wave.generated';
 import { resolveChatIndicatorPaint } from '../chat-indicators/shared';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -430,6 +436,27 @@ describe('TypingDots', () => {
     expect(byTestId('t').textContent).toBe('Ana is typing…');
   });
 
+  it('keeps the original measured box for odd, even and very small dots', () => {
+    for (const size of [2, 4, 5, 6, 8, 8.5]) {
+      expect(typingHeight(size)).toBe(Math.ceil(size * 1.55));
+      expect(typingWidth(size)).toBe(size * 3 + 2 * Math.max(2, Math.round(size * 0.5)));
+    }
+    expect([0, 150, 300, 450, 600, 750, 900].map((ms) => typingProgress(ms, 0))).toEqual([
+      0, 0.5, 1, 0.5, 0, 0, 0,
+    ]);
+    expect(typingProgress(0, 2)).toBe(0);
+    expect(typingProgress(600, 2)).toBe(1);
+  });
+
+  it('uses browser animations and holds solid ink in reduced motion', () => {
+    mount(<TypingDots size={4} color="#e25" />);
+    expect(container.querySelectorAll('[style*="bloom-typing-wave"]')).toHaveLength(3);
+    expect(motion.repeats).toBe(0);
+    motion.reduced = true;
+    mount(<TypingDots testID="reduced" size={4} color="#e25" />);
+    expect(container.querySelectorAll('[style*="bloom-typing-wave"]')).toHaveLength(0);
+  });
+
   it('draws three dots', () => {
     mount(<TypingDots size={8} testID="t" />);
     // Reanimated views are a bare host in the jest mock, so their diameter and
@@ -437,17 +464,17 @@ describe('TypingDots', () => {
     expect((byTestId('t').firstElementChild as HTMLElement).children).toHaveLength(3);
   });
 
-  it('starts one repeat per dot — and NONE under reduced motion', () => {
+  it('preserves native playback and starts no clocks under reduced motion', () => {
     motion.repeats = 0;
-    mount(<TypingDots testID="t" />);
+    mount(<NativeWave size={4} color="#e25" animate={!motion.reduced} />);
     expect(motion.repeats).toBe(3);
 
     motion.reduced = true;
     motion.repeats = 0;
-    mount(<TypingDots testID="t" />);
+    mount(<NativeWave size={4} color="#e25" animate={!motion.reduced} />);
     expect(motion.repeats).toBe(0);
     // Still three dots: reduced motion stops the movement, not the indicator.
-    expect((byTestId('t').firstElementChild as HTMLElement).children.length).toBe(3);
+    expect(container.firstElementChild?.children.length).toBe(3);
   });
 });
 
