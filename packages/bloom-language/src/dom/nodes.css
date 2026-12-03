@@ -88,6 +88,15 @@ button {
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
+/* Like react-native-web Text, the outer run starts at the logical leading edge even in a
+   centered button. A span inside another run follows that run's alignment. */
+.bl-text, .bl-raw {
+  text-align: start;
+}
+:is(.bl-text, .bl-raw) .bl-text,
+:is(.bl-text, .bl-raw) .bl-raw {
+  text-align: inherit;
+}
 /* A stack's `.font` and `.leading` reach the texts inside it (`m$font`, `m$leading`). */
 .bl-text {
   font-size: var(--bl-text-size, 13px);

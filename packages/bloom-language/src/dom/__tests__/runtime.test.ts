@@ -45,6 +45,7 @@ import {
   m$disabled,
   m$font,
   m$leading,
+  m$weight,
   m$dismissOnBackdrop,
   m$header,
   m$label,
@@ -711,6 +712,30 @@ describe('@Observable on the DOM: $observed', () => {
 });
 
 describe("a stack's text traits", () => {
+  test('semantic type and weight update independently of an explicit leading', async () => {
+    const [role, setRole] = $signal<string>('title-3');
+    const [weight, setWeight] = $signal<string>('medium');
+    const root = host();
+    const dispose = mount(
+      () => m$font(m$leading(m$weight(VStack(Text('A')), weight), '30px'), role),
+      root,
+    );
+    const stack = root.firstElementChild as HTMLElement;
+    expect(stack.dataset.blFont).toBe('title-3');
+    expect(stack.dataset.blWeight).toBe('medium');
+    expect(stack.style.lineHeight).toBe('30px');
+    setRole('caption-1');
+    setWeight('regular');
+    await flush();
+    expect(stack.dataset.blFont).toBe('caption-1');
+    expect(stack.style.getPropertyValue('--bl-text-weight')).toBe('400');
+    setRole('sm');
+    await flush();
+    expect(stack.dataset.blFont).toBeUndefined();
+    expect(stack.style.fontSize).toBe('13px');
+    dispose();
+  });
+
   test('.font and .leading on a stack hand their texts the size and leading (--bl-text-*)', async () => {
     const [size, setSize] = $signal<string | number>(17);
     const root = host();

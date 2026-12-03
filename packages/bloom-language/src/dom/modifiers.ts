@@ -394,7 +394,8 @@ export function m$hidden(node: Node, v: Value<boolean> = true): BloomElement {
 // ---- type --------------------------------------------------------------------------
 
 /**
- * `.font(.md)` (a size), `.font("14")`. Its own size, and the size a text inside it takes
+ * `.font(.md)` (a size), `.font("14")`, or a semantic type ramp such as `.font(.body)`.
+ * A size applies here and flows to a text inside it
  * (`--bl-text-size`, which `.bl-text` reads): a stack's size reaches its texts, as the React
  * path's environment hands it down, and a text's own wins.
  */
@@ -405,6 +406,8 @@ export function m$font(node: Node, v: Value<string | number>): BloomElement {
       typeof f === 'number'
         ? f
         : (tokens.fontSize[f] ?? (/^\d+(\.\d+)?$/.test(f) ? Number(f) : undefined));
+    if (typeof f === 'string' && tokens.fontRoles.has(f)) e.dataset.blFont = f;
+    else delete e.dataset.blFont;
     const size = t === undefined ? undefined : px(t);
     return { 'font-size': size, '--bl-text-size': size };
   });
@@ -413,7 +416,11 @@ export function m$font(node: Node, v: Value<string | number>): BloomElement {
 
 export function m$weight(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
-  bindStyle(e, v, (w) => ({ 'font-weight': String(tokens.weight[w] ?? w) }));
+  bindStyle(e, v, (w) => {
+    e.dataset.blWeight = w;
+    const weight = String(tokens.weight[w] ?? w);
+    return { 'font-weight': weight, '--bl-text-weight': weight };
+  });
   return e;
 }
 
