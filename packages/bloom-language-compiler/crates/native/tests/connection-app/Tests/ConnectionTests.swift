@@ -7,6 +7,17 @@ import Bloom
 import BloomUI
 
 @MainActor final class ConnectionTests: XCTestCase {
+  func testTheSystemDeliversAnOfflinePathToTheAppMonitor() async throws {
+    let monitor = NWPathMonitor(prohibitedInterfaceTypes: [.wifi, .cellular, .wiredEthernet, .loopback, .other])
+    let connection = BloomAppConnection(monitor: monitor)
+    let clock = ContinuousClock()
+    let deadline = clock.now.advanced(by: .seconds(8))
+    while connection.notice == nil && clock.now < deadline {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertEqual(connection.notice, .offline)
+  }
+
   func testStartupRecoveryAndAnotherOutage() async throws {
     let connection = BloomAppConnection(monitor: nil, restoredDuration: .milliseconds(60))
     XCTAssertNil(connection.notice)
