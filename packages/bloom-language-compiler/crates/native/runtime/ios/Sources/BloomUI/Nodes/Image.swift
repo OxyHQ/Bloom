@@ -209,20 +209,26 @@ public struct BloomZeroSizeLayout: Layout {
 public struct Avatar: View {
   let source: String?
   let name: String?
-  var side: Tokens.AvatarSize = .xl
+  var diameter = Double(Tokens.AvatarSize.xl.value)
+  let initials: String?
+  let initialsBackground, initialsForeground: BloomColor?
 
-  public init(_ source: String?, _ name: String? = nil) {
+  public init(_ source: String?, _ name: String? = nil, initials: String? = nil,
+              initialsBackground: BloomColor? = nil, initialsForeground: BloomColor? = nil) {
     self.source = source
     self.name = name
+    self.initials = initials
+    self.initialsBackground = initialsBackground
+    self.initialsForeground = initialsForeground
   }
 
   public var body: some View {
-    let d = CGFloat(side.value)
+    let d = CGFloat(diameter)
     Group {
       if let source, !source.isEmpty {
         RemotePicture(source: source, fit: .cover, placeholder: .popover)
       } else {
-        Initials(name: name ?? "", diameter: d)
+        Initials(text: fallbackText, diameter: d, background: initialsBackground, foreground: initialsForeground)
       }
     }
     .frame(width: d, height: d)
@@ -230,21 +236,31 @@ public struct Avatar: View {
     .accessibilityLabel(name ?? "")
   }
 
-  public func size(_ size: Tokens.AvatarSize) -> Avatar { var a = self; a.side = size; return a }
+  var fallbackText: String {
+    if let letters = initials?.trimmingCharacters(in: .whitespacesAndNewlines), !letters.isEmpty { return letters }
+    return name?.first.map { String($0).uppercased() } ?? ""
+  }
+
+  public func size(_ size: Tokens.AvatarSize) -> Avatar { self.size(Double(size.value)) }
+  public func size(_ points: Double) -> Avatar {
+    var avatar = self
+    if points.isFinite { avatar.diameter = max(0, points) }
+    return avatar
+  }
 }
 
-/// The first character of the name on the neutral disc (the hashed tints are a follow-up).
 struct Initials: View {
-  let name: String
+  let text: String
   let diameter: CGFloat
+  let background, foreground: BloomColor?
   @Environment(\.bloomPalette) private var palette
 
   var body: some View {
     SwiftUI.ZStack {
-      Circle().fill(palette.color(.popover))
-      SwiftUI.Text(verbatim: name.first.map { String($0).uppercased() } ?? "")
-        .font(.custom(BloomTextStyle.interPostScriptName, fixedSize: diameter <= 24 ? 10 : diameter <= 32 ? 16 : 18).weight(.semibold))
-        .foregroundStyle(palette.color(.muted))
+      Circle().fill(background.map { palette.color($0) } ?? palette.color(.popover))
+      SwiftUI.Text(verbatim: text)
+        .font(.custom(BloomTextStyle.interPostScriptName, fixedSize: diameter <= 24 ? 10 : diameter <= 32 ? 16 : diameter <= 40 ? 18 : (diameter * 0.45).rounded()).weight(.semibold))
+        .foregroundStyle(foreground.map { palette.color($0) } ?? palette.color(.muted))
     }
   }
 }
