@@ -43,6 +43,7 @@ import so.oxy.bloom.std.queryRemove
 import so.oxy.bloom.std.queryRollback
 import so.oxy.bloom.std.querySet
 import so.oxy.bloom.std.queryUpdate
+import so.oxy.bloom.std.queryUpdateWhere
 import so.oxy.bloom.data.PersistBatch
 import so.oxy.bloom.data.Persister
 import so.oxy.bloom.data.OpenOptions
@@ -451,6 +452,11 @@ private fun runScenario(source: String): String {
           val item = parseJSON(args[2])
           queryUpdate<List<Any?>>(cache, key()) { old -> (old ?: emptyList()) + listOf(item) }
         }
+      "updatewhere" -> {
+        val prefix = key()
+        val patch = if (args[1] == "none") null else parseJSON(args[2]) as Map<String, Any?>
+        queryUpdateWhere<Map<String, Any?>>(cache, { k -> keyStartsWith(k, prefix) }) { old -> if (patch == null) null else old + patch }
+      }
       "invalidate" -> {
         val refetch = args.firstOrNull { it.startsWith("refetch=") }?.substring(8) ?: "active"
         queryInvalidate(cache, key(), args.contains("exact"), null, refetch)
@@ -479,6 +485,7 @@ private fun runScenario(source: String): String {
         val input = parseJSON(args[2])
         val f = fetcher(args[3])
         val optimistic = args.firstOrNull { it.startsWith("optimistic=") }?.substring(11)
+        val optimisticWhere = args.firstOrNull { it.startsWith("optimisticwhere=") }?.substring(16)
         start(args[0]) {
           // Data.bloom's `Mutation.callAsFunction`, over the same externs.
           val done = queryMutationStarted<Any?>(cache, mutationKey, input)
@@ -488,6 +495,14 @@ private fun runScenario(source: String): String {
             val target = parseJSON(optimistic.substring(0, at)) as List<Any?>
             val value = parseJSON(optimistic.substring(at + 1))
             record = queryOptimistic(cache) { queryUpdate<Any?>(cache, target) { value } }
+          }
+          if (optimisticWhere != null) {
+            val at = optimisticWhere.indexOf("]:") + 1
+            val prefix = parseJSON(optimisticWhere.substring(0, at)) as List<Any?>
+            val patch = parseJSON(optimisticWhere.substring(at + 1)) as Map<String, Any?>
+            record = queryOptimistic(cache) {
+              queryUpdateWhere<Map<String, Any?>>(cache, { k -> keyStartsWith(k, prefix) }) { old -> old + patch }
+            }
           }
           try {
             val output = f.fetch(TaskSignal())
