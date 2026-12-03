@@ -65,11 +65,12 @@ pub fn load(root: &Path, platform: bloom_lang::Platform) -> Result<Program, Vec<
     let manifest_path = root.join(bloom_lang::package::MANIFEST);
     let err = |file: &Path, message: String| vec![LoadError { file: file.to_path_buf(), message }];
     let text = std::fs::read_to_string(&manifest_path).map_err(|e| err(&manifest_path, e.to_string()))?;
-    let manifest = bloom_lang::package::parse(&text, &manifest_path.to_string_lossy()).map_err(|ds| {
-        ds.into_iter()
-            .map(|d| LoadError { file: manifest_path.clone(), message: d.message })
-            .collect::<Vec<_>>()
-    })?;
+    let manifest = bloom_lang::package::parse_package(&text, &manifest_path.to_string_lossy(), &root)
+        .map_err(|ds| {
+            ds.into_iter()
+                .map(|d| LoadError { file: manifest_path.clone(), message: d.message })
+                .collect::<Vec<_>>()
+        })?;
     let build = root.join(".bloom").join("build");
     let options = bloom_lang::Options {
         root: Some(if build.join("node_modules").is_dir() { build } else { root.clone() }),
@@ -128,7 +129,10 @@ fn walk(dir: &Path) -> Vec<PathBuf> {
             if !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) {
                 out.extend(walk(&p));
             }
-        } else if p.extension().is_some_and(|x| x == "bloom") {
+        } else if p.extension().is_some_and(|x| x == "bloom")
+            && !p.file_name().is_some_and(|n| bloom_lang::package::is_manifest(&n.to_string_lossy()))
+        {
+            // `Package.bloom` and `Module.bloom` are manifests, not module sources.
             out.push(p);
         }
     }

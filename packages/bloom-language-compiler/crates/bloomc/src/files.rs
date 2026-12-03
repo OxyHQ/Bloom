@@ -28,9 +28,9 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
             if !name.starts_with('.') && name != "node_modules" {
                 walk(&entry.path(), out)?;
             }
-        } else if name.ends_with(".bloom") && name != bloom_lang::package::MANIFEST {
-            // A package's manifest is read as one, never compiled as a module source (an app
-            // target at the package's root, `path: "."`).
+        } else if name.ends_with(".bloom") && !bloom_lang::package::is_manifest(&name) {
+            // A package's manifest and a module's (`Module.bloom`) are read as manifests, never
+            // compiled as module sources (an app target at the package's root, `path: "."`).
             out.push(entry.path());
         }
     }

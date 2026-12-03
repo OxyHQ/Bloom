@@ -1055,7 +1055,9 @@ public struct LikeButton: View {
 
 ## Modules and packages
 
-A package's `Package.bloom` lists its targets, and each target is a folder of `.bloom` files.
+A package's `Package.bloom` lists its targets, and each target is a folder of `.bloom` files. A
+module can instead declare itself in its own folder, `Sources/<Name>/Module.bloom`, which the
+package reads with `.modules(in: "Sources")` ([Module.bloom](bloom-toolchain.mdx#modulebloom)).
 A file sees its own module's declarations; another module's are imported, and only its `public`
 ones are visible. The standard library needs no import. The spec's
 [modules and interop](bloom-lang-spec.mdx#10-modules-and-interop) section has the rules,

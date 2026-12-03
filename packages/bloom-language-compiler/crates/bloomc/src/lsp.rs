@@ -3,7 +3,10 @@
 //! Incremental sync. On open and on every change a document is analysed
 //! (`bloom_lang::analyze`) and its diagnostics published; a save republishes
 //! the open documents that import the saved file, and a watched TS file's
-//! change is forgotten and republishes every open document. Hover shows a
+//! change is forgotten and republishes every open document. The server asks a client that can
+//! register watchers for `**/Package.bloom` and `**/Module.bloom`: a module manifest added,
+//! changed or removed rebuilds the package's module graph (it is read again once its files'
+//! stamps differ) and republishes every open document. Hover shows a
 //! definition's or an expression's type; go-to-definition reaches Bloom
 //! definitions in this and other `.bloom` files and a TS import's declaration;
 //! references and rename are this file's, and an exported item's (or another
@@ -25,8 +28,13 @@ use crate::text;
 
 /// Serves until `exit`; true when `shutdown` came first.
 pub fn serve(mut input: impl BufRead, mut output: impl Write) -> Result<bool, String> {
-    let mut server = Server { documents: HashMap::new(), root: None, shut_down: false };
+    let mut server =
+        Server { documents: HashMap::new(), root: None, shut_down: false, watch_manifests: false };
     while let Some(message) = read_message(&mut input)? {
+        // The client's response to a request of the server's (`client/registerCapability`).
+        if message.get("method").is_null() && !message.get("id").is_null() {
+            continue;
+        }
         let method = message.get("method").as_str().unwrap_or("").to_string();
         if method == "exit" {
             return Ok(server.shut_down);
@@ -77,7 +85,13 @@ struct Server {
     /// The workspace root `initialize` named.
     root: Option<PathBuf>,
     shut_down: bool,
+    /// The client registers file watchers the server asks for (`workspace.didChangeWatchedFiles.
+    /// dynamicRegistration`): once initialized, the server asks for the manifests'.
+    watch_manifests: bool,
 }
+
+/// The files that make a package's module graph: a change to one reads the package again.
+const MANIFEST_GLOBS: [&str; 2] = ["**/Package.bloom", "**/Module.bloom"];
 
 fn response(id: &Value, result: Value) -> Value {
     object([("jsonrpc", "2.0".into()), ("id", id.clone()), ("result", result)])
@@ -101,8 +115,15 @@ impl Server {
         match method {
             "initialize" => {
                 self.root = params.get("rootUri").as_str().map(|uri| PathBuf::from(path_of(uri)));
+                self.watch_manifests = params
+                    .get("capabilities")
+                    .get("workspace")
+                    .get("didChangeWatchedFiles")
+                    .get("dynamicRegistration")
+                    == &Value::Bool(true);
                 vec![response(id, capabilities())]
             }
+            "initialized" if self.watch_manifests => vec![watch_manifests()],
             "shutdown" => {
                 self.shut_down = true;
                 vec![response(id, Value::Null)]
@@ -578,6 +599,28 @@ fn capabilities() -> Value {
     ])
 }
 
+/// `client/registerCapability`: the client reports every `Package.bloom` and `Module.bloom` added,
+/// changed or removed (`workspace/didChangeWatchedFiles`).
+fn watch_manifests() -> Value {
+    let watchers = MANIFEST_GLOBS.iter().map(|glob| object([("globPattern", (*glob).into())])).collect();
+    object([
+        ("jsonrpc", "2.0".into()),
+        ("id", "bloom/watch-manifests".into()),
+        ("method", "client/registerCapability".into()),
+        (
+            "params",
+            object([(
+                "registrations",
+                Value::Array(vec![object([
+                    ("id", "bloom/manifests".into()),
+                    ("method", "workspace/didChangeWatchedFiles".into()),
+                    ("registerOptions", object([("watchers", Value::Array(watchers))])),
+                ])]),
+            )]),
+        ),
+    ])
+}
+
 /// One `contentChanges` entry: a range and its new text, or the whole text.
 fn apply_change(text: &mut String, change: &Value) {
     let Some(new_text) = change.get("text").as_str() else { return };
@@ -726,7 +769,9 @@ fn project_files(declaring: &Path, workspace: Option<&Path>) -> Vec<PathBuf> {
                         stack.push(path);
                     }
                 }
-                Ok(_) if file_name.ends_with(".bloom") => out.push(crate::files::normalize(&path)),
+                Ok(_) if file_name.ends_with(".bloom") && !bloom_lang::package::is_manifest(&file_name) => {
+                    out.push(crate::files::normalize(&path))
+                }
                 _ => {}
             }
         }
@@ -896,6 +941,34 @@ mod tests {
         assert_eq!(capabilities.get("textDocumentSync").get("change"), &Value::Number(2.0));
         assert_eq!(out[1].get("error").get("code"), &Value::Number(-32601.0));
         assert!(out[2].get("result").is_null());
+    }
+
+    #[test]
+    fn asks_a_client_that_can_to_watch_the_manifests() {
+        let initialize = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{"workspace":{"didChangeWatchedFiles":{"dynamicRegistration":true}}}}}"#;
+        let out = replies(&[
+            initialize.into(),
+            r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#.into(),
+            // The client's answer to the registration: nothing to reply.
+            r#"{"jsonrpc":"2.0","id":"bloom/watch-manifests","result":null}"#.into(),
+            r#"{"jsonrpc":"2.0","id":3,"method":"shutdown"}"#.into(),
+        ]);
+        assert_eq!(out.len(), 3, "{out:?}");
+        assert_eq!(out[1].get("method").as_str(), Some("client/registerCapability"));
+        let registration = &out[1].get("params").get("registrations").as_array()[0];
+        assert_eq!(registration.get("method").as_str(), Some("workspace/didChangeWatchedFiles"));
+        let globs: Vec<&str> = registration
+            .get("registerOptions")
+            .get("watchers")
+            .as_array()
+            .iter()
+            .filter_map(|w| w.get("globPattern").as_str())
+            .collect();
+        assert_eq!(globs, ["**/Package.bloom", "**/Module.bloom"]);
+        // A client that cannot register watchers is not asked.
+        let out =
+            replies(&[STARTED.into(), r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#.into()]);
+        assert_eq!(out.len(), 1, "{out:?}");
     }
 
     /// A publication's errors: the 0.x forms these fixtures use warn (B0950), and are not errors.
@@ -1223,6 +1296,45 @@ mod tests {
         assert!(!second[1].get("params").get("diagnostics").as_array().is_empty(), "{second:?}");
         // A save of a file nothing open imports republishes nothing.
         assert_eq!(second.len(), 2, "{second:?}");
+    }
+
+    #[test]
+    fn an_added_module_manifest_rebuilds_the_module_graph() {
+        let dir = std::env::temp_dir().join(format!("bloomc-lsp-module-manifest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("App")).unwrap();
+        std::fs::write(
+            dir.join("Package.bloom"),
+            "let package = Package(\n  name: \"Demo\",\n  targets: [\n    .app(\"Demo\", path: \"App\", dependencies: .everyModule),\n    .modules(in: \"Sources\"),\n  ]\n)\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(dir.join("Sources")).unwrap();
+        let app = "import Search\n\npublic func shown() -> String {\n  query()\n}\n";
+        let app_uri = uri_of(&dir.join("App/Shown.bloom"));
+        let first = replies(&[open(&app_uri, app)]);
+        // The module appears: its manifest and its file, reported by the client's watcher.
+        std::fs::create_dir_all(dir.join("Sources/Search")).unwrap();
+        std::fs::write(
+            dir.join("Sources/Search/Query.bloom"),
+            "public func query() -> String {\n  \"q\"\n}\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("Sources/Search/Module.bloom"), "let module = Module()\n").unwrap();
+        let created = uri_of(&dir.join("Sources/Search/Module.bloom"));
+        let second = replies(&[
+            open(&app_uri, app),
+            format!(
+                r#"{{"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{{"changes":[{{"uri":"{created}","type":1}}]}}}}"#
+            ),
+        ]);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let codes = |publication: &Value| -> Vec<String> {
+            errors(publication).iter().filter_map(|d| d.get("code").as_str().map(String::from)).collect()
+        };
+        // `Search` is unknown, and so is `query` it would bring.
+        assert_eq!(codes(&first[0]), ["B0801", "B0202"], "{first:?}");
+        assert_eq!(second.len(), 2, "{second:?}");
+        assert_eq!(codes(&second[1]), Vec::<String>::new(), "{second:?}");
     }
 
     #[test]
