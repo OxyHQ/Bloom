@@ -1,10 +1,13 @@
 ---
 package: '@oxy.so/bloom-language-compiler'
-bump: patch
+bump: minor
 section: Added
 ---
 
-- On Kotlin, `IllustrationView(art, size:)` draws: the std's `illustrationCanvas` is a Compose
-  Canvas that fits the art as `xMidYMid meet`, applies a group's transform then its clip, paints
-  linear gradients in the path's own space and mixes each role toward the theme's surface, vivid
-  and secondary colours, as the React Native canvas does. It is hidden from accessibility.
+- `IllustrationView(art, size:)` draws on Kotlin: the runtime's Compose Canvas paints the
+  illustration tree (paths parsed once per illustration, non-zero fills, round-joined strokes,
+  user-space linear gradients, group transforms and clips as the union of their outlines), fitted
+  and centred in its square and hidden from accessibility. Colours with a role blend towards the
+  theme's `primaryLight` (`surface`), `vivid` (else `tint`) and `secondary`, the host's when it hands
+  them over, else the palette's, rounded as on TS. A generated illustration (`bloom gen
+  illustrations`) is one source for React Native and Compose.

@@ -45,3 +45,35 @@ fn an_illustration_is_kotlin_data_and_one_top_level_value() {
     assert!(art.contains("IllustrationColor(\"#aabbcc\", IllustrationRole.vivid, 40L)"), "{art}");
     assert!(art.contains("fun BadgeMarkIllustration(size: Double, modifier: Modifier = Modifier) {\n  IllustrationView(art, size)\n}"), "{art}");
 }
+
+/// The test package's generated art (`test/packages/illustrations`, a badge with strokes and
+/// transforms, a feed with clips and gradients) as Kotlin, one golden per file
+/// (`tests/golden/illustration_<name>.kt`, `BLESS=1` rewrites them). `scripts/compile-goldens.sh`
+/// compiles them with the std's `Illustration` and the runtime's `illustrationCanvas`, so a tree
+/// the runtime cannot draw fails there.
+#[test]
+fn the_test_packages_art_matches_its_goldens() {
+    let package = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test/packages/illustrations");
+    let app = bloom_native::load_with_std(&package, &["Illustration"])
+        .unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
+    let bless = std::env::var_os("BLESS").is_some();
+    let mut seen = 0;
+    for (name, case) in [
+        ("BadgeMarkIllustration.kt", "illustration_badge_mark"),
+        ("FeedIllustration.kt", "illustration_feed"),
+    ] {
+        let file = files.iter().find(|f| f.path.ends_with(name)).unwrap_or_else(|| panic!("no {name}"));
+        let path = golden.join(format!("{case}.kt"));
+        if bless {
+            std::fs::write(&path, &file.text).expect("bless");
+        } else {
+            let expected = std::fs::read_to_string(&path).unwrap_or_default();
+            assert!(file.text == expected, "{} differs (BLESS=1 to accept):\n{}", path.display(), file.text);
+        }
+        seen += 1;
+    }
+    assert_eq!(seen, 2);
+}
