@@ -1,4 +1,5 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
+import { loadNativeAvatarRest } from '../index';
 import { CharacterAvatar } from '../CharacterAvatar';
 import { resolveAvatarCharacter, type AvatarCharacter } from '../character';
 import { vectorAssetLoader } from '../vector-assets';
@@ -109,12 +110,45 @@ describe('an avatar at rest', () => {
       );
     }
 
+    // A second Android host uses the exact key and tracks of this real native surface, including
+    // paint, crop and clipping. Reduced motion and the cold first draw only need one frame.
+    const rest = await loadNativeAvatarRest(alia, vectorAssetLoader);
+    expect(rest.key).toBe(surface().props.loopKey);
+    expect(rest.canLoop).toBe(true);
+    expect(rest.firstFrame.length).toBe(1);
+    expect(rest.firstFrame.viewBox).toEqual(tracks.viewBox);
+    for (const [i, path] of rest.firstFrame.paths.entries()) {
+      expect(path.d).toEqual([tracks.paths[i].d[0]]);
+      expect(path.fill).toEqual(tracks.paths[i].fill);
+      expect(path.opacity).toEqual([tracks.paths[i].opacity[0]]);
+    }
+    const abort = new AbortController();
+    const cancelled = rest.loadLoop(abort.signal);
+    abort.abort();
+    await expect(cancelled).resolves.toBeNull();
+    expect(await rest.loadLoop()).toEqual(tracks);
+
     // Once the surface has it, it plays it on its own clock and the JS thread stops.
     answer(true);
     frame();
     expect(surface().props.loopTracks).toBeUndefined();
     expect(surface().props.loopClock).toEqual({ epoch: clock, time: expect.any(Number) });
     expect(callbacks.size).toBe(0);
+  }, 60_000);
+
+  it('preserves a procedural face in the first frame and leaves its motion to the live renderer', async () => {
+    const character: AvatarCharacter = {
+      shape: 'bot_heart',
+      eyes: 'bot',
+      accessory: 'none',
+      eyewear: 'none',
+      color: 'lime',
+    };
+    const rest = await loadNativeAvatarRest(character, vectorAssetLoader);
+    expect(rest.firstFrame.paths.length).toBeGreaterThan(0);
+    expect(rest.firstFrame.length).toBe(1);
+    expect(rest.canLoop).toBe(false);
+    await expect(rest.loadLoop()).resolves.toBeNull();
   });
 
   it('takes the drawing back from where the surface got to', async () => {

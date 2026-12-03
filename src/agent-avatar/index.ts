@@ -39,3 +39,8 @@ export type { SvgAvatarEyesId, SvgAvatarShapeId } from './svg-catalog';
 // under `@oxy.so/bloom/agent-avatar/catalog/*` (docs/agent-avatar.mdx).
 export { createVectorAssetLoader } from './vector-loader';
 export type { VectorAssetImport, VectorAssetLoader, VectorAssetSources } from './vector-loader';
+
+// Native canvas hosts ask for a character's first vector frame and its optional resting loop.
+export { loadNativeAvatarRest } from './load-native-avatar-rest';
+export type { NativeAvatarRest } from './native-avatar-rest';
+export type { NativeVectorLoop } from './VectorNativeSurface';

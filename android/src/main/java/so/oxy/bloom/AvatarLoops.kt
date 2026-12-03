@@ -213,14 +213,25 @@ object AvatarLoops {
   private var held = 0
   private val waiting = HashMap<String, MutableList<(AvatarLoop?) -> Unit>>()
 
+  private val reading = HashSet<String>()
+
   fun validKey(key: String) = KEY.matches(key)
 
   private fun directory(context: Context) = File(context.cacheDir, "bloom-avatar-loops")
+
+  /** Builds the real first frame off the UI thread without storing a still under a full loop key. */
+  fun prepareFrame(data: () -> AvatarLoopData, done: (AvatarLoop?) -> Unit) {
+    worker.execute {
+      val frame = try { data().takeIf { it.length == 1 }?.toLoop() } catch (_: Exception) { null }
+      main.post { done(frame) }
+    }
+  }
 
   /** The loop `key` names, from memory or disk; `null` when this device has never been given it. */
   fun get(context: Context, key: String, done: (AvatarLoop?) -> Unit) {
     memory[key]?.let { done(it); return }
     if (enqueue(key, done)) return
+    reading.add(key)
     val file = File(directory(context), "$key.loop")
     worker.execute {
       val loop = try {
@@ -231,13 +242,19 @@ object AvatarLoops {
         file.delete()
         null
       }
-      main.post { finish(key, loop) }
+      main.post { reading.remove(key); finish(key, loop) }
     }
   }
 
   /** Keeps the loop JS computed, in memory and on disk, then hands it to whoever asked for it. */
   fun put(context: Context, key: String, data: () -> AvatarLoopData, done: (AvatarLoop?) -> Unit) {
     memory[key]?.let { done(it); return }
+    // A concurrent disk lookup may still miss. Retain the supplying host's data factory so that
+    // a cold lookup from another surface cannot discard the only copy of these tracks.
+    if (reading.contains(key)) {
+      enqueue(key) { found -> if (found != null) done(found) else put(context, key, data, done) }
+      return
+    }
     if (enqueue(key, done)) return
     val directory = directory(context)
     worker.execute {
