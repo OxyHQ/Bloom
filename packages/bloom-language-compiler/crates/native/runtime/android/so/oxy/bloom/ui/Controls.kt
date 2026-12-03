@@ -39,6 +39,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import so.oxy.bloom.std.Binding
 
 /**
@@ -91,7 +93,8 @@ internal object MenuGeometry {
 }
 
 /**
- * `Menu(label) { … }`: the label opens its rows. On a phone the rows are Bloom's menu sheet (React
+ * `Menu(trigger) { … }`: the trigger opens its rows; `.label(…)` names it (the trigger's
+ * accessibility name). On a phone the rows are Bloom's menu sheet (React
  * Native's `DropdownMenu` through `SheetShell`): a detached sheet over the blurred app, which a row
  * closes once chosen. `presented` opens it from the app and hears it close, SwiftUI's
  * `isPresented`. A section is set apart from the rows beside it, as Bloom's menu sets it apart.
@@ -101,9 +104,10 @@ internal object MenuGeometry {
  */
 @Composable
 fun Menu(
-  label: @Composable () -> Unit,
+  trigger: @Composable () -> Unit,
   menuStyle: MenuStyle = MenuStyle.platform,
   presented: Binding<Boolean>? = null,
+  label: String? = null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -116,9 +120,9 @@ fun Menu(
       interactionSource = remember { MutableInteractionSource() },
       indication = null,
       role = Role.Button,
-    ) { setOpen(true) },
+    ) { setOpen(true) }.semantics { if (label != null) contentDescription = label },
   ) {
-    CompositionLocalProvider(LocalTriggerPress provides { setOpen(true) }) { label() }
+    CompositionLocalProvider(LocalTriggerPress provides { setOpen(true) }) { trigger() }
   }
   BloomSheet(open = open, onOpenChange = setOpen, gap = MenuGeometry.rowGap) {
     CompositionLocalProvider(LocalMenuDismiss provides { setOpen(false) }, LocalInMenu provides true) {
