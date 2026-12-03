@@ -12,7 +12,7 @@ import { IS_WEB } from '../styles/platform';
 import { surfacePresenceStyle, useSurfacePresenceContent } from '../surface/use-surface-presence';
 import { useIsomorphicLayoutEffect } from '../theme/use-isomorphic-layout-effect';
 import { CHAT_DISC_SIZE, CONTROL_SIZE } from './bar-layout';
-import { SWAP_MS } from './shared';
+import { actionTransitionMS as SWAP_MS, innerGap, outerGap } from './composer-bar.generated';
 
 type SlotProps = { placement: 'inside' | 'outside'; children?: ReactNode };
 type MotionProps = SlotProps & { shown: boolean; duration: number; width: number; gap: number };
@@ -119,7 +119,7 @@ export function ComposerActionSlot({ placement, children }: SlotProps) {
       shown={shown}
       duration={duration}
       width={width}
-      gap={outside ? 6 : 2}
+      gap={outside ? outerGap : innerGap}
     >
       {shown || (retained && !reduced) ? (
         <View {...measure} style={{ alignSelf: 'flex-end', flexShrink: 0 }}>

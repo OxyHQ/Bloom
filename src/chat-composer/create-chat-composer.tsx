@@ -34,6 +34,7 @@ import { RiSendPlaneLine } from '../icons/remix/RiSendPlaneLine';
 import { useControllableState } from '../hooks/use-controllable-state';
 import { useTextareaAutosize } from '../hooks/use-textarea-autosize';
 import { ChatComposerBar, ChatComposerControl } from './ChatComposerBar';
+import { composerAction } from './composer-bar.generated';
 import { CHAT_DISC_SIZE, chatFieldSlot, separatedChatFieldSlot } from './bar-layout';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
@@ -249,7 +250,7 @@ export function createChatComposer({
     const hasAttachments = !!attachments && attachments.length > 0;
     const sendEnabled = canSend ?? (trimmed.length > 0 || hasAttachments);
     const hasMic = !!(onMicPress || onMicPressIn || onMicPressOut);
-    const showSend = sendEnabled || !hasMic;
+    const showSend = composerAction(sendEnabled, hasMic, false, false, false) === 'send';
 
     const submit = useCallback(() => {
       if (disabled || !sendEnabled) return;

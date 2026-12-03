@@ -4103,6 +4103,8 @@
   },
   "files": [
     "NOTICE",
+    "packages/bloom-ui/Package.bloom",
+    "packages/bloom-ui/Sources",
     "scripts/migrate-icons-to-remix.mjs",
     "scripts/migrations/unify-bloom-api.mjs",
     "src",
