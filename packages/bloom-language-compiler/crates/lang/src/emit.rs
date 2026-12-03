@@ -7238,7 +7238,8 @@ impl<'a> Emitter<'a> {
                 } else if let Some(trailing) = &call.trailing {
                     // A trailing `for` fills a rest parameter as its parent's own children.
                     let rest = crate::ui::signature(ctor).last().is_some_and(|p| p.starts_with("..."));
-                    values.extend(self.children_spreading(&trailing.body, rest));
+                    let runs = matches!(ctor, "Text" | "RawText");
+                    values.extend(self.children_spreading(&trailing.body, rest, runs));
                 }
                 let mut out = Frag::at(call.callee.span, ctor);
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
@@ -8270,7 +8271,7 @@ impl<'a> Emitter<'a> {
 
     /// A builder's lines as children: views, `if`/`match` (one slot each), `for` (a list).
     fn children(&mut self, stmts: &[Stmt]) -> Vec<Frag> {
-        self.children_spreading(stmts, false)
+        self.children_spreading(stmts, false, false)
     }
 
     /// [`Self::children`]; `rest`: they fill a rest parameter, so a last `for` whose
@@ -8278,7 +8279,10 @@ impl<'a> Emitter<'a> {
     /// (`...xs.map(…)`): its items are the parent's children, keyed by their `.id()`
     /// as in a list, with no list slot (`Presence`, one fiber) around them. Nothing
     /// follows them, so no sibling shifts when the list's length changes.
-    fn children_spreading(&mut self, stmts: &[Stmt], rest: bool) -> Vec<Frag> {
+    /// `runs`: they are a `Text`'s runs (`Text { for p in parts { … } }`), which are
+    /// never a list: every `for` is spread, each iteration's runs flattened in order
+    /// (`...xs.flatMap(…)` when it draws more than one), wherever it stands.
+    fn children_spreading(&mut self, stmts: &[Stmt], rest: bool, runs: bool) -> Vec<Frag> {
         let last = stmts.iter().rposition(|s| matches!(s.kind, StmtKind::Expr(_) | StmtKind::For(_)));
         let mut out = Vec::new();
         for (index, stmt) in stmts.iter().enumerate() {
@@ -8335,6 +8339,7 @@ impl<'a> Emitter<'a> {
                     self.bufs.push(Vec::new());
                     let children = self.children(&f.body.stmts);
                     let stmts = self.bufs.pop().expect("the loop");
+                    let many = children.len() != 1;
                     let value = if children.len() == 1 {
                         children.into_iter().next().expect("one")
                     } else {
@@ -8350,13 +8355,24 @@ impl<'a> Emitter<'a> {
                         b.s("return ").f(value).s(";\n}");
                         b
                     };
-                    let spread = rest
-                        && last == Some(index)
-                        && matches!(f.body.stmts.as_slice(), [.., Stmt { kind: StmtKind::Expr(e), .. }] if plain_item(e))
-                        && f.body.stmts.iter().filter(|s| !matches!(s.kind, StmtKind::Let(_))).count() == 1;
+                    let spread = runs
+                        || rest
+                            && last == Some(index)
+                            && matches!(f.body.stmts.as_slice(), [.., Stmt { kind: StmtKind::Expr(e), .. }] if plain_item(e))
+                            && f.body.stmts.iter().filter(|s| !matches!(s.kind, StmtKind::Let(_))).count()
+                                == 1;
                     let mut line = if spread { Frag::of("...") } else { Frag::default() };
-                    let map = if counted.is_some() { ", " } else { ".map(" };
+                    let map = if counted.is_some() {
+                        ", "
+                    } else if runs && many {
+                        ".flatMap("
+                    } else {
+                        ".map("
+                    };
                     line.f(iter).mark(stmt.span).s(&format!("{map}({target}) => ")).f(body).s(")");
+                    if runs && many && counted.is_some() {
+                        line.s(".flat()");
+                    }
                     out.push(line);
                 }
                 _ => {}
