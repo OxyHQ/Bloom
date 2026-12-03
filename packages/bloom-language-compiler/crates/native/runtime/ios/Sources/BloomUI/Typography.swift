@@ -98,7 +98,13 @@ public struct BloomTextStyle: Sendable, Equatable {
   /// The native file advertises this PostScript name. The "Inter" alias belongs to
   /// the React Native font registry and Core Text otherwise falls back to Helvetica.
   public static let interPostScriptName = "InterVariable"
-  public var postScriptName: String { family == "Inter" ? Self.interPostScriptName : family }
+  public var postScriptName: String {
+    switch family {
+    case "Inter": return Self.interPostScriptName
+    case "BlomusModernus-Regular": return "BlomusModernus-Reg"
+    default: return family
+    }
+  }
 
   /// SwiftUI's font for the style. Inter is one variable file: its weight is the axis.
   public var font: SwiftUI.Font {
