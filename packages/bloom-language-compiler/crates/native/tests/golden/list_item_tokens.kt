@@ -24,9 +24,9 @@ data class Mail(
 @Composable
 inline fun Rows(wide: Boolean, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
-    ListItem("Ana", supporting = "Design", supportingLines = Tokens.adaptive, density = ListItemDensity.compact)
+    ListItem("Ana", supporting = "Design", supportingLines = ListItemLines.adaptive, density = ListItemDensity.compact)
     ListItem("Bo", supporting = "Ops", supportingLines = 2L, density = ListItemDensity.comfortable)
-    ListItem("Cy", supportingLines = (if (wide) Tokens.adaptive else 1L), density = ListItemDensity.compact)
+    ListItem("Cy", supportingLines = (if (wide) ListItemLines.adaptive else 1L), density = ListItemDensity.compact)
     TODO()
   }
 }

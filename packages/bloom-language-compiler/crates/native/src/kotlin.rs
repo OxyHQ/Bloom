@@ -672,6 +672,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Tabs", "style") => "TabsStyle",
         ("Tabs", "pressOpenTab") => "PressOpenTab",
         ("ListItem", "density") => "ListItemDensity",
+        ("ListItem", "supportingLines") => "ListItemLines",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
         (_, "textCase") => "TextCase",
