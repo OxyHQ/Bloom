@@ -193,6 +193,60 @@ type Summaries = HashMap<(PathBuf, crate::conditions::Mode), (crate::ts::Stamp, 
 thread_local! {
     static PACKAGES: RefCell<HashMap<PathBuf, (crate::ts::Stamp, Loaded)>> = RefCell::new(HashMap::new());
     static SUMMARIES: RefCell<Summaries> = RefCell::new(HashMap::new());
+    /// The Bloom modules npm packages ship (`npm_module`): each module's directory and the
+    /// specifier its compiled names are imported from (`@oxy.so/core/bloom`).
+    static NPM_MODULES: RefCell<Vec<(PathBuf, String)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `import OxyCore` of `.package("OxyCore", npm: "@oxy.so/core", from: …)`: the module of that
+/// name in the Bloom package the npm package ships at `bloom/` (`node_modules/@oxy.so/core/bloom/
+/// Package.bloom`), found as Node finds the package (from `root` up). Its files are read for their
+/// declarations, as a module of this package's are, and its names are imported from the npm
+/// package's compiled `bloom` entry (`@oxy.so/core/bloom`), never compiled into the app.
+fn npm_module(root: &Path, npm: &str, name: &str) -> Option<Vec<PathBuf>> {
+    let mut at = Some(root);
+    while let Some(dir) = at {
+        let bloom = dir.join("node_modules").join(npm).join("bloom");
+        if bloom.join(package::MANIFEST).is_file() {
+            let loaded = load(&bloom);
+            let graph = loaded.as_ref().as_ref().ok()?;
+            let t = graph.target(name)?;
+            if !matches!(graph.manifest.targets[t].kind, TargetKind::Module) {
+                return None;
+            }
+            let module = graph.dir(t);
+            let specifier = format!("{npm}/bloom");
+            NPM_MODULES.with(|m| {
+                let mut m = m.borrow_mut();
+                if !m.iter().any(|(d, _)| *d == module) {
+                    m.push((module, specifier));
+                }
+            });
+            return Some(graph.files_for(t, false));
+        }
+        at = dir.parent();
+    }
+    None
+}
+
+/// Points `file`'s imports of an npm package's Bloom module (`../../node_modules/@oxy.so/core/
+/// bloom/Sources/OxyCore/UserHandle`, as the checker read it) at the package's compiled entry
+/// (`@oxy.so/core/bloom`), once the file is checked: the app imports the package's build.
+pub fn npm_imports(file: &mut File, filename: &str) {
+    let modules = NPM_MODULES.with(|m| m.borrow().clone());
+    if modules.is_empty() {
+        return;
+    }
+    let dir = absolute(Path::new(filename).parent().unwrap_or(Path::new(".")));
+    for import in &mut file.imports {
+        if !import.source.starts_with('.') {
+            continue;
+        }
+        let target = absolute(&dir.join(&import.source));
+        if let Some((_, specifier)) = modules.iter().find(|(module, _)| target.starts_with(module)) {
+            import.source = specifier.clone();
+        }
+    }
 }
 
 /// The package at `root`, read once per change of its manifest.
@@ -525,11 +579,17 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         }
     }
     for import in &imported {
+        let files = match &import.source {
+            Source::Target(t) => Some(graph.files_for(*t, options.native)),
+            Source::Npm(files) => Some(files.clone()),
+            Source::Known(_) => None,
+        };
         match &import.source {
-            Source::Target(t) => {
-                for file_path in graph.files_for(*t, options.native) {
+            Source::Target(_) | Source::Npm(_) => {
+                let files = files.unwrap_or_default();
+                for file_path in &files {
                     out.reads.push(file_path.clone());
-                    for (name, access, _) in &summary(&file_path).items {
+                    for (name, access, _) in &summary(file_path).items {
                         if *access == Access::Public {
                             offer(
                                 &mut offered,
@@ -550,8 +610,8 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
                 }
                 // What its files re-export (`public import { X } from "…"`), unless one of its
                 // files declares that name public itself: the module's public names too.
-                for file_path in graph.files_for(*t, options.native) {
-                    for (name, _) in &summary(&file_path).reexports {
+                for file_path in &files {
+                    for (name, _) in &summary(file_path).reexports {
                         let declared = offered.get(name).is_some_and(|offers| {
                             offers
                                 .iter()
@@ -1118,6 +1178,8 @@ struct Imported {
 enum Source {
     Target(usize),
     Known(&'static KnownPackage),
+    /// A module an npm package ships (`npm_module`): its files.
+    Npm(Vec<PathBuf>),
 }
 
 /// `import Name` / `import Package.Name`, as written.
@@ -1211,6 +1273,24 @@ fn resolve_import(
             return None;
         }
         return Some(Imported { name: name.to_string(), source: Source::Known(known) });
+    }
+    // `.package("OxyCore", npm: "@oxy.so/core", from: …)`: the Bloom module the npm package ships.
+    if let Some(dependency) = manifest.dependencies.iter().find(|d| d.name == name)
+        && let Some(npm) = dependency.npm.as_deref()
+    {
+        let (npm, _) = package::split_npm_spec(npm);
+        if let Some(files) = npm_module(&graph.root, npm, name) {
+            return Some(Imported { name: name.to_string(), source: Source::Npm(files) });
+        }
+        out.diagnostics.push(
+            Diagnostic::error("B0801", span, format!("`{npm}` ships no Bloom module `{name}`"))
+                .label("not in the installed package")
+                .help(format!(
+                    "install the package (a version that ships `bloom/Package.bloom` with `.module(\"{name}\")`)"
+                ))
+                .toolchain(SPEC),
+        );
+        return None;
     }
     let candidates: Vec<&str> = manifest
         .targets
