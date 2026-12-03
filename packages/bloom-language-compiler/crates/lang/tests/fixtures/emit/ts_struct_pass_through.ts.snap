@@ -71,3 +71,10 @@ export function listingOf(thread: Thread): Listing {
 return ({ id: thread.id, commerce: (thread.commerce == null ? undefined : ({ price: thread.commerce.price })) });
 }
 
+export function withRoot(thread: Thread): number {
+const topic: Topic = thread;
+let notes: Note[] = [...topic.root.replies];
+notes.push(topic.root);
+return notes.length;
+}
+
