@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import { ContextMenuHold } from '../context-menu/context';
 
 /**
  * The long press of the bubble a media block sits in.
@@ -13,7 +14,9 @@ import { createContext, useContext } from 'react';
  */
 export const MessageMediaHoldContext = createContext<(() => void) | undefined>(undefined);
 
-/** The enclosing bubble's long press, or `undefined` outside a bubble. */
+/** The enclosing bubble or menu trigger's hold, if it has one. */
 export function useMessageMediaHold(): (() => void) | undefined {
-  return useContext(MessageMediaHoldContext);
+  const bubble = useContext(MessageMediaHoldContext);
+  const menu = useContext(ContextMenuHold);
+  return bubble ?? menu;
 }

@@ -66,6 +66,11 @@ size it is shown rather than cropped off-centre.
 has to take the bubble's radius on the side it touches, or the two draw two arcs
 a pixel apart. Default 16; `message-bubble` passes its own.
 
+Custom attachment controls can call `useMessageMediaHold()` from
+`@oxy.so/bloom/message-media` and pass its callback to their long-press gesture.
+The callback opens the enclosing bubble or context menu. Outside a menu it is
+undefined, so the control can leave that gesture to its parent.
+
 ## `ImageMessage`
 
 ```tsx

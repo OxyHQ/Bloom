@@ -8,7 +8,7 @@
 import { bind, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { disable, ownCall, stopInherited } from './environment';
-import { $v, type Value } from './reactive';
+import { $v, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 
 type Css = Partial<Record<string, string>>;
@@ -451,6 +451,76 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
       }
     });
   }
+  return e;
+}
+
+// A descendant that accepts a hold owns this pointer sequence. Ancestors still receive raw events.
+const ownedHoldStarts = new WeakSet<PointerEvent>();
+
+/** A sustained primary press. Releasing after a hold never also invokes the tap action. */
+export function m$onLongPress(
+  node: Node,
+  action: Value<(() => unknown) | undefined | null>,
+): BloomElement {
+  const e = element(node);
+  let stop: (() => void) | undefined;
+  let held = false;
+  e.addEventListener('pointerdown', (start) => {
+    stop?.();
+    held = false;
+    if (
+      ownedHoldStarts.has(start) ||
+      !$v(action) ||
+      !start.isPrimary ||
+      start.button !== 0 ||
+      start.defaultPrevented ||
+      e.getAttribute('aria-disabled') === 'true'
+    )
+      return;
+    ownedHoldStarts.add(start);
+    const doc = e.ownerDocument;
+    const timer = setTimeout(() => {
+      const current = $v(action);
+      if (current && e.isConnected && e.getAttribute('aria-disabled') !== 'true') {
+        held = true;
+        current();
+      }
+    }, 500);
+    const finish = (event: PointerEvent) => {
+      if (event.pointerId === start.pointerId) stop?.();
+    };
+    const move = (event: PointerEvent) => {
+      if (
+        event.pointerId === start.pointerId &&
+        Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > 10
+      )
+        stop?.();
+    };
+    const cancel = () => {
+      clearTimeout(timer);
+      doc.removeEventListener('pointerup', finish, true);
+      doc.removeEventListener('pointercancel', finish, true);
+      doc.removeEventListener('pointermove', move, true);
+      doc.defaultView?.removeEventListener('blur', cancel);
+      stop = undefined;
+    };
+    stop = cancel;
+    doc.addEventListener('pointerup', finish, true);
+    doc.addEventListener('pointercancel', finish, true);
+    doc.addEventListener('pointermove', move, true);
+    doc.defaultView?.addEventListener('blur', cancel);
+  });
+  e.addEventListener(
+    'click',
+    (event) => {
+      if (!held || event.detail === 0) return;
+      held = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    true,
+  );
+  onCleanup(() => stop?.());
   return e;
 }
 

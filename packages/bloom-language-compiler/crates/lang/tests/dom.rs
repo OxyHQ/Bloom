@@ -112,6 +112,23 @@ fn modifiers_are_the_runtime_functions_in_chain_order() {
 }
 
 #[test]
+fn an_optional_hold_stays_live_alongside_the_tap() {
+    let source = r#"public struct Place: View {
+  public let open: () -> Void
+  public let hold: (() -> Void)?
+  public var body: some View {
+    ZStack { Text("Place") }.onPress { open() }.onLongPress(hold)
+  }
+}"#;
+    let file = "Sources/Settings/Place.bloom";
+    let root = package("optional_hold", &[("Package.bloom", MANIFEST), (file, source)]);
+    let out = build(&root, file, &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$onLongPress(m$onPress("), "{}", out.code);
+    assert!(out.code.contains("$r(() => props.hold)"), "{}", out.code);
+}
+
+#[test]
 fn props_derived_lets_lists_and_view_calls() {
     let root = package(
         "rows",

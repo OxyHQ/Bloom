@@ -1,3 +1,4 @@
+export { useMessageMediaHold } from './context';
 export { ContactMessage } from './ContactMessage';
 export { DocumentGrid } from './DocumentGrid';
 export { FileMessage } from './FileMessage';
