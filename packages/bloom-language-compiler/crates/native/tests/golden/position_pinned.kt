@@ -12,7 +12,7 @@ import so.oxy.bloom.std.*
 @Composable
 inline fun Rail(top: Double, indent: Double, modifier: Modifier = Modifier) {
   VStack(alignment = HAlign.center, spacing = Space.none, modifier = modifier) {
-    VStack(spacing = Space.none, modifier = Modifier.bloomOffset(x = 0.0 - indent).bloomPosition(top = Space.none, leading = Space.none).bloomBorder(Colors.border, BorderWidth.thin, BorderEdge.leading).bloomFrame(width = indent, height = top + 20.0)) {
+    VStack(spacing = Space.none, modifier = Modifier.bloomOffset(x = 0.0 - indent).bloomPosition(top = Space.none, leading = Space.none).bloomBorder(Colors.border, BorderWidth.thin, BorderEdge.leading, room = false).bloomFrame(width = indent, height = top + 20.0)) {
     }
     VStack(spacing = Space.none, modifier = Modifier.bloomBackground(Colors.border).bloomFrame(width = Space.xs, height = top)) {
     }
