@@ -385,6 +385,19 @@ fn unwind(expr: &Expr) -> Option<Chain<'_>> {
     }
 }
 
+/// Text that names a token, as a variant writes one before the checker types it: a name
+/// (`"floating"`, `"background"`), with a color's opacity after a slash (`"background/80"`). A
+/// number (`"384"`) is not one.
+fn token_text(text: &str) -> bool {
+    let (name, pct) = match text.split_once('/') {
+        Some((name, pct)) => (name, Some(pct)),
+        None => (text, None),
+    };
+    name.starts_with(|c: char| c.is_ascii_alphabetic())
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        && pct.is_none_or(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+}
+
 /// A `.when(…)` variant's condition when it names a token of the spec's `condition` set
 /// (`"native"`, `.pressed`), rather than a `Bool` of the app's.
 fn condition_token(call: &Call) -> Option<&str> {
@@ -5278,7 +5291,7 @@ impl<'a> Emitter<'a> {
         }
         let chain = unwind(e)?;
         for call in &chain.variants {
-            self.untyped_variant(call);
+            self.untyped_variant(call, false);
         }
         // `Embed(children)`: a view handed in (a `View` prop) drawn where it stands, as React draws
         // the element it holds. A React element (a TS value) has no Kotlin view and stays reported.
@@ -5368,48 +5381,6 @@ impl<'a> Emitter<'a> {
                         && let ExprKind::ImplicitMember(m) = &a.value.kind =>
                 {
                     border_style = Some(m.name.clone());
-                }
-                // `.when(cond, { v in v.background(…).zIndex(…) })`: the closure's modifiers on the
-                // view while `cond` holds (the spec's `when(condition, variant)`), as one Compose
-                // modifier chosen by the condition. A modifier there that is not a layout or paint
-                // one is reported.
-                "when" => {
-                    let cond = call.args.first().map(|a| self.expr(&a.value));
-                    let closure = call.trailing.as_deref().or_else(|| {
-                        call.args.get(1).and_then(|a| match &a.value.kind {
-                            ExprKind::Closure(c) => Some(c),
-                            _ => None,
-                        })
-                    });
-                    let (Some(cond), Some(c)) = (cond, closure) else {
-                        self.unsupported(call.callee.span, "`.when` other than `(cond, { v in v.… })`");
-                        continue;
-                    };
-                    let body = match c.body.as_slice() {
-                        [Stmt { kind: StmtKind::Expr(e), .. }] if c.params.len() == 1 => Some(e.clone()),
-                        _ => None,
-                    };
-                    let Some(mut e) = body else {
-                        self.unsupported(call.callee.span, "`.when` other than `(cond, { v in v.… })`");
-                        continue;
-                    };
-                    let mut chosen = Vec::new();
-                    while let ExprKind::Call(inner) = &e.kind {
-                        let ExprKind::Field(object, member) = &inner.callee.kind else { break };
-                        let n = member.name.as_str();
-                        if universal(n) {
-                            self.text_tokens = true;
-                            chosen.push(self.layout_modifier(chain.name, n, inner));
-                            self.text_tokens = false;
-                        } else {
-                            self.unsupported(inner.callee.span, format!("`.{n}` in a `.when`"));
-                        }
-                        e = object.as_ref().clone();
-                    }
-                    // Read from the outside in, so already in Compose's order.
-                    if !chosen.is_empty() {
-                        layout.push(format!(".then(if ({cond}) Modifier{} else Modifier)", chosen.concat()));
-                    }
                 }
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
@@ -5887,11 +5858,15 @@ impl<'a> Emitter<'a> {
         };
         let mut layout = Vec::new();
         for (name, inner) in mods {
-            if self.untyped_variant(inner) {
+            if self.untyped_variant(inner, true) {
                 continue;
             }
             if universal(name) && !node_owns(node, name) {
+                // The checker leaves the variant's `v` untyped: a token written as text
+                // (`v.background("background/80")`, `.zIndex("floating")`) is the parameter's token.
+                self.text_tokens = true;
                 layout.push(self.layout_modifier(node, name, inner));
+                self.text_tokens = false;
             } else {
                 self.unsupported(inner.callee.span, format!("`.{name}` in a `.when(…)` variant"));
             }
@@ -5906,11 +5881,14 @@ impl<'a> Emitter<'a> {
 
     /// A variant's modifier whose token the checker left a plain string (`v.frame(minHeight:
     /// "384")` in a `.when` closure, whose `v` it does not type yet): reported, since the runtime
-    /// would read `"384"` as no length at all.
-    fn untyped_variant(&mut self, call: &Call) -> bool {
+    /// would read `"384"` as no length at all. With `named`, a string that names a token
+    /// (`"background/80"`, `"floating"`: [token_text]) is read as one and not reported.
+    fn untyped_variant(&mut self, call: &Call, named: bool) -> bool {
         let untyped = call.args.iter().find(|a| {
-            matches!(&a.value.kind, ExprKind::Str { parts, .. } if matches!(parts.as_slice(), [StrPart::Text(_)]))
-                && !matches!(self.ty_of(&a.value), Some(Ty::Strings(set)) if set.token)
+            matches!(&a.value.kind, ExprKind::Str { parts, .. } if match parts.as_slice() {
+                [StrPart::Text(t)] => !(named && token_text(t)),
+                _ => false,
+            }) && !matches!(self.ty_of(&a.value), Some(Ty::Strings(set)) if set.token)
                 && !self.file.checked.swift_tokens.contains_key(&a.value.id)
         });
         let Some(a) = untyped else { return false };
