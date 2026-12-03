@@ -1,0 +1,7 @@
+// `@jsNull` on a Codable field: `none` is the wire's `null`, written rather than left out.
+public struct Note: Codable {
+  public let id: String
+  @jsNull public let deletedAt: Double?
+  @jsNull public var editedBy: String? = none
+  public var tags: [String]? = none
+}
