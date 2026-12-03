@@ -77,8 +77,10 @@ public struct BloomIslandRoot: View {
   let scheme: String?
   let colors: [String: BloomRGBA]
   let emit: (String, String) -> Void
+  let onContentSizeChange: ((CGSize) -> Void)?
+  @Environment(\.displayScale) private var scale
 
-  public init(name: String, key: String? = nil, props: String, preset: String? = nil, scheme: String? = nil, colors: [String: BloomRGBA] = [:], emit: @escaping (String, String) -> Void) {
+  public init(name: String, key: String? = nil, props: String, preset: String? = nil, scheme: String? = nil, colors: [String: BloomRGBA] = [:], onContentSizeChange: ((CGSize) -> Void)? = nil, emit: @escaping (String, String) -> Void) {
     self.name = name
     self.key = key
     self.props = props
@@ -86,9 +88,33 @@ public struct BloomIslandRoot: View {
     self.scheme = scheme
     self.colors = colors
     self.emit = emit
+    self.onContentSizeChange = onContentSizeChange
   }
 
   public var body: some View {
+    if let onContentSizeChange {
+      let pixel = max(1, scale)
+      // Keep the width proposed by Yoga and let the actual subtree choose its ideal height.
+      // This still lays out when the host's last known height is zero; internal state and
+      // Dynamic Type changes trigger the same SwiftUI layout without a duplicate hidden tree.
+      island.fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGSize.self) { geometry in
+          let size = geometry.size
+          return CGSize(width: (size.width * pixel).rounded() / pixel,
+                        height: ceil(size.height * pixel) / pixel)
+        } action: { size in
+          if size.width.isFinite && size.width > 0 && size.height.isFinite {
+            onContentSizeChange(size)
+          }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    } else {
+      island
+    }
+  }
+
+  @ViewBuilder private var island: some View {
     if let key {
       KeyedIsland(key: key, root: self)
     } else {
@@ -127,6 +153,8 @@ import UIKit
 @MainActor
 public final class BloomIslandController: UIHostingController<BloomIslandRoot> {
   public var onEvent: ((String, String) -> Void)?
+  public var onContentSizeChange: ((CGSize) -> Void)?
+  private var measuresContent = false
   private var state = (name: "", key: "", props: "{}", preset: "", scheme: "", colors: "")
 
   public init() {
@@ -151,13 +179,15 @@ public final class BloomIslandController: UIHostingController<BloomIslandRoot> {
   }
 
   /// Redraw when this instance's props or theme change. An empty key uses direct events.
-  public func update(name: String, key: String, props: String, preset: String, scheme: String, colors: String) {
+  public func update(name: String, key: String, props: String, preset: String, scheme: String, colors: String, measureContent: Bool = false) {
     let next = (name, key, props, preset, scheme, colors)
-    guard next != state else { return }
+    guard next != state || measureContent != measuresContent else { return }
+    measuresContent = measureContent
     state = next
     rootView = BloomIslandRoot(
       name: name, key: key.isEmpty ? nil : key, props: props.isEmpty ? "{}" : props,
-      preset: preset.isEmpty ? nil : preset, scheme: scheme.isEmpty ? nil : scheme, colors: Self.themeColors(colors)
+      preset: preset.isEmpty ? nil : preset, scheme: scheme.isEmpty ? nil : scheme, colors: Self.themeColors(colors),
+      onContentSizeChange: measureContent ? { [weak self] size in self?.onContentSizeChange?(size) } : nil
     ) { [weak self] event, payload in self?.onEvent?(event, payload) }
   }
 }

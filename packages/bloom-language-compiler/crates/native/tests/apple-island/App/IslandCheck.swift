@@ -8,11 +8,14 @@ struct IslandCheck: App {
   init() {
     IslandKeyedSuggestions__register()
     NewSkill__register()
+    registerMeasuredNote()
   }
 
   var body: some Scene {
     WindowGroup {
-      if ProcessInfo.processInfo.arguments.contains("-test-form") {
+      if ProcessInfo.processInfo.arguments.contains("-measure") {
+        MeasuredPanel()
+      } else if ProcessInfo.processInfo.arguments.contains("-test-form") {
         NativeFormScreen()
       } else {
         CheckScreen()

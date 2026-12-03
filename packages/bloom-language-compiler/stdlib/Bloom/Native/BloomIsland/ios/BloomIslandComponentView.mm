@@ -39,6 +39,12 @@ using namespace facebook::react;
     _island = [BloomIslandBridge new];
     _controller = _island.viewController;
     __weak BloomIslandComponentView *weakSelf = self;
+    _island.onContentSizeChange = ^(CGSize size) {
+      BloomIslandComponentView *view = weakSelf;
+      if (!view || !view->_eventEmitter || !view->_island.measureContent) return;
+      const auto emitter = std::static_pointer_cast<const BloomIslandEventEmitter>(view->_eventEmitter);
+      emitter->onIslandContentSizeChange({.width = (float)size.width, .height = (float)size.height});
+    };
     _island.onEvent = ^(NSString *name, NSString *payload) {
       BloomIslandComponentView *strongSelf = weakSelf;
       if (!strongSelf) return;
@@ -76,6 +82,7 @@ using namespace facebook::react;
 {
   [super prepareForRecycle];
   _key = @"";
+  _island.measureContent = NO;
   [_island updateWithName:@"" key:@"" props:@"{}" preset:@"" scheme:@"" colors:@""];
 }
 
@@ -85,6 +92,7 @@ static NSString *str(const std::string &s) { return [NSString stringWithUTF8Stri
 {
   const auto &next = *std::static_pointer_cast<const BloomIslandProps>(props);
   _key = str(next.islandKey);
+  _island.measureContent = next.measureContent;
   [_island updateWithName:str(next.island)
                           key:_key
                         props:str(next.props)

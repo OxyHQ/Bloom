@@ -1,6 +1,42 @@
 import XCTest
 
 final class IslandInteraction: XCTestCase {
+  func testAnIntrinsicPanelFitsTheActualWidthContentAndTextScale() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments.append("-measure")
+    app.launch()
+    let width = app.staticTexts["measured-width"]
+    let height = app.staticTexts["measured-height"]
+    func waitForWidth(_ value: String) {
+      let expected = expectation(for: NSPredicate(format: "label == %@", value), evaluatedWith: width)
+      wait(for: [expected], timeout: 10)
+    }
+    func points() -> Int { Int(height.label) ?? 0 }
+    func waitForHeight(_ change: @escaping (Int) -> Bool) {
+      let condition = NSPredicate { element, _ in
+        guard let label = (element as? XCUIElement)?.label, let value = Int(label) else { return false }
+        return change(value)
+      }
+      let expected = expectation(for: condition, evaluatedWith: height)
+      wait(for: [expected], timeout: 10)
+    }
+    waitForWidth("280")
+    let wide = points()
+    XCTAssertGreaterThan(wide, 0)
+    app.buttons["Change width"].tap()
+    waitForWidth("126")
+    let narrow = points()
+    XCTAssertGreaterThan(narrow, wide)
+    app.buttons["Change content"].tap()
+    waitForHeight { $0 > 0 && $0 < narrow }
+    let short = points()
+    XCTAssertGreaterThan(short, 0)
+    XCTAssertLessThan(short, narrow)
+    app.buttons["Large text"].tap()
+    waitForHeight { $0 > short }
+  }
+
   func testTextEntryAndSubmittingDeliverTheEditedValue() throws {
     continueAfterFailure = false
     let app = XCUIApplication()

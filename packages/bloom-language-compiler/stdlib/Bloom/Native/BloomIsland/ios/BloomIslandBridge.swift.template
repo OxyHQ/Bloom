@@ -22,13 +22,18 @@ __REGISTER__
   }
 
   @objc public var viewController: UIViewController { island }
+  @objc public var measureContent = false
+  @objc public var onContentSizeChange: ((CGSize) -> Void)? {
+    get { island.onContentSizeChange }
+    set { island.onContentSizeChange = newValue }
+  }
   @objc public var onEvent: ((String, String) -> Void)? {
     get { island.onEvent }
     set { island.onEvent = newValue }
   }
 
   @objc public func update(name: String, key: String, props: String, preset: String, scheme: String, colors: String) {
-    island.update(name: name, key: key, props: props, preset: preset, scheme: scheme, colors: colors)
+    island.update(name: name, key: key, props: props, preset: preset, scheme: scheme, colors: colors, measureContent: measureContent)
   }
 
   @objc public static func setProps(_ key: String, json: String) {
