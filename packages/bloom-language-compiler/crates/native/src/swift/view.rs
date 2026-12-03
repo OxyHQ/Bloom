@@ -296,11 +296,12 @@ impl Emitter<'_> {
                 format!("{}: {ty}{default}", kw(&p.name.name))
             })
             .collect();
-        for (i, (name, param, _)) in children.iter().enumerate() {
+        for (i, (name, param, optional)) in children.iter().enumerate() {
             if without.is_some_and(|(w, _)| w == i) {
                 continue;
             }
-            params.push(format!("@ViewBuilder {}: () -> {param}", kw(name)));
+            let suffix = if *optional { "?" } else { "" };
+            params.push(format!("@ViewBuilder {}: () -> {param}{suffix}", kw(name)));
         }
         for (name, _, fn_ty) in self.view_builders.clone() {
             params.push(format!("@ViewBuilder {}: @escaping {fn_ty}", kw(&name)));

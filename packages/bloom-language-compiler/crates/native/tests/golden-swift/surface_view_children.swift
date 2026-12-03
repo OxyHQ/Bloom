@@ -32,7 +32,7 @@ public struct Card<Children: View>: View {
     }
   }
 
-  public init(title: String, @ViewBuilder children: () -> Children) {
+  public init(title: String, @ViewBuilder children: () -> Children?) {
     self.children = children()
     self.title = title
   }
