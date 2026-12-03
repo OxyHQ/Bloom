@@ -1542,7 +1542,9 @@ other than `body`, and `Button`'s trailing action (its label is the trailing blo
   `View`) it declares and the call does not give (`Slot(title:) { … }` is its `content`); with
   none, or several, the builder is B0506, and `children:` given beside a builder is B0207. One
   line of text is the component's text children (`TextFieldLabel { label }`, JSX's
-  `<TextFieldLabel>{label}</TextFieldLabel>`); a builder line is otherwise a view. A
+  `<TextFieldLabel>{label}</TextFieldLabel>`), and so is one line whose TS type Bloom cannot
+  read (`lane.name` of a hook whose return TS infers), placed as JSX's `{lane.name}` and checked
+  by TS; a builder line is otherwise a view. A
   builder's nodes are never dropped: a trailing closure past a TS function's parameters is B0207,
   and a node on a line of its own in a closure or function that is not a builder (`func f() {
   Text("x") }`) is B0506 (built and never drawn).

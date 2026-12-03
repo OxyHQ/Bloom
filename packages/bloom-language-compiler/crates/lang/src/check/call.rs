@@ -3718,7 +3718,11 @@ impl Checker<'_> {
                     self.push();
                     let ty = self.expr(line, None);
                     self.pop();
-                    if matches!(self.resolve(&ty), Ty::Str | Ty::Strings(_)) {
+                    // A value of a TS type Bloom cannot read (`lane.name` of a hook whose return TS
+                    // infers) is TS's to place, as JSX's `{lane.name}` is: the children as given,
+                    // checked by `satisfies ComponentProps<…>`. Drawn as a node, a string would be
+                    // dropped (a Bloom view type is `View`, never `Foreign`).
+                    if matches!(self.resolve(&ty), Ty::Str | Ty::Strings(_) | Ty::Foreign(_)) {
                         self.out.text_children.insert(trailing.span);
                         self.out.closures.insert(
                             trailing.span,
