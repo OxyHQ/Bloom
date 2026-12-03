@@ -78,9 +78,11 @@ import {
   DialogLargeTitle,
   DialogNavBarSpacer,
   DialogNavHeader,
+  type DialogHeaderController,
   useDialogHeaderController,
 } from './DialogHeader';
 import { DialogMorphContent, useDialogMorph } from './DialogMorph';
+import { useEscapeBack } from './dismiss-attempt';
 import {
   ANIMATION_DURATION,
   CENTER_FADE_OUT_DURATION,
@@ -247,6 +249,7 @@ function CenterOrSideDialog({
   maxWidth: maxWidthProp,
   inset,
   dismissOnBackdrop = true,
+  dismissOnBack = dismissOnBackdrop,
   contentPadding = DEFAULT_DIALOG_CONTENT_PADDING,
   maxHeightRatio,
   scrollable,
@@ -402,6 +405,12 @@ function CenterOrSideDialog({
 
   const context = useMemo(() => ({ close, isWithinDialog: true, isClosing }), [close, isClosing]);
 
+  // The centred card's header lives in `DialogPanel`; its controller is made here so Escape can
+  // take the header's back first (`dismissOnBack`).
+  const centerHeaderController = useDialogHeaderController();
+  const closeNow = useCallback(() => close(), [close]);
+  const centerEscape = useEscapeBack(dismissOnBack, header, centerHeaderController, closeNow);
+
   if (!isOpen) return null;
 
   if (resolvedPlacement === 'center') {
@@ -421,8 +430,8 @@ function CenterOrSideDialog({
               <ModalKeyboard
                 panelRef={panelRef}
                 closing={isClosing}
-                dismissible={dismissOnBackdrop}
-                dismiss={close}
+                dismissible={centerEscape.dismissible}
+                dismiss={centerEscape.back}
               />
               {/* The press target IS the full-viewport box, so it uses
                   `Backdrop` (which opts back in from the Portal root's
@@ -465,6 +474,7 @@ function CenterOrSideDialog({
                   icon={icon}
                   actions={actions}
                   header={header}
+                  headerController={centerHeaderController}
                   style={[panelStyle, style]}
                   maxWidth={maxWidth}
                   contentPadding={contentPadding}
@@ -508,6 +518,7 @@ function CenterOrSideDialog({
             width={width}
             inset={inset}
             dismissOnBackdrop={dismissOnBackdrop}
+            dismissOnBack={dismissOnBack}
             contentPadding={contentPadding}
             onDismiss={close}
             panelStyle={panelStyle}
@@ -534,6 +545,7 @@ function DialogPanel({
   icon,
   actions,
   header,
+  headerController,
   style,
   maxWidth,
   contentPadding,
@@ -555,6 +567,7 @@ function DialogPanel({
   icon?: React.ReactNode;
   actions?: DialogAction[];
   header?: DialogProps['header'];
+  headerController: DialogHeaderController;
   style?: DialogProps['style'];
   maxWidth: number;
   contentPadding: number;
@@ -605,7 +618,6 @@ function DialogPanel({
   const { close } = useDialogContext();
   const titleId = useId();
   const descriptionId = useId();
-  const headerController = useDialogHeaderController();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   useDialogFrameScrollReset(scrollable !== false, () => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -811,6 +823,7 @@ function SheetSurface({
   minSideGutter,
   inset,
   dismissOnBackdrop,
+  dismissOnBack,
   contentPadding,
   onDismiss,
   panelStyle,
@@ -837,6 +850,7 @@ function SheetSurface({
   minSideGutter?: number;
   inset?: DialogInset;
   dismissOnBackdrop: boolean;
+  dismissOnBack: boolean;
   contentPadding: number;
   onDismiss: () => void;
   panelStyle?: StyleProp<ViewStyle>;
@@ -938,6 +952,7 @@ function SheetSurface({
   const handleBackdropPress = useCallback(() => {
     if (dismissOnBackdrop) onDismiss();
   }, [dismissOnBackdrop, onDismiss]);
+  const escape = useEscapeBack(dismissOnBack, header, headerController, onDismiss);
 
   const material = resolveSurfaceMaterial({
     fill: String(
@@ -959,8 +974,8 @@ function SheetSurface({
       <ModalKeyboard
         panelRef={panelRef}
         closing={!shown}
-        dismissible={dismissOnBackdrop}
-        dismiss={onDismiss}
+        dismissible={escape.dismissible}
+        dismiss={escape.back}
       />
       <Backdrop
         {...backdrop}

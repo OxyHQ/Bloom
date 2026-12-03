@@ -47,6 +47,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { BottomSheet, type BottomSheetRef } from '../bottom-sheet';
+import type { DismissAttemptReason } from '../bottom-sheet/types';
 import { ScrollArea } from '../layout/ScrollArea';
 import { Backdrop, OverlayRoot } from '../overlay';
 import { useTheme } from '../theme/use-theme';
@@ -66,6 +67,7 @@ import {
   useDialogHeaderController,
 } from './DialogHeader';
 import { DialogMorphContent, useDialogMorph } from './DialogMorph';
+import { useDismissAttempt } from './dismiss-attempt';
 import {
   ANIMATION_DURATION,
   DEFAULT_CENTER_MAX_WIDTH,
@@ -194,6 +196,7 @@ function CenteredOrSideDialog({
   maxHeightRatio,
   inset,
   dismissOnBackdrop = true,
+  dismissOnBack = dismissOnBackdrop,
   contentPadding = DEFAULT_DIALOG_CONTENT_PADDING,
   style,
   panelStyle,
@@ -354,11 +357,18 @@ function CenteredOrSideDialog({
 
   // Backdrop, Android Back and drag-down on the centred card are USER
   // dismissals: returning `false` vetoes them before the close starts, which is
-  // how `dismissOnBackdrop={false}` maps onto the sheet. The bottom placement
-  // does the same (`DialogBottomSheet`); without it the centred card closed on a
-  // backdrop tap or a swipe whatever the prop said. `close()` and the header's
-  // close button dismiss by ref, which the veto does not see.
-  const onDismissAttempt = useCallback(() => dismissOnBackdrop, [dismissOnBackdrop]);
+  // how `dismissOnBackdrop={false}` (and `dismissOnBack` for Back and Escape)
+  // maps onto the sheet. The bottom placement does the same
+  // (`DialogBottomSheet`); without it the centred card closed on a backdrop tap
+  // or a swipe whatever the prop said. `close()` and the header's close button
+  // dismiss by ref, which the veto does not see. Back first takes the header's
+  // back when it shows one.
+  const onDismissAttempt = useDismissAttempt(
+    dismissOnBackdrop,
+    dismissOnBack,
+    header,
+    headerController,
+  );
 
   // The array composes the plain surface styles with the morph's reanimated
   // animated style (`morphState.panelStyle` from `useAnimatedStyle`), so the
@@ -435,6 +445,7 @@ function CenteredOrSideDialog({
           width={width}
           inset={inset}
           dismissOnBackdrop={dismissOnBackdrop}
+          onDismissAttempt={onDismissAttempt}
           contentPadding={contentPadding}
           testID={testID}
           label={label}
@@ -603,6 +614,7 @@ function SideSheet({
   minSideGutter,
   inset,
   dismissOnBackdrop,
+  onDismissAttempt,
   contentPadding,
   testID,
   label,
@@ -632,6 +644,7 @@ function SideSheet({
   minSideGutter?: number;
   inset?: DialogInset;
   dismissOnBackdrop: boolean;
+  onDismissAttempt: (reason: DismissAttemptReason) => boolean;
   contentPadding: number;
   testID?: string;
   label?: string;
@@ -730,8 +743,11 @@ function SideSheet({
   ]);
 
   const handleBackdropPress = useCallback(() => {
-    if (dismissOnBackdrop) onHeaderDismiss();
-  }, [dismissOnBackdrop, onHeaderDismiss]);
+    if (onDismissAttempt('backdrop')) onHeaderDismiss();
+  }, [onDismissAttempt, onHeaderDismiss]);
+  const handleBackRequest = useCallback(() => {
+    if (onDismissAttempt('back')) onHeaderDismiss();
+  }, [onDismissAttempt, onHeaderDismiss]);
 
   const hiddenSign = edge === 'left' ? -1 : 1;
   const panelAnimatedStyle = useAnimatedStyle(() => {
@@ -797,7 +813,7 @@ function SideSheet({
       <SafeAreaInsetsContext.Provider value={windowInsets}>
         <OverlayRoot
           style={[sideStyles.root, containerStyle]}
-          onRequestClose={handleBackdropPress}
+          onRequestClose={handleBackRequest}
           modal
         >
           <Backdrop

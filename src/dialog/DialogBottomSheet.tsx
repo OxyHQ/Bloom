@@ -23,6 +23,7 @@ import {
   useDialogHeaderController,
 } from './DialogHeader';
 import { DialogMorphContent, useDialogMorph } from './DialogMorph';
+import { useDismissAttempt } from './dismiss-attempt';
 import { DEFAULT_DIALOG_CONTENT_PADDING, DEFAULT_MAX_HEIGHT_RATIO } from './placement';
 import type { DialogControlProps, DialogProps } from './types';
 import { useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
@@ -71,6 +72,7 @@ export function DialogBottomSheet({
   progress,
   showHandle = true,
   dismissOnBackdrop = true,
+  dismissOnBack = dismissOnBackdrop,
   contentPadding = DEFAULT_DIALOG_CONTENT_PADDING,
   scrollable,
   sizing = 'content',
@@ -181,10 +183,16 @@ export function DialogBottomSheet({
 
   const context = useMemo(() => ({ close, isWithinDialog: true }), [close]);
 
-  // Backdrop press → dismiss, unless the host disabled it. Returning `false`
-  // from `onDismissAttempt` blocks the BottomSheet's own backdrop/pan dismissal,
-  // which is how `dismissOnBackdrop: false` maps onto the single sheet API.
-  const onDismissAttempt = useCallback(() => dismissOnBackdrop, [dismissOnBackdrop]);
+  // A user dismissal closes the sheet unless the host disabled it. Returning
+  // `false` from `onDismissAttempt` blocks the BottomSheet's own dismissal:
+  // `dismissOnBackdrop` for a backdrop tap or a pan, `dismissOnBack` for Android
+  // Back and Escape, which first take the header's back when it shows one.
+  const onDismissAttempt = useDismissAttempt(
+    dismissOnBackdrop,
+    dismissOnBack,
+    header,
+    headerController,
+  );
 
   const scrollableResolved = scrollable ?? true;
 
@@ -446,6 +454,7 @@ export type DialogBottomSheetProps = DialogPresentationLifecycle &
     | 'progress'
     | 'showHandle'
     | 'dismissOnBackdrop'
+    | 'dismissOnBack'
     | 'contentPadding'
     | 'scrollable'
     | 'sizing'

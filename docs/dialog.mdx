@@ -173,6 +173,7 @@ Drop the declarative props entirely — `children` owns every pixel.
 | `inset?` | `{ top?; bottom?; left?; right? }` | — | Side-sheet inset (px) from the overlay container edges. |
 | `showHandle?` | `boolean` | `true` | Show drag handle in bottom-sheet mode. |
 | `dismissOnBackdrop?` | `boolean` | `true` | Let the user dismiss: backdrop tap, Escape, Android Back, and dragging down the bottom sheet or the native centred card. |
+| `dismissOnBack?` | `boolean` | `dismissOnBackdrop` | Let Android Back and Escape dismiss on their own. See [Back and Escape](#back-and-escape). |
 | `panelStyle?` | `StyleProp<ViewStyle>` | — | Style for the panel surface. |
 | `containerStyle?` | `StyleProp<ViewStyle>` | — | Style for the root overlay (e.g. rail offset, theme-var scope). |
 | `label?` | `string` | — | Accessibility label. |
@@ -228,7 +229,7 @@ A native window presents as a desktop when it runs on macOS or Windows, or when 
 
 `SheetShell` follows the same rule for a picker: a native `Select` on a desktop window is the centred card without a drag handle. Content that belongs under its trigger passes `anchored` and keeps its sheet: `DropdownMenu`, `ContextMenu`, `Menubar`, `Popover` and `HoverCard`. A centred card would detach a menu from the trigger that opened it, and a menu bar's menus most of all. Bloom has no in-window anchored panel on native yet; a platform adapter with `popup-surface` anchors them in the platform's popup.
 
-The native card presents in the sheet's shell: its own RN `<Modal>`, or the app window through the portal on a device with the native lens, where its `OverlayRoot` consumes hardware Back. On macOS, react-native-macos sends the Modal's `onRequestClose` for Escape. That request is a user dismissal: `dismissOnBackdrop={false}` refuses it, as it refuses a backdrop press.
+The native card presents in the sheet's shell: its own RN `<Modal>`, or the app window through the portal on a device with the native lens, where its `OverlayRoot` consumes hardware Back. On macOS, react-native-macos sends the Modal's `onRequestClose` for Escape. That request is a user dismissal: `dismissOnBackdrop={false}` refuses it, as it refuses a backdrop press, unless `dismissOnBack` allows the system's back.
 
 The choice is held for the whole session, like a responsive placement. A dialog that opened as a card stays a card while its window is resized below `md`, and it opens as the floating sheet next time.
 
@@ -255,6 +256,31 @@ The default button is the action with `initialFocus`, else the first that is
 not a `cancel`; the others keep the order the caller gave them
 (`desktopActionOrder`). Return presses the default, Escape the cancel, as
 before. `desktop-alert.test.tsx`.
+
+## Back and Escape
+
+Android Back and Escape are the system's back. They are not a tap outside: a dialog can refuse the
+backdrop and a drag, so a stray touch cannot lose what the person typed, and still close on Back, as
+Android's own dialogs do (cancelable, but not canceled on touch outside).
+
+```tsx
+<Dialog control={control} placement="bottom" dismissOnBackdrop={false} dismissOnBack>
+  <SignIn />
+</Dialog>
+```
+
+- `dismissOnBack` defaults to `dismissOnBackdrop`, so a dialog that does not set it behaves as it
+  always did.
+- When the dialog's header shows a back button (a screen's `useDialogHeader({ onBack })`), Back and
+  Escape do what it does, a step back inside the dialog, and close nothing. With no back button they
+  close the dialog when `dismissOnBack` allows it.
+- A surface takes the same option: `surfaces.present(render, { dismissOnBackdrop: false,
+  dismissOnBack: true })`.
+- `close()` and the header's close button are not user dismissals: neither prop stops them.
+
+Oxy's sign-in sheet was presented with `dismissOnBackdrop={false}`, which also refused Back, so on a
+Pixel 8a it closed only from its X. `DialogDismissOnBack.test.tsx` and
+`DialogDismissOnBack.web.test.tsx` cover Back and Escape on every placement's path.
 
 ## Nav header: the title beside the ✕
 
@@ -317,7 +343,7 @@ top-most surface:
   **returns to the element that opened it** as the dialog starts closing, unless
   the host has already moved it somewhere else.
 - **Tab and Shift+Tab wrap** at the panel's edges.
-- **Escape dismisses** (when `dismissOnBackdrop` allows it) from anywhere,
+- **Escape dismisses** (when `dismissOnBack` allows it, which defaults to `dismissOnBackdrop`) from anywhere,
   including the dialog's own text field. react-native-web's `TextInput` stops
   the propagation of every keydown, so a dialog listening on `document` never
   heard Escape while focus was in its search box. The key is claimed in the

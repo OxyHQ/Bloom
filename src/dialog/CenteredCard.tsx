@@ -32,7 +32,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NativeShell } from '../bottom-sheet/BottomSheet';
 import { SheetKeyboardProvider } from '../bottom-sheet/context';
-import type { BottomSheetRef } from '../bottom-sheet/types';
+import type { BottomSheetRef, DismissAttemptReason } from '../bottom-sheet/types';
 import { bloomShadowStyle } from '../design-tokens/shadows';
 import { SURFACE_SHAPES } from '../design-tokens/shapes';
 import { useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
@@ -78,7 +78,7 @@ export interface CenteredCardProps {
   /** Fires once the card has finished leaving, whoever closed it. */
   onDismiss?: () => void;
   /** Asked before a USER dismissal (backdrop, Escape, Back); `false` keeps it open. */
-  onDismissAttempt?: () => boolean;
+  onDismissAttempt?: (reason: DismissAttemptReason) => boolean;
   maxWidth?: number;
   /** The card's height cap as a fraction of the window's height. */
   maxHeightRatio?: number;
@@ -237,10 +237,15 @@ export const CenteredCard = forwardRef(
       [present, dismiss, scrollTo],
     );
 
-    const requestDismiss = useCallback(() => {
-      if (onDismissAttempt && !onDismissAttempt()) return;
-      dismiss();
-    }, [onDismissAttempt, dismiss]);
+    const requestDismiss = useCallback(
+      (reason: DismissAttemptReason) => {
+        if (onDismissAttempt && !onDismissAttempt(reason)) return;
+        dismiss();
+      },
+      [onDismissAttempt, dismiss],
+    );
+    const requestBack = useCallback(() => requestDismiss('back'), [requestDismiss]);
+    const requestBackdrop = useCallback(() => requestDismiss('backdrop'), [requestDismiss]);
 
     const onScroll = useCallback(
       (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -282,15 +287,11 @@ export const CenteredCard = forwardRef(
     );
 
     return (
-      <NativeShell
-        visible={rendered}
-        onRequestClose={requestDismiss}
-        keyboardHeight={keyboardHeight}
-      >
+      <NativeShell visible={rendered} onRequestClose={requestBack} keyboardHeight={keyboardHeight}>
         <View style={StyleSheet.absoluteFill}>
           <Backdrop
             {...backdrop}
-            onPress={requestDismiss}
+            onPress={requestBackdrop}
             progress={backdropProgress}
             style={StyleSheet.absoluteFill}
           />
@@ -313,7 +314,7 @@ export const CenteredCard = forwardRef(
               // A dialog keeps its children: flattened, its node would be an empty leaf beside them.
               collapsable={false}
               accessibilityLabel={accessibilityLabel}
-              onAccessibilityEscape={requestDismiss}
+              onAccessibilityEscape={requestBack}
               testID={testID}
               onLayout={onLayout}
               style={[
