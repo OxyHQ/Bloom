@@ -1,0 +1,19 @@
+import { type JSONValue, Array$$decode, Array$$encode, type Codec, Dictionary$$decoder, Dictionary$$encoder, JSONValue$$decode, JSONValue$$encode, Optional$$decode, Optional$$encode, String$$decode, String$$encode, jsonField, jsonObject } from "../../.bloom/std/Bloom/JSON.bloom";
+
+export interface ModuleRef {
+  readonly id: string;
+  readonly params?: Readonly<Record<string, unknown>> | undefined;
+  readonly raw: unknown;
+  readonly items: readonly unknown[];
+}
+
+export function ModuleRef$$decode(value: unknown, at: string): ModuleRef {
+return { id: String$$decode(jsonField(value, "id", at), "ModuleRef.id"), params: Optional$$decode(jsonField(value, "params", at), "ModuleRef.params", Dictionary$$decoder(JSONValue$$decode)), raw: JSONValue$$decode(jsonField(value, "raw", at), "ModuleRef.raw"), items: Array$$decode(jsonField(value, "items", at), "ModuleRef.items", JSONValue$$decode) };
+}
+
+export function ModuleRef$$encode(value: ModuleRef): unknown {
+return jsonObject({ "id": String$$encode(value.id), "params": Optional$$encode(value.params, Dictionary$$encoder(JSONValue$$encode)), "raw": JSONValue$$encode(value.raw), "items": Array$$encode(value.items, JSONValue$$encode) });
+}
+
+export const ModuleRef$$self: Codec<ModuleRef> = { decode: ModuleRef$$decode, encode: ModuleRef$$encode };
+

@@ -578,15 +578,16 @@ exists, has no payload and shares no other case's raw value (B0833); TS's type i
 the raw values. A tuple of 2 to 4 items
 (`coordinates: (lng: Double, lat: Double)`) is a JSON array of its items in order, TS's
 `readonly [number, number]`; its labels are Bloom's alone, an array of another length is a decoding
-error, and a longer tuple has no codec (B0830). A struct's
-`@rest let extra: [String: JSONValue]` (one per struct, a `let` of that type, else B0832) holds the
-object's other keys: decoding collects the keys no other field is coded as, and encoding writes the
-named fields first, then the others, never over a named key (even one left out). On TS the other
-keys are the object's own, as on the wire: the interface is `{ …named; readonly [key: string]:
-unknown }` (Oxy's `UserNameResponse`), a read of `extra` is the object less its named fields
-(`$rest(name, ["first", "last"])`), and a construction spreads `extra` under the named fields. On
-Kotlin it is a `Map` field. A generic `Codable` enum is
-not yet. `Sendable` and other built-in protocols with nothing a body reads pass no witness.
+error, and a longer tuple has no codec (B0830). A struct's `@rest let extra: [String: JSONValue]`
+(one per struct, a `let` of that type, else B0832) holds the object's other keys: decoding collects
+the keys no other field is coded as, and encoding writes the named fields first, then the others,
+never over a named key (even one left out). On TS the other keys are the object's own, as on the
+wire: the interface is `{ …named; readonly [key: string]: unknown }` (Oxy's `UserNameResponse`), a
+read of `extra` is the object less its named fields (`$rest(name, ["first", "last"])`), and a
+construction spreads `extra` under the named fields. On Kotlin it is a `Map` field. A generic
+`Codable` enum is not yet. A `JSONValue` field (`[String: JSONValue]`, `[JSONValue]`) is free-form
+JSON, coded as it is: `JSONValue.self` decodes and encodes any value unchanged (TS's `unknown`,
+Kotlin's `Any?`). `Sendable` and other built-in protocols with nothing a body reads pass no witness.
 
 A type parameter may instead be bounded by a **shape**: a struct, a record type or a TS
 interface (`<T: ProfileGridEntry>`). A shape is structural, as TS's `T extends ProfileGridEntry`
