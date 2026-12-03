@@ -19,6 +19,8 @@ public struct BloomInk: Sendable, Equatable {
   public var font: Tokens.Font? = nil
   var pointSize: Double? = nil
   var leading: BloomLeading? = nil
+  var tracking: BloomTracking? = nil
+  var textCase: Tokens.TextCase? = nil
   public var weight: Tokens.Weight? = nil
   var foregroundSource: BloomForeground? = nil
   public var foreground: BloomColor? {
@@ -80,6 +82,14 @@ extension View {
 
   public func bloomWeight(_ weight: Tokens.Weight) -> some View {
     transformEnvironment(\.bloomInk) { $0.weight = weight }
+  }
+
+  public func bloomTracking(_ token: Tokens.Tracking) -> some View {
+    bloomTracking(.em(token.value))
+  }
+
+  public func bloomTracking(_ amount: BloomTracking) -> some View {
+    transformEnvironment(\.bloomInk) { $0.tracking = amount }
   }
 
   /// The ink of the subtree's text and glyphs: a colour role (`.foregroundStyle(.muted)`),
