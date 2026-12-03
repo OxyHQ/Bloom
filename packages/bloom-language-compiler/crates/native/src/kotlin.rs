@@ -5653,7 +5653,7 @@ impl<'a> Emitter<'a> {
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
                 "testID"
-                    if matches!(chain.name, "HStack" | "VStack" | "ZStack" | "Icon")
+                    if matches!(chain.name, "HStack" | "VStack" | "ZStack" | "Icon" | "Text")
                         && let [a] = call.args.as_slice() =>
                 {
                     layout.push(format!(".bloomTestID({})", self.expr(&a.value)));
