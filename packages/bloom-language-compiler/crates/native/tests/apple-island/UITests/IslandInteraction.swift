@@ -11,7 +11,9 @@ final class IslandInteraction: XCTestCase {
     XCTAssertEqual(toggle.frame.width, 76, accuracy: 1)
     XCTAssertEqual(toggle.frame.height, 76, accuracy: 1)
     XCTAssertFalse(toggle.isEnabled)
+    let disabledFace = toggle.screenshot().pngRepresentation
     app.buttons["Enable control"].tap()
+    XCTAssertNotEqual(toggle.screenshot().pngRepresentation, disabledFace)
     XCTAssertTrue(toggle.isEnabled)
     XCTAssertFalse(toggle.isSelected)
     toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.5)).tap()

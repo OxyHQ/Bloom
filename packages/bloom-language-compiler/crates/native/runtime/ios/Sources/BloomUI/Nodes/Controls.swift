@@ -199,6 +199,8 @@ public struct Button<Label: View>: View {
         if let fillOverride { shape.fill(palette.color(fillOverride)) }
       }
       .bloomPress(material, in: shape, pressedFill: appearance == .plain ? "primarySubtle" : nil) { action?() }
+      // A custom ButtonStyle draws its own disabled face, including author-supplied colours.
+      .opacity(isDisabled ? 0.5 : 1)
       .disabled(isDisabled || isLoading)
       .accessibilityAddTraits(isPressed ? .isSelected : [])
     if let accessibilityTitle { button.accessibilityLabel(accessibilityTitle) } else { button }
