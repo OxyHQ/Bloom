@@ -1874,6 +1874,13 @@ so a wrong path is a compile error.
   per platform as Metro picks them, not siblings: they declare the same names without B0807. The
   module's other files import them by the base name (`./X`), which the checker reads from the
   first of `native`, `ios`, `android`, `web` that exists.
+- **Module manifests (2.0):** with `.modules(in: "Sources")` among a package's targets, every
+  `Sources/<Name>/Module.bloom` (`let module = Module(dependencies: ["Posts"])`, `.module`'s
+  labels without the name) declares module `<Name>`, in the same graph as `Package.bloom`'s own
+  targets: its imports are checked against its `dependencies:` (B0802), cycles across the files
+  are B0805, and a module declared in both places is B0813. `.app(…, dependencies: .everyModule)`
+  depends on every module of the package. `Package.bloom` and `Module.bloom` are manifests, never
+  module sources ([the toolchain](bloom-toolchain.mdx#modulebloom)).
 - **File scope (2.0):** a directory module's files share one namespace, so two `internal` or
   `public` declarations of one name are B0807. A `private` declaration is its file's only, as
   TS's file scope is: it may share a sibling's name, which it shadows inside its own file (the

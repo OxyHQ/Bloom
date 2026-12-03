@@ -20,9 +20,14 @@
 //!   ]
 //! )
 //! ```
+//!
+//! A package may also declare its modules beside their files: with `.modules(in: "Sources")`
+//! among its targets, every `Sources/<Name>/Module.bloom` (`let module = Module(dependencies:
+//! ["Posts"])`) is module `<Name>`, read by [`parse_package`] into the same target list. So a
+//! new module adds a file and never edits `Package.bloom`.
 
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::ast::Span;
 use crate::diagnostic::{Diagnostic, closest};
@@ -32,6 +37,15 @@ use crate::lexer::{self, P, RawPart, Tok, Token};
 pub const MANIFEST: &str = "Package.bloom";
 /// The lockfile beside it.
 pub const RESOLVED: &str = "Package.resolved";
+/// A module's own manifest, in its directory (`Sources/<Name>/Module.bloom`): read when the
+/// package's targets include `.modules(in: "Sources")`, and never a module source.
+pub const MODULE_MANIFEST: &str = "Module.bloom";
+
+/// Whether a file named `name` is a manifest (`Package.bloom`, `Module.bloom`) rather than a
+/// module source: walks of a target's `.bloom` files leave it out.
+pub fn is_manifest(name: &str) -> bool {
+    name == MANIFEST || name == MODULE_MANIFEST
+}
 
 /// An evaluated `Package.bloom`.
 #[derive(Debug, Clone, PartialEq)]
@@ -55,6 +69,20 @@ pub struct Manifest {
     /// `bloom build` still links (hybrid mode), each until its Bloom module replaces it. Every
     /// other Expo package is left out of the build, so this list is the Expo surface that remains.
     pub stopgaps: Vec<Stopgap>,
+    /// `.modules(in: "Sources")`: the directory, relative to the package root, whose
+    /// `<Name>/Module.bloom` files declare modules, with the span of its string.
+    pub modules_in: Option<(String, Span)>,
+    /// The `Module.bloom` files [`parse_package`] read, in target order: each one's path
+    /// relative to the package root and its text (part of the package's cache keys).
+    pub module_files: Vec<ModuleFile>,
+}
+
+/// A `Module.bloom` read into a [`Manifest`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModuleFile {
+    /// Relative to the package root: `Sources/Feed/Module.bloom`.
+    pub path: PathBuf,
+    pub source: String,
 }
 
 /// `adopt: Expo(entry: "expo-router/entry", overrides: "Native")`: an Expo app that `bloom`
@@ -528,6 +556,12 @@ pub struct Target {
     pub span: Span,
     /// Where a new dependency goes (as [`Manifest::insert_dependency_at`]).
     pub insert_dependency_at: InsertAt,
+    /// `.app("Mention", dependencies: .everyModule)` (the span of `.everyModule`): the app
+    /// depends on every module of its package, which `dependencies` lists once it is read.
+    pub every_module: Option<Span>,
+    /// The `Module.bloom` that declares the target, relative to the package root; `None` for a
+    /// target of `Package.bloom`. Its spans are in that file.
+    pub declared_in: Option<PathBuf>,
 }
 
 impl Target {
@@ -614,15 +648,140 @@ pub fn known_package(name: &str) -> Option<&'static KnownPackage> {
 // ---- reading ---------------------------------------------------------------
 
 /// Reads and evaluates a manifest. Errors are rendered against `source` and `filename`.
+///
+/// A manifest with `.modules(in:)` is read alone: its targets are `Package.bloom`'s, and a
+/// dependency on a module a `Module.bloom` declares is not checked. [`parse_package`] reads
+/// those files too and checks the whole graph.
 pub fn parse(source: &str, filename: &str) -> Result<Manifest, Vec<Diagnostic>> {
     let mut errors = Vec::new();
     let manifest = read(source, &mut errors);
+    alone(manifest, errors, source, filename)
+}
+
+/// `Package.bloom` read alone (see [`parse`]): checked, its errors rendered.
+fn alone(
+    mut manifest: Option<Manifest>,
+    mut errors: Vec<Diagnostic>,
+    source: &str,
+    filename: &str,
+) -> Result<Manifest, Vec<Diagnostic>> {
+    if let Some(manifest) = manifest.as_mut() {
+        let open = manifest.modules_in.is_some();
+        if !open {
+            expand_every_module(manifest);
+        }
+        errors.extend(validate(manifest, open).into_iter().map(|(_, d)| d));
+    }
     for diagnostic in &mut errors {
         diagnostic.render(source, filename);
     }
     match manifest {
         Some(manifest) if errors.is_empty() => Ok(manifest),
         _ => Err(errors),
+    }
+}
+
+/// Reads the package at `root` from its `Package.bloom` (`source`, shown as `filename`). With
+/// `.modules(in: "Sources")` among its targets, every `Sources/<Name>/Module.bloom` is read too,
+/// as module `<Name>` after the manifest's own targets, and the whole graph is checked (its
+/// dependencies, `.everyModule`, cycles). A module declared both in `Package.bloom` and in a
+/// `Module.bloom` is an error. Without `.modules(in:)`, this is [`parse`]. Each error is
+/// rendered against the file it is in.
+pub fn parse_package(source: &str, filename: &str, root: &Path) -> Result<Manifest, Vec<Diagnostic>> {
+    let mut errors = Vec::new();
+    let manifest = read(source, &mut errors);
+    let mut manifest = match manifest {
+        Some(manifest) if manifest.modules_in.is_some() => manifest,
+        other => return alone(other, errors, source, filename),
+    };
+    let mut out = errors;
+    for diagnostic in &mut out {
+        diagnostic.render(source, filename);
+    }
+    let shown_dir = Path::new(filename).parent().unwrap_or(Path::new("")).to_path_buf();
+    let shown = |path: &Path| shown_dir.join(path).to_string_lossy().into_owned();
+    let (dir, dir_span) = manifest.modules_in.clone().unwrap_or_default();
+    if !root.join(&dir).is_dir() {
+        let mut missing = Diagnostic::error("B0816", dir_span, format!("no directory \"{dir}\""))
+            .label("`.modules(in:)` reads the `<Name>/Module.bloom` files of this directory")
+            .help("name a directory beside Package.bloom, such as \"Sources\"")
+            .toolchain(SPEC);
+        missing.render(source, filename);
+        out.push(missing);
+    }
+    for path in module_manifests(root, &dir) {
+        let name = path.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy().into_owned();
+        let relative = PathBuf::from(&dir).join(&name).join(MODULE_MANIFEST);
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let mut errors = Vec::new();
+        if let Some(target) = read_module(&text, &name, &relative, &mut errors) {
+            match manifest.targets.iter().find(|t| t.name == target.name) {
+                Some(other) => errors.push(
+                    Diagnostic::error(
+                        "B0813",
+                        target.name_span,
+                        format!("module `{name}` is declared in more than one place"),
+                    )
+                    .label(format!("Package.bloom declares it too: `.{}(\"{name}\")`", other.kind.word()))
+                    .help(format!(
+                        "keep one: remove `.{}(\"{name}\")` from Package.bloom, or remove this file",
+                        other.kind.word()
+                    ))
+                    .toolchain(SPEC),
+                ),
+                None => manifest.targets.push(target),
+            }
+        }
+        for diagnostic in &mut errors {
+            diagnostic.render(&text, &shown(&relative));
+        }
+        out.extend(errors);
+        manifest.module_files.push(ModuleFile { path: relative, source: text });
+    }
+    expand_every_module(&mut manifest);
+    for (origin, mut diagnostic) in validate(&manifest, false) {
+        match origin.and_then(|path| manifest.module_files.iter().find(|f| f.path == path)) {
+            Some(file) => diagnostic.render(&file.source, &shown(&file.path)),
+            None => diagnostic.render(source, filename),
+        }
+        out.push(diagnostic);
+    }
+    if out.is_empty() { Ok(manifest) } else { Err(out) }
+}
+
+/// The `Module.bloom` files of `root/<dir>`'s directories, sorted: the modules `.modules(in:
+/// dir)` declares. A directory without one is not a module.
+pub fn module_manifests(root: &Path, dir: &str) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = std::fs::read_dir(root.join(dir))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+        .map(|entry| entry.path().join(MODULE_MANIFEST))
+        .filter(|path| path.is_file())
+        .collect();
+    out.sort();
+    out
+}
+
+/// `targets`' apps with `dependencies: .everyModule` depend on every module of the package:
+/// its `.module`, `.native` and `.bindings` targets.
+fn expand_every_module(manifest: &mut Manifest) {
+    let modules: Vec<String> = manifest
+        .targets
+        .iter()
+        .filter(|t| {
+            matches!(t.kind, TargetKind::Module | TargetKind::Native { .. } | TargetKind::Bindings { .. })
+        })
+        .map(|t| t.name.clone())
+        .collect();
+    for target in &mut manifest.targets {
+        let Some(span) = target.every_module else { continue };
+        for module in &modules {
+            if !target.dependencies.iter().any(|(d, _)| d == module) {
+                target.dependencies.push((module.clone(), span));
+            }
+        }
     }
 }
 
@@ -828,7 +987,39 @@ impl Reader<'_> {
     }
 }
 
-fn read(source: &str, errors: &mut Vec<Diagnostic>) -> Option<Manifest> {
+/// What a manifest file declares: `let package = Package(…)` or `let module = Module(…)`.
+struct Head {
+    binding: &'static str,
+    /// The call it binds and the file's name.
+    call: &'static str,
+    file: &'static str,
+    /// The error for a file that does not start with it, and its help.
+    expected: &'static str,
+    start: &'static str,
+    /// The error for anything after the declaration.
+    only: &'static str,
+}
+
+const PACKAGE_HEAD: Head = Head {
+    binding: "package",
+    call: "Package",
+    file: "Package.bloom",
+    expected: "a manifest is `let package = Package(…)`",
+    start: "start Package.bloom with `let package = Package(name: \"MyApp\", targets: [.app(\"MyApp\")])`",
+    only: "a manifest declares only `package`",
+};
+
+const MODULE_HEAD: Head = Head {
+    binding: "module",
+    call: "Module",
+    file: "Module.bloom",
+    expected: "a module manifest is `let module = Module(…)`",
+    start: "start Module.bloom with `let module = Module(dependencies: [])`",
+    only: "a module manifest declares only `module`",
+};
+
+/// The value a manifest file binds (`Package(…)` of `let package = Package(…)`).
+fn read_head(source: &str, head: &Head, errors: &mut Vec<Diagnostic>) -> Option<Spanned> {
     let lexed = lexer::lex(source, 0, source.len());
     errors.extend(lexed.diagnostics);
     if !errors.is_empty() {
@@ -836,19 +1027,19 @@ fn read(source: &str, errors: &mut Vec<Diagnostic>) -> Option<Manifest> {
     }
     let tokens: Vec<Token> = lexed.tokens.into_iter().filter(|t| t.tok != Tok::Newline).collect();
     let mut reader = Reader { tokens, at: 0, source };
-    let head = reader.peek().clone();
-    let is_let = matches!(&head.tok, Tok::Kw(kw) if kw.word() == "let");
+    let first = reader.peek().clone();
+    let is_let = matches!(&first.tok, Tok::Kw(kw) if kw.word() == "let");
     let name = if is_let {
         reader.bump();
         reader.name()
     } else {
         None
     };
-    if name.as_ref().map(|(n, _)| n.as_str()) != Some("package") || !reader.eat(P::Eq) {
+    if name.as_ref().map(|(n, _)| n.as_str()) != Some(head.binding) || !reader.eat(P::Eq) {
         errors.push(
-            syntax(head.span, "a manifest is `let package = Package(…)`")
-                .label("expected `let package =` here")
-                .help("start Package.bloom with `let package = Package(name: \"MyApp\", targets: [.app(\"MyApp\")])`"),
+            syntax(first.span, head.expected)
+                .label(format!("expected `let {} =` here", head.binding))
+                .help(head.start),
         );
         return None;
     }
@@ -862,14 +1053,29 @@ fn read(source: &str, errors: &mut Vec<Diagnostic>) -> Option<Manifest> {
     let trailing = reader.peek().clone();
     if trailing.tok != Tok::Eof {
         errors.push(
-            syntax(trailing.span, "a manifest declares only `package`")
-                .label("nothing may follow `Package(…)`")
-                .help("Package.bloom is evaluated without running code"),
+            syntax(trailing.span, head.only)
+                .label(format!("nothing may follow `{}(…)`", head.call))
+                .help(format!("{} is evaluated without running code", head.file)),
         );
         return None;
     }
+    Some(value)
+}
+
+/// `Package.bloom` evaluated; not yet checked as a graph (`validate`).
+fn read(source: &str, errors: &mut Vec<Diagnostic>) -> Option<Manifest> {
+    let value = read_head(source, &PACKAGE_HEAD, errors)?;
     let mut eval = Eval { errors };
     eval.package(value)
+}
+
+/// `Module.bloom` of the directory `name`, at `path` (relative to the package root), as a target.
+fn read_module(source: &str, name: &str, path: &Path, errors: &mut Vec<Diagnostic>) -> Option<Target> {
+    let value = read_head(source, &MODULE_HEAD, errors)?;
+    let mut eval = Eval { errors };
+    let mut target = eval.module_file(value, name)?;
+    target.declared_in = Some(path.to_path_buf());
+    Some(target)
 }
 
 struct Eval<'e> {
@@ -1063,11 +1269,26 @@ impl Eval<'_> {
             }
         }
         let mut targets = Vec::new();
+        let mut modules_in = None;
         if let Some(v) = self.required(&mut args, "targets", "Package")
             && let Some((items, _)) = self.array(v, "`targets:`")
         {
             for item in items {
-                if let Some(target) = self.target(item) {
+                if matches!(&item.value, Value::Call { name, member: true, .. } if name == "modules") {
+                    let span = item.span;
+                    if let Some(dir) = self.modules_in(item) {
+                        if modules_in.is_some() {
+                            self.error(
+                                Diagnostic::error("B0811", span, "`.modules(in:)` is given twice")
+                                    .label("remove one")
+                                    .help("a package reads its `Module.bloom` files from one directory")
+                                    .toolchain(SPEC),
+                            );
+                        } else {
+                            modules_in = Some(dir);
+                        }
+                    }
+                } else if let Some(target) = self.target(item) {
                     targets.push(target);
                 }
             }
@@ -1099,9 +1320,46 @@ impl Eval<'_> {
             insert_dependency_at: insert,
             adopt,
             stopgaps,
+            modules_in,
+            module_files: Vec::new(),
         };
-        self.validate(&manifest);
         Some(manifest)
+    }
+
+    /// `.modules(in: "Sources")`: the directory whose `<Name>/Module.bloom` files declare modules.
+    fn modules_in(&mut self, value: Spanned) -> Option<(String, Span)> {
+        let mut args = self.labeled(value, ".modules", None, &["in"])?;
+        let (dir, span) = self.required(&mut args, "in", ".modules").and_then(|v| self.string(v, "`in:`"))?;
+        if dir.is_empty() || Path::new(&dir).is_absolute() || dir.split('/').any(|part| part == "..") {
+            self.error(
+                Diagnostic::error("B0811", span, format!("\"{dir}\" is not a directory of the package"))
+                    .label("a path relative to Package.bloom, inside the package")
+                    .help("write `.modules(in: \"Sources\")`")
+                    .toolchain(SPEC),
+            );
+            return None;
+        }
+        Some((dir, span))
+    }
+
+    /// `let module = Module(dependencies: […], native: .island)` of `Sources/<name>/Module.bloom`:
+    /// `.module(…)`'s labels, its name the directory's.
+    fn module_file(&mut self, value: Spanned, name: &str) -> Option<Target> {
+        let span = value.span;
+        if !matches!(&value.value, Value::Call { name, member: false, .. } if name == "Module") {
+            self.error(
+                Diagnostic::error("B0811", span, "`module` is a `Module(…)`")
+                    .label("expected `Module(dependencies: […])`")
+                    .help("write `let module = Module(dependencies: [\"…\"])`")
+                    .toolchain(SPEC),
+            );
+            return None;
+        }
+        // The module's name is its directory's: its spans are `Module`'s.
+        let name_span = Span::new(span.start, span.start + "Module".len() as u32);
+        let args =
+            self.labeled(value, "Module", None, &["dependencies", "path", "native", "nativeExclude"])?;
+        self.target_rest(TargetKind::Module, args, Some((name.to_string(), name_span)), span, "module")
     }
 
     /// `App(id:version:build:displayName:schemes:links:icon:adaptiveIcon:splash:splashImage:permissions:)`.
@@ -1522,15 +1780,40 @@ impl Eval<'_> {
                 TargetKind::Bindings { npm }
             }
         };
+        self.target_rest(kind, args, name, span, "target")
+    }
+
+    /// A target's labels after its kind and name: `dependencies:`, `path:`, `native:` and
+    /// `nativeExclude:` (`.module(…)`'s, and `Module(…)`'s of a `Module.bloom`).
+    fn target_rest(
+        &mut self,
+        kind: TargetKind,
+        mut args: Labeled,
+        name: Option<(String, Span)>,
+        span: Span,
+        what_name: &str,
+    ) -> Option<Target> {
         let mut dependencies = Vec::new();
         let mut insert = InsertAt::Call { close: args.close.start };
-        if let Some(v) = self.take(&mut args, "dependencies")
-            && let Some((items, close)) = self.array(v, "`dependencies:`")
-        {
-            insert = InsertAt::Array { close: close.start, len: items.len() };
-            for item in items {
-                if let Some(dep) = self.string(item, "a target dependency") {
-                    dependencies.push(dep);
+        let mut every_module = None;
+        if let Some(v) = self.take(&mut args, "dependencies") {
+            if matches!(&v.value, Value::Call { name, member: true, args: None } if name == "everyModule") {
+                if kind == TargetKind::App {
+                    every_module = Some(v.span);
+                } else {
+                    self.error(
+                        Diagnostic::error("B0811", v.span, "only an `.app` depends on `.everyModule`")
+                            .label("a module lists the modules it depends on")
+                            .help("write `dependencies: [\"…\"]`")
+                            .toolchain(SPEC),
+                    );
+                }
+            } else if let Some((items, close)) = self.array(v, "`dependencies:`") {
+                insert = InsertAt::Array { close: close.start, len: items.len() };
+                for item in items {
+                    if let Some(dep) = self.string(item, "a target dependency") {
+                        dependencies.push(dep);
+                    }
                 }
             }
         }
@@ -1563,7 +1846,7 @@ impl Eval<'_> {
             }
         }
         let (name, name_span) = name?;
-        self.module_name(&name, name_span, "target");
+        self.module_name(&name, name_span, what_name);
         Some(Target {
             kind,
             name,
@@ -1574,142 +1857,164 @@ impl Eval<'_> {
             native_exclude,
             span,
             insert_dependency_at: insert,
+            every_module,
+            declared_in: None,
         })
     }
+}
 
-    /// Unique names, known dependencies, nothing depends on an app or tests, and no cycles.
-    fn validate(&mut self, manifest: &Manifest) {
-        for (i, target) in manifest.targets.iter().enumerate() {
-            if let Some(first) = manifest.targets[..i].iter().find(|t| t.name == target.name) {
-                self.error(
-                    Diagnostic::error(
-                        "B0813",
-                        target.name_span,
-                        format!("two targets are named `{}`", target.name),
-                    )
-                    .label("the second")
-                    .with_label(first.name_span, "the first")
-                    .help("give each target its own name")
-                    .toolchain(SPEC),
-                );
-            }
-            if manifest.dependencies.iter().any(|d| d.name == target.name) {
-                self.error(
-                    Diagnostic::error(
-                        "B0813",
-                        target.name_span,
-                        format!("`{}` is also a package dependency", target.name),
-                    )
-                    .label("rename the target")
-                    .help("`import` would not know which one it means")
-                    .toolchain(SPEC),
-                );
+/// Unique names, known dependencies, nothing depends on an app or tests, and no cycles: each
+/// error with the `Module.bloom` its span is in (`None`: `Package.bloom`). An `open` manifest
+/// (`.modules(in:)`, read alone) may depend on modules it does not list.
+fn validate(manifest: &Manifest, open: bool) -> Vec<(Option<PathBuf>, Diagnostic)> {
+    let mut out: Vec<(Option<PathBuf>, Diagnostic)> = Vec::new();
+    for (i, target) in manifest.targets.iter().enumerate() {
+        if let Some(first) = manifest.targets[..i].iter().find(|t| t.name == target.name) {
+            out.push((
+                target.declared_in.clone(),
+                Diagnostic::error(
+                    "B0813",
+                    target.name_span,
+                    format!("two targets are named `{}`", target.name),
+                )
+                .label("the second")
+                .with_label(first.name_span, "the first")
+                .help("give each target its own name")
+                .toolchain(SPEC),
+            ));
+            // Two files' spans are not one snippet's.
+            if first.declared_in != target.declared_in
+                && let Some((_, last)) = out.last_mut()
+            {
+                last.labels.clear();
             }
         }
-        if manifest.adopt.is_none()
-            && !manifest.targets.iter().any(|t| t.kind == TargetKind::App)
-            && manifest.targets.iter().all(|t| t.kind != TargetKind::Module)
-        {
-            self.error(
+        if manifest.dependencies.iter().any(|d| d.name == target.name) {
+            out.push((
+                target.declared_in.clone(),
                 Diagnostic::error(
-                    "B0812",
-                    manifest.name_span,
-                    "the package has no `.app` or `.module` target",
+                    "B0813",
+                    target.name_span,
+                    format!("`{}` is also a package dependency", target.name),
                 )
+                .label("rename the target")
+                .help("`import` would not know which one it means")
+                .toolchain(SPEC),
+            ));
+        }
+    }
+    if !open
+        && manifest.adopt.is_none()
+        && !manifest.targets.iter().any(|t| t.kind == TargetKind::App)
+        && manifest.targets.iter().all(|t| t.kind != TargetKind::Module)
+    {
+        out.push((
+            None,
+            Diagnostic::error("B0812", manifest.name_span, "the package has no `.app` or `.module` target")
                 .label("add `.app(\"Name\")` or `.module(\"Name\")` to `targets:`")
                 .help("add an `.app(…)` or a `.module(…)` target")
                 .toolchain(SPEC),
-            );
-        }
-        for (i, stopgap) in manifest.stopgaps.iter().enumerate() {
-            if manifest.stopgaps[..i].iter().any(|s| s.name == stopgap.name) {
-                self.error(
-                    Diagnostic::error("B0813", stopgap.span, format!("`{}` is listed twice", stopgap.name))
-                        .label("remove one")
-                        .help("list each stopgap once")
-                        .toolchain(SPEC),
-                );
-            }
-        }
-        for target in &manifest.targets {
-            for (dep, span) in &target.dependencies {
-                if manifest.dependencies.iter().any(|d| &d.name == dep) || known_package(dep).is_some() {
-                    continue;
-                }
-                match manifest.targets.iter().find(|t| &t.name == dep) {
-                    None => {
-                        let names = manifest
-                            .targets
-                            .iter()
-                            .map(|t| t.name.as_str())
-                            .chain(manifest.dependencies.iter().map(|d| d.name.as_str()));
-                        let help = closest(dep, names).map(|n| format!("did you mean \"{n}\"?"));
-                        self.error(
-                            Diagnostic::error("B0816", *span, format!("no target or package `{dep}`"))
-                                .label("not declared in this manifest")
-                                .maybe_help(help)
-                                .toolchain(SPEC),
-                        );
-                    }
-                    Some(t) if t.name == target.name => {
-                        self.error(
-                            Diagnostic::error("B0805", *span, format!("`{dep}` depends on itself"))
-                                .label("remove it")
-                                .help("remove the dependency on itself")
-                                .toolchain(SPEC),
-                        );
-                    }
-                    Some(t) if matches!(t.kind, TargetKind::App | TargetKind::Tests) => {
-                        self.error(
-                            Diagnostic::error(
-                                "B0816",
-                                *span,
-                                format!("`{dep}` is an `.{}` target", t.kind.word()),
-                            )
-                            .label("nothing depends on an app or a test target")
-                            .help(format!("move what is shared into a `.module(\"{dep}Core\")`"))
-                            .toolchain(SPEC),
-                        );
-                    }
-                    Some(t)
-                        if matches!(target.kind, TargetKind::Bindings { .. })
-                            && !matches!(t.kind, TargetKind::Bindings { .. }) =>
-                    {
-                        self.error(
-                            Diagnostic::error(
-                                "B0816",
-                                *span,
-                                "a binding module depends only on other binding modules",
-                            )
-                            .label(format!("`{dep}` is an app module"))
-                            .help("depend only on other `.bindings` targets from a binding module")
-                            .toolchain(SPEC),
-                        );
-                    }
-                    Some(_) => {}
-                }
-            }
-        }
-        if let Some(cycle) = find_cycle(manifest) {
-            let first = &manifest.targets[cycle[0]];
-            let names: Vec<&str> = cycle.iter().map(|&i| manifest.targets[i].name.as_str()).collect();
-            let span = first
-                .dependencies
-                .iter()
-                .find(|(d, _)| *d == manifest.targets[cycle[1 % cycle.len()]].name)
-                .map_or(first.name_span, |(_, s)| *s);
-            self.error(
-                Diagnostic::error(
-                    "B0805",
-                    span,
-                    format!("the modules depend on each other: {} → {}", names.join(" → "), names[0]),
-                )
-                .label("this dependency closes the cycle")
-                .help("modules form a graph without cycles: move what both need into a module they both depend on")
-                .toolchain(SPEC),
-            );
+        ));
+    }
+    for (i, stopgap) in manifest.stopgaps.iter().enumerate() {
+        if manifest.stopgaps[..i].iter().any(|s| s.name == stopgap.name) {
+            out.push((
+                None,
+                Diagnostic::error("B0813", stopgap.span, format!("`{}` is listed twice", stopgap.name))
+                    .label("remove one")
+                    .help("list each stopgap once")
+                    .toolchain(SPEC),
+            ));
         }
     }
+    for target in &manifest.targets {
+        for (dep, span) in &target.dependencies {
+            if manifest.dependencies.iter().any(|d| &d.name == dep) || known_package(dep).is_some() {
+                continue;
+            }
+            match manifest.targets.iter().find(|t| &t.name == dep) {
+                // A module of a `Module.bloom`, read by `parse_package`.
+                None if open => {}
+                None => {
+                    let names = manifest
+                        .targets
+                        .iter()
+                        .map(|t| t.name.as_str())
+                        .chain(manifest.dependencies.iter().map(|d| d.name.as_str()));
+                    let help = closest(dep, names).map(|n| format!("did you mean \"{n}\"?"));
+                    out.push((
+                        target.declared_in.clone(),
+                        Diagnostic::error("B0816", *span, format!("no target or package `{dep}`"))
+                            .label("not declared in this manifest")
+                            .maybe_help(help)
+                            .toolchain(SPEC),
+                    ));
+                }
+                Some(t) if t.name == target.name => {
+                    out.push((
+                        target.declared_in.clone(),
+                        Diagnostic::error("B0805", *span, format!("`{dep}` depends on itself"))
+                            .label("remove it")
+                            .help("remove the dependency on itself")
+                            .toolchain(SPEC),
+                    ));
+                }
+                Some(t) if matches!(t.kind, TargetKind::App | TargetKind::Tests) => {
+                    out.push((
+                        target.declared_in.clone(),
+                        Diagnostic::error(
+                            "B0816",
+                            *span,
+                            format!("`{dep}` is an `.{}` target", t.kind.word()),
+                        )
+                        .label("nothing depends on an app or a test target")
+                        .help(format!("move what is shared into a `.module(\"{dep}Core\")`"))
+                        .toolchain(SPEC),
+                    ));
+                }
+                Some(t)
+                    if matches!(target.kind, TargetKind::Bindings { .. })
+                        && !matches!(t.kind, TargetKind::Bindings { .. }) =>
+                {
+                    out.push((
+                        target.declared_in.clone(),
+                        Diagnostic::error(
+                            "B0816",
+                            *span,
+                            "a binding module depends only on other binding modules",
+                        )
+                        .label(format!("`{dep}` is an app module"))
+                        .help("depend only on other `.bindings` targets from a binding module")
+                        .toolchain(SPEC),
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    if let Some(cycle) = find_cycle(manifest) {
+        let first = &manifest.targets[cycle[0]];
+        let names: Vec<&str> = cycle.iter().map(|&i| manifest.targets[i].name.as_str()).collect();
+        let span = first
+            .dependencies
+            .iter()
+            .find(|(d, _)| *d == manifest.targets[cycle[1 % cycle.len()]].name)
+            .map_or(first.name_span, |(_, s)| *s);
+        out.push((
+            first.declared_in.clone(),
+            Diagnostic::error(
+                "B0805",
+                span,
+                format!("the modules depend on each other: {} → {}", names.join(" → "), names[0]),
+            )
+            .label("this dependency closes the cycle")
+            .help(
+                "modules form a graph without cycles: move what both need into a module they both depend on",
+            )
+            .toolchain(SPEC),
+        ));
+    }
+    out
 }
 
 /// A dependency cycle among the targets, as target indices in order.
