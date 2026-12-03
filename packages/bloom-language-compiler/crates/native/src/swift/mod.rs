@@ -1354,6 +1354,9 @@ impl Emitter<'_> {
         for (prop, ty, default) in &props {
             let n = kw(&prop.name);
             match &ty.kind {
+                TypeKind::Fn { ret, .. } if self.ty(ret) != "Void" => {
+                    self.unsupported(ty.span, "an island event with a return value");
+                }
                 TypeKind::Fn { params, .. } => {
                     let emit = match params.as_slice() {
                         [] => format!("{{ emit(\"{}\", \"null\") }}", prop.name),

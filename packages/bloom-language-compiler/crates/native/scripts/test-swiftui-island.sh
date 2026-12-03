@@ -27,7 +27,16 @@ for runtime, devices in reversed(list(runtimes.items())):
                 print(device["udid"])
                 sys.exit(0)
 sys.exit("An available iPhone simulator is required")')}
-  xcodebuild test -quiet -scheme IslandCheck -project IslandCheck.xcodeproj \
+  result=${BLOOM_XCRESULT:-$work/IslandCheck.xcresult}
+  xcrun simctl boot "$simulator" || xcrun simctl bootstatus "$simulator" -b
+  xcrun simctl bootstatus "$simulator" -b
+  if ! xcodebuild test -quiet -scheme IslandCheck -project IslandCheck.xcodeproj \
     -destination "platform=iOS Simulator,id=$simulator" -parallel-testing-enabled NO \
-    CODE_SIGNING_ALLOWED=NO
+    -resultBundlePath "$result" -test-iterations 1; then
+    if [[ -d "$result" ]]; then
+      xcrun xcresulttool get test-results summary --path "$result" --compact
+      xcrun xcresulttool get test-results tests --path "$result" --compact
+    fi
+    exit 1
+  fi
 )

@@ -28,4 +28,14 @@ jobs:
           rustup default 1.100.1
           command -v xcodegen || brew install xcodegen
       - name: Exercise the compiled island on iPhone
+        env:
+          BLOOM_XCRESULT: ${{ runner.temp }}/IslandCheck.xcresult
         run: packages/bloom-language-compiler/crates/native/scripts/test-swiftui-island.sh
+      - name: Save failed simulator results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SwiftUI-XCTest
+          path: ${{ runner.temp }}/IslandCheck.xcresult
+          retention-days: 3
+          if-no-files-found: ignore

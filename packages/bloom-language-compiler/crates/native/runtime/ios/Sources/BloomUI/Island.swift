@@ -124,29 +124,20 @@ import UIKit
 
 /// The island's view controller, which the `BloomIsland` Fabric component adds as a child:
 /// props in through `update`, events out through `onEvent(name, payload)`.
-@MainActor @objc(BloomIslandController)
-public final class BloomIslandController: UIViewController {
-  private let host = UIHostingController(rootView: BloomIslandRoot(name: "", props: "{}", emit: { _, _ in }))
-  @objc public var onEvent: ((String, String) -> Void)?
+@MainActor
+public final class BloomIslandController: UIHostingController<BloomIslandRoot> {
+  public var onEvent: ((String, String) -> Void)?
   private var state = (name: "", key: "", props: "{}", preset: "", scheme: "", colors: "")
 
-  @objc public init() {
-    super.init(nibName: nil, bundle: nil)
-    host.sizingOptions = [.intrinsicContentSize]
-  }
-
-  public override func loadView() {
-    addChild(host)
-    view = host.view
+  public init() {
+    super.init(rootView: BloomIslandRoot(name: "", props: "{}", emit: { _, _ in }))
     view.backgroundColor = .clear
-    host.didMove(toParent: self)
+    sizingOptions = [.intrinsicContentSize]
   }
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("BloomIslandController is created in code") }
 
-  /// New props for the island `name` (`key` reads the keyed channel; `""` for none): only a
-  /// change re-renders it.
   /// Role overrides from the owning app. Only keys recognized by Bloom can change the palette.
   private static func themeColors(_ json: String) -> [String: BloomRGBA] {
     guard !json.isEmpty, let values = try? JSONDecoder().decode([String: String].self, from: Data(json.utf8)) else { return [:] }
@@ -159,11 +150,12 @@ public final class BloomIslandController: UIViewController {
     return colors
   }
 
-  @objc public func update(name: String, key: String, props: String, preset: String, scheme: String, colors: String) {
+  /// Redraw when this instance's props or theme change. An empty key uses direct events.
+  public func update(name: String, key: String, props: String, preset: String, scheme: String, colors: String) {
     let next = (name, key, props, preset, scheme, colors)
     guard next != state else { return }
     state = next
-    host.rootView = BloomIslandRoot(
+    rootView = BloomIslandRoot(
       name: name, key: key.isEmpty ? nil : key, props: props.isEmpty ? "{}" : props,
       preset: preset.isEmpty ? nil : preset, scheme: scheme.isEmpty ? nil : scheme, colors: Self.themeColors(colors)
     ) { [weak self] event, payload in self?.onEvent?(event, payload) }

@@ -94,10 +94,35 @@ fn the_android_project_is_written() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A cross-language event is delivered asynchronously; it cannot produce a return value for SwiftUI.
 #[test]
-fn swiftui_is_reported_not_built() {
-    let program = bench();
-    assert!(bloom_native::emit(&program, bloom_native::Target::SwiftUI).is_err());
+fn swift_islands_report_value_returning_event_props() {
+    let root = std::env::temp_dir().join(format!("bloom-swift-event-result-{}", std::process::id()));
+    let module = root.join("Sources/ValueCallback");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        r#"let package = Package(name: "Test", platforms: [.iOS(17)], targets: [.module("ValueCallback", native: .island)])"#,
+    ).expect("manifest");
+    std::fs::write(
+        module.join("ValueCallback.bloom"),
+        r#"public struct ValueCallback: View {
+        let format: (String) -> String
+        var body: some View { Text(format("row")) }
+    }"#,
+    )
+    .expect("source");
+    let program = bloom_native::load_modules_for_target(
+        &root,
+        &[],
+        Some(&["ValueCallback".into()]),
+        bloom_native::Target::SwiftUI,
+    )
+    .unwrap_or_else(|p| panic!("{}", p[0].message));
+    let result = bloom_native::emit(&program, bloom_native::Target::SwiftUI);
+    let _ = std::fs::remove_dir_all(root);
+    let problems = result.expect_err("a value-returning host event must be diagnosed");
+    assert!(problems.iter().any(|p| p.message.contains("an island event with a return value")));
 }
 
 #[test]

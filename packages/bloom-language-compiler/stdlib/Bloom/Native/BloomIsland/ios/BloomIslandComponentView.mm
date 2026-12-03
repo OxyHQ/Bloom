@@ -1,12 +1,12 @@
 // The Fabric component that hosts a SwiftUI island in the React Native app (ADR 0003,
 // "Interop during a migration"; docs/native-runtime-api.mdx, "Islands"): `BloomIsland`, with
-// props `island`, `islandKey`, `props` (JSON), `themePreset` and `themeScheme`, the same view
-// Android's host is. Its events go out through the `BloomIslands` module
-// (BloomIslandsModule.mm) as `BloomIslandEvent` ({ key, name, payload }). Its spec is
+// JSON props and theme values come from this instance. Direct events go to its Fabric
+// event emitter. Hosts using islandKey also receive the keyed BloomIslandsModule event. Its spec is
 // BloomIslandViewNativeComponent.ts, beside it; React Native's codegen writes the C++ props and
 // the descriptor it uses.
 //
 #import <React/RCTViewComponentView.h>
+#import <React/UIView+React.h>
 #import <react/renderer/components/BloomIslandSpec/ComponentDescriptors.h>
 #import <react/renderer/components/BloomIslandSpec/Props.h>
 #import <react/renderer/components/BloomIslandSpec/RCTComponentViewHelpers.h>
@@ -60,9 +60,9 @@ using namespace facebook::react;
 - (void)didMoveToWindow
 {
   [super didMoveToWindow];
-  // The hosting controller joins the window's view controller tree, so SwiftUI's environment
+  // The hosting controller joins the nearest containing view controller, so SwiftUI's environment
   // (trait collection, safe area, presentation) is the app's.
-  UIViewController *parent = self.window.rootViewController;
+  UIViewController *parent = self.reactViewController;
   if (self.window && parent && _controller.parentViewController == nil) {
     [parent addChildViewController:_controller];
     [_controller didMoveToParentViewController:parent];

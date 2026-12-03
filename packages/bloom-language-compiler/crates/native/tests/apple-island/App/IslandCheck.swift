@@ -27,6 +27,7 @@ private struct CompiledChoices: UIViewControllerRepresentable {
 private struct CheckScreen: View {
   @State private var swapped = false
   @State private var event = "None"
+  @State private var secondEvent = "None"
 
   var body: some View {
     let first = Choice(id: "a", title: "First choice")
@@ -38,6 +39,11 @@ private struct CheckScreen: View {
       }.frame(height: 60)
       SwiftUI.Text("Picked \(event)").accessibilityIdentifier("last-pick")
       SwiftUI.Button("Reorder") { swapped.toggle() }
+      CompiledChoices(choices: [Choice(id: "other", title: "Other conversation")], scheme: "light") { name, payload in
+        guard name == "onPick", let value = try? JSONDecoder().decode(String.self, from: Data(payload.utf8)) else { return }
+        secondEvent = value
+      }.frame(height: 30)
+      SwiftUI.Text("Picked \(secondEvent)").accessibilityIdentifier("second-pick")
     }
   }
 }
