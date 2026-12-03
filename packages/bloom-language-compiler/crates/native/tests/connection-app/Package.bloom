@@ -1,0 +1,5 @@
+let package = Package(
+  name: "ConnectionCheck",
+  platforms: [.iOS(17)],
+  targets: [.app("ConnectionCheck")]
+)

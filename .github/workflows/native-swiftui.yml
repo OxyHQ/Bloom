@@ -6,6 +6,10 @@ on:
       - packages/bloom-language-compiler/stdlib/Bloom/Native/BloomIsland/ios/**
       - packages/bloom-language-compiler/crates/native/src/swift/**
       - packages/bloom-language-compiler/crates/native/runtime/ios/**
+      - packages/bloom-language-compiler/crates/native/templates/ios/**
+      - packages/bloom-language-compiler/crates/native/runtime/connection-messages.json
+      - packages/bloom-language-compiler/crates/native/tests/connection-app/**
+      - packages/bloom-language-compiler/crates/native/scripts/test-swiftui-connection.sh
       - packages/bloom-language-compiler/crates/native/tests/apple-island/**
       - packages/bloom-language-compiler/crates/native/tests/golden-swift/island_keyed_suggestions.bloom
       - packages/bloom-language-compiler/crates/native/scripts/test-swiftui-island.sh
@@ -19,7 +23,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install build tools
@@ -28,9 +32,15 @@ jobs:
           rustup default 1.100.1
           command -v xcodegen || brew install xcodegen
       - name: Exercise the compiled island on iPhone
+        id: island
         env:
           BLOOM_XCRESULT: ${{ runner.temp }}/IslandCheck.xcresult
         run: packages/bloom-language-compiler/crates/native/scripts/test-swiftui-island.sh
+      - name: Exercise the standalone app connection notice on iPhone
+        env:
+          BLOOM_IOS_SIMULATOR: ${{ steps.island.outputs.simulator }}
+          BLOOM_CONNECTION_XCRESULT: ${{ runner.temp }}/ConnectionTests.xcresult
+        run: packages/bloom-language-compiler/crates/native/scripts/test-swiftui-connection.sh "$BLOOM_IOS_SIMULATOR"
       - name: Test Foundation and theme conformance on macOS
         id: runtime
         working-directory: packages/bloom-language-compiler/crates/native/runtime/ios
@@ -54,6 +64,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: SwiftUI-XCTest
-          path: ${{ runner.temp }}/IslandCheck.xcresult
+          path: |
+            ${{ runner.temp }}/IslandCheck.xcresult
+            ${{ runner.temp }}/ConnectionTests.xcresult
           retention-days: 3
           if-no-files-found: ignore
