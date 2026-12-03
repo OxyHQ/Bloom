@@ -7806,12 +7806,20 @@ impl<'o> Checker<'o> {
         }
         let mut ty = self.infer(expr, expected);
         // `await a() + b()`: each Bloom async call the `await` covers is awaited where it is.
-        if self.covering > 0
-            && !matches!(expr.kind, ExprKind::Await(_) | ExprKind::Paren(_))
-            && let Ty::Async(inner) = self.resolve(&ty)
-        {
-            self.out.implicit_awaits.insert(expr.id);
-            ty = *inner;
+        if self.covering > 0 && !matches!(expr.kind, ExprKind::Await(_) | ExprKind::Paren(_)) {
+            match self.resolve(&ty) {
+                Ty::Async(inner) => {
+                    self.out.implicit_awaits.insert(expr.id);
+                    ty = *inner;
+                }
+                // `await field?.save() ?? false`: an optional chain's async call is awaited
+                // where it is too, its value optional (`await undefined` is `undefined`).
+                Ty::Option(opt) if let Ty::Async(inner) = self.resolve(&opt) => {
+                    self.out.implicit_awaits.insert(expr.id);
+                    ty = Ty::Option(inner);
+                }
+                _ => {}
+            }
         }
         // A function value that does not await, where a Bloom `async` one is expected
         // (`let load: () async -> Int = count`): the emitter wraps it in an `async` function.
