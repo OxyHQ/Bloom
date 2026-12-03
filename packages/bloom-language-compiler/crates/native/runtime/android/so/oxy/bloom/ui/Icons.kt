@@ -213,6 +213,7 @@ object Icons {
     "arrowUp" -> arrowUp to arrowUp
     "at" -> at to at
     "bookmark" -> bookmark to bookmarkFill
+    "broadcast" -> broadcast to broadcast
     "calendar" -> calendar to calendar
     "camera" -> camera to camera
     "chat3" -> chat3 to chat3
@@ -235,6 +236,7 @@ object Icons {
     "global" -> global to global
     "group" -> group to groupFill
     "hand" -> hand to hand
+    "heartFill" -> heartFill to heartFill
     "home" -> home to homeFill
     "home5" -> home5 to home5Fill
     "information" -> information to information
