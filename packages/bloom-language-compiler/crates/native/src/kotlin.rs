@@ -6437,9 +6437,8 @@ impl<'a> Emitter<'a> {
         Some(format!(".then(if ({on}) Modifier{} else Modifier)", layout.concat()))
     }
 
-    /// A variant's modifier whose token the checker left a plain string (`v.frame(minHeight:
-    /// "384")` in a `.when` closure, whose `v` it does not type yet): reported, since the runtime
-    /// would read `"384"` as no length at all. With `named`, a string that names a token
+    /// Report a modifier token that reaches the emitter as a plain string, since the runtime
+    /// would read it as no length. With `named`, a string that names a token
     /// (`"background/80"`, `"floating"`: [token_text]) is read as one and not reported.
     fn untyped_variant(&mut self, call: &Call, named: bool) -> bool {
         let untyped = call.args.iter().find(|a| {

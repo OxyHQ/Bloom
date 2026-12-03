@@ -4333,7 +4333,7 @@ impl Checker<'_> {
                 match kind {
                     ParamKind::Children | ParamKind::View => self.builder_closure(trailing),
                     _ => {
-                        let expected = modifier_closure(node_kind, &name.name, trailing.params.len());
+                        let expected = modifier_closure(node_kind, &name.name, trailing.params.len(), recv);
                         let ty = self.closure(trailing, expected.as_ref(), true);
                         let _ = ty;
                     }
@@ -4362,7 +4362,7 @@ impl Checker<'_> {
                 }
                 ParamKind::Any => {
                     let expected = match &value.kind {
-                        ExprKind::Closure(c) => modifier_closure(node_kind, &name.name, c.params.len()),
+                        ExprKind::Closure(c) => modifier_closure(node_kind, &name.name, c.params.len(), recv),
                         _ => None,
                     };
                     self.boundary(value, expected.as_ref());
@@ -5756,7 +5756,12 @@ const SWIFT_ONLY_MEMBERS: &[&str] = &[
 /// The function a slider's `.valueFormat { v in … }` or `.onCommit { v in … }` takes, for its
 /// first `arity` parameters, so `v` is typed (a `Double`; a range slider's, its `[lower, upper]`)
 /// and its methods lower (`v.rounded()` is `Math.round(v)`). Its result is the closure's own.
-fn modifier_closure(kind: &str, modifier: &str, arity: usize) -> Option<Ty> {
+fn modifier_closure(kind: &str, modifier: &str, arity: usize, recv: &Ty) -> Option<Ty> {
+    // `.when(c) { v in v.padding(.md) }`: `v` is the view the variant is on, so its modifiers are
+    // checked (and their tokens read) as the chain's own.
+    if modifier == "when" {
+        return (arity == 1).then(|| fn_of(vec![recv.clone()], recv.clone()));
+    }
     let value = match kind {
         "slider" => Ty::Float,
         "rangeSlider" => Ty::List(Box::new(Ty::Float)),
@@ -5771,9 +5776,13 @@ fn modifier_closure(kind: &str, modifier: &str, arity: usize) -> Option<Ty> {
     if arity > params.len() {
         return None;
     }
+    Some(fn_of(params.into_iter().take(arity).collect(), Ty::Unknown))
+}
+
+/// A closure's expected type: these positional parameters, giving `ret`.
+fn fn_of(params: Vec<Ty>, ret: Ty) -> Ty {
     let params = params
         .into_iter()
-        .take(arity)
         .map(|ty| ParamTy {
             labelled: false,
             positional: false,
@@ -5785,9 +5794,9 @@ fn modifier_closure(kind: &str, modifier: &str, arity: usize) -> Option<Ty> {
             null: false,
         })
         .collect();
-    Some(Ty::Fn(Rc::new(FnTy {
+    Ty::Fn(Rc::new(FnTy {
         params,
-        ret: Ty::Unknown,
+        ret,
         is_async: false,
         generics: 0,
         ts: false,
@@ -5796,7 +5805,7 @@ fn modifier_closure(kind: &str, modifier: &str, arity: usize) -> Option<Ty> {
         bounds: Vec::new(),
         shapes: Vec::new(),
         ret_null: false,
-    })))
+    }))
 }
 
 /// A value Bloom could not type: none at all, an untyped closure parameter (`Foreign("")`), or a
