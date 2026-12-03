@@ -92,6 +92,18 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/DialogsExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/DialogsExterns.kt"),
     ),
+    // The host's side: the requests a program awaits (no Compose) and `DialogHost`, which the
+    // generated activity places at the app's root and which draws them.
+    (
+        "Dialogs",
+        "so/oxy/bloom/std/DialogQueue.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/DialogQueue.kt"),
+    ),
+    (
+        "Dialogs",
+        "so/oxy/bloom/ui/DialogHost.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/DialogHost.kt"),
+    ),
     (
         "Logger",
         "so/oxy/bloom/std/LoggerExterns.kt",
@@ -391,16 +403,17 @@ pub fn runtime_sources(program: &Program) -> Vec<crate::Emitted> {
 fn std_runtime(program: &Program) -> impl Iterator<Item = (&'static str, &'static str)> + '_ {
     STD_RUNTIME
         .iter()
-        // The standard library is one module (`Bloom`), its files named after its modules (#1266).
-        .filter(|(module, _, _)| {
-            program.modules.iter().any(|m| {
-                m.std
-                    && m.files
-                        .iter()
-                        .any(|f| std::path::Path::new(&f.path).file_stem().is_some_and(|s| s == *module))
-            })
-        })
+        .filter(|(module, _, _)| compiles_std(program, module))
         .map(|(_, path, text)| (*path, *text))
+}
+
+/// Whether `program` compiles the standard library's `module` (`Dialogs`).
+fn compiles_std(program: &Program, module: &str) -> bool {
+    // The standard library is one module (`Bloom`), its files named after its modules (#1266).
+    program.modules.iter().any(|m| {
+        m.std
+            && m.files.iter().any(|f| std::path::Path::new(&f.path).file_stem().is_some_and(|s| s == module))
+    })
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
@@ -664,11 +677,13 @@ dependencies {{
         }
     }
     let app_package = crate::kotlin::package_of(&program.name, &app_module(program));
+    // A program that awaits `confirm`/`alert` has the host's dialogs at its root.
+    let root = if compiles_std(program, "Dialogs") { "App(); so.oxy.bloom.ui.DialogHost()" } else { "App()" };
     let id_dir: std::path::PathBuf = namespace.split('.').collect();
     write(
         &dir.join("app/src/main/kotlin").join(id_dir).join("MainActivity.kt"),
         &format!(
-            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) intent?.data?.let {{ Navigation.open(it) }}\n    setContent {{ BloomThemeProvider {{ App() }} }}\n  }}\n\n  // A deep link while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    intent.data?.let {{ Navigation.open(it) }}\n  }}\n}}\n"
+            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) intent?.data?.let {{ Navigation.open(it) }}\n    setContent {{ BloomThemeProvider {{ {root} }} }}\n  }}\n\n  // A deep link while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    intent.data?.let {{ Navigation.open(it) }}\n  }}\n}}\n"
         ),
     )?;
     for (path, text) in RUNTIME.iter().chain(ENGINE).chain(THEME_ENGINE).copied().chain(std_runtime(program))

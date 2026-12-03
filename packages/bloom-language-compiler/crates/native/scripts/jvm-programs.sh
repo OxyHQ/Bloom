@@ -44,7 +44,7 @@ cp "$HERE/tests/jvm/behaviour/"*.bloom "$OUT/behaviour-pkg/Sources/Behaviour/"
 mkdir -p "$OUT/regex-pkg/Sources/RegexSwift"
 printf 'let package = Package(\n  name: "RegexJvm",\n  platforms: [.android(26)],\n  targets: [.module("RegexSwift")]\n)\n' > "$OUT/regex-pkg/Package.bloom"
 cp "$C/test/packages/format-app/Sources/App/RegexSwift.bloom" "$OUT/regex-pkg/Sources/RegexSwift/"
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance main-actor:MainActorConformance regex:RegexConformance codable:CodableConformance; do
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance main-actor:MainActorConformance regex:RegexConformance codable:CodableConformance dialogs:DialogsConformance; do
   dir=${program%%:*}; harness=${program##*:}
   src="$HERE/tests/jvm/$dir"
   [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"
@@ -77,6 +77,11 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
     mkdir -p "$src/Sources/Codable" && cp "$C/test/packages/format-app/Sources/App/UnknownCases.bloom" "$src/Sources/Codable/"
     std=(--std JSON); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/LoggerExterns.kt")
     stubs=JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,MathStubs,CodableStubs
+  fi
+  # dialogs: the standard library's Dialogs beside its externs (DialogsExterns.kt) and the host's
+  # requests (DialogQueue.kt, what DialogHost draws), answered by the harness.
+  if [ "$dir" = dialogs ]; then
+    std=(--std Dialogs); extra=("$STD/DialogsExterns.kt" "$STD/DialogQueue.kt")
   fi
   "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --out "$OUT/$dir/src"
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
