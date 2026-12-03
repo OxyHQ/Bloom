@@ -6606,7 +6606,7 @@ impl<'o> Checker<'o> {
         self.report(
             Diagnostic::error("B0201", span, format!("`{{ {name} }}` is a closure, not an object"))
                 .label(format!(
-                    "a closure returning `{name}` (`() => {name}`), passed where TS checks nothing"
+                    "a closure returning `{name}` (`() => {name}`), passed where TS takes a value"
                 ))
                 .help(format!(
                     "write `{{ {name}: {name} }}` for an object, or `{{ () in {name} }}` for a closure"
@@ -6623,6 +6623,17 @@ impl<'o> Checker<'o> {
                 .help(format!("pass it on as is: `.ref({name})`; to call the view yourself, hold a `ViewRef` of your own"))
                 .spec("73-reactivity-compile-time"),
         );
+    }
+
+    /// Whether a value of `ty` is never a function: an object, a value, a list, a generic's
+    /// unsolved `T` (TS's `mutate(variables: TVariables)`); not a function type, an optional one,
+    /// nor a type Bloom cannot read.
+    fn takes_no_function(&self, ty: &Ty) -> bool {
+        match self.resolve(ty) {
+            Ty::Fn(_) | Ty::Foreign(_) | Ty::Unknown => false,
+            Ty::Option(inner) => self.takes_no_function(&inner),
+            _ => true,
+        }
     }
 
     fn ref_in_render(&mut self, name: &str, span: Span) {
@@ -8063,6 +8074,12 @@ impl<'o> Checker<'o> {
             self.span_type((expr.span, ty.clone()));
             return ty;
         }
+        // `update({ goldReputationCheck })` where TS takes an object (`SettingsPatch`, a generic
+        // `TVariables`): JS's shorthand to the eye, a closure to Bloom, which TS would be handed as
+        // a function. Reported as that, once, never as a function type's mismatch.
+        let shorthand_object = matches!(expr.kind, ExprKind::Closure(_))
+            && self.shorthand_args.contains(&expr.id)
+            && hint.as_ref().is_some_and(|h| self.takes_no_function(h));
         let ty = match (&expr.kind, &hint) {
             (ExprKind::Closure(c), None | Some(Ty::Foreign(_))) => {
                 if self.shorthand_args.remove(&expr.id) {
@@ -8071,6 +8088,14 @@ impl<'o> Checker<'o> {
                 let ty = self.closure(c, None, true);
                 self.out.types.insert(expr.id, ty.clone());
                 ty
+            }
+            (ExprKind::Closure(c), _) if shorthand_object => {
+                self.shorthand_args.remove(&expr.id);
+                self.shorthand_closure(c, expr.span);
+                let ty = self.closure(c, None, true);
+                self.out.types.insert(expr.id, ty.clone());
+                self.span_type((expr.span, ty.clone()));
+                return ty;
             }
             _ => {
                 // A closure TS calls throws: `?` and `fail(e)` there throw its error.
