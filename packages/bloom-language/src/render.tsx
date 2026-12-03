@@ -163,7 +163,7 @@ import {
   type Target,
   type VariantStyles,
 } from './style';
-import { Reporting, ReportedState, StateHost } from './state-host';
+import { pressedByHost, Reporting, ReportedState, StateHost } from './state-host';
 import {
   type ControlDraw,
   type ControlRenderer,
@@ -327,6 +327,13 @@ const ENV_KINDS: ReadonlySet<string> = new Set([...ENVIRONMENT, 'environment']);
 
 /** Marks the props of a box drawn by a `StateHost`: its value says whether the box is pressable. */
 const STATEFUL = '$$stateful';
+
+/**
+ * Marks a stateful box whose variants vary nothing but the box itself (no text
+ * trait inside, no layer around it): a `Pressable` can draw its pressed ones
+ * from its own state (`pressedByHost`).
+ */
+const OWN_STATE = '$$ownState';
 
 /** A style with nothing to draw: for a host that takes only props. */
 const NO_OUT: StyleOut = Object.freeze({ style: undefined, paint: undefined });
@@ -1148,6 +1155,35 @@ function behaviourProps(p: Plan): Record<string, unknown> | undefined {
   return undefined;
 }
 
+/**
+ * A stateful view's behaviour marked `OWN_STATE` when its state variants vary
+ * its outermost box alone (the box that takes the behaviour): no variant
+ * under a state on a layer or a host inside it, nor on the text inside, and
+ * that box is no material (a glass, an island) or control on glass, which
+ * draw their state their own way.
+ */
+function ownState(
+  p: Plan,
+  outermostIsHost: boolean,
+  behaviour: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  if (behaviour === undefined || !(STATEFUL in behaviour) || p.control !== undefined)
+    return behaviour;
+  const outermost = p.layers[p.layers.length - 1];
+  if (
+    outermost !== undefined &&
+    (outermost.glass !== undefined || outermost.blur || outermost.concentric)
+  )
+    return behaviour;
+  const stated = ([condition]: readonly [Planned, unknown]) =>
+    condition !== null && termsOf(condition).some((term) => STATES.has(term));
+  const inside =
+    p.envVariants.some(stated) ||
+    p.layers.some((layer) => layer !== outermost && layer.variants.some(stated)) ||
+    (!outermostIsHost && p.hostVariants.some(stated));
+  return inside ? behaviour : { ...behaviour, [OWN_STATE]: true };
+}
+
 /** A view whose outermost host is its own (`hostFor`): a press, or a keyboard region. */
 function ownsHost(p: Plan): boolean {
   return p.pressable || p.own.has('avoidsKeyboard');
@@ -1193,7 +1229,11 @@ function drawHost(
 ): ReactElement {
   const out = pressHostOut(host, style);
   if (STATEFUL in props) {
-    const { [STATEFUL]: states, ...rest } = props;
+    const { [STATEFUL]: tracked, [OWN_STATE]: own, ...rest } = props;
+    const states = tracked as LiveCondition[];
+    // A Pressable whose own pressed state is all its variants answer draws them itself.
+    const pressed = own === true ? pressedByHost(host, out, states, palette, rest) : undefined;
+    if (pressed !== undefined) return draw(...pressed, ...children);
     return draw(StateHost, { ...rest, host, out, states, palette }, ...children);
   }
   // A moving box's motion style (`Outer`) comes after its own (a painted leaf
@@ -1495,7 +1535,11 @@ function drawNode(
   const wrappers = hostTakesLayer ? layers.slice(1) : layers;
   const outermostIsHost = wrappers.length === 0;
   const flex = flexKey(p);
-  const behaviour = node.kind === 'stack' ? stackLink(p, behaviourProps(p)) : behaviourProps(p);
+  const behaviour = ownState(
+    p,
+    outermostIsHost,
+    node.kind === 'stack' ? stackLink(p, behaviourProps(p)) : behaviourProps(p),
+  );
   // A control on glass keeps its own press, focus and name: the glass only draws its fill.
   const hostBehaves = outermostIsHost || p.control !== undefined;
   const box: Outermost | undefined = outer === undefined ? undefined : { outer, used: false };

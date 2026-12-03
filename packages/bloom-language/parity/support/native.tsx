@@ -4,7 +4,9 @@
  *
  * A host is compared on its type, every prop (styles flattened, so an array
  * and the object it merges to are the same paint; handlers by presence), and
- * its children in order. Nothing is allowed to differ.
+ * its children in order. Nothing is allowed to differ. A Pressable's style
+ * that is a function of its pressed state is compared as it draws at rest, as
+ * React Native's Pressable resolves it (Bloom's mock hands it on unresolved).
  */
 import { isValidElement, type ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
@@ -75,7 +77,11 @@ function normalize(node: ReactTestRendererJSON | string): HostTree | string {
     if (key === 'ref') continue;
     const prop = node.props[key];
     if (prop === undefined) continue;
-    props[key] = key === 'style' ? value(StyleSheet.flatten(prop) ?? {}) : value(prop);
+    const style =
+      key === 'style' && node.type === 'Pressable' && typeof prop === 'function'
+        ? prop({ pressed: false })
+        : prop;
+    props[key] = key === 'style' ? value(StyleSheet.flatten(style) ?? {}) : value(prop);
   }
   if (props.style !== undefined && Object.keys(props.style as object).length === 0)
     delete props.style;
