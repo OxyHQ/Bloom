@@ -12,6 +12,7 @@ import { RiMore2Line } from '../icons/remix/RiMore2Line';
 import { useCommonMessages } from '../locale/common-messages';
 import { adoptStyleSheet } from '../styles/adopt-style-sheet';
 import { mixColors } from '../styles/color-contrast';
+import { POINTER_TARGET_FLOOR } from '../styles/hit-target';
 import { IS_WEB } from '../styles/platform';
 import { useTouchInput } from '../styles/pointer';
 import { useSurfaceFill } from '../styles/surface-levels';
@@ -126,15 +127,20 @@ export function createListItem({
       common.moreActions,
       typeof title === 'string' ? title : label,
     );
+    const compactCheckbox = density === 'compact' && !leading && !!onCheckedChange;
+    const checkboxSize = compactCheckbox ? POINTER_TARGET_FLOOR : 44;
     const selection = onCheckedChange ? (
       <View
         {...webDataSet({ bloomListIdentity: '' })}
-        style={styles.identity}
+        style={compactCheckbox ? styles.compactIdentity : styles.identity}
         testID={testID ? `${testID}-avatar` : undefined}
       >
         <View
           {...webDataSet({ bloomListSelection: '' })}
-          style={[styles.selection, { opacity: checked || !leading ? 1 : 0 }]}
+          style={[
+            compactCheckbox ? undefined : styles.selection,
+            { opacity: checked || !leading ? 1 : 0 },
+          ]}
         >
           <Checkbox
             checked={checked}
@@ -144,7 +150,12 @@ export function createListItem({
             testID={testID ? `${testID}-check` : undefined}
             // Inline: Checkbox's adopted sheet aligns its row to flex-start and
             // outranks a StyleSheet class, never an inline style.
-            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+            style={{
+              width: checkboxSize,
+              height: checkboxSize,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
           />
         </View>
         {!checked && leading ? (
@@ -273,9 +284,13 @@ export function createListItem({
           {selection ? (
             <View
               pointerEvents="box-none"
-              // Compact decorative content gets a smaller leading column;
-              // a selectable identity keeps its 36px touch target.
-              style={compactDecorativeLeading ? styles.leadingDecorative : styles.leading}
+              style={
+                compactCheckbox
+                  ? styles.leadingCompactCheckbox
+                  : compactDecorativeLeading
+                    ? styles.leadingDecorative
+                    : styles.leading
+              }
             >
               {selection}
             </View>
@@ -429,6 +444,19 @@ export function createListItem({
 const styles = StyleSheet.create({
   identity: { width: 36, height: 36 },
   selection: { position: 'absolute', top: -4, left: -4, width: 44, height: 44 },
+  // An avatar-less compact row is laid out by its content. Clip the checkbox's expanded
+  // hit area to its lane so it cannot handle presses on adjacent rows. The row itself
+  // is the wider touch target in selection mode.
+  compactIdentity: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
   rounded: { borderRadius: 28 },
   body: {
     minHeight: LIST_ROW_MIN_HEIGHT,
@@ -458,6 +486,11 @@ const styles = StyleSheet.create({
     minHeight: 0,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  leadingCompactCheckbox: {
+    alignSelf: 'stretch',
+    flexShrink: 0,
+    width: POINTER_TARGET_FLOOR,
   },
   content: { flex: 1, minWidth: 0 },
   text: { gap: 2 },

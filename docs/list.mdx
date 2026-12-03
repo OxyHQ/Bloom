@@ -58,8 +58,9 @@ does not activate or select the row and is disabled with the row. A custom
 `trigger` can be a render function receiving the canonical `Pressable` props. Spread those props onto its target to retain selection, prefetch, accessibility, focus and pressed paint, then compose any additional handlers. A ready React node remains supported for targets that own all their interaction callbacks.
 
 Selection is controlled by `checked` / `onCheckedChange`. The avatar remains
-visible until selected, hovered or focused. On touch a long press selects; when
-`selecting` is true a row press toggles selection. Desktop commands use right
+visible until selected, hovered or focused. A compact row without leading
+content keeps its text-driven height when it shows a checkbox. On touch a long
+press selects; when `selecting` is true a row press toggles selection. Desktop commands use right
 click, the keyboard context-menu key, or the hover menu. Touch hides that menu.
 `actions` and `swipeActions` expose the same commands to native accessibility.
 Swipes use elastic bubbles; `fullSwipeAction` explicitly identifies the release
