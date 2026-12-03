@@ -32,7 +32,7 @@ sys.exit("An available iPhone simulator is required")')}
   xcrun simctl bootstatus "$simulator" -b
   if ! xcodebuild test -quiet -scheme IslandCheck -project IslandCheck.xcodeproj \
     -destination "platform=iOS Simulator,id=$simulator" -parallel-testing-enabled NO \
-    -resultBundlePath "$result" -test-iterations 1; then
+    -resultBundlePath "$result"; then
     if [[ -d "$result" ]]; then
       xcrun xcresulttool get test-results summary --path "$result" --compact
       xcrun xcresulttool get test-results tests --path "$result" --compact

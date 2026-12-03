@@ -485,7 +485,13 @@ cargo run --locked -p bloom_native --bin bloom-native -- emit \
 swift build --package-path /path/to/build/CompiledSuggestions
 ```
 
-The application registers the generated `ComposerSuggestions__register()` entry before mounting the native view. Each instance accepts its own JSON props and sends a typed event through its host. On a Mac with Xcode, an installed iPhone simulator and XcodeGen, `crates/native/scripts/test-swiftui-island.sh` builds and taps a generated list, then repeats the interaction after a reorder. The backend and Foundation runtime originate in [Nate Isern’s SwiftUI implementation](https://github.com/OxyHQ/Bloom/pull/1076).
+Declare `.module("ComposerSuggestions", native: .island)` in `Package.bloom` for a JSON host. In a Swift application, call the generated `ComposerSuggestions__register()` before mounting `BloomIslandController`.
+
+For a React Native app that uses CocoaPods and Fabric, the generated `ReactNative` directory is an autolinkable local dependency. It includes the React Native codegen specification, podspec and registration bridge for the package’s islands. The podspec adds local SwiftPM products using React Native’s `spm_dependency` helper. Run `pod install` from the app’s iOS directory after generating the package.
+
+The `BloomIslands` module exposes `directEventVersion` and `registeredIslands` so an app can detect which views a binary contains. Pass the island name, JSON props, `themeScheme` and JSON `themeColors` to the `BloomIsland` view. Each view delivers `onIslandEvent` with its own event `name` and JSON `payload`. Older keyed subscribers can still receive `BloomIslandEvent` when the view has an `islandKey`.
+
+On a Mac with Xcode, an installed iPhone simulator and XcodeGen, `crates/native/scripts/test-swiftui-island.sh` builds and taps a generated list, reorders its rows and tests a second host in the same screen. The backend and Foundation runtime originate in [Nate Isern’s SwiftUI implementation](https://github.com/OxyHQ/Bloom/pull/1076).
 
 ## Conformance
 
