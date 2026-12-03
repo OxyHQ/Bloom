@@ -1,0 +1,16 @@
+// `.wrap().justify(.end)` on a full-width HStack: its lines sit against its trailing edge, as
+// Yoga places a `flexWrap` row's lines with `justifyContent: 'flex-end'` (a profile's controls:
+// its "…" at the right, not the left).
+
+public struct Controls: View {
+  let labels: [String]
+
+  var body: some View {
+    HStack(spacing: "sm") {
+      for label in labels { Text(label) }
+    }
+    .wrap()
+    .justify(.end)
+    .frame(width: .full)
+  }
+}

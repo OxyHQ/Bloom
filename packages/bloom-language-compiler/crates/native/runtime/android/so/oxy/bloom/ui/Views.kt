@@ -127,6 +127,34 @@ internal fun justifySpread(justify: Justify, free: Float, count: Int): Pair<Floa
 }
 
 /**
+ * A wrapping row's `.justify(…)` on each of its lines, beside the gap, as Yoga places a
+ * `flexWrap: 'wrap'` row's lines with `justifyContent` (`end` puts a full-width row's one line
+ * against its trailing edge). The gap is [spacing], which FlowRow also breaks lines by; in a
+ * right-to-left layout the line runs from the right.
+ */
+internal class WrapJustify(private val justify: Justify, override val spacing: Dp) : Arrangement.Horizontal {
+  override fun androidx.compose.ui.unit.Density.arrange(
+    totalSize: Int,
+    sizes: IntArray,
+    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+    outPositions: IntArray,
+  ) {
+    val gap = spacing.roundToPx()
+    val used = sizes.sum() + gap * (sizes.size - 1).coerceAtLeast(0)
+    val (lead, extra) = justifySpread(justify, (totalSize - used).toFloat(), sizes.size)
+    val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+    var x = lead
+    sizes.forEachIndexed { index, size ->
+      val start = kotlin.math.round(x).toInt()
+      outPositions[index] = if (rtl) totalSize - start - size else start
+      x += size + gap + extra
+    }
+  }
+
+  override fun toString() = "WrapJustify($justify, $spacing)"
+}
+
+/**
  * `VStack(alignment:spacing:) { }`: React Native's flex column (`FlexColumn`). `.verticalSpacing()`
  * is the gap between its children (CSS's `rowGap`, over `spacing`); `.horizontalSpacing()` is
  * the gap across, which a single column has none of.
@@ -187,7 +215,7 @@ fun HStack(
     if (wrap) {
       androidx.compose.foundation.layout.FlowRow(
         modifier,
-        horizontalArrangement = Arrangement.spacedBy(gap),
+        horizontalArrangement = if (justify == Justify.start) Arrangement.spacedBy(gap) else WrapJustify(justify, gap),
         verticalArrangement = Arrangement.spacedBy(lines),
         itemVerticalAlignment = across,
       ) { content() }
