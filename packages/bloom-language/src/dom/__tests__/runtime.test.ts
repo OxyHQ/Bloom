@@ -44,6 +44,8 @@ import {
   m$disabled,
   m$font,
   m$leading,
+  m$textAlign,
+  m$monospacedDigit,
   m$dismissOnBackdrop,
   m$header,
   m$label,
@@ -685,6 +687,29 @@ describe('@Observable on the DOM: $observed', () => {
 });
 
 describe("a stack's text traits", () => {
+  test('a reactive named type step can yield to a numeric size without losing explicit leading', async () => {
+    const [step, setStep] = $signal<string | number>('title-1');
+    const root = host();
+    const dispose = mount(
+      () =>
+        m$textAlign(m$monospacedDigit(m$leading(m$font(Text('Calling'), step), '28px')), 'center'),
+      root,
+    );
+    const text = root.firstElementChild as HTMLElement;
+    expect(text.dataset.blFont).toBe('title-1');
+    setStep('body');
+    await flush();
+    expect(text.dataset.blFont).toBe('body');
+    setStep(17);
+    await flush();
+    expect(text.dataset.blFont).toBeUndefined();
+    expect(text.style.fontSize).toBe('17px');
+    expect(text.style.lineHeight).toBe('28px');
+    expect(text.style.textAlign).toBe('center');
+    expect(text.style.fontVariantNumeric).toBe('tabular-nums');
+    dispose();
+  });
+
   test('.font and .leading on a stack hand their texts the size and leading (--bl-text-*)', async () => {
     const [size, setSize] = $signal<string | number>(17);
     const root = host();

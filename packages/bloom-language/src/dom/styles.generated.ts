@@ -546,7 +546,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .bl-group-contents,.bl-react{display:contents}
 .bl-scroll{display:flex;flex-direction:column;overflow-y:auto;height:100%;-webkit-overflow-scrolling:touch}
 .bl-text,.bl-raw,.bl-item-title,.bl-item-description,.bl-section-title,.bl-ss-title,.bl-ss-description,.bl-adm-text,.bl-cb-label,.bl-cb-description,.bl-select-value{white-space:pre-wrap;overflow-wrap:break-word}
-.bl-text{font-size:var(--bl-text-size,13px);line-height:var(--bl-text-leading,normal)}
+.bl-text{font-size:var(--bl-text-size,13px);line-height:var(--bl-text-leading,var(--bl-type-leading,normal))}
 .bl-raw{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 .bl-pressable{cursor:pointer}
 .bl-pressable:focus-visible,.bl-switch:focus-visible,.bl-button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
@@ -624,4 +624,20 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 @media (prefers-reduced-motion:reduce){.bl-select-field,.bl-select-field>svg{transition:none}
 }.bl-icon{display:flex;flex:none;width:var(--bl-icon,20px);height:var(--bl-icon,20px);color:inherit}
 .bl-icon>svg{width:100%;height:100%}
+/*needs:large-title*/[data-bl-font="large-title"]{--bl-text-size:64px;--bl-type-leading:80px;font-size:var(--bl-text-size);line-height:var(--bl-text-leading,var(--bl-type-leading));letter-spacing:0px;font-family:var(--bloom-font-display,BlomusModernus, Georgia, "Times New Roman", serif)}/*end*/
+/*needs:display-1*/[data-bl-font="display-1"]{--bl-text-size:56px;--bl-type-leading:72px;font-size:var(--bl-text-size);line-height:var(--bl-text-leading,var(--bl-type-leading));letter-spacing:0px;font-family:var(--bloom-font-display,BlomusModernus, Georgia, "Times New Roman", serif)}/*end*/
+/*needs:display-2*/[data-bl-font="display-2"]{--bl-text-size:48px;--bl-type-leading:64px;font-size:var(--bl-text-size);line-height:var(--bl-text-leading,var(--bl-type-leading));letter-spacing:0px;font-family:var(--bloom-font-display,BlomusModernus, Georgia, "Times New Roman", serif)}/*end*/
+/*needs:display-3*/[data-bl-font="display-3"]{--bl-text-size:40px;--bl-type-leading:54px;font-size:var(--bl-text-size);line-height:var(--bl-text-leading,var(--bl-type-leading));letter-spacing:0px;font-family:var(--bloom-font-display,BlomusModernus, Georgia, "Times New Roman", serif)}/*end*/
+/*needs:display-4*/[data-bl-font="display-4"]{--bl-text-size:32px;--bl-type-leading:44px;font-size:var(--bl-text-size);line-height:var(--bl-text-leading,var(--bl-type-leading));letter-spacing:0px;font-family:var(--bloom-font-display,BlomusModernus, Georgia, "Times New Roman", serif)}/*end*/
+/*needs:title-1*/[data-bl-font="title-1"]{--bl-text-size:24px;--bl-type-leading:34px;font-size:var(--bl-text-size);line-height:var(--bl-text-leading,var(--bl-type-leading));letter-spacing:0px;font-family:var(--bloom-font-display,BlomusModernus, Georgia, "Times New Roman", serif)}/*end*/
+/*needs:title-2*/[data-bl-font="title-2"]{--bl-text-size:20px;--bl-type-leading:26px;font-size:var(--bl-text-size);line-height:var(--bl-text-leading,var(--bl-type-leading));letter-spacing:0px;font-family:var(--bloom-font-display,BlomusModernus, Georgia, "Times New Roman", serif)}/*end*/
+/*needs:title-3*/[data-bl-font="title-3"]{--bl-text-size:18px;--bl-type-leading:24px;font-size:var(--bl-text-size);line-height:var(--bl-text-leading,var(--bl-type-leading));letter-spacing:0px;font-family:var(--bloom-font-display,BlomusModernus, Georgia, "Times New Roman", serif)}/*end*/
+/*needs:title-3,medium*/[data-bl-font="title-3"][data-bl-weight="medium"]{--bl-type-leading:26px}/*end*/
+/*needs:title-3,semibold*/[data-bl-font="title-3"][data-bl-weight="semibold"]{--bl-type-leading:26px}/*end*/
+/*needs:title-3,bold*/[data-bl-font="title-3"][data-bl-weight="bold"]{--bl-type-leading:26px}/*end*/
+/*needs:headline*/[data-bl-font="headline"]{--bl-text-size:16px;--bl-type-leading:22px;font-size:var(--bl-text-size);line-height:var(--bl-text-leading,var(--bl-type-leading));letter-spacing:0px;font-family:var(--bloom-font-sans,Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif)}/*end*/
+/*needs:body*/[data-bl-font="body"]{--bl-text-size:14px;--bl-type-leading:20px;font-size:var(--bl-text-size);line-height:var(--bl-text-leading,var(--bl-type-leading));letter-spacing:0px;font-family:var(--bloom-font-sans,Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif)}/*end*/
+/*needs:body-2*/[data-bl-font="body-2"]{--bl-text-size:13px;--bl-type-leading:18px;font-size:var(--bl-text-size);line-height:var(--bl-text-leading,var(--bl-type-leading));letter-spacing:0px;font-family:var(--bloom-font-sans,Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif)}/*end*/
+/*needs:caption-1*/[data-bl-font="caption-1"]{--bl-text-size:12px;--bl-type-leading:16px;font-size:var(--bl-text-size);line-height:var(--bl-text-leading,var(--bl-type-leading));letter-spacing:0.15px;font-family:var(--bloom-font-sans,Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif)}/*end*/
+/*needs:caption-2*/[data-bl-font="caption-2"]{--bl-text-size:11px;--bl-type-leading:15px;font-size:var(--bl-text-size);line-height:var(--bl-text-leading,var(--bl-type-leading));letter-spacing:0.2px;font-family:var(--bloom-font-sans,Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif)}/*end*/
 `;
