@@ -20,6 +20,7 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import * as Reanimated from 'react-native-reanimated';
 
+import { AiChatMobileHeader, AiChatShell } from '../ai-chat';
 import { AppShell } from '../app-shell';
 import { DRAWER_MS } from '../app-shell/use-drawer-swipe';
 import { RiHomeLine } from '../icons/remix';
@@ -215,4 +216,54 @@ it('insets the open panel workspace outside its page and inside the native safe 
   fireEvent.press(get('veil'));
   expect(get('reveal-page')).toBe(page);
   expect(resolvedStyle(page.props.style)).toMatchObject({ marginTop: 0, marginBottom: 0 });
+});
+
+it('composites a bounded Android workspace at the measured height without resizing the route', () => {
+  platform.OS = 'android';
+  const screen = render(wrap(<Reveal panels scroll="fixed" />));
+  const get = (part: string) =>
+    screen.getByTestId(`shell-${part}`, { includeHiddenElements: true });
+  const page = get('reveal-page');
+  const layout = (height: number) =>
+    fireEvent(screen.getByTestId('shell', { includeHiddenElements: true }), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height } },
+    });
+
+  layout(600);
+  fireEvent.press(get('header-menu'));
+  const expected = [{ translateX: REVEAL_TRAVEL }, { scale: (600 - 24) / 600 }];
+  const content = resolvedStyle(page.props.style);
+  expect(content.transform).toEqual(expected);
+  expect(content.marginTop).toBeUndefined();
+  expect(content.marginBottom).toBeUndefined();
+  expect(resolvedStyle(get('reveal-bars').props.style)).toMatchObject({
+    transform: expected,
+    top: 0,
+    bottom: 0,
+  });
+  fireEvent.press(get('veil'));
+  expect(get('reveal-page')).toBe(page);
+  expect(resolvedStyle(page.props.style).transform).toEqual([{ translateX: 0 }, { scale: 1 }]);
+});
+
+it('starts the chat header action on the drawer controller before the parent updates', () => {
+  platform.OS = 'android';
+  const order: string[] = [];
+  recordDrawerTimings(order);
+  const screen = render(
+    wrap(
+      <AiChatShell
+        sidebar={null}
+        mobileSidebar={<ReactNative.Text>Navigation</ReactNative.Text>}
+        onNavOpenChange={(open) => order.push(`state ${open}`)}
+      >
+        <AiChatMobileHeader title="Conversation" />
+      </AiChatShell>,
+    ),
+  );
+  const trigger = screen.getByLabelText('Open navigation');
+  order.length = 0;
+  fireEvent.press(trigger);
+  expect(order).toEqual(['timing 1', 'state true']);
+  expect(screen.getByLabelText('Open navigation', { includeHiddenElements: true })).toBe(trigger);
 });

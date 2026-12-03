@@ -52,7 +52,7 @@ export function useAiChatPlatform(): AiChatPlatform {
 export interface AiChatShellState {
   /** The context panel is currently hidden by the shared responsive layout. */
   compact: boolean;
-  /** The navigation panel is currently hidden by the shared responsive layout. */
+  /** The responsive layout uses a navigation drawer, including while it is open. */
   navCollapsed: boolean;
   hasNav: boolean;
   hasPanel: boolean;

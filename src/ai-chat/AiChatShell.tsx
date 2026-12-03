@@ -1,8 +1,18 @@
 import type { SidebarProps } from '../sidebar/types';
-import { type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from 'react';
 import { Platform, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { useAppShell, useAppShellPanel } from '../app-shell/hooks';
+import { useAppShell, useAppShellPanel, type AppShellContextValue } from '../app-shell/hooks';
 import { Button } from '../button';
 import { PageHeader } from '../page-header/PageHeader';
 import { RiCodeSLine } from '../icons/remix/RiCodeSLine';
@@ -161,22 +171,33 @@ export function AiChatShellBase({
   const inheritedBottomInset = useContext(BottomBarSlotContext);
   const documentScroll = scroll === 'document' && Platform.OS === 'web';
   const hasNav = !!(sidebar || mobileSidebar);
+  const navigation = useRef<AppShellContextValue | null>(null);
+  const requestNavigation = useCallback(
+    (next: boolean) => {
+      const drawer = navigation.current;
+      if (!drawer?.drawerAvailable) return setNavOpen(next);
+      if (next) drawer.openDrawer();
+      else drawer.closeDrawer();
+    },
+    [setNavOpen],
+  );
+  const navPresented = hasNav && (!!visible.navigation || navOpen);
   const value = useMemo<AiChatShellState>(
     () => ({
       compact: !visible.context,
       navCollapsed: !visible.navigation,
       hasNav,
       hasPanel: !!panel,
-      navPresented: !!visible.navigation,
+      navPresented,
       sidebarCollapsed,
       documentScroll,
       openNav: () => {
         setPanelOpen(false);
-        setNavOpen(true);
+        requestNavigation(true);
       },
-      closeNav: () => setNavOpen(false),
+      closeNav: () => requestNavigation(false),
       openPanel: () => {
-        setNavOpen(false);
+        requestNavigation(false);
         setPanelOpen(true);
       },
       panelLabel,
@@ -189,7 +210,8 @@ export function AiChatShellBase({
       panel,
       sidebarCollapsed,
       documentScroll,
-      setNavOpen,
+      requestNavigation,
+      navPresented,
       setPanelOpen,
       panelLabel,
       panelIcon,
@@ -273,7 +295,11 @@ export function AiChatShellBase({
                   appearance: surface ? undefined : 'plain',
                   content: (
                     <PanelPresence id="conversation" onVisibility={reportVisibility}>
-                      <ShellNavigationPresence hasNav={hasNav} onVisibility={reportVisibility} />
+                      <ShellNavigationPresence
+                        navigation={navigation}
+                        hasNav={hasNav}
+                        onVisibility={reportVisibility}
+                      />
                       {children}
                     </PanelPresence>
                   ),
@@ -314,14 +340,19 @@ export function AiChatShellBase({
 }
 
 function ShellNavigationPresence({
+  navigation,
   hasNav,
   onVisibility,
 }: {
+  navigation: Ref<AppShellContextValue | null>;
   hasNav: boolean;
   onVisibility: (id: string, visible: boolean) => void;
 }) {
   const shell = useAppShell();
-  const visible = hasNav && (!shell.drawerAvailable || shell.drawerOpen);
+  // Start a header press on the same UI-thread controller that handles swipes.
+  // A controlled navOpen prop alone would start the reveal after React mounted the sidebar.
+  useImperativeHandle(navigation, () => shell, [shell]);
+  const visible = hasNav && !shell.drawerAvailable;
   useEffect(() => onVisibility('navigation', visible), [visible, onVisibility]);
   return null;
 }
