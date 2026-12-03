@@ -15,6 +15,18 @@ import Testing
     #expect(long.height > short.height)
   }
 
+  @Test func aFullWidthAspectRatioTakesTheFinalWidthInALeadingColumn() throws {
+    for width in [100, 190, 260] {
+      let row = BloomUI.VStack(alignment: .leading, spacing: .none) {
+        SwiftUI.Color.red.bloomFrame(width: .full).bloomAspectRatio(2)
+          .bloomMargin(.top, .sm)
+      }.frame(width: CGFloat(width))
+      let image = try #require(ImageRenderer(content: row).cgImage)
+      #expect(image.width == width)
+      #expect(image.height == width / 2 + Int(Tokens.Space.sm.value))
+    }
+  }
+
   @Test func numericFlexSharesTheRowAfterAnotherModifierSetsShrink() throws {
     let row = BloomUI.HStack(alignment: .center, spacing: .none) {
       SwiftUI.Color.red.frame(height: 4).bloomFlex("1").bloomShrink(.normal)
