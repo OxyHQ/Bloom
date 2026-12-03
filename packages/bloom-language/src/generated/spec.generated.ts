@@ -6118,6 +6118,7 @@ export type NodeModifiers = {
     "onPress",
     "label",
     "hint",
+    "role",
     "testID",
     "padding",
     "frame",
