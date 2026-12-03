@@ -11,6 +11,8 @@ import SwiftUI
 /// The text and glyph style a subtree inherits.
 public struct BloomInk: Sendable, Equatable {
   public var font: Tokens.Font? = nil
+  var pointSize: Double? = nil
+  var leading: BloomLeading? = nil
   public var weight: Tokens.Weight? = nil
   public var foreground: BloomColor? = nil
   public var opacity: Double? = nil
@@ -43,7 +45,19 @@ extension Tokens.Weight {
 
 extension View {
   public func bloomFont(_ font: Tokens.Font) -> some View {
-    transformEnvironment(\.bloomInk) { $0.font = font }
+    transformEnvironment(\.bloomInk) { $0.font = font; $0.pointSize = nil }
+  }
+
+  public func bloomFont(_ points: Double) -> some View {
+    transformEnvironment(\.bloomInk) { $0.font = nil; $0.pointSize = points }
+  }
+
+  public func bloomLeading(_ token: Tokens.Leading) -> some View {
+    transformEnvironment(\.bloomInk) { $0.leading = .multiple(token.value) }
+  }
+
+  public func bloomLeading(_ points: Double) -> some View {
+    transformEnvironment(\.bloomInk) { $0.leading = .points(points) }
   }
 
   public func bloomWeight(_ weight: Tokens.Weight) -> some View {
@@ -106,6 +120,30 @@ extension View {
 
   /// `.padding(12)`: points.
   public func bloomPadding(_ edge: Tokens.Edge = .all, _ points: Double) -> some View {
+    padding(edge.set, CGFloat(points))
+  }
+
+  public func bloomMargin(_ space: Tokens.Margin) -> some View { bloomMargin(.all, space) }
+
+  @ViewBuilder public func bloomMargin(_ edge: Tokens.Edge, _ space: Tokens.Margin) -> some View {
+    if space == .auto {
+      switch edge {
+      case .all: frame(maxWidth: .infinity, maxHeight: .infinity)
+      case .horizontal: frame(maxWidth: .infinity)
+      case .vertical: frame(maxHeight: .infinity)
+      case .leading, .left: frame(maxWidth: .infinity, alignment: .trailing)
+      case .trailing, .right: frame(maxWidth: .infinity, alignment: .leading)
+      case .top: frame(maxHeight: .infinity, alignment: .bottom)
+      case .bottom: frame(maxHeight: .infinity, alignment: .top)
+      }
+    } else {
+      padding(edge.set, CGFloat(Tokens.Space(rawValue: space.rawValue)?.value ?? 0))
+    }
+  }
+
+  public func bloomMargin(_ points: Double) -> some View { padding(.all, CGFloat(points)) }
+
+  public func bloomMargin(_ edge: Tokens.Edge, _ points: Double) -> some View {
     padding(edge.set, CGFloat(points))
   }
 

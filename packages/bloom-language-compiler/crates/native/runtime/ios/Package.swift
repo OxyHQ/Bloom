@@ -16,6 +16,7 @@ let tests: [Target] = FileManager.default.fileExists(atPath: testsDirectory.path
     // The fixtures are read from the source tree (`#filePath`), not bundled.
     exclude: ["Fixtures"]
   ),
+  .testTarget(name: "BloomUITests", dependencies: ["BloomUI"], path: "Tests/BloomUITests"),
   .testTarget(name: "BloomThemeTests", dependencies: ["BloomTheme"], path: "Tests/BloomThemeTests"),
 ] : []
 

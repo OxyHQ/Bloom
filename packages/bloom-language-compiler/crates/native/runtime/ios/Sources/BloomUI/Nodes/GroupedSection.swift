@@ -46,6 +46,10 @@ public struct GroupedSection<Content: View>: View {
 public struct GroupedSectionItem: View {
   let title: String
   var detail: String? = nil
+  var titleLines: Int? = 1
+  var detailLines: Int? = 2
+  var valueText: String? = nil
+  var leadingIcon: AnyView? = nil
   var trailingView: AnyView? = nil
   var wraps = false
   var press: (@MainActor () -> Void)? = nil
@@ -56,41 +60,64 @@ public struct GroupedSectionItem: View {
   public init(_ title: String) { self.title = title }
 
   public var body: some View {
-    let row = WrapControlLayout(wraps: wraps) {
+    let row = SwiftUI.HStack(spacing: 12) {
+      if let leadingIcon {
+        leadingIcon.frame(minWidth: 28, minHeight: 28)
+      }
+      content
+    }
+    .padding(.horizontal, 16)
+    .padding(.vertical, 12)
+    .frame(minHeight: 52)
+    .background(palette.color(.card))
+    if let press {
+      row.bloomPress(.flat, in: Rectangle(), pressedOpacity: 0.6, action: press)
+        .accessibilityLabel(title)
+        .accessibilityValue(valueText ?? "")
+    } else if trailingView == nil {
+      row.accessibilityElement(children: .combine)
+    } else {
+      row
+    }
+  }
+
+  private var content: some View {
+    WrapControlLayout(wraps: wraps) {
       BloomFlexLayout(axis: .vertical, gap: 2) {
         SwiftUI.Text(verbatim: title)
           .font(.custom("Inter", size: 15).weight(.medium))
           .lineSpacing(20 - 15 * BloomTextStyle.interLineRatio)
           .foregroundStyle(palette.color(isDestructive ? .error : .foreground))
-          .lineLimit(1)
-        if let detail {
+          .lineLimit(titleLines)
+        if let detail, !detail.isEmpty {
           SwiftUI.Text(verbatim: detail)
             .font(.custom("Inter", size: 13))
             .lineSpacing(18 - 13 * BloomTextStyle.interLineRatio)
             .foregroundStyle(palette.color(.muted))
-            .lineLimit(2)
+            .lineLimit(detailLines)
         }
+      }
+      if let valueText, !valueText.isEmpty {
+        SwiftUI.Text(verbatim: valueText)
+          .font(.custom("Inter", size: 13))
+          .foregroundStyle(palette.color(.muted))
+          .lineLimit(1)
       }
       if let trailingView { trailingView }
       if showsChevron ?? (press != nil) {
         Icon(.arrowRightS).size(.sm).bloomForeground(.textTertiary)
       }
     }
-    .padding(.horizontal, 16)
-    .padding(.vertical, 12)
-    .frame(minHeight: 52)
-    .background(palette.color(.card))
-    return Group {
-      if let press {
-        row.bloomPress(.flat, in: Rectangle(), pressedOpacity: 0.6, action: press)
-      } else {
-        row
-      }
-    }
   }
 
+  public func lines(_ count: Int) -> Self { var s = self; s.titleLines = count > 0 ? count : nil; return s }
+  public func descriptionLines(_ count: Int) -> Self { var s = self; s.detailLines = count > 0 ? count : nil; return s }
+  public func value(_ text: String) -> Self { var s = self; s.valueText = text; return s }
+  public func leadingView<V: View>(_ icon: V) -> Self { var s = self; s.leadingIcon = AnyView(icon); return s }
+  public func leadingView<V: View>(@ViewBuilder _ content: () -> V) -> Self { leadingView(content()) }
   public func description(_ text: String) -> Self { var s = self; s.detail = text; return s }
   public func trailing<V: View>(_ view: V) -> Self { var s = self; s.trailingView = AnyView(view); return s }
+  public func trailing<V: View>(@ViewBuilder _ content: () -> V) -> Self { trailing(content()) }
   public func wrapControl(_ on: Bool = true) -> Self { var s = self; s.wraps = on; return s }
   public func chevron(_ on: Bool = true) -> Self { var s = self; s.showsChevron = on; return s }
   public func destructive(_ on: Bool = true) -> Self { var s = self; s.isDestructive = on; return s }

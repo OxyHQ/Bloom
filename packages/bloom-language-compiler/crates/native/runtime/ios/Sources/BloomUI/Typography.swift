@@ -5,6 +5,18 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
+enum BloomLeading: Sendable, Equatable {
+  case points(Double)
+  case multiple(Double)
+
+  func resolved(for size: Double) -> Double {
+    switch self {
+    case .points(let points): points
+    case .multiple(let ratio): (size * ratio * 100).rounded() / 100
+    }
+  }
+}
+
 /// A resolved text style: what a `Text` draws with.
 public struct BloomTextStyle: Sendable, Equatable {
   public var family: String

@@ -152,6 +152,8 @@ impl Emitter<'_> {
                     .collect();
                 format!("\\{root}{path}")
             }
+            // The parser stores the complete collection type in these initializers.
+            ExprKind::TypeApply { name, args } if name.name == "[]" && args.len() == 1 => self.ty(&args[0]),
             ExprKind::TypeApply { name, args } => {
                 let args: Vec<String> = args.iter().map(|a| self.ty(a)).collect();
                 renamed_type(&name.name, &args)
@@ -551,6 +553,10 @@ impl Emitter<'_> {
                 let value = self.arg_value(&a.value);
                 items.push(if label == "get" {
                     format!("get: {{ {value} }}")
+                } else if label == "set" && !matches!(a.value.kind, ExprKind::Closure(_)) {
+                    // SwiftUI stores an isolated setter; constructing it in the view keeps
+                    // the callback on that actor instead of converting a function reference.
+                    format!("set: {{ {value}($0) }}")
                 } else {
                     format!("{label}: {value}")
                 });

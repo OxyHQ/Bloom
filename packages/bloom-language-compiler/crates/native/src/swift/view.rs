@@ -508,7 +508,8 @@ impl Emitter<'_> {
             .args
             .iter()
             .map(|a| {
-                let value = self.view_arg(&a.value, indent);
+                let value = numeric_modifier_arg(&name.name, &a.value)
+                    .unwrap_or_else(|| self.view_arg(&a.value, indent));
                 match &a.label {
                     Some(l) => format!("{}: {value}", label(&l.name)),
                     None => value,
@@ -596,10 +597,6 @@ impl Emitter<'_> {
 
     /// An argument that may be a view (`.trailing(Toggle(…).label(t))`): drawn as one.
     fn view_arg(&mut self, e: &Expr, indent: usize) -> String {
-        // `"15"` where a token goes (`.corner("15")`, `spacing: "3"`): that many points.
-        if let Some(points) = numeric_token(e) {
-            return points;
-        }
         let chain = unwind(e);
         match constructor(chain.base) {
             Some(c) if nodes::is_node(c) || self.decls.views.contains_key(c) => self.view_expr(e, indent + 1),
@@ -629,6 +626,11 @@ impl Emitter<'_> {
                     {
                         self.view_closure(c, indent)
                     }
+                    _ if name == "VStack" || name == "HStack" => a
+                        .label
+                        .as_ref()
+                        .and_then(|label| numeric_modifier_arg(&label.name, &a.value))
+                        .unwrap_or_else(|| self.view_arg(&a.value, indent)),
                     _ => self.view_arg(&a.value, indent),
                 };
                 match &a.label {
@@ -683,12 +685,30 @@ fn swift_modifier(name: &str, own: bool) -> String {
     if nodes::is_universal(name) { format!("bloom{}", crate::upper_first(spec)) } else { kw(spec) }
 }
 
-/// A string literal of a number where a token goes (`"15"`): the number, as Swift writes it.
-fn numeric_token(e: &Expr) -> Option<String> {
+/// Point-valued tokens become native numbers. Keep arbitrary text and named scale keys
+/// (including opacity "70" and "5") as strings for their component's Swift type.
+fn numeric_modifier_arg(modifier: &str, e: &Expr) -> Option<String> {
+    if !matches!(
+        modifier,
+        "font"
+            | "leading"
+            | "spacing"
+            | "padding"
+            | "margin"
+            | "corner"
+            | "frame"
+            | "offset"
+            | "inset"
+            | "size"
+            | "aspectRatio"
+    ) {
+        return None;
+    }
     let ExprKind::Str { parts, .. } = &e.kind else { return None };
     let [StrPart::Text(text)] = parts.as_slice() else { return None };
+    let text = if modifier == "leading" { text.strip_suffix("px")? } else { text.as_str() };
     let n: f64 = text.parse().ok()?;
-    n.is_finite().then(|| if text.contains('.') { text.clone() } else { format!("{text}.0") })
+    n.is_finite().then(|| format!("{n:?}"))
 }
 
 /// The field that keys a single row explicitly, as in `Row(item).id(item.key)`.

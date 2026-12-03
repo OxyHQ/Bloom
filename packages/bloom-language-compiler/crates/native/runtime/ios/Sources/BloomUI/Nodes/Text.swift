@@ -51,7 +51,9 @@ public struct Text: View, TextRunConvertible {
 
   private func merged(_ top: BloomInk, over base: BloomInk) -> BloomInk {
     var m = base
-    if let f = top.font { m.font = f }
+    if let f = top.font { m.font = f; m.pointSize = nil }
+    if let size = top.pointSize { m.pointSize = size; m.font = nil }
+    if let leading = top.leading { m.leading = leading }
     if let w = top.weight { m.weight = w }
     if let c = top.foreground { m.foreground = c }
     if let o = top.opacity { m.opacity = o }
@@ -59,12 +61,11 @@ public struct Text: View, TextRunConvertible {
   }
 
   private func style(_ ink: BloomInk) -> BloomTextStyle {
-    ink.font.map { BloomTextStyle.step($0, weight: ink.weight?.number) }
-      ?? {
-        var s = BloomTextStyle.default
-        if let w = ink.weight { s.weight = w.number }
-        return s
-      }()
+    var resolved = ink.font.map { BloomTextStyle.step($0, weight: ink.weight?.number) } ?? .default
+    if let size = ink.pointSize { resolved.size = size }
+    if let weight = ink.weight { resolved.weight = weight.number }
+    if let leading = ink.leading { resolved.lineHeight = leading.resolved(for: resolved.size) }
+    return resolved
   }
 
   public var body: some View {
@@ -87,7 +88,7 @@ public struct Text: View, TextRunConvertible {
   }
 
   /// `.lines(2)`: at most two lines, the rest an ellipsis (`numberOfLines`).
-  public func lines(_ n: Int) -> Text { var t = self; t.maxLines = n; return t }
+  public func lines(_ n: Int) -> Text { var t = self; t.maxLines = n > 0 ? n : nil; return t }
 
   /// `.truncation(.middle)`.
   public func truncation(_ mode: Tokens.Truncation) -> Text {
@@ -107,6 +108,12 @@ public struct Text: View, TextRunConvertible {
 
   public func bloomWeight(_ weight: Tokens.Weight) -> Text { var t = self; t.own.weight = weight; return t }
 
-  public func bloomFont(_ font: Tokens.Font) -> Text { var t = self; t.own.font = font; return t }
+  public func bloomFont(_ font: Tokens.Font) -> Text { var t = self; t.own.font = font; t.own.pointSize = nil; return t }
+
+  public func bloomFont(_ points: Double) -> Text { var t = self; t.own.font = nil; t.own.pointSize = points; return t }
+
+  public func bloomLeading(_ token: Tokens.Leading) -> Text { var t = self; t.own.leading = .multiple(token.value); return t }
+
+  public func bloomLeading(_ points: Double) -> Text { var t = self; t.own.leading = .points(points); return t }
 }
 #endif

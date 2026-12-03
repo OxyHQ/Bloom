@@ -165,6 +165,15 @@ pub(crate) fn renames() -> &'static Renames {
     })
 }
 
+/// Bloom permits heterogeneous view values in collections and data records.
+fn stores_view(ty: &TypeExpr) -> bool {
+    match &ty.kind {
+        TypeKind::Named { name, args, .. } => name.name == "View" && args.is_empty(),
+        TypeKind::Optional(inner) | TypeKind::List(inner) | TypeKind::Map(_, inner) => stores_view(inner),
+        _ => false,
+    }
+}
+
 /// A Bloom type's Swift name, its arguments `args` already Swift (`Task<T>` is
 /// `Task<T, any Error>`, `Codec<T>` is `T.Type`).
 fn renamed_type(name: &str, args: &[String]) -> Option<String> {
@@ -385,8 +394,11 @@ impl<'a> Emitter<'a> {
     /// Whether the file draws or binds: it declares a view or an environment key, or names
     /// `Binding`.
     fn uses_swiftui(&self) -> bool {
-        self.file.ast.items.iter().any(|i| matches!(i.kind, ItemKind::View(_)))
-            || self.file.source.contains("Binding")
+        self.file.ast.items.iter().any(|i| match &i.kind {
+            ItemKind::View(_) => true,
+            ItemKind::Struct(record) => record.fields.iter().any(|field| stores_view(&field.ty)),
+            _ => false,
+        }) || self.file.source.contains("Binding")
             || self.file.source.contains("EnvironmentKey(")
             || self.file.source.contains("@Environment")
     }
@@ -716,6 +728,26 @@ impl<'a> Emitter<'a> {
         tys.iter().all(|t| sendable_ty(t, self.sendable_types, 0))
     }
 
+    /// A view stored in a record can change concrete type between instances. Swift's
+    /// existential spelling is required here, unlike a view body's opaque return type.
+    fn record_field_type(&mut self, ty: &TypeExpr) -> String {
+        if !stores_view(ty) {
+            return self.ty(ty);
+        }
+        match &ty.kind {
+            TypeKind::Named { .. } => "any View".into(),
+            TypeKind::List(element) => format!("[{}]", self.record_field_type(element)),
+            TypeKind::Map(key, element) => {
+                format!("OrderedDictionary<{}, {}>", self.ty(key), self.record_field_type(element))
+            }
+            TypeKind::Optional(element) => {
+                let inner = self.record_field_type(element);
+                if inner == "any View" { format!("({inner})?") } else { format!("{inner}?") }
+            }
+            _ => self.ty(ty),
+        }
+    }
+
     fn struct_decl(&mut self, vis: &str, modifiers: &Modifiers, s: &StructDecl) -> String {
         let attrs = self.attrs(modifiers, &[]);
         let generics = self.generics(&s.generics, &[]);
@@ -753,7 +785,8 @@ impl<'a> Emitter<'a> {
                     let mvis = self.member_visibility(m.visibility, &name.name);
                     let setter = Self::setter(&m.modifiers);
                     let word = if *mutable { "var" } else { "let" };
-                    let ty_text = ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
+                    let ty_text =
+                        ty.as_ref().map(|t| format!(": {}", self.record_field_type(t))).unwrap_or_default();
                     // A user's `init` assigns the fields itself; a default stays on the field then.
                     let default = match (has_init, value) {
                         (true, Some(v)) => format!(" = {}", self.expr_value(v, 1)),
@@ -764,7 +797,7 @@ impl<'a> Emitter<'a> {
             }
         } else {
             for f in &s.fields {
-                let ty = self.ty(&f.ty);
+                let ty = self.record_field_type(&f.ty);
                 let _ = writeln!(out, "  {vis}let {}: {ty}", kw(&f.name.name));
             }
         }
@@ -848,7 +881,11 @@ impl<'a> Emitter<'a> {
         let params: Vec<String> = fields
             .iter()
             .map(|f| {
-                let ty = self.param_type(&f.ty);
+                let ty = if matches!(f.ty.kind, TypeKind::Fn { .. }) {
+                    self.param_type(&f.ty)
+                } else {
+                    self.record_field_type(&f.ty)
+                };
                 // An optional field with no default is `none` when left out (as on every backend).
                 let default = match (&f.default, &f.ty.kind) {
                     (Some(d), _) => format!(" = {}", self.expr_value(d, 2)),
