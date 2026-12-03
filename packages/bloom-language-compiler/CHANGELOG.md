@@ -1,5 +1,237 @@
 # Changelog
 
+## 1.22.0
+
+### Added
+
+- `@rest let extra: [String: JSONValue]` on a struct holds the object's other keys (Oxy's
+  `UserNameResponse`, `{ first?: string; …; [key: string]: unknown }`). A `Codable` struct decodes
+  the keys no other field is coded as into it, and encodes the named fields first, then the others,
+  never over a named key. On TS the other keys are the object's own, as on the wire: the interface
+  gains `readonly [key: string]: unknown`, a read of `extra` is the object less its named fields,
+  a construction spreads it under them, and a TS value passed where the struct is expected keeps its
+  other keys and needs no field for `extra`. On Kotlin it is a `Map` field. One per struct, a `let`
+  of that type (B0832). The standard library adds `jsonRest` and `jsonObjectWithRest`.
+- `@unknownCase(other)` on a `String`-raw `Codable` enum: a string the enum does not list decodes
+  as `.other`, logged once per value (`Logger` `.debug`, category `"codable"`), so a value a newer
+  server sends no longer fails the whole object. Encoding `.other` throws an `EncodingError` (new in
+  the standard library, beside `encodingFailure`), since it has no value of its own. The case must
+  exist, have no payload and share no other case's raw value (B0833); TS's type is still the union
+  of the raw values. On Kotlin the standard library's JSON now brings `Logger` with it.
+- Kotlin: a raw-valued enum (`enum Kind: String`, `: Int`) is coded by its raw value, as on TS
+  (`case quote = "quote_post"` was coded as `"quote"`): its class is `BloomRawValued`, which the
+  JSON runtime reads. The JVM now runs a `Codable` program (`tests/jvm/codable`) against the TS
+  test's values.
+- `@Environment(\.pathname) private var pathname`: the path of the route on screen (`/post/42`)
+  as a `String`, drawn again when the route changes. TS reads the language router's
+  `usePathname()` (expo-router's, a deck panel's own on the web), imported under a name of the
+  compiler's so a file's own `usePathname` import stays its own; Kotlin reads the runtime's
+  `Environment.pathname`, which the Kotlin runtime has yet to provide. The DOM renderer reports it.
+- `Logger.setSink(_:)` in the standard library's Logger: every line from then on (each `Logger`'s,
+  and `print`'s) goes to the app's sink, `(LogLevel, subsystem, category, message)`, instead of the
+  console or Logcat; `debug` lines still only in development builds. On TS it installs the sink in
+  the same runtime module the Logger writes to (import `Logger$$setSink` from the standard
+  library's `Logger.bloom`, not from `@oxy.so/bloom-language`); on Kotlin it sets `bloomLogSink`.
+- The Kotlin native host draws a screen's chrome as Bloom's floating `PageHeader`: `.title`, `.toolbar`,
+  `.toolbarLeading`, `.onBack` and `.header(Header(…).toolbarLeading { }.toolbar { }.titleAlign(…))`
+  on a screen's root become the runtime's `ScreenChrome` (the header's glass islands over the content,
+  which scrolls under them); `.header(false)` leaves the screen as it is. An island's views still leave
+  the chrome to their React Native host. `ButtonGroup { … }` is one capsule of glass, its buttons its
+  segments. An `--android-project` build is the app's root, not islands.
+- `NavigationStack(tabs:action:)`: the tab bar is Bloom's floating `BottomBar` (the 62 glass capsule,
+  the selected tab's pill sliding 4 in from its walls, 21 glyphs over 9.5 labels, the tick on a press)
+  with the primary action beside it (the FAB squircle in the accent's glass), and the pages scroll under
+  it. A tab's `icon: "avatar"` draws the reader's avatar.
+- The Kotlin runtime: Inter at each weight's real `wght` (the variable face), Bloom's default avatar for
+  an avatar with no picture and no name, `Button(…).label(…)` as its accessibility name, `Icon("name")`
+  for an app's own registered glyphs (`AppGlyphs`), and the chrome's glyphs (`search`, `menuLine`,
+  `quillPen`, `home5`, `video`, `arrowLeft`, `equalizer`, `translate2`). A screen covered by a pushed
+  one hides its window glass.
+- The Kotlin runtime presents `Menu(trigger) { … }` as Bloom's menu sheet, the way React Native's
+  `DropdownMenu` shows it on a phone (`SheetShell` over a detached `BottomSheet`). The sheet:
+  - floats 16dp in from the sides and above the navigation bar, with a 20dp corner on the
+    theme's background, and has the pressable handle;
+  - blurs and dims the app behind it, as Bloom's `Backdrop` does;
+  - rises on the sheet's spring;
+  - closes from the handle, a press outside, Back or a pull down.
+- Rows take the touch geometry: 44dp, a 20dp glyph in the quiet ink, a 10dp corner.
+  - `Item` takes `.icon`, `.iconSize`, `.iconForeground`, `.destructive()`, `.disabled()`,
+    `.checked(…)`, `.keepOpen()` and `.onPress`, and a choice ticks in its gutter.
+  - `Section` takes `.title` and `.selection`, and is set apart from the rows beside it (`setApart`).
+  - `Divider()` in a menu is the menu's separator.
+  - `.menuStyle(…)` and `.presented($open)` are read. The lens menu (`.platform` on Android 13+)
+    is still to come, so both styles show the sheet for now.
+- `Colors.page` is a host's page fill (`colors["page"]`), kept apart from the theme's
+  `background`. The stack's screens, the lenses and `surfaceFill` read it; a sheet draws on the
+  background.
+- `Icon(…).label(…)` gives a glyph an accessibility name.
+- The Kotlin runtime has Bloom's sheet, `BloomSheet(open:onOpenChange:)`, the shell a menu, a
+  picker, a dialog or a presented view goes through on a phone, as React Native's `SheetShell` over
+  a detached `BottomSheetBase` draws it (geometry and motion measured on the Pixel 8a):
+  - in its own window, 16dp in from the sides and above the navigation bar, with a 20dp corner
+    on the theme's background and the pressable handle;
+  - the app behind it blurred (Android 12+, where the device allows it), washed and dimmed, as
+    Bloom's `Backdrop` does (`OverlayBackdrop`, `Modifier.bloomBackdrop`, `BloomWindowBlur`);
+  - it rises on the sheet's spring and closes from the handle, a press outside, Back or a pull
+    down.
+- `rememberSelectionTick()`: the material's press haptic for a selection.
+- `import OxyCore` of `.package("OxyCore", npm: "@oxy.so/core", from: …)`: a Bloom module an npm
+  package ships (its `bloom/Package.bloom`, found in `node_modules` as Node finds the package) is
+  checked from its sources and imported from the package's compiled entry (`@oxy.so/core/bloom`),
+  never compiled into the app. A package without the module is B0801. React Native and web only.
+- `public import { X, Y as Z } from "./M"` re-exports those names (TS's `export { X, Y as Z } from
+  "./M"`, in the module and its `.d.bloom.ts`; a Bloom type as `type X`), and
+  `public import { default } from "./M"` a TS module's default, so a platform shim is
+  `#if os(web) public import { default } from "./Feed.web" #else … "./Feed.native" #endif`. A
+  `.bloom` importer of the file, and another module's `import Api`, sees the names with their
+  types; Kotlin reads the source declaration (no wrapper); `bloom fmt` and the tree-sitter grammar
+  read it. A plain `import` is the file's own: an importer that named a name the file only
+  imported (which TS never exported) is now B0603. TS's `export { … } from` is B0106 with
+  `public import` as its help and fix.
+- `.link(href)` on a `VStack` or `HStack` compiles on Kotlin: alone, a tap opens the address with
+  the platform's opener (the runtime's `Modifier.bloomLink`, `none` is no link); with the stack's
+  own `.onPress` the press replaces the opening and the stack is announced as a link.
+- The standard library's `Dialogs`: `confirm(title:message:confirmLabel:cancelLabel:destructive:)
+  async -> Bool` (true only on confirm; cancel or any dismissal is false) and
+  `alert(title:message:) async` (returns once the alert closes). On React Native and the web they
+  are Bloom's surfaces (`@oxy.so/bloom/surfaces`, stacked over whatever is open); on Kotlin, the
+  host's dialogs (`bloomDialogs`, which the app's host installs; with none, `confirm` is false
+  and `alert` returns at once).
+- `TrustBadge(score).size(.xs)` on Kotlin: the runtime's `TrustBadge` composable draws the seal
+  as React Native's `TrustBadge` does (a plain solid seal filling the size's box, the theme's grey
+  at score 1 blending to the verified blue at 100, nothing at 0, an image named "Trust level N of
+  100" in Bloom's languages, a button with `.onPress`).
+  Mention's islands draw an author's badge with it.
+- The Kotlin runtime's icons gain `.verifiedBadgeLine`, `.eyeOff` and `.alert` (an author's trust
+  badge, a sensitive media's cover and its content-warning row).
+- A view's handle: its `public func`s are what a parent holding a `ViewRef` of it calls
+  (`@State private var field = ViewRef<MentionTextInput>()`, `.ref(field)` in the body,
+  `field?.focus()` in a handler). A view that forwards its caller's ref declares
+  `@Forwarded let ref: ViewRef<T>?` and passes it on with `.ref(ref)`; its handle is `T`'s. On TS
+  a view with a handle compiles to `handleView` (`forwardRef` + `useImperativeHandle`, whose
+  functions read the latest state), and its `.d.bloom.ts` exports `<View>Handle` for TSX callers.
+  The DOM renderer reports B0960 for one; Kotlin's is to come.
+- Kotlin: the runtime draws the glyphs `.more`, `.mic2`, `.pauseFill` and `.edit` (Mention's profile
+  menu and edit action, the voice note's mic, the player's pause). `.more` draws `.moreFill` while
+  its action is on.
+- Kotlin: `Group { … }` draws its views where it stands, with no view of its own, as React's
+  `Fragment` does on the React path. Before, the node was reported as not supported (60 files of
+  Mention's corpus). Its screen chrome (`.title`, `.toolbar`) is treated as on any view.
+- The native host's navigation on Kotlin + Compose (ADR 0004, N-P2): `NavigationStack(root:tabs:sheets:)`
+  is the runtime's own stack (`Navigation.kt`). `push` slides a screen in (a `sheets:` route rises as a
+  sheet), `dismiss()` and Android's Back (predictive on 14+) take it away, `replace` swaps the screen
+  in front, and a tab's route selects its tab. A screen under another keeps its state and is neither
+  measured nor drawn. A `Routable` enum carries its cases' paths (`/post/42`) for `href`.
+- `BloomHttp.intercept`: an app host answers a request before the network (a bench's fixture, a test's
+  server).
+- The Kotlin backend draws `Row(title)` as Bloom's `Item` on a phone (the runtime's `ItemRow`):
+  `.leadingView()`, the title (the size's control label type, `.lines()`) over `.subtitle()` (13 on
+  16.9, the secondary text, two lines), then `.trailing()`; the size's `ITEM_GEOMETRY` or
+  `.density("comfortable" | "compact")`; at least 44 tall with a press; 8 round, filled when
+  `.active()` or `.selected()` (the surface) or `.highlighted()` (the muted fill); `.destructive()`
+  paints the title in the error colour; pressed at 0.6, `.disabled()` at 0.5 with no press. A slot
+  given only when a condition holds (`.trailing(if isActive { Icon(…) })`) is no slot otherwise.
+  React Native's Android ripple is not drawn. (Its code already shipped in 1.21.0, whose notes left it out.)
+- Kotlin: a node's `.trailing(if c { … })` draws its view when `c` holds (it drew nothing). (Its code already shipped in 1.21.0, whose notes left it out.)
+
+### Changed
+
+- A struct's `let` whose default is a `Bool`, `String` (no interpolation) or number literal is
+  fixed, as Swift's memberwise init leaves it out: `let paidSubscriptionsAvailable = false` is no
+  longer given at construction (B0207), and its TS type is the literal
+  (`readonly paidSubscriptionsAvailable: false`), so shared types match a TS contract's literal
+  field. A derived `Codable` decoder does not read (nor check) it; the encoder writes it. A `var`,
+  or a `let` with any other default, is given as before.
+  A TS value taken as such a struct need not have the field: the struct is a copy that writes the
+  literal, never the TS object passed through.
+- `?.` on a value that is never `none` (`post?.title` of a `Post`) is a warning, no longer an error:
+  it is read as `.`, and its fix (`?.` → `.`) is one `bloom fmt --fix` and `bloom migrate` write
+  (B0951, as a deprecated spelling's). A function value called with `f?()` that is always there is
+  still an error. The Kotlin backend writes such a read as `.`, so its type stays the member's. (Its code already shipped in 1.21.0, whose notes left it out.)
+- A struct's `var` tuple field is a mutable TS tuple (`coordinates: [lng: number, lat: number]`),
+  and so is a tuple inside a `var`'s list or optional (`route: [number, number][]`), as a `var`'s
+  list already is a mutable `T[]`: a TS contract's `[number, number]` takes a Bloom struct's value.
+  A `let`'s stays `readonly`. Bloom's own construction, copies and in-place changes (`route.append`)
+  cast to it where they write the field.
+
+### Fixed
+
+- A `[String: V]` subscript on the TS backend reads the dictionary's own keys only (`$own`, an
+  own-property check): `table["constructor"]`, `["__proto__"]` and `["toString"]` are `none`, as in
+  Swift and on Kotlin, not `Object`'s members. A dictionary keyed by untrusted text (a stored
+  colour, a route param, an API string) could read a function back.
+- A key written in place (`table[k] = v`, `updateValue(_:forKey:)`) goes through `$put`, so
+  `"__proto__"` is a key like any other instead of setting the object's prototype.
+- On the DOM renderer, a function that returns a view (`filterRow(languages ?? [], selected:
+  language) { … }`, or a view's own `func`), including one whose view may be nothing (`-> View?`),
+  and reads `@State`, a prop or a derived value is a
+  region drawn again when that value changes, as SwiftUI calls it again with the body. Before, it
+  ran once: it drew what the state held then (nothing before a `.task` filled it) and never
+  updated. A call that reads nothing reactive still runs once.
+- On the DOM renderer, a function's constant view (`func caption() -> some View { Text("…") }`)
+  is built at each call. Before, it was a module constant, one element that a second call moved
+  away from the first place.
+- `bloom fmt --fix` keeps the parentheses a JS `slice` needs when it rewrites it to a subscript:
+  `(xs ?? []).slice(0, 5)` is `(xs ?? [])[0..<5]`, no longer `xs ?? [][0..<5]` (the slice of `[]`,
+  so every item was drawn), and a bound that is not one operand is parenthesised
+  (`xs.slice(a ?? 0, n)` is `xs[(a ?? 0)..<n]`). A test holds the formatter to the tree of every
+  expression form written as a parenthesised operand.
+- A hook bound at module scope (`private let useTextStyles = createTokenStyles { t in … }`) and
+  called in a view runs on every render. bloomc's memo cached the call behind its sentinel, so it
+  ran on the first render only: the styles kept the first theme after a theme or scope change, and
+  a hook with state would break React's hook order. A module constant named `use[A-Z]…` is now a
+  hook, as a module function of that name is (B0420 outside a view member).
+- `navigate(…)()` checks as a call that gives nothing (`Unit`). Arguments to it are B0207, and as a
+  builder line it is B0201 instead of passing as a view.
+- A `@State` instance's closures follow the render: `@State private var like = Mutation(onSuccess:
+  { _, _ in toast(label) }) { … }` built its instance once, so `onSuccess` kept the first render's
+  `label` (a prop, a state, the locale) for good. Each render that commits now gives the instance
+  the closures it was written with that read the render (`useLatest` on TS, a `SideEffect` on
+  Kotlin), and the instance, with its `isPending` and `error`, stays. It applies to any class's
+  `@ObservationIgnored var` that its `init` sets from the parameter of the same name; a closure
+  that reads only module values is left alone. A call in flight reports to the latest
+  `onSuccess`/`onError`/`onSettled`, as TanStack Query's does. (Its code already shipped in 1.21.0, whose notes left it out.)
+- On Kotlin, an `@Observable` class's `@ObservationIgnored var` is a plain field, not snapshot
+  state: writing it no longer recomposes, and one set by `init` compiles. (Its code already shipped in 1.21.0, whose notes left it out.)
+- A class imported from another module keeps its `private(set)` and `let` fields' rules, so
+  writing one from outside the class is reported there too. (Its code already shipped in 1.21.0, whose notes left it out.)
+- Kotlin: a view's async work that throws (a press that waits, `task { try await … }`, a `.task` or
+  `.onAppear` body) is logged and the app keeps running, as React Native logs an unhandled
+  rejection. It used to end the app: an uncaught throw in a coroutine on Android kills the process.
+  The view's scope is the runtime's `rememberBloomScope()` (its throws logged) and an effect's body
+  runs in `bloomCatching { … }`; cancellation still ends the work.
+- Kotlin: a `let code: Binding<String>` prop passed where a binding is wanted (`InputOtp(code)`, a
+  child view's `Binding` prop) passes the binding, instead of its value (`code.value`), which
+  kotlinc rejected. A `@Binding var` still reads its value.
+- Kotlin: a `.border()` takes its width as room in the view's layout, as React Native's does (Yoga
+  lays a border out as it does a padding, on the same pixel grid). Before this, a row's
+  `.border(…, .bottom)` was drawn over the row, so each bordered row was a line shorter than on
+  React Native. In Mention's Who to follow and Trending lists the rows drifted about 16 px by the
+  sixth row on the Pixel 8a. A fixed frame inside the border (`.frame(height:).border(…)`) still
+  holds the whole box, border included.
+- On Kotlin, three of the language's latest values compile and draw:
+  - a glyph as a value (`NoteTip(icon: .repost)`, a `Glyph` field drawn with `Icon(tip.icon)`) is the runtime's `Icons.repost` (`IconData`);
+  - `@Environment(\.safeAreaInsets)` is the std's `EdgeInsets` of the window's safe area in points (Compose's `WindowInsets.safeDrawing`, leading and trailing by the layout direction);
+  - `@Environment(\.openURL)` opens a link through the platform, and `openURL(url) { accepted in … }` is told whether anything could open it.
+- `bloom-native --android-project` with an application ID holding a Java reserved word
+  (`org.mention.app.native`) builds: the namespace takes the word with a `_`, the ID stays.
+- The project and `--runtime` carry the HTTP externs when the program compiles `HTTP` (the standard
+  library is one module of many files, so the module's name never matched).
+- Kotlin: `Icon(.stack)` (RiStackLine) is in the runtime's glyphs. It is the mark a profile's
+  media grid draws on a post of several pictures.
+- `.sticky()` draws the view in place on Kotlin, as React Native does (the web holds it at its
+  scroll's edge); it was a modifier the runtime does not have, which kotlinc rejected.
+- Kotlin: a view's method named as a value (`Binding(get: tab, set: go)`) is its function reference,
+  `::go`, not a bare `go` kotlinc reads as a call missing its arguments.
+- The Kotlin backend settles a platform variant at compile time: `.when("native") { v in … }`
+  (or `.android`) adds its modifiers to the view in their place in the chain, and `.web` or `.ios`
+  drops them. It no longer passes them as an argument named `when`, which did not compile. A
+  variant on a `Bool` (`.when(on) { v in v.padding(.md) }`) applies its layout while the `Bool`
+  holds; its paint (`.background`, `.foregroundStyle`) is reported as not covered yet. A condition the view settles as it renders (`.pressed`, `"dark"`, a
+  breakpoint) is reported as not covered yet. So is a token the checker has not typed inside a
+  variant, which would otherwise reach Kotlin as a plain string.
+- `.aspectRatio(1)` passes a `Double` on Kotlin (`1.0`; an `Int` value converted), not a `Long`.
+
 ## 1.21.0
 
 ### Added

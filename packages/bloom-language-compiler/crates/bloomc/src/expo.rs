@@ -14,7 +14,7 @@ use bloom_lang::package::{Platform, TargetKind};
 use crate::project::{CheckOptions, Package, check_modules, write};
 
 /// The Bloom release this toolchain builds against (`bloom new` writes it).
-pub const BLOOM_VERSION: &str = "24.3.0";
+pub const BLOOM_VERSION: &str = "24.4.0";
 
 /// The runtime under a Bloom app, pinned as Bloom's own repository pins it
 /// (a test keeps this table equal to Bloom's `package.json` files).
@@ -22,7 +22,7 @@ pub const RUNTIME: &[(&str, &str)] = &[
     ("@oxy.so/bloom", BLOOM_VERSION),
     // The release the DOM renderer's output imports its runtime from (`/dom`): one constant.
     ("@oxy.so/bloom-language", bloom_lang::dom_runtime::LANGUAGE_VERSION),
-    ("@oxy.so/bloom-language-compiler", "1.21.0"),
+    ("@oxy.so/bloom-language-compiler", "1.22.0"),
     ("expo", "~58.0.23"),
     ("expo-blur", "~58.0.5"),
     ("expo-font", "~58.0.11"),
