@@ -340,7 +340,13 @@ fun Modifier.bloomClipped(clipped: Boolean = true): Modifier = if (clipped) clip
 
 fun Modifier.bloomOpacity(value: Double): Modifier = alpha(value.toFloat())
 
-fun Modifier.bloomAspectRatio(ratio: Double): Modifier = aspectRatio(ratio.toFloat())
+/**
+ * `.aspectRatio(r)`: the view's width over its height. A ratio that is not above 0 or not finite
+ * (an unknown size read as 0) sets none, as React Native ignores it; Compose's `aspectRatio`
+ * throws on it, which took the screen down mid-composition.
+ */
+fun Modifier.bloomAspectRatio(ratio: Double): Modifier =
+  if (ratio > 0.0 && ratio.isFinite()) aspectRatio(ratio.toFloat()) else this
 
 /**
  * `.onPress { }`: a tap, with no ripple (Bloom's press feedback is the node's own). With
