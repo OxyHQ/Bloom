@@ -32,7 +32,7 @@ public struct Row: View {
     HStack(spacing: .sm) {
       Text(title)
       .bloomFont(.body)
-      Spacer()
+      Spacer(minLength: 0).bloomGrow()
       Toggle($isOn)
       .bloomLabel(title)
     }

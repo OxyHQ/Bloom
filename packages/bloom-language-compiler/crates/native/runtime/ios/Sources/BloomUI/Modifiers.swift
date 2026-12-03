@@ -216,10 +216,13 @@ extension View {
   public func bloomOffset(x: Double = 0, y: Double = 0) -> some View { offset(x: CGFloat(x), y: CGFloat(y)) }
 
   /// `.frame(maxWidth: 420)`: bounds on the view's size.
-  public func bloomFrame(minWidth: Double? = nil, maxWidth: Double? = nil, minHeight: Double? = nil, maxHeight: Double? = nil) -> some View {
-    frame(
-      minWidth: minWidth.map { CGFloat($0) }, maxWidth: maxWidth.map { CGFloat($0) },
-      minHeight: minHeight.map { CGFloat($0) }, maxHeight: maxHeight.map { CGFloat($0) })
+  @ViewBuilder public func bloomFrame(minWidth: Double? = nil, maxWidth: Double? = nil, minHeight: Double? = nil, maxHeight: Double? = nil) -> some View {
+    let minimum = frame(minWidth: minWidth.map(CGFloat.init(_:)), minHeight: minHeight.map(CGFloat.init(_:)))
+    if maxWidth != nil || maxHeight != nil {
+      BloomMaximumSize(width: maxWidth, height: maxHeight) { minimum }
+    } else {
+      minimum
+    }
   }
 
   public func bloomOpacity(_ opacity: Double) -> some View { self.opacity(opacity) }
@@ -236,10 +239,36 @@ extension View {
     bloomPress(.flat, in: Rectangle(), action: action)
   }
 
+  public func bloomOnLongPress(_ action: @escaping @MainActor () -> Void) -> some View {
+    onLongPressGesture(perform: action)
+  }
+
   func transformFlex(_ change: (inout BloomFlex) -> Void) -> some View {
     var flex = BloomFlex()
     change(&flex)
     return FlexHost(flex: flex, content: self)
+  }
+}
+
+/// A maximum only constrains the proposal. A short child keeps its ideal width on an
+/// unspecified axis, while a long one wraps at the limit, as Yoga's maxWidth does.
+private struct BloomMaximumSize: Layout {
+  let width: Double?
+  let height: Double?
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let child = subviews.first else { return .zero }
+    let ideal = child.sizeThatFits(proposal)
+    let limited = ProposedViewSize(
+      width: width.map { min(max(0, CGFloat($0)), proposal.width ?? ideal.width) } ?? proposal.width,
+      height: height.map { min(max(0, CGFloat($0)), proposal.height ?? ideal.height) } ?? proposal.height)
+    let measured = child.sizeThatFits(limited)
+    return CGSize(width: min(measured.width, width.map { max(0, CGFloat($0)) } ?? .infinity),
+                  height: min(measured.height, height.map { max(0, CGFloat($0)) } ?? .infinity))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
   }
 }
 

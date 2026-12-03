@@ -610,6 +610,9 @@ impl Emitter<'_> {
     fn view_base(&mut self, base: &Expr, ctor: Option<&str>, indent: usize) -> String {
         let ExprKind::Call(call) = &base.kind else { return self.expr(base) };
         let Some(name) = ctor else { return self.expr(base) };
+        if name == "Spacer" && call.args.is_empty() && call.trailing.is_none() {
+            return "Spacer(minLength: 0).bloomGrow()".into();
+        }
         let builder = match name {
             // `Button("Open") { … }` is an action; `Button { Icon(…) }` draws its children.
             "Button" => call.args.iter().all(|a| a.label.as_ref().is_some_and(|l| l.name == "action")),

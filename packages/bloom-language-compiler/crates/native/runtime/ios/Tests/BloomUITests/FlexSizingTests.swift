@@ -1,0 +1,36 @@
+#if canImport(SwiftUI)
+import SwiftUI
+import Testing
+@testable import BloomUI
+
+@Suite @MainActor struct FlexSizingTests {
+  @Test func anUpperBoundFitsSmallContentAndWrapsLongContent() throws {
+    func image(_ text: String) throws -> CGImage {
+      try #require(ImageRenderer(content: SwiftUI.Text(verbatim: text).bloomFrame(maxWidth: 100)).cgImage)
+    }
+    let short = try image("OK")
+    let long = try image(Array(repeating: "message", count: 6).joined(separator: " "))
+    #expect(short.width < 40)
+    #expect(long.width <= 100)
+    #expect(long.height > short.height)
+  }
+
+  @Test func spacerPushesTheTrailingViewToTheEdge() throws {
+    let row = BloomUI.HStack(alignment: .center) {
+      SwiftUI.Spacer(minLength: 0).bloomGrow()
+      SwiftUI.Color.red.frame(width: 10, height: 4)
+    }.frame(width: 100)
+    let image = try #require(ImageRenderer(content: row).cgImage)
+    var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+    let space = CGColorSpaceCreateDeviceRGB()
+    try pixels.withUnsafeMutableBytes { data in
+      let context = try #require(CGContext(data: data.baseAddress, width: image.width, height: image.height,
+        bitsPerComponent: 8, bytesPerRow: image.width*4, space: space,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+      context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    }
+    #expect(pixels[3] == 0)
+    #expect(pixels[(image.width - 1)*4 + 3] == 255)
+  }
+}
+#endif

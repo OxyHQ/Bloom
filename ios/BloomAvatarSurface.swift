@@ -5,51 +5,10 @@
 // The iOS twin of android/src/main/java/so/oxy/bloom/AvatarSurface.kt: the same props, events and
 // loop store, drawn with Core Animation shape layers and clocked by CADisplayLink.
 
+import BloomUI
 import QuartzCore
 import React
 import UIKit
-
-/// One outline as the avatar renderer writes it: absolute M, L, H, V and Z commands.
-enum BloomAvatarPathData {
-  static func parse(_ d: String) -> CGPath? {
-    let path = CGMutablePath()
-    let chars = Array(d.utf8)
-    var i = 0
-    var x: CGFloat = 0, y: CGFloat = 0
-    func number() -> CGFloat? {
-      while i < chars.count, chars[i] == 32 || chars[i] == 44 { i += 1 }
-      let start = i
-      if i < chars.count, chars[i] == 45 || chars[i] == 43 { i += 1 }
-      while i < chars.count, (48...57).contains(chars[i]) || chars[i] == 46 || chars[i] == 101 || chars[i] == 69 { i += 1 }
-      guard i > start, let value = Double(String(decoding: chars[start..<i], as: UTF8.self)) else { return nil }
-      return CGFloat(value)
-    }
-    while i < chars.count {
-      let command = chars[i]
-      i += 1
-      switch command {
-      case 32, 44: continue
-      case 77: // M
-        guard let px = number(), let py = number() else { return nil }
-        path.move(to: CGPoint(x: px, y: py)); x = px; y = py
-      case 76: // L
-        guard let px = number(), let py = number() else { return nil }
-        path.addLine(to: CGPoint(x: px, y: py)); x = px; y = py
-      case 72: // H
-        guard let px = number() else { return nil }
-        path.addLine(to: CGPoint(x: px, y: y)); x = px
-      case 86: // V
-        guard let py = number() else { return nil }
-        path.addLine(to: CGPoint(x: x, y: py)); y = py
-      case 90, 122: // Z
-        path.closeSubpath()
-        x = path.currentPoint.x; y = path.currentPoint.y
-      default: return nil
-      }
-    }
-    return path
-  }
-}
 
 final class BloomAvatarTrack {
   let fill: UIColor, fillOpacity: CGFloat, stroke: UIColor?, strokeWidth: CGFloat

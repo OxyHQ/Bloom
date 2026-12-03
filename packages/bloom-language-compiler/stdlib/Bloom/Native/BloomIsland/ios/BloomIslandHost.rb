@@ -2,10 +2,10 @@ require 'json'
 require 'pathname'
 
 # The app can place a small podspec in a stable local RN package and generate under its build directory.
-def bloom_island_podspec(host, pod_root = host)
+def bloom_island_podspec(host, pod_root = host, supporting_products: [])
   host = Pathname.new(File.expand_path(host))
   sources = (host + 'ios').relative_path_from(Pathname.new(File.expand_path(pod_root)))
-  products = JSON.parse((host + 'islands.json').read)
+  products = (JSON.parse((host + 'islands.json').read) + supporting_products).uniq
   Pod::Spec.new do |s|
     s.name = 'BloomIsland'
     s.version = '1.0.0'
