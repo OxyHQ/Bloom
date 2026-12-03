@@ -1,0 +1,4 @@
+public func segments(_ text: String, _ start: Int, _ end: Int) -> [String] {
+  let stored = start..<end
+  return [text[start...], text[..<end], text[...end], text[start..<end], text[start...end], text[stored]]
+}

@@ -225,6 +225,14 @@ impl Emitter<'_> {
             ExprKind::OptIndex(base, index) if self.file.checked.json_reads.contains(&e.id) => {
                 format!("{}?.read({})", self.postfix_base(base), self.expr(index))
             }
+            ExprKind::Index(base, index) | ExprKind::OptIndex(base, index)
+                if self.is_string_slice(e, base) =>
+            {
+                let receiver = self.postfix_base(base);
+                let chain = if matches!(e.kind, ExprKind::OptIndex(..)) { "?." } else { "." };
+                let args = self.string_slice_args(index);
+                format!("{receiver}{chain}slice({args})")
+            }
             ExprKind::Index(base, index) => format!("{}[{}]", self.postfix_base(base), self.expr(index)),
             ExprKind::OptIndex(base, index) => format!("{}?[{}]", self.postfix_base(base), self.expr(index)),
             ExprKind::Call(call) => self.call(e, call),
@@ -292,6 +300,39 @@ impl Emitter<'_> {
             ExprKind::Ternary(..) | ExprKind::Closure(_) => format!("({text})"),
             ExprKind::Binary(BinaryOp::Default, ..) => format!("({text})"),
             _ => text,
+        }
+    }
+
+    fn is_string_slice(&self, e: &Expr, base: &Expr) -> bool {
+        use bloom_lang::backend::Ty;
+        self.file.checked.slices.contains(&e.id)
+            && match self.file.checked.types.get(&base.id) {
+                Some(Ty::Str | Ty::Strings(_)) => true,
+                Some(Ty::Option(inner)) => matches!(inner.as_ref(), Ty::Str | Ty::Strings(_)),
+                _ => false,
+            }
+    }
+
+    /// Bloom's offsets count characters. Pass inline bounds separately so a reversed slice
+    /// can return an empty string without first constructing an invalid Swift Range.
+    fn string_slice_args(&mut self, index: &Expr) -> String {
+        match &index.kind {
+            ExprKind::Paren(inner) => self.string_slice_args(inner),
+            ExprKind::PartialRange { lo: Some(start), .. } => self.expr(start),
+            ExprKind::PartialRange { hi: Some(end), closed, .. } => {
+                let end = self.expr(end);
+                if *closed { format!("0, through: {end}") } else { format!("0, {end}") }
+            }
+            ExprKind::Binary(op, start, end) if op.is_range() => {
+                let start = self.expr(start);
+                let end = self.expr(end);
+                if *op == BinaryOp::Closed {
+                    format!("{start}, through: {end}")
+                } else {
+                    format!("{start}, {end}")
+                }
+            }
+            _ => self.expr(index),
         }
     }
 
