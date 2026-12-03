@@ -1151,6 +1151,9 @@ fun Button(
   // `.inverted()`: the theme's text colour as the fill and its background as the label, a
   // high-contrast action (Bloom's `inverted`: a signed-out banner's "Create account").
   inverted: Boolean = false,
+  // `Button(Icon(.more))`: the content is one icon. Bloom's square (`isSquare`): as wide as it is
+  // high, no side padding (a circle at the pill's radius), the glyph at the icon button's size.
+  iconOnly: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val named = if (label == null) modifier else modifier.semantics { contentDescription = label }
@@ -1202,22 +1205,33 @@ fun Button(
   }
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
-    named.height(h).then(material).then(if (on && glassy(style)) Modifier.background(bg, shape) else Modifier)
+    named.height(h).then(if (iconOnly) Modifier.width(h) else Modifier).then(material).then(if (on && glassy(style)) Modifier.background(bg, shape) else Modifier)
       .clip(shape).clickable(enabled = !loading, interactionSource = null, indication = null) {
         onPress()
         trigger?.invoke()
       }
       .semantics { if (loading) stateDescription = "busy" }
       .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier)
-      .padding(horizontal = padX),
+      .padding(horizontal = if (iconOnly) 0.dp else padX),
     contentAlignment = Alignment.Center,
   ) {
     val color = foreground ?: fg
     Box(if (loading) Modifier.alpha(0f) else Modifier, contentAlignment = Alignment.Center) {
-      CompositionLocalProvider(LocalForeground provides color) { content() }
+      if (iconOnly) {
+        CompositionLocalProvider(LocalForeground provides color, LocalIconSize provides iconButtonGlyph(size)) { content() }
+      } else {
+        CompositionLocalProvider(LocalForeground provides color) { content() }
+      }
     }
     if (loading) BloomSpinner(20.dp, color)
   }
+}
+
+/** An icon button's glyph, Bloom's `ICON_BUTTON_ICON_SIZE` (`src/button/shared.ts`): 14, 16, 20, 20. */
+private fun iconButtonGlyph(size: ControlSize) = when (size) {
+  ControlSize.xs -> 14.dp
+  ControlSize.sm -> 16.dp
+  ControlSize.md, ControlSize.lg -> 20.dp
 }
 
 private fun glassy(style: ButtonStyle) = style == ButtonStyle.glass || style == ButtonStyle.glassProminent
