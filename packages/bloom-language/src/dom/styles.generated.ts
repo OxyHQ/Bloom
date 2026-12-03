@@ -513,7 +513,8 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 }/*end*/
 /*needs:bl-listbox*/.bl-listbox-list{display:flex;flex-direction:column;gap:2px;min-height:0;max-height:240px;overflow:auto}
 .bl-option{position:relative;display:flex;flex-direction:row;align-items:center;flex:none;box-sizing:border-box;width:100%;min-width:0;min-height:28px;gap:8px;padding:4px 36px 4px 8px;border-radius:10px;user-select:none;cursor:pointer;outline:none;transition:background-color 150ms cubic-bezier(0.4,0,0.2,1)}
-.bl-option:hover,.bl-option:focus,.bl-option[aria-selected="true"]{background-color:var(--bl-menu-row)}
+@media (pointer:coarse){.bl-option{min-height:44px}
+}.bl-option:hover,.bl-option:focus,.bl-option[aria-selected="true"]{background-color:var(--bl-menu-row)}
 .bl-option-text{flex:1 1 0%;min-width:0;font-size:14px;line-height:20px;font-weight:400;color:var(--bl-menu-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bl-option-check{position:absolute;top:0;bottom:0;right:8px;width:20px;display:flex;align-items:center;justify-content:center;color:var(--bl-menu-text2);pointer-events:none}/*end*/
 /*needs:bl-menu*/:root{--bl-menu-border:light-dark(rgb(225 215 221),rgb(93 67 93));--bl-menu-disabled:light-dark(rgb(155 140 156),rgb(126 101 126));--bl-menu-destructive:light-dark(rgb(167 55 53),rgb(255 179 173));--bl-menu-dot:light-dark(rgb(42 17 50),rgb(254 231 255))}
@@ -570,7 +571,8 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .bl-item-value{color:var(--muted-foreground);font-size:13px;line-height:18px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .bl-item-chevron{flex:none;color:var(--faint-foreground)}
 .bl-item-description[hidden],.bl-item-value[hidden]{display:none}
-.bl-item-trailing{flex:none;display:flex;align-items:center}
+.bl-item-trailing{display:contents}
+.bl-item-trailing>.bl-select{align-self:flex-start}
 .bl-switch{flex:none;display:flex;height:26px;--bl-fill:var(--bl-switch-off)}
 .bl-switch-track{flex:none;width:44px;height:26px;border-radius:13px;--bloom-surface-corner-y:13px}
 .bl-switch[aria-checked="true"]{--bl-fill:var(--bl-switch-on)}
@@ -619,13 +621,14 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .bl-cb-text{display:flex;flex-direction:column;flex-shrink:1;min-width:0}
 .bl-cb-label{font-size:14px;line-height:20px;font-weight:500;color:var(--bl-cb-text)}
 .bl-cb-description{font-size:14px;line-height:20px;color:var(--bl-cb-description);margin-top:2px}
-.bl-select{position:relative;display:flex;flex:none;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:start;cursor:pointer}
+.bl-select{position:relative;display:flex;flex:0 1 auto;min-width:0;max-width:100%;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:start;cursor:pointer}
 .bl-select:focus-visible{outline:none}
 .bl-select-field{display:flex;flex:1 1 auto;min-width:0;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;border:1px solid var(--bl-select-border);border-radius:9999px;--bloom-surface-corner-y:50%;box-shadow:var(--bl-select-shadow);--bl-fill:var(--bl-select-bg);transition:border-color 0.2s ease,box-shadow 0.2s ease}
-.bl-select:hover:not(:disabled) .bl-select-field{--bl-fill:var(--bl-select-bg-hover);border-color:var(--bl-select-border-hover)}
+@media (pointer:coarse){.bl-select-field{box-sizing:border-box;min-height:44px}
+}.bl-select:hover:not(:disabled) .bl-select-field{--bl-fill:var(--bl-select-bg-hover);border-color:var(--bl-select-border-hover)}
 .bl-select:focus-visible .bl-select-field{box-shadow:0 0 0 2px var(--bl-select-ring-offset),0 0 0 4px var(--bl-select-ring),var(--bl-select-shadow)}
 .bl-select:disabled{cursor:not-allowed}
-.bl-select-value{font-size:14px;line-height:20px;font-weight:500;color:var(--bl-select-text);white-space:nowrap}
+.bl-select-value{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:14px;line-height:20px;font-weight:500;color:var(--bl-select-text);white-space:nowrap}
 .bl-select-field>svg{flex-shrink:0;transition:transform 200ms ease}
 .bl-select[aria-expanded="true"] .bl-select-field>svg{transform:rotate(180deg)}
 @media (prefers-reduced-motion:reduce){.bl-select-field,.bl-select-field>svg{transition:none}

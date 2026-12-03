@@ -222,10 +222,13 @@
 .bl-item-value[hidden] {
   display: none;
 }
+/* A grouped row lays out its trailing controls directly, like GroupedSectionItem's rightElement. */
 .bl-item-trailing {
-  flex: none;
-  display: flex;
-  align-items: center;
+  display: contents;
+}
+/* The select's anchor sits at the start of its stretched trigger slot when the text wraps. */
+.bl-item-trailing > .bl-select {
+  align-self: flex-start;
 }
 /* Switch (`switch/Switch.tsx`, md): the pressable, then the track the material in the tone's fill
    or the off paint, the thumb a raised knob (`shadow-s`). The pressable is a box of the track's
@@ -517,7 +520,9 @@
 .bl-select {
   position: relative;
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   padding: 0;
   border: 0;
   background: none;
@@ -547,6 +552,12 @@
     border-color 0.2s ease,
     box-shadow 0.2s ease;
 }
+@media (pointer: coarse) {
+  .bl-select-field {
+    box-sizing: border-box;
+    min-height: 44px;
+  }
+}
 .bl-select:hover:not(:disabled) .bl-select-field {
   --bl-fill: var(--bl-select-bg-hover);
   border-color: var(--bl-select-border-hover);
@@ -562,6 +573,10 @@
   cursor: not-allowed;
 }
 .bl-select-value {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 14px;
   line-height: 20px;
   font-weight: 500;
