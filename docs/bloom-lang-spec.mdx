@@ -1591,6 +1591,13 @@ channels and draws a string that is no hex as transparent. TS: the language's `c
 `colorRGB` (an `AppColorToken`; `Color` is `InkToken`); the DOM renderer: the CSS string; Kotlin:
 Compose's `Color` (`Color(0xFF8B5CF6L)`, the runtime's `bloomColor` / `bloomHexColor`).
 
+**Turns.** `.rotation(_:)` takes a rotation token (`.none`, `"45"`, `.quarter`, `.half`) or degrees
+computed as the view renders (a `Double`, as a frame's points are; a number written out is a token).
+SwiftUI's `.rotationEffect(.degrees(a))`, `.rotationEffect(.radians(r))`, `.rotationEffect(.zero)` and
+`anchor:` are BloomUI's: the `.rotation` in degrees (a token when written out as one, radians times
+180/π) and the chain's `.anchor`. React Native and the web turn the view's transform; Kotlin its
+draw layer (`bloomRotation`), about the anchor; the layout is the unturned view's, as SwiftUI's.
+
 **Scroll-linked modifiers.** `.scrollLinked(over: 0...expandedHeight, scale: 0.45, x:, y: 16,
 opacity: "half", anchor: .center)` ties a view's transform and opacity to the nearest enclosing
 scroll's offset (Bloom's `useScrollOffset`: a list's, a scroll area's, the screen's): as the offset

@@ -108,6 +108,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "glass",
     "blur",
     "hidden",
+    // Motion: a turn (`.rotationEffect`'s lowering) and the point it turns about.
+    "rotation",
+    "anchor",
     // Type.
     "font",
     "weight",

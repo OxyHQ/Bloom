@@ -980,6 +980,7 @@ export function geometryOf(modifier: GeometryModifier): Geometry {
     case 'scale':
       return typeof modifier.value === 'string' ? { scale: resolveScale(modifier.value) } : {};
     case 'rotation':
+      if (typeof modifier.value === 'number') return { rotate: modifier.value };
       return typeof modifier.value === 'string' ? { rotate: resolveRotation(modifier.value) } : {};
     case 'offset': {
       const { x, y } = modifier.value;

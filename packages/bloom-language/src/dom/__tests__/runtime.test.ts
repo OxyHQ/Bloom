@@ -36,6 +36,7 @@ import {
   m$tag,
   m$title,
   Loading,
+  m$anchor,
   m$background,
   m$border,
   m$corner,
@@ -53,6 +54,7 @@ import {
   m$onPress,
   m$padding,
   m$presented,
+  m$rotation,
   m$size,
   m$trailing,
   m$wrapControl,
@@ -314,6 +316,30 @@ describe('nodes and modifiers', () => {
     // Unpublished, the page's: its background, and its card (as Bloom's Card fills one on the page).
     expect(fill?.style.backgroundColor).toBe('var(--bloom-surface, var(--background))');
     expect(raised?.style.backgroundColor).toBe('var(--bloom-surface-raised, var(--card))');
+  });
+
+  test('a turn is CSS’s rotate in degrees, a token’s or computed, about its anchor', async () => {
+    const [angle, setAngle] = $signal(30);
+    const root = host();
+    mount(
+      () =>
+        VStack(
+          m$rotation(Text('tail'), '45'),
+          m$rotation(Text('chevron'), 'quarter'),
+          m$anchor(m$rotation(Text('dial'), angle), 'top-leading'),
+        ),
+      root,
+    );
+    const [tail, chevron, dial] = Array.from(root.querySelectorAll('span, p, div')).filter(
+      (e) => (e as HTMLElement).textContent && (e as HTMLElement).style.getPropertyValue('rotate'),
+    ) as HTMLElement[];
+    expect(tail?.style.getPropertyValue('rotate')).toBe('45deg');
+    expect(chevron?.style.getPropertyValue('rotate')).toBe('90deg');
+    expect(dial?.style.getPropertyValue('rotate')).toBe('30deg');
+    expect(dial?.style.getPropertyValue('transform-origin')).toBe('top left');
+    setAngle(-12.5);
+    await flush();
+    expect(dial?.style.getPropertyValue('rotate')).toBe('-12.5deg');
   });
 
   test('a pressable that is not a native control is focusable and pressed by Enter', () => {

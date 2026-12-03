@@ -514,6 +514,8 @@ function motionPlan(node: Node, layers: readonly Layer[]): MotionPlan {
         motion.stable = true;
         if (isMotionValue(modifier.value)) bound.rotate = modifier.value;
         else if (typeof modifier.value === 'string') rotate = resolveRotation(modifier.value);
+        // Degrees computed at render (`.rotationEffect(.degrees(angle))`).
+        else if (typeof modifier.value === 'number') rotate = modifier.value;
         break;
       case 'drag':
         motion.stable = true;

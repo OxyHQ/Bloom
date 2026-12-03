@@ -314,6 +314,28 @@ function $rAll<A, B, C>(a: Value<A>, b: Value<B>, c: Value<C>): Value<[A, B, C]>
   return g();
 }
 
+/**
+ * `.rotation(.quarter)`, `.rotation(angle)` (degrees computed as the view renders), what
+ * `.rotationEffect(.degrees(a))` lowers to: the box turned clockwise, its layout the unturned
+ * one's, as React Native's `rotate` transform and SwiftUI's `rotationEffect` keep it. CSS's own
+ * `rotate`, so the runtime's `transform`s (a switch's thumb, a menu's motion) compose with it.
+ */
+export function m$rotation(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (r) => {
+    const degrees = typeof r === 'number' ? r : Number(tokens.rotation[r] ?? r);
+    return { rotate: `${Number.isFinite(degrees) ? degrees : 0}deg` };
+  });
+  return e;
+}
+
+/** `.anchor(.topLeading)` (`.rotationEffect(_, anchor:)`): the point the view turns about. */
+export function m$anchor(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (a) => ({ 'transform-origin': String(tokens.anchor[a] ?? a) }));
+  return e;
+}
+
 export function m$opacity(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (o) => ({
