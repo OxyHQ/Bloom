@@ -650,6 +650,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Icon", "size") => "IconSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
+        ("Button", "shape") => "ButtonShape",
         ("Tabs", "style") => "TabsStyle",
         ("Tabs", "pressOpenTab") => "PressOpenTab",
         (_, "contentFit") => "ContentFit",

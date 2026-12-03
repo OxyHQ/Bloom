@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -1112,11 +1113,12 @@ fun Button(
   pressed: Boolean? = null,
   inverted: Boolean = false,
   modifier: Modifier = Modifier,
+  shape: ButtonShape = ButtonShape.pill,
 ) {
   val (font, weight) = buttonType(size)
   Button(
     content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) },
-    onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, modifier = modifier,
+    onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, modifier = modifier, shape = shape,
   )
 }
 
@@ -1152,6 +1154,7 @@ fun Button(
   // high-contrast action (Bloom's `inverted`: a signed-out banner's "Create account").
   inverted: Boolean = false,
   modifier: Modifier = Modifier,
+  shape: ButtonShape = ButtonShape.pill,
 ) {
   val named = if (label == null) modifier else modifier.semantics { contentDescription = label }
   // In a floating header or a button group: Bloom's floating control (its island of glass, or
@@ -1191,25 +1194,30 @@ fun Button(
   // Every style but plain paints through the material, as Button's SurfacePaint does: the body and
   // the native edge; the glass styles are glass (regular, or tinted by the button's tone), pressed
   // with the lens engine's jelly.
-  val shape = RoundedCornerShape(h / 2)
+  val outline = RoundedCornerShape(h / 2)
+  val geometry = when (shape) {
+    ButtonShape.circle -> Modifier.size(h)
+    ButtonShape.fit -> Modifier.height(h).widthIn(min = h)
+    ButtonShape.pill -> Modifier.height(h)
+  }
   val material = when (style) {
     // A plain button has no surface: on, its fill is the tone's wash alone.
-    ButtonStyle.plain -> if (on) Modifier.background(bg, shape) else Modifier
+    ButtonStyle.plain -> if (on) Modifier.background(bg, outline) else Modifier
     ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive(), h / 2)
     ButtonStyle.glassProminent -> Modifier.bloomGlass(GlassValue.regular.tint(tint.color).interactive(), h / 2)
-    ButtonStyle.outline -> Modifier.bloomMaterial(shape, fill = null).border(1.dp, Colors.border, shape)
-    else -> Modifier.bloomMaterial(shape, bg)
+    ButtonStyle.outline -> Modifier.bloomMaterial(outline, fill = null).border(1.dp, Colors.border, outline)
+    else -> Modifier.bloomMaterial(outline, bg)
   }
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
-    named.height(h).then(material).then(if (on && glassy(style)) Modifier.background(bg, shape) else Modifier)
-      .clip(shape).clickable(enabled = !loading, interactionSource = null, indication = null) {
+    named.then(geometry).then(material).then(if (on && glassy(style)) Modifier.background(bg, outline) else Modifier)
+      .clip(outline).clickable(enabled = !loading, interactionSource = null, indication = null) {
         onPress()
         trigger?.invoke()
       }
       .semantics { if (loading) stateDescription = "busy" }
       .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier)
-      .padding(horizontal = padX),
+      .padding(horizontal = if (shape == ButtonShape.circle) 0.dp else padX),
     contentAlignment = Alignment.Center,
   ) {
     val color = foreground ?: fg
