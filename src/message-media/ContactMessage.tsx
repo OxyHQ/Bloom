@@ -2,6 +2,8 @@ import React, { memo, useMemo } from 'react';
 import { View } from 'react-native';
 
 import { Avatar } from '../avatar';
+import { IS_WEB } from '../styles/platform';
+import { contactActionVariables } from './dom-contact-action';
 import { webDataSet } from '../styles/web-data';
 import { borderRadius, space } from '../styles/tokens';
 import type { WebCssStyle } from '../styles/web-view-style';
@@ -45,14 +47,18 @@ function ContactAction({
     paddingLeft: 10,
     paddingRight: 10,
     borderRadius: borderRadius.full,
-    backgroundColor: hovered ? paint.washStrong : paint.wash,
-    '--bloom-message-media-ring': paint.ring,
+    backgroundColor: IS_WEB
+      ? 'var(--bloom-contact-action-fill)'
+      : hovered
+        ? paint.washStrong
+        : paint.wash,
+    ...(IS_WEB ? contactActionVariables(paint) : {}),
   };
   return (
     <HoldPressable
-      {...webDataSet({ bloomMessageMediaPressable: '' })}
-      onHoverIn={onHoverIn}
-      onHoverOut={onHoverOut}
+      {...webDataSet({ bloomMessageMediaPressable: '', bloomContactAction: '' })}
+      onHoverIn={IS_WEB ? undefined : onHoverIn}
+      onHoverOut={IS_WEB ? undefined : onHoverOut}
       role="button"
       accessibilityLabel={label}
       onPress={onPress}

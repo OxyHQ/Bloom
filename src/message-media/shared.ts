@@ -642,6 +642,26 @@ const PRESSABLE = '[data-bloom-message-media-pressable]';
 const TRACK = '[data-bloom-message-media-track]';
 
 export const MESSAGE_MEDIA_CSS = `
+[data-bloom-contact-action] {
+  --bloom-contact-action-fill: var(--bloom-contact-wash);
+}
+@media (hover: hover) {
+  [data-bloom-contact-action]:hover {
+    --bloom-contact-action-fill: var(--bloom-contact-hover);
+  }
+}
+button[data-bloom-contact-action="dom"] {
+  appearance: none;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  color: inherit;
+  font: inherit;
+  background: var(--bloom-contact-action-fill);
+}
 ${PRESSABLE} {
   outline: none;
   cursor: pointer;

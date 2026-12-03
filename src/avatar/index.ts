@@ -12,5 +12,5 @@ export type {
   AvatarRingConfig,
 } from './types';
 export { defaultAvatarSource } from './default-avatar';
-export { AVATAR_LIVE_SIZE, AVATAR_SIZES, resolveAvatarTint } from './initials';
+export { AVATAR_LIVE_SIZE, AVATAR_SIZES, getInitials, resolveAvatarTint } from './initials';
 export type { AvatarTint } from './initials';

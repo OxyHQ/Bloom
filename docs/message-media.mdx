@@ -232,6 +232,12 @@ Avatar, name, handle, and two EQUAL actions. "Message" and "Add" are the same
 size of decision, and ranking one with a filled button puts a second accent
 surface inside an accent surface. Only the actions are pressable.
 
+A compiled DOM contact card can call `createDOMContactAction(paint)` from
+`@oxy.so/bloom/message-media` for each action. Pass the result of
+`resolveMessageMediaPaint`, append the button's visible label and bind its click
+and message-hold handlers. The button shares its hover fill and focus ring with
+`ContactMessage`.
+
 ## `PollMessage`
 
 ```tsx
