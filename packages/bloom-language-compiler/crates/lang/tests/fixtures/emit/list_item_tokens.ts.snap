@@ -1,0 +1,25 @@
+import { VStack, inlineView } from "@oxy.so/bloom-language/core";
+import { ListItem, MailRow } from "@oxy.so/bloom-language/list";
+
+interface Sender {
+  readonly name: string;
+}
+
+interface Mail {
+  readonly sender: Sender;
+  readonly subject: string;
+}
+
+const $view0 = ListItem("Ana").supporting("Design").supportingLines("adaptive").density("compact");
+const $view1 = ListItem("Bo").supporting("Ops").supportingLines(2).density("comfortable");
+const $view2 = ListItem("Cy");
+const $view3 = MailRow({ sender: { name: "Dee" }, subject: "Hi" }).supportingLines("adaptive").density("compact");
+export interface RowsProps {
+  readonly wide: boolean;
+}
+export const Rows = inlineView(function Rows(props: RowsProps) {
+"use no memo";
+const { wide } = props;
+return VStack($view0, $view1, $view2.supportingLines(wide ? ("adaptive") : 1).density("compact"), $view3);
+});
+
