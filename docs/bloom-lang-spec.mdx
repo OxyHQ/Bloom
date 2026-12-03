@@ -510,6 +510,13 @@ unlabelled one `_0`, `_1`. TS builds and reads such values as it does any union 
 a `switch` matches a value TS built. The tag field is `kind`, or the one `@jsTag("type")` before
 the enum names (the codemod writes it from the TS union it migrates); a payload label equal to it
 is B0217. Natively the enum is a plain enum (a Kotlin sealed class, a Swift enum).
+`@discriminator("type")` makes it flat: each case holds one unlabelled struct (else B0106), whose
+fields sit beside the tag, in TS (`({ type: "image" } & ImageMedia) | …`, built `{ ...media, type:
+"image" }`, the case's value bound as the struct) and on the wire when it is `Codable` (decoded by
+the tag, the struct from the same object; encoded as the struct's fields with the tag first). A
+struct field named as the tag is B0217. A struct bound out of such a case is the case's value
+itself, so at runtime it still carries the tag field: a serializer outside Bloom's codec (a TS
+`JSON.stringify`) writes it too.
 
 `Option<T>` is written `T?`: `none` (Swift's `nil`), `x ?? fallback`, `x?.field`, `x?.method(…)`, `f?.(…)`,
 `if let v = x { … }`. A `?.` short-circuits the rest of its chain, as in JS: in
@@ -2008,11 +2015,20 @@ semantics then assume the TS side does not change that object in place after han
 React prop or a query cache's data is not. Elsewhere the struct is made of its declared fields
 alone, a copy (`{ id: user.id, username: user.username }`), each nested part that is its struct
 already passed as it is (within a `Hashable` struct, whose key reads every field, each level is
-copied); a TS `null` in an optional field is `none` there. A field that does not fit is B0201,
-naming it. Natively it is a construction of the struct, field by field. A struct with a fixed `let`
-is always a copy, which writes the literal whatever the TS object holds. A struct with a `@rest`
-field needs no TS field for it and is always a copy that keeps the TS object's other keys, which are
-its own (`{ ...fan, id: fan.id }`).
+copied); a TS `null` in an optional field is `none` there. A field the struct requires and the TS
+type lacks is B0201, naming it; one it has, of a type Bloom reads as another (a TS enum for a
+`String`, a tuple for a list), is TypeScript's to check: the value, passed or copied, is emitted
+`satisfies` the struct. Natively it is a construction of the struct, field by field. A struct with
+a fixed `let` is always a copy, which writes the literal whatever the TS object holds. A struct
+with a `@rest` field needs no TS field for it and is always a copy that keeps the TS object's
+other keys, which are its own (`{ ...fan, id: fan.id }`).
+
+**A Bloom struct where a TS struct is expected** (a TS function's `post: Post`, a shared types
+package's own type): it fits as TS checks it, when each field the TS type requires is one of the
+struct's stored fields of a fitting type. One it has, of a type Bloom reads as another, is
+TypeScript's to check (`(post satisfies Post)`, tsc's error at the `.bloom` span under `bloom check
+--tsc`); a required field the struct lacks is B0201, naming it. TS's weak type (every field
+optional) needs one field in common.
 
 ## 11. What bloomc emits
 

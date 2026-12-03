@@ -1,0 +1,21 @@
+export interface PostAuthor {
+  readonly id: string;
+  readonly handle: string;
+}
+export interface Post {
+  readonly id: string;
+  scheduledAt?: string | undefined;
+  readonly tags: readonly string[];
+  readonly author: PostAuthor;
+  readonly visibility: Audience;
+}
+export declare function isScheduled(post: Post): boolean;
+export declare function anyPastDue(posts: readonly Post[]): boolean;
+export declare function load(id: string): Post;
+export type Audience = "public" | "followers";
+export declare const Audience: { readonly everyone: "public"; readonly followers: "followers" };
+export interface Scheduled {
+  readonly id: string;
+  readonly visibility: Audience;
+}
+export declare function scheduled(id: string): Scheduled;

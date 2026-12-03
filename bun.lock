@@ -131,13 +131,10 @@
     },
     "packages/bloom-language": {
       "name": "@oxy.so/bloom-language",
-      "version": "2.14.0",
-      "devDependencies": {
-        "@oxy.so/bloom": "file:../..",
-      },
+      "version": "2.15.0",
       "peerDependencies": {
         "@expo/ui": ">=58.0.0",
-        "@oxy.so/bloom": ">=24.1.0",
+        "@oxy.so/bloom": ">=24.5.0",
         "expo": "*",
         "expo-blur": "*",
         "expo-glass-effect": ">=58.0.0",

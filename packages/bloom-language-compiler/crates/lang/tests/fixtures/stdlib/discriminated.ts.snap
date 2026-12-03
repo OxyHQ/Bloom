@@ -1,0 +1,55 @@
+import { type Codec, Double$$decode, Double$$encode, Int$$decode, Int$$encode, type JSONValue, Optional$$decode, Optional$$encode, String$$decode, String$$encode, decodingFailure, jsonField, jsonObject, jsonTagged } from "../../.bloom/std/Bloom/JSON.bloom";
+
+export interface ImageMedia {
+  readonly url: string;
+  width?: number | undefined;
+}
+
+export function ImageMedia$$decode(value: unknown, at: string): ImageMedia {
+return { url: String$$decode(jsonField(value, "url", at), "ImageMedia.url"), width: Optional$$decode(jsonField(value, "width", at), "ImageMedia.width", Int$$decode) };
+}
+
+export function ImageMedia$$encode(value: ImageMedia): unknown {
+return jsonObject({ "url": String$$encode(value.url), "width": Optional$$encode(value.width, Int$$encode) });
+}
+
+export const ImageMedia$$self: Codec<ImageMedia> = { decode: ImageMedia$$decode, encode: ImageMedia$$encode };
+
+export interface VideoMedia {
+  readonly url: string;
+  readonly seconds: number;
+}
+
+export function VideoMedia$$decode(value: unknown, at: string): VideoMedia {
+return { url: String$$decode(jsonField(value, "url", at), "VideoMedia.url"), seconds: Double$$decode(jsonField(value, "seconds", at), "VideoMedia.seconds") };
+}
+
+export function VideoMedia$$encode(value: VideoMedia): unknown {
+return jsonObject({ "url": String$$encode(value.url), "seconds": Double$$encode(value.seconds) });
+}
+
+export const VideoMedia$$self: Codec<VideoMedia> = { decode: VideoMedia$$decode, encode: VideoMedia$$encode };
+
+export type Media = ({ readonly type: "image" } & ImageMedia) | ({ readonly type: "video" } & VideoMedia);
+
+export function Media$$decode(value: unknown, at: string): Media {
+const $t0 = String$$decode(jsonField(value, "type", at), "Media.type");
+if ($t0 === "image") {
+return { ...(ImageMedia$$decode(value, at)), type: "image" as const };
+} else if ($t0 === "video") {
+return { ...(VideoMedia$$decode(value, at)), type: "video" as const };
+} else {
+return decodingFailure(value, at, "a \"type\" of \"image\", \"video\"");
+}
+}
+
+export function Media$$encode(value: Media): unknown {
+if (value.type === "image") {
+return jsonTagged(ImageMedia$$encode(value), "type", "image");
+} else {
+return jsonTagged(VideoMedia$$encode(value), "type", "video");
+}
+}
+
+export const Media$$self: Codec<Media> = { decode: Media$$decode, encode: Media$$encode };
+

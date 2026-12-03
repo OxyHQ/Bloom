@@ -2553,6 +2553,7 @@ impl<'a> Emitter<'a> {
         }
         let tag = prop_key(&self.enum_tag(def));
         let plain = self.ck.defs[def].is_fieldless();
+        let flat = self.ck.flat_enums.contains(&def);
         variants
             .iter()
             // `@unknownCase(other)`: TS's union is the known values (a TS contract's), the unknown
@@ -2561,6 +2562,14 @@ impl<'a> Emitter<'a> {
             .map(|v| {
                 if plain {
                     return case_literal(v);
+                }
+                // `@discriminator`: the case's struct, its tag beside its fields.
+                if flat && let [(_, payload)] = v.payload.as_slice() {
+                    return format!(
+                        "({{ readonly {tag}: {} }} & {})",
+                        string_literal(&v.name),
+                        self.ts_operand(payload)
+                    );
                 }
                 let mut fields = vec![format!("readonly {tag}: {}", string_literal(&v.name))];
                 fields.extend(
@@ -4262,8 +4271,13 @@ impl<'a> Emitter<'a> {
                                 member_path(subject, &tag),
                                 string_literal(case)
                             ));
-                            for index in 0..variant.payload.len() {
-                                sub(self, index, format!("{subject}.{}", variant.key(index)), &mut tests);
+                            // `@discriminator`: the case's struct is the value itself.
+                            if self.ck.flat_enums.contains(def) && variant.payload.len() == 1 {
+                                sub(self, 0, subject.to_string(), &mut tests);
+                            } else {
+                                for index in 0..variant.payload.len() {
+                                    sub(self, index, format!("{subject}.{}", variant.key(index)), &mut tests);
+                                }
                             }
                         }
                     }
@@ -4582,19 +4596,24 @@ impl<'a> Emitter<'a> {
         // already is the struct at runtime, a plain object (`ts_passes`): no copy, so a field the
         // TS object omits is never read, and the object keeps its identity (a memo's input, a
         // cache key). Else the struct of its declared fields alone, a copy.
-        if let Some((src, dst)) = self.ck.ts_structs.get(&expr.id).cloned()
-            && !self.ts_passes(&src, &dst, &mut Vec::new())
-        {
-            let value = if is_path_text(&out.text) {
-                out.text.clone()
-            } else {
-                let name = self.temp();
-                let mut stmt = Frag::of(format!("const {name} = "));
-                stmt.f(out).s(";");
-                self.push_stmt(stmt);
-                name
-            };
-            out = Frag::of(self.ts_projection(&value, &src, &dst, 0));
+        if let Some((src, dst)) = self.ck.ts_structs.get(&expr.id).cloned() {
+            if !self.ts_passes(&src, &dst, &mut Vec::new()) {
+                let value = if is_path_text(&out.text) {
+                    out.text.clone()
+                } else {
+                    let name = self.temp();
+                    let mut stmt = Frag::of(format!("const {name} = "));
+                    stmt.f(out).s(";");
+                    self.push_stmt(stmt);
+                    name
+                };
+                out = Frag::of(self.ts_projection(&value, &src, &dst, 0));
+            }
+            // A field Bloom reads as of another type: TypeScript checks the value, passed or copied.
+            if self.ck.ts_unchecked.contains(&expr.id) {
+                let ty = self.ts_type(&dst);
+                out = out.wrap("(", &format!(" satisfies {ty})"));
+            }
         }
         // `d.map { … }`: a dictionary's or a set's elements, an array (`elements_of`).
         if let Some(own) = self.ck.elements_of.get(&expr.id) {
@@ -7363,6 +7382,16 @@ impl<'a> Emitter<'a> {
             CallRes::EnumCase(def, index) => {
                 let variant = self.ck.defs[def].variants()[index].clone();
                 let tag = prop_key(&self.enum_tag(def));
+                // `@discriminator`: the struct's fields, then the tag (`{ ...media, type: "image" }`).
+                if self.ck.flat_enums.contains(&def)
+                    && let [arg] = call.args.as_slice()
+                    && call.trailing.is_none()
+                {
+                    let mut out = Frag::of("{ ...");
+                    out.f(self.operand(&arg.value));
+                    out.s(&format!(", {tag}: {} as const }}", string_literal(&variant.name)));
+                    return out;
+                }
                 let mut out = Frag::of(format!("{{ {tag}: {} as const", string_literal(&variant.name)));
                 for (position, arg) in call.args.iter().enumerate() {
                     let slot = match &arg.label {
@@ -9027,6 +9056,12 @@ impl Emitter<'_> {
                         let mut arms = String::new();
                         for variant in variants.iter() {
                             let tag = string_literal(&variant.name);
+                            // `@discriminator`: the values are the case's structs themselves.
+                            if self.ck.flat_enums.contains(def) && variant.payload.len() == 1 {
+                                let same = self.equal(a, b, &substitute(&variant.payload[0].1, args), seen);
+                                arms.push_str(&format!("{ta} === {tag} && {tb} === {tag} ? {same} : "));
+                                continue;
+                            }
                             let parts = (0..variant.payload.len())
                                 .map(|i| {
                                     let key = variant.key(i);

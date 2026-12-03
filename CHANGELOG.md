@@ -1,5 +1,57 @@
 # Changelog
 
+## 24.5.0
+
+`@oxy.so/bloom-language` 2.15.0 ships beside it.
+
+### Added
+
+- `AiChatShell` accepts AppShell’s `frameInset` for adjusting individual edges of the panel frame.
+- Plain chat navigation aligns its toolbar with the top edge of the framed conversation.
+- `AiChatThread` can preserve the reader’s position while a host opens an earlier window, reveal a specific message below its measured header, and report progress during a programmatic scroll.
+- Avatar-shaped selection indicators for list rows and sidebar trees. Hover paints a solid, borderless silhouette, with a circle for Clippo and circular avatars. Selecting the row adds a check.
+- `CallScreen` can present an immersive voice call, with a live caller avatar, an accent-colored stage, and a status notice. Its header and controls adapt to the screen and safe areas. The microphone can stay disabled while a minimised call is connecting.
+- The call stage accepts a full-bleed decorative backdrop behind the controls. In an app panel the backdrop draws directly over the panel material.
+- Add a chat layout to ComposerPill that shares the ChatComposer messaging row and preserves agent controls, uploads, dictation and cancellation. The microphone can stand alone until there is a message to send.
+- `ChatComposer` and `ComposerPill` with the chat layout accept a `replyPreview` slot for a dismissible quote on the same surface as the text field.
+- The chat composer places attachments and dictation beside the growing capsule, with a send control when a message is ready. Use `ComposerEmojiButton` to search and insert emoji at the current selection.
+- The microphone and send control crossfade and resize their slots as the draft changes, with an immediate swap for reduced motion.
+- Composer emoji pickers can stay open across insertions, retaining their search and the insertion point. The picker uses a rounded search field and fades overflowing categories into its backing.
+- `ReactionPicker` can open as a compact capsule at its trigger. Its width follows the available reactions, including the optional button for more.
+- `Sidebar` and `ConversationSidebar` accept `contextualHeader` to show the selection title and actions in their existing `PageHeader`. The brand link and panel commands use Bloom buttons. The toolbar stays in place as the selection changes.
+- `Dialog` and `surfaces.present` take `dismissOnBack`: whether Android Back and Escape close the
+  dialog, apart from a backdrop tap and a drag (`dismissOnBackdrop`). It defaults to
+  `dismissOnBackdrop`, so nothing changes for a dialog that does not set it. A sign-in sheet that a
+  stray tap must not close can still close on Back (`dismissOnBackdrop={false} dismissOnBack`).
+  `BottomSheet`'s `onDismissAttempt` now receives the reason (`'back'`, `'backdrop'` or `'drag'`).
+- Web lists rendered by the Bloom language can share ListItem's hover, focus ring and current-row semantics through `syncDOMListRows` from `@oxy.so/bloom/list`.
+- `MessageBubble` accepts `shape="rounded"` to keep all four corners round throughout a run.
+- Quoted excerpts fit their content, align with the reply text and support keyboard navigation to the original message.
+- Settled text in message and agent reply bubbles uses the width of its longest displayed line, including Markdown links. `Text fitLines` opts rich paragraph children into the same sizing.
+- Add `SidebarSection` for custom sidebar content with the same accessible heading, action lane, and spacing as tree sections.
+- Overlapping avatar groups cut transparent gaps that follow round avatars and animated Gemies on web, iOS and Android. Agent profiles share the same layout and separators.
+
+### Changed
+
+- Android Back and Escape on a `Dialog` whose header shows a back button (a screen's
+  `useDialogHeader({ onBack })`) now do what that button does, a step back inside the dialog,
+  instead of closing the whole dialog. With no back button they close it as before.
+
+### Fixed
+
+- Character avatars keep their space while the first frame loads, preventing a flash of the default photo or initials.
+- Carousel arrows and dots use the full scrollable width when a responsive web layout changes its side padding.
+- Center the search icon in the collapsed navigation control, including wide toolbar slots.
+- Context menus and decorative glyphs keep one-line sidebar rows compact on desktop. Checkbox and menu controls stay centered on the title, and trailing metadata retains its position when selecting a row.
+
+- Expose `useTouchInput` from the hooks entry so chat controls can follow the same primary pointer as lists and menus.
+- Compact list rows without a leading portrait keep their text-driven height during bulk selection. The checkbox stays inside the row, and pressing the full row still toggles selection.
+- Floating chat headers keep the first message below their full measured height, including stacked avatars and titles.
+- On the web, bottom sheets opened with reduced motion now reach their visible position even when the portal mounts after the sheet opens.
+- Anchor the side actions of a centered, stacked PageHeader at the top while the portrait and its padded, sans-serif name capsule extend below the navigation row, with 8pt above pointer controls and the normal touch spacing.
+- Keep the portrait and name in one accessible profile button, with hover, keyboard focus and press feedback confined to the name capsule.
+- Keep a vertical gutter around the rounded workspace while its mobile navigation is open, using the same gutter as the drawer on both web and native.
+
 ## 24.4.0
 
 `@oxy.so/bloom-language` 2.14.0 and `@oxy.so/bloom-language-compiler` 1.22.0 ship beside it.

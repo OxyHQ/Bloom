@@ -16,6 +16,7 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 import type { ReactTestInstance } from 'react-test-renderer';
 
 import { ContextMenu, ContextMenuTrigger } from '../context-menu';
+import { useMessageMediaHold } from '../message-media/context';
 import { LONG_PRESS_MS } from '../floating/LongPressArea';
 
 const RESPONDER_PROPS = [
@@ -145,4 +146,29 @@ it('cancels a hold when the trigger becomes disabled, even if it is enabled agai
   fireEvent(screen.getByLabelText('Message actions'), 'touchStart', at(100));
   act(() => jest.advanceTimersByTime(LONG_PRESS_MS));
   expect(onOpenChange).toHaveBeenCalledWith(true);
+});
+
+it('lets a nested attachment forward its hold to the enabled trigger', () => {
+  const opened = jest.fn();
+  function Attachment() {
+    const hold = useMessageMediaHold();
+    return (
+      <Text onLongPress={hold} testID="attachment">
+        Location
+      </Text>
+    );
+  }
+  const tree = (disabled: boolean) => (
+    <ContextMenu onOpenChange={opened}>
+      <ContextMenuTrigger disabled={disabled}>
+        <Attachment />
+      </ContextMenuTrigger>
+    </ContextMenu>
+  );
+  const screen = render(tree(true));
+  expect(screen.getByTestId('attachment').props.onLongPress).toBeUndefined();
+  screen.rerender(tree(false));
+  fireEvent(screen.getByTestId('attachment'), 'longPress');
+  expect(opened).toHaveBeenCalledTimes(1);
+  expect(opened).toHaveBeenCalledWith(true);
 });

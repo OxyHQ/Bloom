@@ -1,26 +1,20 @@
-error[B0201]: expected `AvatarSource`, found `NoId`
+error[B0201]: `NoId` does not fit `AvatarSource`: it has no `id`
   --> check/struct_to_ts_interface.bloom:24:54
    |
 24 | func missing(_ s: NoId) -> String { placeholderColor(s) }
-   |                                                      ^ this is `NoId`
+   |                                                      ^ a Bloom struct where TS takes `AvatarSource`
    |
-   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
+help: add `id` to the struct, or pass a value of `AvatarSource`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#10-modules-and-interop
 
-error[B0201]: expected `UserHandleInput?`, found `Unrelated`
+error[B0201]: `Unrelated` does not fit `UserHandleInput?`: it has no `username`
   --> check/struct_to_ts_interface.bloom:25:56
    |
 25 | func weak(_ u: Unrelated) -> String { normalizedHandle(u) ?? "" }
-   |                                                        ^ this is `Unrelated`
+   |                                                        ^ a Bloom struct where TS takes `UserHandleInput?`
    |
-   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
-
-error[B0201]: expected `AvatarSource`, found `WrongType`
-  --> check/struct_to_ts_interface.bloom:26:57
-   |
-26 | func wrong(_ w: WrongType) -> String { placeholderColor(w) }
-   |                                                         ^ this is `WrongType`
-   |
-   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
+help: add `username` to the struct, or pass a value of `UserHandleInput?`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#10-modules-and-interop
 
 error[B0201]: expected `Other`, found `Card`
   --> check/struct_to_ts_interface.bloom:27:36

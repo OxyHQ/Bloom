@@ -47,6 +47,20 @@ describe('root modular panels', () => {
       expect(screen.getByTestId('local-draft').props.value).toBe('keep local React state');
     },
   );
+  it('constrains a fixed split to the viewport while a deck keeps its scrollable content size', () => {
+    const panels = [{ id: 'chat', content: <Native.TextInput testID="draft" /> }];
+    const shell = (mode: 'split' | 'deck') => (
+      <AppShell testID="shell" panelLayout={{ mode, panels }} />
+    );
+    const tree = render(shell('split'), { wrapper });
+    const viewport = () => tree.getByTestId('shell-panels-scroll');
+    expect(viewport().props.scrollEnabled).toBe(false);
+    expect(resolvedStyle(viewport().props.contentContainerStyle)).toMatchObject({ flex: 1 });
+    tree.rerender(shell('deck'));
+    expect(viewport().props.scrollEnabled).toBe(true);
+    expect(resolvedStyle(viewport().props.contentContainerStyle)).toMatchObject({ flexGrow: 1 });
+    expect(resolvedStyle(viewport().props.contentContainerStyle).flex).toBeUndefined();
+  });
   it('reports visibility as resolved on native layout hosts', () => {
     function Probe() {
       const panel = useAppShellPanel();

@@ -1,0 +1,11 @@
+// A Bloom `Post` where TS takes its own `Post`: it has each field TS requires, so Bloom passes
+// it, and TypeScript checks the rest. `visibility` is a `String` here, wider than TS's union:
+// tsc's error, at this span.
+import { postKey } from "@/post"
+
+public struct Post {
+  public let id: String
+  public let visibility: String
+}
+
+public func keyOf(_ post: Post) -> String { postKey(post) }
