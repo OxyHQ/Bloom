@@ -17,6 +17,19 @@ enum BloomLeading: Sendable, Equatable {
   }
 }
 
+/// Named tracking steps are relative to each run's font size. Explicit pixel steps are points on iOS.
+public enum BloomTracking: Sendable, Equatable {
+  case em(Double)
+  case points(Double)
+
+  func resolved(for size: Double) -> Double {
+    switch self {
+    case .em(let ratio): size * ratio
+    case .points(let points): points
+    }
+  }
+}
+
 /// A resolved text style: what a `Text` draws with.
 public struct BloomTextStyle: Sendable, Equatable {
   public var family: String

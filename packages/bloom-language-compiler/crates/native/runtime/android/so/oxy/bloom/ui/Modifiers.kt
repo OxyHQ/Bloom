@@ -30,10 +30,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
@@ -339,6 +343,20 @@ fun Modifier.bloomCorner(radius: Dp, side: CornerSide = CornerSide.all): Modifie
 fun Modifier.bloomClipped(clipped: Boolean = true): Modifier = if (clipped) clipToBounds() else this
 
 fun Modifier.bloomOpacity(value: Double): Modifier = alpha(value.toFloat())
+
+fun Modifier.bloomTestID(value: String): Modifier = testTag(value)
+
+enum class LiveRegion { none, polite, assertive }
+
+fun Modifier.bloomLiveRegion(value: LiveRegion = LiveRegion.polite): Modifier =
+  if (value == LiveRegion.none) this else semantics {
+    liveRegion = if (value == LiveRegion.polite) LiveRegionMode.Polite else LiveRegionMode.Assertive
+  }
+
+/** A fixed turn changes drawing only; the view keeps its original layout bounds. */
+fun Modifier.bloomRotation(value: Rotation): Modifier = rotate(value.degrees)
+fun Modifier.bloomRotation(value: String): Modifier =
+  bloomRotation(Rotation.valueOf(if (value.firstOrNull()?.isDigit() == true) "_$value" else value))
 
 /**
  * `.aspectRatio(r)`: the view's width over its height. A ratio that is not above 0 or not finite

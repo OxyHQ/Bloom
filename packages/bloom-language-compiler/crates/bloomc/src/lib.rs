@@ -10,6 +10,7 @@
 //! bloom test [filter]
 //! bloom add <package> [--from <version>] [--npm <npm-package>]
 //! bloom bind <npm-package>[@version] [--name <Name>]
+//! bloom migrate [--write] [--report] [--print] [--jobs N] <paths…>
 //! bloom migrate --from 0.x [--check] [--jobs N] <paths…>
 //! bloom gen illustrations <dir>… --out <dir> [--check]
 //! bloom lsp
@@ -40,6 +41,7 @@ mod illustrations;
 mod json;
 mod library;
 mod lsp;
+mod migrate;
 mod navigation;
 mod parallel;
 mod project;
@@ -62,6 +64,7 @@ const USAGE: &str = "usage:
   bloom test [filter]
   bloom add <package> [--from <version>] [--npm <npm-package>]
   bloom bind <npm-package>[@version] [--name <Name>]
+  bloom migrate [--write] [--report] [--print] [--jobs N] <paths…>
   bloom migrate --from 0.x [--check] [--jobs N] <paths…>
   bloom gen illustrations <dir>… --out <dir> [--check]
   bloom lsp
@@ -114,6 +117,9 @@ struct Args {
     from: Option<String>,
     npm: Option<String>,
     name: Option<String>,
+    write: bool,
+    report: bool,
+    print: bool,
     /// `patch --abi <record>`: the store build's ABI record the patch is compiled against.
     abi: Option<PathBuf>,
     /// `patch --cold-start`: the patch applies at the next cold start (new layouts allowed).
@@ -139,6 +145,9 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--check" => args.check = true,
             "--fix" => args.fix = true,
             "--fix-only" => args.fix_only = true,
+            "--write" => args.write = true,
+            "--report" => args.report = true,
+            "--print" => args.print = true,
             "--no-cache" => args.no_cache = true,
             "--dev" => args.dev = true,
             "--lib" => args.lib = true,
@@ -199,6 +208,17 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             flag if flag.starts_with('-') => return Err(format!("unknown flag {flag}")),
             path => args.paths.push(path.into()),
         }
+    }
+    // `--write`, `--report` and `--print` are `migrate`'s (of `.tsx` modules), and `--check` of a
+    // migration is `--from 0.x`'s: another command would ignore them.
+    let tsx_migration = args.command == "migrate" && args.from.is_none();
+    for (set, flag) in [(args.write, "--write"), (args.report, "--report"), (args.print, "--print")] {
+        if set && !tsx_migration {
+            return Err(format!("{flag} is for `migrate` of .tsx modules (without --from)"));
+        }
+    }
+    if args.check && args.command == "migrate" && args.from.is_none() {
+        return Err("--check is for `migrate --from 0.x`; `migrate` without --write changes nothing".into());
     }
     // A store release is the app bundle and the APKs of `build android` alone: `run` would
     // install the bundle, and the web and Expo builds make no store artifacts.
@@ -344,7 +364,11 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
         "migrate" => match args.from.as_deref() {
             Some("0.x") => build::migrate(&args.paths, args.check, jobs),
             Some(other) => Err(format!("migrate --from {other}: only 0.x is known")),
-            None => Err("migrate needs --from 0.x".to_string()),
+            // Embedded-language `.tsx` modules to Bloom 2.0 (ADR 0002, phase D).
+            None => migrate::migrate(
+                &args.paths,
+                &migrate::MigrateOptions { jobs, write: args.write, report: args.report, print: args.print },
+            ),
         },
         "gen" => match args.paths.split_first() {
             Some((what, dirs)) if what.as_os_str() == "illustrations" => {
@@ -415,6 +439,22 @@ mod tests {
     }
 
     #[test]
+    fn migrate_flags_are_only_for_migrate() {
+        let a = args("migrate --write --report --print src").unwrap();
+        assert!(a.write && a.report && a.print);
+        assert!(args("migrate --from 0.x --check src").unwrap().check);
+        for line in [
+            "fmt --write x",
+            "check --report x",
+            "build web --print",
+            "migrate --from 0.x --write src",
+            "migrate --check src",
+        ] {
+            assert!(args(line).is_err(), "{line}");
+        }
+    }
+
+    #[test]
     fn store_is_a_release() {
         let a = args("build android --store").unwrap();
         assert!(a.store && a.release);
@@ -433,6 +473,7 @@ mod tests {
     #[test]
     fn rejects_unknown_flags_and_bad_counts() {
         assert!(args("fmt --write x").is_err());
+        assert!(args("fmt --overwrite x").is_err());
         assert!(args("check -j 0 x").is_err());
         assert!(args("new --template").is_err());
         assert!(args("").is_err());

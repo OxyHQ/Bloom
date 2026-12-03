@@ -1,0 +1,12 @@
+// `f?.(x)` inside a longer chain stays the optional call TS wrote (`window.matchMedia?.(q).matches`):
+// where `matchMedia` is absent the chain is `none`, never a throw at module load.
+
+import { window } from "js"
+
+private let canHover = window != none && window.matchMedia?.("(any-hover: hover)")?.matches == true
+
+public struct Hover: View {
+  var body: some View {
+    Text(canHover ? "hover" : "touch")
+  }
+}

@@ -1,0 +1,35 @@
+// A mutation whose input TS destructures (jobs/mine): Bloom's `Mutation` takes the record,
+// `{ (arg: { id: String, action: JobAction }) in let { id, action } = arg … }`; `onMutate` is the
+// perform's start; `jobs[action](id)` over the local union is a `switch` of its cases; a
+// dependency list reads the mutation.
+
+import { jobs } from "./jobs"
+
+private enum JobAction: String {
+  case publish
+  case pause
+}
+
+public struct Jobs: View {
+  @State private var pendingId: String? = none
+  @State private var actionMutation = Mutation(
+    onSettled: { pendingId = none },
+  ) { arg: { id: String, action: JobAction } in
+    let { id, action } = arg
+    pendingId = id
+    switch action {
+    case .publish:
+      return try await jobs.publish(id)
+    case .pause:
+      return try await jobs.pause(id)
+    }
+  }
+  let run = { id: String, kind: JobAction in actionMutation.start({ id: id, action: kind }) }
+
+  var body: some View {
+    VStack {
+      Text(pendingId ?? "idle")
+      Button(Text("Publish")).disabled(actionMutation.isPending).onPress { run("a", .publish) }
+    }
+  }
+}

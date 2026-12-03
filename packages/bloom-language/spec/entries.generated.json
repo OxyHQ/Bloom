@@ -124,15 +124,20 @@
       "AppLayout",
       "Destination",
       "Panel",
+      "Redirect",
       "Sheet",
+      "Slot",
       "Stack",
       "TabView",
       "layout",
       "navigate",
+      "push",
+      "replace",
       "routeParam",
       "routeParams",
       "screen",
-      "usePathname"
+      "usePathname",
+      "useScreenFocus"
     ],
     "screen-host": [
       "ScreenHost",

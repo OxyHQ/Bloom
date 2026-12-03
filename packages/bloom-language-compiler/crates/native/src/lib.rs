@@ -26,6 +26,26 @@ pub mod android;
 pub mod kotlin;
 pub mod swift;
 
+/// `text` with each whole identifier `name` replaced by `with`.
+pub(crate) fn replace_ident(text: &str, name: &str, with: &str) -> String {
+    let ident = |c: char| c.is_alphanumeric() || c == '_';
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(name) {
+        let before = rest[..at].chars().next_back().or_else(|| out.chars().next_back());
+        let after = rest[at + name.len()..].chars().next();
+        out.push_str(&rest[..at]);
+        if !before.is_some_and(ident) && !after.is_some_and(ident) {
+            out.push_str(with);
+        } else {
+            out.push_str(name);
+        }
+        rest = &rest[at + name.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Where a backend's output goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {

@@ -88,6 +88,13 @@ export interface ControlDraw {
   readonly room?: InsetRoom;
   /** A language child, drawn where the control is. */
   render(child: Child): ReactNode;
+  /**
+   * A language child the control draws only later (an `ErrorBoundary`'s
+   * fallback): drawn where the control is, reading the environment and the
+   * theme there when the tree did not, so the tree need not read them for a
+   * view it may never draw.
+   */
+  later(child: Child): ReactNode;
   /** Runs of a text (strings and spans), drawn as runs of the text the control is in. */
   runs(runs: TextRuns): ReactNode;
   /**

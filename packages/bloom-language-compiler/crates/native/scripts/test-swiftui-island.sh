@@ -6,16 +6,17 @@ compiler=$(cd "$native/../.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/bloom-swiftui-island.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 module=IslandKeyedSuggestions
-mkdir -p "$work/fixture/Sources/$module" "$work/fixture/Sources/NewSkill" "$work/fixture/Sources/SettingsChoiceCheck" "$work/check"
+mkdir -p "$work/fixture/Sources/$module" "$work/fixture/Sources/NewSkill" "$work/fixture/Sources/ControlFace" "$work/fixture/Sources/SettingsChoiceCheck" "$work/check"
 cp "$native/tests/golden-swift/island_keyed_suggestions.bloom" "$work/fixture/Sources/$module/Choices.bloom"
 cp "$native/tests/golden-swift/settings_form.bloom" "$work/fixture/Sources/NewSkill/Form.bloom"
+cp "$native/tests/apple-island/ControlFace.bloom" "$work/fixture/Sources/ControlFace/Control.bloom"
 cp "$native/tests/golden-swift/settings_choice.bloom" "$work/fixture/Sources/SettingsChoiceCheck/Form.bloom"
 cat > "$work/fixture/Package.bloom" <<MANIFEST
-let package = Package(name: "IslandFixture", platforms: [.iOS(17)], targets: [.module("$module", native: .island), .module("NewSkill", native: .island), .module("SettingsChoiceCheck")])
+let package = Package(name: "IslandFixture", platforms: [.iOS(17)], targets: [.module("$module", native: .island), .module("NewSkill", native: .island), .module("ControlFace", native: .island), .module("SettingsChoiceCheck")])
 MANIFEST
 cp -R "$native/tests/apple-island/." "$work/check/"
 cargo run --locked --manifest-path "$compiler/Cargo.toml" -p bloom_native --bin bloom-native -- \
-  emit --target swiftui "$work/fixture" --module "$module,NewSkill,SettingsChoiceCheck" --swift-package "$work/check/Generated"
+  emit --target swiftui "$work/fixture" --module "$module,NewSkill,ControlFace,SettingsChoiceCheck" --swift-package "$work/check/Generated"
 (
   cd "$work/check"
   xcodegen generate --quiet

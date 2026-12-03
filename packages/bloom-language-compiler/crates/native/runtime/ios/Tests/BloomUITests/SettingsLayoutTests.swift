@@ -46,6 +46,19 @@ import Testing
     #expect(large.width > long.width)
   }
 
+  @Test func compactIconButtonShapesKeepTheirTouchGeometry() throws {
+    let icon = BloomUI.Button(BloomUI.Icon(.download)).size(.xs)
+    func bounds(_ shape: Tokens.ButtonShape) throws -> CGSize {
+      let image = try #require(ImageRenderer(content: icon.shape(shape)).cgImage)
+      return CGSize(width: image.width, height: image.height)
+    }
+    #expect(try bounds(.circle) == CGSize(width: 24, height: 24))
+    #expect(try bounds(.pill) == CGSize(width: 36, height: 24))
+    #expect(try bounds(.fit).width >= 24)
+    let title = try #require(ImageRenderer(content: BloomUI.Button(BloomUI.Text("Open library")).size(.xs).shape(.circle)).cgImage)
+    #expect(title.width > 24)
+  }
+
   @Test func innerTextUsesItsOwnSizeAndLeading() throws {
     let content = BloomUI.Text("Details")
       .bloomFont(14).bloomLeading(20)

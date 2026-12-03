@@ -54,6 +54,7 @@ object Space {
   val _384: Dp = 384.dp
   val _400: Dp = 400.dp
   val _420: Dp = 420.dp
+  val _422: Dp = 422.dp
   val _440: Dp = 440.dp
   val _448: Dp = 448.dp
   val _480: Dp = 480.dp
@@ -101,48 +102,59 @@ object Corner {
 }
 
 /** An icon's size (`spec.scales.iconSize`). */
-enum class IconSize(val dp: Dp) { _10(10.dp), _11(11.dp), _13(13.dp), _14(14.dp), _15(15.dp), _17(17.dp), _18(18.dp), _21(21.dp), _22(22.dp), _40(40.dp), _44(44.dp), _64(64.dp), _96(96.dp), _2xs(8.dp), xs(12.dp), sm(16.dp), md(20.dp), lg(24.dp), xl(28.dp), _2xl(32.dp), _3xl(48.dp) }
+enum class IconSize(val dp: Dp) { _10(10.dp), _11(11.dp), _13(13.dp), _14(14.dp), _15(15.dp), _17(17.dp), _18(18.dp), _21(21.dp), _22(22.dp), _31(31.dp), _40(40.dp), _44(44.dp), _64(64.dp), _96(96.dp), _2xs(8.dp), xs(12.dp), sm(16.dp), md(20.dp), lg(24.dp), xl(28.dp), _2xl(32.dp), _3xl(48.dp) }
+
+/** A fixed turn in degrees about the visual centre (spec.scales.rotation). */
+enum class Rotation(val degrees: Float) { _45(45f), _135(135f), none(0f), quarter(90f), half(180f) }
 
 /** An avatar's size (`spec.scales.avatarSize`). */
 enum class AvatarSize(val dp: Dp) { xs(20.dp), sm(24.dp), md(32.dp), lg(36.dp), xl(40.dp) }
 
 /** The type ramp, the spec's `typeRamp`: each family at each weight, and the family's regular; then the size rungs (`spec.scales.fontSize`). */
 object Font {
-  private fun ramp(size: Int, line: Int, tracking: Double, weight: Int) =
-    TextStyle(fontSize = size.sp, lineHeight = line.sp, letterSpacing = (tracking / size).em, fontWeight = FontWeight(weight))
+  // A display step (`display = true`) carries Bloom's display face as its family's marker
+  // (`BloomFonts.displayFace`): the text draws it in BlomusModernus, the rest in Inter.
+  private fun ramp(size: Int, line: Int, tracking: Double, weight: Int, display: Boolean = false) =
+    TextStyle(
+      fontSize = size.sp,
+      lineHeight = line.sp,
+      letterSpacing = (tracking / size).em,
+      fontWeight = FontWeight(weight),
+      fontFamily = if (display) BloomFonts.displayFace else null,
+    )
 
-  val largeTitleRegular = ramp(64, 80, 0.0, 400)
-  val largeTitleMedium = ramp(64, 80, 0.0, 500)
-  val largeTitleSemibold = ramp(64, 80, 0.0, 600)
-  val largeTitleBold = ramp(64, 80, 0.0, 700)
-  val display1Regular = ramp(56, 72, 0.0, 400)
-  val display1Medium = ramp(56, 72, 0.0, 500)
-  val display1Semibold = ramp(56, 72, 0.0, 600)
-  val display1Bold = ramp(56, 72, 0.0, 700)
-  val display2Regular = ramp(48, 64, 0.0, 400)
-  val display2Medium = ramp(48, 64, 0.0, 500)
-  val display2Semibold = ramp(48, 64, 0.0, 600)
-  val display2Bold = ramp(48, 64, 0.0, 700)
-  val display3Regular = ramp(40, 54, 0.0, 400)
-  val display3Medium = ramp(40, 54, 0.0, 500)
-  val display3Semibold = ramp(40, 54, 0.0, 600)
-  val display3Bold = ramp(40, 54, 0.0, 700)
-  val display4Regular = ramp(32, 44, 0.0, 400)
-  val display4Medium = ramp(32, 44, 0.0, 500)
-  val display4Semibold = ramp(32, 44, 0.0, 600)
-  val display4Bold = ramp(32, 44, 0.0, 700)
-  val title1Regular = ramp(24, 34, 0.0, 400)
-  val title1Medium = ramp(24, 34, 0.0, 500)
-  val title1Semibold = ramp(24, 34, 0.0, 600)
-  val title1Bold = ramp(24, 34, 0.0, 700)
-  val title2Regular = ramp(20, 26, 0.0, 400)
-  val title2Medium = ramp(20, 26, 0.0, 500)
-  val title2Semibold = ramp(20, 26, 0.0, 600)
-  val title2Bold = ramp(20, 26, 0.0, 700)
-  val title3Regular = ramp(18, 24, 0.0, 400)
-  val title3Medium = ramp(18, 26, 0.0, 500)
-  val title3Semibold = ramp(18, 26, 0.0, 600)
-  val title3Bold = ramp(18, 26, 0.0, 700)
+  val largeTitleRegular = ramp(64, 80, 0.0, 400, display = true)
+  val largeTitleMedium = ramp(64, 80, 0.0, 500, display = true)
+  val largeTitleSemibold = ramp(64, 80, 0.0, 600, display = true)
+  val largeTitleBold = ramp(64, 80, 0.0, 700, display = true)
+  val display1Regular = ramp(56, 72, 0.0, 400, display = true)
+  val display1Medium = ramp(56, 72, 0.0, 500, display = true)
+  val display1Semibold = ramp(56, 72, 0.0, 600, display = true)
+  val display1Bold = ramp(56, 72, 0.0, 700, display = true)
+  val display2Regular = ramp(48, 64, 0.0, 400, display = true)
+  val display2Medium = ramp(48, 64, 0.0, 500, display = true)
+  val display2Semibold = ramp(48, 64, 0.0, 600, display = true)
+  val display2Bold = ramp(48, 64, 0.0, 700, display = true)
+  val display3Regular = ramp(40, 54, 0.0, 400, display = true)
+  val display3Medium = ramp(40, 54, 0.0, 500, display = true)
+  val display3Semibold = ramp(40, 54, 0.0, 600, display = true)
+  val display3Bold = ramp(40, 54, 0.0, 700, display = true)
+  val display4Regular = ramp(32, 44, 0.0, 400, display = true)
+  val display4Medium = ramp(32, 44, 0.0, 500, display = true)
+  val display4Semibold = ramp(32, 44, 0.0, 600, display = true)
+  val display4Bold = ramp(32, 44, 0.0, 700, display = true)
+  val title1Regular = ramp(24, 34, 0.0, 400, display = true)
+  val title1Medium = ramp(24, 34, 0.0, 500, display = true)
+  val title1Semibold = ramp(24, 34, 0.0, 600, display = true)
+  val title1Bold = ramp(24, 34, 0.0, 700, display = true)
+  val title2Regular = ramp(20, 26, 0.0, 400, display = true)
+  val title2Medium = ramp(20, 26, 0.0, 500, display = true)
+  val title2Semibold = ramp(20, 26, 0.0, 600, display = true)
+  val title2Bold = ramp(20, 26, 0.0, 700, display = true)
+  val title3Regular = ramp(18, 24, 0.0, 400, display = true)
+  val title3Medium = ramp(18, 26, 0.0, 500, display = true)
+  val title3Semibold = ramp(18, 26, 0.0, 600, display = true)
+  val title3Bold = ramp(18, 26, 0.0, 700, display = true)
   val headlineRegular = ramp(16, 22, 0.0, 400)
   val headlineMedium = ramp(16, 22, 0.0, 500)
   val headlineSemibold = ramp(16, 22, 0.0, 600)
@@ -163,14 +175,14 @@ object Font {
   val caption2Medium = ramp(11, 15, 0.2, 500)
   val caption2Semibold = ramp(11, 15, 0.2, 600)
   val caption2Bold = ramp(11, 15, 0.2, 700)
-  val largeTitle = ramp(64, 80, 0.0, 400)
-  val display1 = ramp(56, 72, 0.0, 400)
-  val display2 = ramp(48, 64, 0.0, 400)
-  val display3 = ramp(40, 54, 0.0, 400)
-  val display4 = ramp(32, 44, 0.0, 400)
-  val title1 = ramp(24, 34, 0.0, 400)
-  val title2 = ramp(20, 26, 0.0, 400)
-  val title3 = ramp(18, 24, 0.0, 400)
+  val largeTitle = ramp(64, 80, 0.0, 400, display = true)
+  val display1 = ramp(56, 72, 0.0, 400, display = true)
+  val display2 = ramp(48, 64, 0.0, 400, display = true)
+  val display3 = ramp(40, 54, 0.0, 400, display = true)
+  val display4 = ramp(32, 44, 0.0, 400, display = true)
+  val title1 = ramp(24, 34, 0.0, 400, display = true)
+  val title2 = ramp(20, 26, 0.0, 400, display = true)
+  val title3 = ramp(18, 24, 0.0, 400, display = true)
   val headline = ramp(16, 22, 0.0, 400)
   val body = ramp(14, 20, 0.0, 400)
   val body2 = ramp(13, 18, 0.0, 400)
@@ -265,6 +277,7 @@ object Colors {
   val warning: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.warning
   val warningText: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.warningText
   val error: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.error
+  val onError: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.errorForeground
   val info: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.info
   val mutedFill: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.muted
   val card: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.card

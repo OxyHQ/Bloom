@@ -110,9 +110,17 @@ public struct Button<Label: View>: View {
   var action: (@MainActor () -> Void)?
   var side: Tokens.ControlSize = .md
   var appearance: Tokens.ButtonStyle = .solid
+  var buttonShape: Tokens.ButtonShape?
   var tone: Tokens.Tone? = nil
   var isLoading = false
   var isDisabled = false
+  var isPressed = false
+  var accessibilityTitle: String?
+  var fixedWidth: CGFloat?
+  var fixedHeight: CGFloat?
+  var cornerRadius: CGFloat?
+  var fillOverride: BloomColor?
+  var inkOverride: BloomColor?
   @Environment(\.bloomPalette) private var palette
 
   public init(action: @escaping @MainActor () -> Void, @ViewBuilder label: () -> Label) {
@@ -169,23 +177,50 @@ public struct Button<Label: View>: View {
     return prefix + ((appearance == .solid || appearance == .glassProminent) ? "Foreground" : "SubtleForeground")
   }
 
+  @ViewBuilder private var coloredLabel: some View {
+    if let inkOverride { label.bloomForeground(inkOverride) }
+    else { label.bloomForeground(themeKey: inkKey) }
+  }
+
   public var body: some View {
     let m = metrics
-    return label
+    let shape = RoundedRectangle(cornerRadius: cornerRadius ?? 9999, style: .circular)
+    let iconShape = label is Text ? nil : buttonShape
+    let iconWidth: CGFloat? = switch iconShape { case .circle: m.height; case .pill: m.height * 1.5; default: nil }
+    let button = coloredLabel
       .bloomFont(m.font)
       .bloomWeight(m.weight)
-      .bloomForeground(themeKey: inkKey)
       .opacity(isLoading ? 0 : 1)
       .overlay {
         if isLoading {
           SwiftUI.ProgressView().controlSize(.small).tint(palette.color(inkKey))
         }
       }
-      .padding(.horizontal, m.padding + m.labelPadding)
-      .frame(minHeight: m.height)
-      .bloomPress(material, in: Capsule(), pressedFill: appearance == .plain ? "primarySubtle" : nil) { action?() }
+      .padding(.horizontal, iconWidth == nil ? m.padding + m.labelPadding : 0)
+      .frame(minWidth: buttonShape == .fit ? m.height : nil, minHeight: m.height)
+      .frame(width: fixedWidth ?? iconWidth, height: fixedHeight ?? (iconWidth == nil ? nil : m.height))
+      .background {
+        if let fillOverride { shape.fill(palette.color(fillOverride)) }
+      }
+      .bloomPress(material, in: shape, pressedFill: appearance == .plain ? "primarySubtle" : nil) { action?() }
+      // A custom ButtonStyle draws its own disabled face, including author-supplied colours.
+      .opacity(isDisabled ? 0.5 : 1)
       .disabled(isDisabled || isLoading)
+      .accessibilityAddTraits(isPressed ? .isSelected : [])
+    if let accessibilityTitle { button.accessibilityLabel(accessibilityTitle) } else { button }
   }
+
+  /// Keep the hit target, VoiceOver element and its styled face on the same native control.
+  public func shape(_ shape: Tokens.ButtonShape) -> Self { var b = self; b.buttonShape = shape; return b }
+  public func pressed(_ value: Bool = true) -> Self { var b = self; b.isPressed = value; return b }
+  public func bloomLabel(_ text: String) -> Self { var b = self; b.accessibilityTitle = text; return b }
+  public func bloomFrame(width: Double? = nil, height: Double? = nil) -> Self {
+    var b = self; b.fixedWidth = width.map { CGFloat($0) }; b.fixedHeight = height.map { CGFloat($0) }; return b
+  }
+  public func bloomBackground(_ fill: BloomColor) -> Self { var b = self; b.fillOverride = fill; return b }
+  public func bloomCorner(_ token: Tokens.Corner) -> Self { bloomCorner(token.value ?? 0) }
+  public func bloomCorner(_ points: Double) -> Self { var b = self; b.cornerRadius = points; return b }
+  public func bloomForeground(_ ink: BloomColor) -> Self { var b = self; b.inkOverride = ink; return b }
 
   public func loading(_ value: Bool = true) -> Self { var b = self; b.isLoading = value; return b }
   public func bloomDisabled(_ value: Bool = true) -> Self { var b = self; b.isDisabled = value; return b }

@@ -24,6 +24,8 @@ targets:
       - package: Fixture
         product: NewSkill
       - package: Fixture
+        product: ControlFace
+      - package: Fixture
         product: SettingsChoiceCheck
       - package: BloomRuntime
         product: BloomUI

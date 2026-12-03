@@ -1,0 +1,13 @@
+// A TS component's one-line builder holding a value of a type Bloom cannot read (`lane.name`
+// of a hook TS infers) is its children as JSX's `{lane.name}` is, never a node `$render` drops.
+import { LaneItem, useLanes } from "@/lanes"
+
+public struct LanePicker: View {
+  let lanes = useLanes().lanes
+
+  var body: some View {
+    VStack {
+      for lane in lanes { LaneItem(value: lane.id) { lane.name }.id(lane.id) }
+    }
+  }
+}

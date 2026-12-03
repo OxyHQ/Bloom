@@ -2,6 +2,7 @@ import SwiftUI
 import BloomUI
 import IslandKeyedSuggestions
 import NewSkill
+import ControlFace
 import SettingsChoiceCheck
 
 @main
@@ -9,6 +10,7 @@ struct IslandCheck: App {
   init() {
     IslandKeyedSuggestions__register()
     NewSkill__register()
+    ControlFace__register()
     registerMeasuredNote()
     registerHostedPanel()
   }
@@ -19,8 +21,12 @@ struct IslandCheck: App {
         ChoicesCheckScreen()
       } else if ProcessInfo.processInfo.arguments.contains("-host-slots") {
         HostedPanelCheck()
+      } else if ProcessInfo.processInfo.arguments.contains("-test-map") {
+        PressCheck()
       } else if ProcessInfo.processInfo.arguments.contains("-measure") {
         MeasuredPanel()
+      } else if ProcessInfo.processInfo.arguments.contains("-test-control") {
+        NativeControlScreen()
       } else if ProcessInfo.processInfo.arguments.contains("-test-form") {
         NativeFormScreen()
       } else {
@@ -94,6 +100,19 @@ private struct CompiledForm: UIViewControllerRepresentable {
   }
 }
 
+private struct NativeControlScreen: View {
+  @State private var active = false
+  @State private var selected = false
+
+  var body: some View {
+    SwiftUI.VStack {
+      BloomIslandRoot(name: "ControlFace", props: "{\"active\":\(active),\"selected\":\(selected)}") { name, _ in
+        if name == "onToggle" { selected.toggle() }
+      }
+      SwiftUI.Button("Enable control") { active = true }
+    }
+  }
+}
 
 private struct ChoicesCheckScreen: View {
   @State private var value = "legacy"
@@ -110,6 +129,20 @@ private struct ChoicesCheckScreen: View {
       }.frame(height: 76)
       SwiftUI.Text("Changes \(changes)").accessibilityIdentifier("choice-count")
       SwiftUI.Button("Lock choice") { locked = true }
+    }
+  }
+}
+
+private struct PressCheck: View {
+  @State private var opens = 0
+  @State private var holds = 0
+  var body: some View {
+    SwiftUI.VStack {
+      SwiftUI.Text("Open location")
+        .bloomFrame(width: .full, height: 100.0)
+        .bloomOnPress { opens += 1 }
+        .bloomOnLongPress { holds += 1 }
+      SwiftUI.Text("\(opens) opens, \(holds) holds").accessibilityIdentifier("receipts")
     }
   }
 }

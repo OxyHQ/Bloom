@@ -19,6 +19,8 @@ public struct BloomInk: Sendable, Equatable {
   public var font: Tokens.Font? = nil
   var pointSize: Double? = nil
   var leading: BloomLeading? = nil
+  var tracking: BloomTracking? = nil
+  var textCase: Tokens.TextCase? = nil
   public var weight: Tokens.Weight? = nil
   var foregroundSource: BloomForeground? = nil
   public var foreground: BloomColor? {
@@ -80,6 +82,14 @@ extension View {
 
   public func bloomWeight(_ weight: Tokens.Weight) -> some View {
     transformEnvironment(\.bloomInk) { $0.weight = weight }
+  }
+
+  public func bloomTracking(_ token: Tokens.Tracking) -> some View {
+    bloomTracking(.em(token.value))
+  }
+
+  public func bloomTracking(_ amount: BloomTracking) -> some View {
+    transformEnvironment(\.bloomInk) { $0.tracking = amount }
   }
 
   /// The ink of the subtree's text and glyphs: a colour role (`.foregroundStyle(.muted)`),
@@ -169,14 +179,25 @@ extension View {
     padding(edge.set, CGFloat(points))
   }
 
-  /// `.grow()`: `flex: 1` in a Bloom stack (grow 1, shrink 1, basis 0).
-  public func bloomGrow() -> some View {
-    transformFlex { $0.grow = 1; $0.shrink = 1; $0.zeroBasis = true }
+  /// Bloom's flex utilities write the same factors as the shared language scale.
+  @ViewBuilder public func bloomFlex(_ token: Tokens.Flex) -> some View {
+    switch token {
+    case .one: layoutValue(key: FlexGrowKey.self, value: 1)
+        .layoutValue(key: FlexShrinkKey.self, value: 1).layoutValue(key: FlexZeroBasisKey.self, value: true)
+    case .auto: layoutValue(key: FlexGrowKey.self, value: 1)
+        .layoutValue(key: FlexShrinkKey.self, value: 1).layoutValue(key: FlexZeroBasisKey.self, value: false)
+    case .initial: layoutValue(key: FlexGrowKey.self, value: 0)
+        .layoutValue(key: FlexShrinkKey.self, value: 1).layoutValue(key: FlexZeroBasisKey.self, value: false)
+    case .none: layoutValue(key: FlexGrowKey.self, value: 0)
+        .layoutValue(key: FlexShrinkKey.self, value: 0).layoutValue(key: FlexZeroBasisKey.self, value: false)
+    case .grow: layoutValue(key: FlexGrowKey.self, value: 1)
+    }
   }
 
-  /// `.shrink(.normal)`: `flexShrink`.
+  public func bloomGrow() -> some View { bloomFlex(.one) }
+
   public func bloomShrink(_ shrink: Tokens.Shrink = .normal) -> some View {
-    transformFlex { $0.shrink = shrink.value }
+    layoutValue(key: FlexShrinkKey.self, value: shrink.value)
   }
 
   /// `.frame(width: .full)`, `.frame(width: .lg)`, `.frame(height: …)`.
@@ -187,6 +208,14 @@ extension View {
   /// `.frame(width: 120)`: points.
   public func bloomFrame(width: Double? = nil, height: Double? = nil) -> some View {
     frame(width: width.map { CGFloat($0) }, height: height.map { CGFloat($0) })
+  }
+
+  /// A relative or tokenised axis can be paired with a measured axis.
+  public func bloomFrame(width: Tokens.Length, height: Double) -> some View {
+    FrameHost(width: width, height: nil, content: frame(height: CGFloat(height)))
+  }
+  public func bloomFrame(width: Double, height: Tokens.Length) -> some View {
+    FrameHost(width: nil, height: height, content: frame(width: CGFloat(width)))
   }
 
   /// `.aspectRatio(r)`: the height is the width over `r` (React Native's `aspectRatio`).
@@ -209,7 +238,11 @@ extension View {
   /// `.border(.border, .hairline)`, `.border(.border, .hairline, .bottom)`: a line in a colour
   /// role, inside the view's bounds (React Native's border), round with the view's corner.
   public func bloomBorder(_ color: BloomColor, _ width: Tokens.BorderWidth = .hairline, _ edge: Tokens.BorderEdge = .all) -> some View {
-    modifier(BorderPaint(color: color, width: width, edge: edge))
+    modifier(BorderPaint(color: color, points: width.value, edge: edge))
+  }
+
+  public func bloomBorder(_ color: BloomColor, _ points: Double, _ edge: Tokens.BorderEdge = .all) -> some View {
+    modifier(BorderPaint(color: color, points: points, edge: edge))
   }
 
   /// `.offset(x: -16)`: moved where it is drawn, its room kept.
@@ -225,6 +258,13 @@ extension View {
     }
   }
 
+  public func bloomRotation(_ token: Tokens.Rotation) -> some View { rotationEffect(.degrees(token.value)) }
+  public func bloomRotation(_ degrees: Double) -> some View { rotationEffect(.degrees(degrees)) }
+
+  public func bloomLiveRegion(_ policy: Tokens.LiveRegion) -> some View {
+    environment(\.bloomLiveRegion, policy)
+  }
+
   public func bloomOpacity(_ opacity: Double) -> some View { self.opacity(opacity) }
 
   public func bloomOpacity(_ opacity: Tokens.Opacity) -> some View { self.opacity(opacity.value) }
@@ -235,19 +275,15 @@ extension View {
   }
 
   /// `.onPress { … }` on a view that is not a control: a plain press (no paint, no haptic).
-  public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> some View {
-    bloomPress(.flat, in: Rectangle(), action: action)
+  public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> BloomPressTarget<Self> {
+    BloomPressTarget(label: self, tap: action, hold: nil)
   }
 
-  public func bloomOnLongPress(_ action: @escaping @MainActor () -> Void) -> some View {
-    onLongPressGesture(perform: action)
+  @ViewBuilder public func bloomOnLongPress(_ action: (@MainActor () -> Void)?) -> some View {
+    if let action { onLongPressGesture(perform: action) } else { self }
   }
 
-  func transformFlex(_ change: (inout BloomFlex) -> Void) -> some View {
-    var flex = BloomFlex()
-    change(&flex)
-    return FlexHost(flex: flex, content: self)
-  }
+
 }
 
 /// A maximum only constrains the proposal. A short child keeps its ideal width on an
@@ -272,12 +308,32 @@ private struct BloomMaximumSize: Layout {
   }
 }
 
-/// Merges a child's flex factors (`.grow().shrink(.normal)`), outermost wins per field.
-struct FlexHost<Content: View>: View {
-  let flex: BloomFlex
-  let content: Content
-  var body: some View {
-    content.layoutValue(key: BloomFlexKey.self, value: flex)
+/// Keep tap, hold and VoiceOver activation on the same hit area. SwiftUI's exclusive
+/// gesture lets an enclosing ScrollView win a drag and prevents tap after a successful hold.
+public struct BloomPressTarget<Label: View>: View {
+  let label: Label
+  let tap: @MainActor () -> Void
+  let hold: (@MainActor () -> Void)?
+
+  public func bloomOnLongPress(_ action: (@MainActor () -> Void)?) -> Self {
+    BloomPressTarget(label: label, tap: tap, hold: action)
+  }
+
+  @ViewBuilder public var body: some View {
+    if let hold {
+      label.contentShape(Rectangle())
+        .gesture(LongPressGesture().exclusively(before: TapGesture()).onEnded { value in
+          switch value {
+          case .first: hold()
+          case .second: tap()
+          }
+        })
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { tap() }
+    } else {
+      label.bloomPress(.flat, in: Rectangle(), action: tap)
+    }
   }
 }
 
@@ -319,7 +375,7 @@ extension EnvironmentValues {
 
 struct BorderPaint: ViewModifier {
   let color: BloomColor
-  let width: Tokens.BorderWidth
+  let points: Double?
   let edge: Tokens.BorderEdge
   @Environment(\.bloomPalette) private var palette
   @Environment(\.bloomCornerRadius) private var radius
@@ -328,7 +384,7 @@ struct BorderPaint: ViewModifier {
 
   func body(content: Content) -> some View {
     // `hairline` is React Native's `StyleSheet.hairlineWidth`: one device pixel.
-    let w = CGFloat(width.value ?? Double(1 / scale))
+    let w = max(0, CGFloat(points ?? Double(1 / scale)))
     let ink = palette.color(color)
     return content.overlay {
       switch edge {

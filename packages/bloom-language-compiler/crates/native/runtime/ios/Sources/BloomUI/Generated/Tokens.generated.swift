@@ -755,7 +755,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
   }
 
-  /// `color`: 33 token(s).
+  /// `color`: 34 token(s).
   public enum Color: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -777,6 +777,7 @@ public enum Tokens {
     case warning = "warning"
     case warningText = "warningText"
     case error = "error"
+    case onError = "onError"
     case info = "info"
     case mutedFill = "mutedFill"
     case card = "card"
@@ -819,6 +820,7 @@ public enum Tokens {
       case .warning: "warning"
       case .warningText: "warningSubtleForeground"
       case .error: "error"
+      case .onError: "errorForeground"
       case .info: "info"
       case .mutedFill: "contrast50"
       case .card: "card"
@@ -908,7 +910,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .teal }
   }
 
-  /// `colorRole`: 33 token(s).
+  /// `colorRole`: 34 token(s).
   public enum ColorRole: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -930,6 +932,7 @@ public enum Tokens {
     case warning = "warning"
     case warningText = "warningText"
     case error = "error"
+    case onError = "onError"
     case info = "info"
     case mutedFill = "mutedFill"
     case card = "card"
@@ -971,6 +974,7 @@ public enum Tokens {
       case .warning: "warning"
       case .warningText: "warningSubtleForeground"
       case .error: "error"
+      case .onError: "errorForeground"
       case .info: "info"
       case .mutedFill: "contrast50"
       case .card: "card"
@@ -1476,12 +1480,13 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
   }
 
-  /// `flex`: 4 token(s).
+  /// `flex`: 5 token(s).
   public enum Flex: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case auto = "auto"
     case initial = "initial"
     case none = "none"
     case grow = "grow"
+    case one = "1"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .auto }
@@ -2643,7 +2648,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .grip }
   }
 
-  /// `ring`: 34 token(s).
+  /// `ring`: 35 token(s).
   public enum Ring: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -2665,6 +2670,7 @@ public enum Tokens {
     case warning = "warning"
     case warningText = "warningText"
     case error = "error"
+    case onError = "onError"
     case info = "info"
     case mutedFill = "mutedFill"
     case card = "card"
@@ -3841,6 +3847,7 @@ extension BloomColor {
   public static var warning: BloomColor { BloomColor(.warning) }
   public static var warningText: BloomColor { BloomColor(.warningText) }
   public static var error: BloomColor { BloomColor(.error) }
+  public static var onError: BloomColor { BloomColor(.onError) }
   public static var info: BloomColor { BloomColor(.info) }
   public static var mutedFill: BloomColor { BloomColor(.mutedFill) }
   public static var card: BloomColor { BloomColor(.card) }

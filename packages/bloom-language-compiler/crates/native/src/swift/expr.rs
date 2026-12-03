@@ -105,8 +105,10 @@ impl Emitter<'_> {
 
     /// A type as the checker writes it, in Swift.
     pub(crate) fn swift_type_text(&self, t: &str) -> String {
-        let t = t.replace("Float", "Double").replace("Unit", "Void");
-        if t.starts_with("async ") { t.trim_start_matches("async ").to_string() } else { t }
+        let text = t.strip_prefix("async ").unwrap_or(t);
+        super::LANGUAGE_RENAMES
+            .iter()
+            .fold(text.to_owned(), |out, (from, to)| crate::replace_ident(&out, from, to))
     }
 
     pub(crate) fn expr(&mut self, e: &Expr) -> String {

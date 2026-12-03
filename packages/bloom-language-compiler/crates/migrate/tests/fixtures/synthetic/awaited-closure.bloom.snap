@@ -1,0 +1,42 @@
+// TS's rejections propagate as they did (main's ruling): an await outside a `try` is `try await`,
+// and the closure or function around it is `async throws`, so an async closure handed to a local
+// function that awaits it rejects into that function's `catch`, and an event handler's rejection
+// stays unhandled, as TS's was. `void (async () => { … })()` is `task { … }`, and an `if` whose
+// test awaits after its head (`c && !(await f())`) awaits with `try`: `c` still short-circuits.
+
+import { confirm, load, save } from "./api"
+
+public struct SaveRow: View {
+  let id: String
+  @State private var error = ""
+  @State private var saved = false
+  func action(_ operation: () -> Promise<Foreign<"unknown">>) async {
+    error = ""
+    do { try await operation() } catch let caught { error = "The action could not be completed." }
+  }
+
+  var body: some View {
+    VStack {
+      Text("Save")
+      .onPress {
+        task {
+          await action(
+            {
+              try await save(id)
+              saved = true
+            },
+          )
+        }
+      }
+      Text("Load").onPress { try await load(id) }
+      Text("Remove")
+      .onPress {
+        task {
+          if saved && !((try await confirm("Remove?"))) { return }
+          saved = false
+        }
+      }
+      Text(saved ? "Saved" : error)
+    }
+  }
+}

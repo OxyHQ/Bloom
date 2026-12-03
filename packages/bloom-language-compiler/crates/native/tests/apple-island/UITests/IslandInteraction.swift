@@ -49,6 +49,37 @@ final class IslandInteraction: XCTestCase {
     XCTAssertTrue(second.isHittable)
   }
 
+  func testLocationTapAndHoldAreMutuallyExclusive() {
+    let app = XCUIApplication()
+    app.launchArguments.append("-test-map")
+    app.launch()
+    let map = app.buttons["Open location"]
+    XCTAssertTrue(map.waitForExistence(timeout: 10))
+    map.press(forDuration: 0.9)
+    XCTAssertEqual(app.staticTexts["receipts"].label, "0 opens, 1 holds")
+    map.tap()
+    XCTAssertEqual(app.staticTexts["receipts"].label, "1 opens, 1 holds")
+  }
+
+  func testIconButtonKeepsItsDrawnTargetStatesAndEvent() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments.append("-test-control")
+    app.launch()
+    let toggle = app.buttons["Toggle audio"]
+    XCTAssertTrue(toggle.waitForExistence(timeout: 15), app.debugDescription)
+    XCTAssertEqual(toggle.frame.width, 76, accuracy: 1)
+    XCTAssertEqual(toggle.frame.height, 76, accuracy: 1)
+    XCTAssertFalse(toggle.isEnabled)
+    let disabledFace = toggle.screenshot().pngRepresentation
+    app.buttons["Enable control"].tap()
+    XCTAssertNotEqual(toggle.screenshot().pngRepresentation, disabledFace)
+    XCTAssertTrue(toggle.isEnabled)
+    XCTAssertFalse(toggle.isSelected)
+    toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.5)).tap()
+    XCTAssertTrue(toggle.isSelected)
+  }
+
   func testAnIntrinsicPanelFitsTheActualWidthContentAndTextScale() {
     continueAfterFailure = false
     let app = XCUIApplication()

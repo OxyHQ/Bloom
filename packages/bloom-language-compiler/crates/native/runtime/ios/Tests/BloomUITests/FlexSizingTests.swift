@@ -15,6 +15,24 @@ import Testing
     #expect(long.height > short.height)
   }
 
+  @Test func numericFlexSharesTheRowAfterAnotherModifierSetsShrink() throws {
+    let row = BloomUI.HStack(alignment: .center, spacing: .none) {
+      SwiftUI.Color.red.frame(height: 4).bloomFlex("1").bloomShrink(.normal)
+      SwiftUI.Color.green.frame(height: 4).bloomFlex(.one)
+    }.frame(width: 80)
+    let image = try #require(ImageRenderer(content: row).cgImage)
+    var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+    try pixels.withUnsafeMutableBytes { bytes in
+      let context = try #require(CGContext(data: bytes.baseAddress, width: image.width, height: image.height,
+        bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+      context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    }
+    #expect(image.width == 80)
+    #expect(pixels[39 * 4] > pixels[39 * 4 + 1])
+    #expect(pixels[40 * 4 + 1] > pixels[40 * 4])
+  }
+
   @Test func spacerPushesTheTrailingViewToTheEdge() throws {
     let row = BloomUI.HStack(alignment: .center) {
       SwiftUI.Spacer(minLength: 0).bloomGrow()
