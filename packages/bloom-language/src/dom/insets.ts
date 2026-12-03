@@ -58,7 +58,7 @@ function probe(): HTMLElement {
     transitionProperty: 'padding',
     transitionDelay: '0s',
   });
-  style.paddingTop = `${fn}(safe-area-inset-top)`;
+  style.paddingTop = `var(--bl-unconsumed-safe-top, ${fn}(safe-area-inset-top))`;
   style.paddingBottom = `${fn}(safe-area-inset-bottom)`;
   style.paddingLeft = `${fn}(safe-area-inset-left)`;
   style.paddingRight = `${fn}(safe-area-inset-right)`;
