@@ -21,6 +21,7 @@
 import { readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
+import { CONNECTION_STATUS_MESSAGES } from '../connection-status/messages';
 import { BLOOM_LANGUAGES } from '../locale';
 import { pickMessages, type MessageCatalog } from '../locale/messages';
 import type { Translations } from '../locale/translations/types';
@@ -189,5 +190,17 @@ describe('message catalogs', () => {
         }
       });
     },
+  );
+});
+
+it('ships the connection notice copy in each native host language', () => {
+  const compiled = require('../../packages/bloom-language-compiler/crates/native/runtime/connection-messages.json');
+  expect(compiled).toEqual(
+    Object.fromEntries(
+      BLOOM_LANGUAGES.map((language) => [
+        language,
+        pickMessages(CONNECTION_STATUS_MESSAGES, language),
+      ]),
+    ),
   );
 });
