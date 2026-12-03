@@ -45,6 +45,7 @@ const { filterColor, parseLook } = await src('surface/filter-color.ts');
 const { resolveAccentColors } = await src('theme/accent-colors.ts');
 const { resolveMenuPalette } = await src('floating/menu-palette.ts');
 const { fontFamilies } = await src('fonts/tokens.ts');
+const { isDisplayVariant } = await src('typography/Typography.tsx');
 const { parseRgba } = await src('theme/color-utils.ts');
 
 const scale = (name: string) =>
@@ -119,6 +120,7 @@ const fontMetrics = metricNames.map((name, index) => {
 function fontRoleCss(): string {
   const roles = [...fontRoles].map(([role, steps]) => {
     const regular = steps.get('regular')!;
+    const face = isDisplayVariant(`${role}-regular`) ? 'display' : 'sans';
     const properties = fontMetrics.flatMap(({ name, variants }, index) => [
       `--bl-ramp-${name}:${regular[index]}px`,
       ...variants.map(
@@ -126,11 +128,13 @@ function fontRoleCss(): string {
           `--bl-${weight}-${name}:${(steps.get(weight)?.[index] ?? regular[index]) - regular[index]}px`,
       ),
     ]);
-    return `[data-bl-font="${role}"]{--bl-text-size:${fontMetrics[0]!.css};${properties.join(';')}}`;
+    return `[data-bl-font="${role}"]{--bl-text-face:var(--bloom-font-${face},${fontFamilies[face]});--bl-text-size:${fontMetrics[0]!.css};${properties.join(';')}}`;
   });
   const weights = [...new Set(fontMetrics.flatMap((m) => m.variants))];
   const [size, leading, tracking] = fontMetrics.map((m) => m.css);
   return [
+    // The enclosing host may be a native-web View, whose own face is Arial.
+    `.bl-text{font-family:var(--bl-text-face,var(--bloom-font-sans,${fontFamilies.sans}))}`,
     ...roles,
     `[data-bl-weight]{${weights.map((w) => `--bl-w-${w}:0`).join(';')}}`,
     ...weights.map((w) => `[data-bl-weight="${w}"]{--bl-w-${w}:1}`),

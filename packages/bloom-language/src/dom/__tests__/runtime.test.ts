@@ -990,6 +990,15 @@ describe('a view exported to React ($reactView)', () => {
       const adopted = sheets.adopted().filter((sheet) => sheet.cssText.includes('.bl-material'));
       expect(adopted).toHaveLength(1);
       expect(adopted[0]?.cssText).toContain(':root.dark{color-scheme:dark}');
+      expect(adopted[0]?.cssText).toContain(
+        '.bl-text{font-family:var(--bl-text-face,var(--bloom-font-sans,',
+      );
+      expect(adopted[0]?.cssText).toContain(
+        '[data-bl-font="title-1"]{--bl-text-face:var(--bloom-font-display,',
+      );
+      expect(adopted[0]?.cssText).toContain(
+        '[data-bl-font="body"]{--bl-text-face:var(--bloom-font-sans,',
+      );
       expect(adopted[0]?.replaceSyncCalls).toBe(1);
       expect(document.querySelector('style#bloom-dom')).toBeNull();
       await act(async () => root.unmount());

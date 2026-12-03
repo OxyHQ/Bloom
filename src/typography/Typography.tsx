@@ -53,7 +53,7 @@ const DISPLAY_FONT_FAMILY = fontFamilyStyle('display');
  * set in BlomusModernus, Oxy's brand face, as `H1`–`H4` are; `title-*` also uses the display face; `headline`, `body` and `caption` remain Inter unless rendered as a semantic Title/Subtitle. The face is a property of the variant, so a screen
  * that asks for a big title gets the brand face without naming it.
  */
-const isDisplayVariant = (variant: string): boolean =>
+export const isDisplayVariant = (variant: string): boolean =>
   variant.startsWith('large-title-') ||
   variant.startsWith('display-') ||
   /^title-[123]-/.test(variant);
