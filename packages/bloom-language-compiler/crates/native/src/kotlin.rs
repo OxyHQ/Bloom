@@ -5770,6 +5770,20 @@ impl<'a> Emitter<'a> {
                 }
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
+                "testID"
+                    if matches!(chain.name, "HStack" | "VStack" | "ZStack" | "Icon")
+                        && let [a] = call.args.as_slice() =>
+                {
+                    layout.push(format!(".bloomTestID({})", self.expr(&a.value)));
+                }
+                // A stack's label describes its whole accessible element, including a press
+                // made from the stack. Its layout function only takes geometry and children.
+                "label"
+                    if matches!(chain.name, "HStack" | "VStack" | "ZStack")
+                        && let [a] = call.args.as_slice() =>
+                {
+                    layout.push(format!(".bloomLabel({})", self.expr(&a.value)));
+                }
                 // `.role(.button)`: what a screen reader calls the view.
                 "role"
                     if let [a] = call.args.as_slice()
