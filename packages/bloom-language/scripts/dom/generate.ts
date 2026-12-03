@@ -625,6 +625,7 @@ needs(
 );
 // The glyphs the runtime draws, from Bloom's own icon components (`icons/remix`).
 const GLYPHS: Record<string, string> = {
+  chevronRight: 'RiArrowRightSLine',
   info: 'RiInformationLine',
   tip: 'RiLightbulbLine',
   warning: 'RiAlertLine',

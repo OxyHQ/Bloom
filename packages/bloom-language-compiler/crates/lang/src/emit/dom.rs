@@ -125,6 +125,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A node's own.
     "title",
     "description",
+    "descriptionLines",
+    "leadingView",
+    "value",
+    "chevron",
     "trailing",
     "wrapControl",
     "size",

@@ -4499,7 +4499,12 @@ function LanguageSheets(): ReactNode {
  * (`drawRead`). It stays one component whatever the tree reads, so a tree that
  * comes to read more keeps its state.
  */
-export function toElement(node: Child, key?: string | number): ReactElement {
+export function toElement(node: Child | ReactElement, key?: string | number): ReactElement;
+export function toElement(node: Child, key?: string | number): ReactElement;
+export function toElement(node: Child | ReactElement, key?: string | number): ReactElement {
+  // Metro's opt-in DOM renderer returns its host element at this same TSX boundary.
+  // Its host adopts the DOM sheet on mount.
+  if (isValidElement(node)) return key === undefined ? node : cloneElement(node, { key });
   adoptLanguageSheet();
   if (isNode(node) && node.kind === 'view' && node.modifiers.length === 0) {
     const view = node.props as ViewNodeProps;

@@ -245,15 +245,69 @@ export function GroupedSectionItem(title: Value<string>): BloomElement {
   const e: BloomElement = el('div', 'bl-item');
   const text = el('div', 'bl-item-text');
   const t = el('div', 'bl-item-title');
+  let trailing: HTMLElement | null = null;
+  let chevron: SVGSVGElement | null = null;
+  let pressable = false;
+  let showChevron: boolean | undefined;
+  let explicitLabel: string | null | undefined;
+  let spokenValue: string | null | undefined;
+  const updateAccessibility = () => {
+    const namedRow = pressable || !trailing;
+    const label = explicitLabel ?? (namedRow ? t.textContent : null);
+    if (label == null) e.removeAttribute('aria-label');
+    else e.setAttribute('aria-label', label);
+    if (namedRow && spokenValue) e.setAttribute('aria-valuetext', spokenValue);
+    else e.removeAttribute('aria-valuetext');
+  };
+  const updateChevron = () => {
+    if (showChevron ?? pressable) {
+      if (!chevron) {
+        chevron = svg(Number(iconSize.sm), 24, GLYPHS.chevronRight ?? '');
+        chevron.classList.add('bl-item-chevron');
+        e.appendChild(chevron);
+      }
+    } else {
+      chevron?.remove();
+      chevron = null;
+    }
+  };
   bind(title, (v) => {
     t.textContent = v ?? '';
+    updateAccessibility();
   });
   text.appendChild(t);
   e.appendChild(text);
-  let trailing: HTMLElement | null = null;
+  const lineLimit = (part: string, count: Value<number>) => {
+    bind(count, (lines) => {
+      e.style.setProperty(`--bl-item-${part}-lines`, String(lines));
+      e.classList.toggle(`bl-item-${part}-unlimited`, lines === 0);
+    });
+  };
   return own(
     e,
     {
+      didAddPress: () => {
+        pressable = true;
+        updateAccessibility();
+        updateChevron();
+      },
+      label: (value: Value<string | null | undefined>) =>
+        bind(value, (label) => {
+          explicitLabel = label;
+          updateAccessibility();
+        }),
+      chevron: (value: Value<boolean> = true) =>
+        bind(value, (visible) => {
+          showChevron = visible;
+          updateChevron();
+        }),
+      lines: (count: Value<number>) => lineLimit('title', count),
+      descriptionLines: (count: Value<number>) => lineLimit('description', count),
+      leadingView: (...views: Child[]) => {
+        const leading = el('div', 'bl-item-leading');
+        insert(leading, views);
+        e.insertBefore(leading, text);
+      },
       description: (description: Value<string | null | undefined>) => {
         const d = el('div', 'bl-item-description');
         bind(description, (v) => {
@@ -262,21 +316,24 @@ export function GroupedSectionItem(title: Value<string>): BloomElement {
         });
         text.appendChild(d);
       },
-      trailing: (control: Node) => {
-        trailing = el('div', 'bl-item-trailing');
-        insert(trailing, control);
-        e.appendChild(trailing);
-      },
-      // `.wrapControl()`: a press anywhere on the row presses its control.
-      wrapControl: () => {
-        e.classList.add('bl-item-wraps');
-        e.addEventListener('click', (event) => {
-          const control = trailing?.querySelector<HTMLElement>(
-            'button, [role=switch], input, select',
-          );
-          if (control && !control.contains(event.target as globalThis.Node)) control.click();
+      value: (value: Value<string | null | undefined>) => {
+        const detail = el('span', 'bl-item-value');
+        bind(value, (v) => {
+          detail.textContent = v ?? '';
+          detail.hidden = v == null || v === '';
+          spokenValue = v;
+          updateAccessibility();
         });
+        e.insertBefore(detail, trailing ?? chevron);
       },
+      trailing: (...controls: Child[]) => {
+        trailing = el('div', 'bl-item-trailing');
+        insert(trailing, controls);
+        e.insertBefore(trailing, chevron);
+        updateAccessibility();
+      },
+      wrapControl: (value: Value<boolean> = true) =>
+        bind(value, (wraps) => e.classList.toggle('bl-item-wraps', wraps)),
     },
     'groupedSectionItem',
   );
