@@ -18,7 +18,9 @@ export interface NativeProps extends ViewProps {
   themeColors?: string;
   /** Measure ideal content height at the width assigned by Yoga, in logical points. */
   measureContent?: boolean;
-  onIslandContentSizeChange?: CodegenTypes.DirectEventHandler<Readonly<{ width: CodegenTypes.Float; height: CodegenTypes.Float }>>;
+  onIslandContentSizeChange?: CodegenTypes.DirectEventHandler<
+    Readonly<{ width: CodegenTypes.Float; height: CodegenTypes.Float }>
+  >;
   onIslandEvent?: CodegenTypes.DirectEventHandler<Readonly<{ name: string; payload: string }>>;
 }
 
