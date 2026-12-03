@@ -1,0 +1,17 @@
+private struct PositionedBubble {
+  let number: Int
+}
+
+private struct EmptyMarker {}
+
+private struct PrivateLabel: View {
+  let number: Int
+  var body: some View { Text("Row") }
+}
+
+public func positionedNumber(_ number: Int) -> Int {
+  let marker = EmptyMarker()
+  let value = PositionedBubble(number: number)
+  let label = PrivateLabel(number: value.number)
+  return value.number
+}

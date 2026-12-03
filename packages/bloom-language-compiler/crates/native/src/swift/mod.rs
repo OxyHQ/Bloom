@@ -465,6 +465,12 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// A file-local type and its synthesized API have the same audience. A nested
+    /// Swift `private init` would instead be callable only from the type itself.
+    fn synthesized_visibility(type_visibility: &str) -> &str {
+        if type_visibility == "private " { "fileprivate " } else { type_visibility }
+    }
+
     pub(crate) fn visibility(v: Visibility) -> &'static str {
         match v {
             Visibility::Private => "private ",
@@ -770,6 +776,7 @@ impl<'a> Emitter<'a> {
         let head = if conforms.is_empty() { String::new() } else { format!(": {}", conforms.join(", ")) };
         let saved = self.enter_type(&s.name.name, !vis.is_empty() && vis != "private ", &conforms);
         let mut out = format!("{attrs}{vis}struct {}{generics}{head} {{\n", kw(&s.name.name));
+        let vis = Self::synthesized_visibility(vis);
         let members: Vec<TypeMember> = s.surface.as_ref().map(|b| b.members.clone()).unwrap_or_default();
         let has_init =
             members.iter().any(|m| matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name == "init"));

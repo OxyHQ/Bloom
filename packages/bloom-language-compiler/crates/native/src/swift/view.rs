@@ -307,6 +307,7 @@ impl Emitter<'_> {
             params.push(format!("@ViewBuilder {}: @escaping {fn_ty}", kw(&name)));
         }
         let clause = without.map(|(_, p)| format!(" where {p} == EmptyView")).unwrap_or_default();
+        let vis = Self::synthesized_visibility(vis);
         let mut out = format!("\n  {vis}init({}){clause} {{\n", params.join(", "));
         for (name, _, _) in self.view_builders.clone() {
             let _ = writeln!(out, "    self.{n} = {n}", n = kw(&name));
