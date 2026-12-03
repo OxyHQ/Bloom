@@ -505,6 +505,10 @@ pub struct CheckResult {
     /// struct's; the emitted value is the TS value itself where the struct is a plain object
     /// (`emit::ts_passes`), else the struct of its declared fields alone, a copy.
     pub ts_structs: HashMap<ExprId, (Ty, Ty)>,
+    /// Of `ts_structs`, the copies whose TS type Bloom reads as another than a field's (a TS enum
+    /// where a string is declared, a tuple where a list): TypeScript decides, the copy emitted
+    /// `satisfies` the struct (rulings file #14).
+    pub ts_unchecked: HashSet<ExprId>,
     /// A `Foreign<"…">` alias the file declares or imports (`typealias Rows = Foreign<"{ … } |
     /// { … }">`): its text (or its mapped union's TS path) → the alias's name, which the emitted
     /// TS writes in its place (the text may name what only the declaring file imports).
@@ -3198,15 +3202,61 @@ impl<'o> Checker<'o> {
             && t.class.is_none()
     }
 
+    /// A Bloom struct where a TS-declared struct is taken (`scheduledDate(post)` with TS's own
+    /// `Post`), through lists and optionals, that `coerce`'s structural rule refused: `None` when
+    /// it is no such pair; `Some(None)` when each of the TS type's required fields is one of the
+    /// struct's (one Bloom reads as of another type: TypeScript decides, `satisfies`); else
+    /// `Some(Some(field))`, the first required field the struct lacks (B0201 names it).
+    fn bloom_to_ts_struct(&self, given: &Ty, want: &Ty) -> Option<Option<String>> {
+        match (self.resolve(given), self.resolve(want)) {
+            (Ty::Adt(s, _), Ty::Adt(t, _)) if s != t => {
+                let (sd, td) = (&self.out.defs[s], &self.out.defs[t]);
+                let pair = matches!(sd.origin, Origin::Local | Origin::Bloom { .. })
+                    && matches!(sd.kind, DefKind::Struct(_))
+                    && sd.class.is_none()
+                    && !self.out.transparent.contains(&s)
+                    && matches!(td.origin, Origin::Ts { .. })
+                    && matches!(td.kind, DefKind::Struct(_));
+                if !pair {
+                    return None;
+                }
+                let (have, want) = (sd.fields(), td.fields());
+                let missing = want
+                    .iter()
+                    .filter(|w| w.default != FieldDefault::Undefined && !matches!(w.ty, Ty::Option(_)))
+                    .find(|w| !have.iter().any(|h| h.name == w.name))
+                    .map(|w| w.name.clone());
+                // TS's weak type (every field optional) needs one in common.
+                let weak = !want.is_empty()
+                    && want
+                        .iter()
+                        .all(|w| w.default == FieldDefault::Undefined || matches!(w.ty, Ty::Option(_)));
+                if weak && !want.iter().any(|w| have.iter().any(|h| h.name == w.name)) {
+                    return Some(Some(want[0].name.clone()));
+                }
+                Some(missing)
+            }
+            (Ty::List(a), Ty::List(b)) | (Ty::Option(a), Ty::Option(b)) => self.bloom_to_ts_struct(&a, &b),
+            (a, Ty::Option(b)) if !matches!(a, Ty::Option(_)) => self.bloom_to_ts_struct(&a, &b),
+            _ => None,
+        }
+    }
+
     /// Whether the TS-typed `src` fits `dst` field by field (`ts_struct`), through optionals and
-    /// lists; else the first field of `dst` that does not.
-    fn ts_fits(&mut self, src: &Ty, dst: &Ty) -> Result<(), String> {
+    /// lists; else the first field of `dst` that does not, and whether TS has no such field at all
+    /// (`true`, a required one) or one Bloom reads as of another type (`false`).
+    fn ts_fits(&mut self, src: &Ty, dst: &Ty) -> Result<(), (String, bool)> {
         self.ts_fits_in(src, dst, &mut Vec::new())
     }
 
     /// `ts_fits`, with the struct pairs being checked (`seen`): a recursive struct (a reply's
     /// `replies: [Reply]`) fits where its pair is being checked already.
-    fn ts_fits_in(&mut self, src: &Ty, dst: &Ty, seen: &mut Vec<(DefId, DefId)>) -> Result<(), String> {
+    fn ts_fits_in(
+        &mut self,
+        src: &Ty,
+        dst: &Ty,
+        seen: &mut Vec<(DefId, DefId)>,
+    ) -> Result<(), (String, bool)> {
         match (self.resolve(src), self.resolve(dst)) {
             (Ty::Adt(s, _), Ty::Adt(d, _)) if seen.contains(&(s, d)) => Ok(()),
             (Ty::Adt(s, _), Ty::Adt(d, args)) if s != d && self.ts_struct(s, d) => {
@@ -3223,12 +3273,17 @@ impl<'o> Checker<'o> {
                     match have.iter().find(|f| f.name == field.name) {
                         Some(given) => {
                             let given = given.ty.clone();
-                            if self.ts_fits_in(&given, &want, seen).is_err() {
-                                return Err(field.name.clone());
+                            if let Err((inner, missing)) = self.ts_fits_in(&given, &want, seen) {
+                                let path = if inner.is_empty() {
+                                    field.name.clone()
+                                } else {
+                                    format!("{}.{inner}", field.name)
+                                };
+                                return Err((path, missing));
                             }
                         }
                         None if matches!(self.resolve(&want), Ty::Option(_)) => {}
-                        None => return Err(field.name.clone()),
+                        None => return Err((field.name.clone(), true)),
                     }
                 }
                 seen.pop();
@@ -3247,7 +3302,7 @@ impl<'o> Checker<'o> {
                 if self.coerce(&a, &b) {
                     Ok(())
                 } else {
-                    Err(String::new())
+                    Err((String::new(), false))
                 }
             }
         }
@@ -7937,7 +7992,14 @@ impl<'o> Checker<'o> {
                 Ok(()) => {
                     self.out.ts_structs.insert(expr.id, (self.zonk(&ty), self.zonk(&want)));
                 }
-                Err(field) => {
+                // A field TS has, of a type Bloom reads as another (a TS enum for a `String`, a
+                // tuple for a list): copied, and TypeScript checks the copy (`satisfies`).
+                Err((_, false)) => {
+                    self.out.ts_structs.insert(expr.id, (self.zonk(&ty), self.zonk(&want)));
+                    self.out.ts_unchecked.insert(expr.id);
+                }
+                // A required field TS does not have at all: Bloom's error says which.
+                Err((field, true)) => {
                     let (shown, wanted) = (self.show(&ty), self.show(&want));
                     self.report(
                         Diagnostic::error(
@@ -8232,9 +8294,30 @@ impl<'o> Checker<'o> {
                 // by the guard Bloom kept, and `string` in TS's own type, which TS checks here.
                 || matches!(self.resolve(&ty), Ty::Option(inner)
                     if !matches!(hint, Ty::Option(_)) && self.is_claim_only(expr) && self.coerce(&inner, &hint))
-                || self.coerce(&ty, &hint);
+                || self.coerce(&ty, &hint)
+                // A Bloom struct where TS takes its own struct type, with each field TS requires,
+                // one Bloom reads as of another type: TypeScript decides (`satisfies`).
+                || (self.bloom_to_ts_struct(&ty, &hint) == Some(None) && {
+                    self.out.foreign_checks.insert(expr.id, self.zonk(&hint));
+                    true
+                });
             if !fits {
-                self.mismatch(expr.span, &ty, &hint);
+                match self.bloom_to_ts_struct(&ty, &hint) {
+                    Some(Some(field)) => {
+                        let (shown, wanted) = (self.show(&ty), self.show(&hint));
+                        self.report(
+                            Diagnostic::error(
+                                "B0201",
+                                expr.span,
+                                format!("{shown} does not fit {wanted}: it has no `{field}`"),
+                            )
+                            .label(format!("a Bloom struct where TS takes {wanted}"))
+                            .help(format!("add `{field}` to the struct, or pass a value of {wanted}"))
+                            .spec("10-modules-and-interop"),
+                        );
+                    }
+                    _ => self.mismatch(expr.span, &ty, &hint),
+                }
             }
         }
         if matches!(self.resolve(&ty), Ty::Async(_)) {
