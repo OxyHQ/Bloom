@@ -1142,6 +1142,7 @@
     "locationPuckMode": ["following", "compass", "navigating"],
     "placeCardStyle": ["row", "detail"],
     "directionsDensity": ["comfortable", "compact"],
+    "supportingLines": ["adaptive"],
     "mailComposeStyle": ["sheet", "docked"],
     "noteToolbarSize": ["md", "sm"],
     "tripCardOrientation": ["auto", "horizontal", "vertical"],
@@ -1309,8 +1310,12 @@
     "meterReveal": { "keys": ["visible", "once", "delay"], "tokens": "duration" }
   },
   "points": {
-    "$comment": "The parameters that take points besides their tokens: a number the view computes as it renders (a size from a prop, a column's width from its container, an inset), as SwiftUI's .frame, .position and .zIndex take any CGFloat and Double. Geometry: a frame's lengths, a pinned view's edges, its stacking order, its offset from where it is laid out (a glyph nudged by a size's own amount); and a padding the view computes (a thread's indent times its depth, a bar's measured height plus a gap), the same rule. An aspect ratio is a number already (a literal 16 / 9 or a media's own ratio), not a token. Spacing between views, type and colour stay tokens, and a number written out is a token ('44'), never a literal (the compiler rejects one).",
-    "params": ["frame", "edges", "zIndex", "padding", "offset"]
+    "$comment": "The parameters that take points besides their tokens: a number the view computes as it renders (a size from a prop, a column's width from its container, an inset), as SwiftUI's .frame, .position and .zIndex take any CGFloat and Double. Geometry: a frame's lengths, a pinned view's edges, its stacking order, its offset from where it is laid out (a glyph nudged by a size's own amount), its turn in degrees (SwiftUI's .rotationEffect(.degrees(angle)), an angle the view computes); and a padding the view computes (a thread's indent times its depth, a bar's measured height plus a gap), the same rule. An aspect ratio is a number already (a literal 16 / 9 or a media's own ratio), not a token. Spacing between views, type and colour stay tokens, and a number written out is a token ('44'), never a literal (the compiler rejects one).",
+    "params": ["frame", "edges", "zIndex", "padding", "offset", "rotation"]
+  },
+  "numbers": {
+    "$comment": "The parameters that take a whole number written out besides their tokens: a count the component takes as a number (a list row's supporting lines, 1 to 3, or adaptive to the row's width). The number is the runtime's own type, never a token ('2'), and its range is TypeScript's to check.",
+    "params": ["supportingLines"]
   },
   "variants": {
     "$comment": [
@@ -2019,7 +2024,7 @@
     "sort": ["tableSort", "value"],
     "emptyState": ["value"],
     "supporting": ["value"],
-    "supportingLines": ["value"],
+    "supportingLines": ["supportingLines"],
     "footnote": ["value"],
     "attachments": ["value"],
     "compactPadding": ["space"],
@@ -2563,7 +2568,8 @@
         "disabled",
         "hoverHighlight",
         "listMarker",
-        "avoidsKeyboard"
+        "avoidsKeyboard",
+        "link"
       ]
     },
     "zstack": {
@@ -2974,6 +2980,7 @@
         "onPress",
         "label",
         "hint",
+        "role",
         "testID",
         "padding",
         "frame",
@@ -4789,6 +4796,7 @@
     },
     "subscriptionPlans": { "constructors": ["SubscriptionPlans"], "modifiers": [] },
     "subscriptionPrice": { "constructors": ["SubscriptionPrice"], "modifiers": [] },
+    "trustBadge": { "constructors": ["TrustBadge"], "modifiers": ["size"], "size": "controlSize" },
     "userHoverCard": { "constructors": ["UserHoverCard"], "modifiers": [] },
     "cardForm": { "constructors": ["CardForm"], "modifiers": ["disabled"] },
     "cardFormCountry": { "constructors": ["CardFormCountry"], "modifiers": ["disabled"] },
@@ -5623,6 +5631,7 @@
     "ShelfSkeleton": ["value?"],
     "SubscriptionPlans": ["binding", "value"],
     "SubscriptionPrice": ["value"],
+    "TrustBadge": ["number"],
     "UserHoverCard": ["string", "value?"],
     "CardForm": ["binding", "value?"],
     "CardFormCountry": ["binding", "value", "value?"],
@@ -5821,6 +5830,7 @@
     "keyboardAvoiding",
     "label",
     "lineNumbers",
+    "link",
     "live",
     "loading",
     "loops",

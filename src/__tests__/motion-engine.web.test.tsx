@@ -1,5 +1,7 @@
 import React, { useRef } from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
+import { useSharedValue } from 'react-native-reanimated';
+import * as web from '../motion/motion-value.web';
 
 import { usePlay } from '../motion/motion-host.web';
 import { defineKeyframes } from '../motion/keyframes';
@@ -168,9 +170,21 @@ describe('Presence on the web', () => {
   });
 });
 
+type BindHost = (node: unknown) => void;
+
+function InstantSheet({ attach }: { attach: (bind: BindHost) => void }) {
+  const travel = web.useMotionValueOf(useSharedValue(844));
+  // The sheet's presentation effect precedes its derived scale and style bindings.
+  React.useEffect(() => web.animateMotionValue(travel, 0, MOTION.slide, true), [travel]);
+  const scale = web.useDerivedMotionValue([travel], (y) => 1 - (0.05 * y) / 844);
+  const { ref } = web.useMotionStyle({ translateY: travel, scale });
+  React.useLayoutEffect(() => {
+    if (ref) attach(ref);
+  }, [attach, ref]);
+  return null;
+}
+
 describe('motion values on the web', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const web = require('../motion/motion-value.web') as typeof import('../motion/motion-value.web');
   type Value = import('../motion/motion-value.web').MotionValue;
 
   function mount() {
@@ -194,6 +208,28 @@ describe('motion values on the web', () => {
     });
     return { node, values: () => values, style: () => style, r };
   }
+
+  it.each(['during commit', 'after presentation'] as const)(
+    'settles an opening sheet when its portal ref attaches %s with reduced motion',
+    (attach) => {
+      const node = { style: { transform: 'translateY(844px) scale(0.95)' } };
+      let bind: BindHost | undefined;
+      let renderer!: TestRenderer.ReactTestRenderer;
+      act(() => {
+        renderer = TestRenderer.create(
+          <InstantSheet
+            attach={(ref) => {
+              bind = ref;
+              if (attach === 'during commit') ref(node);
+            }}
+          />,
+        );
+      });
+      if (attach === 'after presentation') bind?.(node);
+      expect(node.style.transform).toBe('translateY(0px) scale(1)');
+      act(() => renderer.unmount());
+    },
+  );
 
   it('renders the bound style, then writes moves straight to the element with no transition', () => {
     const box = mount();

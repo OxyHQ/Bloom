@@ -1,0 +1,30 @@
+// feed-rows-1's two kotlinc errors: a comparison among a call's arguments (or a list's items) read as
+// type arguments, `f(i < n, i > 0)`; and a struct spread with an argument over it, `Row(..last, b: x)`.
+
+public struct Post: Identifiable, Equatable {
+  public let id: String
+}
+
+public struct FeedPostRow: Identifiable, Equatable {
+  public let item: Post
+  public let sliceKey: String
+  public let isThreadParent: Bool
+  public let isThreadChild: Bool
+  public let replyBranch: String?
+  public var id: String { item.id }
+}
+
+public func rows(_ posts: [Post], _ k: String) -> [FeedPostRow] {
+  let lastIndex = posts.count - 1
+  var out: [FeedPostRow] = []
+  for (i, post) in posts.enumerated() {
+    out.append(FeedPostRow(item: post, sliceKey: k, isThreadParent: i < lastIndex, isThreadChild: i > 0, replyBranch: none))
+  }
+  return out
+}
+
+public func branch(_ last: FeedPostRow, _ b: String) -> FeedPostRow {
+  FeedPostRow(..last, replyBranch: b)
+}
+
+public func flags(_ i: Int, _ n: Int) -> [Bool] { [i < n, i > 0] }

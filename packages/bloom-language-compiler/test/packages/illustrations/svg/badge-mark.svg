@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Every part of Bloom's illustration subset the compiled art in feed.svg.json does not use. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 330" width="384" height="330">
+  <defs>
+    <clipPath id="window">
+      <path d="M10 10h200v200H10Z"/>
+      <path d="M220 40h100v100H220Z"/>
+    </clipPath>
+    <clipPath id="inner">
+      <path d="M0 0h50v50H0Z"/>
+    </clipPath>
+    <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="330" spreadMethod="pad">
+      <stop offset="0%" stop-color="#ABC" data-bloom-paints="stop-color:vivid:40:#aabbcc"/>
+      <stop offset="50%" stop-color="#123456"/>
+      <stop offset="1" stop-color="#fedcba" data-bloom-paints="stop-color:secondary:100:#fedcba"/>
+    </linearGradient>
+  </defs>
+  <path d="M0 0h384v330H0Z" fill="url(#sky)" style="fill:red"/>
+  <g clip-path="url(#window)">
+    <path d="M12 12L200 200"/>
+    <path d="M30 30h40v40H30Z" fill="none" stroke="#f0a" stroke-width="2.5" stroke-linejoin="round" data-bloom-paints="stroke:surface:30:#ff00aa"/>
+    <g transform="matrix(2,0,0,2,-10,5)">
+      <g clip-path="url(#inner)">
+        <path d="M5 5h20v20H5Z" fill="#336699" data-bloom-role="secondary" data-bloom-strength="0" transform="matrix(1 0 0 -1 0 30)"/>
+        <path d="M1 1h4v4H1Z" fill="url(#sky)" stroke="url(#sky)" stroke-linejoin="round"/>
+      </g>
+    </g>
+  </g>
+</svg>

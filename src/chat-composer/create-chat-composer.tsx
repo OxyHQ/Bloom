@@ -23,6 +23,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { RiAttachmentLine } from '../icons/remix/RiAttachmentLine';
+import { RiSendPlaneFill } from '../icons/remix/RiSendPlaneFill';
 import { RiAddLine } from '../icons/remix/RiAddLine';
 import { RiCameraLine } from '../icons/remix/RiCameraLine';
 import { RiEmotionLine } from '../icons/remix/RiEmotionLine';
@@ -31,15 +33,14 @@ import { RiMic2Line } from '../icons/remix/RiMic2Line';
 import { RiSendPlaneLine } from '../icons/remix/RiSendPlaneLine';
 import { useControllableState } from '../hooks/use-controllable-state';
 import { useTextareaAutosize } from '../hooks/use-textarea-autosize';
-import type { WebCssStyle } from '../styles/web-view-style';
+import { ChatComposerBar, ChatComposerControl } from './ChatComposerBar';
+import { CHAT_DISC_SIZE, chatFieldSlot, separatedChatFieldSlot } from './bar-layout';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
 import { TYPE_SCALE } from '../typography/scale';
 import type { ComposerAttachmentStrip as ComposerAttachmentStripComponent } from './ComposerAttachmentStrip';
 import type { ComposerIconButton as ComposerIconButtonComponent } from './ComposerIconButton';
 import {
-  BAR_PADDING,
-  BAR_RADIUS,
   chatComposerLabels,
   CONTROL_SIZE,
   DEFAULT_MAX_LINES,
@@ -152,6 +153,8 @@ export function createChatComposer({
     notice,
     noticeIcon,
     banner,
+    replyPreview,
+    separatedControls = false,
     attachments,
     onRemoveAttachment,
     leading,
@@ -179,7 +182,7 @@ export function createChatComposer({
     style,
     barStyle,
     inputStyle,
-    sendIcon: SendIcon = RiSendPlaneLine,
+    sendIcon,
     testID,
     accessibilityLabel,
   }: ChatComposerProps) {
@@ -312,27 +315,51 @@ export function createChatComposer({
       ],
     );
 
-    const bar: WebCssStyle = {
-      flexDirection: 'row',
-      alignItems: 'flex-end',
-      gap: 2,
-      minHeight: CONTROL_SIZE + BAR_PADDING * 2,
-      borderRadius: BAR_RADIUS,
-      borderWidth: 1,
-      borderColor: palette.border,
-      // A disabled bar changes its FILL rather than its opacity. Dimming the
-      // container compounds with each control's own disabled opacity — 0.55 × 0.4
-      // put the send disc at 0.22, which reads as a rendering fault rather than a
-      // state.
-      backgroundColor: disabled ? palette.inset : palette.surface,
-      paddingLeft: BAR_PADDING,
-      paddingRight: BAR_PADDING,
-      paddingTop: BAR_PADDING,
-      paddingBottom: BAR_PADDING,
-      '--bloom-chat-composer-ring': palette.focusRing,
-    };
-
     const NoticeIcon = noticeIcon ?? RiForbidLine;
+
+    const separate = separatedControls && notice === undefined;
+    const discStyle = separate
+      ? { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border }
+      : undefined;
+    const attachControl =
+      leading ??
+      (onAttachPress ? (
+        <ComposerIconButton
+          icon={separate ? RiAttachmentLine : RiAddLine}
+          size={separate ? CHAT_DISC_SIZE : CONTROL_SIZE}
+          style={discStyle}
+          accessibilityLabel={labels.attach}
+          onPress={onAttachPress}
+          disabled={disabled}
+          iconSize={22}
+          testID={testID ? `${testID}-attach` : undefined}
+        />
+      ) : null);
+    const sendControl = (
+      <ComposerIconButton
+        icon={sendIcon ?? (separate ? RiSendPlaneFill : RiSendPlaneLine)}
+        tone="accent"
+        accessibilityLabel={labels.send}
+        onPress={submit}
+        disabled={disabled || !sendEnabled}
+        iconSize={18}
+        testID={testID ? `${testID}-send` : undefined}
+      />
+    );
+    const micControl = (
+      <ComposerIconButton
+        icon={RiMic2Line}
+        size={separate ? CHAT_DISC_SIZE : CONTROL_SIZE}
+        iconSize={20}
+        style={discStyle}
+        accessibilityLabel={labels.mic}
+        onPress={onMicPress}
+        onPressIn={onMicPressIn}
+        onPressOut={onMicPressOut}
+        disabled={disabled}
+        testID={testID ? `${testID}-mic` : undefined}
+      />
+    );
 
     return (
       <View
@@ -362,7 +389,16 @@ export function createChatComposer({
         ) : null}
 
         {recorder ?? (
-          <View style={[bar, barStyle]} testID={testID ? `${testID}-bar` : undefined}>
+          <ChatComposerBar
+            separatedControls={separate}
+            leadingControl={attachControl}
+            innerAction={showSend ? sendControl : null}
+            trailingControl={!showSend && hasMic ? micControl : undefined}
+            replyPreview={replyPreview}
+            disabled={disabled}
+            style={barStyle}
+            testID={testID ? `${testID}-bar` : undefined}
+          >
             {notice !== undefined ? (
               <View
                 style={{
@@ -394,28 +430,9 @@ export function createChatComposer({
               </View>
             ) : (
               <>
-                {leading ??
-                  (onAttachPress ? (
-                    <ComposerIconButton
-                      icon={RiAddLine}
-                      accessibilityLabel={labels.attach}
-                      onPress={onAttachPress}
-                      disabled={disabled}
-                      iconSize={22}
-                      testID={testID ? `${testID}-attach` : undefined}
-                    />
-                  ) : null)}
+                {separate ? null : attachControl}
 
-                <View
-                  style={{
-                    flexGrow: 1,
-                    flexShrink: 1,
-                    justifyContent: 'center',
-                    minHeight: CONTROL_SIZE,
-                    paddingLeft: 6,
-                    paddingRight: 6,
-                  }}
-                >
+                <View style={separate ? separatedChatFieldSlot : chatFieldSlot}>
                   <TextInput
                     ref={setFieldRef}
                     {...dataHook('bloomChatComposerInput')}
@@ -452,55 +469,39 @@ export function createChatComposer({
                 </View>
 
                 {onCameraPress ? (
-                  <ComposerIconButton
-                    icon={RiCameraLine}
-                    accessibilityLabel={labels.camera}
-                    onPress={onCameraPress}
-                    disabled={disabled}
-                    testID={testID ? `${testID}-camera` : undefined}
-                  />
+                  <ChatComposerControl separated={separate}>
+                    <ComposerIconButton
+                      icon={RiCameraLine}
+                      accessibilityLabel={labels.camera}
+                      onPress={onCameraPress}
+                      disabled={disabled}
+                      testID={testID ? `${testID}-camera` : undefined}
+                    />
+                  </ChatComposerControl>
                 ) : null}
 
-                {emojiSlot ??
-                  (onEmojiPress ? (
-                    <ComposerIconButton
-                      icon={RiEmotionLine}
-                      accessibilityLabel={labels.emoji}
-                      onPress={onEmojiPress}
-                      disabled={disabled}
-                      testID={testID ? `${testID}-emoji` : undefined}
-                    />
-                  ) : null)}
-
-                <View style={{ width: CONTROL_SIZE, height: CONTROL_SIZE, marginLeft: 2 }}>
-                  <SwapLayer shown={showSend}>
-                    <ComposerIconButton
-                      icon={SendIcon}
-                      tone="accent"
-                      accessibilityLabel={labels.send}
-                      onPress={submit}
-                      disabled={disabled || !sendEnabled}
-                      iconSize={18}
-                      testID={testID ? `${testID}-send` : undefined}
-                    />
-                  </SwapLayer>
-                  {hasMic ? (
-                    <SwapLayer shown={!showSend}>
+                <ChatComposerControl separated={separate}>
+                  {emojiSlot ??
+                    (onEmojiPress ? (
                       <ComposerIconButton
-                        icon={RiMic2Line}
-                        accessibilityLabel={labels.mic}
-                        onPress={onMicPress}
-                        onPressIn={onMicPressIn}
-                        onPressOut={onMicPressOut}
+                        icon={RiEmotionLine}
+                        accessibilityLabel={labels.emoji}
+                        onPress={onEmojiPress}
                         disabled={disabled}
-                        testID={testID ? `${testID}-mic` : undefined}
+                        testID={testID ? `${testID}-emoji` : undefined}
                       />
-                    </SwapLayer>
-                  ) : null}
-                </View>
+                    ) : null)}
+                </ChatComposerControl>
+
+                {separate ? null : (
+                  <View style={{ width: CONTROL_SIZE, height: CONTROL_SIZE, marginLeft: 2 }}>
+                    <SwapLayer shown={showSend}>{sendControl}</SwapLayer>
+                    {hasMic ? <SwapLayer shown={!showSend}>{micControl}</SwapLayer> : null}
+                  </View>
+                )}
               </>
             )}
-          </View>
+          </ChatComposerBar>
         )}
 
         {showKeyboardHint && IS_WEB && notice === undefined ? (
@@ -515,5 +516,5 @@ export function createChatComposer({
     );
   }
 
-  return ChatComposer;
+  return Object.assign(ChatComposer, { Bar: ChatComposerBar });
 }

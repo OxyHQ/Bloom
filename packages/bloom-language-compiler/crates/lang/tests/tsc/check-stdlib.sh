@@ -89,6 +89,23 @@ declare module '@oxy.so/bloom-language/screen-host' {
 }
 declare module '@oxy.so/bloom/theme' {
   export function useThemeColor(key: string): string;
+  // What an illustration (illustration-canvas.ts) paints with.
+  export function useTheme(): {
+    colors: { primaryLight: string; tint: string; secondary: string; vivid?: string };
+  };
+  export function parseRgb(color: string): { r: number; g: number; b: number } | null;
+}
+// What an illustration (illustration-canvas.ts) draws with, as far as it names it.
+declare module 'react-native-svg' {
+  import type { ComponentType } from 'react';
+  type Props = Record<string, unknown>;
+  export const Svg: ComponentType<Props>;
+  export const G: ComponentType<Props>;
+  export const Defs: ComponentType<Props>;
+  export const ClipPath: ComponentType<Props>;
+  export const LinearGradient: ComponentType<Props>;
+  export const Stop: ComponentType<Props>;
+  export const Path: ComponentType<Props>;
 }
 TS
 for ts in "$std"/*.ts; do
@@ -96,6 +113,12 @@ for ts in "$std"/*.ts; do
   [ -f "$compiler/stdlib/Bloom/$name" ] && continue
   # tsc reads `./Core.bloom` as the module `./Core`, which the copy is.
   sed -E 's/from "\.\/([A-Za-z]+)\.bloom"/from ".\/\1"/' "$ts" > "$out/$name"
+done
+# Package-compiled fixtures (tests/fixtures/stdlib), against the standard library they import: an
+# `@unknownCase` enum's case outside its TS union, compared and built as the enum.
+for snap in unknown-case; do
+  sed -E 's/from "\.\.\/\.\.\/\.bloom\/std\/Bloom\/([A-Za-z]+)\.bloom"/from ".\/\1"/' \
+    "$here/../fixtures/stdlib/$snap.ts.snap" > "$out/fixture-$snap.ts"
 done
 tsc="${TSC:-$(cd "$compiler/../.." && pwd)/node_modules/.bin/tsc}"
 # `data.ts` is checked against the data layer's own sources (`packages/bloom-data`).

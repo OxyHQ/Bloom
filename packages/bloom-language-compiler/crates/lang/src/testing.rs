@@ -125,9 +125,11 @@ pub fn lower(file: &mut File, source: &str, allowed: bool) -> Vec<Diagnostic> {
         let span = Span::new(0, 0);
         file.imports.push(Import {
             kind: ImportKind::Namespace(Ident { name: NAMESPACE.into(), span }),
+            lazy: false,
             source: RUNTIME.into(),
             source_span: span,
             span,
+            public: false,
         });
     }
     diagnostics

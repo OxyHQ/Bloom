@@ -15,7 +15,7 @@ fun row(action: () -> Unit, label: () -> String): String {
 
 @Composable
 fun Pane(onTap: suspend () -> Unit, modifier: Modifier = Modifier) {
-  val scope = rememberCoroutineScope()
+  val scope = rememberBloomScope()
   val disabled = Environment.disabled
   VStack(modifier = modifier) {
     Text(row(label = { "Go" }, action = { 

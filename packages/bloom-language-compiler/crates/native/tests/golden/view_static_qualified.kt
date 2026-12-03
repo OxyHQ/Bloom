@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 @Composable
 fun Card(title: String?, modifier: Modifier = Modifier) {
-  val fallback = "Untitled"
+  val fallback = Card__fallback
   Text(title ?: Card__fallback, modifier = modifier)
 }
 
@@ -23,7 +23,7 @@ fun cardLabel(title: String?): String {
 
 @Composable
 fun Plain(modifier: Modifier = Modifier) {
-  val spacing = 4L
+  val spacing = Plain__spacing
   Text("${spacing}", modifier = modifier)
 }
 

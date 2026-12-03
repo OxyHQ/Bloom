@@ -39,6 +39,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -52,7 +53,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const [, , consumerArg, ...flags] = process.argv;
@@ -243,34 +244,79 @@ function linkInstalls(installs) {
   }
 }
 
-// A Bun virtual-store package resolves its dependencies through its own
-// node_modules, not necessarily the consumer root. Capture those exact
-// installed packages before moving the published links; never modify them.
-function dependencyTargets(installs, dependencies) {
-  const resolvers = installs
-    .filter((p) => !isMirrorLink(p))
-    .map((p) => createRequire(join(p, 'package.json')));
-  return Object.keys(dependencies ?? {}).map((name) => {
-    let entry;
-    for (const require of resolvers) {
-      try {
-        entry = require.resolve(name);
-        break;
-      } catch {
-        /* try the next workspace */
+function containsDirectory(root, path) {
+  const rel = relative(root, path);
+  return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+// Inspect the manifests in Node's lookup order. Some runtime dependencies expose only
+// ESM or subpaths, so neither require.resolve(name) nor name/package.json is universal.
+function findDependency(origins, name, range, satisfies, accepts = () => true) {
+  for (const origin of origins) {
+    const require = createRequire(join(origin, 'package.json'));
+    for (const search of require.resolve.paths(name) ?? []) {
+      const path = join(search, name);
+      if (!existsSync(join(path, 'package.json'))) continue;
+      const dir = realpathSync(path);
+      if (!accepts(dir)) continue;
+      const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+      if (pkg.name === name && satisfies(pkg.version, range)) return { dir, pkg };
+    }
+  }
+}
+
+// Use the published package's physical context for Bun's virtual-store dependencies. A
+// dependency used by this checkout can be newer than the one the consumer installed. In
+// that case put its actual installed files inside the watched mirror, including runtime
+// dependencies. Peers continue to resolve from the consumer (particularly React).
+function installBuiltDependencies(installs, manifest) {
+  const scriptRequire = createRequire(import.meta.url);
+  // semver is a declared dependency of the repo's react-native development installation.
+  const { satisfies } = createRequire(scriptRequire.resolve('react-native/package.json'))('semver');
+  const consumer = realpathSync(CONSUMER);
+  const origins = [
+    ...new Set([
+      ...installs.map((path) => realpathSync(path)),
+      realpathSync(dirname(MIRROR_HOME)),
+      consumer,
+    ]),
+  ];
+  const moving = installs.filter((path) => !isLink(path)).map((path) => realpathSync(path));
+  const canLink = (path) =>
+    containsDirectory(consumer, path) &&
+    !moving.some((install) => containsDirectory(install, path));
+  const copied = new Map();
+
+  function populate(source, destination, pkg) {
+    const dependencies = { ...pkg.dependencies, ...pkg.optionalDependencies };
+    for (const [name, range] of Object.entries(dependencies)) {
+      const target = join(destination, 'node_modules', name);
+      const installed = findDependency(origins, name, range, satisfies, canLink);
+      mkdirSync(dirname(target), { recursive: true });
+      if (installed) {
+        symlinkSync(relative(realpathSync(dirname(target)), installed.dir), target);
+        continue;
       }
+
+      const local = findDependency([source, ...origins], name, range, satisfies);
+      if (!local) {
+        if (Object.hasOwn(pkg.optionalDependencies ?? {}, name)) continue;
+        throw new Error(`cannot find an installed ${name}@${range} required by ${pkg.name}`);
+      }
+      if (copied.has(local.dir)) {
+        symlinkSync(relative(dirname(target), copied.get(local.dir)), target);
+        continue;
+      }
+      copied.set(local.dir, target);
+      cpSync(local.dir, target, {
+        recursive: true,
+        dereference: true,
+        filter: (path) => !['node_modules', '.git'].includes(basename(path)),
+      });
+      populate(local.dir, target, local.pkg);
     }
-    if (!entry)
-      throw new Error(`cannot resolve built dependency ${name} from the published installation`);
-    let dir = dirname(entry);
-    while (dir !== dirname(dir)) {
-      const manifest = join(dir, 'package.json');
-      if (existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf8')).name === name)
-        return [name, dir];
-      dir = dirname(dir);
-    }
-    throw new Error(`cannot locate package root for built dependency ${name}: ${entry}`);
-  });
+  }
+  populate(realpathSync(BLOOM), MIRROR, manifest);
 }
 
 const installs = checkedInstalls();
@@ -285,7 +331,11 @@ if (built) {
       }),
     );
     const tarball = join(temporary, result[0].filename);
-    const hash = createHash('sha256').update(readFileSync(tarball)).digest('hex');
+    // Older mirrors linked dependencies by name alone, even when the versions differed.
+    const hash = createHash('sha256')
+      .update('versioned-dependencies-v1')
+      .update(readFileSync(tarball))
+      .digest('hex');
     const marker = join(MIRROR_HOME, '.built-sha256');
     const active = installs.some(isMirrorLink);
     if (active && (!existsSync(marker) || readFileSync(marker, 'utf8') !== hash))
@@ -296,12 +346,7 @@ if (built) {
       try {
         execFileSync('tar', ['-xzf', tarball, '-C', MIRROR, '--strip-components=1']);
         const pkg = JSON.parse(readFileSync(join(MIRROR, 'package.json'), 'utf8'));
-        for (const [name, target] of dependencyTargets(installs, pkg.dependencies)) {
-          const link = join(MIRROR, 'node_modules', name);
-          mkdirSync(dirname(link), { recursive: true });
-          symlinkSync(relative(dirname(link), target), link);
-          console.log(`dependency ${name} -> ${target}`);
-        }
+        installBuiltDependencies(installs, pkg);
         writeFileSync(marker, hash);
       } catch (error) {
         rmSync(MIRROR, { recursive: true, force: true });

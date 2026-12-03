@@ -57,6 +57,31 @@ pub(crate) const NODES: &[&str] = &[
     "Section",
 ];
 
+/// The standard library's views drawn with React alone, by their std file: a DOM view that calls one
+/// is B0960 (the React path's element is not a DOM node).
+pub(crate) const REACT_STD_VIEWS: &[(&str, &[&str])] = &[
+    // An illustration: react-native-svg in the app's theme (`illustration-canvas.ts`).
+    ("Illustration.bloom", &["IllustrationView"]),
+];
+
+/// The names `file` imports [`REACT_STD_VIEWS`] by (the standard library's implicit imports).
+pub(crate) fn react_std_views(file: &File) -> HashSet<String> {
+    let mut out = HashSet::default();
+    for import in &file.imports {
+        let ImportKind::Named(specs) = &import.kind else { continue };
+        let Some((_, views)) = REACT_STD_VIEWS
+            .iter()
+            .find(|(std, _)| import.source.ends_with(&format!(".bloom/std/Bloom/{std}")))
+        else {
+            continue;
+        };
+        for spec in specs.iter().filter(|s| views.contains(&s.name.name.as_str())) {
+            out.insert(spec.local().name.clone());
+        }
+    }
+    out
+}
+
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
 pub(crate) const MODIFIERS: &[&str] = &[
     // Layout.
@@ -83,6 +108,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "glass",
     "blur",
     "hidden",
+    // Motion: a turn (`.rotationEffect`'s lowering) and the point it turns about.
+    "rotation",
+    "anchor",
     // Type.
     "font",
     "weight",
@@ -100,6 +128,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A node's own.
     "title",
     "description",
+    "descriptionLines",
+    "leadingView",
+    "value",
+    "chevron",
     "trailing",
     "wrapControl",
     "size",
@@ -147,6 +179,9 @@ const DISABLED_KEEPERS: &[&str] =
 /// A view being emitted for the DOM.
 #[derive(Default)]
 pub(super) struct DomView {
+    /// The base calls of function views already inside their region (`$r(() => f(…).padding())`),
+    /// so the chain's receiver is not a second one.
+    regions: HashSet<ExprId>,
     /// Locals read through a getter, `x()`: states, derived members, body `let`s, row items.
     getters: HashSet<LocalId>,
     /// Props, read where they are used: `$props.title`, with its default when absent.
@@ -185,7 +220,7 @@ impl Emitter<'_> {
         Frag::of("undefined")
     }
 
-    fn dom_unsupported(&mut self, span: Span, what: impl Into<String>) -> Frag {
+    pub(super) fn dom_unsupported(&mut self, span: Span, what: impl Into<String>) -> Frag {
         let what = what.into();
         self.dom_error(
             "B0960",
@@ -339,6 +374,10 @@ impl Emitter<'_> {
         }
         if !v.generics.is_empty() {
             return self.dom_unsupported(v.name.span, "a generic view");
+        }
+        if self.ck.view_handles.contains_key(&name) {
+            return self
+                .dom_unsupported(v.name.span, "a view with a handle (`public func`s or `@Forwarded`)");
         }
         let info = self.ck.views.get(&index).cloned().unwrap_or_default();
         let mut setters = HashMap::default();
@@ -537,6 +576,8 @@ impl Emitter<'_> {
                 let ts = self.ts_type(&ty);
                 let name = js_name(&self.ck.locals[local].name);
                 match state.attr {
+                    // A view with a handle stops at `dom_view_decl`.
+                    StateAttr::Forwarded => {}
                     StateAttr::Ref => {
                         let value =
                             if self.is_view_ref(local) { Frag::of("null") } else { self.expr(&state.value) };
@@ -1052,6 +1093,15 @@ impl Emitter<'_> {
                 }
                 self.dom_select(expr.span, tests, arms, reactive)
             }
+            // A function that returns a view (`filterRow(langs, selected: language)`, a view's
+            // `fn` member) runs once where it is placed: when it reads something reactive, it is a
+            // region built again when that changes, as SwiftUI calls it again with the body.
+            _ if let Some(base) = self.dom_function_view(expr) => {
+                self.dom.as_mut().expect("the view").regions.insert(base);
+                let (prelude, value) = self.dom_with_prelude(|this| this.expr(expr));
+                let r = self.dom_import("$r");
+                Self::dom_thunk(prelude, value).wrap(&format!("{r}("), ")")
+            }
             _ => self.expr(expr),
         }
     }
@@ -1083,7 +1133,7 @@ impl Emitter<'_> {
                 Cond::Let(pattern, value) => {
                     let PatternKind::Bind(name) = &pattern.kind else { return None };
                     let ty = self.ck.pattern_tys.get(&value.span).cloned().unwrap_or(Ty::Unknown);
-                    if !matches!(ty, Ty::Option(_)) {
+                    if !super::unwrapped(&ty) {
                         return None;
                     }
                     let value_reactive = self.dom_reactive(value);
@@ -1114,6 +1164,34 @@ impl Emitter<'_> {
             }
         }
         Some((Frag::join(tests, " && "), reactive))
+    }
+
+    /// The base call of `expr` when it is a function's view (its chain's base a call that is no node, no Bloom view
+    /// and no TS component) whose call reads something reactive: its arguments, or the view's own
+    /// state through a `fn` member. Modifiers bind their own arguments, so only the base counts.
+    fn dom_function_view(&self, expr: &Expr) -> Option<ExprId> {
+        // A view, or a view that may be nothing (`-> View?`, an `if` with no `else`).
+        match self.ck.types.get(&expr.id) {
+            Some(Ty::View(_)) => {}
+            Some(Ty::Option(inner)) if matches!(**inner, Ty::View(_)) => {}
+            _ => return None,
+        }
+        let mut base = expr;
+        loop {
+            match &base.kind {
+                ExprKind::Paren(inner) => base = inner,
+                ExprKind::Call(call) => match self.ck.calls.get(&base.id) {
+                    Some(CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_)) => {
+                        let ExprKind::Field(receiver, _) = &call.callee.kind else { return None };
+                        base = receiver;
+                    }
+                    Some(CallRes::Node(_) | CallRes::View { .. } | CallRes::Component) => return None,
+                    _ if self.dom.as_ref().is_some_and(|d| d.regions.contains(&base.id)) => return None,
+                    _ => return self.dom_reactive(base).then_some(base.id),
+                },
+                _ => return None,
+            }
+        }
     }
 
     /// Arms tried in order: the first whose test holds is drawn (`tests.len()` or one more, the
@@ -1226,10 +1304,25 @@ impl Emitter<'_> {
     /// A call in a view's body under the DOM renderer, or `None` for [`Emitter::call_inner`]'s own.
     pub(super) fn dom_call(&mut self, expr: &Expr, call: &Call) -> Option<Frag> {
         let res = self.ck.calls.get(&expr.id)?.clone();
+        if let ExprKind::Name(name) = &call.callee.kind
+            && self.react_std_views.contains(name.as_str())
+        {
+            return Some(
+                self.dom_unsupported(
+                    call.callee.span,
+                    format!("`{name}`, an illustration (react-native-svg)"),
+                ),
+            );
+        }
         if matches!(res, CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_)) {
             self.dom_provide_chain(expr);
         }
         Some(match res {
+            // A lazy view loads through React's `lazy` and `Suspense` (`import lazy`).
+            CallRes::Deferred | CallRes::Preload => {
+                let what = if res == CallRes::Deferred { "`Deferred`" } else { "`preload`" };
+                return Some(self.dom_unsupported(call.callee.span, format!("{what} (a lazy view's)")));
+            }
             CallRes::Node(ctor) => {
                 if !NODES.contains(&ctor) {
                     return Some(self.dom_unsupported(call.callee.span, format!("`{ctor}`")));
@@ -1406,6 +1499,10 @@ impl Emitter<'_> {
                 out
             }
             CallRes::Component => self.dom_component(expr, call),
+            CallRes::Redirect => {
+                self.dom_unsupported(call.callee.span, "`Redirect(to:)` (the router's redirect)")
+            }
+            CallRes::Slot => self.dom_unsupported(call.callee.span, "`Slot()` (the router's slot)"),
             _ => return None,
         })
     }
@@ -1651,6 +1748,11 @@ impl Emitter<'_> {
     /// `effect { … }` (`.onAppear`, `.onDisappear`): after the view is drawn, again when what it
     /// reads (or its `id:`) changes; its `defer`s are its cleanup.
     fn dom_effect(&mut self, e: &EffectDecl) {
+        if e.focus {
+            let _ = self
+                .dom_unsupported(e.keyword, "`.onScreenFocus`/`.onScreenBlur` (the router's screen focus)");
+            return;
+        }
         let effect = self.dom_import("$effect");
         let deps = match &e.id {
             Some(Expr { kind: ExprKind::Unit, .. }) => Some(Frag::of("() => []")),

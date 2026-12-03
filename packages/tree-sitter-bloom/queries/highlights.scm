@@ -242,6 +242,9 @@
 (import_declaration
   "as" @keyword.import)
 
+(import_declaration
+  "lazy" @keyword.import)
+
 (import_specifier
   [
     "as"

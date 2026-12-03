@@ -1,0 +1,33 @@
+// `.link(href)` on a stack: a link drawn as it is (a profile's Followers count). Alone, a tap opens
+// the address with the platform's opener (`bloomLink`, none: no link); with the stack's own
+// `.onPress` the press replaces the opening, and the stack is announced as a link while `href` is
+// one (`bloomLinkRole`). A role of its own stays the stack's.
+
+public struct Stat: View {
+  let figure: String
+  var href: String? = none
+  var onOpen: (() -> Void)? = none
+
+  var body: some View {
+    VStack {
+      Text(figure)
+      HStack {
+        Text("Followers")
+      }
+      .link("https://mention.org/@nate/followers")
+      .onPress { if let open = onOpen { open() } }
+    }
+    .link(href)
+  }
+}
+
+/// A role of its own stays: the link announces none (with or without a press).
+public struct Labelled: View {
+  var href: String? = none
+  var body: some View {
+    VStack {
+      HStack { Text("Joined") }.link(href).role(.button)
+      HStack { Text("About") }.link(href).onPress {}.role(.button)
+    }
+  }
+}

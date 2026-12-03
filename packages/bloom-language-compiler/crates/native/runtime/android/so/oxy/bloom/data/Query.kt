@@ -465,6 +465,21 @@ class QueryCache {
     }
   }
 
+  /**
+   * Changes the value of every key `where` takes that holds one with `change(old)`; `null` from it
+   * leaves that key alone. A paged key's pages are never given to it: `where` picks keys holding
+   * values of one type.
+   */
+  fun updateWhere(where: (QueryKey) -> Boolean, change: (Any?) -> Any?) = locked {
+    for (entry in matching(KeyFilter(where = where))) {
+      val old = if (entry.state.hasData) entry.state.data else null
+      if (old == null || old is PagedValue) continue
+      val next = change(old) ?: continue
+      remember(entry)
+      write(entry, entry.state.copy(data = replaceEqualDeep(old, next), hasData = true, updatedAt = dataNow(), error = null))
+    }
+  }
+
   /** Marks the matching keys stale; the observed ones are read again now (`active`), every one (`all`) or none. */
   fun invalidate(filter: KeyFilter, refetch: String = "active") = locked {
     for (entry in matching(filter)) {

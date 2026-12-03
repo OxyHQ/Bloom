@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (436), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (437), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 The root, `@oxy.so/bloom-language`, holds the language's views, modifiers and values; each family of nodes is an entry of its own (`@oxy.so/bloom-language/<family>`), so an app's bundle carries only the families it imports. Each node names the module it is imported from.
 
@@ -320,6 +320,7 @@ This page is generated from `packages/bloom-language/spec/language.json` and the
 | [shelfSkeleton](#shelfskeleton) | `ShelfSkeleton` | `@oxy.so/bloom-language/media` |
 | [subscriptionPlans](#subscriptionplans) | `SubscriptionPlans` | `@oxy.so/bloom-language/media` |
 | [subscriptionPrice](#subscriptionprice) | `SubscriptionPrice` | `@oxy.so/bloom-language/media` |
+| [trustBadge](#trustbadge) | `TrustBadge` | `@oxy.so/bloom-language/media` |
 | [userHoverCard](#userhovercard) | `UserHoverCard` | `@oxy.so/bloom-language/media` |
 | [cardForm](#cardform) | `CardForm` | `@oxy.so/bloom-language/card-form` |
 | [cardFormCountry](#cardformcountry) | `CardFormCountry` | `@oxy.so/bloom-language/card-form` |
@@ -476,6 +477,7 @@ Modifiers:
 - [`.hoverHighlight()`](bloom-language-modifiers.mdx#hoverhighlight) `(active?: boolean)`: Bloom's hover wash behind the stack (`SubtleHover`): under the pointer, on the web; or while `active` (a coordinated highlight), on every platform.
 - [`.listMarker()`](bloom-language-modifiers.mdx#listmarker) `(value: ListMarker)`: Web: a list, each child a row behind the marker (an HTML list and its items, `list-style-type`); give it the room for the markers with a leading padding. Native draws no markers, as React Native has none.
 - [`.avoidsKeyboard()`](bloom-language-modifiers.mdx#avoidskeyboard) `(behavior: KeyboardBehavior, offset?: PaddingToken | Points)`: The stack kept above the keyboard: drawn as React Native's own `KeyboardAvoidingView` (no view around it), which moves it out of the keyboard's way by `behavior`: a bottom `padding`, its `height`, or its content moved up (`position`). `offset` is React Native's `keyboardVerticalOffset`, the distance from the window's top to the stack's (a header above it), a space token or a number computed at render. The region a chat's transcript and composer sit in; a whole screen takes `.keyboardAvoiding()`. A stack that takes presses is its press host instead, so the region is the stack around the pressable views.
+- [`.link()`](bloom-language-modifiers.mdx#link) `(href: string | undefined)`: A link to `href`: an anchor on the web (the address on hover, a new tab on a middle or modified click), opened outside the app on native; its `.onPress()` replaces the opening on a plain click or tap (an app's own route), as Expo Router's `<Link asChild>` does. A text or a button is drawn as Bloom's inline link (the primary ink, underlined; its `.foreground()` replaces the ink); a stack is drawn as it is, and `undefined` is no link.
 
 And every universal modifier.
 
@@ -1294,6 +1296,7 @@ Modifiers:
 - [`.onPress()`](bloom-language-modifiers.mdx#onpress) `(value: Press | undefined)`
 - [`.label()`](bloom-language-modifiers.mdx#label) `(value: string | undefined)`
 - [`.hint()`](bloom-language-modifiers.mdx#hint) `(value: string | undefined)`
+- [`.role()`](bloom-language-modifiers.mdx#role) `(value: Role | undefined)`: What the row is to assistive technology (a `link` that opens a page); a pressed row is a `button` otherwise.
 - [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
 - [`.padding()`](bloom-language-modifiers.mdx#padding) `(value: PaddingToken | Points)` or `(edge: Edge, value: PaddingToken | Points)`: A padding token, or points the view computes as it renders (a thread's indent times its depth, a bar's measured height and a gap), as `.frame()` takes; a number written out is a token (`'44'`).
 - [`.frame()`](bloom-language-modifiers.mdx#frame) `(value: FrameSpec)`
@@ -1302,7 +1305,7 @@ Modifiers:
 - [`.alignSelf()`](bloom-language-modifiers.mdx#alignself) `(value: Alignment)`: Its own place across its parent's axis, over the parent's `align`.
 - [`.background()`](bloom-language-modifiers.mdx#background) `(value: InkToken)` or `(value: ViewNode, alignment?: OverlayAlignment)`: A fill: a colour role, or a role at a named opacity (`'primary/10'`); or a view behind it, placed at `alignment` (centred by default).
 - [`.border()`](bloom-language-modifiers.mdx#border) `(value: InkToken | undefined, width?: BorderWidthName, edge?: BorderEdge)`: A border: a colour role (or a role at an opacity, or an app colour), a width (`hairline` by default) and an edge (`all` by default). A colour of `undefined` writes the width alone, so the line keeps the platform's default colour (black natively, react-native-web's own on the web), as a style with a `borderWidth` and no `borderColor` does: `.border(subscribed ? 'border' : undefined, 'thin')`.
-- [`.corner()`](bloom-language-modifiers.mdx#corner) `(value: CornerName, side?: CornerSide)`: Rounds the box: a radius rung, `full`, or `concentric` (the radius of the shape it sits in, less the inset between them: a glass's, another concentric box's, a Bloom card's).
+- [`.corner()`](bloom-language-modifiers.mdx#corner) `(value: CornerToken, side?: CornerSide)`: Rounds the box: a radius rung, `full`, or `concentric` (the radius of the shape it sits in, less the inset between them: a glass's, another concentric box's, a Bloom card's).
 - [`.opacity()`](bloom-language-modifiers.mdx#opacity) `(value: OpacityName)`
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
 
@@ -1458,7 +1461,7 @@ Modifiers:
 - [`.alignSelf()`](bloom-language-modifiers.mdx#alignself) `(value: Alignment)`: Its own place across its parent's axis, over the parent's `align`.
 - [`.background()`](bloom-language-modifiers.mdx#background) `(value: InkToken)` or `(value: ViewNode, alignment?: OverlayAlignment)`: A fill: a colour role, or a role at a named opacity (`'primary/10'`); or a view behind it, placed at `alignment` (centred by default).
 - [`.border()`](bloom-language-modifiers.mdx#border) `(value: InkToken | undefined, width?: BorderWidthName, edge?: BorderEdge)`: A border: a colour role (or a role at an opacity, or an app colour), a width (`hairline` by default) and an edge (`all` by default). A colour of `undefined` writes the width alone, so the line keeps the platform's default colour (black natively, react-native-web's own on the web), as a style with a `borderWidth` and no `borderColor` does: `.border(subscribed ? 'border' : undefined, 'thin')`.
-- [`.corner()`](bloom-language-modifiers.mdx#corner) `(value: CornerName, side?: CornerSide)`: Rounds the box: a radius rung, `full`, or `concentric` (the radius of the shape it sits in, less the inset between them: a glass's, another concentric box's, a Bloom card's).
+- [`.corner()`](bloom-language-modifiers.mdx#corner) `(value: CornerToken, side?: CornerSide)`: Rounds the box: a radius rung, `full`, or `concentric` (the radius of the shape it sits in, less the inset between them: a glass's, another concentric box's, a Bloom card's).
 - [`.opacity()`](bloom-language-modifiers.mdx#opacity) `(value: OpacityName)`
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
 
@@ -5589,6 +5592,22 @@ Takes the universal modifiers.
 Imported from `@oxy.so/bloom-language/media`.
 
 Takes the universal modifiers.
+
+### `trustBadge`
+
+- `TrustBadge(score: number)`: Bloom `TrustBadge` at `score`, the account's reputation (clamped to 0 to 100): a solid seal, the theme's secondary grey at 1 blending to the verified blue at 100. Score 0 draws nothing.
+
+Imported from `@oxy.so/bloom-language/media`.
+
+Token sets:
+
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+
+Modifiers:
+
+- [`.size()`](bloom-language-modifiers.mdx#size) `(value: ControlSize)`: `xs` 14, `sm` 16, `md` 18 (default), `lg` 22 points.
+
+And every universal modifier.
 
 ### `userHoverCard`
 

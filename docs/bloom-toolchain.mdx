@@ -18,6 +18,7 @@ Demo/
   Package.resolved       the lockfile (written by bloom)
   Sources/Demo/          the app target: module Demo
   Sources/DemoKit/       a module target: module DemoKit
+  Sources/Search/Module.bloom  a module declared beside its files (.modules(in:), below)
   Bindings/Sentry/       a binding module (bloom bind)
   Tests/DemoKitTests/    a test target (bloom test)
   .bloom/                generated, git-ignored: build/, cache/, modules/, dist/
@@ -104,12 +105,66 @@ let package = Package(
 | `.module(name, dependencies:, path:)` | a module, in `Sources/<Name>/` unless `path:`; `native: .island` (experimental: it needs `bloom-native`, which does not ship yet) compiles it to a native island |
 | `.bindings(name, npm: "pkg@x.y.z")` | a binding module, in `Bindings/<Name>/` |
 | `.tests(name, dependencies:)` | tests, in `Tests/<Name>/` |
+| `.modules(in: "Sources")` (in `targets:`) | the modules declared beside their files: every `Sources/<Name>/Module.bloom` ([below](#modulebloom)) |
+| `dependencies: .everyModule` (on `.app`) | the app depends on every `.module`, `.native` and `.bindings` target of the package, wherever it is declared |
 | `nativeExclude: ["dir", "file.bloom"]` (on `.app` and `.module`) | files and directories, relative to the target's directory as SwiftPM's `exclude:` paths are, that the native build (`bloom-native`, Kotlin + Compose) leaves out; the React Native and web builds still compile them |
+
+An npm package can ship a Bloom module for apps to import: `.package("OxyCore", npm:
+"@oxy.so/core", from: "7.69.0")` and `import OxyCore` read the module `OxyCore` of the Bloom
+package at `node_modules/@oxy.so/core/bloom/Package.bloom` (found as Node finds the package).
+The app checks against its sources and imports its names from the package's compiled entry,
+`@oxy.so/core/bloom`, which the package builds with `bloomc build --lib` and exports as one
+barrel. The module is never compiled into the app. The package's compiled code carries its own
+copy of the standard library files it reaches. The React Native and web builds only: the
+native build does not read it yet.
 
 Nothing depends on an `.app` or `.tests` target, and a binding module depends only
 on other binding modules. Mistakes are reported with the fix: an unknown argument
 names the closest one, an unknown target or package says which exist, and a cycle
 lists its modules.
+
+## Module.bloom
+
+A module can declare itself in its own directory instead of in `Package.bloom`, so adding a
+module adds a file and never edits the package's manifest (two pull requests that each add a
+module no longer conflict there). The package opts in with `.modules(in:)`:
+
+```swift
+// Package.bloom
+let package = Package(
+  name: "Mention",
+  targets: [
+    .app("Mention", path: ".", dependencies: .everyModule),
+    .modules(in: "Sources"),
+  ]
+)
+```
+
+```swift
+// Sources/MentionFeed/Module.bloom
+let module = Module(dependencies: ["MentionCore"], native: .island)
+```
+
+- **Each `<dir>/<Name>/Module.bloom` is module `<Name>`**: the directory's name is the module's,
+  and `Module(…)` takes `.module(…)`'s labels without the name (`dependencies:`, `path:`,
+  `native:`, `nativeExclude:`). `let module = Module()` is a module with no dependencies. A
+  directory without a `Module.bloom` is not a module.
+- **One graph**: the compiler reads the `Module.bloom` files into the same target list as
+  `Package.bloom`'s own targets (after them, in directory order), and checks it as one: a
+  module's imports against its `dependencies:` (B0802), unknown names (B0816) and cycles across
+  the files (B0805). A module declared both in `Package.bloom` and in a `Module.bloom` is an error
+  (B0813, "declared in more than one place"). Each error points into the file it is in.
+- **`.everyModule`**: an app with `dependencies: .everyModule` imports any module of its package.
+  Apps and test targets stay unimportable.
+- **Not a source**: `Package.bloom` and `Module.bloom` are manifests: no build, check, format or
+  declaration walk reads them as module files.
+- **Tools follow the files**: `bloom check` and `bloom build`, the native host and its islands
+  (`native: .island`), the Metro and Jest transformers and the language server all read the
+  merged graph. A compile's cache key holds every `Module.bloom`'s content; the language server
+  asks its client to watch `**/Package.bloom` and `**/Module.bloom` and reads the graph again
+  when one is added, changed or removed.
+
+A package without `.modules(in:)` reads exactly as before.
 
 ## Package.resolved
 
@@ -160,6 +215,7 @@ so build a library of view-free modules.
 | `bloom test [filter]` | the `.tests` targets, run by Jest underneath |
 | `bloom add <Package> [--from x.y.z] [--npm <pkg>]` | a Bloom package, recorded in `Package.bloom` and `Package.resolved` |
 | `bloom bind <npm-package>[@version] [--name <Name>]` | a binding module for a JS or native package (below) |
+| `bloom gen illustrations <dir>… --out <dir> [--check]` | one `.bloom` file per SVG of the directories (an `.svg`, or the `.svg.json` of one): a public view `<Name>Illustration(size:)` drawing its art as a `Bloom.Illustration` (the standard library), each its own module, so a web build loads only the art it draws. Art outside the subset `Illustration` holds (groups with a `matrix` transform and a clip, paths filled and stroked with a hex colour or a user-space linear gradient, round joins, theme roles from `data-bloom-paints`) fails, naming the file, the element and the attribute. `--check` fails when the output differs (a generated file whose SVG is gone included) |
 
 iOS builds come with phase F (ADR 0002, section 7); `bloom build ios` says so.
 
@@ -317,6 +373,26 @@ Native's own Gradle plugin (ADR 0002, section 7):
                              background: "assets/images/mention-icon_background.png",
                              monochrome: "assets/images/mention-icon_monochrome.png"),
   ```
+- **Deep links (the native host).** `bloom-native --android-project` writes an `ACTION_VIEW`
+  filter for each of `schemes:` (`mention://p/42`), and one verified filter (`autoVerify`,
+  Android App Links) for the `https` addresses of `links:`'s hosts. Each host's
+  `/.well-known/assetlinks.json` must list the app's ID and signing key.
+
+  ```swift
+  links: ["mention.org", "www.mention.org"],
+  ```
+
+  - A link's path names a route of the app's `Routable` enum, the same way the router's table
+    writes it: the case's name in kebab-case, then its values. `/p/42` is `.p(id: "42")`, and
+    `/trend-graph` is `.trendGraph`.
+  - An Optional last value may be left off: `case search(query: String?)` is both `/search`
+    and `/search/<query>`. Every other value is required.
+  - `/` is the root, or the first tab.
+  - A link opens the route over the screen in front. A link to a tab selects that tab.
+  - The generated activity passes the link to `Navigation.open(uri)`, both at a cold start and
+    while the app runs.
+  - A host that keeps its own activity calls `Navigation.open(intent.data)` itself.
+  - A case whose values no path segment can hold (a list, a record) is never opened by a link.
 - **Signing.** Debug builds use `~/.bloom/keystores/debug.keystore`. A release build uses a
   key per app (`<id>.keystore`), created on first use, readable only by you, and never in the
   package. Keep it: updates are signed with it.
@@ -478,7 +554,7 @@ target is an error (B0823).
 | B0806 | a string-path import (or an `extern module`) in an app module |
 | B0807 | one name declared twice in a module (a `private` one is its file's own), or offered by two imports |
 | B0810, B0811, B0812 | a manifest that does not evaluate: syntax, an unknown or mistyped argument, a missing one |
-| B0813, B0814, B0815, B0816 | a manifest name, version, unknown package or unknown target |
+| B0813, B0814, B0815, B0816 | a manifest name (two targets of one name, or a module declared in Package.bloom and in a Module.bloom), version, unknown package or unknown target |
 | B0820, B0821 | an extern function with a body; an async extern function not declared `throws` |
 | B0822 | `Foreign<"…">` in an app module |
 | B0823 | a test outside a `.tests` target |

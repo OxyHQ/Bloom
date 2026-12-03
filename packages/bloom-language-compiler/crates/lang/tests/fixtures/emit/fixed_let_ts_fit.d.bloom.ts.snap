@@ -1,0 +1,15 @@
+import type { Account, BarePlan, Plan } from "@/plans";
+export interface Tier {
+  readonly id: string;
+  readonly paid: false;
+  readonly label: "free";
+}
+export declare function tierOf(plan: Plan): Tier;
+export declare function bare(plan: BarePlan): Tier;
+export declare function loaded(id: string): Tier;
+export interface Member {
+  readonly name: string;
+  readonly plan: Tier;
+}
+export declare function member(account: Account): Member;
+export declare function loadedMember(id: string): Member;

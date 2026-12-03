@@ -8,6 +8,8 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.runtime.remember
 import androidx.compose.ui.composed
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -95,7 +97,8 @@ private fun length(value: Any?): Dp? = when (value) {
 
 /**
  * `.frame(width:height:minWidth:maxWidth:minHeight:maxHeight:)`: each a token or points.
- * `Length.full` fills the parent; `Length.auto` is the content's own.
+ * `Length.full` fills the parent; `Length.auto` is the content's own; a width's or a height's
+ * `LengthFraction` is that fraction of the parent (a bound's is not drawn: Compose has none).
  */
 fun Modifier.bloomFrame(
   width: Any? = null,
@@ -206,7 +209,8 @@ fun cornerShape(radius: Dp, side: CornerSide = CornerSide.all): Shape = when (si
  * behind the content. A line along one side stops short of a rounded corner at its ends, and a
  * side's line (left or right) draws that corner's quarter arc, so two edges' borders meet in one
  * curve, as React Native draws `borderLeftWidth` and `borderBottomWidth` under a
- * `borderBottomLeftRadius`.
+ * `borderBottomLeftRadius`. The line's width is also room inside it ([room]), as Yoga lays out a
+ * border.
  */
 fun Modifier.bloomBorder(
   color: Color,
@@ -215,6 +219,44 @@ fun Modifier.bloomBorder(
   corner: Dp = 0.dp,
   cornerSide: CornerSide = CornerSide.all,
   style: BorderStyle = BorderStyle.solid,
+  // The border's width is room in the view's layout, as React Native's `borderBottomWidth` adds to
+  // the view's height. The emitter passes `false` for a border around a fixed frame
+  // (`.frame(height: h).border(…, .bottom)`), which is the whole box there, border included.
+  room: Boolean = true,
+): Modifier {
+  val drawn = borderPaint(color, width, edge, corner, cornerSide, style)
+  return if (room) drawn.borderRoom(edge, width) else drawn
+}
+
+/**
+ * The room a border takes inside its line, on its side (or every side), on React Native's pixel
+ * grid as a padding is: Yoga lays a border out as it does a padding, so a row with a 1 dp rule
+ * under it is 2.625 px taller on the 8a and a bordered list's rows do not drift. A hairline is one
+ * pixel, as `StyleSheet.hairlineWidth` is.
+ */
+private fun Modifier.borderRoom(edge: BorderEdge, width: Dp): Modifier = composed {
+  val w = if (width == Dp.Hairline) (1f / LocalDensity.current.density).dp else width
+  val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val none = 0.dp
+  when (edge) {
+    BorderEdge.all -> gridPadding(w, w, w, w)
+    BorderEdge.top -> gridPadding(none, w, none, none)
+    BorderEdge.bottom -> gridPadding(none, none, none, w)
+    BorderEdge.leading -> gridPadding(w, none, none, none)
+    BorderEdge.trailing -> gridPadding(none, none, w, none)
+    BorderEdge.left -> if (rtl) gridPadding(none, none, w, none) else gridPadding(w, none, none, none)
+    BorderEdge.right -> if (rtl) gridPadding(w, none, none, none) else gridPadding(none, none, w, none)
+  }
+}
+
+/** The border's line (or outline), drawn over the view's content, taking no room. */
+private fun Modifier.borderPaint(
+  color: Color,
+  width: Dp,
+  edge: BorderEdge,
+  corner: Dp,
+  cornerSide: CornerSide,
+  style: BorderStyle,
 ): Modifier {
   if (edge == BorderEdge.all && style == BorderStyle.solid) return border(width, color, cornerShape(corner, cornerSide))
   if (edge == BorderEdge.all) {
@@ -284,7 +326,12 @@ fun Modifier.bloomBorder(
   }
 }
 
-fun Modifier.bloomBackground(color: Color): Modifier = background(color)
+/**
+ * `.background(c)`; on a rounded view whose corner is written before it, drawn in the corner's
+ * shape (`corner`, `cornerSide`), as React Native rounds a view's background whatever the order.
+ */
+fun Modifier.bloomBackground(color: Color, corner: Dp = 0.dp, cornerSide: CornerSide = CornerSide.all): Modifier =
+  if (corner == 0.dp) background(color) else background(color, cornerShape(corner, cornerSide))
 
 /** `.corner(radius, side)`: the box clipped to its rounded corners, every one or `side`'s. */
 fun Modifier.bloomCorner(radius: Dp, side: CornerSide = CornerSide.all): Modifier = clip(cornerShape(radius, side))
@@ -298,21 +345,40 @@ fun Modifier.bloomClipped(clipped: Boolean = true): Modifier = if (clipped) clip
 
 fun Modifier.bloomOpacity(value: Double): Modifier = alpha(value.toFloat())
 
-fun Modifier.bloomAspectRatio(ratio: Double): Modifier = aspectRatio(ratio.toFloat())
+/**
+ * `.rotation(.quarter)`, `.rotationEffect(.degrees(angle), anchor: .top)`: the view turned in its
+ * draw layer by `degrees` (clockwise, as SwiftUI and CSS turn), about `anchor`; its layout is the
+ * unturned one's, as SwiftUI's `rotationEffect` and React Native's `rotate` transform keep it.
+ */
+fun Modifier.bloomRotation(degrees: Double, anchor: Anchor = Anchor.center): Modifier =
+  graphicsLayer {
+    rotationZ = degrees.toFloat()
+    transformOrigin = anchor.origin
+  }
+
+/**
+ * `.aspectRatio(r)`: the view's width over its height. A ratio that is not above 0 or not finite
+ * (an unknown size read as 0) sets none, as React Native ignores it; Compose's `aspectRatio`
+ * throws on it, which took the screen down mid-composition.
+ */
+fun Modifier.bloomAspectRatio(ratio: Double): Modifier =
+  if (ratio > 0.0 && ratio.isFinite()) aspectRatio(ratio.toFloat()) else this
 
 /**
  * `.onPress { }`: a tap, with no ripple (Bloom's press feedback is the node's own). With
  * `.onLongPress { }` on the same view, one gesture of both (Compose's `combinedClickable`): a hold
  * runs the long press and not the tap. Either records the view's bounds ([PressAnchor]), which a
  * host presents a menu from. With `.onDoubleTap { }`, a second tap runs it and not the tap.
+ * `.onPress(cond ? none : { … })` gives an optional press: `null` with no long press or double tap
+ * is no press at all, as React Native's host without an `onPress`.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun Modifier.bloomOnPress(
-  action: () -> Unit,
+  action: (() -> Unit)?,
   onLongPress: (() -> Unit)? = null,
   onDoubleTap: (() -> Unit)? = null,
   pressFade: Float? = null,
-): Modifier = composed {
+): Modifier = if (action == null && onLongPress == null && onDoubleTap == null) this else composed {
   val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
   val anchor = { placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) } }
   val tick = rememberLongPressTick()
@@ -331,7 +397,7 @@ fun Modifier.bloomOnPress(
   if (onLongPress == null && onDoubleTap == null) {
     then(faded).onPlaced { placed[0] = it }.clickable(interactionSource = source, indication = null) {
       anchor()
-      action()
+      action?.invoke()
     }
   } else {
     // `.onDoubleTap`: a tap then waits out the double-tap window before it runs.
@@ -349,7 +415,7 @@ fun Modifier.bloomOnPress(
       onDoubleClick = onDoubleTap,
     ) {
       anchor()
-      action()
+      action?.invoke()
     }
   }
 }
@@ -374,6 +440,21 @@ fun Modifier.bloomRole(role: AccessibilityRole): Modifier = semantics {
     else -> {}
   }
 }
+
+/**
+ * `.link(href)` on a stack with no `.onPress`: a tap opens `href` with the platform's opener (the
+ * browser, or the app that takes it), announced as a link unless the view names its own role
+ * (`announce = false`); `null` is no link.
+ */
+fun Modifier.bloomLink(href: String?, announce: Boolean = true): Modifier = if (href == null) this else composed {
+  val uri = androidx.compose.ui.platform.LocalUriHandler.current
+  val pressed = bloomOnPress({ runCatching { uri.openUri(href) } })
+  if (announce) pressed.bloomRole(AccessibilityRole.link) else pressed
+}
+
+/** `.link(href)` on a stack with its own `.onPress`: announced as a link while `href` is one. */
+fun Modifier.bloomLinkRole(href: String?): Modifier =
+  if (href == null) this else bloomRole(AccessibilityRole.link)
 
 /** `.onLongPress { }` on a view with no `.onPress`: the hold alone; a tap passes through. */
 fun Modifier.bloomOnLongPress(action: () -> Unit): Modifier = composed {
@@ -452,6 +533,25 @@ object Environment {
     }
 
   /**
+   * `@Environment(\.contentInsets)`: the room a full-bleed view keeps clear, in points: the
+   * window's safe area plus the resting chrome the screen draws over its content (its header's band,
+   * the stack's bottom bar with its gap, [LocalChromeInsets]). Outside a screen, the safe area.
+   * The keyboard is not in it.
+   */
+  val contentInsets: SafeAreaPoints
+    @androidx.compose.runtime.Composable get() {
+      val safe = safeArea
+      val chrome = LocalChromeInsets.current
+      return SafeAreaPoints(
+        top = safe.top + chrome.top.value.toDouble(),
+        leading = safe.leading,
+        // The bar's footprint already holds the navigation bar's inset.
+        bottom = maxOf(safe.bottom, chrome.bottom.value.toDouble()),
+        trailing = safe.trailing,
+      )
+    }
+
+  /**
    * `@Environment(\.safeAreaInsets)`: the window's safe area (`WindowInsets.safeDrawing`: bars,
    * cutout, keyboard) in points (dp), leading and trailing by the layout direction.
    */
@@ -470,6 +570,14 @@ object Environment {
         trailing = if (rtl) left else right,
       )
     }
+
+  /** `@Environment(\.pathname)`: the path of the route in front (`/`, `/post/42`); `/` outside a navigator. */
+  val pathname: String
+    @androidx.compose.runtime.Composable get() = LocalNavigator.current.pathname
+
+  /** `Redirect(to:)`'s navigator: the one the view is drawn in (a no-op one outside any). */
+  val navigator: BloomNavigator
+    @androidx.compose.runtime.Composable get() = LocalNavigator.current
 
   /** `@Environment(\.openURL)`'s opener: whether an app took the link (`false`: none could). */
   val openUri: (String) -> Boolean

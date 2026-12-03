@@ -37,9 +37,9 @@ fun Composer(isOn: Binding<Boolean>, modifier: Modifier = Modifier) {
     draft = ""
     isOn.set(false)
   }
-  LaunchedEffect(Unit) {
+  LaunchedEffect(Unit) { bloomCatching {
     sent = 0L
-  }
+  } }
   VStack(modifier = modifier) {
     Text("${title}: ${sent}")
     TextField(Binding({ draft }, { draft = it }), "Write")
@@ -64,9 +64,9 @@ suspend fun refresh(feed: Feed): Feed {
 fun FeedScreen(modifier: Modifier = Modifier) {
   var feed by remember { mutableStateOf(Feed()) }
   Text("${feed.count}", modifier = modifier)
-  LaunchedEffect(Unit) {
+  LaunchedEffect(Unit) { bloomCatching {
     feed = refresh(feed)
-  }
+  } }
 }
 
 

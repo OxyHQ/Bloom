@@ -1,5 +1,104 @@
 # Changelog
 
+## 2.14.0
+
+### Added
+
+- `.link(href)` on a stack (`VStack`, `HStack`): the stack is a link, drawn as it is (no ink).
+  On the web it is an anchor (the address on hover, a new tab on a middle or modified click; an
+  address outside the app opens in a new tab); natively a tap opens it outside the app. Its own
+  `.onPress()` replaces the opening on a plain click or tap, the anchor's navigation prevented,
+  as Expo Router's `<Link asChild>` does. `undefined` is no link, and `.link()` now takes it on
+  every node that has one.
+- `TrustBadge(score)` (`@oxy.so/bloom-language/media`): Bloom's `TrustBadge`, the reputation
+  check-seal beside a person's name, at the account's score (0 to 100), with
+  `.size(xs | sm | md | lg)`. `.onPress()` makes it a button and `.label()` replaces its "Trust
+  level N of 100" name. It needs `@oxy.so/bloom` 23.13.0,
+  the first release with `@oxy.so/bloom/trust-badge`.
+- `handleView(body, equal?)`: a view with a handle, what the compiler emits for a view with
+  `public func`s or a forwarded ref. Its body takes the ref a caller's `.ref(r)` passes as its
+  second argument (`forwardRef`), memoised as `view()`'s. `Node.ref()` is generic over what the
+  ref holds, and on such a view hands the ref to its component as React's `ref`.
+- `@oxy.so/bloom-language/router` exports `usePathname` (Bloom's panel-aware one: expo-router's
+  path, a deck panel's own on the web), which `@Environment(\.pathname)` compiles to.
+- `useLatest(target, fields)`: writes a `@State` instance's closures again each time a render
+  commits, for bloomc's refreshed `@State` callbacks (a `Mutation`'s `onSuccess:` reading a prop). (Its code already shipped in 2.13.0, whose notes left it out.)
+
+### Fixed
+
+- `navigate(…)()` called in a handler goes there now on React and the DOM, as it does on Kotlin.
+  It used to throw a TypeError ("not a function") on the web.
+  - `navigate(…)` returns a `Navigation` that is a function and still `instanceof Navigation`. A
+    press modifier given one still goes through the navigator the view is drawn under.
+  - Called, it goes through the router an app set with `setNavigator`, else expo-router's `router`
+    (React). On the DOM, `$navigate` (#1323) goes through an app's `setNavigator` too (a React app
+    hosting DOM views), else this tab's location.
+  - The DOM runtime (`@oxy.so/bloom-language/dom`) exports `Navigation` and `setNavigator`.
+
+## 2.13.0
+
+### Compatibility
+
+- The peer on `@oxy.so/bloom` is `>=24.1.0`, where it said `>=23.9.1`. Since 2.10.0 the shell's
+  bottom bar calls Bloom 24.1.0's `useTabPagerActions().prepareDestination` and
+  `AppDestination.prepare`, and reads its newer `BottomBarProps`. At run time it arms nothing
+  on an older Bloom, but a typecheck that reads the language's source against Bloom 24.0.0
+  reported three errors (TS2339 twice, TS2322).
+- `.scrollPosition(id:)` on a `VirtualList` that does not page scrolls through Bloom 24.3.0's
+  `VirtualListHandle.scrollToIndex`. The peer still allows `@oxy.so/bloom >=24.1.0`: on an older
+  Bloom the written id no longer throws (`scrollToIndex is not a function`); the list skips the
+  scroll, writes `none` back, and says once in development that it needs Bloom 24.3.0.
+
+### Added
+
+- The DOM renderer (`/dom`) reads `@Environment(\.safeAreaInsets)` and `@Environment(\.contentInsets)`:
+  `safeAreaInsets()` and `contentInsets()`, getters of the std's `EdgeInsets`, the same object
+  while the insets hold. The safe area is read as react-native-safe-area-context's web provider
+  reads it (a hidden fixed element padded by `env(safe-area-inset-*)`, whole pixels, again on a
+  resize), so both renderers agree. `contentInsets()` is the safe area outside a screen and,
+  inside one, the larger of it and the chrome the screen provides (`screenInsets`, top and
+  bottom).
+- **`raisedFill`, a colour role for the level above the surface a view sits on**, as Bloom's Card
+  fills itself there (`resolveSurfaceLayer`): the page's card on the page itself, else
+  `surfaceFillOn` the surface's fill (the theme's text over it at 7% light, 10% dark). A link card
+  in a post on a screen panel takes it (`.background(.raisedFill)`).
+  - React: the leaf that paints it reads the surface (`OnSurface`), as `surfaceFill`'s does; no
+    other leaf reads it.
+  - DOM: `var(--bloom-surface-raised, var(--card))`. A container that publishes `--bloom-surface`
+    publishes the level above it beside it; unpublished, it is the page's card. `surfaceFill` is now
+    `var(--bloom-surface, var(--background))` there too (it was `currentColor`).
+  - Kotlin: `Colors.raisedFill`, `surfaceFillOn` the backing an island's host hands it, else the
+    page's card. `surfaceFillOn` is no longer internal.
+  - A gradient refuses it, as it refuses `.surfaceFill` (B0502).
+- `useLiveState(initial)`: React's `useState` with the state's live value beside it
+  (`[value, set, live]`). The setter writes both, and an updater function is applied to the live
+  value. It is what the compiler holds a `@State` in when an async function or a `Task` reads it.
+- `routeParams(Route, kinds)` (`@oxy.so/bloom-language/router`): a route's props read from its
+  URL through Bloom's panel-aware `useLocalSearchParams` (a deck panel's own params on the web),
+  each by its kind (`string`, `string?`, `int?`, `number?`, `bool?`); a repeated query key is its
+  first value, and props given to the route win. bloomc writes it for a route file's screen.
+- `.scrollPosition(id: $top)` on a `VirtualList` that does not page scrolls on the web (React) as
+  on Kotlin: the row whose id is written scrolls to the top (animated, below the list's header),
+  then the list writes `none` back, so writing the same id again scrolls again. An id no row has
+  yet waits for the rows; `.refreshable` keeps it. Mention's profile scrolls its tabs row this way.
+
+### Performance
+
+- `.pressScale()` alone is drawn by the core renderer (`motion/press-scale.tsx`), with no motion
+  layer: it is no longer a modifier of the `motion` family, so a page whose only motion is a
+  button's press (Mention's FeedHeader) loads none of `/motion`'s nodes, text rolls or gestures.
+  With anything that plays beside it, it is `/motion`'s `PressMotionNode` as before.
+
+### Fixed
+
+- `toast(m)`, `toast.error(m)` and the other typed toasts hand Bloom only the arguments they were
+  given: an absent options argument is no longer passed on as `undefined`, so an app's mock of
+  `@oxy.so/bloom/toast` sees `toast.error(m)` called with `m` alone.
+- `Skeleton("box").aspectRatio(r)` hands Bloom's `Skeleton.Box` its aspect ratio
+  (`style={{ aspectRatio }}`), its height from its width, as a TSX skeleton wrote it (Mention's
+  media grid and video skeletons). The modifier was dropped: a skeleton drew only its frame and
+  corner.
+
 ## 2.12.0
 
 ### Added

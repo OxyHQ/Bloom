@@ -9,6 +9,7 @@
  */
 import type { Href } from 'expo-router';
 
+import type { Navigate, NavigateOptions } from '../dom/navigation';
 import {
   Navigation,
   Node,
@@ -25,20 +26,58 @@ export function Sheet(name: string): RouteView {
   return new Node('route', { name, presentation: 'sheet' }, NO_CHILDREN);
 }
 
+interface ImperativeRouter {
+  push(href: Href): void;
+  replace(href: Href): void;
+}
+
+let expoRouter: ImperativeRouter | null | undefined;
+
+/** expo-router's own `router`, asked for when a called `navigate(…)` first needs it (it is optional). */
+function loadExpoRouter(): ImperativeRouter | null {
+  if (expoRouter !== undefined) return expoRouter;
+  try {
+    expoRouter = (require('expo-router') as { router?: ImperativeRouter }).router ?? null;
+  } catch {
+    expoRouter = null;
+  }
+  return expoRouter;
+}
+
+// A called `navigate(…)()` goes through expo-router's own router (the app's, outside any panel),
+// as `router.push` does in a TSX handler; a press goes through the view's navigator instead.
+// Without expo-router it goes through the app's `setNavigator`, else nowhere (a warning).
+const expoNavigate: Navigate = (href, params, options) => {
+  const router = loadExpoRouter();
+  const to = (params ? { pathname: href, params } : href) as Href;
+  if (router !== null) {
+    if (options?.replace) router.replace(to);
+    else router.push(to);
+  } else if (process.env.NODE_ENV !== 'production') {
+    console.warn(
+      `[Bloom language] navigate('${href}') was called with no router: expo-router is not installed.`,
+    );
+  }
+};
+
 /**
  * A place to go: a press modifier takes it like a handler, and the router
  * `layout()` or `screen()` drawing the view pushes it onto its navigator (a
- * deck panel's own, on the web).
+ * deck panel's own, on the web). Called, it goes there now, through
+ * expo-router's `router`.
  *
  * ```ts
  * PostRow({ id }).onPress(navigate('/p/[id]', { id }))
+ * Button('Search').onPress(() => { save(query); navigate('/search', { q: query })(); })
  * ```
  */
 export function navigate(
   href: Href,
   params?: Readonly<Record<string, string | number>>,
+  options?: NavigateOptions,
+  router?: Navigate,
 ): Navigation {
-  return new Navigation(href as string, params);
+  return new Navigation(href as string, params, options, expoNavigate, router);
 }
 
 /**

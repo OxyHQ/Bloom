@@ -221,6 +221,28 @@ pub struct FieldDef {
     /// null`), or a `@jsNull` one. A TS value passes through as a struct only where each such field
     /// is `@jsNull` there too (`emit::ts_passes`); else the copy reads its `null` as `none`.
     pub nullable: bool,
+    /// `@rest let extra: [String: JSONValue]`: the object's other keys. On TS they are the
+    /// object's own (`{ …named } & { readonly [key: string]: unknown }`), so a read of the field
+    /// is the object less its named keys, and a construction spreads it under them.
+    pub rest: bool,
+}
+
+impl FieldDef {
+    /// A struct's `let` whose default is a `Bool`, `String` or number literal (`let paid = false`):
+    /// fixed, as Swift's memberwise init leaves such a `let` out. Its value as TS text, which is
+    /// also its TS type (`readonly paid: false`).
+    pub fn fixed(&self) -> Option<&str> {
+        match &self.default {
+            FieldDefault::Literal(text)
+                if !self.mutable
+                    && text != "undefined"
+                    && matches!(self.ty, Ty::Bool | Ty::Str | Ty::Int | Ty::Float) =>
+            {
+                Some(text)
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -231,6 +253,9 @@ pub struct VariantDef {
     /// An `enum Tab: String`'s (or `: Int`'s) raw value (Swift's): written, or the case's name
     /// (`String`), or the one before it plus one (`Int`, from 0). In TS the case is its raw value.
     pub raw: Option<RawValue>,
+    /// `@unknownCase(other)`'s case: what an unlisted raw value decodes to. Not in the TS union
+    /// (TS's contracts list the known values), nor in `allCases` on either backend.
+    pub unknown: bool,
 }
 
 /// A raw-value enum's case's value (`VariantDef::raw`).
@@ -286,6 +311,10 @@ pub struct ClassDef {
     pub sealed: Vec<String>,
     /// `let` fields: assigned in `init` only.
     pub constants: Vec<String>,
+    /// `@ObservationIgnored` fields: a write never notifies. A `var` of them that `init` sets from
+    /// its parameter of the same name is written again on each render when the instance is a
+    /// `@State`'s (`crate::refresh`).
+    pub unobserved: Vec<String>,
     /// `actor`: its `var`s are isolated, read from outside with `await` (Swift's).
     pub actor: bool,
     /// `@MainActor` (Swift's global actor): its members run on the main thread, read and called
@@ -361,6 +390,20 @@ impl Def {
 /// TS types (Babel: "Type argument list cannot be empty").
 pub fn foreign_of(text: &str, f: impl FnOnce(&str) -> String) -> Ty {
     if text.is_empty() { Ty::Foreign("".into()) } else { Ty::Foreign(f(text).into()) }
+}
+
+/// The TS type of `@Environment(\.locale)` in a file that doesn't import the standard library's
+/// `Localization` (which declares `Locale`): Bloom's `BloomLocale`, `{ readonly identifier: string }`.
+pub const BLOOM_LOCALE_TS: &str = "import(\"@oxy.so/bloom-language\").BloomLocale";
+
+/// The type of field `name` of the foreign (TS) type `text`: `text["name"]`, except a field the
+/// compiler knows, which keeps its Bloom type (`BloomLocale`'s `identifier` is a `String`, so
+/// Kotlin calls `isEmpty()` on it as on any string).
+pub fn foreign_field(text: &str, name: &str) -> Ty {
+    if text == BLOOM_LOCALE_TS && name == "identifier" {
+        return Ty::Str;
+    }
+    foreign_of(text, |t| format!("{t}[\"{name}\"]"))
 }
 
 /// Replaces `Ty::Param(i)` with `args[i]`.

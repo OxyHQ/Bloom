@@ -1,0 +1,10 @@
+import type { Codec } from "../../.bloom/std/Bloom/JSON.bloom";
+export interface ModuleRef {
+  readonly id: string;
+  readonly params?: Readonly<Record<string, unknown>> | undefined;
+  readonly raw: unknown;
+  readonly items: readonly unknown[];
+}
+export declare function ModuleRef$$decode(value: unknown, at: string): ModuleRef;
+export declare function ModuleRef$$encode(value: ModuleRef): unknown;
+export declare const ModuleRef$$self: Codec<ModuleRef>;

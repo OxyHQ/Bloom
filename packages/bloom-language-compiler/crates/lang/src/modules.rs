@@ -153,8 +153,8 @@ fn walk_bloom(dir: &Path, dirs: &mut Vec<PathBuf>, out: &mut Vec<PathBuf>) {
         }
         if path.is_dir() {
             walk_bloom(&path, dirs, out);
-        } else if path.extension().is_some_and(|e| e == "bloom") && name != crate::package::MANIFEST {
-            // `Package.bloom` is the package's manifest, not one of its module's files.
+        } else if path.extension().is_some_and(|e| e == "bloom") && !crate::package::is_manifest(&name) {
+            // `Package.bloom` and `Module.bloom` are manifests, not one of its module's files.
             out.push(path);
         }
     }
@@ -187,31 +187,107 @@ pub fn find_root(path: &Path) -> Option<PathBuf> {
 }
 
 type Loaded = Rc<Result<PackageGraph, Vec<Diagnostic>>>;
+/// What a package's read depends on: its manifest's and each `Module.bloom`'s stamp.
+type Stamps = Vec<(PathBuf, crate::ts::Stamp)>;
 /// A file's summary by its path and how its conditionals were read (`#if os(web)`).
 type Summaries = HashMap<(PathBuf, crate::conditions::Mode), (crate::ts::Stamp, Rc<Summary>)>;
 
 thread_local! {
-    static PACKAGES: RefCell<HashMap<PathBuf, (crate::ts::Stamp, Loaded)>> = RefCell::new(HashMap::new());
+    static PACKAGES: RefCell<HashMap<PathBuf, (Stamps, Loaded)>> = RefCell::new(HashMap::new());
     static SUMMARIES: RefCell<Summaries> = RefCell::new(HashMap::new());
+    /// The Bloom modules npm packages ship (`npm_module`): each module's directory and the
+    /// specifier its compiled names are imported from (`@oxy.so/core/bloom`).
+    static NPM_MODULES: RefCell<Vec<(PathBuf, String)>> = const { RefCell::new(Vec::new()) };
 }
 
-/// The package at `root`, read once per change of its manifest.
+/// `import OxyCore` of `.package("OxyCore", npm: "@oxy.so/core", from: …)`: the module of that
+/// name in the Bloom package the npm package ships at `bloom/` (`node_modules/@oxy.so/core/bloom/
+/// Package.bloom`), found as Node finds the package (from `root` up). Its files are read for their
+/// declarations, as a module of this package's are, and its names are imported from the npm
+/// package's compiled `bloom` entry (`@oxy.so/core/bloom`), never compiled into the app.
+fn npm_module(root: &Path, npm: &str, name: &str) -> Option<Vec<PathBuf>> {
+    let mut at = Some(root);
+    while let Some(dir) = at {
+        let bloom = dir.join("node_modules").join(npm).join("bloom");
+        if bloom.join(package::MANIFEST).is_file() {
+            let loaded = load(&bloom);
+            let graph = loaded.as_ref().as_ref().ok()?;
+            let t = graph.target(name)?;
+            if !matches!(graph.manifest.targets[t].kind, TargetKind::Module) {
+                return None;
+            }
+            let module = graph.dir(t);
+            let specifier = format!("{npm}/bloom");
+            NPM_MODULES.with(|m| {
+                let mut m = m.borrow_mut();
+                if !m.iter().any(|(d, _)| *d == module) {
+                    m.push((module, specifier));
+                }
+            });
+            return Some(graph.files_for(t, false));
+        }
+        at = dir.parent();
+    }
+    None
+}
+
+/// Points `file`'s imports of an npm package's Bloom module (`../../node_modules/@oxy.so/core/
+/// bloom/Sources/OxyCore/UserHandle`, as the checker read it) at the package's compiled entry
+/// (`@oxy.so/core/bloom`), once the file is checked: the app imports the package's build.
+pub fn npm_imports(file: &mut File, filename: &str) {
+    let modules = NPM_MODULES.with(|m| m.borrow().clone());
+    if modules.is_empty() {
+        return;
+    }
+    let dir = absolute(Path::new(filename).parent().unwrap_or(Path::new(".")));
+    for import in &mut file.imports {
+        if !import.source.starts_with('.') {
+            continue;
+        }
+        let target = absolute(&dir.join(&import.source));
+        if let Some((_, specifier)) = modules.iter().find(|(module, _)| target.starts_with(module)) {
+            import.source = specifier.clone();
+        }
+    }
+}
+
+/// The package at `root`, read once per change of its manifest or of a `Module.bloom` (one
+/// added, changed or removed under `.modules(in:)`'s directory).
 pub fn load(root: &Path) -> Loaded {
     let root = absolute(root);
     let manifest = root.join(package::MANIFEST);
-    let stamp = crate::ts::stamp(&manifest).unwrap_or((None, 0));
-    if let Some(loaded) =
-        PACKAGES.with(|p| p.borrow().get(&root).filter(|(s, _)| *s == stamp).map(|(_, l)| l.clone()))
-    {
-        return loaded;
+    let stamps = |modules_in: Option<&str>| -> Stamps {
+        let mut files = vec![manifest.clone()];
+        if let Some(dir) = modules_in {
+            files.extend(package::module_manifests(&root, dir));
+        }
+        files
+            .into_iter()
+            .map(|file| {
+                let stamp = crate::ts::stamp(&file).unwrap_or((None, 0));
+                (file, stamp)
+            })
+            .collect()
+    };
+    let cached = PACKAGES.with(|p| p.borrow().get(&root).cloned());
+    if let Some((was, loaded)) = cached {
+        let modules_in = loaded.as_ref().as_ref().ok().and_then(|g| g.manifest.modules_in.as_ref());
+        if stamps(modules_in.map(|(dir, _)| dir.as_str())) == was {
+            return loaded;
+        }
     }
     let source = std::fs::read_to_string(&manifest).unwrap_or_default();
-    let loaded = Rc::new(package::parse(&source, &manifest.to_string_lossy()).map(|manifest| PackageGraph {
-        root: root.clone(),
-        manifest,
-        source,
-    }));
-    PACKAGES.with(|p| p.borrow_mut().insert(root, (stamp, loaded.clone())));
+    let loaded =
+        Rc::new(
+            package::parse_package(&source, &manifest.to_string_lossy(), &root)
+                .map(|manifest| PackageGraph { root: root.clone(), manifest, source }),
+        );
+    // A package that does not evaluate is read again next time: which `Module.bloom` files its
+    // fix depends on is not known.
+    if let Ok(graph) = loaded.as_ref() {
+        let now = stamps(graph.manifest.modules_in.as_ref().map(|(dir, _)| dir.as_str()));
+        PACKAGES.with(|p| p.borrow_mut().insert(root, (now, loaded.clone())));
+    }
     loaded
 }
 
@@ -232,6 +308,9 @@ pub struct Summary {
     pub protocols: Vec<String>,
     /// Its conformances' witnesses (`Post$$Titled`), with their protocols and who sees them.
     pub witnesses: Vec<(String, String, Access)>,
+    /// The names its `public import`s re-export (`public import { X, Y as Z } from "./M"`: `X`,
+    /// `Z`): another module's importer sees them as the module's public names.
+    pub reexports: Vec<(String, Span)>,
 }
 
 /// The top-level items of the file at `path` (read once per change).
@@ -265,6 +344,17 @@ fn summarize(file: &File) -> Summary {
     Summary {
         members: Vec::new(),
         witnesses: Vec::new(),
+        reexports: file
+            .imports
+            .iter()
+            .filter(|i| i.public)
+            .flat_map(|i| match &i.kind {
+                crate::ast::ImportKind::Named(specs) => {
+                    specs.iter().map(|s| (s.local().name.clone(), s.local().span)).collect()
+                }
+                _ => Vec::new(),
+            })
+            .collect(),
         protocols: file
             .items
             .iter()
@@ -368,7 +458,11 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let loaded = load(&root);
     out.reads.push(absolute(&root).join(package::MANIFEST));
     let graph = match loaded.as_ref() {
-        Ok(graph) => graph,
+        Ok(graph) => {
+            // Each `Module.bloom` is read with the manifest: a compile's cache key holds them.
+            out.reads.extend(graph.manifest.module_files.iter().map(|f| absolute(&root).join(&f.path)));
+            graph
+        }
         Err(errors) => {
             // The manifest's own errors are reported by `bloom check` on it; one here says why.
             let first = errors.first().map_or(String::new(), |d| format!(": {}", d.message));
@@ -415,9 +509,28 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         // (a TS import the codemod kept, written before that file was Bloom too): its names are
         // in scope already, as a sibling's are, so the import is dropped rather than read as TS,
         // which would hide them.
+        // A `public import` of one is kept, from the `.bloom` file itself: it is the file's
+        // re-export (`export { X } from …`).
+        if import.public
+            && let Some(sibling) = own_file_import(&import, &path, options)
+            && own_files.contains(&sibling)
+        {
+            let mut kept_import = import.clone();
+            kept_import.source = relative_specifier(&dir, &sibling);
+            kept.push(kept_import);
+            continue;
+        }
         if let Some(sibling) = own_file_import(&import, &path, options)
             && own_files.contains(&sibling)
         {
+            // `import lazy { Panel } from "./Panel"`: loaded when first drawn, so the import stays,
+            // from the `.bloom` file itself (a sibling's names are otherwise in scope already).
+            if import.lazy {
+                let mut kept_import = import.clone();
+                kept_import.source = relative_specifier(&dir, &sibling);
+                kept.push(kept_import);
+                continue;
+            }
             // `import { ListCard as ListCardComponent, type ListCardData } from "@/…/ListCard"`:
             // a renaming is the only way to rename, so the renamed names stay, imported from the
             // `.bloom` file itself (`./ListCard.bloom`); the others are in scope already.
@@ -500,11 +613,17 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         }
     }
     for import in &imported {
+        let files = match &import.source {
+            Source::Target(t) => Some(graph.files_for(*t, options.native)),
+            Source::Npm(files) => Some(files.clone()),
+            Source::Known(_) => None,
+        };
         match &import.source {
-            Source::Target(t) => {
-                for file_path in graph.files_for(*t, options.native) {
+            Source::Target(_) | Source::Npm(_) => {
+                let files = files.unwrap_or_default();
+                for file_path in &files {
                     out.reads.push(file_path.clone());
-                    for (name, access, _) in &summary(&file_path).items {
+                    for (name, access, _) in &summary(file_path).items {
                         if *access == Access::Public {
                             offer(
                                 &mut offered,
@@ -520,6 +639,29 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
                                 module: import.name.clone(),
                                 file: file_path.clone(),
                             });
+                        }
+                    }
+                }
+                // What its files re-export (`public import { X } from "…"`), unless one of its
+                // files declares that name public itself: the module's public names too.
+                for file_path in &files {
+                    for (name, _) in &summary(file_path).reexports {
+                        let declared = offered.get(name).is_some_and(|offers| {
+                            offers
+                                .iter()
+                                .any(|o| matches!(o, Offer::Bloom { module, .. } if *module == import.name))
+                        });
+                        if !declared {
+                            hidden.remove(name);
+                            offer(
+                                &mut offered,
+                                name,
+                                Offer::Bloom {
+                                    file: file_path.clone(),
+                                    module: import.name.clone(),
+                                    own: false,
+                                },
+                            );
                         }
                     }
                 }
@@ -974,9 +1116,11 @@ fn import_uses(
         let span = specs[0].span;
         file.imports.push(Import {
             kind: ImportKind::Named(specs),
+            lazy: false,
             source: specifier,
             source_span: span,
             span,
+            public: false,
         });
     }
 }
@@ -1069,6 +1213,8 @@ struct Imported {
 enum Source {
     Target(usize),
     Known(&'static KnownPackage),
+    /// A module an npm package ships (`npm_module`): its files.
+    Npm(Vec<PathBuf>),
 }
 
 /// `import Name` / `import Package.Name`, as written.
@@ -1137,11 +1283,16 @@ fn resolve_import(
                     format!("`{}` does not depend on module `{name}`", target.name),
                 )
                 .label("not in its dependencies")
-                .help(format!(
-                    "add \"{name}\" to `.{}(\"{}\", dependencies: […])` in Package.bloom",
-                    target.kind.word(),
-                    target.name
-                ))
+                .help(match &target.declared_in {
+                    Some(file) => {
+                        format!("add \"{name}\" to `Module(dependencies: […])` in {}", file.display())
+                    }
+                    None => format!(
+                        "add \"{name}\" to `.{}(\"{}\", dependencies: […])` in Package.bloom",
+                        target.kind.word(),
+                        target.name
+                    ),
+                })
                 .toolchain(SPEC),
             );
             return None;
@@ -1163,6 +1314,24 @@ fn resolve_import(
         }
         return Some(Imported { name: name.to_string(), source: Source::Known(known) });
     }
+    // `.package("OxyCore", npm: "@oxy.so/core", from: …)`: the Bloom module the npm package ships.
+    if let Some(dependency) = manifest.dependencies.iter().find(|d| d.name == name)
+        && let Some(npm) = dependency.npm.as_deref()
+    {
+        let (npm, _) = package::split_npm_spec(npm);
+        if let Some(files) = npm_module(&graph.root, npm, name) {
+            return Some(Imported { name: name.to_string(), source: Source::Npm(files) });
+        }
+        out.diagnostics.push(
+            Diagnostic::error("B0801", span, format!("`{npm}` ships no Bloom module `{name}`"))
+                .label("not in the installed package")
+                .help(format!(
+                    "install the package (a version that ships `bloom/Package.bloom` with `.module(\"{name}\")`)"
+                ))
+                .toolchain(SPEC),
+        );
+        return None;
+    }
     let candidates: Vec<&str> = manifest
         .targets
         .iter()
@@ -1171,8 +1340,13 @@ fn resolve_import(
         .collect();
     let help = closest(name, candidates.iter().copied())
         .map(|n| format!("did you mean `{n}`?"))
-        .unwrap_or_else(|| {
-            format!("declare it in Package.bloom: `.module(\"{name}\")` with its files in Sources/{name}/")
+        .unwrap_or_else(|| match &manifest.modules_in {
+            Some((dir, _)) => format!(
+                "create {dir}/{name}/Module.bloom (`let module = Module(dependencies: [])`) with the module's files beside it"
+            ),
+            None => {
+                format!("declare it in Package.bloom: `.module(\"{name}\")` with its files in Sources/{name}/")
+            }
         });
     out.diagnostics.push(
         Diagnostic::error("B0801", span, format!("no module `{name}`"))

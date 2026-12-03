@@ -49,10 +49,16 @@ pub struct File {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Import {
     pub kind: ImportKind,
+    /// `import lazy { ComposeScreen } from "./ComposeScreen"`: views whose module loads when one
+    /// is first drawn (in a `Deferred`) or `preload`ed, not with this file's.
+    pub lazy: bool,
     /// The module path as written, without quotes.
     pub source: String,
     pub source_span: Span,
     pub span: Span,
+    /// `public import { X, Y as Z } from "./M"`: a re-export, its names this module's own
+    /// public API too (TS's `export { X, Y as Z } from "./M"`).
+    pub public: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -540,6 +546,9 @@ pub struct EffectDecl {
     pub id: Option<Expr>,
     pub body: Block,
     pub span: Span,
+    /// `.onScreenFocus { }` / `.onScreenBlur { }`: runs each time the screen comes into focus
+    /// (its `defer`s when it loses it), not once per mount.
+    pub focus: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -550,6 +559,9 @@ pub enum StateAttr {
     Env,
     /// `@ref x = v`: a value that lives across renders without causing one (`useRef`).
     Ref,
+    /// `@Forwarded let ref: ViewRef<T>?`: the ref a caller's `.ref(r)` passes, which the view
+    /// passes on to one of its own (`.ref(ref)`); the view's handle is then `T`'s.
+    Forwarded,
 }
 
 impl StateAttr {
@@ -560,6 +572,7 @@ impl StateAttr {
             StateAttr::Record => "record",
             StateAttr::Env => "env",
             StateAttr::Ref => "ref",
+            StateAttr::Forwarded => "forwarded",
         }
     }
 }

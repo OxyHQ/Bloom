@@ -166,6 +166,8 @@ export interface ListCommonProps {
   /** Custom text body; preserves shared row geometry. */
   content?: import('react').ReactNode;
   leading?: import('react').ReactNode;
+  /** A leading glyph uses the compact selection lane instead of reserving space for a portrait. */
+  leadingDecorative?: boolean;
   /** Persistent trailing content, including controls; never replaced by the row menu. */
   trailing?: import('react').ReactNode;
   footer?: import('react').ReactNode;
@@ -192,6 +194,8 @@ export interface ListCommonProps {
   checked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
   selectionLabel?: string;
+  /** Replace the selection glyph with an avatar-shaped indicator. The row owns the checkbox. */
+  renderSelectionIndicator?: import('../checkbox/types').CheckboxProps['renderIndicator'];
   /** During bulk selection, tapping the row toggles its selection. */
   selecting?: boolean;
   actions?: readonly ListAction[];

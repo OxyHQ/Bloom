@@ -163,7 +163,7 @@ import {
   type Target,
   type VariantStyles,
 } from './style';
-import { Reporting, ReportedState, StateHost } from './state-host';
+import { pressedByHost, Reporting, ReportedState, StateHost } from './state-host';
 import {
   type ControlDraw,
   type ControlRenderer,
@@ -216,6 +216,7 @@ import {
   type AvatarSizeToken,
   type FrameLength,
   type CornerName,
+  type CornerToken,
   type SpaceToken,
   resolveIconSize,
   tokenKey,
@@ -326,6 +327,13 @@ const ENV_KINDS: ReadonlySet<string> = new Set([...ENVIRONMENT, 'environment']);
 
 /** Marks the props of a box drawn by a `StateHost`: its value says whether the box is pressable. */
 const STATEFUL = '$$stateful';
+
+/**
+ * Marks a stateful box whose variants vary nothing but the box itself (no text
+ * trait inside, no layer around it): a `Pressable` can draw its pressed ones
+ * from its own state (`pressedByHost`).
+ */
+const OWN_STATE = '$$ownState';
 
 /** A style with nothing to draw: for a host that takes only props. */
 const NO_OUT: StyleOut = Object.freeze({ style: undefined, paint: undefined });
@@ -506,6 +514,8 @@ function motionPlan(node: Node, layers: readonly Layer[]): MotionPlan {
         motion.stable = true;
         if (isMotionValue(modifier.value)) bound.rotate = modifier.value;
         else if (typeof modifier.value === 'string') rotate = resolveRotation(modifier.value);
+        // Degrees computed at render (`.rotationEffect(.degrees(angle))`).
+        else if (typeof modifier.value === 'number') rotate = modifier.value;
         break;
       case 'drag':
         motion.stable = true;
@@ -854,6 +864,9 @@ function plan(node: Node, env: Env): Plan {
   // A wash that answers the pointer needs the hover group it lights up in.
   if (result.own.has('hoverHighlight') && ownValue(result, 'hoverHighlight')?.value === undefined)
     result.hoverGroup = true;
+  // A stack that is a link takes presses: its press host is the anchor (`stackLink`).
+  if (node.kind === 'stack' && ownValue(result, 'link')?.value !== undefined)
+    result.pressable = true;
   if ((node.kind === 'button' || node.kind === 'fab') && result.layers.some((l) => l.glass)) {
     // A FAB is a squircle unless its chain names another shape: Bloom `Fab`'s default
     // (`DEFAULT_FAB_SHAPE`, which the tests hold this to), kept here so an older Bloom draws it too.
@@ -1011,15 +1024,19 @@ export function pressOf(value: Press | undefined, env: Env): (() => void) | unde
   return () => value(undefined as unknown as GestureResponderEvent);
 }
 
-/** A `navigate()` press: through the navigator the view is drawn under. */
+/**
+ * A `navigate()` press: through the navigator the view is drawn under, else (a tree a TSX app
+ * draws with `toElement`, no `layout()` above it) the place's own call: its view's router
+ * (`useNavigator()`), the app's, or expo-router's.
+ */
 function navigationPress(env: Env, to: Navigation): () => void {
   return () => {
-    if (env.navigate) env.navigate(to.href, to.params);
-    else if (process.env.NODE_ENV !== 'production') {
-      console.warn(
-        `[Bloom language] navigate('${to.href}') was pressed outside a router layout() or screen(): it goes nowhere. See ${SEE.navigation}`,
-      );
-    }
+    // Options only when the place names some (`replace:`): a press's navigator sees the call a
+    // push always made.
+    if (env.navigate) {
+      if (to.options === undefined) env.navigate(to.href, to.params);
+      else env.navigate(to.href, to.params, to.options);
+    } else to();
   };
 }
 
@@ -1144,6 +1161,35 @@ function behaviourProps(p: Plan): Record<string, unknown> | undefined {
   return undefined;
 }
 
+/**
+ * A stateful view's behaviour marked `OWN_STATE` when its state variants vary
+ * its outermost box alone (the box that takes the behaviour): no variant
+ * under a state on a layer or a host inside it, nor on the text inside, and
+ * that box is no material (a glass, an island) or control on glass, which
+ * draw their state their own way.
+ */
+function ownState(
+  p: Plan,
+  outermostIsHost: boolean,
+  behaviour: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  if (behaviour === undefined || !(STATEFUL in behaviour) || p.control !== undefined)
+    return behaviour;
+  const outermost = p.layers[p.layers.length - 1];
+  if (
+    outermost !== undefined &&
+    (outermost.glass !== undefined || outermost.blur || outermost.concentric)
+  )
+    return behaviour;
+  const stated = ([condition]: readonly [Planned, unknown]) =>
+    condition !== null && termsOf(condition).some((term) => STATES.has(term));
+  const inside =
+    p.envVariants.some(stated) ||
+    p.layers.some((layer) => layer !== outermost && layer.variants.some(stated)) ||
+    (!outermostIsHost && p.hostVariants.some(stated));
+  return inside ? behaviour : { ...behaviour, [OWN_STATE]: true };
+}
+
 /** A view whose outermost host is its own (`hostFor`): a press, or a keyboard region. */
 function ownsHost(p: Plan): boolean {
   return p.pressable || p.own.has('avoidsKeyboard');
@@ -1189,7 +1235,11 @@ function drawHost(
 ): ReactElement {
   const out = pressHostOut(host, style);
   if (STATEFUL in props) {
-    const { [STATEFUL]: states, ...rest } = props;
+    const { [STATEFUL]: tracked, [OWN_STATE]: own, ...rest } = props;
+    const states = tracked as LiveCondition[];
+    // A Pressable whose own pressed state is all its variants answer draws them itself.
+    const pressed = own === true ? pressedByHost(host, out, states, palette, rest) : undefined;
+    if (pressed !== undefined) return draw(...pressed, ...children);
     return draw(StateHost, { ...rest, host, out, states, palette }, ...children);
   }
   // A moving box's motion style (`Outer`) comes after its own (a painted leaf
@@ -1491,7 +1541,11 @@ function drawNode(
   const wrappers = hostTakesLayer ? layers.slice(1) : layers;
   const outermostIsHost = wrappers.length === 0;
   const flex = flexKey(p);
-  const behaviour = behaviourProps(p);
+  const behaviour = ownState(
+    p,
+    outermostIsHost,
+    node.kind === 'stack' ? stackLink(p, behaviourProps(p)) : behaviourProps(p),
+  );
   // A control on glass keeps its own press, focus and name: the glass only draws its fill.
   const hostBehaves = outermostIsHost || p.control !== undefined;
   const box: Outermost | undefined = outer === undefined ? undefined : { outer, used: false };
@@ -3349,6 +3403,7 @@ function renderHost(
             : element,
         pressAround: (drawn) => pressAround(palette, p, behaviour, key, drawn),
         render: (child) => renderChild(child, ctx, undefined),
+        later: (child) => renderLater(child, ctx),
         runs: (runs) => {
           const drawn = renderRuns(Array.isArray(runs) ? runs : [runs as TextRun], ctx);
           return drawn.length === 1 ? drawn[0] : draw(Fragment, null, ...drawn);
@@ -3548,7 +3603,7 @@ function drawSkeleton(
 ): ReactElement {
   const { shape } = node.props as SkeletonProps;
   let frame: FrameSpec = {};
-  let corner: CornerName | undefined;
+  let corner: CornerToken | undefined;
   let aspectRatio: number | undefined;
   for (const modifier of node.modifiers) {
     if (modifier.kind === 'frame') frame = { ...frame, ...modifier.value };
@@ -3620,6 +3675,63 @@ const TEXT_HOSTS: Record<TextStyleName, Host> = {
 };
 
 const linkPresses = new Map<string, PressHandler>();
+
+/**
+ * A stack that is a link (`.link(href)`), on its press host (the outermost): announced as a link,
+ * an anchor on the web (`href`, an address outside the app in a new tab), its `.onPress()` in
+ * place of the opening (`linkedPress`). Drawn as it is: a stack's link has no ink.
+ */
+function stackLink(
+  p: Plan,
+  behaviour: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  const href = ownValue(p, 'link')?.value as string | undefined;
+  if (href === undefined) return behaviour;
+  const props: Record<string, unknown> = { ...behaviour };
+  if (p.role === undefined) props.accessibilityRole = 'link';
+  delete props.focusable;
+  if (props.disabled !== true) props.onPress = linkedPress(href, p.onPress);
+  if (IS_WEB) {
+    props.href = href;
+    if (/^https?:/i.test(href)) props.hrefAttrs = LINK_TARGET;
+  }
+  return props;
+}
+
+/**
+ * A link's press. Without a press of its own it is the link's (`linkPress`: the anchor on the
+ * web, the platform's opener natively). With one, as Expo Router's `<Link asChild>`: natively it
+ * runs; on the web a plain click or Enter runs it instead of the anchor's navigation, and a
+ * modified click (a new tab, a window) is the browser's.
+ */
+function linkedPress(href: string, press: PressHandler | undefined): PressHandler {
+  if (press === undefined) return linkPress(href);
+  if (!IS_WEB) return press;
+  return (event) => {
+    const web = event as unknown as {
+      nativeEvent?: {
+        metaKey?: boolean;
+        ctrlKey?: boolean;
+        shiftKey?: boolean;
+        altKey?: boolean;
+        button?: number;
+      };
+      preventDefault?: () => void;
+    };
+    const mouse = web.nativeEvent;
+    if (
+      mouse !== undefined &&
+      (mouse.metaKey ||
+        mouse.ctrlKey ||
+        mouse.shiftKey ||
+        mouse.altKey ||
+        (mouse.button ?? 0) !== 0)
+    )
+      return;
+    web.preventDefault?.();
+    press(event);
+  };
+}
 
 /**
  * A link's press, as Bloom's inline link takes it: it stays in its text (not
@@ -4023,6 +4135,20 @@ function Retheme({ child, ctx }: { child: Child; ctx: Context }): ReactNode {
 }
 Retheme.displayName = 'BloomLanguage';
 
+/**
+ * A child drawn only later (what a boundary draws when it catches): in `ctx` when
+ * the tree read its environment and its theme, else as a root of its own
+ * (`LanguageRoot`), which reads what the child takes where it is drawn. A tree
+ * that read neither has no in-tree environment of its own (any change to it
+ * reads both, `readsOf`), so the root sees what the tree would have.
+ */
+function renderLater(child: Child, ctx: Context): ReactNode {
+  if (child === undefined || child === null || child === false) return null;
+  return ctx.env === ROOT_ENV || ctx.palette === NO_PALETTE
+    ? draw(LanguageRoot, { node: child })
+    : renderChild(child, ctx, undefined);
+}
+
 /** `child` as a tree of its own (`Retheme`), or nothing when there is none. */
 function renderTree(child: Child, ctx: Context): ReactNode {
   return child === undefined || child === null || child === false
@@ -4202,6 +4328,10 @@ function nodeReads(node: Node): number {
     case 'avatarGroup':
       // Bloom's own component, handed its props as they are (`OWN_READS_NOTHING`).
       break;
+    case 'errorBoundary':
+      // Its content is drawn here; what it draws when it catches reads on its own
+      // (`ControlDraw.later`), so a boundary around content that reads nothing reads nothing.
+      break;
     default:
       return READS_BOTH;
   }
@@ -4268,6 +4398,9 @@ const OWN_READS_NOTHING: Readonly<Record<string, ReadonlySet<string>>> = {
     'hoverCard',
     'variant',
   ]),
+  // A boundary's texts and handlers are Bloom's props as they are, and its fallback is drawn
+  // only when it catches, reading where it is drawn then (`ControlDraw.later`).
+  errorBoundary: new Set(['title', 'message', 'retryLabel', 'resetKey', 'onError', 'fallback']),
   [RAW_TEXT]: new Set([
     'font',
     'weight',
@@ -4368,7 +4501,12 @@ function LanguageSheets(): ReactNode {
  * (`drawRead`). It stays one component whatever the tree reads, so a tree that
  * comes to read more keeps its state.
  */
-export function toElement(node: Child, key?: string | number): ReactElement {
+export function toElement(node: Child | ReactElement, key?: string | number): ReactElement;
+export function toElement(node: Child, key?: string | number): ReactElement;
+export function toElement(node: Child | ReactElement, key?: string | number): ReactElement {
+  // Metro's opt-in DOM renderer returns its host element at this same TSX boundary.
+  // Its host adopts the DOM sheet on mount.
+  if (isValidElement(node)) return key === undefined ? node : cloneElement(node, { key });
   adoptLanguageSheet();
   if (isNode(node) && node.kind === 'view' && node.modifiers.length === 0) {
     const view = node.props as ViewNodeProps;

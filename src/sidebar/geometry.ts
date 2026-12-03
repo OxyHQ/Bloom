@@ -11,9 +11,14 @@ export function resolveSidebarGeometry(
   surface: SidebarSurface,
   hasAction: boolean,
   hasTree = false,
+  minimumCollapsedLane = 0,
 ) {
   const expandedInset = hasTree ? 0 : 2;
-  const collapsedLane = Math.max(metrics.row.square, hasAction ? SIDEBAR_ACTION_DIAMETER : 0);
+  const collapsedLane = Math.max(
+    metrics.row.square,
+    hasAction ? SIDEBAR_ACTION_DIAMETER : 0,
+    minimumCollapsedLane,
+  );
   const borderWidth = surface === 'card' ? 2 : surface === 'docked' ? 1 : 0;
   return {
     expandedInset,

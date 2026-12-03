@@ -1,0 +1,21 @@
+// An optional press on Kotlin: `.onPress(cond ? none : { … })` (`Press | undefined`) is a press
+// only when given, as Mention's post detail writes a row that opens only in the feed; and the
+// insights action's glyph (`.barChartBox`).
+public struct DetailRow: View {
+  let detail: Bool
+  let id: String
+  let open: (String) -> Void
+
+  func openAbout() {
+    open("about")
+  }
+
+  var body: some View {
+    VStack {
+      Text("post").onPress(detail ? none : { open(id) })
+      Text("about").onPress(detail ? none : openAbout)
+      Text("either").onPress(detail ? openAbout : { open(id) })
+      ActionBar { Action(.barChartBox, "Insights").onPress { open(id) } }
+    }
+  }
+}

@@ -24,6 +24,8 @@ export type AppShellDrawer = 'overlay' | 'reveal';
 export interface AppShellSidebarProps extends Omit<SidebarProps, 'mobile' | 'onClose'> {
   /** Expanded region width. Finite values clamp to zero; omitted uses the size's metrics. */
   width?: number;
+  /** Align plain in-flow navigation to the top of its adjacent framed panels. */
+  alignTopToPanels?: boolean;
   /** Receives the shell's resolved variant, collapse, mobile and dismissal props. */
   render?: (props: SidebarProps) => ReactNode;
   /**

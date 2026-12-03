@@ -229,11 +229,15 @@ export default grammar({
 
     // ---- imports ------------------------------------------------------------------------
 
+    /** `public import { X, Y as Z } from "./M"` re-exports the names it imports. */
     import_declaration: ($) =>
       seq(
+        optional(field('visibility', $.visibility_modifier)),
         'import',
         choice(
           seq(
+            // `import lazy { X } from "./X"`: views loaded when first drawn.
+            optional(field('lazy', 'lazy')),
             '{',
             optional(seq(commaSep1($.import_specifier), optional(','))),
             '}',

@@ -1,0 +1,14 @@
+import { inlineView } from "@oxy.so/bloom-language/core";
+import { type Illustration, type IllustrationPath, type IllustrationStop, type IllustrationColor, type IllustrationGroup, type IllustrationStroke, type IllustrationTransform, IllustrationView } from "../../.bloom/std/Bloom/Illustration.bloom";
+
+const art = { width: 384, height: 330, nodes: [{ kind: "path" as const, _0: { d: "M0 0h384v330H0Z", fill: { kind: "linear" as const, x1: 0, y1: 0, x2: 0, y2: 330, stops: [{ offset: 0, color: { hex: "#aabbcc", role: "vivid", strength: 40 } }, { offset: 0.5, color: { strength: 0, hex: "#123456" } }, { offset: 1, color: { hex: "#fedcba", role: "secondary", strength: 100 } }] } } }, { kind: "group" as const, _0: { clip: ["M10 10h200v200H10Z", "M220 40h100v100H220Z"], children: [{ kind: "path" as const, _0: { d: "M12 12L200 200", fill: { kind: "solid" as const, _0: { strength: 0, hex: "#000000" } } } }, { kind: "path" as const, _0: { d: "M30 30h40v40H30Z", stroke: { paint: { kind: "solid" as const, _0: { hex: "#ff00aa", role: "surface", strength: 30 } }, width: 2.5 } } }, { kind: "group" as const, _0: { clip: [], transform: { a: 2, b: 0, c: 0, d: 2, e: -10, f: 5 }, children: [{ kind: "group" as const, _0: { clip: ["M0 0h50v50H0Z"], children: [{ kind: "path" as const, _0: { d: "M5 5h20v20H5Z", fill: { kind: "solid" as const, _0: { hex: "#336699", role: "secondary", strength: 0 } }, transform: { a: 1, b: 0, c: 0, d: -1, e: 0, f: 30 } } }, { kind: "path" as const, _0: { d: "M1 1h4v4H1Z", fill: { kind: "linear" as const, x1: 0, y1: 0, x2: 0, y2: 330, stops: [{ offset: 0, color: { hex: "#aabbcc", role: "vivid", strength: 40 } }, { offset: 0.5, color: { strength: 0, hex: "#123456" } }, { offset: 1, color: { hex: "#fedcba", role: "secondary", strength: 100 } }] }, stroke: { paint: { kind: "linear" as const, x1: 0, y1: 0, x2: 0, y2: 330, stops: [{ offset: 0, color: { hex: "#aabbcc", role: "vivid", strength: 40 } }, { offset: 0.5, color: { strength: 0, hex: "#123456" } }, { offset: 1, color: { hex: "#fedcba", role: "secondary", strength: 100 } }] }, width: 1 } } }] } }] } }] } }] };
+
+export interface BadgeMarkIllustrationProps {
+  readonly size: number;
+}
+export const BadgeMarkIllustration = inlineView(function BadgeMarkIllustration(props: BadgeMarkIllustrationProps) {
+"use no memo";
+const { size } = props;
+return IllustrationView(art, size);
+});
+

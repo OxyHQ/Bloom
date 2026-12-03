@@ -1,0 +1,13 @@
+// The podcast card's glyphs on Kotlin (Mention's PostItem): where a show is heard (Spotify, Apple,
+// YouTube) and its marks (a radio, a microphone), drawn from Bloom's Remix set.
+public struct ListenOn: View {
+  var body: some View {
+    HStack {
+      Icon(.spotifyFill).size(.sm)
+      Icon(.appleFill).size(.sm)
+      Icon(.youtubeFill).size(.sm)
+      Icon(.radio).size(.sm).foreground(.muted)
+      Icon(.mic2).size(.sm).foreground(.muted)
+    }
+  }
+}

@@ -1250,6 +1250,8 @@ const CALL_UI_MESSAGES: Translations['CALL_UI_MESSAGES'] = {
     unmute: 'Bunyikan',
     speakerOn: 'Nyalakan speaker',
     speakerOff: 'Matikan speaker',
+    muteOutput: 'Bisukan audio panggilan',
+    unmuteOutput: 'Aktifkan audio panggilan',
     videoOn: 'Nyalakan kamera',
     videoOff: 'Matikan kamera',
     flipCamera: 'Balik kamera',

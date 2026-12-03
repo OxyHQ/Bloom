@@ -56,7 +56,8 @@ function actionColor(style: AlertButton['style']): DialogAction['color'] {
  * Show a Bloom-styled alert. Mirrors React Native's
  * `Alert.alert(title, message?, buttons?)` signature, so existing call sites
  * migrate by changing the import only. With no buttons, a single `OK` is
- * rendered.
+ * rendered. The returned promise resolves once the alert closes, however it
+ * closes; a caller that does not wait ignores it.
  *
  * ```tsx
  * import { alert } from '@oxy.so/bloom';
@@ -67,10 +68,12 @@ function actionColor(style: AlertButton['style']): DialogAction['color'] {
  * ]);
  * ```
  */
-export function alert(title: string, message?: string, buttons?: AlertButton[]): void {
+export function alert(title: string, message?: string, buttons?: AlertButton[]): Promise<void> {
   // The surface is pure chrome — no children at all. The default button's
   // word is resolved where the surface renders, in the locale in effect there.
-  void present(() => null, {
+  // The promise resolves when the alert closes (a button, the backdrop, Escape,
+  // back): what an `await alert(...)` (Bloom's `alert(title:message:)`) waits on.
+  return present(() => null, {
     placement: 'center',
     title,
     description: message,
@@ -90,7 +93,7 @@ export function alert(title: string, message?: string, buttons?: AlertButton[]):
         },
       }));
     },
-  });
+  }).then(() => undefined);
 }
 
 /**

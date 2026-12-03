@@ -1,0 +1,606 @@
+// The app's chrome on Compose (ADR 0004's native host): Bloom's floating header (`PageHeader`'s
+// `floating` presentation: its controls as glass islands over the page), its button groups, and
+// the floating bottom bar (`BottomBar` over `TabBar`: the glass capsule of the tabs with the
+// selected tab's pill, and the primary action beside it), with the geometry of Bloom's React
+// Native components, so the two draw the same app. The content scrolls under all of it: the
+// chrome publishes the room it covers ([LocalChromeInsets]) and the runtime's scrolls keep their
+// ends clear of it, as Bloom's `Screen` pads a scroll under its floating header and bar.
+package so.oxy.bloom.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * The room the floating chrome covers at the ends of a screen's scroll. `underlay`: of `top`, the
+ * part the scroll's first content runs under (`.headerPlacement(.overlay)`: a profile's banner from
+ * the screen's top, behind the header), while its sticky rows still pin below all of `top`.
+ */
+@Immutable
+data class ChromeInsets(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val underlay: Dp = 0.dp)
+
+/** `.headerPlacement(…)`: the header keeps its room above the content, or paints over it. */
+enum class ChromePlacement { inset, overlay }
+
+/**
+ * The chrome over the content in scope: a header at the top, the bar at the bottom. The runtime's
+ * scrolls (`VirtualList`, `ScrollView`) pad their ends by it, so their first and last rows rest
+ * clear of the chrome while the rows between scroll under it.
+ */
+val LocalChromeInsets = staticCompositionLocalOf { ChromeInsets() }
+
+/** Bloom's floating chrome numbers (`src/tab-bar/shared.ts`, `src/page-header`, `src/fab`). */
+object ChromeMetrics {
+  /** `EXPANDED_HEIGHT`: the bar's height, and the action's beside it. */
+  val barHeight = 62.dp
+  /** `HIGHLIGHT_INSET`: the selected tab's pill, in from the bar's wall on every side. */
+  val highlightInset = 4.dp
+  /** `ROW_PAD_H`: the tabs' row, in from the capsule's ends. */
+  val rowPad = 4.dp
+  /** `MAX_EXPANDED_ITEM_WIDTH`: a tab's comfortable width. */
+  val maxItem = 88.dp
+  /** `ICON_SIZE` and `LABEL_FONT_SIZE`, `LABEL_HEIGHT`, `ITEM_GAP`. */
+  val tabIcon = 21.dp
+  const val tabLabel = 9.5f
+  val labelHeight = 13.dp
+  val itemGap = 2.dp
+  /** AppShell's `gutter` (8 in Mention): the bar's inset from the window's sides. */
+  val barInset = 8.dp
+  /** The bar's maximum width (`BottomBar`'s `maxWidth`). */
+  val barMaxWidth = 560.dp
+  /** The action's distance from the bar. */
+  val actionGap = 10.dp
+  /** `EDGE_GAP`: the least room under the bar where the window has no inset. */
+  val edgeGap = 16.dp
+  /** A FAB's corner: 28% of its side (`FAB_SHAPES.squircle`). */
+  const val fabCorner = 0.28f
+  /** The floating header's controls: Apple's bar buttons, 44 under a finger. */
+  val control = 44.dp
+  /** The header's row: below the status bar, and in from the sides. */
+  val headerTop = 6.dp
+  val headerStart = 12.dp
+  val headerEnd = 20.dp
+  /** Between the header's islands. */
+  val headerGap = 8.dp
+  /** What the header covers below the status bar: its row and the room under it. */
+  val headerBand = 58.dp
+}
+
+/** A tab of the bar: its title, its glyph and its selected glyph, or a view in the glyph's place. */
+class BarItem(
+  val title: String,
+  val icon: IconData?,
+  val activeIcon: IconData?,
+  val glyph: (@Composable (selected: Boolean) -> Unit)? = null,
+)
+
+/** The bar's primary action (Bloom's FAB beside the bar): its glyph and what it does. */
+class BarAction(val label: String, val icon: IconData, val onPress: () -> Unit)
+
+/** The bar's room above the window's bottom edge: the gesture area, never less than the edge gap. */
+@Composable
+fun barBottomGap(): Dp {
+  val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  return max(inset, ChromeMetrics.edgeGap)
+}
+
+/** What the bar covers above the window's bottom edge (its gap and its height). */
+@Composable
+fun barFootprint(): Dp = barBottomGap() + ChromeMetrics.barHeight
+
+/**
+ * Bloom's floating bottom bar: the tabs in one glass capsule (the window's lens: the content shows
+ * through it as it scrolls under), the selected tab on a pill 4 in from the capsule's walls that
+ * slides to a new tab, each tab its glyph (the selected one's filled form, in the accent colour)
+ * over its label; and the action beside it, a squircle of the bar's height tinted in the accent.
+ * The bar takes the window's width less the gutter on each side, up to 560, the tabs `88` each at
+ * most. A tab's press selects it, with the bar's haptic tick.
+ */
+@Composable
+fun FloatingBottomBar(
+  items: List<BarItem>,
+  selected: Int,
+  onSelect: (Int) -> Unit,
+  action: BarAction? = null,
+  modifier: Modifier = Modifier,
+) {
+  val m = ChromeMetrics
+  val bottom = barBottomGap()
+  BoxWithConstraints(modifier.fillMaxWidth().padding(bottom = bottom), contentAlignment = Alignment.BottomCenter) {
+    val row = min(maxWidth, m.barMaxWidth)
+    val actionSpace = if (action != null) m.barHeight + m.actionGap else 0.dp
+    val navWidth = min(row - m.barInset * 2 - actionSpace, m.maxItem * items.size + m.rowPad * 2)
+    FloatingRegion {
+      Row(
+        Modifier.width(row).padding(horizontal = m.barInset).height(m.barHeight),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        if (items.isNotEmpty()) TabCapsule(items, selected, onSelect, Modifier.width(navWidth))
+        if (action != null) {
+          androidx.compose.foundation.layout.Spacer(Modifier.width(m.actionGap))
+          BarActionButton(action)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun TabCapsule(items: List<BarItem>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
+  val m = ChromeMetrics
+  val tick = rememberSelectionTick()
+  val slide = remember { androidx.compose.animation.core.Animatable(selected.coerceAtLeast(0).toFloat()) }
+  LaunchedEffect(selected) {
+    if (selected >= 0) slide.animateTo(selected.toFloat(), androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 520f))
+  }
+  BoxWithConstraints(modifier.height(m.barHeight).bloomGlass(GlassValue.regular)) {
+    val item = (maxWidth - m.rowPad * 2) / items.size
+    // The selected tab's pill: the material darkened (`shadow`: black at 10% light, 30% dark).
+    if (selected >= 0) {
+      val shade = if (LocalDark.current) 0.3f else 0.1f
+      Box(
+        Modifier
+          .offset(x = m.rowPad + item * slide.value, y = m.highlightInset)
+          .width(item)
+          .height(m.barHeight - m.highlightInset * 2)
+          .clip(RoundedCornerShape(50))
+          .background(Color.Black.copy(alpha = shade)),
+      )
+    }
+    Row(Modifier.fillMaxSize().padding(horizontal = m.rowPad), verticalAlignment = Alignment.CenterVertically) {
+      for ((index, tab) in items.withIndex()) {
+        val on = index == selected
+        val tint = if (on) Colors.primary else Colors.foreground
+        Column(
+          Modifier
+            .width(item)
+            .fillMaxHeight()
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+              tick()
+              onSelect(index)
+            }
+            .semantics {
+              contentDescription = tab.title
+              role = Role.Tab
+            },
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.Center,
+        ) {
+          Box(Modifier.size(m.tabIcon), contentAlignment = Alignment.Center) {
+            val glyph = tab.glyph
+            when {
+              glyph != null -> glyph(on)
+              else -> (if (on) tab.activeIcon ?: tab.icon else tab.icon)?.let { GlyphOf(it, m.tabIcon, tint) }
+            }
+          }
+          androidx.compose.foundation.layout.Spacer(Modifier.height(m.itemGap))
+          BasicText(
+            tab.title,
+            Modifier.height(m.labelHeight),
+            style = Font.caption2.copy(
+              fontSize = m.tabLabel.sp,
+              lineHeight = 13.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = tint,
+              fontFamily = BloomFonts.sans(),
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Clip,
+          )
+        }
+      }
+    }
+  }
+}
+
+/** The action beside the bar: a squircle of the bar's height, the accent's glass, its glyph on it. */
+@Composable
+private fun BarActionButton(action: BarAction) {
+  val m = ChromeMetrics
+  val side = m.barHeight
+  Box(
+    Modifier
+      .size(side)
+      .bloomGlass(GlassValue.regular.tint(Colors.primary).interactive(), side * m.fabCorner)
+      .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = action.onPress)
+      .semantics {
+        contentDescription = action.label
+        role = Role.Button
+      },
+    contentAlignment = Alignment.Center,
+  ) {
+    GlyphOf(action.icon, 26.dp, Colors.onPrimary)
+  }
+}
+
+/** A glyph at a size in dp (the icon scale's sizes are tokens; the chrome's are Bloom's numbers). */
+@Composable
+internal fun GlyphOf(icon: IconData, size: Dp, color: Color) {
+  Canvas(Modifier.size(size)) {
+    val s = this.size.width / icon.width
+    scale(s, s, pivot = Offset.Zero) {
+      for (p in icon.parsed) {
+        if (icon.stroke != null) {
+          drawPath(p, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = icon.stroke))
+        } else {
+          drawPath(p, color)
+        }
+      }
+    }
+  }
+}
+
+/** Whether the views drawn are a header's controls (Bloom's floating size, glass islands). */
+internal val LocalHeaderControls = staticCompositionLocalOf { false }
+
+/** Whether the views drawn are in a button group (one capsule: each button its segment). */
+internal val LocalButtonGroup = staticCompositionLocalOf { false }
+
+/**
+ * Bloom's `PageHeader`, its `floating` presentation: one row 6 below the screen's top (the status
+ * bar's edge), the leading
+ * controls from the start (12 in), the actions at the end (20 in), each an island of glass 44
+ * high, 8 apart, and the title between them (centred in the room left, or at the start). Over the
+ * content, which scrolls under it: the window draws its glass ([FloatingRegion]).
+ */
+@Composable
+fun PageHeader(
+  title: String? = null,
+  titleView: (@Composable () -> Unit)? = null,
+  titleAlign: TextAlignment = TextAlignment.start,
+  leading: (@Composable () -> Unit)? = null,
+  toolbar: (@Composable () -> Unit)? = null,
+  onBack: (() -> Unit)? = null,
+  modifier: Modifier = Modifier,
+) {
+  val m = ChromeMetrics
+  FloatingRegion {
+    CompositionLocalProvider(LocalHeaderControls provides true) {
+      Layout(
+        modifier = modifier.fillMaxWidth().padding(top = m.headerTop, start = m.headerStart, end = m.headerEnd).height(m.control),
+        content = {
+          Row(horizontalArrangement = Arrangement.spacedBy(m.headerGap), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) HeaderIconButton(Icons.arrowLeft, "Back", onBack)
+            leading?.invoke()
+          }
+          Box(contentAlignment = Alignment.Center) {
+            when {
+              // A view in the title's place (an app's mark): drawn at the header's 28.
+              titleView != null -> CompositionLocalProvider(LocalIconSize provides 28.dp) { titleView() }
+              // React Native's PageHeader title: a heading, `headline-medium` (16/22, 500) in
+              // Bloom's display face, as React Native's `Text` draws a heading on a phone.
+              title != null -> BasicText(
+                title,
+                style = Font.headlineMedium.copy(color = Colors.foreground, fontFamily = BloomFonts.display()),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+          Row(horizontalArrangement = Arrangement.spacedBy(m.headerGap), verticalAlignment = Alignment.CenterVertically) {
+            toolbar?.invoke()
+          }
+        },
+      ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val lead = measurables[0].measure(loose)
+        val trail = measurables[2].measure(loose)
+        val gap = m.headerGap.roundToPx()
+        val leadEnd = if (lead.width > 0) lead.width + gap * 2 else 0
+        val room = (constraints.maxWidth - leadEnd - trail.width - (if (trail.width > 0) gap else 0)).coerceAtLeast(0)
+        val mid = measurables[1].measure(loose.copy(maxWidth = room))
+        val h = constraints.maxHeight
+        layout(constraints.maxWidth, h) {
+          lead.place(0, (h - lead.height) / 2)
+          trail.place(constraints.maxWidth - trail.width, (h - trail.height) / 2)
+          val x = if (titleAlign == TextAlignment.center) leadEnd + (room - mid.width) / 2 else leadEnd
+          mid.place(x, (h - mid.height) / 2)
+        }
+      }
+    }
+  }
+}
+
+/** A header's icon control: a 44 circle of glass with its glyph (Bloom's `Button iconOnly`). */
+@Composable
+fun HeaderIconButton(icon: IconData, label: String, onPress: () -> Unit) {
+  val m = ChromeMetrics
+  Box(
+    Modifier
+      .size(m.control)
+      .bloomGlass(GlassValue.regular.interactive())
+      .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPress)
+      .semantics {
+        contentDescription = label
+        role = Role.Button
+      },
+    contentAlignment = Alignment.Center,
+  ) {
+    GlyphOf(icon, 22.dp, Colors.foreground)
+  }
+}
+
+/**
+ * `ButtonGroup { … }`: Bloom's `Button.Group`, its buttons in one capsule: in a floating header one
+ * island of glass 44 high, each button a segment of it (its label at the body's medium weight, an
+ * icon alone a 44 square), a hairline between them.
+ */
+@Composable
+fun ButtonGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  val header = LocalHeaderControls.current
+  val h = if (header) ChromeMetrics.control else 36.dp
+  Row(
+    modifier.height(h).bloomGlass(GlassValue.regular),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    CompositionLocalProvider(LocalButtonGroup provides true) {
+      GroupSegments(content)
+    }
+  }
+}
+
+/** The group's segments, a hairline between each two (Bloom's `dividers`), 60% of the group's height. */
+@Composable
+private fun GroupSegments(content: @Composable () -> Unit) {
+  val line = Colors.foreground.copy(alpha = if (LocalDark.current) 0.2f else 0.14f)
+  val cuts = remember { mutableListOf<Int>() }
+  Layout(
+    content,
+    Modifier.drawBehind {
+      val h = size.height * 0.6f
+      val top = (size.height - h) / 2f
+      for (x in cuts) drawRect(line, topLeft = Offset(x.toFloat(), top), size = Size(1.dp.toPx(), h))
+    },
+  ) { measurables, constraints ->
+    val loose = constraints.copy(minWidth = 0)
+    val placeables = measurables.map { it.measure(loose) }
+    val divider = 1.dp.roundToPx()
+    val width = placeables.sumOf { it.width } + divider * (placeables.size - 1).coerceAtLeast(0)
+    val h = constraints.maxHeight
+    cuts.clear()
+    layout(width, h) {
+      var x = 0
+      for ((i, p) in placeables.withIndex()) {
+        p.place(x, (h - p.height) / 2)
+        x += p.width
+        if (i < placeables.lastIndex) {
+          cuts.add(x)
+          x += divider
+        }
+      }
+    }
+  }
+}
+
+/**
+ * A button in a header or a group: its segment's look, no body of its own in a group (the island's
+ * glass is its body), its own island of glass alone. A glyph alone is a 44 square; with a label,
+ * 12 in from each side.
+ */
+@Composable
+internal fun ChromeButton(content: @Composable () -> Unit, onPress: () -> Unit, modifier: Modifier = Modifier, pressed: Boolean? = null) {
+  val m = ChromeMetrics
+  val grouped = LocalButtonGroup.current
+  // Pressed (`.pressed(on)`): the segment's selected paint, the muted fill under the group's glass
+  // (Profile's poke, pixel-checked against React Native on the 8a).
+  val on = pressed == true
+  val state = if (pressed != null) Modifier.semantics { this.toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier
+  val fill = if (on) Modifier.background(Colors.mutedFill, androidx.compose.foundation.shape.CircleShape) else Modifier
+  val body = (if (grouped) modifier else modifier.bloomGlass(GlassValue.regular.interactive())).then(fill).then(state)
+  Layout(
+    content = {
+      CompositionLocalProvider(
+        LocalForeground provides Colors.foreground,
+        LocalIconSize provides 20.dp,
+        LocalLabelType provides (Font.lg to FontWeight.Medium),
+      ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { content() }
+      }
+    },
+    modifier = body.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPress),
+  ) { measurables, constraints ->
+    val inner = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
+    val side = m.control.roundToPx()
+    val pad = 12.dp.roundToPx()
+    // A glyph alone (no wider than a glyph and its room) sits in a square.
+    val width = if (inner.width <= 24.dp.roundToPx()) side else inner.width + pad * 2
+    layout(width, side) { inner.place((width - inner.width) / 2, (side - inner.height) / 2) }
+  }
+}
+
+/**
+ * The type a control's label takes when its text names none (a header button's label: the size
+ * rung `lg` at the medium weight, Bloom's floating `Button`, measured against React Native on the 8a).
+ */
+val LocalLabelType = staticCompositionLocalOf<Pair<androidx.compose.ui.text.TextStyle, FontWeight>?> { null }
+
+/** The size a header's glyph is drawn at (an `Icon` in a header control). */
+internal val LocalIconSize = staticCompositionLocalOf<Dp?> { null }
+
+/**
+ * A screen's floating chrome: its content edge to edge, the header over its top, and the room the
+ * header covers added to the insets in scope, so the content's scroll starts below it. `footer`:
+ * the screen's own bar at its foot, over the content, its measured height added to the bottom
+ * inset; with `replacesBottomBar`, the app's bottom bar steps aside while the screen is in front.
+ * `headerPlacement = overlay`: the content's first view starts under the header ([ChromeInsets.underlay]).
+ */
+@Composable
+fun ScreenChrome(
+  header: (@Composable () -> Unit)?,
+  ownScreen: Boolean = false,
+  background: Color? = null,
+  footer: (@Composable () -> Unit)? = null,
+  replacesBottomBar: Boolean = false,
+  headerPlacement: ChromePlacement = ChromePlacement.inset,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  // `.ownScreen()`: a surface of its own, drawn as it is, under the status bar, with no chrome.
+  val own = LocalOwnScreen.current
+  if (own != null) {
+    androidx.compose.runtime.DisposableEffect(own, ownScreen) {
+      own.value = ownScreen
+      onDispose { own.value = false }
+    }
+  }
+  // `.replacesBottomBar()`: the tab page's bar steps aside from the screen's first frame (the
+  // state is the page's, read by the bar as it draws).
+  val replaced = LocalBarReplaced.current
+  val replacing = footer != null && replacesBottomBar
+  if (replaced != null) {
+    if (replaced.value != replacing) replaced.value = replacing
+    androidx.compose.runtime.DisposableEffect(replaced) { onDispose { replaced.value = false } }
+  }
+  // `.screenBackground(…)`: the screen's own fill, behind its header and content (a reel's black).
+  val filled = if (background != null) modifier.background(background) else modifier
+  if ((header == null && footer == null) || ownScreen) {
+    Box(filled.fillMaxSize()) { content() }
+    return
+  }
+  val outer = LocalChromeInsets.current
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  var footerHeight by remember { mutableStateOf(0.dp) }
+  // The screen's room starts below the status bar (the stack's `Screen`): the header's band.
+  val top = if (header != null) outer.top + ChromeMetrics.headerBand else outer.top
+  Box(filled.fillMaxSize()) {
+    CompositionLocalProvider(
+      LocalChromeInsets provides outer.copy(
+        top = top,
+        bottom = outer.bottom + footerHeight,
+        underlay = if (header != null && headerPlacement == ChromePlacement.overlay) top - outer.top else 0.dp,
+      ),
+      // A screen within this one does not speak for the page's bar.
+      LocalBarReplaced provides null,
+    ) {
+      content()
+    }
+    header?.invoke()
+    if (footer != null) {
+      // At the foot of the room in scope: above the app's bar, or in its place.
+      Box(
+        Modifier
+          .align(Alignment.BottomCenter)
+          .fillMaxWidth()
+          .padding(bottom = outer.bottom)
+          .onSizeChanged { footerHeight = with(density) { it.height.toDp() } },
+      ) { footer() }
+    }
+  }
+}
+
+/** A glyph painted in its own colours (an agent's likeness), drawn where an `Icon` is. */
+class PaintedIcon(private val paint: @Composable (Dp, Modifier) -> Unit) : IconData(emptyList(), 24f, 24f, null) {
+  @Composable
+  fun Draw(size: Dp, modifier: Modifier) = paint(size, modifier)
+}
+
+/**
+ * The glyphs an `Icon("name")` draws by name: an app's own marks (its logo, registered by its host
+ * at start) and the painted ones Bloom's icon set has no path for (`"agentAvatar"`: Bloom's agent
+ * avatar at icon size, the default agent's likeness, as a header's "Ask" button carries it).
+ */
+object AppGlyphs {
+  private val byName = java.util.concurrent.ConcurrentHashMap<String, IconData>()
+
+  init {
+    byName["agentAvatar"] = PaintedIcon { size, modifier -> AgentGlyph(size, modifier) }
+  }
+
+  /** Registers `glyph` as `name` (the host's own marks). */
+  fun register(name: String, glyph: IconData) {
+    byName[name] = glyph
+  }
+
+  /** The glyph named `name`: a registered one, else Bloom's set's (a tab's names). */
+  fun named(name: String): IconData = byName[name] ?: Icons.named(name).first
+}
+
+/** `Icon("name")`: a glyph by name ([AppGlyphs]). */
+@Composable
+fun Icon(name: String, size: IconSize = IconSize.sm, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) =
+  Icon(AppGlyphs.named(name), size, foreground, modifier, label)
+
+/** The agent's likeness, painted (see [agentAvatar]). */
+@Composable
+fun AgentGlyph(size: Dp = 20.dp, modifier: Modifier = Modifier, color: Color = Color(0xFFDA62D8)) {
+  Canvas(modifier.size(size)) {
+    val w = this.size.width
+    val c = Offset(w / 2f, w / 2f)
+    val path = Path()
+    val lobes = 6
+    val steps = 96
+    for (i in 0..steps) {
+      val a = (i.toFloat() / steps) * 2f * PI.toFloat() - PI.toFloat() / 2f
+      val r = w * (0.40f + 0.045f * cos(lobes * a))
+      val x = c.x + r * cos(a)
+      val y = c.y + r * sin(a)
+      if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    drawPath(path, color)
+    val eye = Size(w * 0.13f, w * 0.20f)
+    val eyeY = c.y - w * 0.10f
+    val dark = Color(0xFF1F1F1F)
+    drawOval(dark, topLeft = Offset(c.x - w * 0.16f - eye.width / 2f, eyeY), size = eye)
+    drawOval(dark, topLeft = Offset(c.x + w * 0.16f - eye.width / 2f, eyeY), size = eye)
+  }
+}

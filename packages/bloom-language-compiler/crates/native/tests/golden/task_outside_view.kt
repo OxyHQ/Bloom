@@ -17,7 +17,7 @@ fun report(count: Long) {
 
 @Composable
 fun Counter(modifier: Modifier = Modifier) {
-  val scope = rememberCoroutineScope()
+  val scope = rememberBloomScope()
   var count by remember { mutableStateOf(0L) }
   Button("Add", modifier = modifier, onPress = { 
     count = Math.addExact(count, 1L)

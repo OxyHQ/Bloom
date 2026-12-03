@@ -79,7 +79,7 @@ object ImagePipeline {
       }
     )
   }
-  private val inflight = HashMap<String, Deferred<ImageBitmap?>>()
+  private val inflight = HashMap<String, Deferred<Result<ImageBitmap>>>()
 
   /** Fetches and decodes, four at a time (Fresco's decode pool is per core; the bench's rows need fewer). */
   private val io = java.util.concurrent.Executors.newFixedThreadPool(4).asCoroutineDispatcher()
@@ -95,19 +95,26 @@ object ImagePipeline {
    * the caller: a row scrolled away (its effect cancelled) leaves the decode to finish into
    * the cache, and a second caller of the same key awaits the same work.
    */
-  suspend fun load(context: Context, url: String, w: Int, h: Int): ImageBitmap? {
+  suspend fun load(context: Context, url: String, w: Int, h: Int): ImageBitmap? = loadResult(context, url, w, h).getOrNull()
+
+  /**
+   * [load], with why it failed: the fetch's error (an HTTP status as Glide words it, "status
+   * code: 404", so Bloom's `classifyImageFailure` reads it) or a picture that would not decode.
+   */
+  suspend fun loadResult(context: Context, url: String, w: Int, h: Int): Result<ImageBitmap> {
     val key = "$url@${bucket(w)}x${bucket(h)}"
-    memory.get(key)?.let { return it }
+    memory.get(key)?.let { return Result.success(it) }
     val app = context.applicationContext
     watchMemory(app)
     val work = synchronized(inflight) {
       inflight.getOrPut(key) {
         scope.async {
-          val bytes = runCatching { bytes(app, url) }.onFailure { Log.w("BloomImage", "$url: $it") }.getOrNull()
-          val decoded = bytes?.let { runCatching { decode(it, bucket(w), bucket(h)) }.getOrNull() }
-          if (decoded != null) memory.put(key, decoded)
+          val result = runCatching { bytes(app, url) }
+            .onFailure { Log.w("BloomImage", "$url: $it") }
+            .mapCatching { decode(it, bucket(w), bucket(h)) ?: throw java.io.IOException("could not decode the image") }
+          result.getOrNull()?.let { memory.put(key, it) }
           synchronized(inflight) { inflight.remove(key) }
-          decoded
+          result
         }
       }
     }
@@ -127,6 +134,11 @@ object ImagePipeline {
       connection.disconnect()
       connection = open(URL(URL(url), next))
       hops++
+    }
+    val status = connection.responseCode
+    if (status >= 400) {
+      connection.disconnect()
+      throw java.io.IOException("Failed to obtain data, status code: $status")
     }
     val data = connection.inputStream.use { it.readBytes() }
     connection.disconnect()
@@ -175,17 +187,30 @@ object ImagePipeline {
   }
 }
 
-/** Draws `url` at the view's size, `cover` or `contain`; a placeholder fill until it arrives, then none. */
+/**
+ * Draws `url` at the view's size, `cover` or `contain`; a placeholder fill until it arrives, then
+ * none. `onError` hears a load that failed, with its message (BloomImage's `{ error }`).
+ */
 @Composable
-fun BloomImage(url: String, contentFit: ContentFit, modifier: Modifier = Modifier, benchMark: Boolean = true) {
+fun BloomImage(
+  url: String,
+  contentFit: ContentFit,
+  modifier: Modifier = Modifier,
+  benchMark: Boolean = true,
+  onError: ((String) -> Unit)? = null,
+) {
   val context = LocalContext.current
+  val failed = androidx.compose.runtime.rememberUpdatedState(onError)
   var size by remember { mutableStateOf(IntSize.Zero) }
   var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
   if (size != IntSize.Zero && bitmap == null) {
     ImagePipeline.cached(url, size.width, size.height)?.let { bitmap = it }
   }
   LaunchedEffect(url, size) {
-    if (size != IntSize.Zero && bitmap == null) bitmap = ImagePipeline.load(context, url, size.width, size.height)
+    if (size != IntSize.Zero && bitmap == null) {
+      val result = ImagePipeline.loadResult(context, url, size.width, size.height)
+      result.onSuccess { bitmap = it }.onFailure { e -> failed.value?.invoke(e.message ?: e.toString()) }
+    }
   }
   val current = bitmap
   Box(

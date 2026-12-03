@@ -577,6 +577,29 @@ impl<'s, 'i> Parser<'s, 'i> {
                 if let Some(import) = self.import() {
                     imports.push(import);
                 }
+            } else if matches!(self.tok(), Tok::Ident(word) if word == "public")
+                && matches!(self.nth(1), Tok::Kw(Kw::Import))
+            {
+                // `public import { X } from "./M"`: a re-export.
+                let start = self.bump();
+                if let Some(mut import) = self.import() {
+                    import.public = true;
+                    import.span = start.to(import.span);
+                    if matches!(import.kind, ImportKind::Named(_)) {
+                        imports.push(import);
+                    } else {
+                        self.error(
+                            Diagnostic::error(
+                                "B0106",
+                                import.span,
+                                "a `public import` names what it re-exports",
+                            )
+                            .label("not `{ names }`")
+                            .help("write `public import { X, Y as Z } from \"./M\"`")
+                            .spec("10-modules-and-interop"),
+                        );
+                    }
+                }
             } else if let Some(item) = self.item() {
                 items.push(item);
             }
@@ -598,6 +621,12 @@ impl<'s, 'i> Parser<'s, 'i> {
 
     fn import(&mut self) -> Option<Import> {
         let start = self.bump();
+        // `import lazy { X } from "./X"`: views loaded when first drawn.
+        let lazy = matches!(self.tok(), Tok::Ident(word) if word == "lazy")
+            && matches!(self.nth(1), Tok::P(P::LBrace));
+        if lazy {
+            self.bump();
+        }
         // `import Bloom`, `import Mention.Posts`: a module by name (2.0).
         if matches!(self.tok(), Tok::Ident(_)) && !matches!(self.nth(1), Tok::Kw(Kw::From) | Tok::P(P::Comma))
         {
@@ -610,9 +639,11 @@ impl<'s, 'i> Parser<'s, 'i> {
             let source = path.iter().map(|segment| segment.name.as_str()).collect::<Vec<_>>().join(".");
             return Some(Import {
                 kind: ImportKind::Module(path),
+                lazy: false,
                 source,
                 source_span,
                 span: start.to(source_span),
+                public: false,
             });
         }
         let kind = if self.eat(P::Star) {
@@ -674,7 +705,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 return None;
             }
         };
-        Some(Import { kind, source, source_span, span: start.to(source_span) })
+        Some(Import { kind, lazy, source, source_span, span: start.to(source_span), public: false })
     }
 
     /// The attributes and modifiers before a declaration: `@Observable public final`,
@@ -684,7 +715,7 @@ impl<'s, 'i> Parser<'s, 'i> {
         let mut modifiers = Modifiers::default();
         loop {
             match self.tok().clone() {
-                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || matches!(n.as_str(), "extern" | "jsOptions" | "jsNull" | "jsTag" | "jsClass" | "available" | "propertyWrapper")) =>
+                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || matches!(n.as_str(), "extern" | "jsOptions" | "jsNull" | "jsTag" | "jsClass" | "available" | "propertyWrapper" | "unknownCase" | "rest")) =>
                 {
                     let start = self.bump();
                     let name = self.ident("an attribute");
@@ -812,16 +843,26 @@ impl<'s, 'i> Parser<'s, 'i> {
             _ => {
                 let found = describe(self.tok());
                 let span = self.span();
+                // `export { default } from "./Feed.web"` (TS's re-export): Bloom's `public import`.
+                let reexport = matches!(self.tok(), Tok::Ident(name) if name == "export")
+                    && matches!(self.nth(1), Tok::P(P::LBrace));
+                let typo = match self.tok() {
+                    Tok::Ident(name) if !reexport => keyword_typo(name),
+                    _ => None,
+                };
                 let mut diagnostic =
                     Diagnostic::error("B0106", span, format!("expected an item, found {found}"))
                         .label(
                             "a module holds imports, structs, enums, types, fns, views and `let` constants",
                         )
                         .spec("3-grammar-ebnf");
-                if let Tok::Ident(name) = self.tok()
-                    && let Some(kw) = keyword_typo(name)
-                {
+                if let Some(kw) = typo {
                     diagnostic = diagnostic.help(format!("write `{kw}`")).fix(span, kw);
+                } else if reexport {
+                    diagnostic = diagnostic
+                        .help("a re-export is a `public import`: `public import { default } from \"./Feed.web\"`")
+                        .fix(span, "public import")
+                        .spec("10-modules-and-interop");
                 }
                 self.error(diagnostic);
                 return None;
@@ -1509,6 +1550,62 @@ impl<'s, 'i> Parser<'s, 'i> {
                             span: member.span,
                         });
                     }
+                    // `@Forwarded let ref: ViewRef<VideoViewHandle>?`: the ref a caller's
+                    // `.ref(r)` passes, passed on with `.ref(ref)`; never a prop.
+                    (Some("Forwarded"), _) => {
+                        let attr = attr.expect("an attribute");
+                        let target = ty.as_ref().and_then(|t| {
+                            let named = match &t.kind {
+                                TypeKind::Optional(inner) => inner.as_ref(),
+                                _ => t,
+                            };
+                            match &named.kind {
+                                TypeKind::Named { name, args, .. }
+                                    if name.name == "ViewRef" && args.len() == 1 =>
+                                {
+                                    Some(args[0].clone())
+                                }
+                                _ => None,
+                            }
+                        });
+                        let Some(target) = target else {
+                            self.error(
+                                Diagnostic::error(
+                                    "B0101",
+                                    prop.span,
+                                    format!("`@Forwarded let {}` is a `ViewRef<…>?`", prop.name),
+                                )
+                                .label("expected `: ViewRef<Handle>?`")
+                                .help(format!(
+                                    "write `@Forwarded let {}: ViewRef<TextInputInstance>?`, naming the view it passes the ref on to",
+                                    prop.name
+                                ))
+                                .spec("73-reactivity-compile-time"),
+                            );
+                            continue;
+                        };
+                        if let Some(value) = value {
+                            self.error(
+                                Diagnostic::error(
+                                    "B0101",
+                                    value.span,
+                                    format!("`@Forwarded let {}` takes no value", prop.name),
+                                )
+                                .label("the caller's `.ref(r)` fills it")
+                                .help("remove `= …`")
+                                .spec("73-reactivity-compile-time"),
+                            );
+                        }
+                        let span = target.span;
+                        members.push(Member::State(StateDecl {
+                            attr: StateAttr::Forwarded,
+                            attr_span: attr.span,
+                            name: prop.clone(),
+                            ty: Some(TypeExpr { kind: TypeKind::Optional(Box::new(target)), span }),
+                            span: member.span,
+                            value: self.expr_node(ExprKind::None, prop.span),
+                        }));
+                    }
                     (Some("Binding"), _) => {
                         let Some(ty) = ty.clone() else {
                             self.missing_prop_type(prop);
@@ -1737,14 +1834,19 @@ impl<'s, 'i> Parser<'s, 'i> {
 
     /// `.onAppear { }` and `.onDisappear { }` at the end of a view's body: its effects, in
     /// order. `.onAppear` runs once after the first render (its id is `()`) and `.onDisappear`
-    /// is that effect's cleanup. (`.task`, `.task(id:)` and `.onChange(of:)` are modifiers of
+    /// is that effect's cleanup. `.onScreenFocus { }` and `.onScreenBlur { }` are the same on
+    /// the screen's focus: each time it comes into focus, and each time it loses it. (`.task`, `.task(id:)` and `.onChange(of:)` are modifiers of
     /// any node already.)
     fn peel_effects(&mut self, body: &mut Block) -> Vec<EffectDecl> {
         let mut effects = Vec::new();
         let Some(Stmt { kind: StmtKind::Expr(last), .. }) = body.stmts.last_mut() else { return effects };
         while let ExprKind::Call(call) = &last.kind {
             let ExprKind::Field(_, modifier) = &call.callee.kind else { break };
-            if !matches!(modifier.name.as_str(), "onAppear" | "onDisappear") || !call.args.is_empty() {
+            if !matches!(
+                modifier.name.as_str(),
+                "onAppear" | "onDisappear" | "onScreenFocus" | "onScreenBlur"
+            ) || !call.args.is_empty()
+            {
                 break;
             }
             let Some(closure) = call.trailing.as_deref() else { break };
@@ -1764,7 +1866,8 @@ impl<'s, 'i> Parser<'s, 'i> {
                 );
             }
             let block = Block { stmts: closure.body.clone(), span: closure.span };
-            let body = if modifier.name == "onDisappear" {
+            let focus = matches!(modifier.name.as_str(), "onScreenFocus" | "onScreenBlur");
+            let body = if matches!(modifier.name.as_str(), "onDisappear" | "onScreenBlur") {
                 Block {
                     stmts: vec![Stmt { kind: StmtKind::Defer(block), span: closure.span }],
                     span: closure.span,
@@ -1772,7 +1875,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             } else {
                 block
             };
-            effects.push(EffectDecl { keyword, id: Some(id), span: keyword.to(closure.span), body });
+            effects.push(EffectDecl { keyword, id: Some(id), span: keyword.to(closure.span), body, focus });
             let ExprKind::Call(call) = std::mem::replace(&mut last.kind, ExprKind::Error) else {
                 unreachable!()
             };
@@ -2698,7 +2801,13 @@ impl<'s, 'i> Parser<'s, 'i> {
                     None
                 };
                 let body = self.block();
-                Some(Member::Effect(EffectDecl { keyword, id, span: keyword.to(body.span), body }))
+                Some(Member::Effect(EffectDecl {
+                    keyword,
+                    id,
+                    span: keyword.to(body.span),
+                    body,
+                    focus: false,
+                }))
             }
             Tok::Kw(Kw::Var) => {
                 let span = self.span();
@@ -4222,8 +4331,10 @@ impl<'s, 'i> Parser<'s, 'i> {
                 has_in = true;
             }
         }
-        // `{ (post: Post) in … }`: one parameter in parentheses (Swift's way), not a 1-tuple.
-        let tuple = tuple && has_in && params.len() != 1;
+        // `{ (post: Post) in … }`: one parameter in parentheses (Swift's way), not a 1-tuple; and
+        // `{ (ok: Bool, s: String) in … }`, typed, Swift's parameter list, not a tuple's names (a
+        // function of one tuple still takes it apart: `splat_closures`).
+        let tuple = tuple && has_in && params.len() != 1 && params.iter().all(|p| p.ty.is_none());
         if !has_in {
             params.clear();
             ret = None;

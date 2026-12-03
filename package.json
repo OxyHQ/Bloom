@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/bloom",
-  "version": "24.2.0",
+  "version": "24.4.0",
   "packageManager": "bun@1.4.3",
   "description": "Bloom UI — Oxy ecosystem component library for React Native + Expo + Web",
   "main": "lib/commonjs/index.js",
@@ -4288,6 +4288,7 @@
     "@lottiefiles/dotlottie-react": ">=0.13.0",
     "@oxy.so/bloom-lens": "workspace:>=1.0.0",
     "@react-native-community/netinfo": ">=11.1.0",
+    "@react-native-masked-view/masked-view": "^0.3.2",
     "@shopify/flash-list": ">=2.0.0",
     "expo": "*",
     "expo-blur": "*",
@@ -4319,6 +4320,9 @@
       "optional": true
     },
     "@react-native-community/netinfo": {
+      "optional": true
+    },
+    "@react-native-masked-view/masked-view": {
       "optional": true
     },
     "@shopify/flash-list": {
@@ -4390,6 +4394,7 @@
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.23",
+    "emoji-regex": "10.6.0",
     "react-remove-scroll-bar": "^2.3.8"
   },
   "overrides": {

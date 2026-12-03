@@ -37,11 +37,12 @@ pub struct CheckOptions {
 }
 
 impl Package {
-    /// Reads the package at `root`; the manifest's errors are printed.
+    /// Reads the package at `root` (its `Module.bloom` files too, with `.modules(in:)`); the
+    /// manifests' errors are printed.
     pub fn load(root: &Path) -> Result<Package, String> {
         let path = root.join(package::MANIFEST);
         let source = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        match package::parse(&source, &shown(&path)) {
+        match package::parse_package(&source, &shown(&path), root) {
             Ok(manifest) => Ok(Package { root: root.to_path_buf(), manifest, source }),
             Err(errors) => {
                 report(&errors);
@@ -232,6 +233,10 @@ pub fn check_modules(package: &Package, options: &CheckOptions, force: bool) -> 
                     std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
                 let mut bytes = digest.to_le_bytes().to_vec();
                 bytes.extend(package.source.as_bytes());
+                for module in &manifest.module_files {
+                    bytes.extend(module.path.as_os_str().as_encoded_bytes());
+                    bytes.extend(module.source.as_bytes());
+                }
                 bytes.extend(path.as_os_str().as_encoded_bytes());
                 bytes.extend(source.as_bytes());
                 let own = hash(&[&bytes]);

@@ -1,0 +1,177 @@
+// `Dialogs.bloom`'s confirm and alert on Android: the host's dialogs (`bloomDialogs`), drawn as
+// Bloom's surfaces draw `confirm()` and `alert()` (src/surfaces/prompts.tsx) on a phone: a centred
+// card over the dimmed backdrop, the title and the message, the buttons stacked full width.
+package so.oxy.bloom.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import so.oxy.bloom.std.DialogQueue
+import so.oxy.bloom.std.DialogRequest
+import so.oxy.bloom.std.bloomDialogs
+import so.oxy.bloom.std.preferredLocale
+
+/**
+ * The app's dialogs, placed once at its root (inside `BloomThemeProvider`): while it is composed,
+ * a program's `await confirm(...)` and `await alert(...)` show here. One dialog shows at a time,
+ * the newest on top; the one under it shows again once it is answered. Leaving, it answers every
+ * open dialog false.
+ */
+@Composable
+fun DialogHost() {
+  val queue = remember { DialogQueue() }
+  DisposableEffect(queue) {
+    bloomDialogs = queue
+    onDispose {
+      if (bloomDialogs === queue) bloomDialogs = null
+      queue.dismissAll()
+    }
+  }
+  val pending by queue.pending.collectAsState()
+  val top = pending.lastOrNull() ?: return
+  key(top) { DialogCard(top) { confirmed -> queue.answer(top, confirmed) } }
+}
+
+/** Bloom's centred card (`CenteredCard`): 20 from the window's sides, at most 480 wide, 28 round. */
+private val CARD_GUTTER = 20.dp
+private val CARD_MAX_WIDTH = 480.dp
+private val CARD_RADIUS = 28.dp
+private val CARD_PADDING = 20.dp
+
+/**
+ * One request as `DialogContent` draws it on a phone: the title (22/30 semibold), the message
+ * (16/22 in the muted text), then the buttons at lg, full width, 8 apart: confirm (the accent,
+ * or danger when destructive) over cancel (subtle neutral), or an alert's lone OK. Back and a
+ * press on the backdrop answer false.
+ */
+@Composable
+private fun DialogCard(request: DialogRequest, onAnswer: (Boolean) -> Unit) {
+  val messages = dialogMessages(preferredLocale())
+  Dialog(
+    onDismissRequest = { onAnswer(false) },
+    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+  ) {
+    // The card draws its own backdrop: no platform dim under it.
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    LaunchedEffect(window) { window?.setDimAmount(0f) }
+    Box(Modifier.fillMaxSize()) {
+      // The backdrop: the frost's tint wash, then Bloom's 0.7 dim (as the date picker's sheet).
+      Box(
+        Modifier
+          .fillMaxSize()
+          .background(Color(0x9E191919))
+          .background(Color.Black.copy(alpha = 0.7f))
+          .clickable(interactionSource = null, indication = null) { onAnswer(false) },
+      )
+      val shape = RoundedCornerShape(CARD_RADIUS)
+      Column(
+        Modifier
+          .align(Alignment.Center)
+          .windowInsetsPadding(WindowInsets.systemBars)
+          .padding(horizontal = CARD_GUTTER)
+          .widthIn(max = CARD_MAX_WIDTH)
+          .fillMaxWidth()
+          .bloomMaterial(shape, BloomTheme.palette.surface)
+          .clip(shape)
+          .semantics { paneTitle = request.title }
+          .padding(CARD_PADDING),
+      ) {
+        val sans = BloomFonts.sans()
+        BasicText(
+          request.title,
+          style = TextStyle(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = Colors.foreground, fontFamily = sans),
+          modifier = Modifier.padding(bottom = if (request.message != null) 4.dp else 16.dp).semantics { heading() },
+        )
+        request.message?.let { message ->
+          BasicText(
+            message,
+            style = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, color = Colors.muted, fontFamily = sans),
+            modifier = Modifier.padding(bottom = 16.dp),
+          )
+        }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          val wide = Modifier.fillMaxWidth()
+          if (request.confirm) {
+            Button(
+              request.confirmLabel ?: messages.confirm,
+              onPress = { onAnswer(true) },
+              size = ControlSize.lg,
+              tint = if (request.destructive) Tone.danger else Tone.accent,
+              modifier = wide,
+            )
+            Button(
+              request.cancelLabel ?: messages.cancel,
+              onPress = { onAnswer(false) },
+              size = ControlSize.lg,
+              style = ButtonStyle.subtle,
+              tint = Tone.neutral,
+              modifier = wide,
+            )
+          } else {
+            Button(messages.ok, onPress = { onAnswer(true) }, size = ControlSize.lg, tint = Tone.accent, modifier = wide)
+          }
+        }
+      }
+    }
+  }
+}
+
+// ---- strings (src/surfaces/messages.ts, COMMON_MESSAGES.cancel, src/locale/translations/*.ts) ----
+
+/** The default button words in one language: `SURFACES_MESSAGES`' confirm and ok, the common cancel. */
+private class DialogMessages(val confirm: String, val cancel: String, val ok: String)
+
+/** Each Bloom language's, by its language subtag; English otherwise. */
+private val DIALOG_MESSAGES = mapOf(
+  "en" to DialogMessages("Confirm", "Cancel", "OK"),
+  "ar" to DialogMessages("تأكيد", "إلغاء", "حسنًا"),
+  "bn" to DialogMessages("নিশ্চিত করুন", "বাতিল", "ঠিক আছে"),
+  "ca" to DialogMessages("Confirma", "Cancel·la", "D'acord"),
+  "de" to DialogMessages("Bestätigen", "Abbrechen", "Okay"),
+  "es" to DialogMessages("Confirmar", "Cancelar", "Aceptar"),
+  "fr" to DialogMessages("Confirmer", "Annuler", "D’accord"),
+  "hi" to DialogMessages("पुष्टि करें", "रद्द करें", "ठीक है"),
+  "id" to DialogMessages("Konfirmasi", "Batal", "Oke"),
+  "it" to DialogMessages("Conferma", "Annulla", "Va bene"),
+  "ja" to DialogMessages("確認", "キャンセル", "了解"),
+  "pt" to DialogMessages("Confirmar", "Cancelar", "Certo"),
+  "ru" to DialogMessages("Подтвердить", "Отмена", "ОК"),
+  "tr" to DialogMessages("Onayla", "İptal", "Tamam"),
+  "zh" to DialogMessages("确认", "取消", "确定"),
+)
+
+private fun dialogMessages(locale: String): DialogMessages =
+  DIALOG_MESSAGES[locale.substringBefore('-').substringBefore('_').lowercase()] ?: DIALOG_MESSAGES.getValue("en")

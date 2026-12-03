@@ -1279,6 +1279,8 @@ const CALL_UI_MESSAGES: Translations['CALL_UI_MESSAGES'] = {
     unmute: 'Stummschaltung aufheben',
     speakerOn: 'Lautsprecher einschalten',
     speakerOff: 'Lautsprecher ausschalten',
+    muteOutput: 'Anrufton stummschalten',
+    unmuteOutput: 'Anrufton einschalten',
     videoOn: 'Kamera einschalten',
     videoOff: 'Kamera ausschalten',
     flipCamera: 'Kamera wechseln',

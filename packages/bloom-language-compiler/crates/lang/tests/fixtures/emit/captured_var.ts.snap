@@ -2,6 +2,10 @@
 import { c as $c } from "react/compiler-runtime";
 import { Button, Text, view } from "@oxy.so/bloom-language/core";
 import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
+function $put<V>(map: Record<string, V>, key: string, value: V): void {
+  if (key === "__proto__") Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });
+  else map[key] = value;
+}
 
 export interface Tagged {
   readonly tags: readonly string[];
@@ -11,7 +15,7 @@ export interface Tagged {
 export function tagged(tags: readonly string[], run: (p0: string) => void): Tagged {
 let handlers: Record<string, () => void> = {};
 const add = (tag: string) => {
-handlers[tag] = () => run(tag);
+$put(handlers, tag, () => run(tag));
 return tag;
 };
 const rows = tags.map((t: string) => add(t));

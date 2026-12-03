@@ -24,6 +24,8 @@ mod dom;
 
 pub const LANGUAGE: &str = "@oxy.so/bloom-language";
 pub const ROUTER: &str = "@oxy.so/bloom-language/router";
+/// A React view's router (`useNavigator()`), which its `navigate(…)`s go through.
+const ROUTER_VAR: &str = "bloom$router";
 pub const DATA: &str = "@oxy.so/bloom-data";
 
 /// `KeyPath<S, V>` in TS: the names of `S`'s fields whose type is `V`.
@@ -244,6 +246,10 @@ struct Emitter<'a> {
     slot_inputs: bool,
     /// A declared alias's own function type (`dts`): its trailing optional parameters are TS's `?`.
     alias_decl: bool,
+    /// Inside a React view that holds a `navigate(…)` (`bloom$router = useNavigator()`): each
+    /// `navigate` there goes through the view's router (its panel's, on the web), as a TSX
+    /// handler's `useRouter()` does.
+    view_router: bool,
     /// Writing a declared view prop callback's parameters (`.d.bloom.ts`): a list there is
     /// `T[]`, a fresh array Bloom hands it, so a TS callback typed `(rows: T[]) => void` fits.
     fresh_lists: bool,
@@ -295,6 +301,9 @@ struct Emitter<'a> {
     /// The names of the file's lowered functions (`Client$send$0$to`): a `@jsClass` member's
     /// is found among them (`Self::lowered_member`).
     own_fns: HashSet<String>,
+    /// The standard library's views that only React draws (`dom::REACT_STD_VIEWS`), by the name
+    /// this file imports them as: on the DOM renderer, a call of one is B0960.
+    react_std_views: HashSet<String>,
     /// The file's own views with TS hooks (`let user = useAuth()`): on the DOM, a view calling one
     /// draws it through the React host that runs them (`$hooked`).
     hooked_views: HashSet<String>,
@@ -391,6 +400,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         uses_key_path: false,
         slot_inputs: false,
         alias_decl: false,
+        view_router: false,
         fresh_lists: false,
         dts_items: HashSet::default(),
         aliases: HashMap::default(),
@@ -418,6 +428,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             .filter(|i| matches!(i.kind, ItemKind::View(_) | ItemKind::Const(_)))
             .map(|i| i.kind.name().name.clone())
             .collect(),
+        react_std_views: dom::react_std_views(file),
         own_fns: file
             .items
             .iter()
@@ -852,13 +863,21 @@ fn helper_text(name: &str) -> &'static str {
             "function $removeValue<V>(map: Record<string, V>, key: string): V | undefined {\n  if (!Object.prototype.hasOwnProperty.call(map, key)) return undefined;\n  const value = map[key];\n  delete map[key];\n  return value;\n}"
         }
         "updateValue" => {
-            "function $updateValue<V>(map: Record<string, V>, value: V, key: string): V | undefined {\n  const old = Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;\n  map[key] = value;\n  return old;\n}"
+            "function $updateValue<V>(map: Record<string, V>, value: V, key: string): V | undefined {\n  const old = Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;\n  if (key === \"__proto__\") Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });\n  else map[key] = value;\n  return old;\n}"
         }
         "at" => {
             "function $at<T>(items: readonly T[], at: number, item: T): readonly T[] {\n  const out = items.slice();\n  out[at] = item;\n  return out;\n}"
         }
         "int" => {
             "function $int(value: number): number {\n  if (Number.isSafeInteger(value)) return value;\n  throw new RangeError(`Int overflow: ${value} is outside ±(2^53 − 1), where an Int is exact on the JS backend`);\n}"
+        }
+        // A dictionary's key written in place: `"__proto__"` as an own key (`map[k] = v` would set
+        // the object's prototype instead), any other by plain assignment.
+        "put" => {
+            "function $put<V>(map: Record<string, V>, key: string, value: V): void {\n  if (key === \"__proto__\") Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });\n  else map[key] = value;\n}"
+        }
+        "own" => {
+            "function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {\n  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;\n}"
         }
         "get" => {
             "function $get<T>(items: readonly T[], index: number): T {\n  if (index >= 0 && index < items.length) return items[index] as T;\n  throw new RangeError(`Index out of range: ${index} is not in 0..<${items.length}`);\n}"
@@ -880,6 +899,11 @@ fn helper_text(name: &str) -> &'static str {
         }
         "index" => {
             "function $index(index: number): number | undefined {\n  return index < 0 ? undefined : index;\n}"
+        }
+        // A `@rest` field's value: the struct's object less its named keys, each an own key (a wire
+        // `"__proto__"` too: `fromEntries` defines it, where `out[key] =` would set the prototype).
+        "rest" => {
+            "function $rest(value: object, named: readonly string[]): Readonly<Record<string, unknown>> {\n  return Object.fromEntries(Object.entries(value).filter(([key]) => !named.includes(key)));\n}"
         }
         "errorField" => {
             "function $errorField(error: unknown, name: \"message\" | \"name\"): string {\n  if (typeof error !== \"object\" || error === null) return String(error);\n  const value = (error as Record<string, unknown>)[name];\n  if (typeof value === \"string\") return value;\n  const kind = (error as { kind?: unknown }).kind;\n  if (typeof kind === \"string\") return kind;\n  return name === \"name\" ? (error.constructor?.name ?? \"Error\") : String(error);\n}"
@@ -1081,9 +1105,44 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// Whether `callee` names a view of an `import lazy`.
+    fn lazy_callee(&self, callee: &Expr) -> bool {
+        matches!(self.ck.names.get(&callee.id), Some(NameRes::Local(l)) if self.ck.lazy_views.contains(l))
+    }
+
+    /// `import lazy { X } from "./X"`: one component per view, its module loaded by a plain
+    /// `import()` when it is first drawn or preloaded (`lazyView`, memoised), so the module is
+    /// a chunk of its own on the web and a static require on native (Metro inlines `import()`).
+    fn lazy_import(&mut self, import: &Import) -> Frag {
+        let ImportKind::Named(specs) = &import.kind else { return Frag::default() };
+        let mut out = Frag::default();
+        for spec in specs.iter().filter(|spec| !spec.type_only) {
+            self.import_name(LANGUAGE, "lazyView");
+            let (name, local) = (crate::nested::js(&spec.name.name), crate::nested::js(&spec.local().name));
+            out.mark(import.span);
+            out.s(&format!(
+                "const {local} = lazyView(() => import({}).then(($module) => $module.{name}));\n",
+                string_literal(&import.source)
+            ));
+        }
+        out
+    }
+
     fn import(&mut self, import: &Import) -> Frag {
         if matches!(import.kind, ImportKind::Module(_)) {
             return Frag::default();
+        }
+        if import.lazy {
+            if self.options.renderer == crate::Renderer::Dom {
+                self.diagnostics.push(
+                    crate::diagnostic::Diagnostic::error("B0960", import.span, "the DOM renderer does not draw a lazy view (`import lazy`) yet")
+                        .label("not drawn by the DOM renderer")
+                        .help("build this module for React (`--renderer react`), or add it to the DOM runtime (ADR 0004)")
+                        .toolchain("the-dom-renderer"),
+                );
+                return Frag::default();
+            }
+            return self.lazy_import(import);
         }
         // The DOM renderer draws Bloom's glyphs from its own table (`/dom/glyphs`), one
         // export each, never the React components `@oxy.so/bloom/icons/<Name>` are.
@@ -1101,6 +1160,36 @@ impl<'a> Emitter<'a> {
             "js" => return Frag::default(),
             other => other,
         };
+        // `public import { X, Y as Z } from "./M"`: TS's `export { X, Y as Z } from "./M"` (a
+        // type as `type X`), and the file's own import of the names besides (`default` is no
+        // binding of the file's).
+        if import.public
+            && let ImportKind::Named(specs) = &import.kind
+        {
+            let parts: Vec<String> = specs
+                .iter()
+                .map(|spec| {
+                    let kind = if spec.type_only || self.ck.type_only_imports.contains(&spec.span) {
+                        "type "
+                    } else {
+                        ""
+                    };
+                    let (name, local) =
+                        (crate::nested::js(&spec.name.name), crate::nested::js(&spec.local().name));
+                    if local == name { format!("{kind}{name}") } else { format!("{kind}{name} as {local}") }
+                })
+                .collect();
+            let mut out = Frag::at(
+                import.span,
+                format!("export {{ {} }} from {};\n", parts.join(", "), string_literal(specifier)),
+            );
+            let own: Vec<ImportSpec> = specs.iter().filter(|s| s.name.name != "default").cloned().collect();
+            if !own.is_empty() {
+                let plain = Import { kind: ImportKind::Named(own), public: false, ..import.clone() };
+                out.f(self.import(&plain));
+            }
+            return out;
+        }
         // The language's root, written (`import { opacity } from "@oxy.so/bloom-language"`): each
         // value from the entry that exports it, as the compiler's own imports are, so the file
         // never loads the root's every family (`import_name`). Its types are erased: the root's.
@@ -1204,11 +1293,30 @@ impl<'a> Emitter<'a> {
                 }
                 let shadowed =
                     |name: &str| frames.get(name).is_some_and(|(module, local)| *local && !*module);
+                // `push(href:)`, `replace(href:)`: the router's, never the standard library's
+                // `push(route)` the word was imported for, when no use of it is that one.
+                let href_moves: HashSet<&str> = self
+                    .ck
+                    .calls
+                    .values()
+                    .filter_map(|c| match c {
+                        CallRes::NavigateHref { replace } => Some(if *replace { "replace" } else { "push" }),
+                        _ => None,
+                    })
+                    .collect();
                 let specs: Vec<&ImportSpec> = specs
                     .iter()
                     .filter(|spec| {
                         let name = spec.name.name.as_str();
                         if synthesized && !spec.type_only && spec.alias.is_none() && shadowed(name) {
+                            return false;
+                        }
+                        if synthesized
+                            && !spec.type_only
+                            && spec.alias.is_none()
+                            && href_moves.contains(name)
+                            && !frames.contains_key(name)
+                        {
                             return false;
                         }
                         // Built for the DOM, a keyed query's hook is typed by the checker and
@@ -1436,6 +1544,15 @@ impl<'a> Emitter<'a> {
                 self.type_imports.entry(LANGUAGE.into()).or_default().insert("Binding".into());
                 format!("Binding<{}>", self.ts_type(t))
             }
+            // A colour: a role, a role at an opacity, or an app colour (`Color(hex:)`), as the
+            // runtime paints each (React's `InkToken`; a CSS string on the DOM renderer).
+            Ty::Strings(set) if set.token && set.name == "color" => {
+                if self.options.renderer == crate::Renderer::Dom {
+                    return "string".into();
+                }
+                self.type_imports.entry(LANGUAGE.into()).or_default().insert("InkToken".into());
+                "InkToken".into()
+            }
             Ty::Strings(set) => set.values.iter().map(|v| string_literal(v)).collect::<Vec<_>>().join(" | "),
             // A `Foreign<"…">` alias the file declares or imports: its name (`foreign_aliases`).
             Ty::Foreign(path) if !self.alias_body && self.ck.foreign_aliases.contains_key(&**path) => {
@@ -1503,6 +1620,10 @@ impl<'a> Emitter<'a> {
     /// `Record<string, V>`), as a TS reader that writes the struct (a backend's document) has it.
     /// `vars`: the struct is written Swift's way (`Checked::swift_structs`).
     fn ts_field(&mut self, field: &FieldDef, vars: bool) -> String {
+        // A fixed `let` (`let paid = false`): its literal is its type.
+        if let Some(text) = field.fixed() {
+            return format!("readonly {}: {text};", prop_key(&field.name));
+        }
         let mutable = vars && field.mutable;
         let readonly = if mutable { "" } else { "readonly " };
         // A field whose default is `none` may be left out (`readonly boosts?: number`), as a TS
@@ -1535,15 +1656,32 @@ impl<'a> Emitter<'a> {
         format!("{readonly}{}{optional}: {ty};", prop_key(&field.name))
     }
 
-    /// A field's type: a `var`'s list or `[String: V]` (through its optional) is TS's mutable one.
+    /// A field's type: a `var`'s list, `[String: V]` or tuple (through its optional) is TS's
+    /// mutable one, and so is a tuple that is a `var` list's element (`[number, number][]`).
     fn ts_field_type(&mut self, ty: &Ty, mutable: bool) -> String {
         if !mutable {
             return self.ts_type(ty);
         }
         match ty {
+            Ty::List(t) if matches!(**t, Ty::Tuple(..)) => format!("{}[]", self.ts_field_type(t, true)),
             Ty::List(t) => format!("{}[]", self.ts_operand(t)),
             Ty::Map(v) => format!("Record<string, {}>", self.ts_type(v)),
-            Ty::Option(inner) if matches!(**inner, Ty::List(_) | Ty::Map(_)) => {
+            // `var coordinates: (Double, Double)`: `[number, number]` (`[lng: number, lat: number]`).
+            Ty::Tuple(items, labels) if !items.is_empty() => {
+                let parts: Vec<String> = items
+                    .iter()
+                    .enumerate()
+                    .map(|(i, t)| {
+                        let item = self.ts_type(t);
+                        match labels.0.as_ref().and_then(|l| l.get(i)) {
+                            Some(label) => format!("{}: {item}", js_name(label)),
+                            None => item,
+                        }
+                    })
+                    .collect();
+                format!("[{}]", parts.join(", "))
+            }
+            Ty::Option(inner) if matches!(**inner, Ty::List(_) | Ty::Map(_) | Ty::Tuple(..)) => {
                 let text = self.ts_field_type(inner, true);
                 let text = if ts_atomic(&text) { text } else { format!("({text})") };
                 format!("{text} | undefined")
@@ -1571,7 +1709,8 @@ impl<'a> Emitter<'a> {
         }
         let null = field.null;
         let ty = substitute(&field.ty, args);
-        let list = |t: &Ty| matches!(t, Ty::List(_));
+        // A tuple too: TS's `readonly [number, number]` is no `[number, number]`.
+        let list = |t: &Ty| matches!(t, Ty::List(_)) || matches!(t, Ty::Tuple(items, _) if !items.is_empty());
         match &ty {
             // `@jsNull var tags: [String]?`: `string[] | null`.
             Ty::Option(inner) if null && list(inner) => {
@@ -1651,7 +1790,8 @@ impl<'a> Emitter<'a> {
         if let Some(hoisted) = self.hoisted_names.get(&info.span) {
             return hoisted.clone();
         }
-        if info.kind == LocalKind::Ref {
+        // A forwarded ref is the caller's (an object or a function), read as itself.
+        if info.kind == LocalKind::Ref && !self.ck.forwarded_refs.contains(&local) {
             return format!("{}.current", js_name(&info.name));
         }
         if let Some(renamed) = self.ck.renamed.get(&info.span) {
@@ -2277,6 +2417,31 @@ impl<'a> Emitter<'a> {
         format!("{props_name}<{}>", args.join(", "))
     }
 
+    /// A struct's `@rest` field (by `ty`, optional or not): its name, and the named keys its
+    /// value leaves out as a TS array (`["first", "last"]`).
+    fn rest_of(&self, ty: &Ty) -> Option<(String, String)> {
+        let ty = match ty {
+            Ty::Option(inner) => &**inner,
+            other => other,
+        };
+        let Ty::Adt(def, _) = ty else { return None };
+        let fields = match &self.ck.defs.get(*def)?.kind {
+            DefKind::Struct(fields) => fields,
+            _ => return None,
+        };
+        let rest = fields.iter().find(|f| f.rest)?;
+        let named: Vec<String> = fields.iter().filter(|f| !f.rest).map(|f| string_literal(&f.name)).collect();
+        Some((rest.name.clone(), format!("[{}]", named.join(", "))))
+    }
+
+    /// `$rest(value, [named])`: a `@rest` field's value read from its struct's object.
+    fn rest_read(&mut self, value: Frag, named: &str) -> Frag {
+        self.helpers.insert("rest");
+        let mut out = Frag::of("$rest(");
+        out.f(value).s(&format!(", {named})"));
+        out
+    }
+
     fn def_of(&self, name: &str) -> Option<DefId> {
         self.ck.defs.iter().position(|d| d.name == name && d.origin == Origin::Local)
     }
@@ -2294,12 +2459,18 @@ impl<'a> Emitter<'a> {
             );
         }
         let vars = self.ck.swift_structs.contains(&def);
-        let fields: Vec<String> = self.ck.defs[def]
+        let mut fields: Vec<String> = self.ck.defs[def]
             .fields()
             .to_vec()
             .iter()
+            .filter(|f| !f.rest)
             .map(|f| format!("  {}", self.ts_field(f, vars)))
             .collect();
+        // `@rest`: the object's other keys are its own (`{ …named } & { readonly [key: string]:
+        // unknown }`), as the wire's are.
+        if self.ck.defs[def].fields().iter().any(|f| f.rest) {
+            fields.push("  readonly [key: string]: unknown;".into());
+        }
         Frag::at(
             s.name.span,
             format!(
@@ -2384,6 +2555,9 @@ impl<'a> Emitter<'a> {
         let plain = self.ck.defs[def].is_fieldless();
         variants
             .iter()
+            // `@unknownCase(other)`: TS's union is the known values (a TS contract's), the unknown
+            // case a value outside it.
+            .filter(|v| !(plain && v.unknown))
             .map(|v| {
                 if plain {
                     return case_literal(v);
@@ -2422,10 +2596,15 @@ impl<'a> Emitter<'a> {
         format!("(typeof {value} === \"object\" && {value} !== null && ({}))", cases.join(" || "))
     }
 
-    fn plain_case(&self, def: DefId, name: &str) -> String {
+    fn plain_case(&mut self, def: DefId, name: &str) -> String {
         if self.ck.defs[def].is_fieldless() {
-            match self.ck.defs[def].variants().iter().find(|v| v.name == name) {
-                Some(v) => case_literal(v),
+            match self.ck.defs[def].variants().iter().find(|v| v.name == name).cloned() {
+                // `@unknownCase`'s case as a value of the enum, whose TS union lacks it.
+                Some(v) if v.unknown => {
+                    let ty = self.ts_type(&Ty::Adt(def, Vec::new()));
+                    format!("({} as {ty})", case_literal(&v).trim_start_matches('(').trim_end_matches(')'))
+                }
+                Some(v) => case_literal(&v),
                 None => string_literal(name),
             }
         } else {
@@ -2797,6 +2976,7 @@ impl<'a> Emitter<'a> {
                 }
                 line.s(");");
                 self.push_stmt(line);
+                self.state_refresh(stmt.span, &name, &v.value);
             }
             // `@State var id = UniqueID()` in a hook function: `const id = useId()`.
             StmtKind::Var(v) if self.ck.unique_ids.contains(&v.value.id) => {
@@ -3533,9 +3713,21 @@ impl<'a> Emitter<'a> {
                 // `set` (`table.set(k, …)`).
                 let mut set_key: Option<String> = None;
                 let written = match (&segs[0], segs.get(1)) {
+                    // A `[String: V]`'s key (a JS object's): through `$put`, so `"__proto__"` is
+                    // a key as any other (`table[k] = v` would set the prototype).
+                    (Seg::Index(i, true), _) if in_place => {
+                        self.helpers.insert("put");
+                        set_key = Some(format!("$put({root}, {i}, "));
+                        String::new()
+                    }
                     (Seg::Index(i, _), _) if in_place => format!("{root}[{i}]"),
                     (Seg::Key(k), _) if in_place => {
                         set_key = Some(format!("{root}.set({k}, "));
+                        String::new()
+                    }
+                    (Seg::Field(..), Some(Seg::Index(i, true))) if field_in_place => {
+                        self.helpers.insert("put");
+                        set_key = Some(format!("$put({}, {i}, ", path(&root, &segs[0])));
                         String::new()
                     }
                     (Seg::Field(..), Some(Seg::Index(i, _))) if field_in_place => {
@@ -3739,8 +3931,12 @@ impl<'a> Emitter<'a> {
             Cond::Let(pattern, value) => {
                 let subject = self.subject(value, &[pattern]);
                 let value_ty = self.ck.pattern_tys.get(&value.span).cloned().unwrap_or(Ty::Unknown);
-                // `if let v = optional` unwraps; any other pattern matches.
-                if let (PatternKind::Bind(name), Ty::Option(_)) = (&pattern.kind, &value_ty) {
+                // `if let v = optional` unwraps (so does a TS value Bloom does not map, which may be
+                // `undefined`: `if let p = state.panels[host]` of a `Readonly<Record<…>>`); any
+                // other pattern matches.
+                if let PatternKind::Bind(name) = &pattern.kind
+                    && unwrapped(&value_ty)
+                {
                     self.alias(name, &subject);
                     return Frag::of(format!("{subject} != null"));
                 }
@@ -3780,7 +3976,9 @@ impl<'a> Emitter<'a> {
                 let assigned = self.in_place(value);
                 let mut set = Frag::of(format!("({name} = "));
                 set.f(assigned).s(")");
-                if let (true, PatternKind::Bind(bound), Ty::Option(_)) = (unwraps, &pattern.kind, &value_ty) {
+                if let (true, PatternKind::Bind(bound)) = (unwraps, &pattern.kind)
+                    && unwrapped(&value_ty)
+                {
                     self.alias(bound, &name);
                     set.s(" != null");
                     return set;
@@ -4206,6 +4404,18 @@ impl<'a> Emitter<'a> {
         props
     }
 
+    /// `Embed(x)` with nothing else (no label, spread, builder or modifier): `x`.
+    fn bare_embed<'e>(&self, expr: &'e Expr) -> Option<&'e Expr> {
+        let ExprKind::Call(call) = &expr.kind else { return None };
+        if self.ck.calls.get(&expr.id) != Some(&CallRes::Node("Embed")) || call.trailing.is_some() {
+            return None;
+        }
+        match call.args.as_slice() {
+            [arg] if arg.label.is_none() && !arg.spread => Some(&arg.value),
+            _ => None,
+        }
+    }
+
     /// Whether `expr` is a tree of TS components alone (`Suspense(fallback: none) { Panel(…) }`):
     /// no modifier, no Bloom node and no branch in it, so it is a React element as TS writes it.
     fn ts_tree(&self, expr: &Expr) -> bool {
@@ -4320,6 +4530,15 @@ impl<'a> Emitter<'a> {
             let location = self.expr(&location.value);
             out.s("{ color: ").f(color).s(", location: ").f(location).s(" }");
             return out;
+        }
+        // `Embed(x)` where TS takes a React element: `x`'s element alone (the TS element, or
+        // `toElement(x)`), never `toElement(Embed(…))` around it.
+        if self.ck.elements.contains(&expr.id)
+            && self.hoisting != Some(expr.id)
+            && let Some(inner) = self.bare_embed(expr)
+            && self.ck.elements.contains(&inner.id)
+        {
+            return self.expr(inner);
         }
         // A tree of TS components alone where TS takes a React element: the TS element itself,
         // as the TS wrote it (no `LanguageRoot`, no `Embed` layers).
@@ -4813,7 +5032,7 @@ impl<'a> Emitter<'a> {
             ExprKind::List(items) => {
                 let items: Vec<Frag> = items.iter().map(|i| self.expr(i)).collect();
                 let list = Frag::join(items, ", ").wrap("[", "]");
-                if self.options.dev { list.wrap("Object.freeze(", ")") } else { list }
+                self.array_literal(expr.id, list)
             }
             ExprKind::Record(entries) => match self.ck.calls.get(&expr.id) {
                 Some(CallRes::Struct(def)) => {
@@ -5118,6 +5337,20 @@ impl<'a> Emitter<'a> {
                 out.f(self.expr(object)).s(", ").f(self.expr(index)).s(")");
                 out
             }
+            // `table[k]` of a `[String: V]` (a JS object): its own key's value, never one its
+            // prototype has (`table["constructor"]` is `none`, as Swift's and a `Map`'s).
+            ExprKind::Index(object, index) | ExprKind::OptIndex(object, index)
+                if match self.ck.types.get(&object.id) {
+                    Some(Ty::Map(_)) => true,
+                    Some(Ty::Option(inner)) => matches!(**inner, Ty::Map(_)),
+                    _ => false,
+                } =>
+            {
+                self.helpers.insert("own");
+                let mut out = Frag::of("$own(");
+                out.f(self.expr(object)).s(", ").f(self.expr(index)).s(")");
+                out
+            }
             ExprKind::Index(object, index) => {
                 let mut out = self.operand(object);
                 let open = if self.guarded.contains(&object.id) { "?.[" } else { "[" };
@@ -5173,6 +5406,15 @@ impl<'a> Emitter<'a> {
         }
         out.s("`");
         out
+    }
+
+    /// Preserve dev freezes for value arrays, except fresh storage that is written in place.
+    fn array_literal(&self, id: ExprId, list: Frag) -> Frag {
+        if self.options.dev && !self.cow.writable_arrays.contains(&id) {
+            list.wrap("Object.freeze(", ")")
+        } else {
+            list
+        }
     }
 
     /// The items of one operand of an array `+`, in place.
@@ -5294,7 +5536,7 @@ impl<'a> Emitter<'a> {
             self.concat_parts(lhs, &mut parts);
             self.concat_parts(rhs, &mut parts);
             let list = Frag::join(parts, ", ").wrap("[", "]");
-            return if self.options.dev { list.wrap("Object.freeze(", ")") } else { list };
+            return self.array_literal(expr.id, list);
         }
         // A range read as a value: its bounds (`for` and `.map` build none, and its sequence
         // members read its array, built once).
@@ -5480,6 +5722,22 @@ impl<'a> Emitter<'a> {
                 self.guarded.insert(expr.id);
             }
             return out;
+        }
+        // `name.extra` of a `@rest` field: the object less its named keys.
+        if res == Some(FieldRes::Field)
+            && let Some((rest, named)) = self.rest_of(&self.expr_ty(object))
+            && rest == name.name
+        {
+            if opt || self.ck.chain_links.contains(&object.id) {
+                let value = self.path_or_temp(object);
+                let read = self.rest_read(Frag::of(value.clone()), &named);
+                let mut out = Frag::of(format!("({value} == null ? undefined : "));
+                out.f(read).s(")");
+                self.guarded.insert(expr.id);
+                return out;
+            }
+            let value = self.expr(object);
+            return self.rest_read(value, &named);
         }
         let wraps = match &res {
             Some(FieldRes::Extension(_) | FieldRes::Witness { .. }) => true,
@@ -6091,6 +6349,18 @@ impl<'a> Emitter<'a> {
         });
         // Assignments write states: their setters are the view's. Any assignment anywhere in
         // it (a `do`'s body, a `guard`'s, a nested closure's), as the checker resolved them.
+        // A `navigate(…)` in a view reads the view's router (`bloom$router`).
+        if only && self.view_router {
+            for stmt in &c.body {
+                crate::analysis::walk_stmt(stmt, &mut |node| {
+                    if let crate::analysis::Node::Expr(e) = node
+                        && self.is_navigate(e, false)
+                    {
+                        only = false;
+                    }
+                });
+            }
+        }
         only && !stmts_assign(&c.body)
             && !self.ck.assigns.keys().any(|span| span.start >= c.span.start && span.end <= c.span.end)
     }
@@ -6190,10 +6460,24 @@ impl<'a> Emitter<'a> {
                 _ => place.wrap("[...", "]"),
             }
         };
+        // A `var` list of tuples is TS's mutable `[number, number][]` (`ts_field_type`), which
+        // Bloom's own tuples (`readonly [number, number]`) are not pushed into: changed as Bloom's
+        // list type, and cast back where it is written (`mutable_cast`).
+        let object_ty = self.expr_ty(object);
+        let as_bloom = match &object_ty {
+            Ty::List(t) if matches!(**t, Ty::Tuple(..)) => Some(self.ts_type(&object_ty)),
+            _ => None,
+        };
+        let as_bloom = |place: Frag| -> Frag {
+            match &as_bloom {
+                Some(ty) => place.wrap("(", &format!(" as {ty})")),
+                None => place,
+            }
+        };
         let result = if unit {
             None
         } else {
-            let before = self.expr(object);
+            let before = as_bloom(self.expr(object));
             let value = self.mutate_in_place(recv, name, copy(before), args.clone());
             let temp = self.temp();
             let mut stmt = Frag::of(format!("const {temp} = "));
@@ -6203,7 +6487,7 @@ impl<'a> Emitter<'a> {
         };
         // The place's new value: a copy of it, changed.
         self.helpers.insert("mutated");
-        let current = self.expr(object);
+        let current = as_bloom(self.expr(object));
         let changed = self.mutate_in_place(recv, name, Frag::of("$copy"), args);
         let mut value = Frag::of("$mutated(");
         value.f(current).s(", ($copy) => ").f(changed).s(")");
@@ -6296,10 +6580,16 @@ impl<'a> Emitter<'a> {
     }
 
     /// Whether the struct `def` may be the TS value itself (`ts_passes`): a plain object at
-    /// runtime, and not `Hashable`, whose key (`hashKey`) reads every field the object has.
+    /// runtime, and not `Hashable`, whose key (`hashKey`) reads every field the object has; nor
+    /// with a fixed `let`, which the TS value may lack or hold otherwise (the copy writes its
+    /// literal); nor with a `@rest` field, whose copy spreads the TS object's other keys under its
+    /// named fields.
     fn plain_struct(&self, def: DefId) -> bool {
         let d = &self.ck.defs[def];
-        d.class.is_none() && !d.hashable && !self.ck.transparent.contains(&def)
+        d.class.is_none()
+            && !d.hashable
+            && !self.ck.transparent.contains(&def)
+            && d.fields().iter().all(|f| f.fixed().is_none() && !f.rest)
     }
 
     /// A TS value `value` (of `src`) as the Bloom struct `dst` of its declared fields alone, a copy;
@@ -6337,13 +6627,16 @@ impl<'a> Emitter<'a> {
                 let deep = deep || self.ck.defs[*d].hashable;
                 let fields = |this: &Self, value: &str, open: &mut Vec<(DefId, DefId, bool)>| {
                     let have = this.ck.defs[*s].fields();
-                    let fields: Vec<String> = this.ck.defs[*d]
+                    let mut fields: Vec<String> = this.ck.defs[*d]
                         .fields()
                         .iter()
+                        .filter(|f| !f.rest)
                         .map(|f| {
                             let read = member_path(value, &f.name);
-                            let inner = match have.iter().find(|h| h.name == f.name) {
-                                Some(h) => {
+                            let inner = match (f.fixed(), have.iter().find(|h| h.name == f.name)) {
+                                // A fixed `let`: its literal, whatever the TS value holds.
+                                (Some(text), _) => text.to_string(),
+                                (None, Some(h)) => {
                                     let inner = this.ts_copy(&read, &h.ty, &f.ty, depth + 1, open, deep);
                                     // A TS `null` in an optional field is Bloom's `none`
                                     // (`undefined`), unless the field keeps it (`@jsNull`).
@@ -6354,11 +6647,15 @@ impl<'a> Emitter<'a> {
                                         inner
                                     }
                                 }
-                                None => "undefined".to_string(),
+                                (None, None) => "undefined".to_string(),
                             };
                             format!("{}: {inner}", prop_key(&f.name))
                         })
                         .collect();
+                    // A `@rest` struct keeps the TS object's other keys: they are its own.
+                    if this.ck.defs[*d].fields().iter().any(|f| f.rest) {
+                        fields.insert(0, format!("...{value}"));
+                    }
                     format!("({{ {} }})", fields.join(", "))
                 };
                 open.push((*s, *d, false));
@@ -6386,18 +6683,25 @@ impl<'a> Emitter<'a> {
                     return value.to_string();
                 }
                 let deep = deep || self.ck.defs[*d].hashable;
-                let fields: Vec<String> = self.ck.defs[*d]
+                let mut fields: Vec<String> = self.ck.defs[*d]
                     .fields()
                     .iter()
+                    .filter(|f| !f.rest)
                     .map(|f| {
                         let read = member_path(value, &f.name);
-                        format!(
-                            "{}: {}",
-                            prop_key(&f.name),
-                            self.ts_copy(&read, &Ty::Foreign("".into()), &f.ty, depth + 1, open, deep)
-                        )
+                        let inner = match f.fixed() {
+                            // A fixed `let`: its literal, whatever the TS value holds.
+                            Some(text) => text.to_string(),
+                            None => {
+                                self.ts_copy(&read, &Ty::Foreign("".into()), &f.ty, depth + 1, open, deep)
+                            }
+                        };
+                        format!("{}: {inner}", prop_key(&f.name))
                     })
                     .collect();
+                if self.ck.defs[*d].fields().iter().any(|f| f.rest) {
+                    fields.insert(0, format!("...({value} as object)"));
+                }
                 format!("({{ {} }})", fields.join(", "))
             }
             (Ty::Option(a), Ty::Option(b)) => {
@@ -6796,6 +7100,67 @@ impl<'a> Emitter<'a> {
                 out
             }
             CallRes::New(def) => Frag::of(format!("new {}()", self.ck.defs[def].name)),
+            // `Deferred { X(…) } placeholder: { … }`: React's `Suspense`, its fallback the
+            // placeholder (`null` without one), its children the content.
+            // `Deferred(after: p)`: the runtime's `DeferredAfter`, a `Suspense` that also waits for
+            // `p`, started once per mount (`after` is called in a state initialiser).
+            CallRes::Deferred => {
+                self.import_name(LANGUAGE, "Embed");
+                let after = call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "after"));
+                if after.is_some() {
+                    self.import_name(LANGUAGE, "DeferredAfter");
+                } else {
+                    self.import_name("react", "Suspense");
+                }
+                self.import_name("react/jsx-runtime", "jsx as $jsx");
+                let was_static = std::mem::replace(&mut self.in_static, false);
+                let after = after.map(|a| self.expr(&a.value));
+                let rendered = |this: &mut Self, closure: &Closure| {
+                    let children = this.children(&closure.body);
+                    let one = if children.len() == 1 {
+                        children[0].clone()
+                    } else {
+                        Frag::join(children, ", ").wrap("[", "]")
+                    };
+                    one.wrap("$render(", ")")
+                };
+                let placeholder = call.args.iter().find_map(|a| match &a.value.kind {
+                    ExprKind::Closure(c) if a.label.as_ref().is_some_and(|l| l.name == "placeholder") => {
+                        Some(c)
+                    }
+                    _ => None,
+                });
+                let fallback = match placeholder {
+                    Some(c) => rendered(self, c),
+                    None => Frag::of("null"),
+                };
+                let content = match &call.trailing {
+                    Some(c) => rendered(self, c),
+                    None => Frag::of("null"),
+                };
+                self.in_static = was_static;
+                let mut out = Frag::at(call.callee.span, "Embed(($render) => $jsx(");
+                match after {
+                    Some(after) => {
+                        out.s("DeferredAfter, { after: () => ").f(after).s(", fallback: ");
+                    }
+                    None => {
+                        out.s("Suspense, { fallback: ");
+                    }
+                }
+                out.f(fallback).s(", children: ").f(content).s(" }))");
+                out
+            }
+            // `preload(X)`: the lazy view's loader, started (`lazyView`'s, memoised).
+            CallRes::Preload => {
+                self.import_name(LANGUAGE, "preload");
+                let mut out = Frag::at(call.callee.span, "preload(");
+                if let Some(arg) = call.args.first() {
+                    out.f(self.expr(&arg.value));
+                }
+                out.s(")");
+                out
+            }
             CallRes::Spawn => {
                 let closure = call.trailing.as_deref().expect("`Task { … }`'s closure");
                 let saved = std::mem::replace(&mut self.conditional, 0);
@@ -7058,7 +7423,8 @@ impl<'a> Emitter<'a> {
                 } else if let Some(trailing) = &call.trailing {
                     // A trailing `for` fills a rest parameter as its parent's own children.
                     let rest = crate::ui::signature(ctor).last().is_some_and(|p| p.starts_with("..."));
-                    values.extend(self.children_spreading(&trailing.body, rest));
+                    let runs = matches!(ctor, "Text" | "RawText");
+                    values.extend(self.children_spreading(&trailing.body, rest, runs));
                 }
                 let mut out = Frag::at(call.callee.span, ctor);
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
@@ -7137,6 +7503,23 @@ impl<'a> Emitter<'a> {
                 // A `Screen` (a React component, its hooks the router's): `Embed($jsx(Loading, {}))`,
                 // an element mounted where it is drawn, never a call run where it is built (at
                 // module load, when a static node is hoisted).
+                // A lazy view (`import lazy`): its component (`lazyView`), mounted as an element.
+                if let ExprKind::Name(name) = &call.callee.kind
+                    && self.lazy_callee(&call.callee)
+                {
+                    self.import_name(LANGUAGE, "Embed");
+                    self.import_name("react/jsx-runtime", "jsx as $jsx");
+                    self.type_imports.entry("react".into()).or_default().insert("ComponentProps".into());
+                    let props = if entries.is_empty() {
+                        Frag::of("{}")
+                    } else {
+                        Frag::join(entries, ", ").wrap("{ ", " }")
+                    };
+                    let component = js_name(name);
+                    let mut out = Frag::of(format!("Embed($jsx({component}, "));
+                    out.f(props).s(&format!(" satisfies ComponentProps<typeof {component}>))"));
+                    return out;
+                }
                 if let ExprKind::Name(name) = &call.callee.kind
                     && self.screens.contains(name.as_str())
                 {
@@ -7212,6 +7595,33 @@ impl<'a> Emitter<'a> {
                 }
             }
             CallRes::Method { recv, name } => self.method(expr, call, recv, name),
+            // `Redirect(to: href)`: the language router's `<Redirect href>` (expo-router's, a deck
+            // panel's own on the web), under a name no import of the file's takes.
+            CallRes::Redirect => {
+                self.import_name(LANGUAGE, "Embed");
+                self.import_name("react/jsx-runtime", "jsx as $jsx");
+                self.import_name(ROUTER, "Redirect as $Redirect");
+                let href = call.args.first().map_or(Frag::of("\"/\""), |a| self.expr(&a.value));
+                let mut out = Frag::at(call.callee.span, "Embed($jsx($Redirect, { href: ");
+                out.f(href).s(" }))");
+                out
+            }
+            // `push(href: "/post/42")`, `replace(href:)`: the language router's moves, under names
+            // no import of the file's takes.
+            CallRes::NavigateHref { replace } => {
+                let move_name = if replace { "replace" } else { "push" };
+                if self.options.renderer == crate::Renderer::Dom {
+                    return self.dom_unsupported(
+                        call.callee.span,
+                        format!("`{move_name}(href:)` (the router's move)"),
+                    );
+                }
+                self.import_name(ROUTER, &format!("{move_name} as ${move_name}"));
+                let href = call.args.first().map_or(Frag::of("\"/\""), |a| self.expr(&a.value));
+                let mut out = Frag::at(call.callee.span, format!("${move_name}("));
+                out.f(href).s(")");
+                out
+            }
             CallRes::Ok | CallRes::Err => {
                 self.uses_result = true;
                 let value = call.args.first().map_or(Frag::of("undefined"), |a| self.expr(&a.value));
@@ -7246,6 +7656,14 @@ impl<'a> Emitter<'a> {
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
                 out
             }
+            // `Slot()`: the language router's `<Slot />` (expo-router's, a deck panel's own on the
+            // web), under a name no import of the file's takes.
+            CallRes::Slot => {
+                self.import_name(LANGUAGE, "Embed");
+                self.import_name("react/jsx-runtime", "jsx as $jsx");
+                self.import_name(ROUTER, "Slot as $Slot");
+                Frag::at(call.callee.span, "Embed($jsx($Slot, {}))")
+            }
             CallRes::Toast | CallRes::Navigate => {
                 // On the DOM, a place to go is a document's: the runtime's `$navigate`, never the
                 // React router (the page is the only one the DOM draws).
@@ -7260,9 +7678,14 @@ impl<'a> Emitter<'a> {
                 };
                 let mut values: Vec<Frag> =
                     call.args.iter().filter(|a| a.label.is_none()).map(|a| self.expr(&a.value)).collect();
+                // `navigate(…, replace: true)`: an option, not a route parameter.
+                let is_replace = |a: &&crate::ast::Arg| {
+                    res == CallRes::Navigate && a.label.as_ref().is_some_and(|l| l.name == "replace")
+                };
                 let named: Vec<Frag> = call
                     .args
                     .iter()
+                    .filter(|a| !is_replace(a))
                     .filter_map(|a| a.label.as_ref().map(|l| (l, a)))
                     .map(|(label, a)| {
                         let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
@@ -7270,8 +7693,23 @@ impl<'a> Emitter<'a> {
                         entry
                     })
                     .collect();
+                let replace = call.args.iter().find(is_replace);
                 if !named.is_empty() {
                     values.push(Frag::join(named, ", ").wrap("{ ", " }"));
+                } else if replace.is_some() {
+                    values.push(Frag::of("undefined"));
+                }
+                if let Some(replace) = replace {
+                    let mut option = Frag::of("{ replace: ");
+                    option.f(self.expr(&replace.value)).s(" }");
+                    values.push(option);
+                }
+                // In a view: through the view's router (`useNavigator()`), its 4th argument.
+                if res == CallRes::Navigate && self.view_router {
+                    while values.len() < 3 {
+                        values.push(Frag::of("undefined"));
+                    }
+                    values.push(Frag::of(ROUTER_VAR));
                 }
                 let mut out = Frag::at(call.callee.span, name);
                 if name == "$navigate" {
@@ -7379,6 +7817,29 @@ impl<'a> Emitter<'a> {
             }
             // `Task.yield()`: a promise that settles on the next microtask.
             CallRes::TaskYield => Frag::of("Promise.resolve()"),
+            // `Color(hex:)` / `Color(red:green:blue:opacity:)`: the runtime's app colour (React's
+            // `AppColorToken`, the DOM renderer's CSS string), a known value as its hex.
+            CallRes::Color { hex, argb } => {
+                let dom = self.options.renderer == crate::Renderer::Dom;
+                if let Some(argb) = argb {
+                    let text = argb_hex(argb);
+                    if dom {
+                        return Frag::of(string_literal(&text));
+                    }
+                    self.import_name(LANGUAGE, "colorHex");
+                    return Frag::of(format!("colorHex({})", string_literal(&text)));
+                }
+                let name = if hex { "colorHex" } else { "colorRGB" };
+                if dom {
+                    self.dom_import(name);
+                } else {
+                    self.import_name(LANGUAGE, name);
+                }
+                let values: Vec<Frag> = call.args.iter().map(|a| self.expr(&a.value)).collect();
+                let mut out = Frag::at(call.callee.span, name);
+                out.f(Frag::join(values, ", ").wrap("(", ")"));
+                out
+            }
             // `Int(exactly: x)`: `(Number.isInteger(x) ? x : undefined)`, `x` read once.
             CallRes::Exactly => {
                 let Some(arg) = call.args.first() else { return Frag::of("undefined") };
@@ -7511,6 +7972,10 @@ impl<'a> Emitter<'a> {
         let given: HashMap<&str, &Expr> =
             call.args.iter().filter_map(|a| a.label.as_ref().map(|l| (l.name.as_str(), &a.value))).collect();
         let mut entries: Vec<Frag> = Vec::new();
+        // A `@rest` field's value: spread first (`{ ...$rest(extra, [named]), first: … }`), so the
+        // named fields are the object's own and the others its keys.
+        let rest_named = self.rest_of(&Ty::Adt(def, Vec::new())).map(|(_, named)| named);
+        let mut rest_value: Option<Frag> = None;
         if partial {
             for arg in call.args.iter().filter(|a| a.spread) {
                 let mut entry = Frag::of("...");
@@ -7533,6 +7998,15 @@ impl<'a> Emitter<'a> {
             }
             for field in &fields {
                 if given.contains_key(field.name.as_str()) {
+                    continue;
+                }
+                if field.rest {
+                    // A spread struct's other keys (the last spread's), or the default.
+                    rest_value = match spreads.last() {
+                        Some((subject, _, true)) => Some(Frag::of(format!("({subject} ?? {{}})"))),
+                        Some((subject, _, false)) => Some(Frag::of(subject.clone())),
+                        None => self.field_default(field),
+                    };
                     continue;
                 }
                 // `QueryOptions(queryKey:, queryFn:)`: an option left out is not in the object,
@@ -7573,6 +8047,10 @@ impl<'a> Emitter<'a> {
         }
         for arg in &call.args {
             if let Some(label) = &arg.label {
+                if rest_named.is_some() && fields.iter().any(|f| f.rest && f.name == label.name) {
+                    rest_value = Some(self.expr(&arg.value));
+                    continue;
+                }
                 // `enabled: none` given for a field that may be absent is left out, as a field
                 // not given is.
                 if matches!(arg.value.kind, ExprKind::None)
@@ -7600,6 +8078,11 @@ impl<'a> Emitter<'a> {
                 entry.f(value);
                 entries.push(entry);
             }
+        }
+        if let (Some(named), Some(value)) = (&rest_named, rest_value) {
+            let mut entry = Frag::of("...");
+            entry.f(self.rest_read(value, named));
+            entries.insert(0, entry);
         }
         if entries.is_empty() { Frag::of("{}") } else { Frag::join(entries, ", ").wrap("{ ", " }") }
     }
@@ -8068,7 +8551,7 @@ impl<'a> Emitter<'a> {
 
     /// A builder's lines as children: views, `if`/`match` (one slot each), `for` (a list).
     fn children(&mut self, stmts: &[Stmt]) -> Vec<Frag> {
-        self.children_spreading(stmts, false)
+        self.children_spreading(stmts, false, false)
     }
 
     /// [`Self::children`]; `rest`: they fill a rest parameter, so a last `for` whose
@@ -8076,7 +8559,10 @@ impl<'a> Emitter<'a> {
     /// (`...xs.map(…)`): its items are the parent's children, keyed by their `.id()`
     /// as in a list, with no list slot (`Presence`, one fiber) around them. Nothing
     /// follows them, so no sibling shifts when the list's length changes.
-    fn children_spreading(&mut self, stmts: &[Stmt], rest: bool) -> Vec<Frag> {
+    /// `runs`: they are a `Text`'s runs (`Text { for p in parts { … } }`), which are
+    /// never a list: every `for` is spread, each iteration's runs flattened in order
+    /// (`...xs.flatMap(…)` when it draws more than one), wherever it stands.
+    fn children_spreading(&mut self, stmts: &[Stmt], rest: bool, runs: bool) -> Vec<Frag> {
         let last = stmts.iter().rposition(|s| matches!(s.kind, StmtKind::Expr(_) | StmtKind::For(_)));
         let mut out = Vec::new();
         for (index, stmt) in stmts.iter().enumerate() {
@@ -8133,6 +8619,7 @@ impl<'a> Emitter<'a> {
                     self.bufs.push(Vec::new());
                     let children = self.children(&f.body.stmts);
                     let stmts = self.bufs.pop().expect("the loop");
+                    let many = children.len() != 1;
                     let value = if children.len() == 1 {
                         children.into_iter().next().expect("one")
                     } else {
@@ -8148,13 +8635,24 @@ impl<'a> Emitter<'a> {
                         b.s("return ").f(value).s(";\n}");
                         b
                     };
-                    let spread = rest
-                        && last == Some(index)
-                        && matches!(f.body.stmts.as_slice(), [.., Stmt { kind: StmtKind::Expr(e), .. }] if plain_item(e))
-                        && f.body.stmts.iter().filter(|s| !matches!(s.kind, StmtKind::Let(_))).count() == 1;
+                    let spread = runs
+                        || rest
+                            && last == Some(index)
+                            && matches!(f.body.stmts.as_slice(), [.., Stmt { kind: StmtKind::Expr(e), .. }] if plain_item(e))
+                            && f.body.stmts.iter().filter(|s| !matches!(s.kind, StmtKind::Let(_))).count()
+                                == 1;
                     let mut line = if spread { Frag::of("...") } else { Frag::default() };
-                    let map = if counted.is_some() { ", " } else { ".map(" };
+                    let map = if counted.is_some() {
+                        ", "
+                    } else if runs && many {
+                        ".flatMap("
+                    } else {
+                        ".map("
+                    };
                     line.f(iter).mark(stmt.span).s(&format!("{map}({target}) => ")).f(body).s(")");
+                    if runs && many && counted.is_some() {
+                        line.s(".flat()");
+                    }
                     out.push(line);
                 }
                 _ => {}
@@ -8500,6 +8998,16 @@ impl Emitter<'_> {
                         let parts = fields
                             .iter()
                             .map(|f| {
+                                // A `@rest` field: the objects' other keys.
+                                if f.rest
+                                    && let Some((_, named)) = self.rest_of(ty)
+                                {
+                                    let (ra, rb) = (
+                                        self.rest_read(Frag::of(a), &named).text,
+                                        self.rest_read(Frag::of(b), &named).text,
+                                    );
+                                    return self.equal(&ra, &rb, &substitute(&f.ty, args), seen);
+                                }
                                 self.equal(
                                     &member_path(a, &f.name),
                                     &member_path(b, &f.name),
@@ -9384,8 +9892,10 @@ impl<'a> Emitter<'a> {
 
     /// A static node chain: built once, at module scope.
     fn hoistable(&self, expr: &Expr) -> bool {
-        // A DOM node is one element, in one place: built where it is drawn, never shared.
+        // A DOM node is one element, in one place: built where it is drawn, never shared, in a
+        // view's body or in a function that returns one (`func caption() -> some View`).
         !self.in_dom_view()
+            && self.options.renderer != crate::Renderer::Dom
             && !self.in_static
             && self.statics.contains(&expr.id)
             && matches!(
@@ -9871,11 +10381,53 @@ impl<'a> Emitter<'a> {
             line.f(Frag::join(targets, ", ").wrap("{ ", " }")).s(&format!(" = {};", self.props_param()));
             self.push_stmt(line);
         }
+        // A component that goes somewhere (`navigate(…)`) reads its router once, as a TSX
+        // component's `useRouter()`: a view drawn inline (no hook) keeps its presses' navigator.
+        self.view_router = !v.kind.is_menu()
+            && v.kind != ViewKind::Modifier
+            && self.navigates(item, false)
+            && !self.inlinable(index, v);
+        if self.view_router {
+            self.import_name(ROUTER, "useNavigator");
+            self.push_stmt(Frag::of(format!("const {ROUTER_VAR} = useNavigator();")));
+        }
         let observed = self.ck.observed.get(&index).cloned().unwrap_or_default();
         self.subscribe(&observed, &info.props);
         for (member, locals) in v.members.iter().zip(&info.members) {
             self.member(member, locals);
             self.subscribe(&observed, locals);
+        }
+        // A view with a handle (`public func focus()`): the ref a caller's `.ref(r)` passes holds
+        // those functions, the current ones of each render.
+        let handle =
+            (v.kind == ViewKind::View).then(|| self.ck.view_handles.get(&v.name.name).cloned()).flatten();
+        let forwards =
+            v.members.iter().any(|m| matches!(m, Member::State(s) if s.attr == StateAttr::Forwarded));
+        if let Some(Ty::Adt(def, _)) = &handle
+            && !forwards
+        {
+            let wanted: Vec<String> = self.ck.defs[*def].fields().iter().map(|f| f.name.clone()).collect();
+            let mut entries = Vec::new();
+            let mut deps = Vec::new();
+            for (member, locals) in v.members.iter().zip(&info.members) {
+                if let Member::Fn(f) = member
+                    && wanted.contains(&f.name.name)
+                    && let Some(local) = locals.first()
+                {
+                    let read = self.local_name(*local);
+                    let key = js_name(&f.name.name);
+                    entries.push(if read == key { key } else { format!("{key}: {read}") });
+                    if !read.starts_with('$') {
+                        deps.push(read);
+                    }
+                }
+            }
+            self.import_name("react", "useImperativeHandle");
+            self.push_stmt(Frag::of(format!(
+                "useImperativeHandle($ref, () => ({{ {} }}), [{}]);",
+                entries.join(", "),
+                deps.join(", ")
+            )));
         }
         if v.kind.is_menu() {
             return self.menu_decl(
@@ -9914,6 +10466,10 @@ impl<'a> Emitter<'a> {
         // The body, cached on what it reads.
         let mut deps = self.deps(&v.body.stmts);
         deps.extend(applied);
+        // The view's router: a press built with it is built again when it changes.
+        if self.view_router {
+            deps.push(ROUTER_VAR.to_string());
+        }
         self.bufs.push(Vec::new());
         self.scope = Some(deps.clone());
         self.body_span = Some(v.body.span);
@@ -9940,6 +10496,7 @@ impl<'a> Emitter<'a> {
         }
         let lines = self.bufs.pop().expect("the view");
         let slots = self.view.take().expect("the view").slots;
+        self.view_router = false;
         let mut body = Frag::of("\"use no memo\";\n");
         if slots > 0 {
             self.import_name("react/compiler-runtime", "c");
@@ -9956,7 +10513,7 @@ impl<'a> Emitter<'a> {
         let name = &v.name.name;
         let (wrapper, module, prefix) = match v.kind {
             ViewKind::View => (
-                "view",
+                if handle.is_some() { "handleView" } else { "view" },
                 LANGUAGE,
                 format!(
                     "{}const {name} = ",
@@ -9992,6 +10549,19 @@ impl<'a> Emitter<'a> {
         };
         self.import_name(module, wrapper);
         let mut out = props_decl;
+        let param = match &handle {
+            Some(ty) => {
+                let ts = self.ts_type(ty);
+                // `export type FieldHandle = { … }`, for a TS caller's `useRef<FieldHandle>`.
+                if !prefix.is_empty() && prefix.starts_with("export ") {
+                    out.s(&format!("export type {name}Handle = {ts};\n"));
+                }
+                let props =
+                    if param.is_empty() { "_props: Record<string, never>".to_string() } else { param };
+                format!("{props}, $ref: import(\"react\").Ref<{ts}>")
+            }
+            None => param,
+        };
         out.mark(item.span)
             .s(&format!("{prefix}{wrapper}(function {name}{generics}({param}) {{\n"))
             .f(body)
@@ -10158,8 +10728,49 @@ impl<'a> Emitter<'a> {
         out
     }
 
+    /// Whether `item` holds a `navigate(…)` (`called`: one called, `navigate(…)()`).
+    fn navigates(&self, item: &Item, called: bool) -> bool {
+        let mut found = false;
+        crate::analysis::walk_item(item, &mut |node| {
+            if let crate::analysis::Node::Expr(e) = node
+                && self.is_navigate(e, called)
+            {
+                found = true;
+            }
+        });
+        found
+    }
+
+    /// Whether `body` calls a `navigate(…)` (`navigate(…)()`).
+    fn navigates_called(&self, body: &Block) -> bool {
+        let mut found = false;
+        for stmt in &body.stmts {
+            crate::analysis::walk_stmt(stmt, &mut |node| {
+                if let crate::analysis::Node::Expr(e) = node
+                    && self.is_navigate(e, true)
+                {
+                    found = true;
+                }
+            });
+        }
+        found
+    }
+
+    fn is_navigate(&self, e: &Expr, called: bool) -> bool {
+        let navigate = |x: &Expr| matches!(self.ck.calls.get(&x.id), Some(CallRes::Navigate));
+        match &e.kind {
+            ExprKind::Call(call) if called => navigate(&call.callee),
+            _ if !called => navigate(e),
+            _ => false,
+        }
+    }
+
     fn inlinable(&self, index: usize, v: &ViewDecl) -> bool {
         if v.kind != ViewKind::View || !v.generics.is_empty() || !v.members.is_empty() {
+            return false;
+        }
+        // `navigate(…)()` in a handler goes through the view's router, a hook: a component.
+        if self.navigates_called(&v.body) {
             return false;
         }
         if !self.stateful_modifiers(&v.body).is_empty() {
@@ -10252,7 +10863,16 @@ impl<'a> Emitter<'a> {
     /// `effect { … }`: one `useEffect` on its reads (or `id:`); the `defer`s at its
     /// top are the cleanup it returns, last first.
     fn effect(&mut self, e: &EffectDecl) {
-        self.import_name("react", "useEffect");
+        // `.onScreenFocus`/`.onScreenBlur`: the router's `useScreenFocus` (expo-router's
+        // `useFocusEffect`, a deck panel's own on the web), which runs the latest body each time
+        // the screen comes into focus and its cleanup each time it loses it.
+        let hook = if e.focus {
+            self.import_name(ROUTER, "useScreenFocus");
+            "useScreenFocus"
+        } else {
+            self.import_name("react", "useEffect");
+            "useEffect"
+        };
         let deps = match &e.id {
             // `id: ()` (`.onAppear`): once, after the first render.
             Some(Expr { kind: ExprKind::Unit, .. }) => Vec::new(),
@@ -10284,7 +10904,7 @@ impl<'a> Emitter<'a> {
             }
         }
         let lines = self.bufs.pop().expect("the effect");
-        let mut out = Frag::at(e.keyword, "useEffect(() => {\n");
+        let mut out = Frag::at(e.keyword, format!("{hook}(() => {{\n"));
         out.reserve_lines(&lines);
         for line in lines {
             out.f(line).s("\n");
@@ -10310,8 +10930,35 @@ impl<'a> Emitter<'a> {
                 out.s("};\n");
             }
         }
-        out.s("}, ").f(Frag::join(deps, ", ").wrap("[", "]")).s(");");
+        if e.focus {
+            out.s("});");
+        } else {
+            out.s("}, ").f(Frag::join(deps, ", ").wrap("[", "]")).s(");");
+        }
         self.push_stmt(out);
+    }
+
+    /// A `@State` instance's callbacks given again on each render (`crate::refresh`): the
+    /// runtime's `useLatest(state, { field: value })`, a plain write of fields that never notify.
+    fn state_refresh(&mut self, span: Span, name: &str, value: &Expr) {
+        let refreshes = crate::refresh::state_refreshes(self.ck, value);
+        if refreshes.is_empty() {
+            return;
+        }
+        self.import_name(LANGUAGE, "useLatest");
+        let mut fields = Vec::new();
+        for (field, value) in refreshes {
+            let value = match value {
+                crate::refresh::RefreshValue::Arg(e) => self.expr(e),
+                crate::refresh::RefreshValue::Trailing(c) => self.closure(c),
+            };
+            let mut entry = Frag::of(format!("{}: ", prop_key(&field)));
+            entry.f(value);
+            fields.push(entry);
+        }
+        let mut line = Frag::at(span, format!("useLatest({name}, {{ "));
+        line.f(Frag::join(fields, ", ")).s(" });");
+        self.push_stmt(line);
     }
 
     fn member(&mut self, member: &Member, locals: &[LocalId]) {
@@ -10325,6 +10972,11 @@ impl<'a> Emitter<'a> {
                 let ts = self.ts_type(&ty);
                 let name = self.local_name(local);
                 let line = match state.attr {
+                    // `@Forwarded let ref`: the caller's ref, `forwardRef`'s second argument.
+                    StateAttr::Forwarded => Frag::at(
+                        state.span,
+                        format!("const {} = $ref;", js_name(&self.ck.locals[local].name)),
+                    ),
                     StateAttr::Ref => {
                         self.import_name("react", "useRef");
                         let raw = js_name(&self.ck.locals[local].name);
@@ -10416,7 +11068,7 @@ impl<'a> Emitter<'a> {
                     StateAttr::Env => {
                         let own_hook = self.ck.env_keys.get(&state.span) == Some(&None)
                             && matches!(&state.value.kind, ExprKind::KeyPath { path, .. }
-                                if path.first().is_some_and(|p| matches!(p.name.as_str(), "locale" | "safeAreaInsets" | "contentInsets")));
+                                if path.first().is_some_and(|p| matches!(p.name.as_str(), "locale" | "pathname" | "safeAreaInsets" | "contentInsets")));
                         if !own_hook {
                             self.import_name(LANGUAGE, "useEnvironment");
                         }
@@ -10439,6 +11091,15 @@ impl<'a> Emitter<'a> {
                             {
                                 self.import_name(LANGUAGE, "useLocale");
                                 line = Frag::at(state.span, format!("const {name} = useLocale("));
+                            }
+                            // `@Environment(\.pathname)`: the route's path, the router's `usePathname()`
+                            // (expo-router's, a deck panel's own on the web), under a name no import of
+                            // the file's takes.
+                            (Some(None), ExprKind::KeyPath { path, .. })
+                                if path.first().is_some_and(|p| p.name == "pathname") =>
+                            {
+                                self.import_name(ROUTER, "usePathname as $usePathname");
+                                line = Frag::at(state.span, format!("const {name} = $usePathname("));
                             }
                             // `@Environment(\.safeAreaInsets)`: the device's insets as `EdgeInsets`.
                             (Some(None), ExprKind::KeyPath { path, .. })
@@ -10468,6 +11129,10 @@ impl<'a> Emitter<'a> {
                     }
                 };
                 self.push_stmt(line);
+                if state.attr == StateAttr::State && !self.ck.unique_ids.contains(&state.value.id) {
+                    self.state_refresh(state.span, &name, &state.value);
+                }
+                // A forwarded ref is the caller's, which may change (a callback ref): reactive.
                 if state.attr != StateAttr::Ref && !self.open_url(state) {
                     self.view.as_mut().expect("a view").reactive.insert(local);
                 }
@@ -10750,6 +11415,15 @@ impl<'a> Emitter<'a> {
                     "export declare const {}: {generics}({props}) => ComposedView;\n",
                     v.name.name
                 ));
+                // A view with a handle: its type, for a TSX caller's `useRef<FieldHandle>(null)`
+                // passed with `toElement(Field(props).ref(ref))`.
+                if let Some(handle) = self.ck.view_handles.get(&v.name.name).cloned() {
+                    let ts = self.ts_type(&handle);
+                    out.push_str(&format!(
+                        "/** What a `.ref(r)` on `{name}` holds: its `public func`s, or the view it forwards the ref to. */\nexport type {name}Handle = {ts};\n",
+                        name = v.name.name
+                    ));
+                }
                 if visibility == Visibility::PubDefault {
                     out.push_str(&format!("export default {};\n", v.name.name));
                 }
@@ -11076,6 +11750,29 @@ impl<'a> Emitter<'a> {
         let mut header = String::new();
         for import in &file.imports {
             let ImportKind::Named(specs) = &import.kind else { continue };
+            // `public import { X } from "./M"`: re-exported as the module re-exports it.
+            if import.public {
+                let parts: Vec<String> = specs
+                    .iter()
+                    .map(|spec| {
+                        let kind = if spec.type_only || self.ck.type_only_imports.contains(&spec.span) {
+                            "type "
+                        } else {
+                            ""
+                        };
+                        if spec.local().name == spec.name.name {
+                            format!("{kind}{}", spec.name.name)
+                        } else {
+                            format!("{kind}{} as {}", spec.name.name, spec.local().name)
+                        }
+                    })
+                    .collect();
+                header.push_str(&format!(
+                    "export {{ {} }} from {};\n",
+                    parts.join(", "),
+                    string_literal(&import.source)
+                ));
+            }
             let used: Vec<String> = specs
                 .iter()
                 .filter(|spec| mentions(&out, &spec.local().name))
@@ -11260,11 +11957,14 @@ fn is_simple_operand(text: &str) -> bool {
 
 /// A plain case's TS value: its raw value (a raw-value enum's, `"srch"`, `2`), else its name.
 fn case_literal(v: &VariantDef) -> String {
-    match &v.raw {
+    let literal = match &v.raw {
         Some(RawValue::Str(s)) => string_literal(s),
         Some(RawValue::Int(n)) => n.to_string(),
         None => string_literal(&v.name),
-    }
+    };
+    // `@unknownCase`'s case is not in the TS union (`enum_type`): compared as a string, which
+    // TS would otherwise report as no overlap (TS2367).
+    if v.unknown { format!("({literal} as string)") } else { literal }
 }
 
 /// Whether `text` (a function's) names a witness parameter (`$w_T_P`) of a type parameter that
@@ -11311,4 +12011,20 @@ fn route_param_kind(ty: &Ty, defaulted: bool) -> Option<&'static str> {
         (Ty::Bool, true) => Some("bool?"),
         _ => None,
     }
+}
+
+/// `0xAARRGGBB` as CSS's hex: `#rrggbb`, or `#rrggbbaa` when it is not opaque.
+fn argb_hex(argb: u32) -> String {
+    let alpha = argb >> 24;
+    if alpha == 0xff {
+        format!("#{:06x}", argb & 0xff_ffff)
+    } else {
+        format!("#{:06x}{alpha:02x}", argb & 0xff_ffff)
+    }
+}
+
+/// What `if let v = value` tests for `null`: an optional, and a value of a TS type Bloom does not
+/// map (`Foreign`, or unknown), which TS may give as `undefined` though Bloom cannot see it.
+fn unwrapped(ty: &Ty) -> bool {
+    matches!(ty, Ty::Option(_) | Ty::Foreign(_) | Ty::Unknown)
 }

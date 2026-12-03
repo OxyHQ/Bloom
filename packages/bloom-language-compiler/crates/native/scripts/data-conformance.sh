@@ -3,10 +3,10 @@
 # JVM harness (tests/jvm/DataConformance.kt) over the Kotlin runtime (runtime/android/so/oxy/bloom/data
 # and std/DataExterns.kt) must print its <name>.out, which test/data-conformance.test.ts holds the
 # TypeScript runtime (@oxy.so/bloom-data, stdlib/Bloom/models.ts) to.
-# Uses the Kotlin compiler from the native backend's Gradle cache (GRADLE_USER_HOME_DIR).
+# Uses the Kotlin compiler from the Gradle cache (GRADLE_USER_HOME_DIR, else GRADLE_USER_HOME, else ~/.gradle).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-G=${GRADLE_USER_HOME_DIR:-$HOME/.local/share/bloom-lang/nativebackend/gradle-home}/caches/modules-2/files-2.1
+G=${GRADLE_USER_HOME_DIR:-${GRADLE_USER_HOME:-$HOME/.gradle}}/caches/modules-2/files-2.1
 jar() { find "$G/$1" -name "*.jar" ! -name "*sources*" | sort | tail -1; }
 STDLIB=$(jar org.jetbrains.kotlin/kotlin-stdlib/2.2.10)
 COROUTINES=$(jar org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm)

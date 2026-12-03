@@ -1,14 +1,15 @@
-import React, { memo } from 'react';
+import { type FC, memo } from 'react';
+import { View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
-import { useSidebarGeometry } from './geometry';
-import { Pressable, View, type GestureResponderEvent } from 'react-native';
 
-import type { WebCssStyle } from '../styles/web-view-style';
-import { Text } from '../typography';
-import { useSidebarPalette } from './palette';
-import { Collapsible, useSidebarCollapseProgress, useSidebarWebCss } from './parts';
-import type { SidebarLogoViewProps } from './types';
+import { Button } from '../button';
+import { isPlainLinkActivation } from '../hooks/link-activation';
 import { IS_WEB } from '../styles/platform';
+import { Text } from '../typography';
+import { useSidebarGeometry } from './geometry';
+import { useSidebarPalette } from './palette';
+import { Collapsible, useSidebarCollapseProgress } from './parts';
+import type { SidebarLogoViewProps } from './types';
 
 /** The mark's box: the collapsed column's width, and the header row's height. */
 export const SIDEBAR_LOGO_SIZE = 36;
@@ -26,7 +27,7 @@ export const SIDEBAR_LOGO_SIZE = 36;
  *             focus ring is the sidebar's. Without either it is decoration
  *             and stays out of the tab order
  */
-const SidebarLogoViewComponent: React.FC<SidebarLogoViewProps> = ({
+const SidebarLogoViewComponent: FC<SidebarLogoViewProps> = ({
   logo,
   collapsed = false,
   showWordmark = true,
@@ -41,12 +42,11 @@ const SidebarLogoViewComponent: React.FC<SidebarLogoViewProps> = ({
     () => ({ width: expandedLane + (collapsedLane - expandedLane) * progress.value }),
     [progress, expandedLane, collapsedLane],
   );
-  useSidebarWebCss();
   const { icon, wordmark, href, onPress, accessibilityLabel } = logo;
   const label = accessibilityLabel ?? (typeof wordmark === 'string' ? wordmark : undefined);
 
   const content = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', minWidth: 0 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', minWidth: 0, flexShrink: 1 }}>
       {icon != null ? (
         <Animated.View
           style={[
@@ -86,41 +86,33 @@ const SidebarLogoViewComponent: React.FC<SidebarLogoViewProps> = ({
     </View>
   );
 
-  if (!href && !onPress) {
-    return (
-      <View
-        accessibilityLabel={label}
-        role={label ? 'img' : undefined}
-        style={{ minWidth: 0, flexShrink: 1 }}
-        testID={testID}
-      >
-        {content}
-      </View>
-    );
-  }
-
-  const ringStyle: WebCssStyle = {
-    minWidth: 0,
-    flexShrink: 1,
-    borderRadius: 10,
-    '--bloom-sidebar-ring': palette.ring,
-  };
   return (
-    <Pressable
-      {...(IS_WEB ? { dataSet: { bloomSidebar: 'ring' }, ...(href ? { href } : null) } : {})}
-      role={href ? 'link' : 'button'}
+    <Button
+      interactive={Boolean(href || onPress)}
+      appearance="plain"
+      material="flat"
+      linkTone="text"
+      underline="none"
+      size={SIDEBAR_LOGO_SIZE}
+      href={href || undefined}
       accessibilityLabel={label}
-      onPress={(event: GestureResponderEvent) => {
-        if (!onPress) return;
-        // A router takes over the anchor's navigation.
-        if (IS_WEB && href) event.preventDefault();
-        onPress();
-      }}
-      style={ringStyle}
+      ring={palette.ring}
+      onPress={
+        onPress
+          ? (event) => {
+              if (IS_WEB && href) {
+                if (!isPlainLinkActivation(event)) return;
+                event.preventDefault();
+              }
+              onPress();
+            }
+          : undefined
+      }
+      style={{ minWidth: 0, flexShrink: 1, justifyContent: 'flex-start' }}
       testID={testID}
     >
       {content}
-    </Pressable>
+    </Button>
   );
 };
 

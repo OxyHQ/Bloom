@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 @Composable
 fun Saver(modifier: Modifier = Modifier) {
-  val scope = rememberCoroutineScope()
+  val scope = rememberBloomScope()
   var status by remember { mutableStateOf("ready") }
   var count by remember { mutableStateOf(0L) }
   fun save() {

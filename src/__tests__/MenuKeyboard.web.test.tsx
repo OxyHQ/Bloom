@@ -160,6 +160,31 @@ describe('DropdownMenu (web) — keyboard', () => {
     expect(focusedName()).toBe('Rename');
   });
 
+  it('keeps an open menu out of React while the pointer crosses its actions', () => {
+    const commits = jest.fn();
+    mount(
+      <React.Profiler id="menu" onRender={commits}>
+        <Actions />
+      </React.Profiler>,
+    );
+    openWith('ArrowDown');
+    const rename = row('Rename');
+    const duplicate = row('Duplicate');
+    expect(rename).toBeInstanceOf(HTMLButtonElement);
+    commits.mockClear();
+    for (const item of [rename, duplicate, rename]) {
+      act(() => {
+        for (const type of ['pointerenter', 'pointermove', 'pointerleave']) {
+          const event = new MouseEvent(type, { bubbles: type === 'pointermove' });
+          Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+          item.dispatchEvent(event);
+        }
+      });
+    }
+    expect(commits).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(rename);
+  });
+
   it('ArrowUp opens the menu with focus on the last row', () => {
     mount(<Actions />);
     openWith('ArrowUp');

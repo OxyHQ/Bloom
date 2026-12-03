@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 @Composable
 fun Meta(about: String?, onClose: () -> Unit, modifier: Modifier = Modifier) {
-  val scope = rememberCoroutineScope()
+  val scope = rememberBloomScope()
   var opened by remember { mutableStateOf<Long>(0L) }
   fun openAbout() {
     opened = Math.addExact(opened, 1L)

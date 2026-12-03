@@ -5,12 +5,19 @@ import type { StyleProp, ViewStyle, TextStyle } from 'react-native';
 
 export type CheckboxSize = BloomSize;
 
+export interface CheckboxIndicatorState {
+  checked: boolean;
+  disabled: boolean;
+}
+
 export interface CheckboxProps {
   /** Whether the checkbox is checked. */
   checked?: boolean;
   defaultChecked?: boolean;
   /** Called when the checked state changes. */
   onCheckedChange?: (checked: boolean) => void;
+  /** Draw an alternative indicator. The checkbox still owns the input and its accessible name. */
+  renderIndicator?: (state: CheckboxIndicatorState) => ReactNode;
   /** Optional label text. */
   label?: string;
   /** Decorative label layout, rendered in a View instead of Text. Supply

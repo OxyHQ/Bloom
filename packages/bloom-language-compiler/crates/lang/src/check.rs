@@ -134,6 +134,14 @@ pub enum CallRes {
     Exactly,
     /// `await Task.yield()`: one microtask's deferral (`Promise.resolve()`).
     TaskYield,
+    /// `Color(red:green:blue:opacity:)` (SwiftUI's sRGB initializer, each channel 0 to 1) or
+    /// `Color(hex: "#8b5cf6")` (Bloom's): an app colour, the same in both schemes, wherever a
+    /// colour goes. `argb`: its value when every argument is written out (`0xAARRGGBB`), so a
+    /// backend writes it as a constant.
+    Color {
+        hex: bool,
+        argb: Option<u32>,
+    },
     Struct(DefId),
     Partial(DefId),
     /// `s.with(field: v)`.
@@ -161,6 +169,11 @@ pub enum CallRes {
     },
     /// A TS component: `Embed(jsx(C, props))`.
     Component,
+    /// `Deferred { X(…) } placeholder: { … }`: its content drawn once each lazy view in it has
+    /// loaded (`import lazy`), the placeholder until then (React's `Suspense`).
+    Deferred,
+    /// `preload(X)` of a lazy view: starts loading its module.
+    Preload,
     /// A standard library member (spec 12).
     Method {
         recv: Recv,
@@ -173,6 +186,17 @@ pub enum CallRes {
     /// [`TOAST_KINDS`].
     ToastKind(&'static str),
     Navigate,
+    /// `Redirect(to: href)`: a view that draws nothing and, when it appears, replaces the route
+    /// on screen with `href` (expo-router's `<Redirect href>`).
+    Redirect,
+    /// `Slot()`: where a layout draws the route below it, with no navigator of its own
+    /// (expo-router's `<Slot />`).
+    Slot,
+    /// `push(href: "/post/42")`, `replace(href:)`: the language router's move to a path (a web
+    /// URL opened outside the app), beside the standard library's `push(route)` of a `Routable`.
+    NavigateHref {
+        replace: bool,
+    },
     Binding,
     Sleep,
     /// `fail(e)`: `throw e`, an expression (`(() => { throw e; })()` where a value is needed).
@@ -569,10 +593,19 @@ pub struct CheckResult {
     /// components the router draws, mounted as elements where they are drawn (`built_views`'
     /// screens are this file's own).
     pub imported_screens: HashSet<String>,
+    /// Each view with a handle (`public func`s), its own or imported, by its name: the handle's
+    /// type, what a `ViewRef<Field>` holds (`field?.focus()`).
+    pub view_handles: HashMap<String, Ty>,
+    /// `@Forwarded let ref: ViewRef<T>?`: each view's forwarded ref, a `LocalKind::Ref` that is
+    /// the caller's ref (`$ref` on TS), only passed on with `.ref(ref)`.
+    pub forwarded_refs: HashSet<LocalId>,
     /// `lazy { import("./Panel").then { m in ({ default: m.Panel }) } }` (React's): the call
     /// whose loader the emitter wraps in the runtime's `lazyLoader`, so a module's `default` that
     /// is a Bloom view is drawn as a component, not called as one.
     pub lazy_calls: HashSet<ExprId>,
+    /// The views `import lazy { X } from "./X"` names: loaded when a `Deferred` first draws one,
+    /// or `preload(X)`, never with this module.
+    pub lazy_views: HashSet<LocalId>,
     /// A view's `let`s, and a hook function's top-level ones, whose value calls a hook (drawn
     /// every render, never in a memo scope).
     pub hook_lets: HashSet<Span>,
@@ -828,6 +861,8 @@ pub struct Checker<'o> {
     capturable: HashSet<Span>,
     /// Whether the call just checked was a hook.
     was_hook: bool,
+    /// Inside a `Deferred`'s content: a lazy view may be drawn there.
+    deferred_depth: usize,
     /// The body's root chain may carry `.task`.
     task_allowed: bool,
     /// Spans already reported: one error per place.
@@ -1050,6 +1085,7 @@ impl<'o> Checker<'o> {
             hook_frame: None,
             capturable: HashSet::default(),
             was_hook: false,
+            deferred_depth: 0,
             task_allowed: false,
             reported: HashSet::default(),
             chained: HashSet::default(),
@@ -1896,6 +1932,7 @@ impl<'o> Checker<'o> {
                             mutable: true,
                             null: false,
                             nullable: false,
+                            rest: false,
                         }
                     })
                     .collect();
@@ -2244,6 +2281,11 @@ impl<'o> Checker<'o> {
             arity(self, 0);
             return Ty::Strings(set);
         }
+        // A view with a handle, as `ViewRef<Field>` names it: its handle.
+        if let Some(handle) = self.out.view_handles.get(&name.name).cloned() {
+            arity(self, 0);
+            return handle;
+        }
         let mut candidates: Vec<String> = self.type_names.keys().cloned().collect();
         candidates.extend(
             [
@@ -2460,6 +2502,9 @@ impl<'o> Checker<'o> {
     fn module(&mut self, file: &File) {
         for import in &file.imports {
             self.import(import);
+            if import.lazy {
+                self.lazy_import(import);
+            }
         }
         self.availabilities(file, true);
         // Types first (so fields can name any of them), then their bodies.
@@ -2528,13 +2573,16 @@ impl<'o> Checker<'o> {
         for item in &file.items {
             match &item.kind {
                 ItemKind::Struct(s) => self.struct_fields(s),
-                ItemKind::Enum(e) => self.enum_variants(e),
+                ItemKind::Enum(e) => {
+                    self.enum_variants(e, crate::codable::unknown_case(&item.modifiers.attrs))
+                }
                 ItemKind::Class(c) => self.class_fields(c),
                 _ => {}
             }
             self.js_class_rules(item);
             self.main_actor_rules(item);
             self.transparent_rules(item);
+            self.unknown_case_rules(item);
         }
         for item in &file.items {
             if let ItemKind::Protocol(p) = &item.kind {
@@ -2557,6 +2605,7 @@ impl<'o> Checker<'o> {
                         self.modifier_decls.insert(v.name.name.clone(), modifier_keeps_state(v));
                     }
                     let ty = self.view_type(v);
+                    self.declare_handle(v);
                     Some(self.declare_unique(&v.name, ty, LocalKind::View))
                 }
                 // `T.self` of a `Codable` struct declared below its use (Swift reads a file's
@@ -2574,6 +2623,7 @@ impl<'o> Checker<'o> {
                 self.out.items.insert(index, local);
             }
         }
+        self.forwarded_handles(file);
         self.conformances(file);
         // `var title = "a".uppercased()`: each such field's type, before anything reads it.
         self.infer_field_types(file, true);
@@ -2802,16 +2852,36 @@ impl<'o> Checker<'o> {
                 })
                 .collect()
         });
+        // `@rest let extra: [String: JSONValue]`: the object's other keys (one per struct).
+        let rests: Vec<(&str, Span)> = s.surface.as_ref().map_or_else(Vec::new, |body| {
+            body.members
+                .iter()
+                .filter_map(|m| match &m.kind {
+                    TypeMemberKind::Stored { name, .. } => m
+                        .modifiers
+                        .attrs
+                        .iter()
+                        .find(|a| a.name.name == "rest")
+                        .map(|a| (name.name.as_str(), a.span)),
+                    _ => None,
+                })
+                .collect()
+        });
         for field in &s.fields {
             if fields.iter().any(|f| f.name == field.name.name) {
                 self.duplicate(&field.name);
             }
             let ty = self.resolve_type(&field.ty);
+            let mutable = !lets.contains(&field.name.name.as_str());
             let default = match &field.default {
+                // A `let` of a `Bool`, `String` or number literal is fixed (`FieldDef::fixed`),
+                // its value written as another module's literal default is.
+                Some(expr) if !mutable && is_fixed_literal(expr) => {
+                    literal_text(expr).map_or(FieldDefault::Expr(expr.id), FieldDefault::Literal)
+                }
                 Some(expr) => FieldDefault::Expr(expr.id),
                 None => FieldDefault::None,
             };
-            let mutable = !lets.contains(&field.name.name.as_str());
             let null = match nulls.iter().find(|(n, _)| *n == field.name.name) {
                 Some((_, at)) if !matches!(ty, Ty::Option(_)) => {
                     self.report(
@@ -2825,6 +2895,10 @@ impl<'o> Checker<'o> {
                 Some(_) => true,
                 None => false,
             };
+            let rest = match rests.iter().find(|(n, _)| *n == field.name.name) {
+                Some((_, at)) => self.rest_rules(field, &ty, mutable, *at, fields.iter().any(|f| f.rest)),
+                None => false,
+            };
             fields.push(FieldDef {
                 name: field.name.name.clone(),
                 ty,
@@ -2832,10 +2906,43 @@ impl<'o> Checker<'o> {
                 mutable,
                 null,
                 nullable: null,
+                rest,
             });
         }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Struct(fields);
+    }
+
+    /// Whether a `@rest` field is one (B0832 when it is not): a `let` of `[String: JSONValue]`,
+    /// the struct's only one (`earlier`: one came before it).
+    fn rest_rules(&mut self, field: &Field, ty: &Ty, mutable: bool, at: Span, earlier: bool) -> bool {
+        let wrong = if earlier {
+            Some(("a struct has one `@rest` field", "another `@rest` field holds the other keys"))
+        } else if !match ty {
+            // A type not found is reported where it is written.
+            Ty::Unknown => true,
+            Ty::Map(v) => {
+                matches!(&**v, Ty::Unknown) || matches!(&**v, Ty::Foreign(text) if &**text == "unknown")
+            }
+            _ => false,
+        } {
+            Some(("`@rest` is for a `[String: JSONValue]` field", "the object's other keys are JSON values"))
+        } else if mutable {
+            Some(("a `@rest` field is a `let`", "the other keys are set when the struct is made"))
+        } else {
+            None
+        };
+        let Some((message, label)) = wrong else { return true };
+        self.report(
+            Diagnostic::error("B0832", at, message)
+                .label(label)
+                .help(format!(
+                    "declare it `@rest public let {}: [String: JSONValue]`, or remove `@rest`",
+                    field.name.name
+                ))
+                .spec("44-structs"),
+        );
+        false
     }
 
     /// Each stored property of `file`'s structs whose type is its default's (`var title =
@@ -2958,7 +3065,7 @@ impl<'o> Checker<'o> {
         }
     }
 
-    fn enum_variants(&mut self, e: &EnumDecl) {
+    fn enum_variants(&mut self, e: &EnumDecl, unknown: Option<String>) {
         let Some(TypeName::Def(def)) = self.type_names.get(&e.name.name).cloned() else { return };
         self.record_type_bounds(def, &e.generics, &e.constraints);
         self.generics = e.generics.iter().map(|g| g.name.clone()).collect();
@@ -3055,7 +3162,8 @@ impl<'o> Checker<'o> {
                     value
                 }
             };
-            variants.push(VariantDef { name: variant.name.name.clone(), payload, raw });
+            let unknown = unknown.as_deref() == Some(variant.name.name.as_str());
+            variants.push(VariantDef { name: variant.name.name.clone(), payload, raw, unknown });
         }
         // An enum with payloads is a TS union tagged by `kind` (or its `@jsTag`): no payload
         // label may be the tag's field.
@@ -3104,7 +3212,13 @@ impl<'o> Checker<'o> {
             (Ty::Adt(s, _), Ty::Adt(d, args)) if s != d && self.ts_struct(s, d) => {
                 let have = self.out.defs[s].fields().to_vec();
                 seen.push((s, d));
-                for field in self.out.defs[d].fields().to_vec() {
+                // A `@rest` field is the TS object's other keys, whatever they are.
+                for field in self.out.defs[d].fields().to_vec().into_iter().filter(|f| !f.rest) {
+                    // A fixed `let` is never read from the TS value (as a decoder does not read
+                    // it): the struct is a copy that writes its literal (`plain_struct`).
+                    if field.fixed().is_some() {
+                        continue;
+                    }
                     let want = substitute(&field.ty, &args);
                     match have.iter().find(|f| f.name == field.name) {
                         Some(given) => {
@@ -3521,7 +3635,7 @@ impl<'o> Checker<'o> {
     }
 
     /// `@Environment(\.k)`: the built-in value `k` (`disabled`, `controlSize`,
-    /// `buttonStyle`, `locale`, `safeAreaInsets`, `contentInsets`), or the environment key named `k` in scope (an
+    /// `buttonStyle`, `locale`, `pathname`, `safeAreaInsets`, `contentInsets`), or the environment key named `k` in scope (an
     /// app's own value).
     fn environment_key(&mut self, state: &StateDecl, key: &Ident, declared: Option<Ty>) -> Ty {
         let builtin = match key.name.as_str() {
@@ -3530,8 +3644,11 @@ impl<'o> Checker<'o> {
             // `Locale`, its `identifier` the BCP 47 tag (`es-ES`).
             "locale" => Some(match self.type_names.get("Locale").cloned() {
                 Some(TypeName::Def(def)) => Ty::Adt(def, Vec::new()),
-                _ => Ty::Foreign("import(\"@oxy.so/bloom-language\").BloomLocale".into()),
+                _ => Ty::Foreign(BLOOM_LOCALE_TS.into()),
             }),
+            // The path of the route on screen (`/post/42`, expo-router's `usePathname()`): drawn
+            // again when the route changes.
+            "pathname" => Some(Ty::Str),
             // The action a view opens a link with (SwiftUI's `OpenURLAction`): `openURL(url)`, and
             // `openURL(url) { accepted in … }` (`callAsFunction(_:completion:)`), told whether the
             // system opened it.
@@ -3893,6 +4010,10 @@ impl<'o> Checker<'o> {
         let frame = is_hook_name(&f.name.name).then_some(self.frames.len() - 1);
         let outer_frame = std::mem::replace(&mut self.hook_frame, frame);
         self.block(&f.body, Some(&ret));
+        // `func badge() -> ReactElement { Text("x") }`: the view it returns is that element.
+        if is_element(&self.resolve(&ret)) {
+            self.element_body(&f.body.stmts);
+        }
         if init {
             self.init_flow(f, &fn_ty.ret, failable);
         }
@@ -3947,6 +4068,7 @@ impl<'o> Checker<'o> {
                     mutable: true,
                     null: false,
                     nullable: false,
+                    rest: false,
                 }
             })
             .collect();
@@ -4031,6 +4153,119 @@ impl<'o> Checker<'o> {
                     .spec("5-values-functions-and-closures"),
             );
         }
+    }
+
+    /// Each forwarding view's handle (`@Forwarded let ref: ViewRef<T>?`): `T`'s, once `T` (a view
+    /// of the file, in any order, or a forwarding one itself) has its own.
+    fn forwarded_handles(&mut self, file: &File) {
+        let mut pending: Vec<(String, TypeExpr)> = Vec::new();
+        for item in &file.items {
+            let ItemKind::View(v) = &item.kind else { continue };
+            if v.kind != ViewKind::View || self.out.view_handles.contains_key(&v.name.name) {
+                continue;
+            }
+            let has_funcs = v.surface.as_deref().is_some_and(|surface| {
+                surface.members.iter().any(|m| {
+                    m.visibility == Visibility::Public
+                        && !m.modifiers.is_static
+                        && matches!(m.kind, TypeMemberKind::Func(_))
+                })
+            });
+            if let (Some(first), false) = (forwarded_refs(v).first(), has_funcs)
+                && let Some(TypeExpr { kind: TypeKind::Optional(target), .. }) = &first.ty
+            {
+                pending.push((v.name.name.clone(), (**target).clone()));
+            }
+        }
+        // A target that is a forwarding view waits for it; a cycle resolves as it stands.
+        while !pending.is_empty() {
+            let waiting: HashSet<String> = pending.iter().map(|(name, _)| name.clone()).collect();
+            let head = |t: &TypeExpr| match &t.kind {
+                TypeKind::Named { name, .. } => Some(name.name.clone()),
+                _ => None,
+            };
+            let (ready, wait): (Vec<_>, Vec<_>) = pending
+                .iter()
+                .cloned()
+                .partition(|(_, target)| head(target).is_none_or(|h| !waiting.contains(&h)));
+            let ready = if ready.is_empty() { wait.clone() } else { ready };
+            for (name, target) in &ready {
+                let ty = self.resolve_type(target);
+                self.out.view_handles.insert(name.clone(), ty);
+            }
+            pending.retain(|(name, _)| !ready.iter().any(|(done, _)| done == name));
+        }
+    }
+
+    /// A view's handle, when it has `public func`s (`struct Field: View { public func focus() }`):
+    /// a record of those functions, named in TS by its fields (`{ readonly focus: () => void }`),
+    /// what a parent's `ViewRef<Field>` holds and calls (`field?.focus()`).
+    fn declare_handle(&mut self, v: &ViewDecl) {
+        let Some(surface) = v.surface.as_deref() else { return };
+        if v.kind != ViewKind::View {
+            return;
+        }
+        let mut fields = Vec::new();
+        for member in &surface.members {
+            if member.visibility != Visibility::Public || member.modifiers.is_static {
+                continue;
+            }
+            let TypeMemberKind::Func(f) = &member.kind else { continue };
+            let ty = self.fn_signature(f);
+            fields.push(FieldDef {
+                name: f.name.name.clone(),
+                ty,
+                default: FieldDefault::None,
+                mutable: false,
+                null: false,
+                nullable: false,
+                rest: false,
+            });
+        }
+        // `@Forwarded let ref: ViewRef<T>?`: the handle is `T`'s, resolved once every view of
+        // the file has its own (`forwarded_handles`).
+        let forwarded = forwarded_refs(v);
+        if let Some(first) = forwarded.first() {
+            for extra in &forwarded[1..] {
+                self.report(
+                    Diagnostic::error("B0101", extra.attr_span, "a view forwards one ref")
+                        .label("a second `@Forwarded`")
+                        .with_label(first.attr_span, "the ref it forwards")
+                        .help("keep one `@Forwarded let`: a caller's `.ref(r)` fills one")
+                        .spec("73-reactivity-compile-time"),
+                );
+            }
+            if !fields.is_empty() {
+                self.report(
+                    Diagnostic::error(
+                        "B0101",
+                        first.attr_span,
+                        format!("`{}` forwards its ref and has `public func`s", v.name.name),
+                    )
+                    .label("its handle would be the forwarded view's")
+                    .help("a view's handle is its `public func`s or a forwarded ref: make the functions internal, or drop `@Forwarded`")
+                    .spec("73-reactivity-compile-time"),
+                );
+            }
+            return;
+        }
+        if fields.is_empty() {
+            return;
+        }
+        let id = self.out.defs.len();
+        self.out.defs.push(Def {
+            name: format!("{}Handle", v.name.name),
+            generics: Vec::new(),
+            kind: DefKind::Struct(fields),
+            origin: Origin::Record,
+            class: None,
+            tagged: None,
+            own_init: false,
+            hashable: false,
+            error: false,
+            js_tag: None,
+        });
+        self.out.view_handles.insert(v.name.name.clone(), Ty::Adt(id, Vec::new()));
     }
 
     /// A view's type: a function of its props, generic over its type parameters
@@ -4300,6 +4535,8 @@ impl<'o> Checker<'o> {
                             ty
                         }
                         StateAttr::Ref => self.expr(&state.value, declared.as_ref()),
+                        // The caller's ref, `ViewRef<T>?`.
+                        StateAttr::Forwarded => declared.unwrap_or(Ty::Unknown),
                         // A bloom-data store or an environment key: its value is the store's.
                         _ => {
                             self.boundary(&state.value, None);
@@ -4310,10 +4547,14 @@ impl<'o> Checker<'o> {
                         // `@State private var id = UniqueID()`: a stable identity, never set.
                         StateAttr::State if self.out.unique_ids.contains(&state.value.id) => LocalKind::Hook,
                         StateAttr::State => LocalKind::State,
-                        StateAttr::Ref => LocalKind::Ref,
+                        StateAttr::Ref | StateAttr::Forwarded => LocalKind::Ref,
                         _ => LocalKind::Hook,
                     };
-                    vec![self.declare(&state.name, ty, kind)]
+                    let local = self.declare(&state.name, ty, kind);
+                    if state.attr == StateAttr::Forwarded {
+                        self.out.forwarded_refs.insert(local);
+                    }
+                    vec![local]
                 }
                 Member::Let(stmt) => {
                     self.hook_allowed = true;
@@ -4673,6 +4914,58 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// `import lazy { X } from "./X"`: each name a view (a `.bloom` view or screen, or a TS
+    /// component), drawn in a `Deferred` or `preload`ed (B0611).
+    fn lazy_import(&mut self, import: &Import) {
+        let ImportKind::Named(specs) = &import.kind else {
+            self.report(
+                Diagnostic::error("B0611", import.span, "`import lazy` names the views it loads")
+                    .label("not a list of names")
+                    .help("name them: `import lazy { ComposeScreen } from \"./ComposeScreen\"`")
+                    .spec("10-modules-and-interop"),
+            );
+            return;
+        };
+        for spec in specs {
+            let local = spec.local();
+            let found = if spec.type_only { None } else { self.lookup(&local.name) };
+            let view = found.filter(|l| {
+                let info = &self.out.locals[*l];
+                match &info.kind {
+                    LocalKind::View | LocalKind::Component { .. } => true,
+                    // An UpperCamel TS value Bloom could not type is a component where it is drawn.
+                    LocalKind::Import { hook: false } => {
+                        matches!(info.ty, Ty::Foreign(_))
+                            && local.name.starts_with(|c: char| c.is_ascii_uppercase())
+                    }
+                    _ => false,
+                }
+            });
+            match view {
+                Some(l) => {
+                    self.out.lazy_views.insert(l);
+                }
+                // Not there: the import reported it already.
+                None if found.is_none()
+                    && !spec.type_only
+                    && !self.type_names.contains_key(local.name.as_str()) => {}
+                None => self.report(
+                    Diagnostic::error(
+                        "B0611",
+                        spec.span,
+                        format!("`{}` is not a view: only a view loads lazily", local.name),
+                    )
+                    .label("`import lazy` names views")
+                    .help(format!(
+                        "import it as usual: `import {{ {} }} from \"{}\"`",
+                        spec.name.name, import.source
+                    ))
+                    .spec("10-modules-and-interop"),
+                ),
+            }
+        }
+    }
+
     fn import_bloom(&mut self, import: &Import, path: &Path) {
         let ImportKind::Named(specs) = &import.kind else {
             self.report(
@@ -4754,6 +5047,9 @@ impl<'o> Checker<'o> {
                         self.out.imported_screens.insert(local.name.clone());
                     }
                     let id = self.declare_unique(local, remap(ty, &map), kind.clone());
+                    if let Some(handle) = module.handles.get(&name.name) {
+                        self.out.view_handles.insert(local.name.clone(), remap(handle, &map));
+                    }
                     // An `EnvironmentKey` of that module: its value's type, for `@Environment(\.key)`.
                     if let Some(value) = module.key_values.get(&name.name) {
                         self.key_values.insert(id, remap(value, &map));
@@ -4776,6 +5072,71 @@ impl<'o> Checker<'o> {
     }
 
     /// `@Transparent`: on a struct with exactly one stored field, a `let` (B0106).
+    /// `@unknownCase(other)`: on a `Codable` enum of `String` raw values, naming one of its cases
+    /// with no payload, whose raw value is no other case's (B0833).
+    fn unknown_case_rules(&mut self, item: &Item) {
+        let Some(attr) = item.modifiers.attrs.iter().find(|a| a.name.name == "unknownCase") else { return };
+        let fail = |this: &mut Self, span: Span, message: String, label: &str| {
+            this.report(
+                Diagnostic::error("B0833", span, message)
+                    .label(label.to_string())
+                    .help("write it on a `Codable` enum of `String` raw values, naming a case with no payload: `@unknownCase(other)`")
+                    .spec("45-enums-option-and-result"),
+            );
+        };
+        let ItemKind::Enum(e) = &item.kind else {
+            return fail(self, attr.span, "`@unknownCase` is an enum's".into(), "not an enum");
+        };
+        let named = |name: &str| {
+            e.conformances
+                .iter()
+                .any(|c| matches!(&c.kind, TypeKind::Named { name: n, args, .. } if n.name == name && args.is_empty()))
+        };
+        if !named("String") || !(named("Codable") || named("Decodable")) {
+            return fail(
+                self,
+                attr.span,
+                format!(
+                    "`@unknownCase` is for a `Codable` enum of `String` raw values; `{}` is not one",
+                    e.name.name
+                ),
+                "not a String-raw Codable enum",
+            );
+        }
+        let Some(case) = crate::codable::unknown_case(&item.modifiers.attrs) else {
+            return fail(
+                self,
+                attr.span,
+                "`@unknownCase` names a case: `@unknownCase(other)`".into(),
+                "no case named",
+            );
+        };
+        let raw = |v: &Variant| match v.raw.as_ref().map(|r| &r.kind) {
+            Some(ExprKind::Str { parts, .. }) => plain_text(parts),
+            _ => v.name.name.clone(),
+        };
+        let Some(variant) = e.variants.iter().find(|v| v.name.name == case) else {
+            return fail(self, attr.span, format!("`{}` has no case `{case}`", e.name.name), "no such case");
+        };
+        if !variant.payload.is_empty() {
+            return fail(
+                self,
+                variant.span,
+                format!("the unknown case `{case}` has a payload"),
+                "an unknown value has none",
+            );
+        }
+        let own = raw(variant);
+        if let Some(other) = e.variants.iter().find(|v| v.name.name != case && raw(v) == own) {
+            fail(
+                self,
+                other.span,
+                format!("`{}` has the unknown case `{case}`'s raw value \"{own}\"", other.name.name),
+                "the same raw value",
+            );
+        }
+    }
+
     fn transparent_rules(&mut self, item: &Item) {
         let Some(attr) = item.modifiers.attrs.iter().find(|a| a.name.name == "Transparent") else { return };
         let ItemKind::Struct(s) = &item.kind else {
@@ -4932,7 +5293,9 @@ impl<'o> Checker<'o> {
                         }
                     }
                 }
-                ItemKind::Enum(e) => self.enum_variants(e),
+                ItemKind::Enum(e) => {
+                    self.enum_variants(e, crate::codable::unknown_case(&item.modifiers.attrs))
+                }
                 ItemKind::Class(c) => self.class_fields(c),
                 ItemKind::Alias(a) => {
                     let ty = self.resolve_type(&a.ty);
@@ -4977,6 +5340,7 @@ impl<'o> Checker<'o> {
                         self.modifier_decls.insert(v.name.name.clone(), modifier_keeps_state(v));
                     }
                     let ty = self.view_type(v);
+                    self.declare_handle(v);
                     self.declare(&v.name, ty, LocalKind::View);
                 }
                 // `public struct X: Screen` outside the app's routes: its module's named export
@@ -5009,6 +5373,7 @@ impl<'o> Checker<'o> {
                 _ => {}
             }
         } // A stored property whose type is its default's, for an importer.
+        self.forwarded_handles(file);
         self.infer_field_types(file, false);
     }
 
@@ -6174,7 +6539,9 @@ impl<'o> Checker<'o> {
             }
             ty
         };
-        if info.kind == LocalKind::Ref && self.frames.last().is_some_and(|f| f.render) {
+        if self.out.forwarded_refs.contains(&local) {
+            self.forwarded_read(name, a.target.span);
+        } else if info.kind == LocalKind::Ref && self.frames.last().is_some_and(|f| f.render) {
             self.ref_in_render(name, a.target.span);
         }
         if info.kind == LocalKind::State
@@ -6316,13 +6683,34 @@ impl<'o> Checker<'o> {
         self.report(
             Diagnostic::error("B0201", span, format!("`{{ {name} }}` is a closure, not an object"))
                 .label(format!(
-                    "a closure returning `{name}` (`() => {name}`), passed where TS checks nothing"
+                    "a closure returning `{name}` (`() => {name}`), passed where TS takes a value"
                 ))
                 .help(format!(
                     "write `{{ {name}: {name} }}` for an object, or `{{ () in {name} }}` for a closure"
                 ))
                 .spec("43-soundness-rules"),
         );
+    }
+
+    /// `@Forwarded let ref`: the caller's ref (a function or an object), only passed on.
+    fn forwarded_read(&mut self, name: &str, span: Span) {
+        self.report(
+            Diagnostic::error("B0411", span, format!("`{name}` is a forwarded ref, only passed on"))
+                .label("the caller's ref, filled by the view it is passed to")
+                .help(format!("pass it on as is: `.ref({name})`; to call the view yourself, hold a `ViewRef` of your own"))
+                .spec("73-reactivity-compile-time"),
+        );
+    }
+
+    /// Whether a value of `ty` is never a function: an object, a value, a list, a generic's
+    /// unsolved `T` (TS's `mutate(variables: TVariables)`); not a function type, an optional one,
+    /// nor a type Bloom cannot read.
+    fn takes_no_function(&self, ty: &Ty) -> bool {
+        match self.resolve(ty) {
+            Ty::Fn(_) | Ty::Foreign(_) | Ty::Unknown => false,
+            Ty::Option(inner) => self.takes_no_function(&inner),
+            _ => true,
+        }
     }
 
     fn ref_in_render(&mut self, name: &str, span: Span) {
@@ -6530,7 +6918,7 @@ impl<'o> Checker<'o> {
                                 }
                             }
                         }
-                        Ty::Foreign(text) => foreign_of(text, |t| format!("{t}[\"{}\"]", name.name)),
+                        Ty::Foreign(text) => foreign_field(text, &name.name),
                         Ty::Unknown => Ty::Unknown,
                         _ => {
                             self.pattern_mismatch(pattern, "a struct", &resolved);
@@ -7506,12 +7894,20 @@ impl<'o> Checker<'o> {
         }
         let mut ty = self.infer(expr, expected);
         // `await a() + b()`: each Bloom async call the `await` covers is awaited where it is.
-        if self.covering > 0
-            && !matches!(expr.kind, ExprKind::Await(_) | ExprKind::Paren(_))
-            && let Ty::Async(inner) = self.resolve(&ty)
-        {
-            self.out.implicit_awaits.insert(expr.id);
-            ty = *inner;
+        if self.covering > 0 && !matches!(expr.kind, ExprKind::Await(_) | ExprKind::Paren(_)) {
+            match self.resolve(&ty) {
+                Ty::Async(inner) => {
+                    self.out.implicit_awaits.insert(expr.id);
+                    ty = *inner;
+                }
+                // `await field?.save() ?? false`: an optional chain's async call is awaited
+                // where it is too, its value optional (`await undefined` is `undefined`).
+                Ty::Option(opt) if let Ty::Async(inner) = self.resolve(&opt) => {
+                    self.out.implicit_awaits.insert(expr.id);
+                    ty = Ty::Option(inner);
+                }
+                _ => {}
+            }
         }
         // A function value that does not await, where a Bloom `async` one is expected
         // (`let load: () async -> Int = count`): the emitter wraps it in an `async` function.
@@ -7755,6 +8151,12 @@ impl<'o> Checker<'o> {
             self.span_type((expr.span, ty.clone()));
             return ty;
         }
+        // `update({ goldReputationCheck })` where TS takes an object (`SettingsPatch`, a generic
+        // `TVariables`): JS's shorthand to the eye, a closure to Bloom, which TS would be handed as
+        // a function. Reported as that, once, never as a function type's mismatch.
+        let shorthand_object = matches!(expr.kind, ExprKind::Closure(_))
+            && self.shorthand_args.contains(&expr.id)
+            && hint.as_ref().is_some_and(|h| self.takes_no_function(h));
         let ty = match (&expr.kind, &hint) {
             (ExprKind::Closure(c), None | Some(Ty::Foreign(_))) => {
                 if self.shorthand_args.remove(&expr.id) {
@@ -7763,6 +8165,14 @@ impl<'o> Checker<'o> {
                 let ty = self.closure(c, None, true);
                 self.out.types.insert(expr.id, ty.clone());
                 ty
+            }
+            (ExprKind::Closure(c), _) if shorthand_object => {
+                self.shorthand_args.remove(&expr.id);
+                self.shorthand_closure(c, expr.span);
+                let ty = self.closure(c, None, true);
+                self.out.types.insert(expr.id, ty.clone());
+                self.span_type((expr.span, ty.clone()));
+                return ty;
             }
             _ => {
                 // A closure TS calls throws: `?` and `fail(e)` there throw its error.
@@ -8424,7 +8834,7 @@ impl<'o> Checker<'o> {
                         self.claim_link(expr, claim, &field);
                         self.rechain(expr, field)
                     }
-                    Ty::Foreign(text) => foreign_of(&text, |t| format!("{t}[\"{}\"]", name.name)),
+                    Ty::Foreign(text) => foreign_field(&text, &name.name),
                     Ty::Unknown => Ty::Unknown,
                     // `viewPost?.authors` where TS says `viewPost` is always there: kept, as a guard.
                     other if self.ts_claimed(object, &ty) => {
@@ -8814,6 +9224,20 @@ impl<'o> Checker<'o> {
 
     fn name(&mut self, expr: &Expr, name: &str) -> Ty {
         if let Some(local) = self.lookup(name) {
+            if self.out.lazy_views.contains(&local) {
+                self.report(
+                    Diagnostic::error(
+                        "B0612",
+                        expr.span,
+                        format!("`{name}` loads lazily: it is drawn, not used as a value"),
+                    )
+                    .label("a lazy view's module is not loaded here")
+                    .help(format!(
+                        "draw it in a `Deferred {{ {name}(…) }}`, or start loading it with `preload({name})`"
+                    ))
+                    .spec("10-modules-and-interop"),
+                );
+            }
             self.used_value(name, local, expr.span);
             self.out.names.insert(expr.id, NameRes::Local(local));
             // `await a + b` of `async let`s: the covering `await` reads each (`implicit_awaits`).
@@ -8854,6 +9278,8 @@ impl<'o> Checker<'o> {
                 if self.ref_object {
                     // `.ref(x)`: the ref itself, for the host view to fill.
                     self.out.ref_objects.insert(expr.id);
+                } else if self.out.forwarded_refs.contains(&local) {
+                    self.forwarded_read(name, expr.span);
                 } else if self.frames.last().is_some_and(|f| f.render) {
                     self.ref_in_render(name, expr.span);
                 }
@@ -11210,7 +11636,7 @@ impl<'o> Checker<'o> {
             }
             (Ty::Foreign(text), _) => {
                 self.out.fields.insert(expr.id, FieldRes::Field);
-                foreign_of(text, |t| format!("{t}[\"{}\"]", name.name))
+                foreign_field(text, &name.name)
             }
             (Ty::Unknown, _) => Ty::Unknown,
             (Ty::Option(_), _) => {
@@ -11260,10 +11686,16 @@ impl<'o> Checker<'o> {
     /// A closure; `boundary`: TS takes it, so untyped parameters are TS's to infer.
     /// A closure's result where TS takes a React element: a Bloom view it gives crosses as one.
     pub(crate) fn element_tail(&mut self, c: &Closure) {
+        self.element_body(&c.body);
+    }
+
+    /// What a body gives where a React element is wanted (a closure TS takes, a `func … ->
+    /// ReactElement`): each view it returns crosses as an element.
+    fn element_body(&mut self, body: &[Stmt]) {
         // `{ surface in return Text("Details") }` and an early `return Text(…)` in an `if` or a
         // `guard`: each view it returns is an element too (not a nested closure's).
-        self.element_returns(&c.body);
-        let Some(Stmt { kind: StmtKind::Expr(tail), .. }) = c.body.last() else { return };
+        self.element_returns(body);
+        let Some(Stmt { kind: StmtKind::Expr(tail), .. }) = body.last() else { return };
         // `{ nested in (Row(post: nested)) }`: the view inside the parentheses.
         let mut tail: &Expr = tail;
         while let ExprKind::Paren(inner) = &tail.kind {
@@ -11626,6 +12058,17 @@ fn any_leaves<'e>(expr: &'e Expr, op: BinaryOp, out: &mut Vec<&'e Expr>) {
     }
 }
 
+/// A view's `@Forwarded let`s (one, or B0101).
+fn forwarded_refs(v: &ViewDecl) -> Vec<&StateDecl> {
+    v.members
+        .iter()
+        .filter_map(|m| match m {
+            Member::State(s) if s.attr == StateAttr::Forwarded => Some(s),
+            _ => None,
+        })
+        .collect()
+}
+
 /// A `.bloom` module's public signatures as its importers see them: its types
 /// (numbered from 0), its type names and values, and the files they were
 /// read from, with their stamps.
@@ -11641,6 +12084,8 @@ struct Signatures {
     /// Its `EnvironmentKey`s' value types (`feedMode`: `FeedMode`), what an importer's
     /// `@Environment(\.feedMode)` reads.
     key_values: HashMap<String, Ty>,
+    /// Its views' handles (`Checker::view_handles`).
+    handles: HashMap<String, Ty>,
     /// Its `@Transparent` structs.
     transparent: HashSet<DefId>,
     /// Its enums declared `Comparable` (case order), and those it imports.
@@ -11764,9 +12209,25 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
     let mut sub = Checker::new(&source, &path.to_string_lossy(), options);
     sub.declare_signatures(&file, specifier);
     SHELLS.with(|s| s.set(outer_shells));
+    // What a plain `import` brings is the file's own (TS's import): an importer of this module
+    // sees it only through a `public import` (`export { X } from …`), or where an item of the
+    // file declares the name too.
+    let declared: HashSet<&str> = file.items.iter().map(|i| i.kind.name().name.as_str()).collect();
+    let private_imports: HashSet<String> = file
+        .imports
+        .iter()
+        .filter(|i| !i.public)
+        .flat_map(|i| match &i.kind {
+            ImportKind::Named(specs) => specs.iter().map(|s| s.local().name.clone()).collect(),
+            ImportKind::Namespace(name) => vec![name.name.clone()],
+            ImportKind::Module(_) => Vec::new(),
+        })
+        .filter(|name| !declared.contains(name.as_str()))
+        .collect();
     let types = sub
         .type_names
         .iter()
+        .filter(|(name, _)| !private_imports.contains(*name))
         .filter_map(|(name, t)| match t {
             TypeName::Def(def) => Some((name.clone(), *def)),
             _ => None,
@@ -11783,6 +12244,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         .collect();
     let values = sub.scopes[0]
         .iter()
+        .filter(|(name, _)| !private_imports.contains(*name))
         .map(|(name, id)| {
             let local = &sub.out.locals[*id];
             (name.clone(), (sub.zonk(&local.ty), local.kind.clone()))
@@ -11805,6 +12267,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         named_aliases: sub.out.foreign_aliases.values().cloned().collect(),
         values,
         key_values,
+        handles: sub.out.view_handles.iter().map(|(name, ty)| (name.clone(), sub.zonk(ty))).collect(),
         transparent: std::mem::take(&mut sub.out.transparent),
         comparable: std::mem::take(&mut sub.comparable),
         modifiers: std::mem::take(&mut sub.modifier_decls),
@@ -11876,6 +12339,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
         named_aliases: HashSet::default(),
         values: HashMap::default(),
         key_values: HashMap::default(),
+        handles: HashMap::default(),
         transparent,
         comparable: HashSet::default(),
         modifiers: HashMap::default(),
@@ -12704,6 +13168,17 @@ pub fn plain_text(parts: &[StrPart]) -> String {
         .collect()
 }
 
+/// A `Bool`, `String` (no interpolation) or number literal, negated or not: what fixes a struct's
+/// `let` (`FieldDef::fixed`).
+pub(crate) fn is_fixed_literal(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Bool(_) => true,
+        ExprKind::Str { parts, .. } => parts.iter().all(|p| matches!(p, StrPart::Text(_))),
+        ExprKind::Unary(UnaryOp::Neg, inner) => matches!(inner.kind, ExprKind::Int(_) | ExprKind::Float(_)),
+        _ => false,
+    }
+}
+
 /// A literal default as TS text, for a struct imported from another module.
 pub(crate) fn literal_text(expr: &Expr) -> Option<String> {
     Some(match &expr.kind {
@@ -12785,6 +13260,21 @@ fn import_defs_into(here_defs: &mut Vec<Def>, defs: &[Def]) -> Vec<DefId> {
             let whole = remap_def(d, &map);
             here_defs[id].kind = whole.kind;
             here_defs[id].tagged = whole.tagged;
+        }
+        // A class first read as a placeholder (its name, before its fields) gets what its members
+        // say of their fields: `private(set)`, `let`, `@ObservationIgnored` (`crate::refresh`).
+        if let (Some(here), Some(theirs)) = (here_defs[id].class.as_mut(), d.class.as_ref()) {
+            for (mine, more) in [
+                (&mut here.sealed, &theirs.sealed),
+                (&mut here.constants, &theirs.constants),
+                (&mut here.unobserved, &theirs.unobserved),
+            ] {
+                for name in more {
+                    if !mine.contains(name) {
+                        mine.push(name.clone());
+                    }
+                }
+            }
         }
     }
     map

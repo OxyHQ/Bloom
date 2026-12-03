@@ -149,6 +149,9 @@ impl Checker<'_> {
             if sealed {
                 class.sealed.push(name.name.clone());
             }
+            if member.modifiers.attrs.iter().any(|a| a.name.name == "ObservationIgnored") {
+                class.unobserved.push(name.name.clone());
+            }
             fields.push(FieldDef {
                 name: name.name.clone(),
                 ty,
@@ -156,6 +159,7 @@ impl Checker<'_> {
                 mutable: *mutable,
                 null: false,
                 nullable: false,
+                rest: false,
             });
         }
         self.generics.clear();

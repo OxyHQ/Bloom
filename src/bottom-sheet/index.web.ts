@@ -5,4 +5,4 @@
 
 export { BottomSheet } from './BottomSheet.web';
 export { default } from './BottomSheet.web';
-export type { BottomSheetProps, BottomSheetRef } from './types';
+export type { BottomSheetProps, BottomSheetRef, DismissAttemptReason } from './types';

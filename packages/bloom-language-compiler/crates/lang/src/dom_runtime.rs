@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 /// The `@oxy.so/bloom-language` release this compiler emits for, the one that publishes the runtime
 /// it imports: an app that bundles the modules itself (Metro) must resolve this version
 /// (`bloomc`'s `expo::RUNTIME` pins it, and its test keeps it equal to the language's version).
-pub const LANGUAGE_VERSION: &str = "2.12.0";
+pub const LANGUAGE_VERSION: &str = "2.14.0";
 
 /// Where emitted modules import the runtime from.
 pub const MODULE: &str = "@oxy.so/bloom-language/dom";
@@ -48,6 +48,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("navigate.ts", include_str!("../../../../bloom-language/src/dom/navigate.ts")),
     ("open-url.ts", include_str!("../../../../bloom-language/src/dom/open-url.ts")),
     ("insets.ts", include_str!("../../../../bloom-language/src/dom/insets.ts")),
+    ("navigation.ts", include_str!("../../../../bloom-language/src/dom/navigation.ts")),
     ("menu.ts", include_str!("../../../../bloom-language/src/dom/menu.ts")),
 ];
 

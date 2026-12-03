@@ -427,7 +427,31 @@ export function resolveBorderWidth(width: BorderWidthName): number {
 // ── App tokens ───────────────────────────────────────────────────
 
 /** The scales an app may extend with named values of its own. */
-export type AppTokenScale = 'space' | 'iconSize' | 'avatarSize' | 'leading' | 'motion' | 'color';
+export type AppTokenScale =
+  | 'space'
+  | 'iconSize'
+  | 'avatarSize'
+  | 'leading'
+  | 'motion'
+  | 'color'
+  | 'length'
+  | 'corner';
+
+/**
+ * An app length (`defineTokens({ length })`): points, or a percentage of the
+ * parent (`'48%'`), as a frame's width or height takes it on every platform.
+ */
+export type AppLengthValue = number | `${number}%`;
+
+const PERCENT = /^\d+(\.\d+)?%$/;
+
+/** Whether `value` is an app length every platform draws (`AppLengthValue`). */
+export function isAppLengthValue(value: unknown): value is AppLengthValue {
+  return (
+    (typeof value === 'number' && Number.isFinite(value)) ||
+    (typeof value === 'string' && PERCENT.test(value))
+  );
+}
 
 /**
  * An app colour as React Native and the browser both paint it, the string
@@ -461,7 +485,9 @@ type AppTokenValue<S extends AppTokenScale> = S extends 'motion'
   ? MotionSpec
   : S extends 'color'
     ? AppColorValue
-    : number;
+    : S extends 'length'
+      ? AppLengthValue
+      : number;
 
 /**
  * A named value an app declares once, for a measurement Bloom's scales do not
@@ -586,6 +612,10 @@ export function defineTokens<T extends { [S in AppTokenScale]?: Record<string, A
         named[name] = Object.freeze({ ...(entries[name] as MotionSpec) }) as unknown as AppToken;
         continue;
       }
+      if (scale === 'length' && !isAppLengthValue(entries[name]))
+        throw new Error(
+          `[Bloom language] defineTokens: length.${name} is no length every platform draws (points, or a percentage of the parent such as '48%'; a CSS variable is the web's only). See ${SEE.tokens}`,
+        );
       if (scale === 'color' && !isAppColorValue(String(entries[name])))
         throw new Error(
           `[Bloom language] defineTokens: color.${name} is no colour both platforms paint alike (a hex, an rgb() or rgba() of numbers, or a CSS colour name). See ${SEE.tokens}`,
@@ -606,9 +636,45 @@ export function defineTokens<T extends { [S in AppTokenScale]?: Record<string, A
   return Object.freeze(out) as unknown as AppTokenTable<T>;
 }
 
+/** The app colours `colorHex` made, by their hex: one token per colour, so a style keyed by it is cached once. */
+const madeColors = new Map<string, AppColorToken>();
+
+/**
+ * `Color(hex: "#8b5cf6")` of a `.bloom` file: an app colour, the same in both schemes, as
+ * `defineTokens({ color })` declares one. A hex of 3, 4, 6 or 8 digits (CSS's order: the
+ * alpha last); anything else is transparent, since a colour read from data must not stop
+ * the view from drawing (bloomc rejects a literal that is no hex).
+ */
+export function colorHex(hex: string): AppColorToken {
+  const value = (HEX_COLOR.test(hex) ? hex.toLowerCase() : '#00000000') as AppColorValue;
+  let token = madeColors.get(value);
+  if (token === undefined) {
+    // Colours computed from data are many; the table forgets them all past a bound.
+    if (madeColors.size >= 512) madeColors.clear();
+    token = appColorToken(value, value, `hex:${value}`);
+    madeColors.set(value, token);
+  }
+  return token;
+}
+
+/**
+ * `Color(red: 0.55, green: 0.36, blue: 0.96, opacity: 0.5)` of a `.bloom` file (SwiftUI's
+ * sRGB initializer): each channel from 0 to 1, clamped, as an app colour (`colorHex`).
+ */
+export function colorRGB(red: number, green: number, blue: number, opacity = 1): AppColorToken {
+  const byte = (channel: number) =>
+    Math.round(Math.min(1, Math.max(0, Number.isNaN(channel) ? 0 : channel)) * 255)
+      .toString(16)
+      .padStart(2, '0');
+  const alpha = opacity >= 1 ? '' : byte(opacity);
+  return colorHex(`#${byte(red)}${byte(green)}${byte(blue)}${alpha}`);
+}
+
 export type SpaceToken = SpaceName | AppToken<'space'>;
 /** A frame's length: a space rung or an app's own, or a length relative to the parent. */
-export type LengthToken = SpaceToken | LengthName;
+export type LengthToken = SpaceToken | LengthName | AppToken<'length'>;
+/** A corner: a rung of Bloom's radius scale, or an app's own radius (`defineTokens({ corner })`). */
+export type CornerToken = CornerName | AppToken<'corner'>;
 export type PaddingToken = SpaceName | NegativeSpaceName | AppToken<'space'>;
 /**
  * A number of points computed as the view renders (a size from a prop, a
@@ -660,6 +726,8 @@ export function resolveEdge(token: EdgeDistance): number | string {
 /** A frame length: a relative length is its percentage; anything else a space. */
 export function resolveLength(token: FrameLength): number | string {
   if (typeof token === 'string' && token in LENGTH) return LENGTH[token as LengthName];
+  // An app's own (`defineTokens({ length: { '48%': '48%' } })`): its points or its percentage.
+  if (typeof token === 'object') return token.value;
   return resolveSpace(token as SpaceToken | Points);
 }
 
@@ -668,7 +736,8 @@ export function resolveLength(token: FrameLength): number | string {
  * radius, drawn by Bloom). `infinite` is a view's (`INFINITE_RADIUS`); a radius
  * handed to a Bloom component is in points, so there it is Bloom's `full`.
  */
-export function resolveCorner(token: Exclude<CornerName, 'concentric'>): number {
+export function resolveCorner(token: Exclude<CornerToken, 'concentric'>): number {
+  if (typeof token === 'object') return token.value;
   return token === 'infinite' ? CORNER.full : CORNER[token];
 }
 

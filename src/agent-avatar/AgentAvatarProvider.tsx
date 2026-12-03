@@ -13,8 +13,14 @@ function sameRecord<T>(left: Record<string, T>, right: Record<string, T>) {
 }
 
 /** Shares SVG catalog capabilities; no hosted module or hidden render surface. */
-export function AgentAvatarProvider({ catalog, children }: AgentAvatarProviderProps) {
+export function AgentAvatarProvider({
+  catalog,
+  followPointer,
+  children,
+}: AgentAvatarProviderProps) {
   // A provider without a catalog of its own (a library's, round one avatar) keeps the app's.
+  const outerRuntime = useContext(CharacterRuntimeContext);
+  const follow = followPointer ?? outerRuntime.followPointer;
   const outerCatalog = useContext(VectorCatalogContext);
   const [capabilitiesByKey, setCapabilities] = useState<ReadonlyMap<string, CharacterCapabilities>>(
     () => new Map(),
@@ -35,7 +41,10 @@ export function AgentAvatarProvider({ catalog, children }: AgentAvatarProviderPr
       return entries;
     });
   }, []);
-  const value = useMemo(() => ({ reportCapabilities }), [reportCapabilities]);
+  const value = useMemo(
+    () => ({ reportCapabilities, followPointer: follow }),
+    [reportCapabilities, follow],
+  );
   const capabilities = useMemo(() => ({ capabilitiesByKey }), [capabilitiesByKey]);
   return (
     <CharacterRuntimeContext.Provider value={value}>

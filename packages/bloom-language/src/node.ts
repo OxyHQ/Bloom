@@ -1,4 +1,5 @@
 import type { MotionValue } from '@oxy.so/bloom/motion';
+import { Navigation } from './dom/navigation';
 import type { ComponentRef, ComponentType, ReactNode, Ref, RefObject } from 'react';
 import type {
   AccessibilityActionEvent,
@@ -389,6 +390,7 @@ import {
   type InkToken,
   type CornerCurve,
   type CornerName,
+  type CornerToken,
   type DividerStyle,
   type GridFlow,
   type FontName,
@@ -544,13 +546,9 @@ export interface ChildSpacing {
  * A place to go, as data: what `navigate(href, params)` returns. A press
  * modifier takes it like a handler; the router `layout()` and `screen()` that
  * draw the view resolve it to their navigator (a deck panel's own, on the web).
+ * Called, `navigate(…)()` goes there now through the app's router.
  */
-export class Navigation {
-  constructor(
-    readonly href: string,
-    readonly params: Readonly<Record<string, string | number>> | undefined,
-  ) {}
-}
+export { Navigation };
 export type Press = PressHandler | Navigation;
 
 /** How a screen's sheet is presented: Bloom's Dialog, from the bottom and centred from `md`. */
@@ -769,7 +767,7 @@ export interface ValueModifiers {
   textStyle: TextStyleName;
   truncation: Truncation;
   selectable: boolean;
-  link: string;
+  link: string | undefined;
   textAlign: TextAlignment;
   italic: true;
   underline: true;
@@ -1502,7 +1500,7 @@ export type Modifier =
   | {
       readonly kind: 'corner';
       readonly key: string;
-      readonly value: CornerName;
+      readonly value: CornerToken;
       readonly side: CornerSide;
     }
   | { readonly kind: 'cornerCurve'; readonly key: string; readonly value: CornerCurve }
@@ -1765,7 +1763,11 @@ export type Modifier =
       /** A destination's name (an app layout's), or what a press does. */
       readonly action: string | Press;
     }
-  | { readonly kind: 'rotation'; readonly key: string; readonly value: RotationName | MotionValue }
+  | {
+      readonly kind: 'rotation';
+      readonly key: string;
+      readonly value: RotationName | MotionValue | Points;
+    }
   | {
       readonly kind: 'drag';
       readonly key: string;
@@ -2156,9 +2158,12 @@ export type ViewNodeProps =
        * host's `throughViews`, which takes a screen's chrome from its body's root.
        */
       readonly body?: (props: object) => Child | (() => Child);
+      /** A view with a handle (`handleView`): a `.ref(r)` on it is its component's `ref`. */
+      readonly handle?: true;
     }
   | {
       readonly component?: undefined;
+      readonly handle?: undefined;
       readonly props?: undefined;
       /**
        * An inlined view's body (`inlineView`), built where it is called: drawn
@@ -2331,8 +2336,8 @@ export class Node {
   borderStyle(value: BorderStyleName): Node {
     return this.with({ kind: 'borderStyle', key: `bs:${value}`, value });
   }
-  corner(value: CornerName, side: CornerSide = 'all'): Node {
-    const key = side === 'all' ? `r:${value}` : `r:${value}:${side}`;
+  corner(value: CornerToken, side: CornerSide = 'all'): Node {
+    const key = side === 'all' ? `r:${tokenKey(value)}` : `r:${tokenKey(value)}:${side}`;
     return this.with({ kind: 'corner', key, value, side });
   }
   cornerCurve(value: CornerCurve): Node {
@@ -2572,8 +2577,21 @@ export class Node {
   accessibilityState(value: AccessibilityState): Node {
     return this.with({ kind: 'accessibilityState', key: 'a11yState', value });
   }
-  ref(value: Ref<ViewInstance>): Node {
-    return this.with({ kind: 'ref', key: 'ref', value });
+  /**
+   * The ref a host view fills with its instance; on a view with a handle (`handleView`), the
+   * ref its body fills with the handle, handed to its component as React's `ref`.
+   */
+  ref<T extends object = ViewInstance>(value: Ref<T>): Node {
+    if (this.kind === 'view' && (this.props as ViewNodeProps).handle === true) {
+      const view = this.props as ViewNodeProps & { readonly props: object };
+      return new Node(
+        'view',
+        { ...view, props: { ...view.props, ref: value } },
+        this.children,
+        this.modifiers,
+      );
+    }
+    return this.with({ kind: 'ref', key: 'ref', value: value as Ref<ViewInstance> });
   }
   onLayout(value: ((event: LayoutChangeEvent) => void) | undefined): Node {
     return this.with({ kind: 'onLayout', key: 'onLayout', value });
@@ -3233,7 +3251,7 @@ export class Node {
   selectable(value = true): Node {
     return this.set('selectable', value);
   }
-  link(value: string): Node {
+  link(value: string | undefined): Node {
     return this.set('link', value);
   }
   textAlign(value: TextAlignment): Node {
@@ -3379,7 +3397,8 @@ export class Node {
   image(source: ShapeImageSource, alt?: string): Node {
     return this.with({ kind: 'image', key: 'image', source, alt });
   }
-  rotation(value: RotationName | MotionValue): Node {
+  /** A turn: a token, a `MotionValue`, or degrees computed at render (SwiftUI's `.rotationEffect(.degrees(x))`). */
+  rotation(value: RotationName | MotionValue | Points): Node {
     return this.with({ kind: 'rotation', key: `rotation:${geometryKey(value)}`, value });
   }
   animation(motion: MotionToken, ...value: [unknown?]): Node {
@@ -4923,7 +4942,7 @@ export interface ViewModifiers<Self> extends ViewNode, ScreenModifiers<Self> {
    * shape it sits in, less the inset between them: a glass's, another
    * concentric box's, a Bloom card's).
    */
-  corner(value: CornerName, side?: CornerSide): Self;
+  corner(value: CornerToken, side?: CornerSide): Self;
   /** `smooth`: the platform's continuous corner (a squircle on the web), as Bloom's surfaces draw theirs. */
   cornerCurve(value: CornerCurve): Self;
   opacity(value: OpacityName): Self;
@@ -5011,8 +5030,9 @@ export interface ViewModifiers<Self> extends ViewNode, ScreenModifiers<Self> {
    * host, or the Bloom component that draws it), for what only a view
    * instance does (a visibility tracker, a measurement, a DOM lookup on the
    * web). A screen reads and writes state through bindings, not through it.
+   * On a view with a handle (`handleView`), the ref its body fills with the handle.
    */
-  ref(value: Ref<ViewInstance>): Self;
+  ref<T extends object = ViewInstance>(value: Ref<T>): Self;
   /**
    * An escape hatch: React Native's `onLayout` on the view's outermost box,
    * called with its frame after each layout that changes it. Laying a view out
@@ -5076,7 +5096,7 @@ export interface ViewModifiers<Self> extends ViewNode, ScreenModifiers<Self> {
   dialog(isPresented: Binding<boolean>, dialog: DialogView): Self;
   /** A popover anchored on this view while `isPresented` holds (Bloom's `Popover`); pressing the view opens it. */
   popover(isPresented: Binding<boolean>, popover: PopoverView): Self;
-  rotation(value: RotationName | MotionValue): Self;
+  rotation(value: RotationName | MotionValue | Points): Self;
   /**
    * SwiftUI's `.animation(_:value:)`: changes to this view's scale, offset,
    * rotation and opacity, and to what animates inside it (a matched geometry, a
@@ -5247,6 +5267,15 @@ export interface StackView extends ViewModifiers<StackView> {
    * instead, so the region is the stack around the pressable views.
    */
   avoidsKeyboard(behavior: KeyboardBehavior, offset?: PaddingToken | Points): StackView;
+  /**
+   * A link to `href`: an anchor on the web (the address on hover, a new tab on
+   * a middle or modified click), opened outside the app on native; its
+   * `.onPress()` replaces the opening on a plain click or tap (an app's own
+   * route), as Expo Router's `<Link asChild>` does. A text or a button is drawn
+   * as Bloom's inline link (the primary ink, underlined; its `.foreground()`
+   * replaces the ink); a stack is drawn as it is, and `undefined` is no link.
+   */
+  link(href: string | undefined): StackView;
 }
 /**
  * Children over one another, later ones on top (SwiftUI's `ZStack`): the

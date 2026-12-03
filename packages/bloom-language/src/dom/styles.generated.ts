@@ -559,10 +559,16 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .bl-grouped{display:flex;flex-direction:column;border-radius:28px;overflow:clip;overflow-clip-margin:1px}
 .bl-grouped>.bl-item+.bl-item{border-top:2px solid var(--bl-under)}
 .bl-item{display:flex;align-items:center;gap:8px 12px;padding:12px 16px;min-height:52px;box-sizing:border-box}
-.bl-item-wraps{cursor:pointer}
+.bl-item-wraps{flex-wrap:wrap}
+.bl-item-wraps>.bl-item-text{min-width:140px}
+.bl-item-leading{display:flex;flex:none;align-items:center;justify-content:center;min-width:28px;min-height:28px}
 .bl-item-text{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
-.bl-item-title{font-size:15px;line-height:20px;font-weight:500;color:var(--foreground);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.bl-item-description{font-size:13px;line-height:18px;color:var(--muted-foreground);display:flow-root;-webkit-line-clamp:2;line-clamp:2;overflow:clip}
+.bl-item-title{font-size:15px;line-height:20px;font-weight:500;color:var(--foreground);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--bl-item-title-lines,1);line-clamp:var(--bl-item-title-lines,1)}
+.bl-item-description{font-size:13px;line-height:18px;color:var(--muted-foreground);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--bl-item-description-lines,2);line-clamp:var(--bl-item-description-lines,2);overflow:clip}
+.bl-item-title-unlimited>.bl-item-text>.bl-item-title,.bl-item-description-unlimited>.bl-item-text>.bl-item-description{display:block;overflow:visible;-webkit-line-clamp:none;line-clamp:none}
+.bl-item-value{color:var(--muted-foreground);font-size:13px;line-height:18px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bl-item-chevron{flex:none;color:var(--faint-foreground)}
+.bl-item-description[hidden],.bl-item-value[hidden]{display:none}
 .bl-item-trailing{flex:none;display:flex;align-items:center}
 .bl-switch{flex:none;display:flex;height:26px;--bl-fill:var(--bl-switch-off)}
 .bl-switch-track{flex:none;width:44px;height:26px;border-radius:13px;--bloom-surface-corner-y:13px}

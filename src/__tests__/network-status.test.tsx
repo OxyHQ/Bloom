@@ -46,10 +46,19 @@ it('reads online and metered from one subscription shared by every caller', () =
   expect(seen[seen.length - 1]).toEqual({ online: true, metered: false });
   expect(netInfo.addEventListener).toHaveBeenCalledTimes(1);
 
+  const androidUnknown = { isConnected: false, isInternetReachable: false, type: 'unknown' };
+  netInfo.emit(androidUnknown);
+  expect(seen[seen.length - 1]).toEqual({ online: true, metered: false });
   netInfo.emit({ isConnected: true, isInternetReachable: true, type: 'cellular' });
+  expect(seen[seen.length - 1]).toEqual({ online: true, metered: true });
+  netInfo.emit({ isConnected: null, isInternetReachable: null, type: 'unknown' });
   expect(seen[seen.length - 1]).toEqual({ online: true, metered: true });
   netInfo.emit({ isConnected: false, isInternetReachable: false, type: 'none' });
   expect(seen[seen.length - 1]).toEqual({ online: false, metered: false });
+  netInfo.emit(androidUnknown);
+  expect(seen[seen.length - 1]).toEqual({ online: false, metered: false });
+  netInfo.emit({ isConnected: true, isInternetReachable: null, type: 'wifi' });
+  expect(seen[seen.length - 1]).toEqual({ online: true, metered: false });
 
   view.unmount();
   expect(netInfo.listeners.size).toBe(0);

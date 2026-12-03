@@ -41,6 +41,8 @@ pub struct Cow {
     /// Expressions whose value is copied (`[...xs]`, `{ ...table }`): an owned `var`'s escaping
     /// read, or the shared value an owned `var` is set from.
     pub copies: HashSet<ExprId>,
+    /// Fresh array expressions used as owned storage. The TS dev emitter must leave them writable.
+    pub writable_arrays: HashSet<ExprId>,
     /// The class fields that own their storage (a `private var` of an array or a dictionary),
     /// by class and name: written in place.
     pub fields: HashSet<(DefId, String)>,
@@ -210,6 +212,7 @@ fn analyze_vars(file: &File, ck: &CheckResult) -> Cow {
     let mut in_place: HashSet<ExprId> = HashSet::new();
     let mut walked: HashSet<ExprId> = HashSet::new();
     let mut copies: HashSet<ExprId> = HashSet::new();
+    let mut writable_arrays = HashSet::new();
     let mut reads: Vec<(ExprId, LocalId)> = Vec::new();
     let unchanged_while = |local: LocalId, span: Span| -> bool {
         let w = &writes[&local];
@@ -307,7 +310,7 @@ fn analyze_vars(file: &File, ck: &CheckResult) -> Cow {
             StmtKind::Var(v) => {
                 if let Some(&local) = declared.get(&v.name.span)
                     && owned.contains(&local)
-                    && !fresh(&v.value, ck)
+                    && !fresh(&v.value, ck, &mut writable_arrays)
                     && owned_name(&v.value).is_none()
                 {
                     copies.insert(v.value.id);
@@ -318,7 +321,7 @@ fn analyze_vars(file: &File, ck: &CheckResult) -> Cow {
                     && fields.is_empty()
                     && a.op == AssignOp::Set
                     && owned.contains(local)
-                    && !fresh(&a.value, ck)
+                    && !fresh(&a.value, ck, &mut writable_arrays)
                     && owned_name(&a.value).is_none()
                 {
                     copies.insert(a.value.id);
@@ -350,18 +353,26 @@ fn analyze_vars(file: &File, ck: &CheckResult) -> Cow {
             copies.insert(id);
         }
     }
-    Cow { owned, copies, fields: HashSet::new() }
+    Cow { owned, copies, writable_arrays, fields: HashSet::new() }
 }
 
 /// A value an owned place may be set from without a copy: one nothing else holds, typed mutable
 /// in TS.
-fn fresh(e: &Expr, ck: &CheckResult) -> bool {
+fn fresh(e: &Expr, ck: &CheckResult, writable_arrays: &mut HashSet<ExprId>) -> bool {
     match &e.kind {
+        // A list literal or concatenation allocates new top-level storage. Its elements are
+        // independent values: an inner list literal still gets the ordinary dev freeze.
+        ExprKind::List(_) | ExprKind::Binary(BinaryOp::Add, _, _)
+            if matches!(ck.types.get(&e.id), Some(Ty::List(_))) =>
+        {
+            writable_arrays.insert(e.id);
+            true
+        }
         ExprKind::List(_) | ExprKind::Map(_) => true,
         // `[Int]()`: an empty one, made there.
         ExprKind::Call(_) if ck.empty_inits.contains_key(&e.id) => true,
-        ExprKind::Paren(inner) => fresh(inner, ck),
-        ExprKind::Ternary(_, a, b) => fresh(a, ck) && fresh(b, ck),
+        ExprKind::Paren(inner) => fresh(inner, ck, writable_arrays),
+        ExprKind::Ternary(_, a, b) => fresh(a, ck, writable_arrays) && fresh(b, ck, writable_arrays),
         ExprKind::Call(_) => match ck.calls.get(&e.id) {
             Some(CallRes::ArrayRepeating | CallRes::Collection(_)) => true,
             Some(CallRes::Method { recv: Recv::List, name }) => matches!(
@@ -543,7 +554,7 @@ fn fields(file: &File, ck: &CheckResult, out: &mut Cow) {
                 // Set from a value something else may hold: a copy of it.
                 if a.op == AssignOp::Set
                     && owned(&a.target).is_some()
-                    && !fresh(&a.value, ck)
+                    && !fresh(&a.value, ck, &mut out.writable_arrays)
                     && owned(&a.value).is_none()
                 {
                     out.copies.insert(a.value.id);
@@ -553,7 +564,7 @@ fn fields(file: &File, ck: &CheckResult, out: &mut Cow) {
         _ => {}
     });
     for (key, value) in defaults {
-        if written.contains(&key) && !fresh(value, ck) {
+        if written.contains(&key) && !fresh(value, ck, &mut out.writable_arrays) {
             out.copies.insert(value.id);
         }
     }

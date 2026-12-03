@@ -1,8 +1,9 @@
 // Generates the DOM runtime's files from the sources every backend reads (ADR 0004):
 //
 // - `tokens.generated.ts`: the scales of `spec/language.json` the modifiers apply (space,
-//   corner, type, weight, widths, lengths, opacity, z-index), each colour role's CSS variable, and which of
-//   the DOM's node kinds take each built-in environment value (`ENVIRONMENT_TAKERS`).
+//   corner, type, weight, widths, lengths, opacity, z-index, turns and their anchors), each colour
+//   role's CSS variable, and which of the DOM's node kinds take each built-in environment value
+//   (`ENVIRONMENT_TAKERS`).
 // - `styles.generated.ts`: the stylesheet (`STYLESHEET`, its CSS as a raw template literal, which
 //   the React host injects and the compiler reads for `bloom build`'s `bloom.css`). The theme's
 //   variables, light and dark, from Bloom's
@@ -97,6 +98,8 @@ const tokens = {
   flex: scale('flex'),
   iconSize: scale('iconSize'),
   zIndex: scale('zIndex'),
+  rotation: scale('rotation'),
+  anchor: scale('anchor'),
   colors,
 };
 // The node kinds the DOM draws (`src/dom/nodes.ts`), by their constructors in the spec.
@@ -625,6 +628,7 @@ needs(
 );
 // The glyphs the runtime draws, from Bloom's own icon components (`icons/remix`).
 const GLYPHS: Record<string, string> = {
+  chevronRight: 'RiArrowRightSLine',
   info: 'RiInformationLine',
   tip: 'RiLightbulbLine',
   warning: 'RiAlertLine',

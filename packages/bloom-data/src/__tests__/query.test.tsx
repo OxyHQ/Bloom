@@ -183,6 +183,37 @@ describe('the cache', () => {
     expect(cache.get(['feed'])).toEqual([{ id: 1, liked: false }]);
   });
 
+  it('updateWhere changes every matching key holding a value, not empty or paged ones, and rolls back', () => {
+    cache.set(['design', 'u1', 'a'], { theme: 'light', bio: true });
+    cache.set(['design', 'u1', 'b'], { theme: 'light' });
+    cache.set(['design', 'u2'], { theme: 'light' });
+    cache.set(['design', 'u1', 'none'], null);
+    cache.set(['design', 'u1', 'feed'], { pages: [{ theme: 'light' }], pageParams: [0] });
+    cache.entry(['design', 'u1', 'empty']);
+    const u1 = (key: QueryKey) => key[0] === 'design' && key[1] === 'u1';
+    const record = cache.optimistic(() =>
+      cache.updateWhere<{ theme: string }>(u1, (design) =>
+        design.theme === 'dark' ? undefined : { ...design, theme: 'dark' },
+      ),
+    );
+    expect(cache.get(['design', 'u1', 'a'])).toEqual({ theme: 'dark', bio: true });
+    expect(cache.get(['design', 'u1', 'b'])).toEqual({ theme: 'dark' });
+    expect(cache.get(['design', 'u2'])).toEqual({ theme: 'light' });
+    expect(cache.get(['design', 'u1', 'none'])).toBeNull();
+    expect(cache.get(['design', 'u1', 'feed'])).toEqual({
+      pages: [{ theme: 'light' }],
+      pageParams: [0],
+    });
+    expect(cache.state(['design', 'u1', 'empty']).hasData).toBe(false);
+    expect([...record.snapshots.keys()]).toEqual([
+      hashKey(['design', 'u1', 'a']),
+      hashKey(['design', 'u1', 'b']),
+    ]);
+    cache.rollback(record);
+    expect(cache.get(['design', 'u1', 'a'])).toEqual({ theme: 'light', bio: true });
+    expect(cache.get(['design', 'u1', 'b'])).toEqual({ theme: 'light' });
+  });
+
   it('a rollback restores a key that was empty as empty in an installed client too', () => {
     const data = new Map<string, unknown>();
     const client: InstalledClient = {

@@ -452,7 +452,8 @@ fn derive(item: &Item, names: &mut BTreeSet<String>, diagnostics: &mut Vec<Diagn
                     }
                 };
             }
-            let items = derive_enum(&mut g, e, item.visibility, dec, enc);
+            let unknown = unknown_case(&item.modifiers.attrs);
+            let items = derive_enum(&mut g, e, item.visibility, dec, enc, unknown.as_deref());
             names.extend(g.names);
             items
         }
@@ -472,18 +473,58 @@ fn derive_struct(
     let self_ty = g.named_type(&ty, Vec::new());
     let json = g.named_type("JSONValue", Vec::new());
     let string = g.named_type("String", Vec::new());
-    let key_of = |field: &Field| {
+    let member_of = |field: &Field| {
         surface
             .members
             .iter()
             .find(|m| matches!(&m.kind, TypeMemberKind::Stored { name, .. } if name.name == field.name.name))
+    };
+    let key_of = |field: &Field| {
+        member_of(field)
             .and_then(|m| coding_key(&m.modifiers.attrs))
             .unwrap_or_else(|| field.name.name.clone())
+    };
+    // A fixed `let` (`let paid = false`, `FieldDef::fixed`): the init leaves it out, so decoding
+    // does not read it (nor check it); encoding writes it. Derived before checking, from the
+    // tree: this must stay in step with `FieldDef::fixed` (`check::is_fixed_literal` on a `let`),
+    // which `fixed_lets.rs`'s `var` and interpolated cases hold it to.
+    let fixed = |field: &Field| {
+        field.default.as_ref().is_some_and(crate::check::is_fixed_literal)
+            && surface.members.iter().any(|m| {
+                matches!(&m.kind, TypeMemberKind::Stored { mutable: false, name, .. } if name.name == field.name.name)
+                    && !m.modifiers.is_static
+            })
+    };
+    // `@rest let extra: [String: JSONValue]`: the object's keys that no other field is coded as
+    // (the checker holds it to one `let` of that type, B0832).
+    let is_rest = |field: &Field| {
+        surface.members.iter().any(|m| {
+            matches!(&m.kind, TypeMemberKind::Stored { name, .. } if name.name == field.name.name)
+                && m.modifiers.attrs.iter().any(|a| a.name.name == "rest")
+        })
+    };
+    let rest = s.fields.iter().find(|f| is_rest(f));
+    let named: Vec<String> = s.fields.iter().filter(|f| !is_rest(f)).map(key_of).collect();
+    // `@jsNull`: `none` is the wire's `null` (`Optional.encodeNull`), not left out.
+    let null_of = |field: &Field| {
+        matches!(field.ty.kind, TypeKind::Optional(_))
+            && member_of(field).is_some_and(|m| m.modifiers.attrs.iter().any(|a| a.name.name == "jsNull"))
     };
     let mut items = Vec::new();
     if dec {
         let mut args = Vec::new();
-        for field in &s.fields {
+        for field in s.fields.iter().filter(|f| !fixed(f)) {
+            if rest.is_some_and(|r| r.name.name == field.name.name) {
+                let f = g.name("jsonRest");
+                let keys = named.iter().map(|k| g.str(k)).collect();
+                let (v, list, a) = (g.local("value"), g.expr(ExprKind::List(keys)), g.local("at"));
+                let call = g.call(f, vec![(None, v), (None, list), (None, a)]);
+                args.push((
+                    field.name.name.clone(),
+                    g.expr(ExprKind::Throwing(TryKind::Plain, Box::new(call))),
+                ));
+                continue;
+            }
             let key = key_of(field);
             let at = format!("{ty}.{}", field.name.name);
             let value = {
@@ -513,17 +554,44 @@ fn derive_struct(
     }
     if enc {
         let mut entries = Vec::new();
-        for field in &s.fields {
+        for field in s.fields.iter().filter(|f| !is_rest(f)) {
             let key = g.str(&key_of(field));
             let read = {
                 let base = g.local("value");
                 g.expr(ExprKind::Field(Box::new(base), g.ident(&field.name.name)))
             };
-            entries.push((key, g.encode(&field.ty, read)?));
+            let encoded = match &field.ty.kind {
+                TypeKind::Optional(inner) if null_of(field) => {
+                    // Its TS value is `T | null`: read as Bloom's `none` (`?? undefined`), which
+                    // the coders take.
+                    let none = g.expr(ExprKind::None);
+                    let read = g.expr(ExprKind::Binary(BinaryOp::Default, Box::new(read), Box::new(none)));
+                    let inner = g.encoder(inner)?;
+                    let f = g.member("Optional", "encodeNull");
+                    g.call(f, vec![(None, read), (None, inner)])
+                }
+                _ => g.encode(&field.ty, read)?,
+            };
+            entries.push((key, encoded));
         }
         let map = g.expr(ExprKind::Map(entries));
-        let f = g.name("jsonObject");
-        let value = g.call(f, vec![(None, map)]);
+        let value = match rest {
+            // The named fields, then the other keys (never over a named one, even one left out).
+            Some(rest) => {
+                let f = g.name("jsonObjectWithRest");
+                let read = {
+                    let base = g.local("value");
+                    g.expr(ExprKind::Field(Box::new(base), g.ident(&rest.name.name)))
+                };
+                let keys = named.iter().map(|k| g.str(k)).collect();
+                let list = g.expr(ExprKind::List(keys));
+                g.call(f, vec![(None, map), (None, read), (None, list)])
+            }
+            None => {
+                let f = g.name("jsonObject");
+                g.call(f, vec![(None, map)])
+            }
+        };
         let params = vec![g.param("value", self_ty.clone())];
         let name = crate::extensions::mangle(&ty, "encode", true);
         items.push(g.func(name, params, false, json.clone(), value, visibility));
@@ -574,7 +642,26 @@ fn derive_transparent(
     Ok(items)
 }
 
-fn derive_enum(g: &mut Gen, e: &EnumDecl, visibility: Visibility, dec: bool, enc: bool) -> Vec<Item> {
+/// `@unknownCase(other)` on an enum: the case an unlisted raw value decodes to.
+pub(crate) fn unknown_case(attrs: &[Attr]) -> Option<String> {
+    let attr = attrs.iter().find(|a| a.name.name == "unknownCase")?;
+    match &attr.args.first()?.value.kind {
+        ExprKind::Name(name) => Some(name.clone()),
+        ExprKind::ImplicitMember(name) => Some(name.name.clone()),
+        _ => None,
+    }
+}
+
+/// `unknown`: the `@unknownCase` (checked by `Checker::unknown_case_rules`): an unlisted string
+/// decodes to it, and encoding it throws an `EncodingError` (it has no raw value of its own).
+fn derive_enum(
+    g: &mut Gen,
+    e: &EnumDecl,
+    visibility: Visibility,
+    dec: bool,
+    enc: bool,
+    unknown: Option<&str>,
+) -> Vec<Item> {
     let ty = e.name.name.clone();
     let self_ty = g.named_type(&ty, Vec::new());
     let json = g.named_type("JSONValue", Vec::new());
@@ -592,9 +679,25 @@ fn derive_enum(g: &mut Gen, e: &EnumDecl, visibility: Visibility, dec: bool, enc
         let names: Vec<String> = e.variants.iter().map(|v| format!("\"{}\"", v.name.name)).collect();
         let expected = g.str(&format!("one of {}", names.join(", ")));
         let list = g.expr(ExprKind::List(cases));
-        let f = g.name("decodeCase");
         let (v, a) = (g.local("value"), g.local("at"));
-        let call = g.call(f, vec![(None, v), (None, a), (None, list), (None, expected)]);
+        let call = match unknown {
+            Some(case) => {
+                let f = g.name("decodeCaseOr");
+                let other = {
+                    let base = g.name(&ty);
+                    g.expr(ExprKind::Field(Box::new(base), g.ident(case)))
+                };
+                let owner = g.str(&ty);
+                g.call(
+                    f,
+                    vec![(None, v), (None, a), (None, list), (None, expected), (None, other), (None, owner)],
+                )
+            }
+            None => {
+                let f = g.name("decodeCase");
+                g.call(f, vec![(None, v), (None, a), (None, list), (None, expected)])
+            }
+        };
         let value = g.expr(ExprKind::Throwing(TryKind::Plain, Box::new(call)));
         let params = vec![g.param("value", json.clone()), g.param("at", string.clone())];
         items.push(g.func(
@@ -609,7 +712,38 @@ fn derive_enum(g: &mut Gen, e: &EnumDecl, visibility: Visibility, dec: bool, enc
     if enc {
         let f = g.name("encodeCase");
         let v = g.local("value");
-        let value = g.call(f, vec![(None, v)]);
+        let mut value = g.call(f, vec![(None, v)]);
+        // `switch value { case .other: encodingFailure(…) default: encodeCase(value) }`.
+        if let Some(case) = unknown {
+            let failure = {
+                let f = g.name("encodingFailure");
+                let (at, reason) = (
+                    g.str(&ty),
+                    g.str(&format!("`.{case}` is the unknown case, with no value of its own to encode")),
+                );
+                g.call(f, vec![(None, at), (None, reason)])
+            };
+            let (span, other) = (g.fresh(), g.fresh());
+            let arms = vec![
+                Arm {
+                    pattern: Pattern {
+                        kind: PatternKind::Case { ty: None, name: g.ident(case), args: None },
+                        span,
+                    },
+                    guard: None,
+                    body: ArmBody::Expr(failure),
+                    span,
+                },
+                Arm {
+                    pattern: Pattern { kind: PatternKind::Wildcard, span: other },
+                    guard: None,
+                    body: ArmBody::Expr(value),
+                    span: other,
+                },
+            ];
+            let scrutinee = g.local("value");
+            value = g.expr(ExprKind::Match(MatchExpr { scrutinee: Box::new(scrutinee), arms, switch: true }));
+        }
         let params = vec![g.param("value", self_ty.clone())];
         items.push(g.func(
             crate::extensions::mangle(&ty, "encode", true),

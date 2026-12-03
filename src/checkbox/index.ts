@@ -1,3 +1,8 @@
 export { Checkbox } from './Checkbox';
 export { CheckboxCard } from './CheckboxCard';
-export type { CheckboxCardProps, CheckboxProps, CheckboxSize } from './types';
+export type {
+  CheckboxCardProps,
+  CheckboxIndicatorState,
+  CheckboxProps,
+  CheckboxSize,
+} from './types';

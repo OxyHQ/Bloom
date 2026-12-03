@@ -51,6 +51,13 @@ function emit(value: WebValue, timing: Timing | undefined): void {
   for (const listener of value.listeners) listener(timing);
 }
 
+// A source can settle between render and subscription (an instant reduced-motion write).
+function catchUp(value: WebValue, current: number): void {
+  if (Object.is(value.current, current)) return;
+  value.current = current;
+  emit(value, undefined);
+}
+
 export function isMotionValue(value: unknown): value is MotionValue {
   return (
     typeof value === 'object' &&
@@ -84,11 +91,11 @@ export function useMotionValueOf(shared: SharedValue<number>): MotionValue {
   );
   useEffect(() => {
     const id = nextListenerId--;
-    value.web.current = shared.value;
     shared.addListener(id, (next) => {
       value.web.current = next;
       emit(value.web, undefined);
     });
+    catchUp(value.web, shared.value);
     return () => shared.removeListener(id);
   }, [shared, value]);
   return value;
@@ -114,6 +121,7 @@ export function useDerivedMotionValue(
       emit(derived.web, timing);
     };
     for (const input of same) input.web.listeners.add(follow);
+    catchUp(derived.web, latest.current());
     return () => {
       for (const input of same) input.web.listeners.delete(follow);
     };
@@ -284,9 +292,24 @@ export function useMotionStyle(bindings: MotionBindings): MotionStyleProps {
   const element = useRef<StyledElement | null>(null);
   const transitions = useRef(new Map<CssProperty, string>());
 
-  const ref = useCallback((node: unknown) => {
-    element.current = (node as StyledElement | null) ?? null;
+  const applyStyle = useCallback(() => {
+    const node = element.current;
+    if (!node) return;
+    const css = cssOf(latest.current);
+    for (const name of Object.keys(css) as CssProperty[]) {
+      const next = css[name];
+      if (next !== undefined) node.style[name] = next;
+    }
   }, []);
+
+  const ref = useCallback(
+    (node: unknown) => {
+      element.current = (node as StyledElement | null) ?? null;
+      // A portal may attach its node after the value has already reached its target.
+      applyStyle();
+    },
+    [applyStyle],
+  );
 
   // Each bound key, then the values it sums: one array while they are the same.
   const items = useSameItems(BOUND_KEYS.flatMap((key) => [key, ...valuesOf(bindings[key])]));
@@ -302,11 +325,7 @@ export function useMotionStyle(bindings: MotionBindings): MotionStyleProps {
         );
       }
       node.style.transition = [...transitions.current.values()].join(', ');
-      const css = cssOf(latest.current);
-      for (const name of Object.keys(css) as CssProperty[]) {
-        const next = css[name];
-        if (next !== undefined) node.style[name] = next;
-      }
+      applyStyle();
     };
     const listeners: Array<[MotionValue, Listener]> = [];
     let property: CssProperty = 'transform';
@@ -320,10 +339,12 @@ export function useMotionStyle(bindings: MotionBindings): MotionStyleProps {
       item.web.listeners.add(listener);
       listeners.push([item, listener]);
     }
+    // Include writes before listeners were installed; the returned style is a render-time snapshot.
+    applyStyle();
     return () => {
       for (const [value, listener] of listeners) value.web.listeners.delete(listener);
     };
-  }, [items]);
+  }, [items, applyStyle]);
 
   return { style: styleOf(bindings), ref };
 }

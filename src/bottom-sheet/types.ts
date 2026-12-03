@@ -10,6 +10,12 @@ import {
 } from 'react-native';
 import Animated, { type AnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
+/**
+ * Which user gesture asked a sheet or dialog to close: `'back'` is Android Back or Escape (the
+ * system's back), `'backdrop'` a tap outside the panel, `'drag'` a pan down on the panel.
+ */
+export type DismissAttemptReason = 'back' | 'backdrop' | 'drag';
+
 export interface BottomSheetRef {
   present: () => void;
   dismiss: () => void;
@@ -60,8 +66,12 @@ export interface BottomSheetProps {
    */
   style?: StyleProp<AnimatedStyle<ViewStyle>>;
   enableHandlePanningGesture?: boolean;
-  /** Veto user Back/backdrop/Escape/pan requests before closing; imperative dismiss bypasses it. */
-  onDismissAttempt?: () => boolean;
+  /**
+   * Veto a USER dismissal before it starts; return `false` to keep the sheet open. `reason` says
+   * which: `'back'` (Android Back, Escape), `'backdrop'` (a tap outside) or `'drag'` (a pan down).
+   * An imperative `dismiss()` bypasses it.
+   */
+  onDismissAttempt?: (reason: DismissAttemptReason) => boolean;
   detached?: boolean; // If true, shows with margins and rounded corners. If false, full width with rounded top only.
   /**
    * Whether to render the built-in (non-interactive) drag handle bar at the top

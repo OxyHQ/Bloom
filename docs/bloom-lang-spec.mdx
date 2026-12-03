@@ -418,6 +418,13 @@ struct, each key checked against its field's type, with or without an expected t
 
 A stored `let` is set once, when the struct is made (Swift's): `next.id = 4` is B0403 outside the
 struct's own `init`, in a `var` copy too; a new value is a new struct, `Prefs(..next, id: 4)`.
+A `let` whose default is a `Bool`, `String` (no interpolation) or number literal is fixed, as
+Swift's memberwise init leaves it out: `let paidSubscriptionsAvailable = false` is never given
+(B0207), its TS type is the literal (`readonly paidSubscriptionsAvailable: false`), a derived
+`Codable` decoder does not read (nor check) it and the encoder writes it. Likewise a TS value
+taken as the struct (the interop rule) need not have it: the struct is always a copy that writes
+the literal (`{ id: plan.id, paid: false }`). A `var`, or a `let` with any other default, is given
+as before.
 
 **Initializers** (Swift's): a struct's `init(…)` sets `self`, field by field (`self.celsius =
 v`, or `celsius = v`) or whole (`self = Temperature(…)`), starting from the fields' defaults. It
@@ -563,11 +570,24 @@ or a generic type's `T.codec(…)` of its arguments' codecs (`Page$$codec(Post$$
 codec written. A `Codable` enum of plain cases is coded as its case's name (`"ready"`); one with
 payloads as Swift 5.5 synthesizes it, an object of its case's name holding the payloads by their
 labels (`{"circle": {"radius": 1}}`; `_0`, `_1`, … for unlabelled ones; `{"empty": {}}` for a case
-with none), and an unknown case is a decoding error naming the cases. A tuple of 2 to 4 items
+with none), and an unknown case is a decoding error naming the cases. A `String`-raw `Codable` enum
+marked `@unknownCase(other)` decodes a string it does not list as that case (logged once per value,
+at `.debug`, category `"codable"`), so a value a newer server sends does not fail the whole object;
+encoding the unknown case throws an `EncodingError`, since it has no value of its own. The case
+exists, has no payload and shares no other case's raw value (B0833); TS's type is still the union of
+the raw values. A tuple of 2 to 4 items
 (`coordinates: (lng: Double, lat: Double)`) is a JSON array of its items in order, TS's
 `readonly [number, number]`; its labels are Bloom's alone, an array of another length is a decoding
-error, and a longer tuple has no codec (B0830). A generic `Codable` enum is
-not yet. `Sendable` and other built-in protocols with nothing a body reads pass no witness.
+error, and a longer tuple has no codec (B0830). A struct's `@rest let extra: [String: JSONValue]`
+(one per struct, a `let` of that type, else B0832) holds the object's other keys: decoding collects
+the keys no other field is coded as, and encoding writes the named fields first, then the others,
+never over a named key (even one left out). On TS the other keys are the object's own, as on the
+wire: the interface is `{ …named; readonly [key: string]: unknown }` (Oxy's `UserNameResponse`), a
+read of `extra` is the object less its named fields (`$rest(name, ["first", "last"])`), and a
+construction spreads `extra` under the named fields. On Kotlin it is a `Map` field. A generic
+`Codable` enum is not yet. A `JSONValue` field (`[String: JSONValue]`, `[JSONValue]`) is free-form
+JSON, coded as it is: `JSONValue.self` decodes and encodes any value unchanged (TS's `unknown`,
+Kotlin's `Any?`). `Sendable` and other built-in protocols with nothing a body reads pass no witness.
 
 A type parameter may instead be bounded by a **shape**: a struct, a record type or a TS
 interface (`<T: ProfileGridEntry>`). A shape is structural, as TS's `T extends ProfileGridEntry`
@@ -995,6 +1015,31 @@ object (`ticks = Ticks()`) draws again, as any `@State`. A host view's instance 
 TS prop `ref: field`) gives the ref itself for the host view to fill, and `field` reads as
 `ViewInstance?` outside the body (`none` until it is mounted). It compiles to
 `useRef<ViewInstance | null>(null)`, as 0.x's `@ref field: ViewInstance? = none` did.
+
+**A view's handle** is its `public func`s: what a parent holding a `ViewRef` of that view calls.
+
+```bloom
+public struct MentionTextInput: View {
+  @State private var input = ViewRef<TextInputInstance>()
+  public func focus() { input?.focus() }   // the handle
+  var body: some View { TextField($text, "Say something").inputRef(input) }
+}
+// a parent
+@State private var field = ViewRef<MentionTextInput>()
+MentionTextInput().ref(field)              // in the body
+field?.focus()                             // in a handler, an effect or a task
+```
+
+`ViewRef<MentionTextInput>` names the view and holds its handle, a record of those functions
+(`MentionTextInputHandle`), which read the view's latest state. A view that forwards its caller's
+ref instead declares `@Forwarded let ref: ViewRef<T>?` and passes it on with `.ref(ref)` to the
+view or host view it draws; its handle is then `T`'s. A forwarded ref is only passed on: reading
+or writing it is B0411, and a view has `public func`s or a forwarded ref, not both (B0101). On
+TS a view with a handle is `handleView` (`forwardRef` + `useImperativeHandle`), its
+`.d.bloom.ts` exports `MentionTextInputHandle` for a TSX caller's
+`toElement(MentionTextInput().ref(ref))`. Kotlin's (a composable's `ref: BloomRef<…>?`) is to
+come, and the DOM renderer does not draw one yet (B0960).
+
 A class declared in another file of the module is imported with its `init` (`Box(0)` is
 `Box$$init`), so a reference's class may live in its own file.
 
@@ -1352,6 +1397,10 @@ fiber as 0.x `view X(…)`: its stored `let`s, and `var`s with a default, are th
 `@Environment(\.key)` and `func` members are 0.x's `@state`, `@env` and `fn` members; `var body`
 is the body; `static func ==` is the memo comparator (0.x `equal(old, new)`); and `.onAppear` /
 `.onDisappear` at the end of the body are an effect with no dependencies and its cleanup.
+`.onScreenFocus { }` / `.onScreenBlur { }` there are the screen's focus effect and its cleanup:
+the latest body runs each time the screen comes into focus and the blur each time it loses it
+(the language router's `useScreenFocus`, expo-router's `useFocusEffect`; on Kotlin the runtime's
+`ScreenFocusEffect`, which cancels the body at the blur). The DOM renderer reports them.
 `.task`, `.task(id:)` and `.onChange(of:) { old, new in }` stay node modifiers (section 8).
 
 `@Spread let avatar: AvatarProps` makes the fields of a struct or TS interface props of the view,
@@ -1407,7 +1456,8 @@ same type, the room a full-bleed view keeps clear: the safe area plus the chrome
 over its content (its header, the bottom bar), resting values (not a collapse's frames), no
 keyboard, the safe area alone outside a screen; and
 `locale`, the `Locale` the view is drawn in: the provider's, `locale.identifier` its BCP 47 tag,
-drawn again when it changes; `openURL`, SwiftUI's `OpenURLAction`, a `(URL) -> Void` (or `openURL(url) { accepted in … }`, told whether the system opened it) that opens
+drawn again when it changes; `pathname`, the path of the route on screen (`/post/42`, expo-router's
+`usePathname()`) as a `String`, drawn again when the route changes; `openURL`, SwiftUI's `OpenURLAction`, a `(URL) -> Void` (or `openURL(url) { accepted in … }`, told whether the system opened it) that opens
 a link with the system, React Native's `Linking` on TS, the same function in every render) or the
 environment key named `k` that the file declares or imports, typed by the key's default: an app
 declares one at module level as `public let session = EnvironmentKey("session", default: Session.signedOut)`. A call takes more trailing closures
@@ -1497,7 +1547,9 @@ other than `body`, and `Button`'s trailing action (its label is the trailing blo
   `View`) it declares and the call does not give (`Slot(title:) { … }` is its `content`); with
   none, or several, the builder is B0506, and `children:` given beside a builder is B0207. One
   line of text is the component's text children (`TextFieldLabel { label }`, JSX's
-  `<TextFieldLabel>{label}</TextFieldLabel>`); a builder line is otherwise a view. A
+  `<TextFieldLabel>{label}</TextFieldLabel>`), and so is one line whose TS type Bloom cannot
+  read (`lane.name` of a hook whose return TS infers), placed as JSX's `{lane.name}` and checked
+  by TS; a builder line is otherwise a view. A
   builder's nodes are never dropped: a trailing closure past a TS function's parameters is B0207,
   and a node on a line of its own in a closure or function that is not a builder (`func f() {
   Text("x") }`) is B0506 (built and never drawn).
@@ -1527,6 +1579,24 @@ number or a string. SwiftUI's own names of a set's tokens are aliases in the tab
 condition may choose between two tokens (`.tint(isLiked ? .danger : .neutral)`). A name not in the
 set is B0502 with the closest name; an opacity not on the scale is B0502. The string tokens still compile. SwiftUI's modifier names (`.foregroundStyle`,
 `.background(_:)` as a style) are BloomUI's, phase B.
+
+**App colours.** Where a colour goes (`Color`: `.foreground`, `.background`, `.border`, a `Color`
+property), an app's own colour is `Color(hex: "#8b5cf6")` (Bloom's: `#rgb`, `#rgba`, `#rrggbb` or
+`#rrggbbaa`, the alpha last) or `Color(red: 0.55, green: 0.36, blue: 0.96, opacity: 0.5)` (SwiftUI's
+sRGB, each channel a `Double` from 0 to 1, `opacity:` optional). It is the same in both schemes,
+as `defineTokens({ color })`'s is; a role follows the theme, so a colour that should is a role. A
+hex or channels written out are checked and compiled to the colour itself (B0502 for a hex that is
+none or a channel outside 0 to 1, B0207 for other labels); computed, the runtime clamps the
+channels and draws a string that is no hex as transparent. TS: the language's `colorHex` /
+`colorRGB` (an `AppColorToken`; `Color` is `InkToken`); the DOM renderer: the CSS string; Kotlin:
+Compose's `Color` (`Color(0xFF8B5CF6L)`, the runtime's `bloomColor` / `bloomHexColor`).
+
+**Turns.** `.rotation(_:)` takes a rotation token (`.none`, `"45"`, `.quarter`, `.half`) or degrees
+computed as the view renders (a `Double`, as a frame's points are; a number written out is a token).
+SwiftUI's `.rotationEffect(.degrees(a))`, `.rotationEffect(.radians(r))`, `.rotationEffect(.zero)` and
+`anchor:` are BloomUI's: the `.rotation` in degrees (a token when written out as one, radians times
+180/π) and the chain's `.anchor`. React Native and the web turn the view's transform; Kotlin its
+draw layer (`bloomRotation`), about the anchor; the layout is the unturned view's, as SwiftUI's.
 
 **Scroll-linked modifiers.** `.scrollLinked(over: 0...expandedHeight, scale: 0.45, x:, y: 16,
 opacity: "half", anchor: .center)` ties a view's transform and opacity to the nearest enclosing
@@ -1753,6 +1823,31 @@ language's panel-aware `navigate`); `navigate("/posts/[id]", id: post.id)` fills
 other label is the URL's query (`navigate("/search", q: text)` is `/search?q=…`), each a string
 or a number as a `[param]` is; a label one edit from a `[param]` the call leaves out is B0702
 (did you mean).
+A press modifier given one goes through the navigator the view is drawn under (a deck panel's
+own, on the web). Called, `navigate(…)()` goes there now, through the app's router: expo-router's
+on React, the stack's routes on Kotlin, and on the DOM the router the page registered, else the
+browser's location (the params fill the path's `[name]` segments, the rest are its query). It
+takes no arguments (B0207) and gives nothing, so it is a handler's line, not a builder's (B0201).
+On React a view that holds a `navigate` reads its router once (`useNavigator()`, the layout's or
+screen's navigator, else Bloom's panel-aware router, as a TSX component's `useRouter()`), and each
+`navigate` in it goes through that router first, its handlers' too; a view drawn inline keeps no hook
+and its presses go through the navigator they are drawn under. A press with no navigator above it (a
+tree a TSX app draws with `toElement`) goes as the place's own call does.
+`Redirect(to: "/login")` is a view that draws nothing and, when it appears, replaces the route on
+screen with the path (expo-router's `<Redirect href>`, the language router's, a deck panel's own
+on the web; on Kotlin the runtime navigator's `replace`). It takes one `to:`, a `String`; anything
+else is B0207. A `Redirect` the file declares or imports is that one, never the built-in.
+`Slot()` is where a layout draws the route below it, with no navigator of its own (expo-router's
+`<Slot />`, the language router's, a deck panel's own on the web; on Kotlin the runtime's
+`Slot()`). It may sit anywhere in a layout's body (`VStack { Header(); Slot() }`) and takes no
+arguments; any is B0207. A `Slot` the file declares or imports is that one, never the built-in.
+`push(href: "/post/42")` and `replace(href: "/login")` move an app of expo-router's file routes
+to a path, pushed over the screen in front or in its place: the language router's `push` and
+`replace` (through the outermost `layout()`'s panel-aware router; an `http(s)://` URL opens
+outside the app), on Kotlin the runtime navigator's (`Environment.navigator`, read where the view
+draws, a web URL through `\.openURL`'s opener). The label tells them from the standard library's
+`push(route)` and `replace(route)` of a `Routable` enum, and a function of the file's own that
+takes an `href:` is that one.
 Phase 1: the route table is read from the app's `app/` tree and routes become a generated enum,
 so a wrong path is a compile error.
 
@@ -1767,7 +1862,7 @@ so a wrong path is a compile error.
   bloom-data entities, lists and models, which are explicit stores.
 - **Prelude** (always in scope): the core types, `ok`/`err`/`none`, `all`/`race`/`sleep`, every
   node of `spec/language.json` (`VStack`, `Text`, `Button`, …) with its modifiers, `Embed`,
-  `toast`, `navigate`. `toast` is written two ways, each emitted as written: the callable,
+  `toast`, `navigate`, `Redirect`, `Slot`. `toast` is written two ways, each emitted as written: the callable,
   `toast(m)` and `toast(m, type: kind)` (`toast(m, { type: kind })`, its options an object only
   when one is named), and Bloom's typed members, `toast.success(m)`, `.error`, `.warning`, `.info`
   and `.loading` (`toast.error(m)`), each taking the callable's named options besides.
@@ -1777,11 +1872,46 @@ so a wrong path is a compile error.
   them (the migration mode) keeps its import, and a name a file imports itself is never
   imported a second time. A class's `init` (`Box(0)`, `Box$$init`) is imported with the class.
 - **Bloom modules:** `import { PostRow } from "./PostRow.bloom"`.
+- **Re-exports:** `public import { X, Y as Z } from "./M"` re-exports those names: TS's
+  `export { X, Y as Z } from "./M"` in the module and its `.d.bloom.ts` (a Bloom type as `type X`),
+  and the file's own import of them besides. `public import { default } from "./M"` re-exports a TS
+  module's default (`export { default } from "./M"`), so a platform shim is a file of conditional
+  re-exports: `#if os(web)` `public import { default } from "./Feed.web"` `#else`
+  `public import { default } from "./Feed.native"` `#endif`. The names are the module's public
+  API: a `.bloom` importer of the file, and another module's `import Api`, reads them with their
+  types; Kotlin reads the source declaration itself (no wrapper). A plain `import` stays the
+  file's own (an importer naming it is B0603), and TS's `export { … } from` is B0106 with
+  `public import` as its fix.
+- **Lazy views:** `import lazy { ComposeScreen } from "./ComposeScreen"` names views (a `.bloom`
+  view or screen, or a TS component; anything else is B0611) whose module loads when one is first
+  drawn, not with the importing file. A lazy view is drawn only inside a `Deferred`'s content,
+  `Deferred { ComposeScreen(draft: d) } placeholder: { FormSkeleton() }`, which draws the
+  placeholder (nothing without one) until each lazy view in it has loaded; drawn anywhere else, in
+  the placeholder too, or used as a value, it is B0612. `preload(ComposeScreen)` starts the load
+  early (an idle moment, a hover); its argument is a lazy view (B0613).
+  `Deferred(after: preloadTagField()) { … } placeholder: { … }` also keeps the placeholder until that
+  pending value (a TS promise or a Bloom `async` call, started once per mount) has settled, a
+  rejection included; anything else is B0614. On TS each name is one
+  `lazyView(() => import("./ComposeScreen").then((m) => m.ComposeScreen))` (a plain `import()`,
+  no catch handler; the load is memoised and shared with `preload`, a failed one retried), so
+  the module is a chunk of its own on the web; `Deferred` is React's `Suspense` (the runtime's
+  `DeferredAfter` with `after:`). On Kotlin one APK holds every view: the call is static,
+  `Deferred` draws its content (once `after:`'s async call is done, run in a `LaunchedEffect`)
+  and `preload` does nothing. In a directory module a lazy import of a sibling file stays an
+  import (of that `.bloom` file). The DOM renderer does not draw a lazy view yet (B0960). `lazy { import(…) }`
+  below is the TS interop form it replaces.
 - **Platform files (2.0):** in a directory module, `X.native.bloom`, `X.ios.bloom`,
   `X.android.bloom` and `X.web.bloom` (and `X.bloom` beside them) are alternatives, one compiled
   per platform as Metro picks them, not siblings: they declare the same names without B0807. The
   module's other files import them by the base name (`./X`), which the checker reads from the
   first of `native`, `ios`, `android`, `web` that exists.
+- **Module manifests (2.0):** with `.modules(in: "Sources")` among a package's targets, every
+  `Sources/<Name>/Module.bloom` (`let module = Module(dependencies: ["Posts"])`, `.module`'s
+  labels without the name) declares module `<Name>`, in the same graph as `Package.bloom`'s own
+  targets: its imports are checked against its `dependencies:` (B0802), cycles across the files
+  are B0805, and a module declared in both places is B0813. `.app(…, dependencies: .everyModule)`
+  depends on every module of the package. `Package.bloom` and `Module.bloom` are manifests, never
+  module sources ([the toolchain](bloom-toolchain.mdx#modulebloom)).
 - **File scope (2.0):** a directory module's files share one namespace, so two `internal` or
   `public` declarations of one name are B0807. A `private` declaration is its file's only, as
   TS's file scope is: it may share a sibling's name, which it shadows inside its own file (the
@@ -1850,7 +1980,9 @@ so a wrong path is a compile error.
   Date?` returns `null` for `none` and is declared `Date | null`; a struct's `@jsNull let startsAt:
   Date?` is written `null` when `none` (never left out) and declared `startsAt: Date | null`; one
   defaulted to `none` (`@jsNull var boosts: Double? = none`) is declared `boosts?: number | null`, a
-  TS caller may leave it out, and Bloom's own construction writes `null`. In
+  TS caller may leave it out, and Bloom's own construction writes `null`. A `Codable` struct's
+  `@jsNull` field is `null` on the wire too: `none` encodes as `null` (not left out), and `null` or
+  an absent key decodes as `none`. In
   Bloom either is a `T?` like any other. On a result or field that is not optional it is B0106;
   on a function only Bloom calls (not exported), a B0106 warning. Native backends ignore it.
   A function type's parameter takes it too, for a TS callback handed in that reads `null`
@@ -1871,11 +2003,16 @@ object at runtime (not a class, not `@Transparent`, not `Hashable`, each field t
 is never read, and the value keeps its identity (a memo's input, a cache key). A field it carries
 and the struct does not declare stays on the object unread: `==` and Codable read the declared
 fields by name, and a write to the struct makes a new object, never the TS object's (value
-semantics). Elsewhere the struct is made of its declared fields alone, a copy (`{ id: user.id,
-username: user.username }`), each nested part that is its struct already passed as it is (within
-a `Hashable` struct, whose key reads every field, each level is copied); a TS `null` in an
-optional field is `none` there. A field that does not fit is B0201, naming it. Natively it is a
-construction of the struct, field by field.
+semantics; a list read from it and written in place is copied first). The struct's value
+semantics then assume the TS side does not change that object in place after handing it over, as a
+React prop or a query cache's data is not. Elsewhere the struct is made of its declared fields
+alone, a copy (`{ id: user.id, username: user.username }`), each nested part that is its struct
+already passed as it is (within a `Hashable` struct, whose key reads every field, each level is
+copied); a TS `null` in an optional field is `none` there. A field that does not fit is B0201,
+naming it. Natively it is a construction of the struct, field by field. A struct with a fixed `let`
+is always a copy, which writes the literal whatever the TS object holds. A struct with a `@rest`
+field needs no TS field for it and is always a copy that keeps the TS object's other keys, which are
+its own (`{ ...fan, id: fan.id }`).
 
 ## 11. What bloomc emits
 
@@ -1965,6 +2102,7 @@ and video.
 | video (`Bloom.Video`) | AVKit's shape. `@Observable final class VideoPlayer`: `init(url: URL)`, `isMuted`, `loops`, `play()`, `pause()`, `seek(to: seconds)`, read-only `currentTime`, `duration` and `isPlaying`. `Video(player: p)` draws a player and `Video(url: u, poster: q)` builds and owns one; both are the language's `video` node, with `.poster(url)`, `.videoGravity(.fill \| .fit)`, `.controls(.hidden \| .automatic)`, and `.muted()`, `.loops()` and `.autoplay()` (play while visible, the one audible video at a time; pause off screen). The runtime pools the decoders: one decodes at a time by default (`setVideoDecoders(n)` on TS). A player that starts takes the decoder from the one before, which pauses and keeps its position. On TS the players are expo-video's (the `@oxy.so/bloom-language/video-view` entry); a `bloom build` plays them with media3 on Android |
 | glyphs (`Bloom.Core`) | `Glyph`, an icon of Bloom's set as a value: a field `let icon: Glyph` is filled with the icon's name where a `Glyph` is expected (`NoteTip(icon: .teamLine)`, the names `Icon(.teamLine)` takes; one outside the set is B0502), through a ternary's branches, a list's elements, a record's fields and a dictionary's values too (`leadingIcon: c ? .close : .menu`); a TS icon component type (`BloomIconComponent`, an app's `IconComponent`) is a `Glyph` and drawn with `Icon(tip.icon)`. Each name compiles to its glyph component, imported one per file (`@oxy.so/bloom/icons/RiTeamLine`), so an app carries only the glyphs it names; a TS icon component fits one too. It replaces a stored `React.ComponentType` drawn as an icon |
 | documents (`Bloom.Documents`) | UIKit's document picker, Bloom's own on every platform (no Expo module): `try await DocumentPicker.pick([.pdf, .image], allowsMultiple: false) -> [PickedDocument]` (`url`, `name`, `size: Int?`, `mimeType: String?`; none when the person cancels), the types as `UTType`s (`.item`, `.data`, `.image`, `.movie`, `.video`, `.audio`, `.text`, `.plainText`, `.pdf`, `.json`, `.commaSeparatedText`, `.zip`, `UTType(mimeType:)`). Android opens the Storage Access Framework's `ACTION_OPEN_DOCUMENT` (a `content:` URL, its read grant kept), iOS `UIDocumentPickerViewController` (a `file:` URL of the app's copy), the web a hidden `<input type="file">` (a `blob:` URL). During a port only, React Native without Bloom's native layer calls the app's own picker, given with `DocumentPicker.install(picker)` |
+| illustrations (`Bloom.Illustration`) | SVG art as a typed tree: `Illustration(width:height:nodes:)` of `IllustrationNode`s, each a `.path(IllustrationPath(d:fill:stroke:transform:))` or a `.group(IllustrationGroup(transform:clip:children:))`; a paint is `.solid(IllustrationColor)` or `.linear(x1:y1:x2:y2:stops:)` (user space); a colour is `hex` with an optional `role` (`.surface`, `.vivid`, `.secondary`) and `strength` (0 to 100), drawn `hex * (1 - w) + role * w` per RGB channel in the theme (`primaryLight`, `vivid ?? tint`, `secondary`). `IllustrationView(art, size:)` draws it in a square, fitted (`xMidYMid meet`), hidden from assistive technology; react-native-svg on TS (B0960 on the DOM renderer), the runtime's Canvas in Kotlin. `bloom gen illustrations` writes one view per SVG, each its own module |
 | tasks | `Task.signal`, `Task.cancellation`, `all`, `race`, `sleep`, `Task.isCancelled` |
 | UI | the nodes, modifiers and tokens of `spec/language.json`; `defineTokens` in a `let` |
 | data (BloomData) | `@Model` stores, `@Query`, `Source`, `Realtime`, and `Mutation.make(name, optimistic:) { … }` with `run(input)`, an optimistic change (named as Services' `run`; `Action` is BloomUI's action-bar node); keyed queries (`@Query(key:)`, `@PagedQuery`, `QuerySpec`, `Mutation`, `QueryCache`), below |
@@ -1988,7 +2126,8 @@ placeholder), `isStale`, `updatedAt`, `isFetching`, `isRefetching`, `error`, `is
 `loadMore()` besides. A key is `[JSONValue]` (strings, numbers, Booleans, and `JSONValue.null`,
 JSON's `null`, where TS writes `null`: `none` is `undefined`, which a prefix match tells apart; on
 the right of `??` it stays `null`), compared by value;
-`QueryCache.shared` (`get`, `set`, `update(key) { old in … }`, `invalidate(_:)` by prefix,
+`QueryCache.shared` (`get`, `set`, `update(key) { old in … }`, `update(where:) { value in … }` over
+every matching key holding a value, `invalidate(_:)` by prefix,
 `invalidate(exactly:)`, `invalidate(where:)`, `refetch`, `cancel`, `remove`, `fetch(spec)`,
 `prefetch(spec)`, `pending(key)`) reads and writes it. A paged key holds a `Paged<T>` (`pages`,
 `pageParams`, TanStack's `InfiniteData`); when `T: PageOfItems` (`items` and

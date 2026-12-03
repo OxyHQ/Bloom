@@ -1,0 +1,38 @@
+=====================================
+Public imports re-export their names
+=====================================
+
+public import { Post, makePost as build } from "./Model"
+#if os(web)
+public import { default } from "./Feed.web"
+#else
+public import { default } from "./Feed.native"
+#endif
+
+---
+
+(source_file
+  (import_declaration
+    (visibility_modifier)
+    (import_specifier
+      (identifier))
+    (import_specifier
+      (identifier)
+      (identifier))
+    (string_literal
+      (string_content)))
+  (directive)
+  (import_declaration
+    (visibility_modifier)
+    (import_specifier
+      (identifier))
+    (string_literal
+      (string_content)))
+  (directive)
+  (import_declaration
+    (visibility_modifier)
+    (import_specifier
+      (identifier))
+    (string_literal
+      (string_content)))
+  (directive))

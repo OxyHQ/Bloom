@@ -1,0 +1,32 @@
+# QueryCache.update(where:): every matching key holding a value changes; an empty key, a key
+# holding none and a paged key are skipped, `none` from the change leaves a key alone, and in a
+# Mutation's optimistic: a throw restores every key it changed.
+set ["design","u1","a"] {"theme":"light","bio":true}
+set ["design","u1","b"] {"theme":"light"}
+set ["design","u2"] {"theme":"light"}
+set ["design","u1","none"] null
+fetcher slow manual
+observe empty ["design","u1","empty"] slow
+fetcher pages value "p"
+paged feed ["design","u1","feed"] pages last=0
+view feed
+updatewhere ["design","u1"] none
+get ["design","u1","a"]
+updatewhere ["design","u1"] merge {"theme":"dark"}
+get ["design","u1","a"]
+get ["design","u1","b"]
+get ["design","u2"]
+get ["design","u1","none"]
+view empty
+view feed
+fetcher save manual
+mutate m1 ["save"] "x" save optimisticwhere=["design","u1"]:{"theme":"blue"}
+get ["design","u1","a"]
+get ["design","u1","b"]
+reject save "no"
+await m1
+get ["design","u1","a"]
+get ["design","u1","b"]
+view feed
+drop empty
+drop feed

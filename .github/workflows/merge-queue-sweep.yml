@@ -1,0 +1,90 @@
+name: Merge queue sweep
+
+# GitHub does not cancel a merge_group run when the queue drops its group. When
+# an entry is removed, fails or is moved to the front, every group behind it is
+# rebuilt on a new base, and the old groups' Validate Bloom runs keep their
+# runners (Seldon heavy slots and hosted ones) until they finish. On 2026-12-02
+# 23 such runs held runners ahead of the live groups and had to be cancelled by
+# hand. Ported from OxyHQ/Mention's merge-queue-sweep.yml.
+#
+# Each queue entry is tested on its own `gh-readonly-queue/main/pr-<n>-<base>`
+# branch, so a `concurrency` group keyed on the ref can never match an old group
+# to its replacement (the base in the name changes), and expressions cannot cut
+# the PR number out of the ref. Nor would it catch an entry that left the queue.
+# So this sweep runs whenever the queue builds a group (every rebuild fires
+# `checks_requested`) and cancels each queued or running Validate Bloom
+# merge_group run whose commit is not the head commit of an entry the queue
+# holds now. The queue itself is the source of truth, not the queue branches:
+# GitHub leaves many of those behind (on 2026-12-03, 19 of them for 3 building
+# entries, some for pull requests merged days before), so a branch-based check
+# kept 6 of 22 superseded runs.
+#
+# Nothing here can hold up a merge: this workflow is not a required check (the
+# queue requires only `CI complete`), it only cancels runs whose group the queue
+# no longer holds, and it never cancels a run younger than two minutes, so a
+# group built after the queue was read is safe. If the queue cannot be read, or
+# lists no entry under test, the sweep cancels nothing; a failure while listing
+# runs only means fewer cancels.
+
+on:
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+  actions: write
+
+# One sweep at a time. A burst of group builds leaves one pending sweep, the
+# newest, which sees the newest queue.
+concurrency:
+  group: merge-queue-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Cancel superseded merge-queue runs
+    # Seconds of API calls: the light Seldon class while its route is healthy,
+    # hosted otherwise (oxy-infra runbook 70). A light job the router's watchdog
+    # cancels is not re-run; the next group build sweeps again.
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && 'seldon-ci-light' || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Cancel Validate Bloom runs whose queue group is gone
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          owner=${REPO%%/*}
+          name=${REPO#*/}
+          # The head commit of every entry in the queue now (the commit each
+          # group's run tests). Building entries are at the front, so the first
+          # 100 hold all of them. A failed query stops the step here.
+          live=$(gh api graphql -f owner="$owner" -f name="$name" -f query='
+            query($owner: String!, $name: String!) {
+              repository(owner: $owner, name: $name) {
+                mergeQueue(branch: "main") {
+                  entries(first: 100) { nodes { headCommit { oid } } }
+                }
+              }
+            }' --jq '.data.repository.mergeQueue.entries.nodes[].headCommit.oid // empty')
+          if [ -z "$live" ]; then
+            echo "No queue entry is under test; cancelling nothing."
+            exit 0
+          fi
+          cutoff=$(date -u -d '-2 minutes' +%Y-%m-%dT%H:%M:%SZ)
+          runs=$(for status in queued in_progress waiting pending requested; do
+            gh api --paginate \
+              "repos/$REPO/actions/workflows/validate.yml/runs?event=merge_group&status=$status&per_page=100" \
+              --jq '.workflow_runs[] | "\(.id) \(.created_at) \(.head_branch) \(.head_sha)"'
+          done | sort -u)
+          while read -r id created branch sha; do
+            [ -n "$id" ] || continue
+            [[ "$created" < "$cutoff" ]] || continue
+            if grep -qxF "$sha" <<<"$live"; then
+              continue
+            fi
+            echo "Cancelling Validate Bloom run $id ($branch @ $sha): the queue no longer holds this group"
+            gh api -X POST "repos/$REPO/actions/runs/$id/cancel" >/dev/null \
+              || echo "::warning::Could not cancel run $id"
+          done <<<"$runs"

@@ -555,6 +555,8 @@ export function createAppShellEngine() {
     });
     const drawerAvailable = hasNav && !wide;
     const isOpen = open && drawerAvailable;
+    const nativeReveal = drawerStyle === 'reveal' && drawerAvailable && Platform.OS !== 'web';
+    const [drawerHeld, setDrawerHeld] = useState(isOpen);
     // The drawer's open amount: `reveal` always animates it; the `overlay`
     // drawer only under `drawerSwipe` (see "the drawer's open amount" below).
     const reveal = useSharedValue(isOpen ? 1 : 0);
@@ -570,13 +572,7 @@ export function createAppShellEngine() {
     const [openRequests, setOpenRequests] = useState(0);
     const requestOpen = useCallback(
       (next: boolean) => {
-        if (
-          drawerStyle === 'reveal' &&
-          drawerAvailable &&
-          Platform.OS !== 'web' &&
-          !reducedMotion &&
-          next !== isOpen
-        ) {
+        if (nativeReveal && !reducedMotion && next !== isOpen) {
           const target = next ? 1 : 0;
           revealRequested.current = target;
           // Synchronously, so the motion is under way on the UI thread before
@@ -584,13 +580,20 @@ export function createAppShellEngine() {
           // an assignment's own trip to the UI thread (a microtask) leaves.
           executeOnUIRuntimeSync((to: number) => {
             'worklet';
-            reveal.value = withTiming(to, { duration: REVEAL_MS, easing: REVEAL_EASE });
+            reveal.value = withTiming(
+              to,
+              { duration: REVEAL_MS, easing: REVEAL_EASE },
+              (finished) => {
+                if (finished && to === 0) runOnJS(setDrawerHeld)(false);
+              },
+            );
           })(target);
+          if (next) setDrawerHeld(true);
           setOpenRequests((count) => count + 1);
         }
         setOpen(next);
       },
-      [drawerStyle, drawerAvailable, reducedMotion, isOpen, reveal, setOpen],
+      [nativeReveal, reducedMotion, isOpen, reveal, setOpen],
     );
     // The drawer always opens the full panel, whatever the in-flow variant.
     const drawerSidebar = sidebar
@@ -823,6 +826,8 @@ export function createAppShellEngine() {
       plainNavFlushes(contentAligned, panelHost) && flowSidebar?.surface === 'plain' && !showTopBar;
     const dockedNav = navInFlow && flowSidebar?.surface === 'docked';
     const navFlush = navInFlow && (railNav || dockedNav || plainFrame);
+    const alignNavTop = panelHost && framed && plainFrame && !railNav && sidebar?.alignTopToPanels;
+    const flushTop = navFlush && !alignNavTop;
     // A rail belongs to the window edge; the adjacent content keeps its frame.
     const regionOuter = framed || (navInFlow && (!navFlush || railNav)) ? gutter : 0;
     // `frameInset` moves the framed region's window edges, one at a time; the
@@ -843,7 +848,7 @@ export function createAppShellEngine() {
     // Where the row places its first child, from the window's edges: a docked
     // navigation's peek floats `inset` from the window, not from its slot.
     const rowPadStart = panelHost ? (navFlush ? 0 : outerStart) : navFlush || canvas ? 0 : gutter;
-    const rowPadTop = panelHost ? (navFlush ? 0 : outerTop) : navFlush || canvas ? 0 : gutter;
+    const rowPadTop = panelHost ? (flushTop ? 0 : outerTop) : navFlush || canvas ? 0 : gutter;
     const rowPadBottom = panelHost ? (navFlush ? 0 : outerBottom) : navFlush || canvas ? 0 : gutter;
     const canvasNavPad = !doc && canvas && !navFlush;
     // Hidden, a flush navigation leaves the frame's own start inset behind,
@@ -1366,38 +1371,46 @@ export function createAppShellEngine() {
       () => (revealAvailable ? reveal.value : 0),
       [revealAvailable, reveal],
     );
-    // A swiped `overlay` drawer stays mounted while it is visible but not open:
-    // dragged out from the edge before the release lands, or sliding away after
-    // it closed. Set during render on the closing edge, so no frame unmounts it.
-    const [overlayHeld, setOverlayHeld] = useState(false);
-    const [wasOpen, setWasOpen] = useState(isOpen);
-    if (swipeOverlay && wasOpen !== isOpen) {
-      setWasOpen(isOpen);
-      if (!isOpen) setOverlayHeld(true);
-    }
+    // Both native drawers keep their contents while a finger or a closing
+    // animation can expose them. At rest only the lightweight reveal host
+    // needs to be ready for the next press or gesture.
+    const holdDrawerWhileMoving = nativeReveal || swipeOverlay;
     useEffect(() => {
       const target = isOpen && (drawerStyle === 'reveal' || swipeOverlay) ? 1 : 0;
+      if (target && holdDrawerWhileMoving) setDrawerHeld(true);
       // A request already moving the drawer there (`requestOpen`) is left to run.
       const requested = revealRequested.current;
       revealRequested.current = null;
       if (requested === target) return;
       // The browser interpolates web frames; native keeps its UI-thread timing.
-      if (Platform.OS === 'web' || reducedMotion || (swipeOverlay && reveal.value === target)) {
+      if (
+        Platform.OS === 'web' ||
+        reducedMotion ||
+        (holdDrawerWhileMoving && reveal.value === target)
+      ) {
         reveal.value = target;
-        if (swipeOverlay && target === 0) setOverlayHeld(false);
+        if (target === 0) setDrawerHeld(false);
         return;
       }
       reveal.value = withTiming(
         target,
         { duration: REVEAL_MS, easing: REVEAL_EASE },
-        swipeOverlay && target === 0
+        holdDrawerWhileMoving && target === 0
           ? (finished) => {
               'worklet';
-              if (finished) runOnJS(setOverlayHeld)(false);
+              if (finished) runOnJS(setDrawerHeld)(false);
             }
           : undefined,
       );
-    }, [isOpen, drawerStyle, swipeOverlay, reducedMotion, reveal, openRequests]);
+    }, [
+      isOpen,
+      drawerStyle,
+      swipeOverlay,
+      holdDrawerWhileMoving,
+      reducedMotion,
+      reveal,
+      openRequests,
+    ]);
     const settleSwipe = useCallback(
       (next: boolean) => {
         if (next !== isOpen) setOpen(next);
@@ -1405,9 +1418,9 @@ export function createAppShellEngine() {
       },
       [isOpen, setOpen],
     );
-    const holdOverlay = useCallback(() => {
-      if (swipeOverlay) setOverlayHeld(true);
-    }, [swipeOverlay]);
+    const holdDrawer = useCallback(() => {
+      if (holdDrawerWhileMoving) setDrawerHeld(true);
+    }, [holdDrawerWhileMoving]);
     const swipeGestures = useDrawerSwipe({
       swipe: swipeEnabled,
       available: drawerAvailable,
@@ -1419,7 +1432,7 @@ export function createAppShellEngine() {
       progress: reveal,
       start: swipeStart,
       reducedMotion,
-      onOpenDragStart: holdOverlay,
+      onOpenDragStart: holdDrawer,
       onSettle: settleSwipe,
     });
     const overlayDrawerStyle = useAnimatedStyle(
@@ -1441,17 +1454,27 @@ export function createAppShellEngine() {
       );
     // Clip immediately on open; release overflow after the closing transition.
     // A bounded Deck still owns document horizontal scrolling while at rest.
+    const revealProperties = [
+      'transform',
+      'border-radius',
+      'opacity',
+      'padding-top',
+      'padding-bottom',
+      'margin-top',
+      'margin-bottom',
+      'top',
+      'bottom',
+    ];
     const revealTransition: WebCssStyle | null =
       Platform.OS === 'web'
         ? {
-            transitionProperty:
-              'transform, border-radius, opacity, padding-top, padding-bottom, top, bottom, overflow',
-            transitionDuration: `${Array(7)
-              .fill(!revealAvailable || reducedMotion ? '0ms' : `${REVEAL_MS}ms`)
+            transitionProperty: `${revealProperties.join(',')},overflow`,
+            transitionDuration: `${revealProperties
+              .map(() => (!revealAvailable || reducedMotion ? '0ms' : `${REVEAL_MS}ms`))
               .join(
                 ',',
               )},${!revealAvailable || isOpen || reducedMotion ? '0ms' : `${REVEAL_MS}ms`}`,
-            transitionTimingFunction: `${Array(7).fill('cubic-bezier(0.42, 0, 0.58, 1)').join(',')},steps(1,end)`,
+            transitionTimingFunction: `${revealProperties.map(() => 'cubic-bezier(0.42, 0, 0.58, 1)').join(',')},steps(1,end)`,
             transitionBehavior: 'allow-discrete',
           }
         : null;
@@ -1503,6 +1526,20 @@ export function createAppShellEngine() {
       }),
       [revealAmount, dir, revealOffset],
     );
+    // The revealed workspace is a rounded card inside the shell's safe frame.
+    // The rail already clears the same gutter; shrink the page rather than padding its content.
+    const workspaceRevealGutter = variant === 'dashboard' && panelHost ? revealGutter : 0;
+    const workspacePageInsets = useAnimatedStyle(
+      () => ({
+        marginTop: workspaceRevealGutter * revealAmount.value,
+        marginBottom: flowBottomBar ? 0 : workspaceRevealGutter * revealAmount.value,
+      }),
+      [workspaceRevealGutter, revealAmount, flowBottomBar],
+    );
+    const workspaceBarsInsets = useAnimatedStyle(() => {
+      const inset = workspaceRevealGutter * revealAmount.value;
+      return flowBottomBar ? { marginBottom: inset } : { top: inset, bottom: inset };
+    }, [workspaceRevealGutter, revealAmount, flowBottomBar]);
     const veilStyle = useAnimatedStyle(() => ({ opacity: revealAmount.value }), [revealAmount]);
 
     const navHostWidth = navContentWidth + (canvasNavPad ? gutter : 0);
@@ -1579,7 +1616,7 @@ export function createAppShellEngine() {
               '--bloom-nav-overlay-border': navigationChrome.border,
               '--bloom-nav-overlay-shadow': navigationChrome.shadow,
             } as WebCssStyle,
-            doc ? stickyRail(navFlush ? 0 : gutter) : null,
+            doc ? stickyRail(navFlush ? rowPadTop : gutter) : null,
             navPeekLayer,
           ]}
         >
@@ -1593,7 +1630,7 @@ export function createAppShellEngine() {
           testID={testID ? `${testID}-navigation` : undefined}
           style={[
             { flexShrink: 0 },
-            doc ? stickyRail(navFlush ? 0 : gutter) : null,
+            doc ? stickyRail(navFlush ? rowPadTop : gutter) : null,
             navSlotStyle,
             navPeekLayer,
           ]}
@@ -1624,7 +1661,7 @@ export function createAppShellEngine() {
           testID={testID ? `${testID}-navigation` : undefined}
           style={[
             { flexShrink: 0 },
-            doc ? stickyRail(navFlush ? 0 : gutter) : null,
+            doc ? stickyRail(navFlush ? rowPadTop : gutter) : null,
             canvasNavPad
               ? {
                   paddingTop: gutter,
@@ -1647,7 +1684,7 @@ export function createAppShellEngine() {
     // on the web does not draw.
     const bodyInset = panelHost
       ? navFlush
-        ? { paddingTop: outerTop, paddingBottom: outerBottom }
+        ? { paddingTop: flushTop ? outerTop : 0, paddingBottom: outerBottom }
         : {}
       : plainFrame || railNav
         ? { paddingTop: gutter, paddingBottom: gutter }
@@ -1867,7 +1904,7 @@ export function createAppShellEngine() {
       </>
     );
     const drawerRegion =
-      drawerAvailable && (isOpen || (swipeOverlay && overlayHeld)) && drawerSidebar ? (
+      drawerAvailable && (isOpen || (swipeOverlay && drawerHeld)) && drawerSidebar ? (
         <Portal>
           <OverlayRoot>
             {swipeGestures.drawer ? (
@@ -1903,7 +1940,7 @@ export function createAppShellEngine() {
       ...(panelHost
         ? navFlush
           ? {
-              paddingTop: 0,
+              paddingTop: rowPadTop,
               paddingBottom: 0,
               paddingInlineStart: 0,
               paddingInlineEnd: outerEnd,
@@ -1967,10 +2004,8 @@ export function createAppShellEngine() {
               ]}
             >
               {drawerAvailable && drawerSidebar ? (
-                // Laid out while closed, so opening changes no layout: the rail's
-                // opacity is 0 at rest (nothing is drawn), and the open amount
-                // moves only opacity and transforms. The host never flattens, so
-                // its accessibility toggling moves no children.
+                // The reveal frame retains its geometry while closed. Native
+                // mounts the sidebar itself for the reveal and releases it at rest.
                 <View
                   ref={revealDrawerRef}
                   collapsable={false}
@@ -1995,8 +2030,15 @@ export function createAppShellEngine() {
                     // own to clear wherever the frame leaves them, exactly as the
                     // portaled overlay drawer does. Without `safeArea` the pages
                     // own their edges, and the drawer ran under the status bar.
-                    paddingTop: revealGutter + insets.top - frameTopInset,
-                    paddingBottom: revealGutter + insets.bottom - frameBottomInset,
+                    paddingTop:
+                      revealGutter +
+                      Math.max(0, insets.top - Math.max(inheritedSafeArea.top, frameTopInset)),
+                    paddingBottom:
+                      revealGutter +
+                      Math.max(
+                        0,
+                        insets.bottom - Math.max(inheritedSafeArea.bottom, frameBottomInset),
+                      ),
                     paddingInlineStart: revealGutter / 2,
                   }}
                 >
@@ -2012,7 +2054,7 @@ export function createAppShellEngine() {
                       railStyle,
                     ]}
                   >
-                    {drawerSidebar && (
+                    {(!nativeReveal || isOpen || drawerHeld) && (
                       <SidebarSlot
                         {...drawerSidebar}
                         mobile
@@ -2040,7 +2082,7 @@ export function createAppShellEngine() {
                   revealTransition,
                   feedChromeTransition,
                   variant === 'feed' ? feedPageStyle : pageStyle,
-                  variant === 'feed' ? feedInsetsStyle : null,
+                  variant === 'feed' ? feedInsetsStyle : workspacePageInsets,
                 ]}
               >
                 <View
@@ -2115,7 +2157,7 @@ export function createAppShellEngine() {
                   },
                   revealTransition,
                   variant === 'feed' ? feedPageStyle : pageStyle,
-                  flowBottomBar ? null : variant === 'feed' ? feedBarsStyle : { top: 0, bottom: 0 },
+                  variant === 'feed' ? (flowBottomBar ? null : feedBarsStyle) : workspaceBarsInsets,
                 ]}
               >
                 {bars}

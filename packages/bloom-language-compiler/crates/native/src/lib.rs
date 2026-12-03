@@ -562,9 +562,10 @@ pub fn load_with_std(dir: &Path, std: &[&str]) -> Result<Program, Vec<Problem>> 
 }
 
 /// The standard library modules a module's Bloom code calls into: `JSON`'s coders read `URL`s
-/// and `Date`s (`Time`). `--std JSON` brings them.
+/// and `Date`s (`Time`), and log an `@unknownCase` enum's unknown values (`Logger`). `--std JSON`
+/// brings them.
 const STD_DEPENDS: &[(&str, &[&str])] = &[
-    ("JSON", &["Core", "URL", "Time"]),
+    ("JSON", &["Core", "URL", "Time", "Logger"]),
     ("URL", &["Core"]),
     ("Time", &["Core", "Localization"]),
     ("Localization", &["Core"]),
@@ -668,6 +669,9 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
             .flatten()
             .filter_map(|e| e.ok().map(|e| e.path()))
             .filter(|p| p.extension().is_some_and(|x| x == "bloom"))
+            .filter(|p| {
+                !p.file_name().is_some_and(|n| bloom_lang::package::is_manifest(&n.to_string_lossy()))
+            })
             .collect();
         paths.sort();
         sets.push((module_name, paths, false));

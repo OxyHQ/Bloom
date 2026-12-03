@@ -57,6 +57,19 @@ export type VectorLoopTracks = {
 const loops = new Map<string, VectorLoop<{ drawing: VectorFrame }>>();
 let held = 0;
 
+/** A private grid for a one-off player or a new entry in the shared live-frame cache. */
+export function createVectorLoop<Frame extends { drawing: VectorFrame }>(
+  duration: number,
+): VectorLoop<Frame> {
+  const length = Math.max(1, Math.round(duration * VECTOR_LOOP_FPS));
+  return {
+    duration,
+    frames: Array.from({ length }, () => undefined),
+    drawn: 0,
+    characters: 0,
+  };
+}
+
 /** The loop of the avatar whose frame recipe is `key`, with an idle clip of `duration` seconds. */
 export function vectorLoop<Frame extends { drawing: VectorFrame }>(
   key: string,
@@ -68,13 +81,7 @@ export function vectorLoop<Frame extends { drawing: VectorFrame }>(
     loops.set(key, known);
     return known as VectorLoop<Frame>;
   }
-  const length = Math.max(1, Math.round(duration * VECTOR_LOOP_FPS));
-  const loop: VectorLoop<Frame> = {
-    duration,
-    frames: Array.from({ length }, () => undefined),
-    drawn: 0,
-    characters: 0,
-  };
+  const loop = createVectorLoop<Frame>(duration);
   loops.set(key, loop);
   return loop;
 }

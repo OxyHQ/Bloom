@@ -67,3 +67,12 @@ public struct Listing: Hashable {
 }
 
 public func listingOf(_ thread: Thread) -> Listing { thread }
+
+/// A list read from a passed TS value and written in place: copied first (`crate::cow`), so the
+/// TS object's array never changes.
+public func withRoot(_ thread: Thread) -> Int {
+  let topic: Topic = thread
+  var notes = topic.root.replies
+  notes.append(topic.root)
+  return notes.count
+}

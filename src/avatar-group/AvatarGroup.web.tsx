@@ -10,6 +10,7 @@ import { useHoverIntent } from '../hover-card/use-hover-intent';
 import { useMessages } from '../locale/messages';
 import { UserHoverCard } from '../user-hover-card';
 import { AvatarGroupBase, getItemName, type AvatarGroupCellHoverHandlers } from './AvatarGroupBase';
+import { renderAvatarGroupMasks } from './AvatarGroupMasks.web';
 import { AVATAR_GROUP_MESSAGES } from './messages';
 import type { AvatarGroupItem, AvatarGroupProps } from './types';
 
@@ -73,7 +74,11 @@ const AvatarGroupWebComponent: React.FC<AvatarGroupProps> = (props) => {
 
   return (
     <>
-      <AvatarGroupBase {...props} hoverHandlers={hoverHandlers} />
+      <AvatarGroupBase
+        {...props}
+        hoverHandlers={hoverHandlers}
+        renderMasks={renderAvatarGroupMasks}
+      />
       {hoverCard && target ? (
         <HoverCardPanel
           open={open}

@@ -1,3 +1,4 @@
+import { ScrollEdgeMask } from '../layout/ScrollEdgeMask';
 import { ScrollArea } from '../layout/ScrollArea';
 import { ScrollEdgeFade, useHorizontalScrollEdges } from '../layout/ScrollEdgeFade';
 import { webDataSet } from '../styles/web-data';
@@ -466,6 +467,7 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
     dragTranslation,
     variant = 'underline',
     fullWidth = false,
+    fadeMode = 'overlay',
     label,
     children,
     style,
@@ -990,6 +992,7 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
     />
   );
 
+  const EdgeHost = fadeMode === 'mask' ? ScrollEdgeMask : View;
   return (
     <TabsContext.Provider value={contextValue}>
       {fullWidth ? (
@@ -1008,7 +1011,10 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
       ) : (
         // The host carries the edge fades: a strip wider than its viewport shows
         // where more tabs hide, so a clipped trigger reads as "scroll", not "cut off".
-        <View style={{ position: 'relative', flexShrink: 0, maxWidth: '100%' }}>
+        <EdgeHost
+          style={{ position: 'relative', flexShrink: 0, maxWidth: '100%' }}
+          {...(fadeMode === 'mask' ? { start: edges.canScrollStart, end: edges.canScrollEnd } : {})}
+        >
           <ScrollArea
             ref={scrollRef}
             {...stripA11y}
@@ -1038,13 +1044,13 @@ const TabsBarComponent = forwardRef<TabsDragController, TabsProps>(function Tabs
             {children}
             {isUnderline ? indicator : null}
           </ScrollArea>
-          {edges.canScrollStart ? (
+          {fadeMode === 'overlay' && edges.canScrollStart ? (
             <ScrollEdgeFade edge="start" testID={testID ? `${testID}-fade-start` : undefined} />
           ) : null}
-          {edges.canScrollEnd ? (
+          {fadeMode === 'overlay' && edges.canScrollEnd ? (
             <ScrollEdgeFade edge="end" testID={testID ? `${testID}-fade-end` : undefined} />
           ) : null}
-        </View>
+        </EdgeHost>
       )}
     </TabsContext.Provider>
   );
