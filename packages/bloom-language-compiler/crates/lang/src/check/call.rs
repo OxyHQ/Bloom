@@ -5530,9 +5530,32 @@ pub(super) fn js_spelling(
         bare = inner;
     }
     let recv_text = text(bare.span);
+    // A subscript's receiver as written: `(xs ?? []).slice(0, 5)` is `(xs ?? [])[0..<5]`, never
+    // `xs ?? [][0..<5]` (the slice of `[]`). A receiver of `.member` is a postfix operand already.
+    let postfix = text(receiver.span);
     let plain: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_none() && !a.spread).collect();
     let unlabelled = plain.len() == call.args.len();
     let arg = |i: usize| plain.get(i).map(|a| text(a.value.span));
+    // A range's bound: in parentheses unless it is one operand already (`xs.slice(a ?? 0, n)` is
+    // `xs[(a ?? 0)..<n]`; `a ?? 0..<n` is `a ?? (0..<n)`).
+    let bound = |i: usize| {
+        plain.get(i).map(|a| {
+            let operand = matches!(
+                a.value.kind,
+                ExprKind::Int(_)
+                    | ExprKind::Float(_)
+                    | ExprKind::Name(_)
+                    | ExprKind::Paren(_)
+                    | ExprKind::Field(..)
+                    | ExprKind::OptField(..)
+                    | ExprKind::Index(..)
+                    | ExprKind::OptIndex(..)
+                    | ExprKind::Call(_)
+                    | ExprKind::Force(_)
+            );
+            if operand { text(a.value.span) } else { format!("({})", text(a.value.span)) }
+        })
+    };
     // The call from its member's name to its end, as written.
     let tail = |name: &str, args: String| -> String { format!("{name}({args})") };
     let trailing = call.trailing.is_some();
@@ -5568,11 +5591,13 @@ pub(super) fn js_spelling(
             ("firstIndex(of:)", tail("firstIndex", format!("of: {}", arg(0)?)))
         }
         (Ty::List(_), "at", 1, true) => ("element(at:)", tail("element", format!("at: {}", arg(0)?))),
-        (Ty::List(_), "slice", 2, true) => ("xs[a..<b]", format!("@{recv_text}[{}..<{}]", arg(0)?, arg(1)?)),
-        (Ty::Str | Ty::Strings(_), "slice", 2, true) => {
-            ("s[a..<b]", format!("@{recv_text}[{}..<{}]", arg(0)?, arg(1)?))
+        (Ty::List(_), "slice", 2, true) => {
+            ("xs[a..<b]", format!("@{postfix}[{}..<{}]", bound(0)?, bound(1)?))
         }
-        (Ty::Str | Ty::Strings(_), "slice", 1, true) => ("s[a...]", format!("@{recv_text}[{}...]", arg(0)?)),
+        (Ty::Str | Ty::Strings(_), "slice", 2, true) => {
+            ("s[a..<b]", format!("@{postfix}[{}..<{}]", bound(0)?, bound(1)?))
+        }
+        (Ty::Str | Ty::Strings(_), "slice", 1, true) => ("s[a...]", format!("@{postfix}[{}...]", bound(0)?)),
         // A JS match array has no Swift spelling to rewrite to: said, not fixed.
         (Ty::Str | Ty::Strings(_), "match", 1, true) => {
             ("firstMatch(of:)` or `matches(of:)` with a `Regex", "!".into())
