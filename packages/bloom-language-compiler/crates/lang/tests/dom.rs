@@ -35,6 +35,25 @@ fn build(root: &Path, file: &str, options: &Options) -> bloom_lang::Output {
     compile(&source, &path.to_string_lossy(), options)
 }
 
+#[test]
+fn grouped_row_parts_are_emitted_as_dom_modifiers() {
+    let source = r#"view Row {
+      body {
+        GroupedSectionItem("Device")
+          .leadingView(Text("Phone"))
+          .description("System")
+          .descriptionLines(0)
+          .value("Android")
+          .chevron()
+      }
+    }"#;
+    let out = compile(source, "Row.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for modifier in ["leadingView", "descriptionLines", "value", "chevron"] {
+        assert!(out.code.contains(&format!("m${modifier}(")), "{}", out.code);
+    }
+}
+
 /// ADR 0004's bench screen: Settings → Notifications.
 fn settings(test: &str) -> String {
     let source = include_str!("../../../bench/noreact/app/Sources/Settings/NotificationSettings.bloom");

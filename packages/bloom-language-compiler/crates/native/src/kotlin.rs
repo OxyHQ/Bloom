@@ -558,6 +558,7 @@ const SWIFT_SPELLED: &[&str] =
 const NODES: &[&str] = &[
     "Text",
     "Icon",
+    "IconCircle",
     "Avatar",
     "AvatarGroup",
     "Image",
@@ -598,6 +599,7 @@ const NODES: &[&str] = &[
     "TextEditor",
     "Menu",
     "Row",
+    "Card",
     "Section",
     "Item",
     "ErrorBoundary",
@@ -643,6 +645,9 @@ fn node_owns(node: &str, name: &str) -> bool {
             // A menu's `.label` names it (not the screen's chrome); a menu row's `.subtitle` is its own.
             | ("Menu", "label")
             | ("Item", "subtitle")
+            // A card's padding is inside its fill and border (React Native's style), and its
+            // `.clipped()` clips its content to its corner, not its shadow.
+            | ("Card", "padding" | "clipped")
     )
 }
 
@@ -673,11 +678,16 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Menu", "menuStyle") => "MenuStyle",
         ("Item", "iconSize") => "IconSize",
         ("Item", "iconForeground") => "Colors",
-        ("Icon", "size") => "IconSize",
+        ("Icon" | "IconCircle", "size") => "IconSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
+        ("Button", "linkTone") => "LinkTone",
         ("Tabs", "style") => "TabsStyle",
         ("Tabs", "pressOpenTab") => "PressOpenTab",
+        ("Card", "style") => "CardStyle",
+        ("Card", "radius") => "Corner",
+        ("Card", "elevation") => "CardElevation",
+        ("Card", "outline") => "CardBorder",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
         (_, "textCase") => "TextCase",
@@ -3900,6 +3910,12 @@ impl<'a> Emitter<'a> {
             return false;
         }
         let Some(chain) = unwind(root) else { return false };
+        // `Deferred(after: load())` at the root: its effect and its state, as `.task`'s.
+        if chain.name == "Deferred"
+            && chain.call.args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == "after"))
+        {
+            return false;
+        }
         !chain.mods.iter().any(|(name, _)| matches!(*name, "task" | "onChange" | "onAppear" | "id"))
     }
 
@@ -5525,6 +5541,46 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// `Deferred(after: load()) { … } placeholder: { … }`: the content is a static call here, but
+    /// the placeholder stays until `load()` has finished (a failure too), run once in a
+    /// `LaunchedEffect`. A value with no Kotlin form (a TS promise) is reported, and the content
+    /// drawn at once so the file still compiles.
+    fn deferred_after(
+        &mut self,
+        after: &Expr,
+        content: &Closure,
+        placeholder: Option<&Closure>,
+        indent: usize,
+        outer: Option<&str>,
+    ) -> String {
+        let wait = match self.ty_of(after) {
+            // A Bloom `async` call: a suspend call, awaited where it stands.
+            Some(Ty::Async(_)) => self.expr(after),
+            // A platform promise (Concurrency's `Pending<T>`) held in a value: the runtime's `await`.
+            Some(Ty::Foreign(text))
+                if text.contains("Promise") && !matches!(after.kind, ExprKind::Call(_)) =>
+            {
+                format!("{}.await()", wrap_postfix(&self.expr(after)))
+            }
+            _ => {
+                let _ = self.unsupported(
+                    after.span,
+                    "`Deferred(after:)` of a value with no Kotlin form (a TS promise)",
+                );
+                return self.view_block(&content.body, indent, outer);
+            }
+        };
+        self.fresh += 1;
+        let name = format!("settled{}", self.fresh);
+        let (p, q, r) = (pad(indent), pad(indent + 1), pad(indent + 2));
+        let content = self.view_block(&content.body, indent + 2, outer);
+        let placeholder =
+            placeholder.map(|c| self.view_block(&c.body, indent + 2, outer)).unwrap_or_default();
+        format!(
+            "{p}run {{\n{q}var {name} by remember {{ mutableStateOf(false) }}\n{q}LaunchedEffect(Unit) {{\n{r}bloomTry {{ {wait} }}\n{r}{name} = true\n{q}}}\n{q}if ({name}) {{\n{content}{q}}} else {{\n{placeholder}{q}}}\n{p}}}\n"
+        )
+    }
+
     /// A view expression (a node or view call with its modifiers), drawn at `indent`.
     fn view_expr(&mut self, e: &Expr, indent: usize, outer: Option<&str>) -> Option<String> {
         if let Some(drawn) = self.content_expr(e, indent, outer) {
@@ -5533,6 +5589,31 @@ impl<'a> Emitter<'a> {
         let chain = unwind(e)?;
         for call in &chain.variants {
             self.untyped_variant(call, false);
+        }
+        // `Deferred { X(…) } placeholder: { … }`: a lazy view is a static call on native (one APK,
+        // as Metro inlines `import()`), so the content is drawn at once and the placeholder never.
+        if chain.name == "Deferred"
+            && let Some(content) = &chain.call.trailing
+            && let Some(bloom_lang::backend::CallRes::Deferred) =
+                self.file.checked.calls.get(&root_call(e).map_or(e.id, |r| r.id))
+        {
+            if let Some((name, call)) = chain.mods.first() {
+                let what = format!("`.{name}` on `Deferred`");
+                let p = pad(indent);
+                return Some(format!("{p}{}\n", self.unsupported(call.callee.span, what)));
+            }
+            if let Some(after) =
+                chain.call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "after"))
+            {
+                let placeholder = chain.call.args.iter().find_map(|a| match &a.value.kind {
+                    ExprKind::Closure(c) if a.label.as_ref().is_some_and(|l| l.name == "placeholder") => {
+                        Some(c)
+                    }
+                    _ => None,
+                });
+                return Some(self.deferred_after(&after.value, content, placeholder, indent, outer));
+            }
+            return Some(self.view_block(&content.body, indent, outer));
         }
         // `Embed(children)`: a view handed in (a `View` prop) drawn where it stands, as React draws
         // the element it holds. A React element (a TS value) has no Kotlin view and stays reported.
@@ -5818,6 +5899,11 @@ impl<'a> Emitter<'a> {
                 }
                 _ => node_mods.push((name, call)),
             }
+        }
+        // `.linkTone(…)` gives way to a `.tint(…)` beside it, as React Native's Button reads the link
+        // palette only with no tone set: the runtime's tint defaults to primary and can't tell.
+        if chain.name == "Button" && node_mods.iter().any(|(name, _)| *name == "tint") {
+            node_mods.retain(|(name, _)| *name != "linkTone");
         }
         // A dashed or dotted border (`.border(…).borderStyle(.dashed)`); `solid` is the default.
         if let Some(style) = border_style.filter(|s| s != "solid") {
@@ -6207,6 +6293,18 @@ impl<'a> Emitter<'a> {
     /// in the view's coroutine scope when it is `async`. Any other action (a closure, a
     /// closure-typed prop, a program function's `::f`) is passed as it is.
     fn press_action(&mut self, e: &Expr) -> String {
+        // `.onPress(c ? none : openAbout)`, `.onPress(c ? openA : openB)`: each branch a press of its
+        // own (a handler by name wrapped in a lambda), `none` no press; a lambda branch is
+        // parenthesised.
+        if let ExprKind::Ternary(c, a, b) = &e.kind {
+            let branch = |me: &mut Self, e: &Expr| match &e.kind {
+                ExprKind::None => "null".to_string(),
+                _ => lambda_value(me.press_action(e)),
+            };
+            let cond = self.expr(c);
+            let (a, b) = (branch(self, a), branch(self, b));
+            return format!("(if ({cond}) {a} else {b})");
+        }
         let text = self.expr(e);
         let handler = self
             .local_of(e)
@@ -6728,7 +6826,9 @@ impl<'a> Emitter<'a> {
         for a in call.args.iter().filter(|_| !runs) {
             let label = a.label.as_ref().map(|l| l.name.as_str());
             let text = match (node, label) {
-                ("Icon" | "Action", None) if positional == 0 => self.token_or_expr(node, "icon", &a.value),
+                ("Icon" | "IconCircle" | "Action", None) if positional == 0 => {
+                    self.token_or_expr(node, "icon", &a.value)
+                }
                 // `EdgeScrim(.bottom)`: the edge its colour is solid at, an `Edge`.
                 ("EdgeScrim", None) if positional == 0 => {
                     format!("edge = {}", self.token_or_expr(node, "edge", &a.value))
@@ -6779,6 +6879,12 @@ impl<'a> Emitter<'a> {
                 }
                 // `Grid(cells…)`, `Grid(xs.map { … })`: its cells are its content.
                 ("Grid", None) => {
+                    positional += 1;
+                    children.push(&a.value);
+                    continue;
+                }
+                // `Card(VStack { … })`: its views are its content.
+                ("Card", None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
                     positional += 1;
                     children.push(&a.value);
                     continue;
@@ -6901,9 +7007,15 @@ impl<'a> Emitter<'a> {
         }
         // A `ScrollArea`'s `.contentMargins`, one padding each, in order.
         let mut content_margins: Vec<String> = Vec::new();
+        // A card's padding, inside its fill (`contentModifier`), in the order written.
+        let mut card_padding: Vec<String> = Vec::new();
         // The node's own modifiers, as its parameters.
         for (name, m) in mods {
             let arg = m.args.first();
+            if node == "Card" && *name == "padding" {
+                card_padding.push(self.layout_modifier(node, name, m));
+                continue;
+            }
             // `.refreshable({ refreshing: r, onRefresh: { … } })`: the list's `refreshing` and
             // `onRefresh`. (A binding, or Swift's `.refreshable { await … }`, not yet.)
             if node == "VirtualList" && *name == "refreshable" {
@@ -7181,6 +7293,34 @@ impl<'a> Emitter<'a> {
                     self.unsupported(m.callee.span, format!("a menu's `.{name}`"));
                     continue;
                 }
+                // The card's rung by default (`panel` is the same 20 on a phone; `concentric` is the
+                // web's).
+                ("Card", "radius", Some(a))
+                    if matches!(
+                        self.file.checked.swift_tokens.get(&a.value.id).map(String::as_str).or(
+                            match &a.value.kind {
+                                ExprKind::ImplicitMember(m) => Some(m.name.as_str()),
+                                _ => None,
+                            }
+                        ),
+                        Some("panel" | "concentric")
+                    ) =>
+                {
+                    continue;
+                }
+                ("Card", "tint", Some(a)) if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "neutral") =>
+                {
+                    continue;
+                }
+                ("Card", "elevation", Some(a)) if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "floating") =>
+                {
+                    self.unsupported(a.value.span, "a card's `floating` elevation");
+                    continue;
+                }
+                ("Card", "tint" | "align" | "justify" | "cornerCurve", _) => {
+                    self.unsupported(m.callee.span, format!("a card's `.{name}`"));
+                    continue;
+                }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
                 ("FollowButton", "material" | "iconOnly", _) => {
                     self.unsupported(m.callee.span, format!("the follow button's `.{name}()`"));
@@ -7292,6 +7432,10 @@ impl<'a> Emitter<'a> {
                 other => other,
             };
             args.push(format!("{param} = {value}"));
+        }
+        if !card_padding.is_empty() {
+            card_padding.reverse();
+            args.push(format!("contentModifier = Modifier{}", card_padding.concat()));
         }
         if !children.is_empty() {
             let mut inner = String::new();
@@ -8859,6 +9003,8 @@ impl<'a> Emitter<'a> {
                 let name = if *hex { "bloomHexColor" } else { "bloomColor" };
                 return format!("{name}({})", args.join(", "));
             }
+            // `preload(X)`: one APK holds every view, so there is nothing to load.
+            Some(bloom_lang::backend::CallRes::Preload) => return "Unit".into(),
             // `Int(x)` / `Double(n)` of a number: `Int` truncates toward zero (Kotlin's `toLong`
             // of a Double does), `Double` is the number itself.
             Some(bloom_lang::backend::CallRes::Convert { int }) if call.args.len() == 1 => {

@@ -53,7 +53,7 @@ pub enum Status {
     NeedsReview,
     /// Left as `.tsx`: the reasons say why.
     Refused,
-    /// Not an embedded-language module (no `@oxy.so/bloom-language` import).
+    /// Not an embedded-language module (no `@oxy.so/bloom-language` import, no `.bloom` one).
     Skipped,
 }
 
@@ -138,7 +138,15 @@ pub fn adopt(bloom: &str, filename: &str, options: &bloom_lang::Options) -> Migr
 
 /// Whether `source` is written in the embedded language.
 pub fn is_language_module(source: &str) -> bool {
-    source.contains("'@oxy.so/bloom-language") || source.contains("\"@oxy.so/bloom-language")
+    source.contains("'@oxy.so/bloom-language")
+        || source.contains("\"@oxy.so/bloom-language")
+        // A module that draws a `.bloom` module's views as JSX (a route rendering its screen,
+        // `import { WelcomeScreen } from '@/components/WelcomeScreen.bloom'`) is the language's too.
+        || source.lines().any(|line| {
+            let line = line.trim_start();
+            (line.starts_with("import ") || line.starts_with("} from ") || line.starts_with("export "))
+                && (line.contains(".bloom'") || line.contains(".bloom\""))
+        })
 }
 
 /// Migrates one module. `filename` is the `.tsx` path (relative to

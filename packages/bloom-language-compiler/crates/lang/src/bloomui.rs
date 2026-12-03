@@ -829,6 +829,7 @@ pub fn lower(
                 alias: None,
                 span,
             }]),
+            lazy: false,
             source,
             source_span: span,
             span,

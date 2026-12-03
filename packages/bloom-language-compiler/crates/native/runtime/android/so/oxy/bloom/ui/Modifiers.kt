@@ -369,14 +369,16 @@ fun Modifier.bloomAspectRatio(ratio: Double): Modifier =
  * `.onLongPress { }` on the same view, one gesture of both (Compose's `combinedClickable`): a hold
  * runs the long press and not the tap. Either records the view's bounds ([PressAnchor]), which a
  * host presents a menu from. With `.onDoubleTap { }`, a second tap runs it and not the tap.
+ * `.onPress(cond ? none : { … })` gives an optional press: `null` with no long press or double tap
+ * is no press at all, as React Native's host without an `onPress`.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun Modifier.bloomOnPress(
-  action: () -> Unit,
+  action: (() -> Unit)?,
   onLongPress: (() -> Unit)? = null,
   onDoubleTap: (() -> Unit)? = null,
   pressFade: Float? = null,
-): Modifier = composed {
+): Modifier = if (action == null && onLongPress == null && onDoubleTap == null) this else composed {
   val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
   val anchor = { placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) } }
   val tick = rememberLongPressTick()
@@ -395,7 +397,7 @@ fun Modifier.bloomOnPress(
   if (onLongPress == null && onDoubleTap == null) {
     then(faded).onPlaced { placed[0] = it }.clickable(interactionSource = source, indication = null) {
       anchor()
-      action()
+      action?.invoke()
     }
   } else {
     // `.onDoubleTap`: a tap then waits out the double-tap window before it runs.
@@ -413,7 +415,7 @@ fun Modifier.bloomOnPress(
       onDoubleClick = onDoubleTap,
     ) {
       anchor()
-      action()
+      action?.invoke()
     }
   }
 }
@@ -568,6 +570,14 @@ object Environment {
         trailing = if (rtl) left else right,
       )
     }
+
+  /** `@Environment(\.pathname)`: the path of the route in front (`/`, `/post/42`); `/` outside a navigator. */
+  val pathname: String
+    @androidx.compose.runtime.Composable get() = LocalNavigator.current.pathname
+
+  /** `Redirect(to:)`'s navigator: the one the view is drawn in (a no-op one outside any). */
+  val navigator: BloomNavigator
+    @androidx.compose.runtime.Composable get() = LocalNavigator.current
 
   /** `@Environment(\.openURL)`'s opener: whether an app took the link (`false`: none could). */
   val openUri: (String) -> Boolean

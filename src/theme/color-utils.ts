@@ -57,9 +57,15 @@ export function parseRgba(color: string): RgbaChannels | null {
     if ([r, g, b].some((v) => Number.isNaN(v))) return null;
     return { r, g, b, a: 1 };
   }
-  const match = /rgba?\(([^)]+)\)/i.exec(trimmed);
-  if (!match || match[1] === undefined) return null;
-  const raw = match[1].split(/[\s,/]+/).filter(Boolean);
+  const opening = /rgba?\((?=[^)])/i.exec(trimmed);
+  if (!opening) return null;
+  const start = opening.index + opening[0].length;
+  const end = trimmed.indexOf(')', start);
+  if (end === -1) return null;
+  const raw = trimmed
+    .slice(start, end)
+    .split(/[\s,/]+/)
+    .filter(Boolean);
   if (raw.length < 3) return null;
   const [r, g, b] = raw.map(Number);
   if (r === undefined || g === undefined || b === undefined) return null;
