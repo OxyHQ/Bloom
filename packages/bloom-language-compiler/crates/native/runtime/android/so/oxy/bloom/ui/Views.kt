@@ -531,6 +531,7 @@ class VirtualListRow<T>(val item: T, val index: Long)
 internal fun textStyleOf(
   font: androidx.compose.ui.text.TextStyle,
   leading: androidx.compose.ui.unit.TextUnit,
+  lines: Long? = null,
 ): androidx.compose.ui.text.TextStyle {
   val unspecified = androidx.compose.ui.unit.TextUnit.Unspecified
   var style = Font.body.merge(font)
@@ -541,7 +542,9 @@ internal fun textStyleOf(
   // own strictness and word break, and no hyphenation (`android_hyphenationFrequency` "none").
   // Compose's default is the greedy `LineBreak.Simple`, which fit a word more on a line than
   // React Native does in the same box (Explore's posts on the Pixel 8a).
-  style = style.copy(
+  // Only a text that can wrap (no line limit, or more than one line) takes it: a one-line text
+  // breaks no line, so the paragraph-wide strategy would cost a layout pass for nothing.
+  if (lines == null || lines > 1) style = style.copy(
     lineBreak = androidx.compose.ui.text.style.LineBreak(
       strategy = androidx.compose.ui.text.style.LineBreak.Strategy.HighQuality,
       strictness = androidx.compose.ui.text.style.LineBreak.Strictness.Default,
@@ -598,7 +601,7 @@ fun Text(
   modifier: Modifier = Modifier,
 ) {
   val color = foreground ?: currentForeground
-  var style = textStyleOf(font, leading).copy(color = color, fontFamily = BloomFonts.sans())
+  var style = textStyleOf(font, leading, lines).copy(color = color, fontFamily = BloomFonts.sans())
   if (tracking != null) style = style.copy(letterSpacing = tracking.em)
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
@@ -645,7 +648,7 @@ fun Text(
   modifier: Modifier = Modifier,
 ) {
   val color = foreground ?: currentForeground
-  var style = textStyleOf(font, leading).copy(color = color, fontFamily = BloomFonts.sans())
+  var style = textStyleOf(font, leading, lines).copy(color = color, fontFamily = BloomFonts.sans())
   if (tracking != null) style = style.copy(letterSpacing = tracking.em)
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")

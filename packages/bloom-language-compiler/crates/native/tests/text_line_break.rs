@@ -5,7 +5,9 @@
 //! default `TextStyle` breaks greedily (`LineBreak.Simple`): on the Pixel 8a, Explore's post
 //! "…this is the road" kept "road" on its first line where React Native moved it to the next, in
 //! the same 802 px box (native-parity-7). The runtime's `textStyleOf`, which both `Text`s
-//! (a string and runs) go through, sets the platform's breaks.
+//! (a string and runs) go through, sets the platform's breaks on a text that can wrap (no line
+//! limit, or more than one line). A one-line text keeps Compose's default: it breaks no line, and
+//! the paragraph-wide strategy cost the Profile scroll measurable jank (native-parity-8, pp3-pp5).
 
 use std::path::Path;
 
@@ -45,8 +47,30 @@ fn both_texts_take_their_style_from_text_style_of() {
     for signature in ["fun Text(\n  text: String,", "fun Text(\n  runs: List<TextRun>,"] {
         let text = function(&views, signature);
         assert!(
-            text.contains("textStyleOf(font, leading)"),
+            text.contains("textStyleOf(font, leading, lines)"),
             "`{signature}` does not take textStyleOf's breaks:\n{text}"
+        );
+    }
+}
+
+#[test]
+fn only_a_text_that_can_wrap_takes_the_high_quality_breaks() {
+    let views = views();
+    let style = function(&views, "internal fun textStyleOf(");
+    assert!(style.contains("  lines: Long? = null,\n"), "textStyleOf takes no line limit:\n{style}");
+    // The breaks are set under the wrap guard, and nowhere else in the function.
+    let guard = "if (lines == null || lines > 1) style = style.copy(\n    lineBreak = ";
+    assert!(style.contains(guard), "the breaks are not guarded by the line limit:\n{style}");
+    assert_eq!(style.matches("lineBreak =").count(), 1, "{style}");
+    assert_eq!(style.matches("hyphens =").count(), 1, "{style}");
+    // Each Text hands its own limit (`lines`, which is also its BasicText's maxLines) to the guard,
+    // so `.lineLimit(1)` stays greedy and an unlimited or multi-line text breaks as React Native.
+    for signature in ["fun Text(\n  text: String,", "fun Text(\n  runs: List<TextRun>,"] {
+        let text = function(&views, signature);
+        assert!(text.contains("  lines: Long? = null,\n"), "`{signature}` has no lines:\n{text}");
+        assert!(
+            text.contains("maxLines = lines?.toInt() ?: Int.MAX_VALUE,"),
+            "`{signature}` limits its lines some other way:\n{text}"
         );
     }
 }
