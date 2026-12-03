@@ -869,8 +869,14 @@ impl<'a> Emitter<'a> {
     fn enum_decl(&mut self, vis: &str, e: &EnumDecl) -> String {
         let generics = self.generics(&e.generics, &[]);
         let mut conforms = self.conformances(&e.conformances);
+        // Swift derives the wire representation of a raw enum from its declared values.
+        let raw_type = conforms
+            .iter()
+            .position(|c| matches!(c.as_str(), "String" | "Int"))
+            .map(|index| conforms.remove(index));
         // A case-only `Codable` enum is its case's name on the wire (Bloom's derived codec).
-        if e.variants.iter().all(|v| v.payload.is_empty())
+        if raw_type.is_none()
+            && e.variants.iter().all(|v| v.payload.is_empty())
             && conforms.iter().any(|c| matches!(c.as_str(), "Codable" | "Encodable" | "Decodable"))
         {
             conforms
@@ -897,13 +903,18 @@ impl<'a> Emitter<'a> {
         if self.is_thrown(&e.name.name) && !conforms.iter().any(|c| c == "Error") {
             conforms.insert(0, "Error".into());
         }
+        if let Some(raw) = raw_type {
+            conforms.insert(0, raw);
+        }
         let head = if conforms.is_empty() { String::new() } else { format!(": {}", conforms.join(", ")) };
         let indirect = if recursive { "indirect " } else { "" };
         let saved = self.enter_type(&e.name.name, vis == "public ", &conforms);
         let mut out = format!("{vis}{indirect}enum {}{generics}{head} {{\n", kw(&e.name.name));
         for v in &e.variants {
             if v.payload.is_empty() {
-                let _ = writeln!(out, "  case {}", kw(&v.name.name));
+                let value =
+                    v.raw.as_ref().map(|raw| format!(" = {}", self.expr_value(raw, 1))).unwrap_or_default();
+                let _ = writeln!(out, "  case {}{value}", kw(&v.name.name));
             } else {
                 let items: Vec<String> = v
                     .payload

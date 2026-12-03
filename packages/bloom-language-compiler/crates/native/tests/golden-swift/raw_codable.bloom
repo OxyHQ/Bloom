@@ -1,0 +1,10 @@
+public enum SettingsLink: String, CaseIterable, Codable {
+  case general
+  case deviceAccess = "device-access"
+}
+
+public enum Priority: Int, Codable {
+  case low = 3
+  case normal
+  case high = 9
+}
