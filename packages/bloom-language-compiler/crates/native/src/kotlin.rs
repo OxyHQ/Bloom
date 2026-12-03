@@ -1988,6 +1988,15 @@ impl<'a> Emitter<'a> {
                     .collect();
                 self.define_tokens(vis, &c.name.name, &scales)
             }
+            // `let footerless = Sidebar()…`: the shell's sidebar, which is the native host's, as
+            // `AppLayout` is (ADR 0004). Reported, and a `TODO()` so the file still compiles.
+            ItemKind::Const(c) if matches!(self.ty_of(&c.value), Some(Ty::View(Some("sidebar")))) => {
+                let todo = self.unsupported(
+                    c.value.span,
+                    "`Sidebar` (the app shell's sidebar) outside an island, until the native host (ADR 0004)",
+                );
+                format!("{vis}val {}: Any = {todo}\n", decl_name(&c.name.name))
+            }
             ItemKind::Const(c) => {
                 let ty = c.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
                 let value = self.expr(&c.value);
