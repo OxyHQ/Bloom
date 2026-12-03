@@ -392,6 +392,14 @@ A natively compiled `.bloom` screen runs inside today's React Native app as one 
   String` (the props as one JSON object) and `onIslandEvent: { name, payload }` (the event prop's
   name, the value's JSON). JSON text crosses for the first islands; a typed Fabric event per
   island can come later, if a measurement asks for it.
+- **Android hosted views.** A typed adapter can register a compiled layout with
+  `IslandRegistry.register(name, adapter)`. Compile its normal module with
+  `bloom-native emit --target kotlin-compose --library --module <module> <project> --out <kotlin-sources>`.
+  A host setting `hostContentSlots` passes its existing Fabric children in a stable order and sends
+  each child's index and measured dimensions in dp. A view parameter can then render
+  `BloomHostedSlot(index, width, height)`. Compose places the original Android view, retaining its
+  callbacks and accessibility tree. The view manager advertises `hostContentSlotsVersion: 1`;
+  a consumer that also needs intrinsic measurement checks both capability versions.
 - **Keyed islands** (`islandKey`, #1080). A host with a key draws that key's one shared
   composition (`IslandSlot`), kept for the React instance: it lives in the host attached last and
   goes back to the host before when that one leaves, so an island mounted early out of sight (at

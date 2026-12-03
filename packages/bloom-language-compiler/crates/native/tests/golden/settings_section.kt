@@ -29,7 +29,9 @@ inline fun DeckPage(sync: Boolean, noinline setSync: (Boolean) -> Unit, noinline
       Button("Reset", onPress = { reset() })
     }) {
       GroupedSection() {
-        GroupedSectionItem("Width")
+        GroupedSectionItem("Width", leadingView = {
+          Text("W")
+        }, value = "120", onPress = { reset() }, disabled = !sync, chevron = false)
       }
     }
     SettingsSection(null) {

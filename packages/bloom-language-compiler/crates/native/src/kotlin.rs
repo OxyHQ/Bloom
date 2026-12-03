@@ -618,6 +618,7 @@ fn node_owns(node: &str, name: &str) -> bool {
             | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "Field" | "Label" | "Item", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
+            | ("GroupedSectionItem", "disabled")
             // A menu's `.label` names it (not the screen's chrome); a menu row's `.subtitle` is its own.
             | ("Menu", "label")
             | ("Item", "subtitle")
@@ -5581,8 +5582,9 @@ impl<'a> Emitter<'a> {
         // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
         // these, of a TrustBadge (which it makes a button) and of a menu's `Item` (its row) is the
         // node's own `onPress`. A list row's press is its own (its pressed presence), not the view's.
-        let pressable = !matches!(chain.name, "Button" | "Action" | "TrustBadge" | "Item")
-            && !(chain.name == "Row" && !self.decls.views.contains_key("Row"));
+        let pressable =
+            !matches!(chain.name, "Button" | "Action" | "TrustBadge" | "Item" | "GroupedSectionItem")
+                && !(chain.name == "Row" && !self.decls.views.contains_key("Row"));
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -6913,7 +6915,7 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             let value = match (node, *name, arg) {
-                ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
+                ("GroupedSectionItem", "wrapControl" | "chevron", None) => "true".to_string(),
                 // A group's diameter and gap: a token's length, a number of dp, or an app's own token.
                 ("AvatarGroup", "size" | "spacing", Some(a)) => self.dp_arg(node, name, &a.value),
                 // `.size(small ? .lg : appTokens.avatarSize.row)`: a token and an app's `Dp`, so
@@ -6944,7 +6946,7 @@ impl<'a> Emitter<'a> {
                 // A list row's leading slot: a view drawn in it (`.trailing` is every node's).
                 // A list row's slot given only when a condition holds (`.trailing(if isActive {
                 // Icon(…) })`): no slot otherwise, as React's `Item` drops a null one and its gap.
-                ("Row", "leadingView" | "trailing", Some(a))
+                ("Row" | "GroupedSectionItem", "leadingView" | "trailing", Some(a))
                     if let ExprKind::If(i) = &a.value.kind
                         && i.otherwise.is_none()
                         && let Cond::Expr(c) = &i.cond =>
@@ -6953,7 +6955,7 @@ impl<'a> Emitter<'a> {
                     let inner = self.view_block(&i.then.stmts, indent + 1, None);
                     format!("if ({test}) {{ {{\n{inner}{p}}} }} else null")
                 }
-                ("Row", "leadingView", Some(a)) => self.view_arg(&a.value, indent),
+                ("Row" | "GroupedSectionItem", "leadingView", Some(a)) => self.view_arg(&a.value, indent),
                 // `.density("compact")`: the row's own density set, by name.
                 ("Row", "density", Some(a)) => match &a.value.kind {
                     ExprKind::Str { parts, .. } if let [StrPart::Text(t)] = parts.as_slice() => {

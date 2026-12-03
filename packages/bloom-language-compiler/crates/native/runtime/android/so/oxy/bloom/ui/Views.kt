@@ -1324,11 +1324,17 @@ fun GroupedSectionItem(
   modifier: Modifier = Modifier,
   lines: Long = 1L,
   descriptionLines: Long = 2L,
+  leadingView: (@Composable () -> Unit)? = null,
+  value: String? = null,
+  chevron: Boolean? = null,
+  disabled: Boolean = false,
 ) {
-  val press = if (onPress != null) Modifier.clickable(onClick = onPress) else Modifier
+  val press = if (onPress != null) Modifier.clickable(enabled = !disabled, role = Role.Button, onClick = onPress) else Modifier
+  val hasChevron = chevron ?: (onPress != null)
+  val hasControl = !value.isNullOrEmpty() || trailing != null || hasChevron
   Layout(
-    modifier = modifier.fillMaxWidth().then(press).heightIn(min = 52.dp)
-      .padding(horizontal = Space.lg, vertical = Space.md),
+    modifier = modifier.fillMaxWidth().then(press).then(if (disabled) Modifier.alpha(0.5f) else Modifier)
+      .heightIn(min = 52.dp).padding(horizontal = Space.lg, vertical = Space.md),
     content = {
       Column(verticalArrangement = Arrangement.spacedBy(Space._2xs)) {
         Text(title, font = Font.body.copy(fontSize = 15.sp), weight = FontWeight.Medium,
@@ -1336,27 +1342,42 @@ fun GroupedSectionItem(
         if (!description.isNullOrEmpty()) Text(description, font = Font.body2,
           foreground = Colors.muted, lines = groupedLineLimit(descriptionLines))
       }
-      if (trailing != null) Box { trailing() }
+      if (leadingView != null) {
+        Box(Modifier.sizeIn(minWidth = 28.dp, minHeight = 28.dp), contentAlignment = Alignment.Center) { leadingView() }
+      }
+      if (hasControl) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
+          if (!value.isNullOrEmpty()) Text(value, font = Font.body2, foreground = Colors.muted, lines = 1L)
+          trailing?.invoke()
+          if (hasChevron) Icon(Icons.arrowRightS, size = IconSize.sm, foreground = Colors.textTertiary)
+        }
+      }
     },
   ) { children, constraints ->
     val loose = constraints.copy(minWidth = 0, minHeight = 0)
-    val control = children.getOrNull(1)?.measure(loose)
-    val horizontalGap = if (control == null) 0 else Space.md.roundToPx()
-    val reserved = (control?.width ?: 0) + horizontalGap
+    val gap = Space.md.roundToPx()
+    val leading = if (leadingView != null) children[1].measure(loose) else null
+    val inset = if (leading == null) 0 else leading.width + gap
+    val control = if (hasControl) children.last().measure(loose) else null
+    val end = if (control == null) 0 else control.width + gap
     val wraps = wrapControl && control != null && constraints.hasBoundedWidth &&
-      constraints.maxWidth - reserved < 140.dp.roundToPx()
-    val textWidth = if (!constraints.hasBoundedWidth || wraps) constraints.maxWidth else (constraints.maxWidth - reserved).coerceAtLeast(0)
+      constraints.maxWidth - inset - end < 140.dp.roundToPx()
+    val textWidth = if (constraints.hasBoundedWidth)
+      (constraints.maxWidth - inset - if (wraps) 0 else end).coerceAtLeast(0) else constraints.maxWidth
     val text = children.first().measure(loose.copy(
       minWidth = if (constraints.hasBoundedWidth) textWidth else 0, maxWidth = textWidth,
     ))
-    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(constraints.minWidth, text.width + reserved)
+    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(constraints.minWidth, inset + text.width + end)
+    val labelHeight = maxOf(leading?.height ?: 0, text.height)
     val rowGap = if (wraps) Space.sm.roundToPx() else 0
-    val contentHeight = if (wraps) text.height + rowGap + control!!.height else maxOf(text.height, control?.height ?: 0)
+    val contentHeight = if (wraps) labelHeight + rowGap + control!!.height else maxOf(labelHeight, control?.height ?: 0)
     val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
     layout(width, height) {
-      text.placeRelative(0, if (wraps) 0 else (height - text.height) / 2)
+      val firstHeight = if (wraps) labelHeight else height
+      if (leading != null) leading.placeRelative(0, (firstHeight - leading.height) / 2)
+      text.placeRelative(inset, (firstHeight - text.height) / 2)
       if (control != null) {
-        if (wraps) control.placeRelative(0, text.height + rowGap)
+        if (wraps) control.placeRelative(0, labelHeight + rowGap)
         else control.placeRelative(width - control.width, (height - control.height) / 2)
       }
     }

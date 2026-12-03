@@ -7,7 +7,7 @@ use std::process::ExitCode;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: bloom-native emit --target kotlin-compose|swiftui <package dir> --out <dir> [--module A,B] [--std JSON,Core] [--runtime] [--android-project <dir> --app-id <id>]"
+        "usage: bloom-native emit --target kotlin-compose|swiftui <package dir> --out <dir> [--module A,B] [--library] [--std JSON,Core] [--runtime] [--android-project <dir> --app-id <id>]"
     );
     ExitCode::from(2)
 }
@@ -17,6 +17,7 @@ fn main() -> ExitCode {
     if args.first().map(String::as_str) != Some("emit") {
         return usage();
     }
+    let mut library = false;
     let mut target = None;
     let mut package = None;
     let mut out = None;
@@ -50,6 +51,8 @@ fn main() -> ExitCode {
                 std_modules =
                     args.get(i).map(|s| s.split(',').map(String::from).collect()).unwrap_or_default();
             }
+            // A typed library has no JSON island adapter; its view parameters stay native.
+            "--library" => library = true,
             // `--module FeedIsland,…`: only those modules and the package modules they import.
             "--module" => {
                 i += 1;
@@ -76,7 +79,8 @@ fn main() -> ExitCode {
     };
     // An app project (`--android-project`, ADR 0004's native host): the modules named are the
     // app's root, not islands in a React Native host, so the app draws its screens' chrome.
-    if project.is_some() {
+    // A typed library also has no generated JSON entry: its native caller provides the views and events.
+    if project.is_some() || library {
         program.islands.clear();
     }
     let emitted = match bloom_native::emit(&program, target) {
