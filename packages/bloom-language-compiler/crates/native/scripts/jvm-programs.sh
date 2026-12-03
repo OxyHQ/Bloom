@@ -95,4 +95,6 @@ bash "$HERE/scripts/data-conformance.sh" || status=1
 bash "$HERE/scripts/image-sources-conformance.sh" || status=1
 # A grid's column count (ResponsiveGrid's rule).
 bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
+# Where a scrolling tab strip scrolls to show its chosen tab (Tabs.tsx's revealTrigger).
+bash "$HERE/scripts/tabs-reveal-conformance.sh" || status=1
 exit $status
