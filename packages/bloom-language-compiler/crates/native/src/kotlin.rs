@@ -494,6 +494,9 @@ fn node_owns(node: &str, name: &str) -> bool {
             | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "Field" | "Label" | "Item", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
+            // A menu's `.label` names it (not the screen's chrome); a menu row's `.subtitle` is its own.
+            | ("Menu", "label")
+            | ("Item", "subtitle")
     )
 }
 
@@ -6428,6 +6431,15 @@ impl<'a> Emitter<'a> {
                 },
                 ("Row", "subtitle", Some(a)) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
                     self.unsupported(a.value.span, "a list row's subtitle view (a string is drawn)");
+                    continue;
+                }
+                // A menu row's key chord and a menu's own actions are not drawn on Kotlin yet.
+                ("Item", "shortcut", _) => {
+                    self.unsupported(m.callee.span, format!("a menu row's `.{name}`"));
+                    continue;
+                }
+                ("Menu", "actions", _) => {
+                    self.unsupported(m.callee.span, format!("a menu's `.{name}`"));
                     continue;
                 }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
