@@ -1,0 +1,44 @@
+<!-- Generated from RecordingMeter.bloom. Do not edit. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:aapt="http://schemas.android.com/aapt" android:drawable="@drawable/bloom_recording_meter">
+  <target android:name="band0">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleY" android:valueFrom="0.4" android:valueTo="1"
+        android:valueType="floatType" android:duration="450" android:repeatCount="-1" android:repeatMode="reverse">
+        <aapt:attr name="android:interpolator">
+          <pathInterpolator android:controlX1="0.42" android:controlY1="0" android:controlX2="0.58" android:controlY2="1" />
+        </aapt:attr>
+      </objectAnimator>
+    </aapt:attr>
+  </target>
+  <target android:name="band1">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleY" android:valueFrom="0.4" android:valueTo="1"
+        android:valueType="floatType" android:duration="350" android:repeatCount="-1" android:repeatMode="reverse">
+        <aapt:attr name="android:interpolator">
+          <pathInterpolator android:controlX1="0.42" android:controlY1="0" android:controlX2="0.58" android:controlY2="1" />
+        </aapt:attr>
+      </objectAnimator>
+    </aapt:attr>
+  </target>
+  <target android:name="band2">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleY" android:valueFrom="0.4" android:valueTo="1"
+        android:valueType="floatType" android:duration="525" android:repeatCount="-1" android:repeatMode="reverse">
+        <aapt:attr name="android:interpolator">
+          <pathInterpolator android:controlX1="0.42" android:controlY1="0" android:controlX2="0.58" android:controlY2="1" />
+        </aapt:attr>
+      </objectAnimator>
+    </aapt:attr>
+  </target>
+  <target android:name="band3">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleY" android:valueFrom="0.4" android:valueTo="1"
+        android:valueType="floatType" android:duration="400" android:repeatCount="-1" android:repeatMode="reverse">
+        <aapt:attr name="android:interpolator">
+          <pathInterpolator android:controlX1="0.42" android:controlY1="0" android:controlX2="0.58" android:controlY2="1" />
+        </aapt:attr>
+      </objectAnimator>
+    </aapt:attr>
+  </target>
+</animated-vector>

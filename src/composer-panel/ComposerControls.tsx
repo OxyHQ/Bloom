@@ -1,15 +1,17 @@
 import { useComposerButton } from './context';
 import type React from 'react';
-import { useEffect, useState } from 'react';
-import { surfacePresenceStyle, useSurfacePresenceContent } from '../surface/use-surface-presence';
+import { useCallback, useEffect, useState } from 'react';
+import { RecordingMeter } from './RecordingMeter';
+import {
+  surfacePresenceStyle,
+  useEnteredPresence,
+  useSurfacePresenceContent,
+} from '../surface/use-surface-presence';
 import { View } from 'react-native';
 import Animated, {
   Easing,
-  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 
@@ -18,7 +20,6 @@ import { RiSendPlaneFill } from '../icons/remix/RiSendPlaneFill';
 import { RiArrowUpLine } from '../icons/remix/RiArrowUpLine';
 import { RiMic2Line } from '../icons/remix/RiMic2Line';
 import { RiStopFill } from '../icons/remix/RiStopFill';
-import type { WebCssStyle } from '../styles/web-view-style';
 import { Text } from '../typography';
 import { CONTROL_SIZE, type ComposerPalette } from './shared';
 import type { ComposerVoiceState } from './types';
@@ -26,72 +27,27 @@ import { IS_WEB } from '../styles/platform';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 
 const EASE_OUT = Easing.bezier(0, 0, 0.2, 1);
-const EASE_IN_OUT = Easing.bezier(0.42, 0, 0.58, 1);
-
-/** Staggered clocks and heights so the bars read as live audio, not a loop. */
-const MIC_BARS = [
-  { height: 8, duration: 900, delay: -400 },
-  { height: 15, duration: 700, delay: -150 },
-  { height: 11, duration: 1050, delay: -600 },
-  { height: 14, duration: 800, delay: -300 },
-] as const;
-
-/** One equalizer bar: CSS keyframes on web, a reanimated loop on native. */
-function MicBar({
-  bar,
-  color,
-  active,
-}: {
-  bar: (typeof MIC_BARS)[number];
-  color: string;
-  active: boolean;
-}) {
-  const reducedMotion = usePrefersReducedMotion();
-  const scale = useSharedValue(0.7);
-  useEffect(() => {
-    if (IS_WEB) return;
-    if (!active || reducedMotion) {
-      scale.value = 0.7;
-      return;
-    }
-    const half = bar.duration / 2;
-    scale.value = 0.4;
-    scale.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: half, easing: EASE_IN_OUT }),
-        withTiming(0.4, { duration: half, easing: EASE_IN_OUT }),
-      ),
-      -1,
-    );
-    return () => cancelAnimation(scale);
-  }, [active, bar.duration, reducedMotion, scale]);
-  const nativeStyle = useAnimatedStyle(() => ({ transform: [{ scaleY: scale.value }] }), [scale]);
-
-  const base = { width: 2.5, height: bar.height, borderRadius: 9999, backgroundColor: color };
-  if (IS_WEB) {
-    // The keyframes live in the family sheet; each bar runs its own clock.
-    const web: WebCssStyle =
-      !active || reducedMotion
-        ? { ...base, transform: [{ scaleY: 0.7 }] }
-        : {
-            ...base,
-            animation: `bloom-composer-mic-bars ${bar.duration}ms ease-in-out ${bar.delay}ms infinite`,
-          };
-    return <View style={web} />;
-  }
-  return <Animated.View style={[base, nativeStyle]} />;
-}
+const SWAP_MS = 280;
 
 /** A layer that blurs/scales out to 0.8 as it leaves and back in as it arrives (280ms ease-out). */
-function SwapLayer({ shown, children }: { shown: boolean; children: React.ReactNode }) {
-  const reducedMotion = usePrefersReducedMotion();
-  const progress = useSharedValue(shown ? 1 : 0);
+function SwapLayer({
+  shown,
+  initiallyShown,
+  reducedMotion,
+  children,
+}: {
+  shown: boolean;
+  initiallyShown: boolean;
+  reducedMotion: boolean;
+  children: React.ReactNode;
+}) {
+  const progress = useSharedValue(initiallyShown ? 1 : 0);
   useEffect(() => {
     progress.value = reducedMotion
       ? shown
         ? 1
         : 0
-      : withTiming(shown ? 1 : 0, { duration: 280, easing: EASE_OUT });
+      : withTiming(shown ? 1 : 0, { duration: SWAP_MS, easing: EASE_OUT });
   }, [shown, reducedMotion, progress]);
   // On the web the layer only scales: it can hold a material button, and an
   // opacity or a filter on it would make it a backdrop root. The fade and blur
@@ -104,9 +60,11 @@ function SwapLayer({ shown, children }: { shown: boolean; children: React.ReactN
     [progress],
   );
   const [node, setNode] = useState<React.ComponentRef<typeof View> | null>(null);
-  const presenceMs = reducedMotion ? 0 : 280;
+  const entered = useEnteredPresence(true, IS_WEB && !reducedMotion);
+  const visible = IS_WEB && !reducedMotion && !entered ? initiallyShown : shown;
+  const presenceMs = reducedMotion ? 0 : SWAP_MS;
   useSurfacePresenceContent(node, {
-    presence: shown ? 1 : 0,
+    presence: visible ? 1 : 0,
     duration: presenceMs,
     easing: 'cubic-bezier(0, 0, 0.2, 1)',
     blur: 3,
@@ -126,11 +84,75 @@ function SwapLayer({ shown, children }: { shown: boolean; children: React.ReactN
           justifyContent: 'center',
         },
         style,
-        IS_WEB ? surfacePresenceStyle(shown ? 1 : 0, presenceMs) : null,
+        IS_WEB ? surfacePresenceStyle(visible ? 1 : 0, presenceMs) : null,
       ]}
     >
       {children}
     </Animated.View>
+  );
+}
+
+function RecordingLayers({
+  recording,
+  initiallyRecording,
+  palette,
+  onExited,
+}: {
+  recording: boolean;
+  initiallyRecording: boolean;
+  palette: Pick<ComposerPalette, 'accent500' | 'iconPrimary'>;
+  onExited: () => void;
+}) {
+  const reducedMotion = usePrefersReducedMotion();
+  useEffect(() => {
+    if (recording) return;
+    if (reducedMotion) {
+      onExited();
+      return;
+    }
+    const timeout = setTimeout(onExited, SWAP_MS);
+    return () => clearTimeout(timeout);
+  }, [recording, reducedMotion, onExited]);
+  return (
+    <>
+      <SwapLayer
+        shown={recording}
+        initiallyShown={initiallyRecording}
+        reducedMotion={reducedMotion}
+      >
+        <RecordingMeter active={recording && !reducedMotion} color={palette.accent500} />
+      </SwapLayer>
+      <SwapLayer
+        shown={!recording}
+        initiallyShown={!initiallyRecording}
+        reducedMotion={reducedMotion}
+      >
+        <RiMic2Line width={20} height={20} fill={palette.iconPrimary} />
+      </SwapLayer>
+    </>
+  );
+}
+
+function MicrophoneArtwork({
+  recording,
+  palette,
+}: {
+  recording: boolean;
+  palette: Pick<ComposerPalette, 'accent500' | 'iconPrimary'>;
+}) {
+  const [phase, setPhase] = useState<'idle' | 'entering' | 'recording'>(
+    recording ? 'recording' : 'idle',
+  );
+  if (recording && phase === 'idle') setPhase('entering');
+  const release = useCallback(() => setPhase('idle'), []);
+  if (phase === 'idle') return <RiMic2Line width={20} height={20} fill={palette.iconPrimary} />;
+  return (
+    <RecordingLayers
+      recording={recording}
+      initiallyRecording={phase === 'recording'}
+      palette={palette}
+      onExited={release}
+    />
   );
 }
 
@@ -188,16 +210,7 @@ export function MicButton({
           paddingRight: 0,
         }}
       >
-        <SwapLayer shown={recording}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2.5 }}>
-            {MIC_BARS.map((bar, index) => (
-              <MicBar key={index} bar={bar} color={palette.accent500} active={recording} />
-            ))}
-          </View>
-        </SwapLayer>
-        <SwapLayer shown={!recording}>
-          <RiMic2Line width={20} height={20} fill={palette.iconPrimary} />
-        </SwapLayer>
+        <MicrophoneArtwork recording={recording} palette={palette} />
       </Button>
       <Text role="status" aria-live="polite" style={ANNOUNCE_ONLY}>
         {transcribing ? transcribingLabel : ''}

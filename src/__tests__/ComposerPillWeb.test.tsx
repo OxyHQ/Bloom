@@ -441,3 +441,36 @@ describe('ComposerPanel — host keys', () => {
     expect(onSubmit).toHaveBeenCalledWith('hi');
   });
 });
+
+it.each(['chat', 'pill'] as const)(
+  'mounts the %s recording artwork only during the voice transition',
+  (layout) => {
+    jest.useFakeTimers();
+    try {
+      const render = (voiceState: 'idle' | 'recording') =>
+        mount(<ComposerPill layout={layout} value="" voiceState={voiceState} />);
+      render('idle');
+      const button = container.querySelector('[aria-label="Voice input"]');
+      if (!button) throw new Error('Missing voice control');
+      const nodes = () => button.querySelectorAll('*').length;
+      const idle = nodes();
+      const input = field();
+      act(() => input.focus());
+      render('recording');
+      expect(nodes()).toBeGreaterThan(idle);
+      expect(button.getAttribute('aria-pressed')).toBe('true');
+      render('idle');
+      act(() => jest.advanceTimersByTime(80));
+      render('recording');
+      act(() => jest.advanceTimersByTime(320));
+      expect(nodes()).toBeGreaterThan(idle);
+      render('idle');
+      act(() => jest.advanceTimersByTime(350));
+      expect(nodes()).toBe(idle);
+      expect(container.querySelector('[aria-label="Voice input"]')).toBe(button);
+      expect(document.activeElement).toBe(input);
+    } finally {
+      jest.useRealTimers();
+    }
+  },
+);

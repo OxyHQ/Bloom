@@ -1,0 +1,17 @@
+// The dictation glyph is four independent, centered capsules inside the microphone button.
+public struct RecordingBand {
+  public let height: Double
+  public let periodMS: Int
+  public let webOffsetMS: Int
+}
+
+public let bandWidth = 2.5
+public let bandGap = 2.5
+public let minimumScale = 0.4
+public let restingScale = 0.7
+public let recordingBands: [RecordingBand] = [
+  RecordingBand(height: 8.0, periodMS: 900, webOffsetMS: -400),
+  RecordingBand(height: 15.0, periodMS: 700, webOffsetMS: -150),
+  RecordingBand(height: 11.0, periodMS: 1050, webOffsetMS: -600),
+  RecordingBand(height: 14.0, periodMS: 800, webOffsetMS: -300),
+]
