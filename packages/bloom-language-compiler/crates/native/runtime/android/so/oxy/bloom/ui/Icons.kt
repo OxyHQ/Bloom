@@ -189,6 +189,7 @@ object Icons {
     "arrowLeftS" -> arrowLeftS to arrowLeftS
     "arrowRightS" -> arrowRightS to arrowRightS
     "arrowRightUp" -> arrowRightUp to arrowRightUp
+    "arrowUp" -> arrowUp to arrowUp
     "at" -> at to at
     "bookmark" -> bookmark to bookmarkFill
     "calendar" -> calendar to calendar
@@ -196,6 +197,7 @@ object Icons {
     "chat3" -> chat3 to chat3
     "check" -> check to check
     "checkboxCircleFill" -> checkboxCircleFill to checkboxCircleFill
+    "close" -> close to close
     "closeCircle" -> closeCircle to closeCircle
     "cornerDownRight" -> cornerDownRight to cornerDownRight
     "doubleQuotesL" -> doubleQuotesL to doubleQuotesL
