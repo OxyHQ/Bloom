@@ -28,6 +28,7 @@ extern module "./routing" {
   private func navigationPush<R>(_ route: R)
   private func navigationReplace<R>(_ route: R)
   private func navigationBack()
+  private func navigationCanGoBack() -> Bool
   private func navigationHref<R>(_ route: R) -> String
 }
 
@@ -55,8 +56,13 @@ public func push<R>(_ route: R) { navigationPush(route) }
 /// Goes to `route` in place of the screen in front.
 public func replace<R>(_ route: R) { navigationReplace(route) }
 
-/// Back to the screen under this one (or closes the sheet in front).
+/// Back to the screen under this one (or closes the sheet in front). On an expo-router app that
+/// registers no stack, expo-router's `router.back()`.
 public func dismiss() { navigationBack() }
+
+/// Whether `dismiss()` has somewhere to go back to: a screen under this one, a tab other than the
+/// first, or (with no stack registered) expo-router's history.
+public func canDismiss() -> Bool { navigationCanGoBack() }
 
 /// The address of `route` (`"/post/42"`): what a deep link or a web URL to it reads.
 public func href<R>(_ route: R) -> String { navigationHref(route) }
