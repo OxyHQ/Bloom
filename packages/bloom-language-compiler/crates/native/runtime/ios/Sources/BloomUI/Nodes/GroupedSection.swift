@@ -18,7 +18,7 @@ public struct GroupedSection<Content: View>: View {
     BloomFlexLayout(axis: .vertical) {
       if let heading {
         SwiftUI.Text(verbatim: heading.uppercased())
-          .font(.custom("Inter", size: 11).weight(.semibold))
+          .font(.custom(BloomTextStyle.interPostScriptName, size: 11).weight(.semibold))
           .tracking(0.6)
           .foregroundStyle(palette.color(.muted))
           .padding(.horizontal, 20)
@@ -29,7 +29,7 @@ public struct GroupedSection<Content: View>: View {
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .circular))
       if let footnote {
         SwiftUI.Text(verbatim: footnote)
-          .font(.custom("Inter", size: 12))
+          .font(.custom(BloomTextStyle.interPostScriptName, size: 12))
           .foregroundStyle(palette.color(.textTertiary))
           .padding(.horizontal, 20)
           .padding(.top, 6)
@@ -85,13 +85,13 @@ public struct GroupedSectionItem: View {
     WrapControlLayout(wraps: wraps) {
       BloomFlexLayout(axis: .vertical, gap: 2) {
         SwiftUI.Text(verbatim: title)
-          .font(.custom("Inter", size: 15).weight(.medium))
+          .font(.custom(BloomTextStyle.interPostScriptName, size: 15).weight(.medium))
           .lineSpacing(20 - 15 * BloomTextStyle.interLineRatio)
           .foregroundStyle(palette.color(isDestructive ? .error : .foreground))
           .lineLimit(titleLines)
         if let detail, !detail.isEmpty {
           SwiftUI.Text(verbatim: detail)
-            .font(.custom("Inter", size: 13))
+            .font(.custom(BloomTextStyle.interPostScriptName, size: 13))
             .lineSpacing(18 - 13 * BloomTextStyle.interLineRatio)
             .foregroundStyle(palette.color(.muted))
             .lineLimit(detailLines)
@@ -99,7 +99,7 @@ public struct GroupedSectionItem: View {
       }
       if let valueText, !valueText.isEmpty {
         SwiftUI.Text(verbatim: valueText)
-          .font(.custom("Inter", size: 13))
+          .font(.custom(BloomTextStyle.interPostScriptName, size: 13))
           .foregroundStyle(palette.color(.muted))
           .lineLimit(1)
       }
