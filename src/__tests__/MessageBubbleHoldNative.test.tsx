@@ -84,6 +84,47 @@ describe('holding a message on native', () => {
 });
 
 describe('reading rich message content on native', () => {
+  it.each([false, true])(
+    'exposes media buttons to the native reader with a long press %s',
+    (hold) => {
+      const screen = mount(
+        <MessageBubble
+          direction="outgoing"
+          onLongPress={hold ? jest.fn() : undefined}
+          media={
+            <View testID="media-branch">
+              <Pressable accessible role="button" accessibilityLabel="Vote" />
+            </View>
+          }
+          time="18:09"
+          status="read"
+        />,
+      );
+      if (hold) {
+        const bubble = screen.UNSAFE_getAllByType(Pressable).find((node) => node.props.onLongPress);
+        expect(bubble?.props.accessible).toBe(false);
+      }
+      expect(screen.getByRole('button', { name: 'Vote' })).toBeTruthy();
+      for (let node = screen.getByTestId('media-branch').parent; node; node = node.parent) {
+        expect(node.props.accessible).not.toBe(true);
+      }
+      expect(screen.getByLabelText('18:09, Read')).toBeTruthy();
+    },
+  );
+
+  it('keeps a selected media message as a single, named toggle', () => {
+    const screen = mount(
+      <MessageBubble
+        direction="outgoing"
+        accessibilityLabel="Selected photo"
+        selected
+        onPress={jest.fn()}
+        media={<Pressable role="button" accessibilityLabel="Open photo" />}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Selected photo', selected: true })).toBeTruthy();
+  });
+
   it.each([false, true])('leaves an attachment accessible with delivery details %s', (withMeta) => {
     const screen = mount(
       <MessageBubble
