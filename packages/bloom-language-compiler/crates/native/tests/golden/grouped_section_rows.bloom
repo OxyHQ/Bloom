@@ -1,0 +1,28 @@
+// Bloom's GroupedSection and GroupedSectionItem on Kotlin, as React Native draws them (Mention's
+// settings pages and a profile's links): a row's glyph, value, chevron (by its press, or set),
+// destructive title, lines, description, a wrapped control, and the card's title, caption, fill
+// and separators.
+public struct Rows: View {
+  let open: () -> Unit
+  let on: Bool
+  let set: (Bool) -> Unit
+
+  var body: some View {
+    VStack {
+      GroupedSection {
+        GroupedSectionItem("Website").leadingView(Icon(.externalLink).size(.md)).value("oxy.so").onPress { open() }
+        GroupedSectionItem("Version").value("1.0").chevron()
+        GroupedSectionItem("Delete account").destructive().chevron(false).onPress { open() }
+        GroupedSectionItem("A long title that wraps").lines(2).description("A description on three lines at most.").descriptionLines(3)
+        GroupedSectionItem("Sync")
+          .wrapControl()
+          .description("Save your panels to your account.")
+          .trailing(Toggle(Binding(get: on, set: set)))
+      }
+      .title("General")
+      .caption("Changes are saved as you make them.")
+      GroupedSection { GroupedSectionItem("Filled") }.style(.filled).separator(.line)
+      GroupedSection { GroupedSectionItem("Plain") }.style(.plain).separator(.none)
+    }
+  }
+}
