@@ -63,6 +63,20 @@ function double(n: number): string {
   return Number.isInteger(n) ? n.toFixed(1) : String(n);
 }
 
+/**
+ * The steps Bloom sets in its display face, BlomusModernus (`src/typography/Typography.tsx`'s
+ * `isDisplayVariant`): `large-title-*`, `display-*` and `title-1/2/3-*`, and those families' own
+ * tokens. The rest are Inter.
+ */
+function isDisplayStep(key: string): boolean {
+  return /^(large-title|display-\d|title-[123])(-|$)/.test(key);
+}
+
+/** The ramp call's display argument for a step in the display face. */
+function displayArg(key: string): string {
+  return isDisplayStep(key) ? ', display = true' : '';
+}
+
 function fontObject(): string {
   const ramp = spec.typeRamp as Record<string, unknown>;
   const families = new Map<string, [number, number, number]>();
@@ -71,12 +85,16 @@ function fontObject(): string {
     if (key.startsWith('$')) continue;
     const [size, line, tracking, weight] = value as [number, number, number, string];
     const family = key.replace(/-(regular|medium|semibold|bold)$/, '');
-    lines.push(`  val ${tokenName(key)} = ramp(${size}, ${line}, ${double(tracking)}, ${weight})`);
+    lines.push(
+      `  val ${tokenName(key)} = ramp(${size}, ${line}, ${double(tracking)}, ${weight}${displayArg(key)})`,
+    );
     if (!families.has(family)) families.set(family, [size, line, tracking]);
   }
   // A family's own token (`.headline`) is its regular weight; `.weight()` sets another.
   for (const [family, [size, line, tracking]] of families) {
-    lines.push(`  val ${tokenName(family)} = ramp(${size}, ${line}, ${double(tracking)}, 400)`);
+    lines.push(
+      `  val ${tokenName(family)} = ramp(${size}, ${line}, ${double(tracking)}, 400${displayArg(family)})`,
+    );
   }
   // A size rung (`.md`) sets the size alone: the text keeps the rest of its style (Bloom's
   // `Text` keeps its body step's line height under a `fontSize`).
@@ -88,8 +106,16 @@ function fontObject(): string {
   return [
     "/** The type ramp, the spec's `typeRamp`: each family at each weight, and the family's regular; then the size rungs (`spec.scales.fontSize`). */",
     'object Font {',
-    '  private fun ramp(size: Int, line: Int, tracking: Double, weight: Int) =',
-    '    TextStyle(fontSize = size.sp, lineHeight = line.sp, letterSpacing = (tracking / size).em, fontWeight = FontWeight(weight))',
+    "  // A display step (`display = true`) carries Bloom's display face as its family's marker",
+    '  // (`BloomFonts.displayFace`): the text draws it in BlomusModernus, the rest in Inter.',
+    '  private fun ramp(size: Int, line: Int, tracking: Double, weight: Int, display: Boolean = false) =',
+    '    TextStyle(',
+    '      fontSize = size.sp,',
+    '      lineHeight = line.sp,',
+    '      letterSpacing = (tracking / size).em,',
+    '      fontWeight = FontWeight(weight),',
+    '      fontFamily = if (display) BloomFonts.displayFace else null,',
+    '    )',
     '',
     ...lines,
     '}',
