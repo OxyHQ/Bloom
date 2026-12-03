@@ -8,6 +8,8 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.runtime.remember
 import androidx.compose.ui.composed
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -206,7 +208,8 @@ fun cornerShape(radius: Dp, side: CornerSide = CornerSide.all): Shape = when (si
  * behind the content. A line along one side stops short of a rounded corner at its ends, and a
  * side's line (left or right) draws that corner's quarter arc, so two edges' borders meet in one
  * curve, as React Native draws `borderLeftWidth` and `borderBottomWidth` under a
- * `borderBottomLeftRadius`.
+ * `borderBottomLeftRadius`. The line's width is also room inside it ([room]), as Yoga lays out a
+ * border.
  */
 fun Modifier.bloomBorder(
   color: Color,
@@ -215,6 +218,44 @@ fun Modifier.bloomBorder(
   corner: Dp = 0.dp,
   cornerSide: CornerSide = CornerSide.all,
   style: BorderStyle = BorderStyle.solid,
+  // The border's width is room in the view's layout, as React Native's `borderBottomWidth` adds to
+  // the view's height. The emitter passes `false` for a border around a fixed frame
+  // (`.frame(height: h).border(…, .bottom)`), which is the whole box there, border included.
+  room: Boolean = true,
+): Modifier {
+  val drawn = borderPaint(color, width, edge, corner, cornerSide, style)
+  return if (room) drawn.borderRoom(edge, width) else drawn
+}
+
+/**
+ * The room a border takes inside its line, on its side (or every side), on React Native's pixel
+ * grid as a padding is: Yoga lays a border out as it does a padding, so a row with a 1 dp rule
+ * under it is 2.625 px taller on the 8a and a bordered list's rows do not drift. A hairline is one
+ * pixel, as `StyleSheet.hairlineWidth` is.
+ */
+private fun Modifier.borderRoom(edge: BorderEdge, width: Dp): Modifier = composed {
+  val w = if (width == Dp.Hairline) (1f / LocalDensity.current.density).dp else width
+  val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val none = 0.dp
+  when (edge) {
+    BorderEdge.all -> gridPadding(w, w, w, w)
+    BorderEdge.top -> gridPadding(none, w, none, none)
+    BorderEdge.bottom -> gridPadding(none, none, none, w)
+    BorderEdge.leading -> gridPadding(w, none, none, none)
+    BorderEdge.trailing -> gridPadding(none, none, w, none)
+    BorderEdge.left -> if (rtl) gridPadding(none, none, w, none) else gridPadding(w, none, none, none)
+    BorderEdge.right -> if (rtl) gridPadding(w, none, none, none) else gridPadding(none, none, w, none)
+  }
+}
+
+/** The border's line (or outline), drawn over the view's content, taking no room. */
+private fun Modifier.borderPaint(
+  color: Color,
+  width: Dp,
+  edge: BorderEdge,
+  corner: Dp,
+  cornerSide: CornerSide,
+  style: BorderStyle,
 ): Modifier {
   if (edge == BorderEdge.all && style == BorderStyle.solid) return border(width, color, cornerShape(corner, cornerSide))
   if (edge == BorderEdge.all) {
