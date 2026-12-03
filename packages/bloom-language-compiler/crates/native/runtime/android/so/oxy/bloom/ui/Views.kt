@@ -744,11 +744,15 @@ fun Text(
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
   if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
   if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
+  val benchKey = text
+  androidx.compose.runtime.SideEffect { BenchText.composed(benchKey) }
+  val benchLayout = androidx.compose.runtime.remember(benchKey) { { r: androidx.compose.ui.text.TextLayoutResult -> BenchText.laidOut(benchKey, r) } }
   BasicText(
     text,
-    if (fabLabel == true) modifier.padding(start = 8.dp) else modifier,
+    (if (fabLabel == true) modifier.padding(start = 8.dp) else modifier).benchMeasure(benchKey),
     style = wholePx(style),
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
+    onTextLayout = benchLayout,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
   )
 }
@@ -814,11 +818,15 @@ fun Text(
       }
     }
   }
+  val benchKey = text.text
+  androidx.compose.runtime.SideEffect { BenchText.composed(benchKey) }
+  val benchLayout = androidx.compose.runtime.remember(benchKey) { { r: androidx.compose.ui.text.TextLayoutResult -> BenchText.laidOut(benchKey, r) } }
   BasicText(
     text,
-    modifier,
+    (modifier).benchMeasure(benchKey),
     style = wholePx(style),
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
+    onTextLayout = benchLayout,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
   )
 }
@@ -1890,3 +1898,28 @@ fun FollowButton(
  */
 val bloomDetachedTasks: kotlinx.coroutines.CoroutineScope =
   kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+
+// native-land-33 DIAGNOSTIC (bench only, never pushed): per-text compositions, measure calls and new layouts.
+private fun androidx.compose.ui.Modifier.benchMeasure(key: String): androidx.compose.ui.Modifier =
+  this.layout { m, c -> BenchText.measured(key); val p = m.measure(c); layout(p.width, p.height) { p.place(0, 0) } }
+
+object BenchText {
+  private val stats = HashMap<String, IntArray>() // [compositions, measures, layouts, lines]
+  private var dirty = false
+  @Volatile private var started = false
+  fun composed(k: String) { bump(k, 0); start() }
+  fun measured(k: String) = bump(k, 1)
+  fun laidOut(k: String, r: androidx.compose.ui.text.TextLayoutResult) { synchronized(stats) { val s = stats.getOrPut(k) { IntArray(4) }; s[2]++; s[3] = r.lineCount; dirty = true } }
+  private fun bump(k: String, i: Int) { synchronized(stats) { stats.getOrPut(k) { IntArray(4) }[i]++; dirty = true } }
+  private fun start() { if (started) return; started = true; Thread { while (true) { Thread.sleep(3000); dump() } }.apply { isDaemon = true; name = "BenchText" }.start() }
+  private fun dump() {
+    val snap = synchronized(stats) { if (!dirty) return; dirty = false; stats.map { it.key to it.value.clone() } }
+    fun sum(f: (IntArray) -> Boolean, i: Int) = snap.filter { f(it.second) }.sumOf { it.second[i] }
+    val wrap: (IntArray) -> Boolean = { it[3] > 1 }; val all: (IntArray) -> Boolean = { true }
+    val nw = snap.count { wrap(it.second) }
+    val hist = snap.filter { wrap(it.second) }.groupingBy { it.second[2] }.eachCount().toSortedMap()
+    val top = snap.sortedByDescending { it.second[2] }.take(5)
+      .joinToString(" ; ") { (k, v) -> "c=${v[0]} m=${v[1]} l=${v[2]} n=${v[3]} '" + k.take(24).replace('\n', ' ') + "'" }
+    android.util.Log.i("BloomBenchText", "texts=${snap.size} comps=${sum(all, 0)} measures=${sum(all, 1)} layouts=${sum(all, 2)} | wrapping=$nw comps=${sum(wrap, 0)} measures=${sum(wrap, 1)} layouts=${sum(wrap, 2)} layoutsPerWrappingText=$hist | top $top")
+  }
+}
