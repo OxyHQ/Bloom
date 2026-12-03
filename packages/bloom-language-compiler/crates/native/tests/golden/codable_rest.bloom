@@ -1,0 +1,6 @@
+// `@rest let extra: [String: JSONValue]`: a Codable struct's other keys (a `Map` on Kotlin).
+public struct PersonName: Codable {
+  public let first: String?
+  @CodingKey("last_name") public let last: String?
+  @rest public let extra: [String: JSONValue] = [:]
+}

@@ -2298,6 +2298,7 @@ impl Mapper<'_> {
             mutable: true,
             null: false,
             nullable: false,
+            rest: false,
         }];
         // A field every member has, with one type, is the union's too (`block.domain`), as TS
         // reads it without narrowing.
@@ -2467,6 +2468,7 @@ impl Mapper<'_> {
                     mutable: true,
                     null,
                     nullable: admits_null(&member.ty),
+                    rest: false,
                 }
             })
             .collect()
