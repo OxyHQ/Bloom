@@ -310,7 +310,7 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
             &translated.conditions,
             &translated.defaults,
         )
-        .or_else(|| typed::fix(&formatted, &compiled.diagnostics, source))
+        .or_else(|| typed::fix(&formatted, &guarded_reads(&compiled), source))
         .or_else(|| typed::casts(&formatted, &compiled.diagnostics, &translated.casts))
         .or_else(|| truthiness::fold(&formatted));
         let Some(spelled) = spelled else { break };
@@ -647,6 +647,17 @@ type Pass<'a> = &'a dyn Fn(&str) -> Option<String>;
 /// The retired form a B0950 warning names (its first backquoted word): `effect`, `@ref`, ….
 fn retired_form(message: &str) -> String {
     message.split('`').nth(1).unwrap_or(message).to_string()
+}
+
+/// The errors `typed::fix` respells, with bloomc's warnings of a `?.` on a value that is never
+/// `none` (B0951, read as `.`): a guard the source wrote, so the field the codemod declared from
+/// TS's type is written optional, as it was when bloomc refused such a `?.` (before #1473).
+fn guarded_reads(compiled: &bloom_lang::Output) -> Vec<bloom_lang::Diagnostic> {
+    let reads = compiled
+        .warnings
+        .iter()
+        .filter(|w| w.code == "B0951" && w.message.starts_with("`?.` reads an optional, and this is `"));
+    compiled.diagnostics.iter().chain(reads).cloned().collect()
 }
 
 /// `source` with the fix of each deprecation bloomc reports (B0951) applied, or `None` when

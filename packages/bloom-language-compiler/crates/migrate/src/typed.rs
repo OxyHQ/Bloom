@@ -1532,12 +1532,19 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
             // codemod declared from TS's type (`engagement: Engagement`): the source guards it, so the
             // declaration is written optional (`Engagement?`) and the guard stays. One TS declared
             // optional that bloomc has narrowed present (`if onRate { … onRate?.(x) }`) is read as it.
-            ("B0201", _)
+            // bloomc warns of a `?.` on a value that is never `none` (B0951, read as `.`, #1473) and
+            // refuses a `?.` call or a `??` on one (B0201): both are guards the source wrote.
+            ("B0201" | "B0951", _)
                 if d.message.starts_with("`?.` reads an optional, and this is `")
-                    || d.message.starts_with("`??` gives a fallback for an optional, and this is `") =>
+                    || (d.code == "B0201"
+                        && d.message.starts_with("`??` gives a fallback for an optional, and this is `")) =>
             {
-                let shown =
-                    d.message.split_once("this is `").map(|(_, t)| t.trim_end_matches('`')).unwrap_or("");
+                let shown = d
+                    .message
+                    .split_once("this is `")
+                    .and_then(|(_, t)| t.split_once('`'))
+                    .map(|(t, _)| t)
+                    .unwrap_or("");
                 let fallback = d.message.starts_with("`??`");
                 let (receiver, guard) = if fallback {
                     (text, None)
