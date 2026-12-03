@@ -1,0 +1,8 @@
+import Bloom
+
+public struct App: View {
+  public init() {}
+  public var body: some View {
+    Text("Connected workspace")
+  }
+}

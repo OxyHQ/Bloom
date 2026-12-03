@@ -1,0 +1,83 @@
+import SwiftUI
+import UIKit
+import XCTest
+import Network
+@testable import ConnectionCheckAppHost
+import BloomUI
+
+@MainActor final class ConnectionTests: XCTestCase {
+  func testStartupRecoveryAndAnotherOutage() async throws {
+    let connection = BloomAppConnection(monitor: nil, restoredDuration: .milliseconds(60))
+    XCTAssertNil(connection.notice)
+    connection.receive(.satisfied)
+    connection.receive(.requiresConnection)
+    XCTAssertNil(connection.notice)
+    connection.receive(.unsatisfied)
+    XCTAssertEqual(connection.notice, .offline)
+    connection.receive(.satisfied)
+    XCTAssertEqual(connection.notice, .restored)
+    connection.receive(.unsatisfied)
+    try await Task.sleep(for: .milliseconds(150))
+    XCTAssertEqual(connection.notice, .offline)
+    connection.receive(.satisfied)
+    try await Task.sleep(for: .milliseconds(150))
+    XCTAssertNil(connection.notice)
+    XCTAssertEqual(BloomConnectionMessages.text(.offline, locale: "es-MX"), "Sin conexión a internet")
+    XCTAssertEqual(BloomConnectionMessages.text(.restored, locale: "ja-JP"), "オンラインに戻りました")
+    XCTAssertEqual(BloomConnectionMessages.text(.offline, locale: "xx"), "No internet connection")
+  }
+
+  func testTheNoticeConsumesOnlyItsOwnHeightAndKeepsThePageMounted() async throws {
+    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    let connection = BloomAppConnection(monitor: nil)
+    let controller = UIHostingController(rootView:
+      BloomThemeProvider {
+        BloomConnectionFrame(connection: connection) {
+          PageProbe().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+      })
+    window.rootViewController = controller
+    let previous = scene.windows.first(where: \.isKeyWindow)
+    window.makeKeyAndVisible()
+    defer {
+      window.isHidden = true
+      previous?.makeKey()
+    }
+    func settle() async throws {
+      controller.view.setNeedsLayout()
+      controller.view.layoutIfNeeded()
+      try await Task.sleep(for: .milliseconds(80))
+      controller.view.layoutIfNeeded()
+    }
+    try await settle()
+    let page = try XCTUnwrap(findProbe(controller.view))
+    let initialY = page.convert(.zero, to: window).y
+    let safeTop = window.safeAreaInsets.top
+    XCTAssertGreaterThan(safeTop, 0)
+    XCTAssertEqual(initialY, safeTop, accuracy: 1)
+    connection.receive(.unsatisfied)
+    try await settle()
+    XCTAssertIdentical(findProbe(controller.view), page)
+    let offlineY = page.convert(.zero, to: window).y
+    XCTAssertGreaterThan(offlineY - initialY, 12)
+    XCTAssertLessThan(offlineY - initialY, safeTop)
+    connection.receive(.satisfied)
+    try await settle()
+    XCTAssertEqual(page.convert(.zero, to: window).y, offlineY, accuracy: 1)
+  }
+
+  private func findProbe(_ view: UIView) -> UIView? {
+    if view.accessibilityIdentifier == "connection-page-probe" { return view }
+    return view.subviews.lazy.compactMap { self.findProbe($0) }.first
+  }
+}
+
+private struct PageProbe: UIViewRepresentable {
+  func makeUIView(context: Context) -> UIView {
+    let view = UIView()
+    view.accessibilityIdentifier = "connection-page-probe"
+    return view
+  }
+  func updateUIView(_ uiView: UIView, context: Context) {}
+}
