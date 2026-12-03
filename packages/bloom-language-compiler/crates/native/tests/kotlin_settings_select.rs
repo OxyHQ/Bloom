@@ -23,7 +23,10 @@ fn a_settings_rows_slot_draws_its_choice_and_its_hosted_view() {
     assert!(rendered.contains("itemValue = { it.value }, itemLabel = { it.label }"), "{rendered}");
     assert!(rendered.contains("GroupedSection(separator = GroupedSeparator.line,"), "{rendered}");
     for variant in ["space", "none"] {
-        assert!(rendered.contains(&format!("GroupedSection(separator = GroupedSeparator.{variant})")), "{rendered}");
+        assert!(
+            rendered.contains(&format!("GroupedSection(separator = GroupedSeparator.{variant})")),
+            "{rendered}"
+        );
     }
     assert!(rendered.contains("disabled = locked"), "{rendered}");
     assert!(rendered.contains("extra()"), "{rendered}");
