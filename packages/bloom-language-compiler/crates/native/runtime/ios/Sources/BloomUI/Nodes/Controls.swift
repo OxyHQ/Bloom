@@ -109,6 +109,7 @@ public struct Button<Label: View>: View {
   var action: (@MainActor () -> Void)?
   var side: Tokens.ControlSize = .md
   var appearance: Tokens.ButtonStyle = .solid
+  var buttonShape: Tokens.ButtonShape?
   var tone: Tokens.Tone? = nil
   var isLoading = false
   var isDisabled = false
@@ -183,6 +184,8 @@ public struct Button<Label: View>: View {
   public var body: some View {
     let m = metrics
     let shape = RoundedRectangle(cornerRadius: cornerRadius ?? 9999, style: .circular)
+    let iconShape = label is Text ? nil : buttonShape
+    let iconWidth: CGFloat? = switch iconShape { case .circle: m.height; case .pill: m.height * 1.5; default: nil }
     let button = coloredLabel
       .bloomFont(m.font)
       .bloomWeight(m.weight)
@@ -192,9 +195,9 @@ public struct Button<Label: View>: View {
           SwiftUI.ProgressView().controlSize(.small).tint(palette.color(inkKey))
         }
       }
-      .padding(.horizontal, m.padding + m.labelPadding)
-      .frame(minHeight: m.height)
-      .frame(width: fixedWidth, height: fixedHeight)
+      .padding(.horizontal, iconWidth == nil ? m.padding + m.labelPadding : 0)
+      .frame(minWidth: buttonShape == .fit ? m.height : nil, minHeight: m.height)
+      .frame(width: fixedWidth ?? iconWidth, height: fixedHeight ?? (iconWidth == nil ? nil : m.height))
       .background {
         if let fillOverride { shape.fill(palette.color(fillOverride)) }
       }
@@ -207,6 +210,7 @@ public struct Button<Label: View>: View {
   }
 
   /// Keep the hit target, VoiceOver element and its styled face on the same native control.
+  public func shape(_ shape: Tokens.ButtonShape) -> Self { var b = self; b.buttonShape = shape; return b }
   public func pressed(_ value: Bool = true) -> Self { var b = self; b.isPressed = value; return b }
   public func bloomLabel(_ text: String) -> Self { var b = self; b.accessibilityTitle = text; return b }
   public func bloomFrame(width: Double? = nil, height: Double? = nil) -> Self {
