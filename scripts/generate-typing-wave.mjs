@@ -48,3 +48,81 @@ await output(
   '../src/chat-indicators/typing-wave.generated.ts',
   `${heading + code.trimEnd()}\n\nexport const typingKeyframesCSS = ${JSON.stringify(css)};\n`,
 );
+
+// One VectorDrawable holds the whole group. Both the rise and the opacity follow the
+// same Bloom-defined quadratic segments, played by the platform's single timeline.
+const resource = '../android/src/main/res/drawable/';
+const xml = '<!-- Generated from TypingWave.bloom. Do not edit. -->\n';
+const dot = 100;
+const width = wave.typingWidth(dot);
+const height = dot * (1 + 2 * wave.typingLift);
+const indices = Array.from({ length: wave.typingDotCount }, (_, i) => i);
+for (const [name, alpha] of [
+  ['rest', 1],
+  ['start', wave.typingRestOpacity],
+]) {
+  const groups = indices.map((i) => {
+    const x = i * (dot + wave.typingDotGap(dot));
+    return `  <group android:name="lift${i}">
+    <path android:name="ink${i}" android:fillColor="#FFFFFFFF" android:fillAlpha="${alpha}"
+      android:pathData="M${x},${height / 2}a50,50 0 1,0 100,0a50,50 0 1,0 -100,0Z" />
+  </group>`;
+  });
+  await output(
+    `${resource}bloom_typing_wave_${name}.xml`,
+    xml +
+      `<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="${width}dp" android:height="${height}dp" android:viewportWidth="${width}" android:viewportHeight="${height}">
+${groups.join('\n')}
+</vector>\n`,
+  );
+}
+const animations = [];
+for (const i of indices) {
+  for (const [target, property, from, to] of [
+    ['lift', 'translateY', 0, -dot * wave.typingLift],
+    ['ink', 'fillAlpha', wave.typingRestOpacity, 1],
+  ]) {
+    const keys = Array.from({ length: segments + 1 }, (_, k) => {
+      const at = (k * wave.typingDurationMS) / segments;
+      const curr = wave.typingProgress(at, 0);
+      const prev = wave.typingProgress(Math.max(0, at - wave.typingDurationMS / segments), 0);
+      const mid = wave.typingProgress(Math.max(0, at - wave.typingDurationMS / (2 * segments)), 0);
+      const ratio = curr === prev ? 0.5 : (mid - prev) / (curr - prev);
+      const easing =
+        ratio === 0.25 ? 'accelerate_quad' : ratio === 0.75 ? 'decelerate_quad' : 'linear';
+      return `          <keyframe android:fraction="${cssNumber(k / segments)}" android:value="${cssNumber(from + (to - from) * curr)}" android:interpolator="@android:interpolator/${easing}" />`;
+    });
+    animations.push(`  <target android:name="${target}${i}">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:duration="${wave.typingDurationMS}" android:startOffset="${i * wave.typingStaggerMS}" android:repeatCount="-1" android:interpolator="@android:interpolator/linear">
+        <propertyValuesHolder android:propertyName="${property}" android:valueType="floatType">
+${keys.join('\n')}
+        </propertyValuesHolder>
+      </objectAnimator>
+    </aapt:attr>
+  </target>`);
+  }
+}
+await output(
+  `${resource}bloom_typing_wave_animated.xml`,
+  xml +
+    `<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:aapt="http://schemas.android.com/aapt" android:drawable="@drawable/bloom_typing_wave_start">
+${animations.join('\n')}
+</animated-vector>\n`,
+);
+await output(
+  '../android/src/main/java/so/oxy/bloom/TypingWaveFrames.kt',
+  heading +
+    `package so.oxy.bloom
+
+internal object TypingWaveFrames {
+  const val count = ${indices.length}
+  const val diameter = ${dot}f
+  const val stride = ${dot + wave.typingDotGap(dot)}f
+  const val width = ${width}
+  const val height = ${height}
+}
+`,
+);
