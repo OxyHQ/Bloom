@@ -715,6 +715,7 @@ function buildExportsField() {
   // codegens C++ SkColor tables from it). Generated from the colour engine by
   // scripts/generate-design-tokens-json.ts and verified in
   // src/__tests__/design-tokens-json.test.ts.
+  out['./message-media/MessageLinkContent.bloom'] = './src/message-media/MessageLinkContent.bloom';
   out['./design-tokens/tokens.json'] = './src/design-tokens/tokens.json';
 
   // Allow consumers / tooling to resolve the package.json itself.

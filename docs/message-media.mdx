@@ -349,3 +349,14 @@ Every `source` accepts a full URL, an RN source object, a `require()` result, or
 a bare Oxy file ID resolved through the registered `ImageResolver` — the same
 rule `Avatar` uses, so one registration covers the whole family. A file ID with
 no resolver renders the placeholder rather than requesting a broken URL.
+
+### Compiled link contents
+
+`LinkPreviewMessage` accepts a `renderContent` callback. It receives the resolved site name,
+heading, description, bubble colours, layout and image. The message keeps its accessible link
+label, normal activation, focus indication and long-press action. Hosts that embed React can
+reuse the supplied `cover` element. A native renderer can resolve its media with
+`useMessageMediaSource`, including the app's registered Oxy file resolver.
+
+The same layout is published as `@oxy.so/bloom/message-media/MessageLinkContent.bloom`.
+Compile that source in your DOM, SwiftUI or Compose target and supply the cover slot.

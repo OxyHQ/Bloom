@@ -94,6 +94,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "flex",
     "grow",
     "shrink",
+    "aspectRatio",
     "alignSelf",
     "wrap",
     "sticky",
@@ -116,6 +117,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "weight",
     "leading",
     "lines",
+    "tracking",
+    "textCase",
     // Interaction and accessibility.
     "onPress",
     "disabled",

@@ -3,6 +3,7 @@ export const space: Readonly<Record<string, string | number>> = {"none":0,"2xs":
 export const corner: Readonly<Record<string, string | number>> = {"none":0,"2xs":2,"xs":4,"sm":8,"md":12,"lg":16,"xl":20,"2xl":24,"3xl":28,"full":9999};
 export const fontSize: Readonly<Record<string, string | number>> = {"2xs":10,"xs":12,"sm":13,"md":15,"lg":17,"xl":20,"2xl":22,"3xl":26,"4xl":32,"5xl":40};
 export const leading: Readonly<Record<string, string | number>> = {"tight":1.15,"close":1.25,"snug":1.3,"easy":1.375,"normal":1.5,"relaxed":1.625};
+export const tracking: Readonly<Record<string, string | number>> = {"tight":-0.025,"wide":0.025,"wider":0.05,"widest":0.1,"-0.02em":-0.02,"-0.01em":-0.01,"0.04em":0.04};
 export const weight: Readonly<Record<string, string | number>> = {"light":"300","regular":"400","medium":"500","semibold":"600","bold":"700","extrabold":"800"};
 export const borderWidth: Readonly<Record<string, string | number>> = {"thin":1,"thick":2};
 export const length: Readonly<Record<string, string | number>> = {"full":"100%","1/2":"50%","1/3":"33.333333%","2/3":"66.666667%","1/4":"25%","3/4":"75%","1/5":"20%","2/5":"40%","3/5":"60%","fit":"fit-content"};

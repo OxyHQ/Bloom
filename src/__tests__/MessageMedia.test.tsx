@@ -462,6 +462,31 @@ describe('accessibility names', () => {
     expect(byTestId('file-meta').textContent).toBe('2.4 MB · PDF');
   });
 
+  it('projects link contents without losing activation, focus semantics or URL fallback', () => {
+    const open = jest.fn();
+    const project: NonNullable<React.ComponentProps<typeof LinkPreviewMessage>['renderContent']> = (
+      presentation,
+    ) => (
+      <span data-testid="projected">
+        {presentation.heading} / {presentation.site}
+      </span>
+    );
+    mount(
+      <LinkPreviewMessage
+        url="https://www.example.invalid/a"
+        onPress={open}
+        renderContent={project}
+        testID="link"
+      />,
+    );
+    const link = byTestId('link');
+    expect(link.getAttribute('role')).toBe('link');
+    expect(link.getAttribute('aria-label')).toBe('example.invalid');
+    expect(byTestId('projected').textContent).toBe('example.invalid / example.invalid');
+    act(() => link.click());
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
   it('names a sticker, a location, a contact and a link preview', () => {
     mount(
       <StickerMessage
