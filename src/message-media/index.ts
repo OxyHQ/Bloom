@@ -1,5 +1,5 @@
-export { createDOMContactAction } from './dom-contact-action';
 export { ContactMessage } from './ContactMessage';
+export { createDOMContactAction } from './dom-contact-action';
 export { DocumentGrid } from './DocumentGrid';
 export { FileMessage } from './FileMessage';
 export { GifMessage } from './GifMessage';
