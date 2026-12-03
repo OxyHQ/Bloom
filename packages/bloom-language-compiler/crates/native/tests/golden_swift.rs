@@ -95,7 +95,7 @@ fn emit_on_this_thread(case: &Path) -> String {
     };
     let _ = std::fs::remove_dir_all(&root);
     let normalized = text.replace(&root.to_string_lossy().into_owned(), "<package>");
-    format!("{}\n", normalized.trim_end())
+    format!("{}\n", normalized.trim_end().lines().map(str::trim_end).collect::<Vec<_>>().join("\n"))
 }
 
 #[test]

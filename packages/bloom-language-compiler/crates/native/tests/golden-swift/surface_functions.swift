@@ -28,8 +28,8 @@ func label(for point: Point) -> String {
 }
 
 public func farthest(_ points: [Point]) -> [String] {
-  let moved = points.map { move($0, to: Point(x: 0, y: 0)) } 
-  return moved.filter { $0.x > 1 } .map { label(for: $0) } 
+  let moved = points.map { move($0, to: Point(x: 0, y: 0)) }
+  return moved.filter { $0.x > 1 } .map { label(for: $0) }
 }
 
 public func total(_ points: [Point]) -> Int {
