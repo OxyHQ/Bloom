@@ -812,6 +812,7 @@ object BloomFonts {
 
   /** Inter's named weights (Thin to Black), the instances its `wght` axis spans. */
   private val INTER_WEIGHTS = intArrayOf(100, 200, 300, 400, 500, 600, 700, 800, 900).toList()
+
 }
 
 /** A glyph: SVG path data in a view box, filled or stroked. */
