@@ -2975,6 +2975,7 @@
         "onPress",
         "label",
         "hint",
+        "role",
         "testID",
         "padding",
         "frame",

@@ -739,6 +739,7 @@ type groupedSectionChecks = [
 ];
 
 type groupedSectionItemChecks = [
+  Expect<"groupedSectionItem.role(role)", Ok<At<View<'GroupedSectionItem'>['role'], '0'>, S['role']>>,
   Expect<"groupedSectionItem.padding(edge)", Ok<Lead<View<'GroupedSectionItem'>['padding']>, S['edge']>>,
   Expect<"groupedSectionItem.padding(padding)", OkPoints<Last<View<'GroupedSectionItem'>['padding']>, S['padding']>>,
   Expect<"groupedSectionItem.padding(padding) takes AppToken<'space'>", Takes<Last<View<'GroupedSectionItem'>['padding']>, AppToken<'space'>>>,
