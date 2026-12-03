@@ -31,6 +31,11 @@ import androidx.compose.ui.unit.dp
 /** `ListItem.density`: the comfortable row (56) or the compact one (30). */
 enum class ListItemDensity { comfortable, compact }
 
+/** `ListItem.supportingLines`' token: `.adaptive` clamps the supporting line at 3, as React Native's row does. */
+object ListItemLines {
+  const val adaptive = 3L
+}
+
 /**
  * `ListItem(title)`: Bloom's list row (`src/list/ListItemBase.tsx`) as React Native draws it on a
  * phone. A row of `prefix` (in a 36 box), the text (the title in `body-medium`, one line, and the
