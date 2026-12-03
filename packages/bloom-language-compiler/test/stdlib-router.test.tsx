@@ -78,6 +78,7 @@ import {
   registerNavigation,
   type Route,
   routeOfPath,
+  routePath,
 } from '../stdlib/Bloom/routing';
 import { toElement } from '@oxy.so/bloom-language';
 
@@ -100,6 +101,37 @@ const spec: RouterSpec = {
 };
 
 const tagOf = (route: Route) => (typeof route === 'string' ? route : route.tag);
+
+// The one list both route tables hold to (the Kotlin host's RouteTable has the same cases):
+// a case's segment is its name in kebab-case, and an Optional last value may be left off.
+test('a multi-word case is its kebab path and an Optional last value may be absent', () => {
+  const table = {
+    root: 'home',
+    routes: { home: [], trendGraph: [], search: ['query?'], p: ['id'], liveRoom: ['id', 'tab?'] },
+  };
+  expect(routePath('trendGraph', table)).toBe('/trend-graph');
+  expect(routeOfPath('https://mention.org/trend-graph', table)).toEqual({
+    tag: 'trendGraph',
+    params: {},
+  });
+  expect(routeOfPath('/trendGraph', table)).toBeUndefined();
+  expect(routePath({ tag: 'search', query: undefined }, table)).toBe('/search');
+  expect(routePath({ tag: 'search', query: 'bloom lang' }, table)).toBe('/search/bloom%20lang');
+  expect(routeOfPath('/search', table)).toEqual({ tag: 'search', params: {} });
+  expect(routeOfPath('/search/bloom%20lang', table)).toEqual({
+    tag: 'search',
+    params: { query: 'bloom lang' },
+  });
+  expect(routeOfPath('/search/a/b', table)).toBeUndefined();
+  // Only the last value may be absent; a required one never.
+  expect(routeOfPath('/p', table)).toBeUndefined();
+  expect(routePath({ tag: 'liveRoom', id: '7', tab: undefined }, table)).toBe('/live-room/7');
+  expect(routeOfPath('/live-room/7/chat', table)).toEqual({
+    tag: 'liveRoom',
+    params: { id: '7', tab: 'chat' },
+  });
+  expect(routeOfPath('/live-room', table)).toBeUndefined();
+});
 
 test('a link with a malformed escape names no route and opens nothing', () => {
   expect(routeOfPath('demo://post/%E0%A4%A', spec)).toBeUndefined();

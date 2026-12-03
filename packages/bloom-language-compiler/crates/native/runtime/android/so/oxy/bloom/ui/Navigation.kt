@@ -68,6 +68,27 @@ import kotlinx.coroutines.launch
  */
 interface Routable {
   val routeSegments: List<String>
+
+  /** Its enum's table, the way back from a path to a route (a deep link). */
+  val routeTable: RouteTable? get() = null
+}
+
+/** A case's path segment: its name in kebab-case (`trendGraph` is `trend-graph`). */
+fun routeSegment(name: String): String =
+  buildString {
+    for (c in name) {
+      if (c.isUpperCase()) {
+        if (isNotEmpty()) append('-')
+        append(c.lowercaseChar())
+      } else {
+        append(c)
+      }
+    }
+  }
+
+/** A `Routable` enum's table: the route a path's segments name (`["post", "42"]`), or null. */
+fun interface RouteTable {
+  fun route(segments: List<String>): Any?
 }
 
 /** A tab of a `NavigationStack`: its route, title and icon name. */
@@ -119,6 +140,22 @@ class Navigator internal constructor(
     val entry = RouteEntry(route, nextKey++, isSheet(route), shown = scope == null)
     entries.add(entry)
     scope?.launch { entry.out.animateTo(0f, ENTER) }
+  }
+
+  /**
+   * Opens the route `segments` name (a deep link's path, `/post/42`): the root or a tab selected
+   * with nothing over it, any other route pushed over the screen in front. False when no route
+   * has that path.
+   */
+  fun open(segments: List<String>): Boolean {
+    val first = tabs.firstOrNull()?.route ?: root
+    if (segments.isEmpty()) {
+      push(first)
+      return true
+    }
+    val route = (root as? Routable)?.routeTable?.route(segments) ?: return false
+    push(if (route == root) first else route)
+    return true
   }
 
   fun replace(route: Any) {
@@ -182,6 +219,33 @@ object Navigation {
 
   /** The navigator `push`, `replace` and `dismiss` act on (the host's, for a deep link or a test). */
   val navigator: Navigator? get() = current
+
+  /** A link that came before any `NavigationStack` was drawn: the first one drawn opens it. */
+  @Volatile
+  internal var pending: List<String>? = null
+
+  /**
+   * Opens a deep link (the activity's `ACTION_VIEW` data): `https://mention.org/post/42` or
+   * `mention://post/42` opens the route whose path is `/post/42`. Before the app's stack is drawn
+   * (a cold start), the stack opens it as it starts. False when the stack has no such route.
+   */
+  fun open(uri: android.net.Uri): Boolean {
+    val segments = segments(uri)
+    val nav = current
+    if (nav == null) {
+      pending = segments
+      return true
+    }
+    return nav.open(segments)
+  }
+
+  /** A link's path, its segments decoded; a custom scheme's host is its first (`mention://post/42`). */
+  fun segments(uri: android.net.Uri): List<String> {
+    val path = uri.pathSegments.orEmpty()
+    val scheme = uri.scheme?.lowercase()
+    val host = uri.host
+    return if (scheme != "https" && scheme != "http" && !host.isNullOrEmpty()) listOf(host) + path else path
+  }
 }
 
 /** Whether the screen this is drawn in is the one in front (a covered screen is not). */
@@ -220,7 +284,15 @@ fun <T : Any> NavigationStack(
   content: @Composable (T) -> Unit,
 ) {
   val scope = rememberCoroutineScope()
-  val nav = remember { Navigator(root, tabs, sheets) }
+  val nav = remember {
+    Navigator(root, tabs, sheets).also { created ->
+      // A cold start's deep link, opened before the first frame (no animation in).
+      Navigation.pending?.let { link ->
+        Navigation.pending = null
+        created.open(link)
+      }
+    }
+  }
   nav.scope = scope
   DisposableEffect(nav) {
     val outer = Navigation.current

@@ -38,7 +38,10 @@ export type NavigationDriver = {
 export type NavigationTable = {
   /** The root case (the stack's first screen, `/`). */
   readonly root: string;
-  /** Every case, with its associated values' labels in order (its path's parameters). */
+  /**
+   * Every case, with its associated values' labels in order (its path's parameters). An
+   * Optional last value is marked `?` (`search: ["query?"]`): the path may leave it off.
+   */
   readonly routes: Readonly<Record<string, readonly string[]>>;
   /** The navigator's component for the table (its stack, tabs and sheets). */
   readonly navigator: unknown;
@@ -62,13 +65,31 @@ function installed(): NavigationTable {
   return table;
 }
 
-/** A case's path: `/` for the root, `/post/42` for `post(id: "42")`. */
+/** A case's path segment: its name in kebab-case (`trendGraph` is `trend-graph`). */
+export function routeSegment(tag: string): string {
+  return tag.replace(/[A-Z]/g, (c, at: number) => `${at > 0 ? '-' : ''}${c.toLowerCase()}`);
+}
+
+/** A label of the table, its Optional mark (`query?`) taken off. */
+const labelName = (label: string): string => (label.endsWith('?') ? label.slice(0, -1) : label);
+
+/**
+ * A case's path: `/` for the root, `/post/42` for `post(id: "42")`, `/trend-graph` for
+ * `trendGraph`; an Optional last value that is `none` is left off (`/search`).
+ */
 export function routePath(route: Route, routes: Pick<NavigationTable, 'root' | 'routes'>): string {
   const tag = typeof route === 'string' ? route : route.tag;
   if (tag === routes.root) return '/';
   const labels = routes.routes[tag] ?? [];
-  const values = typeof route === 'string' ? [] : labels.map((label) => route[label]);
-  return `/${[tag, ...values.map((v) => encodeURIComponent(String(v)))].join('/')}`;
+  const values = typeof route === 'string' ? [] : labels.map((label) => route[labelName(label)]);
+  const last = labels[labels.length - 1];
+  if (
+    last?.endsWith('?') &&
+    (values[values.length - 1] === undefined || values[values.length - 1] === null)
+  ) {
+    values.pop();
+  }
+  return `/${[routeSegment(tag), ...values.map((v) => encodeURIComponent(String(v)))].join('/')}`;
 }
 
 /**
@@ -90,14 +111,20 @@ export function routeOfPath(
   rest = rest.replace(/[?#].*$/, '');
   const segments = rest.split('/').filter((s) => s.length > 0);
   if (segments.length === 0) return { tag: routes.root, params: {} };
-  const [tag, ...values] = segments as [string, ...string[]];
-  const labels = routes.routes[tag];
-  if (!labels || labels.length !== values.length) return undefined;
+  const [first, ...values] = segments as [string, ...string[]];
+  const tag = Object.keys(routes.routes).find((t) => routeSegment(t) === first);
+  const labels = tag === undefined ? undefined : routes.routes[tag];
+  if (tag === undefined || !labels) return undefined;
+  // An Optional last value may be left off; every other value is required.
+  const optional = labels[labels.length - 1]?.endsWith('?') ?? false;
+  if (values.length !== labels.length && !(optional && values.length === labels.length - 1))
+    return undefined;
   const params: Record<string, string> = {};
   for (const [i, label] of labels.entries()) {
+    if (i >= values.length) break;
     // A malformed escape (`%E0%A4%A`) names no route: the link opens nothing, it does not throw.
     try {
-      params[label] = decodeURIComponent(values[i] ?? '');
+      params[labelName(label)] = decodeURIComponent(values[i] ?? '');
     } catch {
       return undefined;
     }
