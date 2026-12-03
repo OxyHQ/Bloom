@@ -6,10 +6,11 @@
 // the explicit __builtin_fma calls plus every a*b whose only uses are adds.
 //
 // Why glibc and not fdlibm: V8 13.6 (node 24) defaults to `--use-std-math-pow`, so `Math.pow` on
-// Linux x86-64 IS glibc's FMA build; the goldens are made there. `fma` uses `addingProduct`, a
-// correctly rounded fused multiply-add on every platform, so Apple gets the same bits as Linux.
+// Linux x86-64 uses glibc's FMA build. `fma` uses `addingProduct` for correctly rounded
+// fused multiply-add.
 // Measured: 0 mismatches against node's default Math.pow over 3,056,001 samples.
 
+#if !canImport(Darwin)
 enum GlibcPow {
   // __pow_log_data.tab (glibc sysdeps/ieee754/dbl-64/e_pow_log_data.c): invc, logc, logctail
   private static let logTab: [Double] = [
@@ -491,16 +492,5 @@ enum GlibcPow {
     }
     return expInline(ehi, elo, sign, useFMA)
   }
-
-  /// V8's Math.pow with --use-std-math-pow (src/numbers/ieee754.cc) on top of glibc pow.
-  static func v8Pow(_ x: Double, _ y: Double, fma useFMA: Bool) -> Double {
-    if y.isNaN { return .nan }
-    if y.isInfinite && (x == 1 || x == -1) { return .nan }
-    if y == 2 { return x * x }
-    if y == 0.5 {
-      if x.isInfinite { return .infinity }
-      return (x + 0).squareRoot()
-    }
-    return pow(x, y, fma: useFMA)
-  }
 }
+#endif

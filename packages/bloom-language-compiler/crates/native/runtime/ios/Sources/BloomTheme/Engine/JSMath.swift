@@ -1,12 +1,23 @@
-// The transcendental functions the engine calls, with V8's results (node 24 / V8 13.6 on Linux
-// x86-64, where the goldens are generated): `Math.sin`, `Math.cos`, `Math.atan2`, `Math.exp`,
-// `Math.log` and `Math.cbrt` are V8's fdlibm (Fdlibm.swift), `Math.pow` is the platform's
-// `std::pow`, glibc's FMA build there (GlibcPow.swift). Both are pure Swift on IEEE doubles, so
-// Linux and Apple compute the same bits; Darwin's and glibc's own libm differ from V8 in the last
-// bit (measured: 3–18% of samples for these functions). `sqrt` needs no port: it is correctly
-// rounded everywhere. The engine calls these, never Foundation's.
+// V8 uses fdlibm for these transcendental functions and platform std::pow for Math.pow.
+#if canImport(Darwin)
+import Darwin
+#endif
 
-@inline(__always) func jsPow(_ x: Double, _ y: Double) -> Double { GlibcPow.v8Pow(x, y, fma: true) }
+@inline(__always) func jsPow(_ x: Double, _ y: Double) -> Double {
+  if y.isNaN { return .nan }
+  if y.isInfinite && (x == 1 || x == -1) { return .nan }
+  if y == 2 { return x * x }
+  if y == 0.5 {
+    if x.isInfinite { return .infinity }
+    return (x + 0).squareRoot()
+  }
+  #if canImport(Darwin)
+  return Darwin.pow(x, y)
+  #else
+  return GlibcPow.pow(x, y, fma: true)
+  #endif
+}
+
 @inline(__always) func jsCbrt(_ x: Double) -> Double { Fdlibm.cbrt(x) }
 @inline(__always) func jsAtan2(_ y: Double, _ x: Double) -> Double { Fdlibm.atan2(y, x) }
 @inline(__always) func jsExp(_ x: Double) -> Double { Fdlibm.exp(x) }

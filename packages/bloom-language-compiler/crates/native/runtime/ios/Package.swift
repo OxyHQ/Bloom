@@ -4,6 +4,20 @@
 // `BloomTheme` is Bloom's colour engine and themes (Foundation only);
 // `BloomUI` is BloomUI on SwiftUI (Apple platforms only).
 import PackageDescription
+import Foundation
+
+// The compiler embeds runtime sources. The source checkout also contains the conformance suites.
+let testsDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Tests")
+let tests: [Target] = FileManager.default.fileExists(atPath: testsDirectory.path) ? [
+  .testTarget(
+    name: "BloomTests",
+    dependencies: ["Bloom"],
+    path: "Tests/BloomTests",
+    // The fixtures are read from the source tree (`#filePath`), not bundled.
+    exclude: ["Fixtures"]
+  ),
+  .testTarget(name: "BloomThemeTests", dependencies: ["BloomTheme"], path: "Tests/BloomThemeTests"),
+] : []
 
 let package = Package(
   name: "BloomRuntime",
@@ -25,13 +39,5 @@ let package = Package(
     ),
     .target(name: "BloomTheme", path: "Sources/BloomTheme"),
     .target(name: "BloomUI", dependencies: ["Bloom", "BloomTheme"], path: "Sources/BloomUI"),
-    .testTarget(
-      name: "BloomTests",
-      dependencies: ["Bloom"],
-      path: "Tests/BloomTests",
-      // The fixtures are read from the source tree (`#filePath`), not bundled.
-      exclude: ["Fixtures"]
-    ),
-    .testTarget(name: "BloomThemeTests", dependencies: ["BloomTheme"], path: "Tests/BloomThemeTests"),
-  ]
+  ] + tests
 )

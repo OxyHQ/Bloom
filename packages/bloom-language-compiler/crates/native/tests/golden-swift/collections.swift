@@ -59,7 +59,7 @@ func total(_ seen: Seen) -> Int {
 
 public struct Tags: View {
   let seen: Seen
-  @State private var picked = Set<String>()
+  @State private var picked = OrderedSet<String>()
 
   public var body: some View {
     Group {

@@ -55,7 +55,9 @@ private func platformFormatDate(_ ms: Double, _ locale: String, _ date: String, 
     let f = DateFormatter()
     let loc = foundationLocale(locale)
     f.locale = loc
-    f.timeZone = timeZone.isEmpty ? .current : (TimeZone(identifier: timeZone) ?? .current)
+    // Foundation canonicalizes "UTC" to "GMT", which changes the localized zone name.
+    let zone = timeZone == "UTC" ? "Etc/UTC" : timeZone
+    f.timeZone = zone.isEmpty ? .current : (TimeZone(identifier: zone) ?? .current)
     if date == "omitted" && time == "omitted" {
       f.dateFormat = DateFormatter.dateFormat(fromTemplate: "yMd", options: 0, locale: loc)
     } else {

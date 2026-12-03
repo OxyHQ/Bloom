@@ -9,7 +9,7 @@ fn collect(root: &Path, path: &Path, files: &mut Vec<String>) {
         for entry in fs::read_dir(path).expect("read Swift runtime directory") {
             collect(root, &entry.expect("read runtime entry").path(), files);
         }
-    } else if matches!(path.extension().and_then(|ext| ext.to_str()), Some("swift" | "json" | "mjs")) {
+    } else if path.extension().is_some_and(|ext| ext == "swift") {
         let relative = path.strip_prefix(root).unwrap().to_str().expect("UTF-8 project paths");
         files.push(relative.replace('\\', "/"));
     }
@@ -19,10 +19,8 @@ fn main() {
     let root = Path::new("runtime/ios");
     let mut files = vec!["Package.swift".to_owned()];
     println!("cargo:rerun-if-changed=runtime/ios/Package.swift");
-    for dir in ["Sources", "Tests"] {
-        println!("cargo:rerun-if-changed=runtime/ios/{dir}");
-        collect(root, &root.join(dir), &mut files);
-    }
+    println!("cargo:rerun-if-changed=runtime/ios/Sources");
+    collect(root, &root.join("Sources"), &mut files);
     files.sort();
     let mut generated = String::from("&[\n");
     for path in files {

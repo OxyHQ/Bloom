@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use bloom_lang::ast::*;
 
-use super::{Emitter, Mode, kw, label, labelled, pad, renamed_member, value_rename};
+use super::{Emitter, Mode, kw, label, labelled, pad, renamed_member, renamed_type, value_rename};
 
 /// Swift's precedence of a binary operator (higher binds tighter), and whether it groups
 /// to the right. Bloom's table differs: `??` is Bloom's loosest and binds tighter than a
@@ -154,7 +154,8 @@ impl Emitter<'_> {
             }
             ExprKind::TypeApply { name, args } => {
                 let args: Vec<String> = args.iter().map(|a| self.ty(a)).collect();
-                format!("{}<{}>", name.name, args.join(", "))
+                renamed_type(&name.name, &args)
+                    .unwrap_or_else(|| format!("{}<{}>", kw(&name.name), args.join(", ")))
             }
             ExprKind::Paren(inner) => format!("({})", self.expr(inner)),
             ExprKind::Tuple(items, labels) => {

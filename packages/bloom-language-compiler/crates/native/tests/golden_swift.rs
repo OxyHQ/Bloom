@@ -166,5 +166,6 @@ fn the_ios_project_is_written() {
         "{package}"
     );
     assert!(!out.join("BloomRuntime/Stubs").exists(), "the SwiftUI stub is never shipped");
+    assert!(!out.join("BloomRuntime/Tests").exists(), "a release does not ship test fixtures");
     let _ = std::fs::remove_dir_all(&out);
 }
