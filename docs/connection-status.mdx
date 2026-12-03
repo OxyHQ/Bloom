@@ -1,10 +1,16 @@
 ---
-title: ConnectionStatusToasts
-description: Offline and reconnected, announced once — with a delay that hides the flap.
+title: Connection status
+description: The shared safe-area notice follows the device’s connection.
 order: 70
 ---
 
-# ConnectionStatusToasts
+# Connection status
+
+`BloomProvider` shows a localized notice at the top safe area while the device is offline. Reconnecting shows “Back online” for 2.5 seconds. With a healthy connection the content draws up to the window edge. Nested providers share one notice and the screen stays mounted through connection changes. Android and iOS use NetInfo, included with Bloom. Browsers use their online and offline events.
+
+Use `useConnectionNoticeHeight()` from `@oxy.so/bloom/connection-status` when a keyboard frame needs the window position of its content. It returns zero while the notice is hidden.
+
+## Standalone toast for apps without a Bloom provider
 
 Mount it once and the app announces losing and regaining its connection.
 
@@ -68,22 +74,12 @@ platform answers, and without netinfo installed, it reads
 announced on a guess. Every caller shares one subscription. Media autoplay's
 "Wi-Fi only" preference reads `metered` from it.
 
-## Optional peer
+## Native network readings
 
-Connectivity on native comes from `@react-native-community/netinfo`, loaded
-through Bloom's optional-require boundary. Without the package installed the
-component mounts and does nothing (and says why once, in development) rather
-than failing the build.
+Bloom includes `@react-native-community/netinfo` in the Android and iOS dependency graph. Rebuild the app to link its native module. Installed binaries that predate the module keep the initial online state until a network source is available.
 
-That is why the require is written the way it is — a literal specifier, as a
-direct statement of a `try` block. Metro's optionality walk returns at the
-first enclosing block, so one `if` of nesting inside the `try` would lose
-optionality and turn a missing optional peer into a build failure.
+## Standalone reporter lifecycle
 
-## Mount it once
-
-It presents through the shared [toast](/docs/bloom/main/toast) engine with a
-fixed id, so a second mount does not duplicate the toast — but it does double
-the listeners and the timers. One per app.
+The standalone reporter uses one fixed toast ID. When mounted under a `BloomProvider`, it defers to the provider’s notice.
 
 `useNetworkStatus({ enabled: false })` starts no subscription and reads the unknown status (online, unmetered) — for a caller that only sometimes needs the answer, as media autoplay outside "Wi-Fi only".

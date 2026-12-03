@@ -1,6 +1,7 @@
 /** Universal application state. Supply scrollAdapter explicitly to enable router restoration.
- * Visual outlets remain owned by the app's composition to avoid duplicate hosts.
+ * The outermost provider owns the window’s connection notice.
  */
+import { ConnectionNoticeRoot } from '../connection-status/ConnectionNoticeRoot';
 import { ServerStyleContext } from '../styles/context';
 import type { ReactNode } from 'react';
 
@@ -118,7 +119,7 @@ export function BloomProvider({
                                   catalog={avatarCatalog}
                                 >
                                   <ScreenHostContext.Provider value={host}>
-                                    {children}
+                                    <ConnectionNoticeRoot>{children}</ConnectionNoticeRoot>
                                   </ScreenHostContext.Provider>
                                 </AgentAvatarProvider>
                               </TabBarMinimizeProvider>

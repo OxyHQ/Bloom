@@ -1,8 +1,4 @@
-/**
- * NATIVE variant: the optional `@react-native-community/netinfo` peer, loaded
- * through `./netinfo`. Without it the status stays unknown (online, unmetered)
- * rather than breaking the bundle. The web fork reads the browser instead.
- */
+/** Native network readings, shared across an application. */
 import {
   createNetworkStatusStore,
   type NetworkStatus,
@@ -28,7 +24,7 @@ const store = createNetworkStatusStore((publish) => {
 /**
  * Whether the device is online, and whether its connection is metered — live,
  * from one subscription shared by every caller. Before the platform answers, and
- * without netinfo installed, it reads `{ online: true, metered: false }`.
+ * in binaries without the linked module, it reads `{ online: true, metered: false }`.
  */
 export function useNetworkStatus(options?: UseNetworkStatusOptions): NetworkStatus {
   return useNetworkStatusFrom(store, options);

@@ -6,7 +6,6 @@
     "peers": {
       "@lottiefiles/dotlottie-react": ">=0.13.0",
       "@oxy.so/bloom-lens": ">=1.0.0",
-      "@react-native-community/netinfo": ">=11.1.0",
       "@react-native-masked-view/masked-view": "^0.3.2",
       "@shopify/flash-list": ">=2.0.0",
       "expo": "*",
@@ -36,9 +35,6 @@
         "optional": true
       },
       "@oxy.so/bloom-lens": {
-        "optional": true
-      },
-      "@react-native-community/netinfo": {
         "optional": true
       },
       "@react-native-masked-view/masked-view": {

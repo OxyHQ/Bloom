@@ -5,3 +5,4 @@ export { provideNetInfo, type NetInfoLike } from './netinfo';
 export { ConnectionStatusToasts } from './ConnectionStatusToasts';
 export { useNetworkStatus } from './use-network-status';
 export type { NetworkStatus, UseNetworkStatusOptions } from './network-status';
+export { useConnectionNoticeHeight } from './notice-context';

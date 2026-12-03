@@ -116,7 +116,6 @@ const ALLOWED: { peer: string; file: string; why: string }[] = [
  * second undocumented load site, both fail here.
  */
 const DYNAMIC_BOUNDARIES: { peer: string; file: string }[] = [
-  { peer: '@react-native-community/netinfo', file: 'connection-status/netinfo.ts' },
   { peer: '@react-native-masked-view/masked-view', file: 'styles/optional-masked-view.native.ts' },
   { peer: 'expo', file: 'floating/lens/native-lens.ts' },
   { peer: '@oxy.so/bloom-lens', file: 'floating/lens/native-lens.ts' },
@@ -215,7 +214,7 @@ describe('optional peers are never static imports', () => {
     expect(files.length).toBeGreaterThan(200);
     expect(files.some((f) => f.endsWith(join('connection-status', 'netinfo.ts')))).toBe(true);
     expect(OPTIONAL_PEERS.length).toBeGreaterThanOrEqual(5);
-    expect(OPTIONAL_PEERS).toContain('@react-native-community/netinfo');
+    expect(OPTIONAL_PEERS).toContain('expo-clipboard');
   });
 
   it('declares a real version range for every peer', () => {
