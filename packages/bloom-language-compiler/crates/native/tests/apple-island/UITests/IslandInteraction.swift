@@ -1,6 +1,35 @@
 import XCTest
 
 final class IslandInteraction: XCTestCase {
+  func testSettingsChoicePresentsOutsideRowAndWritesTheBoundValueOnce() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments.append("-settings-select")
+    app.launch()
+    let trigger = app.buttons["choice-trigger"]
+    XCTAssertTrue(trigger.waitForExistence(timeout: 15), app.debugDescription)
+    XCTAssertEqual(trigger.label, "Language")
+    XCTAssertEqual(trigger.value as? String, "legacy")
+    XCTAssertGreaterThanOrEqual(trigger.frame.height, 44)
+    trigger.tap()
+    let option = app.buttons["Español"]
+    XCTAssertTrue(option.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertGreaterThan(option.frame.midY, app.frame.midY)
+    option.tap()
+    let updated = expectation(for: NSPredicate(format: "exists == true AND value == %@", "Español"), evaluatedWith: trigger)
+    wait(for: [updated], timeout: 10)
+    XCTAssertEqual(app.staticTexts["choice-count"].label, "Changes 1")
+    trigger.tap()
+    XCTAssertTrue(option.waitForExistence(timeout: 10))
+    XCTAssertTrue(option.isSelected)
+    app.buttons["English"].tap()
+    XCTAssertTrue(app.buttons["Lock choice"].waitForExistence(timeout: 10))
+    app.buttons["Lock choice"].tap()
+    XCTAssertFalse(trigger.isEnabled)
+    XCTAssertEqual(trigger.value as? String, "English")
+    XCTAssertEqual(app.staticTexts["choice-count"].label, "Changes 2")
+  }
+
   func testNativeChildrenKeepTheirOwnActionsAndMoveWithTheirRows() {
     let app = XCUIApplication()
     app.launchArguments.append("-host-slots")

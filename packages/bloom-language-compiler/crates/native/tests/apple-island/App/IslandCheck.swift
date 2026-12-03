@@ -2,6 +2,7 @@ import SwiftUI
 import BloomUI
 import IslandKeyedSuggestions
 import NewSkill
+import SettingsChoiceCheck
 
 @main
 struct IslandCheck: App {
@@ -14,7 +15,9 @@ struct IslandCheck: App {
 
   var body: some Scene {
     WindowGroup {
-      if ProcessInfo.processInfo.arguments.contains("-host-slots") {
+      if ProcessInfo.processInfo.arguments.contains("-settings-select") {
+        ChoicesCheckScreen()
+      } else if ProcessInfo.processInfo.arguments.contains("-host-slots") {
         HostedPanelCheck()
       } else if ProcessInfo.processInfo.arguments.contains("-measure") {
         MeasuredPanel()
@@ -88,5 +91,25 @@ private struct CompiledForm: UIViewControllerRepresentable {
   func updateUIViewController(_ controller: BloomIslandController, context: Context) {
     controller.onEvent = onEvent
     controller.update(name: "NewSkill", key: "", props: "{}", preset: "", scheme: "light", colors: "{}")
+  }
+}
+
+
+private struct ChoicesCheckScreen: View {
+  @State private var value = "legacy"
+  @State private var changes = 0
+  @State private var locked = false
+
+  var body: some View {
+    SwiftUI.VStack {
+      SettingsChoiceCheck(value: value, options: [
+        OptionRecord(value: "es", label: "Español"), OptionRecord(value: "en", label: "English"),
+      ], locked: locked) { next in
+        value = next
+        changes += 1
+      }.frame(height: 76)
+      SwiftUI.Text("Changes \(changes)").accessibilityIdentifier("choice-count")
+      SwiftUI.Button("Lock choice") { locked = true }
+    }
   }
 }

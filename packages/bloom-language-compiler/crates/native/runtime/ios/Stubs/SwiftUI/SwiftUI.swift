@@ -464,6 +464,12 @@ public struct Menu<Label: View, Content: View>: _PrimitiveView {
   public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {}
 }
 
+public protocol MenuStyle {}
+public struct BorderlessButtonMenuStyle: MenuStyle { public init() {} }
+extension MenuStyle where Self == BorderlessButtonMenuStyle {
+  public static var borderlessButton: BorderlessButtonMenuStyle { BorderlessButtonMenuStyle() }
+}
+
 public struct NavigationPath: Equatable {
   public init() {}
   public var count: Int { 0 }
@@ -756,6 +762,8 @@ extension View {
   public func buttonStyle<S: PrimitiveButtonStyle>(_ style: S) -> some View { self }
   public func toggleStyle<S: ToggleStyle>(_ style: S) -> some View { self }
   public func controlSize(_ controlSize: ControlSize) -> some View { self }
+  public func menuStyle<S: MenuStyle>(_ style: S) -> some View { self }
+  public func menuIndicator(_ visibility: Visibility) -> some View { self }
   public func listStyle<S: ListStyle>(_ style: S) -> some View { self }
   public func listRowInsets(_ insets: EdgeInsets?) -> some View { self }
   public func listRowSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> some View { self }

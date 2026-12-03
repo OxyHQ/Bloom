@@ -8,6 +8,7 @@ on:
       - packages/bloom-language-compiler/crates/native/runtime/ios/**
       - packages/bloom-language-compiler/crates/native/tests/apple-island/**
       - packages/bloom-language-compiler/crates/native/tests/golden-swift/island_keyed_suggestions.bloom
+      - packages/bloom-language-compiler/crates/native/tests/golden-swift/settings_choice.bloom
       - packages/bloom-language-compiler/crates/native/tests/golden-swift/settings_form.bloom
       - packages/bloom-language-compiler/crates/native/scripts/test-swiftui-island.sh
       - .github/workflows/native-swiftui.yml

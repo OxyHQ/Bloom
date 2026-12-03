@@ -1,0 +1,19 @@
+public struct OptionRecord {
+  let value: String
+  let label: String
+}
+
+public struct SettingsChoiceCheck: View {
+  let value: String
+  let options: [OptionRecord]
+  let locked: Bool
+  let onChange: (String) -> Void
+
+  var body: some View {
+    GroupedSection {
+      GroupedSectionItem("Language")
+        .trailing(SettingsSelect("Language", Binding(get: value, set: { next in onChange(next) }), options)
+          .compact().size(.md).disabled(locked).width("200").testID("choice-trigger"))
+    }
+  }
+}

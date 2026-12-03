@@ -631,7 +631,7 @@ impl Emitter<'_> {
                     .unwrap_or(0)
             });
         }
-        let args: Vec<String> = arguments
+        let mut args: Vec<String> = arguments
             .into_iter()
             .map(|a| {
                 let value = match &a.value.kind {
@@ -657,6 +657,12 @@ impl Emitter<'_> {
                 }
             })
             .collect();
+        if name == "SettingsSelect" && args.len() == 3 {
+            // Bloom choices are structural records. Pass typed key paths rather than
+            // boxing every item or requiring app-owned structs to conform to a protocol.
+            args.push(r"value: \.value".into());
+            args.push(r"label: \.label".into());
+        }
         let callee = self.expr(&call.callee);
         let trailing = match call.trailing.as_deref() {
             Some(c) if builder => format!(" {}", self.view_closure(c, indent)),

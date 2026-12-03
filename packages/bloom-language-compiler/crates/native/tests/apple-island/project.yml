@@ -23,6 +23,8 @@ targets:
         product: IslandKeyedSuggestions
       - package: Fixture
         product: NewSkill
+      - package: Fixture
+        product: SettingsChoiceCheck
       - package: BloomRuntime
         product: BloomUI
   IslandCheckUITests:
