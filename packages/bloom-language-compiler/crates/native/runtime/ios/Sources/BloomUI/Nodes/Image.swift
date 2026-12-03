@@ -69,9 +69,9 @@ actor ImagePipeline {
   }
 
   static func bytes(_ source: String, session: URLSession, disk: URL) async -> Data? {
-    if source.hasPrefix("data:"), let comma = source.firstIndex(of: ",") {
-      let header = source[..<comma]
-      let payload = String(source[source.index(after: comma)...])
+    if source.hasPrefix("data:"), let delimiter = source.range(of: ",") {
+      let header = source[..<delimiter.lowerBound]
+      let payload = String(source[delimiter.upperBound...])
       return header.hasSuffix(";base64") ? Data(base64Encoded: payload) : payload.removingPercentEncoding.map { Data($0.utf8) }
     }
     guard let url = URL(string: source) else { return nil }

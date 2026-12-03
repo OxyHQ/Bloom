@@ -2,6 +2,8 @@ name: Native SwiftUI
 on:
   pull_request:
     paths:
+      - packages/bloom-language-compiler/crates/native/build.rs
+      - packages/bloom-language-compiler/stdlib/Bloom/Native/BloomIsland/ios/**
       - packages/bloom-language-compiler/crates/native/src/swift/**
       - packages/bloom-language-compiler/crates/native/runtime/ios/**
       - packages/bloom-language-compiler/crates/native/tests/apple-island/**

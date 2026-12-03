@@ -221,7 +221,7 @@ fn write_islands_host(dir: &Path, islands: &[String]) -> Result<(), String> {
     write(&dir.join("islands.json"), &format!("[{products}]\n"))?;
     write(
         &dir.join("BloomIsland.podspec"),
-        "require_relative 'BloomIslandHost'\nbloom_island_podspec(__dir__)\n",
+        "require_relative 'BloomIslandHost'\nbloom_island_podspec(__dir__).tap { |s| s.ios.deployment_target = '16.4' }\n",
     )?;
     write(
         &dir.join("react-native.config.js"),
