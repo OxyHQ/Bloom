@@ -1140,7 +1140,7 @@ fn prepare(package: &Package, mode: &Mode) -> Result<bool, String> {
     for native in &natives {
         libraries.push(write_native_library(&build, native)?);
     }
-    let has_islands = match islands::write_library(&build, package)? {
+    let has_islands = match islands::write_library(&build, package, link.as_ref())? {
         Some(library) => {
             libraries.push(library);
             true
