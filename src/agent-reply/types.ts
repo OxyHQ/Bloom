@@ -31,6 +31,8 @@ export interface AgentReplyProps {
 }
 
 export interface AgentReplyBubbleProps {
+  /** Width of the available row, for reflow when a containing panel changes size. */
+  lineFitWidth?: number;
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
   /**

@@ -1,0 +1,37 @@
+// A Bloom struct where a TS module's own struct of the same name is taken (`scheduledDate(post)`,
+// `@mention/shared-types`' `HydratedPost`), and back: each crosses as TS checks it, with
+// `satisfies` the TS type, never a silent cast.
+import { isPastDue, loadPost, scheduledDate } from "@/schedule"
+
+public struct PostAuthor: Equatable {
+  public let id: String
+  public let handle: String
+}
+
+public struct Post: Equatable {
+  public let id: String
+  public var scheduledAt: String? = none
+  public let tags: [String]
+  public let author: PostAuthor
+  public let visibility: Audience
+}
+
+public func isScheduled(_ post: Post) -> Bool { scheduledDate(post) != none }
+
+public func anyPastDue(_ posts: [Post]) -> Bool { isPastDue(posts) }
+
+public func load(_ id: String) -> Post { loadPost(id) }
+
+/// TS's `visibility` is `'public' | 'followers'`; Bloom's own, a case-only enum of other names: the
+/// copy is TS's to check.
+public enum Audience: String, Equatable {
+  case everyone = "public"
+  case followers
+}
+
+public struct Scheduled: Equatable {
+  public let id: String
+  public let visibility: Audience
+}
+
+public func scheduled(_ id: String) -> Scheduled { loadPost(id) }

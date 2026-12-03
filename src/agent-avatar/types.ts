@@ -58,6 +58,8 @@ export type AgentAvatarProps = {
 export type AvatarProps = AgentAvatarProps;
 
 export type AgentAvatarProviderProps = {
+  /** Let animated characters follow the mouse within their own row, card or control. Inherits when omitted. */
+  followPointer?: boolean;
   /** @deprecated No hosted runtime is loaded; accepted for source compatibility. */
   runtimeUrl?: string;
   /** @deprecated SVG portrait frames are cached in memory; raster storage is no longer used. */

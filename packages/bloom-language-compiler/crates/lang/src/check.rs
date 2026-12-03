@@ -169,6 +169,11 @@ pub enum CallRes {
     },
     /// A TS component: `Embed(jsx(C, props))`.
     Component,
+    /// `Deferred { X(…) } placeholder: { … }`: its content drawn once each lazy view in it has
+    /// loaded (`import lazy`), the placeholder until then (React's `Suspense`).
+    Deferred,
+    /// `preload(X)` of a lazy view: starts loading its module.
+    Preload,
     /// A standard library member (spec 12).
     Method {
         recv: Recv,
@@ -500,6 +505,10 @@ pub struct CheckResult {
     /// struct's; the emitted value is the TS value itself where the struct is a plain object
     /// (`emit::ts_passes`), else the struct of its declared fields alone, a copy.
     pub ts_structs: HashMap<ExprId, (Ty, Ty)>,
+    /// Of `ts_structs`, the copies whose TS type Bloom reads as another than a field's (a TS enum
+    /// where a string is declared, a tuple where a list): TypeScript decides, the copy emitted
+    /// `satisfies` the struct (rulings file #14).
+    pub ts_unchecked: HashSet<ExprId>,
     /// A `Foreign<"…">` alias the file declares or imports (`typealias Rows = Foreign<"{ … } |
     /// { … }">`): its text (or its mapped union's TS path) → the alias's name, which the emitted
     /// TS writes in its place (the text may name what only the declaring file imports).
@@ -598,6 +607,9 @@ pub struct CheckResult {
     /// whose loader the emitter wraps in the runtime's `lazyLoader`, so a module's `default` that
     /// is a Bloom view is drawn as a component, not called as one.
     pub lazy_calls: HashSet<ExprId>,
+    /// The views `import lazy { X } from "./X"` names: loaded when a `Deferred` first draws one,
+    /// or `preload(X)`, never with this module.
+    pub lazy_views: HashSet<LocalId>,
     /// A view's `let`s, and a hook function's top-level ones, whose value calls a hook (drawn
     /// every render, never in a memo scope).
     pub hook_lets: HashSet<Span>,
@@ -677,6 +689,9 @@ pub struct CheckResult {
     /// The structs written Swift's way (2.0: `let` and `var` stored properties), whose `var`s the
     /// emitted TS has as mutable properties; a 0.x struct's fields, `var`s too, stay `readonly`.
     pub swift_structs: HashSet<DefId>,
+    /// `@discriminator("type")` enums: each case one unlabelled struct, flat on the wire and in TS
+    /// (`{ type: "image" } & ImageMedia`), the case's tag beside the struct's own fields.
+    pub flat_enums: HashSet<DefId>,
     /// `UniqueID()` as a `@State`'s initial value (a view's, or a hook function's): the call's
     /// id. A stable identity for the view's life, React's `useId()` on the TS backend; the
     /// state has no setter.
@@ -853,6 +868,8 @@ pub struct Checker<'o> {
     capturable: HashSet<Span>,
     /// Whether the call just checked was a hook.
     was_hook: bool,
+    /// Inside a `Deferred`'s content: a lazy view may be drawn there.
+    deferred_depth: usize,
     /// The body's root chain may carry `.task`.
     task_allowed: bool,
     /// Spans already reported: one error per place.
@@ -1075,6 +1092,7 @@ impl<'o> Checker<'o> {
             hook_frame: None,
             capturable: HashSet::default(),
             was_hook: false,
+            deferred_depth: 0,
             task_allowed: false,
             reported: HashSet::default(),
             chained: HashSet::default(),
@@ -2491,6 +2509,9 @@ impl<'o> Checker<'o> {
     fn module(&mut self, file: &File) {
         for import in &file.imports {
             self.import(import);
+            if import.lazy {
+                self.lazy_import(import);
+            }
         }
         self.availabilities(file, true);
         // Types first (so fields can name any of them), then their bodies.
@@ -2543,6 +2564,9 @@ impl<'o> Checker<'o> {
             if is_transparent(item) {
                 self.out.transparent.insert(def);
             }
+            if is_discriminated(item) {
+                self.out.flat_enums.insert(def);
+            }
             self.type_names.insert(name.name.clone(), TypeName::Def(def));
             self.span_type((name.span, Ty::Adt(def, Vec::new())));
         }
@@ -2569,6 +2593,10 @@ impl<'o> Checker<'o> {
             self.main_actor_rules(item);
             self.transparent_rules(item);
             self.unknown_case_rules(item);
+        }
+        // Once every struct's fields are known (a case's struct may be declared below the enum).
+        for item in &file.items {
+            self.discriminator_rules(item);
         }
         for item in &file.items {
             if let ItemKind::Protocol(p) = &item.kind {
@@ -3184,15 +3212,61 @@ impl<'o> Checker<'o> {
             && t.class.is_none()
     }
 
+    /// A Bloom struct where a TS-declared struct is taken (`scheduledDate(post)` with TS's own
+    /// `Post`), through lists and optionals, that `coerce`'s structural rule refused: `None` when
+    /// it is no such pair; `Some(None)` when each of the TS type's required fields is one of the
+    /// struct's (one Bloom reads as of another type: TypeScript decides, `satisfies`); else
+    /// `Some(Some(field))`, the first required field the struct lacks (B0201 names it).
+    fn bloom_to_ts_struct(&self, given: &Ty, want: &Ty) -> Option<Option<String>> {
+        match (self.resolve(given), self.resolve(want)) {
+            (Ty::Adt(s, _), Ty::Adt(t, _)) if s != t => {
+                let (sd, td) = (&self.out.defs[s], &self.out.defs[t]);
+                let pair = matches!(sd.origin, Origin::Local | Origin::Bloom { .. })
+                    && matches!(sd.kind, DefKind::Struct(_))
+                    && sd.class.is_none()
+                    && !self.out.transparent.contains(&s)
+                    && matches!(td.origin, Origin::Ts { .. })
+                    && matches!(td.kind, DefKind::Struct(_));
+                if !pair {
+                    return None;
+                }
+                let (have, want) = (sd.fields(), td.fields());
+                let missing = want
+                    .iter()
+                    .filter(|w| w.default != FieldDefault::Undefined && !matches!(w.ty, Ty::Option(_)))
+                    .find(|w| !have.iter().any(|h| h.name == w.name))
+                    .map(|w| w.name.clone());
+                // TS's weak type (every field optional) needs one in common.
+                let weak = !want.is_empty()
+                    && want
+                        .iter()
+                        .all(|w| w.default == FieldDefault::Undefined || matches!(w.ty, Ty::Option(_)));
+                if weak && !want.iter().any(|w| have.iter().any(|h| h.name == w.name)) {
+                    return Some(Some(want[0].name.clone()));
+                }
+                Some(missing)
+            }
+            (Ty::List(a), Ty::List(b)) | (Ty::Option(a), Ty::Option(b)) => self.bloom_to_ts_struct(&a, &b),
+            (a, Ty::Option(b)) if !matches!(a, Ty::Option(_)) => self.bloom_to_ts_struct(&a, &b),
+            _ => None,
+        }
+    }
+
     /// Whether the TS-typed `src` fits `dst` field by field (`ts_struct`), through optionals and
-    /// lists; else the first field of `dst` that does not.
-    fn ts_fits(&mut self, src: &Ty, dst: &Ty) -> Result<(), String> {
+    /// lists; else the first field of `dst` that does not, and whether TS has no such field at all
+    /// (`true`, a required one) or one Bloom reads as of another type (`false`).
+    fn ts_fits(&mut self, src: &Ty, dst: &Ty) -> Result<(), (String, bool)> {
         self.ts_fits_in(src, dst, &mut Vec::new())
     }
 
     /// `ts_fits`, with the struct pairs being checked (`seen`): a recursive struct (a reply's
     /// `replies: [Reply]`) fits where its pair is being checked already.
-    fn ts_fits_in(&mut self, src: &Ty, dst: &Ty, seen: &mut Vec<(DefId, DefId)>) -> Result<(), String> {
+    fn ts_fits_in(
+        &mut self,
+        src: &Ty,
+        dst: &Ty,
+        seen: &mut Vec<(DefId, DefId)>,
+    ) -> Result<(), (String, bool)> {
         match (self.resolve(src), self.resolve(dst)) {
             (Ty::Adt(s, _), Ty::Adt(d, _)) if seen.contains(&(s, d)) => Ok(()),
             (Ty::Adt(s, _), Ty::Adt(d, args)) if s != d && self.ts_struct(s, d) => {
@@ -3209,12 +3283,17 @@ impl<'o> Checker<'o> {
                     match have.iter().find(|f| f.name == field.name) {
                         Some(given) => {
                             let given = given.ty.clone();
-                            if self.ts_fits_in(&given, &want, seen).is_err() {
-                                return Err(field.name.clone());
+                            if let Err((inner, missing)) = self.ts_fits_in(&given, &want, seen) {
+                                let path = if inner.is_empty() {
+                                    field.name.clone()
+                                } else {
+                                    format!("{}.{inner}", field.name)
+                                };
+                                return Err((path, missing));
                             }
                         }
                         None if matches!(self.resolve(&want), Ty::Option(_)) => {}
-                        None => return Err(field.name.clone()),
+                        None => return Err((field.name.clone(), true)),
                     }
                 }
                 seen.pop();
@@ -3233,7 +3312,7 @@ impl<'o> Checker<'o> {
                 if self.coerce(&a, &b) {
                     Ok(())
                 } else {
-                    Err(String::new())
+                    Err((String::new(), false))
                 }
             }
         }
@@ -4900,6 +4979,58 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// `import lazy { X } from "./X"`: each name a view (a `.bloom` view or screen, or a TS
+    /// component), drawn in a `Deferred` or `preload`ed (B0611).
+    fn lazy_import(&mut self, import: &Import) {
+        let ImportKind::Named(specs) = &import.kind else {
+            self.report(
+                Diagnostic::error("B0611", import.span, "`import lazy` names the views it loads")
+                    .label("not a list of names")
+                    .help("name them: `import lazy { ComposeScreen } from \"./ComposeScreen\"`")
+                    .spec("10-modules-and-interop"),
+            );
+            return;
+        };
+        for spec in specs {
+            let local = spec.local();
+            let found = if spec.type_only { None } else { self.lookup(&local.name) };
+            let view = found.filter(|l| {
+                let info = &self.out.locals[*l];
+                match &info.kind {
+                    LocalKind::View | LocalKind::Component { .. } => true,
+                    // An UpperCamel TS value Bloom could not type is a component where it is drawn.
+                    LocalKind::Import { hook: false } => {
+                        matches!(info.ty, Ty::Foreign(_))
+                            && local.name.starts_with(|c: char| c.is_ascii_uppercase())
+                    }
+                    _ => false,
+                }
+            });
+            match view {
+                Some(l) => {
+                    self.out.lazy_views.insert(l);
+                }
+                // Not there: the import reported it already.
+                None if found.is_none()
+                    && !spec.type_only
+                    && !self.type_names.contains_key(local.name.as_str()) => {}
+                None => self.report(
+                    Diagnostic::error(
+                        "B0611",
+                        spec.span,
+                        format!("`{}` is not a view: only a view loads lazily", local.name),
+                    )
+                    .label("`import lazy` names views")
+                    .help(format!(
+                        "import it as usual: `import {{ {} }} from \"{}\"`",
+                        spec.name.name, import.source
+                    ))
+                    .spec("10-modules-and-interop"),
+                ),
+            }
+        }
+    }
+
     fn import_bloom(&mut self, import: &Import, path: &Path) {
         let ImportKind::Named(specs) = &import.kind else {
             self.report(
@@ -5071,6 +5202,80 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// `@discriminator("type") enum Media { case image(ImageMedia) … }`: each case holds one
+    /// unlabelled struct, whose fields sit beside the tag (flat on the wire and in TS), so none of
+    /// them may be the tag's field.
+    fn discriminator_rules(&mut self, item: &Item) {
+        let Some(attr) = item.modifiers.attrs.iter().find(|a| a.name.name == "discriminator") else { return };
+        let ItemKind::Enum(e) = &item.kind else {
+            self.report(
+                Diagnostic::error("B0106", attr.span, "`@discriminator` is an enum's")
+                    .label("not an enum")
+                    .help("write it on an enum whose every case holds one struct: `@discriminator(\"type\") enum Media { case image(ImageMedia) }`")
+                    .spec("45-enums-option-and-result"),
+            );
+            return;
+        };
+        let Some(tag) = js_tag_of(item) else {
+            self.report(
+                Diagnostic::error("B0106", attr.span, "`@discriminator` names its tag field")
+                    .label("no field named")
+                    .help("name the field that holds the case: `@discriminator(\"type\")`")
+                    .spec("45-enums-option-and-result"),
+            );
+            return;
+        };
+        let Some(TypeName::Def(def)) = self.type_names.get(&e.name.name).cloned() else { return };
+        let variants = self.out.defs[def].variants().to_vec();
+        for (variant, written) in variants.iter().zip(&e.variants) {
+            let one = match variant.payload.as_slice() {
+                [(None, Ty::Adt(target, _))] => {
+                    let d = &self.out.defs[*target];
+                    (matches!(d.kind, DefKind::Struct(_))
+                        && d.class.is_none()
+                        && !self.out.transparent.contains(target))
+                    .then_some(*target)
+                }
+                _ => None,
+            };
+            let Some(target) = one else {
+                self.report(
+                    Diagnostic::error(
+                        "B0106",
+                        written.name.span,
+                        format!("a `@discriminator` enum's case holds one struct, and `{}` does not", variant.name),
+                    )
+                    .label("one unlabelled struct here")
+                    .help(format!(
+                        "give the case one struct of its fields: `case {}({}Fields)`, or drop `@discriminator`",
+                        variant.name,
+                        upper_first(&variant.name)
+                    ))
+                    .spec("45-enums-option-and-result"),
+                );
+                continue;
+            };
+            if self.out.defs[target].fields().iter().any(|f| *f.name == *tag) {
+                let name = self.out.defs[target].name.clone();
+                self.report(
+                    Diagnostic::error(
+                        "B0217",
+                        written.name.span,
+                        format!(
+                            "`{tag}` is this enum's tag, and a field of `{name}`, which case `{}` holds",
+                            variant.name
+                        ),
+                    )
+                    .label("the struct's fields sit beside the tag")
+                    .help(format!(
+                        "rename `{name}.{tag}`, or tag the enum by another field: `@discriminator(\"kind\")`"
+                    ))
+                    .spec("45-enums-option-and-result"),
+                );
+            }
+        }
+    }
+
     fn transparent_rules(&mut self, item: &Item) {
         let Some(attr) = item.modifiers.attrs.iter().find(|a| a.name.name == "Transparent") else { return };
         let ItemKind::Struct(s) = &item.kind else {
@@ -5197,6 +5402,9 @@ impl<'o> Checker<'o> {
             });
             if is_transparent(item) {
                 self.out.transparent.insert(def);
+            }
+            if is_discriminated(item) {
+                self.out.flat_enums.insert(def);
             }
             self.type_names.insert(name.name.clone(), TypeName::Def(def));
         }
@@ -7871,7 +8079,14 @@ impl<'o> Checker<'o> {
                 Ok(()) => {
                     self.out.ts_structs.insert(expr.id, (self.zonk(&ty), self.zonk(&want)));
                 }
-                Err(field) => {
+                // A field TS has, of a type Bloom reads as another (a TS enum for a `String`, a
+                // tuple for a list): copied, and TypeScript checks the copy (`satisfies`).
+                Err((_, false)) => {
+                    self.out.ts_structs.insert(expr.id, (self.zonk(&ty), self.zonk(&want)));
+                    self.out.ts_unchecked.insert(expr.id);
+                }
+                // A required field TS does not have at all: Bloom's error says which.
+                Err((field, true)) => {
                     let (shown, wanted) = (self.show(&ty), self.show(&want));
                     self.report(
                         Diagnostic::error(
@@ -8166,9 +8381,30 @@ impl<'o> Checker<'o> {
                 // by the guard Bloom kept, and `string` in TS's own type, which TS checks here.
                 || matches!(self.resolve(&ty), Ty::Option(inner)
                     if !matches!(hint, Ty::Option(_)) && self.is_claim_only(expr) && self.coerce(&inner, &hint))
-                || self.coerce(&ty, &hint);
+                || self.coerce(&ty, &hint)
+                // A Bloom struct where TS takes its own struct type, with each field TS requires,
+                // one Bloom reads as of another type: TypeScript decides (`satisfies`).
+                || (self.bloom_to_ts_struct(&ty, &hint) == Some(None) && {
+                    self.out.foreign_checks.insert(expr.id, self.zonk(&hint));
+                    true
+                });
             if !fits {
-                self.mismatch(expr.span, &ty, &hint);
+                match self.bloom_to_ts_struct(&ty, &hint) {
+                    Some(Some(field)) => {
+                        let (shown, wanted) = (self.show(&ty), self.show(&hint));
+                        self.report(
+                            Diagnostic::error(
+                                "B0201",
+                                expr.span,
+                                format!("{shown} does not fit {wanted}: it has no `{field}`"),
+                            )
+                            .label(format!("a Bloom struct where TS takes {wanted}"))
+                            .help(format!("add `{field}` to the struct, or pass a value of {wanted}"))
+                            .spec("10-modules-and-interop"),
+                        );
+                    }
+                    _ => self.mismatch(expr.span, &ty, &hint),
+                }
             }
         }
         if matches!(self.resolve(&ty), Ty::Async(_)) {
@@ -9158,6 +9394,20 @@ impl<'o> Checker<'o> {
 
     fn name(&mut self, expr: &Expr, name: &str) -> Ty {
         if let Some(local) = self.lookup(name) {
+            if self.out.lazy_views.contains(&local) {
+                self.report(
+                    Diagnostic::error(
+                        "B0612",
+                        expr.span,
+                        format!("`{name}` loads lazily: it is drawn, not used as a value"),
+                    )
+                    .label("a lazy view's module is not loaded here")
+                    .help(format!(
+                        "draw it in a `Deferred {{ {name}(…) }}`, or start loading it with `preload({name})`"
+                    ))
+                    .spec("10-modules-and-interop"),
+                );
+            }
             self.used_value(name, local, expr.span);
             self.out.names.insert(expr.id, NameRes::Local(local));
             // `await a + b` of `async let`s: the covering `await` reads each (`implicit_awaits`).
@@ -12508,6 +12758,18 @@ fn is_json(text: &str) -> bool {
 }
 
 /// `@Transparent struct X { let field: T }`: a struct emitted as its one stored field.
+/// An enum `@discriminator("type")` makes flat (`Checked::flat_enums`).
+fn is_discriminated(item: &Item) -> bool {
+    matches!(item.kind, ItemKind::Enum(_))
+        && item.modifiers.attrs.iter().any(|a| a.name.name == "discriminator")
+}
+
+/// `name` with its first letter upper-cased (`image` → `Image`).
+fn upper_first(name: &str) -> String {
+    let mut chars = name.chars();
+    chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
+}
+
 fn is_transparent(item: &Item) -> bool {
     matches!(item.kind, ItemKind::Struct(_))
         && item.modifiers.attrs.iter().any(|a| a.name.name == "Transparent")
@@ -12833,9 +13095,11 @@ pub(crate) fn is_element(ty: &Ty) -> bool {
     }
 }
 
-/// An enum's `@jsTag("type")`: the field its TS discriminated union is tagged by (else `kind`).
+/// An enum's `@jsTag("type")` (or `@discriminator("type")`): the field its TS discriminated union
+/// is tagged by (else `kind`).
 fn js_tag_of(item: &Item) -> Option<Rc<str>> {
-    let attr = item.modifiers.attrs.iter().find(|a| a.name.name == "jsTag")?;
+    let attr =
+        item.modifiers.attrs.iter().find(|a| matches!(a.name.name.as_str(), "jsTag" | "discriminator"))?;
     match &attr.args.first()?.value.kind {
         ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => {
             Some(plain_text(parts).into())

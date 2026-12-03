@@ -1,0 +1,13 @@
+// A post's "Liked by …" context line (Mention's PostItem): the filled heart; and a room card's
+// live disc (the broadcast glyph).
+public struct LikedBy: View {
+  let name: String
+
+  var body: some View {
+    HStack(spacing: .xs) {
+      Icon(.heartFill).size(.sm).foreground(.muted)
+      Text("Liked by \(name)").font(.caption1)
+      Icon(.broadcast).size(.xs)
+    }
+  }
+}

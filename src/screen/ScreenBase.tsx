@@ -332,6 +332,7 @@ export function createScreen(
         keyboardFooterHeight: hasBottom ? bottom : 0,
         documentScroll: document,
         headerOverlays: header != null && headerPlacement === 'overlay',
+        overlayHeaderHeight: header != null && headerPlacement === 'overlay' ? top : undefined,
         topInset: reservedTop,
         bottomInset:
           keyboardVisible && !hasBottom

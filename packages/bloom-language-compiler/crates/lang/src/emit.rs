@@ -24,6 +24,8 @@ mod dom;
 
 pub const LANGUAGE: &str = "@oxy.so/bloom-language";
 pub const ROUTER: &str = "@oxy.so/bloom-language/router";
+/// A React view's router (`useNavigator()`), which its `navigate(…)`s go through.
+const ROUTER_VAR: &str = "bloom$router";
 pub const DATA: &str = "@oxy.so/bloom-data";
 
 /// `KeyPath<S, V>` in TS: the names of `S`'s fields whose type is `V`.
@@ -244,6 +246,10 @@ struct Emitter<'a> {
     slot_inputs: bool,
     /// A declared alias's own function type (`dts`): its trailing optional parameters are TS's `?`.
     alias_decl: bool,
+    /// Inside a React view that holds a `navigate(…)` (`bloom$router = useNavigator()`): each
+    /// `navigate` there goes through the view's router (its panel's, on the web), as a TSX
+    /// handler's `useRouter()` does.
+    view_router: bool,
     /// Writing a declared view prop callback's parameters (`.d.bloom.ts`): a list there is
     /// `T[]`, a fresh array Bloom hands it, so a TS callback typed `(rows: T[]) => void` fits.
     fresh_lists: bool,
@@ -394,6 +400,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         uses_key_path: false,
         slot_inputs: false,
         alias_decl: false,
+        view_router: false,
         fresh_lists: false,
         dts_items: HashSet::default(),
         aliases: HashMap::default(),
@@ -1098,9 +1105,44 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// Whether `callee` names a view of an `import lazy`.
+    fn lazy_callee(&self, callee: &Expr) -> bool {
+        matches!(self.ck.names.get(&callee.id), Some(NameRes::Local(l)) if self.ck.lazy_views.contains(l))
+    }
+
+    /// `import lazy { X } from "./X"`: one component per view, its module loaded by a plain
+    /// `import()` when it is first drawn or preloaded (`lazyView`, memoised), so the module is
+    /// a chunk of its own on the web and a static require on native (Metro inlines `import()`).
+    fn lazy_import(&mut self, import: &Import) -> Frag {
+        let ImportKind::Named(specs) = &import.kind else { return Frag::default() };
+        let mut out = Frag::default();
+        for spec in specs.iter().filter(|spec| !spec.type_only) {
+            self.import_name(LANGUAGE, "lazyView");
+            let (name, local) = (crate::nested::js(&spec.name.name), crate::nested::js(&spec.local().name));
+            out.mark(import.span);
+            out.s(&format!(
+                "const {local} = lazyView(() => import({}).then(($module) => $module.{name}));\n",
+                string_literal(&import.source)
+            ));
+        }
+        out
+    }
+
     fn import(&mut self, import: &Import) -> Frag {
         if matches!(import.kind, ImportKind::Module(_)) {
             return Frag::default();
+        }
+        if import.lazy {
+            if self.options.renderer == crate::Renderer::Dom {
+                self.diagnostics.push(
+                    crate::diagnostic::Diagnostic::error("B0960", import.span, "the DOM renderer does not draw a lazy view (`import lazy`) yet")
+                        .label("not drawn by the DOM renderer")
+                        .help("build this module for React (`--renderer react`), or add it to the DOM runtime (ADR 0004)")
+                        .toolchain("the-dom-renderer"),
+                );
+                return Frag::default();
+            }
+            return self.lazy_import(import);
         }
         // The DOM renderer draws Bloom's glyphs from its own table (`/dom/glyphs`), one
         // export each, never the React components `@oxy.so/bloom/icons/<Name>` are.
@@ -2511,6 +2553,7 @@ impl<'a> Emitter<'a> {
         }
         let tag = prop_key(&self.enum_tag(def));
         let plain = self.ck.defs[def].is_fieldless();
+        let flat = self.ck.flat_enums.contains(&def);
         variants
             .iter()
             // `@unknownCase(other)`: TS's union is the known values (a TS contract's), the unknown
@@ -2519,6 +2562,14 @@ impl<'a> Emitter<'a> {
             .map(|v| {
                 if plain {
                     return case_literal(v);
+                }
+                // `@discriminator`: the case's struct, its tag beside its fields.
+                if flat && let [(_, payload)] = v.payload.as_slice() {
+                    return format!(
+                        "({{ readonly {tag}: {} }} & {})",
+                        string_literal(&v.name),
+                        self.ts_operand(payload)
+                    );
                 }
                 let mut fields = vec![format!("readonly {tag}: {}", string_literal(&v.name))];
                 fields.extend(
@@ -4220,8 +4271,13 @@ impl<'a> Emitter<'a> {
                                 member_path(subject, &tag),
                                 string_literal(case)
                             ));
-                            for index in 0..variant.payload.len() {
-                                sub(self, index, format!("{subject}.{}", variant.key(index)), &mut tests);
+                            // `@discriminator`: the case's struct is the value itself.
+                            if self.ck.flat_enums.contains(def) && variant.payload.len() == 1 {
+                                sub(self, 0, subject.to_string(), &mut tests);
+                            } else {
+                                for index in 0..variant.payload.len() {
+                                    sub(self, index, format!("{subject}.{}", variant.key(index)), &mut tests);
+                                }
                             }
                         }
                     }
@@ -4540,19 +4596,24 @@ impl<'a> Emitter<'a> {
         // already is the struct at runtime, a plain object (`ts_passes`): no copy, so a field the
         // TS object omits is never read, and the object keeps its identity (a memo's input, a
         // cache key). Else the struct of its declared fields alone, a copy.
-        if let Some((src, dst)) = self.ck.ts_structs.get(&expr.id).cloned()
-            && !self.ts_passes(&src, &dst, &mut Vec::new())
-        {
-            let value = if is_path_text(&out.text) {
-                out.text.clone()
-            } else {
-                let name = self.temp();
-                let mut stmt = Frag::of(format!("const {name} = "));
-                stmt.f(out).s(";");
-                self.push_stmt(stmt);
-                name
-            };
-            out = Frag::of(self.ts_projection(&value, &src, &dst, 0));
+        if let Some((src, dst)) = self.ck.ts_structs.get(&expr.id).cloned() {
+            if !self.ts_passes(&src, &dst, &mut Vec::new()) {
+                let value = if is_path_text(&out.text) {
+                    out.text.clone()
+                } else {
+                    let name = self.temp();
+                    let mut stmt = Frag::of(format!("const {name} = "));
+                    stmt.f(out).s(";");
+                    self.push_stmt(stmt);
+                    name
+                };
+                out = Frag::of(self.ts_projection(&value, &src, &dst, 0));
+            }
+            // A field Bloom reads as of another type: TypeScript checks the value, passed or copied.
+            if self.ck.ts_unchecked.contains(&expr.id) {
+                let ty = self.ts_type(&dst);
+                out = out.wrap("(", &format!(" satisfies {ty})"));
+            }
         }
         // `d.map { … }`: a dictionary's or a set's elements, an array (`elements_of`).
         if let Some(own) = self.ck.elements_of.get(&expr.id) {
@@ -4990,7 +5051,7 @@ impl<'a> Emitter<'a> {
             ExprKind::List(items) => {
                 let items: Vec<Frag> = items.iter().map(|i| self.expr(i)).collect();
                 let list = Frag::join(items, ", ").wrap("[", "]");
-                if self.options.dev { list.wrap("Object.freeze(", ")") } else { list }
+                self.array_literal(expr.id, list)
             }
             ExprKind::Record(entries) => match self.ck.calls.get(&expr.id) {
                 Some(CallRes::Struct(def)) => {
@@ -5366,6 +5427,15 @@ impl<'a> Emitter<'a> {
         out
     }
 
+    /// Preserve dev freezes for value arrays, except fresh storage that is written in place.
+    fn array_literal(&self, id: ExprId, list: Frag) -> Frag {
+        if self.options.dev && !self.cow.writable_arrays.contains(&id) {
+            list.wrap("Object.freeze(", ")")
+        } else {
+            list
+        }
+    }
+
     /// The items of one operand of an array `+`, in place.
     fn concat_parts(&mut self, operand: &Expr, parts: &mut Vec<Frag>) {
         match &operand.kind {
@@ -5485,7 +5555,7 @@ impl<'a> Emitter<'a> {
             self.concat_parts(lhs, &mut parts);
             self.concat_parts(rhs, &mut parts);
             let list = Frag::join(parts, ", ").wrap("[", "]");
-            return if self.options.dev { list.wrap("Object.freeze(", ")") } else { list };
+            return self.array_literal(expr.id, list);
         }
         // A range read as a value: its bounds (`for` and `.map` build none, and its sequence
         // members read its array, built once).
@@ -6296,6 +6366,18 @@ impl<'a> Emitter<'a> {
         });
         // Assignments write states: their setters are the view's. Any assignment anywhere in
         // it (a `do`'s body, a `guard`'s, a nested closure's), as the checker resolved them.
+        // A `navigate(…)` in a view reads the view's router (`bloom$router`).
+        if only && self.view_router {
+            for stmt in &c.body {
+                crate::analysis::walk_stmt(stmt, &mut |node| {
+                    if let crate::analysis::Node::Expr(e) = node
+                        && self.is_navigate(e, false)
+                    {
+                        only = false;
+                    }
+                });
+            }
+        }
         only && !stmts_assign(&c.body)
             && !self.ck.assigns.keys().any(|span| span.start >= c.span.start && span.end <= c.span.end)
     }
@@ -7035,6 +7117,67 @@ impl<'a> Emitter<'a> {
                 out
             }
             CallRes::New(def) => Frag::of(format!("new {}()", self.ck.defs[def].name)),
+            // `Deferred { X(…) } placeholder: { … }`: React's `Suspense`, its fallback the
+            // placeholder (`null` without one), its children the content.
+            // `Deferred(after: p)`: the runtime's `DeferredAfter`, a `Suspense` that also waits for
+            // `p`, started once per mount (`after` is called in a state initialiser).
+            CallRes::Deferred => {
+                self.import_name(LANGUAGE, "Embed");
+                let after = call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "after"));
+                if after.is_some() {
+                    self.import_name(LANGUAGE, "DeferredAfter");
+                } else {
+                    self.import_name("react", "Suspense");
+                }
+                self.import_name("react/jsx-runtime", "jsx as $jsx");
+                let was_static = std::mem::replace(&mut self.in_static, false);
+                let after = after.map(|a| self.expr(&a.value));
+                let rendered = |this: &mut Self, closure: &Closure| {
+                    let children = this.children(&closure.body);
+                    let one = if children.len() == 1 {
+                        children[0].clone()
+                    } else {
+                        Frag::join(children, ", ").wrap("[", "]")
+                    };
+                    one.wrap("$render(", ")")
+                };
+                let placeholder = call.args.iter().find_map(|a| match &a.value.kind {
+                    ExprKind::Closure(c) if a.label.as_ref().is_some_and(|l| l.name == "placeholder") => {
+                        Some(c)
+                    }
+                    _ => None,
+                });
+                let fallback = match placeholder {
+                    Some(c) => rendered(self, c),
+                    None => Frag::of("null"),
+                };
+                let content = match &call.trailing {
+                    Some(c) => rendered(self, c),
+                    None => Frag::of("null"),
+                };
+                self.in_static = was_static;
+                let mut out = Frag::at(call.callee.span, "Embed(($render) => $jsx(");
+                match after {
+                    Some(after) => {
+                        out.s("DeferredAfter, { after: () => ").f(after).s(", fallback: ");
+                    }
+                    None => {
+                        out.s("Suspense, { fallback: ");
+                    }
+                }
+                out.f(fallback).s(", children: ").f(content).s(" }))");
+                out
+            }
+            // `preload(X)`: the lazy view's loader, started (`lazyView`'s, memoised).
+            CallRes::Preload => {
+                self.import_name(LANGUAGE, "preload");
+                let mut out = Frag::at(call.callee.span, "preload(");
+                if let Some(arg) = call.args.first() {
+                    out.f(self.expr(&arg.value));
+                }
+                out.s(")");
+                out
+            }
             CallRes::Spawn => {
                 let closure = call.trailing.as_deref().expect("`Task { … }`'s closure");
                 let saved = std::mem::replace(&mut self.conditional, 0);
@@ -7239,6 +7382,16 @@ impl<'a> Emitter<'a> {
             CallRes::EnumCase(def, index) => {
                 let variant = self.ck.defs[def].variants()[index].clone();
                 let tag = prop_key(&self.enum_tag(def));
+                // `@discriminator`: the struct's fields, then the tag (`{ ...media, type: "image" }`).
+                if self.ck.flat_enums.contains(&def)
+                    && let [arg] = call.args.as_slice()
+                    && call.trailing.is_none()
+                {
+                    let mut out = Frag::of("{ ...");
+                    out.f(self.operand(&arg.value));
+                    out.s(&format!(", {tag}: {} as const }}", string_literal(&variant.name)));
+                    return out;
+                }
                 let mut out = Frag::of(format!("{{ {tag}: {} as const", string_literal(&variant.name)));
                 for (position, arg) in call.args.iter().enumerate() {
                     let slot = match &arg.label {
@@ -7377,6 +7530,23 @@ impl<'a> Emitter<'a> {
                 // A `Screen` (a React component, its hooks the router's): `Embed($jsx(Loading, {}))`,
                 // an element mounted where it is drawn, never a call run where it is built (at
                 // module load, when a static node is hoisted).
+                // A lazy view (`import lazy`): its component (`lazyView`), mounted as an element.
+                if let ExprKind::Name(name) = &call.callee.kind
+                    && self.lazy_callee(&call.callee)
+                {
+                    self.import_name(LANGUAGE, "Embed");
+                    self.import_name("react/jsx-runtime", "jsx as $jsx");
+                    self.type_imports.entry("react".into()).or_default().insert("ComponentProps".into());
+                    let props = if entries.is_empty() {
+                        Frag::of("{}")
+                    } else {
+                        Frag::join(entries, ", ").wrap("{ ", " }")
+                    };
+                    let component = js_name(name);
+                    let mut out = Frag::of(format!("Embed($jsx({component}, "));
+                    out.f(props).s(&format!(" satisfies ComponentProps<typeof {component}>))"));
+                    return out;
+                }
                 if let ExprKind::Name(name) = &call.callee.kind
                     && self.screens.contains(name.as_str())
                 {
@@ -7560,6 +7730,13 @@ impl<'a> Emitter<'a> {
                     let mut option = Frag::of("{ replace: ");
                     option.f(self.expr(&replace.value)).s(" }");
                     values.push(option);
+                }
+                // In a view: through the view's router (`useNavigator()`), its 4th argument.
+                if res == CallRes::Navigate && self.view_router {
+                    while values.len() < 3 {
+                        values.push(Frag::of("undefined"));
+                    }
+                    values.push(Frag::of(ROUTER_VAR));
                 }
                 let mut out = Frag::at(call.callee.span, name);
                 if name == "$navigate" {
@@ -8879,6 +9056,12 @@ impl Emitter<'_> {
                         let mut arms = String::new();
                         for variant in variants.iter() {
                             let tag = string_literal(&variant.name);
+                            // `@discriminator`: the values are the case's structs themselves.
+                            if self.ck.flat_enums.contains(def) && variant.payload.len() == 1 {
+                                let same = self.equal(a, b, &substitute(&variant.payload[0].1, args), seen);
+                                arms.push_str(&format!("{ta} === {tag} && {tb} === {tag} ? {same} : "));
+                                continue;
+                            }
                             let parts = (0..variant.payload.len())
                                 .map(|i| {
                                     let key = variant.key(i);
@@ -10231,6 +10414,16 @@ impl<'a> Emitter<'a> {
             line.f(Frag::join(targets, ", ").wrap("{ ", " }")).s(&format!(" = {};", self.props_param()));
             self.push_stmt(line);
         }
+        // A component that goes somewhere (`navigate(…)`) reads its router once, as a TSX
+        // component's `useRouter()`: a view drawn inline (no hook) keeps its presses' navigator.
+        self.view_router = !v.kind.is_menu()
+            && v.kind != ViewKind::Modifier
+            && self.navigates(item, false)
+            && !self.inlinable(index, v);
+        if self.view_router {
+            self.import_name(ROUTER, "useNavigator");
+            self.push_stmt(Frag::of(format!("const {ROUTER_VAR} = useNavigator();")));
+        }
         let observed = self.ck.observed.get(&index).cloned().unwrap_or_default();
         self.subscribe(&observed, &info.props);
         for (member, locals) in v.members.iter().zip(&info.members) {
@@ -10306,6 +10499,10 @@ impl<'a> Emitter<'a> {
         // The body, cached on what it reads.
         let mut deps = self.deps(&v.body.stmts);
         deps.extend(applied);
+        // The view's router: a press built with it is built again when it changes.
+        if self.view_router {
+            deps.push(ROUTER_VAR.to_string());
+        }
         self.bufs.push(Vec::new());
         self.scope = Some(deps.clone());
         self.body_span = Some(v.body.span);
@@ -10332,6 +10529,7 @@ impl<'a> Emitter<'a> {
         }
         let lines = self.bufs.pop().expect("the view");
         let slots = self.view.take().expect("the view").slots;
+        self.view_router = false;
         let mut body = Frag::of("\"use no memo\";\n");
         if slots > 0 {
             self.import_name("react/compiler-runtime", "c");
@@ -10563,8 +10761,49 @@ impl<'a> Emitter<'a> {
         out
     }
 
+    /// Whether `item` holds a `navigate(…)` (`called`: one called, `navigate(…)()`).
+    fn navigates(&self, item: &Item, called: bool) -> bool {
+        let mut found = false;
+        crate::analysis::walk_item(item, &mut |node| {
+            if let crate::analysis::Node::Expr(e) = node
+                && self.is_navigate(e, called)
+            {
+                found = true;
+            }
+        });
+        found
+    }
+
+    /// Whether `body` calls a `navigate(…)` (`navigate(…)()`).
+    fn navigates_called(&self, body: &Block) -> bool {
+        let mut found = false;
+        for stmt in &body.stmts {
+            crate::analysis::walk_stmt(stmt, &mut |node| {
+                if let crate::analysis::Node::Expr(e) = node
+                    && self.is_navigate(e, true)
+                {
+                    found = true;
+                }
+            });
+        }
+        found
+    }
+
+    fn is_navigate(&self, e: &Expr, called: bool) -> bool {
+        let navigate = |x: &Expr| matches!(self.ck.calls.get(&x.id), Some(CallRes::Navigate));
+        match &e.kind {
+            ExprKind::Call(call) if called => navigate(&call.callee),
+            _ if !called => navigate(e),
+            _ => false,
+        }
+    }
+
     fn inlinable(&self, index: usize, v: &ViewDecl) -> bool {
         if v.kind != ViewKind::View || !v.generics.is_empty() || !v.members.is_empty() {
+            return false;
+        }
+        // `navigate(…)()` in a handler goes through the view's router, a hook: a component.
+        if self.navigates_called(&v.body) {
             return false;
         }
         if !self.stateful_modifiers(&v.body).is_empty() {

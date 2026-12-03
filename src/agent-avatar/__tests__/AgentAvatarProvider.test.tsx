@@ -51,6 +51,20 @@ describe('runtime-scoped avatar capabilities', () => {
     expect(context.capabilitiesByKey).toBe(previousMap);
   });
 
+  it('lets nested chat providers inherit or disable the enclosing row gaze setting', () => {
+    const nested = (followPointer?: boolean) => (
+      <AgentAvatarProvider followPointer>
+        <AgentAvatarProvider followPointer={followPointer}>
+          <Consumer />
+        </AgentAvatarProvider>
+      </AgentAvatarProvider>
+    );
+    act(() => renderer.update(nested()));
+    expect(context.followPointer).toBe(true);
+    act(() => renderer.update(nested(false)));
+    expect(context.followPointer).toBe(false);
+  });
+
   it('ignores legacy hosting changes without discarding SVG capabilities', () => {
     act(() => context.reportCapabilities!(capabilities(true)));
     const known = context.capabilitiesByKey;

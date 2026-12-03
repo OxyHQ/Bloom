@@ -16,4 +16,5 @@ export { usePathname } from '@oxy.so/bloom/panel-routing/expo-router';
 export { Redirect } from '@oxy.so/bloom/panel-routing/expo-router';
 export { push, replace } from './href';
 export type { RouteParamKind } from './route-params';
+export { useNavigator } from './navigator-env';
 export type { PrimaryDestination } from './primary';

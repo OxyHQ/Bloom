@@ -12,6 +12,7 @@ import { RiUserAddLine } from '../icons/remix/RiUserAddLine';
 import { RiVideoOffLine } from '../icons/remix/RiVideoOffLine';
 import { RiVideoOnLine } from '../icons/remix/RiVideoOnLine';
 import { RiVolumeDownLine } from '../icons/remix/RiVolumeDownLine';
+import { RiVolumeMuteLine } from '../icons/remix/RiVolumeMuteLine';
 import { RiVolumeUpLine } from '../icons/remix/RiVolumeUpLine';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
@@ -52,6 +53,7 @@ function CallControlButtonComponent({
   icon: Icon,
   activeIcon,
   label,
+  caption,
   active,
   tone = 'default',
   size: sizeProp,
@@ -60,17 +62,18 @@ function CallControlButtonComponent({
   showLabel = false,
   badge,
   accentColor,
+  surface,
   style,
   testID,
 }: CallControlButtonProps) {
-  const { size: inheritedSize } = useBloomAppearance(
-    { size: sizeProp },
-    { size: 'lg', tone: 'neutral' },
-  );
-  const size = inheritedSize === 'xs' ? 'sm' : inheritedSize;
+  const { size: inheritedSize } = useBloomAppearance({}, { size: 'lg', tone: 'neutral' });
+  const size = sizeProp ?? (inheritedSize === 'xs' ? 'sm' : inheritedSize);
 
   const theme = useTheme();
-  const paint = useMemo(() => resolveCallPaint(theme, accentColor), [theme, accentColor]);
+  const paint = useMemo(
+    () => resolveCallPaint(theme, accentColor, surface),
+    [theme, accentColor, surface],
+  );
   const geometry = CALL_CONTROL_GEOMETRY[size];
   const Glyph = active === true && activeIcon !== undefined ? activeIcon : Icon;
 
@@ -108,11 +111,11 @@ function CallControlButtonComponent({
       />
       {showLabel ? (
         <Text
-          variant="caption-2-medium"
+          variant={size === 'xl' ? 'body-2-medium' : 'caption-2-medium'}
           numberOfLines={1}
           style={{ color: paint.onStageMuted, maxWidth: geometry.size + 24, textAlign: 'center' }}
         >
-          {label}
+          {caption ?? label}
         </Text>
       ) : null}
     </View>
@@ -156,8 +159,7 @@ CallControlButton.displayName = 'CallControlButton';
  * `controls` reorders and narrows that set; a key in it with no handler is
  * still skipped, so it can never put a dead button back.
  *
- * The end button is last, always, and it is the one control that is not a
- * toggle.
+ * The end button follows custom children unless the caller gives it a position.
  */
 
 function CallControlsComponent({
@@ -165,6 +167,8 @@ function CallControlsComponent({
   onMutedChange,
   speaker = false,
   onSpeakerChange,
+  outputMuted = false,
+  onOutputMutedChange,
   videoOn = false,
   onVideoChange,
   onFlipCamera,
@@ -173,20 +177,20 @@ function CallControlsComponent({
   onAddParticipant,
   onEndCall,
   controls,
+  disabledControls,
+  captions,
   size: sizeProp,
   disabled = false,
   showLabels = false,
   labels,
   accentColor,
+  surface,
   children,
   style,
   testID,
 }: CallControlsProps) {
-  const { size: inheritedSize } = useBloomAppearance(
-    { size: sizeProp },
-    { size: 'lg', tone: 'neutral' },
-  );
-  const size = inheritedSize === 'xs' ? 'sm' : inheritedSize;
+  const { size: inheritedSize } = useBloomAppearance({}, { size: 'lg', tone: 'neutral' });
+  const size = sizeProp ?? (inheritedSize === 'xs' ? 'sm' : inheritedSize);
 
   const { messages } = useMessages(CALL_UI_MESSAGES);
   const l = useMemo(() => ({ ...messages.controls, ...labels }), [messages, labels]);
@@ -226,6 +230,22 @@ function CallControlsComponent({
             active: speaker,
             onPress: () => onSpeakerChange(!speaker),
           },
+    output:
+      onOutputMutedChange === undefined
+        ? undefined
+        : {
+            icon: RiVolumeUpLine,
+            activeIcon: RiVolumeMuteLine,
+            label: outputMuted
+              ? (l.unmuteOutput ?? messages.controls.unmuteOutput)
+              : (l.muteOutput ?? messages.controls.muteOutput),
+            active: outputMuted,
+            onPress: () => onOutputMutedChange(!outputMuted),
+          },
+    end:
+      onEndCall === undefined
+        ? undefined
+        : { icon: CallEndGlyph, label: l.endCall, tone: 'end', onPress: onEndCall },
     screenShare:
       onScreenShareChange === undefined
         ? undefined
@@ -246,11 +266,24 @@ function CallControlsComponent({
   };
 
   const order = controls ?? CALL_CONTROL_ORDER;
-  const buttons = order
-    .map((key) => [key, byKey[key]] as const)
-    .filter(
-      (entry): entry is readonly [CallControlKey, CallControlButtonProps] => entry[1] !== undefined,
+  const button = (key: CallControlKey) => {
+    const props = byKey[key];
+    if (!props) return null;
+    return (
+      <CallControlButton
+        key={key}
+        {...props}
+        size={size}
+        disabled={disabled || disabledControls?.includes(key)}
+        style={size === 'xl' ? { flexGrow: 1, minWidth: geometry.size, flexBasis: 0 } : undefined}
+        caption={captions?.[key]}
+        showLabel={showLabels}
+        surface={surface}
+        accentColor={accentColor}
+        testID={testID ? `${testID}-${key}` : undefined}
+      />
     );
+  };
 
   return (
     <View
@@ -258,7 +291,8 @@ function CallControlsComponent({
         {
           flexDirection: 'row',
           alignItems: 'flex-start',
-          justifyContent: 'center',
+          justifyContent: size === 'xl' ? 'space-around' : 'center',
+          width: size === 'xl' ? '100%' : undefined,
           flexWrap: 'wrap',
           gap: geometry.gap,
         },
@@ -266,31 +300,9 @@ function CallControlsComponent({
       ]}
       testID={testID}
     >
-      {buttons.map(([key, props]) => (
-        <CallControlButton
-          key={key}
-          {...props}
-          size={size}
-          disabled={disabled}
-          showLabel={showLabels}
-          accentColor={accentColor}
-          testID={testID ? `${testID}-${key}` : undefined}
-        />
-      ))}
+      {order.map(button)}
       {children}
-      {onEndCall === undefined ? null : (
-        <CallControlButton
-          icon={CallEndGlyph}
-          label={l.endCall}
-          tone="end"
-          size={size}
-          disabled={disabled}
-          showLabel={showLabels}
-          accentColor={accentColor}
-          onPress={onEndCall}
-          testID={testID ? `${testID}-end` : undefined}
-        />
-      )}
+      {order.includes('end') ? null : button('end')}
     </View>
   );
 }

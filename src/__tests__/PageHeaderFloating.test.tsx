@@ -1,8 +1,12 @@
 import { Text, View } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { Button } from '../button';
+import * as pointer from '../styles/pointer';
+import { fontFamilyStyle } from '../typography';
+import { RiArrowRightSLine } from '../icons/remix/RiArrowRightSLine';
 import { TopEdgeProvider, useTopEdgeInset } from '../layout';
 import { PageHeader } from '../page-header';
 import type { PageHeaderProps } from '../page-header';
@@ -84,15 +88,87 @@ describe('PageHeader, floating', () => {
     });
     const identity = screen.getByTestId('h-identity');
     expect(identity.props.accessibilityLabel).toBe('Open group profile');
-    // Stacked avatar and capsule retain their own shapes inside the hit target.
-    expect(resolvedStyle(identity.props.style).overflow).toBe('visible');
-    expect(resolvedStyle(identity.props.style).borderRadius).toBe(24);
+    expect(identity.props.accessibilityRole).toBe('button');
+    expect(resolvedStyle(identity.props.style)).not.toHaveProperty('backgroundColor');
+    expect(resolvedStyle(identity.props.style)).not.toHaveProperty('transform');
     expect(materialCount(screen.toJSON())).toBe(1);
+    expect(screen.UNSAFE_queryByType(RiArrowRightSLine)).toBeNull();
+    expect(resolvedStyle(screen.getByTestId('h-title').props.style)).toMatchObject({
+      ...fontFamilyStyle('sans'),
+      fontSize: 16,
+      fontWeight: '600',
+    });
+    fireEvent(identity, 'pressIn');
+    expect(opacity(screen.getByTestId('h-title-capsule'))).toBe(0.8);
+    expect(opacity(screen.getByTestId('h-visual-band'))).toBeUndefined();
+    fireEvent(identity, 'pressOut');
+    expect(opacity(screen.getByTestId('h-title-capsule'))).toBeUndefined();
     fireEvent.press(screen.getByText('Group portrait'));
     expect(onPressTitle).toHaveBeenCalledTimes(1);
     fireEvent.press(identity);
     expect(onPressTitle).toHaveBeenCalledTimes(2);
   });
+
+  it.each([
+    { touch: true, rowTop: 12 },
+    { touch: false, rowTop: 8 },
+  ])(
+    'anchors navigation at $rowTop below the safe area while the portrait grows downward',
+    ({ touch, rowTop }) => {
+      jest.spyOn(pointer, 'useTouchInput').mockReturnValue(touch);
+      const screen = render(
+        <SafeAreaInsetsContext.Provider value={{ top: 47, left: 0, right: 0, bottom: 0 }}>
+          <BloomThemeProvider mode="light" colorPreset="teal">
+            <PageHeader
+              testID="h"
+              title="Study group"
+              titleAlign="center"
+              titleLayout="stacked"
+              titleAppearance="capsule"
+              titleVisual={<View style={{ height: 44, width: 44 }} />}
+              onBack={() => {}}
+              actions={
+                <Button.Group accessibilityLabel="Page actions">
+                  <Button iconOnly accessibilityLabel="Share" />
+                </Button.Group>
+              }
+            />
+          </BloomThemeProvider>
+        </SafeAreaInsetsContext.Provider>,
+      );
+      const band = screen.getByTestId('h-visual-band');
+      const start = screen.getByTestId('h-start');
+      const end = screen.getByTestId('h-end');
+      const marginTop = (node: typeof start) => resolvedStyle(node.props.style).marginTop ?? 0;
+      expect(resolvedStyle(screen.getByTestId('h').props.style).paddingTop).toBe(47);
+      expect(resolvedStyle(band.props.style)).toMatchObject({
+        minHeight: touch ? 44 : 36,
+        justifyContent: 'center',
+      });
+      // The portrait sits in flow. Yoga positions each absolute side from the row's border.
+      function expectNavigationRow() {
+        expect(resolvedStyle(screen.getByTestId('h-bar').props.style).paddingTop).toBe(rowTop);
+        for (const side of [start, end]) {
+          expect(resolvedStyle(side.props.style).top).toBe(rowTop);
+          expect(marginTop(side)).toBe(0);
+        }
+      }
+      expectNavigationRow();
+      for (const height of [44, 52, 80]) {
+        fireEvent(band, 'layout', { nativeEvent: { layout: { height } } });
+        expectNavigationRow();
+      }
+      expect(resolvedStyle(band.props.style).zIndex).toBe(1);
+      expect(resolvedStyle(screen.getByTestId('h-title-capsule').props.style)).toMatchObject({
+        marginTop: -10,
+        paddingTop: 10,
+        paddingBottom: 6,
+        paddingHorizontal: 13,
+        minHeight: 40,
+      });
+      expect(resolvedStyle(screen.getByTestId('h').props.style).paddingTop).toBe(47);
+    },
+  );
 
   it('does not expose a hidden identity action during heading handoff', () => {
     const onPressTitle = jest.fn();

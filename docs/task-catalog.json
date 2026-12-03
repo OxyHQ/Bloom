@@ -2,11 +2,12 @@
   "schemaVersion": 1,
   "package": {
     "name": "@oxy.so/bloom",
-    "version": "24.4.0",
+    "version": "24.5.0",
     "peers": {
       "@lottiefiles/dotlottie-react": ">=0.13.0",
       "@oxy.so/bloom-lens": ">=1.0.0",
       "@react-native-community/netinfo": ">=11.1.0",
+      "@react-native-masked-view/masked-view": "^0.3.2",
       "@shopify/flash-list": ">=2.0.0",
       "expo": "*",
       "expo-blur": "*",
@@ -38,6 +39,9 @@
         "optional": true
       },
       "@react-native-community/netinfo": {
+        "optional": true
+      },
+      "@react-native-masked-view/masked-view": {
         "optional": true
       },
       "@shopify/flash-list": {

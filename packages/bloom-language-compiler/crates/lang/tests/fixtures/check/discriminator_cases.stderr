@@ -1,0 +1,53 @@
+error[B0106]: a `@discriminator` enum's case holds one struct, and `labelled` does not
+  --> check/discriminator_cases.bloom:14:8
+   |
+14 |   case labelled(media: ImageMedia)
+   |        ^^^^^^^^ one unlabelled struct here
+   |
+help: give the case one struct of its fields: `case labelled(LabelledFields)`, or drop `@discriminator`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
+
+error[B0106]: a `@discriminator` enum's case holds one struct, and `two` does not
+  --> check/discriminator_cases.bloom:15:8
+   |
+15 |   case two(ImageMedia, ImageMedia)
+   |        ^^^ one unlabelled struct here
+   |
+help: give the case one struct of its fields: `case two(TwoFields)`, or drop `@discriminator`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
+
+error[B0106]: a `@discriminator` enum's case holds one struct, and `text` does not
+  --> check/discriminator_cases.bloom:16:8
+   |
+16 |   case text(String)
+   |        ^^^^ one unlabelled struct here
+   |
+help: give the case one struct of its fields: `case text(TextFields)`, or drop `@discriminator`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
+
+error[B0106]: a `@discriminator` enum's case holds one struct, and `empty` does not
+  --> check/discriminator_cases.bloom:17:8
+   |
+17 |   case empty
+   |        ^^^^^ one unlabelled struct here
+   |
+help: give the case one struct of its fields: `case empty(EmptyFields)`, or drop `@discriminator`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
+
+error[B0217]: `type` is this enum's tag, and a field of `Tagged`, which case `clash` holds
+  --> check/discriminator_cases.bloom:18:8
+   |
+18 |   case clash(Tagged)
+   |        ^^^^^ the struct's fields sit beside the tag
+   |
+help: rename `Tagged.type`, or tag the enum by another field: `@discriminator("kind")`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
+
+error[B0106]: `@discriminator` is an enum's
+  --> check/discriminator_cases.bloom:21:1
+   |
+21 | @discriminator("type")
+   | ^^^^^^^^^^^^^^^^^^^^^^ not an enum
+   |
+help: write it on an enum whose every case holds one struct: `@discriminator("type") enum Media { case image(ImageMedia) }`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result

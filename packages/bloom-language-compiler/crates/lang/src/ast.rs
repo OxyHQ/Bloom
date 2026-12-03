@@ -49,6 +49,9 @@ pub struct File {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Import {
     pub kind: ImportKind,
+    /// `import lazy { ComposeScreen } from "./ComposeScreen"`: views whose module loads when one
+    /// is first drawn (in a `Deferred`) or `preload`ed, not with this file's.
+    pub lazy: bool,
     /// The module path as written, without quotes.
     pub source: String,
     pub source_span: Span,

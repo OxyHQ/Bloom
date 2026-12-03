@@ -29,6 +29,8 @@ export interface ScreenContextValue {
   documentScroll?: boolean;
   /** `headerPlacement="overlay"`: the header floats over the content, which runs under it. */
   headerOverlays?: boolean;
+  /** Measured footprint an overlay leaves for content that should start below its controls. */
+  overlayHeaderHeight?: number;
   topInset: number;
   bottomInset: number;
 }

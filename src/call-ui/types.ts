@@ -68,10 +68,12 @@ export interface CallStatusLineInput {
 //  Controls
 // ---------------------------------------------------------------------------
 
-/** One toggle in the control bar. The end-call button is not one of these. */
+/** A named action in the control bar. */
 export type CallControlKey =
   | 'mute'
   | 'speaker'
+  | 'output'
+  | 'end'
   | 'video'
   | 'flipCamera'
   | 'screenShare'
@@ -79,9 +81,9 @@ export type CallControlKey =
 
 /**
  * `sm` 40px buttons (the top bar, the minimised pill), `md` 48 (a
- * banner or a sheet), `lg` 56 (the full screen's own bar).
+ * banner or a sheet), `lg` 56, `xl` 76 for a full-screen voice call.
  */
-export type CallControlSize = 'sm' | 'md' | 'lg';
+export type CallControlSize = 'sm' | 'md' | 'lg' | 'xl';
 
 /** How a control button is painted. */
 export type CallControlTone = 'default' | 'end' | 'accept';
@@ -91,6 +93,8 @@ export interface CallControlLabels {
   unmute: string;
   speakerOn: string;
   speakerOff: string;
+  muteOutput?: string;
+  unmuteOutput?: string;
   videoOn: string;
   videoOff: string;
   flipCamera: string;
@@ -100,7 +104,12 @@ export interface CallControlLabels {
   endCall: string;
 }
 
-export interface CallControlButtonProps {
+interface CallSurfaceProps {
+  /** Application palette for an audio call, or high-contrast chrome over media (default). */
+  surface?: 'app' | 'media';
+}
+
+export interface CallControlButtonProps extends CallSurfaceProps {
   /** The glyph drawn when the button is NOT active (or always, with no `activeIcon`). */
   icon: BloomIconComponent;
   /** The glyph drawn while `active` — a muted mic, a crossed-out camera. */
@@ -110,6 +119,8 @@ export interface CallControlButtonProps {
    * REQUIRED: the button draws one glyph and no text of its own.
    */
   label: string;
+  /** Visible caption when it differs from the accessible action name. */
+  caption?: string;
   /**
    * Makes the button a TOGGLE: it emits `aria-pressed` plus native
    * `accessibilityState.selected`. Leave it undefined for a plain action
@@ -131,7 +142,7 @@ export interface CallControlButtonProps {
   testID?: string;
 }
 
-export interface CallControlsProps {
+export interface CallControlsProps extends CallSurfaceProps {
   /**
    * A control appears when you hand it a HANDLER — `onMutedChange` draws the
    * mic, `onFlipCamera` the flip. That is the whole rule: a bar cannot show a
@@ -142,6 +153,9 @@ export interface CallControlsProps {
   onMutedChange?: (next: boolean) => void;
   speaker?: boolean;
   onSpeakerChange?: (next: boolean) => void;
+  /** Mute incoming audio independently of the microphone and speaker routing. */
+  outputMuted?: boolean;
+  onOutputMutedChange?: (next: boolean) => void;
   videoOn?: boolean;
   onVideoChange?: (next: boolean) => void;
   onFlipCamera?: () => void;
@@ -153,9 +167,13 @@ export interface CallControlsProps {
   /**
    * The order controls are drawn in, and which ones. Defaults to every key
    * whose handler is present, in the order of {@link CALL_CONTROL_ORDER}. A key
-   * listed here with no handler is still skipped.
+   * listed here with no handler is skipped. End is appended unless explicitly positioned.
    */
   controls?: readonly CallControlKey[];
+  /** Keep selected actions visible while unavailable, for example, before pickup. */
+  disabledControls?: readonly CallControlKey[];
+  /** Short visible titles. Screen readers continue to use the action labels. */
+  captions?: Partial<Record<CallControlKey, string>>;
   size?: CallControlSize;
   /** Dims and disables every button, end call included. */
   disabled?: boolean;
@@ -186,8 +204,18 @@ export interface CallScreenLabels extends CallStatusLabels {
   movePip: (corner: CallPipCorner) => string;
 }
 
-export interface CallScreenProps {
+export interface CallScreenProps extends CallSurfaceProps {
   mode?: CallMode;
+  /** The immersive voice stage places the caller in the header over a full-bleed accent gradient. */
+  presentation?: 'standard' | 'immersive';
+  /** Decorative, full-bleed background behind the caller and controls when no video is shown. */
+  backdrop?: ReactNode;
+  /** The host conversation's header, including its identity and navigation actions. */
+  header?: ReactNode;
+  /** A live identity visual (e.g. an animated character) in place of the source avatar. */
+  avatarSlot?: ReactNode;
+  /** Additional information below the current call status, announced when it changes. */
+  notice?: string;
   /** The person or group on the other end. */
   name: string;
   /** One quiet line under the name — "Mobile", "5 participants". */
@@ -241,7 +269,7 @@ export interface CallScreenProps {
   testID?: string;
 }
 
-export interface CallMinimisedPillProps {
+export interface CallMinimisedPillProps extends CallSurfaceProps {
   /** Who the call is with. Truncates to one line. */
   name?: string;
   /** Pre-formatted elapsed time, in tabular figures. */
@@ -251,6 +279,8 @@ export interface CallMinimisedPillProps {
   mode?: CallMode;
   /** Draws the struck-through mic. */
   muted?: boolean;
+  /** Keep the mic action visible before the call is ready to accept input. */
+  muteDisabled?: boolean;
   onMutedChange?: (next: boolean) => void;
   /** Press the pill to go back to the call. */
   onExpand?: () => void;

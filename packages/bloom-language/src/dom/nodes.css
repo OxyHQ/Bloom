@@ -176,7 +176,18 @@ button {
   box-sizing: border-box;
 }
 .bl-item-wraps {
-  cursor: pointer;
+  flex-wrap: wrap;
+}
+.bl-item-wraps > .bl-item-text {
+  min-width: 140px;
+}
+.bl-item-leading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
 }
 .bl-item-text {
   flex: 1;
@@ -191,17 +202,43 @@ button {
   font-weight: 500;
   color: var(--foreground);
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--bl-item-title-lines, 1);
+  line-clamp: var(--bl-item-title-lines, 1);
 }
 .bl-item-description {
   font-size: 13px;
   line-height: 18px;
   color: var(--muted-foreground);
-  display: flow-root;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--bl-item-description-lines, 2);
+  line-clamp: var(--bl-item-description-lines, 2);
   overflow: clip;
+}
+.bl-item-title-unlimited > .bl-item-text > .bl-item-title,
+.bl-item-description-unlimited > .bl-item-text > .bl-item-description {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}
+.bl-item-value {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 18px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bl-item-chevron {
+  flex: none;
+  color: var(--faint-foreground);
+}
+.bl-item-description[hidden],
+.bl-item-value[hidden] {
+  display: none;
 }
 .bl-item-trailing {
   flex: none;

@@ -81,6 +81,16 @@ whatever the group sits **on** — the page background on a screen, the `card`
 role inside a card. A ring left at the default over a coloured surface is the
 usual reason a facepile looks like it has white halos.
 
+Overlapping layouts cut a transparent gap by default. The gap follows the live
+silhouettes of Gemies and the round outlines of photos and initials on web,
+iOS and Android. On native, grouped Gemies use their SVG renderer so each
+cell can mask itself using the current outline of the avatars in front.
+Custom-shaped photo groups use the painted separator.
+
+Use `ringColor` or `transparentSeparator={false}` for a painted separator.
+`ringWidth={0}` removes the separator. The adjacent `row` layout uses only its
+normal spacing.
+
 ## `hoverCard`
 
 Web-only by construction: hover does not exist on touch, so the prop is a no-op

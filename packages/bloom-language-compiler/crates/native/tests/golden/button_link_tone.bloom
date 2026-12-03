@@ -1,0 +1,27 @@
+// A link button on Kotlin (`.linkTone(…)`): a plain button drawn as a link, in the primary, the
+// secondary or the text colour on no fill (Bloom's `resolveLinkButtonPalette`), as the sign-in
+// screen's "Use a different account". A `.tint` set beside it wins, as on React Native.
+public struct AccountLinks: View {
+  let onSwitch: () -> Void
+  let onHelp: () -> Void
+  let onTerms: () -> Void
+
+  var body: some View {
+    VStack(spacing: .sm) {
+      Button("Use a different account") { onSwitch() }
+        .style(.plain)
+        .linkTone(.secondary)
+      Button("Help") { onHelp() }
+        .style(.plain)
+        .linkTone(.primary)
+      Button(Text("Terms"))
+        .style(.plain)
+        .linkTone(.text)
+        .onPress { onTerms() }
+      Button("Danger") { onHelp() }
+        .style(.plain)
+        .tint(.danger)
+        .linkTone(.text)
+    }
+  }
+}

@@ -75,8 +75,9 @@ export function navigate(
   href: Href,
   params?: Readonly<Record<string, string | number>>,
   options?: NavigateOptions,
+  router?: Navigate,
 ): Navigation {
-  return new Navigation(href as string, params, options, expoNavigate);
+  return new Navigation(href as string, params, options, expoNavigate, router);
 }
 
 /**

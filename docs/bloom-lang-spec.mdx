@@ -510,6 +510,13 @@ unlabelled one `_0`, `_1`. TS builds and reads such values as it does any union 
 a `switch` matches a value TS built. The tag field is `kind`, or the one `@jsTag("type")` before
 the enum names (the codemod writes it from the TS union it migrates); a payload label equal to it
 is B0217. Natively the enum is a plain enum (a Kotlin sealed class, a Swift enum).
+`@discriminator("type")` makes it flat: each case holds one unlabelled struct (else B0106), whose
+fields sit beside the tag, in TS (`({ type: "image" } & ImageMedia) | …`, built `{ ...media, type:
+"image" }`, the case's value bound as the struct) and on the wire when it is `Codable` (decoded by
+the tag, the struct from the same object; encoded as the struct's fields with the tag first). A
+struct field named as the tag is B0217. A struct bound out of such a case is the case's value
+itself, so at runtime it still carries the tag field: a serializer outside Bloom's codec (a TS
+`JSON.stringify`) writes it too.
 
 `Option<T>` is written `T?`: `none` (Swift's `nil`), `x ?? fallback`, `x?.field`, `x?.method(…)`, `f?.(…)`,
 `if let v = x { … }`. A `?.` short-circuits the rest of its chain, as in JS: in
@@ -1828,6 +1835,11 @@ own, on the web). Called, `navigate(…)()` goes there now, through the app's ro
 on React, the stack's routes on Kotlin, and on the DOM the router the page registered, else the
 browser's location (the params fill the path's `[name]` segments, the rest are its query). It
 takes no arguments (B0207) and gives nothing, so it is a handler's line, not a builder's (B0201).
+On React a view that holds a `navigate` reads its router once (`useNavigator()`, the layout's or
+screen's navigator, else Bloom's panel-aware router, as a TSX component's `useRouter()`), and each
+`navigate` in it goes through that router first, its handlers' too; a view drawn inline keeps no hook
+and its presses go through the navigator they are drawn under. A press with no navigator above it (a
+tree a TSX app draws with `toElement`) goes as the place's own call does.
 `Redirect(to: "/login")` is a view that draws nothing and, when it appears, replaces the route on
 screen with the path (expo-router's `<Redirect href>`, the language router's, a deck panel's own
 on the web; on Kotlin the runtime navigator's `replace`). It takes one `to:`, a `String`; anything
@@ -1877,6 +1889,24 @@ so a wrong path is a compile error.
   types; Kotlin reads the source declaration itself (no wrapper). A plain `import` stays the
   file's own (an importer naming it is B0603), and TS's `export { … } from` is B0106 with
   `public import` as its fix.
+- **Lazy views:** `import lazy { ComposeScreen } from "./ComposeScreen"` names views (a `.bloom`
+  view or screen, or a TS component; anything else is B0611) whose module loads when one is first
+  drawn, not with the importing file. A lazy view is drawn only inside a `Deferred`'s content,
+  `Deferred { ComposeScreen(draft: d) } placeholder: { FormSkeleton() }`, which draws the
+  placeholder (nothing without one) until each lazy view in it has loaded; drawn anywhere else, in
+  the placeholder too, or used as a value, it is B0612. `preload(ComposeScreen)` starts the load
+  early (an idle moment, a hover); its argument is a lazy view (B0613).
+  `Deferred(after: preloadTagField()) { … } placeholder: { … }` also keeps the placeholder until that
+  pending value (a TS promise or a Bloom `async` call, started once per mount) has settled, a
+  rejection included; anything else is B0614. On TS each name is one
+  `lazyView(() => import("./ComposeScreen").then((m) => m.ComposeScreen))` (a plain `import()`,
+  no catch handler; the load is memoised and shared with `preload`, a failed one retried), so
+  the module is a chunk of its own on the web; `Deferred` is React's `Suspense` (the runtime's
+  `DeferredAfter` with `after:`). On Kotlin one APK holds every view: the call is static,
+  `Deferred` draws its content (once `after:`'s async call is done, run in a `LaunchedEffect`)
+  and `preload` does nothing. In a directory module a lazy import of a sibling file stays an
+  import (of that `.bloom` file). The DOM renderer does not draw a lazy view yet (B0960). `lazy { import(…) }`
+  below is the TS interop form it replaces.
 - **Platform files (2.0):** in a directory module, `X.native.bloom`, `X.ios.bloom`,
   `X.android.bloom` and `X.web.bloom` (and `X.bloom` beside them) are alternatives, one compiled
   per platform as Metro picks them, not siblings: they declare the same names without B0807. The
@@ -1985,11 +2015,20 @@ semantics then assume the TS side does not change that object in place after han
 React prop or a query cache's data is not. Elsewhere the struct is made of its declared fields
 alone, a copy (`{ id: user.id, username: user.username }`), each nested part that is its struct
 already passed as it is (within a `Hashable` struct, whose key reads every field, each level is
-copied); a TS `null` in an optional field is `none` there. A field that does not fit is B0201,
-naming it. Natively it is a construction of the struct, field by field. A struct with a fixed `let`
-is always a copy, which writes the literal whatever the TS object holds. A struct with a `@rest`
-field needs no TS field for it and is always a copy that keeps the TS object's other keys, which are
-its own (`{ ...fan, id: fan.id }`).
+copied); a TS `null` in an optional field is `none` there. A field the struct requires and the TS
+type lacks is B0201, naming it; one it has, of a type Bloom reads as another (a TS enum for a
+`String`, a tuple for a list), is TypeScript's to check: the value, passed or copied, is emitted
+`satisfies` the struct. Natively it is a construction of the struct, field by field. A struct with
+a fixed `let` is always a copy, which writes the literal whatever the TS object holds. A struct
+with a `@rest` field needs no TS field for it and is always a copy that keeps the TS object's
+other keys, which are its own (`{ ...fan, id: fan.id }`).
+
+**A Bloom struct where a TS struct is expected** (a TS function's `post: Post`, a shared types
+package's own type): it fits as TS checks it, when each field the TS type requires is one of the
+struct's stored fields of a fitting type. One it has, of a type Bloom reads as another, is
+TypeScript's to check (`(post satisfies Post)`, tsc's error at the `.bloom` span under `bloom check
+--tsc`); a required field the struct lacks is B0201, naming it. TS's weak type (every field
+optional) needs one field in common.
 
 ## 11. What bloomc emits
 

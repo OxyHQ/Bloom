@@ -4,9 +4,9 @@
  * their rows, because the title had no inset of its own and the rows carry theirs.
  */
 import { render } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
-import { Sidebar, type SidebarTree } from '../sidebar';
-import { TREE_INSET } from '../sidebar/SidebarTreeSection';
+import { StyleSheet, View } from 'react-native';
+import { Sidebar, SidebarSection, type SidebarTree } from '../sidebar';
+import { TREE_INSET } from '../sidebar/SidebarSection';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 
 const avatar = <></>;
@@ -54,3 +54,38 @@ it.each([
   expect(start(label)).toBe(TREE_INSET);
   expect(start(line) + (disclosure ? 0 : start(content))).toBe(TREE_INSET);
 });
+
+it.each(['sm', 'md', 'lg'] as const)(
+  'uses the same heading, text style and spacing for custom and tree sections at size %s',
+  (size) => {
+    const view = render(
+      <BloomThemeProvider mode="dark" colorPreset="teal">
+        <Sidebar
+          size={size}
+          items={[]}
+          tree={TREE}
+          beforeTree={
+            <SidebarSection title="Pinned" testID="custom-section" headingTestID="custom-heading">
+              <View testID="custom-content" />
+            </SidebarSection>
+          }
+          showSearch={false}
+          showThemeToggle={false}
+        />
+      </BloomThemeProvider>,
+    );
+
+    const custom = view.getByText('Pinned');
+    const agents = view.getByText('Your gemies');
+    const chats = view.getByText('Chats');
+    for (const title of [custom, agents, chats]) {
+      expect(title.props.role).toBe('heading');
+      expect(title.props['aria-level']).toBe(2);
+      expect(StyleSheet.flatten(title.props.style)).toEqual(StyleSheet.flatten(agents.props.style));
+    }
+    expect(start(view.getByTestId('custom-heading'))).toBe(TREE_INSET);
+    expect(StyleSheet.flatten(view.getByTestId('custom-section').props.style).gap).toBe(10);
+    expect(StyleSheet.flatten(view.getByTestId('sidebar-section-agents').props.style).gap).toBe(10);
+    expect(view.getByTestId('custom-content')).toBeTruthy();
+  },
+);

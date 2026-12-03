@@ -64,6 +64,8 @@ it.each([
   expect(slots).toHaveLength(count + 1);
   for (const slot of slots) expect(slot.style.flexGrow).toBe('1');
   expect(search.style.width).toBe(normal(width));
+  const trigger = search.querySelector('button') as HTMLButtonElement;
+  expect(getComputedStyle(trigger).justifyContent).toBe('center');
 });
 
 it('opens across every slot', () => {

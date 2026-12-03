@@ -706,3 +706,21 @@ circular crop, on a much, much lighter tint of that colour; only a body nearly a
 Rasterize it with whatever the server has. The entry imports no React or React Native; it draws from
 the full catalog unless `catalog` is passed.
 
+
+### Native Android canvas hosts
+
+A native chat viewport can paint the same character without mounting a view per avatar. Resolve
+`loadNativeAvatarRest(character, catalog?)` from `@oxy.so/bloom/agent-avatar` once per visible
+author and recipe. Pass the same catalog as the avatar provider. The returned `firstFrame` is a
+one-frame `NativeVectorLoop` with that character's outlines, colors and crop. Prepare it with
+`AvatarLoops.prepareFrame(AvatarSurface.tracksOf(firstFrame), done)` and draw it with
+`AvatarLoopPainter(density).draw(canvas, loop, 0, widthPx, heightPx)`. The painter preserves the
+canvas transform and reuses its paints. The callback runs on the main thread after a worker has
+built the paths.
+
+For a visible moving avatar with `canLoop`, look up `AvatarLoops.get(context, key, done)` first.
+On a cache miss, call `loadLoop(signal?)` and hand the resulting tracks to `AvatarLoops.put` using
+the same full-loop key. Draw `loop.index(elapsedSeconds)` as each frame becomes due. Cancel when
+the last row using that recipe leaves the viewport. Keep the still independent of the full-loop
+cache. With reduced motion draw the still only. Procedurally animated faces and active gestures
+use the live character renderer, and an author's custom photo uses its original image.

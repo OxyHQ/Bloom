@@ -137,16 +137,7 @@ export function resolveChatComposerPalette(theme: Theme, backing?: string): Chat
 //  Geometry
 // ---------------------------------------------------------------------------
 
-/**
- * The bar is a 24-radius pill and its controls are round, which is Bloom's
- * "full pill only on button-like controls" rule read twice: the bar is a field
- * WRAPPED in buttons, so its own corner matches the 48px one-line height and
- * the discs inside it are the pill.
- */
-export const BAR_RADIUS = 24;
-export const BAR_PADDING = 6;
-/** 36px round controls: attach, emoji, camera, mic, send. */
-export const CONTROL_SIZE = 36;
+export { BAR_PADDING, BAR_RADIUS, CONTROL_SIZE } from './bar-layout';
 /** The field's own line box, and how far the bar grows per extra line. */
 export const LINE_HEIGHT = 20;
 /** Lines the field grows to before it scrolls. */
@@ -215,13 +206,14 @@ export function filterEmojiGroups(
   groups: ReadonlyArray<EmojiGroup>,
   query: string,
 ): ReadonlyArray<EmojiGroup> {
-  const needle = query.trim().toLowerCase();
+  const fold = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+  const needle = fold(query.trim());
   if (!needle) return groups;
   const out: EmojiGroup[] = [];
   for (const group of groups) {
     const emojis = group.emojis.filter((entry) => {
       if (emojiChar(entry) === query.trim()) return true;
-      return emojiTerms(entry).some((term) => term.toLowerCase().includes(needle));
+      return emojiTerms(entry).some((term) => fold(term).includes(needle));
     });
     if (emojis.length > 0) out.push({ ...group, emojis });
   }

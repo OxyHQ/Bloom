@@ -2,7 +2,11 @@ import { SearchPresentationContext } from '../search/context';
 import { useTouchInput } from '../styles/pointer';
 import { SafeAreaConsumedContext } from '../layout/safe-area-ownership';
 import { resolvePaintMode } from '../theme/paint';
-import { createHeaderActionsHost, HeaderActionsHostContext } from './context';
+import {
+  createHeaderActionsHost,
+  EmbeddedPageHeaderLayout,
+  HeaderActionsHostContext,
+} from './context';
 import { pointerEventsStyle } from '../styles/pointer-events';
 import {
   memo,
@@ -16,7 +20,7 @@ import {
 } from 'react';
 import { ServerStyleSheet } from '../styles/ServerStyleSheet';
 import { dataHook, dataHooks } from '../styles/data-hook';
-import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useMeasuredSizeClass } from '../hooks/use-width-class';
 import { useBorderBoxSize } from '../hooks/use-border-box-size';
 import Animated, {
@@ -57,7 +61,7 @@ import {
 import { Z_INDEX } from '../styles/z-index';
 import { useThemeRecipe, useThemePaint } from '../theme/use-theme-paint';
 import { useSurfaceFillRecipe } from '../styles/surface-levels';
-import { Title, Subtitle } from '../typography';
+import { fontFamilyStyle, Title, Subtitle } from '../typography';
 import { Surface } from '../surface/Surface';
 import { PageHeaderIdentity } from './PageHeaderIdentity';
 import { EdgeScrim, SCRIM_TAIL_RATIO } from './EdgeScrim';
@@ -146,9 +150,14 @@ const HEADER_WIDTHS = [BREAKPOINTS.sm, BREAKPOINTS.xl];
 /** Container queries own continuous web width changes; React only measures content. */
 const PAGE_HEADER_LAYOUT_CSS = `
 [data-bloom-page-header-bar], [data-bloom-page-header-accessory], [data-bloom-page-header-overline] {
-  --bloom-page-header-inset: calc(${OUTER_INSET}px - var(--bloom-page-header-touch-inset, 0px));
+  --bloom-page-header-inset: calc(var(--bloom-page-header-base-inset, ${OUTER_INSET}px) - var(--bloom-page-header-touch-inset, 0px));
   padding-left: var(--bloom-page-header-inset) !important;
   padding-right: var(--bloom-page-header-inset) !important;
+}
+@media (pointer: coarse) {
+  [data-bloom-page-header-bar] {
+    --bloom-page-header-portrait-inset: var(--bloom-page-header-inset);
+  }
 }
 [data-bloom-page-header-start="center"] {
   inset-inline-start: var(--bloom-page-header-inset) !important;
@@ -165,6 +174,19 @@ const PAGE_HEADER_LAYOUT_CSS = `
 [data-bloom-page-header-center] {
   margin-inline-start: max(calc(var(--bloom-page-header-start-width, 0px) + ${ROW_GAP}px), clamp(0px, calc(var(--bloom-page-header-side-width, 0px) + ${ROW_GAP}px), max(0px, calc(50% - ${MIN_CENTERED_TITLE_WIDTH / 2}px)))) !important;
   margin-inline-end: max(calc(var(--bloom-page-header-end-width, 0px) + ${ROW_GAP}px), clamp(0px, calc(var(--bloom-page-header-side-width, 0px) + ${ROW_GAP}px), max(0px, calc(50% - ${MIN_CENTERED_TITLE_WIDTH / 2}px)))) !important;
+}
+[data-bloom-page-header-portrait-action]:focus-visible {
+  outline: none;
+}
+[data-bloom-page-header-portrait-action]:focus-visible [data-bloom-page-header-name-chip] {
+  outline: 2px solid var(--ring, currentColor);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  [data-bloom-page-header-name-chip]:hover { --bloom-surface-presence: 0.9; }
+}
+[data-bloom-page-header-portrait-action]:active [data-bloom-page-header-name-chip] {
+  --bloom-surface-presence: 0.8;
 }
 `;
 
@@ -209,6 +231,9 @@ function PageHeaderComponent({
   style,
   testID,
 }: PageHeaderProps) {
+  const embedded = useContext(EmbeddedPageHeaderLayout);
+  // Animated styles only arrive from an embedded panel and are only used by the animated host.
+  const HeaderView = (embedded ? Animated.View : View) as typeof Animated.View;
   const actionHost = useState(createHeaderActionsHost)[0];
   const actionGeometry = useRef({ width: 0, leading: 0 });
   const startRef = useRef<ComponentRef<typeof View>>(null);
@@ -268,7 +293,7 @@ function PageHeaderComponent({
   // content once its height stopped being class-only on native.
   const screen = useScreenContext();
   const headerScreen = useContext(ScreenHeaderContext);
-  const positionedByScreen = screen != null && headerScreen === screen;
+  const positionedByScreen = !embedded && screen != null && headerScreen === screen;
   const host = useContext(ScreenHostContext);
   const hostActions = positionedByScreen ? host.headerActions : undefined;
   // The window's title area (a Screen's header along the window's top edge,
@@ -322,7 +347,7 @@ function PageHeaderComponent({
             : compact
               ? 32
               : BAR_HEIGHT);
-  const sideInset = OUTER_INSET - controlInset;
+  const sideInset = embedded ? 0 : OUTER_INSET - controlInset;
   const barStart = Math.max(sideInset, windowRoom);
 
   const updateActionBudget = () => {
@@ -430,7 +455,8 @@ function PageHeaderComponent({
   // the content reads it back. Measured rather than computed: a second title
   // line, an enlarged font or a notch all move it, and every one of those is a
   // case a constant was written to survive and does not.
-  const dock = useHeaderDockContext();
+  const inheritedDock = useHeaderDockContext();
+  const dock = embedded ? null : inheritedDock;
   const dockProgress = dock?.progress;
   // What the header covers: its own overlay placements, and a Screen that lays
   // its header over the content (`headerPlacement="overlay"`), so a docking
@@ -627,6 +653,15 @@ function PageHeaderComponent({
   const centered = titleAlign === 'center';
   const stacked = titleLayout === 'stacked';
   const stackedVisual = stacked && titleVisual != null;
+  const stackedCapsule = centered && stackedVisual && titleAppearance === 'capsule';
+  // Absolute slots need an explicit top on Yoga as well as the row padding used by the title.
+  const portraitRow =
+    stackedCapsule && !embedded && !compact && !navigationPresentation && windowToolbar === 0;
+  const nativeRowInset = portraitRow && !touch ? ROW_GAP : sideInset;
+  const portraitControlTop = !isWeb && portraitRow && !searchOccupiesRow && { top: nativeRowInset };
+  const [visualBandHeight, setVisualBandHeight] = useState(0);
+  // Let the portrait cover the material's top rim while keeping the label below its artwork.
+  const portraitOverlap = Math.min(12, Math.round((visualBandHeight || controlHeight) / 8));
   const hasStart = onBack != null || history != null || leading != null;
   const hasEnd = actions != null || search != null || searchActions != null;
   // A centred title also clears the controls' room past the side inset.
@@ -686,14 +721,17 @@ function PageHeaderComponent({
         aria-level={headingLevel}
         variant={
           titleVariant ??
-          (navigationPresentation
-            ? 'body-medium'
-            : titleAppearance === 'capsule'
-              ? 'body-semibold'
-              : 'headline-medium')
+          (stackedCapsule
+            ? 'headline-semibold'
+            : navigationPresentation
+              ? 'body-medium'
+              : titleAppearance === 'capsule'
+                ? 'body-semibold'
+                : 'headline-medium')
         }
         numberOfLines={1}
         style={{
+          ...(stackedCapsule && fontFamilyStyle('sans')),
           color: tone === 'onImage' && titleAppearance === 'plain' ? '#FFFFFF' : colors.text,
           textAlign: centered ? 'center' : 'left',
           maxWidth: '100%',
@@ -714,7 +752,7 @@ function PageHeaderComponent({
         alignItems: centered ? 'center' : 'stretch',
       }}
     >
-      {onPressTitle && titleAppearance === 'capsule' ? (
+      {onPressTitle && titleAppearance === 'capsule' && !stackedCapsule ? (
         <View
           style={{
             minWidth: 0,
@@ -758,19 +796,40 @@ function PageHeaderComponent({
       )}
     </View>
   );
+  const portraitAction = stackedCapsule && (title != null || subtitle != null) && onPressTitle;
+  const identityLabel = titleAccessibilityLabel ?? (typeof title === 'string' ? title : undefined);
+  const identityActionProps = {
+    onPress: onPressTitle,
+    testID: testID ? `${testID}-identity` : undefined,
+  };
+  const [portraitPressed, setPortraitPressed] = useState(false);
   const identityContent = (
     <View
+      {...(stackedCapsule && !portraitAction && dataHook('bloomAvatarPointerRegion'))}
       style={{
         minWidth: 0,
         maxWidth: '100%',
         flexShrink: 1,
         flexDirection: titleLayout === 'stacked' ? 'column' : 'row',
         alignItems: titleLayout === 'stacked' && !centered ? 'flex-start' : 'center',
-        gap: stackedVisual ? 4 : ROW_GAP,
+        gap: stackedCapsule ? 0 : stackedVisual ? 4 : ROW_GAP,
       }}
     >
       {titleVisual != null ? (
-        <View style={{ flexShrink: 0, paddingTop: stackedVisual ? controlInset : 0 }}>
+        <View
+          onLayout={
+            stackedCapsule
+              ? ({ nativeEvent }) => setVisualBandHeight(nativeEvent.layout.height)
+              : undefined
+          }
+          style={[
+            { flexShrink: 0 },
+            stackedCapsule
+              ? { minHeight: controlHeight, justifyContent: 'center', zIndex: 1 }
+              : { paddingTop: stackedVisual ? controlInset : 0 },
+          ]}
+          testID={testID && stackedCapsule ? `${testID}-visual-band` : undefined}
+        >
           {titleVisual}
         </View>
       ) : null}
@@ -778,16 +837,27 @@ function PageHeaderComponent({
         titleAppearance === 'capsule' ? (
           <Surface
             radius={24}
+            {...(portraitAction && dataHook('bloomPageHeaderNameChip'))}
             testID={testID ? `${testID}-title-capsule` : undefined}
             style={{
               minWidth: 0,
               maxWidth: '100%',
               flexShrink: 1,
-              // The whole visual + label is the hit target, not this paint layer.
-              minHeight: stackedVisual ? undefined : controlHeight,
               justifyContent: 'center',
-              paddingVertical: stackedVisual ? 4 : 6,
-              paddingHorizontal: stackedVisual ? 10 : 14,
+              ...(portraitAction && portraitPressed && { opacity: 0.8 }),
+              ...(stackedCapsule
+                ? {
+                    marginTop: -portraitOverlap,
+                    minHeight: 40,
+                    paddingTop: portraitOverlap,
+                    paddingBottom: 6,
+                    paddingHorizontal: 13,
+                  }
+                : {
+                    minHeight: stackedVisual ? undefined : controlHeight,
+                    paddingVertical: stackedVisual ? 4 : 6,
+                    paddingHorizontal: stackedVisual ? 10 : 14,
+                  }),
             }}
           >
             {titleText}
@@ -806,24 +876,31 @@ function PageHeaderComponent({
         testID={testID ? `${testID}-title-block` : undefined}
         style={[
           styles.titleBlock,
-          navigationPresentation && { paddingLeft: 0, paddingRight: 0 },
+          (navigationPresentation || embedded) && { paddingLeft: 0, paddingRight: 0 },
           centered ? styles.titleBlockCentered : styles.titleBlockStart,
         ]}
       >
-        {onPressTitle ? (
+        {portraitAction ? (
+          <Pressable
+            {...identityActionProps}
+            accessibilityLabel={identityLabel}
+            {...dataHook('bloomPageHeaderPortraitAction')}
+            accessibilityRole="button"
+            onPressIn={isWeb ? undefined : () => setPortraitPressed(true)}
+            onPressOut={isWeb ? undefined : () => setPortraitPressed(false)}
+            style={{ minWidth: 0, maxWidth: '100%', flexShrink: 1, alignSelf: 'center' }}
+          >
+            {identityContent}
+          </Pressable>
+        ) : onPressTitle ? (
           <Button
+            {...identityActionProps}
+            accessibilityLabel={identityLabel}
             appearance="plain"
             material="flat"
             tone="neutral"
-            onPress={onPressTitle}
-            accessibilityLabel={
-              titleAccessibilityLabel ?? (typeof title === 'string' ? title : undefined)
-            }
-            testID={testID ? `${testID}-identity` : undefined}
             style={{
               height: 'auto',
-              // Each identity part owns its shape; the button's focus outline
-              // encloses the composition without clipping avatar or capsule.
               borderRadius: 24,
               overflow: 'visible',
               minWidth: 0,
@@ -917,7 +994,7 @@ function PageHeaderComponent({
   const fullBoxScrim = tone === 'onImage' || scrimFalloff !== 'smooth';
   const scrimHeight = height + (fullBoxScrim ? height * SCRIM_TAIL_RATIO : OUTER_INSET);
   const scrimHold = fullBoxScrim || scrimHeight <= 0 ? 0 : Math.min(padTop, height) / scrimHeight;
-  const chrome = floating ? (
+  const chrome = embedded ? null : floating ? (
     <Animated.View
       style={[[styles.scrim, { height: scrimHeight }, scrimStyle], pointerEventsStyle('none')]}
       testID={testID ? `${testID}-scrim` : undefined}
@@ -967,7 +1044,8 @@ function PageHeaderComponent({
             Boolean(search) && { flex: 1, minWidth: 0 },
             searchCompact && !searchOccupiesRow && { flex: 0, flexBasis: 'auto', flexShrink: 0 },
           ],
-          pointerEventsStyle(floating ? 'box-none' : undefined),
+          pointerEventsStyle(floating || embedded ? 'box-none' : undefined),
+          embedded?.actions,
         ]}
         onLayout={centered ? onEndLayout : undefined}
         testID={testID ? `${testID}-actions` : undefined}
@@ -1032,7 +1110,7 @@ function PageHeaderComponent({
       {isWeb ? (
         <ServerStyleSheet id="bloom-page-header-layout" css={PAGE_HEADER_LAYOUT_CSS} />
       ) : null}
-      <View
+      <HeaderView
         {...directionProps}
         {...dataHooks({
           bloomPageHeader: '',
@@ -1046,7 +1124,11 @@ function PageHeaderComponent({
             styles.container,
             webLayout,
             { paddingTop: padTop },
-            isWeb && ({ '--bloom-page-header-touch-inset': `${controlInset}px` } as WebCssStyle),
+            isWeb &&
+              ({
+                '--bloom-page-header-base-inset': `${embedded ? 0 : OUTER_INSET}px`,
+                '--bloom-page-header-touch-inset': `${embedded ? 0 : controlInset}px`,
+              } as WebCssStyle),
             overlay
               ? [
                   styles.overlay,
@@ -1061,6 +1143,7 @@ function PageHeaderComponent({
             containerWeb,
             placement === 'overlap' ? { marginBottom: -height, zIndex: Z_INDEX.floating } : null,
             style,
+            embedded?.root,
           ],
           pointerEventsStyle(overlay || (floating && screen) ? 'box-none' : undefined),
         ]}
@@ -1095,7 +1178,7 @@ function PageHeaderComponent({
         ) : null}
         {barEmpty ? null : (
           <BloomScope controlDensity={navigationPresentation ? 'compact' : undefined}>
-            <View
+            <HeaderView
               {...(windowRoom > 0
                 ? dataHooks({ bloomPageHeaderBar: '', bloomPageHeaderWindow: '' })
                 : dataHook('bloomPageHeaderBar'))}
@@ -1113,10 +1196,15 @@ function PageHeaderComponent({
                     windowToolbar === 0 &&
                     (isWeb
                       ? ({
-                          paddingTop: 'var(--bloom-page-header-inset)',
+                          paddingTop: portraitRow
+                            ? `var(--bloom-page-header-portrait-inset, ${ROW_GAP}px)`
+                            : 'var(--bloom-page-header-inset)',
                           paddingBottom: accessory ? ROW_GAP : 'var(--bloom-page-header-inset)',
                         } as WebCssStyle)
-                      : { paddingTop: sideInset, paddingBottom: accessory ? ROW_GAP : sideInset }),
+                      : {
+                          paddingTop: nativeRowInset,
+                          paddingBottom: accessory ? ROW_GAP : sideInset,
+                        }),
                   navigationPresentation
                     ? { gap: 2, minHeight: windowToolbar || NAVIGATION_HEIGHT }
                     : windowToolbar > 0 && { minHeight: windowToolbar },
@@ -1128,10 +1216,11 @@ function PageHeaderComponent({
                       : { paddingLeft: sideInset, paddingRight: sideInset },
                 ],
                 pointerEventsStyle(floating ? 'box-none' : undefined),
+                embedded?.row,
               ]}
               testID={testID ? `${testID}-bar` : undefined}
             >
-              <View
+              <HeaderView
                 ref={startRef}
                 {...dataHook(
                   'bloomPageHeaderStart',
@@ -1151,9 +1240,11 @@ function PageHeaderComponent({
                             subtitle == null &&
                             titleVisual == null && { flex: 0, flexBasis: 'auto', flexShrink: 0 },
                         ],
+                    portraitControlTop,
                     searchOccupiesRow && { display: 'none' },
                   ],
                   pointerEventsStyle(floating ? 'box-none' : undefined),
+                  embedded?.start,
                 ]}
                 accessibilityElementsHidden={searchOccupiesRow}
                 importantForAccessibility={searchOccupiesRow ? 'no-hide-descendants' : 'auto'}
@@ -1177,7 +1268,7 @@ function PageHeaderComponent({
                   </View>
                 ) : null}
                 {centered ? null : titleBlock}
-              </View>
+              </HeaderView>
               {centered && !searchOccupiesRow && titleBlock ? centerSpacer('before') : null}
               {centered && titleBlock ? (
                 <View
@@ -1223,6 +1314,7 @@ function PageHeaderComponent({
                         : {}),
                       ...(!isWeb ? { insetInlineEnd: sideInset } : {}),
                     },
+                    portraitControlTop,
                     searchOccupiesRow && {
                       position: 'relative',
                       width: undefined,
@@ -1231,13 +1323,14 @@ function PageHeaderComponent({
                     },
                     pointerEventsStyle('box-none'),
                   ]}
+                  testID={testID ? `${testID}-end` : undefined}
                 >
                   {actionsSlot}
                 </View>
               ) : (
                 actionsSlot
               )}
-            </View>
+            </HeaderView>
           </BloomScope>
         )}
         {accessory ? (
@@ -1255,7 +1348,7 @@ function PageHeaderComponent({
             {accessory}
           </View>
         ) : null}
-      </View>
+      </HeaderView>
     </>
   );
 }

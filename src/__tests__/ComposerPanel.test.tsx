@@ -704,6 +704,56 @@ describe('ComposerPill parity with the panel', () => {
 });
 
 describe('ComposerPill', () => {
+  it('uses the chat bar with retryable files, dictation, stop and a live draft', () => {
+    const retry = jest.fn();
+    const stop = jest.fn();
+    const submit = jest.fn();
+    const draft = jest.fn();
+    const mode = jest.fn();
+    const voice = jest.fn();
+    const props = {
+      layout: 'chat' as const,
+      testID: 'chat',
+      onAttachmentRetry: retry,
+      onStop: stop,
+      onSubmit: submit,
+      onValueChange: draft,
+      onVoiceStateChange: voice,
+      permissions: COMPOSER_PANEL_PERMISSIONS,
+      onPermissionChange: mode,
+      status: <Text>Working</Text>,
+    };
+    const view = renderIn(<ComposerPill {...props} />);
+    expect(view.getByText('Working')).toBeTruthy();
+    expect(view.getByTestId('chat-add')).toBeTruthy();
+    expect(view.getByTestId('chat-permission')).toBeTruthy();
+    expect(view.queryByLabelText('Send message')).toBeNull();
+    fireEvent.press(view.getByLabelText('Voice input'));
+    expect(voice).toHaveBeenCalledWith('recording');
+    fireEvent.press(view.getByLabelText('Voice input'));
+    expect(voice).toHaveBeenCalledWith('idle');
+    const wrap = (ui: React.ReactElement) => <BloomThemeProvider>{ui}</BloomThemeProvider>;
+    view.rerender(wrap(<ComposerPill {...props} busy disabled />));
+    fireEvent.changeText(view.getByLabelText('Message'), 'Next message');
+    expect(draft).toHaveBeenCalledWith('Next message');
+    fireEvent.press(view.getByLabelText('Stop generating'));
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
+    const file = { id: 'f', name: 'file.pdf', kind: 'document' as const };
+    view.rerender(
+      wrap(
+        <ComposerPill {...props} value="" attachments={[{ ...file, error: 'Failed' }]} disabled />,
+      ),
+    );
+    fireEvent.press(view.getByLabelText('Retry file.pdf'));
+    expect(retry).toHaveBeenCalledWith('f');
+    fireEvent.press(view.getByLabelText('Send message'));
+    expect(submit).not.toHaveBeenCalled();
+    view.rerender(wrap(<ComposerPill {...props} value="" attachments={[file]} />));
+    fireEvent.press(view.getByLabelText('Send message'));
+    expect(submit).toHaveBeenCalledWith('');
+  });
+
   it('draws the 52px pill with the surface and shadow, and drops both inside a loader', () => {
     const { getByTestId, rerender } = renderIn(<ComposerPill testID="pill" />);
     expect(resolvedStyle(getByTestId('pill').props.style)).toMatchObject({ borderRadius: 9999 });

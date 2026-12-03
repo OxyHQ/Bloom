@@ -676,6 +676,10 @@ A `@rest` field's members: those of the object `value` under keys `named` does n
 
 `entries` as a JSON object (absent values left out), then `rest`'s members under the keys `named` does not hold: a `@rest` field never writes over a named one, even one left out.
 
+### `func jsonTagged(_ value: JSONValue, _ key: String, _ tag: String) -> JSONValue`
+
+The object `value` (a struct's encoding) with `key` set to `tag`, first: a `@discriminator` enum's case on the wire (`{"type": "image", "url": …}`).
+
 ### `func jsonCaseKey(_ value: JSONValue, _ at: String) -> String`
 
 The case a Codable enum with payloads is coded as (Swift 5.5's `{"circle": {"radius": 1}}`): its object's one key.

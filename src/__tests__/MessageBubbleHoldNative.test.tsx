@@ -14,7 +14,7 @@
  * Rendered through the `react-native` mock (`Platform.OS === 'ios'`).
  */
 import { render } from '@testing-library/react-native';
-import { Pressable, Text } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { MessageBubble } from '../message-bubble';
 import { ImageMessage, VoiceMessage } from '../message-media';
@@ -80,5 +80,26 @@ describe('holding a message on native', () => {
       .UNSAFE_getAllByType(Pressable)
       .find((node) => node.props.testID === 'pic-frame');
     expect(frame?.props.onLongPress).toBeUndefined();
+  });
+});
+
+describe('reading rich message content on native', () => {
+  it.each([false, true])('leaves an attachment accessible with delivery details %s', (withMeta) => {
+    const screen = mount(
+      <MessageBubble
+        direction="outgoing"
+        {...(withMeta ? { time: '18:09', status: 'read' as const } : {})}
+      >
+        <View testID="rich-children">
+          <Text>Attached notes</Text>
+          <Pressable accessible role="button" accessibilityLabel="Open notes" onPress={() => {}} />
+        </View>
+      </MessageBubble>,
+    );
+    expect(screen.getByRole('button', { name: 'Open notes' })).toBeTruthy();
+    for (let node = screen.getByTestId('rich-children').parent; node; node = node.parent) {
+      expect(node.props.accessible).not.toBe(true);
+    }
+    if (withMeta) expect(screen.getByLabelText('18:09, Read')).toBeTruthy();
   });
 });

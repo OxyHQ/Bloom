@@ -126,6 +126,7 @@ export function SidebarTreeRow({
         onCheckedChange={item.onCheckedChange}
         selecting={item.selecting}
         selectionLabel={item.selectionLabel}
+        renderSelectionIndicator={item.renderSelectionIndicator}
         contextMenu={item.contextMenu}
         disabled={item.disabled || !focusable}
         trigger={(props) => (
@@ -150,6 +151,7 @@ export function SidebarTreeRow({
             </View>
           ) : undefined
         }
+        leadingDecorative={Icon !== undefined}
         title={
           <Text
             variant={tree.label}

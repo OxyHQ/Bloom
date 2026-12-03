@@ -9,20 +9,13 @@ import Animated, {
 
 import { CHAT_INDICATORS_MESSAGES } from '../chat-indicators/messages';
 import { useMessages } from '../locale/messages';
+import { LineFitProvider } from '../typography/LineFitProvider';
 import { webDataSet } from '../styles/web-data';
 import { adoptStyleSheet } from '../styles/adopt-style-sheet';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
-import {
-  BubbleTail,
-  ForwardedLine,
-  MessageText,
-  MetaRow,
-  ReactionRow,
-  ReplyQuote,
-  RetryButton,
-} from './parts';
+import { BubbleTail, ForwardedLine, MessageText, MetaRow, ReplyQuote, RetryButton } from './parts';
 import {
   BUBBLE_PADDING_X,
   BUBBLE_PADDING_Y,
@@ -39,9 +32,12 @@ import {
   senderNameColor,
   sidePaint,
   ITALIC_OVERHANG,
+  TAIL_WIDTH,
 } from './shared';
 import { MESSAGE_BUBBLE_MESSAGES } from './messages';
+import { ReactionDock } from './ReactionDock';
 import { SwipeToReply } from './SwipeToReply';
+import { standaloneEmojiText } from './standalone-emoji';
 import type { MessageBubbleProps } from './types';
 import { IS_WEB } from '../styles/platform';
 import { MessageMediaHoldContext } from '../message-media/context';
@@ -107,6 +103,7 @@ const FLASH_FADE_MS = 500;
 function MessageBubbleComponent({
   direction,
   position = 'single',
+  shape = 'grouped',
   text,
   children,
   media,
@@ -132,6 +129,7 @@ function MessageBubbleComponent({
   failed = false,
   onRetry,
   selected,
+  rowInsets = true,
   highlighted = false,
   deleted = false,
   onPress,
@@ -140,6 +138,7 @@ function MessageBubbleComponent({
   onDoublePress,
   onSwipeReply,
   maxWidth = DEFAULT_MAX_WIDTH,
+  lineFitWidth = 0,
   labels,
   accessibilityLabel,
   style,
@@ -151,7 +150,10 @@ function MessageBubbleComponent({
   const { messages } = useMessages(MESSAGE_BUBBLE_MESSAGES);
   const { messages: indicatorMessages } = useMessages(CHAT_INDICATORS_MESSAGES);
   const paint = useMemo(() => resolveMessageBubblePaint(theme), [theme]);
-  const side = sidePaint(paint, direction);
+  const emojiText =
+    children == null && media == null && !deleted ? standaloneEmojiText(text) : undefined;
+  // A standalone glyph and its quote/metadata sit on the transcript's surface.
+  const side = emojiText !== undefined ? paint.incoming : sidePaint(paint, direction);
   const text_ = resolveLabels(labels, messages);
   const outgoing = direction === 'outgoing';
 
@@ -218,30 +220,34 @@ function MessageBubbleComponent({
     onPressReply !== undefined ||
     onAddReaction !== undefined;
 
+  const metadata = {
+    time,
+    extras: [
+      editedLabel,
+      channelViews,
+      failed ? text_.failed : undefined,
+      pending && !failed ? text_.pending : undefined,
+      outgoing && status !== undefined && !failed ? indicatorMessages.status[status] : undefined,
+      selected === true ? text_.selected : undefined,
+    ],
+  };
   const name =
     accessibilityLabel ??
-    bubbleAccessibleName({
-      senderName,
-      text: deleted ? text_.deleted : text,
-      time,
-      extras: [
-        editedLabel,
-        channelViews,
-        failed ? text_.failed : undefined,
-        pending && !failed ? text_.pending : undefined,
-        outgoing && status !== undefined && !failed ? indicatorMessages.status[status] : undefined,
-        selected === true ? text_.selected : undefined,
-      ],
-    });
+    bubbleAccessibleName({ senderName, text: deleted ? text_.deleted : text, ...metadata });
 
-  const radii = bubbleRadii(direction, position);
+  const radii = bubbleRadii(direction, position, shape);
   const fill = failed ? mixColors(side.fill, paint.failed, theme.isDark ? 0.3 : 0.22) : side.fill;
-  const mediaOnly = media !== undefined && text === undefined && children === undefined && !deleted;
+  const mediaOnly =
+    media !== undefined &&
+    text === undefined &&
+    children === undefined &&
+    replyTo === undefined &&
+    !deleted;
   // `bare` only holds for media alone: with text beside it the text needs a
   // surface, so the block is fitted as `bleed` instead.
-  const bare = mediaFit === 'bare' && mediaOnly;
+  const bare = emojiText !== undefined || (mediaFit === 'bare' && mediaOnly);
   const bleed = mediaFit === 'bleed' || (mediaFit === 'bare' && !mediaOnly);
-  const showTail = tail && hasTail(position) && !bare;
+  const showTail = tail && shape === 'grouped' && hasTail(position) && !bare;
   const overlayMeta = metaOverlay ?? (mediaOnly && (bleed || bare));
   const hasMeta =
     !deleted &&
@@ -251,12 +257,27 @@ function MessageBubbleComponent({
       channelViews !== undefined ||
       authorSignature !== undefined);
 
+  // Rich children may have focusable attachments and links of their own. A named,
+  // accessible parent would absorb them on native. Keep spoken delivery details on
+  // the metadata row when it exists. A supplied label is an explicit group summary.
+  const exposeChildren =
+    !interactive &&
+    !deleted &&
+    (children != null || (replyTo !== undefined && onPressReply !== undefined)) &&
+    accessibilityLabel === undefined &&
+    (hasMeta || (!pending && !failed));
+  const metadataName =
+    exposeChildren && hasMeta
+      ? bubbleAccessibleName({ ...metadata, extras: [...metadata.extras, authorSignature] })
+      : undefined;
+
   const resolvedSenderColor =
     senderColor ??
     (senderName === undefined ? undefined : senderNameColor(senderColorSeed ?? senderName, theme));
 
   const meta = hasMeta ? (
     <MetaRow
+      accessibilityLabel={metadataName || undefined}
       time={time}
       status={status}
       direction={direction}
@@ -368,7 +389,15 @@ function MessageBubbleComponent({
           }}
         >
           {children === undefined ? null : <View style={{ flexShrink: 1 }}>{children}</View>}
-          {children === undefined && text !== undefined ? (
+          {emojiText !== undefined ? (
+            <Text
+              {...webDataSet({ bloomEmojiMessage: '' })}
+              selectable={IS_WEB}
+              style={{ fontSize: 36, lineHeight: 46, color: theme.colors.text }}
+            >
+              {emojiText}
+            </Text>
+          ) : children === undefined && text !== undefined ? (
             <View style={{ flexShrink: 1 }}>
               <MessageText text={text} side={side} renderEntity={renderEntity} style={textStyle} />
             </View>
@@ -410,8 +439,8 @@ function MessageBubbleComponent({
     </Pressable>
   ) : (
     <View
-      accessible
-      accessibilityLabel={name}
+      accessible={!exposeChildren}
+      accessibilityLabel={exposeChildren ? undefined : name || undefined}
       style={{ alignSelf: outgoing ? 'flex-end' : 'flex-start', maxWidth: '100%' }}
     >
       {body}
@@ -419,31 +448,29 @@ function MessageBubbleComponent({
     </View>
   );
 
-  const column = (
-    <>
-      {bubble}
-      {reactions === undefined || reactions.length === 0 || deleted ? null : (
-        <ReactionRow
-          reactions={reactions}
-          paint={paint}
-          direction={direction}
-          onToggle={onToggleReaction}
-          onAdd={onAddReaction}
-          addLabel={text_.addReaction}
-          selectedWord={messages.reactionSelected}
-        />
-      )}
-    </>
-  );
+  const column =
+    reactions?.length && !deleted ? (
+      <ReactionDock
+        reactions={reactions}
+        direction={direction}
+        overlap={emojiText === undefined}
+        onToggle={onToggleReaction}
+        onAdd={onAddReaction}
+        addLabel={text_.addReaction}
+        tailSpace={showTail ? TAIL_WIDTH : 0}
+      >
+        {bubble}
+      </ReactionDock>
+    ) : (
+      bubble
+    );
 
   return (
     <View
       style={[
         {
-          paddingTop: 1,
-          paddingBottom: 1,
-          paddingLeft: 2,
-          paddingRight: 2,
+          paddingVertical: rowInsets ? 1 : 0,
+          paddingHorizontal: rowInsets ? 2 : 0,
           backgroundColor: selected === true ? paint.selectedBand : 'transparent',
         },
         rowWebStyle,
@@ -482,7 +509,7 @@ function MessageBubbleComponent({
           onSwipeReply={onSwipeReply}
           style={{ maxWidth, alignItems: outgoing ? 'flex-end' : 'flex-start' }}
         >
-          {column}
+          <LineFitProvider width={lineFitWidth}>{column}</LineFitProvider>
         </SwipeToReply>
         {failed && onRetry !== undefined && !outgoing ? (
           <RetryButton onPress={onRetry} label={text_.retry} color={paint.failed} />

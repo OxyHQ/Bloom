@@ -4,7 +4,7 @@ import { render } from '@testing-library/react-native';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { useTheme } from '../theme/use-theme';
 import type { Theme } from '../theme/types';
-import { Avatar, AVATAR_SIZES, resolveAvatarTint } from '../avatar';
+import { Avatar, AVATAR_SIZES, getInitials, resolveAvatarTint } from '../avatar';
 import { avatarInitialsType, avatarTintForName } from '../avatar/initials';
 
 /** Deep-merge a style prop (jest's react-native mock does not flatten). */
@@ -94,4 +94,11 @@ describe('Avatar — size rungs and initials', () => {
     const { getByText } = withTheme(<Avatar name="Zed" placeholderColor="#123456" />);
     expect(flat(getByText('Z').props.style).color).toBe('#FFFFFF');
   });
+});
+
+it('shares contact initials with native hosts and preserves characters outside the BMP', () => {
+  expect(getInitials('  Ana   Pérez Roig ')).toBe('AP');
+  expect(getInitials('🪴 Estudi')).toBe('🪴E');
+  expect(getInitials('李')).toBe('李');
+  expect(getInitials('  ')).toBe('');
 });

@@ -12,6 +12,15 @@ function Illustration(props: { name: string }) {
 }
 
 describe('toElement of an embedded element', () => {
+  it('preserves the React host returned by a DOM-compiled view', () => {
+    const element = createElement(Illustration, { name: 'Device', key: 'original' });
+    expect(toElement(element)).toBe(element);
+    const keyed = toElement(element, 'updated');
+    expect(keyed.key).toBe('updated');
+    expect(keyed.type).toBe(Illustration);
+    expect(keyed.props).toEqual(element.props);
+  });
+
   it('is the element itself, its key kept', () => {
     const element = createElement(Illustration, { name: 'checkoutSuccess' });
     expect(toElement(Embed(element))).toBe(element);

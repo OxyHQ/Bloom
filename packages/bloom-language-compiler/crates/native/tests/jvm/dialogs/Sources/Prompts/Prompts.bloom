@@ -1,0 +1,10 @@
+// What tests/jvm/DialogsConformance.kt drives: a confirm that leads to an alert, through the
+// standard library's Dialogs and the host's dialogs (`DialogQueue`).
+
+public func deletePost() async -> Bool {
+  guard await confirm(title: "Delete post?", message: "It can't be undone.", confirmLabel: "Delete", destructive: true) else {
+    return false
+  }
+  await alert(title: "Deleted")
+  return true
+}
