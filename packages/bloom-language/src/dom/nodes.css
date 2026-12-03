@@ -148,18 +148,18 @@
   --bl-item-separator: var(--bl-grouped-gap);
   border-top: var(--bl-item-separator) solid var(--bl-under);
 }
-.bl-grouped[data-bl-separator='none'],
-.bl-grouped[data-bl-separator='line'] {
+.bl-grouped[data-bl-separator="none"],
+.bl-grouped[data-bl-separator="line"] {
   --bl-grouped-gap: 0px;
 }
-.bl-grouped[data-bl-separator='line'] {
+.bl-grouped[data-bl-separator="line"] {
   row-gap: 1px;
 }
-.bl-grouped[data-bl-separator='line'] > * + * {
+.bl-grouped[data-bl-separator="line"] > * + * {
   position: relative;
 }
-.bl-grouped[data-bl-separator='line'] > * + *::before {
-  content: '';
+.bl-grouped[data-bl-separator="line"] > * + *::before {
+  content: "";
   position: absolute;
   inset-block-start: -1px;
   inset-inline: 16px 0;
