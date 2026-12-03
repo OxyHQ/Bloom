@@ -644,7 +644,9 @@ fun Text(
 
 /**
  * A run of a [Text] (`Text("a ", Text("b").foregroundStyle(.primary))`): its own colour, weight,
- * decoration, and a link (`href`, opened by the platform) or a press of its own.
+ * decoration, and a link (`href`, opened by the platform) or a press of its own. `font` sizes the
+ * run (its weight too when the run sets none); `background` highlights behind its glyphs, as React
+ * Native's nested Text's `backgroundColor` does on Android (whose nested Text ignores a radius).
  */
 class TextRun(
   val text: String,
@@ -655,6 +657,8 @@ class TextRun(
   val strike: Boolean = false,
   val href: String? = null,
   val onPress: (() -> Unit)? = null,
+  val font: androidx.compose.ui.text.TextStyle? = null,
+  val background: Color? = null,
 )
 
 /**
@@ -701,7 +705,9 @@ fun Text(
       for (run in runs) {
         val span = androidx.compose.ui.text.SpanStyle(
           color = run.color ?: Color.Unspecified,
-          fontWeight = run.weight,
+          fontSize = run.font?.fontSize ?: androidx.compose.ui.unit.TextUnit.Unspecified,
+          fontWeight = run.weight ?: run.font?.fontWeight,
+          background = run.background ?: Color.Unspecified,
           fontStyle = if (run.italic) androidx.compose.ui.text.font.FontStyle.Italic else null,
           textDecoration = androidx.compose.ui.text.style.TextDecoration.combine(
             listOfNotNull(
