@@ -6,6 +6,7 @@ export { ComposerIconButton } from './ComposerIconButton';
 export { SuggestionList } from './SuggestionList';
 export { VoiceRecorder } from './VoiceRecorder';
 export { AttachmentMenu } from './AttachmentMenu';
+export { ComposerEmojiButton } from './ComposerEmojiButton';
 export { EmojiPicker } from './EmojiPicker';
 export { ReactionPicker } from './ReactionPicker';
 export { MessageContextMenu } from './MessageContextMenu';
@@ -32,6 +33,7 @@ export type {
   ComposerBannerKind,
   ComposerBannerProps,
   ComposerIconButtonProps,
+  ComposerEmojiButtonProps,
   EmojiEntry,
   EmojiGroup,
   EmojiPickerLabels,

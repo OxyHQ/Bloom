@@ -115,7 +115,10 @@ A node `sidebar` is drawn as it is and never collapses the track.
 its own (an editor, a form): it keeps `defaultPanelWidth`.
 
 `AiChatShell` preserves `sidebar`, `mobileSidebar`, `panel`, width and controlled
-open props as adapters. `navOpen` controls the shared drawer and `panelOpen`
+open props as adapters. Its `frameInset` prop sets individual outer edges of the
+shared desktop frame. The conversation, plain sidebar and inline context panel share
+the same top inset, so toolbar buttons can line up across columns.
+`navOpen` controls the shared drawer and `panelOpen`
 controls the context’s floating presentation on compact layouts; closing leaves
 the conversation in place. `panel` receives the width
 selected by the shared engine. Resize limits remain 320–560px by default, with
@@ -217,7 +220,7 @@ The thread scrolls with a thin scrollbar, px 16 / pt 16, turns 12 apart, and is 
 | `onScroll` / `scrollEventThrottle` | | `16` | The thread observer receives the raw event when requested. Screen keeps its own shared chrome and restoration metrics. |
 | `ref` | `AiChatThreadHandle` | — | `scrollToEnd({ animated })`, `scrollToOffset({ offset, animated })`, `getScrollView()`. |
 
-**Not there:** virtualization and `scrollToIndex`. The thread uses ScreenScrollView, so a long history is fully mounted, and a host jumping to a cursor measures that turn's row (`onLayout`) and calls `scrollToOffset`. `maintainStartPosition` is the web-safe half of React Native's `maintainVisibleContentPosition`, which react-native-web ignores.
+**Not there:** virtualization and `scrollToIndex`. The thread uses ScreenScrollView, so a long history is fully mounted, and a host jumping to a cursor measures that turn's row (`onLayout`) and calls `scrollToOffset`. To reveal a mounted turn below the floating header, pass its view to `measureTargetOffset(view, measured, unavailable)` and scroll to the returned offset. For a target outside the mounted window, call `preserveNextPrepend()` before mounting the earlier rows. `getScrollPosition()` reports the current offset, maximum offset and whether the requested prepend is still pending. `maintainStartPosition` is the web-safe half of React Native's `maintainVisibleContentPosition`, which react-native-web ignores.
 
 **Hazard (web):** react-native-web gives every view `min-height: 0`, so the usual `flexGrow: 1` + `justifyContent: 'flex-end'` content container stays the viewport's height and its children overflow it instead of scrolling — and `onContentSizeChange` never sees the growth. The thread floors its container at `minHeight: '100%'` on web instead.
 
@@ -233,7 +236,7 @@ content a second time. Chat Screens set `bottomBarKeyboardBehavior="visible"`
 so focusing the native prompt keeps the composer visible above the keyboard.
 
 `useAiChatChromeInsets()` adapts Screen's current clearances for custom children.
-Overlay headers report zero top clearance. A growing composer resizes the
+A floating header reports the measured height of its controls. The thread adds this to its scrolling top padding so the first turn clears even a portrait above a name chip. Scrolling moves the turn behind the controls. A growing composer resizes the
 viewport: a reader at its end stays at the end without an animated follow;
 a reader midway keeps their offset. An ordinary new turn retains the thread's
 follow behavior. ScreenScrollView forwards the same imperative handle to the

@@ -1204,6 +1204,8 @@ const CALL_UI_MESSAGES: Translations['CALL_UI_MESSAGES'] = {
     unmute: '取消静音',
     speakerOn: '打开扬声器',
     speakerOff: '关闭扬声器',
+    muteOutput: '将通话音频静音',
+    unmuteOutput: '取消通话音频静音',
     videoOn: '打开摄像头',
     videoOff: '关闭摄像头',
     flipCamera: '翻转摄像头',

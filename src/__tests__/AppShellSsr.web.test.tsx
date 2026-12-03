@@ -187,7 +187,7 @@ describe('AppShell server layout', () => {
     const style = host.querySelector('[data-bloom-server-style="bloom-page-header-layout"]');
     expect(bar).not.toBeNull();
     expect(style?.textContent).toContain(
-      '--bloom-page-header-inset: calc(12px - var(--bloom-page-header-touch-inset, 0px))',
+      '--bloom-page-header-inset: calc(var(--bloom-page-header-base-inset, 12px) - var(--bloom-page-header-touch-inset, 0px))',
     );
     expect(style?.textContent).toContain('padding-left: var(--bloom-page-header-inset) !important');
     expect(style?.textContent).toContain(
@@ -203,6 +203,33 @@ describe('AppShell server layout', () => {
     expect(
       sheets.adopted().some((sheet) => sheet.cssText.includes('--bloom-page-header-inset')),
     ).toBe(true);
+  });
+
+  it('ships the portrait navigation row for both touch and pointer in its first HTML', () => {
+    host.innerHTML = renderToString(
+      <BloomProvider fonts={false} ssrStyles="inline">
+        <PageHeader
+          title="Pepe"
+          titleAlign="center"
+          titleLayout="stacked"
+          titleAppearance="capsule"
+          titleVisual={<View style={{ height: 80, width: 80 }} />}
+          onBack={() => {}}
+          actions={<Text>Call</Text>}
+        />
+      </BloomProvider>,
+    );
+    const bar = host.querySelector<HTMLElement>('[data-bloom-page-header-bar]')!;
+    const css = host.querySelector('[data-bloom-server-style="bloom-page-header-layout"]');
+    expect(bar.style.paddingTop).toBe('var(--bloom-page-header-portrait-inset, 8px)');
+    expect(css?.textContent).toMatch(
+      /@media \(pointer: coarse\)\s*\{\s*\[data-bloom-page-header-bar\]\s*\{\s*--bloom-page-header-portrait-inset: var\(--bloom-page-header-inset\)/,
+    );
+    for (const slot of ['start', 'center', 'end']) {
+      const element = bar.querySelector<HTMLElement>(`[data-bloom-page-header-${slot}]`)!;
+      expect(element.parentElement).toBe(bar);
+      expect(element.style.marginTop).toBe('');
+    }
   });
 
   it.each(['drawer', 'panel'] as const)(

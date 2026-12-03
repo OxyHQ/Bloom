@@ -62,20 +62,26 @@ function getPortalRoot(): HTMLElement | null {
   return root;
 }
 
-export function Portal({ children }: React.PropsWithChildren<object>) {
+export function Portal({
+  children,
+  container,
+}: React.PropsWithChildren<{
+  /** Web container for a panel-local portal. Native uses its nearest outlet. */ container?: HTMLElement;
+}>) {
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const scope = useContext(ThemeScopeContext);
   const paint = useScopePaint(scope);
   useLayoutEffect(() => {
-    setRoot(getPortalRoot());
-  }, []);
-  if (!root) return null;
+    if (!container) setRoot(getPortalRoot());
+  }, [container]);
+  const destination = container ?? root;
+  if (!destination) return null;
   return createPortal(
     <div style={{ ...paint.vars, display: 'contents', pointerEvents: 'none' }}>
       {paint.sheet}
       {children}
     </div>,
-    root,
+    destination,
   );
 }
 

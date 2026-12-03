@@ -64,6 +64,7 @@ export function createListItem({
     supportingLines = 1,
     content,
     leading,
+    leadingDecorative = false,
     trailing,
     trailingMetadata = false,
     footer,
@@ -78,6 +79,7 @@ export function createListItem({
     checked = false,
     onCheckedChange,
     selectionLabel,
+    renderSelectionIndicator,
     selecting = false,
     actions = [],
     swipeActions,
@@ -127,8 +129,10 @@ export function createListItem({
       common.moreActions,
       typeof title === 'string' ? title : label,
     );
-    const compactCheckbox = density === 'compact' && !leading && !!onCheckedChange;
+    const compactControls = density === 'compact' && (!leading || leadingDecorative);
+    const compactCheckbox = compactControls && !!onCheckedChange;
     const checkboxSize = compactCheckbox ? POINTER_TARGET_FLOOR : 44;
+    const showCheckbox = checked || !leading || (compactCheckbox && selecting);
     const selection = onCheckedChange ? (
       <View
         {...webDataSet({ bloomListIdentity: '' })}
@@ -138,8 +142,8 @@ export function createListItem({
         <View
           {...webDataSet({ bloomListSelection: '' })}
           style={[
-            compactCheckbox ? undefined : styles.selection,
-            { opacity: checked || !leading ? 1 : 0 },
+            compactCheckbox ? styles.compactControlTarget : styles.selection,
+            { opacity: showCheckbox ? 1 : 0 },
           ]}
         >
           <Checkbox
@@ -147,6 +151,7 @@ export function createListItem({
             disabled={disabled}
             onCheckedChange={onCheckedChange}
             accessibilityLabel={selectionLabel ?? label}
+            renderIndicator={renderSelectionIndicator}
             testID={testID ? `${testID}-check` : undefined}
             // Inline: Checkbox's adopted sheet aligns its row to flex-start and
             // outranks a StyleSheet class, never an inline style.
@@ -158,7 +163,7 @@ export function createListItem({
             }}
           />
         </View>
-        {!checked && leading ? (
+        {!showCheckbox && leading ? (
           <View {...webDataSet({ bloomListPortrait: '' })} pointerEvents="none" aria-hidden>
             {leading}
           </View>
@@ -243,6 +248,7 @@ export function createListItem({
       <View
         {...webDataSet({
           bloomListRow: '',
+          bloomAvatarPointerRegion: '',
           hasActions: String(commands.length > 0 || !!contextMenu),
           interactive: String(interactive),
           active: String(active || checked),
@@ -286,7 +292,7 @@ export function createListItem({
               pointerEvents="box-none"
               style={
                 compactCheckbox
-                  ? styles.leadingCompactCheckbox
+                  ? styles.compactControlLane
                   : compactDecorativeLeading
                     ? styles.leadingDecorative
                     : styles.leading
@@ -337,31 +343,35 @@ export function createListItem({
               {...webDataSet({
                 bloomListActions: trailing && !trailingMetadata ? 'persistent' : '',
               })}
+              style={compactControls ? styles.compactControlLane : undefined}
             >
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild label={menuLabel}>
-                  <Button
-                    icon={RiMore2Line}
-                    iconOnly
-                    tone="neutral"
-                    appearance="plain"
-                    accessibilityLabel={menuLabel}
-                    testID={testID ? `${testID}-menu` : undefined}
-                  />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent>
-                  {contextMenu ??
-                    commands.map((action) => (
-                      <DropdownMenuItem
-                        key={action.key}
-                        tone={action.tone === 'negative' ? 'danger' : 'neutral'}
-                        onPress={() => perform(action)}
-                      >
-                        {action.label}
-                      </DropdownMenuItem>
-                    ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <View style={compactControls ? styles.compactControlTarget : undefined}>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild label={menuLabel}>
+                    <Button
+                      icon={RiMore2Line}
+                      iconOnly
+                      size={compactControls ? POINTER_TARGET_FLOOR : undefined}
+                      tone="neutral"
+                      appearance="plain"
+                      accessibilityLabel={menuLabel}
+                      testID={testID ? `${testID}-menu` : undefined}
+                    />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent>
+                    {contextMenu ??
+                      commands.map((action) => (
+                        <DropdownMenuItem
+                          key={action.key}
+                          tone={action.tone === 'negative' ? 'danger' : 'neutral'}
+                          onPress={() => perform(action)}
+                        >
+                          {action.label}
+                        </DropdownMenuItem>
+                      ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </View>
             </View>
           ) : null}
         </View>
@@ -444,7 +454,7 @@ export function createListItem({
 const styles = StyleSheet.create({
   identity: { width: 36, height: 36 },
   selection: { position: 'absolute', top: -4, left: -4, width: 44, height: 44 },
-  // An avatar-less compact row is laid out by its content. Clip the checkbox's expanded
+  // A compact row without a portrait is laid out by its content. Clip the checkbox's expanded
   // hit area to its lane so it cannot handle presses on adjacent rows. The row itself
   // is the wider touch target in selection mode.
   compactIdentity: {
@@ -487,10 +497,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  leadingCompactCheckbox: {
+  // Keep the fine-pointer target at 24px without adding it to the row's padded height.
+  // The menu's lane still reserves width when hidden, keeping trailing controls in place.
+  compactControlLane: {
     alignSelf: 'stretch',
     flexShrink: 0,
     width: POINTER_TARGET_FLOOR,
+  },
+  compactControlTarget: {
+    position: 'absolute',
+    left: 0,
+    top: '50%',
+    transform: [{ translateY: -POINTER_TARGET_FLOOR / 2 }],
   },
   content: { flex: 1, minWidth: 0 },
   text: { gap: 2 },

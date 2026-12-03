@@ -21,3 +21,5 @@ export type {
 } from './types';
 
 export type { ListPersonData, ListCallData } from './types';
+
+export { syncDOMListRows, type DOMListRowOptions } from './dom-list';

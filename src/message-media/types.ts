@@ -372,6 +372,8 @@ export interface PollMessageProps extends MessageMediaToneProps {
   anonymous?: boolean;
   /** Draws the "Quiz" label and the right/wrong marks once answered. */
   quiz?: boolean;
+  /** A ballot is being saved. Prevents another vote until the request completes. */
+  busy?: boolean;
   /** The viewer has voted: results (bars + percentages) replace the marks. */
   voted?: boolean;
   /** Reveals the bars without the viewer having voted (a closed poll). */

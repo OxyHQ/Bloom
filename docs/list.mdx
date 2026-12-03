@@ -53,20 +53,32 @@ props; it uses the same clamp as ordinary rows. String supporting text joins the
 default accessible name. A custom `content` slot replaces the full default body,
 including the bio; use `label` when that body needs a different accessible name.
 
+For a list rendered with the Bloom DOM renderer, call `syncDOMListRows(list, { currentIndex, selectedFill, focusRing })` from `@oxy.so/bloom/list` after rendering the rows and when the selection or theme changes. Give each row a direct button or link. The helper installs ListItem’s stylesheet and marks the current control for assistive technology. Use `-1` when no row is current.
+
 `onPrefetch` warms destination data on hover, keyboard focus and touch intent; it
 does not activate or select the row and is disabled with the row. A custom
 `trigger` can be a render function receiving the canonical `Pressable` props. Spread those props onto its target to retain selection, prefetch, accessibility, focus and pressed paint, then compose any additional handlers. A ready React node remains supported for targets that own all their interaction callbacks.
 
 Selection is controlled by `checked` / `onCheckedChange`. The avatar remains
-visible until selected, hovered or focused. A compact row without leading
-content keeps its text-driven height when it shows a checkbox. On touch a long
-press selects; when `selecting` is true a row press toggles selection. Desktop commands use right
+visible until selected, hovered or focused. A compact row without a portrait
+keeps its text-driven height when it shows a checkbox or a desktop action menu.
+Use `leadingDecorative` for a glyph like a pin that shares the compact
+selection lane. On touch a long press selects. When `selecting` is true a row
+press toggles selection. Desktop commands use right
 click, the keyboard context-menu key, or the hover menu. Touch hides that menu.
 `actions` and `swipeActions` expose the same commands to native accessibility.
 Swipes use elastic bubbles; `fullSwipeAction` explicitly identifies the release
 command. `ListSelectionBar` can occupy the header while bulk selection is active.
 Pass `selecting` to keep its select-all and exit controls available before the
 first row is selected. Without it, the toolbar appears only for a positive count.
+
+Pass `renderSelectionIndicator` to keep an avatar's silhouette in the checked state.
+Use `AvatarSelection` for a photo or initials avatar, or `AgentAvatarSelection` with the
+same character and size as the agent portrait. The indicator shows a solid,
+borderless silhouette on hover or keyboard focus, with a circle for Clippo and
+circular avatars. In selection mode, unchecked rows still show their portraits at
+rest and reveal the same indicator. Selecting the row adds a check. Disabled
+indicators appear dimmed. The list handles the checkbox announcement and interaction.
 
 Attachment chips go directly in `attachments`: Bloom owns their horizontal
 rail. Footer controls and file chips remain siblings of the navigation target,

@@ -101,7 +101,7 @@ export interface PageHeaderProps {
   titleLayout?: 'inline' | 'stacked';
   /** Shared material capsule around the title and subtitle. Default plain. */
   titleAppearance?: 'plain' | 'capsule';
-  /** Makes the complete identity one standard Button, including its visual. */
+  /** Makes the complete identity one button. A centered portrait paints feedback on its name capsule. */
   onPressTitle?: () => void;
   /** Accessible identity button name. Defaults to a string title. Required for a custom title node. */
   titleAccessibilityLabel?: string;

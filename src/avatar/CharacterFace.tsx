@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { AGENT_AVATAR_MESSAGES } from '../agent-avatar/messages';
@@ -11,7 +11,7 @@ import type { AvatarMotion } from './types';
 
 /**
  * The renderer and its geometry code load on first use, so an app's first paint carries none
- * of it. The placeholder is on screen until `onReady`, which is the same until the chunk is in.
+ * of it. The reserved box stays empty until the character has a frame to show.
  */
 const AgentAvatar = lazy(() =>
   import('../agent-avatar/AgentAvatar').then((module) => ({ default: module.AgentAvatar })),
@@ -50,8 +50,6 @@ export interface CharacterFaceProps {
   name?: string;
   /** A gap cut around the silhouette, drawn with the character so it follows every pose. */
   halo?: VectorHalo;
-  /** Drawn at the same size until the picture is there: reserves the box, so nothing jumps. */
-  placeholder: ReactNode;
 }
 
 /** Visible characters share the live SVG engine; explicit stills reuse cached portraits. */
@@ -66,7 +64,6 @@ export function CharacterFace({
   alt,
   name,
   halo,
-  placeholder,
 }: CharacterFaceProps) {
   // Read here, not in `Avatar`: only an account with a character mounts this,
   // so every other avatar skips the locale lookup (one context read and one
@@ -86,49 +83,26 @@ export function CharacterFace({
   useEffect(() => {
     if (live && ready && working) setEpisodes((count) => count + 1);
   }, [live, ready, working]);
-  const box = { width: size, height: size };
   // `AgentAvatar` resolves what it is handed, and a resolved character keeps its paint under
   // `paint`, where resolving again does not look: handed as is, every live character wore its
   // preset's paint (Alia, orchid, went blue). Written back as a character, it resolves to itself.
   const written = useMemo(() => avatarCharacterOf(character), [character]);
 
-  if (live) {
-    return (
-      <View style={box}>
-        {ready ? null : placeholder}
-        <View style={ready ? box : { position: 'absolute', left: 0, top: 0, ...box }}>
-          <Suspense fallback={null}>
-            <AgentAvatar
-              character={written}
-              size={size}
-              halo={halo}
-              workingKey={workingKey ?? (episodes > 0 ? episodes : undefined)}
-              reactionKey={reactionKey}
-              onReady={() => setReady(true)}
-              accessibilityLabel={label}
-            />
-          </Suspense>
-        </View>
-      </View>
-    );
-  }
   return (
-    <View style={box}>
-      {ready ? null : placeholder}
-      <View style={ready ? box : { position: 'absolute', left: 0, top: 0, ...box }}>
-        <Suspense fallback={null}>
-          <AgentAvatar
-            character={written}
-            size={size}
-            halo={halo}
-            portrait
-            paused
-            interactive={false}
-            accessibilityLabel={label}
-            onReady={() => setReady(true)}
-          />
-        </Suspense>
-      </View>
+    <View style={{ width: size, height: size }}>
+      <Suspense fallback={null}>
+        <AgentAvatar
+          character={written}
+          size={size}
+          halo={halo}
+          portrait={!live}
+          paused={!live}
+          workingKey={live ? (workingKey ?? (episodes > 0 ? episodes : undefined)) : undefined}
+          reactionKey={live ? reactionKey : undefined}
+          accessibilityLabel={label}
+          onReady={live ? () => setReady(true) : undefined}
+        />
+      </Suspense>
     </View>
   );
 }

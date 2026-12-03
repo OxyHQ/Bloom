@@ -1,5 +1,5 @@
 import type React from 'react';
-import { render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 import type NetInfo from '@react-native-community/netinfo';
 
 import { loadNetInfo, provideNetInfo, type NetInfoLike } from '../connection-status/netinfo';
@@ -51,7 +51,7 @@ const NETINFO_TYPES_STILL_MATCH: RealNetInfoIsCompatible = true;
 type Harness = {
   ConnectionStatusToasts: React.ComponentType<Record<string, never>>;
   BloomScope: typeof import('../appearance').BloomScope;
-  toast: { error: jest.Mock; warning: jest.Mock; success: jest.Mock };
+  toast: { error: jest.Mock; warning: jest.Mock; success: jest.Mock; dismiss: jest.Mock };
 };
 
 /**
@@ -63,7 +63,7 @@ function loadWithNetInfo(factory: () => unknown): Harness {
   let harness: Harness | undefined;
 
   jest.isolateModules(() => {
-    const toast = { error: jest.fn(), warning: jest.fn(), success: jest.fn() };
+    const toast = { error: jest.fn(), warning: jest.fn(), success: jest.fn(), dismiss: jest.fn() };
     // NOT `{ virtual: true }`: netinfo is a real devDependency here, and a
     // virtual mock is keyed by the bare name while the component's `require`
     // resolves to the installed path — the mock would never be consulted and
@@ -151,6 +151,30 @@ describe('ConnectionStatusToasts netinfo loading', () => {
 
     render(<ConnectionStatusToasts />);
     expect(addEventListener).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the persistent reconnecting toast when its owner unmounts', () => {
+    jest.useFakeTimers();
+    try {
+      const addEventListener = jest.fn().mockReturnValue(jest.fn());
+      const { ConnectionStatusToasts, toast } = loadWithNetInfo(() => ({ addEventListener }));
+      const view = render(<ConnectionStatusToasts />);
+      const emit = addEventListener.mock.calls[0][0] as (s: ReturnType<typeof state>) => void;
+      act(() => emit(state(false)));
+      act(() => jest.advanceTimersByTime(3000));
+      expect(toast.warning).toHaveBeenCalledWith(
+        'Reconnecting…',
+        expect.objectContaining({ id: 'bloom-connection-status', duration: Infinity }),
+      );
+      view.unmount();
+      expect(toast.dismiss).toHaveBeenCalledWith('bloom-connection-status');
+      const next = render(<ConnectionStatusToasts />);
+      next.unmount();
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.dismiss).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('renders inert instead of throwing when the peer is absent', () => {

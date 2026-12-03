@@ -1,4 +1,5 @@
-import type { AppShellBreakpoint } from '../app-shell/types';
+import type { PageFooterProps } from '../page-footer/types';
+import type { AppShellBreakpoint, AppShellProps } from '../app-shell/types';
 import type { SidebarProps, SidebarSurface } from '../sidebar/types';
 import type { ComponentRef, ComponentType, ReactNode } from 'react';
 import type {
@@ -7,6 +8,7 @@ import type {
   NativeSyntheticEvent,
   ScrollView,
   StyleProp,
+  View,
   ViewStyle,
 } from 'react-native';
 
@@ -394,6 +396,8 @@ export interface AiChatContainerProps {
    * known colour to fade to, so the chrome floats without them.
    */
   floatingChrome?: boolean;
+  /** Extent of the fade behind the composer, including when attachments or a reply expand it. */
+  composerScrimExtent?: PageFooterProps['scrimExtent'];
   labels?: AiChatContainerLabels;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -408,6 +412,16 @@ export interface AiChatThreadHandle {
   scrollToEnd: (options?: { animated?: boolean }) => void;
   /** Scroll to an absolute offset, px from the top. `animated` defaults to `false`. */
   scrollToOffset: (options: { offset: number; animated?: boolean }) => void;
+  /** Current native scroll measurements. A programmatic jump may observe them without re-rendering the thread. */
+  getScrollPosition?: () => { offset: number; maxOffset: number; awaitingPrepend: boolean };
+  /** Measure a mounted turn against the scroller, leaving its first line below the visible header. */
+  measureTargetOffset?: (
+    target: ComponentRef<typeof View>,
+    measured: (offset: number) => void,
+    unavailable: () => void,
+  ) => void;
+  /** Keep the currently visible messages still while the host mounts an earlier window above them. */
+  preserveNextPrepend?: () => void;
   /** The `ScrollView` itself, for anything this handle does not cover. */
   getScrollView: () => ComponentRef<typeof ScrollView> | null;
 }
@@ -415,6 +429,8 @@ export interface AiChatThreadHandle {
 export interface AiChatThreadProps {
   /** The turns. The thread follows the newest one with a smooth scroll as it grows. */
   children: ReactNode;
+  /** Defaults to a centered reading column with side gutters. Use full-width for rows that supply their own reading column or scroll edge to edge. */
+  contentLayout?: 'reading' | 'full-width';
   /**
    * Follow the newest turn as the content grows. Default `true` — the thread's
    * behaviour since it shipped. `false` leaves every scroll to the host (and to
@@ -483,6 +499,8 @@ export interface AiChatShellProps {
    * itself, as it always has.
    */
   sidebarWidth?: number;
+  /** Outer edges of the shared panel frame. Unspecified edges retain AppShell's gutter. */
+  frameInset?: AppShellProps['frameInset'];
   /**
    * Control the in-flow sidebar's collapsed state. Omitted with a function `sidebar`, the shell owns
    * it; omitted with a node it is `false`.
@@ -553,12 +571,12 @@ export interface AiChatShellProps {
    */
   surface?: boolean;
   /**
-   * Own all four native device safe-area edges in the shell frame and drawers.
+   * Use true for all native safe-area edges, or "top" when bottom chrome owns the home indicator.
    * Default false; web is unchanged. Use PageHeader safeArea={false} inside
    * this shell. BottomBar automatically excludes the bottom inset supplied
    * here; modal descendants retain the original device inset context.
    */
-  safeArea?: boolean;
+  safeArea?: boolean | 'top';
   /**
    * What scrolls the page — `AppShell`'s contract.
    *

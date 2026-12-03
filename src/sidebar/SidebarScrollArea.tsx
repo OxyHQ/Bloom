@@ -23,6 +23,7 @@ export const SidebarScrollArea: RefComponent<
       {...props}
       testID={testID}
       matchSurfacePaint
+      insetScrollbarForStickyHeader
       scrollRef={ref}
       hostStyle={[{ minHeight: 0, position: 'relative' }, style]}
       style={{ flexGrow: 1, flexShrink: 1, minHeight: 0 }}

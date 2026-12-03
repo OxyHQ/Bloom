@@ -18,6 +18,8 @@ import { AvatarRing } from './AvatarRing';
 import { CharacterFace } from './CharacterFace';
 import { accountName, pickAccountCharacter } from './account';
 import { tryResolveAvatarCharacter } from '../agent-avatar/character';
+import { AvatarSilhouetteContext } from '../agent-avatar/context';
+import { MaskedAvatarCircle } from './MaskedAvatarCircle';
 import { Fill as ShapeFill, Image as ShapeImage } from '../shapes';
 import type { Shape, ImageSource } from '../shapes';
 import type { BloomImageErrorInfo } from '../image';
@@ -73,6 +75,20 @@ function ShapeFallback({
   text?: string;
   textColor: string;
 }) {
+  const silhouette = useContext(AvatarSilhouetteContext);
+  if (silhouette?.maskId && shape === 'circle' && !icon)
+    return (
+      <MaskedAvatarCircle
+        maskId={silhouette.maskId}
+        maskDefinition={silhouette.maskDefinition}
+        size={size}
+        alt={alt}
+        background={fallbackColor}
+        text={text}
+        textColor={textColor}
+        source={text ? undefined : DEFAULT_AVATAR_IMAGE}
+      />
+    );
   const initialStyle: TextStyle = {
     ...avatarInitialsType(size),
     color: textColor,
@@ -100,6 +116,24 @@ function ShapeFallback({
   );
 }
 
+function AvatarPhoto(image: React.ComponentProps<typeof ShapeImage>) {
+  const silhouette = useContext(AvatarSilhouetteContext);
+  return silhouette?.maskId && image.shape === 'circle' ? (
+    <MaskedAvatarCircle
+      maskId={silhouette.maskId}
+      maskDefinition={silhouette.maskDefinition}
+      size={image.size}
+      source={image.source}
+      background={image.placeholderColor}
+      alt={image.alt}
+      recyclingKey={image.recyclingKey}
+      onError={image.onError}
+    />
+  ) : (
+    <ShapeImage {...image} />
+  );
+}
+
 /** Only a caller observing primary failures needs duplicate/unmount protection. */
 function ObservedAvatarImage({
   onError,
@@ -114,7 +148,7 @@ function ObservedAvatarImage({
     };
   }, []);
   return (
-    <ShapeImage
+    <AvatarPhoto
       {...image}
       onError={(error) => {
         if (!request.current.mounted || request.current.reported) return;
@@ -312,7 +346,7 @@ function AvatarImageContent({
         // Its once-per-photo report is per sources, so it alone starts afresh.
         <ObservedAvatarImage key={sourcesKey} {...image} onImageError={onImageError} />
       ) : (
-        <ShapeImage key={`${stage}:${attempt}`} {...image} />
+        <AvatarPhoto key={`${stage}:${attempt}`} {...image} />
       )}
       {pendingRetry}
     </>
@@ -471,7 +505,6 @@ const AvatarComponent: React.FC<AvatarProps> = ({
           workingKey={workingKey}
           alt={alt}
           name={hasName ? name : undefined}
-          placeholder={<AvatarImageContent {...placeholderProps} />}
         />
       ) : (
         <AvatarImageContent

@@ -205,16 +205,16 @@ function renderCluster(ui: React.ReactElement) {
 describe('AvatarGroup cluster layout', () => {
   it('renders a "+N" overflow bubble past the cap', () => {
     // 25 members, cap 20 → 19 avatars + a "+6" bubble.
-    const { getByText } = renderCluster(
+    const { getByLabelText } = renderCluster(
       <AvatarGroup layout="cluster" items={CLUSTER_ITEMS} size={140} max={20} showInitials />,
     );
-    expect(getByText('+6')).toBeTruthy();
+    expect(getByLabelText('6 more')).toBeTruthy();
   });
 
   it('shows no overflow bubble when members fit under the cap', () => {
-    const { queryByText } = renderCluster(
+    const { queryByLabelText } = renderCluster(
       <AvatarGroup layout="cluster" items={CLUSTER_ITEMS.slice(0, 4)} size={64} showInitials />,
     );
-    expect(queryByText(/^\+/)).toBeNull();
+    expect(queryByLabelText(/more$/)).toBeNull();
   });
 });

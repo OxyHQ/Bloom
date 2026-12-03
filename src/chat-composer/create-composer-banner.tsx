@@ -8,7 +8,7 @@
  * rail and the surface, which is the difference between "you are in a mode" and
  * "here is a fact about sending".
  */
-import React from 'react';
+import React, { useContext } from 'react';
 import { View } from 'react-native';
 
 import { RiCloseLine } from '../icons/remix/RiCloseLine';
@@ -23,6 +23,8 @@ import {
   resolveChatComposerPalette,
 } from './shared';
 import type { ComposerBannerProps } from './types';
+import { ComposerReplyInset } from './ChatComposerBar';
+import { BAR_PADDING, BAR_RADIUS } from './bar-layout';
 import { useCommonMessages } from '../locale/common-messages';
 import { BloomImage } from '../image';
 
@@ -58,6 +60,8 @@ export function createComposerBanner({
     const resolveImage = useImageResolver();
     const Icon = icon ?? BANNER_ICONS[kind];
     const accent = accentColor ?? palette.accent;
+    const inReplySlot = useContext(ComposerReplyInset);
+    const inset = kind === 'reply' && inReplySlot;
     const note = kind === 'note';
 
     const thumbUri =
@@ -125,29 +129,35 @@ export function createComposerBanner({
           {
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 10,
-            borderRadius: BANNER_RADIUS,
-            backgroundColor: palette.accentSoft,
-            paddingLeft: 8,
+            gap: inset ? 8 : 10,
+            borderRadius: inset ? BAR_RADIUS - BAR_PADDING : BANNER_RADIUS,
+            backgroundColor: inset ? palette.hover : palette.accentSoft,
+            paddingLeft: inset ? 12 : 8,
             paddingRight: 4,
-            paddingTop: 6,
-            paddingBottom: 6,
+            paddingVertical: inset ? 4 : 6,
+            ...(inset ? { alignSelf: 'flex-start', maxWidth: '100%' } : {}),
           },
           style,
         ]}
         testID={testID}
       >
-        <View
-          testID={testID ? `${testID}-rail` : undefined}
-          style={{
-            width: BANNER_RAIL_WIDTH,
-            alignSelf: 'stretch',
-            minHeight: 32,
-            borderRadius: 2,
-            backgroundColor: accent,
-          }}
+        {inset ? null : (
+          <View
+            testID={testID ? `${testID}-rail` : undefined}
+            style={{
+              width: BANNER_RAIL_WIDTH,
+              alignSelf: 'stretch',
+              minHeight: 32,
+              borderRadius: 2,
+              backgroundColor: accent,
+            }}
+          />
+        )}
+        <Icon
+          width={18}
+          height={18}
+          fill={inset ? (accentColor ?? palette.iconSecondary) : accent}
         />
-        <Icon width={18} height={18} fill={accent} />
         {thumbUri ? (
           <BloomImage
             source={{ uri: thumbUri }}
@@ -155,8 +165,12 @@ export function createComposerBanner({
             style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: palette.inset }}
           />
         ) : null}
-        <View style={{ flexShrink: 1, flexGrow: 1, gap: 1 }}>
-          <Text variant="body-2-medium" numberOfLines={1} style={{ color: accent }}>
+        <View style={{ flexShrink: 1, flexGrow: 1, minWidth: 0, gap: 1 }}>
+          <Text
+            variant="body-2-medium"
+            numberOfLines={1}
+            style={{ color: inset ? palette.text : accent }}
+          >
             {title}
           </Text>
           {preview ? (
@@ -175,7 +189,7 @@ export function createComposerBanner({
             icon={RiCloseLine}
             accessibilityLabel={closeLabel}
             onPress={onClose}
-            size={28}
+            size={inset ? 36 : 28}
             iconSize={16}
           />
         ) : null}

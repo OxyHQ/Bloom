@@ -146,6 +146,8 @@ export interface ChatComposerLabels {
 }
 
 export interface ChatComposerProps extends PartProps {
+  /** Dock circular attachment and microphone controls outside the input capsule. */
+  separatedControls?: boolean;
   /** Style the input bar itself; outer `style` includes suggestions and banners. */
   barStyle?: StyleProp<ViewStyle>;
   /** Typography and other text styles on the editable field. */
@@ -177,6 +179,8 @@ export interface ChatComposerProps extends PartProps {
   noticeIcon?: BloomIconComponent;
   /** Anything above the bar: reply/edit/forward previews, a slow-mode line. */
   banner?: ReactNode;
+  /** A quote for the current draft. Pass a reply ComposerBanner to inset it inside the input bar. */
+  replyPreview?: ReactNode;
   /** Pending attachments, drawn as a strip between `banner` and the bar. */
   attachments?: ReadonlyArray<ChatComposerAttachment>;
   onRemoveAttachment?: (id: string) => void;
@@ -425,7 +429,22 @@ export interface EmojiPickerLabels {
   emojiTab: string;
 }
 
+/** The composer control that opens a searchable picker. The host supplies its emoji catalogue. */
+export interface ComposerEmojiButtonProps {
+  groups: ReadonlyArray<EmojiGroup>;
+  onSelectEmoji: (emoji: string, options?: { focus?: boolean }) => void;
+  /** Keep the picker and its search active for repeated insertions when false. Default true. */
+  closeOnSelect?: boolean;
+  label?: string;
+  placeholder?: string;
+  emptyText?: string;
+  disabled?: boolean;
+  testID?: string;
+}
+
 export interface EmojiPickerProps extends PartProps {
+  /** Dismiss the enclosing picker when Escape is pressed in its search field. */
+  onEscape?: () => void;
   groups: ReadonlyArray<EmojiGroup>;
   onSelectEmoji?: (emoji: string) => void;
   /** Scrolls to, and highlights, this category. Works controlled. */
@@ -476,6 +495,12 @@ export interface EmojiPickerProps extends PartProps {
 // ---------------------------------------------------------------------------
 
 export interface ReactionPickerProps extends PartProps {
+  /** Display the reaction capsule at this trigger. Omit for an inline reaction row. */
+  trigger?: React.ReactElement;
+  triggerLabel?: string;
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /** Defaults to {@link REACTION_PICKER_EMOJIS}. */
   emojis?: ReadonlyArray<string>;
   /** The viewer's own reaction, drawn on an accent disc. */

@@ -1236,6 +1236,8 @@ const CALL_UI_MESSAGES: Translations['CALL_UI_MESSAGES'] = {
     unmute: 'Sesi aç',
     speakerOn: 'Hoparlörü aç',
     speakerOff: 'Hoparlörü kapat',
+    muteOutput: 'Arama sesini kapat',
+    unmuteOutput: 'Arama sesini aç',
     videoOn: 'Kamerayı aç',
     videoOff: 'Kamerayı kapat',
     flipCamera: 'Kamerayı çevir',

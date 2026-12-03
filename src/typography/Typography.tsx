@@ -1,5 +1,5 @@
 import type React from 'react';
-import { memo } from 'react';
+import { memo, useContext } from 'react';
 import {
   Text as RNText,
   type TextProps as RNTextProps,
@@ -20,6 +20,9 @@ import { TYPE_SCALE } from './scale';
 import { DESKTOP_TYPE_SCALE, desktopTracking } from './desktop-scale';
 import { useTypographyScope } from './TypographyScope';
 import { DescriptionSource } from './DescriptionSource';
+import { NativeFittedText } from './FittedText';
+import { WebFittedText } from './WebFittedText';
+import { LineFitContext } from './context';
 import { IS_WEB } from '../styles/platform';
 import type { BlockquoteProps, TextProps } from './types';
 
@@ -95,7 +98,14 @@ const DESKTOP_DEFAULT_TEXT_TYPOGRAPHY: TextStyle = {
  * font family applied (the display family for the `large-title` and `display-*`
  * variants). A caller's `style` overrides the defaults.
  */
-const TextComponent = function Text({ children, style, variant, ...rest }: TextProps) {
+function BubbleParagraph(props: RNTextProps) {
+  const constraintWidth = useContext(LineFitContext);
+  if (constraintWidth === null) return <RNText {...props} />;
+  const Paragraph = IS_WEB ? WebFittedText : NativeFittedText;
+  return <Paragraph {...props} constraintWidth={constraintWidth} />;
+}
+
+const TextComponent = function Text({ children, style, variant, fitLines, ...rest }: TextProps) {
   const tokens = useColorTokens();
   const { systemFamily, desktop } = useTypographyScope();
 
@@ -114,10 +124,14 @@ const TextComponent = function Text({ children, style, variant, ...rest }: TextP
     [style, systemFamily],
   ];
 
+  const Host =
+    fitLines && rest.numberOfLines === undefined && StyleSheet.flatten(style)?.width === undefined
+      ? BubbleParagraph
+      : RNText;
   const host = (
-    <RNText {...rest} style={textStyle(merged)}>
+    <Host {...rest} style={textStyle(merged)}>
       {children}
-    </RNText>
+    </Host>
   );
   // On native a text with an id is findable by it, as a DOM element is: a control
   // whose `aria-describedby` names the id says this text as its hint.

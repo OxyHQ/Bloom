@@ -332,7 +332,7 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
               {
                 width: IS_WEB ? (triggerStyle?.width ?? triggerHeight) : '100%',
                 height: IS_WEB ? visualHeight : height,
-                justifyContent: 'flex-start',
+                justifyContent: triggerStyle?.justifyContent ?? 'center',
                 paddingLeft: Math.max(0, (height - (iconSize ?? 20)) / 2),
                 paddingRight: Math.max(0, (height - (iconSize ?? 20)) / 2),
               },

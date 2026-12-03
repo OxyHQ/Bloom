@@ -14,6 +14,7 @@ export { SidebarPlanCard } from './SidebarPlanCard';
 export { SidebarOnboardingCard } from './SidebarOnboardingCard';
 export { SIDEBAR_RAIL_WIDTH } from './SidebarRail';
 export { SidebarRailItem } from './SidebarRailItem';
+export { SidebarSection, type SidebarSectionProps } from './SidebarSection';
 export { SidebarTeamMenu } from './SidebarTeamMenu';
 export { SidebarAccountMenuContent, SidebarUserMenu } from './SidebarUserMenu';
 
@@ -32,6 +33,7 @@ export type {
   SidebarMenuGroup,
   SidebarMenuItem,
   SidebarMode,
+  SidebarContextualHeader,
   SidebarModeSwitcherProps,
   SidebarNavItem,
   SidebarOnboardingCardProps,

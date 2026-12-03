@@ -1230,6 +1230,8 @@ const CALL_UI_MESSAGES: Translations['CALL_UI_MESSAGES'] = {
     unmute: 'ミュート解除',
     speakerOn: 'スピーカーをオン',
     speakerOff: 'スピーカーをオフ',
+    muteOutput: '通話の音声を消す',
+    unmuteOutput: '通話の音声を戻す',
     videoOn: 'カメラをオン',
     videoOff: 'カメラをオフ',
     flipCamera: 'カメラを切り替え',

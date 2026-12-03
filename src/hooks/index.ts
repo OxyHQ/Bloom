@@ -58,3 +58,4 @@ export type {
   ShareUrlInput,
   UseShare,
 } from './share';
+export { useTouchInput } from '../styles/pointer';
