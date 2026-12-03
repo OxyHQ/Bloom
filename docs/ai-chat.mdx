@@ -151,8 +151,12 @@ centered avatar/name node participates in the header's measured height.
 to document flow on web, while native keeps native scrolling. Shared Screen
 chrome and viewport APIs should own new routes; the container/thread adapters
 below preserve their public composition and transport-free behavior. Native
-`safeArea` remains an opt-in for all four device edges at the shell; inner PageHeaders use
-`safeArea={false}` when the shell already owns those edges.
+On native, `safeArea="header"` extends the conversation background behind the status bar and
+reserves the camera inset in the header slot. The drawer clears the status bar independently.
+`AiChatContainer` handles its own header. A screen that draws a standalone header can wrap
+it in `AiChatHeaderInset`. Nested header slots consume the inset once.
+
+Use `safeArea="top"` to inset the entire shell at the top, or `safeArea` to inset all four edges.
 
 `background` stays a decorative layer below the workspace. `surface={false}`
 allows the enclosing host's paint to show through; a chat-specific background

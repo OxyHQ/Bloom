@@ -150,7 +150,8 @@ export function AiChatShellBase({
     setVisible((current) => (current[id] === value ? current : { ...current, [id]: value }));
   }, []);
   const insets = useCssSafeAreaInsets(useContext(SafeAreaInsetsContext) ?? NO_SAFE_AREA_INSETS);
-  const ownsTop = !!safeArea && Platform.OS !== 'web';
+  const headerSafeArea = safeArea === 'header' && Platform.OS !== 'web';
+  const ownsTop = (safeArea === true || safeArea === 'top') && Platform.OS !== 'web';
   const ownsAll = safeArea === true && Platform.OS !== 'web';
   const inheritedInsets = useContext(SafeAreaConsumedContext);
   const remainingInsets = useContentSafeAreaInsets();
@@ -163,6 +164,7 @@ export function AiChatShellBase({
   const hasNav = !!(sidebar || mobileSidebar);
   const value = useMemo<AiChatShellState>(
     () => ({
+      headerSafeArea,
       compact: !visible.context,
       navCollapsed: !visible.navigation,
       hasNav,
@@ -185,6 +187,7 @@ export function AiChatShellBase({
     }),
     [
       visible,
+      headerSafeArea,
       hasNav,
       panel,
       sidebarCollapsed,

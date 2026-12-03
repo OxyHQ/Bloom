@@ -7,6 +7,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import { useAiChatPlatform } from './context';
+import { AiChatHeaderInset } from './AiChatHeaderInset';
 import { useScreenContext } from '../screen/context';
 import { PageHeader } from '../page-header/PageHeader';
 import { PageFooter } from '../page-footer';
@@ -107,39 +108,41 @@ export function AiChatContainerBase({
         underlay={background}
         style={[surface ? undefined : { backgroundColor: 'transparent' }, style, backing.vars]}
         header={
-          header ?? (
-            <PageHeader
-              title={crumbs}
-              safeArea={false}
-              leading={
-                shell?.navCollapsed && shell.hasNav ? (
-                  <Button.Group>
-                    <Button
-                      iconOnly
-                      leadingIcon={RiMenuLine}
-                      accessibilityLabel={shell.labels.openNavigation}
-                      onPress={shell.openNav}
-                    />
-                  </Button.Group>
-                ) : undefined
-              }
-              actions={
-                <>
-                  {headerActions}
-                  {shell?.compact && shell.hasPanel ? (
+          <AiChatHeaderInset>
+            {header ?? (
+              <PageHeader
+                title={crumbs}
+                safeArea={false}
+                leading={
+                  shell?.navCollapsed && shell.hasNav ? (
                     <Button.Group>
                       <Button
                         iconOnly
-                        leadingIcon={shell.panelIcon}
-                        accessibilityLabel={shell.labels.openPanel(shell.panelLabel)}
-                        onPress={shell.openPanel}
+                        leadingIcon={RiMenuLine}
+                        accessibilityLabel={shell.labels.openNavigation}
+                        onPress={shell.openNav}
                       />
                     </Button.Group>
-                  ) : null}
-                </>
-              }
-            />
-          )
+                  ) : undefined
+                }
+                actions={
+                  <>
+                    {headerActions}
+                    {shell?.compact && shell.hasPanel ? (
+                      <Button.Group>
+                        <Button
+                          iconOnly
+                          leadingIcon={shell.panelIcon}
+                          accessibilityLabel={shell.labels.openPanel(shell.panelLabel)}
+                          onPress={shell.openPanel}
+                        />
+                      </Button.Group>
+                    ) : null}
+                  </>
+                }
+              />
+            )}
+          </AiChatHeaderInset>
         }
         bottomBar={
           working || composer ? (

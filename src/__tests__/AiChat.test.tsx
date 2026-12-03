@@ -31,6 +31,7 @@ import {
   AiChatImageGeneration,
   AiChatLinkChip,
   AiChatMessageLine,
+  AiChatHeaderInset,
   AiChatMobileHeader,
   AiChatShell,
   AiChatStrong,
@@ -901,6 +902,61 @@ describe('AiChatShell safe area ownership', () => {
     const bottom = useContext(BottomBarSlotContext);
     return <Text testID="inset-reader">{JSON.stringify({ original, bottom })}</Text>;
   }
+  it.each(['ios', 'android'] as const)(
+    'extends the surface under the camera but insets the touch targets exactly once on %s',
+    (os) => {
+      Native.Platform.OS = os;
+      const show = (top: number) => (
+        <SafeAreaInsetsContext.Provider value={{ ...insets, top }}>
+          <BloomThemeProvider mode="light">
+            <AiChatShell
+              safeArea="header"
+              sidebar={null}
+              mobileSidebar={<Text>Drawer</Text>}
+              navOpen
+              testID="edge-shell"
+            >
+              <AiChatContainer
+                testID="edge-chat"
+                floatingChrome
+                background={<Text>Waves</Text>}
+                header={
+                  <AiChatHeaderInset>
+                    <View testID="actions" />
+                  </AiChatHeaderInset>
+                }
+              >
+                <Text>Message</Text>
+              </AiChatContainer>
+            </AiChatShell>
+          </BloomThemeProvider>
+        </SafeAreaInsetsContext.Provider>
+      );
+      const tree = render(show(insets.top));
+      const verticalInsets = (id: string) => {
+        const pad: number[] = [];
+        let node = tree.getByTestId(id, { includeHiddenElements: true }).parent;
+        while (node) {
+          if (typeof node.type === 'string') {
+            const amount = resolvedStyle(node.props.style ?? {}).paddingTop;
+            if (typeof amount === 'number' && amount > 0) pad.push(amount);
+          }
+          node = node.parent;
+        }
+        return pad;
+      };
+      const nativeHeader = tree.getByTestId('actions', { includeHiddenElements: true });
+      for (const top of [insets.top, 0, 22]) {
+        tree.rerender(show(top));
+        expect(verticalInsets('edge-chat-underlay')).not.toContain(top || -1);
+        expect(verticalInsets('actions').filter((p) => p === top)).toHaveLength(top ? 1 : 0);
+        expect(
+          resolvedStyle(tree.getByTestId('edge-shell-navigation-drawer').props.style).paddingTop,
+        ).toBe(top + 12);
+        expect(tree.getByTestId('actions', { includeHiddenElements: true })).toBe(nativeHeader);
+      }
+    },
+  );
   it.each(['ios', 'android'] as const)(
     'owns native safe-area edges once while preserving descendant insets on %s',
     (os) => {
