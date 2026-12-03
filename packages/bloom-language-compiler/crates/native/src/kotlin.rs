@@ -278,6 +278,10 @@ struct Emitter<'a> {
     /// The program is emitted for islands (`bloom-native emit --module …`): its views are drawn in a
     /// host's screen, which draws the screen's chrome.
     island_target: bool,
+    /// The spans of the view being emitted's root views (its body's own, through `if` and
+    /// ternaries): the screen's root view. `.onBack` puts the header's back arrow only there; on an
+    /// inner view (a confirmation box) it is only the platform's BACK.
+    root_views: Vec<Span>,
     /// Copy-on-write (the checker's `copy_on_write`): the `var`s that own their array or
     /// dictionary (a `MutableList`/`MutableMap`, written in place) and the reads that copy one.
     cow: bloom_lang::backend::Cow,
@@ -358,6 +362,34 @@ impl InitMode {
     /// The local that holds field `name` while the `init` builds the value.
     fn local(&self, name: &str) -> String {
         if self.clash.contains(name) { format!("{name}_") } else { kw(name) }
+    }
+}
+
+/// The spans of a view body's root views: its own expressions, and the branches of an `if` or a
+/// ternary at its top (each branch is the screen's root while it is drawn).
+fn root_views(stmts: &[Stmt], out: &mut Vec<Span>) {
+    fn expr(e: &Expr, out: &mut Vec<Span>) {
+        match &e.kind {
+            ExprKind::Paren(inner) => expr(inner, out),
+            ExprKind::Ternary(_, a, b) => {
+                expr(a, out);
+                expr(b, out);
+            }
+            ExprKind::If(i) => {
+                root_views(&i.then.stmts, out);
+                match i.otherwise.as_deref() {
+                    Some(Else::Block(b)) => root_views(&b.stmts, out),
+                    Some(Else::If(e)) => expr(e, out),
+                    None => {}
+                }
+            }
+            _ => out.push(e.span),
+        }
+    }
+    for stmt in stmts {
+        if let StmtKind::Expr(e) = &stmt.kind {
+            expr(e, out);
+        }
     }
 }
 
@@ -687,6 +719,7 @@ impl<'a> Emitter<'a> {
             static_owner: None,
             island: None,
             island_target: false,
+            root_views: Vec::new(),
             cow: bloom_lang::backend::copy_on_write(&file.lowered, &file.checked),
             inout_params: Default::default(),
             inout_boxes: HashMap::new(),
@@ -3729,7 +3762,11 @@ impl<'a> Emitter<'a> {
                 Member::Equal(_) => {}
             }
         }
+        let mut roots = Vec::new();
+        root_views(&v.body.stmts, &mut roots);
+        let outer_roots = std::mem::replace(&mut self.root_views, roots);
         let drawn = self.view_block(&v.body.stmts, 1, Some("modifier"));
+        self.root_views = outer_roots;
         self.modifier_content = outer_content;
         self.dropped_refs.clear();
         self.locals.pop();
@@ -5564,6 +5601,23 @@ impl<'a> Emitter<'a> {
         let press_fade = chain.mods.iter().find(|(name, _)| *name == "pressFade").map(|(_, call)| {
             call.args.first().and_then(|a| self.opacity_value(&a.value)).unwrap_or_else(|| "0.2".into())
         });
+        // `.onBack(action)`: the platform's BACK (the button, the gesture) runs `action` while it is
+        // set; `none` leaves BACK to what is under it: an outer view's `.onBack`, the navigation
+        // host's Back, then the activity (it leaves the app). The runtime's `OnBack` goes before
+        // the view, so a view's handler registers before its content's and the innermost wins
+        // (Compose's back dispatcher runs the handler registered last). On the island target the
+        // host's screen (React Native's) handles BACK, as it draws the rest of the screen's chrome.
+        let mut on_back = String::new();
+        if !self.island_target && !node_owns(chain.name, "onBack") {
+            // Two on one view: the first (the innermost) registers last, so it wins.
+            for (_, call) in chain.mods.iter().filter(|(name, _)| *name == "onBack").rev() {
+                let action = match call.trailing.as_deref() {
+                    Some(c) => self.closure(c),
+                    None => call.args.first().map_or_else(|| "null".into(), |a| self.press_action(&a.value)),
+                };
+                let _ = writeln!(on_back, "{p}OnBack({action})");
+            }
+        }
         // `.borderStyle(.dashed)`: the view's border's line (React Native's `borderStyle`), drawn
         // by its `.border`.
         let mut border_style: Option<String> = None;
@@ -5645,11 +5699,14 @@ impl<'a> Emitter<'a> {
                 // the host's screen (React Native's) draws it, so an island's view ignores it; on any
                 // other target it is reported until that host exists.
                 // (A node that gives one its own meaning keeps it: `GroupedSection`'s `title`.)
+                // `.onBack` is the platform's BACK as well, drawn above (`on_back`).
                 n if category(n) == "screen" && !node_owns(chain.name, n) => {
                     // In an island the host's screen (React Native's) draws it; in a module of the
                     // native host (one that is not an island) the runtime's `ScreenChrome` does
-                    // (below).
-                    if self.island.is_none() {
+                    // (below). `.onBack` gives the header its back arrow only on the screen's root
+                    // view; on an inner view it is only the platform's BACK (`on_back`).
+                    let inner_back = n == "onBack" && !self.root_views.contains(&e.span);
+                    if self.island.is_none() && !inner_back {
                         screen_mods.push((n, call));
                     }
                 }
@@ -5818,7 +5875,7 @@ impl<'a> Emitter<'a> {
             }
             None => drawn,
         };
-        Some(format!("{drawn}{effects}"))
+        Some(format!("{on_back}{drawn}{effects}"))
     }
 
     /// The first node `e` builds (outside its closures) that the runtime does not draw, and where.
