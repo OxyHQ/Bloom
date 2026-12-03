@@ -1265,15 +1265,36 @@ private fun toneSubtle(tint: Tone): Color {
 
 // ---- grouped settings ----------------------------------------------------------------
 
-/** `GroupedSection { … }.title(t)`: a titled card with a narrow gap revealing the backing between its rows. */
+enum class GroupedSeparator { space, line, none }
+
 @Composable
 fun GroupedSection(title: String? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  GroupedSection(title, modifier, GroupedSeparator.space, content)
+}
+
+/** A grouped card owns the space or inset rule between adjacent rows. */
+@Composable
+fun GroupedSection(
+  title: String? = null,
+  modifier: Modifier = Modifier,
+  separator: GroupedSeparator,
+  content: @Composable () -> Unit,
+) {
   Column(modifier.fillMaxWidth().padding(bottom = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
     if (title != null) {
       BasicText(title, Modifier.padding(horizontal = Space.xs), style = Font.body2.copy(color = Colors.muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
     }
     val ys = remember { IntArrayHolder() }
-    val backing = LocalBacking.current ?: Colors.page
+    val thickness = when (separator) {
+      GroupedSeparator.space -> Space._2xs
+      GroupedSeparator.line -> 1.dp
+      GroupedSeparator.none -> 0.dp
+    }
+    val separatorColor = when (separator) {
+      GroupedSeparator.space -> LocalBacking.current ?: Colors.page
+      GroupedSeparator.line -> Colors.border.let { it.copy(alpha = it.alpha * 0.3f) }
+      GroupedSeparator.none -> Color.Transparent
+    }
     Layout(
       content = content,
       modifier = Modifier
@@ -1282,12 +1303,17 @@ fun GroupedSection(title: String? = null, modifier: Modifier = Modifier, content
         .bloomMaterial(RoundedCornerShape(Corner._3xl), Colors.surface)
         .clip(RoundedCornerShape(Corner._3xl))
         .drawBehind {
-          val gap = Space._2xs.roundToPx().toFloat()
-          for (i in 1 until ys.count) drawRect(backing, Offset(0f, ys.values[i] - gap), androidx.compose.ui.geometry.Size(size.width, gap))
+          val gap = thickness.roundToPx().toFloat()
+          if (gap > 0f) {
+            val inset = if (separator == GroupedSeparator.line) Space.lg.toPx().coerceAtMost(size.width) else 0f
+            val start = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) 0f else inset
+            val lineSize = androidx.compose.ui.geometry.Size(size.width - inset, gap)
+            for (i in 1 until ys.count) drawRect(separatorColor, Offset(start, ys.values[i] - gap), lineSize)
+          }
         },
     ) { measurables, constraints ->
       val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0)) }
-      val gap = Space._2xs.roundToPx()
+      val gap = thickness.roundToPx()
       val height = placeables.sumOf { it.height } + gap * (placeables.size - 1).coerceAtLeast(0)
       ys.ensure(placeables.size)
       layout(constraints.maxWidth, height) {

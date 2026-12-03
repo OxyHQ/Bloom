@@ -19,7 +19,7 @@ public struct ChoiceSettings: View {
             .disabled(locked)
         )
       GroupedSectionItem("Details").trailing(extra)
-    }
+    }.separator(.line)
   }
 }
 
@@ -28,6 +28,8 @@ public struct InlineChoices: View {
 
   var body: some View {
     VStack {
+      GroupedSection { Text("Borderless") }.separator("none")
+      GroupedSection { Text("Spaced") }.separator(.space)
       SettingsSelect("Empty", $value, [])
       SettingsSelect("Values", $value, ["a", "b"].map { option in
         ({ label: option, value: option })
