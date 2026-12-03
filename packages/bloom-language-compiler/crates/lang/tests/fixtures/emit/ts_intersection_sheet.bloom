@@ -1,0 +1,22 @@
+// A TS type read here and through another module (`./ts_intersection_rows.bloom`) is one type
+// (mc10's UnpublishedSheet and DraftsList: "expected `Draft`, found `Draft`"). Its
+// intersection field (`NoteBox & { id; text }`) and that intersection's inline member share a
+// path; an importer merging the module's types by name and path took one for the other.
+import { NoteRows } from "./ts_intersection_rows.bloom"
+import { type Note } from "@/draft-intersection"
+
+public struct NoteSheet: View {
+  let notes: [Note]
+  @State var picked: Note? = none
+
+  func open(_ note: Note) {
+    picked = note
+  }
+
+  var body: some View {
+    VStack {
+      NoteRows(notes: notes, onPick: { note in open(note) })
+      NoteRows(notes: notes, onPick: open)
+    }
+  }
+}

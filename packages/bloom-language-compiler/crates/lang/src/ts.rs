@@ -2395,7 +2395,12 @@ impl Mapper<'_> {
         }
         let id = self.defs.len();
         self.defs.push(Def {
-            name: "{…}".to_string(),
+            // Not `{…}`: an inline object member has the intersection's path too
+            // (`threadItems: Array<DraftBox & { id: string; text: string }>`, both
+            // `Draft["threadItems"][number]`), and an importer merges a module's TS types by
+            // name and path. Named alike, the 16-field element took the 2-field member's place
+            // there, and the same `Draft` read through another module was a second, unequal one.
+            name: "{…} & {…}".to_string(),
             generics: Vec::new(),
             kind: DefKind::Struct(fields),
             origin: Origin::Ts { path: path.to_string() },
