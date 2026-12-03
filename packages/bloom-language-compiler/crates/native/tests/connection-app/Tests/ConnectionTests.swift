@@ -30,7 +30,7 @@ import BloomUI
   func testTheNoticeConsumesOnlyItsOwnHeightAndKeepsThePageMounted() async throws {
     let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)
-    let connection = BloomAppConnection(monitor: nil)
+    let connection = BloomAppConnection(monitor: nil, restoredDuration: .milliseconds(700))
     let controller = UIHostingController(rootView:
       BloomThemeProvider {
         BloomConnectionFrame(connection: connection) {
@@ -55,6 +55,7 @@ import BloomUI
     let initialY = page.convert(.zero, to: window).y
     let safeTop = window.safeAreaInsets.top
     XCTAssertGreaterThan(safeTop, 0)
+    XCTAssertGreaterThan(page.bounds.height, 0)
     XCTAssertEqual(initialY, safeTop, accuracy: 1)
     connection.receive(.unsatisfied)
     try await settle()
@@ -65,6 +66,11 @@ import BloomUI
     connection.receive(.satisfied)
     try await settle()
     XCTAssertEqual(page.convert(.zero, to: window).y, offlineY, accuracy: 1)
+    try await Task.sleep(for: .milliseconds(850))
+    try await settle()
+    XCTAssertIdentical(findProbe(controller.view), page)
+    XCTAssertEqual(page.convert(.zero, to: window).y, initialY, accuracy: 1)
+    XCTAssertGreaterThan(page.bounds.height, 0)
   }
 
   private func findProbe(_ view: UIView) -> UIView? {

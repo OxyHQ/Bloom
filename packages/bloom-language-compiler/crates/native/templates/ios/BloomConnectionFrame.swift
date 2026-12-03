@@ -66,9 +66,9 @@ struct BloomConnectionFrame<Content: View>: View {
     content.safeAreaInset(edge: .top, spacing: 0) {
       if let notice = connection.notice {
         let message = BloomConnectionMessages.text(notice, locale: BloomLocale.current.identifier)
-        SwiftUI.Text(verbatim: message)
-          .font(BloomTextStyle.step(.caption1, weight: 500).font)
-          .foregroundStyle(palette.color("text"))
+        BloomUI.Text(verbatim: message)
+          .bloomFont(.caption1)
+          .bloomWeight(.medium)
           .multilineTextAlignment(.center)
           .padding(.vertical, 4)
           .frame(maxWidth: .infinity)
@@ -82,6 +82,9 @@ struct BloomConnectionFrame<Content: View>: View {
             }
           }
           #endif
+      } else {
+        // Empty optional inset content may accept the full proposal on hosting controllers.
+        SwiftUI.Color.clear.frame(height: 0).allowsHitTesting(false).accessibilityHidden(true)
       }
     }
   }
