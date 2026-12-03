@@ -378,7 +378,12 @@ impl<'a> Formatter<'a> {
                     },
                 );
                 let specs = specs.wrap("{", line, "}");
-                let keyword = if import.public { "public import " } else { "import " };
+                let keyword = match (import.public, import.lazy) {
+                    (true, true) => "public import lazy ",
+                    (true, false) => "public import ",
+                    (false, true) => "import lazy ",
+                    (false, false) => "import ",
+                };
                 concat(vec![text(keyword), specs, text(" from "), source])
             }
         }
@@ -923,22 +928,31 @@ impl<'a> Formatter<'a> {
         concat(vec![concat(head), indent(concat(vec![hardline(), concat(inner)])), hardline(), text("}")])
     }
 
-    /// A 0.x view 2.0 can say: no `..Props` or rest props, `effect`, `@ref`, `@list` or `@record`.
+    /// A 0.x view 2.0 can say: no `..Props` or rest props, no `effect` left (the migration makes
+    /// the ones it can say modifiers of the body first), no `@list` or `@record`, and no value
+    /// `@ref` that a binding of the same name shadows.
     fn view_migrates(&mut self, v: &ViewDecl) -> bool {
-        let mut why = None;
+        let mut why: Option<String> = None;
         if v.params.iter().flatten().any(|p| p.spread || p.rest) {
-            why = Some("its `..Props` spread becomes stored properties by hand");
+            why = Some("its `..Props` spread becomes stored properties by hand".into());
         }
         for member in &v.members {
             match member {
                 Member::Effect(_) => {
-                    why = Some("an `effect` becomes `.task(id:)`, `.onChange(of:)` or `.onAppear` by hand")
+                    why = Some(
+                        "an `effect` becomes `.task(id:)`, `.onChange(of:)` or `.onAppear` by hand".into(),
+                    )
                 }
                 Member::State(state) if matches!(state.attr, StateAttr::List | StateAttr::Record) => {
-                    why = Some("`@list`/`@record` wait for BloomData's 2.0 `@Model`")
+                    why = Some("`@list`/`@record` wait for BloomData's 2.0 `@Model`".into())
                 }
                 _ => {}
             }
+        }
+        if let Some(name) = shadowed_ref(v, self.slice(v.span)) {
+            why = Some(format!(
+                "a binding shadows its `@ref {name}` (read as `{name}.value` in 2.0): rename one first"
+            ));
         }
         match why {
             Some(why) => {
@@ -973,18 +987,7 @@ impl<'a> Formatter<'a> {
             if v.members.iter().any(|m| matches!(m, Member::Equal(_))) { ", Equatable" } else { "" };
         let head = text(format!("struct {}: {protocol}{equatable} ", v.name.name));
         let view_text = self.slice(span);
-        let refs: Vec<String> = v
-            .members
-            .iter()
-            .filter_map(|m| match m {
-                Member::State(state)
-                    if state.attr == StateAttr::Ref && host_ref(state, view_text).is_none() =>
-                {
-                    Some(state.name.name.clone())
-                }
-                _ => None,
-            })
-            .collect();
+        let refs = value_refs(v, view_text);
         if let Some(m) = &mut self.migrate {
             m.refs = refs;
         }
@@ -1249,7 +1252,35 @@ impl<'a> Formatter<'a> {
 
     fn expr_in(&mut self, e: &Expr, context: Context) -> Doc {
         match &e.kind {
-            ExprKind::Str { .. } if self.migrating_now() => text(swift_interpolation(self.slice(e.span))),
+            ExprKind::Str { parts, .. } if self.migrating_now() => {
+                // A value ref read in an interpolation is read as `x.value` there too.
+                let refs = self.migrate.as_ref().map(|m| m.refs.clone()).unwrap_or_default();
+                let mut ends: Vec<usize> = Vec::new();
+                for part in parts {
+                    if let StrPart::Interp(inner) = part {
+                        bloom_lang::analysis::walk_expr(inner, &mut |node| {
+                            if let bloom_lang::analysis::Node::Expr(Expr {
+                                kind: ExprKind::Name(name),
+                                span,
+                                ..
+                            }) = node
+                                && refs.contains(name)
+                            {
+                                ends.push(span.end as usize);
+                            }
+                        });
+                    }
+                }
+                let mut literal = self.slice(e.span).to_string();
+                ends.sort_unstable();
+                for end in ends.into_iter().rev() {
+                    if let Some(at) = end.checked_sub(e.span.start as usize).filter(|&at| at <= literal.len())
+                    {
+                        literal.insert_str(at, ".value");
+                    }
+                }
+                text(swift_interpolation(&literal))
+            }
             ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Str { .. } => {
                 text(self.slice(e.span).to_string())
             }
@@ -2077,4 +2108,94 @@ fn host_ref(state: &StateDecl, view: &str) -> Option<Span> {
             })
         });
     handed.then_some(inner)
+}
+
+/// The view's value refs (`@ref x = v`, not one handed to a host view): read as `x.value` in 2.0.
+fn value_refs(v: &ViewDecl, view: &str) -> Vec<String> {
+    v.members
+        .iter()
+        .filter_map(|m| match m {
+            Member::State(state) if state.attr == StateAttr::Ref && host_ref(state, view).is_none() => {
+                Some(state.name.name.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// A value `@ref` of the view that a binding of the same name shadows (a function's or a
+/// closure's parameter, a `for`, `let`, `var`, `guard let`, `case` or `catch` binding, `catch let`
+/// and a bare `catch`'s `error` included): every
+/// read of the ref becomes `x.value`, which the binding's reads must not. The one shadowing the
+/// print follows is `if let x = … { … }` (its block reads the binding).
+pub(crate) fn shadowed_ref(v: &ViewDecl, view: &str) -> Option<String> {
+    use bloom_lang::analysis::{Node, walk_expr, walk_pattern, walk_stmt};
+    let refs = value_refs(v, view);
+    if refs.is_empty() {
+        return None;
+    }
+    // A member function's parameters.
+    let mut params: Vec<String> = Vec::new();
+    let mut bound: Vec<String> = Vec::new();
+    // `if let x = …`'s own pattern, which the print scopes to its block.
+    let mut scoped: Vec<Span> = Vec::new();
+    let mut visit = |node: Node| match node {
+        Node::Pattern(p) => match &p.kind {
+            PatternKind::Bind(name) if !scoped.contains(&p.span) => bound.push(name.name.clone()),
+            PatternKind::Record(fields) => {
+                bound.extend(fields.iter().filter(|(_, p)| p.is_none()).map(|(n, _)| n.name.clone()))
+            }
+            _ => {}
+        },
+        Node::Stmt(s) => match &s.kind {
+            StmtKind::Var(var) => bound.push(var.name.name.clone()),
+            StmtKind::Deferred(d) => bound.push(d.name.name.clone()),
+            // `catch let err { … }` names its error (`catch err`'s is a pattern, walked above);
+            // a bare `catch { … }` binds `error`.
+            StmtKind::Do(d) => {
+                for catch in &d.catches {
+                    match &catch.name {
+                        Some(name) => bound.push(name.name.clone()),
+                        None if catch.pattern.is_none() => bound.push("error".into()),
+                        None => {}
+                    }
+                }
+            }
+            StmtKind::Func(f) => {
+                bound.push(f.name.name.clone());
+                bound.extend(f.params.iter().map(|p| p.name.name.clone()));
+            }
+            _ => {}
+        },
+        Node::Expr(e) => match &e.kind {
+            ExprKind::If(IfExpr {
+                cond: Cond::Let(p @ Pattern { kind: PatternKind::Bind(_), .. }, _),
+                ..
+            }) => scoped.push(p.span),
+            ExprKind::Closure(c) => bound.extend(c.params.iter().map(|p| p.name.name.clone())),
+            ExprKind::Call(Call { trailing: Some(c), .. }) => {
+                bound.extend(c.params.iter().map(|p| p.name.name.clone()))
+            }
+            _ => {}
+        },
+        _ => {}
+    };
+    for member in &v.members {
+        match member {
+            Member::State(s) => walk_expr(&s.value, &mut visit),
+            Member::Let(l) => {
+                walk_pattern(&l.pattern, &mut visit);
+                walk_expr(&l.value, &mut visit);
+            }
+            Member::Fn(f) => {
+                params.extend(f.params.iter().map(|p| p.name.name.clone()));
+                f.body.stmts.iter().for_each(|s| walk_stmt(s, &mut visit));
+            }
+            Member::Effect(e) => e.body.stmts.iter().for_each(|s| walk_stmt(s, &mut visit)),
+            Member::Equal(e) => e.body.stmts.iter().for_each(|s| walk_stmt(s, &mut visit)),
+        }
+    }
+    v.body.stmts.iter().for_each(|s| walk_stmt(s, &mut visit));
+    bound.extend(params);
+    refs.into_iter().find(|r| bound.contains(r))
 }

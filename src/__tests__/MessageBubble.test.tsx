@@ -33,6 +33,7 @@ import {
   messageEntities,
   senderNameColor,
   splitMessageText,
+  standaloneEmojiText,
 } from '../message-bubble';
 import type { MessageListItem } from '../message-bubble';
 import { resolveMessageBubblePaint } from '../message-bubble/shared';
@@ -142,6 +143,16 @@ describe('bubblePositions', () => {
 });
 
 describe('bubbleRadii', () => {
+  it('keeps every corner round for either side and every position in a rounded run', () => {
+    for (const direction of ['incoming', 'outgoing'] as const) {
+      for (const position of ['single', 'first', 'middle', 'last'] as const) {
+        expect(Object.values(bubbleRadii(direction, position, 'rounded'))).toEqual([
+          18, 18, 18, 18,
+        ]);
+      }
+    }
+  });
+
   it('cuts the bottom-right of an outgoing run end and the bottom-left of an incoming one', () => {
     expect(bubbleRadii('outgoing', 'last')).toEqual({
       borderTopLeftRadius: 18,
@@ -311,6 +322,31 @@ describe('bubble paint', () => {
     }
   });
 
+  it('preserves legible quote text on mid-tone accent bubbles and low-contrast sender colours', () => {
+    mount(<MessageBubble direction="outgoing" text="OK" />);
+    const blue = resolveMessageBubblePaint({
+      ...theme,
+      colors: { ...theme.colors, primary: '#3872ba', primaryForeground: '#fff' },
+    }).outgoing;
+    expect(contrastRatio(blue.quoteFill, blue.text)).toBeGreaterThanOrEqual(4.5);
+
+    const side = paint().outgoing;
+    mount(
+      <MessageBubble
+        direction="outgoing"
+        text="OK"
+        replyTo={{ senderName: 'Ana', preview: 'Booked it.', color: side.quoteFill }}
+      />,
+    );
+    const name = [...bubbleBox('outgoing').querySelectorAll('div')].find(
+      (element) => element.textContent === 'Ana',
+    );
+    expect(name).toBeDefined();
+    expect(contrastRatio(getComputedStyle(name!).color, side.quoteFill)).toBeGreaterThanOrEqual(
+      4.5,
+    );
+  });
+
   it('draws the light-mode hairline on an incoming bubble and none in dark', () => {
     mount(<MessageBubble direction="incoming" text="in" />, 'light');
     expect(getComputedStyle(bubbleBox()).borderTopWidth).toBe('1px');
@@ -427,6 +463,16 @@ function margins(el: HTMLElement): [string, string, string, string] {
 }
 
 describe('the media slot', () => {
+  it('lets the containing transcript own the gutter around a message with media', () => {
+    mount(<MessageBubble direction="outgoing" rowInsets={false} media={<RNView />} testID="row" />);
+    const row = getComputedStyle(byTestId('row'));
+    expect([row.paddingTop, row.paddingRight, row.paddingBottom, row.paddingLeft]).toEqual([
+      '0px',
+      '0px',
+      '0px',
+      '0px',
+    ]);
+  });
   // `media` holds two different kinds of thing and the bubble cannot tell them
   // apart by looking: a photo, which owns its own edge, and a poll, a place or
   // a contact card, which are typography with no padding of their own. Bled,
@@ -678,6 +724,33 @@ describe('interaction', () => {
     expect(container.querySelector('[role="button"]')?.getAttribute('aria-label')).toContain('x');
   });
 
+  it('fits a quoted excerpt to its content on the message text guide', () => {
+    const onOpen = jest.fn();
+    mount(
+      <MessageBubble
+        direction="outgoing"
+        text="Answer"
+        replyTo={{ senderName: 'Ana', preview: 'OK' }}
+        onPressReply={onOpen}
+      />,
+    );
+    const bubble = bubbleBox('outgoing');
+    const quote = bubble.querySelector<HTMLElement>('[role="button"]')!;
+    const slot = quote.parentElement!;
+    const inlineInset = parseFloat(bubble.style.paddingLeft) + parseFloat(slot.style.marginLeft);
+    expect(quote.style.alignSelf).toBe('flex-start');
+    expect(quote.style.maxWidth).toBe('100%');
+    expect(inlineInset).toBe(parseFloat(bubble.style.paddingTop));
+    expect(inlineInset + parseFloat(quote.style.paddingLeft)).toBe(
+      parseFloat(bubble.style.paddingLeft),
+    );
+    expect(inlineInset + parseFloat(quote.style.borderTopLeftRadius)).toBe(
+      parseFloat(bubble.style.borderTopLeftRadius),
+    );
+    act(() => quote.click());
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
   it('makes the reply quote pressable only when there is somewhere to go', () => {
     mount(
       <MessageBubble
@@ -859,5 +932,72 @@ describe('separators', () => {
     expect(normalise(getComputedStyle(leafWithText('call', '4 min')).color)).toBe(
       normalise(paint().incoming.meta),
     );
+  });
+});
+
+describe('standalone emoji', () => {
+  it.each([
+    ['👨‍👩‍👧‍👦', '👨‍👩‍👧‍👦'],
+    ['  👩🏽‍💻  🇪🇸\n1️⃣  ', '👩🏽‍💻 🇪🇸 1️⃣'],
+    ['🏳️‍🌈👍🏽❤️', '🏳️‍🌈👍🏽❤️'],
+    ['😀\uFE0F', '😀\uFE0F'],
+    ['1⃣', '1⃣'],
+    ['👋👋👋👋', undefined],
+    ['👋 hola', undefined],
+    ['Hola 👋', undefined],
+    ['**👋**', undefined],
+    ['👋\u200D', undefined],
+    ['\uFE0F', undefined],
+    ['1#*', undefined],
+    ['🙂\uFE0E', undefined],
+    ['\n  ', undefined],
+  ])('classifies a complete message %j', (value, expected) => {
+    expect(standaloneEmojiText(value)).toBe(expected);
+  });
+
+  it.each(['incoming', 'outgoing'] as const)(
+    'keeps the %s quote, reaction, time and sender with no bubble paint',
+    (direction) => {
+      const jump = jest.fn();
+      const react = jest.fn();
+      mount(
+        <MessageBubble
+          direction={direction}
+          text="👩🏽‍💻"
+          senderName="Pepe"
+          time="14:07"
+          replyTo={{ senderName: 'Mira', preview: 'Finished?' }}
+          onPressReply={jump}
+          reactions={[{ emoji: '♥️', count: 2 }]}
+          onToggleReaction={react}
+          tail
+        />,
+      );
+      const body = bubbleBox(direction);
+      const glyph = body.querySelector('[data-bloom-emoji-message]');
+      if (!glyph) throw new Error('Missing standalone emoji');
+      expect(glyph.textContent).toBe('👩🏽‍💻');
+      expect(getComputedStyle(body).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+      expect(parseFloat(getComputedStyle(body).paddingTop)).toBe(0);
+      expect(getComputedStyle(glyph).fontSize).toBe('36px');
+      expect(body.textContent).toContain('Pepe');
+      expect(body.textContent).toContain('14:07');
+      const quote = body.querySelector<HTMLElement>('[aria-label*="Finished?"]');
+      const reaction = container.querySelector<HTMLElement>('[aria-label*="♥️"]');
+      act(() => {
+        quote?.click();
+        reaction?.click();
+      });
+      expect(jump).toHaveBeenCalledTimes(1);
+      expect(react).toHaveBeenCalledWith('♥️');
+    },
+  );
+
+  it('keeps a normal surface for an emoji caption, a rich body or a deleted message', () => {
+    for (const props of [{ media: <RNView /> }, { children: <RNView /> }, { deleted: true }]) {
+      mount(<MessageBubble direction="outgoing" text="🥳" {...props} />);
+      expect(bubbleBox('outgoing').querySelector('[data-bloom-emoji-message]')).toBeNull();
+      expect(getComputedStyle(bubbleBox('outgoing')).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+    }
   });
 });

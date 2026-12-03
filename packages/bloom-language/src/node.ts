@@ -390,6 +390,7 @@ import {
   type InkToken,
   type CornerCurve,
   type CornerName,
+  type CornerToken,
   type DividerStyle,
   type GridFlow,
   type FontName,
@@ -1499,7 +1500,7 @@ export type Modifier =
   | {
       readonly kind: 'corner';
       readonly key: string;
-      readonly value: CornerName;
+      readonly value: CornerToken;
       readonly side: CornerSide;
     }
   | { readonly kind: 'cornerCurve'; readonly key: string; readonly value: CornerCurve }
@@ -1762,7 +1763,11 @@ export type Modifier =
       /** A destination's name (an app layout's), or what a press does. */
       readonly action: string | Press;
     }
-  | { readonly kind: 'rotation'; readonly key: string; readonly value: RotationName | MotionValue }
+  | {
+      readonly kind: 'rotation';
+      readonly key: string;
+      readonly value: RotationName | MotionValue | Points;
+    }
   | {
       readonly kind: 'drag';
       readonly key: string;
@@ -2331,8 +2336,8 @@ export class Node {
   borderStyle(value: BorderStyleName): Node {
     return this.with({ kind: 'borderStyle', key: `bs:${value}`, value });
   }
-  corner(value: CornerName, side: CornerSide = 'all'): Node {
-    const key = side === 'all' ? `r:${value}` : `r:${value}:${side}`;
+  corner(value: CornerToken, side: CornerSide = 'all'): Node {
+    const key = side === 'all' ? `r:${tokenKey(value)}` : `r:${tokenKey(value)}:${side}`;
     return this.with({ kind: 'corner', key, value, side });
   }
   cornerCurve(value: CornerCurve): Node {
@@ -3392,7 +3397,8 @@ export class Node {
   image(source: ShapeImageSource, alt?: string): Node {
     return this.with({ kind: 'image', key: 'image', source, alt });
   }
-  rotation(value: RotationName | MotionValue): Node {
+  /** A turn: a token, a `MotionValue`, or degrees computed at render (SwiftUI's `.rotationEffect(.degrees(x))`). */
+  rotation(value: RotationName | MotionValue | Points): Node {
     return this.with({ kind: 'rotation', key: `rotation:${geometryKey(value)}`, value });
   }
   animation(motion: MotionToken, ...value: [unknown?]): Node {
@@ -4936,7 +4942,7 @@ export interface ViewModifiers<Self> extends ViewNode, ScreenModifiers<Self> {
    * shape it sits in, less the inset between them: a glass's, another
    * concentric box's, a Bloom card's).
    */
-  corner(value: CornerName, side?: CornerSide): Self;
+  corner(value: CornerToken, side?: CornerSide): Self;
   /** `smooth`: the platform's continuous corner (a squircle on the web), as Bloom's surfaces draw theirs. */
   cornerCurve(value: CornerCurve): Self;
   opacity(value: OpacityName): Self;
@@ -5090,7 +5096,7 @@ export interface ViewModifiers<Self> extends ViewNode, ScreenModifiers<Self> {
   dialog(isPresented: Binding<boolean>, dialog: DialogView): Self;
   /** A popover anchored on this view while `isPresented` holds (Bloom's `Popover`); pressing the view opens it. */
   popover(isPresented: Binding<boolean>, popover: PopoverView): Self;
-  rotation(value: RotationName | MotionValue): Self;
+  rotation(value: RotationName | MotionValue | Points): Self;
   /**
    * SwiftUI's `.animation(_:value:)`: changes to this view's scale, offset,
    * rotation and opacity, and to what animates inside it (a matched geometry, a

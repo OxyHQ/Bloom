@@ -92,13 +92,19 @@ fun FlexColumn(
     if (growing.isNotEmpty()) {
       val room = if (boundedH) (maxH - used).coerceAtLeast(0) else 0
       val sum = growing.sumOf { (items[it]?.weight ?: 0f).toDouble() }
+      // A filling child's unrounded height is its share of the room, not its content's, so the
+      // children below it start where it ends, as under Yoga's flex-grow.
+      val rigidU = (0 until n).filter { (items[it]?.weight ?: 0f) == 0f }.sumOf { unroundedH[it].toDouble() }
+      val roomU = if (boundedH) (maxH - gapU * (n - 1) - rigidU.toFloat()).coerceAtLeast(0f) else 0f
       var left = room
       accY = 0f
       growing.forEachIndexed { k, i ->
         val share = if (k == growing.lastIndex) left else (room * (items[i]?.weight ?: 0f) / sum).toInt()
         left -= share
-        val c = if (items[i]?.fill != false) cross.copy(minHeight = share, maxHeight = share) else cross.copy(maxHeight = share)
+        val fill = items[i]?.fill != false
+        val c = if (fill) cross.copy(minHeight = share, maxHeight = share) else cross.copy(maxHeight = share)
         measure(i, c)
+        if (fill && boundedH) unroundedH[i] = (roomU * (items[i]?.weight ?: 0f) / sum).toFloat()
         used += placeables[i]!!.height
       }
     }

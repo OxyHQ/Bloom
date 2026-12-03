@@ -3,6 +3,8 @@ import type { StyleProp, TextProps as RNTextProps, TextStyle, ViewStyle } from '
 import type { TypeScaleVariant } from './scale';
 
 export type TextProps = RNTextProps & {
+  /** Inside a chat bubble, size this paragraph to its longest wrapped line. */
+  fitLines?: boolean;
   /**
    * A step of the type ramp (`body-medium`, `title-2-semibold`,
    * `caption-1-medium`…) — size, line height, tracking and weight together.

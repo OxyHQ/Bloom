@@ -473,11 +473,14 @@ fn derive_struct(
     let self_ty = g.named_type(&ty, Vec::new());
     let json = g.named_type("JSONValue", Vec::new());
     let string = g.named_type("String", Vec::new());
-    let key_of = |field: &Field| {
+    let member_of = |field: &Field| {
         surface
             .members
             .iter()
             .find(|m| matches!(&m.kind, TypeMemberKind::Stored { name, .. } if name.name == field.name.name))
+    };
+    let key_of = |field: &Field| {
+        member_of(field)
             .and_then(|m| coding_key(&m.modifiers.attrs))
             .unwrap_or_else(|| field.name.name.clone())
     };
@@ -492,10 +495,36 @@ fn derive_struct(
                     && !m.modifiers.is_static
             })
     };
+    // `@rest let extra: [String: JSONValue]`: the object's keys that no other field is coded as
+    // (the checker holds it to one `let` of that type, B0832).
+    let is_rest = |field: &Field| {
+        surface.members.iter().any(|m| {
+            matches!(&m.kind, TypeMemberKind::Stored { name, .. } if name.name == field.name.name)
+                && m.modifiers.attrs.iter().any(|a| a.name.name == "rest")
+        })
+    };
+    let rest = s.fields.iter().find(|f| is_rest(f));
+    let named: Vec<String> = s.fields.iter().filter(|f| !is_rest(f)).map(key_of).collect();
+    // `@jsNull`: `none` is the wire's `null` (`Optional.encodeNull`), not left out.
+    let null_of = |field: &Field| {
+        matches!(field.ty.kind, TypeKind::Optional(_))
+            && member_of(field).is_some_and(|m| m.modifiers.attrs.iter().any(|a| a.name.name == "jsNull"))
+    };
     let mut items = Vec::new();
     if dec {
         let mut args = Vec::new();
         for field in s.fields.iter().filter(|f| !fixed(f)) {
+            if rest.is_some_and(|r| r.name.name == field.name.name) {
+                let f = g.name("jsonRest");
+                let keys = named.iter().map(|k| g.str(k)).collect();
+                let (v, list, a) = (g.local("value"), g.expr(ExprKind::List(keys)), g.local("at"));
+                let call = g.call(f, vec![(None, v), (None, list), (None, a)]);
+                args.push((
+                    field.name.name.clone(),
+                    g.expr(ExprKind::Throwing(TryKind::Plain, Box::new(call))),
+                ));
+                continue;
+            }
             let key = key_of(field);
             let at = format!("{ty}.{}", field.name.name);
             let value = {
@@ -525,17 +554,44 @@ fn derive_struct(
     }
     if enc {
         let mut entries = Vec::new();
-        for field in &s.fields {
+        for field in s.fields.iter().filter(|f| !is_rest(f)) {
             let key = g.str(&key_of(field));
             let read = {
                 let base = g.local("value");
                 g.expr(ExprKind::Field(Box::new(base), g.ident(&field.name.name)))
             };
-            entries.push((key, g.encode(&field.ty, read)?));
+            let encoded = match &field.ty.kind {
+                TypeKind::Optional(inner) if null_of(field) => {
+                    // Its TS value is `T | null`: read as Bloom's `none` (`?? undefined`), which
+                    // the coders take.
+                    let none = g.expr(ExprKind::None);
+                    let read = g.expr(ExprKind::Binary(BinaryOp::Default, Box::new(read), Box::new(none)));
+                    let inner = g.encoder(inner)?;
+                    let f = g.member("Optional", "encodeNull");
+                    g.call(f, vec![(None, read), (None, inner)])
+                }
+                _ => g.encode(&field.ty, read)?,
+            };
+            entries.push((key, encoded));
         }
         let map = g.expr(ExprKind::Map(entries));
-        let f = g.name("jsonObject");
-        let value = g.call(f, vec![(None, map)]);
+        let value = match rest {
+            // The named fields, then the other keys (never over a named one, even one left out).
+            Some(rest) => {
+                let f = g.name("jsonObjectWithRest");
+                let read = {
+                    let base = g.local("value");
+                    g.expr(ExprKind::Field(Box::new(base), g.ident(&rest.name.name)))
+                };
+                let keys = named.iter().map(|k| g.str(k)).collect();
+                let list = g.expr(ExprKind::List(keys));
+                g.call(f, vec![(None, map), (None, read), (None, list)])
+            }
+            None => {
+                let f = g.name("jsonObject");
+                g.call(f, vec![(None, map)])
+            }
+        };
         let params = vec![g.param("value", self_ty.clone())];
         let name = crate::extensions::mangle(&ty, "encode", true);
         items.push(g.func(name, params, false, json.clone(), value, visibility));

@@ -14,14 +14,15 @@ import { loadNetInfo } from './netinfo';
 const store = createNetworkStatusStore((publish) => {
   const netInfo = loadNetInfo();
   if (!netInfo) return undefined;
-  // `isInternetReachable` is null until the first probe resolves; that counts as
-  // connected, so a captive-portal check never flashes an outage on launch.
-  return netInfo.addEventListener((state) =>
+  return netInfo.addEventListener((state) => {
+    // Android also reports false/false for its initial "unknown" transport.
+    // Keep the last reading until NetInfo identifies the link or reports "none".
+    if (state.isConnected === null || (state.type === 'unknown' && !state.isConnected)) return;
     publish({
-      online: Boolean(state.isConnected && state.isInternetReachable !== false),
+      online: state.isConnected && state.isInternetReachable !== false,
       metered: state.type === 'cellular' || state.details?.isConnectionExpensive === true,
-    }),
-  );
+    });
+  });
 });
 
 /**

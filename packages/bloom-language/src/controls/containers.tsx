@@ -74,6 +74,7 @@ import {
   type KeyboardTaps,
   resolveCardRadius,
   resolveSpace,
+  type Role,
   type SpaceToken,
 } from '../tokens';
 import {
@@ -253,6 +254,8 @@ export interface GroupedSectionItemView extends ViewNode, BoxModifiers<GroupedSe
   onPress(value: Press | undefined): GroupedSectionItemView;
   label(value: string | undefined): GroupedSectionItemView;
   hint(value: string | undefined): GroupedSectionItemView;
+  /** What the row is to assistive technology (a `link` that opens a page); a pressed row is a `button` otherwise. */
+  role(value: Role | undefined): GroupedSectionItemView;
   testID(value: string): GroupedSectionItemView;
 }
 /** Bloom `GroupedSectionIcon`: a glyph on a disc, a row's icon. */
@@ -967,13 +970,14 @@ function kbd(d: ControlDraw): ReactElement {
 
 function errorBoundary(d: ControlDraw): ReactElement {
   const fallback = d.own('fallback')?.value;
-  // A view of what it caught is drawn where the boundary is, as a view is.
+  // A view of what it caught is drawn where the boundary is, reading what it takes
+  // there only when it is drawn (`later`): the boundary itself reads nothing.
   const drawn =
     typeof fallback === 'function'
-      ? (context: ErrorBoundaryFallbackContext) => d.render(fallback(context))
+      ? (context: ErrorBoundaryFallbackContext) => d.later(fallback(context))
       : fallback === undefined
         ? undefined
-        : d.render(fallback);
+        : d.later(fallback);
   return d.component(
     BloomErrorBoundary,
     {

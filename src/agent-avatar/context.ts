@@ -1,4 +1,5 @@
-import { createContext } from 'react';
+import { createContext, type ReactNode } from 'react';
+import type { MaskedAvatarCircle } from '../avatar/MaskedAvatarCircle';
 import type { VectorAssetLoader } from './vector-types';
 
 export type AvatarSnapshot = Readonly<{ uri: string }>;
@@ -17,6 +18,7 @@ export type CharacterCapabilities = {
 };
 /** SVG renderer capability reporting, independent of the compatibility URL props. */
 export const CharacterRuntimeContext = createContext<{
+  followPointer?: boolean;
   reportCapabilities?: (value: CharacterCapabilities) => void;
 }>({});
 
@@ -28,3 +30,11 @@ export const CharacterCapabilitiesContext = createContext<{
 
 /** The vector assets an app ships, set by `AgentAvatarProvider catalog`. Unset: Bloom's own full catalog. */
 export const VectorCatalogContext = createContext<VectorAssetLoader | undefined>(undefined);
+
+/** A web avatar group can reuse the live drawing's outline as an SVG mask for the layers below. */
+export const AvatarSilhouetteContext = createContext<{
+  outlineId?: string;
+  maskId?: string;
+  maskDefinition?: ReactNode;
+  Circle?: typeof MaskedAvatarCircle;
+} | null>(null);

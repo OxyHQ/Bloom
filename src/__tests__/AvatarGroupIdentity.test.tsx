@@ -173,7 +173,7 @@ describe('AvatarGroup identity resolution', () => {
         { id: '', username: 'bea' },
       ]);
       expect(rendered.getByText('A')).toBeTruthy();
-      expect(rendered.getByText('B')).toBeTruthy();
+      expect(rendered.getByLabelText('B')).toBeTruthy();
       const duplicateKeyWarnings = warn.mock.calls
         .map((args) => args.map(String).join(' '))
         .filter((text) => text.includes('same key'));

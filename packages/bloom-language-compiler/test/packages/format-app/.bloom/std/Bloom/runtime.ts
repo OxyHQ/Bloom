@@ -562,13 +562,13 @@ export function jsonOfArray(xs: readonly JSONValue[]): JSONValue {
   return xs;
 }
 
-/** An object of `entries`; absent values (`undefined`) are left out, as `JSON.stringify` would. */
+/**
+ * An object of `entries`; absent values (`undefined`) are left out, as `JSON.stringify` would.
+ * Each an own key: a `"__proto__"` one too (`fromEntries` defines it, where `out[key] =` would set
+ * the prototype).
+ */
 export function jsonOfObject(entries: Readonly<Record<string, JSONValue>>): JSONValue {
-  const out: Record<string, JSONValue> = {};
-  for (const key of Object.keys(entries)) {
-    if (entries[key] !== undefined) out[key] = entries[key];
-  }
-  return out;
+  return Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined));
 }
 
 // ---- HTTP ---------------------------------------------------------------------

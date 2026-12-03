@@ -1,0 +1,22 @@
+// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
+import { c as $c } from "react/compiler-runtime";
+import { Embed, VStack, view } from "@oxy.so/bloom-language/core";
+import { jsx as $jsx } from "react/jsx-runtime";
+import type { ComponentProps } from "react";
+import { LaneItem, useLanes } from "@/lanes";
+
+export const LanePicker = view(function LanePicker() {
+"use no memo";
+const $ = $c(2);
+const lanes = useLanes().lanes;
+let $t0;
+if ($[0] !== lanes) {
+$t0 = VStack(...lanes.map((lane) => Embed($jsx(LaneItem, { value: lane.id, children: lane.name } satisfies ComponentProps<typeof LaneItem>)).id(lane.id)));
+$[0] = lanes;
+$[1] = $t0;
+} else {
+$t0 = $[1];
+}
+return $t0;
+});
+

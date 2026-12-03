@@ -15,6 +15,7 @@
 //! | `ProgressView()` | `Loading()` |
 //! | `VStack(spacing: .sm) { … }`, `HStack(alignment: .center, spacing: .xs) { … }` | `VStack { … }.spacing(.sm)`, `HStack { … }.align(.center).spacing(.xs)` |
 //! | `.foregroundStyle(x)`, `.lineLimit(n)` | `.foreground(x)`, `.lines(n)` |
+//! | `.rotationEffect(.degrees(a), anchor: .top)`, `.radians(r)` | `.rotation(a).anchor(.top)` (degrees; a token when written out as one) |
 //! | `Toast.show("Saved")` | `toast("Saved")` |
 //! | `.refreshable { await f() }` | `.refreshable(refreshAction($__refreshing0) { await f() })`, with `@State private var __refreshing0 = false` |
 //!
@@ -96,6 +97,70 @@ fn modifier(object: Expr, name: &str, args: Vec<Arg>, trailing: Option<Closure>)
     let span = object.span;
     let callee = expr(ExprKind::Field(Box::new(object), ident(name, span)), span);
     call(callee, args, trailing, span)
+}
+
+/// The rotation tokens by their degrees (`spec.scales.rotation`): a turn written out that is one is
+/// the token, as `.rotation(.quarter)` writes it.
+const ROTATION_TOKENS: &[(f64, &str)] = &[(0.0, "none"), (45.0, "45"), (90.0, "quarter"), (180.0, "half")];
+
+/// `.rotationEffect(angle)` / `.rotationEffect(angle, anchor: a)` rewritten in place as
+/// `.rotation(degrees)`: `Some(anchor)` when it is SwiftUI's form, `None` (left as written, so the
+/// checker names it) when it is not. The angle is `.degrees(x)`, `.radians(x)` or `.zero`, with or
+/// without `Angle.`; degrees written out that are a token are the token (`.degrees(45)` is `"45"`),
+/// and radians are degrees times 180/π.
+fn rotation_effect(c: &mut Call) -> Option<Option<Expr>> {
+    if c.trailing.is_some() || c.args.is_empty() || c.args.len() > 2 || c.args[0].label.is_some() {
+        return None;
+    }
+    if c.args.get(1).is_some_and(|a| !a.label.as_ref().is_some_and(|l| l.name == "anchor")) {
+        return None;
+    }
+    let angle = &c.args[0].value;
+    let span = angle.span;
+    let unit = |callee: &Expr| -> Option<String> {
+        match &callee.kind {
+            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+            ExprKind::Field(object, m) if matches!(&object.kind, ExprKind::Name(n) if n == "Angle") => {
+                Some(m.name.clone())
+            }
+            _ => None,
+        }
+    };
+    let degrees = match &angle.kind {
+        ExprKind::Call(call)
+            if call.trailing.is_none()
+                && let [value] = call.args.as_slice()
+                && value.label.is_none()
+                && let Some(unit) = unit(&call.callee)
+                && (unit == "degrees" || unit == "radians") =>
+        {
+            let value = value.value.clone();
+            let written = match &value.kind {
+                ExprKind::Int(n) => Some(*n as f64),
+                ExprKind::Float(f) => Some(*f),
+                _ => None,
+            };
+            match (unit.as_str(), written) {
+                ("degrees", Some(d)) => match ROTATION_TOKENS.iter().find(|(at, _)| *at == d) {
+                    Some((_, token)) => str_lit(token, span),
+                    None => value,
+                },
+                ("degrees", None) => value,
+                _ => {
+                    let factor = expr(ExprKind::Float(180.0 / std::f64::consts::PI), span);
+                    expr(ExprKind::Binary(BinaryOp::Mul, Box::new(value), Box::new(factor)), span)
+                }
+            }
+        }
+        _ if unit(angle).as_deref() == Some("zero") => str_lit("none", span),
+        _ => return None,
+    };
+    let anchor = (c.args.len() == 2).then(|| c.args.pop().expect("two").value);
+    c.args[0].value = degrees;
+    if let ExprKind::Field(_, member) = &mut c.callee.kind {
+        member.name = "rotation".into();
+    }
+    Some(anchor)
 }
 
 fn stmt(e: Expr) -> Stmt {
@@ -314,6 +379,17 @@ impl Lowering<'_> {
         {
             // (`glyph` recorded each icon member it read)
             first.value = glyph;
+            return;
+        }
+        // `.rotationEffect(.degrees(a))`, `.rotationEffect(.radians(r), anchor: .top)` (SwiftUI's):
+        // the language's `.rotation` in degrees, and the point it turns about its `.anchor`.
+        if matches!(&c.callee.kind, ExprKind::Field(_, member) if member.name == "rotationEffect")
+            && let Some(anchor) = rotation_effect(c)
+        {
+            if let Some(anchor) = anchor {
+                let turned = std::mem::replace(e, expr(ExprKind::Unit, span));
+                *e = modifier(turned, "anchor", vec![arg(anchor)], None);
+            }
             return;
         }
         // `.foregroundStyle(x)` / `.lineLimit(n)`: renamed modifiers.
@@ -753,6 +829,7 @@ pub fn lower(
                 alias: None,
                 span,
             }]),
+            lazy: false,
             source,
             source_span: span,
             span,

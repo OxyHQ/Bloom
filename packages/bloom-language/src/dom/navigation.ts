@@ -5,10 +5,16 @@
 // router is kept on `globalThis` under one registered symbol, which every copy reads.
 import { routeHref } from './navigate';
 
-/** Where a place goes: the route's path (`/p/[id]`) and the values that fill it. */
+/** How a place is gone to: `replace`, in place of the screen in front (`router.replace`). */
+export interface NavigateOptions {
+  readonly replace?: boolean;
+}
+
+/** Where a place goes: the route's path (`/p/[id]`), the values that fill it, and how. */
 export type Navigate = (
   href: string,
   params: Readonly<Record<string, string | number>> | undefined,
+  options?: NavigateOptions,
 ) => void;
 
 const ROUTER = Symbol.for('@oxy.so/bloom-language/navigator');
@@ -40,22 +46,30 @@ export function setNavigator(navigate: Navigate | undefined): Navigate | undefin
 }
 
 /**
- * Goes to `href` now: through the router an app set (`setNavigator`), else the renderer's own
- * (`through`: expo-router's on React), else the browser's location.
+ * Goes to `href` now: through the view's own router (`router`: a React view's `useNavigator()`),
+ * else the router an app set (`setNavigator`), else the renderer's own (`through`: expo-router's
+ * on React), else the browser's location.
  */
 export function navigateTo(
   href: string,
   params: Readonly<Record<string, string | number>> | undefined,
+  options?: NavigateOptions,
   through?: Navigate,
+  router?: Navigate,
 ): void {
-  const navigate = slot().navigate ?? through;
+  const navigate = router ?? slot().navigate ?? through;
   if (navigate !== undefined) {
-    navigate(href, params);
+    navigate(href, params, options);
     return;
   }
-  const location = (globalThis as { location?: { assign(url: string): void } }).location;
-  if (location !== undefined) location.assign(routeHref(href, params));
-  else
+  const location = (
+    globalThis as { location?: { assign(url: string): void; replace(url: string): void } }
+  ).location;
+  if (location !== undefined) {
+    const url = routeHref(href, params);
+    if (options?.replace) location.replace(url);
+    else location.assign(url);
+  } else
     console.warn(
       `[Bloom language] navigate('${href}') was called with no router to go through: it goes nowhere.`,
     );
@@ -73,21 +87,28 @@ export interface Navigation {
   // with the Flow preset) refuses those (the bundle-weight job's build failed on them).
   readonly href: string;
   readonly params: Readonly<Record<string, string | number>> | undefined;
+  readonly options: NavigateOptions | undefined;
 }
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the call signature is the constructor's returned function's
 export class Navigation {
-  /** `through`: the renderer's router, when the app set none (`setNavigator`). */
+  /**
+   * `through`: the renderer's router, when the app set none (`setNavigator`). `router`: the view's
+   * own, before both (a React view's `useNavigator()`, its panel's on the web).
+   */
   constructor(
     href: string,
     params: Readonly<Record<string, string | number>> | undefined,
+    options?: NavigateOptions,
     through?: Navigate,
+    router?: Navigate,
   ) {
     const go = function navigation(): void {
-      navigateTo(href, params, through);
+      navigateTo(href, params, options, through, router);
     };
     Object.setPrototypeOf(go, new.target.prototype);
     Object.defineProperty(go, 'href', { value: href, enumerable: true });
     Object.defineProperty(go, 'params', { value: params, enumerable: true });
+    Object.defineProperty(go, 'options', { value: options, enumerable: true });
     // biome-ignore lint/correctness/noConstructorReturn: a Navigation is the function that goes there
     return go as unknown as Navigation;
   }

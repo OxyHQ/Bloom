@@ -98,6 +98,26 @@ function place(node: HTMLElement) {
 }
 
 describe('Sidebar page tree on the web', () => {
+  it('exposes a collapsible heading with a labelled disclosure and separate actions', () => {
+    const onOpenChange = jest.fn();
+    mount(
+      TREE.map((section) =>
+        section.key === 'private' ? { ...section, collapsible: true, onOpenChange } : section,
+      ),
+    );
+    const row = byTestId('sidebar-tree-label-private');
+    const heading = row.querySelector('[role="heading"]');
+    const disclosure = heading?.querySelector<HTMLElement>('[role="button"]');
+    expect(heading?.getAttribute('aria-level')).toBe('2');
+    expect(heading?.textContent).toBe('Private');
+    expect(disclosure?.getAttribute('aria-label')).toBe('Private');
+    expect(disclosure?.getAttribute('aria-expanded')).toBe('true');
+    expect(row.querySelector('[data-bloom-sidebar-row-actions]')?.textContent).toBe('Add page');
+    act(() => disclosure?.click());
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(disclosure?.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('drags a row onto another and reports where it landed', () => {
     mount();
     const notes = byTestId('sidebar-tree-row-notes');

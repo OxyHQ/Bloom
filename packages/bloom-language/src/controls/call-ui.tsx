@@ -63,7 +63,13 @@ export type CallScreenControls = Omit<
   'style' | 'testID' | 'size' | 'accentColor' | 'children' | (typeof TOGGLES)[CallToggles][number]
 > & { readonly extra?: Child };
 
-type CallScreenSlots = 'remoteVideo' | 'localVideo' | 'controlsSlot' | 'topBarSlot';
+type CallScreenSlots =
+  | 'backdrop'
+  | 'avatarSlot'
+  | 'remoteVideo'
+  | 'localVideo'
+  | 'controlsSlot'
+  | 'topBarSlot';
 /**
  * Bloom `CallScreen`'s data: who, the time, its handlers and words. The video
  * frames, a control bar of the app's own and the top bar's extra chrome are
@@ -228,7 +234,7 @@ const CALL_UIS: Record<CallUiKind, ControlRenderer> = {
   callScreen: product(BloomCallScreen, {
     ...look,
     bindings: { localVideoCorner: ['localVideoCorner', 'onMoveLocal'] },
-    slots: ['remoteVideo', 'localVideo', 'controlsSlot', 'topBarSlot'],
+    slots: ['backdrop', 'avatarSlot', 'remoteVideo', 'localVideo', 'controlsSlot', 'topBarSlot'],
     lengths: ['localVideoWidth'],
     own: (d) => {
       const { encryption } = (d.node.props as { options: CallScreenOptions }).options;

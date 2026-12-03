@@ -5,7 +5,10 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.Composable
@@ -23,11 +26,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.ParentDataModifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import so.oxy.bloom.std.Binding
@@ -74,7 +80,8 @@ internal fun hairlineOn(parent: Color, text: Color, dark: Boolean): Color {
  * baseline across the strip in the hairline of the surface it sits on, and the chosen tab's 2 dp
  * underline in the primary colour over it, sliding to a new tab in 200 ms. A tab's press sets
  * `selection` (a press on the open tab as `pressOpenTab` says). `fullWidth` shares the strip's
- * width among the tabs.
+ * width among the tabs; otherwise a strip wider than its room scrolls sideways (Tabs.tsx's
+ * horizontal `ScrollArea`), the chosen tab brought into view, centred where it can be.
  */
 @Composable
 fun <V> Tabs(
@@ -105,10 +112,31 @@ fun <V> Tabs(
     launch { indicatorW.animateTo(w, spec) }
   }
   val underlined = style == TabsStyle.underline
+  // The strip's room, and its sideways scroll when its tabs need more (not with `fullWidth`).
+  val scroll = rememberScrollState()
+  var viewport by remember { mutableStateOf(0) }
+  var revealed by remember { mutableStateOf(false) }
+  LaunchedEffect(target, viewport) {
+    val (x, w) = target ?: return@LaunchedEffect
+    if (fullWidth || viewport <= 0) return@LaunchedEffect
+    // Tabs.tsx's `revealTrigger`: the chosen tab centred in the room, within the scroll's range.
+    val centred = (x - (viewport - w) / 2f).roundToInt().coerceIn(0, scroll.maxValue)
+    if (!revealed) {
+      scroll.scrollTo(centred)
+      revealed = true
+    } else {
+      scroll.animateScrollTo(centred)
+    }
+  }
+  val room = if (fullWidth) {
+    modifier
+  } else {
+    modifier.fillMaxWidth().scrollRoom().onSizeChanged { viewport = it.width }.horizontalScroll(scroll)
+  }
   CompositionLocalProvider(LocalTabs provides state) {
     Layout(
       content = content,
-      modifier = modifier.drawBehind {
+      modifier = room.drawBehind {
         if (!underlined) return@drawBehind
         val line = 1.dp.toPx()
         drawRect(baseline, Offset(0f, size.height - line), Size(size.width, line))
@@ -184,14 +212,17 @@ fun TabItem(
       (tabs?.selection as? Binding<Any?>)?.set?.invoke(value)
     }
   }
+  val geometry = triggerGeometry(tabs?.style ?: TabsStyle.underline)
   Box(
     modifier
       .then(TabValue(value))
-      .clickable(interactionSource = null, indication = null) { select() },
+      .clickable(interactionSource = null, indication = null) { select() }
+      // The trigger's own padding (Tabs.tsx's `GEOMETRY`), inside its press.
+      .padding(horizontal = geometry.paddingX, vertical = geometry.paddingY),
     contentAlignment = Alignment.Center,
   ) {
     androidx.compose.foundation.layout.Row(
-      horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(COUNT_GAP),
+      horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(geometry.countGap),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(
@@ -207,8 +238,17 @@ fun TabItem(
   }
 }
 
-/** Between a tab's label and its count (the trigger's `gap`). */
-private val COUNT_GAP = 10.dp
+/**
+ * A trigger's geometry (Tabs.tsx's `GEOMETRY`): `underline` 10 across and 8 down with 10 between
+ * its label and count; `pill` and `filled` 8 across, 5 down and 4 between.
+ */
+private class TriggerGeometry(val paddingX: Dp, val paddingY: Dp, val countGap: Dp)
+
+private val UNDERLINE_TRIGGER = TriggerGeometry(10.dp, 8.dp, 10.dp)
+private val PILL_TRIGGER = TriggerGeometry(8.dp, 5.dp, 4.dp)
+
+private fun triggerGeometry(style: TabsStyle): TriggerGeometry =
+  if (style == TabsStyle.underline) UNDERLINE_TRIGGER else PILL_TRIGGER
 /** Above this a count is "99+", so a large tally cannot stretch a tab. */
 private const val MAX_COUNT = 99L
 
@@ -238,3 +278,19 @@ private fun TabCount(count: Long, chosen: Boolean) {
 
 /** Bloom's `MOTION.slide`: `ease`. */
 private val SLIDE = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+
+/**
+ * A strip's room for its sideways scroll: a parent that gives it unbounded width (a horizontal
+ * scroll, a row that measures its children unbounded) gives it the tabs' own width, so there is
+ * nothing to scroll and Compose's scroll is never measured with an infinite width (which throws).
+ */
+private fun Modifier.scrollRoom(): Modifier = layout { measurable, constraints ->
+  val room = if (constraints.hasBoundedWidth) {
+    constraints
+  } else {
+    val w = measurable.maxIntrinsicWidth(constraints.maxHeight).coerceAtLeast(constraints.minWidth)
+    constraints.copy(maxWidth = w)
+  }
+  val placeable = measurable.measure(room)
+  layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}

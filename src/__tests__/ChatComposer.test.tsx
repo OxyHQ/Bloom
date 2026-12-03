@@ -27,6 +27,7 @@ import {
   ChatComposer,
   ComposerAttachmentStrip,
   ComposerBanner,
+  ComposerEmojiButton,
   EmojiPicker,
   ReactionPicker,
   SuggestionList,
@@ -535,6 +536,44 @@ describe('ChatComposer', () => {
 // ---------------------------------------------------------------------------
 
 describe('ComposerBanner', () => {
+  it('nests the quote in the messaging surface and retains the same focused text field', () => {
+    const onClose = jest.fn();
+    const chat = (quote: boolean) => (
+      <ChatComposer
+        testID="chat"
+        value="Unsent draft"
+        replyPreview={
+          quote ? (
+            <ComposerBanner
+              kind="reply"
+              title="Mira"
+              preview={'A long quote. '.repeat(25)}
+              closeLabel="Cancel reply"
+              onClose={onClose}
+              testID="quote"
+            />
+          ) : null
+        }
+        onEscape={onClose}
+      />
+    );
+    mount(chat(false));
+    const input = byTestId('chat-input') as HTMLTextAreaElement;
+    act(() => input.focus());
+    mount(chat(true));
+    expect(byTestId('chat-bar').contains(byTestId('quote'))).toBe(true);
+    expect(byTestId('quote').textContent).toContain('Mira');
+    expect(maybe('quote-rail')).toBeNull();
+    expect(document.activeElement).toBe(input);
+    keyDown(input, 'Escape');
+    press(byTestId('quote').querySelector('[aria-label="Cancel reply"]') as HTMLElement);
+    expect(onClose).toHaveBeenCalledTimes(2);
+    mount(chat(false));
+    expect(maybe('quote')).toBeNull();
+    expect(byTestId('chat-input')).toBe(input);
+    expect(input.value).toBe('Unsent draft');
+  });
+
   it('draws the accent rail and reports its close', () => {
     const onClose = jest.fn();
     mount(
@@ -841,6 +880,61 @@ describe('ReactionPicker', () => {
     expect(byTestId('p-more').getAttribute('aria-label')).toBe('More reactions');
   });
 
+  it('sizes the anchored capsule from its actual actions, and returns focus on dismissal', async () => {
+    const viewport = jest.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(390);
+    act(() => window.dispatchEvent(new Event('resize')));
+    try {
+      const more = jest.fn();
+      const selected = jest.fn();
+      mount(
+        <ReactionPicker
+          size="sm"
+          trigger={<WebComposerIconButton icon={RiAddLine} accessibilityLabel="React" />}
+          triggerLabel="React"
+          emojis={['👍', '🎉']}
+          onMorePress={more}
+          onSelectEmoji={selected}
+          testID="quick"
+        />,
+      );
+      const trigger = container.querySelector<HTMLButtonElement>('button')!;
+      act(() => {
+        trigger.focus();
+        trigger.click();
+      });
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      expect(dialog.style.width).toBe('104px');
+      expect(getComputedStyle(dialog).borderTopLeftRadius).toBe('9999px');
+      const thumbs = dialog.querySelector<HTMLElement>('[aria-label="👍"]')!;
+      const party = dialog.querySelector<HTMLElement>('[aria-label="🎉"]')!;
+      expect(document.activeElement).toBe(thumbs);
+      expect(thumbs.tabIndex).toBe(0);
+      expect(party.tabIndex).toBe(-1);
+      act(() =>
+        thumbs.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })),
+      );
+      expect(document.activeElement).toBe(party);
+      act(() => party.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })));
+      const moreButton = dialog.querySelector<HTMLElement>('[aria-label="More reactions"]')!;
+      expect(document.activeElement).toBe(moreButton);
+      act(() => moreButton.click());
+      await act(async () => {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
+      expect(more).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+      act(() => trigger.click());
+      const emoji = document.querySelector<HTMLElement>('[data-testid="quick-🎉"]')!;
+      act(() => emoji.click());
+      expect(selected).toHaveBeenCalledWith('🎉');
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    } finally {
+      viewport.mockRestore();
+      act(() => window.dispatchEvent(new Event('resize')));
+    }
+  });
+
   it('takes a caller name per emoji, for a screen reader that would read the glyph', () => {
     mount(<ReactionPicker emojis={['👍']} emojiLabel={() => 'Thumbs up'} testID="p" />);
     expect(byTestId('p-👍').getAttribute('aria-label')).toBe('Thumbs up');
@@ -850,6 +944,103 @@ describe('ReactionPicker', () => {
 // ---------------------------------------------------------------------------
 //  EmojiPicker
 // ---------------------------------------------------------------------------
+
+it('exposes the separate-control composition on ChatComposer itself', () => {
+  const props = {
+    separatedControls: true,
+    onAttachPress: jest.fn(),
+    onMicPress: jest.fn(),
+    testID: 'chat',
+  };
+  mount(<ChatComposer {...props} value="" />);
+  const capsule = () => container.querySelector('[data-bloom-chat-composer-capsule]')!;
+  expect(capsule().contains(byTestId('chat-attach'))).toBe(false);
+  expect(capsule().contains(byTestId('chat-mic'))).toBe(false);
+  mount(<ChatComposer {...props} value="hello" />);
+  expect(capsule().contains(byTestId('chat-send'))).toBe(true);
+  expect(byTestId('chat-mic').closest('[inert]')).toBeTruthy();
+});
+
+it('opens the shared composer emoji picker with the supplied catalogue and inserts a choice', () => {
+  const select = jest.fn();
+  mount(
+    <ComposerEmojiButton
+      groups={[{ key: 'people', label: 'People', emojis: [{ char: '😀', name: 'Grin' }] }]}
+      label="Insert emoji"
+      onSelectEmoji={select}
+      testID="choose"
+    />,
+  );
+  const trigger = byTestId('choose');
+  expect(trigger.getAttribute('aria-label')).toBe('Insert emoji');
+  act(() => trigger.click());
+  const emoji = document.querySelector<HTMLElement>('[data-testid="choose-picker-emoji-😀"]');
+  expect(emoji).toBeTruthy();
+  act(() => emoji!.click());
+  expect(select).toHaveBeenCalledWith('😀');
+  expect(document.querySelector('[data-testid="choose-picker"]')).toBeNull();
+});
+
+it('keeps a composer picker open across choices and dismisses it with Escape', () => {
+  const select = jest.fn();
+  mount(
+    <ComposerEmojiButton
+      closeOnSelect={false}
+      groups={[{ key: 'people', label: 'People', emojis: ['😀', '🌿'] }]}
+      onSelectEmoji={select}
+      testID="choose"
+    />,
+  );
+  press(byTestId('choose'));
+  const picker = document.querySelector<HTMLElement>('[data-testid="choose-picker"]')!;
+  for (const char of ['😀', '🌿']) {
+    press(picker.querySelector<HTMLElement>(`[data-testid="choose-picker-emoji-${char}"]`)!);
+    expect(select).toHaveBeenLastCalledWith(char, { focus: false });
+    expect(picker.isConnected).toBe(true);
+  }
+  const search = picker.querySelector('input')!;
+  act(() => search.focus());
+  keyDown(search, 'Escape');
+  expect(picker.isConnected).toBe(false);
+});
+
+it('matches emoji with composed, decomposed and unaccented search text', () => {
+  const spanish = [{ key: 'symbols', label: 'Símbolos', emojis: [{ char: '❤️', name: 'corazón' }] }];
+  for (const query of ['corazon', 'CORAZÓN', 'corazo\u0301n']) {
+    expect(filterEmojiGroups(spanish, query)).toEqual(spanish);
+  }
+});
+
+it('dismisses an emoji search with Escape and restores the trigger focus', async () => {
+  const select = jest.fn();
+  mount(
+    <ComposerEmojiButton
+      groups={[{ key: 'faces', label: 'Faces', emojis: [{ char: '😀', name: 'Grin' }] }]}
+      label="Insert emoji"
+      onSelectEmoji={select}
+      testID="choose"
+    />,
+  );
+  const trigger = byTestId('choose');
+  act(() => {
+    trigger.focus();
+    trigger.click();
+  });
+  const search = document.querySelector<HTMLInputElement>('[data-testid="choose-picker"] input')!;
+  act(() => search.focus());
+  expect(document.activeElement).toBe(search);
+  act(() => {
+    search.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+  });
+  await act(async () => {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+  expect(document.querySelector('[data-testid="choose-picker"]')).toBeNull();
+  expect(select).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(trigger);
+});
 
 describe('EmojiPicker', () => {
   const groups: EmojiGroup[] = [

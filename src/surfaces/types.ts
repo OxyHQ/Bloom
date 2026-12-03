@@ -59,6 +59,14 @@ export interface SurfacePresentation {
    * dismissed programmatically (e.g. an unanswered required prompt).
    */
   dismissOnBackdrop?: boolean;
+  /**
+   * Whether Android Back / Escape dismisses the surface. Defaults to
+   * `dismissOnBackdrop`. Set `true` with `dismissOnBackdrop: false` for a surface
+   * a stray tap outside must not close but the system's back may (a sign-in).
+   * When the surface's header shows a back button, Back takes it first.
+   * Forwarded to `Dialog`.
+   */
+  dismissOnBack?: boolean;
   /** Inner padding (px) of the surface content container. Forwarded to `Dialog`. */
   contentPadding?: number;
   /**

@@ -1,0 +1,10 @@
+// A caught `new URL(s)`: Swift's `guard let u = URL(string: s)`, the catch its else, and the JS
+// URL's `hostname` and `pathname` the standard library's `host` and `path`.
+
+public func Label() -> View { Text("x") }
+
+public func appPath(_ href: String, _ base: String) -> String? {
+  guard let target = URL(string: href), let home = URL(string: base) else { return none }
+  if target.host != home.host { return none }
+  return !target.path.isEmpty ? target.path : "/"
+}

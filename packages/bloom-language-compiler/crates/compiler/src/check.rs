@@ -19,8 +19,8 @@ use crate::module::{Binding, Literal, Module};
 pub use crate::rules::Problem;
 use crate::rules::{self, Chain, Child, FADE_MODIFIERS, Modifier, Rules, Value};
 use crate::spec::{
-    CONTENT_VIEW_MODIFIERS, GLASS_VALUE, MODIFIERS, NODES, NOT_HELD_MODIFIERS, NodeSpec, OBJECTS,
-    POINT_PARAMS, TOKEN_SETS, VARIANT_MODIFIERS,
+    CONTENT_VIEW_MODIFIERS, GLASS_VALUE, MODIFIERS, NODES, NOT_HELD_MODIFIERS, NUMBER_PARAMS, NodeSpec,
+    OBJECTS, POINT_PARAMS, TOKEN_SETS, VARIANT_MODIFIERS,
 };
 
 fn tokens(set: &str) -> &'static [&'static str] {
@@ -644,6 +644,12 @@ fn check_value(
         "blend" => check_token(modifier, Doc::modifier(modifier), spec.blend.unwrap_or("blend"), value),
         // A density is the node's own: each node lists Bloom's names for its densities.
         "density" => check_density(modifier, spec, value),
+        // A count the runtime takes as a number (`supportingLines(2)`): TypeScript checks its range.
+        set if NUMBER_PARAMS.contains(&set)
+            && written_number(value).is_some_and(|n| n.parse::<u32>().is_ok()) =>
+        {
+            Ok(())
+        }
         set => match written_number(value).filter(|_| POINT_PARAMS.contains(&set)) {
             Some(number) => Err(written_number_problem(modifier, set, &number, true, value.span())),
             None => check_token(modifier, Doc::modifier(modifier), set, value),

@@ -184,13 +184,21 @@ fun FlexRow(
     }
     // The growing children: the room left, by weight.
     val weights = (0 until n).filter { items[it].weight > 0f }
+    // A filling child's unrounded width is its share of the room, not its content's: a stack
+    // reports its content's width to the grid, and the children after it start where it ends
+    // (`.flex("1")` on a text column ahead of a chevron, as Yoga's flex-grow box is).
+    val grownU = FloatArray(n) { Float.NaN }
     if (weights.isNotEmpty()) {
       val room = if (bounded) (max - used).coerceAtLeast(0) else 0
       val sum = weights.sumOf { items[it].weight.toDouble() }
+      val rigidU = (0 until n).filter { items[it].weight == 0f }
+        .sumOf { (if (placeables[it] == null) pendingW[it].toFloat() else unroundedW[it]).toDouble() }
+      val roomU = if (bounded) (max - gapU * (n - 1) - rigidU.toFloat()).coerceAtLeast(0f) else 0f
       var left = room
       weights.forEachIndexed { k, i ->
         val share = if (k == weights.lastIndex) left else (room * items[i].weight / sum).toInt()
         left -= share
+        if (items[i].fill && bounded) grownU[i] = (roomU * items[i].weight / sum).toFloat()
         val c = if (items[i].fill) Constraints(share, share, 0, constraints.maxHeight) else child(share)
         val p = measureAt(i, c)
         placeables[i] = p
@@ -211,6 +219,7 @@ fun FlexRow(
         placeables[i] = measureNow(i, Constraints.fixed(pendingW[i].coerceAtLeast(0), tall))
       }
     }
+    for (i in 0 until n) if (!grownU[i].isNaN()) unroundedW[i] = grownU[i]
     // On the grid: each child at its unrounded start rounded; the row as wide as its unrounded
     // end rounds to (or its room), as tall as its tallest child's.
     val xs = IntArray(n)

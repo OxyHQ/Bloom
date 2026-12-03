@@ -65,10 +65,9 @@ public final class TrendsStore {
   public private(set) var trends: [Trend] = []
   public private(set) var hiddenTrendIds: [String] = []
 
-  /// IO Bloom cannot do yet (the app's authenticated client): the TS facade sets it at load.
-  @ObservationIgnored public var reader: ([String]) async throws -> TrendsPage = { languages in
-    try await fetchTrends(client: mentionPublicClient(language: languages.first ?? ""), languages: languages)
-  }
+  /// How the list is read, set once as the app starts: the TS facade's reader on the web, the
+  /// Bloom reader on Android. No default, which would put an HTTP client on every web boot.
+  @ObservationIgnored public var reader: (([String]) async throws -> TrendsPage)? = none
 
   public func hideTrend(_ id: String) {
     if !hiddenTrendIds.contains(id) { hiddenTrendIds = hiddenTrendIds + [id] }
@@ -82,12 +81,22 @@ It emits as an `Observable` on TS and the DOM, where a view subscribes only to t
 and as `mutableStateOf` fields in Kotlin. A `.bloom` view reads `TrendsStore.shared.trends` and calls
 `TrendsStore.shared.hideTrend(id)`, with no TS import.
 
-- **Port the rules, not only the fields.** Leases, epochs, ordering of overlapping reads and
-  "unchanged, so no re-render" all belong to the store. Assign a field only when the new value
-  differs (`if page.trends != trends { trends = page.trends }`); `==` on a struct is deep.
+- **Port the rules, not only the fields.** Leases, epochs and the ordering of overlapping reads
+  belong to the store.
+- **Write a field; don't compare it first.** Writing the value a field already holds changes
+  nothing: `$set` skips the same object, and Compose's `mutableStateOf` compares structurally. A
+  `!=` on a struct is emitted field by field wherever it is written, and it costs the web boot:
+  about 400 B for `[Trend]` and 500 B for the viewer's settings document in Mention. "Unchanged, so
+  no re-render" then means the reader hands an unchanged read back as the same value. A TanStack
+  query does that through structural sharing. A facade's reader keeps its previous page by content:
+  ```ts
+  const key = JSON.stringify(page);
+  if (lastPage && key === lastPageKey) return lastPage;
+  ```
 - **Inject IO, don't fork it.** A read or write that needs a TS service (the authenticated `api`,
-  storage only TS has) is an `@ObservationIgnored` closure with a Bloom default. The TS facade
-  replaces it once, at load.
+  storage only TS has) is an `@ObservationIgnored` closure with no default (`= none`). The TS facade
+  sets it once, at load, and the Android host sets the Bloom reader. A Bloom default would put its
+  HTTP client and decoders on every web boot that never uses them.
 - **Resets are methods.** The account switch calls `resetViewerState()` through the facade, as it
   called the old store.
 - **Data helpers live with the data.** A store's file and its reader import no view file. A view
@@ -111,6 +120,10 @@ The snapshot is rebuilt only after a listed field changes, so a selector that re
 its reference across draws. `none` reads as `null` on the TS side, as the old store had it. When the
 last TS reader has moved, the facade goes.
 
+The facade may keep the TS wire mapping when Bloom's decoders would cost the boot more. Mention's
+trends store maps the `GET /trending` answer in TS (+991 B on the boot) rather than with the
+`.bloom` decoder that Android reads with (+1,584 B).
+
 ## Checklist for moving a zustand store
 
 1. Write the class in the owning module, porting its tests' rules. The TS tests are the contract.
@@ -120,4 +133,11 @@ last TS reader has moved, the facade goes.
 3. Point the `.bloom` readers at `Store.shared`, and drop their own `@State` copies and timers.
 4. Run the app's web boot budget before and after. A facade on the boot path brings the store's
    `.bloom` code into the boot chunk, and nothing ships over budget.
+   - The first store at boot also brings the `Observable` runtime (about 350 B gzip); the stores
+     after it share it.
+   - Expo's web export hoists a module that two async route chunks import into `__common`, which
+     every page load downloads. A store read by two routes is at boot even when no layout imports
+     it, and so is the query runtime of a `@Query` used in two routes.
+   - A poll's tests advance timers with `jest.advanceTimersByTimeAsync`: the store's `Task.run` and
+     `sleep` settle on microtasks that the synchronous timer calls never run.
 5. Build the Android module against it (`compileDebugKotlin`).

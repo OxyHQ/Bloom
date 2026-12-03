@@ -1270,6 +1270,8 @@ const CALL_UI_MESSAGES: Translations['CALL_UI_MESSAGES'] = {
     unmute: 'Activa el micròfon',
     speakerOn: "Activa l'altaveu",
     speakerOff: "Desactiva l'altaveu",
+    muteOutput: 'Silencia l’àudio de la trucada',
+    unmuteOutput: 'Activa l’àudio de la trucada',
     videoOn: 'Activa la càmera',
     videoOff: 'Desactiva la càmera',
     flipCamera: 'Canvia la càmera',

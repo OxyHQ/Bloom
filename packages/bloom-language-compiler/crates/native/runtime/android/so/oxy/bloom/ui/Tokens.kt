@@ -39,6 +39,12 @@ enum class ControlSize { xs, sm, md, lg }
 
 enum class ButtonStyle { solid, subtle, outline, plain, glass, glassProminent }
 
+/**
+ * `.linkTone(…)`: a plain button drawn as a link (Bloom's `ButtonLinkTone`), its label in the
+ * primary colour, the secondary text or the text colour on no fill.
+ */
+enum class LinkTone { primary, secondary, text }
+
 /** `.textAlign(…)`: a text's lines in its box (`start`/`end` follow the layout direction). */
 enum class TextAlignment(val compose: androidx.compose.ui.text.style.TextAlign) {
   start(androidx.compose.ui.text.style.TextAlign.Start),
@@ -266,4 +272,32 @@ internal fun parseCssColor(text: String): Long? {
   } ?: 1.0
   val alpha = Math.round(a.coerceIn(0.0, 1.0) * 255).toLong()
   return (alpha shl 24) or (r.coerceIn(0, 255) shl 16) or (g.coerceIn(0, 255) shl 8) or b.coerceIn(0, 255)
+}
+
+/**
+ * `Color(red:green:blue:opacity:)` of a `.bloom` file with a computed channel (SwiftUI's sRGB
+ * initializer): each channel from 0 to 1, clamped, as Compose's `Color` takes it. A channel
+ * written out is a constant (`Color(0xAARRGGBB)`), which bloomc writes itself.
+ */
+fun bloomColor(red: Double, green: Double, blue: Double, opacity: Double = 1.0): Color {
+    fun channel(value: Double): Float = if (value.isNaN()) 0f else value.coerceIn(0.0, 1.0).toFloat()
+    return Color(red = channel(red), green = channel(green), blue = channel(blue), alpha = channel(opacity))
+}
+
+/**
+ * `Color(hex: s)` of a `.bloom` file with a computed `s`: a hex of 3, 4, 6 or 8 digits (CSS's
+ * order, the alpha last), as the TypeScript runtime's `colorHex` reads it; anything else is
+ * transparent, so a colour read from data never stops the view drawing.
+ */
+fun bloomHexColor(hex: String): Color {
+    val digits = hex.removePrefix("#")
+    if (!hex.startsWith("#") || digits.any { Character.digit(it, 16) < 0 }) return Color.Transparent
+    val full = when (digits.length) {
+        3, 4 -> digits.map { "$it$it" }.joinToString("")
+        6, 8 -> digits
+        else -> return Color.Transparent
+    }
+    val rgb = full.substring(0, 6).toLong(16)
+    val alpha = if (full.length == 8) full.substring(6).toLong(16) else 0xFFL
+    return Color((alpha shl 24) or rgb)
 }

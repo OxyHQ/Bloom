@@ -418,7 +418,7 @@ pub fn add(package: &Package, name: &str, from: Option<&str>, npm: Option<&str>)
     let npm_part = if npm.is_some() { format!(", npm: \"{npm_name}\"") } else { String::new() };
     let entry = format!(".package(\"{name}\"{npm_part}, from: \"{version}\")");
     let updated = package::with_dependency(&package.source, &package.manifest, &entry);
-    package::parse(&updated, package::MANIFEST)
+    package::parse_package(&updated, package::MANIFEST, &package.root)
         .map_err(|e| format!("the edited manifest does not evaluate: {:?}", e.first().map(|d| &d.message)))?;
     write(&package.root.join(package::MANIFEST), &updated)?;
     let mut resolved = Resolved::read(package).unwrap_or_default();

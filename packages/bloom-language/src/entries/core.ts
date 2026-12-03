@@ -57,6 +57,8 @@ export {
 
 export type { GradientColors, GradientStop } from '../gradient';
 export { asComponent, lazyLoader } from '../lazy';
+export { DeferredAfter } from '../deferred-after';
+export { lazyView, preload } from '../lazy-view';
 export { type BloomLocale, useLocale } from '../locale';
 export { openURLAction } from '../open-url';
 export { type SafeAreaEdgeInsets, useSafeAreaEdgeInsets } from '../safe-area-insets';
@@ -88,7 +90,7 @@ export type {
   TimedMotionName,
   TimedMotionToken,
 } from '../motion/tokens';
-export { defineTokens } from '../tokens';
+export { colorHex, colorRGB, defineTokens } from '../tokens';
 export { Node, isNode } from '../node';
 export type {
   ActionBarView,

@@ -317,7 +317,7 @@ Rounds the box: a radius rung, `full`, or `concentric` (the radius of the shape 
 
 - Category: `paint`, draws a layer around or behind the view: fill, border, corner, glass, shadow, opacity
 - Parameters: [corner](bloom-language-tokens.mdx#corner); [cornerSide](bloom-language-tokens.mdx#cornerside) (optional)
-- Signature: `.corner(value: CornerName, side?: CornerSide)`
+- Signature: `.corner(value: CornerToken, side?: CornerSide)`
 - Taken by: every node (universal), and [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [errorBoundary](bloom-language-nodes.mdx#errorboundary)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `corner` tokens: `'none'`, `'2xs'`, `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`, `'2xl'`, `'3xl'`, `'full'`, `'concentric'`, `'infinite'`, `'6'`, `'7'`, `'10'`, `'14'`, `'15'`, `'18'`, `'22'`
@@ -1016,7 +1016,7 @@ What the view is to assistive technology (`accessibilityRole`, or a web role as 
 - Category: `accessibility`, what assistive technology reads, and test ids
 - Parameters: [role](bloom-language-tokens.mdx#role)
 - Signature: `.role(value: Role | undefined)`
-- Taken by: every node (universal)
+- Taken by: every node (universal), and [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem)
 - `role` tokens: `'button'`, `'link'`, `'header'`, `'image'`, `'text'`, `'none'`, `'checkbox'`, `'radio'`, `'tab'`, `'radiogroup'`, `'tablist'`, `'list'`, `'alert'`, `'progressbar'`, `'imagebutton'`, `'summary'`, `'option'`, `'listbox'`
 
 ### `hitSlop`
@@ -2045,7 +2045,7 @@ Flat segments with a gap between them, under the shared outer pill.
 
 - Category: `motion`, transforms and animation: scale, rotation, transitions, matched geometry
 - Parameters: [rotation](bloom-language-tokens.mdx#rotation)
-- Signature: `.rotation(value: RotationName | MotionValue)`
+- Signature: `.rotation(value: RotationName | MotionValue | Points)`
 - Taken by: every node (universal)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `rotation` tokens: `'none'`, `'quarter'`, `'half'`, `'45'`
@@ -4277,9 +4277,10 @@ The line under the title.
 How many lines it takes: 1 to 3, or `adaptive` to the row's width.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
+- Parameters: [supportingLines](bloom-language-tokens.mdx#supportinglines)
 - Signature: `.supportingLines(value: SupportingLines)`
 - Taken by: [listItem](bloom-language-nodes.mdx#listitem), [mailRow](bloom-language-nodes.mdx#mailrow)
+- `supportingLines` tokens: `'adaptive'`
 
 ### `footnote`
 

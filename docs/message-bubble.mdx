@@ -42,6 +42,7 @@ counts as "today" depends on a timezone and a locale the component cannot see.
 | ------------------------- | ---------------------------------------------------------------------------- |
 | `direction`               | `'incoming'` a neutral surface · `'outgoing'` the theme accent fill           |
 | `position`                | `'single' \| 'first' \| 'middle' \| 'last'` — which corner is cut             |
+| `shape`                   | `'grouped'` (default) or `'rounded'` to keep all four corners round in every position |
 | `text` / `children`       | the body; `children` wins                                                     |
 | `media`                   | the rich-media slot, above the text                                           |
 | `mediaFit`                | `'bleed'` (default) cancels the bubble's padding · `'inset'` keeps it          |
@@ -74,13 +75,17 @@ neutral-800 bubble on a neutral-950 page already does.
 
 ### Grouping geometry
 
+Reaction chips use opaque theme colours. Each chip cuts a two-point transparent gap out of the lower edge of its bubble, including media. Web uses a CSS clip path. On iOS and Android, the optional `@react-native-masked-view/masked-view` peer provides the native alpha mask. Native hosts without the peer place reactions below the bubble. Use `ReactionDock` to attach the same controls to a custom message surface. Set a reaction's `showCount` to `false` for an emoji-only chip.
+
 Radius 18 on every corner, except ONE: the last bubble of a run cuts its own
 side to 4. `'first'` and `'middle'` stay fully round, which is what makes a run
 read as one block with a single spout instead of a column of identical
 lozenges. `MessageGroup` and `MessageList` compute `position` for you;
 `bubblePositions(count)` is exported for a list that renders its own rows.
 
-`tail` draws the notch on that corner. It is off by default and drawn OUTSIDE
+`shape="rounded"` keeps all four radii at 18, including the last bubble of a run.
+
+With the default shape, `tail` draws the notch on the cut corner. It is off by default and drawn OUTSIDE
 the bubble box, so turning it on re-lays out nothing.
 
 ### The media slot has two fits

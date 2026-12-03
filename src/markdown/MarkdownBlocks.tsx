@@ -103,7 +103,7 @@ const MarkdownBlockView = memo(function MarkdownBlockView({ block, streaming, de
   switch (block.type) {
     case 'paragraph':
       return (
-        <Text variant={BODY[size]} style={BODY_STYLE[size]} selectable>
+        <Text variant={BODY[size]} style={BODY_STYLE[size]} fitLines={!streaming} selectable>
           <MarkdownInlineText source={block.text} streaming={streaming} />
         </Text>
       );
@@ -111,7 +111,13 @@ const MarkdownBlockView = memo(function MarkdownBlockView({ block, streaming, de
       // react-native-web turns `role="heading"` into an element only with its level.
       const level = IS_WEB ? { 'aria-level': block.level } : null;
       return (
-        <Text variant={HEADING[size][block.level - 1]} role="heading" selectable {...level}>
+        <Text
+          variant={HEADING[size][block.level - 1]}
+          role="heading"
+          fitLines={!streaming}
+          selectable
+          {...level}
+        >
           <MarkdownInlineText source={block.text} streaming={streaming} />
         </Text>
       );

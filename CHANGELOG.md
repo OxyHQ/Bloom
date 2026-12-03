@@ -1,5 +1,15 @@
 # Changelog
 
+## 24.4.0
+
+`@oxy.so/bloom-language` 2.14.0 and `@oxy.so/bloom-language-compiler` 1.22.0 ship beside it.
+
+### Changed
+
+- `alert()` returns a promise that resolves once the alert closes, however it closes (a button,
+  the backdrop, Escape, back), so `await alert(...)` waits for it. A caller that does not wait is
+  unchanged.
+
 ## 24.3.0
 
 `@oxy.so/bloom-language` 2.13.0 and `@oxy.so/bloom-language-compiler` 1.21.0 ship beside it.

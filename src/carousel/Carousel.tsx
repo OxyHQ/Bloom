@@ -140,7 +140,7 @@ const CarouselItemComponent = function CarouselItem({
     [reportOffset, index],
   );
 
-  const slideWidth = width ?? (ctx && ctx.trackWidth > 0 ? ctx.trackWidth : undefined);
+  const slideWidth = width ?? ctx?.defaultItemWidth;
   useLayoutEffect(() => {
     const node: unknown = itemRef.current;
     if (!IS_WEB || typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
@@ -400,10 +400,23 @@ const CarouselComponent = function Carousel({
     [measure, recomputeStops, slideKeys],
   );
 
-  useEffect(() => {
-    recomputeStops();
-    measure();
-  }, [recomputeStops, measure]);
+  const refreshGeometry = useCallback(
+    (reportedWidth = scroll.current.contentWidth) => {
+      // RNW observes the content box. Changing only the track's inset can change
+      // its scrollable width without a content-size event. Read the committed
+      // extent before deriving stops, including after a delayed layout report.
+      const node: unknown = IS_WEB ? scrollRef.current?.getScrollableNode?.() : null;
+      scroll.current.contentWidth =
+        typeof HTMLElement !== 'undefined' && node instanceof HTMLElement
+          ? node.scrollWidth
+          : reportedWidth;
+      recomputeStops();
+      measure();
+    },
+    [recomputeStops, measure],
+  );
+
+  useLayoutEffect(() => refreshGeometry(), [refreshGeometry]);
 
   const scrollToOffset = useCallback(
     (offset: number, animated: boolean) => {
@@ -580,17 +593,15 @@ const CarouselComponent = function Carousel({
     scheduleSettled();
   };
 
-  const onContentSizeChange = (width: number) => {
-    scroll.current = { ...scroll.current, contentWidth: width };
-    recomputeStops();
-    measure();
-  };
-
   const dotCount = stops.length > 0 ? stops.length : count;
 
   const contextValue = useMemo(
-    () => ({ trackWidth, count, reportOffset }),
-    [trackWidth, count, reportOffset],
+    () => ({
+      defaultItemWidth: trackWidth > 0 ? Math.max(0, trackWidth - 2 * inset) : undefined,
+      count,
+      reportOffset,
+    }),
+    [trackWidth, inset, count, reportOffset],
   );
 
   const trackStyle: WebCssStyle = {
@@ -733,7 +744,7 @@ const CarouselComponent = function Carousel({
         onScroll={onScroll}
         onScrollBeginDrag={beginDrag}
         onScrollEndDrag={endDrag}
-        onContentSizeChange={onContentSizeChange}
+        onContentSizeChange={refreshGeometry}
         onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
         snapToOffsets={IS_WEB ? undefined : snapOffsets}
         decelerationRate={IS_WEB ? undefined : 'fast'}

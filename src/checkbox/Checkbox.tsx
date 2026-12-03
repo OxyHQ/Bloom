@@ -22,6 +22,9 @@ import { useFieldMembership } from '../field/membership';
 import type { CheckboxProps } from './types';
 import { IS_WEB } from '../styles/platform';
 import { useHitTarget } from '../styles/hit-target';
+import { useRingOffsetStyle } from '../styles/surface-levels';
+import { webDataSet } from '../styles/web-data';
+import { borderRadius } from '../styles/tokens';
 
 /**
  * The checkbox. Colours are Bloom's theme run through the shared recipe
@@ -86,6 +89,7 @@ const CheckboxComponent: React.FC<CheckboxProps> = (props) => {
     checked: checkedProp,
     defaultChecked = false,
     onCheckedChange,
+    renderIndicator,
     label,
     labelContent,
     description,
@@ -136,6 +140,7 @@ const CheckboxComponent: React.FC<CheckboxProps> = (props) => {
     [theme, color, foreground],
   );
   const highlighted = !isDisabled && (hovered || pressed);
+  const ringOffset = useRingOffsetStyle();
 
   const handlePress = useCallback(() => {
     if (!isDisabled && !readOnly) {
@@ -166,16 +171,35 @@ const CheckboxComponent: React.FC<CheckboxProps> = (props) => {
 
   const body = (
     <>
-      <CheckboxGlyph
-        size={size}
-        checked={checked}
-        indeterminate={indeterminate}
-        disabled={isDisabled}
-        highlighted={highlighted && !readOnly}
-        paint={paint}
-        // Centre the box on the label's first line box.
-        marginTop={hasText ? (checkboxLabelLineHeight(size) - sizeConfig.box) / 2 : 0}
-      />
+      {renderIndicator ? (
+        <View
+          {...webDataSet({ bloomCheckboxRing: '' })}
+          style={
+            {
+              borderRadius: borderRadius.full,
+              '--bloom-checkbox-ring': paint.ring,
+              ...ringOffset,
+            } as WebCssStyle
+          }
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          aria-hidden
+        >
+          {renderIndicator({ checked, disabled: isDisabled })}
+        </View>
+      ) : (
+        <CheckboxGlyph
+          size={size}
+          checked={checked}
+          indeterminate={indeterminate}
+          disabled={isDisabled}
+          highlighted={highlighted && !readOnly}
+          paint={paint}
+          // Centre the box on the label's first line box.
+          marginTop={hasText ? (checkboxLabelLineHeight(size) - sizeConfig.box) / 2 : 0}
+        />
+      )}
 
       {/* The label as wide as its words, at most what is left: a control beside others in a
           row (a settings row's name, its menu) keeps theirs. `flex: 1` grew it to the whole

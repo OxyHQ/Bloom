@@ -1122,6 +1122,11 @@ export function vectorGeometryKey(character: ResolvedAvatarCharacter): string {
     character.authored,
   ]);
 }
+/** Identity of the rest geometry and paint, shared by live surfaces and native canvas hosts. */
+export function vectorRestRecipe(character: ResolvedAvatarCharacter): string {
+  return JSON.stringify([vectorGeometryKey(character), character.paint]);
+}
+
 const geometryCaches = new WeakMap<VectorAssetLoader, Map<string, Promise<VectorData>>>();
 /**
  * Bounded per-loader cache also coalesces concurrent palette edits while donors load.

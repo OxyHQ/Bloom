@@ -404,9 +404,20 @@ export type DialogProps = React.PropsWithChildren<{
    * Whether a USER dismissal closes the dialog: a backdrop tap, Escape, Android
    * Back, and a drag down on the bottom sheet or the native centred card.
    * Defaults to `true`. `false` keeps every placement open until `close()` or
-   * the header's close button, which are not user dismissals.
+   * the header's close button, which are not user dismissals. `dismissOnBack`
+   * can allow Back and Escape on their own.
    */
   dismissOnBackdrop?: boolean;
+  /**
+   * Whether Android Back and Escape close the dialog. Defaults to
+   * `dismissOnBackdrop`. Set `true` with `dismissOnBackdrop={false}` for a
+   * dialog a stray tap outside or a swipe must not close, but the system's back
+   * may (Android's cancelable without canceled-on-touch-outside): a sign-in with
+   * a half-typed code. Whichever the value, when the header shows a back button,
+   * Back and Escape do what it does (a step back inside the dialog) instead of
+   * closing it.
+   */
+  dismissOnBack?: boolean;
   /**
    * Whether the panel MORPHS across an in-place content swap. Defaults to
    * `true`.

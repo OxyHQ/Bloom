@@ -128,10 +128,8 @@ function IndicatorGutter({
 /** A desktop's radio mark: a 6px dot in the row's ink (the accent's foreground while highlighted). */
 function MenuRadioDot() {
   const palette = useMenuPalette();
-  const ink = useMenuRowInk();
-  return (
-    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: ink ?? palette.text }} />
-  );
+  const ink = useMenuRowInk(palette.text);
+  return <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: ink }} />;
 }
 
 /**
@@ -394,7 +392,7 @@ export function createMenuRows(prefix: string, createSub: MenuSubFactory): MenuR
   function MenuShortcut({ children, style }: MenuShortcutProps) {
     const palette = useMenuPalette();
     const density = useMenuDensity();
-    const ink = useMenuRowInk();
+    const ink = useMenuRowInk(palette.textSecondary);
     if (density.desktop) {
       // A desktop's key column: the row's own body size, in the secondary label
       // level (the accent's foreground while the row is highlighted), clear of
@@ -406,7 +404,7 @@ export function createMenuRows(prefix: string, createSub: MenuSubFactory): MenuR
             ROW_TRAILING_STYLE,
             { ...density.rowType, ...MENU_FONT_FAMILY },
             { paddingLeft: 16, textAlign: 'right' },
-            { color: ink ?? palette.textSecondary },
+            { color: ink },
             style,
           ]}
         >

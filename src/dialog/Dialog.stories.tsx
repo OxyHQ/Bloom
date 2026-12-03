@@ -30,6 +30,7 @@ const meta: Meta<typeof Dialog> = {
     scrollable: { control: 'boolean' },
     contentPadding: { control: 'number' },
     dismissOnBackdrop: { control: 'boolean' },
+    dismissOnBack: { control: 'boolean' },
     morph: { control: 'boolean' },
     label: { control: 'text' },
   },
@@ -193,7 +194,15 @@ export const Playground: Story = {
   },
   parameters: {
     controls: {
-      include: ['title', 'description', 'width', 'showHandle', 'dismissOnBackdrop', 'scrollable'],
+      include: [
+        'title',
+        'description',
+        'width',
+        'showHandle',
+        'dismissOnBackdrop',
+        'dismissOnBack',
+        'scrollable',
+      ],
     },
   },
   render: function PlaygroundDialog(args) {

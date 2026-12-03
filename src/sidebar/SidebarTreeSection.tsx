@@ -1,5 +1,4 @@
 import { ListItem } from '../list';
-import { LIST_ROW_COMPACT_INSET } from '../list/list-style';
 import React, { memo, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Pressable,
@@ -31,6 +30,7 @@ import { SIDEBAR_MESSAGES } from './messages';
 import { useSidebarMetrics } from './metrics';
 import type { SidebarPalette } from './palette';
 import { SIDEBAR_TREE_REVEAL, SidebarFolder } from './SidebarFolder';
+import { SidebarSectionLayout, TREE_ACTIONS_INSET, TREE_INSET } from './SidebarSection';
 import {
   useMeasureInWindow,
   useTreeDrag,
@@ -51,13 +51,6 @@ import { EASING } from '../motion/tokens';
 const EASE_IN_OUT = Easing.bezier(0.4, 0, 0.2, 1);
 /** One level of nesting: a row's content starts this much further in than its parent's. */
 export const TREE_INDENT = 16;
-/**
- * Where a top-level row's content starts (its disclosure, glyph, avatar or label), and so where
- * the section's label and status start: one edge from the title down.
- */
-export const TREE_INSET = LIST_ROW_COMPACT_INSET;
-/** Where a row's `actions` end: the section's own `actions` end there too. */
-const TREE_ACTIONS_INSET = 4;
 /** Long enough that a press opens the row and a swipe still scrolls the sidebar. */
 const LIFT_AFTER_MS = 350;
 /** A let-go row back to its place: 120ms on Bloom's form of the default timing curve. */
@@ -111,6 +104,16 @@ export const SidebarTreeSection = memo(function SidebarTreeSection({
   const common = useCommonMessages();
   const { tree } = useSidebarMetrics();
   const key = sectionKey(section);
+  const drag = useTreeDrag();
+  const dropHere = useTreeSectionDrop(key);
+  const headerRef = useRef<ComponentRef<typeof View>>(null);
+  const measure = useMeasureInWindow(headerRef);
+  const accepts = drag != null && section.droppable !== false;
+  useEffect(() => {
+    if (!accepts || !drag || IS_WEB) return;
+    return drag.register(`section:${key}`, { section: key, measure, inside: true, beside: false });
+  }, [accepts, drag, key, measure]);
+  useWebDropTarget(headerRef, accepts ? drag : null, () => ({ section: key, position: 'inside' }));
   const [open, setOpen] = useControllableState<boolean>({
     value: section.open,
     defaultValue: section.defaultOpen ?? true,
@@ -141,13 +144,24 @@ export const SidebarTreeSection = memo(function SidebarTreeSection({
   ) : null;
 
   return (
-    <View testID={`sidebar-section-${key}`} style={{ width: '100%', gap: 10 }}>
-      <SectionLabel
-        section={section}
-        open={shown}
-        onToggle={section.collapsible ? () => setOpen(!open) : undefined}
-        palette={palette}
-      />
+    <SidebarSectionLayout
+      ref={headerRef}
+      title={section.label}
+      actions={section.actions}
+      actionsVisibility={section.actionsVisibility}
+      headingTestID={`sidebar-tree-label-${key}`}
+      testID={`sidebar-section-${key}`}
+      dropTarget={dropHere}
+      disclosure={
+        section.collapsible
+          ? {
+              open: shown,
+              onToggle: () => setOpen(!open),
+              icon: <Chevron open={shown} size={tree.icon - 4} color={palette.textTertiary} />,
+            }
+          : undefined
+      }
+    >
       <Collapsible open={shown} transition={SIDEBAR_TREE_REVEAL} keepMounted={false}>
         <View
           collapsable={false}
@@ -185,102 +199,11 @@ export const SidebarTreeSection = memo(function SidebarTreeSection({
           ))}
         </View>
       </Collapsible>
-    </View>
+    </SidebarSectionLayout>
   );
 });
 
 const statusStyle = { paddingLeft: TREE_INSET, paddingRight: TREE_INSET };
-
-function SectionLabel({
-  section,
-  open,
-  onToggle,
-  palette,
-}: {
-  section: SidebarTree;
-  open: boolean;
-  onToggle?: () => void;
-  palette: SidebarPalette;
-}) {
-  const key = sectionKey(section);
-  const drag = useTreeDrag();
-  const dropHere = useTreeSectionDrop(key);
-  const ref = useRef<ComponentRef<typeof View>>(null);
-  const measure = useMeasureInWindow(ref);
-  const accepts = drag != null && section.droppable !== false;
-  useEffect(() => {
-    if (!accepts || !drag || IS_WEB) return;
-    return drag.register(`section:${key}`, { section: key, measure, inside: true, beside: false });
-  }, [accepts, drag, key, measure]);
-  useWebDropTarget(ref, accepts ? drag : null, (_fraction) => ({
-    section: key,
-    position: 'inside',
-  }));
-
-  const { tree } = useSidebarMetrics();
-  const label = (
-    <Text
-      variant={tree.label}
-      numberOfLines={1}
-      style={{ color: palette.textSecondary, flexShrink: 1 }}
-    >
-      {section.label}
-    </Text>
-  );
-  return (
-    <View
-      ref={ref}
-      {...(IS_WEB ? { dataSet: { bloomSidebarRow: section.actionsVisibility ?? 'always' } } : {})}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-        // The title starts where its rows' content does, and its actions end where theirs do.
-        paddingInlineStart: TREE_INSET,
-        paddingInlineEnd: section.actions != null ? TREE_ACTIONS_INSET : TREE_INSET,
-        borderRadius: borderRadius.full,
-        ...(dropHere ? { boxShadow: `inset 0 0 0 2px ${palette.ring}` } : null),
-      }}
-      testID={`sidebar-tree-label-${key}`}
-    >
-      {onToggle ? (
-        <Pressable
-          {...(IS_WEB ? { dataSet: { bloomSidebar: 'ring' } } : {})}
-          role="button"
-          accessibilityLabel={section.label}
-          aria-expanded={open}
-          accessibilityState={{ expanded: open }}
-          onPress={onToggle}
-          style={
-            {
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 2,
-              minWidth: 0,
-              flexShrink: 1,
-              borderRadius: 6,
-              '--bloom-sidebar-ring': palette.ring,
-            } as WebCssStyle
-          }
-        >
-          {label}
-          <Chevron open={open} size={tree.icon - 4} color={palette.textTertiary} />
-        </Pressable>
-      ) : (
-        label
-      )}
-      {section.actions != null ? (
-        <View
-          {...(IS_WEB ? { dataSet: { bloomSidebarRowActions: 'true' } } : {})}
-          style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0 }}
-        >
-          {section.actions}
-        </View>
-      ) : null}
-    </View>
-  );
-}
 
 function Chevron({ open, size, color }: { open: boolean; size: number; color: string }) {
   const rtl = useIsRtl();
@@ -618,6 +541,7 @@ const TreeRow = memo(function TreeRow({
         onCheckedChange={item.onCheckedChange}
         selecting={item.selecting}
         selectionLabel={item.selectionLabel}
+        renderSelectionIndicator={item.renderSelectionIndicator}
         contextMenu={item.contextMenu}
         disabled={item.disabled}
         trigger={(props) => (
@@ -683,6 +607,7 @@ const TreeRow = memo(function TreeRow({
             </View>
           ) : null
         }
+        leadingDecorative={Icon !== undefined}
         title={
           <Text
             variant={tree.label}

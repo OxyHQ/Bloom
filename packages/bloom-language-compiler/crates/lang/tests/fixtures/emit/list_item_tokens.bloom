@@ -1,0 +1,24 @@
+// A list row's own tokens by their Swift names (lang-dom-nodes-3): `.density(.compact)` is the
+// row's own density (no spec token set, so no generated Swift name), and `.supportingLines` takes
+// `.adaptive` besides a count written out, as its TypeScript `1 | 2 | 3 | 'adaptive'` does.
+// A MailRow takes its mail as a value, shaped like the runtime's `MailRowData`.
+struct Sender {
+  let name: String
+}
+
+struct Mail {
+  let sender: Sender
+  let subject: String
+}
+
+public struct Rows: View {
+  let wide: Bool
+  var body: some View {
+    VStack {
+      ListItem("Ana").supporting("Design").supportingLines(.adaptive).density(.compact)
+      ListItem("Bo").supporting("Ops").supportingLines(2).density(.comfortable)
+      ListItem("Cy").supportingLines(wide ? .adaptive : 1).density("compact")
+      MailRow(Mail(sender: Sender(name: "Dee"), subject: "Hi")).supportingLines("adaptive").density(.compact)
+    }
+  }
+}

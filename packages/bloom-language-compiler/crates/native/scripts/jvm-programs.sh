@@ -5,7 +5,7 @@
 # calls (Std.kt, Builtins.kt, InPlace.kt) and the JVM stubs, and run by its harness
 # (tests/jvm/<Name>Conformance.kt) against the TypeScript test's values.
 # BLOOM_NATIVE: the bloom-native binary (default: built from this checkout, in CARGO_TARGET_DIR).
-# Uses the Kotlin compiler from the native backend's Gradle cache (GRADLE_USER_HOME_DIR).
+# Uses the Kotlin compiler from the Gradle cache (GRADLE_USER_HOME_DIR, else GRADLE_USER_HOME, else ~/.gradle).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 C=$(cd "$HERE/../.." && pwd)
@@ -13,7 +13,7 @@ if [ -z "${BLOOM_NATIVE:-}" ]; then
   cargo build -q --manifest-path "$C/Cargo.toml" -p bloom_native
   BLOOM_NATIVE="${CARGO_TARGET_DIR:-$C/target}/debug/bloom-native"
 fi
-G=${GRADLE_USER_HOME_DIR:-$HOME/.local/share/bloom-lang/nativebackend/gradle-home}/caches/modules-2/files-2.1
+G=${GRADLE_USER_HOME_DIR:-${GRADLE_USER_HOME:-$HOME/.gradle}}/caches/modules-2/files-2.1
 jar() { find "$G/$1" -name "*.jar" ! -name "*sources*" | sort | tail -1; }
 STDLIB=$(jar org.jetbrains.kotlin/kotlin-stdlib/2.2.10)
 COROUTINES=$(jar org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm)
@@ -44,7 +44,7 @@ cp "$HERE/tests/jvm/behaviour/"*.bloom "$OUT/behaviour-pkg/Sources/Behaviour/"
 mkdir -p "$OUT/regex-pkg/Sources/RegexSwift"
 printf 'let package = Package(\n  name: "RegexJvm",\n  platforms: [.android(26)],\n  targets: [.module("RegexSwift")]\n)\n' > "$OUT/regex-pkg/Package.bloom"
 cp "$C/test/packages/format-app/Sources/App/RegexSwift.bloom" "$OUT/regex-pkg/Sources/RegexSwift/"
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance main-actor:MainActorConformance regex:RegexConformance codable:CodableConformance; do
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance main-actor:MainActorConformance regex:RegexConformance codable:CodableConformance dialogs:DialogsConformance; do
   dir=${program%%:*}; harness=${program##*:}
   src="$HERE/tests/jvm/$dir"
   [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"
@@ -75,8 +75,13 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
   if [ "$dir" = codable ]; then
     rm -rf "$OUT/codable-pkg" && cp -r "$src" "$OUT/codable-pkg" && src="$OUT/codable-pkg"
     mkdir -p "$src/Sources/Codable" && cp "$C/test/packages/format-app/Sources/App/UnknownCases.bloom" "$src/Sources/Codable/"
-    std=(--std JSON); extra=("$STD/Externs.kt" "$STD/LoggerExterns.kt")
+    std=(--std JSON); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/LoggerExterns.kt")
     stubs=JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,MathStubs,CodableStubs
+  fi
+  # dialogs: the standard library's Dialogs beside its externs (DialogsExterns.kt) and the host's
+  # requests (DialogQueue.kt, what DialogHost draws), answered by the harness.
+  if [ "$dir" = dialogs ]; then
+    std=(--std Dialogs); extra=("$STD/DialogsExterns.kt" "$STD/DialogQueue.kt")
   fi
   "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --out "$OUT/$dir/src"
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
@@ -93,4 +98,8 @@ done
 bash "$HERE/scripts/data-conformance.sh" || status=1
 # The runtime's image sources (an id through the app's resolver) against Bloom's isImageUrl.
 bash "$HERE/scripts/image-sources-conformance.sh" || status=1
+# A grid's column count (ResponsiveGrid's rule).
+bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
+# The runtime's character kinds (isLetter, isWhitespace, … on code points) against their regexes.
+bash "$HERE/scripts/character-kinds-conformance.sh" || status=1
 exit $status

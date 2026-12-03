@@ -1,18 +1,29 @@
-import React, { memo } from 'react';
-import { Pressable, View, type StyleProp, type TextStyle } from 'react-native';
+import React, { memo, useLayoutEffect, useRef } from 'react';
+import {
+  Pressable,
+  View,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+  type LayoutRectangle,
+} from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { MessageStatus } from '../chat-indicators';
 import type { MessageDeliveryStatus } from '../chat-indicators';
 import { webDataSet } from '../styles/web-data';
+import { AA_TEXT_CONTRAST, contrastRatio } from '../styles/color-contrast';
 import { RiAddLine } from '../icons/remix/RiAddLine';
 import { RiEyeLine } from '../icons/remix/RiEyeLine';
 import { RiRefreshLine } from '../icons/remix/RiRefreshLine';
 import { RiShareForwardLine } from '../icons/remix/RiShareForwardLine';
 import { IS_WEB } from '../styles/platform';
 import { Text } from '../typography';
+import { REACTION_OVERLAP } from './reaction-mask';
 import {
-  QUOTE_BAR_WIDTH,
+  BUBBLE_PADDING_X,
+  BUBBLE_PADDING_Y,
+  BUBBLE_RADIUS,
   TAIL_HEIGHT,
   TAIL_WIDTH,
   reactionLabel,
@@ -112,6 +123,7 @@ function MessageTextComponent({
   return (
     <Text
       variant="body-regular"
+      fitLines
       // Web only. On native a selectable text view takes the long press for
       // its own selection, so holding a message on Android opened nothing:
       // the bubble's menu (Copy among its rows) never saw the press.
@@ -168,11 +180,19 @@ export function ForwardedLine({
 // ---------------------------------------------------------------------------
 
 /**
- * The quoted message above a reply: a 3px bar in the quoted sender's colour,
- * their name, and one line of what they said. Pressable when the transcript can
- * jump to the original — and only then, so a quote that goes nowhere is not a
- * control that does nothing.
+ * A quote is inset equally from the top and sides of its bubble. Its own
+ * padding brings both text lines onto the same guide as the reply below.
  */
+const quoteSurface: ViewStyle = {
+  alignSelf: 'flex-start',
+  maxWidth: '100%',
+  minWidth: 0,
+  borderRadius: BUBBLE_RADIUS - BUBBLE_PADDING_Y,
+  paddingHorizontal: BUBBLE_PADDING_X - BUBBLE_PADDING_Y,
+  paddingVertical: 5,
+  gap: 1,
+};
+
 export function ReplyQuote({
   quote,
   side,
@@ -184,40 +204,36 @@ export function ReplyQuote({
   onPress?: () => void;
   label: string;
 }) {
-  const color = quote.color ?? side.accent;
-  const body = (
-    <View
-      style={{
-        flexDirection: 'row',
-        gap: 8,
-        borderRadius: 6,
-        overflow: 'hidden',
-        backgroundColor: side.quoteFill,
-        paddingVertical: 4,
-        paddingRight: 8,
-      }}
-    >
-      <View style={{ width: QUOTE_BAR_WIDTH, backgroundColor: color, borderRadius: 2 }} />
-      <View style={{ flexShrink: 1, gap: 1 }}>
-        <Text variant="body-2-medium" numberOfLines={1} style={{ color }}>
-          {quote.senderName}
-        </Text>
-        <Text variant="body-2-regular" numberOfLines={1} style={{ color: side.meta }}>
-          {quote.preview}
-        </Text>
-      </View>
-    </View>
+  const surface = [quoteSurface, { backgroundColor: side.quoteFill }];
+  const senderColor = quote.color ?? side.accent;
+  const nameColor =
+    contrastRatio(senderColor, side.quoteFill) >= AA_TEXT_CONTRAST ? senderColor : side.text;
+  const content = (
+    <>
+      <Text variant="body-2-medium" numberOfLines={1} style={{ color: nameColor }}>
+        {quote.senderName}
+      </Text>
+      <Text variant="body-2-regular" numberOfLines={1} style={{ color: side.text }}>
+        {quote.preview}
+      </Text>
+    </>
   );
-  if (onPress === undefined) return body;
   return (
-    <Pressable
-      role="button"
-      accessibilityLabel={`${label}: ${quote.senderName}, ${quote.preview}`}
-      onPress={onPress}
-      style={{ borderRadius: 6 }}
-    >
-      {body}
-    </Pressable>
+    <View style={{ marginHorizontal: BUBBLE_PADDING_Y - BUBBLE_PADDING_X }}>
+      {onPress === undefined ? (
+        <View style={surface}>{content}</View>
+      ) : (
+        <Pressable
+          role="button"
+          accessibilityLabel={`${label}: ${quote.senderName}, ${quote.preview}`}
+          onPress={onPress}
+          style={surface}
+          {...webDataSet({ bloomMessagePress: '' })}
+        >
+          {content}
+        </Pressable>
+      )}
+    </View>
   );
 }
 
@@ -229,11 +245,11 @@ export function ReplyQuote({
  * Time, "edited", channel views and the delivery ticks — the row that tucks
  * itself after the last word of the message.
  *
- * Every glyph in it is `aria-hidden`: the bubble's own accessible name already
- * carries the time and the delivery state in words, and a screen reader reading
- * "Read" twice per message is the cost of announcing both.
+ * Plain bubbles announce delivery state with the message. With rich children
+ * this row announces that state separately, leaving links and attachments reachable.
  */
 export function MetaRow({
+  accessibilityLabel,
   time,
   status,
   direction,
@@ -243,6 +259,7 @@ export function MetaRow({
   color,
   size = 12,
 }: {
+  accessibilityLabel?: string;
   time?: string;
   status?: MessageDeliveryStatus;
   direction: MessageDirection;
@@ -254,7 +271,12 @@ export function MetaRow({
 }) {
   const showStatus = direction === 'outgoing' && status !== undefined;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+    <View
+      role={accessibilityLabel ? 'group' : undefined}
+      accessible={accessibilityLabel !== undefined}
+      accessibilityLabel={accessibilityLabel}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+    >
       {authorSignature === undefined ? null : (
         <Text variant="caption-2-regular" style={{ color, fontStyle: 'italic' }}>
           {authorSignature}
@@ -304,6 +326,8 @@ export function ReactionRow({
   onAdd,
   addLabel,
   selectedWord,
+  onChipLayout,
+  overlap,
 }: {
   reactions: readonly MessageReaction[];
   paint: MessageBubblePaint;
@@ -313,14 +337,45 @@ export function ReactionRow({
   addLabel: string;
   /** Appended to the reader's own reaction's name. */
   selectedWord?: string;
+  overlap: boolean;
+  onChipLayout: (key: string, layout: LayoutRectangle) => void;
 }) {
+  const row = useRef<React.ComponentRef<typeof View> | null>(null);
+  useLayoutEffect(() => {
+    if (!IS_WEB || typeof Element === 'undefined' || !(row.current instanceof Element)) return;
+    const element = row.current;
+    const children = Array.from(element.children);
+    // RNW's onLayout observes size only. An unchanged pill can move when a sibling is removed,
+    // the row wraps or the direction changes. Read all positions in the same layout pass.
+    const measure = () => {
+      const parent = element.getBoundingClientRect();
+      for (const [index, child] of children.entries()) {
+        const rect = child.getBoundingClientRect();
+        onChipLayout(reactions[index]?.emoji ?? 'add', {
+          x: rect.left - parent.left,
+          y: rect.top - parent.top,
+          width: rect.width,
+          height: rect.height,
+        });
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    for (const child of children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [reactions, onAdd, direction, onChipLayout]);
   return (
     <View
+      ref={row}
       style={{
         flexDirection: 'row',
         flexWrap: 'wrap',
         gap: 4,
-        marginTop: -8,
+        marginTop: overlap ? -REACTION_OVERLAP : 2,
+        paddingHorizontal: 8,
+        alignSelf: 'stretch',
         justifyContent: direction === 'outgoing' ? 'flex-end' : 'flex-start',
       }}
     >
@@ -329,12 +384,18 @@ export function ReactionRow({
         return (
           <Pressable
             key={reaction.emoji}
+            onLayout={
+              IS_WEB
+                ? undefined
+                : ({ nativeEvent }) => onChipLayout(reaction.emoji, nativeEvent.layout)
+            }
             role="button"
             accessibilityLabel={
               reaction.label ?? reactionLabel(reaction.emoji, reaction.count, mine, selectedWord)
             }
             aria-pressed={mine}
             accessibilityState={{ selected: mine }}
+            disabled={onToggle === undefined}
             onPress={onToggle === undefined ? undefined : () => onToggle(reaction.emoji)}
             style={{
               flexDirection: 'row',
@@ -343,8 +404,6 @@ export function ReactionRow({
               height: 24,
               paddingHorizontal: 8,
               borderRadius: 12,
-              borderWidth: 1,
-              borderColor: mine ? paint.reactionMineBorder : paint.reactionRing,
               backgroundColor: mine ? paint.reactionMineFill : paint.reactionFill,
             }}
           >
@@ -354,12 +413,14 @@ export function ReactionRow({
             >
               {reaction.emoji}
             </Text>
-            <Text
-              variant="caption-1-medium"
-              style={{ color: mine ? paint.reactionMineText : paint.reactionText }}
-            >
-              {String(reaction.count)}
-            </Text>
+            {reaction.showCount === false ? null : (
+              <Text
+                variant="caption-1-medium"
+                style={{ color: mine ? paint.reactionMineText : paint.reactionText }}
+              >
+                {String(reaction.count)}
+              </Text>
+            )}
           </Pressable>
         );
       })}
@@ -367,6 +428,9 @@ export function ReactionRow({
         <Pressable
           role="button"
           accessibilityLabel={addLabel}
+          onLayout={
+            IS_WEB ? undefined : ({ nativeEvent }) => onChipLayout('add', nativeEvent.layout)
+          }
           onPress={onAdd}
           style={{
             alignItems: 'center',
@@ -374,8 +438,7 @@ export function ReactionRow({
             height: 24,
             width: 28,
             borderRadius: 12,
-            borderWidth: 1,
-            borderColor: paint.reactionRing,
+
             backgroundColor: paint.reactionFill,
           }}
         >

@@ -72,6 +72,7 @@ The top chrome uses `PageHeader` with `tone="onImage"`; minimise, chat and parti
 | `statusText`          | replaces the status line entirely                                         |
 | `accentColor`         | the hue the voice stage is washed with — derive it from artwork yourself  |
 | `encryption`          | a string beside a padlock, or your own node                               |
+| `backdrop`            | decorative full-stage content behind the caller and controls, hidden when remote video is on stage |
 | `remoteVideo`         | fills the stage                                                          |
 | `localVideo`          | the picture-in-picture                                                   |
 | `localVideoCorner`    | `'top-right'` by default; CONTROLLED                                      |
@@ -94,6 +95,15 @@ and `CallScreen` calls it rather than branching in JSX:
 
 Every label is localised via `BloomProvider locale` and overridable through
 `labels`.
+
+### Immersive voice calls
+
+Set `presentation="immersive"` for a full-screen voice call. The stage uses the contact’s
+`accentColor` behind a diagonal gradient. Its header centers the name and avatar between the
+actions, and the controls clear the bottom safe area. Pass an animated avatar through
+`avatarSlot` or an image through `avatar`. The existing `status` and formatted `duration` drive
+the prominent status line. Pass a transient `notice` such as a time-limit warning to show it
+under the status.
 
 ### The PiP moves by PRESS
 
@@ -126,13 +136,14 @@ the failure is a button that does nothing.
 ```
 
 `controls` reorders and narrows the set; a key in it with no handler is still
-skipped, so it can never put a dead button back. The end button is last, always.
+skipped, so it can never put a dead button back. The end button follows any custom children by default. Include `'end'` in the order to position it between other controls. For example, `controls={['output', 'end', 'mute']}` places hang up in the middle. Supply `outputMuted` and `onOutputMutedChange` to mute incoming audio independently of speaker routing. Use `disabledControls` to keep individual actions unavailable until pickup and `captions` for visible titles that differ from the accessible action names.
 
 | size     | button | glyph |
 | -------- | ------ | ----- |
 | `sm`  | 40     | 20    |
 | `md` | 48     | 22    |
 | `lg`  | 56     | 26    |
+| `xl`  | 76     | 31    |
 
 ### Toggle accessibility
 

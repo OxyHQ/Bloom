@@ -52,6 +52,10 @@ internal fun <T> querySet(cache: Any?, key: List<Any?>, value: T) = cacheOf(cach
 internal fun <T> queryUpdate(cache: Any?, key: List<Any?>, change: (T?) -> T?) =
   cacheOf(cache).update(key) { old -> change(old as T?) }
 
+@Suppress("UNCHECKED_CAST")
+internal fun <T> queryUpdateWhere(cache: Any?, matches: (List<Any?>) -> Boolean, change: (T) -> T?) =
+  cacheOf(cache).updateWhere(matches) { old -> change(old as T) }
+
 internal fun queryInvalidate(
   cache: Any?,
   key: List<Any?>?,

@@ -56,6 +56,17 @@ export function useConnectionStatusToasts(
   // announces itself to someone who saw the outage.
   const wasOffline = useRef(false);
 
+  // The toast lives in a global store. Release it if its owner goes away
+  // during an outage, before it can replace the persistent notice on recovery.
+  useEffect(() => {
+    return () => {
+      if (wasOffline.current) {
+        wasOffline.current = false;
+        toast.dismiss(TOAST_ID);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (isOnline === null) return undefined;
 

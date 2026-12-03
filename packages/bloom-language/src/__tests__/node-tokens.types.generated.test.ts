@@ -273,6 +273,7 @@ type S = {
   "locationPuckMode": "following" | "compass" | "navigating";
   "placeCardStyle": "row" | "detail";
   "directionsDensity": "comfortable" | "compact";
+  "supportingLines": "adaptive";
   "mailComposeStyle": "sheet" | "docked";
   "noteToolbarSize": "md" | "sm";
   "tripCardOrientation": "auto" | "horizontal" | "vertical";
@@ -356,6 +357,16 @@ type OkPoints<P, E> = IsAny<P> extends true
     : [number] extends [P]
       ? Same<Extract<P, string>, E>
       : false;
+/** A parameter that takes numbers (`spec.numbers`): some numbers, never a free one, its strings exactly `E`. */
+type OkNumbers<P, E> = IsAny<P> extends true
+  ? false
+  : unknown extends P
+    ? false
+    : [Extract<P, number>] extends [never]
+      ? false
+      : number extends Extract<P, number>
+        ? false
+        : Same<Extract<P, string>, E>;
 type Takes<P, A> = [A] extends [P] ? true : false;
 /** A node takes the universal modifiers as `ViewModifiers` declares them (but those it lists as its own, checked on their own), narrowing none. */
 type UniversalName = Exclude<keyof Any, keyof ViewNode>;
@@ -420,7 +431,7 @@ type UniversalChecks = [
   Expect<"hitSlop(hitSlop)", Ok<Last<Any['hitSlop']>, S['hitSlop']>>,
   Expect<"titleDisplay(titleDisplay)", Ok<At<Any['titleDisplay'], '0'>, S['titleDisplay']>>,
   Expect<"when(condition)", Ok<At<Any['when'], '0'>, S['condition']>>,
-  Expect<"rotation(rotation)", Ok<At<Any['rotation'], '0'>, S['rotation']>>,
+  Expect<"rotation(rotation)", OkPoints<At<Any['rotation'], '0'>, S['rotation']>>,
   Expect<"animation(motion)", Ok<At<Any['animation'], '0'>, S['motion']>>,
   Expect<"animation(motion) takes MotionSpec", Takes<At<Any['animation'], '0'>, MotionSpec>>,
   Expect<"repeatForever(loop)", Ok<At<Any['repeatForever'], '0'>, S['loop']>>,
@@ -739,6 +750,7 @@ type groupedSectionChecks = [
 ];
 
 type groupedSectionItemChecks = [
+  Expect<"groupedSectionItem.role(role)", Ok<At<View<'GroupedSectionItem'>['role'], '0'>, S['role']>>,
   Expect<"groupedSectionItem.padding(edge)", Ok<Lead<View<'GroupedSectionItem'>['padding']>, S['edge']>>,
   Expect<"groupedSectionItem.padding(padding)", OkPoints<Last<View<'GroupedSectionItem'>['padding']>, S['padding']>>,
   Expect<"groupedSectionItem.padding(padding) takes AppToken<'space'>", Takes<Last<View<'GroupedSectionItem'>['padding']>, AppToken<'space'>>>,
@@ -1255,6 +1267,7 @@ type tableCellChecks = [
 
 type listItemChecks = [
   Expect<'listItem: the universal modifiers', Universal<View<'ListItem'>, "disabled">>,
+  Expect<"listItem.supportingLines(supportingLines)", OkNumbers<At<View<'ListItem'>['supportingLines'], '0'>, S['supportingLines']>>,
   Expect<"listItem.density(density)", Ok<At<View<'ListItem'>['density'], '0'>, "comfortable" | "compact">>,
   Expect<"listItem.compactPadding(space)", Ok<At<View<'ListItem'>['compactPadding'], '0'>, S['space']>>,
   Expect<"listItem.compactPadding(space) takes AppToken<'space'>", Takes<At<View<'ListItem'>['compactPadding'], '0'>, AppToken<'space'>>>,
@@ -1262,6 +1275,7 @@ type listItemChecks = [
 
 type mailRowChecks = [
   Expect<'mailRow: the universal modifiers', Universal<View<'MailRow'>, "disabled">>,
+  Expect<"mailRow.supportingLines(supportingLines)", OkNumbers<At<View<'MailRow'>['supportingLines'], '0'>, S['supportingLines']>>,
   Expect<"mailRow.density(density)", Ok<At<View<'MailRow'>['density'], '0'>, "comfortable" | "compact">>,
   Expect<"mailRow.compactPadding(space)", Ok<At<View<'MailRow'>['compactPadding'], '0'>, S['space']>>,
   Expect<"mailRow.compactPadding(space) takes AppToken<'space'>", Takes<At<View<'MailRow'>['compactPadding'], '0'>, AppToken<'space'>>>,

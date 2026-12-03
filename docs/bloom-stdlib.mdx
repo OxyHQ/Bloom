@@ -614,7 +614,8 @@ Each field decodes by its type: `String`, `Int`, `Double`, `Bool`, `Date` (ISO 8
 or milliseconds since 1970), `URL`, another `Codable` type, `[T]`, `T?`,
 `[String: T]` and a tuple of 2 to 4 items (a JSON array, `[lng, lat]`). A case-only enum decodes
 from its case name (a String-raw one marked `@unknownCase(other)` decodes an unlisted string as
-`.other`). A value of the wrong type throws a `DecodingError` naming the type and the field.
+`.other`). A value of the wrong type throws a `DecodingError` naming the type and the field. A
+`@rest let extra: [String: JSONValue]` field holds the object's other keys.
 
 ### `typealias JSONValue`
 
@@ -631,6 +632,9 @@ Lenient reads of a JSON value, each `none` when the value is not of that type, s
 - `var array: [JSONValue]?`: The value as an array's elements.
 - `var object: [String: JSONValue]?`: The value as an object's members.
 - `static let null: JSONValue`: JSON's `null`: a value, where `none` would be absent (TS's `undefined`): a query key's element that TS writes `null` (`["metrics", id, JSONValue.null]`), an object's member kept as `null`.
+- `static func decode(_ value: JSONValue, _ at: String) -> JSONValue`: Any JSON value, as it is: a `Codable` field of free-form JSON (`[String: JSONValue]`) keeps what the wire holds, unchecked. Absent stays absent (left out when encoded); a field that may be absent or `null` is a `JSONValue?`.
+- `static func encode(_ value: JSONValue) -> JSONValue`: The value as it is.
+- `static let self: Codec<JSONValue>`: The codec of JSON values, as they are.
 
 ### `extension Error`
 
@@ -663,6 +667,14 @@ The member `key` of the object `value` (absent when it has none).
 ### `func jsonObject(_ entries: [String: JSONValue]) -> JSONValue`
 
 `entries` as a JSON object (absent values left out).
+
+### `func jsonRest(_ value: JSONValue, _ named: [String], _ at: String) -> [String: JSONValue]`
+
+A `@rest` field's members: those of the object `value` under keys `named` does not hold (the struct's other fields').
+
+### `func jsonObjectWithRest(_ entries: [String: JSONValue], _ rest: [String: JSONValue], _ named: [String]) -> JSONValue`
+
+`entries` as a JSON object (absent values left out), then `rest`'s members under the keys `named` does not hold: a `@rest` field never writes over a named one, even one left out.
 
 ### `func jsonCaseKey(_ value: JSONValue, _ at: String) -> String`
 
@@ -716,6 +728,7 @@ The case a Codable enum with payloads is coded as (Swift 5.5's `{"circle": {"rad
 
 - `static func decode(_ value: JSONValue, _ at: String, _ wrapped: (JSONValue, String) throws -> Wrapped) throws -> Wrapped?`: `none` when absent or null; else what `wrapped` decodes.
 - `static func encode(_ value: Wrapped?, _ wrapped: (Wrapped) -> JSONValue) -> JSONValue`: Absent (left out of its object) when `none`.
+- `static func encodeNull(_ value: Wrapped?, _ wrapped: (Wrapped) -> JSONValue) -> JSONValue`: `null` when `none` (a `@jsNull` field's wire, written rather than left out).
 - `static func decoder(_ wrapped: (JSONValue, String) throws -> Wrapped) -> (JSONValue, String) throws -> Wrapped?`
 - `static func encoder(_ wrapped: (Wrapped) -> JSONValue) -> (Wrapped?) -> JSONValue`
 
@@ -1019,6 +1032,118 @@ library expo-video ships, without Expo's module core.
 ### `final class VideoPlayer`
 
 A player of one video, AVPlayer's shape: the app makes it, holds it in a `@State`, hands it to `Video(player:)` and drives it.
+
+## Illustration
+
+Bloom (UI): vector art as a value, painted in the app's theme.
+
+```swift
+private let art = Illustration(width: 512, height: 440, nodes: [
+  .group(IllustrationGroup(clip: ["M369.45 31.5c…"], children: [
+    .path(IllustrationPath(d: "M0 0h10240v8800H0Z", fill: .solid(IllustrationColor(hex: "#6dbcef", role: .surface, strength: 55)))),
+  ])),
+])
+
+public struct FeedIllustration: View {
+  let size: Double
+  var body: some View { IllustrationView(art, size: size) }
+}
+
+```
+
+An illustration is a tree of groups (a transform matrix, a clip of path outlines) and paths
+(filled and stroked, each with a solid colour or a linear gradient): the part of SVG that
+app art compiled for theming uses. `bloom gen illustrations <dir>… --out <dir>` writes one
+file like the one above per SVG, failing on anything outside that subset. Each is its own
+module, so a web build loads an illustration's art only with the view that draws it. A colour
+with a `role` is the theme's: drawn as `hex * (1 - w) + role * w` per RGB channel, `w` its
+`strength` / 100, rounded (`surface` is the theme's `primaryLight`, `vivid` its `vivid` (its
+`tint` on themes without one), `secondary` its `secondary`). On TS it draws with
+react-native-svg (`illustration-canvas.ts`).
+
+### `enum IllustrationRole`
+
+A theme colour an illustration's colour blends towards.
+
+- `case surface`: The theme's `primaryLight`.
+- `case vivid`: The theme's `vivid` (its `tint` on themes without one).
+- `case secondary`: The theme's `secondary`.
+
+### `struct IllustrationColor: Equatable`
+
+A colour of an illustration: `hex` (`"#rrggbb"`), blended `strength` percent (0 to 100) towards the theme's `role`, when it has one.
+
+- `let hex: String`
+- `var role: IllustrationRole?`
+- `var strength: Int`
+
+### `struct IllustrationStop: Equatable`
+
+A gradient's colour at `offset` (0 to 1) along it.
+
+- `let offset: Double`
+- `let color: IllustrationColor`
+
+### `enum IllustrationPaint: Equatable`
+
+What a path is filled or stroked with.
+
+- `case solid(IllustrationColor)`: One colour.
+- `case linear(x1: Double, y1: Double, x2: Double, y2: Double, stops: [IllustrationStop])`: A linear gradient from (x1, y1) to (x2, y2), in the path's own coordinates (SVG's `userSpaceOnUse`), padded past its ends.
+
+### `struct IllustrationStroke: Equatable`
+
+A path's outline: its paint and width (joins are round).
+
+- `let paint: IllustrationPaint`
+- `let width: Double`
+
+### `struct IllustrationTransform: Equatable`
+
+An affine transform, SVG's `matrix(a b c d e f)`: a point (x, y) is drawn at (a·x + c·y + e, b·x + d·y + f).
+
+- `let a: Double`
+- `let b: Double`
+- `let c: Double`
+- `let d: Double`
+- `let e: Double`
+- `let f: Double`
+
+### `struct IllustrationPath: Equatable`
+
+A shape: SVG path data `d`, filled (non-zero; none, unfilled) and stroked, through its `transform`.
+
+- `let d: String`
+- `var fill: IllustrationPaint?`
+- `var stroke: IllustrationStroke?`
+- `var transform: IllustrationTransform?`
+
+### `struct IllustrationGroup: Equatable`
+
+Shapes drawn together: through `transform`, inside the union of the `clip` outlines (path data in the group's own coordinates, after its `transform`, as SVG's `clip-path` on a `g`; none, unclipped).
+
+- `var transform: IllustrationTransform?`
+- `var clip: [String]`
+- `let children: [IllustrationNode]`
+
+### `enum IllustrationNode: Equatable`
+
+A shape or a group of them.
+
+- `case path(IllustrationPath)`
+- `case group(IllustrationGroup)`
+
+### `struct Illustration: Equatable`
+
+Vector art: its nodes in a `width` × `height` box (SVG's `viewBox="0 0 width height"`), drawn in order.
+
+- `let width: Double`
+- `let height: Double`
+- `let nodes: [IllustrationNode]`
+
+### `func IllustrationView(_ art: Illustration, size: Double) -> View`
+
+`art` in a `size` × `size` square, fitted whole and centred (SVG's `xMidYMid meet`), in the app's theme. It is decoration: hidden from assistive technology.
 
 ## Splash
 
@@ -1373,7 +1498,9 @@ The routes are the enum's cases: `bloom build` reads the enum from the module gr
 writes the router's route table from it (each case a route, its associated values the
 route's typed parameters, `sheets:` presented over the stack, `tabs:` the tab bar's
 pages), so a deep link (`<app>://post/42`, a web URL) opens the screen the
-`destination` draws for `Route.post(id: "42")`.
+`destination` draws for `Route.post(id: "42")`. A case's path segment is its name in
+kebab-case (`case trendGraph` is `/trend-graph`), and an Optional last value may be left
+off (`case search(query: String?)` is `/search` and `/search/<query>`).
 
 ### `protocol Routable`
 
@@ -1401,7 +1528,11 @@ Goes to `route` in place of the screen in front.
 
 ### `func dismiss()`
 
-Back to the screen under this one (or closes the sheet in front).
+Back to the screen under this one (or closes the sheet in front). On an expo-router app that registers no stack, expo-router's `router.back()`.
+
+### `func canDismiss() -> Bool`
+
+Whether `dismiss()` has somewhere to go back to: a screen under this one, a tab other than the first, or (with no stack registered) expo-router's history.
 
 ### `func href<R>(_ route: R) -> String`
 

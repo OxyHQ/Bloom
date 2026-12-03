@@ -36,3 +36,4 @@ export interface Listing {
   readonly commerce?: Money | undefined;
 }
 export declare function listingOf(thread: Thread): Listing;
+export declare function withRoot(thread: Thread): number;

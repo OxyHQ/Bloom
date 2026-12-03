@@ -1,0 +1,19 @@
+// `.rotationEffect(.degrees(a))` (SwiftUI's) is the language's `.rotation` in degrees: written out
+// as a token it is one (`.degrees(45)` is `"45"`), computed it is the number, radians are degrees
+// times 180/π, and `anchor:` is the chain's `.anchor`. Kotlin turns the view in its draw layer
+// (`bloomRotation`), about that anchor. Mention's repost bubble's tail is the first.
+
+public struct Turns: View {
+  let angle: Double
+  let open: Bool
+
+  var body: some View {
+    VStack {
+      Text("tail").background(.surface).rotationEffect(.degrees(45))
+      Text("dial").rotationEffect(.degrees(angle))
+      Text("radians").rotationEffect(.radians(angle), anchor: .topLeading)
+      Text("chevron").rotation(open ? .quarter : .none)
+      Text("zero").rotationEffect(.zero)
+    }
+  }
+}

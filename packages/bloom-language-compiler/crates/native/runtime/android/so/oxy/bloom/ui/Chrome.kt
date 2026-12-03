@@ -36,7 +36,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,11 +51,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -64,9 +69,16 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** The room the floating chrome covers at the ends of a screen's scroll. */
+/**
+ * The room the floating chrome covers at the ends of a screen's scroll. `underlay`: of `top`, the
+ * part the scroll's first content runs under (`.headerPlacement(.overlay)`: a profile's banner from
+ * the screen's top, behind the header), while its sticky rows still pin below all of `top`.
+ */
 @Immutable
-data class ChromeInsets(val top: Dp = 0.dp, val bottom: Dp = 0.dp)
+data class ChromeInsets(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val underlay: Dp = 0.dp)
+
+/** `.headerPlacement(…)`: the header keeps its room above the content, or paints over it. */
+enum class ChromePlacement { inset, overlay }
 
 /**
  * The chrome over the content in scope: a header at the top, the bar at the bottom. The runtime's
@@ -314,9 +326,11 @@ fun PageHeader(
             when {
               // A view in the title's place (an app's mark): drawn at the header's 28.
               titleView != null -> CompositionLocalProvider(LocalIconSize provides 28.dp) { titleView() }
+              // React Native's PageHeader title: a heading, `headline-medium` (16/22, 500) in
+              // Bloom's display face, as React Native's `Text` draws a heading on a phone.
               title != null -> BasicText(
                 title,
-                style = Font.headline.copy(color = Colors.foreground, fontFamily = BloomFonts.sans()),
+                style = Font.headlineMedium.copy(color = Colors.foreground, fontFamily = BloomFonts.display()),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
@@ -423,10 +437,15 @@ private fun GroupSegments(content: @Composable () -> Unit) {
  * 12 in from each side.
  */
 @Composable
-internal fun ChromeButton(content: @Composable () -> Unit, onPress: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ChromeButton(content: @Composable () -> Unit, onPress: () -> Unit, modifier: Modifier = Modifier, pressed: Boolean? = null) {
   val m = ChromeMetrics
   val grouped = LocalButtonGroup.current
-  val body = if (grouped) modifier else modifier.bloomGlass(GlassValue.regular.interactive())
+  // Pressed (`.pressed(on)`): the segment's selected paint, the muted fill under the group's glass
+  // (Profile's poke, pixel-checked against React Native on the 8a).
+  val on = pressed == true
+  val state = if (pressed != null) Modifier.semantics { this.toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier
+  val fill = if (on) Modifier.background(Colors.mutedFill, androidx.compose.foundation.shape.CircleShape) else Modifier
+  val body = (if (grouped) modifier else modifier.bloomGlass(GlassValue.regular.interactive())).then(fill).then(state)
   Layout(
     content = {
       CompositionLocalProvider(
@@ -459,13 +478,19 @@ internal val LocalIconSize = staticCompositionLocalOf<Dp?> { null }
 
 /**
  * A screen's floating chrome: its content edge to edge, the header over its top, and the room the
- * header covers added to the insets in scope, so the content's scroll starts below it.
+ * header covers added to the insets in scope, so the content's scroll starts below it. `footer`:
+ * the screen's own bar at its foot, over the content, its measured height added to the bottom
+ * inset; with `replacesBottomBar`, the app's bottom bar steps aside while the screen is in front.
+ * `headerPlacement = overlay`: the content's first view starts under the header ([ChromeInsets.underlay]).
  */
 @Composable
 fun ScreenChrome(
   header: (@Composable () -> Unit)?,
   ownScreen: Boolean = false,
   background: Color? = null,
+  footer: (@Composable () -> Unit)? = null,
+  replacesBottomBar: Boolean = false,
+  headerPlacement: ChromePlacement = ChromePlacement.inset,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -477,19 +502,48 @@ fun ScreenChrome(
       onDispose { own.value = false }
     }
   }
+  // `.replacesBottomBar()`: the tab page's bar steps aside from the screen's first frame (the
+  // state is the page's, read by the bar as it draws).
+  val replaced = LocalBarReplaced.current
+  val replacing = footer != null && replacesBottomBar
+  if (replaced != null) {
+    if (replaced.value != replacing) replaced.value = replacing
+    androidx.compose.runtime.DisposableEffect(replaced) { onDispose { replaced.value = false } }
+  }
   // `.screenBackground(…)`: the screen's own fill, behind its header and content (a reel's black).
   val filled = if (background != null) modifier.background(background) else modifier
-  if (header == null || ownScreen) {
+  if ((header == null && footer == null) || ownScreen) {
     Box(filled.fillMaxSize()) { content() }
     return
   }
   val outer = LocalChromeInsets.current
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  var footerHeight by remember { mutableStateOf(0.dp) }
   // The screen's room starts below the status bar (the stack's `Screen`): the header's band.
+  val top = if (header != null) outer.top + ChromeMetrics.headerBand else outer.top
   Box(filled.fillMaxSize()) {
-    CompositionLocalProvider(LocalChromeInsets provides outer.copy(top = outer.top + ChromeMetrics.headerBand)) {
+    CompositionLocalProvider(
+      LocalChromeInsets provides outer.copy(
+        top = top,
+        bottom = outer.bottom + footerHeight,
+        underlay = if (header != null && headerPlacement == ChromePlacement.overlay) top - outer.top else 0.dp,
+      ),
+      // A screen within this one does not speak for the page's bar.
+      LocalBarReplaced provides null,
+    ) {
       content()
     }
-    header()
+    header?.invoke()
+    if (footer != null) {
+      // At the foot of the room in scope: above the app's bar, or in its place.
+      Box(
+        Modifier
+          .align(Alignment.BottomCenter)
+          .fillMaxWidth()
+          .padding(bottom = outer.bottom)
+          .onSizeChanged { footerHeight = with(density) { it.height.toDp() } },
+      ) { footer() }
+    }
   }
 }
 

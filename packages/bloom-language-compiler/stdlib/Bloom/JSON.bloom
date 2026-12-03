@@ -18,7 +18,8 @@
 // or milliseconds since 1970), `URL`, another `Codable` type, `[T]`, `T?`,
 // `[String: T]` and a tuple of 2 to 4 items (a JSON array, `[lng, lat]`). A case-only enum decodes
 // from its case name (a String-raw one marked `@unknownCase(other)` decodes an unlisted string as
-// `.other`). A value of the wrong type throws a `DecodingError` naming the type and the field.
+// `.other`). A value of the wrong type throws a `DecodingError` naming the type and the field. A
+// `@rest let extra: [String: JSONValue]` field holds the object's other keys.
 
 /// A JSON value as parsed: what the derived decoders read.
 public typealias JSONValue = Foreign<"unknown">
@@ -73,6 +74,17 @@ extension JSONValue {
   /// element that TS writes `null` (`["metrics", id, JSONValue.null]`), an object's member kept as
   /// `null`.
   public static let null: JSONValue = jsonNull()
+
+  /// Any JSON value, as it is: a `Codable` field of free-form JSON (`[String: JSONValue]`) keeps
+  /// what the wire holds, unchecked. Absent stays absent (left out when encoded); a field that
+  /// may be absent or `null` is a `JSONValue?`.
+  public static func decode(_ value: JSONValue, _ at: String) -> JSONValue { value }
+
+  /// The value as it is.
+  public static func encode(_ value: JSONValue) -> JSONValue { value }
+
+  /// The codec of JSON values, as they are.
+  public static let self: Codec<JSONValue> = Codec(decode: JSONValue.decode, encode: JSONValue.encode)
 }
 
 extension Error {
@@ -134,6 +146,19 @@ public func jsonField(_ value: JSONValue, _ key: String, _ at: String) -> JSONVa
 
 /// `entries` as a JSON object (absent values left out).
 public func jsonObject(_ entries: [String: JSONValue]) -> JSONValue { jsonOfObject(entries) }
+
+/// A `@rest` field's members: those of the object `value` under keys `named` does not hold (the
+/// struct's other fields').
+public func jsonRest(_ value: JSONValue, _ named: [String], _ at: String) -> [String: JSONValue] {
+  if jsonKind(value) != "object" { return decodingFailure(value, at, "an object") }
+  return jsonKeys(value).filter { !named.contains($0) }.reduce([:]) { out, key in out.setting(key, jsonMember(value, key)) }
+}
+
+/// `entries` as a JSON object (absent values left out), then `rest`'s members under the keys
+/// `named` does not hold: a `@rest` field never writes over a named one, even one left out.
+public func jsonObjectWithRest(_ entries: [String: JSONValue], _ rest: [String: JSONValue], _ named: [String]) -> JSONValue {
+  jsonOfObject(rest.entries.reduce(entries) { out, entry in named.contains(entry.0) ? out : out.setting(entry.0, entry.1) })
+}
 
 /// The case a Codable enum with payloads is coded as (Swift 5.5's `{"circle": {"radius": 1}}`):
 /// its object's one key.
@@ -257,6 +282,13 @@ extension Optional {
   /// Absent (left out of its object) when `none`.
   public static func encode(_ value: Wrapped?, _ wrapped: (Wrapped) -> JSONValue) -> JSONValue {
     value.map { wrapped($0) } ?? jsonAbsent()
+  }
+
+  /// `null` when `none` (a `@jsNull` field's wire, written rather than left out).
+  public static func encodeNull(_ value: Wrapped?, _ wrapped: (Wrapped) -> JSONValue) -> JSONValue {
+    // Not `?? jsonNull()`: a TS `null` read through `??` is Bloom's `none`, so absent.
+    guard let present = value else { return jsonNull() }
+    return wrapped(present)
   }
 
   public static func decoder(_ wrapped: (JSONValue, String) throws -> Wrapped) -> (JSONValue, String) throws -> Wrapped? {

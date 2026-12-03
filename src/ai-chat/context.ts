@@ -92,5 +92,7 @@ export interface AiChatChromeInsets {
 /** Compatibility reader for Screen's measured chrome. Prefer useScreen in new routes. */
 export function useAiChatChromeInsets(): AiChatChromeInsets | null {
   const screen = useScreenContext();
-  return screen ? { top: screen.topInset, bottom: screen.bottomInset } : null;
+  return screen
+    ? { top: screen.overlayHeaderHeight ?? screen.topInset, bottom: screen.bottomInset }
+    : null;
 }

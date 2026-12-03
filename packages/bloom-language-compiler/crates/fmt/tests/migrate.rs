@@ -171,3 +171,204 @@ fn refs_become_ref_and_view_ref() {
     assert!(migrated.contains(".ref(field)"), "{migrated}");
     assert!(!migrated.lines().any(|l| l.trim_start().starts_with("@ref")), "{migrated}");
 }
+
+fn migrated(source: &str) -> (String, Vec<String>) {
+    bloom_fmt::migrate(source, "view.bloom").unwrap_or_else(|d| {
+        panic!("it migrates: {:?}", d.iter().map(|d| d.rendered.as_str()).collect::<Vec<_>>())
+    })
+}
+
+fn compiles(source: &str) {
+    let compiled = bloom_lang::compile(source, "view.bloom", &options());
+    assert!(compiled.diagnostics.is_empty(), "{source}\n{:?}", compiled.diagnostics);
+}
+
+/// A run-once effect whose `defer` reads a local of the effect is one `.task` that waits for its
+/// cancellation: an `.onDisappear` of its own could not see the local (B0202).
+#[test]
+fn a_run_once_cleanup_of_a_local_is_a_task() {
+    let source = r#"import { setInterval, clearInterval } from "js"
+
+pub view Ticker() {
+  @state ticks = 0
+
+  effect(id: 0) {
+    let timer = setInterval({ ticks = ticks + 1 }, 1000)
+    defer { clearInterval(timer) }
+  }
+
+  body {
+    Text("\(ticks)")
+  }
+}
+"#;
+    let (out, notes) = migrated(source);
+    assert!(notes.is_empty(), "{notes:?}");
+    assert!(out.contains(".task {"), "{out}");
+    assert!(out.contains("await Task.cancellation"), "{out}");
+    assert!(!out.contains(".onDisappear"), "{out}");
+    compiles(&out);
+}
+
+/// Two effects on one line: each rewrite ends at its effect (and its `;`), so none overlaps.
+#[test]
+fn two_effects_on_one_line_migrate() {
+    let source = r#"pub view Search(id: String) {
+  @state query = ""
+
+  effect(id: 0) { query = id }; effect(id: id) { query = query + id }
+
+  body {
+    Text(query)
+  }
+}
+"#;
+    let (out, notes) = migrated(source);
+    assert!(notes.is_empty(), "{notes:?}");
+    assert!(out.contains(".task(id: id) { query = query + id }"), "{out}");
+    assert!(out.contains(".onAppear { query = id }"), "{out}");
+    assert!(!out.contains("effect"), "{out}");
+    compiles(&out);
+}
+
+/// A `@ref` that a parameter or a loop's binding shadows is not read as `x.value` there: the view
+/// stays 0.x, with a note, rather than rewrite the binding's reads.
+#[test]
+fn a_shadowed_ref_keeps_its_view() {
+    for (shadow, body) in [
+        ("fn bump(count: Int) -> Int { count + 1 }", "Text(\"\\(bump(count: 1))\")"),
+        ("", "VStack { ForEach(items) { count in Text(count) } }"),
+        ("", "VStack { for count in items { Text(count) } }"),
+        ("fn last() -> String { let count = items.count\n \"\\(count)\" }", "Text(last())"),
+        ("fn run() { do { try go() } catch let count { print(count) } }", "Text(\"a\")"),
+    ] {
+        let source = format!(
+            "pub view List(items: [String]) {{\n  @ref count = 0\n  {shadow}\n\n  body {{\n    {body}\n  }}\n}}\n"
+        );
+        let (out, notes) = migrated(&source);
+        assert!(!out.contains("count.value"), "{out}");
+        assert!(out.contains("@ref count = 0"), "{out}");
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].starts_with("view.bloom:1: view `List` stays 0.x: a binding shadows"), "{notes:?}");
+    }
+    // `if let count = count`: its block reads the binding, which the print follows.
+    let source = "pub view List() {\n  @ref count: Int? = none\n\n  body {\n    if let count = count {\n      Text(\"\\(count)\")\n    } else {\n      Text(\"\\(count == none)\")\n    }\n  }\n}\n";
+    let (out, notes) = migrated(source);
+    assert!(notes.is_empty(), "{notes:?}");
+    assert!(out.contains("if let count = count.value {"), "{out}");
+    assert!(out.contains("Text(\"\\(count)\")"), "{out}");
+    assert!(out.contains("Text(\"\\(count.value == none)\")"), "{out}");
+}
+
+/// The comments of a rebuilt body stay: it is sliced from the source between its statements.
+#[test]
+fn rebuilt_bodies_keep_their_comments() {
+    let source = r#"import { setTimeout, clearTimeout } from "js"
+
+pub view Search(id: String) {
+  @state query = ""
+  @state seen = id
+
+  effect(id: 0) {
+    // Start from the id.
+    query = id
+    defer { query = "" }
+    // After the cleanup.
+  }
+
+  effect(id: query) {
+    // Before the timer.
+    let timer = setTimeout({
+      // The work.
+      query = query + id
+    }, 300)
+    defer { clearTimeout(timer) }
+  }
+
+  effect {
+    // A new id resets the query.
+    if seen != id {
+      seen = id
+      query = ""
+    }
+  }
+
+  body {
+    Text(query)
+  }
+}
+"#;
+    let (out, notes) = migrated(source);
+    assert!(notes.is_empty(), "{notes:?}");
+    for comment in [
+        "// Start from the id.",
+        "// After the cleanup.",
+        "// Before the timer.",
+        "// The work.",
+        "// A new id resets the query.",
+    ] {
+        assert!(out.contains(comment), "{comment}\n{out}");
+    }
+    assert!(out.contains(".onChange(of: id)"), "{out}");
+    assert!(out.contains("try? await sleep(for: .milliseconds(300))"), "{out}");
+    // Not compiled: the fixture tree has no standard library for `sleep(for: .milliseconds(…))`.
+    assert!(!out.contains("setTimeout"), "{out}");
+}
+
+/// `.onChange` does not run on mount: an `if seen != v` reset is one only when `seen` starts as
+/// `v` (the effect's test fails on mount too); otherwise the effect, and its view, stay.
+#[test]
+fn an_on_change_reset_starts_as_its_value() {
+    let source = r#"pub view Search(id: String) {
+  @state query = ""
+  @state seen = ""
+
+  effect {
+    if seen != id {
+      seen = id
+      query = ""
+    }
+  }
+
+  body {
+    Text(query)
+  }
+}
+"#;
+    let (out, notes) = migrated(source);
+    assert!(!out.contains(".onChange"), "{out}");
+    assert!(out.contains("effect {"), "{out}");
+    assert_eq!(notes.len(), 1, "{notes:?}");
+}
+
+/// A note's line is the line in the file as written, not in the text the effects were rewritten
+/// to.
+#[test]
+fn notes_are_at_the_lines_as_written() {
+    let source = r#"pub view First(id: String) {
+  @state query = ""
+
+  effect(id: 0) {
+    query = id
+    query = query + id
+    query = query + id
+  }
+
+  body {
+    Text(query)
+  }
+}
+
+pub view Second(items: [String]) {
+  @ref count = 0
+  fn bump(count: Int) -> Int { count + 1 }
+
+  body {
+    Text("\(bump(count: 1))")
+  }
+}
+"#;
+    let (_, notes) = migrated(source);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].starts_with("view.bloom:15: view `Second` stays 0.x"), "{notes:?}");
+}

@@ -157,7 +157,11 @@ function createPortalGroup() {
     return null;
   }
 
-  function Portal({ children }: React.PropsWithChildren<object>) {
+  function Portal({
+    children,
+  }: React.PropsWithChildren<{
+    /** Web container for a panel-local portal. Native uses its nearest outlet. */ container?: HTMLElement;
+  }>) {
     return (
       <PortalFiberAnchor>
         {(fiber) =>

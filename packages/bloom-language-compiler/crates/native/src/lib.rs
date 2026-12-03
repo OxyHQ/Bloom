@@ -669,6 +669,9 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
             .flatten()
             .filter_map(|e| e.ok().map(|e| e.path()))
             .filter(|p| p.extension().is_some_and(|x| x == "bloom"))
+            .filter(|p| {
+                !p.file_name().is_some_and(|n| bloom_lang::package::is_manifest(&n.to_string_lossy()))
+            })
             .collect();
         paths.sort();
         sets.push((module_name, paths, false));

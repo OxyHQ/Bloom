@@ -1,8 +1,17 @@
 import { pointerEventsStyles } from '../styles/pointer-events';
-import { useContext } from 'react';
 import { BloomAppearanceContext } from '../appearance/context';
 import type React from 'react';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  memo,
+  Suspense,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { View, StyleSheet, Pressable, Platform } from 'react-native';
 import type { PressableStateCallbackType, TextStyle } from 'react-native';
 import { imageSourcesKey } from './source-key';
@@ -15,9 +24,9 @@ import { PRESS_HOST_STYLE } from '../styles/press-host';
 import { useAvatarPlaceholder } from './context';
 import { LiveBadge } from './LiveBadge';
 import { AvatarRing } from './AvatarRing';
-import { CharacterFace } from './CharacterFace';
 import { accountName, pickAccountCharacter } from './account';
 import { tryResolveAvatarCharacter } from '../agent-avatar/character';
+import { AvatarSilhouetteContext } from '../agent-avatar/context';
 import { Fill as ShapeFill, Image as ShapeImage } from '../shapes';
 import type { Shape, ImageSource } from '../shapes';
 import type { BloomImageErrorInfo } from '../image';
@@ -36,6 +45,11 @@ import {
   resolveAvatarTint,
 } from './initials';
 import type { AvatarProps, AvatarRingConfig } from './types';
+
+// Load the character controls and renderer together on the first bot avatar.
+const CharacterFace = lazy(() =>
+  import('./CharacterFace').then((module) => ({ default: module.CharacterFace })),
+);
 
 /**
  * `transition-[width,height,font-size] duration-200 ease` — web only;
@@ -73,6 +87,20 @@ function ShapeFallback({
   text?: string;
   textColor: string;
 }) {
+  const silhouette = useContext(AvatarSilhouetteContext);
+  if (silhouette?.Circle && silhouette.maskId && shape === 'circle' && !icon)
+    return (
+      <silhouette.Circle
+        maskId={silhouette.maskId}
+        maskDefinition={silhouette.maskDefinition}
+        size={size}
+        alt={alt}
+        background={fallbackColor}
+        text={text}
+        textColor={textColor}
+        source={text ? undefined : DEFAULT_AVATAR_IMAGE}
+      />
+    );
   const initialStyle: TextStyle = {
     ...avatarInitialsType(size),
     color: textColor,
@@ -100,6 +128,24 @@ function ShapeFallback({
   );
 }
 
+function AvatarPhoto(image: React.ComponentProps<typeof ShapeImage>) {
+  const silhouette = useContext(AvatarSilhouetteContext);
+  return silhouette?.Circle && silhouette.maskId && image.shape === 'circle' ? (
+    <silhouette.Circle
+      maskId={silhouette.maskId}
+      maskDefinition={silhouette.maskDefinition}
+      size={image.size}
+      source={image.source}
+      background={image.placeholderColor}
+      alt={image.alt}
+      recyclingKey={image.recyclingKey}
+      onError={image.onError}
+    />
+  ) : (
+    <ShapeImage {...image} />
+  );
+}
+
 /** Only a caller observing primary failures needs duplicate/unmount protection. */
 function ObservedAvatarImage({
   onError,
@@ -114,7 +160,7 @@ function ObservedAvatarImage({
     };
   }, []);
   return (
-    <ShapeImage
+    <AvatarPhoto
       {...image}
       onError={(error) => {
         if (!request.current.mounted || request.current.reported) return;
@@ -312,7 +358,7 @@ function AvatarImageContent({
         // Its once-per-photo report is per sources, so it alone starts afresh.
         <ObservedAvatarImage key={sourcesKey} {...image} onImageError={onImageError} />
       ) : (
-        <ShapeImage key={`${stage}:${attempt}`} {...image} />
+        <AvatarPhoto key={`${stage}:${attempt}`} {...image} />
       )}
       {pendingRetry}
     </>
@@ -460,19 +506,20 @@ const AvatarComponent: React.FC<AvatarProps> = ({
   const avatarBox = (
     <View style={[styles.avatarBox, SIZE_TRANSITION, sizeStyle]}>
       {resolvedCharacter ? (
-        <CharacterFace
-          character={resolvedCharacter}
-          still={characterStill}
-          size={size}
-          halo={halo}
-          motion={motion}
-          activity={activity}
-          reactionKey={reactionKey}
-          workingKey={workingKey}
-          alt={alt}
-          name={hasName ? name : undefined}
-          placeholder={<AvatarImageContent {...placeholderProps} />}
-        />
+        <Suspense fallback={null}>
+          <CharacterFace
+            character={resolvedCharacter}
+            still={characterStill}
+            size={size}
+            halo={halo}
+            motion={motion}
+            activity={activity}
+            reactionKey={reactionKey}
+            workingKey={workingKey}
+            alt={alt}
+            name={hasName ? name : undefined}
+          />
+        </Suspense>
       ) : (
         <AvatarImageContent
           primarySource={primarySource}

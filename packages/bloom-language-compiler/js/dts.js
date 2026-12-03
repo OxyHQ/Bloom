@@ -62,8 +62,13 @@ function bloomFiles(target, out) {
     const full = path.join(target, entry.name);
     if (entry.isDirectory()) {
       if (!entry.name.startsWith('.') && entry.name !== 'node_modules') bloomFiles(full, out);
-    } else if (entry.name.endsWith('.bloom') && entry.name !== 'Package.bloom') {
-      // A package's manifest (`Package.bloom`) is not a module source.
+    } else if (
+      entry.name.endsWith('.bloom') &&
+      entry.name !== 'Package.bloom' &&
+      entry.name !== 'Module.bloom'
+    ) {
+      // A package's manifest (`Package.bloom`) and a module's (`Module.bloom`) are not module
+      // sources.
       out.push(full);
     }
   }

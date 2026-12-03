@@ -85,9 +85,10 @@ fn a_new_function_and_a_changed_signature_take_their_callers() {
     let p = compile(&store, &dir, false);
     assert_eq!(p.functions["Shop.label"].0, Change::Signature);
     assert_eq!(p.functions["Shop.shipping"].0, Change::New);
-    // `CartView`'s body calls `label` the new way (its import's signature changed): it comes along.
+    // `CartView`'s body calls `label` the new way (its import's signature changed): it comes along,
+    // and its `List` and `.swipe` are more than the store build's VM draws yet (P043).
     assert!(matches!(p.functions["Shop.CartView$body"].0, Change::Caller | Change::Body));
-    assert!(p.ok(), "{}", p.report());
+    assert_eq!(codes(&p), ["P043"], "{}", p.report());
 }
 
 #[test]
@@ -322,11 +323,49 @@ fn a_view_s_states_or_a_constant_change_only_at_a_cold_start() {
     common::edit(&dir, "Sources/Shop/Cart.bloom", "freeShippingFrom = 5000", "freeShippingFrom = 4000");
     let p = compile(&store, &dir, false);
     assert_eq!(codes(&p), ["P031", "P032"], "{}", p.report());
-    // At a cold start both apply: the view's body comes along to host the new states.
+    // At a cold start both apply: the view's body comes along to host the new states (and is more
+    // than the store build's VM draws yet: P043).
     let p = compile(&store, &dir, true);
-    assert!(p.ok(), "{}", p.report());
+    assert_eq!(codes(&p), ["P043"], "{}", p.report());
     assert_eq!(p.functions["Shop.CartView$body"].0, Change::Layout);
     assert!(p.functions.contains_key("Shop.freeShippingFrom$init"));
+}
+
+#[test]
+fn a_view_body_the_store_build_s_vm_cannot_draw_is_refused() {
+    // `CartView` draws a `List` and a `.swipe`: the Kotlin VM's driver performs neither yet.
+    let (store, dir) = store_and_copy();
+    common::edit(&dir, "Sources/Shop/CartView.bloom", "VStack(spacing: .sm)", "VStack(spacing: .md)");
+    let p = compile(&store, &dir, false);
+    assert_eq!(p.functions["Shop.CartView$body"].0, Change::Body);
+    assert_eq!(codes(&p), ["P043"], "{}", p.report());
+    let r = p.report();
+    assert!(
+        r.contains("P043: `Shop.CartView$body` draws what the store build's Bloom VM cannot draw yet ("),
+        "{r}"
+    );
+    assert!(r.contains("the node `ui.node.List"), "{r}");
+    assert!(r.contains("the modifier `ui.mod.swipe"), "{r}");
+    // A body of what the driver draws patches.
+    let (store, dir) = store_and_copy();
+    let path = dir.join("Sources/Shop/CartView.bloom");
+    let mut text = std::fs::read_to_string(&path).unwrap();
+    text.push_str("\npublic struct Badge: View {\n  let text: String\n\n  var body: some View {\n    VStack {\n      Text(text)\n        .padding(.sm)\n    }\n  }\n}\n");
+    std::fs::write(&path, text).unwrap();
+    let p = compile(&store, &dir, false);
+    assert_eq!(p.functions["Shop.Badge$body"].0, Change::New);
+    assert!(p.ok(), "{}", p.report());
+    // The same body on a platform whose VM draws nothing yet is refused.
+    let program = common::load(&dir);
+    let lowered = lower::lower(&program);
+    let m = lowered.unit("Shop.Badge$body").unwrap().ir.as_ref().unwrap();
+    assert!(abi::vm_cannot_draw("android", m).is_empty());
+    let mut ios = abi::vm_cannot_draw("ios", m);
+    ios.sort();
+    assert_eq!(
+        ios,
+        ["the modifier `ui.mod.padding(_:)`", "the node `ui.node.Text(_:)`", "the node `ui.node.VStack(_:)`"]
+    );
 }
 
 #[test]

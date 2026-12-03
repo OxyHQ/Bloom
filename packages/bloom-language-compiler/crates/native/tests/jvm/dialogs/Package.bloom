@@ -1,0 +1,5 @@
+let package = Package(
+  name: "DialogsJvm",
+  platforms: [.android(26)],
+  targets: [.module("Prompts")]
+)
