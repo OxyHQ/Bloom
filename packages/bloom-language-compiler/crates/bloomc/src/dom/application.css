@@ -1,6 +1,7 @@
 /* The standalone document owns the status line. Its content may grow into a scrolling page. */
 body:has(> #bloom-connection:not(:empty)) {
   --bl-unconsumed-safe-top: 0px;
+  --bloom-connection-notice-height: calc(env(safe-area-inset-top, 0px) + 24px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-height: 100dvh;
@@ -14,7 +15,7 @@ body:has(> #bloom-connection:not(:empty)) {
   grid-row: 1;
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 10;
   pointer-events: none;
 }
 #bloom-connection:not(:empty) {
