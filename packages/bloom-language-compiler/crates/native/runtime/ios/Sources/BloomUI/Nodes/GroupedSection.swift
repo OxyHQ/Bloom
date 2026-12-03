@@ -10,6 +10,7 @@ public struct GroupedSection<Content: View>: View {
   let content: Content
   var heading: String? = nil
   var footnote: String? = nil
+  var divider: Tokens.GroupedSeparator = .space
   @Environment(\.bloomPalette) private var palette
 
   public init(@ViewBuilder content: () -> Content) { self.content = content() }
@@ -25,8 +26,7 @@ public struct GroupedSection<Content: View>: View {
           .padding(.top, 4)
           .padding(.bottom, 6)
       }
-      BloomFlexLayout(axis: .vertical, gap: 2) { content }
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .circular))
+      rows.clipShape(RoundedRectangle(cornerRadius: 28, style: .circular))
       if let footnote {
         SwiftUI.Text(verbatim: footnote)
           .font(.custom(BloomTextStyle.interPostScriptName, size: 12))
@@ -36,6 +36,26 @@ public struct GroupedSection<Content: View>: View {
       }
     }
     .padding(.bottom, 16)
+  }
+
+  @ViewBuilder private var rows: some View {
+    switch divider {
+    case .line:
+      // The one-point strip is visible only between rows. Painting the backing also
+      // covers the leading inset under hosted content, including transparent children.
+      BloomFlexLayout(axis: .vertical, gap: 1) {
+        Group { content }.background(palette.color(.card))
+      }
+      .background(alignment: .leading) {
+        Rectangle().fill(palette.color("borderLight" as String).opacity(0.3)).padding(.leading, 16)
+      }.background(palette.color(.card))
+    case .space: BloomFlexLayout(axis: .vertical, gap: 2) { content }
+    case .none: BloomFlexLayout(axis: .vertical) { content }
+    }
+  }
+
+  public func separator(_ mode: Tokens.GroupedSeparator) -> Self {
+    var section = self; section.divider = mode; return section
   }
 
   /// `.title("General")`: the section's heading (the universal `title` is the node's here).
