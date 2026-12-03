@@ -48,7 +48,7 @@ import { DISABLED_OPACITY } from '../styles/tokens';
 import { RiPencilLine } from '../icons/remix/RiPencilLine';
 import { RiRefreshLine } from '../icons/remix/RiRefreshLine';
 import { RiVolumeUpLine } from '../icons/remix/RiVolumeUpLine';
-import { resolvedStyle } from './support/rendered-style';
+import { hostNodes, resolvedStyle } from './support/rendered-style';
 import { buildTheme } from '../theme/build-theme';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { PortalOutlet, PortalProvider } from '../portal';
@@ -605,6 +605,7 @@ describe('AiChatShell', () => {
     const seen: Array<{ collapsed?: boolean; onCollapsedChange?: (c: boolean) => void }> = [];
     renderWithPortal(
       <AiChatShell
+        navOpen
         sidebar={(props) => {
           seen.push(props);
           return <Text>nav</Text>;
@@ -767,6 +768,29 @@ describe('AiChatContainer application header', () => {
   });
 });
 
+describe('AiChatShell panel frame', () => {
+  it('can bring the framed panels to the top while retaining the other gutters', () => {
+    const dimensions = mockWindowSize({ width: 1440, height: 900, scale: 1, fontScale: 1 });
+    try {
+      const screen = renderIn(
+        <AiChatShell sidebar={<Text>Chats</Text>} sidebarSurface="card" frameInset={{ top: 0 }}>
+          <Text>Conversation</Text>
+        </AiChatShell>,
+      );
+      const frame = hostNodes(screen.toJSON())
+        .map((node) => resolvedStyle(node.props.style))
+        .find((style) => style.flexDirection === 'row' && style.paddingInlineEnd === 12);
+      expect(frame).toMatchObject({
+        paddingTop: 0,
+        paddingInlineStart: 12,
+        paddingBottom: 12,
+      });
+    } finally {
+      dimensions.mockRestore();
+    }
+  });
+});
+
 describe('AiChatShell sidebar width ownership', () => {
   it.each([undefined, 72])(
     'uses the shared sidebar region width with an explicit collapsed override (%s)',
@@ -908,9 +932,48 @@ describe('AiChatShell safe area ownership', () => {
       expect(tree.getByTestId('inset-reader').props.children).toBe(
         JSON.stringify({ original: insets, bottom: 34 }),
       );
+      expect(
+        resolvedStyle(tree.getByTestId('safe-shell-navigation-drawer').props.style),
+      ).toMatchObject({
+        paddingTop: 12,
+        paddingBottom: 12,
+      });
       // The shell owns the device edges ONCE: neither the navigation drawer nor
       // a panel may pad by the top inset a second time.
       expect(styles.filter((style) => style.paddingTop === insets.top)).toHaveLength(1);
+    },
+  );
+  it.each(['ios', 'android'] as const)(
+    'shares only the status bar inset with the reveal drawer on %s',
+    (os) => {
+      Native.Platform.OS = os;
+      const tree = renderIn(
+        <SafeAreaInsetsContext.Provider value={insets}>
+          <AiChatShell
+            safeArea="top"
+            sidebar={null}
+            mobileSidebar={<Text>Navigation</Text>}
+            navOpen
+            testID="top-shell"
+          >
+            <Reader />
+          </AiChatShell>
+        </SafeAreaInsetsContext.Provider>,
+      );
+      const drawer = tree.getByTestId('top-shell-navigation-drawer');
+      expect(resolvedStyle(drawer.props.style)).toMatchObject({
+        paddingTop: 12,
+        paddingBottom: 12 + insets.bottom,
+      });
+      expect(
+        tree
+          .UNSAFE_getAllByType(View)
+          .map((node) => resolvedStyle(node.props.style))
+          .filter((style) => style.paddingTop === insets.top),
+      ).toHaveLength(1);
+      expect(tree.getByTestId('inset-reader', { includeHiddenElements: true }).props.children).toBe(
+        JSON.stringify({ original: insets }),
+      );
     },
   );
   it.each(['ios', 'web'] as const)('preserves default geometry and web behavior on %s', (os) => {

@@ -24,7 +24,13 @@ let gradientId = 0;
  * the stage at the bottom, so the avatar sits in light and the controls sit in
  * the dark.
  */
-export function CallStageBackdrop({ paint }: { paint: CallPaint }) {
+export function CallStageBackdrop({
+  paint,
+  immersive = false,
+}: {
+  paint: CallPaint;
+  immersive?: boolean;
+}) {
   const id = useMemo(() => `bloom-call-stage-${gradientId++}`, []);
   return (
     <Svg
@@ -35,11 +41,20 @@ export function CallStageBackdrop({ paint }: { paint: CallPaint }) {
       testID="call-stage-backdrop"
     >
       <Defs>
-        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={paint.stageWash} stopOpacity={1} />
-          <Stop offset="0.55" stopColor={paint.stage} stopOpacity={1} />
-          <Stop offset="1" stopColor={paint.stage} stopOpacity={1} />
-        </LinearGradient>
+        {immersive ? (
+          <LinearGradient id={id} x1="0%" y1="0%" x2="100%" y2="100%">
+            <Stop offset="0" stopColor="#f4f6eb" stopOpacity={0.28} />
+            <Stop offset="0.35" stopColor="#121808" stopOpacity={0.46} />
+            <Stop offset="0.67" stopColor="#171c0f" stopOpacity={0.4} />
+            <Stop offset="1" stopColor="#060c07" stopOpacity={0.69} />
+          </LinearGradient>
+        ) : (
+          <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={paint.stageWash} stopOpacity={1} />
+            <Stop offset="0.55" stopColor={paint.stage} stopOpacity={1} />
+            <Stop offset="1" stopColor={paint.stage} stopOpacity={1} />
+          </LinearGradient>
+        )}
       </Defs>
       <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
     </Svg>

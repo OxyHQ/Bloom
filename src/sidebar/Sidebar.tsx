@@ -42,6 +42,7 @@ import Animated, {
 
 import { Badge } from '../badge';
 import { Button } from '../button';
+import { BUTTON_GEOMETRY, BUTTON_TOUCH_TARGET } from '../button/shared';
 import { useControllableState } from '../hooks/use-controllable-state';
 import { useBrowserTitle } from '../hooks/use-browser-title';
 import { useInteractionState } from '../hooks/use-interaction-state';
@@ -50,6 +51,8 @@ import { RiCloseLine } from '../icons/remix/RiCloseLine';
 import { RiSearchLine } from '../icons/remix/RiSearchLine';
 import { RiSideBarFill } from '../icons/remix/RiSideBarFill';
 import { Kbd } from '../kbd';
+import { PageHeader } from '../page-header/PageHeader';
+import { EmbeddedPageHeaderLayout } from '../page-header/context';
 import { borderRadius } from '../styles/tokens';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { ThemeToggle } from '../theme-toggle';
@@ -86,6 +89,7 @@ import { useCommonMessages } from '../locale/common-messages';
 import { useMessages } from '../locale/messages';
 import { SIDEBAR_MESSAGES } from './messages';
 import { IS_WEB } from '../styles/platform';
+import { useTouchInput } from '../styles/pointer';
 import { UNSET } from '../styles/animated-style';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 
@@ -120,6 +124,8 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const AnimatedPanelView = Animated.createAnimatedComponent(View);
 
 const EASE_IN_OUT = Easing.bezier(0.4, 0, 0.2, 1);
+const HEADER_BUTTON_SIZE = BUTTON_GEOMETRY.sm.height;
+const INLINE_SEARCH_HEIGHT = 36;
 
 /** `tree` as its sections: one section or several, in order. */
 function treeSections(tree: SidebarProps['tree']): ReadonlyArray<SidebarTree> {
@@ -183,14 +189,15 @@ function SearchField({
         testID="sidebar-search-input"
       />
       <Button
-        appearance="outline"
+        appearance={compact ? 'subtle' : 'outline'}
         tone="neutral"
         iconOnly
         icon={DismissActionIcon}
-        size={20}
+        size={compact ? 'sm' : 20}
+        density="default"
         accessibilityLabel={clearLabel}
         onPress={() => onDismiss(true)}
-        style={{ backgroundColor: palette.tertiaryHover }}
+        style={compact ? undefined : { backgroundColor: palette.tertiaryHover }}
       />
     </>
   );
@@ -198,6 +205,7 @@ function SearchField({
 
 const SidebarPanel: React.FC<SidebarProps> = ({
   header,
+  contextualHeader,
   toolbar,
   contentPadding,
   items = [],
@@ -249,6 +257,7 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   teamPlacement = 'footer',
   tree,
   selectedTreeItem,
+  beforeTree,
   onTreeItemPress,
   onTreeItemDrop,
   plan,
@@ -311,6 +320,9 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   const metrics = SIDEBAR_METRICS[size];
   useSidebarWebCss();
   const reducedMotion = usePrefersReducedMotion();
+  const touch = useTouchInput();
+  const headerButtonSize = touch && (IS_WEB || mobile) ? BUTTON_TOUCH_TARGET : HEADER_BUTTON_SIZE;
+  const inlineSearchHeight = Math.max(INLINE_SEARCH_HEIGHT, headerButtonSize);
   // Insets below are logical and mirror by themselves; the header control's
   // `translateX` and the collapse glyph's `scaleX` are signs, and flip here.
   const dir = useIsRtl() ? -1 : 1;
@@ -362,8 +374,9 @@ const SidebarPanel: React.FC<SidebarProps> = ({
         surface,
         Boolean(primaryAction),
         hasSections || content != null,
+        headerButtonSize === BUTTON_TOUCH_TARGET ? BUTTON_TOUCH_TARGET : 0,
       ),
-    [metrics, surface, primaryAction, hasSections, content],
+    [metrics, surface, primaryAction, hasSections, content, headerButtonSize],
   );
   const { collapsedWidth, collapsedLane, expandedInset } = geometry;
   const expandedWidth = useSharedValue(metrics.expanded);
@@ -453,30 +466,72 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   const teamLeads = teamPlacement === 'header' && team != null;
   const compactModes = modesPresentation === 'toggle' && modes?.length === 2;
   const inlineModes = compactModes && !collapsed;
+  const headerContext = collapsed ? undefined : contextualHeader;
+  const plain = surface === 'plain';
+  const flatMobile = mobile && plain;
+  const hasInlineSearch = flatMobile && showSearch && !headerContext;
+  const mobileSearch = hasInlineSearch && searchActive;
+  const headerControlWidth = mobileSearch
+    ? 0
+    : hasInlineSearch
+      ? inlineSearchHeight
+      : headerButtonSize;
+  // Only the resting desktop header morphs into the collapsed column. Clear
+  // each offset when returning the controls to the PageHeader row: removing
+  // an animated style leaves its last inline values on the view.
+  const morphingHeader = !mobile && !headerContext;
   const hasLogo = !!logo;
   const hasAccount = teamLeads || !!account;
+  const expandedHeaderHeight = hasLogo ? inlineSearchHeight : headerButtonSize;
+  const collapsedHeaderHeight = hasLogo
+    ? expandedHeaderHeight + headerButtonSize + 2
+    : expandedHeaderHeight + (hasAccount ? headerButtonSize : 0);
+  const expandedControlTop = (expandedHeaderHeight - headerButtonSize) / 2;
   const headerGeometry = useAnimatedStyle(
     () => ({
-      height: hasLogo ? 36 + 30 * progress.value : hasAccount ? 32 + 30 * progress.value : 20,
+      height:
+        expandedHeaderHeight + (collapsedHeaderHeight - expandedHeaderHeight) * progress.value,
     }),
-    [progress, hasLogo, hasAccount],
+    [progress, expandedHeaderHeight, collapsedHeaderHeight],
   );
   const headerIdentityGeometry = useAnimatedStyle(
     () => ({
-      top: hasLogo ? 0 : 30 * progress.value,
-      insetInlineEnd: ((hasLogo ? 28 : 20) + (compactModes ? 36 : 0)) * (1 - progress.value),
+      top: morphingHeader && !hasLogo ? headerButtonSize * progress.value : 0,
+      insetInlineEnd: morphingHeader
+        ? (headerButtonSize + (hasLogo ? 8 : 0) + (compactModes ? 36 : 0)) * (1 - progress.value)
+        : 0,
     }),
-    [progress, hasLogo, compactModes],
+    [progress, morphingHeader, hasLogo, headerButtonSize, compactModes],
   );
   const headerControlGeometry = useAnimatedStyle(() => {
+    if (!morphingHeader) {
+      return {
+        insetInlineStart: 0,
+        width: headerControlWidth,
+        top: 0,
+        transform: [{ translateX: 0 }],
+      };
+    }
     const p = progress.value;
     return {
       insetInlineStart: `${100 * (1 - p)}%` as `${number}%`,
-      width: 20 + (collapsedLane - 20) * p,
-      top: hasLogo ? 8 + 38 * p : hasAccount ? 6 * (1 - p) : 0,
-      transform: [{ translateX: dir * -20 * (1 - p) }],
+      width: headerButtonSize + (collapsedLane - headerButtonSize) * p,
+      top: hasLogo
+        ? expandedControlTop + (collapsedHeaderHeight - headerButtonSize - expandedControlTop) * p
+        : 0,
+      transform: [{ translateX: dir * -headerButtonSize * (1 - p) }],
     };
-  }, [progress, hasLogo, hasAccount, collapsedLane, dir]);
+  }, [
+    progress,
+    morphingHeader,
+    headerControlWidth,
+    headerButtonSize,
+    hasLogo,
+    expandedControlTop,
+    collapsedHeaderHeight,
+    collapsedLane,
+    dir,
+  ]);
   const themeGeometry = useAnimatedStyle(() => ({ height: 40 - 4 * progress.value }), [progress]);
   const themeExpandedStyle = useAnimatedStyle(
     () => (IS_WEB ? {} : { opacity: 1 - progress.value }),
@@ -619,13 +674,7 @@ const SidebarPanel: React.FC<SidebarProps> = ({
             boxShadow: palette.panelShadow,
           };
 
-  const plain = surface === 'plain';
-  const flatMobile = mobile && plain;
   const searchRing = `inset 0 0 0 2px ${palette.searchRing}`;
-  // The glyph-only header buttons: the web ring rule paints
-  // `var(--bloom-sidebar-ring)`, which resolves to nothing — no ring at all —
-  // on a node that does not set it.
-  const iconButtonRing = { borderRadius: 6, '--bloom-sidebar-ring': palette.ring } as WebCssStyle;
   const placeholder =
     searchPlaceholder ??
     (flatMobile ? messages.searchPlaceholderCompact : messages.searchPlaceholder);
@@ -637,89 +686,85 @@ const SidebarPanel: React.FC<SidebarProps> = ({
     setSuppressUserHover(expanding);
   };
 
-  const headerControl =
-    flatMobile && showSearch ? (
-      <View
-        ref={searchFieldRef}
-        style={{
-          height: 36,
-          flexDirection: 'row',
-          alignItems: 'center',
-          overflow: 'hidden',
-          borderRadius: borderRadius.full,
-          backgroundColor: palette.tertiary,
-          ...(searchActive
-            ? {
-                flex: 1,
-                gap: 8,
-                paddingInlineStart: 8,
-                paddingInlineEnd: 10,
-                boxShadow: searchRing,
-              }
-            : { width: 36, gap: 0, paddingLeft: 8, paddingRight: 8 }),
-        }}
-      >
-        <Pressable
-          ref={searchTooltipRef}
-          {...(IS_WEB ? { dataSet: { bloomSidebar: 'ring' } } : {})}
-          role="button"
-          accessibilityLabel={searchButtonLabel}
-          onPress={activateSearch}
-          style={[
-            {
-              width: 20,
-              height: 20,
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            },
-            iconButtonRing,
-          ]}
-        >
-          <RiSearchLine width={20} height={20} fill={palette.textSecondary} />
-        </Pressable>
-        {searchActive ? (
-          <SearchField
-            compact
-            palette={palette}
-            inputRef={searchInputRef}
-            value={query}
-            onChangeText={setQuery}
-            onDismiss={deactivateSearch}
-            placeholder={placeholder}
-            label={filterLabel}
-            clearLabel={clearSearchLabel}
-          />
-        ) : null}
-      </View>
-    ) : mobile ? (
-      <Pressable
-        {...(IS_WEB ? { dataSet: { bloomSidebar: 'ring' } } : {})}
-        role="button"
-        accessibilityLabel={closeLabel}
-        onPress={onClose}
-        style={iconButtonRing}
-        testID="sidebar-close"
-      >
-        <RiCloseLine width={20} height={20} fill={palette.textSecondary} />
-      </Pressable>
-    ) : (
-      <Pressable
-        {...(IS_WEB ? { dataSet: { bloomSidebar: 'ring' } } : {})}
-        role="button"
-        accessibilityLabel={collapsed ? expandLabel : collapseLabel}
-        aria-expanded={!collapsed}
-        disabled={collapseDisabled}
-        aria-disabled={collapseDisabled || undefined}
-        onPress={toggleCollapse}
-        style={[{ width: '100%', alignItems: 'center', justifyContent: 'center' }, iconButtonRing]}
-        testID="sidebar-collapse"
-      >
+  const headerControl = hasInlineSearch ? (
+    <View
+      ref={searchFieldRef}
+      style={{
+        height: inlineSearchHeight,
+        flexDirection: 'row',
+        alignItems: 'center',
+        overflow: 'hidden',
+        borderRadius: borderRadius.full,
+        backgroundColor: palette.tertiary,
+        ...(searchActive
+          ? {
+              flex: 1,
+              gap: 6,
+              paddingInlineStart: (inlineSearchHeight - headerButtonSize) / 2,
+              paddingInlineEnd: (inlineSearchHeight - headerButtonSize) / 2,
+              boxShadow: searchRing,
+            }
+          : { width: inlineSearchHeight, justifyContent: 'center' }),
+      }}
+    >
+      <Button
+        ref={searchTooltipRef}
+        appearance="subtle"
+        tone="neutral"
+        size="sm"
+        density="default"
+        iconOnly
+        icon={RiSearchLine}
+        accessibilityLabel={searchButtonLabel}
+        onPress={activateSearch}
+        style={{ flexShrink: 0 }}
+      />
+      {searchActive ? (
+        <SearchField
+          compact
+          palette={palette}
+          inputRef={searchInputRef}
+          value={query}
+          onChangeText={setQuery}
+          onDismiss={deactivateSearch}
+          placeholder={placeholder}
+          label={filterLabel}
+          clearLabel={clearSearchLabel}
+        />
+      ) : null}
+    </View>
+  ) : mobile ? (
+    <Button
+      appearance="subtle"
+      tone="neutral"
+      size="sm"
+      density="default"
+      iconOnly
+      icon={RiCloseLine}
+      accessibilityLabel={closeLabel}
+      onPress={onClose}
+      testID="sidebar-close"
+    />
+  ) : (
+    <Button
+      appearance="subtle"
+      tone="neutral"
+      size="sm"
+      density="default"
+      iconOnly
+      renderLeadingIcon={({ size, color }) => (
         <Animated.View style={sideBarIconStyle}>
-          <RiSideBarFill width={20} height={20} fill={palette.textSecondary} />
+          <RiSideBarFill width={size} height={size} fill={color} />
         </Animated.View>
-      </Pressable>
-    );
+      )}
+      accessibilityLabel={collapsed ? expandLabel : collapseLabel}
+      aria-expanded={!collapsed}
+      disabled={collapseDisabled}
+      onPress={toggleCollapse}
+      style={{ maxWidth: '100%' }}
+      testID="sidebar-collapse"
+    />
+  );
 
   const searchButton =
     searchActive && !collapsed ? (
@@ -906,69 +951,76 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   // header row: a consumer's `header` replaces the row, and the mobile drawer keeps its own.
   const identityGrouped =
     !mobile && header == null && Boolean(logo || accountMenu) && placed.logo === 'group';
-  const headerRow = mobile ? (
+  const headerRowStyle = mobile ? { minHeight: 44 } : [headerGeometry, { minHeight: 0 }];
+  const headerLayout = {
+    root: headerRowStyle,
+    row: headerRowStyle,
+    start: [
+      morphingHeader && { position: 'absolute' as const, insetInlineStart: 0 },
+      mobileSearch && hasLogo && { display: 'none' as const },
+      headerIdentityGeometry,
+    ],
+    actions: morphingHeader
+      ? { position: 'absolute' as const, inset: 0 }
+      : mobileSearch
+        ? { flex: 1, minWidth: 0 }
+        : undefined,
+  };
+  const defaultHeaderTitle =
+    identityGrouped || (mobileSearch && logo) ? undefined : logo ? (
+      <SidebarLogoView logo={logo} collapsed={collapsed} testID="sidebar-logo" />
+    ) : (
+      accountMenu
+    );
+  const headerRow = (
     <>
-      <View
-        style={{
-          width: '100%',
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 8,
-        }}
-      >
-        {logo ? (
-          <View
-            style={{
-              minWidth: 0,
-              flexShrink: 1,
-              display: flatMobile && searchActive ? 'none' : 'flex',
-            }}
-          >
-            <SidebarLogoView logo={logo} collapsed={false} testID="sidebar-logo" />
-          </View>
-        ) : (
-          (accountMenu ?? <View />)
-        )}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {inlineModes ? modeSwitcher : null}
-          {headerControl}
-        </View>
-      </View>
-      {logo ? accountMenu : null}
-    </>
-  ) : (
-    <>
-      <Animated.View
-        testID="sidebar-header"
-        style={[{ width: '100%', position: 'relative' }, headerGeometry]}
-      >
-        {!identityGrouped && (logo || accountMenu) ? (
-          <Animated.View
-            style={[
-              { position: 'absolute', insetInlineStart: 0, minWidth: 0 },
-              headerIdentityGeometry,
-            ]}
-          >
-            {logo ? (
-              <SidebarLogoView logo={logo} collapsed={collapsed} testID="sidebar-logo" />
-            ) : (
-              accountMenu
-            )}
-          </Animated.View>
-        ) : null}
-        {inlineModes ? (
-          <View style={{ position: 'absolute', insetInlineEnd: 28, top: hasLogo ? 4 : 0 }}>
-            {modeSwitcher}
-          </View>
-        ) : null}
-        <Animated.View
-          testID="sidebar-header-control"
-          style={[{ position: 'absolute', height: 20 }, headerControlGeometry]}
-        >
-          {headerControl}
-        </Animated.View>
-      </Animated.View>
+      <EmbeddedPageHeaderLayout.Provider value={headerLayout}>
+        <PageHeader
+          presentation="bar"
+          density="compact"
+          title={headerContext ? headerContext.title : defaultHeaderTitle}
+          leading={headerContext?.leading}
+          actions={
+            <>
+              {headerContext?.actions}
+              {!headerContext && inlineModes ? (
+                <View
+                  style={
+                    morphingHeader
+                      ? {
+                          position: 'absolute',
+                          insetInlineEnd: headerButtonSize + 8,
+                          top: hasLogo ? 4 : 0,
+                        }
+                      : undefined
+                  }
+                >
+                  {modeSwitcher}
+                </View>
+              ) : null}
+              <Animated.View
+                testID="sidebar-header-control"
+                style={[
+                  morphingHeader && {
+                    position: 'absolute',
+                    alignItems: 'center',
+                    height: headerButtonSize,
+                  },
+                  mobileSearch && { flex: 1, minWidth: 0 },
+                  headerControlGeometry,
+                ]}
+              >
+                {headerControl}
+              </Animated.View>
+            </>
+          }
+          onBack={null}
+          titleReveal="always"
+          sticky={false}
+          safeArea={false}
+          testID="sidebar-header"
+        />
+      </EmbeddedPageHeaderLayout.Provider>
       {!identityGrouped && logo ? accountMenu : null}
     </>
   );
@@ -1073,6 +1125,7 @@ const SidebarPanel: React.FC<SidebarProps> = ({
           testID={onboarding.testID ?? `${testID ?? 'sidebar'}-onboarding`}
         />
       ) : null}
+      {!collapsed ? beforeTree : null}
       {collapsed || shownSections.length === 0 ? null : onTreeItemDrop ? (
         <TreeDragProvider
           sections={sections}
@@ -1139,6 +1192,7 @@ const SidebarPanel: React.FC<SidebarProps> = ({
           >
             {paintsSurface ? (
               <SurfacePaint
+                testID={testID ? `${testID}-paint` : undefined}
                 fill={surfaceFill}
                 paintFill={materialRecipe.paint.paintFill}
                 shape={{ curve: panelShape.curve }}

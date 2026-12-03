@@ -46,7 +46,10 @@ it.each([undefined, 0, 12.5, 40])(
       borderRadius: expected,
       borderCurve: 'circular',
     });
-    expect(sidebar.UNSAFE_getByType(PaintComponent).props).toMatchObject({
+    const sidebarPaint = sidebar
+      .UNSAFE_getAllByType(PaintComponent)
+      .find((paint) => paint.props.testID === 'sidebar-paint');
+    expect(sidebarPaint?.props).toMatchObject({
       radius: expected,
       shape: { curve: 'round' },
     });

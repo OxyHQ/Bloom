@@ -1,6 +1,7 @@
 import type { ComponentRef, ComponentType, ReactNode, RefObject } from 'react';
 import type { StyleProp, TextInput, TextInputKeyPressEvent, ViewStyle } from 'react-native';
 
+import type { ComposerEmojiButtonProps } from '../chat-composer/types';
 import type { Props as IconProps } from '../icons/shared';
 
 // ---------------------------------------------------------------------------
@@ -427,6 +428,14 @@ export interface ComposerPillLabels {
 }
 
 export interface ComposerPillProps extends ComposerPermissionProps, ComposerDockProps {
+  /** Use the messaging bar of ChatComposer with the same field, menus and actions. Defaults to 'pill'. */
+  layout?: 'pill' | 'chat';
+  /** With chat layout, the draft’s quote inside the messaging surface. */
+  replyPreview?: ReactNode;
+  /** A picker inside the chat capsule. Picking inserts at the current selection. */
+  renderEmojiPicker?: (insertEmoji: ComposerEmojiButtonProps['onSelectEmoji']) => ReactNode;
+  /** Wrap just the chat field in a material, for example a ComposerLoader. */
+  renderChatSurface?: (content: ReactNode, radius: number) => ReactNode;
   /** Show the microphone control. Default true; hide when the host has no voice integration. */
   showVoice?: boolean;
   /** Controlled field value. */

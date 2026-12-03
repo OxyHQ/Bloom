@@ -15,6 +15,7 @@ import {
 } from './vector-playback';
 import { paintVectorEyeFrame } from './vector-eye-ink';
 import { CHARACTER_COLORS } from './character-colors';
+import { observeVectorPointer, vectorPointerGaze } from './vector-pointer';
 import { vectorWorkLook } from './vector-work-look';
 import { sampleVectorPose, blendVectorPose, type VectorPose } from './vector-pose';
 import { sampleVectorMotion, referenceWorkTime, type VectorMotionPose } from './vector-motion';
@@ -40,6 +41,7 @@ import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 import { useScreenVisible } from '../screen/use-screen-visible';
 import { useMessages } from '../locale/messages';
+import { AvatarGroupFramesContext, usePublishAvatarSilhouette } from './avatar-group-frames';
 import { resolveAvatarCharacter } from './character';
 import {
   AVATAR_ACCESSORIES,
@@ -48,11 +50,16 @@ import {
   AVATAR_EYEWEAR,
   AVATAR_SHAPES,
 } from './catalog-ids';
-import { AvatarSnapshotObserver, CharacterRuntimeContext } from './context';
+import {
+  AvatarSilhouetteContext,
+  AvatarSnapshotObserver,
+  CharacterRuntimeContext,
+} from './context';
 import { AGENT_AVATAR_MESSAGES } from './messages';
 import type { AgentAvatarProps } from './types';
 import { VectorStaticPortrait } from './VectorStaticPortrait';
 import { useStaticPortraits } from './use-static-portraits';
+import { useVectorPortrait } from './use-vector-portrait';
 import { useVectorAssetLoader } from './default-catalog';
 import {
   loadVectorGeometry,
@@ -61,7 +68,7 @@ import {
   vectorGeometryKey,
 } from './vector-compose';
 import { renderVectorFrame } from './vector-frame';
-import { haloSurfaceStyle, withHalo } from './vector-halo';
+import { haloSurfaceStyle, vectorSilhouettePath, withHalo } from './vector-halo';
 import {
   releaseVectorLoop,
   vectorLoop,
@@ -134,6 +141,10 @@ function VectorEyePreview(props: Props) {
 }
 function AnimatedVectorCharacterAvatar(props: Props) {
   const { character, size = 64, paused, portrait, interactive, previewPart, mood, halo } = props;
+  const silhouette = useContext(AvatarSilhouetteContext);
+  const groupFrames = useContext(AvatarGroupFramesContext);
+  // Group masks need the frame actually shown. A native surface can advance without drawing in JS.
+  const NativeSurface = groupFrames && silhouette?.outlineId ? null : VectorNativeSurface;
   const haloColor = halo?.color;
   const haloWidth = halo?.width;
   const { messages } = useMessages(AGENT_AVATAR_MESSAGES, props.locale);
@@ -142,7 +153,8 @@ function AnimatedVectorCharacterAvatar(props: Props) {
     // Its screen in front and the app in the foreground: a covered scene, another tab page or a
     // backgrounded app draws no frames.
     screenVisible = useScreenVisible();
-  const { reportCapabilities } = useContext(CharacterRuntimeContext);
+  const { reportCapabilities, followPointer: regionGaze } = useContext(CharacterRuntimeContext);
+  const followPointer = regionGaze && interactive !== false;
   const resolved = useMemo(() => resolveAvatarCharacter(character), [character]);
   const [asset, setAsset] = useState<VectorData>(),
     [failed, setFailed] = useState(false),
@@ -171,8 +183,40 @@ function AnimatedVectorCharacterAvatar(props: Props) {
   latestFrameRecipe.current = frameRecipeKey;
   const latestAsset = useRef(paintedAsset);
   latestAsset.current = paintedAsset;
-  const [display, setDisplay] = useState<Display>(),
+  const [liveDisplay, setDisplay] = useState<Display>(),
     [revision, setRevision] = useState(0);
+  // The character's own idle frame can reach the native surface before the animator's first RAF.
+  // A still or another row using this recipe may already have prepared it.
+  const firstFrame = useVectorPortrait(
+    resolved,
+    catalog,
+    Platform.OS !== 'web' && visible && screenVisible && !previewPart,
+  );
+  const initialDrawing = useRef(firstFrame);
+  initialDrawing.current = firstFrame;
+  const display = useMemo<Display | undefined>(() => {
+    if (liveDisplay || !firstFrame) return liveDisplay;
+    return {
+      geometry: geometryKey,
+      drawing:
+        haloColor !== undefined && haloWidth
+          ? withHalo(firstFrame, size, { color: haloColor, width: haloWidth })
+          : firstFrame,
+      action: 'idle',
+      time: 0,
+      count: 0,
+      entrance: 1,
+      gazeYaw: 0,
+      gazePitch: 0,
+      tracking: 0,
+    };
+  }, [liveDisplay, firstFrame, geometryKey, haloColor, haloWidth, size]);
+  usePublishAvatarSilhouette(
+    groupFrames,
+    silhouette?.outlineId,
+    failed ? undefined : display?.drawing,
+    display?.entrance,
+  );
   /** The clock of the rest loop the native surface plays, if it does; the JS thread draws nothing meanwhile. */
   const [looping, setLooping] = useState<NativeVectorClock>();
   const loopSession = useRef<
@@ -188,6 +232,7 @@ function AnimatedVectorCharacterAvatar(props: Props) {
   const svg = useRef<Svg | null>(null);
   const observeSnapshot = useContext(AvatarSnapshotObserver);
   useEffect(() => {
+    const pendingCaptures = captures.current;
     observeSnapshot?.(async () => {
       if (Platform.OS === 'web') {
         const element = (host.current as unknown as HTMLElement | null)?.querySelector('svg');
@@ -199,11 +244,11 @@ function AnimatedVectorCharacterAvatar(props: Props) {
             }
           : null;
       }
-      if (VectorNativeSurface)
+      if (NativeSurface)
         return drawn.current
           ? new Promise((resolve) => {
               const id = ++lastCapture;
-              captures.current.set(id, (data) =>
+              pendingCaptures.set(id, (data) =>
                 resolve(data ? { uri: 'data:image/png;base64,' + data } : null),
               );
               setCapture(id);
@@ -215,8 +260,12 @@ function AnimatedVectorCharacterAvatar(props: Props) {
           )
         : null;
     });
-    return () => observeSnapshot?.(null);
-  }, [observeSnapshot]);
+    return () => {
+      observeSnapshot?.(null);
+      for (const resolve of pendingCaptures.values()) resolve(null);
+      pendingCaptures.clear();
+    };
+  }, [NativeSurface, observeSnapshot]);
   const prefix = useSvgIdPrefix('bloom-vector');
   const ready = useRef(false),
     onReady = useRef(props.onReady);
@@ -455,6 +504,12 @@ function AnimatedVectorCharacterAvatar(props: Props) {
       paintedIndex = -1,
       disposed = false;
     const stopped = !!paused || !!portrait || reduced;
+    const element = Platform.OS === 'web' ? (host.current as unknown as HTMLElement | null) : null;
+    const cursor =
+      !stopped && followPointer && element?.ownerDocument
+        ? observeVectorPointer(element)
+        : undefined;
+    let previousPoint: ReturnType<typeof observeVectorPointer>['point'] | undefined;
     const tick = (timestamp: number) => {
       if (disposed || loopSession.current) return;
       // A frame callback that brings no timestamp is read off the page's own clock; with no clock
@@ -472,12 +527,34 @@ function AnimatedVectorCharacterAvatar(props: Props) {
       if (!stopped) {
         advanceVectorPlayback(motion, asset, delta);
         motion.entrance = Math.min(1, motion.entrance + delta / 0.25);
+        if (cursor && element && cursor.point !== previousPoint) {
+          previousPoint = cursor.point;
+          const target = previousPoint
+            ? vectorPointerGaze(
+                previousPoint,
+                element.getBoundingClientRect(),
+                asset.referenceFace ? 0.6 : 0.8,
+              )
+            : { yaw: 0, pitch: 0 };
+          motion.pointerActive = previousPoint !== null;
+          motion.targetYaw = target.yaw;
+          motion.targetPitch = target.pitch;
+        }
         const follow = 1 - Math.exp(-delta * 7);
         motion.yaw += (motion.targetYaw - motion.yaw) * follow;
         motion.pitch += (motion.targetPitch - motion.pitch) * follow;
         motion.lookMix += ((motion.pointerActive ? 1 : 0) - motion.lookMix) * follow;
+        if (
+          !motion.pointerActive &&
+          Math.abs(motion.yaw) + Math.abs(motion.pitch) + motion.lookMix < 0.001
+        ) {
+          motion.yaw = motion.pitch = motion.lookMix = 0;
+        }
         advanceVectorMood(motion.mood, latestMood.current, delta);
-      } else settleVectorMood(motion.mood, latestMood.current);
+      } else {
+        motion.yaw = motion.pitch = motion.lookMix = 0;
+        settleVectorMood(motion.mood, latestMood.current);
+      }
       // At rest the frame is one of the loop's, drawn once and remembered (`vector-loop.ts`), and
       // each grid frame is painted in turn; otherwise a frame is painted 30 times a second.
       const resting =
@@ -539,13 +616,16 @@ function AnimatedVectorCharacterAvatar(props: Props) {
           { yaw: portrait ? 0 : motion.yaw, pitch: portrait ? 0 : motion.pitch },
           feeling,
         );
-        const plain = renderVectorFrame(asset, {
-          action,
-          time,
-          ...framed,
-          eyesOnly: previewPart === 'eyes',
-          pose,
-        });
+        const prepared = resting && time === 0 ? initialDrawing.current : undefined;
+        const plain =
+          prepared ??
+          renderVectorFrame(asset, {
+            action,
+            time,
+            ...framed,
+            eyesOnly: previewPart === 'eyes',
+            pose,
+          });
         const drawing =
           haloColor !== undefined && haloWidth
             ? withHalo(plain, size, { color: haloColor, width: haloWidth })
@@ -554,7 +634,7 @@ function AnimatedVectorCharacterAvatar(props: Props) {
       };
       // Where there is a native surface, a loop it has is played by it, from where the clock is.
       const key =
-        loop && VectorNativeSurface
+        loop && NativeSurface
           ? vectorLoopKey(
               loop,
               JSON.stringify([
@@ -635,16 +715,23 @@ function AnimatedVectorCharacterAvatar(props: Props) {
     const unsubscribe = stopped ? undefined : subscribeVectorFrame(tick);
     return () => {
       disposed = true;
+      if (cursor) {
+        cursor.release();
+        state.current.pointerActive = false;
+        state.current.targetYaw = state.current.targetPitch = 0;
+      }
       unsubscribe?.();
     };
   }, [
     asset,
     visible,
     screenVisible,
+    followPointer,
     paused,
     portrait,
     reduced,
     previewPart,
+    NativeSurface,
     revision,
     looping,
     endLoop,
@@ -680,7 +767,7 @@ function AnimatedVectorCharacterAvatar(props: Props) {
   };
   const nativeFrame = useMemo<NativeVectorFrame | undefined>(
     () =>
-      VectorNativeSurface && display
+      NativeSurface && display
         ? {
             revision: display.count,
             viewBox: viewBoxNumbers(avatarViewBox(display.drawing.viewBox)),
@@ -695,7 +782,7 @@ function AnimatedVectorCharacterAvatar(props: Props) {
           }
         : undefined,
     // `paintOf` reads only `display` and `paintedAsset`.
-    [display, paintedAsset],
+    [display, paintedAsset, NativeSurface],
   );
   const gaze = (x: number, y: number, width: number, height: number) => {
     if (!interactive || paused || portrait || reduced) return;
@@ -734,7 +821,7 @@ function AnimatedVectorCharacterAvatar(props: Props) {
         if (interactive && !paused && !portrait && !reduced) ensureFull();
       }}
       onPointerMove={(event) => {
-        if (Platform.OS !== 'web' || !host.current) return;
+        if (Platform.OS !== 'web' || followPointer || !host.current) return;
         const box = (host.current as unknown as HTMLElement).getBoundingClientRect();
         gaze(
           event.nativeEvent.clientX - box.left,
@@ -744,6 +831,7 @@ function AnimatedVectorCharacterAvatar(props: Props) {
         );
       }}
       onPointerLeave={() => {
+        if (Platform.OS === 'web' && followPointer) return;
         state.current.pointerActive = false;
         state.current.targetYaw = 0;
         state.current.targetPitch = 0;
@@ -765,8 +853,8 @@ function AnimatedVectorCharacterAvatar(props: Props) {
         <Text numberOfLines={2} style={{ fontSize: 10 }}>
           {messages.unavailable}
         </Text>
-      ) : display && VectorNativeSurface ? (
-        <VectorNativeSurface
+      ) : display && NativeSurface ? (
+        <NativeSurface
           style={haloSurfaceStyle(size, halo)}
           pointerEvents="none"
           accessible={false}
@@ -792,6 +880,14 @@ function AnimatedVectorCharacterAvatar(props: Props) {
         >
           <>
             <Defs>
+              {silhouette?.maskDefinition}
+              {!groupFrames && silhouette?.outlineId ? (
+                <Path
+                  id={silhouette.outlineId}
+                  d={vectorSilhouettePath(display.drawing)}
+                  opacity={display.entrance}
+                />
+              ) : null}
               {display.drawing.paths
                 .filter((path) => path.clip !== undefined)
                 .map((path) => (
@@ -804,7 +900,10 @@ function AnimatedVectorCharacterAvatar(props: Props) {
                   </ClipPath>
                 ))}
             </Defs>
-            <G opacity={display.entrance}>
+            <G
+              opacity={display.entrance}
+              mask={silhouette?.maskId ? `url(#${silhouette.maskId})` : undefined}
+            >
               {display.drawing.paths.map((path) => {
                 const paint = paintOf(path);
                 return (

@@ -46,6 +46,7 @@ function PageFooterComponent({
   safeArea,
   position = 'absolute',
   scrim = 'always',
+  scrimExtent = 'toolbar',
   scrimColor,
   scrollThreshold = 20,
   contentContainerStyle,
@@ -81,6 +82,10 @@ function PageFooterComponent({
   // published clearance immediately rather than waiting for another onLayout.
   const [rowHeight, setRowHeight] = useState(BAR_HEIGHT);
   const height = rowHeight + padBottom;
+  const edgeFade = scrimExtent === 'edge';
+  const fadeHeight = edgeFade
+    ? Math.min(rowHeight, BAR_HEIGHT) + padBottom
+    : height * (1 + SCRIM_TAIL_RATIO);
   const sideInset =
     Platform.OS === 'web'
       ? ('var(--bloom-page-footer-inset, 16px)' as ViewStyle['paddingLeft'])
@@ -142,12 +147,14 @@ function PageFooterComponent({
         {scrim !== 'none' ? (
           <Animated.View
             pointerEvents="none"
-            style={[styles.scrim, { height: height * (1 + SCRIM_TAIL_RATIO) }, scrimStyle]}
+            style={[styles.scrim, { height: fadeHeight }, scrimStyle]}
             testID={testID ? `${testID}-scrim` : undefined}
           >
             <EdgeScrim
               edge="bottom"
-              opaqueFraction={SCRIM_CHROME_FRACTION}
+              opaqueFraction={
+                edgeFade ? padBottom / Math.max(1, fadeHeight) : SCRIM_CHROME_FRACTION
+              }
               color={scrimColor ?? fill}
               testID={testID ? `${testID}-scrim-gradient` : undefined}
             />

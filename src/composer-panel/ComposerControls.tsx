@@ -13,6 +13,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { CHAT_DISC_SIZE } from '../chat-composer/bar-layout';
+import { RiSendPlaneFill } from '../icons/remix/RiSendPlaneFill';
 import { RiArrowUpLine } from '../icons/remix/RiArrowUpLine';
 import { RiMic2Line } from '../icons/remix/RiMic2Line';
 import { RiStopFill } from '../icons/remix/RiStopFill';
@@ -154,7 +156,9 @@ export function MicButton({
   label,
   transcribingLabel,
   palette,
+  standalone = false,
 }: {
+  standalone?: boolean;
   state: ComposerVoiceState;
   onToggle: () => void;
   label: string;
@@ -176,8 +180,9 @@ export function MicButton({
         loading={transcribing}
         onPress={onToggle}
         style={{
-          width: CONTROL_SIZE,
-          height: CONTROL_SIZE,
+          width: standalone ? CHAT_DISC_SIZE : CONTROL_SIZE,
+          height: standalone ? CHAT_DISC_SIZE : CONTROL_SIZE,
+          borderRadius: 9999,
           flexShrink: 0,
           paddingLeft: 0,
           paddingRight: 0,
@@ -206,19 +211,21 @@ export function SendButton({
   disabled,
   onPress,
   label,
+  chat = false,
 }: {
   disabled: boolean;
   onPress: () => void;
   label: string;
+  chat?: boolean;
 }) {
   const Button = useComposerButton();
   return (
     <Button
       appearance="solid"
-      tone="action"
+      tone={chat ? 'accent' : 'action'}
       size="md"
       iconOnly
-      icon={RiArrowUpLine}
+      icon={chat ? RiSendPlaneFill : RiArrowUpLine}
       iconSize={20}
       disabled={disabled}
       onPress={onPress}
@@ -226,6 +233,7 @@ export function SendButton({
       style={{
         width: CONTROL_SIZE,
         height: CONTROL_SIZE,
+        borderRadius: 9999,
         flexShrink: 0,
         paddingLeft: 0,
         paddingRight: 0,

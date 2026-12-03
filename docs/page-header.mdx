@@ -596,17 +596,19 @@ The same header can show a person, a group or a document. `titleVisual` accepts
 an existing `Avatar`, `AvatarGroup` or other non-interactive visual. `titleLayout`
 places it `inline` beside the text or `stacked` above it; `titleAppearance="capsule"`
 puts the label and subtitle in a shared Surface. `onPressTitle` makes the whole
-identity one canonical Button, with `titleAccessibilityLabel` naming its action.
-Stacked layouts align side controls with the top of the identity. The compact
-label capsule sits 4pt below its visual; the complete identity supplies the
-touch target, so its label does not inherit a standalone button's minimum height.
+identity one accessible button, with `titleAccessibilityLabel` naming its action.
+Centered stacked capsules keep all three toolbar slots on a common top inset, 8pt with a pointer
+and the usual header inset with touch.
+The portrait and label extend below that row, with the artwork overlapping the upper rim of the capsule.
+The capsule reserves space above the name for the artwork, and the complete
+identity supplies a single touch target. Hover on the name, keyboard focus and press feedback appear on the capsule.
 Do not put nested controls in the visual or title of an interactive identity.
 
 `titleVariant` selects a step in Bloom's type ramp for a string heading, while
 retaining its heading level, truncation and `tone`. For example, a photo library
 uses `titleVariant="title-1-bold"` with its item count as `subtitle`; it does not
 need a separate title row below the toolbar. The normal title remains compact,
-and identity capsules use the shared semibold body style.
+and centered portrait capsules use the semibold UI headline style.
 
 ```tsx
 <PageHeader

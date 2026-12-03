@@ -1449,6 +1449,8 @@ const CALL_UI_MESSAGES: Translations['CALL_UI_MESSAGES'] = {
     unmute: 'Включить микрофон',
     speakerOn: 'Включить динамик',
     speakerOff: 'Выключить динамик',
+    muteOutput: 'Выключить звук звонка',
+    unmuteOutput: 'Включить звук звонка',
     videoOn: 'Включить камеру',
     videoOff: 'Выключить камеру',
     flipCamera: 'Сменить камеру',

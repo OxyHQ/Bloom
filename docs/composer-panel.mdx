@@ -62,6 +62,8 @@ Both composers take the pair. `busy` **without** `onStop` draws no stop at all: 
 
 ## ComposerPill and ComposerStatusBar
 
+Use `<ComposerPill layout="chat" />` for a conversation with an agent. It uses the same messaging row and field alignment as `ChatComposer` and keeps the add menu, permission modes, uploads, dictation, status and stop control. With an empty draft, the microphone sits alone unless you supply `emptyAction`. A file or text makes send available. The default layout is `pill`.
+
 ```tsx
 import { ComposerLoader } from '@oxy.so/bloom/composer-loader';
 import { ComposerPill, ComposerStatusBar } from '@oxy.so/bloom/composer-panel';

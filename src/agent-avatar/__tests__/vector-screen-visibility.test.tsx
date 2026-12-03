@@ -2,6 +2,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { CharacterAvatar } from '../CharacterAvatar';
 import { vectorAssetLoader } from '../vector-assets';
 import { ScreenContext, type ScreenContextValue } from '../../screen/context';
+import { ScreenActivity } from '../../screen/ScreenActivity';
 
 /**
  * A live avatar draws frames only while it can be seen. On a screen that is not in front (a
@@ -51,6 +52,22 @@ describe('an avatar on a screen that is not in front', () => {
 
     act(() => {
       renderer!.update(onScreen(true));
+    });
+    await settle();
+    expect(requests).toBeGreaterThan(0);
+  });
+
+  it('pauses a retained route even when the route renders the avatar outside a Screen', async () => {
+    const route = (focused: boolean) => (
+      <ScreenActivity active={focused}>{onScreen(true)}</ScreenActivity>
+    );
+    act(() => {
+      renderer = create(route(false));
+    });
+    await settle();
+    expect(requests).toBe(0);
+    act(() => {
+      renderer!.update(route(true));
     });
     await settle();
     expect(requests).toBeGreaterThan(0);

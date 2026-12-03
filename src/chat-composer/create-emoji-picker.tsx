@@ -23,10 +23,14 @@ import type { Button as ButtonComponent } from '../button';
 import { FlatList, View } from 'react-native';
 import { BloomScope, useBloomAppearance } from '../appearance';
 import { BUTTON_GEOMETRY } from '../button/shared';
+import { borderRadius } from '../styles/tokens';
 import { useTouchInput } from '../styles/pointer';
 import { useSurfaceFill } from '../styles/surface-levels';
 import type { Tabs as TabsComponent, TabsTrigger as TabsTriggerComponent } from '../tabs';
-import type { TextFieldInput as TextFieldInputComponent } from '../text-field';
+import type {
+  TextField as TextFieldComponent,
+  TextFieldInput as TextFieldInputComponent,
+} from '../text-field';
 
 import { RiEmotionLine } from '../icons/remix/RiEmotionLine';
 import { useControllableState } from '../hooks/use-controllable-state';
@@ -54,12 +58,14 @@ export function createEmojiPicker({
   Button,
   Tabs,
   TabsTrigger,
+  TextField,
   TextFieldInput,
 }: {
   Surface: typeof SurfaceComponent;
   Button: typeof ButtonComponent;
   Tabs: typeof TabsComponent;
   TabsTrigger: typeof TabsTriggerComponent;
+  TextField: typeof TextFieldComponent;
   TextFieldInput: typeof TextFieldInputComponent;
 }) {
   const HEADER_HEIGHT = 26;
@@ -80,6 +86,7 @@ export function createEmojiPicker({
   }
 
   function EmojiPicker({
+    onEscape,
     groups,
     onSelectEmoji,
     activeGroup,
@@ -351,15 +358,28 @@ export function createEmojiPicker({
           ) : (
             <>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <View style={{ flexGrow: 1, flexShrink: 1 }}>
+                <TextField radius={borderRadius.full} style={{ flexGrow: 1, flexShrink: 1 }}>
                   <TextFieldInput
                     label={labels.search}
                     placeholder={labels.search}
                     value={search}
                     onChangeText={setSearch}
+                    onKeyPress={
+                      onEscape
+                        ? (event) => {
+                            if (
+                              event.nativeEvent.key !== 'Escape' ||
+                              ('isComposing' in event.nativeEvent && event.nativeEvent.isComposing)
+                            )
+                              return;
+                            event.preventDefault();
+                            onEscape();
+                          }
+                        : undefined
+                    }
                     testID={testID ? `${testID}-search` : undefined}
                   />
-                </View>
+                </TextField>
                 <Button
                   appearance="plain"
                   tone="neutral"
@@ -414,6 +434,7 @@ export function createEmojiPicker({
 
               <Tabs
                 value={category}
+                fadeMode="mask"
                 onValueChange={jumpTo}
                 variant="filled"
                 label={labels.emojiTab}

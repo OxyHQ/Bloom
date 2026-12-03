@@ -80,6 +80,27 @@ describe('an avatar at rest', () => {
     });
   };
 
+  it('shows the exact idle paths before the first animation callback and immediately on remount', async () => {
+    const custom: AvatarCharacter = { preset: 'alfred', bodyColor: '#ab433d' };
+    act(() => {
+      renderer = create(avatar(custom));
+    });
+    await settle();
+    // Deliberately leave every scheduled animation callback unexecuted.
+    const expected = (await restFrame(custom, 0)).paths.map((path) => path.d);
+    const paths = () => surface().props.frame.paths.map((path: { d: string }) => path.d);
+    expect(paths()).toEqual(expected);
+    const paint = surface().props.frame.paths.map((path: { fill: number }) => path.fill);
+    act(() => renderer!.unmount());
+    act(() => {
+      renderer = create(avatar(custom));
+    });
+    expect(paths()).toEqual(expected);
+    expect(surface().props.frame.paths.map((path: { fill: number }) => path.fill)).toEqual(paint);
+    frame();
+    expect(paths()).toEqual(expected);
+  });
+
   it('draws its idle clip once, hands it to the native surface and asks for no more frames', async () => {
     act(() => {
       renderer = create(avatar(alia));

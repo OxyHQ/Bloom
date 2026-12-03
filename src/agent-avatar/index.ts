@@ -1,4 +1,7 @@
 export { AgentAvatar } from './AgentAvatar';
+export { usePrepareAgentPortraits } from './use-prepare-agent-portraits';
+export { AgentAvatarSelection } from './AgentAvatarSelection';
+export type { AgentAvatarSelectionProps } from './AgentAvatarSelection';
 export { AgentAvatarProvider } from './AgentAvatarProvider';
 export { BLOOM_CHARACTER_RUNTIME_URL } from './context';
 export { useAvatarRendererCapabilities } from './use-avatar-renderer-capabilities';

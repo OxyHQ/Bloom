@@ -97,6 +97,8 @@ export interface ResizeHandleProps {
 export interface ScrollSurfaceProps extends ScrollAreaProps {
   /** Normal-flow chrome retained at the top while it fits alongside the footer. */
   stickyHeader?: ReactNode;
+  /** Keep the scrollbar's track clear of the header while the header is sticky. */
+  insetScrollbarForStickyHeader?: boolean;
   /** Normal-flow chrome retained at the bottom; oversized chrome scrolls normally. */
   stickyFooter?: ReactNode;
   /** Layout of the outer host. `style` continues to size its inner ScrollArea. */

@@ -3,11 +3,12 @@ import type { DimensionValue } from 'react-native';
 
 import { ACCENT_TABLE, colorRamp, resolveButtonRamps } from '../button/shared';
 import { CHART_TONE_ORDER, chartHueTone } from '../chart-cards/palette';
-import { contrastRatio } from '../styles/color-contrast';
+import { contrastRatio, readableOn } from '../styles/color-contrast';
 import type { Theme } from '../theme/types';
 import type {
   GroupedMessage,
   MessageBubbleLabels,
+  MessageBubbleProps,
   MessageDirection,
   MessageEntity,
   MessageListEntry,
@@ -16,6 +17,7 @@ import type {
 } from './types';
 import { MESSAGE_BUBBLE_MESSAGES, type MessageBubbleMessages } from './messages';
 import { mixColors } from '../styles/color-contrast';
+import { parseRgba } from '../theme/color-utils';
 
 /** WCAG AA for body text — every colour in this family is measured against it. */
 const AA = 4.5;
@@ -51,8 +53,6 @@ export const DEFAULT_MAX_WIDTH: DimensionValue = '78%';
 /** Width of the SVG notch, and how far it hangs outside the bubble. */
 export const TAIL_WIDTH = 9;
 export const TAIL_HEIGHT = 15;
-/** The reply quote's left bar. */
-export const QUOTE_BAR_WIDTH = 3;
 /** A second press inside this window is a double press. */
 export const DOUBLE_PRESS_MS = 280;
 
@@ -74,8 +74,9 @@ export interface BubbleRadii {
 export function bubbleRadii(
   direction: MessageDirection,
   position: MessagePosition = 'single',
+  shape: MessageBubbleProps['shape'] = 'grouped',
 ): BubbleRadii {
-  const cut = position === 'last' || position === 'single';
+  const cut = shape === 'grouped' && hasTail(position);
   const outgoing = direction === 'outgoing';
   return {
     borderTopLeftRadius: BUBBLE_RADIUS,
@@ -332,7 +333,7 @@ export interface BubbleSidePaint {
   text: string;
   /** Time, ticks, "edited" — quiet, and still AA over `fill`. */
   meta: string;
-  /** The reply quote's bar and name, and the link colour. */
+  /** The quoted sender’s name and the link colour. */
   accent: string;
   /** The reply quote's own backing. */
   quoteFill: string;
@@ -364,9 +365,6 @@ export interface MessageBubblePaint {
   reactionText: string;
   reactionMineFill: string;
   reactionMineText: string;
-  reactionMineBorder: string;
-  /** The ring that lifts a reaction pill off the bubble it overlaps. */
-  reactionRing: string;
   /** The keyboard focus ring on web. */
   focusRing: string;
   /** Typing dots and the deleted line. */
@@ -383,6 +381,13 @@ export function resolveMessageBubblePaint(theme: Theme): MessageBubblePaint {
   const onOutgoing = colors.primaryForeground;
   const incomingFill = colors.card;
   const onIncoming = colors.text;
+  // A tint toward the ink is visible even on white or black bubbles. When
+  // that tint would wash out the text, shade away from it instead.
+  const tintedQuote = mixColors(outgoingFill, onOutgoing, 0.16);
+  const outgoingQuoteFill =
+    contrastRatio(tintedQuote, onOutgoing) >= AA
+      ? tintedQuote
+      : mixColors(outgoingFill, readableOn(onOutgoing, ['#000', '#fff']), 0.16);
 
   const outgoing: BubbleSidePaint = {
     fill: outgoingFill,
@@ -390,7 +395,7 @@ export function resolveMessageBubblePaint(theme: Theme): MessageBubblePaint {
     text: onOutgoing,
     meta: legibleInk(outgoingFill, onOutgoing, AA_META),
     accent: legibleInk(outgoingFill, onOutgoing, AA),
-    quoteFill: mixColors(outgoingFill, onOutgoing, 0.16),
+    quoteFill: outgoingQuoteFill,
     overlayFill: 'rgba(0, 0, 0, 0.45)',
     overlayText: 'rgb(255 255 255)',
   };
@@ -422,15 +427,19 @@ export function resolveMessageBubblePaint(theme: Theme): MessageBubblePaint {
     unreadLine: dark
       ? mixColors(background, accent[400], 0.4)
       : mixColors(background, accent[600], 0.35),
-    reactionFill: colors.backgroundTertiary,
+    reactionFill: opaqueReactionFill(colors.backgroundTertiary, background),
     reactionText: colors.text,
-    reactionMineFill: colors.primarySubtle,
+    reactionMineFill: opaqueReactionFill(colors.primarySubtle, background),
     reactionMineText: colors.primarySubtleForeground,
-    reactionMineBorder: dark ? accent[600] : accent[300],
-    reactionRing: background,
     focusRing: accent[500],
     muted: colors.textSecondary,
   };
+}
+
+/** Flatten translucent theme tints once; preserve native adaptive tokens that already give an opaque surface. */
+function opaqueReactionFill(color: string, background: string): string {
+  const alpha = parseRgba(color)?.a ?? 1;
+  return alpha === 1 ? color : mixColors(background, color, alpha);
 }
 
 /** The side a direction paints in. */

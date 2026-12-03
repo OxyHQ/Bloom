@@ -283,6 +283,24 @@ describe('PageFooter', () => {
     }
   });
 
+  it('keeps the chat fade at the bottom when a draft grows', () => {
+    const screen = render(
+      <Providers>
+        <PageFooter testID="footer" safeArea={false} scrimExtent="edge" />
+      </Providers>,
+    );
+    for (const height of [56, 124, 240]) {
+      layout(screen.getByTestId('footer-row'), 390, height);
+      expect(resolvedStyle(screen.getByTestId('footer-scrim').props.style).height).toBe(56);
+      const stops = screen
+        .getByTestId('footer-scrim-gradient')
+        .findAll((node) => String(node.type) === 'Stop');
+      expect(
+        Number(stops.filter((node) => node.props.stopOpacity === 1).slice(-1)[0]?.props.offset),
+      ).toBe(0);
+    }
+  });
+
   it('supports no scrim and stays usable without a measurement provider', () => {
     const screen = render(
       <BloomThemeProvider>
