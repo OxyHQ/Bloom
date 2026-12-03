@@ -181,6 +181,17 @@ pub enum CallRes {
     /// [`TOAST_KINDS`].
     ToastKind(&'static str),
     Navigate,
+    /// `Redirect(to: href)`: a view that draws nothing and, when it appears, replaces the route
+    /// on screen with `href` (expo-router's `<Redirect href>`).
+    Redirect,
+    /// `Slot()`: where a layout draws the route below it, with no navigator of its own
+    /// (expo-router's `<Slot />`).
+    Slot,
+    /// `push(href: "/post/42")`, `replace(href:)`: the language router's move to a path (a web
+    /// URL opened outside the app), beside the standard library's `push(route)` of a `Routable`.
+    NavigateHref {
+        replace: bool,
+    },
     Binding,
     Sleep,
     /// `fail(e)`: `throw e`, an expression (`(() => { throw e; })()` where a value is needed).

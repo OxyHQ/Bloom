@@ -175,6 +175,15 @@ impl Checker<'_> {
                     }
                 }
             }
+            ExprKind::Name(name) if self.href_move(name, call) => {
+                self.out.calls.insert(expr.id, CallRes::NavigateHref { replace: name == "replace" });
+                let href = &call.args[0].value;
+                let ty = self.expr(href, Some(&Ty::Str));
+                if !self.coerce(&ty, &Ty::Str) {
+                    self.mismatch(href.span, &ty, &Ty::Str);
+                }
+                Ty::Unit
+            }
             ExprKind::Name(name) => {
                 // `describe(count: 2)` beside `describe(name:)`: the overload its labels name.
                 let found = match self.lookup(name) {
@@ -282,6 +291,12 @@ impl Checker<'_> {
                         }
                         return if name == "toast" { Ty::Unit } else { Ty::Foreign("Navigation".into()) };
                     }
+                    // `Redirect(to: "/login")`: a view that draws nothing and, when it appears,
+                    // replaces the route on screen with the path (expo-router's `<Redirect href>`).
+                    "Redirect" => return self.redirect(expr, call),
+                    // `Slot()`: where a layout draws the route below it, with no navigator of its
+                    // own (expo-router's `<Slot />`).
+                    "Slot" => return self.slot(expr, call),
                     "fail" => return self.fail(expr, call),
                     "sleep" => {
                         self.out.calls.insert(expr.id, CallRes::Sleep);
@@ -1459,6 +1474,76 @@ impl Checker<'_> {
     /// Positional arguments of fixed types (prelude functions, methods).
     /// Checks the arguments against `params`: whether one is a function that throws (a function
     /// named, or a closure whose `try` nothing in it catches).
+    /// `Slot()`: no arguments; a view (an embedded TS element on TS).
+    fn slot(&mut self, expr: &Expr, call: &Call) -> Ty {
+        self.out.calls.insert(expr.id, CallRes::Slot);
+        if !call.args.is_empty() || call.trailing.is_some() {
+            let span = call
+                .args
+                .first()
+                .map_or_else(|| call.trailing.as_deref().map_or(call.callee.span, |c| c.span), |a| a.span);
+            self.report(
+                Diagnostic::error("B0207", span, "`Slot` takes no arguments")
+                    .label("the route below the layout is what it draws")
+                    .help("write `Slot()`")
+                    .spec("9-navigation"),
+            );
+        }
+        for arg in &call.args {
+            self.expr(&arg.value, None);
+        }
+        if let Some(trailing) = &call.trailing {
+            self.closure(trailing, None, false);
+        }
+        Ty::View(Some("embed"))
+    }
+
+    /// `Redirect(to: href)`: one `to:`, a `String` path; a view (an embedded TS element on TS).
+    fn redirect(&mut self, expr: &Expr, call: &Call) -> Ty {
+        self.out.calls.insert(expr.id, CallRes::Redirect);
+        let well_formed = call.trailing.is_none()
+            && matches!(call.args.as_slice(), [arg] if !arg.spread && arg.label.as_ref().is_some_and(|l| l.name == "to"));
+        if !well_formed {
+            let span = call.args.first().map_or(call.callee.span, |a| a.span);
+            self.report(
+                Diagnostic::error("B0207", span, "`Redirect` takes one argument, `to:`, the path to go to")
+                    .label("not `to: path`")
+                    .help("write `Redirect(to: \"/login\")`")
+                    .spec("9-navigation"),
+            );
+        }
+        for arg in &call.args {
+            let ty = self.expr(&arg.value, Some(&Ty::Str));
+            if well_formed && !self.coerce(&ty, &Ty::Str) {
+                self.mismatch(arg.value.span, &ty, &Ty::Str);
+            }
+        }
+        if let Some(trailing) = &call.trailing {
+            self.closure(trailing, None, false);
+        }
+        Ty::View(Some("embed"))
+    }
+
+    /// `push(href: path)`, `replace(href: path)`: the language router's moves, unless a function
+    /// of that name in scope takes an `href:` itself (the file's own wins). The standard library's
+    /// `push(route)` of a `Routable` takes its route unlabelled, so the label tells them apart.
+    fn href_move(&self, name: &str, call: &Call) -> bool {
+        if !matches!(name, "push" | "replace")
+            || call.trailing.is_some()
+            || !matches!(call.args.as_slice(), [arg] if !arg.spread && arg.label.as_ref().is_some_and(|l| l.name == "href"))
+        {
+            return false;
+        }
+        let own = |ty: &Ty| match self.resolve(ty) {
+            Ty::Fn(f) => f.params.iter().any(|p| p.labelled && p.name.as_deref() == Some("href")),
+            _ => false,
+        };
+        match self.lookup(name) {
+            Some(local) => !own(&self.out.locals[local].ty),
+            None => true,
+        }
+    }
+
     fn positional(&mut self, call: &Call, params: &[Ty]) -> bool {
         self.positional_in(call, params, false)
     }

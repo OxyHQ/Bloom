@@ -213,7 +213,7 @@ impl Emitter<'_> {
         Frag::of("undefined")
     }
 
-    fn dom_unsupported(&mut self, span: Span, what: impl Into<String>) -> Frag {
+    pub(super) fn dom_unsupported(&mut self, span: Span, what: impl Into<String>) -> Frag {
         let what = what.into();
         self.dom_error(
             "B0960",
@@ -1487,6 +1487,10 @@ impl Emitter<'_> {
                 out
             }
             CallRes::Component => self.dom_component(expr, call),
+            CallRes::Redirect => {
+                self.dom_unsupported(call.callee.span, "`Redirect(to:)` (the router's redirect)")
+            }
+            CallRes::Slot => self.dom_unsupported(call.callee.span, "`Slot()` (the router's slot)"),
             _ => return None,
         })
     }
@@ -1732,6 +1736,11 @@ impl Emitter<'_> {
     /// `effect { … }` (`.onAppear`, `.onDisappear`): after the view is drawn, again when what it
     /// reads (or its `id:`) changes; its `defer`s are its cleanup.
     fn dom_effect(&mut self, e: &EffectDecl) {
+        if e.focus {
+            let _ = self
+                .dom_unsupported(e.keyword, "`.onScreenFocus`/`.onScreenBlur` (the router's screen focus)");
+            return;
+        }
         let effect = self.dom_import("$effect");
         let deps = match &e.id {
             Some(Expr { kind: ExprKind::Unit, .. }) => Some(Frag::of("() => []")),

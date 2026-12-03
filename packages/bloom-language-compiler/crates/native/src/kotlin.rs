@@ -220,6 +220,9 @@ struct Emitter<'a> {
     problems: Vec<Problem>,
     /// The view being emitted uses `task { }`: it needs a coroutine scope.
     needs_scope: bool,
+    /// The view moves with `push(href:)` / `replace(href:)`: it reads the navigator and the URL
+    /// opener (`Environment.navigator`, `Environment.openUri`) where it draws.
+    needs_navigator: bool,
     /// Names bound in the current function to their Bloom types, where known (receivers).
     locals: Vec<HashMap<String, String>>,
     /// `$0` in the closure being emitted is Kotlin's `it`.
@@ -661,6 +664,7 @@ impl<'a> Emitter<'a> {
             file,
             problems: Vec::new(),
             needs_scope: false,
+            needs_navigator: false,
             locals: vec![HashMap::new()],
             shorthand_it: false,
             fresh: 0,
@@ -3484,6 +3488,7 @@ impl<'a> Emitter<'a> {
 
     fn view_text_in(&mut self, vis: &str, v: &ViewDecl) -> String {
         self.needs_scope = false;
+        self.needs_navigator = false;
         let mut props = Vec::new();
         let mut scope = HashMap::new();
         for p in v.params.iter().flatten() {
@@ -3623,11 +3628,19 @@ impl<'a> Emitter<'a> {
                 Member::Effect(e) => {
                     // A `return` in it leaves the effect's lambda: `return@LaunchedEffect`; its top-level
                     // `defer`s are its cleanup.
-                    let saved = self.return_label.replace("LaunchedEffect".into());
+                    // `.onScreenFocus`/`.onScreenBlur`: the runtime's `ScreenFocusEffect` runs the body
+                    // each time the screen comes into focus and cancels it (its `defer`s) when it
+                    // loses it (core42's `screen-focus-kotlin-spec.md`).
+                    let label = if e.focus { "ScreenFocusEffect" } else { "LaunchedEffect" };
+                    let saved = self.return_label.replace(label.into());
                     let outer = self.effect_body.replace(2);
                     let inner = self.block(&e.body.stmts, 2, Mode::Unit);
                     self.effect_body = outer;
                     self.return_label = saved;
+                    if e.focus {
+                        let _ = writeln!(body, "  ScreenFocusEffect {{\n{inner}  }}");
+                        continue;
+                    }
                     let key = match &e.id {
                         Some(id) if !matches!(id.kind, ExprKind::Unit) => self.expr(id),
                         _ => "Unit".into(),
@@ -3644,6 +3657,11 @@ impl<'a> Emitter<'a> {
         self.dropped_refs.clear();
         self.locals.pop();
         let scope_line = if self.needs_scope { "  val scope = rememberBloomScope()\n" } else { "" };
+        let navigator_line = if self.needs_navigator {
+            "  val bloomNavigator = Environment.navigator\n  val bloomOpenUri = Environment.openUri\n"
+        } else {
+            ""
+        };
         // A stateless one-node view (the TypeScript backend's `inlineView`) is an inline
         // composable: no restart scope or skipping of its own, its body drawn in its caller's,
         // as it costs no component on React Native. Its lambdas are `noinline` (they are passed
@@ -3666,7 +3684,7 @@ impl<'a> Emitter<'a> {
         };
         let (generics, where_clause) = self.view_type_params(v);
         format!(
-            "@Composable\n{vis}{head}fun {generics}{}({}){where_clause} {{\n{scope_line}{body}{drawn}}}\n",
+            "@Composable\n{vis}{head}fun {generics}{}({}){where_clause} {{\n{scope_line}{navigator_line}{body}{drawn}}}\n",
             v.name.name,
             props.join(", ")
         )
@@ -5311,6 +5329,24 @@ impl<'a> Emitter<'a> {
             }
             // A view value (a prop of type `View`): drawn by calling it.
             ExprKind::Name(n) if matches!(self.ty_of(e), Some(Ty::View(_))) => format!("{p}{}()\n", kw(n)),
+            // `Redirect(to: href)`: draws nothing; once it appears, the runtime's navigator puts the
+            // path in place of the route in front (expo-router's `<Redirect href>`). The navigator
+            // and the path are read in the composition, the replace runs in the effect.
+            ExprKind::Call(call)
+                if self.file.checked.calls.get(&e.id) == Some(&bloom_lang::backend::CallRes::Redirect) =>
+            {
+                let href = call.args.first().map_or_else(|| "\"/\"".to_string(), |a| self.expr(&a.value));
+                format!(
+                    "{p}run {{\n{p}  val bloomRedirectNavigator = Environment.navigator\n{p}  val bloomRedirectTo = {href}\n{p}  LaunchedEffect(Unit) {{ bloomRedirectNavigator.replace(bloomRedirectTo) }}\n{p}}}\n"
+                )
+            }
+            // `Slot()`: where a layout draws the route below it; the runtime's `Slot()` composable
+            // (core42's `slot-kotlin-spec.md`).
+            ExprKind::Call(_)
+                if self.file.checked.calls.get(&e.id) == Some(&bloom_lang::backend::CallRes::Slot) =>
+            {
+                format!("{p}Slot()\n")
+            }
             _ => match self.view_expr(e, indent, modifier) {
                 Some(text) => text,
                 // A node of Bloom's the runtime does not draw yet (`Header`): reported.
@@ -8297,6 +8333,24 @@ impl<'a> Emitter<'a> {
             return self.call(_e, &plain);
         }
         match self.file.checked.calls.get(&_e.id) {
+            // `push(href: "/post/42")`, `replace(href:)`: the runtime navigator's move, read where
+            // the view draws; a web URL opens outside the app (`\.openURL`'s opener).
+            Some(bloom_lang::backend::CallRes::NavigateHref { replace }) => {
+                let move_name = if *replace { "replace" } else { "push" };
+                if !self.in_view {
+                    return self.unsupported(
+                        call.callee.span,
+                        format!(
+                            "`{move_name}(href:)` outside a view (the navigator is read where a view draws)"
+                        ),
+                    );
+                }
+                self.needs_navigator = true;
+                let href = call.args.first().map_or_else(|| "\"/\"".to_string(), |a| self.expr(&a.value));
+                return format!(
+                    "run {{ val bloomHref = {href}; if (bloomHref.startsWith(\"http://\") || bloomHref.startsWith(\"https://\")) {{ bloomOpenUri(bloomHref) }} else {{ bloomNavigator.{move_name}(bloomHref) }}; Unit }}"
+                );
+            }
             // `Int(exactly: x)`: `x` when it is a whole number in `Int`'s range, else `none`.
             Some(bloom_lang::backend::CallRes::Exactly) if call.args.len() == 1 => {
                 return format!("bloomExactly(({}).toDouble())", self.expr(&call.args[0].value));
