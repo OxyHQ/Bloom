@@ -5025,7 +5025,7 @@ impl<'a> Emitter<'a> {
             ExprKind::List(items) => {
                 let items: Vec<Frag> = items.iter().map(|i| self.expr(i)).collect();
                 let list = Frag::join(items, ", ").wrap("[", "]");
-                if self.options.dev { list.wrap("Object.freeze(", ")") } else { list }
+                self.array_literal(expr.id, list)
             }
             ExprKind::Record(entries) => match self.ck.calls.get(&expr.id) {
                 Some(CallRes::Struct(def)) => {
@@ -5401,6 +5401,15 @@ impl<'a> Emitter<'a> {
         out
     }
 
+    /// Preserve dev freezes for value arrays, except fresh storage that is written in place.
+    fn array_literal(&self, id: ExprId, list: Frag) -> Frag {
+        if self.options.dev && !self.cow.writable_arrays.contains(&id) {
+            list.wrap("Object.freeze(", ")")
+        } else {
+            list
+        }
+    }
+
     /// The items of one operand of an array `+`, in place.
     fn concat_parts(&mut self, operand: &Expr, parts: &mut Vec<Frag>) {
         match &operand.kind {
@@ -5520,7 +5529,7 @@ impl<'a> Emitter<'a> {
             self.concat_parts(lhs, &mut parts);
             self.concat_parts(rhs, &mut parts);
             let list = Frag::join(parts, ", ").wrap("[", "]");
-            return if self.options.dev { list.wrap("Object.freeze(", ")") } else { list };
+            return self.array_literal(expr.id, list);
         }
         // A range read as a value: its bounds (`for` and `.map` build none, and its sequence
         // members read its array, built once).
