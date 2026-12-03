@@ -586,9 +586,10 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         };
         match &import.source {
             Source::Target(_) | Source::Npm(_) => {
-                for file_path in files.unwrap_or_default() {
+                let files = files.unwrap_or_default();
+                for file_path in &files {
                     out.reads.push(file_path.clone());
-                    for (name, access, _) in &summary(&file_path).items {
+                    for (name, access, _) in &summary(file_path).items {
                         if *access == Access::Public {
                             offer(
                                 &mut offered,
@@ -609,8 +610,8 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
                 }
                 // What its files re-export (`public import { X } from "…"`), unless one of its
                 // files declares that name public itself: the module's public names too.
-                for file_path in graph.files_for(*t, options.native) {
-                    for (name, _) in &summary(&file_path).reexports {
+                for file_path in &files {
+                    for (name, _) in &summary(file_path).reexports {
                         let declared = offered.get(name).is_some_and(|offers| {
                             offers
                                 .iter()
