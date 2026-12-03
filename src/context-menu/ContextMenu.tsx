@@ -58,7 +58,7 @@ import { LensTrigger, useLensMenu } from '../floating/lens/use-lens-menu';
 import type { FloatingAnchor } from '../floating/types';
 import { usePopupSurface } from '../platform-surface/context';
 import { useRestoreAccessibilityFocus } from '../hooks/use-accessibility-focus';
-import { ContextMenuProvider, useContextMenu } from './context';
+import { ContextMenuHold, ContextMenuProvider, useContextMenu } from './context';
 import { pointAnchor, useControlledAnchor } from './shared';
 import type { ContextMenuContentProps, ContextMenuProps, ContextMenuTriggerProps } from './types';
 import { useMessages } from '../locale/messages';
@@ -164,23 +164,26 @@ export function ContextMenuTrigger({
   // caller's `anchorRef`, which is where the LAST menu hung: a controlled
   // caller re-anchors it from this frame if it wants it elsewhere.)
   const lens = menu.lens;
+  const openFromTrigger = useCallback(() => {
+    if (disabled) return;
+    if (lens) {
+      void lens.nativeRef.current?.open();
+      return;
+    }
+    const view = triggerRef?.current;
+    if (!view) {
+      openAt(null);
+      return;
+    }
+    view.measureInWindow((x, y, width, height) =>
+      openAt({ top: y, bottom: y + height, left: x, right: x + width }),
+    );
+  }, [disabled, openAt, triggerRef, lens]);
   const onAccessibilityAction = useCallback(
     (event: AccessibilityActionEvent) => {
-      if (disabled || event.nativeEvent.actionName !== LONG_PRESS_ACTION) return;
-      if (lens) {
-        void lens.nativeRef.current?.open();
-        return;
-      }
-      const view = triggerRef?.current;
-      if (!view) {
-        openAt(null);
-        return;
-      }
-      view.measureInWindow((x, y, width, height) =>
-        openAt({ top: y, bottom: y + height, left: x, right: x + width }),
-      );
+      if (event.nativeEvent.actionName === LONG_PRESS_ACTION) openFromTrigger();
     },
-    [disabled, openAt, triggerRef, lens],
+    [openFromTrigger],
   );
   const accessibilityActions = useMemo(
     () => (disabled ? undefined : [{ name: LONG_PRESS_ACTION, label: messages.showMenu }]),
@@ -254,11 +257,16 @@ export function ContextMenuTrigger({
       {asChild ? children : <LongPressArea>{children}</LongPressArea>}
     </TriggerSlot>
   );
-  if (!lens || !getNativeLens()) return trigger;
   return (
-    <LensTrigger lens={lens} opensOnTap={false} triggerLens={false} tone="neutral">
-      {trigger}
-    </LensTrigger>
+    <ContextMenuHold.Provider value={disabled ? undefined : openFromTrigger}>
+      {lens && getNativeLens() ? (
+        <LensTrigger lens={lens} opensOnTap={false} triggerLens={false} tone="neutral">
+          {trigger}
+        </LensTrigger>
+      ) : (
+        trigger
+      )}
+    </ContextMenuHold.Provider>
   );
 }
 
