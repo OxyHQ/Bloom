@@ -19,8 +19,10 @@ import Testing
   }
 
   static var platform: String {
-    #if canImport(Darwin)
-    return "apple"
+    #if os(macOS)
+    return "macos-\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)"
+    #elseif os(iOS)
+    return "ios-\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)"
     #else
     return "linux"
     #endif
