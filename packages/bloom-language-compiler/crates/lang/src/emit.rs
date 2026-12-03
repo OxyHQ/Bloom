@@ -3889,8 +3889,12 @@ impl<'a> Emitter<'a> {
             Cond::Let(pattern, value) => {
                 let subject = self.subject(value, &[pattern]);
                 let value_ty = self.ck.pattern_tys.get(&value.span).cloned().unwrap_or(Ty::Unknown);
-                // `if let v = optional` unwraps; any other pattern matches.
-                if let (PatternKind::Bind(name), Ty::Option(_)) = (&pattern.kind, &value_ty) {
+                // `if let v = optional` unwraps (so does a TS value Bloom does not map, which may be
+                // `undefined`: `if let p = state.panels[host]` of a `Readonly<Record<…>>`); any
+                // other pattern matches.
+                if let PatternKind::Bind(name) = &pattern.kind
+                    && unwrapped(&value_ty)
+                {
                     self.alias(name, &subject);
                     return Frag::of(format!("{subject} != null"));
                 }
@@ -3930,7 +3934,9 @@ impl<'a> Emitter<'a> {
                 let assigned = self.in_place(value);
                 let mut set = Frag::of(format!("({name} = "));
                 set.f(assigned).s(")");
-                if let (true, PatternKind::Bind(bound), Ty::Option(_)) = (unwraps, &pattern.kind, &value_ty) {
+                if let (true, PatternKind::Bind(bound)) = (unwraps, &pattern.kind)
+                    && unwrapped(&value_ty)
+                {
                     self.alias(bound, &name);
                     set.s(" != null");
                     return set;
@@ -11809,4 +11815,10 @@ fn argb_hex(argb: u32) -> String {
     } else {
         format!("#{:06x}{alpha:02x}", argb & 0xff_ffff)
     }
+}
+
+/// What `if let v = value` tests for `null`: an optional, and a value of a TS type Bloom does not
+/// map (`Foreign`, or unknown), which TS may give as `undefined` though Bloom cannot see it.
+fn unwrapped(ty: &Ty) -> bool {
+    matches!(ty, Ty::Option(_) | Ty::Foreign(_) | Ty::Unknown)
 }
