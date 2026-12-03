@@ -321,6 +321,7 @@ jobs:
         run: |
           (cd packages/bloom-language-compiler && bun run build:addon)
           node scripts/generate-chat-composer.mjs --check
+          node scripts/generate-typing-wave.mjs --check
           (cd packages/bloom-language && bun run build && bun run typescript && bun run test:unit)
           for package in packages/bloom-language-compiler packages/bloom-data packages/bloom-language-codemod; do
             (cd "$package" && bun run --if-present build && bun run typescript && bun run test)

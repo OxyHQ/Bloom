@@ -119,6 +119,9 @@ export interface UnreadBadgeProps {
 //  TypingDots
 // ---------------------------------------------------------------------------
 
+/** Internal artwork shared by the writing row and its platform renderers. */
+export type TypingWaveProps = { size: number; color: string; animate: boolean };
+
 export interface TypingDotsProps {
   /** Dot diameter in px. Default `6`. */
   size?: number;

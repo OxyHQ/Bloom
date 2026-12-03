@@ -1,0 +1,31 @@
+// Geometry is in units of the dot diameter. Positions are measured from the leading edge.
+public let typingDotCount = 3
+public let typingDurationMS = 900
+public let typingStaggerMS = 150
+public let typingLift = 0.55
+public let typingRestOpacity = 0.45
+
+public func typingDotGap(_ diameter: Double) -> Double {
+  max(2.0, (diameter * 0.5).rounded())
+}
+
+public func typingWidth(_ diameter: Double) -> Double {
+  let gaps = typingDotCount - 1
+  return diameter * Double(typingDotCount) + typingDotGap(diameter) * Double(gaps)
+}
+
+public func typingHeight(_ diameter: Double) -> Double {
+  (diameter * (1.0 + typingLift)).ceil()
+}
+
+// A third of the cycle rises, a third falls, and the final third rests. The
+// quadratic ease is symmetric and shares its endpoints exactly between cycles.
+public func typingProgress(_ elapsedMS: Double, _ dot: Int) -> Double {
+  let delay = dot * typingStaggerMS
+  let shifted = elapsedMS - Double(delay)
+  if shifted <= 0.0 { return 0.0 }
+  let phase = (shifted % Double(typingDurationMS)) * 3.0 / Double(typingDurationMS)
+  if phase >= 2.0 { return 0.0 }
+  let leg = phase <= 1.0 ? phase : 2.0 - phase
+  return leg <= 0.5 ? 2.0 * leg * leg : 1.0 - 2.0 * (1.0 - leg) * (1.0 - leg)
+}
