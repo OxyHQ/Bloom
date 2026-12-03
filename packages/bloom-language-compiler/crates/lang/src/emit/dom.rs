@@ -1126,7 +1126,7 @@ impl Emitter<'_> {
                 Cond::Let(pattern, value) => {
                     let PatternKind::Bind(name) = &pattern.kind else { return None };
                     let ty = self.ck.pattern_tys.get(&value.span).cloned().unwrap_or(Ty::Unknown);
-                    if !matches!(ty, Ty::Option(_)) {
+                    if !super::unwrapped(&ty) {
                         return None;
                     }
                     let value_reactive = self.dom_reactive(value);
