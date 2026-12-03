@@ -1,0 +1,46 @@
+> set ["design","u1","a"] {"theme":"light","bio":true}
+> set ["design","u1","b"] {"theme":"light"}
+> set ["design","u2"] {"theme":"light"}
+> set ["design","u1","none"] null
+> fetcher slow manual
+> observe empty ["design","u1","empty"] slow
+call slow #1
+> fetcher pages value "p"
+> paged feed ["design","u1","feed"] pages last=0
+call pages #1 page=0
+> view feed
+feed: pages=["p"] params=[0] end stale error=none updated=+0
+> updatewhere ["design","u1"] none
+> get ["design","u1","a"]
+["design","u1","a"] = {"theme":"light","bio":true}
+> updatewhere ["design","u1"] merge {"theme":"dark"}
+> get ["design","u1","a"]
+["design","u1","a"] = {"theme":"dark","bio":true}
+> get ["design","u1","b"]
+["design","u1","b"] = {"theme":"dark"}
+> get ["design","u2"]
+["design","u2"] = {"theme":"light"}
+> get ["design","u1","none"]
+["design","u1","none"] = none
+> view empty
+empty: value=none loading stale fetching error=none updated=none
+> view feed
+feed: pages=["p"] params=[0] end stale error=none updated=+0
+> fetcher save manual
+> mutate m1 ["save"] "x" save optimisticwhere=["design","u1"]:{"theme":"blue"}
+call save #1
+> get ["design","u1","a"]
+["design","u1","a"] = {"theme":"blue","bio":true}
+> get ["design","u1","b"]
+["design","u1","b"] = {"theme":"blue"}
+> reject save "no"
+> await m1
+m1: error "no"
+> get ["design","u1","a"]
+["design","u1","a"] = {"theme":"dark","bio":true}
+> get ["design","u1","b"]
+["design","u1","b"] = {"theme":"dark"}
+> view feed
+feed: pages=["p"] params=[0] end stale error=none updated=+0
+> drop empty
+> drop feed

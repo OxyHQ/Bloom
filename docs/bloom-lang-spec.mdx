@@ -2042,7 +2042,8 @@ placeholder), `isStale`, `updatedAt`, `isFetching`, `isRefetching`, `error`, `is
 `loadMore()` besides. A key is `[JSONValue]` (strings, numbers, Booleans, and `JSONValue.null`,
 JSON's `null`, where TS writes `null`: `none` is `undefined`, which a prefix match tells apart; on
 the right of `??` it stays `null`), compared by value;
-`QueryCache.shared` (`get`, `set`, `update(key) { old in … }`, `invalidate(_:)` by prefix,
+`QueryCache.shared` (`get`, `set`, `update(key) { old in … }`, `update(where:) { value in … }` over
+every matching key holding a value, `invalidate(_:)` by prefix,
 `invalidate(exactly:)`, `invalidate(where:)`, `refetch`, `cancel`, `remove`, `fetch(spec)`,
 `prefetch(spec)`, `pending(key)`) reads and writes it. A paged key holds a `Paged<T>` (`pages`,
 `pageParams`, TanStack's `InfiniteData`); when `T: PageOfItems` (`items` and

@@ -3,7 +3,7 @@ import { c as $c } from "react/compiler-runtime";
 import { Button, HStack, ScrollView, Text, VStack, useLatest, view } from "@oxy.so/bloom-language/core";
 import { useState } from "react";
 import { refreshAction } from "../../.bloom/std/Bloom/Concurrency.bloom";
-import { type PageOfItems, type Mutation, type Paged, type QueryCache, type PagedQueryState, usePagedQuery, Mutation$$init, Mutation$start, Paged$mapItems, QueryCache$$shared, QueryCache$refetch, QueryCache$update } from "../../.bloom/std/Bloom/Data.bloom";
+import { type PageOfItems, type Mutation, type Paged, type QueryCache, type PagedQueryState, usePagedQuery, Mutation$$init, Mutation$start, Paged$mapItems, QueryCache$$shared, QueryCache$refetch, QueryCache$update$0$_$_ } from "../../.bloom/std/Bloom/Data.bloom";
 import { Duration$$seconds } from "../../.bloom/std/Bloom/Time.bloom";
 import { type MentionAPI, MentionAPI$get, MentionAPI$post } from "../API/MentionAPI.bloom";
 import { type FeedPage, type Post, FeedPage$$self, Post$liked } from "../Posts/Post.bloom";
@@ -18,7 +18,7 @@ return pages.flatMap(($0: FeedPage) => $0.items);
 }
 
 const $fn0 = (last: FeedPage, pages: readonly FeedPage[]) => last.hasMore ? last.nextCursor : undefined;
-const $fn2 = (cache: QueryCache, id: string) => QueryCache$update(cache, ["feed", "home"], (feed: Paged<FeedPage> | undefined) => (feed == null ? undefined : Paged$mapItems(feed, ($0: Post) => ($0.id === id) ? Post$liked($0, !$0.isLiked) : $0, FeedPage$$PageOfItems)));
+const $fn2 = (cache: QueryCache, id: string) => QueryCache$update$0$_$_(cache, ["feed", "home"], (feed: Paged<FeedPage> | undefined) => (feed == null ? undefined : Paged$mapItems(feed, ($0: Post) => ($0.id === id) ? Post$liked($0, !$0.isLiked) : $0, FeedPage$$PageOfItems)));
 const $fn4 = async () => await (QueryCache$refetch(QueryCache$$shared, ["feed", "home"]));
 export interface KeyedHomeFeedProps {
   readonly api: MentionAPI;

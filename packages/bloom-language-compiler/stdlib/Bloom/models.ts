@@ -807,6 +807,14 @@ export function queryUpdate<T>(
   cache.set<T>(key, change);
 }
 
+export function queryUpdateWhere<T>(
+  cache: QueryCache,
+  matches: (key: QueryKey) => boolean,
+  change: (old: T) => T | undefined,
+): void {
+  cache.updateWhere<T>(matches, change);
+}
+
 export function queryInvalidate(
   cache: QueryCache,
   key: QueryKey | undefined,

@@ -338,6 +338,33 @@ describe('.bloom → TS', () => {
     expect(ts.out.result.data).toEqual({ liked: false });
   });
 
+  it("updateWhere takes in the client's keys it lacks, paints both caches, and a rollback restores the client's", async () => {
+    const { calls, fetch } = server();
+    // One key only TS reads (no Bloom entry), one only Bloom holds, one TS key of another user.
+    const ts = tsQuery(['design', 'u1', 'ts'], fetch('ts'));
+    client.setQueryData(['design', 'u2'], { theme: 'light' });
+    cache.set(['design', 'u1', 'bloom'], { theme: 'light' });
+    await flush();
+    calls[0]?.resolve({ theme: 'light', bio: true });
+    await flush();
+    const u1 = (key: QueryKey) => key[0] === 'design' && key[1] === 'u1';
+    const record = cache.optimistic(() =>
+      cache.updateWhere<{ theme: string }>(u1, (design) => ({ ...design, theme: 'dark' })),
+    );
+    await flush();
+    expect(ts.out.result.data).toEqual({ theme: 'dark', bio: true });
+    expect(client.getQueryData(['design', 'u1', 'bloom'])).toEqual({ theme: 'dark' });
+    expect(client.getQueryData(['design', 'u2'])).toEqual({ theme: 'light' });
+    cache.rollback(record);
+    await flush();
+    // The pulled key was not the change's: it is restored, not removed.
+    expect(ts.out.result.data).toEqual({ theme: 'light', bio: true });
+    expect(client.getQueryData(['design', 'u1', 'ts'])).toEqual({ theme: 'light', bio: true });
+    expect(cache.get(['design', 'u1', 'ts'])).toEqual({ theme: 'light', bio: true });
+    expect(client.getQueryData(['design', 'u1', 'bloom'])).toEqual({ theme: 'light' });
+    expect(calls).toHaveLength(1);
+  });
+
   it('a .bloom cancel stops a TS read in flight', async () => {
     const { calls, fetch } = server();
     const bloom = bloomQuery(['me'], fetch('bloom'));
