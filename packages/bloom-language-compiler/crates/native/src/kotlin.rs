@@ -5890,8 +5890,7 @@ impl<'a> Emitter<'a> {
             return self.expr(e);
         }
         let Some(chain) = unwind(e).filter(|c| c.name == "Sidebar") else {
-            return self
-                .unsupported(e.span, "a `.sidebar` other than `Sidebar()…` on the native host");
+            return self.unsupported(e.span, "a `.sidebar` other than `Sidebar()…` on the native host");
         };
         if !chain.call.args.is_empty() || chain.call.trailing.is_some() {
             self.unsupported(
