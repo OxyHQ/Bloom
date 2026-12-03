@@ -1,4 +1,5 @@
 import { useMenuDensity } from './use-menu-density';
+import { MenuRowWeb } from './menu-row-web';
 import { useMenuRowAlignment } from './menu-row-alignment';
 import { KEYBOARD_ACTIVATION, type PopupSubmenu, usePopupNavigationRow } from './popup-navigation';
 /**
@@ -46,6 +47,7 @@ import {
 
 import { AriaPressable, type WebAriaProps } from '../styles/aria-hosts';
 import { useInteractionState } from '../hooks/use-interaction-state';
+import { animation } from '../styles/tokens';
 import { FOCUS_SETTLE_MS } from '../hooks/use-accessibility-focus';
 import {
   ROW_DISABLED_DIM_STYLE,
@@ -63,7 +65,7 @@ import type { WebCssStyle } from '../styles/web-view-style';
 import type { BloomIconComponent } from '../icons/icon-component';
 
 /**
- * The row highlight's `transition-colors` (150ms). Web only: on
+ * Use the shortest Bloom colour transition when the pointer crosses rows. On
  * native a style transition is not something a `Pressable` animates, and the
  * highlight is a press flash there anyway.
  */
@@ -71,7 +73,7 @@ const ROW_TRANSITION: WebCssStyle | null =
   Platform.OS === 'web'
     ? {
         transitionProperty: 'background-color',
-        transitionDuration: '150ms',
+        transitionDuration: `${animation.duration.instant}ms`,
         transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
       }
     : null;
@@ -82,11 +84,13 @@ const ROW_TRANSITION: WebCssStyle | null =
  * shortcut, check, radio dot and chevron. Null while the row is not highlighted
  * with the accent, where each part keeps its own colour.
  */
-const MenuRowInkContext = createContext<string | null>(null);
+const CSS_INK = Symbol('web menu ink');
+const MenuRowInkContext = createContext<string | typeof CSS_INK | null>(null);
 MenuRowInkContext.displayName = 'BloomMenuRowInkContext';
 
-export function useMenuRowInk(): string | null {
-  return useContext(MenuRowInkContext);
+export function useMenuRowInk(fallback: string): string {
+  const ink = useContext(MenuRowInkContext);
+  return ink === CSS_INK ? `var(--bloom-menu-ink, ${fallback})` : (ink ?? fallback);
 }
 
 /**
@@ -94,9 +98,9 @@ export function useMenuRowInk(): string | null {
  * glyph size, in the row's ink while the accent highlights it, else `fill`.
  */
 export function MenuRowGlyph({ Icon, fill }: { Icon: BloomIconComponent; fill: string }) {
-  const ink = useMenuRowInk();
+  const ink = useMenuRowInk(fill);
   const density = useMenuDensity();
-  return <Icon width={density.glyphSize} height={density.glyphSize} fill={ink ?? fill} />;
+  return <Icon width={density.glyphSize} height={density.glyphSize} fill={ink} />;
 }
 
 /**
@@ -195,10 +199,8 @@ function safeMatches(
 /**
  * One menu row.
  *
- * The highlight rides component state rather than the CSS `:hover` pseudo-class,
- * which is both what the target does (Radix's `data-[highlighted]` is a JS-driven
- * roving highlight, not `:hover`) and the only mechanism that behaves the same on
- * a platform with no pointer at all.
+ * The web's ordinary actions paint pointer and keyboard states in CSS. Native and controlled
+ * suggestion rows retain their press, focus and selection model.
  */
 export function MenuRowShell({
   nativeID,
@@ -266,6 +268,15 @@ export function MenuRowShell({
       selected ||
       current);
 
+  const webAction =
+    Platform.OS === 'web' &&
+    !controlledHighlight &&
+    !onLayout &&
+    !onPointerMove &&
+    !onHoverChange &&
+    !navigation.inPopup &&
+    role !== 'option';
+  const MenuActionHost = webAction ? MenuRowWeb : AriaPressable;
   // A desktop platform highlights with the accent, and everything on the row takes its ink.
   const active = highlighted ? palette.rowActive : null;
   const labelColor = disabled
@@ -286,8 +297,16 @@ export function MenuRowShell({
       }
     : null;
 
+  const labelInk = webAction ? `var(--bloom-menu-ink, ${labelColor})` : labelColor;
   return (
-    <AriaPressable
+    <MenuActionHost
+      {...(webAction
+        ? {
+            selected: selected || current,
+            activeFill: palette.rowActive?.fill ?? palette.rowHighlight,
+            activeInk: palette.rowActive?.text,
+          }
+        : null)}
       ref={navigation.inPopup ? rowRef : undefined}
       nativeID={nativeID}
       onLayout={onLayout}
@@ -360,7 +379,11 @@ export function MenuRowShell({
               : null,
         ROW_TRANSITION,
         {
-          backgroundColor: highlighted ? (active?.fill ?? palette.rowHighlight) : 'transparent',
+          backgroundColor: webAction
+            ? 'var(--bloom-menu-fill, transparent)'
+            : highlighted
+              ? (active?.fill ?? palette.rowHighlight)
+              : 'transparent',
           ...desktopGeometry,
           ...(density.rowRadius != null ? { borderRadius: density.rowRadius } : null),
           // The arrow, not the hand (`ROW_CURSOR.desktop`): native spells it `auto`.
@@ -378,7 +401,7 @@ export function MenuRowShell({
       ]}
       testID={testID}
     >
-      <MenuRowInkContext.Provider value={active?.text ?? null}>
+      <MenuRowInkContext.Provider value={webAction ? CSS_INK : (active?.text ?? null)}>
         {indicator !== undefined ? (
           <View
             pointerEvents="none"
@@ -421,14 +444,10 @@ export function MenuRowShell({
                 ? [
                     DESKTOP_ROW_TEXT_STYLE,
                     { ...density.rowType, ...MENU_FONT_FAMILY },
-                    { color: labelColor },
+                    { color: labelInk },
                     DESKTOP_LABEL_FLEX,
                   ]
-                : [
-                    ROW_TEXT_STYLE,
-                    { ...density.rowType, ...MENU_FONT_FAMILY },
-                    { color: labelColor },
-                  ]
+                : [ROW_TEXT_STYLE, { ...density.rowType, ...MENU_FONT_FAMILY }, { color: labelInk }]
             }
           >
             {title}
@@ -440,7 +459,7 @@ export function MenuRowShell({
           on a direct flex child of the row, and a slot view would absorb them. */}
         {trailing}
       </MenuRowInkContext.Provider>
-    </AriaPressable>
+    </MenuActionHost>
   );
 }
 

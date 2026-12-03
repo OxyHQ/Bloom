@@ -43,17 +43,22 @@ function CallMinimisedPillComponent({
   statusText,
   mode = 'voice',
   muted = false,
+  muteDisabled,
   onMutedChange,
   onExpand,
   onEndCall,
   accentColor,
+  surface,
   labels,
   style,
   testID,
 }: CallMinimisedPillProps) {
   const { messages } = useMessages(CALL_UI_MESSAGES);
   const theme = useTheme();
-  const paint = useMemo(() => resolveCallPaint(theme, accentColor), [theme, accentColor]);
+  const paint = useMemo(
+    () => resolveCallPaint(theme, accentColor, surface),
+    [theme, accentColor, surface],
+  );
   const { state: hovered, onIn, onOut } = useInteractionState();
   const l = { ...messages.controls, ...labels };
   const expandLabel =
@@ -151,7 +156,9 @@ function CallMinimisedPillComponent({
               activeIcon={RiMicOffFill}
               label={muted ? l.unmute : l.mute}
               active={muted}
+              disabled={muteDisabled}
               size="sm"
+              surface={surface}
               accentColor={accentColor}
               onPress={() => onMutedChange(!muted)}
               testID={testID ? `${testID}-mute` : undefined}
@@ -163,6 +170,7 @@ function CallMinimisedPillComponent({
               label={l.endCall}
               tone="end"
               size="sm"
+              surface={surface}
               accentColor={accentColor}
               onPress={onEndCall}
               testID={testID ? `${testID}-end` : undefined}

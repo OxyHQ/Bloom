@@ -431,7 +431,7 @@ type UniversalChecks = [
   Expect<"hitSlop(hitSlop)", Ok<Last<Any['hitSlop']>, S['hitSlop']>>,
   Expect<"titleDisplay(titleDisplay)", Ok<At<Any['titleDisplay'], '0'>, S['titleDisplay']>>,
   Expect<"when(condition)", Ok<At<Any['when'], '0'>, S['condition']>>,
-  Expect<"rotation(rotation)", Ok<At<Any['rotation'], '0'>, S['rotation']>>,
+  Expect<"rotation(rotation)", OkPoints<At<Any['rotation'], '0'>, S['rotation']>>,
   Expect<"animation(motion)", Ok<At<Any['animation'], '0'>, S['motion']>>,
   Expect<"animation(motion) takes MotionSpec", Takes<At<Any['animation'], '0'>, MotionSpec>>,
   Expect<"repeatForever(loop)", Ok<At<Any['repeatForever'], '0'>, S['loop']>>,

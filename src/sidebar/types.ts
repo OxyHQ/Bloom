@@ -361,12 +361,24 @@ export interface SidebarUserMenuProps {
   testID?: string;
 }
 
+export interface SidebarContextualHeader {
+  title: ReactNode;
+  leading?: ReactNode;
+  actions?: ReactNode;
+}
+
 export interface SidebarProps {
   /**
    * Replaces the account/logo header row (logo, account, the collapse control). The panel still
    * owns its fixed chrome and scroll area. `false` draws no header row at all.
    */
   header?: ReactNode | ((state: { collapsed: boolean }) => ReactNode);
+  /**
+   * Replace the expanded PageHeader's identity and add actions, while keeping the sidebar's
+   * collapse or drawer-close control. The normal identity returns in a collapsed panel.
+   * `header` takes precedence when it replaces the whole row.
+   */
+  contextualHeader?: SidebarContextualHeader;
   /**
    * A sticky row UNDER the header, above the modes and quick search: the header (logo, account,
    * collapse control) stays. A conversations sidebar puts its search and tools here.
@@ -539,6 +551,8 @@ export interface SidebarProps {
    * and only the rows scroll. Hidden while collapsed.
    */
   tree?: SidebarTree | ReadonlyArray<SidebarTree>;
+  /** Content that scrolls above the expanded tree sections, such as pinned destinations. */
+  beforeTree?: ReactNode;
   /** Key of the selected tree row, in any section. */
   selectedTreeItem?: string;
   /**
@@ -570,7 +584,13 @@ export interface SidebarProps {
 export interface SidebarTreeItem
   extends Pick<
     import('../list/types').ListCommonProps,
-    'checked' | 'onCheckedChange' | 'selecting' | 'selectionLabel' | 'contextMenu' | 'disabled'
+    | 'checked'
+    | 'onCheckedChange'
+    | 'selecting'
+    | 'selectionLabel'
+    | 'renderSelectionIndicator'
+    | 'contextMenu'
+    | 'disabled'
   > {
   /** Secondary controls beside the row, never nested inside its press target. */
   actions?: ReactNode;

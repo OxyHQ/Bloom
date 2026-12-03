@@ -40,7 +40,7 @@ const useStyles = createTokenStyles((t) => ({
   },
 }));
 
-const identityHook = webDataSet({ bloomAgentReplyIdentity: '' });
+const identityHook = webDataSet({ bloomAgentReplyIdentity: '', bloomAvatarPointerRegion: '' });
 
 /**
  * Who answered, under their reply: the agent's 3D avatar and name. While the agent works the

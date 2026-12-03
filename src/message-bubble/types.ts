@@ -50,6 +50,8 @@ export interface MessageEntity {
 export interface MessageReaction {
   emoji: string;
   count: number;
+  /** Hide the printed count when the source only records your own reaction. */
+  showCount?: boolean;
   /** Highlights the pill in the accent and flips the toggle's pressed state. */
   mine?: boolean;
   /** Accessible name. Default: `"<emoji>, <count>"` (plus ", selected" — in the app's locale). */
@@ -95,6 +97,8 @@ export interface MessageBubbleProps {
   direction: MessageDirection;
   /** Default `'single'`. See {@link MessagePosition}. */
   position?: MessagePosition;
+  /** 'rounded' keeps all four corners round throughout the run, including its final bubble. */
+  shape?: 'grouped' | 'rounded';
   /** The message text. Ignored when `children` is given. */
   text?: string;
   /** Arbitrary bubble content, in place of `text`. */
@@ -158,6 +162,8 @@ export interface MessageBubbleProps {
    * `true`/`false` draw the full-row band and make the bubble a toggle.
    */
   selected?: boolean;
+  /** Keep the built-in gutter around a standalone row. Set false inside a transcript that spaces its own rows. Default true. */
+  rowInsets?: boolean;
   /** The flash after jumping to a message. */
   highlighted?: boolean;
   /** Replaces the content with the "This message was deleted" line. */
@@ -171,6 +177,8 @@ export interface MessageBubbleProps {
   onSwipeReply?: () => void;
   /** How wide the bubble may grow. Default `'78%'`. */
   maxWidth?: DimensionValue;
+  /** Width of the available row, for reflow when a containing panel changes size. */
+  lineFitWidth?: number;
   labels?: Partial<MessageBubbleLabels>;
   /** Names the bubble for assistive tech. Composed from its parts by default. */
   accessibilityLabel?: string;

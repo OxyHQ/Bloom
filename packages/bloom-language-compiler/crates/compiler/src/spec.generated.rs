@@ -322,7 +322,7 @@ pub const NOT_HELD_MODIFIERS: &[&str] = &["padding", "safeAreaPadding", "frame",
 pub const FADING_LOOPS: &[&str] = &["pulse"];
 
 /// The parameters that take points (a number the view computes as it renders) besides their tokens.
-pub const POINT_PARAMS: &[&str] = &["frame", "edges", "zIndex", "padding", "offset"];
+pub const POINT_PARAMS: &[&str] = &["frame", "edges", "zIndex", "padding", "offset", "rotation"];
 
 /// The parameters that take a whole number written out besides their tokens (`supportingLines(2)`).
 pub const NUMBER_PARAMS: &[&str] = &["supportingLines"];

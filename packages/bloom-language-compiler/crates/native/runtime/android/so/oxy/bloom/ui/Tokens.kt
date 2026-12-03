@@ -39,6 +39,12 @@ enum class ControlSize { xs, sm, md, lg }
 
 enum class ButtonStyle { solid, subtle, outline, plain, glass, glassProminent }
 
+/**
+ * `.linkTone(…)`: a plain button drawn as a link (Bloom's `ButtonLinkTone`), its label in the
+ * primary colour, the secondary text or the text colour on no fill.
+ */
+enum class LinkTone { primary, secondary, text }
+
 /** `.textAlign(…)`: a text's lines in its box (`start`/`end` follow the layout direction). */
 enum class TextAlignment(val compose: androidx.compose.ui.text.style.TextAlign) {
   start(androidx.compose.ui.text.style.TextAlign.Start),

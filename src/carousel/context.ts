@@ -1,8 +1,8 @@
 import { createContext } from 'react';
 
 export interface CarouselContextValue {
-  /** Measured width of the scroll viewport, or 0 before the first layout. */
-  trackWidth: number;
+  /** Width available to a slide between the track's leading and trailing insets. */
+  defaultItemWidth?: number;
   count: number;
   /** Reports a slide's x offset inside the track's content (its `offsetLeft`). */
   reportOffset: (index: number, x: number, width: number) => void;

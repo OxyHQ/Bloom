@@ -1,4 +1,4 @@
-import { loadVectorPortrait, vectorPortraitKey } from '../vector-portrait';
+import { loadVectorPortrait, peekVectorPortrait, vectorPortraitKey } from '../vector-portrait';
 import { avatarCharacterOf, resolveAvatarCharacter } from '../character';
 const mockCompose = jest.fn();
 const mockFrame = jest.fn();
@@ -35,4 +35,20 @@ it('keeps different saved paints separate', () => {
   expect(vectorPortraitKey({ preset: 'alfred', bodyColor: '#123456' })).not.toBe(
     vectorPortraitKey({ preset: 'alfred', bodyColor: '#654321' }),
   );
+});
+
+it('isolates a saved recipe by asset catalog, including while portraits are pending', async () => {
+  const first = {} as never;
+  const second = {} as never;
+  const recipe = { preset: 'alfred' } as const;
+  const key = vectorPortraitKey(recipe);
+  mockCompose.mockResolvedValue({ parts: [] });
+  mockFrame.mockReturnValueOnce({ paths: ['first'] }).mockReturnValueOnce({ paths: ['second'] });
+  const a = loadVectorPortrait(recipe, first);
+  const b = loadVectorPortrait(recipe, second);
+  expect(a).not.toBe(b);
+  await Promise.all([a, b]);
+  expect(peekVectorPortrait(key, first)).toBe(await a);
+  expect(peekVectorPortrait(key, second)).toBe(await b);
+  expect(await a).not.toBe(await b);
 });

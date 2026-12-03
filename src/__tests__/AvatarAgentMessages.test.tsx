@@ -1,5 +1,6 @@
-import React from 'react';
 import { render } from '@testing-library/react-native';
+import { Image as ExpoImage } from 'expo-image';
+import { Image as NativeImage } from 'react-native';
 
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { Avatar } from '../avatar';
@@ -20,6 +21,28 @@ jest.mock('../locale/messages', () => {
 });
 
 jest.mock('../agent-avatar/AgentAvatar', () => ({ AgentAvatar: () => null }));
+
+describe('Avatar with a character', () => {
+  it.each(['always', 'never'] as const)(
+    'keeps a blank slot while the %s character renderer has no frame',
+    (motion) => {
+      const tree = render(
+        <BloomThemeProvider mode="light" colorPreset="teal">
+          <Avatar
+            account={{ kind: 'bot', character: { preset: 'blue_beret' } }}
+            motion={motion}
+            size={36}
+            testID="bot-avatar"
+          />
+        </BloomThemeProvider>,
+      );
+
+      expect(tree.getByTestId('bot-avatar')).toHaveStyle({ width: 36, height: 36 });
+      expect(tree.UNSAFE_queryAllByType(ExpoImage)).toHaveLength(0);
+      expect(tree.UNSAFE_queryAllByType(NativeImage)).toHaveLength(0);
+    },
+  );
+});
 
 /**
  * An avatar without a character never reads the agent-avatar messages.

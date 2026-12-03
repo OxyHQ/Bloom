@@ -48,9 +48,10 @@ pub fn bind(package: &Package, spec: &str, name: Option<&str>) -> Result<bool, S
             let entry = format!(".bindings(\"{name}\", npm: \"{npm}@{version}\")");
             let updated = package::with_target(&package.source, &entry)
                 .ok_or("Package.bloom has no `targets: [ … ]` to add the binding module to")?;
-            let manifest = package::parse(&updated, package::MANIFEST).map_err(|e| {
-                format!("the edited manifest does not evaluate: {:?}", e.first().map(|d| &d.message))
-            })?;
+            let manifest =
+                package::parse_package(&updated, package::MANIFEST, &package.root).map_err(|e| {
+                    format!("the edited manifest does not evaluate: {:?}", e.first().map(|d| &d.message))
+                })?;
             write(&package.root.join(package::MANIFEST), &updated)?;
             package = Package { manifest, source: updated, ..package };
         }

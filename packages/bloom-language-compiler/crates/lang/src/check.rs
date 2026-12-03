@@ -169,6 +169,11 @@ pub enum CallRes {
     },
     /// A TS component: `Embed(jsx(C, props))`.
     Component,
+    /// `Deferred { X(…) } placeholder: { … }`: its content drawn once each lazy view in it has
+    /// loaded (`import lazy`), the placeholder until then (React's `Suspense`).
+    Deferred,
+    /// `preload(X)` of a lazy view: starts loading its module.
+    Preload,
     /// A standard library member (spec 12).
     Method {
         recv: Recv,
@@ -598,6 +603,9 @@ pub struct CheckResult {
     /// whose loader the emitter wraps in the runtime's `lazyLoader`, so a module's `default` that
     /// is a Bloom view is drawn as a component, not called as one.
     pub lazy_calls: HashSet<ExprId>,
+    /// The views `import lazy { X } from "./X"` names: loaded when a `Deferred` first draws one,
+    /// or `preload(X)`, never with this module.
+    pub lazy_views: HashSet<LocalId>,
     /// A view's `let`s, and a hook function's top-level ones, whose value calls a hook (drawn
     /// every render, never in a memo scope).
     pub hook_lets: HashSet<Span>,
@@ -853,6 +861,8 @@ pub struct Checker<'o> {
     capturable: HashSet<Span>,
     /// Whether the call just checked was a hook.
     was_hook: bool,
+    /// Inside a `Deferred`'s content: a lazy view may be drawn there.
+    deferred_depth: usize,
     /// The body's root chain may carry `.task`.
     task_allowed: bool,
     /// Spans already reported: one error per place.
@@ -1075,6 +1085,7 @@ impl<'o> Checker<'o> {
             hook_frame: None,
             capturable: HashSet::default(),
             was_hook: false,
+            deferred_depth: 0,
             task_allowed: false,
             reported: HashSet::default(),
             chained: HashSet::default(),
@@ -2491,6 +2502,9 @@ impl<'o> Checker<'o> {
     fn module(&mut self, file: &File) {
         for import in &file.imports {
             self.import(import);
+            if import.lazy {
+                self.lazy_import(import);
+            }
         }
         self.availabilities(file, true);
         // Types first (so fields can name any of them), then their bodies.
@@ -4896,6 +4910,58 @@ impl<'o> Checker<'o> {
                         self.declare_unique(&local, value, LocalKind::Import { hook });
                     }
                 }
+            }
+        }
+    }
+
+    /// `import lazy { X } from "./X"`: each name a view (a `.bloom` view or screen, or a TS
+    /// component), drawn in a `Deferred` or `preload`ed (B0611).
+    fn lazy_import(&mut self, import: &Import) {
+        let ImportKind::Named(specs) = &import.kind else {
+            self.report(
+                Diagnostic::error("B0611", import.span, "`import lazy` names the views it loads")
+                    .label("not a list of names")
+                    .help("name them: `import lazy { ComposeScreen } from \"./ComposeScreen\"`")
+                    .spec("10-modules-and-interop"),
+            );
+            return;
+        };
+        for spec in specs {
+            let local = spec.local();
+            let found = if spec.type_only { None } else { self.lookup(&local.name) };
+            let view = found.filter(|l| {
+                let info = &self.out.locals[*l];
+                match &info.kind {
+                    LocalKind::View | LocalKind::Component { .. } => true,
+                    // An UpperCamel TS value Bloom could not type is a component where it is drawn.
+                    LocalKind::Import { hook: false } => {
+                        matches!(info.ty, Ty::Foreign(_))
+                            && local.name.starts_with(|c: char| c.is_ascii_uppercase())
+                    }
+                    _ => false,
+                }
+            });
+            match view {
+                Some(l) => {
+                    self.out.lazy_views.insert(l);
+                }
+                // Not there: the import reported it already.
+                None if found.is_none()
+                    && !spec.type_only
+                    && !self.type_names.contains_key(local.name.as_str()) => {}
+                None => self.report(
+                    Diagnostic::error(
+                        "B0611",
+                        spec.span,
+                        format!("`{}` is not a view: only a view loads lazily", local.name),
+                    )
+                    .label("`import lazy` names views")
+                    .help(format!(
+                        "import it as usual: `import {{ {} }} from \"{}\"`",
+                        spec.name.name, import.source
+                    ))
+                    .spec("10-modules-and-interop"),
+                ),
             }
         }
     }
@@ -9158,6 +9224,20 @@ impl<'o> Checker<'o> {
 
     fn name(&mut self, expr: &Expr, name: &str) -> Ty {
         if let Some(local) = self.lookup(name) {
+            if self.out.lazy_views.contains(&local) {
+                self.report(
+                    Diagnostic::error(
+                        "B0612",
+                        expr.span,
+                        format!("`{name}` loads lazily: it is drawn, not used as a value"),
+                    )
+                    .label("a lazy view's module is not loaded here")
+                    .help(format!(
+                        "draw it in a `Deferred {{ {name}(…) }}`, or start loading it with `preload({name})`"
+                    ))
+                    .spec("10-modules-and-interop"),
+                );
+            }
             self.used_value(name, local, expr.span);
             self.out.names.insert(expr.id, NameRes::Local(local));
             // `await a + b` of `async let`s: the covering `await` reads each (`implicit_awaits`).

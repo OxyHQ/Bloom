@@ -1,0 +1,5 @@
+// The view `lazy-host.bloom` loads lazily: a module of its own, loaded on first draw.
+public struct LazyPanel: View {
+  let title: String
+  var body: some View { Text("panel " + title) }
+}

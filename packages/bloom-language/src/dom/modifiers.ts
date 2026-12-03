@@ -8,7 +8,7 @@
 import { bind, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { disable, ownCall, stopInherited } from './environment';
-import { $v, type Value } from './reactive';
+import { $v, isGetter, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 
 type Css = Partial<Record<string, string>>;
@@ -314,6 +314,28 @@ function $rAll<A, B, C>(a: Value<A>, b: Value<B>, c: Value<C>): Value<[A, B, C]>
   return g();
 }
 
+/**
+ * `.rotation(.quarter)`, `.rotation(angle)` (degrees computed as the view renders), what
+ * `.rotationEffect(.degrees(a))` lowers to: the box turned clockwise, its layout the unturned
+ * one's, as React Native's `rotate` transform and SwiftUI's `rotationEffect` keep it. CSS's own
+ * `rotate`, so the runtime's `transform`s (a switch's thumb, a menu's motion) compose with it.
+ */
+export function m$rotation(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (r) => {
+    const degrees = typeof r === 'number' ? r : Number(tokens.rotation[r] ?? r);
+    return { rotate: `${Number.isFinite(degrees) ? degrees : 0}deg` };
+  });
+  return e;
+}
+
+/** `.anchor(.topLeading)` (`.rotationEffect(_, anchor:)`): the point the view turns about. */
+export function m$anchor(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (a) => ({ 'transform-origin': String(tokens.anchor[a] ?? a) }));
+  return e;
+}
+
 export function m$opacity(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (o) => ({
@@ -438,7 +460,10 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
     if (e.getAttribute('aria-disabled') === 'true') return;
     // The innermost pressable takes the press, as a native nested press does.
     event.stopPropagation();
-    void action();
+    // A handler that reads state is a getter of it (`$r(() => navigate("/p/[id]", { id }))`):
+    // the press runs the handler it gives now.
+    const run = isGetter(action) ? (action() as (() => unknown) | null | undefined) : action;
+    if (run) void run();
   });
   if (!FOCUSABLE.has(e.tagName)) {
     e.tabIndex = 0;

@@ -1,6 +1,7 @@
 import { ACCENT_TABLE, colorRamp, DANGER_TABLE, resolveButtonRamps } from '../button/shared';
 import type { Theme } from '../theme/types';
 import type {
+  CallControlButtonProps,
   CallControlKey,
   CallControlLabels,
   CallControlSize,
@@ -20,8 +21,8 @@ import { mixColors } from '../styles/color-contrast';
 // ---------------------------------------------------------------------------
 
 /**
- * A call STAGE is dark in both modes, and that is a decision rather than an
- * oversight.
+ * Media stages keep high-contrast chrome in both modes. An app-surface audio call uses the
+ * surrounding background, text and control colours.
  *
  * The stage backs a video frame Bloom does not own. White chrome over an
  * unknown frame is the only thing that survives a bright kitchen and a dark
@@ -37,6 +38,8 @@ import { mixColors } from '../styles/color-contrast';
 export interface CallPaint {
   /** The stage fill. */
   stage: string;
+  /** The contact's accent, before the voice stage applies its contrast gradient. */
+  stageAccent: string;
   /** The wash the voice stage fades from, mixed from `accentColor`. */
   stageWash: string;
   /** Text on the stage. */
@@ -87,26 +90,33 @@ export interface CallPaint {
   rowSelected: string;
 }
 
-export function resolveCallPaint(theme: Theme, accentColor?: string): CallPaint {
+export function resolveCallPaint(
+  theme: Theme,
+  accentColor?: string,
+  surface: CallControlButtonProps['surface'] = 'media',
+): CallPaint {
   const { accent, neutral: n } = resolveButtonRamps(theme);
   const c = theme.colors;
   const dark = theme.isDark;
   const red = colorRamp(c.negative, DANGER_TABLE);
   const green = colorRamp(c.success, ACCENT_TABLE);
   const hue = accentColor ?? accent[500];
-  const stage = dark ? n[950] : n[900];
+  const app = surface === 'app';
+  const stage = app ? c.background : dark ? n[950] : n[900];
+  const ink = app ? c.text : n[50];
 
   return {
     stage,
+    stageAccent: app ? stage : hue,
     // 0.42 is the most wash the stage takes before the status line stops
     // clearing AA against it on the brightest preset.
     stageWash: mixColors(stage, hue, 0.42),
-    onStage: n[50],
-    onStageMuted: mixColors(stage, n[50], 0.72),
-    control: mixColors(stage, n[50], 0.16),
-    controlHover: mixColors(stage, n[50], 0.26),
-    controlActive: n[50],
-    onControlActive: n[900],
+    onStage: ink,
+    onStageMuted: app ? c.textSecondary : mixColors(stage, ink, 0.72),
+    control: app ? c.backgroundSecondary : mixColors(stage, ink, 0.16),
+    controlHover: app ? c.backgroundTertiary : mixColors(stage, ink, 0.26),
+    controlActive: ink,
+    onControlActive: app ? c.background : n[900],
     // READ THE PAIR. `negative`/`negativeForeground` is the text pair — in dark
     // mode it is a pale rose meant for type on a dark page, and a filled circle
     // painted from it reads as a warning sticker rather than as "stop". The
@@ -119,8 +129,8 @@ export function resolveCallPaint(theme: Theme, accentColor?: string): CallPaint 
     acceptHover: mixColors(c.success, c.successForeground, 0.16),
     onAccept: c.successForeground,
     speaking: dark ? green[400] : green[500],
-    negativeOnStage: colorRamp(c.error, DANGER_TABLE)[400],
-    pipBorder: mixColors(stage, n[50], 0.24),
+    negativeOnStage: app ? c.negative : colorRamp(c.error, DANGER_TABLE)[400],
+    pipBorder: app ? c.border : mixColors(stage, ink, 0.24),
     tile: mixColors(stage, n[50], 0.09),
     tilePill: mixColors(stage, n[950], 0.45),
 
@@ -186,6 +196,7 @@ export const CALL_CONTROL_ORDER: readonly CallControlKey[] = [
   'mute',
   'video',
   'speaker',
+  'output',
   'screenShare',
   'flipCamera',
   'addParticipant',
@@ -199,6 +210,7 @@ export const CALL_CONTROL_GEOMETRY: Record<
   sm: { size: 40, glyph: 20, gap: 8 },
   md: { size: 48, glyph: 22, gap: 12 },
   lg: { size: 56, glyph: 26, gap: 16 },
+  xl: { size: 76, glyph: 31, gap: 16 },
 };
 
 /** The English `CallScreen` words; components speak the locale's (`CALL_UI_MESSAGES`). */

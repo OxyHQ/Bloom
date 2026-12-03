@@ -16,7 +16,8 @@
  */
 import type React from 'react';
 import * as ReactNative from 'react-native';
-import { fireEvent, render } from '@testing-library/react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import * as Reanimated from 'react-native-reanimated';
 
 import { AppShell } from '../app-shell';
@@ -107,6 +108,33 @@ describe('AppShell reveal: a press moves the drawer first', () => {
     expect(pageShift(screen)).toBeUndefined();
   });
 
+  it('retains the visible rows during close, including when another press interrupts it', () => {
+    const screen = render(wrap(<Reveal />));
+    const row = () => screen.queryByTestId('sidebar-item-home', { includeHiddenElements: true });
+    const menu = () => fireEvent.press(screen.getByTestId('shell-header-menu'));
+    const close = () =>
+      fireEvent.press(screen.getByTestId('shell-veil', { includeHiddenElements: true }));
+    const real = Reanimated.withTiming;
+    let finishClose: ((finished: boolean) => void) | undefined;
+    jest.spyOn(Reanimated, 'withTiming').mockImplementation((target, config, callback) => {
+      if (config?.duration === DRAWER_MS && target === 0) {
+        finishClose = callback;
+        return real(target, config);
+      }
+      return real(target, config, callback);
+    });
+    expect(row()).toBeNull();
+    menu();
+    close();
+    expect(row()).toBeTruthy();
+    menu();
+    act(() => finishClose!(false));
+    expect(row()).toBeTruthy();
+    close();
+    act(() => finishClose!(true));
+    expect(row()).toBeNull();
+  });
+
   it('slides back when a controlled parent declines the request', () => {
     const order: string[] = [];
     recordDrawerTimings(order);
@@ -145,4 +173,46 @@ describe('AppShell reveal: the hosts stay native views', () => {
       expect(screen.getByTestId(id, { includeHiddenElements: true }).props.collapsable).toBe(false);
     }
   });
+});
+
+it('insets the open panel workspace outside its page and inside the native safe frame', () => {
+  const screen = render(
+    wrap(
+      <SafeAreaInsetsContext.Provider value={{ top: 27, right: 4, bottom: 20, left: 2 }}>
+        <Reveal panels safeArea scroll="fixed">
+          <ReactNative.Text testID="retained-route">Route</ReactNative.Text>
+        </Reveal>
+      </SafeAreaInsetsContext.Provider>,
+    ),
+  );
+  const get = (part: string) =>
+    screen.getByTestId(`shell-${part}`, { includeHiddenElements: true });
+  const page = get('reveal-page');
+  const route = screen.getByTestId('retained-route');
+  expect(resolvedStyle(page.props.style)).toMatchObject({ marginTop: 0, marginBottom: 0 });
+
+  fireEvent.press(get('header-menu'));
+
+  expect(get('reveal-page')).toBe(page);
+  expect(screen.getByTestId('retained-route', { includeHiddenElements: true })).toBe(route);
+  expect(resolvedStyle(page.props.style)).toMatchObject({
+    flexShrink: 1,
+    minHeight: 0,
+    marginTop: 12,
+    marginBottom: 12,
+    borderRadius: 32,
+  });
+  expect(resolvedStyle(get('safe-area').props.style)).toMatchObject({
+    paddingTop: 27,
+    paddingBottom: 20,
+  });
+  expect(resolvedStyle(get('navigation-drawer').props.style)).toMatchObject({
+    paddingTop: 12,
+    paddingBottom: 12,
+  });
+  expect(resolvedStyle(get('reveal-bars').props.style)).toMatchObject({ top: 12, bottom: 12 });
+
+  fireEvent.press(get('veil'));
+  expect(get('reveal-page')).toBe(page);
+  expect(resolvedStyle(page.props.style)).toMatchObject({ marginTop: 0, marginBottom: 0 });
 });

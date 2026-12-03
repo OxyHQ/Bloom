@@ -443,6 +443,29 @@ it('bounds every retained reveal ancestor with long navigation, and releases doc
   }
 });
 
+it.each([
+  { width: 390, gutter: undefined, expected: '12px' },
+  { width: 390, gutter: 0, expected: '0px' },
+  { width: 1440, gutter: undefined, expected: '0px' },
+])('uses the exterior reveal gutter ($expected) at $width px', ({ width, gutter, expected }) => {
+  setViewport(width);
+  render({ ...SHAPES['dashboard, reveal, panels'], drawerOpen: true, gutter }, 'fixed');
+  const page = container.querySelector<HTMLElement>('[data-testid="shell-reveal-page"]');
+  if (!page) throw new Error('Missing reveal page');
+  expect(page.style.marginTop).toBe(expected);
+  expect(page.style.marginBottom).toBe(expected);
+  expect(page.style.paddingTop).toBe('');
+  expect(page.style.transitionProperty).toContain('margin-top');
+  expect(page.style.transitionProperty).toContain('margin-bottom');
+  const drawer = container.querySelector<HTMLElement>('[data-testid="shell-navigation-drawer"]');
+  if (width < 1024) {
+    expect(drawer?.style.paddingTop).toBe(expected);
+    expect(drawer?.style.paddingBottom).toBe(expected);
+  } else {
+    expect(drawer).toBeNull();
+  }
+});
+
 /** A non-panel shell must state its viewport without publishing panel paint/insets. */
 it('publishes fixed/document host inference without remounting ordinary routes', () => {
   function Route() {

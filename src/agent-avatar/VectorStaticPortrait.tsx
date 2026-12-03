@@ -2,10 +2,11 @@ import { avatarViewBox } from './vector-viewbox';
 import { svgA11yProps } from '../styles/svg-a11y';
 import { useSvgIdPrefix } from '../styles/svg-id';
 import { Platform, View } from 'react-native';
-import { AvatarSnapshotObserver } from './context';
+import { AvatarSilhouetteContext, AvatarSnapshotObserver } from './context';
+import { AvatarGroupFramesContext, usePublishAvatarSilhouette } from './avatar-group-frames';
 import { memo, useContext, useEffect, useMemo, useRef, type ComponentRef } from 'react';
-import { haloSurfaceStyle, withHalo } from './vector-halo';
-import Svg, { ClipPath, Defs, Path } from 'react-native-svg';
+import { haloSurfaceStyle, vectorSilhouettePath, withHalo } from './vector-halo';
+import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
 import type { AgentAvatarProps } from './types';
 import type { VectorFrame } from './vector-types';
 
@@ -27,6 +28,9 @@ function StaticPortrait({ frame: plain, size = 64, bodyColor, onReady, halo, ...
   const host = useRef<ComponentRef<typeof View> | null>(null);
   const svg = useRef<Svg | null>(null);
   const observe = useContext(AvatarSnapshotObserver);
+  const silhouette = useContext(AvatarSilhouetteContext);
+  const groupFrames = useContext(AvatarGroupFramesContext);
+  usePublishAvatarSilhouette(groupFrames, silhouette?.outlineId, frame);
   useEffect(() => {
     observe?.(async () => {
       if (Platform.OS === 'web') {
@@ -55,6 +59,19 @@ function StaticPortrait({ frame: plain, size = 64, bodyColor, onReady, halo, ...
       onReady?.();
     }
   }, [frame, onReady]);
+  const paths = frame?.paths.map((path) => (
+    <Path
+      key={path.id}
+      d={path.d}
+      fill={bodyColor ?? path.fill}
+      opacity={path.opacity}
+      fillOpacity={path.fillOpacity}
+      fillRule="nonzero"
+      stroke={path.stroke}
+      strokeWidth={path.stroke ? (path.strokeWidth ?? 1.5) : undefined}
+      clipPath={path.clip !== undefined ? `url(#${prefix}-${path.id})` : undefined}
+    />
+  ));
   return (
     <View
       ref={host}
@@ -75,6 +92,10 @@ function StaticPortrait({ frame: plain, size = 64, bodyColor, onReady, halo, ...
           {...svgA11yProps()}
         >
           <Defs>
+            {silhouette?.maskDefinition}
+            {!groupFrames && silhouette?.outlineId ? (
+              <Path id={silhouette.outlineId} d={vectorSilhouettePath(frame)} />
+            ) : null}
             {frame.paths
               .filter((path) => path.clip !== undefined)
               .map((path) => (
@@ -87,19 +108,7 @@ function StaticPortrait({ frame: plain, size = 64, bodyColor, onReady, halo, ...
                 </ClipPath>
               ))}
           </Defs>
-          {frame.paths.map((path) => (
-            <Path
-              key={path.id}
-              d={path.d}
-              fill={bodyColor ?? path.fill}
-              opacity={path.opacity}
-              fillOpacity={path.fillOpacity}
-              fillRule="nonzero"
-              stroke={path.stroke}
-              strokeWidth={path.stroke ? (path.strokeWidth ?? 1.5) : undefined}
-              clipPath={path.clip !== undefined ? `url(#${prefix}-${path.id})` : undefined}
-            />
-          ))}
+          {silhouette?.maskId ? <G mask={`url(#${silhouette.maskId})`}>{paths}</G> : paths}
         </Svg>
       ) : null}
     </View>

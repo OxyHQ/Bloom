@@ -118,6 +118,8 @@ ${root} [data-bloom-dock-moving] :is([data-bloom-shell-nav="${scope}"],[data-blo
     const plain =
       plainNavFlushes(aligned, panelRegion) && sidebar?.surface === 'plain' && !topBarShown;
     const flush = inFlow && (mode === 'rail' || sidebar?.surface === 'docked' || plain);
+    const flushTop =
+      flush && !(panelRegion && framed && plain && mode === 'panel' && sidebar?.alignTopToPanels);
     const outer = framed || (inFlow && (!flush || mode === 'rail')) ? gutter : 0;
     const edge = (name: 'top' | 'bottom' | 'start' | 'end') => {
       const declared = options.frameInset?.[name];
@@ -166,7 +168,7 @@ ${root} [data-bloom-dock-moving] :is([data-bloom-shell-nav="${scope}"],[data-blo
         ? `max(var(--bloom-frame-start), calc((100cqw - var(--bloom-nav-width) - var(--bloom-nav-gap) - ${alignmentEnvelope} - var(--bloom-frame-end) + var(--bloom-frame-start)) / 2))`
         : 'var(--bloom-frame-start)';
     const state = (collapsed: boolean, capacity: boolean) =>
-      `${frame}{--bloom-nav-mode:${mode};--bloom-nav-collapsed:${collapsed ? 1 : 0};--bloom-nav-capacity:${capacity ? 1 : 0};--bloom-framed:${framed ? 1 : 0};--bloom-small:${width >= BREAKPOINTS.sm ? 1 : 0};--bloom-compact:${(hasNav ? !inFlow : width < BREAKPOINTS.md) ? 1 : 0};--bloom-drawer-trigger-display:${hasNav && !inFlow ? 'flex' : 'none'};--bloom-nav-display:${inFlow ? 'flex' : 'none'};--bloom-panel-nav-display:${mode === 'panel' ? 'flex' : 'none'};--bloom-rail-nav-display:${mode === 'rail' ? 'flex' : 'none'};${navGeometry(collapsed)}--bloom-frame-top:${flush ? 0 : edge('top')}px;--bloom-frame-bottom:${flush ? 0 : edge('bottom')}px;--bloom-frame-start:${flush ? 0 : edge('start')}px;--bloom-frame-end:${edge('end')}px;--bloom-body-gutter-top:${flush ? edge('top') : 0}px;--bloom-body-gutter-bottom:${flush ? edge('bottom') : 0}px; --bloom-frame-alignment:${alignment};justify-content:flex-start!important}`;
+      `${frame}{--bloom-nav-mode:${mode};--bloom-nav-collapsed:${collapsed ? 1 : 0};--bloom-nav-capacity:${capacity ? 1 : 0};--bloom-framed:${framed ? 1 : 0};--bloom-small:${width >= BREAKPOINTS.sm ? 1 : 0};--bloom-compact:${(hasNav ? !inFlow : width < BREAKPOINTS.md) ? 1 : 0};--bloom-drawer-trigger-display:${hasNav && !inFlow ? 'flex' : 'none'};--bloom-nav-display:${inFlow ? 'flex' : 'none'};--bloom-panel-nav-display:${mode === 'panel' ? 'flex' : 'none'};--bloom-rail-nav-display:${mode === 'rail' ? 'flex' : 'none'};${navGeometry(collapsed)}--bloom-frame-top:${flushTop ? 0 : edge('top')}px;--bloom-frame-bottom:${flush ? 0 : edge('bottom')}px;--bloom-frame-start:${flush ? 0 : edge('start')}px;--bloom-frame-end:${edge('end')}px;--bloom-body-gutter-top:${flushTop ? edge('top') : 0}px;--bloom-body-gutter-bottom:${flush ? edge('bottom') : 0}px; --bloom-frame-alignment:${alignment};justify-content:flex-start!important}`;
     const query = `(min-width:${width}px)${upper === undefined ? '' : ` and (width < ${upper}px)`}`;
     let rules = state(baseCollapsed, false);
     rules += `${root} [data-bloom-shell-bar="${scope}"][data-bloom-shell-bar-visibility="compact"]{display:${inFlow ? 'none' : 'flex'}!important}\n`;
@@ -199,7 +201,44 @@ export function useCssShellLayout(
     small: true,
     compact: false,
   });
-  const css = useMemo(() => (scope ? shellLayoutCss(scope, options) : ''), [scope, options]);
+  // AppShell builds fresh panel and sidebar descriptors around their changing React children.
+  // Only geometry affects this sheet. Keep the render trees (and their callbacks) out of its key.
+  const { sidebar, frameInset, metrics, layout, topBar, ...dimensions } = options;
+  const geometry =
+    scope &&
+    JSON.stringify([
+      dimensions,
+      sidebar != null,
+      sidebar?.variant,
+      sidebar?.surface,
+      sidebar?.railWidth,
+      sidebar?.collapsed,
+      sidebar?.alignTopToPanels,
+      sidebar?.dock != null,
+      !!sidebar?.primaryAction,
+      sidebar?.content != null,
+      metrics.expanded,
+      metrics.collapsedPaddingX,
+      metrics.row.square,
+      topBar != null,
+      frameInset?.top,
+      frameInset?.bottom,
+      frameInset?.start,
+      frameInset?.end,
+      layout.mode,
+      layout.axis,
+      layout.panels.map((panel) => [
+        panel.id,
+        panel.width,
+        panel.minWidth,
+        panel.maxWidth,
+        panel.visible,
+        panel.hideBelow,
+        panel.floating?.below,
+      ]),
+    ]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: geometry is the render-independent shellLayoutCss input.
+  const css = useMemo(() => (scope ? shellLayoutCss(scope, options) : ''), [scope, geometry]);
   useLayoutEffect(() => {
     if (!scope || typeof document === 'undefined') return;
     const root = document.querySelector<HTMLElement>(`[data-bloom-layout="${scope}"]`);

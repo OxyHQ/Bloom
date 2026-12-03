@@ -31,6 +31,7 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { AppShell, NotificationBell, ProOfferCard } from '../app-shell';
 import { BottomBarBase } from '../bottom-bar/BottomBarBase';
+import { BUTTON_GEOMETRY } from '../button/shared';
 import { mirrorAlign, mirrorSide, useIsRtl } from '../hooks/use-is-rtl';
 import { RiHomeLine } from '../icons/remix';
 import { PortalOutlet, PortalProvider } from '../portal';
@@ -305,8 +306,8 @@ describe('Sidebar', () => {
   });
 
   it.each([
-    [false, -20, -1],
-    [true, 20, 1],
+    [false, -1, -1],
+    [true, 1, 1],
   ])(
     'rtl=%s: the collapse control slides in from the END and its glyph mirrors',
     (rtl, shift, glyph) => {
@@ -315,7 +316,7 @@ describe('Sidebar', () => {
       const control = resolvedStyle(screen.getByTestId('sidebar-header-control').props.style);
       expect(control.insetInlineStart).toBe('100%');
       expect(control.left).toBeUndefined();
-      expect(translateX(control)).toBe(shift);
+      expect(translateX(control)).toBe(shift * BUTTON_GEOMETRY.sm.height);
       const icon = screen
         .getByTestId('sidebar-collapse')
         .findAll(

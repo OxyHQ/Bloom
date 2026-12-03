@@ -1,10 +1,9 @@
-import { fireEvent, render } from '@testing-library/react-native';
-import React from 'react';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { BloomThemeProvider } from '../../theme/BloomThemeProvider';
 import { AgentProfile } from '..';
 
 const reactions: Array<number | undefined> = [];
-jest.mock('../../agent-avatar', () => ({
+jest.mock('../../agent-avatar/AgentAvatar', () => ({
   AgentAvatar: ({ reactionKey }: { reactionKey?: number }) => {
     reactions.push(reactionKey);
     return null;
@@ -18,13 +17,14 @@ describe('AgentProfile reaction', () => {
     reactions.length = 0;
   });
 
-  it('makes every avatar in it wave when pressed, then calls onPress', () => {
+  it('makes every avatar in it wave when pressed, then calls onPress', async () => {
     const onPress = jest.fn();
     const view = render(
       <BloomThemeProvider mode="light">
         <AgentProfile agents={[agent('a'), agent('b'), agent('c')]} onPress={onPress} />
       </BloomThemeProvider>,
     );
+    await waitFor(() => expect(reactions.slice(-3)).toEqual([0, 0, 0]));
     reactions.length = 0;
 
     fireEvent.press(view.getByLabelText('a + b + c'));

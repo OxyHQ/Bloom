@@ -476,6 +476,19 @@ describe('when(): geometry varies by component', () => {
     ]);
   });
 
+  it('a turn computed at render is its degrees (`.rotationEffect(.degrees(angle))`), a variant’s too', () => {
+    const r = mount(
+      HStack(Text('a'))
+        .onPress(() => {})
+        .rotation(30)
+        .when('hovered', (v) => v.rotation(-12.5)),
+    );
+    const press = (): ReactTestInstance => ofType(r, 'Pressable')[0] as ReactTestInstance;
+    expect(press().props.style.transform).toEqual([{ rotate: '30deg' }]);
+    act(() => press().props.onHoverIn());
+    expect(press().props.style.transform).toEqual([{ rotate: '-12.5deg' }]);
+  });
+
   it('under .animation() the box is the animated twin, and the variant’s change transitions on it', () => {
     const r = mount(
       HStack(Text('a'))

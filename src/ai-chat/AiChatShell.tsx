@@ -11,6 +11,7 @@ import { useControllableState } from '../hooks/use-controllable-state';
 import { useMessages } from '../locale/messages';
 import { useCommonMessages } from '../locale/common-messages';
 import { useCssSafeAreaInsets, NO_SAFE_AREA_INSETS } from '../hooks/use-css-safe-area-insets';
+import { SafeAreaConsumedContext, useContentSafeAreaInsets } from '../layout/safe-area-ownership';
 import { BottomBarSlotContext } from '../layout/bottom-bar-slot';
 import { AI_CHAT_MESSAGES } from './messages';
 import {
@@ -90,6 +91,7 @@ export function AiChatHeader({ children, style, testID }: AiChatHeaderProps) {
 export function AiChatShellBase({
   sidebar,
   sidebarWidth = 260,
+  frameInset,
   sidebarCollapsed: sidebarCollapsedProp,
   collapsedSidebarWidth,
   sidebarSurface = 'plain',
@@ -148,7 +150,14 @@ export function AiChatShellBase({
     setVisible((current) => (current[id] === value ? current : { ...current, [id]: value }));
   }, []);
   const insets = useCssSafeAreaInsets(useContext(SafeAreaInsetsContext) ?? NO_SAFE_AREA_INSETS);
-  const ownsInsets = safeArea && Platform.OS !== 'web';
+  const ownsTop = !!safeArea && Platform.OS !== 'web';
+  const ownsAll = safeArea === true && Platform.OS !== 'web';
+  const inheritedInsets = useContext(SafeAreaConsumedContext);
+  const remainingInsets = useContentSafeAreaInsets();
+  const consumedInsets = useMemo(
+    () => (ownsAll ? insets : ownsTop ? { ...inheritedInsets, top: insets.top } : inheritedInsets),
+    [ownsAll, ownsTop, insets, inheritedInsets],
+  );
   const inheritedBottomInset = useContext(BottomBarSlotContext);
   const documentScroll = scroll === 'document' && Platform.OS === 'web';
   const hasNav = !!(sidebar || mobileSidebar);
@@ -187,8 +196,8 @@ export function AiChatShellBase({
       l,
     ],
   );
-  return (
-    <BottomBarSlotContext.Provider value={ownsInsets ? insets.bottom : inheritedBottomInset}>
+  const shell = (
+    <BottomBarSlotContext.Provider value={ownsAll ? insets.bottom : inheritedBottomInset}>
       <AiChatShellContext.Provider value={value}>
         <View
           style={[
@@ -197,12 +206,12 @@ export function AiChatShellBase({
               minHeight: 0,
               width: '100%',
               position: 'relative',
-              ...(ownsInsets
+              ...(ownsTop ? { paddingTop: remainingInsets.top } : {}),
+              ...(ownsAll
                 ? {
-                    paddingTop: insets.top,
-                    paddingBottom: insets.bottom,
-                    paddingLeft: insets.left,
-                    paddingRight: insets.right,
+                    paddingBottom: remainingInsets.bottom,
+                    paddingLeft: remainingInsets.left,
+                    paddingRight: remainingInsets.right,
                   }
                 : {}),
             },
@@ -217,6 +226,7 @@ export function AiChatShellBase({
           <AppShell
             testID={testID}
             variant="dashboard"
+            frameInset={frameInset}
             header={null}
             contentMaxWidth="none"
             panels
@@ -232,6 +242,7 @@ export function AiChatShellBase({
                         : { collapsed: sidebarCollapsedProp }
                       : { collapsed: false, collapseDisabled: true }),
                     surface: sidebarSurface,
+                    alignTopToPanels: true,
                     scrollbarSide: sidebarScrollbarSide,
                     render: (props) => (
                       <View style={[{ flex: 1, minHeight: 0, width: '100%' }, props.style]}>
@@ -294,6 +305,11 @@ export function AiChatShellBase({
         </View>
       </AiChatShellContext.Provider>
     </BottomBarSlotContext.Provider>
+  );
+  return (
+    <SafeAreaConsumedContext.Provider value={consumedInsets}>
+      {shell}
+    </SafeAreaConsumedContext.Provider>
   );
 }
 

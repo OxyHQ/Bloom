@@ -1,5 +1,8 @@
 import { FlatList } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
+import { TextField } from '../text-field';
+import { Tabs } from '../tabs';
+import { borderRadius } from '../styles/tokens';
 import { EmojiPicker } from '../chat-composer/EmojiPicker';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { resolvedStyle } from './support/rendered-style';
@@ -84,4 +87,14 @@ it('wraps tone controls in narrow containers without shrinking touch targets', (
       44,
     );
   }
+});
+
+it('rounds the search chrome and uses content alpha for the category edges', () => {
+  const screen = render(
+    <BloomThemeProvider fonts={false}>
+      <EmojiPicker groups={groups} />
+    </BloomThemeProvider>,
+  );
+  expect(screen.UNSAFE_getByType(TextField).props.radius).toBe(borderRadius.full);
+  expect(screen.UNSAFE_getByType(Tabs).props.fadeMode).toBe('mask');
 });

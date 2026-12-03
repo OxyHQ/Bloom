@@ -1,0 +1,36 @@
+// Bloom's `Card` on Kotlin, as Mention writes it: QuoteCard's subtle, outlined card with its
+// padding inside, a card of a view, BaseWidget's plain card with spacing, and the other options
+// (elevation, outline width, a horizontal axis, the corner clip, the panel corner).
+public struct Cards: View {
+  let loading: Bool
+
+  var body: some View {
+    VStack {
+      if loading {
+        Card(Text("Loading"))
+          .style(.subtle)
+          .outline(.thin)
+          .radius(.lg)
+          .padding(.horizontal, .lg)
+          .padding(.vertical, .md)
+      } else {
+        Card {
+          Text("Quoted")
+          Text("Post")
+        }
+        .style(.subtle)
+        .outline(.thin)
+        .radius(.lg)
+      }
+      Card {
+        Text("Widget")
+      }
+      .style(.plain)
+      .radius(.none)
+      .spacing(.sm)
+      .margin(.bottom, .lg)
+      Card(HStack { Text("A"); Text("B") }).elevation(.m).outline(.hairline).clipped().radius(.panel)
+      Card { Text("1"); Text("2") }.axis(.horizontal).spacing(.md).tint(.neutral)
+    }
+  }
+}

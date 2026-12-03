@@ -1,18 +1,15 @@
 /**
  * @jest-environment jsdom
  *
- * Every sidebar control on web shows a keyboard focus ring. The ring is ONE
- * stylesheet rule — `[data-bloom-sidebar]:focus-visible` paints
- * `var(--bloom-sidebar-ring)` — so a control carrying the hook but not the
- * variable matches the rule and paints nothing: the collapse button shipped
- * exactly that way, focusable and invisible while focused. Rendered through
- * react-native-web, so these are the real DOM attributes and inline styles.
+ * The sidebar rows have a shared focus ring, while the PageHeader actions
+ * inherit the Button ring. Exercise the web implementations of both.
  */
 import type React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
+jest.mock('../button', () => jest.requireActual('../button/index.web'));
 
 import { RiHomeLine } from '../icons/remix';
 import { Sidebar, SidebarItem, SidebarModeSwitcher, SidebarOnboardingCard } from '../sidebar';
@@ -135,18 +132,19 @@ describe('Sidebar focus ring (web)', () => {
     expect(container.querySelector('[role="radio"]')?.getAttribute('title')).toBe('Home');
   });
 
-  it('gives the collapse button a ring colour', () => {
-    render(<Sidebar items={ITEMS} />);
-    const collapse = container.querySelector('[data-testid="sidebar-collapse"]');
-    expect(collapse?.getAttribute('data-bloom-sidebar')).toBe('ring');
-    expect(ringOf(collapse!)).not.toBe('');
-  });
-
-  it('gives the mobile close button a ring colour', () => {
-    render(<Sidebar items={ITEMS} mobile onClose={() => undefined} />);
-    const close = container.querySelector('[data-testid="sidebar-close"]');
-    expect(close?.getAttribute('data-bloom-sidebar')).toBe('ring');
-    expect(ringOf(close!)).not.toBe('');
+  it.each([
+    ['Collapse sidebar', {}],
+    ['Close sidebar', { mobile: true, onClose: () => undefined }],
+    ['Search', { mobile: true, surface: 'plain' as const, showSearch: true }],
+  ])('gives %s a Button focus ring and a 32 px control', (label, props) => {
+    render(<Sidebar items={ITEMS} {...props} />);
+    const button = container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    expect(button).not.toBeNull();
+    expect(button.classList.contains('bloom-btn')).toBe(true);
+    expect(button.style.getPropertyValue('--bloom-btn-ring')).not.toBe('');
+    expect(button.style.getPropertyValue('--bloom-btn-height')).toBe('32px');
+    act(() => button.focus());
+    expect(document.activeElement).toBe(button);
   });
 
   it.each([
@@ -159,7 +157,7 @@ describe('Sidebar focus ring (web)', () => {
   ])('leaves no hooked control without a ring colour (%s)', (_name, props) => {
     render(<Sidebar items={ITEMS} {...props} />);
     const controls = hooked();
-    expect(controls.length).toBeGreaterThan(1);
+    expect(controls.length).toBeGreaterThan(0);
     const bare = controls.filter((element) => ringOf(element) === '');
     expect(
       bare.map((element) => element.getAttribute('aria-label') ?? element.textContent),

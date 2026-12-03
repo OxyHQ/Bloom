@@ -153,8 +153,8 @@ fn walk_bloom(dir: &Path, dirs: &mut Vec<PathBuf>, out: &mut Vec<PathBuf>) {
         }
         if path.is_dir() {
             walk_bloom(&path, dirs, out);
-        } else if path.extension().is_some_and(|e| e == "bloom") && name != crate::package::MANIFEST {
-            // `Package.bloom` is the package's manifest, not one of its module's files.
+        } else if path.extension().is_some_and(|e| e == "bloom") && !crate::package::is_manifest(&name) {
+            // `Package.bloom` and `Module.bloom` are manifests, not one of its module's files.
             out.push(path);
         }
     }
@@ -187,11 +187,13 @@ pub fn find_root(path: &Path) -> Option<PathBuf> {
 }
 
 type Loaded = Rc<Result<PackageGraph, Vec<Diagnostic>>>;
+/// What a package's read depends on: its manifest's and each `Module.bloom`'s stamp.
+type Stamps = Vec<(PathBuf, crate::ts::Stamp)>;
 /// A file's summary by its path and how its conditionals were read (`#if os(web)`).
 type Summaries = HashMap<(PathBuf, crate::conditions::Mode), (crate::ts::Stamp, Rc<Summary>)>;
 
 thread_local! {
-    static PACKAGES: RefCell<HashMap<PathBuf, (crate::ts::Stamp, Loaded)>> = RefCell::new(HashMap::new());
+    static PACKAGES: RefCell<HashMap<PathBuf, (Stamps, Loaded)>> = RefCell::new(HashMap::new());
     static SUMMARIES: RefCell<Summaries> = RefCell::new(HashMap::new());
     /// The Bloom modules npm packages ship (`npm_module`): each module's directory and the
     /// specifier its compiled names are imported from (`@oxy.so/core/bloom`).
@@ -249,23 +251,43 @@ pub fn npm_imports(file: &mut File, filename: &str) {
     }
 }
 
-/// The package at `root`, read once per change of its manifest.
+/// The package at `root`, read once per change of its manifest or of a `Module.bloom` (one
+/// added, changed or removed under `.modules(in:)`'s directory).
 pub fn load(root: &Path) -> Loaded {
     let root = absolute(root);
     let manifest = root.join(package::MANIFEST);
-    let stamp = crate::ts::stamp(&manifest).unwrap_or((None, 0));
-    if let Some(loaded) =
-        PACKAGES.with(|p| p.borrow().get(&root).filter(|(s, _)| *s == stamp).map(|(_, l)| l.clone()))
-    {
-        return loaded;
+    let stamps = |modules_in: Option<&str>| -> Stamps {
+        let mut files = vec![manifest.clone()];
+        if let Some(dir) = modules_in {
+            files.extend(package::module_manifests(&root, dir));
+        }
+        files
+            .into_iter()
+            .map(|file| {
+                let stamp = crate::ts::stamp(&file).unwrap_or((None, 0));
+                (file, stamp)
+            })
+            .collect()
+    };
+    let cached = PACKAGES.with(|p| p.borrow().get(&root).cloned());
+    if let Some((was, loaded)) = cached {
+        let modules_in = loaded.as_ref().as_ref().ok().and_then(|g| g.manifest.modules_in.as_ref());
+        if stamps(modules_in.map(|(dir, _)| dir.as_str())) == was {
+            return loaded;
+        }
     }
     let source = std::fs::read_to_string(&manifest).unwrap_or_default();
-    let loaded = Rc::new(package::parse(&source, &manifest.to_string_lossy()).map(|manifest| PackageGraph {
-        root: root.clone(),
-        manifest,
-        source,
-    }));
-    PACKAGES.with(|p| p.borrow_mut().insert(root, (stamp, loaded.clone())));
+    let loaded =
+        Rc::new(
+            package::parse_package(&source, &manifest.to_string_lossy(), &root)
+                .map(|manifest| PackageGraph { root: root.clone(), manifest, source }),
+        );
+    // A package that does not evaluate is read again next time: which `Module.bloom` files its
+    // fix depends on is not known.
+    if let Ok(graph) = loaded.as_ref() {
+        let now = stamps(graph.manifest.modules_in.as_ref().map(|(dir, _)| dir.as_str()));
+        PACKAGES.with(|p| p.borrow_mut().insert(root, (now, loaded.clone())));
+    }
     loaded
 }
 
@@ -436,7 +458,11 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let loaded = load(&root);
     out.reads.push(absolute(&root).join(package::MANIFEST));
     let graph = match loaded.as_ref() {
-        Ok(graph) => graph,
+        Ok(graph) => {
+            // Each `Module.bloom` is read with the manifest: a compile's cache key holds them.
+            out.reads.extend(graph.manifest.module_files.iter().map(|f| absolute(&root).join(&f.path)));
+            graph
+        }
         Err(errors) => {
             // The manifest's own errors are reported by `bloom check` on it; one here says why.
             let first = errors.first().map_or(String::new(), |d| format!(": {}", d.message));
@@ -497,6 +523,14 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         if let Some(sibling) = own_file_import(&import, &path, options)
             && own_files.contains(&sibling)
         {
+            // `import lazy { Panel } from "./Panel"`: loaded when first drawn, so the import stays,
+            // from the `.bloom` file itself (a sibling's names are otherwise in scope already).
+            if import.lazy {
+                let mut kept_import = import.clone();
+                kept_import.source = relative_specifier(&dir, &sibling);
+                kept.push(kept_import);
+                continue;
+            }
             // `import { ListCard as ListCardComponent, type ListCardData } from "@/…/ListCard"`:
             // a renaming is the only way to rename, so the renamed names stay, imported from the
             // `.bloom` file itself (`./ListCard.bloom`); the others are in scope already.
@@ -1082,6 +1116,7 @@ fn import_uses(
         let span = specs[0].span;
         file.imports.push(Import {
             kind: ImportKind::Named(specs),
+            lazy: false,
             source: specifier,
             source_span: span,
             span,
@@ -1248,11 +1283,16 @@ fn resolve_import(
                     format!("`{}` does not depend on module `{name}`", target.name),
                 )
                 .label("not in its dependencies")
-                .help(format!(
-                    "add \"{name}\" to `.{}(\"{}\", dependencies: […])` in Package.bloom",
-                    target.kind.word(),
-                    target.name
-                ))
+                .help(match &target.declared_in {
+                    Some(file) => {
+                        format!("add \"{name}\" to `Module(dependencies: […])` in {}", file.display())
+                    }
+                    None => format!(
+                        "add \"{name}\" to `.{}(\"{}\", dependencies: […])` in Package.bloom",
+                        target.kind.word(),
+                        target.name
+                    ),
+                })
                 .toolchain(SPEC),
             );
             return None;
@@ -1300,8 +1340,13 @@ fn resolve_import(
         .collect();
     let help = closest(name, candidates.iter().copied())
         .map(|n| format!("did you mean `{n}`?"))
-        .unwrap_or_else(|| {
-            format!("declare it in Package.bloom: `.module(\"{name}\")` with its files in Sources/{name}/")
+        .unwrap_or_else(|| match &manifest.modules_in {
+            Some((dir, _)) => format!(
+                "create {dir}/{name}/Module.bloom (`let module = Module(dependencies: [])`) with the module's files beside it"
+            ),
+            None => {
+                format!("declare it in Package.bloom: `.module(\"{name}\")` with its files in Sources/{name}/")
+            }
         });
     out.diagnostics.push(
         Diagnostic::error("B0801", span, format!("no module `{name}`"))

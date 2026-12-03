@@ -67,7 +67,7 @@ interface RecordedPan {
     onTouchesDown?: (event: TouchEvent, manager: { fail: () => void }) => void;
     onStart?: () => void;
     onUpdate?: (event: { translationX: number }) => void;
-    onEnd?: (event: { translationX: number; velocityX: number }) => void;
+    onEnd?: (event: { translationX: number; velocityX: number }, success: boolean) => void;
   };
   __config: { enabled?: boolean; activeOffsetX?: number; failOffsetY?: [number, number] };
 }
@@ -108,7 +108,7 @@ function hold(pan: RecordedPan, dx: number) {
 function release(pan: RecordedPan, dx: number, velocityX = 0) {
   act(() => {
     pan.__handlers.onUpdate?.({ translationX: dx });
-    pan.__handlers.onEnd?.({ translationX: dx, velocityX });
+    pan.__handlers.onEnd?.({ translationX: dx, velocityX }, true);
   });
 }
 
@@ -351,12 +351,13 @@ describe('AppShell drawerSwipe: reveal', () => {
     expect(page(screen)).toBe(REVEAL_TRAVEL);
   });
 
-  it('keeps the closed drawer laid out and hidden, so a swipe changes no layout', () => {
+  it('keeps the rail laid out but mounts its contents only while a drag can expose them', () => {
     setWidth(WIDTH);
     const pans = recordPans();
     const screen = render(wrap(<Reveal />));
     const drawer = () =>
       screen.getByTestId('shell-navigation-drawer', { includeHiddenElements: true });
+    const item = () => screen.queryByTestId('sidebar-item-home', { includeHiddenElements: true });
     // The rail inside it, which the open amount fades and scales.
     const railOpacity = () => {
       const rail = drawer().children[0];
@@ -367,15 +368,17 @@ describe('AppShell drawerSwipe: reveal', () => {
     expect(resolvedStyle(drawer().props.style).display).toBeUndefined();
     expect(railOpacity()).toBe(0);
     expect(drawer().props.pointerEvents).toBe('none');
+    expect(item()).toBeNull();
     // A drag moves only opacity and transforms.
     hold(live(pans), 40);
     screen.rerender(wrap(<Reveal />));
     expect(resolvedStyle(drawer().props.style).display).toBeUndefined();
     expect(railOpacity()).toBeGreaterThan(0);
+    expect(item()).toBeTruthy();
     release(live(pans), 40);
     screen.rerender(wrap(<Reveal />));
     expect(railOpacity()).toBe(0);
-    expect(screen.getByTestId('sidebar-item-home', { includeHiddenElements: true })).toBeTruthy();
+    expect(item()).toBeNull();
   });
 
   it('snaps a short pan back to the closed page', () => {
@@ -387,6 +390,18 @@ describe('AppShell drawerSwipe: reveal', () => {
     screen.rerender(wrap(<Reveal onDrawerOpenChange={onDrawerOpenChange} />));
     expect(onDrawerOpenChange).not.toHaveBeenCalled();
     expect(page(screen)).toBeUndefined();
+  });
+
+  it('releases the drawer contents when the system cancels an opening pan', () => {
+    setWidth(WIDTH);
+    const pans = recordPans();
+    const onDrawerOpenChange = jest.fn();
+    const screen = render(wrap(<Reveal onDrawerOpenChange={onDrawerOpenChange} />));
+    const pan = live(pans);
+    hold(pan, 200);
+    act(() => pan.__handlers.onEnd?.({ translationX: 200, velocityX: 0 }, false));
+    expect(onDrawerOpenChange).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('sidebar-item-home', { includeHiddenElements: true })).toBeNull();
   });
 
   it('open: the same frame pan, toward the start edge, closes it', () => {

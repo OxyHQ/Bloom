@@ -5,7 +5,7 @@ import {
   useSurfaceLevelValue,
 } from '../styles/surface-levels';
 import React from 'react';
-import { Pressable, Text } from 'react-native';
+import { Linking, Pressable, Text } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
@@ -276,24 +276,105 @@ describe('Sidebar', () => {
     expect(collapsed.props['aria-expanded']).toBe(false);
   });
 
+  it.each([false, true])('reuses one PageHeader for contextual controls (mobile=%s)', (mobile) => {
+    const close = jest.fn();
+    const cancel = jest.fn();
+    const logo = { icon: <Text>Mark</Text>, wordmark: 'Brand' };
+    const context = {
+      title: 'Two selected',
+      leading: (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Cancel selection"
+          onPress={cancel}
+        >
+          <Text>Cancel</Text>
+        </Pressable>
+      ),
+      actions: <Text>Selection actions</Text>,
+    };
+    const ui = (selecting: boolean) => (
+      <BloomThemeProvider>
+        <Sidebar
+          mobile={mobile}
+          logo={logo}
+          items={ITEMS}
+          showSearch={false}
+          onClose={close}
+          contextualHeader={selecting ? context : undefined}
+          toolbar={<Text testID="test-toolbar">Tools</Text>}
+        />
+      </BloomThemeProvider>
+    );
+    const screen = render(ui(false));
+    const header = screen.getByTestId('sidebar-header');
+    const bar = screen.getByTestId('sidebar-header-bar');
+    const control = screen.getByTestId('sidebar-header-control');
+    const height =
+      resolvedStyle(bar.props.style).height ?? resolvedStyle(bar.props.style).minHeight;
+    expect(isInside(screen.getByTestId('sidebar-logo'), header)).toBe(true);
+    expect(isInside(screen.getByTestId('test-toolbar'), header)).toBe(false);
+    expect(resolvedStyle(control.props.style).insetInlineStart).toBe(mobile ? 0 : '100%');
+
+    screen.rerender(ui(true));
+    expect(screen.getByTestId('sidebar-header')).toBe(header);
+    expect(screen.getByTestId('sidebar-header-bar')).toBe(bar);
+    expect(resolvedStyle(bar.props.style).height ?? resolvedStyle(bar.props.style).minHeight).toBe(
+      height,
+    );
+    expect(screen.queryByTestId('sidebar-logo')).toBeNull();
+    expect(isInside(screen.getByRole('heading', { name: 'Two selected' }), header)).toBe(true);
+    expect(isInside(screen.getByText('Selection actions'), header)).toBe(true);
+    expect(isInside(screen.getByTestId('test-toolbar'), header)).toBe(false);
+    expect(screen.getByTestId('sidebar-header-control')).toBe(control);
+    expect(resolvedStyle(control.props.style)).toMatchObject({
+      insetInlineStart: 0,
+      top: 0,
+      width: mobile ? 44 : 32,
+      transform: [{ translateX: 0 }],
+    });
+    expect(resolvedStyle(screen.getByTestId('sidebar-header-start').props.style)).toMatchObject({
+      insetInlineEnd: 0,
+      top: 0,
+    });
+    pressHost(screen.getByLabelText('Cancel selection'));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    screen.rerender(ui(false));
+    expect(resolvedStyle(control.props.style).insetInlineStart).toBe(mobile ? 0 : '100%');
+    if (mobile) {
+      screen.rerender(ui(true));
+      pressHost(screen.getByTestId('sidebar-close'));
+      expect(close).toHaveBeenCalledTimes(1);
+      screen.rerender(ui(false));
+    } else {
+      screen.rerender(ui(true));
+      pressHost(screen.getByTestId('sidebar-collapse'));
+      expect(screen.getByTestId('sidebar-collapse').props.accessibilityLabel).toBe(
+        'Expand sidebar',
+      );
+    }
+    expect(screen.queryByText('Two selected')).toBeNull();
+    expect(screen.getByTestId('sidebar-logo')).toBeTruthy();
+  });
+
   it.each([false, true])(
     'an empty header has no phantom account gap (collapsed=%s)',
     (collapsed) => {
       const screen = renderIn(
         <Sidebar collapsed={collapsed} showSearch={false} showThemeToggle={false} />,
       );
-      expect(resolvedStyle(screen.getByTestId('sidebar-header').props.style).height).toBe(20);
+      expect(resolvedStyle(screen.getByTestId('sidebar-header').props.style).height).toBe(32);
     },
   );
 
   it.each([false, true])('preserves the account header endpoints (collapsed=%s)', (collapsed) => {
     const screen = renderIn(<Sidebar collapsed={collapsed} account={{ name: 'Alex' }} />);
     expect(resolvedStyle(screen.getByTestId('sidebar-header').props.style).height).toBe(
-      collapsed ? 62 : 32,
+      collapsed ? 64 : 32,
     );
     expect(resolvedStyle(screen.getByTestId('sidebar-header-control').props.style)).toMatchObject({
-      top: collapsed ? 0 : 6,
-      width: collapsed ? 40 : 20,
+      top: 0,
+      width: collapsed ? 40 : 32,
     });
     expect(resolvedStyle(screen.getByTestId('sidebar-theme-morph').props.style).height).toBe(
       collapsed ? 36 : 40,
@@ -812,7 +893,7 @@ describe('Sidebar logo', () => {
       />,
     );
     const logo = screen.getByTestId('sidebar-logo');
-    expect(logo.props.role).toBe('link');
+    expect(logo.props.accessibilityRole).toBe('link');
     expect(logo.props.accessibilityLabel).toBe('Oxy');
     expect(resolvedStyle(screen.getByTestId('sidebar-logo-icon').props.style)).toMatchObject({
       width: 44,
@@ -829,6 +910,17 @@ describe('Sidebar logo', () => {
     const logo = screen.getByTestId('sidebar-logo');
     expect(logo.props.role).toBe('img');
     expect(logo.props.accessibilityLabel).toBe('Oxy');
+    expect(logo.props.focusable).toBe(false);
+  });
+
+  it('opens the href through native navigation when there is no router callback', () => {
+    const openURL = jest.mocked(Linking.openURL);
+    openURL.mockClear();
+    const screen = renderIn(
+      <Sidebar items={ITEMS} logo={{ wordmark: 'Oxy', href: 'https://oxy.so' }} />,
+    );
+    pressHost(screen.getByTestId('sidebar-logo'));
+    expect(openURL).toHaveBeenCalledWith('https://oxy.so');
   });
 
   it('the rail shows the mark only', () => {

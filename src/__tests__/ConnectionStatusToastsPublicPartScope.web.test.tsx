@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
-const mockToast = { error: jest.fn(), warning: jest.fn(), success: jest.fn() };
+const mockToast = { error: jest.fn(), warning: jest.fn(), success: jest.fn(), dismiss: jest.fn() };
 jest.mock('../toast', () => ({ toast: mockToast }));
 
 import { BloomScope } from '../appearance';

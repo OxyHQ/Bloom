@@ -15,6 +15,8 @@ jest.mock('react-native', () => {
     ReactActual.useImperativeHandle(ref, () => ({
       scrollTo: (...args: unknown[]) => scrollTo(...args),
       scrollToEnd: (...args: unknown[]) => scrollToEnd(...args),
+      measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) =>
+        callback(0, 60, 390, 400),
     }));
     return ReactActual.createElement('ScrollView', props, props.children);
   });
@@ -59,7 +61,11 @@ type ScrollProps = {
   onContentSizeChange: (width: number, height: number) => void;
   onLayout: (event: { nativeEvent: { layout: { height: number } } }) => void;
   onScroll?: (event: {
-    nativeEvent: { contentOffset: { y: number }; layoutMeasurement: { height: number } };
+    nativeEvent: {
+      contentOffset: { y: number };
+      layoutMeasurement: { height: number };
+      contentSize?: { height: number };
+    };
   }) => void;
   scrollEventThrottle?: number;
 };
@@ -251,6 +257,50 @@ describe('AiChatThread upward pagination', () => {
     expect(onStartReached).toHaveBeenCalledTimes(2);
   });
 
+  it('preserves the reader for a requested earlier window and reports actual scroll progress', () => {
+    const ref = createRef<AiChatThreadHandle>();
+    const api = renderIn(
+      <AiChatThread ref={ref} testID="thread">
+        turns
+      </AiChatThread>,
+    );
+    settle(api, 1200, 700);
+    act(() =>
+      scroller(api).onScroll?.({
+        nativeEvent: {
+          contentOffset: { y: 550 },
+          contentSize: { height: 1200 },
+          layoutMeasurement: { height: 400 },
+        },
+      }),
+    );
+    act(() => ref.current?.preserveNextPrepend?.());
+    expect(ref.current?.getScrollPosition?.()).toEqual({
+      offset: 550,
+      maxOffset: 800,
+      awaitingPrepend: true,
+    });
+    act(() => scroller(api).onContentSizeChange(0, 1500));
+    expect(scrollTo).toHaveBeenCalledWith({ y: 850, animated: false });
+    expect(ref.current?.getScrollPosition?.().awaitingPrepend).toBe(false);
+    act(() => ref.current?.scrollToOffset({ offset: 350, animated: true }));
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 350, animated: true });
+    act(() =>
+      scroller(api).onScroll?.({
+        nativeEvent: {
+          contentOffset: { y: 350 },
+          contentSize: { height: 1500 },
+          layoutMeasurement: { height: 400 },
+        },
+      }),
+    );
+    expect(ref.current?.getScrollPosition?.()).toEqual({
+      offset: 350,
+      maxOffset: 1100,
+      awaitingPrepend: false,
+    });
+  });
+
   it('anchors the page that answers `onStartReached` instead of moving the reader', () => {
     const onStartReached = jest.fn();
     const api = renderIn(
@@ -312,7 +362,11 @@ describe('AiChatContainer floatingChrome', () => {
   // queries honour.
   const HIDDEN = { includeHiddenElements: true };
 
-  function floating(extra: Partial<React.ComponentProps<typeof AiChatContainer>> = {}) {
+  function floating(
+    extra: Partial<React.ComponentProps<typeof AiChatContainer>> = {},
+    ref?: React.Ref<AiChatThreadHandle>,
+    contentLayout?: React.ComponentProps<typeof AiChatThread>['contentLayout'],
+  ) {
     return renderIn(
       <AiChatContainer
         testID="chat"
@@ -321,7 +375,7 @@ describe('AiChatContainer floatingChrome', () => {
         composer={<Text>composer</Text>}
         {...extra}
       >
-        <AiChatThread testID="thread">
+        <AiChatThread ref={ref} testID="thread" contentLayout={contentLayout}>
           <AiChatUserMessage>hello</AiChatUserMessage>
         </AiChatThread>
       </AiChatContainer>,
@@ -378,18 +432,71 @@ describe('AiChatContainer floatingChrome', () => {
     expect(resolvedStyle(api.getByTestId('thread').props.style).flex).toBe(1);
   });
 
-  it('lets Screen reserve measured chrome while the thread keeps its own padding', () => {
+  it('lets rows use the full panel width while retaining clearance for the floating header', () => {
+    const reading = floating();
+    measure(reading, 86, 100);
+    expect(scroller(reading).contentContainerStyle).toMatchObject({
+      width: '100%',
+      maxWidth: 768,
+      paddingLeft: 16,
+      paddingRight: 16,
+      paddingTop: 102,
+      paddingBottom: 12,
+    });
+    reading.unmount();
+
+    const wide = floating({}, undefined, 'full-width');
+    measure(wide, 86, 100);
+    const style = scroller(wide).contentContainerStyle;
+    expect(style.maxWidth).toBeUndefined();
+    expect(style).toMatchObject({
+      width: '100%',
+      paddingLeft: 0,
+      paddingRight: 0,
+      paddingTop: 102,
+      paddingBottom: 12,
+    });
+  });
+
+  it('clears the measured floating header inside the scroller, including when a portrait expands', () => {
     const api = floating();
     measure(api, 60, 100);
     const content = scroller(api).contentContainerStyle;
-    expect(content.paddingTop).toBe(16);
+    expect(content.paddingTop).toBe(60 + 16);
+    measure(api, 110, 100);
+    expect(scroller(api).contentContainerStyle.paddingTop).toBe(110 + 16);
     expect(content.paddingBottom).toBe(12);
-    // Overlay headers reserve no top clearance. Screen owns the footer inset.
+    // The viewport reaches the top of the screen, so turns can scroll underneath the controls.
     expect(resolvedStyle(api.getByTestId('chat-content').props.style)).toMatchObject({
       paddingTop: 0,
       paddingBottom: 100,
     });
     expect(api.UNSAFE_getByType(Screen).props.headerPlacement).toBe('overlay');
+  });
+
+  it('uses the visible viewport, current scroll and full header to reveal short and tall targets', () => {
+    const ref = createRef<AiChatThreadHandle>();
+    const api = floating({}, ref);
+    const measured = jest.fn();
+    const unavailable = jest.fn();
+    for (const [header, offset, top, height, expected] of [
+      [130, 520, 200, 40, 514],
+      [80, 350, 30, 800, 224],
+      [130, 35, 125, 40, 0],
+    ] as const) {
+      measure(api, header, 66);
+      scrollTo_(api, offset, 1600);
+      ref.current?.measureTargetOffset?.(
+        {
+          measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) =>
+            cb(0, top, 240, height),
+        } as never,
+        measured,
+        unavailable,
+      );
+      expect(measured).toHaveBeenLastCalledWith(expected);
+    }
+    expect(unavailable).not.toHaveBeenCalled();
   });
 
   it('delegates scroll-linked edge paint to PageHeader and PageFooter', () => {
@@ -448,7 +555,7 @@ describe('AiChatContainer floatingChrome', () => {
       </AiChatContainer>,
     );
     measure(api, 48, 90);
-    expect(seen).toEqual({ top: 0, bottom: 90 });
+    expect(seen).toEqual({ top: 48, bottom: 90 });
 
     renderIn(
       <AiChatContainer title="t" composer={null}>
