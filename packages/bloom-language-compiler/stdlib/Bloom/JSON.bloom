@@ -160,6 +160,16 @@ public func jsonObjectWithRest(_ entries: [String: JSONValue], _ rest: [String: 
   jsonOfObject(rest.entries.reduce(entries) { out, entry in named.contains(entry.0) ? out : out.setting(entry.0, entry.1) })
 }
 
+/// The object `value` (a struct's encoding) with `key` set to `tag`, first: a `@discriminator`
+/// enum's case on the wire (`{"type": "image", "url": …}`).
+public func jsonTagged(_ value: JSONValue, _ key: String, _ tag: String) -> JSONValue {
+  var entries: [String: JSONValue] = [key: jsonOfString(tag)]
+  for (name, member) in jsonAsObject(value) ?? [:] where name != key {
+    entries[name] = member
+  }
+  return jsonOfObject(entries)
+}
+
 /// The case a Codable enum with payloads is coded as (Swift 5.5's `{"circle": {"radius": 1}}`):
 /// its object's one key.
 public func jsonCaseKey(_ value: JSONValue, _ at: String) -> String {

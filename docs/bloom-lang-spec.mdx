@@ -510,6 +510,13 @@ unlabelled one `_0`, `_1`. TS builds and reads such values as it does any union 
 a `switch` matches a value TS built. The tag field is `kind`, or the one `@jsTag("type")` before
 the enum names (the codemod writes it from the TS union it migrates); a payload label equal to it
 is B0217. Natively the enum is a plain enum (a Kotlin sealed class, a Swift enum).
+`@discriminator("type")` makes it flat: each case holds one unlabelled struct (else B0106), whose
+fields sit beside the tag, in TS (`({ type: "image" } & ImageMedia) | …`, built `{ ...media, type:
+"image" }`, the case's value bound as the struct) and on the wire when it is `Codable` (decoded by
+the tag, the struct from the same object; encoded as the struct's fields with the tag first). A
+struct field named as the tag is B0217. A struct bound out of such a case is the case's value
+itself, so at runtime it still carries the tag field: a serializer outside Bloom's codec (a TS
+`JSON.stringify`) writes it too.
 
 `Option<T>` is written `T?`: `none` (Swift's `nil`), `x ?? fallback`, `x?.field`, `x?.method(…)`, `f?.(…)`,
 `if let v = x { … }`. A `?.` short-circuits the rest of its chain, as in JS: in

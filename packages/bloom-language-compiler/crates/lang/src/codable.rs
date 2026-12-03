@@ -157,6 +157,14 @@ impl Gen {
         self.name(&name)
     }
 
+    /// A named type's static `member` (`ImageMedia.decode`), for a case's struct.
+    fn member_of(&mut self, ty: &TypeExpr, member: &str) -> Result<Expr, String> {
+        match &ty.kind {
+            TypeKind::Named { name, args, .. } if args.is_empty() => Ok(self.member(&name.name, member)),
+            _ => Err(written(ty)),
+        }
+    }
+
     /// The function that decodes a `ty` (`(JSONValue, String) throws -> T`).
     fn decoder(&mut self, ty: &TypeExpr) -> Result<Expr, String> {
         Ok(match &ty.kind {
@@ -435,6 +443,17 @@ fn derive(item: &Item, names: &mut BTreeSet<String>, diagnostics: &mut Vec<Diagn
                 return Vec::new();
             }
             let mut g = Gen { span: e.name.span, names: BTreeSet::new() };
+            // `@discriminator("type")`: each case its struct's object, the tag beside its fields.
+            if let Some(tag) = discriminator(&item.modifiers.attrs) {
+                return match derive_discriminated(&mut g, e, &tag, item.visibility, dec, enc) {
+                    Ok(items) => {
+                        names.extend(g.names);
+                        items
+                    }
+                    // The checker reports a case that holds no single struct (`discriminator_rules`).
+                    Err(_) => Vec::new(),
+                };
+            }
             // With payloads (Swift 5.5's synthesis): each case an object of its name.
             if e.variants.iter().any(|v| !v.payload.is_empty()) {
                 return match derive_payload_enum(&mut g, e, item.visibility, dec, enc) {
@@ -881,6 +900,144 @@ fn derive_payload_enum(
                 },
                 guard: None,
                 body: ArmBody::Expr(outer),
+                span,
+            });
+        }
+        let scrutinee = g.local("value");
+        let value = g.expr(ExprKind::Match(MatchExpr { scrutinee: Box::new(scrutinee), arms, switch: true }));
+        let params = vec![g.param("value", self_ty.clone())];
+        items.push(g.func(
+            crate::extensions::mangle(&ty, "encode", true),
+            params,
+            false,
+            json,
+            value,
+            visibility,
+        ));
+    }
+    if dec && enc {
+        items.push(codec(g, &ty, visibility));
+    }
+    Ok(items)
+}
+
+/// `@discriminator("type")`'s tag field.
+fn discriminator(attrs: &[Attr]) -> Option<String> {
+    let attr = attrs.iter().find(|a| a.name.name == "discriminator")?;
+    match &attr.args.first()?.value.kind {
+        ExprKind::Str { parts, .. } => match parts.as_slice() {
+            [StrPart::Text(text)] => Some(text.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// A `@discriminator("type")` enum, flat on the wire: a case is its struct's object with the tag
+/// beside its fields, `{"type": "image", "url": …}`. Decoding reads the tag, then that case's
+/// struct from the same object; encoding writes the struct's fields and the tag.
+fn derive_discriminated(
+    g: &mut Gen,
+    e: &EnumDecl,
+    tag: &str,
+    visibility: Visibility,
+    dec: bool,
+    enc: bool,
+) -> Result<Vec<Item>, String> {
+    let ty = e.name.name.clone();
+    let self_ty = g.named_type(&ty, Vec::new());
+    let json = g.named_type("JSONValue", Vec::new());
+    let string = g.named_type("String", Vec::new());
+    let payload_of = |variant: &Variant| match variant.payload.as_slice() {
+        [one] if one.name.is_none() => Ok(one.ty.clone()),
+        _ => Err(format!("case `{}`", variant.name.name)),
+    };
+    let mut items = Vec::new();
+    if dec {
+        let mut arms = Vec::new();
+        for variant in &e.variants {
+            let case = variant.name.name.clone();
+            let payload = payload_of(variant)?;
+            let ctor = {
+                let base = g.name(&ty);
+                g.expr(ExprKind::Field(Box::new(base), g.ident(&case)))
+            };
+            let value = g.local("value");
+            // The struct from the same object, where its errors name the enum's place.
+            let decoded = {
+                let at = g.local("at");
+                let f = g.member_of(&payload, "decode")?;
+                let call = g.call(f, vec![(None, value), (None, at)]);
+                g.expr(ExprKind::Throwing(TryKind::Plain, Box::new(call)))
+            };
+            let body = g.call(ctor, vec![(None, decoded)]);
+            let span = g.fresh();
+            arms.push(Arm {
+                pattern: Pattern { kind: PatternKind::Literal(Box::new(g.str(&case))), span },
+                guard: None,
+                body: ArmBody::Expr(body),
+                span,
+            });
+        }
+        let names: Vec<String> = e.variants.iter().map(|v| format!("\"{}\"", v.name.name)).collect();
+        let failure = {
+            let f = g.name("decodingFailure");
+            let (v, a) = (g.local("value"), g.local("at"));
+            let expected = g.str(&format!("a \"{tag}\" of {}", names.join(", ")));
+            g.call(f, vec![(None, v), (None, a), (None, expected)])
+        };
+        let span = g.fresh();
+        arms.push(Arm {
+            pattern: Pattern { kind: PatternKind::Wildcard, span },
+            guard: None,
+            body: ArmBody::Expr(failure),
+            span,
+        });
+        // `try String.decode(try jsonField(value, "type", at), "<Enum>.type")`.
+        let key = {
+            let field = {
+                let f = g.name("jsonField");
+                let (v, k, a) = (g.local("value"), g.str(tag), g.local("at"));
+                let call = g.call(f, vec![(None, v), (None, k), (None, a)]);
+                g.expr(ExprKind::Throwing(TryKind::Plain, Box::new(call)))
+            };
+            let string_ty = g.named_type("String", Vec::new());
+            g.decode(&string_ty, field, &format!("{ty}.{tag}"))?
+        };
+        let value = g.expr(ExprKind::Match(MatchExpr { scrutinee: Box::new(key), arms, switch: true }));
+        let params = vec![g.param("value", json.clone()), g.param("at", string.clone())];
+        items.push(g.func(
+            crate::extensions::mangle(&ty, "decode", true),
+            params,
+            true,
+            self_ty.clone(),
+            value,
+            visibility,
+        ));
+    }
+    if enc {
+        let mut arms = Vec::new();
+        for variant in &e.variants {
+            let case = variant.name.name.clone();
+            let payload = payload_of(variant)?;
+            let span = g.fresh();
+            let bind = Pattern { kind: PatternKind::Bind(g.ident("p0")), span: g.fresh() };
+            let encoded = {
+                let p0 = g.local("p0");
+                g.encode(&payload, p0)?
+            };
+            let tagged = {
+                let f = g.name("jsonTagged");
+                let (k, c) = (g.str(tag), g.str(&case));
+                g.call(f, vec![(None, encoded), (None, k), (None, c)])
+            };
+            arms.push(Arm {
+                pattern: Pattern {
+                    kind: PatternKind::Case { ty: None, name: g.ident(&case), args: Some(vec![bind]) },
+                    span,
+                },
+                guard: None,
+                body: ArmBody::Expr(tagged),
                 span,
             });
         }
