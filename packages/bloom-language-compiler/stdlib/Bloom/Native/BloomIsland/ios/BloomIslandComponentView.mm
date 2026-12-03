@@ -23,6 +23,8 @@ using namespace facebook::react;
   BloomIslandBridge *_island;
   UIViewController *_controller;
   NSString *_key;
+  NSMutableArray<UIView<RCTComponentViewProtocol> *> *_children;
+  BOOL _usesSlots;
 }
 
 + (ComponentDescriptorProvider)componentDescriptorProvider
@@ -36,6 +38,7 @@ using namespace facebook::react;
     static const auto defaultProps = std::make_shared<const BloomIslandProps>();
     _props = defaultProps;
     _key = @"";
+    _children = [NSMutableArray new];
     _island = [BloomIslandBridge new];
     _controller = _island.viewController;
     __weak BloomIslandComponentView *weakSelf = self;
@@ -78,10 +81,41 @@ using namespace facebook::react;
   }
 }
 
+- (void)mountChildComponentView:(UIView<RCTComponentViewProtocol> *)child index:(NSInteger)index
+{
+  [_children insertObject:child atIndex:index];
+  if (_usesSlots) [_island mountSlot:child atIndex:index];
+  else [super mountChildComponentView:child index:index];
+}
+
+- (void)unmountChildComponentView:(UIView<RCTComponentViewProtocol> *)child index:(NSInteger)index
+{
+  if (_usesSlots) [_island unmountSlot:child];
+  else [super unmountChildComponentView:child index:index];
+  [_children removeObjectAtIndex:index];
+}
+
+- (void)setUsesSlots:(BOOL)useSlots
+{
+  if (_usesSlots == useSlots) return;
+  if (useSlots) {
+    for (NSInteger i = (NSInteger)_children.count - 1; i >= 0; --i)
+      [super unmountChildComponentView:_children[i] index:i];
+    for (NSUInteger i = 0; i < _children.count; ++i) [_island mountSlot:_children[i] atIndex:i];
+  } else {
+    [_island clearSlots];
+    for (NSUInteger i = 0; i < _children.count; ++i) [super mountChildComponentView:_children[i] index:i];
+  }
+  _usesSlots = useSlots;
+}
+
 - (void)prepareForRecycle
 {
   [super prepareForRecycle];
   _key = @"";
+  [_island clearSlots];
+  [_children removeAllObjects];
+  _usesSlots = NO;
   _island.measureContent = NO;
   [_island updateWithName:@"" key:@"" props:@"{}" preset:@"" scheme:@"" colors:@""];
 }
@@ -92,6 +126,7 @@ static NSString *str(const std::string &s) { return [NSString stringWithUTF8Stri
 {
   const auto &next = *std::static_pointer_cast<const BloomIslandProps>(props);
   _key = str(next.islandKey);
+  [self setUsesSlots:next.hostContentSlots];
   _island.measureContent = next.measureContent;
   [_island updateWithName:str(next.island)
                           key:_key

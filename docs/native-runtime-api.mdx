@@ -387,6 +387,12 @@ A natively compiled `.bloom` screen runs inside today's React Native app as one 
 - **Marking (experimental).** `.module("FeedIsland", native: .island)` in `Package.bloom`. It is experimental until #1067 lands and `bloom-native` ships in the compiler's platform packages: 1.9.0 has no native backend, so a build with islands asks for `BLOOM_NATIVE`. The island is the view
   named after its module (`FeedIsland`): its `Codable` props are its data, and each event prop
   (`(T) -> Void`) an intent. State lives native.
+- **Host content on iOS.** A host advertising `hostContentSlotsVersion: 1` accepts
+  `hostContentSlots` and an ordered set of native children on `BloomIsland`. A compiled
+  view can place each of those children once using a `BloomHostedSlot` value with
+  `index`, `width` and `height` in points. Use a stable React key for each child and
+  send its measured dimensions when its content or available width changes. The native
+  view keeps its responders, accessibility and state when its SwiftUI position changes.
 - **The host side.** The stdlib's `Island(name, props:, onEvent:)` (`stdlib/Bloom/Island.bloom`)
   over `extern native "BloomIsland"`: the component `BloomIsland` with `island: String`, `props:
   String` (the props as one JSON object) and `onIslandEvent: { name, payload }` (the event prop's

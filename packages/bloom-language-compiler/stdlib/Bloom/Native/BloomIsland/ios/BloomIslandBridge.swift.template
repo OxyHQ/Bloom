@@ -22,6 +22,9 @@ __REGISTER__
   }
 
   @objc public var viewController: UIViewController { island }
+  @objc(mountSlot:atIndex:) public func mountSlot(_ child: UIView, at index: Int) { island.contentSlots.mount(child, at: index) }
+  @objc(unmountSlot:) public func unmountSlot(_ child: UIView) { island.contentSlots.unmount(child) }
+  @objc public func clearSlots() { island.contentSlots.clear() }
   @objc public var measureContent = false
   @objc public var onContentSizeChange: ((CGSize) -> Void)? {
     get { island.onContentSizeChange }

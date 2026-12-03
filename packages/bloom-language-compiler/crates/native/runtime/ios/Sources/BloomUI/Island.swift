@@ -78,6 +78,9 @@ public struct BloomIslandRoot: View {
   let colors: [String: BloomRGBA]
   let emit: (String, String) -> Void
   let onContentSizeChange: ((CGSize) -> Void)?
+  #if canImport(UIKit)
+  fileprivate var contentSlots: BloomIslandSlots?
+  #endif
   @Environment(\.displayScale) private var scale
 
   public init(name: String, key: String? = nil, props: String, preset: String? = nil, scheme: String? = nil, colors: [String: BloomRGBA] = [:], onContentSizeChange: ((CGSize) -> Void)? = nil, emit: @escaping (String, String) -> Void) {
@@ -115,6 +118,14 @@ public struct BloomIslandRoot: View {
   }
 
   @ViewBuilder private var island: some View {
+    #if canImport(UIKit)
+    if let contentSlots { registeredContent.environment(\.bloomHostedSlots, contentSlots) } else { registeredContent }
+    #else
+    registeredContent
+    #endif
+  }
+
+  @ViewBuilder private var registeredContent: some View {
     if let key {
       KeyedIsland(key: key, root: self)
     } else {
@@ -154,6 +165,7 @@ import UIKit
 public final class BloomIslandController: UIHostingController<BloomIslandRoot> {
   public var onEvent: ((String, String) -> Void)?
   public var onContentSizeChange: ((CGSize) -> Void)?
+  public let contentSlots = BloomIslandSlots()
   private var measuresContent = false
   private var state = (name: "", key: "", props: "{}", preset: "", scheme: "", colors: "")
 
@@ -184,11 +196,13 @@ public final class BloomIslandController: UIHostingController<BloomIslandRoot> {
     guard next != state || measureContent != measuresContent else { return }
     measuresContent = measureContent
     state = next
-    rootView = BloomIslandRoot(
+    var root = BloomIslandRoot(
       name: name, key: key.isEmpty ? nil : key, props: props.isEmpty ? "{}" : props,
       preset: preset.isEmpty ? nil : preset, scheme: scheme.isEmpty ? nil : scheme, colors: Self.themeColors(colors),
       onContentSizeChange: measureContent ? { [weak self] size in self?.onContentSizeChange?(size) } : nil
     ) { [weak self] event, payload in self?.onEvent?(event, payload) }
+    root.contentSlots = contentSlots
+    rootView = root
   }
 }
 
