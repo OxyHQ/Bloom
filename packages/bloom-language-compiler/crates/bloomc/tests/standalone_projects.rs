@@ -29,13 +29,29 @@ fn new_package_emits_real_application_projects_and_prunes_a_removed_source() {
     let main =
         fs::read_to_string(android.join("app/src/main/kotlin/so/bloom/travel/MainActivity.kt")).unwrap();
     assert!(main.contains("setContent") && main.contains("App()"));
+    assert_eq!(main.matches("ConnectionFrame(R.raw.bloom_connection_messages)").count(), 1);
+    let catalog = fs::read(android.join("app/src/main/res/raw/bloom_connection_messages.json")).unwrap();
     let spec = fs::read_to_string(ios.join("project.yml")).unwrap();
     assert!(
         spec.contains("type: application")
             && spec.contains("iOS: \"17.0\"")
             && !spec.contains("bundle.ui-testing")
     );
-    assert!(fs::read_to_string(ios.join("App/TravelApp.swift")).unwrap().contains("Travel.App()"));
+    let entry = fs::read_to_string(ios.join("App/TravelApp.swift")).unwrap();
+    assert!(entry.contains("Travel.App()") && entry.contains("BloomConnectionFrame(connection: connection)"));
+    assert!(ios.join("App/BloomConnectionFrame.swift").is_file());
+    assert_eq!(fs::read(ios.join("App/bloom-connection-messages.json")).unwrap(), catalog);
+    assert!(spec.contains("PRODUCT_MODULE_NAME: TravelAppHost"));
+    // XcodeGen copies resources to the bundle root even though sources are under App/Fonts.
+    for name in [
+        "InterVariable.ttf",
+        "BlomusModernus-Regular.ttf",
+        "BlomusModernus-Bold.ttf",
+        "JetBrainsMono-Variable.ttf",
+    ] {
+        assert!(spec.lines().any(|line| line.trim() == format!("- {name}")));
+        assert!(ios.join("App/Fonts").join(name).is_file());
+    }
     let kotlin = android.join("app/src/main/kotlin/bloom/travel/travelkit/Extra.kt");
     assert!(kotlin.is_file());
     assert!(android.join("app/src/main/kotlin/so/oxy/bloom/std/JSON.kt").is_file());
