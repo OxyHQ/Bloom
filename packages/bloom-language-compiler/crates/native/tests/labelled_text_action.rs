@@ -6,7 +6,9 @@ fn a_text_action_names_only_its_control() {
     let module = root.join("Sources/Controls");
     std::fs::create_dir_all(&module).unwrap();
     std::fs::write(root.join("Package.bloom"), r#"let package = Package(name: "Controls", platforms: [.android(26)], targets: [.module("Controls")])"#).unwrap();
-    std::fs::write(module.join("Action.bloom"), r#"public struct ActionView: View {
+    std::fs::write(
+        module.join("Action.bloom"),
+        r#"public struct ActionView: View {
       let hidden: Bool
       let select: () -> Void
       var body: some View { VStack {
@@ -14,7 +16,9 @@ fn a_text_action_names_only_its_control() {
         Text("Ornament").accessibilityHidden(hidden)
         Button("Go").label("Open details").onPress { select() }
       } }
-    }"#).unwrap();
+    }"#,
+    )
+    .unwrap();
     let app = bloom_native::load(&root).unwrap_or_else(|errors| panic!("{}", errors[0].message));
     let (files, diagnostics) = bloom_native::kotlin::emit_all(&app);
     std::fs::remove_dir_all(&root).unwrap();
