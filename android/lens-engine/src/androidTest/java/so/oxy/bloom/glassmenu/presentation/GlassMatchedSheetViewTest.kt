@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.PixelCopy
 import android.os.Bundle
 import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -17,6 +18,7 @@ import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -83,11 +85,31 @@ class GlassMatchedSheetViewTest {
         assertTrue("$message: pixel was ${Integer.toHexString(color)}", check(color))
       }
       awaitColor("Live control paints seven pixels outside the logical button", ::isLight)
+      // The presenting window can acquire and measure the sheet before its first buffer.
+      // Hold just drawing for two frames: the live source must still own those pixels.
+      val pendingFrame = CountDownLatch(1)
+      val captured = CountDownLatch(1)
+      var unpaintedAlpha = Float.NaN
+      var coveredBeforeDraw = false
+      val holdDrawing = ViewTreeObserver.OnPreDrawListener { false }
       scenario.onActivity {
+        source.rootView.viewTreeObserver.addOnPreDrawListener(holdDrawing)
+        overlay.onCaptured = { captured.countDown() }
         overlay.onSettled = { expanded -> if (expanded) open.countDown() }
         overlay.setEndpoints(source, sheet)
         overlay.prepare()
+        Handler(Looper.getMainLooper()).postDelayed({
+          unpaintedAlpha = source.transitionAlpha
+          coveredBeforeDraw = captured.count == 0L
+          source.rootView.viewTreeObserver.removeOnPreDrawListener(holdDrawing)
+          source.rootView.invalidate()
+          pendingFrame.countDown()
+        }, 140)
       }
+      assertTrue(pendingFrame.await(4, TimeUnit.SECONDS))
+      assertEquals("Live source stays visible while the replacement has no frame", 1f, unpaintedAlpha, .001f)
+      assertFalse("No captured notification before the first optical draw", coveredBeforeDraw)
+      assertTrue(captured.await(4, TimeUnit.SECONDS))
       assertTrue(open.await(10, TimeUnit.SECONDS))
       // The open sheet and backdrop must not leave the hidden author's halo at its starting position.
       awaitColor("Source disappeared after opening") { !isLight(it) }

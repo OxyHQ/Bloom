@@ -91,6 +91,8 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
   private var backProgress = 0f
   private var running = false
   private var captured = false
+  private var awaitingFirstPaint = false
+  private val notifyCaptured = Runnable { if (captured && isAttachedToWindow) onCaptured() }
   private var pending = false
   private var preparingSince = 0L
   private var failed = false
@@ -217,9 +219,12 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     val initial = !captured
     captured = true
     running = true
-    button.transitionAlpha = 0f
-    sheet.transitionAlpha = 0f
-    if (initial) onCaptured()
+    if (initial && expanded && backPreview == BackPreview.Idle) awaitingFirstPaint = true
+    if (!awaitingFirstPaint) {
+      button.transitionAlpha = 0f
+      sheet.transitionAlpha = 0f
+      if (initial) onCaptured()
+    }
     if (!running || !isAttachedToWindow) return@Runnable
     if (backPreview != BackPreview.Idle) {
       Choreographer.getInstance().removeFrameCallback(this)
@@ -271,6 +276,9 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
 
   override fun doFrame(frameTimeNanos: Long) {
     if (!running || motion.scrubbing) return
+    // Layout/measurement of a modal window can precede its first drawn buffer.
+    // Keep the spring at its source pose until the replacement can actually paint it.
+    if (awaitingFirstPaint) { paintLayer.invalidate(); return }
     val elapsed = if (lastFrame == 0L) 0f else (frameTimeNanos - lastFrame) / 1_000_000_000f
     lastFrame = frameTimeNanos
     val done = motion.advanceBy(elapsed)
@@ -291,6 +299,16 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
   private fun drawPresentation(canvas: Canvas) {
     val backdrop = page ?: return
     if (!running || GlassBackdrop.recording || !canvas.isHardwareAccelerated) return
+    if (awaitingFirstPaint) {
+      // Hand both display lists to RenderThread in the traversal that records the
+      // replacement. Hiding the live origin when scheduling that traversal leaves a gap.
+      awaitingFirstPaint = false
+      source?.transitionAlpha = 0f
+      target?.transitionAlpha = 0f
+      main.post(notifyCaptured)
+      lastFrame = 0L
+      if (!motion.scrubbing) scheduleFrame()
+    }
     val frame = motion.frame
     surface.incoming.set(frame.bounds)
     surface.radiusX = frame.radiusX
@@ -354,6 +372,8 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
 
   private fun releasePresentation() {
     removeCallbacks(prepareFrame)
+    main.removeCallbacks(notifyCaptured)
+    awaitingFirstPaint = false
     Choreographer.getInstance().removeFrameCallback(this)
     sourceView?.removeOnAttachStateChangeListener(endpointListener)
     destinationView?.removeOnAttachStateChangeListener(endpointListener)
