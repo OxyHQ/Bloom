@@ -22,6 +22,13 @@ fn a_screens_footer_replaces_the_bar_and_its_header_overlays_the_content() {
          \x20     .replacesBottomBar(!signedIn)\n\
          \x20 }\n\
          }\n\
+         public struct Conversation: View {\n\
+         \x20 @State var draft: String = \"\"\n\
+         \x20 var body: some View {\n\
+         \x20   ScrollView { Text(\"Body\") }\n\
+         \x20     .footer(Composer($draft).layout(\"chat\"), { keyboard: \"follow\", placement: \"overlay\" })\n\
+         \x20 }\n\
+         }\n\
          public struct Profile: View {\n\
          \x20 let banner: Bool\n\
          \x20 var body: some View {\n\
@@ -39,6 +46,9 @@ fn a_screens_footer_replaces_the_bar_and_its_header_overlays_the_content() {
     let text: String = files.iter().map(|f| f.text.clone()).collect();
     // A footer alone draws no header; it is the screen's own argument, as is its bar's replacement.
     assert!(text.contains("ScreenChrome(header = null, footer = {"), "{text}");
+    assert!(text.contains("footerKeyboard = FooterKeyboard.follow"), "{text}");
+    assert!(text.contains("footerPlacement = ChromePlacement.overlay"), "{text}");
+    assert!(text.contains("PortableComposer(draft = Binding("), "{text}");
     assert!(text.contains("replacesBottomBar = !signedIn"), "{text}");
     assert!(
         text.contains("headerPlacement = (if (banner) ChromePlacement.overlay else ChromePlacement.inset)"),

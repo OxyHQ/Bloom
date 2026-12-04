@@ -6217,8 +6217,58 @@ impl<'a> Emitter<'a> {
                 // prompt), over the content, which keeps its room clear. Its options (placement,
                 // keyboard) are the web's and React Native's.
                 "footer" => {
-                    if call.args.len() > 1 {
-                        self.unsupported(call.args[1].value.span, "`.footer`'s options on the native host");
+                    if let Some(options) = call.args.get(1) {
+                        if let ExprKind::Record(entries) = &options.value.kind {
+                            for entry in entries {
+                                if let RecordEntry::Field { key, value } = entry {
+                                    let (field, ty, choices): (_, _, &[&str]) = match key.name.as_str() {
+                                        "placement" => {
+                                            ("footerPlacement", "ChromePlacement", &["overlay", "inset"])
+                                        }
+                                        "keyboard" => (
+                                            "footerKeyboard",
+                                            "FooterKeyboard",
+                                            &["hide", "visible", "follow"],
+                                        ),
+                                        _ => {
+                                            self.unsupported(
+                                                value.span,
+                                                format!("footer option `{}`", key.name),
+                                            );
+                                            continue;
+                                        }
+                                    };
+                                    let choice = match &value.kind {
+                                        ExprKind::Str { parts, .. } => match parts.as_slice() {
+                                            [StrPart::Text(s)] => Some(s.as_str()),
+                                            _ => None,
+                                        },
+                                        ExprKind::ImplicitMember(m) => Some(m.name.as_str()),
+                                        _ => None,
+                                    };
+                                    match choice {
+                                        Some(s) if choices.contains(&s) => {
+                                            own.push(format!("{field} = {ty}.{s}"))
+                                        }
+                                        Some(_) => {
+                                            self.unsupported(value.span, format!("unknown `{field}` option"));
+                                        }
+                                        None => {
+                                            // A bound String option is evaluated on recomposition.
+                                            let expression = self.expr(value);
+                                            own.push(format!("{field} = {ty}.valueOf({expression})"));
+                                        }
+                                    }
+                                } else {
+                                    self.unsupported(entry.value().span, "spread screen footer options");
+                                }
+                            }
+                        } else {
+                            self.unsupported(
+                                options.value.span,
+                                "screen footer options outside a record literal",
+                            );
+                        }
                     }
                     let view = self.footer_view(call, indent + 1);
                     own.push(format!("footer = {view}"));

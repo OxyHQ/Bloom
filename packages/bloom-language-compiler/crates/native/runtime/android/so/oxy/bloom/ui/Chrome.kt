@@ -18,6 +18,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -83,6 +88,9 @@ data class ChromeInsets(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val underlay:
 
 /** `.headerPlacement(…)`: the header keeps its room above the content, or paints over it. */
 enum class ChromePlacement { inset, overlay }
+
+/** A screen footer hides, stays at its resting edge, or rides the IME. */
+enum class FooterKeyboard { hide, visible, follow }
 
 /** The floating islands or a full-width navigation bar. */
 enum class HeaderPresentation { floating, bar, navigation }
@@ -386,7 +394,7 @@ fun PageHeader(
   val floating = presentation == HeaderPresentation.floating
   val progressive = floating && (scrollEdge == null || scrollEdge == ScrollEdge.auto)
   if (scroll != null && (docking || !floating || scrollEdge != ScrollEdge.none)) {
-    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val status = WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding()
     val fill = Colors.surfaceFill
     Box(
       Modifier.fillMaxWidth().layout { measurable, constraints ->
@@ -623,6 +631,8 @@ fun ScreenChrome(
   footer: (@Composable () -> Unit)? = null,
   replacesBottomBar: Boolean = false,
   headerPlacement: ChromePlacement = ChromePlacement.inset,
+  footerPlacement: ChromePlacement = ChromePlacement.inset,
+  footerKeyboard: FooterKeyboard = FooterKeyboard.hide,
   progressiveHeader: Boolean = header != null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
@@ -645,8 +655,10 @@ fun ScreenChrome(
   }
   // `.screenBackground(…)`: the screen's own fill, behind its header and content (a reel's black).
   val filled = if (background != null) modifier.background(background) else modifier
+  val safeTop = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+  val screen = if (ownScreen) filled else filled.windowInsetsPadding(safeTop)
   if ((header == null && footer == null) || ownScreen) {
-    Box(filled.fillMaxSize()) { content() }
+    Box(screen.fillMaxSize()) { content() }
     return
   }
   val outer = LocalChromeInsets.current
@@ -658,7 +670,10 @@ fun ScreenChrome(
   // is the content's again.
   val ime = WindowInsets.ime
   val keyboardUp by remember(ime, density) { androidx.compose.runtime.derivedStateOf { ime.getBottom(density) > 0 } }
-  val showsFooter = footer != null && !keyboardUp
+  val showsFooter = footer != null && (footerKeyboard != FooterKeyboard.hide || !keyboardUp)
+  val overlaysFooter = showsFooter && footerPlacement == ChromePlacement.overlay
+  val bottomSystem = WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
+  val footerInsets = if (footerKeyboard == FooterKeyboard.follow) bottomSystem.union(ime) else bottomSystem
   // What the header reads of the page: its scroll and its first sticky row's docking.
   val scroll = remember { ScreenScroll() }
   // The screen's room starts below the status bar (the stack's `Screen`): the header's band.
@@ -670,13 +685,13 @@ fun ScreenChrome(
   // chrome needs it; standard bars and explicit scrims never allocate a backdrop.
   val backdrop = if (progressiveHeader && header != null && android.os.Build.VERSION.SDK_INT >= 31)
     androidx.compose.ui.graphics.rememberGraphicsLayer() else null
-  Box(filled.fillMaxSize()) {
+  Box(screen.fillMaxSize()) {
     CompositionLocalProvider(
       LocalChromeInsets provides outer.copy(
         top = top,
-        // Bloom's footer is placed `inset` (Screen's `bottomBarPlacement` default): the content's room
-        // ends 16 above it (`contentClearance`), so a list is cut there and never runs under the footer.
-        bottom = if (showsFooter) 0.dp else outer.bottom,
+        // The inset footer shortens the viewport. Overlay keeps it full height and reserves
+        // enough at the scroll's end for the final message to clear the footer.
+        bottom = if (overlaysFooter) footerRoom + FOOTER_CLEARANCE else if (showsFooter) 0.dp else outer.bottom,
         underlay = if (header != null && headerPlacement == ChromePlacement.overlay) top - outer.top else 0.dp,
       ),
       // A screen within this one does not speak for the page's bar.
@@ -684,7 +699,7 @@ fun ScreenChrome(
       LocalScreenScroll provides scroll,
     ) {
       if (showsFooter || backdrop != null) {
-        val viewport = if (showsFooter) Modifier.padding(bottom = footerRoom + FOOTER_CLEARANCE) else Modifier
+        val viewport = if (showsFooter && !overlaysFooter) Modifier.padding(bottom = footerRoom + FOOTER_CLEARANCE) else Modifier
         Box(Modifier.fillMaxSize().recordScreenBackdrop(backdrop).then(viewport)) { content() }
       } else {
         content()
@@ -700,8 +715,9 @@ fun ScreenChrome(
           .align(Alignment.BottomCenter)
           .fillMaxWidth()
           .onSizeChanged { footerRoom = with(density) { it.height.toDp() } }
-          .padding(bottom = outer.bottom)
-          .windowInsetsPadding(WindowInsets.navigationBars),
+          // Tab-bar footprint already includes navigation. A union keeps whichever
+          // edge is higher without stacking two copies of the system inset.
+          .windowInsetsPadding(footerInsets.union(WindowInsets(bottom = if (keyboardUp && footerKeyboard == FooterKeyboard.follow) 0.dp else outer.bottom))),
       ) { footer() }
     }
   }
