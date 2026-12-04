@@ -16,5 +16,7 @@ export interface SuggestionStackProps {
   onSelect: (id: string) => void;
   /** The parent supplies a bounded viewport, as with other scrollable children. */
   style?: StyleProp<ViewStyle>;
+  /** Overlapping chrome above the first open card. Defaults to the owning Screen overlay. */
+  topInset?: number;
   testID?: string;
 }

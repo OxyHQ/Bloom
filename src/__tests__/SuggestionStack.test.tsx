@@ -1,4 +1,5 @@
 import { fireEvent, render } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { SuggestionStack, type SuggestionStackItem } from '../suggestion-stack';
 
@@ -21,7 +22,7 @@ const suggestions: SuggestionStackItem[] = ['one', 'two', 'three'].map((id) => (
   actionLabel: `Choose ${id}`,
 }));
 
-function mount(items: SuggestionStackItem[]) {
+function mount(items: SuggestionStackItem[], topInset?: number) {
   const onSelect = jest.fn();
   const result = render(
     <BloomThemeProvider mode="light">
@@ -29,6 +30,7 @@ function mount(items: SuggestionStackItem[]) {
         greeting="Welcome"
         subtitle="Where to begin?"
         items={items}
+        topInset={topInset}
         onSelect={onSelect}
         testID="deck"
       />
@@ -66,6 +68,29 @@ describe('SuggestionStack', () => {
     frame(0, 843);
     expect(ui.queryByLabelText('Choose three')).toBeNull();
     expect(ui.getByRole('button', { name: 'Title one. A full description of one' })).toBeTruthy();
+  });
+
+  it('ends the first physical gesture below the overlay, releases following gestures, and rearms on return', () => {
+    const ui = mount(suggestions, 112);
+    const scroll = ui.getByTestId('deck');
+    const layout = (height: number) =>
+      fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } });
+    const scrollTo = (y: number) =>
+      fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y } } });
+    const scrollLimit = () => StyleSheet.flatten(scroll.props.contentContainerStyle)?.height;
+    layout(844);
+    const limit = scrollLimit();
+    const stop = limit - 844;
+    const coverTop = Math.round(844 * 0.39) + 70 + 16;
+    expect(coverTop - stop).toBe(112 + 16);
+    scrollTo(stop);
+    layout(843);
+    expect(scrollLimit()).toBeDefined();
+    fireEvent(scroll, 'touchStart');
+    expect(scrollLimit()).toBeUndefined();
+    scrollTo(0);
+    layout(844);
+    expect(scrollLimit()).toBe(limit);
   });
 
   it('offers a single suggestion directly, without announcing an expansion or a second action', () => {

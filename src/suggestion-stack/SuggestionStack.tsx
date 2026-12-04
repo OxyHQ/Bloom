@@ -2,6 +2,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentRef,
@@ -23,6 +24,7 @@ import { useAccessibilityFocus } from '../hooks/use-accessibility-focus';
 import { IS_WEB } from '../styles/platform';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 import { RiArrowRightSLine } from '../icons/remix/RiArrowRightSLine';
+import { useScreenContext } from '../screen/context';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
 import type { SuggestionStackItem, SuggestionStackProps } from './types';
@@ -216,6 +218,7 @@ export function SuggestionStack({
   items,
   onSelect,
   style,
+  topInset,
   testID,
 }: SuggestionStackProps) {
   const theme = useTheme();
@@ -223,14 +226,74 @@ export function SuggestionStack({
   const ref = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const scroll = useSharedValue(0);
   const [open, setOpen] = useState(false);
+  // While the cover unfolds the scroll range ends at the first readable card.
+  // Momentum from that gesture cannot carry the user past it. A new gesture
+  // extends the range to the remainder of the same list.
+  const [browsing, setBrowsing] = useState(false);
+  const atOpenStop = useRef(false);
+  const pendingWheel = useRef<{ node: HTMLElement; from: number; distance: number } | null>(null);
+  const screen = useScreenContext();
+  const clearance = Math.max(0, topInset ?? screen?.overlayHeaderHeight ?? 0) + 16;
   const [focusAction, setFocusAction] = useState(false);
   const requested = useRef(false);
   const firstAction = useAccessibilityFocus<ComponentRef<typeof View>>(focusAction);
-  const changeOpen = useCallback((next: boolean) => {
-    setOpen(next);
-    setFocusAction(next && requested.current);
-    requested.current = false;
+  const changePhase = useCallback((phase: number) => {
+    atOpenStop.current = phase === 3;
+    setOpen(phase >= 2);
+    if (phase === 0) {
+      setBrowsing(false);
+      setFocusAction(false);
+      requested.current = false;
+    } else if (phase === 3 && requested.current) {
+      // Programmatic opening has no pending fling; keyboard and assistive
+      // navigation can continue directly to every action, including offscreen ones.
+      requested.current = false;
+      setBrowsing(true);
+      setFocusAction(true);
+    }
   }, []);
+  const beginGesture = useCallback(() => {
+    if (atOpenStop.current) setBrowsing(true);
+  }, []);
+  useEffect(() => {
+    if (!IS_WEB) return;
+    const node = ref.current?.getScrollableNode?.() as HTMLElement | undefined;
+    if (!node?.addEventListener) return;
+    let previousWheel = -Infinity;
+    const wheel = (event: WheelEvent) => {
+      const fresh = event.timeStamp - previousWheel > 200;
+      previousWheel = event.timeStamp;
+      if (!fresh || event.deltaY <= 0 || !atOpenStop.current) return;
+      if (node.scrollTop >= node.scrollHeight - node.clientHeight - 1) {
+        // The browser consumes this event against the old, capped extent before React
+        // commits the full list. Keep the distance for a discrete mouse-wheel notch.
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node.clientHeight : 1;
+        pendingWheel.current = { node, from: node.scrollTop, distance: event.deltaY * unit };
+      }
+      beginGesture();
+    };
+    const key = (event: KeyboardEvent) => {
+      if (!event.repeat && ['ArrowDown', 'PageDown', 'End', ' ', 'Tab'].includes(event.key))
+        beginGesture();
+    };
+    node.addEventListener('wheel', wheel, { passive: true });
+    node.addEventListener('keydown', key);
+    return () => {
+      node.removeEventListener('wheel', wheel);
+      node.removeEventListener('keydown', key);
+    };
+  }, [beginGesture]);
+  useEffect(() => {
+    const wheel = pendingWheel.current;
+    pendingWheel.current = null;
+    if (!browsing || !wheel) return;
+    const frame = requestAnimationFrame(() => {
+      if (Math.abs(wheel.node.scrollTop - wheel.from) < 1) {
+        wheel.node.scrollTop = wheel.from + wheel.distance;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [browsing]);
   useEffect(() => {
     if (focusAction && IS_WEB)
       (firstAction.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
@@ -253,14 +316,19 @@ export function SuggestionStack({
       viewport - heading - HEADING_GAP - cover - 2 * PLATE_OFFSET,
     ),
   );
-  const travel = Math.max(48, top + heading + HEADING_GAP - 16);
+  const travel = Math.max(1, top + heading + HEADING_GAP - clearance);
+  const stops = useMemo(() => [0, travel], [travel]);
   const onScroll = useAnimatedScrollHandler((event) => {
     scroll.value = Math.max(0, event.contentOffset.y);
   });
   useAnimatedReaction(
-    () => fraction(scroll.value, travel, reduced) >= 0.6,
+    () => {
+      if (scroll.value <= 1) return 0;
+      if (scroll.value >= travel - 1) return 3;
+      return fraction(scroll.value, travel, reduced) >= 0.6 ? 2 : 1;
+    },
     (next, last) => {
-      if (next !== last) runOnJS(changeOpen)(next);
+      if (next !== last) runOnJS(changePhase)(next);
     },
     [travel, reduced],
   );
@@ -308,10 +376,19 @@ export function SuggestionStack({
       onLayout={(e) => setViewport(layoutHeight(e))}
       style={[styles.viewport, style]}
       keyboardShouldPersistTaps="handled"
+      onTouchStart={beginGesture}
+      onScrollBeginDrag={IS_WEB ? undefined : beginGesture}
+      snapToOffsets={IS_WEB || browsing ? undefined : stops}
+      disableIntervalMomentum={!browsing}
       scrollEventThrottle={16}
       onScroll={onScroll}
       scrollEnabled={items.length > 0}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        viewport > 0 && items.length > 1 && !browsing
+          ? { height: viewport + travel, overflow: 'hidden' }
+          : undefined,
+      ]}
     >
       <View
         style={[
