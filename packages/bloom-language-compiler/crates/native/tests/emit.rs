@@ -171,7 +171,7 @@ fn screen_modifiers_are_ignored_in_an_island_and_drawn_by_the_native_host() {
         text.contains("ScreenChrome(header = {") && text.contains("PageHeader(title = \"Feed\", toolbar = {"),
         "{text}"
     );
-    assert!(text.contains("Button({") && text.contains("label = \"Search\""), "{text}");
+    assert!(text.contains("Button({") && text.contains(".bloomLabel(\"Search\")"), "{text}");
     assert!(text.contains("ScreenChrome(header = null)"), "{text}");
 }
 
