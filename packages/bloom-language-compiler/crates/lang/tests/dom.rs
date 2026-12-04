@@ -545,6 +545,44 @@ fn sheet_presents_a_lazy_bottom_sheet_with_a_menu() {
     }
 }
 
+#[test]
+fn a_glass_sheet_closes_through_the_owners_writable_signal_only() {
+    let make = |declaration: &str, condition: &str| {
+        format!(
+            r#"public struct Actions: View {{
+        @Namespace private var glass
+        {declaration}
+        var body: some View {{
+          Button("Ask").glassID("ask", glass).sheet({condition}) {{
+            BottomSheet {{ Text("Ready") }}.glassID("ask", glass).glassTransition(.matchedGeometry)
+          }}
+        }}
+        }}"#
+        )
+    };
+    let file = "Sources/Settings/Actions.bloom";
+    for (name, declaration, condition, setter) in [
+        ("state", "@State var open = false", "open", Some("() => setOpen(false)")),
+        ("binding", "@Binding var open: Bool", "open", Some("() => props.open[1](false)")),
+        ("controlled", "let open: Bool", "open == true", None),
+    ] {
+        let src = make(declaration, condition);
+        let root = package(&format!("glass-sheet-{name}"), &[("Package.bloom", MANIFEST), (file, &src)]);
+        let out = build(&root, file, &dom());
+        assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+        assert!(
+            out.code.contains("m$glassTransition(") && out.code.matches("m$glassID(").count() == 2,
+            "{}",
+            out.code
+        );
+        if let Some(setter) = setter {
+            assert!(out.code.contains(setter), "{}", out.code);
+        } else {
+            assert!(!out.code.contains("(false)"), "{}", out.code);
+        }
+    }
+}
+
 /// Inside a React app (`react_exports`, the Metro adapter's per-module renderer): each exported
 /// view is exported as a React component over its DOM function, so the module's TS importers do
 /// not change, and a view of another module is called through `$dom`.

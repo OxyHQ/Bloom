@@ -5,6 +5,7 @@
 // colour role is its theme variable. A node's own modifier (`.size` on a button, `.title` on a
 // section) is that element's `$own` handler.
 
+import { registerGlassSource } from './glass-presentation';
 import { bind, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { disable, ownCall, stopInherited } from './environment';
@@ -374,6 +375,18 @@ export function m$zIndex(node: Node, v: Value<string | number>): BloomElement {
   bindStyle(e, v, (z) => ({
     'z-index': String(typeof z === 'number' ? z : (tokens.zIndex[z] ?? z)),
   }));
+  return e;
+}
+
+export function m$glassID(node: Node, id: Value<string>, namespace: Value<object>): BloomElement {
+  const e = element(node);
+  if (!ownCall(e, 'glassID', [id, namespace])) registerGlassSource(e, { id, namespace });
+  return e;
+}
+
+export function m$glassTransition(node: Node, transition: Value<string>): BloomElement {
+  const e = element(node);
+  ownCall(e, 'glassTransition', [transition]);
   return e;
 }
 

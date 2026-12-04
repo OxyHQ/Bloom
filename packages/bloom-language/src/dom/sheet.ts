@@ -1,6 +1,7 @@
 // The DOM sheet presentation reuses the dialog layer for focus, Escape, scroll lock and backdrop.
 import { installSheetDrag } from './sheet-drag';
 import { bind, type Child, el, insert, mount, type Node } from './core';
+import { sheetGlassMotion, type GlassIdentity } from './glass-presentation';
 import { ownCall } from './environment';
 import { type BloomElement, dialogSurface } from './nodes';
 import { $r, $v, context, onCleanup, type Value } from './reactive';
@@ -11,6 +12,8 @@ interface SheetOptions {
 }
 interface Body {
   children: readonly Child[];
+  identity?: GlassIdentity;
+  transition?: Value<string>;
   detached?: Value<boolean>;
   dragIndicator?: Value<string>;
   material?: Value<string>;
@@ -28,6 +31,12 @@ export function BottomSheet(...children: Child[]): BloomElement {
   const body: Body = { children };
   bodies.set(node, body);
   node.$own = {
+    glassID: (id: Value<string>, namespace: Value<object>) => {
+      body.identity = { id, namespace };
+    },
+    glassTransition: (transition: Value<string>) => {
+      body.transition = transition;
+    },
     detached: (value: Value<boolean> = true) => {
       body.detached = value;
     },
@@ -61,17 +70,20 @@ export function m$sheet(
   open: Value<boolean>,
   content: () => Node,
   options?: Value<SheetOptions>,
+  dismissState?: () => void,
 ): Node {
   const scope = context();
+  const motion = sheetGlassMotion();
   let body: Body | undefined;
   const dismiss = () => {
-    if (body?.onDismissAttempt?.() !== false) $v(options)?.onDismiss?.();
+    if (body?.onDismissAttempt?.() !== false) ($v(options)?.onDismiss ?? dismissState)?.();
   };
-  const surface = dialogSurface([], (root, panel, inner) => {
+  function mountBody(root: HTMLElement, panel: HTMLElement, inner: HTMLElement) {
     const release = mount(
       () => {
         const child = content();
-        body = child instanceof HTMLElement ? bodies.get(child as BloomElement) : undefined;
+        const single = Array.isArray(child) && child.length === 1 ? child[0] : child;
+        body = single instanceof HTMLElement ? bodies.get(single as BloomElement) : undefined;
         const descriptor = body;
         root.classList.add('bl-sheet-root');
         root.classList.toggle('bl-bottom-sheet-root', !!descriptor);
@@ -114,10 +126,14 @@ export function m$sheet(
       scope ?? undefined,
     );
     return () => {
+      motion.release();
       release();
       body = undefined;
     };
-  });
+  }
+  const surface = dialogSurface([], mountBody, (panel, show) =>
+    motion.play(panel, body?.identity, $v(body?.transition), show),
+  );
   // A controlled presentation asks its owner to close. A programmatic close only changes the binding.
   ownCall(surface, 'presented', [[open, dismiss]]);
   return node;

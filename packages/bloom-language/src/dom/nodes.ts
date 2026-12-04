@@ -785,6 +785,7 @@ export function Dialog(...content: Child[]): BloomElement {
 export function dialogSurface(
   content: readonly Child[],
   mountBody?: (root: HTMLElement, panel: HTMLElement, inner: HTMLElement) => () => void,
+  transition?: (panel: HTMLElement, show: boolean) => Animation | undefined,
 ): BloomElement {
   let releaseBody: (() => void) | undefined;
   const anchor: BloomElement = el('div', 'bl-dialog-anchor');
@@ -813,6 +814,7 @@ export function dialogSurface(
   let dismissOnBackdrop = true;
   let onDismissed: (() => unknown) | null = null;
   let open = false;
+  let generation = 0;
   let opener: Element | null = null;
   let leaving: ReturnType<typeof setTimeout> | null = null;
   /** What a closing action runs once the dialog has closed (`DialogContext.close(cb)`). */
@@ -823,6 +825,7 @@ export function dialogSurface(
   const layer: Layer = { root, panel, dismiss, children: new Set() };
 
   const show = () => {
+    generation++;
     if (leaving !== null) clearTimeout(leaving);
     leaving = null;
     root.classList.remove('bl-leaving');
@@ -830,12 +833,14 @@ export function dialogSurface(
     releaseBody ??= mountBody?.(root, panel, inner);
     mountSurface(root);
     openLayer(layer);
+    transition?.(panel, true);
     body.scrollTop = 0;
     (initial ?? initialFocusWithin(panel)).focus({ preventScroll: true });
   };
   // A dismissal (the binding turned false): the layer closes, the card fades out, then
   // `onDismissed`, as Bloom's `DialogView` calls it.
   const hide = () => {
+    const closing = ++generation;
     closeLayer(layer);
     restoreFocus(opener, panel);
     opener = null;
@@ -843,7 +848,8 @@ export function dialogSurface(
     // (inline, over the one `mountSurface` may have set).
     root.classList.add('bl-leaving');
     root.style.pointerEvents = 'none';
-    leaving = setTimeout(() => {
+    const finish = () => {
+      if (closing !== generation || open || !root.isConnected) return;
       leaving = null;
       root.remove();
       releaseBody?.();
@@ -859,7 +865,10 @@ export function dialogSurface(
           globalThis.console?.error('Dialog close callback error:', error);
         }
       }
-    }, 150);
+    };
+    const motion = transition?.(panel, false);
+    if (motion) void motion.finished.then(finish, finish);
+    else leaving = setTimeout(finish, 150);
   };
   // The view going away is no dismissal: the layer and its root go, the page gets its inertness,
   // scroll and keys back, and `onDismissed` is not called (its binding never turned false).

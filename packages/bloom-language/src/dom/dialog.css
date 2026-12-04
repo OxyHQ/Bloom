@@ -329,7 +329,7 @@
   transition: none;
   user-select: none;
 }
-.bl-bottom-sheet-root.bl-leaving > .bl-dialog {
+.bl-bottom-sheet-root.bl-leaving:not(.bl-sheet-glass-matched) > .bl-dialog {
   translate: 0 calc(100% + 16px);
   transition-duration: 150ms;
 }
@@ -346,7 +346,11 @@
     animation: none;
     transition: none;
   }
-  .bl-bottom-sheet-root.bl-leaving > .bl-dialog {
+  .bl-bottom-sheet-root.bl-leaving:not(.bl-sheet-glass-matched) > .bl-dialog {
     translate: none;
   }
 }
+/* Matching uses the real sheet. The trigger stays mounted for keyboard focus and return. */
+.bl-sheet-glass-origin { opacity: 0; }
+.bl-dialog-root.bl-sheet-glass-matched { animation: none; }
+.bl-sheet-glass-matched > .bl-dialog { animation: none; transform-origin: top left; }

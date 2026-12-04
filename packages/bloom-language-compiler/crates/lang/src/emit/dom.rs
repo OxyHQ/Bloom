@@ -160,6 +160,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A dialog's own (`Dialog`): what DeckAddPanel presents, and its declarative chrome.
     "presented",
     "sheet",
+    "glassID",
+    "glassTransition",
     "detached",
     "dragIndicator",
     "material",
@@ -1530,6 +1532,22 @@ impl Emitter<'_> {
                         values.push(self.closure(trailing));
                     }
                 }
+                if name.name == "sheet"
+                    && let Some(open) = call.args.first()
+                    && let Some(NameRes::Local(local)) = self.ck.names.get(&open.value.id)
+                {
+                    let setter = match self.ck.locals[*local].kind {
+                        LocalKind::State => Some(self.setter(*local)),
+                        LocalKind::Bound => Some(format!("{}[1]", self.local_name(*local))),
+                        _ => None,
+                    };
+                    if let Some(setter) = setter {
+                        if values.len() == 3 {
+                            values.push(Frag::of("undefined"));
+                        }
+                        values.push(Frag::of(format!("() => {setter}(false)")));
+                    }
+                }
                 let function = self.dom_import(&format!("m${}", name.name));
                 let mut out = Frag::at(name.span, function);
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
@@ -1934,7 +1952,8 @@ mod tests {
         for node in super::NODES {
             assert!(words.contains(node), "`{node}` is not exported by src/dom/index.ts");
         }
-        let modifiers = ["modifiers.ts", "sheet.ts"].map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));
+        let modifiers = ["modifiers.ts", "sheet.ts"]
+            .map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));
         for name in super::MODIFIERS {
             if matches!(*name, "environment" | "buttonStyle") {
                 continue;

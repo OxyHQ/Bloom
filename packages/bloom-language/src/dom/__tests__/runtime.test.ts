@@ -39,6 +39,8 @@ import {
   m$destructive,
   m$keepOpen,
   m$sheet,
+  m$glassID,
+  m$glassTransition,
   m$detached,
   m$onDismissAttempt,
   m$selection,
@@ -1500,6 +1502,48 @@ describe('Dialog: presented by its binding, modal over the page', () => {
       expect(builds).toBe(1);
     } finally {
       dispose();
+    }
+  });
+
+  test('the shorthand can dismiss a sheet without an animation implementation; explicit ownership takes precedence', async () => {
+    for (const controlled of [false, true]) {
+      const [open, setOpen] = $signal(false);
+      const namespace = {};
+      const owner = jest.fn();
+      const write = jest.fn(() => setOpen(false));
+      const app = host();
+      const dispose = mount(() => {
+        const trigger = m$glassID(
+          m$onPress(Button('Ask'), () => setOpen(true)),
+          'ask',
+          namespace,
+        );
+        return m$sheet(
+          trigger,
+          open,
+          () => [
+            m$glassTransition(
+              m$glassID(BottomSheet(Text('Answer')), 'ask', namespace),
+              'matchedGeometry',
+            ),
+          ],
+          controlled ? { onDismiss: owner } : undefined,
+          write,
+        );
+      }, app);
+      try {
+        app.querySelector('button')!.click();
+        await flush();
+        const panel = document.querySelector('.bl-bottom-sheet-root [role=dialog]');
+        expect(panel?.textContent).toContain('Answer');
+        (document.querySelector('.bl-dialog-backdrop') as HTMLButtonElement).click();
+        await flush();
+        expect(open()).toBe(controlled);
+        expect(write).toHaveBeenCalledTimes(controlled ? 0 : 1);
+        expect(owner).toHaveBeenCalledTimes(controlled ? 1 : 0);
+      } finally {
+        dispose();
+      }
     }
   });
 

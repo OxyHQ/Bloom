@@ -43,6 +43,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("glyphs.generated.ts", include_str!("../../../../bloom-language/src/dom/glyphs.generated.ts")),
     ("overlay.ts", include_str!("../../../../bloom-language/src/dom/overlay.ts")),
     ("sheet-drag.ts", include_str!("../../../../bloom-language/src/dom/sheet-drag.ts")),
+    ("glass-presentation.ts", include_str!("../../../../bloom-language/src/dom/glass-presentation.ts")),
     ("sheet.ts", include_str!("../../../../bloom-language/src/dom/sheet.ts")),
     ("floating.ts", include_str!("../../../../bloom-language/src/dom/floating.ts")),
     ("listbox.ts", include_str!("../../../../bloom-language/src/dom/listbox.ts")),

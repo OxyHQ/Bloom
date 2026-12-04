@@ -85,7 +85,9 @@ export function rankZ(rank: number): number {
 export function mountSurface(root: HTMLElement): void {
   const portal = document.getElementById('bloom-portal-root');
   root.style.pointerEvents = portal ? 'auto' : '';
-  (portal ?? document.body).appendChild(root);
+  const container = portal ?? document.body;
+  // Reversing a dismissal reuses the same layer. Reparenting it would interrupt the browser's animation.
+  if (root.parentNode !== container) container.appendChild(root);
 }
 
 const ranks = new WeakMap<Layer, number>();
