@@ -7,7 +7,7 @@ const css = `
 .bl-suggestion-column {
   box-sizing: border-box; width: min(100%, 620px); margin-inline: auto;
   padding: clamp(16px,39cqh,calc(100cqh - 155px)) 16px 24px;
-  --deck-opening: clamp(64px,14cqh,116px);
+  --deck-opening: clamp(100px,24cqh,184px);
   --deck-cover: 62px;
 }
 .bl-suggestion-heading {display:grid; gap:4px; text-align:center; margin:0 0 16px;}
@@ -28,15 +28,13 @@ const css = `
   [data-bloom-screen-viewport="element"]:has(.bl-suggestion-deck[data-scroll-owner="element"]):not(:has([data-bloom-screen-viewport] .bl-suggestion-deck)),
   :root:has(.bl-suggestion-deck[data-scroll-owner="document"]) {
     scroll-timeline: --bloom-deck block;
-    scroll-snap-type: y proximity;
   }
   .bl-suggestion-deck[data-has-items] .bl-suggestion-stage {
     padding-block-start:var(--deck-opening);
     min-height:calc(100cqh - var(--deck-header,0px) - 20px);
   }
-  .bl-suggestion-start {height:1px; margin-bottom:-1px; scroll-snap-align:start;}
   .bl-suggestion-stop {
-    height:1px; margin-bottom:-1px; scroll-snap-align:start; scroll-snap-stop:always;
+    height:0;
     scroll-margin-block-start:calc(var(--deck-header, 0px) + 28px);
   }
   .bl-suggestion-list, .bl-suggestion-item, .bl-suggestion-summary, .bl-suggestion-detail {
@@ -67,7 +65,7 @@ const css = `
      all pages follow the native scroller in normal flow at their intrinsic heights. */
   @keyframes bl-deck-unfold {
     from {transform:translateY(calc(0px - var(--deck-opening)));}
-    54% {transform:translateY(14px);}
+    62% {transform:translateY(0); }
     to {transform:translateY(0);}
   }
   @keyframes bl-deck-open-card {

@@ -40,7 +40,7 @@ export function SuggestionStack({
       onSelect(first.id);
       return;
     }
-    // Native scrolling resolves the snap target. The first action receives keyboard focus.
+    // The browser brings the first card below the header and keeps keyboard focus inside it.
     stop.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
     firstAction.current
       ?.querySelector<HTMLElement>('button,[role=button]')
@@ -54,7 +54,6 @@ export function SuggestionStack({
       data-has-items={first ? '' : undefined}
       style={vars}
     >
-      <div className="bl-suggestion-start" />
       <div className="bl-suggestion-column">
         <header className="bl-suggestion-heading">
           <h1>{greeting}</h1>
