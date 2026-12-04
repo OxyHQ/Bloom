@@ -1,3 +1,4 @@
+import { Surface } from '../surface/Surface.web';
 import { Button } from '../button/Button.web';
 import React from 'react';
 
@@ -17,7 +18,7 @@ export function Composer({ layout = 'chat', ...props }: ComposerProps) {
     <ComposerButtonContext.Provider value={Button}>
       <ComposerPopoverContext.Provider value={ComposerPopover}>
         <ComposerDropdownContext.Provider value={Dropdown}>
-          <ComposerPillBase {...props} layout={layout} />
+          <ComposerPillBase plateSurface={Surface} {...props} layout={layout} />
         </ComposerDropdownContext.Provider>
       </ComposerPopoverContext.Provider>
     </ComposerButtonContext.Provider>

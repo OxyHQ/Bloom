@@ -6,6 +6,7 @@ import { useComposerLoaderPaint, useReportComposerRadius } from '../composer-loa
 import { useComposerButton } from './context';
 import { COMPOSER_BUTTON_LAYOUT } from './button-layout';
 import { Surface } from '../surface';
+import { ComposerPlate } from '../composer-loader/ComposerPlate';
 import React, {
   type ComponentRef,
   useCallback,
@@ -450,6 +451,7 @@ function ModelMenu({
  * active `ComposerLoader` behind the pill shows through them.
  */
 export function ComposerPillBase({
+  plateSurface = Surface,
   layout = 'pill',
   replyPreview,
   renderEmojiPicker,
@@ -501,7 +503,7 @@ export function ComposerPillBase({
   emptyAction,
   onKeyPress: onKeyPressProp,
   testID,
-}: ComposerPillProps) {
+}: ComposerPillProps & { plateSurface?: typeof Surface }) {
   const loaderActive = useComposerLoaderPaint();
   const surface = surfaceProp ?? loaderActive === undefined;
   const frosted = frostedProp ?? loaderActive ?? false;
@@ -910,6 +912,7 @@ export function ComposerPillBase({
       }}
       style={[pillStyle, style]}
       surface={!chat && surface}
+      plateSurface={plateSurface}
       radius={typeof customSurface?.borderRadius === 'number' ? customSurface.borderRadius : radius}
     >
       <Collapsible open={hasAttachments} transition={ATTACHMENTS_REVEAL} keepMounted={false}>
@@ -934,6 +937,7 @@ export function ComposerPillBase({
               innerAction: chatAction,
               trailingControl: chatMic,
               renderSurface: renderChatSurface,
+              plateSurface,
               testID: testID ? `${testID}-bar` : undefined,
             }
           : { style: rowStyle })}
@@ -1116,22 +1120,32 @@ export function ComposerPillBase({
   );
 }
 
-/**
- * The pill's root. With `surface` it IS a Bloom `Surface` — the one base every control shares, so
- * the composer's tone follows the same material as buttons and cards; without it the host paints.
- */
+/** Changing paint ownership leaves the editor mounted. */
 function PillRoot({
   surface,
+  plateSurface,
   radius,
   children,
+  style,
   ...rest
-}: ViewProps & { surface: boolean; radius: number }) {
-  return surface ? (
-    <Surface {...rest} radius={radius}>
-      {children}
-    </Surface>
-  ) : (
-    <View {...rest} style={[{ backgroundColor: 'transparent' }, rest.style]}>
+}: ViewProps & { surface: boolean; plateSurface: typeof Surface; radius: number }) {
+  const fill = StyleSheet.flatten(style)?.backgroundColor;
+  return (
+    <View
+      {...rest}
+      style={[
+        { backgroundColor: 'transparent' },
+        style,
+        surface && { backgroundColor: 'transparent' },
+      ]}
+    >
+      {surface && (
+        <ComposerPlate
+          surface={plateSurface}
+          radius={radius}
+          fill={typeof fill === 'string' ? fill : undefined}
+        />
+      )}
       {children}
     </View>
   );

@@ -1,3 +1,4 @@
+import type { Surface as PlateSurface } from '../surface/Surface';
 /**
  * The message input bar of a person-to-person chat: a radius-24 pill with a
  * left attach button, an autosizing field, an emoji button and a right control
@@ -65,10 +66,12 @@ const SWAP_CSS_EASING = 'cubic-bezier(0, 0, 0.2, 1)';
 
 /** Platform dependencies are bound once; shared rendering adds no wrapper. */
 export function createChatComposer({
+  Surface,
   ComposerAttachmentStrip,
   ComposerIconButton,
   SuggestionList,
 }: {
+  Surface: typeof PlateSurface;
   ComposerAttachmentStrip: typeof ComposerAttachmentStripComponent;
   ComposerIconButton: typeof ComposerIconButtonComponent;
   SuggestionList: typeof SuggestionListComponent;
@@ -394,6 +397,7 @@ export function createChatComposer({
 
         {recorder ?? (
           <ChatComposerBar
+            plateSurface={Surface}
             separatedControls={separate}
             leadingControl={attachControl}
             innerAction={showSend ? sendControl : null}
