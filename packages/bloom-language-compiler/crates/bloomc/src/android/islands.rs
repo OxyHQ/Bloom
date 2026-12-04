@@ -22,7 +22,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::{autolink, hybrid::ExpoLink};
+use super::autolink;
 use crate::project::{Package, write};
 
 /// The library's Gradle project and its dependency name (`:bloom-islands`).
@@ -90,9 +90,13 @@ typealias Island = @Composable (props: String, emit: (String, String) -> Unit) -
 
 /** The Compose islands of this app, by module name. */
 object IslandRegistry {{
-  val islands: Map<String, Island> =
+  @Volatile private var entries: Map<String, Island> =
     mapOf(
 {entries}    )
+  val islands: Map<String, Island> get() = entries
+
+  /** Install a typed adapter for a compiled layout that also accepts views from its host. */
+  @Synchronized fun register(name: String, island: Island) {{ entries = entries + (name to island) }}
 }}
 "#
     )
@@ -114,9 +118,16 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -129,7 +140,7 @@ import com.facebook.react.bridge.ReactContext
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
-import com.facebook.react.uimanager.SimpleViewManager
+import com.facebook.react.uimanager.ViewGroupManager
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.ViewManager
@@ -211,6 +222,31 @@ class BloomIslandsModule(context: ReactApplicationContext) : NativeBloomIslandsS
 /** A keyed island's composition is kept when its host leaves; the module disposes it. */
 private object KeepComposition : ViewCompositionStrategy {
   override fun installFor(view: AbstractComposeView): () -> Unit = {}
+}
+
+private val LocalHostChildren = staticCompositionLocalOf<List<View>> { emptyList() }
+
+/** Place an existing Fabric child at the position and size of this compiled layout slot. */
+@Composable
+fun BloomHostedSlot(index: Int, width: Float, height: Float) {
+  val child = LocalHostChildren.current.getOrNull(index)
+  AndroidView(
+    factory = { SlotContainer(it) },
+    modifier = Modifier.size(width.coerceAtLeast(0f).dp, height.coerceAtLeast(0f).dp),
+    update = { it.attach(child) },
+    onRelease = { it.attach(null) },
+  )
+}
+
+private class SlotContainer(context: android.content.Context) : FrameLayout(context) {
+  fun attach(child: View?) {
+    if (getChildAt(0) === child) return
+    removeAllViews()
+    if (child != null) {
+      (child.parent as? ViewGroup)?.removeView(child)
+      addView(child, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+  }
 }
 
 /** `"dark"`, `"light"`, or none for the system's scheme. */
@@ -362,6 +398,7 @@ class IslandSlot(val key: String?) {
 
   private val hosts = ArrayList<BloomIslandView>()
   private var view: ComposeView? = null
+  internal var contentHost by mutableStateOf<BloomIslandView?>(null)
 
   /** [host] was attached: the composition is drawn there (created on the first attach). */
   fun attach(host: BloomIslandView) {
@@ -388,6 +425,7 @@ class IslandSlot(val key: String?) {
   /** [host] left the window: a keyed island goes back to the host attached before it, if any. */
   fun detach(host: BloomIslandView) {
     hosts.remove(host)
+    if (contentHost === host) contentHost = null
     if (key == null) return
     // After the detach pass (a view tree is not changed while it dispatches one).
     Handler(Looper.getMainLooper()).post {
@@ -457,7 +495,12 @@ class IslandSlot(val key: String?) {
     val dark = themeDark ?: isSystemInDarkTheme()
     // The palette from Bloom's colour engine on the device; the host's colours for the rest.
     so.oxy.bloom.ui.BloomEngineThemeProvider(preset = themePreset ?: DEFAULT_PRESET, dark = dark, hostColors = themeColors) {
-      entry(json, ::send)
+      val host = contentHost
+      if (host != null && host.hostContentSlots) {
+        CompositionLocalProvider(LocalHostChildren provides host.hostChildren) { entry(json, ::send) }
+      } else {
+        entry(json, ::send)
+      }
     }
   }
 
@@ -478,6 +521,9 @@ class IslandSlot(val key: String?) {
  * as `BloomIslandEvent`s.
  */
 class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayout(reactContext) {
+  internal var hostContentSlots by mutableStateOf(false)
+  internal val hostChildren by lazy { mutableStateListOf<View>() }
+
   private var slot = IslandSlot(null)
   private var island: String? = null
   private var props: String? = null
@@ -485,6 +531,53 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
   private var themeScheme: String? = null
   private var themeColors: Map<String, Long>? = null
   private var themeSet = false
+  private var lastContentWidth = -1
+  private var lastContentHeight = -1
+
+  var measureContent: Boolean = false
+    set(value) {
+      if (field == value) return
+      field = value
+      lastContentWidth = -1
+      lastContentHeight = -1
+      requestLayout()
+    }
+
+  var focusFirstAccessibleChild: Boolean = false
+    set(value) {
+      if (field == value) return
+      field = value
+      removeCallbacks(focusFirst)
+      if (value) postOnAnimation(focusFirst)
+    }
+
+  private val focusFirst = Runnable {
+    if (!focusFirstAccessibleChild || !isAttachedToWindow) return@Runnable
+    val manager = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+    if (manager?.isTouchExplorationEnabled != true) return@Runnable
+    if (android.os.Build.VERSION.SDK_INT >= 34) {
+      // The public in-process query can follow both Android views and virtual Compose descendants.
+      val root = createAccessibilityNodeInfo()
+      root.setQueryFromAppProcessEnabled(this, true)
+      try {
+        fun visit(node: android.view.accessibility.AccessibilityNodeInfo): Boolean {
+          if (!node.isVisibleToUser || !node.isEnabled) return false
+          if ((node.isHeading || node.isClickable) &&
+              node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
+            return true
+          for (i in 0 until node.childCount) if (node.getChild(i)?.let(::visit) == true) return true
+          return false
+        }
+        visit(root)
+      } finally {
+        root.setQueryFromAppProcessEnabled(this, false)
+      }
+    } else {
+      // Older Android cannot query virtual children in-process. Give its accessibility service
+      // the visible content change so it can resume its native traversal.
+      sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+    }
+  }
 
   internal val reactApplicationContext: ReactContext get() = reactContext.reactApplicationContext
 
@@ -529,23 +622,37 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
   }
 
   override fun onDetachedFromWindow() {
+    removeCallbacks(measureAndLayout)
+    removeCallbacks(focusFirst)
+    layoutScheduled = false
+    lastContentWidth = -1
+    lastContentHeight = -1
     super.onDetachedFromWindow()
     slot.detach(this)
   }
 
   /** The island's ComposeView is drawn here (moved from the host that had it). */
   internal fun adopt(compose: ComposeView) {
+    slot.contentHost = this
     if (compose.parent !== this) {
       (compose.parent as? ViewGroup)?.removeView(compose)
       addView(compose, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
-    if (isAttachedToWindow) post(measureAndLayout)
+    scheduleLayout()
   }
 
   // React Native lays its views out itself and drops a child's `requestLayout`: the island's
   // content (set after attach, and on every size change it asks for) would never be measured.
   // The view measures and lays itself out at its current size instead, on the next frame.
+  private var layoutScheduled = false
+  private fun scheduleLayout() {
+    if (!isAttachedToWindow || layoutScheduled) return
+    layoutScheduled = true
+    post(measureAndLayout)
+  }
+
   private val measureAndLayout = Runnable {
+    layoutScheduled = false
     measure(
       MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
       MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
@@ -553,9 +660,34 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
     layout(left, top, right, bottom)
   }
 
+  // Yoga owns the outer box. Inline content measures its Compose subtree once at the
+  // available width with free height, even before Yoga has given that box a height.
+  override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+    val width = MeasureSpec.getSize(widthSpec)
+    val child = getChildAt(0)
+    if (!measureContent || !isAttachedToWindow || width == 0 || child == null ||
+        MeasureSpec.getMode(widthSpec) != MeasureSpec.EXACTLY) {
+      super.onMeasure(widthSpec, heightSpec)
+      return
+    }
+    child.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+    val intrinsicHeight = child.measuredHeight
+    setMeasuredDimension(width, resolveSize(intrinsicHeight, heightSpec))
+    if (width == lastContentWidth && intrinsicHeight == lastContentHeight) return
+    val dispatcher = UIManagerHelper.getEventDispatcherForReactTag(reactContext, id) ?: return
+    val density = resources.displayMetrics.density.toDouble()
+    lastContentWidth = width
+    lastContentHeight = intrinsicHeight
+    val data = Arguments.createMap().apply {
+      putDouble("width", width / density)
+      putDouble("height", intrinsicHeight / density)
+    }
+    dispatcher.dispatchEvent(IslandEvent(UIManagerHelper.getSurfaceId(this), id, data, CONTENT_SIZE))
+  }
+
   override fun requestLayout() {
     super.requestLayout()
-    if (isAttachedToWindow) post(measureAndLayout)
+    scheduleLayout()
   }
 
   /** React Native destroyed this host: its keyed island goes with it when no other host shows it. */
@@ -574,15 +706,16 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
     dispatcher.dispatchEvent(IslandEvent(UIManagerHelper.getSurfaceId(this), id, data))
   }
 
-  private class IslandEvent(surfaceId: Int, viewId: Int, private val data: WritableMap) :
+  private class IslandEvent(surfaceId: Int, viewId: Int, private val data: WritableMap, private val dispatchName: String = EVENT) :
     Event<IslandEvent>(surfaceId, viewId) {
-    override fun getEventName(): String = EVENT
+    override fun getEventName(): String = dispatchName
 
     override fun getEventData(): WritableMap = data
   }
 
   companion object {
     const val EVENT = "topIslandEvent"
+    const val CONTENT_SIZE = "topIslandContentSizeChange"
   }
 }
 
@@ -591,10 +724,23 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
  * (`themePreset`, `themeScheme`, `themeColors`: the app's resolved colours as JSON) and
  * `islandKey` (a shared, keyed island).
  */
-class BloomIslandViewManager : SimpleViewManager<BloomIslandView>() {
+class BloomIslandViewManager : ViewGroupManager<BloomIslandView>() {
   override fun getName(): String = NAME
 
   override fun createViewInstance(context: ThemedReactContext): BloomIslandView = BloomIslandView(context)
+
+  // Fabric owns this logical list. Compose hosts the actual child at its slot, so the
+  // internal ComposeView is never counted as a Fabric child or removed by a list edit.
+  override fun needsCustomLayoutForChildren(): Boolean = true
+  override fun addView(parent: BloomIslandView, child: View, index: Int) { parent.hostChildren.add(index, child) }
+  override fun getChildCount(parent: BloomIslandView): Int = parent.hostChildren.size
+  override fun getChildAt(parent: BloomIslandView, index: Int): View? = parent.hostChildren.getOrNull(index)
+  override fun removeViewAt(parent: BloomIslandView, index: Int) {
+    val child = parent.hostChildren.removeAt(index)
+    (child.parent as? SlotContainer)?.removeView(child)
+  }
+  @ReactProp(name = "hostContentSlots", defaultBoolean = false)
+  fun setHostContentSlots(view: BloomIslandView, enabled: Boolean) { view.hostContentSlots = enabled }
 
   /** React Native destroyed the host (its screen popped, its list unmounted), not only hid it. */
   override fun onDropViewInstance(view: BloomIslandView) {
@@ -633,8 +779,19 @@ class BloomIslandViewManager : SimpleViewManager<BloomIslandView>() {
     view.setThemeScheme(scheme)
   }
 
+  @ReactProp(name = "focusFirstAccessibleChild", defaultBoolean = false)
+  fun setFocusFirstAccessibleChild(view: BloomIslandView, enabled: Boolean) { view.focusFirstAccessibleChild = enabled }
+
+  @ReactProp(name = "measureContent", defaultBoolean = false)
+  fun setMeasureContent(view: BloomIslandView, enabled: Boolean) { view.measureContent = enabled }
+
+  override fun getExportedViewConstants(): Map<String, Any> = mapOf("islandContentSizeVersion" to 1, "hostContentSlotsVersion" to 1)
+
   override fun getExportedCustomDirectEventTypeConstants(): Map<String, Any> =
-    mapOf(BloomIslandView.EVENT to mapOf("registrationName" to "onIslandEvent"))
+    mapOf(
+      BloomIslandView.EVENT to mapOf("registrationName" to "onIslandEvent"),
+      BloomIslandView.CONTENT_SIZE to mapOf("registrationName" to "onIslandContentSizeChange"),
+    )
 
   companion object {
     const val NAME = "BloomIsland"
@@ -658,47 +815,32 @@ export default TurboModuleRegistry.get<Spec>('BloomIslands');
 "#;
 
 /// The library's `build.gradle`: Kotlin, Compose and React Native, and its sources.
-/// The lens engine's Gradle project (bloom-lens's `android-engine`, free of React Native), which
-/// the native runtime's material draws through.
-pub const LENS_ENGINE_PROJECT: &str = ":oxy.so-bloom-lens-engine";
-/// The engine's Kotlin package root, as the native backend writes it beside the runtime.
-pub const LENS_ENGINE_SOURCES: &str = "so/oxy/bloom/glassmenu";
+/// Both the Expo adapter and the compiled views use the same internal Gradle project.
+const LENS_ENGINE_PROJECT: &str = ":oxy.so-bloom-lens-engine";
+const LENS_ENGINE_SOURCES: &str = "so/oxy/bloom/glassmenu";
 
-/// Use the Gradle engine only when Expo links Lens. The autolinker resolves nested installs
-/// under Bloom and package-manager virtual stores, and honours the app's exclusions.
-fn use_linked_lens(kotlin: &Path, expo: Option<&ExpoLink>) -> Result<bool, String> {
-    const LENS: &str = "@oxy.so/bloom-lens";
-    let Some(lens) = expo.and_then(|link| link.modules.get(LENS).filter(|_| link.linked.contains(LENS)))
-    else {
-        return Ok(false);
-    };
-    if !lens.join("android-engine/build.gradle").is_file() {
-        return Err(format!(
-            "{} predates its engine project (android-engine): update @oxy.so/bloom-lens so the app and its islands share one engine",
-            lens.display()
-        ));
+/// Keep the embedded engine in its own source set. Gradle knows which projects
+/// the host actually linked, whether the package manager flattened or nested them.
+fn stage_embedded_lens(kotlin: &Path, embedded: &Path) -> Result<(), String> {
+    if embedded.exists() {
+        std::fs::remove_dir_all(embedded).map_err(|e| format!("clear {}: {e}", embedded.display()))?;
     }
-    let sources = kotlin.join(LENS_ENGINE_SOURCES);
-    match std::fs::remove_dir_all(&sources) {
-        Ok(()) => Ok(true),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),
-        Err(e) => Err(format!("remove {} before linking the Lens engine: {e}", sources.display())),
-    }
+    let from = kotlin.join(LENS_ENGINE_SOURCES);
+    let to = embedded.join(LENS_ENGINE_SOURCES);
+    let parent = embedded.join("so/oxy/bloom");
+    std::fs::create_dir_all(&parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
+    std::fs::rename(&from, &to).map_err(|e| format!("stage Lens from {}: {e}", from.display()))
 }
 
-/// The library's `build.gradle`; `lens_project`: the lens engine comes from bloom-lens's project.
-pub fn build_gradle_with(kotlin: &Path, lens_project: bool) -> String {
-    let lens = if lens_project {
-        format!("  implementation project(\"{LENS_ENGINE_PROJECT}\")\n")
-    } else {
-        String::new()
-    };
+pub fn build_gradle_with(kotlin: &Path) -> String {
     format!(
         r#"// Generated by bloom: the Compose islands (`native: .island` modules), regenerated on every build.
 apply plugin: "com.android.library"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "org.jetbrains.kotlin.plugin.compose"
 apply plugin: "com.facebook.react"
+
+def lensEngine = rootProject.findProject("{LENS_ENGINE_PROJECT}")
 
 android {{
   namespace "{PACKAGE}"
@@ -712,6 +854,7 @@ android {{
   sourceSets {{
     main {{
       java.srcDirs += [{kotlin}]
+      if (lensEngine == null) java.srcDir("src/embeddedLens/kotlin")
     }}
   }}
 }}
@@ -732,7 +875,8 @@ dependencies {{
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:{COROUTINES}")
   implementation("androidx.media3:media3-exoplayer:{MEDIA3}")
   implementation("androidx.media3:media3-exoplayer-hls:{MEDIA3}")
-{lens}}}
+  if (lensEngine != null) implementation(lensEngine)
+}}
 "#,
         kotlin = super::quote(&kotlin.to_string_lossy()),
     )
@@ -743,7 +887,7 @@ dependencies {{
 pub fn write_library(
     build: &Path,
     package: &Package,
-    expo: Option<&ExpoLink>,
+    _expo: Option<&super::hybrid::ExpoLink>,
 ) -> Result<Option<autolink::Library>, String> {
     let islands = islands(package);
     if islands.is_empty() {
@@ -790,12 +934,11 @@ pub fn write_library(
             String::from_utf8_lossy(&output.stderr)
         ));
     }
-    // The lens engine once: bloom-lens's project when the app links it, the written sources else.
-    let lens_project = use_linked_lens(&kotlin, expo)?;
+    stage_embedded_lens(&kotlin, &android.join("src/embeddedLens/kotlin"))?;
     let generated = kotlin.join(PACKAGE.replace('.', "/"));
     write(&generated.join("IslandRegistry.kt"), &registry(&package.manifest.name, &islands))?;
     write(&generated.join("BloomIslandPackage.kt"), &package_source())?;
-    write(&android.join("build.gradle"), &build_gradle_with(&kotlin, lens_project))?;
+    write(&android.join("build.gradle"), &build_gradle_with(&kotlin))?;
     write(&root.join("js").join(format!("Native{MODULE}.ts")), MODULE_SPEC)?;
     write(&android.join("src/main/AndroidManifest.xml"), ISLANDS_MANIFEST)?;
     write(
@@ -836,7 +979,7 @@ mod tests {
 
     #[test]
     fn the_library_takes_compose_and_its_compiler_plugin() {
-        let text = build_gradle_with(Path::new("/b/native/bloom-islands/android/src/main/kotlin"), false);
+        let text = build_gradle_with(Path::new("/b/native/bloom-islands/android/src/main/kotlin"));
         for line in [
             "apply plugin: \"org.jetbrains.kotlin.plugin.compose\"",
             "compose true",
@@ -910,41 +1053,24 @@ mod tests {
     }
 
     #[test]
-    fn the_lens_engine_comes_from_bloom_lens_when_the_app_links_it() {
-        let with = build_gradle_with(Path::new("/b/k"), true);
-        assert!(with.contains("  implementation project(\":oxy.so-bloom-lens-engine\")\n}"), "{with}");
-        assert!(!build_gradle_with(Path::new("/b/k"), false).contains("bloom-lens-engine"));
-        let dir = std::env::temp_dir().join(format!("bloomc-lens-{}", std::process::id()));
-        let kotlin = dir.join("build/kotlin");
-        let sources = kotlin.join(LENS_ENGINE_SOURCES);
-        std::fs::create_dir_all(&sources).unwrap();
-        let painter = sources.join("Lens.kt");
-        std::fs::write(&painter, "// native backend output").unwrap();
-        assert_eq!(use_linked_lens(&kotlin, None), Ok(false));
-        assert!(painter.exists(), "a standalone build keeps its engine");
+    fn the_host_links_one_lens_engine_and_keeps_the_standalone_copy_reproducible() {
+        let gradle = build_gradle_with(Path::new("/b/k"));
+        assert!(gradle.contains("rootProject.findProject(\":oxy.so-bloom-lens-engine\")"));
+        assert!(gradle.contains("if (lensEngine == null) java.srcDir(\"src/embeddedLens/kotlin\")"));
+        assert!(gradle.contains("if (lensEngine != null) implementation(lensEngine)"));
 
-        let name = "@oxy.so/bloom-lens".to_owned();
-        let lens = dir.join("node_modules/@oxy.so/bloom/node_modules/@oxy.so/bloom-lens");
-        let mut expo = ExpoLink {
-            modules: [(name.clone(), lens.clone())].into(),
-            linked: Default::default(),
-            excluded: [name.clone()].into(),
-            allowed: Default::default(),
-            gradle_plugin: dir.join("plugin"),
-            project_root: dir.clone(),
-        };
-        std::fs::create_dir_all(&lens).unwrap();
-        std::fs::write(lens.join("package.json"), "{}").unwrap();
-        assert_eq!(use_linked_lens(&kotlin, Some(&expo)), Ok(false));
-        assert!(painter.exists(), "an installed but excluded module adds no Gradle engine");
-        expo.excluded.clear();
-        expo.linked.insert(name);
-        assert!(use_linked_lens(&kotlin, Some(&expo)).unwrap_err().contains("predates its engine project"));
-        std::fs::create_dir_all(lens.join("android-engine")).unwrap();
-        std::fs::write(lens.join("android-engine/build.gradle"), "").unwrap();
-        assert_eq!(use_linked_lens(&kotlin, Some(&expo)), Ok(true));
-        assert!(!sources.exists(), "the linked project is the only copy of the Lens classes");
-        let _ = std::fs::remove_dir_all(&dir);
+        let base = std::env::temp_dir().join(format!("bloom-embedded-lens-{}", std::process::id()));
+        let main = base.join("src/main/kotlin");
+        let embedded = base.join("src/embeddedLens/kotlin");
+        for text in ["first", "next"] {
+            let source = main.join(LENS_ENGINE_SOURCES);
+            std::fs::create_dir_all(&source).unwrap();
+            std::fs::write(source.join("Glass.kt"), text).unwrap();
+            stage_embedded_lens(&main, &embedded).unwrap();
+            assert!(!source.exists());
+            assert_eq!(std::fs::read_to_string(embedded.join(LENS_ENGINE_SOURCES).join("Glass.kt")).unwrap(), text);
+        }
+        std::fs::remove_dir_all(base).unwrap();
     }
 
     #[test]
@@ -960,10 +1086,29 @@ mod tests {
 
     #[test]
     fn the_library_runs_codegen_for_the_module() {
-        let text = build_gradle_with(Path::new("/b/k"), false);
+        let text = build_gradle_with(Path::new("/b/k"));
         assert!(text.contains("apply plugin: \"com.facebook.react\""), "{text}");
         assert!(text.contains("libraryName = \"BloomIslands\""), "{text}");
         assert!(text.contains("codegenJavaPackageName = \"so.oxy.bloom.islands\""), "{text}");
+    }
+
+    #[test]
+    fn hosted_children_use_the_view_group_protocol_without_exposing_the_compose_view() {
+        let text = package_source();
+        assert!(text.contains("ViewGroupManager<BloomIslandView>"));
+        assert!(text.contains("override fun needsCustomLayoutForChildren(): Boolean = true"));
+        assert!(text.contains("getChildCount(parent: BloomIslandView): Int = parent.hostChildren.size"));
+        assert!(text.contains("onRelease = { it.attach(null) }"));
+        assert!(text.contains("\"hostContentSlotsVersion\" to 1"));
+    }
+
+    #[test]
+    fn inline_measurement_is_opt_in_and_has_its_own_direct_event() {
+        let text = package_source();
+        assert!(text.contains("@ReactProp(name = \"measureContent\", defaultBoolean = false)"));
+        assert!(text.contains("\"islandContentSizeVersion\" to 1"));
+        assert!(text.contains("const val CONTENT_SIZE = \"topIslandContentSizeChange\""));
+        assert!(text.contains("\"registrationName\" to \"onIslandContentSizeChange\""));
     }
 
     #[test]

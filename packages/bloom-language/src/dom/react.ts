@@ -15,13 +15,19 @@
 // - `$reactView(View)` is the React component a module compiled inside a React app exports
 //   (the Metro adapter's per-module renderer): `<View … />` mounts it here, so the module's TS
 //   importers do not change.
-// - The runtime's stylesheet is adopted by the document once, when the first view mounts.
-import { adoptStyleSheet } from '@oxy.so/bloom/styles';
+// - The document adopts shared geometry once. A theme's scoped paints stay while at least one view uses it.
+import { adoptStyleSheet, dropStyleSheet } from '@oxy.so/bloom/styles';
+import * as paint from '@oxy.so/bloom/dom-paints';
+import { domStyleParts } from './paint';
+import type { Theme } from '@oxy.so/bloom/theme';
+import { DOM_PAINT_SPEC, DOM_STRUCTURE, FALLBACK_TOKENS } from './structure.generated';
 import {
   createElement,
   Fragment,
+  isValidElement,
   type ReactElement,
   useEffect,
+  useContext,
   useLayoutEffect,
   useReducer,
   useRef,
@@ -30,26 +36,105 @@ import {
 import { createPortal } from 'react-dom';
 import { mount, type Node } from './core';
 import { $signal, type Context, type Getter, type ReactHost } from './reactive';
-import { STYLESHEET } from './styles.generated';
 
 type Props = Record<string, unknown>;
 type HookedView<P> = ((props: P) => Node) & { $hooks?: (props: P) => unknown };
 
 const useIsomorphicLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
 
-/** The runtime's stylesheet's id among the document's adopted sheets. */
-const SHEET_ID = 'bloom-dom';
+interface DomPalette {
+  readonly preset: string;
+  readonly stylesheet: string;
+  readonly button: (style: string, tone: string) => string;
+}
 
-/**
- * The runtime's stylesheet, adopted once per document through Bloom's `adoptStyleSheet`, as Bloom's
- * own web forks adopt theirs: a constructed sheet, which CSP's `style-src 'self'` does not block as
- * it blocks an inline `<style>` (AGENTS.rules.md, Web fork CSS). Its rules are the runtime's own
- * `.bl-*` classes, which no app sheet styles. In a React app Bloom's provider owns the theme: its
- * variables are inline on the root element, so they win over the stylesheet's defaults, and its
- * mode (the root's `dark` class) is the page's `color-scheme`, which picks each baked paint's
- * `light-dark()`.
- */
-const SHEET = `${STYLESHEET}:root:not(.dark){color-scheme:light}:root.dark{color-scheme:dark}\n`;
+type HostSurface = ReturnType<typeof paint.useSurfaceSnapshot>;
+type SurfacePaint = { level: HostSurface['level']; fill: string };
+const palettes = new WeakMap<object, WeakMap<HostSurface, { fill: string; palette: DomPalette }>>();
+let nextPalette = 0;
+let systemPalette: DomPalette | undefined;
+
+function createPalette(
+  preset: string,
+  theme?: Theme,
+  vars?: Record<string, string>,
+  surface?: SurfacePaint,
+): DomPalette {
+  const root = `:where([data-bloom-dom-palette="${preset}"])`;
+  const mode = theme?.mode ?? 'system';
+  const getTheme = theme ? () => theme : (mode: 'light' | 'dark') => paint.buildTheme('oxy', mode);
+  const rules = (button?: { style: string; tone: string }) =>
+    domStyleParts(
+      { spec: DOM_PAINT_SPEC, theme: getTheme, active: { mode, root, button, surface } },
+      paint,
+    ).join('\n');
+  const tokens = theme
+    ? `${root}{color-scheme:${mode};${paint.paintDeclarations(vars ?? {})}}`
+    : FALLBACK_TOKENS;
+  return { preset, stylesheet: tokens + rules(), button: (style, tone) => rules({ style, tone }) };
+}
+
+/** Cache by the resolved scope, so nested themes, custom seeds and their portalled controls match. */
+function mountedPalette(
+  surface: HostSurface,
+  theme?: Theme,
+  vars?: Record<string, string>,
+  mode = theme?.mode,
+): DomPalette {
+  if (!theme) return (systemPalette ??= createPalette('oxy'));
+  const key = vars ?? theme;
+  let surfaces = palettes.get(key);
+  if (!surfaces) palettes.set(key, (surfaces = new WeakMap()));
+  const fill = paint.resolveAmbientSurfaceFill(theme, surface, mode ?? theme.mode);
+  const saved = surfaces.get(surface);
+  if (saved?.fill === fill) return saved.palette;
+  const palette = createPalette(`scope-${++nextPalette}`, theme, vars, {
+    level: surface.level,
+    fill,
+  });
+  surfaces.set(surface, { fill, palette });
+  return palette;
+}
+
+interface MountedSheet {
+  count: number;
+  readonly buttons: Set<string>;
+}
+const mountedSheets = new WeakMap<Document, Map<DomPalette, MountedSheet>>();
+
+function paintButton(doc: Document, palette: DomPalette, style: string, tone: string) {
+  const sheet = mountedSheets.get(doc)?.get(palette);
+  if (!sheet) return;
+  const key = `bloom-dom-${palette.preset}-${style}-${tone}`;
+  if (sheet.buttons.has(key)) return;
+  const css = palette.button(style, tone);
+  if (css) {
+    adoptStyleSheet(key, css, doc);
+    sheet.buttons.add(key);
+  }
+}
+function retainPalette(doc: Document, palette: DomPalette) {
+  const id = `bloom-dom-${palette.preset}`;
+  let sheets = mountedSheets.get(doc);
+  if (!sheets) {
+    sheets = new Map();
+    mountedSheets.set(doc, sheets);
+  }
+  let sheet = sheets.get(palette);
+  if (!sheet) {
+    adoptStyleSheet(id, palette.stylesheet, doc);
+    sheet = { count: 0, buttons: new Set() };
+    sheets.set(palette, sheet);
+  }
+  sheet.count++;
+  return () => {
+    if (--sheet.count === 0) {
+      sheets.delete(palette);
+      for (const key of sheet.buttons) dropStyleSheet(key, doc);
+      dropStyleSheet(id, doc);
+    }
+  };
+}
 
 /**
  * A TS component the view draws, through a portal into one of its elements. Its props are a
@@ -111,6 +196,26 @@ export function BloomDomHost<P extends Props>(host: {
   readonly style?: Record<string, string | number>;
 }): ReactElement {
   const ref = useRef<HTMLDivElement | null>(null);
+  const scope = useContext(paint.ThemeScopeContext);
+  const theme = useContext(paint.BloomThemeContext)?.theme;
+  const surface = paint.useSurfaceSnapshot();
+  const palette = mountedPalette(surface, theme, scope?.vars, scope?.rootMode);
+  const currentPalette = useRef(palette);
+  const buttonVariants = useRef<Map<string, readonly [string, string]> | null>(null);
+  const activePalette = useRef<ReturnType<typeof $signal<string>> | null>(null);
+  useIsomorphicLayoutEffect(() => {
+    const doc = ref.current?.ownerDocument;
+    if (!doc) return;
+    adoptStyleSheet('bloom-dom-structure', DOM_STRUCTURE, doc);
+    const release = retainPalette(doc, palette);
+    currentPalette.current = palette;
+    if (buttonVariants.current) {
+      for (const [style, tone] of buttonVariants.current.values())
+        paintButton(doc, palette, style, tone);
+    }
+    activePalette.current?.[1](palette.preset);
+    return release;
+  }, [palette]);
   const props = host.props ?? ({} as P);
   // The view's TS hooks, every render, as a component runs its own.
   const hooked = host.view.$hooks?.(props);
@@ -140,6 +245,8 @@ export function BloomDomHost<P extends Props>(host: {
     if (!parent) return;
     let next = 0;
     const react: ReactHost = {
+      element: (child) =>
+        isValidElement(child) ? { component: Fragment, props: { children: child } } : undefined,
       // A portal added or removed renders the host (its list of portals); a portal's new props
       // render its `Outlet` alone.
       portal(target, component, given) {
@@ -164,7 +271,6 @@ export function BloomDomHost<P extends Props>(host: {
       },
       view: (view) => hostedView(view as HookedView<Props>),
     };
-    adoptStyleSheet(SHEET_ID, SHEET);
     const map = new Map<string, readonly [Getter<unknown>, (v: unknown) => void]>();
     // A prop's signal is made when the view first reads it, from the latest props, so a prop
     // React gives only later (an optional one) is as live as one given from the start.
@@ -190,9 +296,23 @@ export function BloomDomHost<P extends Props>(host: {
           : undefined,
     });
     signals.current = map;
-    const dispose = mount(host.view, parent, live, { react });
+    const dispose = mount(host.view, parent, live, {
+      react,
+      get palette() {
+        return (activePalette.current ??= $signal(currentPalette.current.preset))[0];
+      },
+      buttonPaint: (style, tone) => {
+        const key = `${style}-${tone}`;
+        const variants = (buttonVariants.current ??= new Map());
+        if (variants.has(key)) return;
+        variants.set(key, [style, tone]);
+        paintButton(parent.ownerDocument, currentPalette.current, style, tone);
+      },
+    });
     return () => {
       signals.current = null;
+      activePalette.current = null;
+      buttonVariants.current = null;
       dispose();
       portals.current.clear();
     };
@@ -207,6 +327,7 @@ export function BloomDomHost<P extends Props>(host: {
       className: host.className,
       style: { display: 'contents', ...host.style },
       'data-bloom-dom': '',
+      'data-bloom-dom-palette': palette.preset,
     }),
     ...[...portals.current].map(([id, portal]) =>
       createPortal(createElement(Outlet, { portal }), portal.target, String(id)),

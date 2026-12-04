@@ -1,0 +1,7 @@
+public struct SettingsOption {
+  let title: String
+  let icon: View
+  let badges: [View]
+  let card: View?
+  let choices: [String: View]
+}

@@ -405,6 +405,8 @@ export function m$font(node: Node, v: Value<string | number>): BloomElement {
       typeof f === 'number'
         ? f
         : (tokens.fontSize[f] ?? (/^\d+(\.\d+)?$/.test(f) ? Number(f) : undefined));
+    if (typeof f === 'string' && t === undefined) e.dataset.blFont = f;
+    else delete e.dataset.blFont;
     const size = t === undefined ? undefined : px(t);
     return { 'font-size': size, '--bl-text-size': size };
   });
@@ -413,7 +415,10 @@ export function m$font(node: Node, v: Value<string | number>): BloomElement {
 
 export function m$weight(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
-  bindStyle(e, v, (w) => ({ 'font-weight': String(tokens.weight[w] ?? w) }));
+  bindStyle(e, v, (w) => {
+    e.dataset.blWeight = w;
+    return { 'font-weight': String(tokens.weight[w] ?? w) };
+  });
   return e;
 }
 
@@ -424,6 +429,20 @@ export function m$leading(node: Node, v: Value<string | number>): BloomElement {
     const leading = String(typeof l === 'number' ? `${l}px` : (tokens.leading[l] ?? l));
     return { 'line-height': leading, '--bl-text-leading': leading };
   });
+  return e;
+}
+
+/** Alignment is logical for start/end so it follows the writing direction. */
+export function m$textAlign(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (align) => ({ 'text-align': align }));
+  return e;
+}
+
+/** Keep a timer or a counter stable as digits change in a proportional face. */
+export function m$monospacedDigit(node: Node): BloomElement {
+  const e = element(node);
+  e.style.fontVariantNumeric = 'tabular-nums';
   return e;
 }
 

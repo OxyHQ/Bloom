@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use bloom_lang::ast::*;
 use bloom_lang::backend::Ty;
 
+use crate::replace_ident;
 use crate::{
     Decls, Emitted, EnumInfo, ParamInfo, Problem, Program, SourceFile, case_class, escape, is_synthetic,
     static_name, upper_first,
@@ -584,6 +585,7 @@ const NODES: &[&str] = &[
     "GroupedSection",
     "GroupedSectionItem",
     "SettingsSection",
+    "SettingsSelect",
     "Grid",
     "ActionBar",
     "Action",
@@ -624,7 +626,7 @@ fn universal(name: &str) -> bool {
     // and `.rotation` (a turn in its draw layer, about the chain's `.anchor`) are the ones the
     // runtime draws on any view; `scale` and `anchor` alone are not yet.
     name == "onTapGesture"
-        || name == "disabled"
+        || matches!(name, "disabled" | "testID" | "liveRegion")
         || matches!(category(name), "layout" | "paint")
         || (category(name) == "motion" && matches!(name, "scrollLinked" | "rotation"))
         // SwiftUI's `.rotationEffect(_:anchor:)`, as written (the native tree's form).
@@ -639,9 +641,10 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem" | "Section", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control; a menu row's is its own (no press, the quiet text).
-            | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "Field" | "Label" | "Item", "disabled")
+            | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "SettingsSelect" | "Field" | "Label" | "Item", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
+            | ("GroupedSectionItem", "disabled")
             // A menu's `.label` names it (not the screen's chrome); a menu row's `.subtitle` is its own.
             | ("Menu", "label")
             | ("Item", "subtitle")
@@ -661,6 +664,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("HStack" | "VStack", "justify") => "Justify",
         // A settings section's label inset, a rung of the space scale.
         ("SettingsSection", "inset") => "Space",
+        ("GroupedSection", "separator") => "GroupedSeparator",
         // A grid's narrowest cell (a rung of the space scale) and its flow (spec `gridFlow`).
         ("Grid", "minCellWidth") => "Space",
         ("Grid", "flow") => "GridFlow",
@@ -682,6 +686,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Button", "linkTone") => "LinkTone",
+        ("Button", "shape") => "ButtonShape",
         ("Tabs", "style") => "TabsStyle",
         ("Tabs", "pressOpenTab") => "PressOpenTab",
         ("Card", "style") => "CardStyle",
@@ -698,6 +703,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Video", "videoGravity") => "VideoGravity",
         ("Video", "controls") => "VideoControls",
         (_, "corner") => "Corner",
+        (_, "rotation") => "Rotation",
+        (_, "liveRegion") => "LiveRegion",
         // `ActionBar.tint`: the bar's surface (`engagementBarTone`), not an action's tone.
         ("ActionBar", "tint") => "EngagementBarTone",
         ("Divider", "tint") => "Colors",
@@ -1774,6 +1781,16 @@ impl<'a> Emitter<'a> {
             let at = format!("{name}.{prop}");
             let value = format!("jsonField(json, \"{prop}\", \"{name}\")");
             match &p.ty.kind {
+                _ if Self::is_view_type(&p.ty) => {
+                    // The host owns the child. Only its position in the host and measured size
+                    // travel as JSON; Compose places that same child inside this view.
+                    let local = format!("p_{prop}");
+                    let _ = writeln!(body, "  val {local} = {value}");
+                    for (field, decoder) in [("index", "Int"), ("width", "Double"), ("height", "Double")] {
+                        let _ = writeln!(body, "  val {local}_{field} = remember({local}) {{ {decoder}__decode(jsonField({local}, \"{field}\", \"{at}\"), \"{at}.{field}\") }}");
+                    }
+                    args.push(format!("{} = {{ so.oxy.bloom.islands.BloomHostedSlot(Math.toIntExact({local}_index), {local}_width.toFloat(), {local}_height.toFloat()) }}", kw(&prop)));
+                }
                 TypeKind::Fn { params, ret, .. } if is_void(ret) => {
                     let emit = match params.as_slice() {
                         [] => format!("{{ emit(\"{prop}\", \"null\") }}"),
@@ -5773,7 +5790,7 @@ impl<'a> Emitter<'a> {
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
                 "testID"
-                    if matches!(chain.name, "HStack" | "VStack" | "ZStack" | "Icon")
+                    if matches!(chain.name, "HStack" | "VStack" | "ZStack" | "Icon" | "Text")
                         && let [a] = call.args.as_slice() =>
                 {
                     layout.push(format!(".bloomTestID({})", self.expr(&a.value)));
@@ -5781,7 +5798,7 @@ impl<'a> Emitter<'a> {
                 // A stack's label describes its whole accessible element, including a press
                 // made from the stack. Its layout function only takes geometry and children.
                 "label"
-                    if matches!(chain.name, "HStack" | "VStack" | "ZStack")
+                    if matches!(chain.name, "Button" | "HStack" | "VStack" | "ZStack")
                         && let [a] = call.args.as_slice() =>
                 {
                     layout.push(format!(".bloomLabel({})", self.expr(&a.value)));
@@ -5795,6 +5812,9 @@ impl<'a> Emitter<'a> {
                 }
                 // Read with the chain's `.rotation` above.
                 "anchor" if rotates => {}
+                "accessibilityHidden" if let [a] = call.args.as_slice() => {
+                    layout.push(format!(".bloomAccessibilityHidden({})", self.expr(&a.value)));
+                }
                 "onLongPress" if pressable => {
                     if !has_press && let Some(action) = &long_press {
                         layout.push(format!(".bloomOnLongPress({action})"));
@@ -6637,6 +6657,8 @@ impl<'a> Emitter<'a> {
                     ("corner", _) => "corner",
                     ("padding" | "margin", _) => "spacing",
                     ("background", _) => "background",
+                    ("rotation", _) => "rotation",
+                    ("liveRegion", _) => "liveRegion",
                     ("alignSelf", _) => "alignSelf",
                     _ => "value",
                 };
@@ -7111,6 +7133,38 @@ impl<'a> Emitter<'a> {
                     }
                     continue;
                 }
+                // Project each choice lazily. The app owns its choice type (struct or record);
+                // the shared select reads the same value/label fields as the DOM renderer.
+                ("SettingsSelect", None) if positional == 2 => {
+                    positional += 1;
+                    if matches!(&a.value.kind, ExprKind::List(items) if items.is_empty()) {
+                        args.extend(
+                            ["items = emptyList<String>()", "itemValue = { it }", "itemLabel = { it }"]
+                                .map(str::to_owned),
+                        );
+                    } else {
+                        let fields = match self.ty_of(&a.value) {
+                            Some(Ty::List(inner)) if let Ty::Adt(id, _) = inner.as_ref() => {
+                                self.file.checked.defs.get(*id).map(|d| d.fields())
+                            }
+                            _ => None,
+                        };
+                        if !fields.is_some_and(|fields| {
+                            ["value", "label"].iter().all(|name| {
+                                fields.iter().any(|field| field.name == *name && field.ty == Ty::Str)
+                            })
+                        }) {
+                            self.unsupported(
+                                a.value.span,
+                                "SettingsSelect choices without string value and label fields",
+                            );
+                        }
+                        args.push(format!("items = {}", self.expr(&a.value)));
+                        args.push("itemValue = { it.value }".into());
+                        args.push("itemLabel = { it.label }".into());
+                    }
+                    continue;
+                }
                 // `AvatarGroup(faces)`: the app's members as the runtime's `AvatarFace`s.
                 ("AvatarGroup", None) if positional == 0 => {
                     positional += 1;
@@ -7381,7 +7435,9 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             let value = match (node, *name, arg) {
-                ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
+                // Width describes the anchored web popover; the Android select owns its sheet width.
+                ("SettingsSelect", "width", _) => continue,
+                ("GroupedSectionItem", "wrapControl" | "chevron", None) => "true".to_string(),
                 // A group's diameter and gap: a token's length, a number of dp, or an app's own token.
                 ("AvatarGroup", "size" | "spacing", Some(a)) => self.dp_arg(node, name, &a.value),
                 // `.size(small ? .lg : appTokens.avatarSize.row)`: a token and an app's `Dp`, so
@@ -7412,7 +7468,7 @@ impl<'a> Emitter<'a> {
                 // A list row's leading slot: a view drawn in it (`.trailing` is every node's).
                 // A list row's slot given only when a condition holds (`.trailing(if isActive {
                 // Icon(…) })`): no slot otherwise, as React's `Item` drops a null one and its gap.
-                ("Row", "leadingView" | "trailing", Some(a))
+                ("Row" | "GroupedSectionItem", "leadingView" | "trailing", Some(a))
                     if let ExprKind::If(i) = &a.value.kind
                         && i.otherwise.is_none()
                         && let Cond::Expr(c) = &i.cond =>
@@ -7421,7 +7477,7 @@ impl<'a> Emitter<'a> {
                     let inner = self.view_block(&i.then.stmts, indent + 1, None);
                     format!("if ({test}) {{ {{\n{inner}{p}}} }} else null")
                 }
-                ("Row", "leadingView", Some(a)) => self.view_arg(&a.value, indent),
+                ("Row" | "GroupedSectionItem", "leadingView", Some(a)) => self.view_arg(&a.value, indent),
                 // `.density("compact")`: the row's own density set, by name.
                 ("Row", "density", Some(a)) => match &a.value.kind {
                     ExprKind::Str { parts, .. } if let [StrPart::Text(t)] = parts.as_slice() => {
@@ -7509,10 +7565,7 @@ impl<'a> Emitter<'a> {
                 }
                 (_, "trailing" | "leadingView", Some(a)) => {
                     // `.trailing(if isActive { Icon(…) })`: drawn when its condition holds.
-                    let inner = match &a.value.kind {
-                        ExprKind::If(i) => self.if_stmt(i, indent + 1, Mode::View, None),
-                        _ => self.view_expr(&a.value, indent + 1, None).unwrap_or_default(),
-                    };
+                    let inner = self.view_stmt(&a.value, indent + 1, None);
                     format!("{{\n{inner}{p}}}")
                 }
                 // `.trailing { … }`: a builder of views, a composable lambda.
@@ -9940,26 +9993,6 @@ fn balanced_call(text: &str) -> bool {
 fn lower_first(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_lowercase().collect::<String>() + c.as_str()).unwrap_or_default()
-}
-
-/// `text` with each whole identifier `name` replaced by `with`.
-fn replace_ident(text: &str, name: &str, with: &str) -> String {
-    let ident = |c: char| c.is_alphanumeric() || c == '_';
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(at) = rest.find(name) {
-        let before = rest[..at].chars().next_back().or_else(|| out.chars().next_back());
-        let after = rest[at + name.len()..].chars().next();
-        out.push_str(&rest[..at]);
-        if !before.is_some_and(ident) && !after.is_some_and(ident) {
-            out.push_str(with);
-        } else {
-            out.push_str(name);
-        }
-        rest = &rest[at + name.len()..];
-    }
-    out.push_str(rest);
-    out
 }
 
 /// A type's name without its arguments: `Paged<String>.Step` is `Paged.Step`.

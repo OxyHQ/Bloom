@@ -57,6 +57,7 @@
       "384": 384,
       "400": 400,
       "420": 420,
+      "422": 422,
       "440": 440,
       "448": 448,
       "480": 480,
@@ -177,6 +178,7 @@
       "18": 18,
       "21": 21,
       "22": 22,
+      "31": 31,
       "40": 40,
       "44": 44,
       "64": 64,
@@ -368,6 +370,7 @@
       "none": 0,
       "45": 45,
       "quarter": 90,
+      "135": 135,
       "half": 180
     }
   },
@@ -448,6 +451,7 @@
     "warning": ["warning", "warning"],
     "warningText": ["warningSubtleForeground", "warning-text"],
     "error": ["error", "error"],
+    "onError": ["errorForeground", "error-foreground"],
     "info": ["info", "info"],
     "mutedFill": ["contrast50", "muted"],
     "card": ["card", "card"],

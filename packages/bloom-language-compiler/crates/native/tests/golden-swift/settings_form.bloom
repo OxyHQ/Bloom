@@ -1,0 +1,22 @@
+struct InputForm: View {
+  let field: () -> View
+  let busy: Bool
+  let save: () -> Void
+
+  var body: some View {
+    VStack {
+      field()
+      Button(Text("Import")).tint(.action).disabled(busy).loading(busy).onPress { save() }
+    }
+  }
+}
+
+public struct NewSkill: View {
+  @State var draft = ""
+  let onSave: (String) -> Void
+
+  var body: some View {
+    InputForm(field: { TextField($draft, "Source").autocapitalize(.none).autocorrect(false) },
+      busy: draft.isEmpty, save: { onSave(draft) })
+  }
+}

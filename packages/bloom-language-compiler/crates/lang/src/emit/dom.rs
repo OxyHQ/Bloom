@@ -115,6 +115,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "font",
     "weight",
     "leading",
+    "textAlign",
+    "monospacedDigit",
     "lines",
     // Interaction and accessibility.
     "onPress",

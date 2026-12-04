@@ -89,12 +89,29 @@ export function openFloating(o: FloatingOptions): Floating {
   const rank = modal ? undefined : acquireRank();
   const z = String(rank === undefined ? 2 : rankZ(rank));
   const backdrop = el('div', 'bl-floating-backdrop');
+  const scope = anchor.closest<HTMLElement>('[data-bloom-dom-palette]');
+  let paletteChanges: MutationObserver | undefined;
   backdrop.setAttribute('aria-hidden', 'true');
   backdrop.style.zIndex = z;
   panel.style.zIndex = z;
   backdrop.addEventListener('click', () => o.dismiss());
   if (modal) modal.append(backdrop, panel);
   else {
+    const sync = () => {
+      const palette = scope?.dataset.bloomDomPalette;
+      for (const layer of [backdrop, panel]) {
+        if (palette) layer.dataset.bloomDomPalette = palette;
+        else delete layer.dataset.bloomDomPalette;
+      }
+    };
+    sync();
+    if (scope) {
+      paletteChanges = new MutationObserver(sync);
+      paletteChanges.observe(scope, {
+        attributes: true,
+        attributeFilter: ['data-bloom-dom-palette'],
+      });
+    }
     mountSurface(backdrop);
     mountSurface(panel);
   }
@@ -154,6 +171,7 @@ export function openFloating(o: FloatingOptions): Floating {
   const close = () => {
     if (closed) return;
     closed = true;
+    paletteChanges?.disconnect();
     if (rank !== undefined) releaseRank(rank);
     doc().removeEventListener('keydown', onKey);
     open.splice(open.indexOf(panel), 1);

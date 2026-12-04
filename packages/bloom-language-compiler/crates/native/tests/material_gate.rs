@@ -71,7 +71,7 @@ fn only_the_material_blurs_stretches_or_vibrates() {
 }
 
 #[test]
-fn the_material_draws_through_the_lens_engine_and_the_generated_edge() {
+fn the_material_draws_through_the_shared_lens_engine() {
     let material = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui").join(MATERIAL),
     )
@@ -79,8 +79,9 @@ fn the_material_draws_through_the_lens_engine_and_the_generated_edge() {
     for needed in [
         "so.oxy.bloom.glassmenu.motion.GlassJelly",
         "GlassFeedback.tick",
-        "MaterialEdges.dark",
-        "MaterialEdges.light",
+        "PageLens(density, view.context)",
+        "shape.createOutline(size, layoutDirection, this)",
+        "drawOutline(outline, body)",
     ] {
         assert!(material.contains(needed), "{MATERIAL} no longer uses {needed}");
     }

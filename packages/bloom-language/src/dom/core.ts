@@ -91,6 +91,17 @@ export function insert(
     child.$region(parent, before);
     return;
   }
+  if (typeof child === 'object' && !(child instanceof globalThis.Node)) {
+    const element = context()?.react?.element?.(child);
+    if (element) {
+      insert(
+        parent,
+        $react(element.component, () => element.props),
+        before,
+      );
+      return;
+    }
+  }
   const node = child instanceof globalThis.Node ? child : doc().createTextNode(String(child));
   parent.insertBefore(node, before);
 }
@@ -113,8 +124,24 @@ function dynamic(parent: globalThis.Node, before: globalThis.Node | null, build:
   const end = doc().createTextNode('');
   parent.insertBefore(start, before);
   parent.insertBefore(end, before);
+  const host = context()?.react;
+  let portal: ReturnType<NonNullable<typeof host>['portal']> | undefined;
+  if (host) onCleanup(() => portal?.remove());
   effect(() => {
     const children = build();
+    const element = typeof children === 'object' ? host?.element?.(children) : undefined;
+    if (element && host) {
+      if (portal) portal.update(element.props);
+      else {
+        clear(start, end);
+        const target = el('div', 'bl-react');
+        end.parentNode?.insertBefore(target, end);
+        portal = host.portal(target, element.component, element.props);
+      }
+      return;
+    }
+    portal?.remove();
+    portal = undefined;
     clear(start, end);
     const at = end.parentNode;
     if (at) untrack(() => insert(at, children, end));

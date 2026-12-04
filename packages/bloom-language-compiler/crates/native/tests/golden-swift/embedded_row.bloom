@@ -1,0 +1,16 @@
+public struct EmbeddedRow: View {
+  let title: String
+  let content: View
+  let inspect: () -> Void
+
+  var body: some View {
+    let label = HStack {
+      Text(title)
+      Embed(content)
+    }.padding(.horizontal, .sm)
+    HStack {
+      Spacer()
+      label.frame(maxWidth: "240").onLongPress { inspect() }
+    }
+  }
+}
