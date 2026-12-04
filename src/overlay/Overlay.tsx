@@ -49,6 +49,7 @@ import { BlurView } from 'expo-blur';
 import { useIsRtl } from '../hooks/use-is-rtl';
 import { backdropDimStyle, blurTintColor, clampBackdropNumber } from './backdrop-paint';
 import { useReducedTransparency } from '../theme/reduced-transparency';
+import { CrossWindowBlur } from '../blur/CrossWindowBlur';
 import { useWindowedBlurTarget } from '../blur/blur-target';
 import {
   Platform,
@@ -309,17 +310,19 @@ function AnimatedBackdropLayers({
           ]}
         />
       ) : blurIntensity > 0 ? (
-        <AnimatedBlurView
-          intensity={blurIntensity}
-          tint={blurTint}
-          // A blur method ONLY alongside a target. Without one expo-blur
-          // falls back to "none" and warns twice per mount, and WITH one in the
-          // wrong window it segfaults — so the two props travel together or not
-          // at all. `blur/blur-target.tsx` is what guarantees this is
-          // `undefined` anywhere it would be unsafe.
-          {...(blurTarget ? { blurMethod: 'dimezisBlurView' as const, blurTarget } : null)}
-          style={[[StyleSheet.absoluteFill, layerStyle, blurFade], pointerEventsStyle('none')]}
-        />
+        <CrossWindowBlur source={blurTarget}>
+          <AnimatedBlurView
+            intensity={blurIntensity}
+            tint={blurTint}
+            // A blur method ONLY alongside a target. Without one expo-blur
+            // falls back to "none" and warns twice per mount, and WITH one in the
+            // wrong window it segfaults — so the two props travel together or not
+            // at all. `blur/blur-target.tsx` is what guarantees this is
+            // `undefined` anywhere it would be unsafe.
+            {...(blurTarget ? { blurMethod: 'dimezisBlurView' as const, blurTarget } : null)}
+            style={[[StyleSheet.absoluteFill, layerStyle, blurFade], pointerEventsStyle('none')]}
+          />
+        </CrossWindowBlur>
       ) : null}
       <Animated.View
         style={[
@@ -372,18 +375,20 @@ function StaticBackdropLayers({
           ]}
         />
       ) : blurIntensity > 0 ? (
-        <BlurView
-          intensity={blurIntensity}
-          tint={blurTint}
-          // Blur method and target travel together — see the animated pair.
-          {...(blurTarget ? { blurMethod: 'dimezisBlurView' as const, blurTarget } : null)}
-          // Opacity last, as in the animated pair: the level this component
-          // resolved wins over anything `layerStyle` happens to carry.
-          style={[
-            [StyleSheet.absoluteFill, layerStyle, { opacity: staticOpacity }],
-            pointerEventsStyle('none'),
-          ]}
-        />
+        <CrossWindowBlur source={blurTarget}>
+          <BlurView
+            intensity={blurIntensity}
+            tint={blurTint}
+            // Blur method and target travel together — see the animated pair.
+            {...(blurTarget ? { blurMethod: 'dimezisBlurView' as const, blurTarget } : null)}
+            // Opacity last, as in the animated pair: the level this component
+            // resolved wins over anything `layerStyle` happens to carry.
+            style={[
+              [StyleSheet.absoluteFill, layerStyle, { opacity: staticOpacity }],
+              pointerEventsStyle('none'),
+            ]}
+          />
+        </CrossWindowBlur>
       ) : null}
       <View
         style={[

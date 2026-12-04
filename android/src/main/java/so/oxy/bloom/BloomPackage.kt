@@ -12,5 +12,5 @@ class BloomPackage : ReactPackage {
   override fun createViewManagers(context: ReactApplicationContext): List<ViewManager<*, *>> =
     listOf<ViewManager<*, *>>(BloomIconManager(), RecordingMeterManager()) +
       PredictiveBackManagers.create() + AvatarSurfaceManager() +
-      if (Build.VERSION.SDK_INT >= 31) listOf(ComposerLightManager()) else emptyList()
+      if (Build.VERSION.SDK_INT >= 31) listOf(ComposerLightManager(), CrossWindowBlurManager()) else emptyList()
 }
