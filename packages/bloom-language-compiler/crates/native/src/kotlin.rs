@@ -622,6 +622,7 @@ const NODES: &[&str] = &[
     "FAB",
     "BottomToolbar",
     "ToolbarGroup",
+    "AgentAvatar",
     "MessageBubble",
     "TypingBubble",
     "Markdown",
@@ -666,7 +667,7 @@ fn universal(name: &str) -> bool {
 /// (the arm reads the call).
 fn owns_label(node: &str, name: &str) -> bool {
     name == "label"
-        && matches!(node, "EmptyState" | "FAB" | "Icon" | "Sparkline" | "SkeletonGroup" | "Toggle" | "TrustBadge" | "TypingBubble")
+        && matches!(node, "EmptyState" | "FAB" | "Icon" | "Sparkline" | "SkeletonGroup" | "Toggle" | "TrustBadge" | "TypingBubble" | "AgentAvatar")
 }
 
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
@@ -725,6 +726,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Item", "iconSize") => "IconSize",
         ("Item", "iconForeground") => "Colors",
         ("Icon" | "IconCircle", "size") => "IconSize",
+        ("AgentAvatar", "size") => "AvatarSize",
         ("MessageBubble", "groupPosition") => "MessagePosition",
         ("Markdown", "size") => "MarkdownSize",
         ("Badge", "size") => "BadgeSize",
@@ -7512,6 +7514,29 @@ impl<'a> Emitter<'a> {
                     children.push(&a.value);
                     continue;
                 }
+                // `AgentAvatar({ preset: "blue_beret" })`: the preset's portrait. A character that paints a part
+                // of its own is not drawn: the portrait is the preset's look.
+                ("AgentAvatar", None) if positional == 0 => {
+                    positional += 1;
+                    let ExprKind::Record(fields) = &a.value.kind else {
+                        self.unsupported(a.value.span, "an avatar character that is not a record literal");
+                        continue;
+                    };
+                    for field in fields {
+                        match field {
+                            RecordEntry::Field { key, value } if key.name == "preset" => {
+                                args.push(format!("preset = {}", self.expr(value)));
+                            }
+                            RecordEntry::Field { key, .. } => {
+                                self.unsupported(key.span, format!("the avatar character's `{}` (the portrait is the preset's own look)", key.name));
+                            }
+                            RecordEntry::Spread(value) => {
+                                self.unsupported(value.span, "a spread avatar character");
+                            }
+                        }
+                    }
+                    continue;
+                }
                 // `Chip("Swift")`: the label; any views (`Chip(Icon(.star), Text("Swift"))`) its content.
                 ("Chip", None) if matches!(self.ty_of(&a.value), Some(Ty::Str)) => {
                     positional += 1;
@@ -7952,6 +7977,10 @@ impl<'a> Emitter<'a> {
                 args.push(format!("labels = DatePickerLabels({})", fields.join(", ")));
                 continue;
             }
+            // The portrait is a still on Kotlin, which is what `.portrait()` asks for everywhere.
+            if node == "AgentAvatar" && *name == "portrait" {
+                continue;
+            }
             // `.onLinkPress { url in … }`, `.onLinkPress(open)`: what a link does.
             if node == "Markdown" && *name == "onLinkPress" {
                 let action = match (m.trailing.as_deref(), arg.map(|a| &a.value.kind)) {
@@ -7969,7 +7998,8 @@ impl<'a> Emitter<'a> {
             // What the display nodes do not draw yet is reported, not left for Gradle to find.
             if matches!(
                 (node, *name),
-                ("MessageBubble", "mediaFit" | "tail" | "metaOverlay" | "senderTint")
+                ("AgentAvatar", "mood" | "paused" | "interactive")
+                    | ("MessageBubble", "mediaFit" | "tail" | "metaOverlay" | "senderTint")
                     | ("Markdown", "codeBlock")
                     | ("Badge", "color" | "placement")
                     | ("Chip", "hue")
