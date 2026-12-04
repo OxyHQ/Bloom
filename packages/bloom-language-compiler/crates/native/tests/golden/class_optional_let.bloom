@@ -1,0 +1,12 @@
+// A `let` of an optional type that an `init` assigns: the one assignment, with no default before it
+// (a `var` of an optional type starts as none).
+public final class Session {
+  public let id: String?
+  public let name: String
+  public var cursor: String?
+
+  public init(id: String?, name: String) {
+    self.id = id
+    self.name = name
+  }
+}

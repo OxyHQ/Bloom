@@ -302,6 +302,8 @@ struct Emitter<'a> {
     boxed_target: Option<String>,
     /// In a value type's `init` (a factory, `T__init_label…`): how it makes `self`.
     init_mode: Option<InitMode>,
+    /// The class being emitted has an `init` of its own, which assigns its `let` fields.
+    class_has_init: bool,
     /// The types a nested type is declared in, outermost first, qualified (`Locale`).
     nest: Vec<String>,
     /// Objects of Swift's optional chain bound non-null while the member or method read through
@@ -836,6 +838,7 @@ impl<'a> Emitter<'a> {
             inout_boxes: HashMap::new(),
             boxed_target: None,
             init_mode: None,
+            class_has_init: false,
             nest: Vec::new(),
             chained: HashMap::new(),
             view_lets: HashMap::new(),
@@ -2823,6 +2826,7 @@ impl<'a> Emitter<'a> {
             self.unsupported(inits[1].name.span, "a class with more than one `init`");
         }
         let init = inits.first().cloned().cloned();
+        let saved_has_init = std::mem::replace(&mut self.class_has_init, init.is_some());
         let ctor = match &init {
             Some(f) => format!("({})", self.params(&f.params, f.func)),
             None => String::new(),
@@ -2922,6 +2926,7 @@ impl<'a> Emitter<'a> {
             body.push('\n');
             body.push_str(&methods);
         }
+        self.class_has_init = saved_has_init;
         let stable = if c.observable { "@Stable\n" } else { "" };
         format!(
             "{stable}{vis}class {name}{}{ctor}{supers}{}",
@@ -2972,10 +2977,12 @@ impl<'a> Emitter<'a> {
             let v = self.expr(v);
             return format!("  {over}{vis}var {name}{annotated} by BloomLazy {{ {v} }}\n");
         }
-        // `var cursor: String?` starts as none, as Swift's optional does.
+        // `var cursor: String?` starts as none, as Swift's optional does. A `let` does not: an `init` that
+        // writes it (`self.id = id`) is its one assignment, which Kotlin refuses over a default.
         let none = Expr { id: bloom_lang::backend::ExprId(u32::MAX), kind: ExprKind::None, span: field.span };
+        let set_by_init = !mutable && self.class_has_init;
         let value = value.or(match ty.map(|t| &t.kind) {
-            Some(TypeKind::Optional(_)) => Some(&none),
+            Some(TypeKind::Optional(_)) if !set_by_init => Some(&none),
             _ => None,
         });
         // `var count = 0 { willSet { … } didSet { … } }`: Kotlin's `set`, the observers around the
