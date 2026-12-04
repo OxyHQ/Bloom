@@ -48,6 +48,10 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/Card.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Card.kt")),
     ("so/oxy/bloom/ui/Inputs.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Inputs.kt")),
     ("so/oxy/bloom/ui/DatePicker.kt", include_str!("../runtime/android/so/oxy/bloom/ui/DatePicker.kt")),
+    (
+        "so/oxy/bloom/ui/GlassPresentation.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/GlassPresentation.kt"),
+    ),
     ("so/oxy/bloom/ui/Sheets.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Sheets.kt")),
     ("so/oxy/bloom/ui/Navigation.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Navigation.kt")),
     ("so/oxy/bloom/ui/FlexRow.kt", include_str!("../runtime/android/so/oxy/bloom/ui/FlexRow.kt")),
@@ -178,6 +182,30 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
 /// `:bloom-islands`), so its classes are in the app once.
 pub const ENGINE_PACKAGE: &str = "so/oxy/bloom/glassmenu";
 const ENGINE: &[(&str, &str)] = &[
+    (
+        "so/oxy/bloom/glassmenu/motion/GlassMotion.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/motion/GlassMotion.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/motion/GlassMorphTuning.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/motion/GlassMorphTuning.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/motion/GlassMorphFrame.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/motion/GlassMorphFrame.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/presentation/GlassMatchedSheetView.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/presentation/GlassMatchedSheetView.kt"
+        ),
+    ),
     (
         "so/oxy/bloom/glassmenu/backdrop/GlassBackdrop.kt",
         include_str!(

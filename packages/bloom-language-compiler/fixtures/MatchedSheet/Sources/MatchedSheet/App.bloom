@@ -1,0 +1,19 @@
+public struct App: View {
+  @State private var open = false
+  @Namespace private var glass
+
+  var body: some View {
+    VStack {
+      Button("Details") { open = true }
+        .style(.glass)
+        .glassID("details", glass)
+    }
+    .sheet(open) {
+      BottomSheet {
+        Button("Close details") { open = false }
+      }
+      .glassID("details", glass)
+      .glassTransition(.matchedGeometry)
+    }
+  }
+}

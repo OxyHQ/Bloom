@@ -124,6 +124,9 @@ fun BloomSheet(
   detached: Boolean = true,
   showDragIndicator: Boolean = true,
   bodyPadding: PaddingValues = PaddingValues(SheetGeometry.bodyPadding),
+  sourceID: String? = null,
+  namespace: BloomGlassNamespace? = null,
+  transition: GlassTransition = GlassTransition.matchedGeometry,
   content: @Composable () -> Unit,
 ) {
   if (!LocalSheetPresented.current) return
@@ -169,13 +172,24 @@ fun BloomSheet(
       }
       onDispose { }
     }
+    // Resolve the pair once per presentation. A newly mounted source must never hijack an open dialog.
+    val source = remember(sourceID, namespace, transition) {
+      if (sourceID != null && transition == GlassTransition.matchedGeometry && supportsGlassPresentation())
+        namespace?.sources?.get(sourceID)?.takeIf { it.isAttachedToWindow }
+      else null
+    }
+    var failed by remember(source) { mutableStateOf(false) }
+    var destination by remember { mutableStateOf<android.view.View?>(null) }
+    var exposure by remember { mutableFloatStateOf(0f) }
+    val matched = source != null && !failed
     val fade = remember { Animatable(0f) }
     // 1: out of sight below; 0: at rest.
     val out = remember { Animatable(1f) }
     var drag by remember { mutableFloatStateOf(0f) }
     var height by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(open) {
+    LaunchedEffect(open, matched) {
+      if (matched) return@LaunchedEffect
       if (open) {
         launch { fade.animateTo(1f, tween(SheetGeometry.FADE_MS, easing = FastOutSlowInEasing)) }
         out.animateTo(0f, SheetGeometry.enter())
@@ -186,7 +200,8 @@ fun BloomSheet(
         mounted = false
       }
     }
-    if (window != null) BloomWindowBlur(window) { fade.value * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
+    val backdropProgress = { (if (matched) exposure else fade.value) * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
+    if (window != null) BloomWindowBlur(window, backdropProgress)
     val density = LocalDensity.current
     // Above the navigation bar, or above the keyboard while it is up (`EDGE_GAP` over either).
     val navigation = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
@@ -200,28 +215,29 @@ fun BloomSheet(
     Box(
       Modifier
         .fillMaxSize()
-        .bloomBackdrop(SheetGeometry.DIM) { fade.value * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
+        .bloomBackdrop(SheetGeometry.DIM, backdropProgress)
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
     ) {
-      // Sample the resting layout before its compositor-only slide is applied. Otherwise
-      // a cached lens can retain only the few pixels of the first frame that were on screen.
-      var glassOrigin by remember { mutableStateOf<Offset?>(null) }
       val shape = sheetShape(SheetGeometry.corner, detached)
-      Box(
-        Modifier
-          .align(Alignment.BottomCenter)
-          .padding(start = sideGap, end = sideGap, bottom = bottomGap, top = topGap)
-          .widthIn(max = if (detached) SheetGeometry.maxWidth else Dp.Infinity)
-          .fillMaxWidth()
-          .onSizeChanged { height = it.height.toFloat() }
-          .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
-          .graphicsLayer {
-            translationY = out.value * (height + bottomGapPx) + drag
-            val scale = 1f - 0.05f * (translationY / screenHeight.coerceAtLeast(1f)).coerceIn(0f, 1f)
-            scaleX = scale
-            scaleY = scale
-          }
-          .pointerInput(Unit) {
+      // Screen-space glass samples the card's resting layout. A compositor-only slide can
+      // otherwise leave its cached render node clipped to the screen's last few pixels.
+      var glassOrigin by remember { mutableStateOf<Offset?>(null) }
+      val position = Modifier
+        .align(Alignment.BottomCenter)
+        .padding(start = sideGap, end = sideGap, bottom = bottomGap, top = topGap)
+        .widthIn(max = if (detached) SheetGeometry.maxWidth else Dp.Infinity)
+        .fillMaxWidth()
+        .onSizeChanged { height = it.height.toFloat() }
+        .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
+        .graphicsLayer {
+          translationY = (if (matched) 0f else out.value * (height + bottomGapPx)) + drag
+          val scale = 1f - 0.05f * (translationY / screenHeight.coerceAtLeast(1f)).coerceIn(0f, 1f)
+          scaleX = scale
+          scaleY = scale
+        }
+      val card: @Composable (Modifier) -> Unit = { modifier ->
+        Box(
+          modifier.pointerInput(Unit) {
             val tracker = VelocityTracker()
             detectVerticalDragGestures(
               onDragStart = { tracker.resetTracking() },
@@ -267,14 +283,28 @@ fun BloomSheet(
             else Modifier.background(Colors.background, shape)
           )
           .semantics { if (label != null) contentDescription = label },
-      ) {
-        Column(
-          Modifier.fillMaxWidth().padding(bottom = navigationPadding).padding(bodyPadding),
-          verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-          CompositionLocalProvider(LocalSheetContent provides true, LocalSheetPresented provides open, content = content)
+          Column(
+            Modifier.fillMaxWidth().padding(bottom = navigationPadding).padding(bodyPadding),
+            verticalArrangement = Arrangement.spacedBy(gap),
+          ) {
+            CompositionLocalProvider(LocalSheetContent provides true, LocalSheetPresented provides open, content = content)
+          }
+          if (showDragIndicator) SheetHandle(onPress = { close() })
         }
-        if (showDragIndicator) SheetHandle(onPress = { close() })
+      }
+      if (source == null) {
+        card(position)
+      } else {
+        // Retain the same living content, including text inputs, even if native capture falls back.
+        GlassEndpoint(position, { destination = it; it.alpha = if (failed) 1f else 0f },
+          { if (destination === it) destination = null }) { card(Modifier.fillMaxWidth()) }
+        val target = destination
+        if (target != null && !failed) {
+          GlassSheetOverlay(source, target, open, onProgress = { exposure = it },
+            onSettled = { expanded -> if (!expanded) mounted = false },
+            onUnavailable = { target.alpha = 1f; failed = true })
+        }
       }
     }
   }

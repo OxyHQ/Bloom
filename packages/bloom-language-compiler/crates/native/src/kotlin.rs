@@ -3708,6 +3708,10 @@ impl<'a> Emitter<'a> {
             .collect();
         for m in &v.members {
             match m {
+                Member::State(s) if s.attr == StateAttr::Namespace => {
+                    let _ =
+                        writeln!(body, "  val {} = remember {{ BloomGlassNamespace() }}", kw(&s.name.name));
+                }
                 Member::State(s) if s.attr == StateAttr::State => {
                     if self.constructs_class(&s.value) {
                         self.class_states.insert(s.name.name.clone());
@@ -5708,6 +5712,7 @@ impl<'a> Emitter<'a> {
         // Effects ride on the view: emitted beside it, in the same composable.
         let mut effects = String::new();
         let mut presentations = String::new();
+        let mut glass_source = None;
         let mut identity: Option<String> = None;
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
         let mut screen_mods: Vec<(&str, &Call)> = Vec::new();
@@ -5788,6 +5793,13 @@ impl<'a> Emitter<'a> {
         let outer_anchor = std::mem::replace(&mut self.rotation_anchor, anchor);
         for (name, call) in &chain.mods {
             match *name {
+                "glassID" => {
+                    if let [id, namespace] = call.args.as_slice() {
+                        glass_source = Some((self.expr(&id.value), self.expr(&namespace.value)));
+                    } else {
+                        self.unsupported(call.callee.span, "glassID needs an ID and a namespace");
+                    }
+                }
                 "sheet" => presentations.push_str(&self.sheet_presentation(call, indent)),
                 "borderStyle"
                     if let [a] = call.args.as_slice()
@@ -6029,6 +6041,8 @@ impl<'a> Emitter<'a> {
         // Bloom's modifiers wrap outward (the last is outermost), Compose's chain runs from the
         // outside in: reversed.
         layout.reverse();
+        let source_modifier = outer.unwrap_or("Modifier");
+        let outer = if glass_source.is_some() { None } else { outer };
         let modifier = match (outer, layout.is_empty()) {
             (Some(o), true) => Some(o.to_string()),
             (Some(o), false) => Some(format!("{o}{}", layout.concat())),
@@ -6069,6 +6083,13 @@ impl<'a> Emitter<'a> {
         } else {
             self.screen_chrome(chain.name, &screen_mods, drawn, indent)
         };
+        let drawn = match glass_source {
+            Some((id, namespace)) => {
+                let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+                format!("{p}BloomGlassSource({id}, {namespace}, {source_modifier}) {{\n{inner}{p}}}\n")
+            }
+            None => drawn,
+        };
         let drawn = drawn + &presentations;
         let drawn = match identity {
             Some(k) => {
@@ -6087,7 +6108,15 @@ impl<'a> Emitter<'a> {
             Err(what) => return format!("{p}{}\n", self.unsupported(call.callee.span, what)),
         };
         let on_close = match sheet.on_dismiss {
-            None => "{ _ -> }".to_string(),
+            None => match self.local_of(sheet.open).and_then(|id| self.file.checked.locals.get(id)) {
+                Some(local) if matches!(local.kind, bloom_lang::backend::LocalKind::State) => {
+                    format!("{{ _ -> {} = false }}", kw(&local.name))
+                }
+                Some(local) if matches!(local.kind, bloom_lang::backend::LocalKind::Bound) => {
+                    format!("{{ _ -> {}.set(false) }}", kw(&local.name))
+                }
+                _ => "{ _ -> }".to_string(),
+            },
             Some(e) if matches!(e.kind, ExprKind::None) => "{ _ -> }".to_string(),
             Some(e) => format!("{{ _ -> ({})() }}", self.press_action(e)),
         };
@@ -6103,6 +6132,12 @@ impl<'a> Emitter<'a> {
         ];
         if let Some(label) = sheet.label {
             args.push(format!("label = {}", self.expr(label)));
+        }
+        if let Some((id, namespace)) = sheet.glass_id {
+            args.push(format!("sourceID = {}, namespace = {}", self.expr(id), self.expr(namespace)));
+        }
+        if let Some(transition) = sheet.glass_transition {
+            args.push(format!("transition = GlassTransition.{transition}"));
         }
         if let Some(material) = sheet.material {
             args.push(format!("material = SheetMaterial.{material}"));
