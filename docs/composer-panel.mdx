@@ -48,15 +48,7 @@ The panel is UI and interaction state only. Sending, streaming, uploading and mo
 
 Both composers take the pair. `busy` **without** `onStop` draws no stop at all: a labelled control wired to nothing is worse than no control. It is the same shape `AgentChatComposer` already uses.
 
-## Composer
-
-Use `Composer` for a conversation. The app owns its draft and send action. The default chat layout grows up to `maxLines`. Pass `autoGrow={false}` for one visible line, including when the draft contains newlines.
-
-```tsx
-import { Composer } from '@oxy.so/bloom/composer';
-
-<Composer value={draft} onValueChange={setDraft} onSubmit={send} autoGrow maxLines={6} />
-```
+For the conversation field and its two layouts, see [Composer](/docs/composer).
 
 ## Exports
 

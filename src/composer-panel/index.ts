@@ -1,4 +1,7 @@
-export type { ComposerKeyboardImage, KeyboardImageError } from '../chat-composer/keyboard-content/types';
+export type {
+  ComposerKeyboardImage,
+  KeyboardImageError,
+} from '../chat-composer/keyboard-content/types';
 export { ComposerPanel } from './ComposerPanel';
 export { ComposerAttachments } from './ComposerAttachments';
 export { ModelPicker } from './ModelPicker';

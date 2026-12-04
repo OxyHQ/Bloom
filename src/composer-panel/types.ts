@@ -1,5 +1,8 @@
 import type { KeyboardImageProps } from '../chat-composer/keyboard-content/types';
-export type { ComposerKeyboardImage, KeyboardImageError } from '../chat-composer/keyboard-content/types';
+export type {
+  ComposerKeyboardImage,
+  KeyboardImageError,
+} from '../chat-composer/keyboard-content/types';
 import type { ComponentRef, ComponentType, ReactNode, RefObject } from 'react';
 import type { StyleProp, TextInput, TextInputKeyPressEvent, ViewStyle } from 'react-native';
 

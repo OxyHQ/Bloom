@@ -1,0 +1,23 @@
+---
+title: Composer
+description: Configure the chat field, controls and height for a conversation.
+---
+
+# Composer
+
+Use `Composer` for a conversation. The app owns its draft and send action. Choose the arrangement and the field height independently.
+
+| Layout | Control placement |
+|---|---|
+| `layout="chat"` (default) | The attachment button sits outside the text capsule. When enabled, the microphone sits on the opposite side. Sending happens inside the capsule. |
+| `layout="pill"` | The attachment button, field and trailing actions sit inside one surface. |
+
+Both layouts accept `autoGrow={false}` for one visible line, including when the draft contains newlines. The default `autoGrow={true}` grows up to `maxLines` before scrolling inside the field.
+
+```tsx
+import { Composer } from '@oxy.so/bloom/composer';
+
+<Composer value={draft} onValueChange={setDraft} onSubmit={send} autoGrow maxLines={6} />
+```
+
+The app supplies its own attachment actions, microphone handler and send handler. Select `layout="pill"` to keep those controls together in a single surface.

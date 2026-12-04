@@ -862,6 +862,7 @@
     "verification": "Source identities, namespace aliases and platform routes checked. Native menu behavior does not establish size-contract coverage.",
     "parts": [
       "src/lens/base.tsx#LensBase",
+      "src/lens/base.tsx#LensPresentationSurface",
       "src/lens/menu/components/menu-action-row/menu-action-row.tsx#MenuActionRow",
       "src/lens/menu/components/menu-content/menu-content.tsx#MenuContent",
       "src/lens/menu/components/menu-item/index.ts#MenuItem",
@@ -1088,6 +1089,7 @@
       "src/composer-panel/ComposerPill.tsx#ComposerPill",
       "src/composer-panel/ComposerStatusBar.tsx#ComposerStatusBar",
       "src/composer-panel/ModelPicker.tsx#ModelPicker",
+      "src/composer/Composer.tsx#Composer",
       "src/content-panel/ContentPanel.tsx#ContentPanel",
       "src/context-menu/ContextMenu.tsx#ContextMenu",
       "src/context-menu/ContextMenu.tsx#ContextMenuCheckboxItem",
@@ -1188,6 +1190,7 @@
       "src/layout/AutoHideBar.tsx#AutoHideBarRegion",
       "src/layout/ResizeHandle.tsx#ResizeHandle",
       "src/layout/ScrollArea.tsx#ScrollArea",
+      "src/layout/ScrollEdgeMask.tsx#ScrollEdgeMask",
       "src/layout/ScrollSurface.tsx#ScrollSurface",
       "src/layout/StickySection.tsx#StickySection",
       "src/layout/Toolbar.tsx#Toolbar",

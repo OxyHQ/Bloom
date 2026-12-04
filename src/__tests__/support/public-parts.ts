@@ -99,6 +99,7 @@ export function derivePublicParts(root = ROOT): PartCensus {
       strict: true,
       skipLibCheck: true,
       esModuleInterop: true,
+      preserveSymlinks: true,
       moduleSuffixes: platform === 'web' ? ['.web', ''] : ['.native', ''],
     };
     const host = ts.createCompilerHost(options);

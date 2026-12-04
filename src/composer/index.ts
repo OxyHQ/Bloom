@@ -1,2 +1,6 @@
 export { Composer } from './Composer';
-export type { ComposerProps } from '../composer-panel/types';
+export type {
+  ComposerProps,
+  ComposerKeyboardImage,
+  KeyboardImageError,
+} from '../composer-panel/types';
