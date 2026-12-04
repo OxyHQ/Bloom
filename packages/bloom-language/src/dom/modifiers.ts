@@ -716,6 +716,15 @@ export const m$shape = /* @__PURE__ */ ownModifier('shape');
 export const m$loading = /* @__PURE__ */ ownModifier('loading');
 export const m$readOnly = /* @__PURE__ */ ownModifier('readOnly');
 export const m$indeterminate = /* @__PURE__ */ ownModifier('indeterminate');
+export const m$detached = /* @__PURE__ */ ownModifier('detached');
+export const m$dragIndicator = /* @__PURE__ */ ownModifier('dragIndicator');
+export const m$material = /* @__PURE__ */ ownModifier('material');
+export const m$scrollable = /* @__PURE__ */ ownModifier('scrollable');
+export const m$sizing = /* @__PURE__ */ ownModifier('sizing');
+export const m$interactiveDismissDisabled = /* @__PURE__ */ ownModifier(
+  'interactiveDismissDisabled',
+);
+export const m$onDismissAttempt = /* @__PURE__ */ ownModifier('onDismissAttempt');
 export const m$presented = /* @__PURE__ */ ownModifier('presented');
 export const m$header = /* @__PURE__ */ ownModifier('header');
 export const m$dismissOnBackdrop = /* @__PURE__ */ ownModifier('dismissOnBackdrop');

@@ -25,6 +25,8 @@ const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]';
 export interface Layer {
   readonly root: HTMLElement;
   readonly panel: HTMLElement;
+  /** Child surfaces close before this layer releases focus and input. */
+  readonly children: Set<(dismissed: boolean) => void>;
   /** Asks the modal to close (its binding's write): Escape. */
   readonly dismiss: () => void;
 }
@@ -273,9 +275,10 @@ export function openLayer(layer: Layer): void {
 }
 
 /** Closes `layer`: the one under it (or the page) gets the inertness, the scroll and the keys back. */
-export function closeLayer(layer: Layer): void {
+export function closeLayer(layer: Layer, dismissed = true): void {
   const at = stack.indexOf(layer);
   if (at === -1) return;
+  for (const close of [...layer.children].reverse()) close(dismissed);
   stack.splice(at, 1);
   const rank = ranks.get(layer);
   if (rank !== undefined) releaseRank(rank);
@@ -291,6 +294,15 @@ export function closeLayer(layer: Layer): void {
   window.removeEventListener('keydown', onCapture, true);
   window.removeEventListener('keydown', onBubble);
   window.removeEventListener('keydown', onTab);
+}
+
+/** Ownership follows the anchor rather than whichever modal happened to open last. */
+export function containingLayer(anchor: HTMLElement): Layer | undefined {
+  for (let index = stack.length - 1; index >= 0; index--) {
+    const layer = stack[index];
+    if (layer?.root.contains(anchor)) return layer;
+  }
+  return undefined;
 }
 
 /** The open layers, bottom first (for tests). */

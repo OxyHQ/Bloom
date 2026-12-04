@@ -49,6 +49,7 @@ pub(crate) const NODES: &[&str] = &[
     "Checkbox",
     "Icon",
     "Dialog",
+    "BottomSheet",
     // Bloom's `EdgeScrim`: a colour fading from one edge (an SVG gradient, as Bloom's web draws it).
     "EdgeScrim",
     // A menu (`menu.ts`): its trigger and rows.
@@ -157,6 +158,14 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "indeterminate",
     // A dialog's own (`Dialog`): what DeckAddPanel presents, and its declarative chrome.
     "presented",
+    "sheet",
+    "detached",
+    "dragIndicator",
+    "material",
+    "scrollable",
+    "sizing",
+    "interactiveDismissDisabled",
+    "onDismissAttempt",
     "header",
     "dismissOnBackdrop",
     "onDismissed",

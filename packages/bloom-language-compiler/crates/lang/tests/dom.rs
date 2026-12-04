@@ -518,6 +518,33 @@ public struct AddPanel: View {
     assert!(!js.contains("\"react"), "{js}");
 }
 
+#[test]
+fn sheet_presents_a_lazy_bottom_sheet_with_a_menu() {
+    let source = r#"public struct Actions: View {
+  @State var visible = false
+  var body: some View {
+    Button("Open").onPress { visible = true }.sheet(visible, {
+      BottomSheet {
+        Menu(Button("Actions")) { Item("Close").keepOpen().onPress { visible = false } }
+      }.detached().label("Options")
+    }, { title: "Options", onDismiss: { visible = false } })
+  }
+}"#;
+    let file = "Sources/Settings/Actions.bloom";
+    let root = package("sheet", &[("Package.bloom", MANIFEST), (file, source)]);
+    let out = build(&root, file, &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in [
+        "m$sheet(",
+        "$r(() => visible())",
+        "() => m$label(m$detached(BottomSheet(",
+        "Menu(Button(",
+        "onDismiss: () =>",
+    ] {
+        assert!(out.code.contains(call), "Missing {call}: {}", out.code);
+    }
+}
+
 /// Inside a React app (`react_exports`, the Metro adapter's per-module renderer): each exported
 /// view is exported as a React component over its DOM function, so the module's TS importers do
 /// not change, and a view of another module is called through `$dom`.

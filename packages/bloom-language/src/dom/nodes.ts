@@ -766,6 +766,15 @@ let dialogIds = 0;
  * and kept while closed.
  */
 export function Dialog(...content: Child[]): BloomElement {
+  return dialogSurface(content);
+}
+
+/** Sheet and Dialog share the same layer, focus restoration and dismissal lifecycle. */
+export function dialogSurface(
+  content: readonly Child[],
+  mountBody?: (root: HTMLElement, panel: HTMLElement, inner: HTMLElement) => () => void,
+): BloomElement {
+  let releaseBody: (() => void) | undefined;
   const anchor: BloomElement = el('div', 'bl-dialog-anchor');
   const id = `bl-dialog-${++dialogIds}`;
   const root = el('div', 'bl-dialog-root');
@@ -799,13 +808,14 @@ export function Dialog(...content: Child[]): BloomElement {
   /** The action that asks for the initial focus (`DialogAction.initialFocus`). */
   let initial: HTMLElement | null = null;
   const dismiss = () => binding?.[1](false);
-  const layer: Layer = { root, panel, dismiss };
+  const layer: Layer = { root, panel, dismiss, children: new Set() };
 
   const show = () => {
     if (leaving !== null) clearTimeout(leaving);
     leaving = null;
     root.classList.remove('bl-leaving');
     opener = doc().activeElement;
+    releaseBody ??= mountBody?.(root, panel, inner);
     mountSurface(root);
     openLayer(layer);
     body.scrollTop = 0;
@@ -824,6 +834,8 @@ export function Dialog(...content: Child[]): BloomElement {
     leaving = setTimeout(() => {
       leaving = null;
       root.remove();
+      releaseBody?.();
+      releaseBody = undefined;
       onDismissed?.();
       // Then each closing action's own work, in the order they were pressed.
       const queued = afterExit;
@@ -843,11 +855,13 @@ export function Dialog(...content: Child[]): BloomElement {
     if (leaving !== null) clearTimeout(leaving);
     leaving = null;
     if (open) {
-      closeLayer(layer);
+      closeLayer(layer, false);
       restoreFocus(opener, panel);
       opener = null;
     }
     root.remove();
+    releaseBody?.();
+    releaseBody = undefined;
   });
 
   backdrop.addEventListener('click', () => {

@@ -20,7 +20,7 @@
 //   from the side it opens on; closing, it takes no presses.
 
 import { doc, el } from './core';
-import { acquireRank, mountSurface, openLayers, rankZ, releaseRank } from './overlay';
+import { acquireRank, containingLayer, mountSurface, rankZ, releaseRank } from './overlay';
 
 /** What opening a panel needs. */
 export interface FloatingOptions {
@@ -34,6 +34,8 @@ export interface FloatingOptions {
   readonly minWidth: number;
   /** Asks the owner to close the panel (it calls `close` on what this returns). */
   readonly dismiss: () => void;
+  /** Controlled menus also release their presentation when the surrounding modal goes away. */
+  readonly closeWithOwner?: (dismissed: boolean) => void;
 }
 
 /** An open panel. */
@@ -84,8 +86,10 @@ export function openFloating(o: FloatingOptions): Floating {
   exits.delete(panel);
   panel.classList.remove('bl-floating-out');
   panel.style.pointerEvents = '';
-  const layers = openLayers();
-  const modal = layers[layers.length - 1]?.root;
+  const owner = containingLayer(anchor);
+  const modal = owner?.root;
+  const closeWithOwner = o.closeWithOwner ?? o.dismiss;
+  owner?.children.add(closeWithOwner);
   const rank = modal ? undefined : acquireRank();
   const z = String(rank === undefined ? 2 : rankZ(rank));
   const backdrop = el('div', 'bl-floating-backdrop');
@@ -171,6 +175,7 @@ export function openFloating(o: FloatingOptions): Floating {
   const close = () => {
     if (closed) return;
     closed = true;
+    owner?.children.delete(closeWithOwner);
     paletteChanges?.disconnect();
     if (rank !== undefined) releaseRank(rank);
     doc().removeEventListener('keydown', onKey);

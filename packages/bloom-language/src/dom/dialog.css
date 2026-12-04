@@ -254,3 +254,64 @@
 .bl-dialog-actions-row > .bl-dialog-action {
   width: 100%;
 }
+
+/* The screen's sheet shares the dialog material. An explicit BottomSheet stays at the
+   bottom on every viewport; other sheet content centres from Bloom's md breakpoint. */
+.bl-bottom-sheet-root {
+  align-items: end;
+  padding: max(16px, env(safe-area-inset-top)) 0 0;
+}
+.bl-bottom-sheet-root > .bl-dialog {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 28px 28px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@media (max-width: 767px) {
+  .bl-sheet-root {
+    align-items: end;
+    padding: max(16px, env(safe-area-inset-top)) 0 0;
+  }
+  .bl-sheet-root > .bl-dialog {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 28px 28px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+.bl-sheet-root > .bl-dialog:not(.bl-material) {
+  background-color: var(--bl-surface, var(--background));
+}
+.bl-sheet-detached {
+  padding-inline: 12px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+.bl-sheet-detached > .bl-dialog {
+  border-radius: 28px;
+}
+.bl-sheet-fill > .bl-dialog {
+  height: 100%;
+}
+.bl-sheet-own-scroll .bl-dialog-body {
+  overflow-y: hidden;
+}
+.bl-sheet-root .bl-sheet-grip {
+  margin: -12px auto 4px;
+  width: 72px;
+  height: 24px;
+  touch-action: none;
+  cursor: grab;
+  display: grid;
+  place-items: center;
+}
+.bl-sheet-root .bl-sheet-grip::before {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.3;
+}
+.bl-sheet-root .bl-sheet-grip[hidden] {
+  display: none;
+}

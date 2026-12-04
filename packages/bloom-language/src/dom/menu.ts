@@ -219,6 +219,7 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
   panel.appendChild(list);
 
   let floating: Floating | null = null;
+  let waitingForAnchor: MutationObserver | undefined;
   let binding: readonly [Value<boolean>, (open: boolean) => unknown] | null = null;
   /** Where focus lands as the menu opens: a keyboard open's edge, or nowhere (a pointer's). */
   let edge: 'first' | 'last' | null = null;
@@ -229,6 +230,19 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
   };
   const show = () => {
     if (floating) return;
+    // A controlled menu may already be open while its dialog is still detached.
+    // Take the anchor's actual modal rank only once the trigger is on the page.
+    if (!wrapper.isConnected) {
+      if (!waitingForAnchor) {
+        waitingForAnchor = new MutationObserver(() => {
+          if (wrapper.isConnected) show();
+        });
+        waitingForAnchor.observe(doc().body, { childList: true, subtree: true });
+      }
+      return;
+    }
+    waitingForAnchor?.disconnect();
+    waitingForAnchor = undefined;
     for (const section of panel.querySelectorAll<SectionElement>('.bl-menu-section'))
       section.$mark?.();
     floating = openFloating({
@@ -237,6 +251,10 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
       panel,
       minWidth: MIN_WIDTH,
       dismiss: () => setOpen(false),
+      closeWithOwner: (dismissed) => {
+        hide();
+        if (dismissed) void binding?.[1](false);
+      },
     });
     control.setAttribute('aria-expanded', 'true');
     list.scrollTop = 0;
@@ -244,6 +262,8 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
     edge = null;
   };
   const hide = () => {
+    waitingForAnchor?.disconnect();
+    waitingForAnchor = undefined;
     floating?.close();
     floating = null;
     control.setAttribute('aria-expanded', 'false');

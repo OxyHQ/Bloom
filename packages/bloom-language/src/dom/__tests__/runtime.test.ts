@@ -8,6 +8,7 @@ import { act, createContext, createElement, useContext, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import {
+  BottomSheet,
   Button,
   contentInsets,
   defineEnvironment,
@@ -36,6 +37,9 @@ import {
   m$textCase,
   m$destructive,
   m$keepOpen,
+  m$sheet,
+  m$detached,
+  m$onDismissAttempt,
   m$selection,
   m$tag,
   m$title,
@@ -101,7 +105,7 @@ import {
   resolveButtonPalette,
   resolveSurfaceLayer,
 } from '@oxy.so/bloom/dom-paints';
-import { SurfaceLevelProvider } from '../../../../../src/styles/surface-levels';
+import { SurfaceLevelProvider } from '@oxy.so/bloom/styles';
 import type { Observation } from '../index';
 import type { BloomElement } from '../nodes';
 
@@ -1358,6 +1362,145 @@ describe('Dialog: presented by its binding, modal over the page', () => {
     (document.activeElement ?? document.body).dispatchEvent(event);
     return event;
   };
+
+  test('closing a modal releases its controlled menu before restoring focus; reopening starts clean', async () => {
+    jest.useFakeTimers();
+    const [visible, setVisible] = $signal(false);
+    const [options, setOptions] = $signal(false);
+    const page = host();
+    const opener = document.createElement('button');
+    page.append(opener);
+    const dispose = mount(
+      () =>
+        m$presented(
+          Dialog(
+            m$presented(Menu(Button(Text('Actions')), m$keepOpen(Item('Choice'))), [
+              options,
+              setOptions,
+            ]),
+          ),
+          [visible, setVisible],
+        ),
+      page,
+    );
+    try {
+      opener.focus();
+      setVisible(true);
+      await Promise.resolve();
+      jest.runAllTicks();
+      const trigger = document.querySelector<HTMLButtonElement>('[aria-haspopup=menu]')!;
+      trigger.click();
+      await Promise.resolve();
+      jest.runAllTicks();
+      document.querySelector<HTMLElement>('[role=menuitem]')!.focus();
+      setVisible(false);
+      await Promise.resolve();
+      jest.runAllTicks();
+      expect(options()).toBe(false);
+      expect(document.querySelector('.bl-floating-backdrop')).toBeNull();
+      expect(document.activeElement).toBe(opener);
+
+      // Reopen inside the old exit animation, and unmount with the new menu open.
+      setVisible(true);
+      await Promise.resolve();
+      jest.runAllTicks();
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      trigger.click();
+      await Promise.resolve();
+      jest.runAllTicks();
+      expect(document.querySelectorAll('.bl-floating-backdrop')).toHaveLength(1);
+      dispose();
+      jest.runAllTimers();
+      expect(
+        document.querySelector('[role=dialog], [role=menu], .bl-floating-backdrop'),
+      ).toBeNull();
+      expect(page.hasAttribute('inert')).toBe(false);
+      expect(document.body.style.overflow).not.toBe('hidden');
+    } finally {
+      dispose();
+      jest.runOnlyPendingTimers();
+      jest.useRealTimers();
+    }
+  });
+
+  test('an initially presented menu waits for its cached dialog to be mounted', async () => {
+    const [dialog, setDialog] = $signal(false);
+    const [menu, setMenu] = $signal(true);
+    const dispose = mount(
+      () =>
+        m$presented(
+          Dialog(m$presented(Menu(Button(Text('Actions')), Item('First')), [menu, setMenu])),
+          [dialog, setDialog],
+        ),
+      host(),
+    );
+    try {
+      await flush();
+      expect(document.querySelector('[role=menu]')).toBeNull();
+      setDialog(true);
+      await flush();
+      expect(document.querySelector('.bl-dialog-root > [role=menu]')).not.toBeNull();
+      setDialog(false);
+      await flush();
+      expect(menu()).toBe(false);
+      expect(document.querySelector('.bl-floating-backdrop')).toBeNull();
+    } finally {
+      dispose();
+    }
+  });
+
+  test('a sheet mounts content on demand and asks before user dismissal, preserving its trigger', async () => {
+    const [open, setOpen] = $signal(false);
+    const [title, setTitle] = $signal('Options');
+    const onDismiss = jest.fn(() => setOpen(false));
+    let builds = 0;
+    let allowed = false;
+    const app = host();
+    const trigger = m$onPress(Button(Text('Open')), () => setOpen(true)) as HTMLButtonElement;
+    const dispose = mount(
+      () =>
+        m$sheet(
+          trigger,
+          open,
+          () => {
+            builds++;
+            return m$onDismissAttempt(
+              m$detached(BottomSheet(Button(Text('Close')))),
+              () => allowed,
+            );
+          },
+          $r(() => ({ title: title(), onDismiss })),
+        ),
+      app,
+    );
+    try {
+      expect(app.firstElementChild).toBe(trigger);
+      expect(builds).toBe(0);
+      trigger.focus();
+      trigger.click();
+      await flush();
+      const panel = document.querySelector<HTMLElement>('[role=dialog]')!;
+      expect(panel.getAttribute('aria-label')).toBe('Options');
+      expect(panel.closest('.bl-bottom-sheet-root.bl-sheet-detached')).not.toBeNull();
+      setTitle('Actions');
+      await flush();
+      expect(panel.querySelector('h2')).toBeNull();
+      expect(panel.getAttribute('aria-label')).toBe('Actions');
+      key('Escape');
+      await flush();
+      expect(open()).toBe(true);
+      expect(onDismiss).not.toHaveBeenCalled();
+      allowed = true;
+      key('Escape');
+      await flush();
+      expect(open()).toBe(false);
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(trigger);
+      expect(builds).toBe(1);
+    } finally {
+      dispose();
+    }
+  });
 
   test('in the flow it is nothing; presented, a layer at the end of the body with the page inert', async () => {
     const { setOpen, app, dialog, opener, dispose } = page();
