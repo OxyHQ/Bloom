@@ -1,6 +1,9 @@
 import { AvatarGroup } from '../../avatar-group';
 import { fireEvent, render } from '@testing-library/react-native';
-import type React from 'react';
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Surface } from '../../surface/Surface';
+import { LineFitContext } from '../../typography/context';
 import { LocaleProvider } from '../../locale';
 import { formatMessage, pickMessages } from '../../locale/messages';
 import { BloomThemeProvider } from '../../theme/BloomThemeProvider';
@@ -36,6 +39,37 @@ describe('agent reply', () => {
   });
   afterAll(() => {
     global.cancelAnimationFrame = priorCancel;
+  });
+
+  it('keeps line fitting and padding when a reply paints no surface', () => {
+    function Paragraph() {
+      return <Text>{String(React.useContext(LineFitContext)?.width)}</Text>;
+    }
+    const view = render(
+      scope(
+        <AgentReplyBubble lineFitWidth={170}>
+          <Paragraph />
+        </AgentReplyBubble>,
+      ),
+    );
+    expect(view.getByText('170')).toBeTruthy();
+    expect(view.UNSAFE_getByType(Surface)).toBeTruthy();
+    view.rerender(
+      scope(
+        <AgentReplyBubble appearance="plain" lineFitWidth={170}>
+          <Paragraph />
+        </AgentReplyBubble>,
+      ),
+    );
+    expect(view.getByText('170')).toBeTruthy();
+    expect(view.UNSAFE_queryByType(Surface)).toBeNull();
+    expect(
+      StyleSheet.flatten(view.UNSAFE_getByType(AgentReplyBubble).findByType(View).props.style),
+    ).toMatchObject({
+      paddingInline: 12,
+      paddingVertical: 9,
+      borderRadius: 20,
+    });
   });
 
   describe('AgentReplyIdentity reasoning', () => {
