@@ -441,7 +441,7 @@ describe('AiChatContainer floatingChrome', () => {
       paddingLeft: 16,
       paddingRight: 16,
       paddingTop: 102,
-      paddingBottom: 12,
+      paddingBottom: 100 + 12,
     });
     reading.unmount();
 
@@ -454,7 +454,7 @@ describe('AiChatContainer floatingChrome', () => {
       paddingLeft: 0,
       paddingRight: 0,
       paddingTop: 102,
-      paddingBottom: 12,
+      paddingBottom: 100 + 12,
     });
   });
 
@@ -465,11 +465,11 @@ describe('AiChatContainer floatingChrome', () => {
     expect(content.paddingTop).toBe(60 + 16);
     measure(api, 110, 100);
     expect(scroller(api).contentContainerStyle.paddingTop).toBe(110 + 16);
-    expect(content.paddingBottom).toBe(12);
+    expect(content.paddingBottom).toBe(100 + 12);
     // The viewport reaches the top of the screen, so turns can scroll underneath the controls.
     expect(resolvedStyle(api.getByTestId('chat-content').props.style)).toMatchObject({
       paddingTop: 0,
-      paddingBottom: 100,
+      paddingBottom: 0,
     });
     expect(api.UNSAFE_getByType(Screen).props.headerPlacement).toBe('overlay');
   });
@@ -504,7 +504,7 @@ describe('AiChatContainer floatingChrome', () => {
     measure(api, 60, 100);
     settle(api, 1000, 600);
     scrollTo_(api, 300, 1000);
-    expect(api.UNSAFE_getByType(Screen).props.header.type).toBe(PageHeader);
+    expect(api.UNSAFE_getByType(Screen).props.header.props.children.type).toBe(PageHeader);
     expect(api.UNSAFE_getByType(Screen).props.bottomBar.type).toBe(PageFooter);
     expect(api.UNSAFE_getByType(Screen).props.bottomBar.props.scrim).toBe('auto');
     // The shared primitive owns its full ramp, including the 55% tail. A

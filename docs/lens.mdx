@@ -1,0 +1,18 @@
+---
+title: Lens
+description: The shared native material for controls, menus and covered screens.
+---
+
+# Lens
+
+Bloom ships the Android Lens engine and its platform adapter in the same package. A menu opened by a tinted button carries the button’s hue into its panel and submenus. Use `DropdownMenu` for menu rows and actions across platforms.
+
+A navigation host that presents a screen over another can use `LensCover` to tell the underlying controls which backdrop to use while covered. Pass the underlying screen’s actual background colour.
+
+```tsx
+import { LensCover } from '@oxy.so/bloom/lens';
+
+<LensCover covered={isCovered} fill={screenColor}>
+  {screen}
+</LensCover>
+```
