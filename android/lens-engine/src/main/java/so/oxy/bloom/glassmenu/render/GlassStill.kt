@@ -71,8 +71,10 @@ class GlassStill(val width: Int, val height: Int, private val ready: (Bitmap) ->
 
     override fun draw() {
       renderer.obtainRenderRequest().setColorSpace(SRGB).draw(fences) { result ->
-        if (result.status != HardwareBufferRenderer.RenderResult.SUCCESS) return@draw
-        result.fence.awaitForever()
+        val readable = result.fence.use { fence ->
+          result.status == HardwareBufferRenderer.RenderResult.SUCCESS && fence.awaitForever()
+        }
+        if (!readable) return@draw
         main.post {
           if (released) return@post
           val next = Bitmap.wrapHardwareBuffer(buffer, SRGB) ?: return@post

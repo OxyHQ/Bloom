@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
+import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
 // The window backdrop: the page behind every glass surface of the window (menus, tab bar, search, create circle).
@@ -31,19 +32,19 @@ class GlassBackdrop private constructor(private val root: ViewGroup) :
   ViewTreeObserver.OnPreDrawListener, ViewTreeObserver.OnGlobalLayoutListener {
   val node = RenderNode("GlassBackdrop")
 
-  private val excluded = HashSet<View>()
-  private var baseColor: () -> Int = { android.graphics.Color.BLACK }
-  private var users = 0
+  private val excluded = LinkedHashMap<View, () -> Int>()
+  private var colorSource: (() -> Int)? = null
   private var stale = true
   private var recordedColor = 0
   private val lenses = ArrayList<GlassLens>()
   private val dirt = ArrayList<Rect>()
   private val dirtRect = RectF()
   // The place, transform, scroll, alpha and visibility of each view seen on a dirty path, as of the last frame.
-  private val seen = WeakHashMap<View, FloatArray>()
+  private class Seen(val shape: FloatArray, val bounds: RectF, var clipped: Boolean)
+  private val seen = WeakHashMap<View, Seen>()
+  private val nextBounds = RectF()
   private val shape = FloatArray(ShapeSize)
-  // What changed lately: when the whole page last did (or when no lens was watching), and the bounds of each frame's
-  // changes for as long as a lens waits before a still (GlassLens.StillAfterMs), oldest first.
+  // Track the last whole-window invalidation and each damaged rectangle during the still interval, oldest first.
   private var wholeChangedAt = 0L
   private val recentAt = ArrayDeque<Long>()
   private val recentDirt = ArrayDeque<Rect>()
@@ -53,26 +54,30 @@ class GlassBackdrop private constructor(private val root: ViewGroup) :
     private set
 
   fun register(view: View, color: () -> Int) {
-    excluded.add(view)
-    baseColor = color
-    users += 1
-    stale = true
-    if (users == 1) {
+    val first = excluded.isEmpty()
+    val added = excluded.put(view, color) == null
+    colorSource = color
+    if (added) stale = true
+    if (first) {
       root.viewTreeObserver.addOnPreDrawListener(this)
       root.viewTreeObserver.addOnGlobalLayoutListener(this)
     }
   }
 
   fun unregister(view: View) {
-    excluded.remove(view)
-    users -= 1
+    val removed = excluded.remove(view) ?: return
+    if (colorSource === removed) colorSource = excluded.values.lastOrNull()
     stale = true
-    if (users <= 0) {
-      users = 0
+    if (excluded.isEmpty()) {
       if (root.viewTreeObserver.isAlive) {
         root.viewTreeObserver.removeOnPreDrawListener(this)
         root.viewTreeObserver.removeOnGlobalLayoutListener(this)
       }
+      node.discardDisplayList()
+      seen.clear()
+      dirt.clear()
+      recentAt.clear()
+      recentDirt.clear()
     }
   }
 
@@ -88,7 +93,7 @@ class GlassBackdrop private constructor(private val root: ViewGroup) :
   }
 
   override fun onPreDraw(): Boolean {
-    val color = baseColor()
+    val color = colorSource?.invoke() ?: android.graphics.Color.BLACK
     // hwui drops the display list of a node that has left every tree: the window's (a stopped window), and every lens
     // and still that held the page. Drawn as it is then, the page is empty and every glass on it draws black.
     val whole = stale || color != recordedColor || !node.hasDisplayList()
@@ -112,26 +117,32 @@ class GlassBackdrop private constructor(private val root: ViewGroup) :
     }
     if (whole) {
       wholeChangedAt = now
-    } else if (dirt.isNotEmpty()) {
-      val bounds = Rect(dirt[0])
-      for (index in 1 until dirt.size) bounds.union(dirt[index])
-      recentAt.addLast(now)
-      recentDirt.addLast(bounds)
+      recentAt.clear()
+      recentDirt.clear()
+    } else {
+      // A caret at the bottom and an avatar at the top can change in the same frame.
+      // Keeping the individual rectangles avoids waking every lens between them.
+      for (rect in dirt) {
+        recentAt.addLast(now)
+        recentDirt.addLast(rect)
+      }
     }
   }
 
   // The last time anything in [region] (window px) changed, as far back as a lens waits before a still: a lens that
   // starts sampling a region now can show a still of it as soon as the page there has been quiet that long.
   fun lastChangeIn(region: Rect, now: Long): Long {
-    if (now - wholeChangedAt <= GlassLens.StillAfterMs) return wholeChangedAt
-    var last = wholeChangedAt
-    for (index in recentDirt.indices) if (Rect.intersects(recentDirt[index], region)) last = recentAt[index]
-    return last
+    for (index in recentDirt.lastIndex downTo 0) {
+      val at = recentAt[index]
+      if (now - at > GlassLens.StillAfterMs) break
+      if (Rect.intersects(recentDirt[index], region)) return at
+    }
+    return wholeChangedAt
   }
 
   // What redraws in this frame, from the dirty flags Android keeps under hardware rendering (it keeps no dirty rects):
   // each dirty view none of whose children is dirty, and each child of a dirty view whose place, transform, scroll,
-  // alpha or visibility changed (a change of those marks only its parent), with that parent, which holds where it was.
+  // alpha or visibility changed (a change of those can mark only its parent).
   // Left out: the glass surfaces, views drawn off the page (OffPage), views that show nothing (hidden or clear), and
   // views off the window. A pager's off-screen page is one: Compose draws an interop page only while it is on screen,
   // so the page's holder keeps the dirty flag it took when it moved away, frame after frame, with nothing under it
@@ -144,10 +155,7 @@ class GlassBackdrop private constructor(private val root: ViewGroup) :
         dirtyChild = dirtyChild || child.isDirty
         continue
       }
-      if (moved(child)) {
-        addDirt(group)
-        addDirt(child)
-      }
+      noteMovement(group, child)
       if (!child.isDirty) continue
       dirtyChild = true
       if (child.visibility != View.VISIBLE || child.alpha == 0f) continue
@@ -162,7 +170,7 @@ class GlassBackdrop private constructor(private val root: ViewGroup) :
     val offPage: Boolean
   }
 
-  private fun moved(view: View): Boolean {
+  private fun noteMovement(group: ViewGroup, view: View) {
     shape[0] = view.left.toFloat()
     shape[1] = view.top.toFloat()
     shape[2] = view.right.toFloat()
@@ -176,15 +184,38 @@ class GlassBackdrop private constructor(private val root: ViewGroup) :
     shape[10] = view.rotation
     shape[11] = view.alpha
     shape[12] = view.visibility.toFloat()
+    shape[13] = view.rotationX
+    shape[14] = view.rotationY
+    shape[15] = view.pivotX
+    shape[16] = view.pivotY
+    shape[17] = view.z
     val last = seen[view]
-    if (last != null && last.contentEquals(shape)) return false
-    if (last == null) seen[view] = shape.copyOf() else shape.copyInto(last)
-    return true
+    if (last != null && last.shape.contentEquals(shape)) return
+    nextBounds.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
+    if (!view.matrix.isIdentity) view.matrix.mapRect(nextBounds)
+    nextBounds.offset((view.left - group.scrollX).toFloat(), (view.top - group.scrollY).toFloat())
+    // A clipped, unraised child paints inside its transformed bounds. Its old and new
+    // positions suffice even across a large jump. Keep the parent for unbounded paint.
+    val clipped = group.clipChildren && view.z == 0f && view.animation == null
+    if (last == null || !clipped || !last.clipped) {
+      addDirt(group)
+      addDirt(view)
+    } else {
+      addDirt(group, last.bounds)
+      if (last.bounds != nextBounds) addDirt(group, nextBounds)
+    }
+    if (last == null) seen[view] = Seen(shape.copyOf(), RectF(nextBounds), clipped)
+    else {
+      shape.copyInto(last.shape)
+      last.bounds.set(nextBounds)
+      last.clipped = clipped
+    }
   }
 
   // The view's bounds in the root's coordinates (the backdrop's), through every transform and scroll above it.
-  private fun addDirt(view: View) {
-    dirtRect.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
+  private fun addDirt(view: View, local: RectF? = null) {
+    if (local == null) dirtRect.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
+    else dirtRect.set(local)
     var current = view
     while (current !== root) {
       if (!current.matrix.isIdentity) current.matrix.mapRect(dirtRect)
@@ -208,7 +239,7 @@ class GlassBackdrop private constructor(private val root: ViewGroup) :
     // children, so their display lists are not re-recorded inside this recording (that recursed until RenderThread
     // overflowed). Direct children of the root (the menu overlay) are excluded from the loop instead.
     val hidden = ArrayList<View>()
-    for (view in excluded) {
+    for (view in excluded.keys) {
       if (view.rootView === root && view.parent !== root && view.visibility == View.VISIBLE) {
         view.visibility = View.INVISIBLE
         hidden.add(view)
@@ -236,14 +267,17 @@ class GlassBackdrop private constructor(private val root: ViewGroup) :
   }
 
   companion object {
-    private val byRoot = WeakHashMap<ViewGroup, GlassBackdrop>()
-    private const val ShapeSize = 13
+    private val byRoot = WeakHashMap<ViewGroup, WeakReference<GlassBackdrop>>()
+    private const val ShapeSize = 18
 
     // True while a backdrop is being recorded. Surfaces inside the page must not draw then.
     @Volatile
     var recording: Boolean = false
       private set
 
-    fun forRoot(root: ViewGroup): GlassBackdrop = byRoot.getOrPut(root) { GlassBackdrop(root) }
+    // A window owns its backdrop through the active observer/consumers. The registry
+    // must not own the window through a backdrop's strong reference back to its root.
+    fun forRoot(root: ViewGroup): GlassBackdrop =
+      byRoot[root]?.get() ?: GlassBackdrop(root).also { byRoot[root] = WeakReference(it) }
   }
 }
