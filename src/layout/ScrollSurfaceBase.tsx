@@ -10,19 +10,10 @@ import {
 } from './scroll-surface-sticky';
 import Animated, { useAnimatedStyle, useAnimatedScrollHandler } from 'react-native-reanimated';
 import { EdgeScrim } from '../page-header/EdgeScrim';
-import { useInteractiveWebCss } from '../styles/interactive-web-css';
-import { webDataSet } from '../styles/web-data';
 import { useTheme } from '../theme/use-theme';
 import { parseRgba } from '../theme/color-utils';
 import { ScrollMetricsProvider, useScrollMetricsValue } from './scroll-metrics';
 import type { ScrollAreaProps, ScrollSurfaceProps } from './types';
-
-/**
- * The web viewport: its overscroll stays inside, and keyboard focus draws an
- * inset ring instead of the browser's outline.
- */
-const SCROLL_SURFACE_CSS = `[data-bloom-scroll-surface] { overscroll-behavior: contain; outline-style: none; }
-[data-bloom-scroll-surface]:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }`;
 
 /** A nested scroll surface owns its metrics; it never drives an enclosing screen's chrome. */
 export function createScrollSurface(ScrollArea: ComponentType<ScrollAreaProps>) {
@@ -46,7 +37,6 @@ export function createScrollSurface(ScrollArea: ComponentType<ScrollAreaProps>) 
     scrollIndicatorInsets,
     ...props
   }: ScrollSurfaceProps) {
-    useInteractiveWebCss('bloom-scroll-surface', SCROLL_SURFACE_CSS);
     const { colors } = useTheme();
     const host = useRef<ComponentRef<typeof View>>(null);
     const [viewport, setViewport] = useState(0);
@@ -111,11 +101,17 @@ export function createScrollSurface(ScrollArea: ComponentType<ScrollAreaProps>) 
           ref={scrollRef}
           testID={testID}
           accessibilityLabel={label}
-          {...webDataSet({ bloomScrollSurface: '' })}
           style={{ height: '100%' }}
           {...props}
           scrollIndicatorInsets={
-            insetScrollbarForStickyHeader && sticky && !props.horizontal && headerHeight > 0
+            insetScrollbarForStickyHeader &&
+            sticky &&
+            !props.horizontal &&
+            headerHeight > 0 &&
+            (Platform.OS === 'web'
+              ? props.scrollbar !== 'never'
+              : (props.showsVerticalScrollIndicator ??
+                (props.scrollbar === 'scroll' || props.scrollbar === 'always')))
               ? {
                   ...scrollIndicatorInsets,
                   top: Math.max(scrollIndicatorInsets?.top ?? 0, headerHeight),
