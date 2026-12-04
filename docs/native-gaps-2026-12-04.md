@@ -1,0 +1,87 @@
+# What the native Gemies app still works around (2026-12-04)
+
+The gaps that Gemies (`docs/native-migration.md`, "Huecos de Bloom") and Oxy
+(`docs/auth/bloom-native-gaps.md`, G1 to G10) found in the standalone native build, with what this
+branch closed and what it did not. A closed gap names its commit and its test; an open one has its
+smallest reproduction and the shape of the fix, so the next person starts from it.
+
+## Closed
+
+| Gap | What changed | Tested by |
+| --- | --- | --- |
+| Gemies 2: `bloom build android` does not link `Storage` | The app links every standard-library module it imports that the Android runtime has Kotlin for (`android::links_std`), not JSON and HTTP alone. | `standalone_projects::the_android_project_links_the_standard_library_the_app_imports`; Gradle compile |
+| Gemies 1 and 3: no theme, scheme or colour for the whole app | `.colorPreset`, `.seed` and `.colorScope` draw a `ColorScope` (a value of the app, such as the person's accent and appearance, is a `ColorPreset` and a `ColorScopeMode?`); the root view of `App` also sets the system bars through the generated activity. `MainActivity.kt` is not rewritten. | `kotlin_color_scope.rs` (4 tests); Gradle compile |
+| Gemies 8: `.onBack` takes the predictive gesture from the `NavigationStack`, and a stacked route draws no Back | On a stack's screen `.onBack` is a predictive handler of that screen (it follows the finger, then runs the action; an action that does not take the screen away brings it back); the stack provides `LocalBackInFront`; a pushed screen draws Back itself unless `.navigationBarBackButtonHidden()`. | `kotlin_on_back.rs`; Gradle compile. **Not run on a device or an emulator.** |
+| Gemies 4 and Oxy G1: the workflow calls `--target native`; no `<permission>`, `<queries>` or `App(permissions:)` in the native manifest; no release-key guard | `--target native\|react-native`; `App(permissions:, declaredPermissions:, queries:)` written by both manifests; a `--store` build of an app that declares permissions needs `BLOOM_ANDROID_CERT_SHA256`. The contract is in `docs/bloom-toolchain.mdx` ("The store release and the ecosystem key"). | `android_manifest.rs`, `package.rs`, `standalone_projects.rs`; a real `--store` build (R8, ABI splits, certificate pin) |
+| Oxy G4 (Android): a `.native` target's Kotlin is not wired | Its `.kt` and `.java` files are copied into the app's sources. | `standalone_projects::the_kotlin_of_a_native_target_is_copied_into_the_application`; Gradle compile |
+| Oxy G5: two `?.` bindings in one `guard` break the TypeScript | The in-place clause closed one parenthesis too many (and the await form one too many). | `guard_optional_chain.rs` (fails without the fix) |
+| Oxy G6: a struct with no fields and an explicit `init() {}` | `self` is the `data object`. | `kotlin_empty_struct_init.rs`; Gradle compile |
+| Oxy G7: `error as? HTTPError` never matches on Kotlin | `as?` goes through the type's `cast`, as `catch let e as HTTPError` does. | `kotlin_error_cast.rs`; Gradle compile |
+
+"Gradle compile" is `gradle :app:compileDebugKotlin` of the generated project of a package that uses
+the feature (Gradle 9.4.1, JDK 17, SDK 37, offline).
+
+## Open
+
+### Haptics off from the declaration (Gemies 1, last part)
+
+There is no way to say in `.bloom` that the device must not vibrate; the person's setting
+(`haptics` of the app's preferences) is the one the generated app cannot read. `GemiesAppearance.kt`
+still has to provide a `NoHaptics` `LocalHapticFeedback`.
+
+Shape of the fix: a built-in environment value like `controlSize` (`.haptics(false)`, `environment.ts`
+`environmentValues.haptics`): the spec (`language.json`, `environment` category), `Node.haptics`, the
+React host (`BloomHapticsProvider enabled`), a no-op in the DOM (no haptics on the web), the Kotlin
+`ColorScope`-style wrapper providing `LocalHapticFeedback`, and Swift's `.sensoryFeedback` (or reported
+as unsupported). It crosses every backend and the spec, so it is its own change.
+
+### G3: a package imports the modules of another by `path:`
+
+```
+// B/Package.bloom
+dependencies: [.package("A", path: "../A")], targets: [.module("B", dependencies: ["A"])]
+// B/Sources/B/File.bloom
+import A
+$ bloomc check B      error[B0801]: no module `A`
+```
+
+`resolve_import` (`crates/lang/src/modules.rs`) knows a target of this package, a known package and
+an npm package's `bloom/` (`Source::Npm`); a `Requirement::Path` dependency is read by none. Shape of
+the fix: a `Source::Path` that loads the dependency's manifest and takes its module's files (as
+`npm_module` does), the checker reading them; the TypeScript lane emitting the imported module under
+the dependency's own specifier; and the native loader (`load_modules_for_target`) adding the
+dependency's module directories as module sets, with a name clash an error (B0807). It touches the
+checker, both emitters and the loader, so it was not started.
+
+### The rest of Oxy G4
+
+* The Swift side: the `.native` target's `swift:` directory is not copied into the generated Swift
+  package (`Sources/<Module>`), so an `extern native` call has nothing on iOS either.
+* A native Kotlin module that needs a Gradle library (the hybrid build reads them with
+  `native_dependencies`) has none in the standalone project.
+
+### The DOM build (Gemies 5 to 11)
+
+Not started. Each of these reproduces on `bloom build web --renderer dom` of a package with
+`String(localized:)`, `KeyValueStore`, a `PreferenceStorage.web.bloom` beside `PreferenceStorage.bloom`, and a
+view with `.title`, `.toolbarLeading`, `.colorPreset` and a `NavigationStack`:
+
+1. `Could not resolve: "@oxy.so/bloom-language/text"`: `.bloom/std/Bloom/text.ts` re-exports from the
+   npm package, so a package with no `node_modules` fails. The DOM build should write the module it
+   needs into `.bloom/std` as it does the runtime.
+2. `KeyValueStore` reaches React Native (`BloomStorage` through the TurboModule registry): the DOM
+   needs a `localStorage` backend for the standard library's `Storage`.
+3. `X.web.bloom` alternatives are not taken by the DOM renderer (the platform alternative is chosen
+   for the TypeScript build only).
+4. The `Resources/Localizable` catalogs are not registered by the DOM build (Android's
+   `registerBundledCatalogs` has no twin).
+5. `.title`, `.toolbarLeading`, `.colorPreset`, `NavigationStack` and an `@Observable` bound in the body
+   are `B0960`/`B0961` errors or a warning that does nothing; the page does not follow the app's accent
+   or scheme.
+6. `.frame(maxWidth: "640")` draws a column of about 372 px.
+
+### Not asked for here
+
+`ColorPreset` cannot be made from a string, so an app that stores the person's accent as a name maps it
+with a `switch` to the case; Oxy G8 to G10 (JSON `null` against absent, the conformance harness, the HTTP
+intercept's headers) are untouched.
