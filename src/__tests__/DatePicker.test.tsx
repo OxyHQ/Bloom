@@ -20,6 +20,7 @@ import {
   singleCellState,
   weekdayLabels,
 } from '../date-picker/calendar-grid';
+import { datePickerParts } from '../date-picker/load-picker-parts';
 import { pressHost } from './support/press-host';
 import { resolvedStyle } from './support/rendered-style';
 import { mockWindowSize } from './support/window-size';
@@ -34,6 +35,10 @@ function renderWithTheme(ui: React.ReactElement) {
     </BloomThemeProvider>,
   );
 }
+
+// The open panel loads on the first open (its own chunk on the web); these tests
+// exercise the panel, so they start with it loaded.
+beforeAll(() => datePickerParts.load());
 
 describe('calendar grid: month layout', () => {
   it('lays September 2026 out Sunday-first: 2 leading days, 5 rows, 3 trailing', () => {
