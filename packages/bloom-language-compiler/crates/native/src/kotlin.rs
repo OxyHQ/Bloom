@@ -641,7 +641,7 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem" | "Section", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control; a menu row's is its own (no press, the quiet text).
-            | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "SettingsSelect" | "Field" | "Label" | "Item", "disabled")
+            | ("TextField" | "SecureField" | "TextEditor" | "InputOtp" | "DatePicker" | "SettingsSelect" | "Field" | "Label" | "Item", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
             | ("GroupedSectionItem", "disabled")
@@ -7521,6 +7521,8 @@ impl<'a> Emitter<'a> {
             let value = match (node, *name, arg) {
                 // Width describes the anchored web popover; the Android select owns its sheet width.
                 ("SettingsSelect", "width", _) => continue,
+                // Without a cap an auto-growing editor measures all its lines.
+                ("TextEditor", "autoResize", None) => "Long.MAX_VALUE".to_string(),
                 ("GroupedSectionItem", "wrapControl" | "chevron", None) => "true".to_string(),
                 // A group's diameter and gap: a token's length, a number of dp, or an app's own token.
                 ("AvatarGroup", "size" | "spacing", Some(a)) => self.dp_arg(node, name, &a.value),

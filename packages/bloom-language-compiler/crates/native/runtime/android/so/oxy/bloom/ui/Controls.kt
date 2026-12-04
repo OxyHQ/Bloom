@@ -26,6 +26,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -294,25 +296,53 @@ fun Item(
   }
 }
 
-/** `TextEditor($text)`: a text field of several lines, growing with its text. */
+/** The editor stays multiline even when its visible viewport is a single line. Compose owns
+ * wrapping, selection, composition and vertical scrolling once the visible line limit is reached. */
 @Composable
-fun TextEditor(text: Binding<String>, modifier: Modifier = Modifier) {
-  val fg = currentForeground
-  Box(
-    modifier
-      .fillMaxWidth()
-      .heightIn(min = 88.dp)
+fun TextEditor(
+  text: Binding<String>,
+  label: String = "",
+  placeholder: String? = null,
+  rows: Long? = null,
+  autoResize: Long? = null,
+  disabled: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
+  val minRows = (rows ?: 1L).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+  val maxRows = (autoResize ?: rows ?: Int.MAX_VALUE.toLong())
+    .coerceIn(minRows.toLong(), Int.MAX_VALUE.toLong()).toInt()
+  val enabled = !disabled && LocalFieldControl.current?.disabled != true
+  val style = textStyleOf(Font.body, TextUnit.Unspecified).copy(
+    color = if (enabled) currentForeground else Colors.textTertiary, fontFamily = BloomFonts.sans(),
+  )
+  val value = text.get()
+  val name = label.ifEmpty { placeholder.orEmpty() }
+  // Preserve the minimum of existing unconfigured editors; explicit row counts use the font's
+  // actual line height at the current scale instead of assuming a dp height or counting newlines.
+  val minimum = if (rows == null && autoResize == null) Modifier.heightIn(min = 88.dp) else Modifier
+  BasicTextField(
+    value = value,
+    onValueChange = { text.set(it) },
+    enabled = enabled,
+    minLines = minRows,
+    maxLines = maxRows,
+    textStyle = style,
+    modifier = modifier.fillMaxWidth().then(minimum)
       .clip(RoundedCornerShape(Corner.md))
       .background(Colors.mutedFill)
-      .padding(horizontal = Space.md, vertical = Space.sm),
-  ) {
-    BasicTextField(
-      value = text.get(),
-      onValueChange = { text.set(it) },
-      textStyle = Font.body.copy(color = fg),
-      modifier = Modifier.fillMaxWidth(),
-    )
-  }
+      .semantics { if (name.isNotEmpty()) contentDescription = name },
+    decorationBox = { input ->
+      Box(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
+        if (value.isEmpty() && !placeholder.isNullOrEmpty()) {
+          BasicText(
+            placeholder, modifier = Modifier.clearAndSetSemantics {},
+            style = style.copy(color = Colors.textTertiary), maxLines = minRows,
+          )
+        }
+        input()
+      }
+    },
+  )
 }
 
 /** What an error boundary's fallback is given: `retry()` draws the content again. */
