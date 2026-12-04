@@ -408,7 +408,7 @@ fun PageHeader(
         Box(Modifier.fillMaxWidth().height(status + lift + m.headerBand + foot).background(fill))
       } else if (progressive) {
         ProgressiveHeaderEdge(
-          LocalScreenBackdrop.current, status, fill,
+          LocalScreenBackdrop.current?.layer, status, fill,
           Modifier.fillMaxSize().graphicsLayer { alpha = if (docking) 1f - scroll.docked() else 1f },
         )
       } else if (scrollEdge == ScrollEdge.always) {
@@ -681,10 +681,16 @@ fun ScreenChrome(
   val pushed = LocalPushedScreen.current
   val band = if (pushed) ChromeMetrics.pushedLift + ChromeMetrics.headerBand + ChromeMetrics.pushedFoot else ChromeMetrics.headerBand
   val top = if (header != null) outer.top + band else outer.top
-  // A single display-list reference to the actual scroller. Only automatic floating
-  // chrome needs it; standard bars and explicit scrims never allocate a backdrop.
-  val backdrop = if (progressiveHeader && header != null && android.os.Build.VERSION.SDK_INT >= 31)
-    androidx.compose.ui.graphics.rememberGraphicsLayer() else null
+  // The edge veil and all optical chrome sample the same content layer. The content
+  // itself never receives this reference, so glass cannot record itself recursively.
+  val api = android.os.Build.VERSION.SDK_INT
+  val needsSource = (api >= 31 && progressiveHeader && header != null) ||
+    (api >= 33 && (header != null || showsFooter))
+  val backdrop = if (needsSource) {
+    val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val base = background ?: LocalBacking.current ?: Colors.page
+    remember(layer, base) { ScreenBackdrop(layer, base) }
+  } else null
   Box(screen.fillMaxSize()) {
     CompositionLocalProvider(
       LocalChromeInsets provides outer.copy(
@@ -696,6 +702,7 @@ fun ScreenChrome(
       ),
       // A screen within this one does not speak for the page's bar.
       LocalBarReplaced provides null,
+      LocalScreenBackdrop provides null,
       LocalScreenScroll provides scroll,
     ) {
       if (showsFooter || backdrop != null) {
@@ -718,7 +725,7 @@ fun ScreenChrome(
           // Tab-bar footprint already includes navigation. A union keeps whichever
           // edge is higher without stacking two copies of the system inset.
           .windowInsetsPadding(footerInsets.union(WindowInsets(bottom = if (keyboardUp && footerKeyboard == FooterKeyboard.follow) 0.dp else outer.bottom))),
-      ) { footer() }
+      ) { CompositionLocalProvider(LocalScreenBackdrop provides backdrop) { footer() } }
     }
   }
 }

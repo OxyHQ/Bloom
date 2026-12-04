@@ -12,7 +12,7 @@ import so.oxy.bloom.std.*
 
 @Composable
 inline fun PortableMessageEditor(draft: Binding<String>, placeholder: String, lineLimit: Long, modifier: Modifier = Modifier) {
-  TextEditor(draft, placeholder, placeholder = placeholder, rows = 1L, autoResize = lineLimit, modifier = modifier)
+  TextEditor(draft, placeholder, placeholder = placeholder, rows = 1L, autoResize = lineLimit, useDefaultBackground = false, modifier = modifier.bloomBackground(Colors.transparent))
 }
 
 @Composable

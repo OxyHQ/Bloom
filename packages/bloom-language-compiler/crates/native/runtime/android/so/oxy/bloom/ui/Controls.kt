@@ -307,6 +307,7 @@ fun TextEditor(
   autoResize: Long? = null,
   disabled: Boolean = false,
   modifier: Modifier = Modifier,
+  useDefaultBackground: Boolean = true,
 ) {
   val minRows = (rows ?: 1L).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
   val maxRows = (autoResize ?: rows ?: Int.MAX_VALUE.toLong())
@@ -329,7 +330,7 @@ fun TextEditor(
     textStyle = style,
     modifier = modifier.fillMaxWidth().then(minimum)
       .clip(RoundedCornerShape(Corner.md))
-      .background(Colors.mutedFill)
+      .then(if (useDefaultBackground) Modifier.background(Colors.mutedFill) else Modifier)
       .semantics { if (name.isNotEmpty()) contentDescription = name },
     decorationBox = { input ->
       Box(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {

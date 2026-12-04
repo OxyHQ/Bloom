@@ -7839,6 +7839,11 @@ impl<'a> Emitter<'a> {
         if !content_margins.is_empty() {
             args.push(format!("contentModifier = Modifier{}", content_margins.concat()));
         }
+        // The editor's default form fill lives inside its shape. A declared background is
+        // already in the modifier chain and must remain visible, including transparent glass.
+        if node == "TextEditor" && chain.mods.iter().any(|(name, _)| *name == "background") {
+            args.push("useDefaultBackground = false".to_string());
+        }
         if let Some(m) = modifier {
             args.push(format!("modifier = {m}"));
         }

@@ -5,7 +5,7 @@ struct PortableMessageEditor: View {
   let lineLimit: Int
 
   var body: some View {
-    TextEditor($draft, placeholder).placeholder(placeholder).rows(1).autoResize(lineLimit)
+    TextEditor($draft, placeholder).placeholder(placeholder).rows(1).autoResize(lineLimit).background(.transparent)
   }
 }
 

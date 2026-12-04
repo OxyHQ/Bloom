@@ -16,18 +16,24 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-internal val LocalScreenBackdrop = staticCompositionLocalOf<GraphicsLayer?> { null }
+internal class ScreenBackdrop(val layer: GraphicsLayer, val background: Color) {
+  var coordinates: LayoutCoordinates? = null
+}
+
+internal val LocalScreenBackdrop = staticCompositionLocalOf<ScreenBackdrop?> { null }
 
 /** The normal content draw records once into a retained display list. There is no
  * screen bitmap, second composition, frame callback or input/semantics overlay. */
-internal fun Modifier.recordScreenBackdrop(layer: GraphicsLayer?): Modifier =
-  if (layer == null) this else drawWithContent {
-    layer.record { this@drawWithContent.drawContent() }
-    drawLayer(layer)
+internal fun Modifier.recordScreenBackdrop(source: ScreenBackdrop?): Modifier =
+  if (source == null) this else onGloballyPositioned { source.coordinates = it }.drawWithContent {
+    source.layer.record { this@drawWithContent.drawContent() }
+    drawLayer(source.layer)
   }
 
 /** Blur only the bounded header band, then fade it down to the unfiltered page.

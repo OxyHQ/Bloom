@@ -29,6 +29,7 @@ struct PortableMessageEditor: View {
     .placeholder(placeholder)
     .rows(1)
     .autoResize(lineLimit)
+    .bloomBackground(.transparent)
   }
 
   init(draft: Binding<String>, placeholder: String, lineLimit: Int) {

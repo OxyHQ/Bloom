@@ -8,7 +8,7 @@ export interface PortableMessageEditorProps {
 	readonly lineLimit: number;
 }
 export function PortableMessageEditor(props: PortableMessageEditorProps): Node {
-	const $view = m$autoResize(m$rows(m$placeholder(TextEditor(props.draft, $r(() => props.placeholder)), $r(() => props.placeholder)), 1), $r(() => props.lineLimit));
+	const $view = m$background(m$autoResize(m$rows(m$placeholder(TextEditor(props.draft, $r(() => props.placeholder)), $r(() => props.placeholder)), 1), $r(() => props.lineLimit)), "transparent");
 	return $view;
 }
 export interface PortableMessageActionProps {

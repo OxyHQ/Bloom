@@ -12,6 +12,11 @@ import androidx.core.view.doOnPreDraw
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import so.oxy.bloom.glassmenu.backdrop.GlassBackdrop
@@ -122,7 +127,8 @@ fun Modifier.bloomMaterial(
       rim = if (rim) 1f else 0f, shine = if (sheen) 1f else 0f,
     )
   }
-  this.then(press).drawWithCache {
+  val placement = rememberScreenLensPlacement()
+  this.then(press).then(placement?.modifier ?: Modifier).drawWithCache {
     val outline = shape.createOutline(size, layoutDirection, this)
     val rounded = (outline as? Outline.Rounded)?.roundRect
     val corners = rounded?.let { listOf(it.topLeftCornerRadius.x, it.topRightCornerRadius.x,
@@ -134,7 +140,7 @@ fun Modifier.bloomMaterial(
       frame.let { }
       val canvas = drawContext.canvas.nativeCanvas
       if (canvas.isHardwareAccelerated && outline !is Outline.Generic) {
-        lens.draw(canvas, size.width, size.height, corner, backing.toArgb(), dark, trigger, bounds, custom)
+        lens.draw(this, corner, backing.toArgb(), dark, trigger, bounds, placement, custom)
       } else {
         drawOutline(outline, body)
       }
@@ -144,14 +150,15 @@ fun Modifier.bloomMaterial(
 
 /**
  * `.glass(value)`: a glass value's material. Where the device has the lens engine (Android 13+, a
- * hardware canvas) it is bloom-lens's glass, drawn as Bloom's React Native controls draw a lens in
- * the page ([bloomLens]); elsewhere the tint rendition: regular glass paints the edge's sheen over
+ * hardware canvas), [bloomLens] draws the shared Lens material. In a screen's chrome its
+ * source is the actual sibling content. Elsewhere it uses the scoped backing. The tint rendition: regular glass paints the edge's sheen over
  * the surface in scope (its own body only when tinted), clear glass paints the surface fill at its
  * opacity with no sheen, and `.dimmed()` darkens the body as Apple's dimming layer does.
  */
 fun Modifier.bloomGlass(value: GlassValue = GlassValue.regular, corner: Dp = Dp.Infinity): Modifier = composed {
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !value.dimmed) {
-    return@composed if (LocalFloatingRegion.current && !LocalSheetContent.current) bloomWindowLens(value, corner) else bloomLens(value, corner)
+    return@composed if (LocalScreenBackdrop.current == null && LocalFloatingRegion.current && !LocalSheetContent.current)
+      bloomWindowLens(value, corner) else bloomLens(value, corner)
   }
   val material = value.material
   val opacity = (value.tintOpacity ?: material.tintOpacity)?.value
@@ -242,19 +249,9 @@ private fun Modifier.bloomDialogGlass(root: ViewGroup, corner: Dp, detached: Boo
  */
 val LocalBacking = staticCompositionLocalOf<Color?> { null }
 
-/**
- * The lens in the page: bloom-lens's glass (its renderer, recipes, shadow, rim and light) drawn in
- * the view's own place, against the colour it sits on, exactly as Bloom's React Native lens base
- * draws a control in a scroll (`GlassMenuAndroidView.drawRestInPlace`): at rest one shared still
- * per look (`SharedStills`: the feed's every capsule is one texture), and while pressed the live
- * lens, deformed by the engine's jelly with the content following it. In the page and not over
- * the window's backdrop, so it scrolls, clips and stacks with the content and cannot sample a
- * recording that holds itself.
- *
- * The lens's settings are the React Native base's: the trigger's frost at rest is the material's
- * `lensBlur` (regular 5 dp, clear 2 dp: `LENS_FROST.control`), a tint is the base's tint at
- * `LENS_FILL_TINT` unless the value names an opacity, and the menu record keeps the engine's own.
- */
+/** The lens paints in the control's own layer. The editor, glyph and decoration stay together
+ * through clipping, focus and press deformation. A lens in scrolling content samples its scoped
+ * backing; controls outside that content can sample its retained graphics layer. */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun Modifier.bloomLens(value: GlassValue, corner: Dp): Modifier = composed {
   val view = LocalView.current
@@ -262,13 +259,14 @@ private fun Modifier.bloomLens(value: GlassValue, corner: Dp): Modifier = compos
   val dark = LocalDark.current
   val backing = (LocalBacking.current ?: Colors.page).toArgb()
   var frame by remember { mutableIntStateOf(0) }
-  val lens = remember { PageLens(density, view.context) { frame++ } }
+  val lens = remember(view, density) { PageLens(density, view.context) { frame++ } }
   DisposableEffect(lens) { onDispose { lens.release() } }
   val trigger = rememberLensTrigger(value)
   val cornerPx = if (corner == Dp.Infinity) null else corner.value * density
+  val placement = rememberScreenLensPlacement()
   val jelly = lens.jelly
   val shape = remember { RectF() }
-  this
+  this.then(placement?.modifier ?: Modifier)
     .lensPress(jelly, value.interactive) { frame++ }
     .drawWithContent {
       frame.let { }
@@ -282,7 +280,7 @@ private fun Modifier.bloomLens(value: GlassValue, corner: Dp): Modifier = compos
       }
       // The lens computes its deformed bounds during this draw. Paint the entire
       // contents, including decorations beyond the edge, in those very bounds.
-      lens.draw(canvas, w, h, cornerPx, backing, dark, trigger, shape)
+      lens.draw(this, cornerPx, backing, dark, trigger, shape, placement)
       if (jelly.isSettled || shape.isEmpty) {
         drawContent()
       } else {
@@ -298,12 +296,53 @@ private fun Modifier.bloomLens(value: GlassValue, corner: Dp): Modifier = compos
     }
 }
 
-/**
- * One lens in the page: the engine's renderer and state, the backing it samples (a node filled
- * with the colour the view sits on), and its look's shared still. Mirrors bloom-lens's in-place
- * trigger (`GlassMenuAndroidView`: `prepareRest`, `drawRestStill`, `drawRestInPlace`) with its
- * constants, so the pixels are the same.
- */
+@Composable
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun rememberScreenLensPlacement(): ScreenLensPlacement? {
+  val source = if (LocalSheetContent.current) null else LocalScreenBackdrop.current
+  if (source == null) return null
+  val placement = remember(source) { ScreenLensPlacement(source) }
+  DisposableEffect(placement) { onDispose { placement.release() } }
+  return placement
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private class ScreenLensPlacement(private val source: ScreenBackdrop) {
+  private var coordinates: LayoutCoordinates? = null
+  val modifier = Modifier.onGloballyPositioned { coordinates = it }
+  private val matrix = Matrix()
+  private val recorded = Matrix()
+  private val region = Rect()
+  private val scope = CanvasDrawScope()
+  private var node: RenderNode? = null
+
+  // An Android display-list reference to the sibling layer, clipped to the optical footprint.
+  // GPU changes to the layer remain live without recording the scroller a second time.
+  fun sample(draw: DrawScope, bounds: Rect): RenderNode? {
+    val plate = coordinates?.takeIf { it.isAttached } ?: return null
+    val scene = source.coordinates?.takeIf { it.isAttached } ?: return null
+    val sample = node ?: RenderNode("BloomMaterial.screenSample").also { node = it }
+    matrix.reset()
+    plate.transformFrom(scene, matrix)
+    if (bounds != region || !matrix.values.contentEquals(recorded.values) || !sample.hasDisplayList()) {
+      region.set(bounds)
+      matrix.values.copyInto(recorded.values)
+      sample.setPosition(bounds)
+      val canvas = sample.beginRecording(bounds.width(), bounds.height())
+      try {
+        canvas.drawColor(source.background.toArgb())
+        canvas.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
+        val graphics = androidx.compose.ui.graphics.Canvas(canvas)
+        graphics.concat(matrix)
+        scope.draw(draw, draw.layoutDirection, graphics, draw.size) { drawLayer(source.layer) }
+      } finally { sample.endRecording() }
+    }
+    return sample
+  }
+
+  fun release() { node?.discardDisplayList() }
+}
+
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class PageLens(private val density: Float, context: android.content.Context, wake: () -> Unit) {
   val jelly = GlassJelly()
@@ -321,22 +360,30 @@ private class PageLens(private val density: Float, context: android.content.Cont
   private val wakeOnFrame = Runnable { wake() }
 
   fun draw(
-    canvas: Canvas,
-    width: Float,
-    height: Float,
+    scope: DrawScope,
     corner: Float?,
     backing: Int,
     dark: Boolean,
     trigger: GlassTriggerConfigRecord,
     shape: RectF,
+    placement: ScreenLensPlacement?,
     corners: List<Float>? = null,
   ) {
-    val w = width.toInt()
-    val h = height.toInt()
+    val canvas = scope.drawContext.canvas.nativeCanvas
+    val w = scope.size.width.toInt()
+    val h = scope.size.height.toInt()
     if (w <= 0 || h <= 0) return
     state.physicalCorners = corners
     prepare(w, h, corner, dark, trigger)
     shape.set(state.incoming)
+    val source = placement?.sample(scope, limits)
+    if (source != null) {
+      look?.let { SharedStills.release(it); look = null }
+      renderer.prepare(state)
+      renderer.drawGlass(canvas, source, state, limits)
+      if (renderer.warmPipelines(canvas)) waker.postOnAnimation(wakeOnFrame)
+      return
+    }
     if (jelly.isSettled && drawStill(canvas, w, h, backing, dark, trigger)) return
     live.setPosition(limits)
     val recording = live.beginRecording(limits.width(), limits.height())
