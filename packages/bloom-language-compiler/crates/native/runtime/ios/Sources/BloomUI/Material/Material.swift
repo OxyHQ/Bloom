@@ -190,15 +190,22 @@ struct PressHost<S: Shape, Label: View>: View {
   let label: Label
   @State private var presses = 0
 
+  @Environment(\.bloomMenuLabel) private var menuLabel
+
   var body: some View {
-    SwiftUI.Button(action: {
-      presses += 1
-      action()
-    }) {
-      label
+    if menuLabel {
+      // The native Menu owns this hit target and VoiceOver element. Keep the Button's face.
+      label.bloomMaterial(material, in: shape).contentShape(shape)
+    } else {
+      SwiftUI.Button(action: {
+        presses += 1
+        action()
+      }) {
+        label
+      }
+      .buttonStyle(PressStyle(material: material, shape: shape, pressedOpacity: pressedOpacity, pressedFill: pressedFill))
+      .bloomHaptic(haptic, trigger: presses)
     }
-    .buttonStyle(PressStyle(material: material, shape: shape, pressedOpacity: pressedOpacity, pressedFill: pressedFill))
-    .bloomHaptic(haptic, trigger: presses)
   }
 }
 #endif

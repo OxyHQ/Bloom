@@ -28,9 +28,9 @@ public struct Rows: MenuContent {
 
   var body: some View {
     Section {
-      Item("Anyone")
+      BloomMenuItem("Anyone")
       .tag("anyone")
-      Item("Nobody")
+      BloomMenuItem("Nobody")
       .tag("nobody")
     }
     .selection(Binding(get: { anyone ? "anyone" : (nobody ? "nobody" : nil) }, set: { value in onChange([value]) }))
@@ -47,9 +47,9 @@ public struct Picker: View {
   @State var choice: ReplyPermission = "anyone"
 
   public var body: some View {
-    Menu(Text("Who")) {
+    BloomPlatformMenu(Text("Who")) {
       Section {
-        Item("Anyone")
+        BloomMenuItem("Anyone")
         .tag("anyone")
       }
       .selection(Binding(get: { choice }, set: { value in

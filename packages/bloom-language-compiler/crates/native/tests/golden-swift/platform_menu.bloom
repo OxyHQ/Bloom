@@ -1,0 +1,12 @@
+public struct Commands: View {
+  @State var selected = 0
+  @State var active = true
+
+  var body: some View {
+    Menu(Button("Options")) {
+      Item("Choose").onPress { selected += 1 }
+      Item("Keep choosing").keepOpen().onPress { selected += 1 }
+      Item("Close").destructive().disabled(!active).onPress { active = false }
+    }.label("Actions")
+  }
+}

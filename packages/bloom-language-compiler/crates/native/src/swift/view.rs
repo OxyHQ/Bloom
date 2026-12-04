@@ -637,6 +637,23 @@ impl Emitter<'_> {
     fn view_base(&mut self, base: &Expr, ctor: Option<&str>, indent: usize) -> String {
         let ExprKind::Call(call) = &base.kind else { return self.expr(base) };
         let Some(name) = ctor else { return self.expr(base) };
+        if name == "Menu" {
+            let Some((trigger, rows)) = call.args.split_first() else {
+                return self.unsupported(base.span, "a menu without its trigger");
+            };
+            let trigger = self.view_arg(&trigger.value, indent);
+            let mut contents = String::new();
+            for row in rows {
+                let _ = writeln!(contents, "{}{}", pad(indent + 1), self.view_arg(&row.value, indent + 1));
+            }
+            if let Some(rows) = &call.trailing {
+                contents.push_str(&self.view_block(&rows.body, indent + 1));
+            }
+            return format!("BloomPlatformMenu({trigger}) {{\n{contents}{}}}", pad(indent));
+        }
+        if name == "Item" {
+            return format!("BloomMenuItem({})", self.args(call));
+        }
         if name == "Spacer" && call.args.is_empty() && call.trailing.is_none() {
             return "Spacer(minLength: 0).bloomGrow()".into();
         }
