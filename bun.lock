@@ -181,6 +181,12 @@
     "packages/bloom-language-compiler": {
       "name": "@oxy.so/bloom-language-compiler",
       "version": "1.22.0",
+      "bin": {
+        "bloom": "./js/bloomc.js",
+        "bloomc": "./js/bloomc.js",
+        "bloom-lang-check": "./js/check.js",
+        "bloom-lang-dts": "./js/dts.js",
+      },
       "dependencies": {
         "@jridgewell/trace-mapping": "0.3.31",
       },
@@ -195,6 +201,7 @@
         "babel-jest": "30.5.2",
         "babel-plugin-react-compiler": "1.0.0",
         "emnapi": "2.0.0-beta.3",
+        "metro-source-map": "0.87.1",
       },
       "optionalDependencies": {
         "@oxy.so/bloom-language-compiler-darwin-arm64": "workspace:*",
@@ -207,6 +214,9 @@
       "peerDependencies": {
         "metro-source-map": ">=0.83.0",
       },
+      "optionalPeers": [
+        "metro-source-map",
+      ],
     },
     "packages/bloom-language-compiler/npm/darwin-arm64": {
       "name": "@oxy.so/bloom-language-compiler-darwin-arm64",
@@ -312,6 +322,7 @@
     "@tiptap/react": "3.31.4",
     "basic-ftp": "5.2.2",
     "cross-spawn": "7.1.0",
+    "dompurify": "3.5.0",
     "defu": "6.1.7",
     "handlebars": "4.7.10",
     "lightningcss": "1.30.1",
@@ -1705,7 +1716,7 @@
 
     "domhandler": ["domhandler@5.0.3", "", { "dependencies": { "domelementtype": "^2.3.0" } }, "sha512-cgwlv/1iFQiFnU96XXgROh8xTeetsnJiDsTc7TYCLFd9+/WNkIqPTxiM/8pSd8VIrhXGTf1Ny1q1hquVqDJB5w=="],
 
-    "dompurify": ["dompurify@3.4.16", "", { "optionalDependencies": { "@types/trusted-types": "^2.0.7" } }, "sha512-sqo+pNp3qRhCIpbgRi1y8Tgk27Bo2Ry7w0dC1NBeNTdZChWjz9Xb/KOoZbRP/R6pQZ80Qw8YhXw13hWWBbMRnQ=="],
+    "dompurify": ["dompurify@3.5.0", "", { "optionalDependencies": { "@types/trusted-types": "^2.0.7" } }, "sha512-LYC0ZkE8P1V42JsRYTwMdme/2ET8SpOc5AA2eOFjP/IadvRd2fwiT4TVz5vkfy0XUx12aS2UaRkTnfVPNOv9vw=="],
 
     "domutils": ["domutils@3.2.2", "", { "dependencies": { "dom-serializer": "^2.0.0", "domelementtype": "^2.3.0", "domhandler": "^5.0.3" } }, "sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw=="],
 

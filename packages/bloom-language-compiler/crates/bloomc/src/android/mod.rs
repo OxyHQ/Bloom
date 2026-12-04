@@ -24,8 +24,8 @@ use std::process::Command;
 
 use bloom_lang::package::Platform;
 
-use crate::expo::{Mode, application_id, run_in, shown_rel};
 use crate::json::{self, Value};
+use crate::platform::{Mode, application_id, run_in, shown_rel};
 use crate::project::{CheckOptions, Package, check_modules, write};
 
 /// The shims of the Expo surface a Bloom build answers, by file: what Bloom's own components
@@ -552,32 +552,38 @@ fn keytool(store: &Path, alias: &str, password: &str, dname: &str) -> Result<(),
             "-validity",
             "10000",
         ])
-        .args(["-storepass", password, "-keypass", password, "-dname", dname])
+        .env("BLOOM_KEYTOOL_SECRET", password)
+        .args([
+            "-storepass:env",
+            "BLOOM_KEYTOOL_SECRET",
+            "-keypass:env",
+            "BLOOM_KEYTOOL_SECRET",
+            "-dname",
+            dname,
+        ])
         .status()
         .map_err(|e| format!("keytool: {e}"))?;
     if status.success() { Ok(()) } else { Err(format!("keytool failed ({status})")) }
 }
 
-fn signing(package: &Package, release: bool) -> Result<Signing, String> {
-    if release && let Some(store) = std::env::var_os("BLOOM_ANDROID_KEYSTORE") {
-        return Ok(Signing {
-            store: PathBuf::from(store),
-            password: {
-                std::env::var("BLOOM_ANDROID_KEYSTORE_PASSWORD")
-                    .map_err(|_| "BLOOM_ANDROID_KEYSTORE needs BLOOM_ANDROID_KEYSTORE_PASSWORD")?;
-                "System.getenv(\"BLOOM_ANDROID_KEYSTORE_PASSWORD\")".into()
-            },
+pub(super) struct ReleaseKey {
+    pub store: PathBuf,
+    pub alias: String,
+    pub password_file: Option<PathBuf>,
+}
+
+pub(super) fn release_key(package: &Package) -> Result<ReleaseKey, String> {
+    if let Some(store) = std::env::var_os("BLOOM_ANDROID_KEYSTORE") {
+        std::env::var("BLOOM_ANDROID_KEYSTORE_PASSWORD")
+            .map_err(|_| "BLOOM_ANDROID_KEYSTORE needs BLOOM_ANDROID_KEYSTORE_PASSWORD")?;
+        let store = std::fs::canonicalize(&store).map_err(|e| format!("BLOOM_ANDROID_KEYSTORE: {e}"))?;
+        return Ok(ReleaseKey {
+            store,
+            password_file: None,
             alias: std::env::var("BLOOM_ANDROID_KEY_ALIAS").unwrap_or_else(|_| "upload".into()),
         });
     }
     let dir = keystores();
-    if !release {
-        let store = dir.join("debug.keystore");
-        if !store.is_file() {
-            keytool(&store, "androiddebugkey", "android", "CN=Android Debug,O=Android,C=US")?;
-        }
-        return Ok(Signing { store, password: quote("android"), alias: "androiddebugkey".into() });
-    }
     let id = app_id(package);
     let store = dir.join(format!("{id}.keystore"));
     let secret = dir.join(format!("{id}.password"));
@@ -602,8 +608,32 @@ fn signing(package: &Package, release: bool) -> Result<Signing, String> {
     if !secret.is_file() {
         return Err(format!("{}: the release key's password is missing", secret.display()));
     }
-    let password = format!("new File({}).text.trim()", quote(&secret.to_string_lossy()));
-    Ok(Signing { store, password, alias: "upload".into() })
+    // A relative BLOOM_KEYSTORES resolves against the CLI's working directory.
+    // Gradle runs inside the generated project, so it needs the absolute paths.
+    Ok(ReleaseKey {
+        store: std::fs::canonicalize(&store).map_err(|e| format!("{}: {e}", store.display()))?,
+        password_file: Some(
+            std::fs::canonicalize(&secret).map_err(|e| format!("{}: {e}", secret.display()))?,
+        ),
+        alias: "upload".into(),
+    })
+}
+
+fn signing(package: &Package, release: bool) -> Result<Signing, String> {
+    if release {
+        let key = release_key(package)?;
+        let password = if let Some(secret) = key.password_file {
+            format!("new File({}).text.trim()", quote(&secret.to_string_lossy()))
+        } else {
+            "System.getenv(\"BLOOM_ANDROID_KEYSTORE_PASSWORD\")".into()
+        };
+        return Ok(Signing { store: key.store, password, alias: key.alias });
+    }
+    let store = keystores().join("debug.keystore");
+    if !store.is_file() {
+        keytool(&store, "androiddebugkey", "android", "CN=Android Debug,O=Android,C=US")?;
+    }
+    Ok(Signing { store, password: quote("android"), alias: "androiddebugkey".into() })
 }
 
 /// The launcher icon, as every Android build of the app writes it
@@ -1201,13 +1231,30 @@ const STORE_ABIS: &str = "armeabi-v7a,arm64-v8a,x86,x86_64";
 /// one APK per ABI, `<Name>-<abi>.apk` (no universal APK). With `$BLOOM_ANDROID_CERT_SHA256`
 /// set, every artifact must carry that signing certificate, or the build fails.
 fn store_build(package: &Package, android: &Path) -> Result<PathBuf, String> {
-    let abis = std::env::var("BLOOM_ANDROID_ABIS").unwrap_or_else(|_| STORE_ABIS.into());
-    let arch = format!("-PreactNativeArchitectures={abis}");
-    // Two invocations: the bundle without splits, then the split APKs.
-    run_in(android, "./gradlew", &["bundleRelease", &arch, "-PbloomAbiSplits=false"])?;
-    run_in(android, "./gradlew", &["assembleRelease", &arch, "-PbloomAbiSplits=true"])?;
+    store_release(package, android, |task, abis, splits| {
+        run_in(android, "./gradlew", &[task, &format!("-PreactNativeArchitectures={abis}"), splits])
+    })
+}
+
+pub(super) fn store_release(
+    package: &Package,
+    android: &Path,
+    mut build: impl FnMut(&str, &str, &str) -> Result<(), String>,
+) -> Result<PathBuf, String> {
+    let configured = std::env::var("BLOOM_ANDROID_ABIS").unwrap_or_else(|_| STORE_ABIS.into());
+    let mut abis = Vec::new();
+    for abi in configured.split(',').map(str::trim) {
+        if !STORE_ABIS.split(',').any(|known| known == abi) {
+            return Err(format!("unknown Android ABI `{abi}`; choose from {STORE_ABIS}"));
+        }
+        if !abis.contains(&abi) {
+            abis.push(abi);
+        }
+    }
+    let arch = abis.join(",");
+    build("bundleRelease", &arch, "-PbloomAbiSplits=false")?;
+    build("assembleRelease", &arch, "-PbloomAbiSplits=true")?;
     let dist = package.dot().join("dist/android");
-    let abis: Vec<&str> = abis.split(',').map(str::trim).filter(|a| !a.is_empty()).collect();
     let expected = std::env::var("BLOOM_ANDROID_CERT_SHA256").ok();
     let (aab, apks) = publish_release(
         &android.join("app/build/outputs"),
@@ -1246,19 +1293,24 @@ fn publish_release(
             return Err(format!("{}: Gradle did not write it", from.display()));
         }
     }
-    if let Some(expected) = expected {
-        let expected = hex_digest(expected);
-        for (from, _) in &artifacts {
-            let found = certificate(from)?;
-            if found != expected {
+    let mut signed_by = expected.map(hex_digest);
+    for (from, _) in &artifacts {
+        let found = certificate(from)?;
+        if let Some(digest) = &signed_by {
+            if found != *digest {
+                let source = if expected.is_some() { "$BLOOM_ANDROID_CERT_SHA256" } else { "the bundle" };
                 return Err(format!(
-                    "{}: signed with the certificate {found}, not $BLOOM_ANDROID_CERT_SHA256 ({expected}); {} is left as it was",
+                    "{}: signed with the certificate {found}, not {source} ({digest}); {} is left as it was",
                     from.display(),
                     dist.display()
                 ));
             }
+        } else {
+            signed_by = Some(found);
         }
-        println!("bloom: every artifact carries the certificate {expected}");
+    }
+    if let Some(digest) = signed_by {
+        println!("bloom: every artifact carries the certificate {digest}");
     }
     std::fs::create_dir_all(dist).map_err(|e| e.to_string())?;
     for (from, to) in &artifacts {
@@ -1328,7 +1380,7 @@ fn apksigner() -> PathBuf {
 /// `bloom run android`: build, install and start on the emulator; a debug build with Metro.
 pub fn run(package: &Package, mode: &Mode) -> Result<bool, String> {
     let Some(apk) = build(package, mode)? else { return Ok(false) };
-    let serial = crate::expo::device(mode)?;
+    let serial = crate::platform::device(mode)?;
     let build_dir = package.build_dir();
     run_in(&build_dir, "adb", &["-s", &serial, "install", "-r", &apk.to_string_lossy()])?;
     if !mode.release {

@@ -87,6 +87,12 @@ pub struct DomOptions {
     pub dev: bool,
 }
 
+/// Serve the compiled output with the bundler that produced it. Only the files in this
+/// build are routable. Source files, package metadata and host dependencies stay private.
+pub fn serve(package: &Package) -> Result<(), String> {
+    crate::platform::run_in(&package.dot().join("dist/web"), "bun", &["-e", include_str!("dom/serve.js")])
+}
+
 /// `.bloom/build-dom/`: the compiled modules, the runtime and the entry.
 fn out_dir(package: &Package) -> PathBuf {
     package.dot().join("build-dom")
@@ -152,22 +158,34 @@ fn compile_page(
     options: &DomOptions,
     out: &Path,
 ) -> Result<Option<(PathBuf, String)>, String> {
+    let (file, view) = entry_view(package, options.view.as_deref())?;
+    let ok = compile_graph(package, std::slice::from_ref(&file), options.jobs, options.dev, out)?;
+    Ok(ok.then_some((file, view)))
+}
+
+/// Compile just the modules reachable from the view or the package's test targets.
+pub(super) fn compile_graph(
+    package: &Package,
+    entries: &[PathBuf],
+    jobs: usize,
+    dev: bool,
+    out: &Path,
+) -> Result<bool, String> {
     let root = &package.root;
     let std_dir = bloom_lang::stdlib::dir(root);
     let compile = bloom_lang::Options {
         platform: Some(bloom_lang::Platform::Web),
         renderer: bloom_lang::Renderer::Dom,
-        dev: options.dev,
+        dev,
         ..package.options(false)
     };
-    let (entry_file, view) = entry_view(package, options.view.as_deref())?;
     let dirs: Vec<PathBuf> = package.source_dirs().into_iter().chain([std_dir.clone()]).collect();
     let mut seen = std::collections::BTreeSet::new();
-    let mut level = vec![entry_file.clone()];
+    let mut level = entries.to_vec();
     let mut ok = true;
     while !level.is_empty() {
         level.retain(|f| seen.insert(f.clone()));
-        let results = crate::parallel::map(&level, options.jobs, |file| {
+        let results = crate::parallel::map(&level, jobs, |file| {
             let source = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
             Ok::<_, String>(bloom_lang::compile(&source, &file.to_string_lossy(), &compile))
         });
@@ -199,7 +217,19 @@ fn compile_page(
         next.dedup();
         level = next;
     }
-    Ok(ok.then_some((entry_file, view)))
+    Ok(ok)
+}
+
+pub(super) fn prepare_runtime(package: &Package, out: &Path) -> Result<(), String> {
+    let root = &package.root;
+    let std_dir = bloom_lang::stdlib::dir(root);
+    // The runtime, and the files the standard library and the modules import that are not
+    // `.bloom` (the std's `text.ts`, an app's own TS), at their paths.
+    bloom_lang::dom_runtime::ensure(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    for dir in package.source_dirs().into_iter().chain([std_dir]) {
+        copy_sources(root, &dir, out)?;
+    }
+    Ok(())
 }
 
 /// `bloom build web --renderer dom`.
@@ -207,16 +237,10 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     let out = out_dir(package);
     let _ = std::fs::remove_dir_all(&out);
     let root = &package.root;
-    let std_dir = bloom_lang::stdlib::dir(root);
     let Some((entry_file, view)) = compile_page(package, options, &out)? else {
         return Ok(false);
     };
-    // The runtime, and the files the standard library and the modules import that are not
-    // `.bloom` (the std's `text.ts`, an app's own TS), at their paths.
-    bloom_lang::dom_runtime::ensure(&out).map_err(|e| format!("{}: {e}", out.display()))?;
-    for dir in package.source_dirs().into_iter().chain([std_dir]) {
-        copy_sources(root, &dir, &out)?;
-    }
+    prepare_runtime(package, &out)?;
     let rel = entry_file.strip_prefix(root).unwrap_or(&entry_file).to_string_lossy().replace('\\', "/");
     let connection = out.join(".bloom/dom/connection-status.ts");
     write(&connection, include_str!("dom/connection-status.ts"))?;
@@ -241,8 +265,8 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         .map(|(specifier, file)| format!("{specifier:?}: {file:?}"))
         .collect();
     write(&out.join("bundle.ts"), &BUNDLE.replace("/*RUNTIME*/", &format!("{{ {} }}", runtime.join(", "))))?;
-    let mut bun = Command::new("bun");
-    bun.current_dir(&out).arg("bundle.ts").arg(&dist);
+    let mut bun = Command::new(std::env::var("BLOOM_BUN").unwrap_or_else(|_| "bun".into()));
+    bun.current_dir(&out).arg("--no-install").arg("bundle.ts").arg(&dist);
     if options.dev {
         bun.arg("--dev");
     }
@@ -303,7 +327,7 @@ fn copy_sources(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
         if path.is_dir() {
-            if name != "node_modules" && name != "build-dom" && name != "dist" {
+            if name != ".bloom" && name != "node_modules" && name != "build-dom" && name != "dist" {
                 copy_sources(root, &path, out)?;
             }
             continue;

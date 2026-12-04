@@ -51,6 +51,26 @@ impl Package {
         }
     }
 
+    pub fn require_platform(&self, platform: &str) -> Result<(), String> {
+        use bloom_lang::package::Platform;
+        let target = match platform {
+            "ios" => Platform::Ios(0),
+            "android" => Platform::Android(0),
+            "web" => Platform::Web,
+            other => return Err(format!("no platform `{other}`: use web, android or ios")),
+        };
+        if self
+            .manifest
+            .platforms
+            .iter()
+            .any(|p| std::mem::discriminant(p) == std::mem::discriminant(&target))
+        {
+            Ok(())
+        } else {
+            Err(format!("Package.bloom does not list `.{platform}` in `platforms:`"))
+        }
+    }
+
     /// `.bloom/`: everything the toolchain generates (git-ignored).
     pub fn dot(&self) -> PathBuf {
         self.root.join(".bloom")
