@@ -1,5 +1,8 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
+import { Screen } from '../screen/Screen';
+import { ScreenScrollView } from '../screen/ScreenScrollView';
+import { stackMotion, unfoldAt } from '../suggestion-stack/motion';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { SuggestionStack, type SuggestionStackItem } from '../suggestion-stack';
 
@@ -82,7 +85,7 @@ describe('SuggestionStack', () => {
     const limit = scrollLimit();
     const stop = limit - 844;
     const coverTop = Math.round(844 * 0.39) + 70 + 16;
-    expect(coverTop - stop).toBe(112 + 16);
+    expect(coverTop + stackMotion(844, coverTop, 128).offset - stop).toBe(112 + 16);
     scrollTo(stop);
     layout(843);
     expect(scrollLimit()).toBeDefined();
@@ -91,6 +94,44 @@ describe('SuggestionStack', () => {
     scrollTo(0);
     layout(844);
     expect(scrollLimit()).toBe(limit);
+  });
+
+  it('unfolds downward before lifting the first open card to the header', () => {
+    const start = 401;
+    const clear = 128;
+    const { unfold, offset, stop } = stackMotion(844, start, clear);
+    const y = (scroll: number) => start + offset * unfoldAt(scroll, unfold, false) - scroll;
+    expect(y(0)).toBe(start);
+    expect(y(unfold / 2)).toBeGreaterThan(start + 30);
+    expect(y(unfold)).toBeCloseTo(start + 70);
+    expect(y(unfold + 70)).toBeCloseTo(start);
+    expect(y(stop)).toBeCloseTo(clear);
+    expect(unfoldAt(stop + 1000, unfold, false)).toBe(1);
+    expect(unfoldAt(unfold * 0.3, unfold, true)).toBe(0);
+    expect(unfoldAt(unfold * 0.7, unfold, true)).toBe(1);
+  });
+
+  it('uses the native Screen viewport as the single scroller and leaves both indicators off', () => {
+    const ui = render(
+      <BloomThemeProvider mode="light">
+        <Screen scroll="auto">
+          <SuggestionStack
+            greeting="Welcome"
+            items={suggestions}
+            onSelect={jest.fn()}
+            testID="owned"
+          />
+        </Screen>
+      </BloomThemeProvider>,
+    );
+    expect(ui.UNSAFE_getAllByType(ScreenScrollView)).toHaveLength(1);
+    expect(ui.getByTestId('owned').props.showsVerticalScrollIndicator).toBe(false);
+    expect(ui.getByTestId('owned').props.showsHorizontalScrollIndicator).toBe(false);
+    expect(
+      ui.root.findAll(
+        (node) => typeof node.type === 'string' && node.type === 'Animated.ScrollView',
+      ),
+    ).toHaveLength(1);
   });
 
   it('offers a single suggestion directly, without announcing an expansion or a second action', () => {

@@ -1,19 +1,11 @@
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentRef,
-  type RefObject,
-} from 'react';
+import { memo, useCallback, useRef, useState, type ComponentRef, type RefObject } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   runOnJS,
   useAnimatedReaction,
   useAnimatedScrollHandler,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   type SharedValue,
 } from 'react-native-reanimated';
@@ -21,44 +13,20 @@ import Animated, {
 import { Button } from '../button';
 import { Card } from '../card';
 import { useAccessibilityFocus } from '../hooks/use-accessibility-focus';
-import { IS_WEB } from '../styles/platform';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 import { RiArrowRightSLine } from '../icons/remix/RiArrowRightSLine';
 import { useScreenContext } from '../screen/context';
+import { ScreenScrollView } from '../screen/ScreenScrollView';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
+import { stackMotion, unfoldAt } from './motion';
 import type { SuggestionStackItem, SuggestionStackProps } from './types';
 
 const GAP = 6;
 const HEADING_GAP = 16;
 const PLATE_OFFSET = 6;
 const MIN_COVER = 60;
-
-interface StackCardProps {
-  item: SuggestionStackItem;
-  index: number;
-  zIndex: number;
-  offset: number;
-  height: number;
-  cover: number;
-  travel: number;
-  scroll: SharedValue<number>;
-  reduced: boolean;
-  open: boolean;
-  canExpand: boolean;
-  firstAction?: RefObject<ComponentRef<typeof View> | null>;
-  onCover: () => void;
-  onSelect: (id: string) => void;
-  onMeasure: (id: string, height: number) => void;
-  onMeasureCover: (height: number) => void;
-  testID?: string;
-}
-
-function fraction(y: number, travel: number, reduced: boolean) {
-  'worklet';
-  const t = Math.max(0, Math.min(1, y / travel));
-  return reduced ? (t >= 0.5 ? 1 : 0) : t;
-}
+const VISIBLE_PLATES = 3;
 
 function layoutHeight(event: LayoutChangeEvent) {
   return Math.ceil(event.nativeEvent.layout.height);
@@ -70,148 +38,194 @@ function Ornament({ icon }: { icon: SuggestionStackItem['icon'] }) {
       accessible={false}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      aria-hidden
     >
       {typeof icon === 'string' ? <Text variant="title-3-regular">{icon}</Text> : icon}
     </View>
   );
 }
 
-const StackCard = memo(function StackCard({
+interface ItemProps {
+  item: SuggestionStackItem;
+  open: boolean;
+  onSelect: (id: string) => void;
+  firstAction?: RefObject<ComponentRef<typeof View> | null>;
+}
+
+const CardContent = memo(function CardContent({ item, open, onSelect, firstAction }: ItemProps) {
+  const theme = useTheme();
+  return (
+    <View
+      style={styles.detail}
+      pointerEvents={open ? 'auto' : 'none'}
+      accessibilityElementsHidden={!open}
+      importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+    >
+      <Ornament icon={item.icon} />
+      <Text variant="headline-semibold" accessibilityRole="header" style={styles.title}>
+        {item.title}
+      </Text>
+      <Text variant="body-regular" style={{ color: theme.colors.textSecondary }}>
+        {item.body}
+      </Text>
+      <Button
+        ref={firstAction}
+        appearance="subtle"
+        size="sm"
+        trailingIcon={RiArrowRightSLine}
+        onPress={() => onSelect(item.id)}
+        accessibilityLabel={item.actionLabel}
+        tabIndex={open ? 0 : -1}
+        style={styles.action}
+      >
+        {item.actionLabel}
+      </Button>
+    </View>
+  );
+});
+
+function Cover({
   item,
-  index,
-  zIndex,
-  offset,
-  height,
-  cover,
-  travel,
-  scroll,
-  reduced,
   open,
   canExpand,
-  firstAction,
   onCover,
-  onSelect,
-  onMeasure,
-  onMeasureCover,
-  testID,
-}: StackCardProps) {
+  onLayout,
+}: {
+  item: SuggestionStackItem;
+  open: boolean;
+  canExpand: boolean;
+  onCover: () => void;
+  onLayout: (event: LayoutChangeEvent) => void;
+}) {
   const theme = useTheme();
-  const depth = Math.min(index, 2);
-  const outline = useAnimatedStyle(() => {
-    const t = fraction(scroll.value, travel, reduced);
+  return (
+    <Pressable
+      accessible
+      onLayout={onLayout}
+      tabIndex={open ? -1 : 0}
+      focusable={!open}
+      style={styles.cover}
+      onPress={onCover}
+      accessibilityRole="button"
+      accessibilityLabel={[item.title, item.body].filter(Boolean).join('. ')}
+      accessibilityState={canExpand ? { expanded: false } : undefined}
+    >
+      <Ornament icon={item.icon} />
+      <View style={styles.coverText}>
+        <Text variant="body-semibold" numberOfLines={1}>
+          {item.title}
+        </Text>
+        <Text
+          variant="body-2-regular"
+          numberOfLines={1}
+          style={{ color: theme.colors.textSecondary }}
+        >
+          {item.body}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+interface PlateProps extends ItemProps {
+  index: number;
+  height: number;
+  cover: number;
+  offset: number;
+  progress: SharedValue<number>;
+  onHeight: (id: string, height: number) => void;
+  onCoverHeight: (event: LayoutChangeEvent) => void;
+  onCover: () => void;
+  canExpand: boolean;
+  testID?: string;
+}
+
+/**
+ * Only the three visible plates animate independently. Their full-sized text is laid out once.
+ * A top-origin scale crops the card, and its inverse preserves glyph shapes inside the crop.
+ */
+const Plate = memo(function Plate({
+  item,
+  index,
+  height,
+  cover,
+  offset,
+  progress,
+  open,
+  onSelect,
+  firstAction,
+  onHeight,
+  onCoverHeight,
+  onCover,
+  canExpand,
+  testID,
+}: PlateProps) {
+  const place = useAnimatedStyle(() => {
+    const t = progress.value;
     return {
-      height: cover + (height - cover) * t,
-      opacity: index > 2 ? t : 1,
-      transform: [
-        { translateY: (depth * PLATE_OFFSET - offset) * (1 - t) },
-        { scaleX: 1 - depth * 0.035 * (1 - t) },
-      ],
+      transform:
+        t === 1
+          ? []
+          : [
+              { translateY: (index * PLATE_OFFSET - offset) * (1 - t) },
+              { scaleX: 1 - index * 0.035 * (1 - t) },
+            ],
     };
-  }, [cover, height, index, depth, offset, travel, reduced]);
-  const detail = useAnimatedStyle(() => {
-    const t = fraction(scroll.value, travel, reduced);
-    return { opacity: Math.max(0, (t - 0.3) / 0.7) };
-  }, [travel, reduced]);
-  const summary = useAnimatedStyle(
-    () => ({
-      opacity: index === 0 ? Math.max(0, 1 - fraction(scroll.value, travel, reduced) / 0.55) : 0,
-    }),
-    [index, travel, reduced],
-  );
+  }, [index, offset]);
+  const paper = useAnimatedStyle(() => {
+    const scale = cover / height + (1 - cover / height) * progress.value;
+    return { transform: progress.value === 1 ? [] : [{ scaleY: scale }] };
+  }, [cover, height]);
+  const content = useAnimatedStyle(() => {
+    const t = progress.value;
+    const scale = cover / height + (1 - cover / height) * t;
+    return {
+      opacity: Math.max(0, (t - 0.3) / 0.7),
+      transform: t === 1 ? [] : [{ scaleY: 1 / scale }],
+    };
+  }, [cover, height]);
+  const summary = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - progress.value / 0.55) }));
   const measure = useCallback(
-    (e: LayoutChangeEvent) => onMeasure(item.id, layoutHeight(e)),
-    [item.id, onMeasure],
-  );
-  const measureCover = useCallback(
-    (e: LayoutChangeEvent) => onMeasureCover(layoutHeight(e)),
-    [onMeasureCover],
+    (event: LayoutChangeEvent) => onHeight(item.id, layoutHeight(event)),
+    [item.id, onHeight],
   );
   return (
     <Animated.View
       testID={testID}
+      style={[{ zIndex: VISIBLE_PLATES - index }, place]}
       pointerEvents={open || index === 0 ? 'auto' : 'none'}
       accessibilityElementsHidden={!open && index !== 0}
       importantForAccessibility={!open && index !== 0 ? 'no-hide-descendants' : 'auto'}
-      aria-hidden={!open && index !== 0}
-      style={[styles.cardPosition, { top: offset, zIndex }, outline]}
     >
-      <Card
-        appearance="solid"
-        radius="radius-20"
-        elevation="none"
-        border="hairline"
-        style={styles.card}
-      >
-        <Animated.View
-          style={[styles.detail, detail]}
+      <Animated.View style={[styles.topOrigin, paper]}>
+        <Card
+          appearance="solid"
+          radius="radius-20"
+          elevation="none"
+          border="hairline"
+          style={styles.card}
           onLayout={measure}
-          pointerEvents={open ? 'auto' : 'none'}
-          aria-hidden={!open}
-          accessibilityElementsHidden={!open}
-          importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
         >
-          <Ornament icon={item.icon} />
-          <Text variant="headline-semibold" accessibilityRole="header" style={styles.title}>
-            {item.title}
-          </Text>
-          <Text variant="body-regular" style={{ color: theme.colors.textSecondary }}>
-            {item.body}
-          </Text>
-          <Button
-            ref={firstAction}
-            appearance="subtle"
-            size="sm"
-            trailingIcon={RiArrowRightSLine}
-            onPress={() => onSelect(item.id)}
-            accessibilityLabel={item.actionLabel}
-            tabIndex={open ? 0 : -1}
-            style={styles.action}
-          >
-            {item.actionLabel}
-          </Button>
-        </Animated.View>
-        {index === 0 ? (
-          <Animated.View
-            style={[styles.coverPosition, summary]}
-            pointerEvents={open ? 'none' : 'auto'}
-            accessibilityElementsHidden={open}
-            importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}
-            aria-hidden={open}
-          >
-            <Pressable
-              accessible
-              onLayout={measureCover}
-              tabIndex={open ? -1 : 0}
-              focusable={!open}
-              style={styles.cover}
-              onPress={onCover}
-              accessibilityRole="button"
-              accessibilityLabel={[item.title, item.body].filter(Boolean).join('. ')}
-              accessibilityState={canExpand ? { expanded: false } : undefined}
-            >
-              <Ornament icon={item.icon} />
-              <View style={styles.coverText}>
-                <Text variant="body-semibold" numberOfLines={1}>
-                  {item.title}
-                </Text>
-                <Text
-                  variant="body-2-regular"
-                  numberOfLines={1}
-                  style={{ color: theme.colors.textSecondary }}
-                >
-                  {item.body}
-                </Text>
-              </View>
-            </Pressable>
+          <Animated.View style={[styles.topOrigin, content]}>
+            <CardContent item={item} onSelect={onSelect} open={open} firstAction={firstAction} />
           </Animated.View>
-        ) : null}
-      </Card>
+        </Card>
+      </Animated.View>
+      {index === 0 && !open ? (
+        <Animated.View style={[styles.coverPosition, summary]}>
+          <Cover
+            item={item}
+            open={open}
+            canExpand={canExpand}
+            onCover={onCover}
+            onLayout={onCoverHeight}
+          />
+        </Animated.View>
+      ) : null}
     </Animated.View>
   );
 });
 
-/** A scrollable deck. An upward scroll opens its cover and continues into the same list. */
+/** A scrollable deck. Its initial gesture unfolds the cover before moving the list up. */
 export function SuggestionStack({
   greeting,
   subtitle,
@@ -223,20 +237,50 @@ export function SuggestionStack({
 }: SuggestionStackProps) {
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
-  const ref = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
-  const scroll = useSharedValue(0);
-  const [open, setOpen] = useState(false);
-  // While the cover unfolds the scroll range ends at the first readable card.
-  // Momentum from that gesture cannot carry the user past it. A new gesture
-  // extends the range to the remainder of the same list.
-  const [browsing, setBrowsing] = useState(false);
-  const atOpenStop = useRef(false);
-  const pendingWheel = useRef<{ node: HTMLElement; from: number; distance: number } | null>(null);
   const screen = useScreenContext();
   const clearance = Math.max(0, topInset ?? screen?.overlayHeaderHeight ?? 0) + 16;
+  const ref = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
+  const scroll = useSharedValue(0);
+  const [viewport, setViewport] = useState(0);
+  const [heading, setHeading] = useState(70);
+  const [cover, setCover] = useState(MIN_COVER);
+  const [heights, setHeights] = useState<Record<string, number>>({});
+  const [open, setOpen] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
   const [focusAction, setFocusAction] = useState(false);
   const requested = useRef(false);
+  const atOpenStop = useRef(false);
   const firstAction = useAccessibilityFocus<ComponentRef<typeof View>>(focusAction);
+  const record = useCallback((id: string, h: number) => {
+    if (h > 0) setHeights((previous) => (previous[id] === h ? previous : { ...previous, [id]: h }));
+  }, []);
+  const measureCover = useCallback((event: LayoutChangeEvent) => {
+    const h = layoutHeight(event);
+    if (h > 0) setCover(h);
+  }, []);
+  const top = Math.max(
+    16,
+    Math.min(
+      Math.round(viewport * 0.39),
+      viewport - heading - HEADING_GAP - cover - 2 * PLATE_OFFSET,
+    ),
+  );
+  const { unfold, offset, stop } = stackMotion(
+    viewport,
+    top + heading + HEADING_GAP,
+    clearance,
+    reduced,
+  );
+  const progress = useDerivedValue(
+    () => unfoldAt(scroll.value, unfold, reduced),
+    [unfold, reduced],
+  );
+  const onScroll = useAnimatedScrollHandler(
+    (event) => {
+      scroll.value = Math.max(0, Math.min(stop, event.contentOffset.y));
+    },
+    [stop],
+  );
   const changePhase = useCallback((phase: number) => {
     atOpenStop.current = phase === 3;
     setOpen(phase >= 2);
@@ -245,173 +289,150 @@ export function SuggestionStack({
       setFocusAction(false);
       requested.current = false;
     } else if (phase === 3 && requested.current) {
-      // Programmatic opening has no pending fling; keyboard and assistive
-      // navigation can continue directly to every action, including offscreen ones.
       requested.current = false;
       setBrowsing(true);
       setFocusAction(true);
     }
   }, []);
-  const beginGesture = useCallback(() => {
-    if (atOpenStop.current) setBrowsing(true);
-  }, []);
-  useEffect(() => {
-    if (!IS_WEB) return;
-    const node = ref.current?.getScrollableNode?.() as HTMLElement | undefined;
-    if (!node?.addEventListener) return;
-    let previousWheel = -Infinity;
-    const wheel = (event: WheelEvent) => {
-      const fresh = event.timeStamp - previousWheel > 200;
-      previousWheel = event.timeStamp;
-      if (!fresh || event.deltaY <= 0 || !atOpenStop.current) return;
-      if (node.scrollTop >= node.scrollHeight - node.clientHeight - 1) {
-        // The browser consumes this event against the old, capped extent before React
-        // commits the full list. Keep the distance for a discrete mouse-wheel notch.
-        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node.clientHeight : 1;
-        pendingWheel.current = { node, from: node.scrollTop, distance: event.deltaY * unit };
-      }
-      beginGesture();
-    };
-    const key = (event: KeyboardEvent) => {
-      if (!event.repeat && ['ArrowDown', 'PageDown', 'End', ' ', 'Tab'].includes(event.key))
-        beginGesture();
-    };
-    node.addEventListener('wheel', wheel, { passive: true });
-    node.addEventListener('keydown', key);
-    return () => {
-      node.removeEventListener('wheel', wheel);
-      node.removeEventListener('keydown', key);
-    };
-  }, [beginGesture]);
-  useEffect(() => {
-    const wheel = pendingWheel.current;
-    pendingWheel.current = null;
-    if (!browsing || !wheel) return;
-    const frame = requestAnimationFrame(() => {
-      if (Math.abs(wheel.node.scrollTop - wheel.from) < 1) {
-        wheel.node.scrollTop = wheel.from + wheel.distance;
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [browsing]);
-  useEffect(() => {
-    if (focusAction && IS_WEB)
-      (firstAction.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
-  }, [focusAction, firstAction]);
-  const [viewport, setViewport] = useState(0);
-  const [heading, setHeading] = useState(70);
-  const [cover, setCover] = useState(MIN_COVER);
-  const [heights, setHeights] = useState<Record<string, number>>({});
-  const record = useCallback((id: string, h: number) => {
-    if (h > 0) setHeights((last) => (last[id] === h ? last : { ...last, [id]: h }));
-  }, []);
-  const recordCover = useCallback((h: number) => {
-    if (h > 0) setCover(h);
-  }, []);
-  // Keep the greeting in the reading area even when large text wraps or the keyboard opens.
-  const top = Math.max(
-    16,
-    Math.min(
-      Math.round(viewport * 0.39),
-      viewport - heading - HEADING_GAP - cover - 2 * PLATE_OFFSET,
-    ),
-  );
-  const travel = Math.max(1, top + heading + HEADING_GAP - clearance);
-  const stops = useMemo(() => [0, travel], [travel]);
-  const onScroll = useAnimatedScrollHandler((event) => {
-    scroll.value = Math.max(0, event.contentOffset.y);
-  });
   useAnimatedReaction(
     () => {
       if (scroll.value <= 1) return 0;
-      if (scroll.value >= travel - 1) return 3;
-      return fraction(scroll.value, travel, reduced) >= 0.6 ? 2 : 1;
+      if (scroll.value >= stop - 1) return 3;
+      return progress.value >= 0.6 ? 2 : 1;
     },
-    (next, last) => {
-      if (next !== last) runOnJS(changePhase)(next);
+    (phase, last) => {
+      if (phase !== last) runOnJS(changePhase)(phase);
     },
-    [travel, reduced],
+    [stop],
   );
-  const expand = useCallback(() => {
-    requested.current = true;
-    ref.current?.scrollTo({ y: travel, animated: !reduced });
-  }, [travel, reduced]);
+  const beginGesture = useCallback(() => {
+    if (atOpenStop.current) setBrowsing(true);
+  }, []);
   const first = items[0]?.id;
-  const activateCover = useCallback(() => {
-    if (items.length === 1 && first != null) onSelect(first);
-    else expand();
-  }, [items.length, first, onSelect, expand]);
-  let end = 0;
-  const cards = items.map((item, index) => {
+  const activate = useCallback(() => {
+    if (items.length === 1 && first != null) {
+      onSelect(first);
+      return;
+    }
+    requested.current = true;
+    ref.current?.scrollTo({ y: stop, animated: !reduced });
+  }, [items.length, first, onSelect, stop, reduced]);
+  const compensate = useAnimatedStyle(() => {
+    const t = progress.value;
+    return { transform: t === 1 ? [] : [{ translateY: -(1 - t) * offset }] };
+  }, [offset]);
+  // The heading travels behind overlay controls once the cards are open.
+  // Finish its fade before the controls and the text occupy the same pixels.
+  const headingVisibility = useAnimatedStyle(() => {
+    const y = top + offset * progress.value - scroll.value;
+    return { opacity: Math.max(0, Math.min(1, (y - (clearance - 16)) / 24)) };
+  }, [top, offset, clearance]);
+  let leadingHeight = 0;
+  const plates = items.slice(0, VISIBLE_PLATES).map((item, index) => {
     const height = heights[item.id] ?? Math.max(156, cover);
-    const offset = end;
-    end += height + GAP;
+    const plateOffset = leadingHeight;
+    leadingHeight += height + GAP;
     return (
-      <StackCard
+      <Plate
         key={item.id}
         item={item}
         index={index}
-        zIndex={items.length - index}
-        height={height}
-        offset={offset}
-        cover={cover}
-        scroll={scroll}
-        travel={travel}
-        reduced={reduced}
         open={open}
-        canExpand={items.length > 1}
-        firstAction={index === 0 ? firstAction : undefined}
-        onCover={activateCover}
         onSelect={onSelect}
-        onMeasure={record}
-        onMeasureCover={recordCover}
-        testID={testID && `${testID}-card-${item.id}`}
+        height={height}
+        cover={cover}
+        offset={plateOffset}
+        progress={progress}
+        onHeight={record}
+        onCoverHeight={measureCover}
+        firstAction={index === 0 ? firstAction : undefined}
+        onCover={activate}
+        canExpand={items.length > 1}
+        testID={testID && testID + '-card-' + item.id}
       />
     );
   });
+  const rest = useAnimatedStyle(() => {
+    const t = progress.value;
+    return {
+      opacity: Math.max(0, (t - 0.55) / 0.45),
+      transform: t === 1 ? [] : [{ translateY: -(leadingHeight - 2 * PLATE_OFFSET) * (1 - t) }],
+    };
+  }, [leadingHeight]);
+  // On native a Screen provides the frame and chrome while its scrolling child
+  // registers the single physical viewport. An isolated showcase has no frame to bind.
+  const Scroller = screen ? ScreenScrollView : Animated.ScrollView;
   return (
-    <Animated.ScrollView
+    <Scroller
       ref={ref}
       testID={testID}
       onLayout={(e) => setViewport(layoutHeight(e))}
       style={[styles.viewport, style]}
       keyboardShouldPersistTaps="handled"
       onTouchStart={beginGesture}
-      onScrollBeginDrag={IS_WEB ? undefined : beginGesture}
-      snapToOffsets={IS_WEB || browsing ? undefined : stops}
-      disableIntervalMomentum={!browsing}
       scrollEventThrottle={16}
-      onScroll={onScroll}
+      {...(screen ? { handler: onScroll } : { onScroll })}
+      showsVerticalScrollIndicator={false}
+      showsHorizontalScrollIndicator={false}
       scrollEnabled={items.length > 0}
       contentContainerStyle={[
         styles.content,
         viewport > 0 && items.length > 1 && !browsing
-          ? { height: viewport + travel, overflow: 'hidden' }
+          ? { height: viewport + stop, overflow: 'hidden' }
           : undefined,
       ]}
     >
       <View
         style={[
           styles.column,
-          { paddingTop: top, minHeight: items.length ? viewport + travel : viewport },
+          { paddingTop: top + offset, minHeight: items.length ? viewport + stop : viewport },
         ]}
       >
-        <View style={styles.heading} onLayout={(e) => setHeading(layoutHeight(e))}>
-          <Text variant="title-2-regular" accessibilityRole="header" style={styles.greeting}>
-            {greeting}
-          </Text>
-          {subtitle ? (
-            <Text
-              variant="title-2-regular"
-              style={[styles.greeting, { color: theme.colors.textSecondary }]}
-            >
-              {subtitle}
+        <Animated.View style={compensate}>
+          <Animated.View
+            style={[styles.heading, headingVisibility]}
+            onLayout={(e) => setHeading(layoutHeight(e))}
+          >
+            <Text variant="title-2-regular" accessibilityRole="header" style={styles.greeting}>
+              {greeting}
             </Text>
-          ) : null}
-        </View>
-        <View style={{ height: Math.max(0, end - GAP) }}>{cards}</View>
+            {subtitle ? (
+              <Text
+                variant="title-2-regular"
+                style={[styles.greeting, { color: theme.colors.textSecondary }]}
+              >
+                {subtitle}
+              </Text>
+            ) : null}
+          </Animated.View>
+          <View style={styles.cards}>
+            {plates}
+            {items.length > VISIBLE_PLATES ? (
+              <Animated.View
+                style={[styles.cards, rest]}
+                pointerEvents={open ? 'auto' : 'none'}
+                accessibilityElementsHidden={!open}
+                importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+              >
+                {items.slice(VISIBLE_PLATES).map((item) => (
+                  <Card
+                    key={item.id}
+                    testID={testID && testID + '-card-' + item.id}
+                    appearance="solid"
+                    radius="radius-20"
+                    elevation="none"
+                    border="hairline"
+                    style={styles.card}
+                  >
+                    <CardContent item={item} open={open} onSelect={onSelect} />
+                  </Card>
+                ))}
+              </Animated.View>
+            ) : null}
+          </View>
+        </Animated.View>
       </View>
-    </Animated.ScrollView>
+    </Scroller>
   );
 }
 
@@ -420,21 +441,14 @@ const styles = StyleSheet.create({
   content: { alignItems: 'center' },
   column: { width: '100%', maxWidth: 620, paddingHorizontal: 16, paddingBottom: 20 },
   heading: { alignItems: 'center', marginBottom: HEADING_GAP, gap: 4 },
-  cardPosition: { position: 'absolute', left: 0, right: 0 },
-  card: { flex: 1, padding: 0, overflow: 'hidden' },
-  detail: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    padding: 16,
-    alignItems: 'flex-start',
-    gap: 6,
-  },
+  cards: { gap: GAP },
+  topOrigin: { transformOrigin: 'center top' },
+  card: { padding: 0, overflow: 'hidden' },
+  detail: { padding: 16, alignItems: 'flex-start', gap: 6 },
   greeting: { fontSize: 22, lineHeight: 26, textAlign: 'center' },
   title: { marginTop: 2 },
   action: { alignSelf: 'flex-start', marginTop: 4 },
-  coverPosition: { position: 'absolute', left: 0, right: 0, top: 0 },
+  coverPosition: { position: 'absolute', top: 0, left: 0, right: 0 },
   cover: {
     minHeight: MIN_COVER,
     paddingVertical: 10,
