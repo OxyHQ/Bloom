@@ -1,0 +1,98 @@
+//! Presentation metadata shared by the Compose and SwiftUI emitters.
+use bloom_lang::ast::{Call, Expr, ExprKind, RecordEntry, StmtKind, StrPart};
+
+use crate::view_chain::{constructor, unwind};
+
+pub(crate) struct Presentation<'a> {
+    pub open: &'a Expr,
+    pub body: &'a Call,
+    pub label: Option<&'a Expr>,
+    pub on_dismiss: Option<&'a Expr>,
+    /// Absent uses the raw sheet's attached layout. An omitted argument to `.detached()` means true.
+    pub detached: Option<Option<&'a Expr>>,
+    pub show_drag_indicator: bool,
+    pub material: Option<&'a str>,
+}
+
+impl<'a> Presentation<'a> {
+    pub fn parse(call: &'a Call) -> Result<Self, String> {
+        let [open, content, options @ ..] = call.args.as_slice() else {
+            return Err("a sheet needs its open state and content".into());
+        };
+        let ExprKind::Closure(closure) = &content.value.kind else {
+            return Err("a native sheet needs a BottomSheet content closure".into());
+        };
+        let [statement] = closure.body.as_slice() else {
+            return Err("a native sheet needs one BottomSheet wrapping its content".into());
+        };
+        let (StmtKind::Expr(expr) | StmtKind::Return(Some(expr))) = &statement.kind else {
+            return Err("a native sheet needs a BottomSheet as its content".into());
+        };
+        let chain = unwind(expr);
+        let ExprKind::Call(body) = &chain.base.kind else {
+            return Err("a native sheet needs a BottomSheet as its content".into());
+        };
+        if constructor(chain.base) != Some("BottomSheet") {
+            return Err("a native sheet needs a BottomSheet as its content".into());
+        }
+        let mut sheet = Self {
+            open: &open.value,
+            body,
+            label: None,
+            on_dismiss: None,
+            detached: None,
+            show_drag_indicator: true,
+            material: None,
+        };
+        match options {
+            [] => {}
+            [options] => {
+                let ExprKind::Record(fields) = &options.value.kind else {
+                    return Err("native sheet options must name their title and onDismiss".into());
+                };
+                for field in fields {
+                    let RecordEntry::Field { key, value } = field else {
+                        return Err("spread options in a native sheet".into());
+                    };
+                    match key.name.as_str() {
+                        "title" => sheet.label = Some(value),
+                        "onDismiss" => sheet.on_dismiss = Some(value),
+                        name => return Err(format!("native sheet option `{name}`")),
+                    }
+                }
+            }
+            _ => return Err("extra arguments to a native sheet".into()),
+        }
+        for (name, modifier, _) in chain.mods {
+            let first = modifier.args.first().map(|a| &a.value);
+            match name.name.as_str() {
+                "label" => sheet.label = first,
+                "detached" => sheet.detached = Some(first),
+                "material" => {
+                    let Some(material @ ("surface" | "flat")) = first.and_then(token) else {
+                        return Err("a native sheet material other than surface or flat".into());
+                    };
+                    sheet.material = Some(material);
+                }
+                "dragIndicator" => match first.and_then(token) {
+                    Some("visible") => sheet.show_drag_indicator = true,
+                    Some("hidden") => sheet.show_drag_indicator = false,
+                    _ => return Err("a native sheet drag indicator other than visible or hidden".into()),
+                },
+                other => return Err(format!("BottomSheet.{other} on a native target")),
+            }
+        }
+        Ok(sheet)
+    }
+}
+
+fn token(expr: &Expr) -> Option<&str> {
+    match &expr.kind {
+        ExprKind::ImplicitMember(name) => Some(&name.name),
+        ExprKind::Str { parts, .. } => match parts.as_slice() {
+            [StrPart::Text(s)] => Some(s),
+            _ => None,
+        },
+        _ => None,
+    }
+}

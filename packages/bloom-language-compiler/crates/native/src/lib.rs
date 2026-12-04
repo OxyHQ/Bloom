@@ -25,6 +25,8 @@ use bloom_lang::ast::*;
 pub mod android;
 pub mod kotlin;
 pub mod swift;
+mod sheet;
+mod view_chain;
 
 /// `text` with each whole identifier `name` replaced by `with`.
 pub(crate) fn replace_ident(text: &str, name: &str, with: &str) -> String {
