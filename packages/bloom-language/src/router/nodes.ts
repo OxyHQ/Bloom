@@ -15,6 +15,7 @@ import {
   Node,
   type Child,
   type DestinationView,
+  type PanelId,
   type PanelView,
   type RouteView,
 } from '../node';
@@ -91,8 +92,9 @@ export function navigate(
  * )
  * ```
  */
-export function Panel(id: string, content?: Child): PanelView {
-  return new Node('panel', { id, content }, NO_CHILDREN);
+export function Panel(id: PanelId | (string & {}), content?: Child): PanelView {
+  // A panel's widths take points as well as space tokens (`.width(620)`), which a view's don't.
+  return new Node('panel', { id, content }, NO_CHILDREN) as unknown as PanelView;
 }
 
 /**

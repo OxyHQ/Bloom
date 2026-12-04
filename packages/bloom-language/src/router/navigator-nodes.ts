@@ -32,8 +32,12 @@ const NO_CHILDREN: readonly Child[] = [];
  *     .shell((navigator) => ({ panelLayout: { panels: [{ id: 'main', role: 'main', content: navigator }] } })),
  * );
  * ```
+ *
+ * A shell view takes its page as content instead, SwiftUI's way (`AppLayout { content }` in a
+ * `.bloom` shell): the page is drawn as a screen in the panel that holds the navigator, and the
+ * build's entry draws `Shell { Page() }` (`bloomc --layout Mod/Shell --view Mod/Page`).
  */
-export function AppLayout(navigator: NavStackView | TabNavigatorView): AppLayoutView {
+export function AppLayout(navigator: Child): AppLayoutView {
   defineNavigator('appLayout', AppLayoutHost);
   return new Node('appLayout', { navigator }, NO_CHILDREN);
 }
