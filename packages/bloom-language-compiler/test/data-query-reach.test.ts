@@ -2,14 +2,19 @@
  * @jest-environment node
  *
  * A screen that reads no query loads none of the query engine (`@oxy.so/bloom-data`'s query,
- * query-observer, query-hooks and realtime): the compiled `Data.bloom` imports from its extern
- * module (stdlib/Bloom/models.ts) only the names it reads, and exports each binding, so an unread
- * one goes with its imports.
+ * query-observer, query-hooks and realtime), even in an app whose other screens query:
+ *
+ * - the compiled `Data.bloom` imports from its extern module (stdlib/Bloom/models.ts) only the
+ *   names it reads, and exports each binding, so an unread one goes with its imports;
+ * - models.ts imports the engine from its own entry (`@oxy.so/bloom-data/query`), never the root,
+ *   which every screen that reads records loads.
  *
  * The bundle is Expo's tree shaking (`EXPO_UNSTABLE_TREE_SHAKING`, Mention's web build), over the
  * whole app: an export no module reads is removed, then every import no remaining code reads. It
- * never removes a module's own function, and a namespace import (`import * as`) reads every export
- * of its module: the compiled `Data.bloom` imported models.ts whole, through private functions.
+ * never removes a module's own function, nor rewrites an import from a root to the module the
+ * root re-exports it from, so a root that re-exports the engine loads it wherever any screen reads
+ * it. Both reached Mention's first screen: a namespace import (`import * as`, every export read)
+ * of models.ts, and its import of the engine from the root.
  */
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -131,6 +136,7 @@ function statementsOf(file: string, code: string): Statement[] {
 /** A module's path for `source` imported from `from`, or `undefined` for one outside the check. */
 function resolve(from: string, source: string): string | undefined {
   if (source === '@oxy.so/bloom-data') return path.join(DATA_SRC, 'index.ts');
+  if (source === '@oxy.so/bloom-data/query') return path.join(DATA_SRC, 'query-engine.ts');
   if (!source.startsWith('.') || source.endsWith('.bloom')) return undefined;
   const base = path.resolve(path.dirname(from), source);
   for (const candidate of [`${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {
@@ -216,7 +222,15 @@ function bundle(entries: Entry[], code: Map<string, string> = new Map()) {
 }
 
 const compiled = compileBloomModule(readFileSync(DATA_BLOOM, 'utf8'), DATA_BLOOM).code;
+const MODELS = path.join(STD, 'models.ts');
 const ENGINE_NAMES = ENGINE.map((f) => path.basename(f));
+
+/** An app's first screen: it reads records from Bloom Data's root, as Oxy's services do. */
+const BOOT: Entry = {
+  file: path.join(APP, 'boot.ts'),
+  code: "import { currentStore, entity, useEntity, withStore } from '@oxy.so/bloom-data';\nexport const boot = [currentStore, entity, useEntity, withStore];\n",
+  reads: ['boot'],
+};
 
 /** A screen that reads `names` from Data.bloom (`code`, the compiled module by default). */
 const screen = (reads: string[], code = compiled): Entry => ({ file: DATA_BLOOM, code, reads });
@@ -235,12 +249,14 @@ describe("Bloom Data's query engine is loaded only by what reads it", () => {
     for (const engine of ENGINE_NAMES) expect(loads(DATA_BLOOM)).not.toContain(engine);
   });
 
-  it('a screen that queries loads it', () => {
-    const loads = bundle([screen(['useKeyedQuery', 'usePagedQuery', 'Realtime$$listen'])]);
+  it('the first screen loads none of it while another screen queries', () => {
+    const loads = bundle([BOOT, screen(['useKeyedQuery', 'usePagedQuery', 'Realtime$$listen'])]);
     expect(loads(DATA_BLOOM)).toEqual(expect.arrayContaining(ENGINE_NAMES));
+    expect(loads(BOOT.file)).toContain('entity.ts');
+    for (const engine of ENGINE_NAMES) expect(loads(BOOT.file)).not.toContain(engine);
   });
 
-  // The check sees a namespace import, which reads every export of its module.
+  // The checks see the two ways the engine reached Mention's first screen.
   it('sees an extern module imported whole', () => {
     const whole = compiled.replace(
       /import \{[^}]*\} from "\.\/models";/,
@@ -249,5 +265,14 @@ describe("Bloom Data's query engine is loaded only by what reads it", () => {
     expect(bundle([screen(['modelStore'], whole)])(DATA_BLOOM)).toEqual(
       expect.arrayContaining(ENGINE_NAMES),
     );
+  });
+
+  it("sees the engine imported from Bloom Data's root", () => {
+    const fromRoot = readFileSync(MODELS, 'utf8').replace(
+      "from '@oxy.so/bloom-data/query'",
+      "from '@oxy.so/bloom-data'",
+    );
+    const loads = bundle([BOOT, screen(['useKeyedQuery'])], new Map([[MODELS, fromRoot]]));
+    expect(loads(BOOT.file)).toEqual(expect.arrayContaining(['query.ts', 'query-hooks.ts']));
   });
 });

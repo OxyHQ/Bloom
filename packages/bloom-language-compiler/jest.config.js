@@ -63,5 +63,6 @@ module.exports = {
     ),
     // The data layer under the standard library's `@Model` (stdlib/Bloom/models.ts), from source.
     '^@oxy.so/bloom-data$': path.join(__dirname, '../bloom-data/src/index.ts'),
+    '^@oxy.so/bloom-data/query$': path.join(__dirname, '../bloom-data/src/query-engine.ts'),
   },
 };

@@ -129,6 +129,7 @@ cat > "$out/tsconfig.json" <<JSON
     "jsx": "react-jsx",
     "paths": {
       "@oxy.so/bloom-data": ["$data/index.ts"],
+      "@oxy.so/bloom-data/query": ["$data/query-engine.ts"],
       "@oxy.so/bloom-data/sqlite": ["$data/sqlite.ts"]
     },
     "strict": true,

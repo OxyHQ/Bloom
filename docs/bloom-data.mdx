@@ -85,6 +85,13 @@ Differences from the design proposal, each with its reason:
 - Reads at boot have one synchronous form (`list.loadNow`), for the first
   frame of a cold start; see [The boot read](#the-boot-read).
 
+`@oxy.so/bloom-data/query` is internal: Bloom's standard library (`Data.bloom`'s `@Query`,
+`QueryCache` and `realtime`) imports the query engine from it, never from the root, so the engine
+is loaded with the first screen that queries instead of with the root every screen's records load
+(Metro keeps whatever a root re-exports, if any screen reads it, in the root's chunk). Apps and
+libraries import everything from `@oxy.so/bloom-data`; the gate is
+`packages/bloom-language-compiler/test/data-query-reach.test.ts`.
+
 ## Entities
 
 Records are plain JSON-shaped data and are never mutated. A write builds a new

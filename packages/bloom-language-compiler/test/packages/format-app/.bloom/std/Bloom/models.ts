@@ -8,7 +8,6 @@ import {
   entity,
   type List,
   list,
-  realtime,
   type EventSocket,
   setActiveStore,
   activeStore,
@@ -22,18 +21,23 @@ import {
   type ListSource,
   type Persister,
   type InstalledClient,
-  KeyedQueryObserver,
   type KeyedQueryView,
-  PagedQueryObserver,
   type OptimisticRecord,
   type PagedQueryView,
   type QueryCache,
   type QueryDefaults,
   type QueryKey,
+} from '@oxy.so/bloom-data';
+// The query engine from its own entry, not the root: loaded with the first screen that queries,
+// never with the root every screen's records load (`@oxy.so/bloom-data/query`).
+import {
+  KeyedQueryObserver,
+  PagedQueryObserver,
   queryCache,
+  realtime,
   useKeyedQuery,
   usePagedQuery,
-} from '@oxy.so/bloom-data';
+} from '@oxy.so/bloom-data/query';
 
 declare const require: (id: string) => unknown;
 

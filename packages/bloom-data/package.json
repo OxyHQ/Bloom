@@ -28,6 +28,20 @@
         "default": "./lib/commonjs/index.js"
       }
     },
+    "./query": {
+      "react-native": {
+        "types": "./lib/typescript/module/query-engine.d.ts",
+        "default": "./src/query-engine.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/query-engine.d.ts",
+        "default": "./lib/module/query-engine.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/query-engine.d.ts",
+        "default": "./lib/commonjs/query-engine.js"
+      }
+    },
     "./sqlite": {
       "react-native": {
         "types": "./lib/typescript/module/sqlite.d.ts",

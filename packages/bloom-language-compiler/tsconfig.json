@@ -10,6 +10,7 @@
       "@oxy.so/bloom-language/dom/react": ["../bloom-language/src/dom/react.ts"],
       "@oxy.so/bloom-language/*": ["../bloom-language/src/entries/*.ts"],
       "@oxy.so/bloom-data": ["../bloom-data/src/index.ts"],
+      "@oxy.so/bloom-data/query": ["../bloom-data/src/query-engine.ts"],
       "@oxy.so/bloom-data/sqlite": ["../bloom-data/src/sqlite.ts"]
     }
   },
