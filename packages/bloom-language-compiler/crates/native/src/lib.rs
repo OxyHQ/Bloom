@@ -587,6 +587,7 @@ pub fn load_with_std(dir: &Path, std: &[&str]) -> Result<Program, Vec<Problem>> 
 /// and `Date`s (`Time`), and log an `@unknownCase` enum's unknown values (`Logger`). `--std JSON`
 /// brings them.
 const STD_DEPENDS: &[(&str, &[&str])] = &[
+    ("HTTP", &["JSON"]),
     ("JSON", &["Core", "URL", "Time", "Logger"]),
     ("URL", &["Core"]),
     ("Time", &["Core", "Localization"]),
@@ -675,7 +676,7 @@ pub fn load_modules_for_target(
         ..Default::default()
     };
     let mut problems = Vec::new();
-    let mut modules = Vec::new();
+    let mut modules: Vec<Module> = Vec::new();
     let mut decls = Decls::default();
     let mut sets: Vec<(String, Vec<PathBuf>, bool)> = Vec::new();
     let mut dirs: HashMap<String, PathBuf> = HashMap::new();
@@ -740,7 +741,28 @@ pub fn load_modules_for_target(
         let keep = module_closure(&sets, only);
         sets.retain(|(n, _, is_std)| *is_std || keep.contains(n));
     }
-    for (module_name, paths, is_std) in sets {
+    for (module_name, mut paths, is_std) in sets {
+        // The standard-library set follows the app modules. Include HTTP and its transport
+        // when a checked app import resolved to HTTP.bloom, including through a dependency.
+        if is_std && target == Target::KotlinCompose {
+            let http = bloom_lang::stdlib::dir(dir).join("HTTP.bloom");
+            if !paths.contains(&http)
+                && modules.iter().flat_map(|m| &m.files).any(|f| {
+                    f.lowered
+                        .imports
+                        .iter()
+                        .any(|import| Path::new(&import.source).ends_with(".bloom/std/Bloom/HTTP.bloom"))
+                })
+            {
+                for module in std_closure(&["HTTP"]) {
+                    let file = http.with_file_name(format!("{module}.bloom"));
+                    if !paths.contains(&file) {
+                        paths.push(file);
+                    }
+                }
+                paths.sort();
+            }
+        }
         let mut files = Vec::new();
         for path in paths {
             let source = match std::fs::read_to_string(&path) {

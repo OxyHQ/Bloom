@@ -17,7 +17,11 @@ fn new_package_emits_real_application_projects_and_prunes_a_removed_source() {
     command(&dir, &["new", "Travel"]);
     let app = dir.join("Travel");
     let helper = app.join("Sources/TravelKit/Extra.bloom");
-    fs::write(&helper, "public func extra() -> String { \"extra\" }\n").unwrap();
+    fs::write(
+        &helper,
+        "public func extra(_ url: URL) async throws -> String {\n  let response = try await HTTPClient(baseURL: url).send(.get, \"agents\")\n  return response.text\n}\n",
+    )
+    .unwrap();
     for target in ["android", "ios"] {
         command(&app, &["build", target, "--generate"]);
     }
@@ -55,6 +59,9 @@ fn new_package_emits_real_application_projects_and_prunes_a_removed_source() {
     let kotlin = android.join("app/src/main/kotlin/bloom/travel/travelkit/Extra.kt");
     assert!(kotlin.is_file());
     assert!(android.join("app/src/main/kotlin/so/oxy/bloom/std/JSON.kt").is_file());
+    let std = android.join("app/src/main/kotlin/so/oxy/bloom/std");
+    assert!(std.join("HTTP.kt").is_file());
+    assert!(std.join("HttpExterns.kt").is_file());
     assert!(ios.join("Sources/TravelKit/Extra.swift").is_file());
     assert!(!app.join("node_modules").exists());
     assert!(!app.join(".bloom/build/package.json").exists());
@@ -63,6 +70,8 @@ fn new_package_emits_real_application_projects_and_prunes_a_removed_source() {
         command(&app, &["build", target, "--generate"]);
     }
     assert!(!kotlin.exists());
+    assert!(!std.join("HTTP.kt").is_file());
+    assert!(!std.join("HttpExterns.kt").is_file());
     assert!(!ios.join("Sources/TravelKit/Extra.swift").exists());
     // Failing credential validation must happen before Gradle or a replacement of artifacts.
     let release_dir = app.join(".bloom/dist/android");
