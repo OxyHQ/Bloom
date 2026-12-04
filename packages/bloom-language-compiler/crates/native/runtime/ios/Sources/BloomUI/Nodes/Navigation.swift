@@ -142,9 +142,8 @@ public struct NavigationStack<R: Hashable, Destination: View>: View {
       set: { router.paths[index] = $0 })
     return SwiftUI.NavigationStack(path: path) {
       destination(start)
-        .bloomHeaderScrim()
         .navigationDestination(for: AnyHashable.self) { route in
-          if let r = route.base as? R { destination(r).bloomHeaderScrim() }
+          if let r = route.base as? R { destination(r) }
         }
     }
   }

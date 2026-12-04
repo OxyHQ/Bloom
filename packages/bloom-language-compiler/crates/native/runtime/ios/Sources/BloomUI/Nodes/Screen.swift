@@ -1,8 +1,8 @@
 // A screen and its chrome: `struct Feeds: Screen` and the modifiers that set its header
 // (`.title`, `.subtitle`, `.header(false)`). On iOS the header is the system's navigation bar,
 // Liquid Glass on iOS 26, so a screen's title and visibility are SwiftUI's own preferences,
-// read by the `NavigationStack` the screen is in; Bloom's scrim over it is `BloomHeaderScrim`
-// (Material/HeaderScrim.swift). A modifier applied to the screen's root (`.modifier(Gate())`)
+// read by the `NavigationStack` the screen is in. Its public system scroll-edge effect
+// follows the scroll view as content moves beneath the toolbar. A modifier applied to the screen's root (`.modifier(Gate())`)
 // that draws something else in its place drops the content's title, as on every backend.
 #if canImport(SwiftUI)
 import SwiftUI
@@ -14,7 +14,7 @@ public protocol Screen: View {}
 extension View {
   /// The screen's title in its header.
   public func bloomTitle(_ text: String) -> some View {
-    navigationTitle(text)
+    navigationTitle(text).modifier(FloatingHeaderEdge(edge: .auto))
   }
 
   /// Whether the screen's header is drawn (`.header(false)`: none, the content runs to the top).

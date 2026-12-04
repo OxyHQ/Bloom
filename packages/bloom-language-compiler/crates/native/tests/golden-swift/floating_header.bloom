@@ -1,0 +1,17 @@
+public struct EdgePage: View {
+  let search: () -> Void
+
+  var body: some View {
+    ScrollView {
+      VStack {
+        Text("A long document").padding(.all, .lg)
+        Text("A second paragraph").padding(.all, .lg)
+        Text("A third paragraph").padding(.all, .lg)
+      }
+    }
+    .header(
+      Header("Explore").presentation(.floating).titleDisplay(.inline)
+        .toolbar(Button(Icon(.search)).onPress { search() }.label("Search")),
+    )
+  }
+}
