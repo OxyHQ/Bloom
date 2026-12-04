@@ -1,8 +1,5 @@
 {
-  "platforms": [
-    "android",
-    "apple"
-  ],
+  "platforms": ["android", "apple"],
   "android": {
     "modules": [
       "so.oxy.bloom.glassmenu.GlassMenuAndroidModule",
@@ -21,9 +18,7 @@
     "path": "android/lens-expo"
   },
   "apple": {
-    "modules": [
-      "BloomGlassSheetMorphModule"
-    ],
+    "modules": ["BloomGlassSheetMorphModule"],
     "podspecPath": "ios/lens/BloomGlassMotion.podspec"
   }
 }
