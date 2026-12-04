@@ -23,11 +23,9 @@ fn new_package_emits_real_application_projects_and_prunes_a_removed_source() {
     }
     let android = app.join(".bloom/native/android");
     let ios = app.join(".bloom/native/ios");
-    assert!(
-        fs::read_to_string(android.join("app/build.gradle.kts"))
-            .unwrap()
-            .contains("buildFeatures { compose = true }")
-    );
+    let gradle = fs::read_to_string(android.join("app/build.gradle.kts")).unwrap();
+    assert!(gradle.contains("buildFeatures { compose = true }"));
+    assert!(gradle.contains("isEnable = bloomSplitApks") && gradle.contains("isUniversalApk = false"));
     let main =
         fs::read_to_string(android.join("app/src/main/kotlin/so/bloom/travel/MainActivity.kt")).unwrap();
     assert!(main.contains("setContent") && main.contains("App()"));
@@ -50,12 +48,63 @@ fn new_package_emits_real_application_projects_and_prunes_a_removed_source() {
     }
     assert!(!kotlin.exists());
     assert!(!ios.join("Sources/TravelKit/Extra.swift").exists());
+    // Failing credential validation must happen before Gradle or a replacement of artifacts.
+    let release_dir = app.join(".bloom/dist/android");
+    fs::create_dir_all(&release_dir).unwrap();
+    let existing = release_dir.join("Travel.aab");
+    fs::write(&existing, b"previous release").unwrap();
     let result = Command::new(env!("CARGO_BIN_EXE_bloom"))
         .current_dir(&app)
+        .env("BLOOM_ANDROID_KEYSTORE", app.join("test-upload-key"))
+        .env_remove("BLOOM_ANDROID_KEYSTORE_PASSWORD")
         .args(["build", "android", "--store"])
         .output()
         .unwrap();
     assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("store bundle"));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("needs BLOOM_ANDROID_KEYSTORE_PASSWORD"));
+    assert_eq!(fs::read(existing).unwrap(), b"previous release");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+#[ignore = "requires the Android SDK, Gradle 9.4.1 and JDK 17+; creates an isolated upload key"]
+fn store_build_signs_the_requested_splits_and_keeps_the_previous_release_on_a_bad_pin() {
+    let dir = std::env::temp_dir().join(format!("bloom-compose-store-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    command(&dir, &["new", "Travel"]);
+    let app = dir.join("Travel");
+    let build = |pin: Option<&str>| {
+        let mut process = Command::new(env!("CARGO_BIN_EXE_bloom"));
+        process.current_dir(&app).args(["build", "android", "--store"]);
+        for name in [
+            "BLOOM_ANDROID_KEYSTORE",
+            "BLOOM_ANDROID_KEYSTORE_PASSWORD",
+            "BLOOM_ANDROID_KEY_ALIAS",
+            "BLOOM_ANDROID_KEY_PASSWORD",
+            "BLOOM_ANDROID_CERT_SHA256",
+        ] {
+            process.env_remove(name);
+        }
+        if let Some(value) = pin {
+            process.env("BLOOM_ANDROID_CERT_SHA256", value);
+        }
+        process
+            .env("BLOOM_KEYSTORES", dir.join("keys"))
+            .env("BLOOM_ANDROID_ABIS", "arm64-v8a,x86_64")
+            .output()
+            .unwrap()
+    };
+    let release = build(None);
+    assert!(release.status.success(), "{}", String::from_utf8_lossy(&release.stderr));
+    let dist = app.join(".bloom/dist/android");
+    let artifacts = ["Travel.aab", "Travel-arm64-v8a.apk", "Travel-x86_64.apk"];
+    let published = artifacts.map(|name| fs::read(dist.join(name)).unwrap());
+    assert_eq!(fs::read_dir(&dist).unwrap().count(), artifacts.len());
+    let rejected = build(Some(&"00".repeat(32)));
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("signed with the certificate"));
+    for (name, original) in artifacts.iter().zip(published) {
+        assert_eq!(fs::read(dist.join(name)).unwrap(), original, "{name}");
+    }
     fs::remove_dir_all(dir).unwrap();
 }

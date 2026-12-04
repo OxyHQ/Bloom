@@ -2,6 +2,7 @@
 //! Compose/SwiftUI and Bloom's runtime; no JavaScript bundle or Metro server.
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use bloom_lang::package::{Platform, TargetKind};
 use bloom_native::{Problem, Target};
@@ -113,14 +114,32 @@ fn gradle() -> String {
 }
 
 fn android(package: &Package, dir: &Path, dist: &Path, mode: &Mode) -> Result<PathBuf, String> {
-    let variant = if mode.release { "release" } else { "debug" };
-    run_in(dir, &gradle(), &[if mode.release { ":app:assembleRelease" } else { ":app:assembleDebug" }])
-        .map_err(|e| format!("{e}\nAndroid builds require the Android SDK, JDK 17+ and Gradle 9.4.1 (set GRADLE_HOME to the installation or BLOOM_GRADLE to its executable)."))?;
-    let apk_dir = dir.join("app/build/outputs/apk").join(variant);
-    let signed = !mode.release || std::env::var_os("BLOOM_ANDROID_KEYSTORE").is_some();
-    let suffix = if signed { "" } else { "-unsigned" };
-    let from = apk_dir.join(format!("app-{variant}{suffix}.apk"));
-    let to = dist.join(format!("{}{suffix}.apk", package.manifest.name));
+    let release = mode.release || mode.store;
+    let key = if release { Some(crate::android::release_key(package)?) } else { None };
+    let invoke = |args: &[&str]| {
+        let program = gradle();
+        let mut command = Command::new(&program);
+        command.current_dir(dir).args(args);
+        if let Some(key) = &key {
+            command.env("BLOOM_ANDROID_KEYSTORE", &key.store).env("BLOOM_ANDROID_KEY_ALIAS", &key.alias);
+            if let Some(file) = &key.password_file {
+                let password = fs::read_to_string(file).map_err(io)?;
+                command.env("BLOOM_ANDROID_KEYSTORE_PASSWORD", password.trim());
+                command.env_remove("BLOOM_ANDROID_KEY_PASSWORD");
+            }
+        }
+        let status = command.status().map_err(|e| format!("{program}: {e}. Android builds require the Android SDK, JDK 17+ and Gradle 9.4.1 (set GRADLE_HOME or BLOOM_GRADLE)."))?;
+        if status.success() { Ok(()) } else { Err(format!("{program} {} failed ({status})", args.join(" "))) }
+    };
+    if mode.store {
+        return crate::android::store_release(package, dir, |task, abis, splits| {
+            invoke(&[&format!(":app:{task}"), &format!("-PbloomArchitectures={abis}"), splits])
+        });
+    }
+    let variant = if release { "release" } else { "debug" };
+    invoke(&[if release { ":app:assembleRelease" } else { ":app:assembleDebug" }])?;
+    let from = dir.join(format!("app/build/outputs/apk/{variant}/app-{variant}.apk"));
+    let to = dist.join(format!("{}.apk", package.manifest.name));
     fs::copy(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
     Ok(to)
 }
@@ -173,17 +192,16 @@ fn product(package: &Package, platform: &str, mode: &Mode, run: bool) -> Result<
     if !matches!(platform, "android" | "ios") {
         return Err(format!("unsupported native platform: {platform}"));
     }
-    if mode.store {
-        return Err("the standalone Compose build does not yet produce the signed store bundle and split APKs; open the generated Gradle project to package the app".into());
+    if mode.store && (platform != "android" || run || mode.generate) {
+        return Err(
+            "--store builds the Android App Bundle and split APKs; use bloom build android --store".into()
+        );
     }
     if run && mode.generate {
         return Err(
             "choose build --generate to write the project, or run to build and install the application"
                 .into(),
         );
-    }
-    if run && platform == "android" && mode.release && std::env::var_os("BLOOM_ANDROID_KEYSTORE").is_none() {
-        return Err("installing a release requires BLOOM_ANDROID_KEYSTORE, BLOOM_ANDROID_KEYSTORE_PASSWORD and BLOOM_ANDROID_KEY_ALIAS; run without --release for a debug installation".into());
     }
     let native = package.dot().join("native");
     fs::create_dir_all(&native).map_err(io)?;

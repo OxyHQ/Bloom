@@ -44,7 +44,9 @@ jobs:
           BLOOM_IOS_SIMULATOR: ${{ steps.island.outputs.simulator }}
           BLOOM_CONNECTION_XCRESULT: ${{ runner.temp }}/ConnectionTests.xcresult
         run: packages/bloom-language-compiler/crates/native/scripts/test-swiftui-connection.sh "$BLOOM_IOS_SIMULATOR"
-      - name: Build an application created by the Bloom CLI
+      - name: Launch an application created by the Bloom CLI
+        env:
+          BLOOM_IOS_SIMULATOR: ${{ steps.island.outputs.simulator }}
         run: |
           cargo build --locked --manifest-path packages/bloom-language-compiler/Cargo.toml -p bloomc --bin bloom
           cli="$PWD/packages/bloom-language-compiler/target/debug/bloom"
@@ -52,8 +54,9 @@ jobs:
           cd "$project_root"
           "$cli" new Travel
           cd Travel
-          "$cli" build ios
+          "$cli" run ios --device "$BLOOM_IOS_SIMULATOR"
           test -x .bloom/dist/ios/simulator/Travel.app/Travel
+          xcrun simctl get_app_container "$BLOOM_IOS_SIMULATOR" so.bloom.travel app
       - name: Test Foundation and theme conformance on macOS
         id: runtime
         working-directory: packages/bloom-language-compiler/crates/native/runtime/ios
