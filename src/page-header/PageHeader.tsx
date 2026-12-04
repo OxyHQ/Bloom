@@ -384,6 +384,7 @@ function PageHeaderComponent({
   // that would remain as an empty flex item when a container query hides them.
   useLayoutEffect(() => {
     if (!isWeb || typeof ResizeObserver === 'undefined') return;
+    if (titleAlign === 'center' && (title != null || subtitle != null || titleVisual != null)) return;
     const start = startRef.current as unknown as HTMLElement | null;
     if (!start) return;
     const measure = () => {
@@ -399,10 +400,18 @@ function PageHeaderComponent({
     const observer = new ResizeObserver(measure);
     const observe = () => {
       observer.disconnect();
+      let hasControls = false;
       for (const child of start.children) {
-        if (!child.hasAttribute('data-bloom-page-header-title-block')) observer.observe(child);
+        if (child.hasAttribute('data-bloom-page-header-title-block')) continue;
+        hasControls = true;
+        observer.observe(child);
       }
-      measure();
+      // Newly observed controls deliver their initial size after the browser's layout.
+      // Reading them here would synchronously lay out the page during a drawer press.
+      if (!hasControls) {
+        actionGeometry.current.leading = 0;
+        updateActionBudget();
+      }
     };
     const mutations = new MutationObserver(observe);
     mutations.observe(start, { childList: true });
@@ -418,6 +427,7 @@ function PageHeaderComponent({
     onBack,
     title,
     subtitle,
+    titleVisual,
     titleAlign,
     compact,
     navigationPresentation,

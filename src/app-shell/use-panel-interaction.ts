@@ -1,7 +1,7 @@
 import { type ComponentRef, type RefObject, useEffect, useRef } from 'react';
 import { BackHandler, Keyboard, Platform, type View } from 'react-native';
 import { useAccessibilityFocus } from '../hooks/use-accessibility-focus';
-import { listenForEscape, tabbablesWithin, wrapTab } from '../overlay/modal-keyboard';
+import { firstTabbableWithin, listenForEscape, wrapTab } from '../overlay/modal-keyboard';
 import { hasActiveOverlays } from '../overlay/stack';
 import { acquireBackOwnership } from '../overlay/back-ownership';
 import type { ViewRef } from '../styles/native-refs';
@@ -48,7 +48,7 @@ export function usePanelInteraction(
     const node = ref.current as unknown as HTMLElement | null;
     const opener = document.activeElement as HTMLElement | null;
     const focusFirst = () => {
-      const first = tabbablesWithin(node)[0];
+      const first = firstTabbableWithin(node);
       if (first) first.focus();
       else node?.focus({ preventScroll: true });
     };

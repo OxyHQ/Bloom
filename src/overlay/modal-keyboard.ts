@@ -50,12 +50,24 @@ function visible(element: HTMLElement): boolean {
 /** The elements inside `node` that Tab can land on, in document order. */
 export function tabbablesWithin(node: HTMLElement | null): HTMLElement[] {
   if (!node) return [];
-  return Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (element) =>
-      element.tabIndex >= 0 &&
-      !element.matches(':disabled, [aria-disabled="true"]') &&
-      !element.closest('[hidden], [aria-hidden="true"], [inert]') &&
-      visible(element),
+  return Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(canTabTo);
+}
+
+/** Opening a drawer needs its first control; later rows may be off screen and need no style reads. */
+export function firstTabbableWithin(node: HTMLElement | null): HTMLElement | undefined {
+  if (!node) return undefined;
+  for (const element of node.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+    if (canTabTo(element)) return element;
+  }
+  return undefined;
+}
+
+function canTabTo(element: HTMLElement): boolean {
+  return (
+    element.tabIndex >= 0 &&
+    !element.matches(':disabled, [aria-disabled="true"]') &&
+    !element.closest('[hidden], [aria-hidden="true"], [inert]') &&
+    visible(element)
   );
 }
 

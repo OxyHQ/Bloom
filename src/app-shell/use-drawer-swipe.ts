@@ -4,14 +4,13 @@ import { Easing, runOnJS, withTiming, type SharedValue } from 'react-native-rean
 
 import { DRAWER_SWIPE } from './constants';
 
-/** The drawer's own open/close timing (`reveal` on native), shared with the release. */
-export const DRAWER_MS = 325;
-export const DRAWER_EASE = Easing.bezier(0.42, 0, 0.58, 1);
-/**
- * A released drag already moves, so it settles decelerating rather than on the
- * ease-in-out a press starts from rest with (which would stall under the finger
- * that just let go).
- */
+/** A button press moves on its first frame, then settles into the open or closed stop. */
+export const DRAWER_MS = 250;
+const PRESS_CURVE = [0.2, 0.7, 0.3, 1] as const;
+export const DRAWER_EASE = Easing.bezier(...PRESS_CURVE);
+export const DRAWER_CSS_EASE = `cubic-bezier(${PRESS_CURVE.join(', ')})`;
+/** Preserve the deceleration and remaining-distance timing of a release under the finger. */
+const RELEASE_MS = 325;
 const RELEASE_EASE = Easing.out(Easing.cubic);
 /** The quickest settle, for a release a few points from where it lands. */
 const RELEASE_MIN_MS = 120;
@@ -136,7 +135,7 @@ export function useDrawerSwipe({
           progress.value = withTiming(
             target,
             {
-              duration: Math.max(RELEASE_MIN_MS, DRAWER_MS * remaining),
+              duration: Math.max(RELEASE_MIN_MS, RELEASE_MS * remaining),
               easing: RELEASE_EASE,
             },
             (finished) => {

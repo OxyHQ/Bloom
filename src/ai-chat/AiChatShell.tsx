@@ -1,3 +1,5 @@
+import type { AppShellPanelLayout } from '../app-shell/panel-layout-types';
+import type { AppShellSidebarProps } from '../app-shell/types';
 import type { SidebarProps } from '../sidebar/types';
 import {
   type ReactNode,
@@ -143,8 +145,10 @@ export function AiChatShellBase({
    */
   const ownsCollapse = typeof sidebar === 'function';
   const sidebarCollapsed = sidebarCollapsedProp ?? false;
-  const renderSidebar = (props: SidebarProps): ReactNode =>
-    typeof sidebar === 'function' ? sidebar(props) : sidebar;
+  const renderSidebar = useCallback(
+    (props: SidebarProps): ReactNode => (typeof sidebar === 'function' ? sidebar(props) : sidebar),
+    [sidebar],
+  );
   const [navOpen, setNavOpen] = useControllableState({
     value: navOpenProp,
     defaultValue: false,
@@ -182,6 +186,15 @@ export function AiChatShellBase({
     },
     [setNavOpen],
   );
+  const openNav = useCallback(() => {
+    setPanelOpen(false);
+    requestNavigation(true);
+  }, [requestNavigation, setPanelOpen]);
+  const closeNav = useCallback(() => requestNavigation(false), [requestNavigation]);
+  const openPanel = useCallback(() => {
+    requestNavigation(false);
+    setPanelOpen(true);
+  }, [requestNavigation, setPanelOpen]);
   const navPresented = hasNav && (!!visible.navigation || navOpen);
   const value = useMemo<AiChatShellState>(
     () => ({
@@ -193,15 +206,9 @@ export function AiChatShellBase({
       navPresented,
       sidebarCollapsed,
       documentScroll,
-      openNav: () => {
-        setPanelOpen(false);
-        requestNavigation(true);
-      },
-      closeNav: () => requestNavigation(false),
-      openPanel: () => {
-        requestNavigation(false);
-        setPanelOpen(true);
-      },
+      openNav,
+      closeNav,
+      openPanel,
       panelLabel,
       panelIcon,
       labels: { openNavigation: l.openNavigation, openPanel: l.openPanel },
@@ -213,12 +220,114 @@ export function AiChatShellBase({
       panel,
       sidebarCollapsed,
       documentScroll,
-      requestNavigation,
+      openNav,
+      closeNav,
+      openPanel,
       navPresented,
-      setPanelOpen,
       panelLabel,
       panelIcon,
       l,
+    ],
+  );
+  // Navigation visibility changes independently from the panels and their content. Retain the
+  // same descriptors so opening the drawer does not rebuild the conversation and its aside.
+  const shellSidebar = useMemo<AppShellSidebarProps | undefined>(
+    () =>
+      hasNav
+        ? {
+            variant: 'panel',
+            width: sidebarCollapsed ? (collapsedSidebarWidth ?? 80) : sidebarWidth,
+            ...(ownsCollapse
+              ? sidebarCollapsedProp === undefined
+                ? {}
+                : { collapsed: sidebarCollapsedProp }
+              : { collapsed: false, collapseDisabled: true }),
+            surface: sidebarSurface,
+            alignTopToPanels: true,
+            scrollbarSide: sidebarScrollbarSide,
+            render: (props) => (
+              <View style={[{ flex: 1, minHeight: 0, width: '100%' }, props.style]}>
+                {props.mobile
+                  ? (mobileSidebar ?? renderSidebar(props))
+                  : (renderSidebar(props) ?? mobileSidebar)}
+              </View>
+            ),
+          }
+        : undefined,
+    [
+      hasNav,
+      sidebarCollapsed,
+      collapsedSidebarWidth,
+      sidebarWidth,
+      ownsCollapse,
+      sidebarCollapsedProp,
+      sidebarSurface,
+      sidebarScrollbarSide,
+      mobileSidebar,
+      renderSidebar,
+    ],
+  );
+  const panelLayout = useMemo<AppShellPanelLayout>(
+    () => ({
+      mode: 'split',
+      flow: documentScroll ? 'document' : 'bounded',
+      activePanel: panelOpen ? 'context' : 'conversation',
+      panels: [
+        {
+          id: 'conversation',
+          minWidth: 320,
+          resizable: !!panel && panelResizable,
+          appearance: surface ? undefined : 'plain',
+          content: (
+            <PanelPresence id="conversation" onVisibility={reportVisibility}>
+              <ShellNavigationPresence
+                navigation={navigation}
+                hasNav={hasNav}
+                onVisibility={reportVisibility}
+              />
+              {children}
+            </PanelPresence>
+          ),
+        },
+        {
+          id: 'context',
+          sticky: true,
+          width: defaultPanelWidth,
+          minWidth: minPanelWidth,
+          maxWidth: maxPanelWidth,
+          visible: !!panel,
+          floating: {
+            below: panelFloatingBelow,
+            open: panelOpen,
+            onOpenChange: setPanelOpen,
+            label: panelLabel,
+          },
+          appearance: surface ? undefined : 'plain',
+          resizeLabel: l.resize,
+          content: (
+            <PanelPresence id="context" onVisibility={reportVisibility}>
+              {panel?.('100%')}
+            </PanelPresence>
+          ),
+        },
+      ],
+    }),
+    [
+      documentScroll,
+      panelOpen,
+      panel,
+      panelResizable,
+      surface,
+      reportVisibility,
+      hasNav,
+      children,
+      defaultPanelWidth,
+      minPanelWidth,
+      maxPanelWidth,
+      panelFloatingBelow,
+      setPanelOpen,
+      panelLabel,
+      l.resize,
     ],
   );
   const shell = (
@@ -256,29 +365,7 @@ export function AiChatShellBase({
             contentMaxWidth="none"
             panels
             navFrom="lg"
-            sidebar={
-              hasNav
-                ? {
-                    variant: 'panel',
-                    width: sidebarCollapsed ? (collapsedSidebarWidth ?? 80) : sidebarWidth,
-                    ...(ownsCollapse
-                      ? sidebarCollapsedProp === undefined
-                        ? {}
-                        : { collapsed: sidebarCollapsedProp }
-                      : { collapsed: false, collapseDisabled: true }),
-                    surface: sidebarSurface,
-                    alignTopToPanels: true,
-                    scrollbarSide: sidebarScrollbarSide,
-                    render: (props) => (
-                      <View style={[{ flex: 1, minHeight: 0, width: '100%' }, props.style]}>
-                        {props.mobile
-                          ? (mobileSidebar ?? renderSidebar(props))
-                          : (renderSidebar(props) ?? mobileSidebar)}
-                      </View>
-                    ),
-                  }
-                : undefined
-            }
+            sidebar={shellSidebar}
             // Compact navigation waits beneath the conversation, which stays
             // mounted with its draft rather than being covered by a portal.
             drawer="reveal"
@@ -286,50 +373,7 @@ export function AiChatShellBase({
             onDrawerOpenChange={setNavOpen}
             scroll={documentScroll ? 'document' : 'fixed'}
             style={surface ? undefined : { backgroundColor: 'transparent' }}
-            panelLayout={{
-              mode: 'split',
-              flow: documentScroll ? 'document' : 'bounded',
-              activePanel: panelOpen ? 'context' : 'conversation',
-              panels: [
-                {
-                  id: 'conversation',
-                  minWidth: 320,
-                  resizable: !!panel && panelResizable,
-                  appearance: surface ? undefined : 'plain',
-                  content: (
-                    <PanelPresence id="conversation" onVisibility={reportVisibility}>
-                      <ShellNavigationPresence
-                        navigation={navigation}
-                        hasNav={hasNav}
-                        onVisibility={reportVisibility}
-                      />
-                      {children}
-                    </PanelPresence>
-                  ),
-                },
-                {
-                  id: 'context',
-                  sticky: true,
-                  width: defaultPanelWidth,
-                  minWidth: minPanelWidth,
-                  maxWidth: maxPanelWidth,
-                  visible: !!panel,
-                  floating: {
-                    below: panelFloatingBelow,
-                    open: panelOpen,
-                    onOpenChange: setPanelOpen,
-                    label: panelLabel,
-                  },
-                  appearance: surface ? undefined : 'plain',
-                  resizeLabel: l.resize,
-                  content: (
-                    <PanelPresence id="context" onVisibility={reportVisibility}>
-                      {panel?.('100%')}
-                    </PanelPresence>
-                  ),
-                },
-              ],
-            }}
+            panelLayout={panelLayout}
           />
         </View>
       </AiChatShellContext.Provider>
