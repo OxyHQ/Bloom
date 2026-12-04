@@ -133,3 +133,32 @@ fn store_build_signs_the_requested_splits_and_keeps_the_previous_release_on_a_ba
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// `bloom build android` links the standard-library modules the app imports, and only those:
+/// `KeyValueStore` (module `Storage`) brings its stores and externs, an app that never imports it
+/// carries none of them.
+#[test]
+fn the_android_project_links_the_standard_library_the_app_imports() {
+    let dir = std::env::temp_dir().join(format!("bloom-std-link-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    command(&dir, &["new", "Travel"]);
+    let app = dir.join("Travel");
+    let std = app.join(".bloom/native/android/app/src/main/kotlin/so/oxy/bloom");
+    command(&app, &["build", "android", "--generate"]);
+    assert!(!std.join("storage/Stores.kt").exists(), "an app that imports no Storage links none");
+    assert!(!std.join("std/StorageExterns.kt").exists());
+    fs::write(
+        app.join("Sources/TravelKit/Prefs.bloom"),
+        "import Bloom\n\npublic func rememberPlace(_ place: String) {\n  let store = KeyValueStore(name: \"travel\")\n  store.set(place, for: \"last\")\n}\n",
+    )
+    .unwrap();
+    command(&app, &["build", "android", "--generate"]);
+    for file in ["storage/Stores.kt", "storage/Databases.kt", "std/StorageExterns.kt", "std/Storage.kt"] {
+        assert!(std.join(file).is_file(), "{file}");
+    }
+    // Removing the import takes the module away again.
+    fs::remove_file(app.join("Sources/TravelKit/Prefs.bloom")).unwrap();
+    command(&app, &["build", "android", "--generate"]);
+    assert!(!std.join("storage/Stores.kt").exists());
+    fs::remove_dir_all(dir).unwrap();
+}

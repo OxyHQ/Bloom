@@ -742,26 +742,38 @@ pub fn load_modules_for_target(
         sets.retain(|(n, _, is_std)| *is_std || keep.contains(n));
     }
     for (module_name, mut paths, is_std) in sets {
-        // The standard-library set follows the app modules. Include HTTP and its transport
-        // when a checked app import resolved to HTTP.bloom, including through a dependency.
+        // The standard-library set follows the app modules. An app links the standard-library
+        // modules it imports (`import Storage` is `.bloom/std/Bloom/Storage.bloom`, whether the
+        // import is in the app's own file or in a dependency's) and the modules those need
+        // (`std_closure`): nothing else is compiled into the app.
         if is_std && target == Target::KotlinCompose {
-            let http = bloom_lang::stdlib::dir(dir).join("HTTP.bloom");
-            if !paths.contains(&http)
-                && modules.iter().flat_map(|m| &m.files).any(|f| {
-                    f.lowered
-                        .imports
-                        .iter()
-                        .any(|import| Path::new(&import.source).ends_with(".bloom/std/Bloom/HTTP.bloom"))
+            let std_dir = bloom_lang::stdlib::dir(dir);
+            // The checker lowers every file's sugar into imports of its own (`Mutation$callAsFunction`
+            // of Data, JSON's codecs): a name with a `$` is that, never one the app wrote.
+            let imported: BTreeSet<String> = modules
+                .iter()
+                .flat_map(|m| &m.files)
+                .flat_map(|f| &f.lowered.imports)
+                .filter(|import| match &import.kind {
+                    bloom_lang::ast::ImportKind::Named(names) => names.iter().any(|n| !n.name.name.contains('$')),
+                    _ => true,
                 })
-            {
-                for module in std_closure(&["HTTP"]) {
-                    let file = http.with_file_name(format!("{module}.bloom"));
-                    if !paths.contains(&file) {
-                        paths.push(file);
+                .filter_map(|import| {
+                    let path = Path::new(&import.source);
+                    if path.extension()? != "bloom" || !path.parent()?.ends_with(".bloom/std/Bloom") {
+                        return None;
                     }
+                    Some(path.file_stem()?.to_string_lossy().into_owned())
+                })
+                .collect();
+            let wanted: Vec<&str> = imported.iter().map(String::as_str).collect();
+            for module in std_closure(&wanted) {
+                let file = std_dir.join(format!("{module}.bloom"));
+                if file.is_file() && !paths.contains(&file) {
+                    paths.push(file);
                 }
-                paths.sort();
             }
+            paths.sort();
         }
         let mut files = Vec::new();
         for path in paths {
