@@ -13,6 +13,8 @@ public enum BloomSheetMetrics {
   /// SheetShell's (menus, selects, context menus); the raw BottomSheet's is 24, a Dialog's 28.
   public static let radius = 20.0
   public static let maxWidth = 500.0
+  /// The raw BottomSheet can hold a wider form than a menu or settings selector.
+  public static let panelMaxWidth = 800.0
   public static let padding = 20.0
   /// The grabber: 35 × 5, radius 3, 8 from the top of a 20 tall strip, the foreground at 0.5.
   public static let grabber = (width: 35.0, height: 5.0, top: 8.0, strip: 20.0)
@@ -59,11 +61,17 @@ private struct NestedSheets: PreferenceKey {
 }
 private struct SheetSourceAnchor: EnvironmentKey { static let defaultValue: Anchor<CGRect>? = nil }
 
+private struct SheetSceneInsets: EnvironmentKey { static let defaultValue: EdgeInsets? = nil }
+
 private struct InDetachedSheet: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
   var sheetSourceAnchor: Anchor<CGRect>? {
     get { self[SheetSourceAnchor.self] }
     set { self[SheetSourceAnchor.self] = newValue }
+  }
+  fileprivate var sheetSceneInsets: EdgeInsets? {
+    get { self[SheetSceneInsets.self] }
+    set { self[SheetSceneInsets.self] = newValue }
   }
   fileprivate var inDetachedSheet: Bool {
     get { self[InDetachedSheet.self] }
@@ -151,55 +159,73 @@ private struct SheetLayer<Body: View>: View {
   let glassTransition: Tokens.GlassTransition?
   @Namespace private var movement
   @Environment(\.sheetSourceAnchor) private var sourceAnchor
+  @Environment(\.sheetSceneInsets) private var sceneInsets
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let sheet: () -> Body
-  @State private var offset = 0.0
+  @GestureState(resetTransaction: Transaction(animation: BloomMotion.sheet()))
+  private var pan = SheetPan()
+  @State private var panEnd = SheetPanEnd()
+  @State private var bodyAtTop = true
   @State private var height = 1.0
   @Environment(\.bloomPalette) private var palette
 
   var body: some View {
-    GeometryReader { proxy in
-      let source = !reduceMotion && glassTransition != .materialize ? sourceAnchor.map { proxy[$0] } : nil
-      SwiftUI.ZStack(alignment: .bottom) {
-        SwiftUI.ZStack {
-          if isPresented {
-            BloomBackdrop(progress: min(max(1 - offset / max(height, 1), 0), 1), dim: BloomSheetMetrics.dim)
-              .onTapGesture { isPresented = false }
-              .transition(.opacity)
-          }
-        }
-        .animation(reduceMotion ? nil : BloomMotion.sheetFade, value: isPresented)
-        SwiftUI.ZStack(alignment: .bottom) {
-          if isPresented {
-            card(proxy, matched: source != nil)
-              .transition(source != nil || glassTransition == .materialize || reduceMotion ? .opacity : .move(edge: .bottom))
-          } else if let source, !source.isEmpty {
-            // Native matched geometry needs a counterpart for the disappearing sheet. The
-            // authored button continues to paint and receive focus in its original hierarchy.
-            SwiftUI.Color.clear
-              .matchedGeometryEffect(id: "card", in: movement)
-              .frame(width: source.width, height: source.height)
-              .position(x: source.midX, y: source.midY)
-              .allowsHitTesting(false)
-              .accessibilityHidden(true)
-          }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .animation(reduceMotion ? nil : (isPresented ? BloomMotion.sheet() : BloomMotion.sheetLeave), value: isPresented)
-      }
-      .modifier(SheetPresentations())
+    GeometryReader { viewport in
+      let insets = sceneInsets ?? viewport.safeAreaInsets
+      GeometryReader { full in layer(full, safeArea: insets) }
+        .environment(\.sheetSceneInsets, insets)
+        .ignoresSafeArea(.container)
     }
-    .ignoresSafeArea()
     .allowsHitTesting(isPresented)
     .accessibilityHidden(!isPresented)
-    .onChange(of: isPresented) { open in if open { offset = 0 } }
+    .transaction { if reduceMotion { $0.animation = nil } }
+    .onChange(of: isPresented) { open in
+      panEnd.last = SheetPan()
+      if !open { bodyAtTop = true }
+    }
   }
 
-  private func card(_ proxy: GeometryProxy, matched: Bool) -> some View {
+  private func layer(_ proxy: GeometryProxy, safeArea: EdgeInsets) -> some View {
+    let offset = pan.offset(in: proxy.size)
+    let source = !reduceMotion && glassTransition != .materialize ? sourceAnchor.map { proxy[$0] } : nil
+    return SwiftUI.ZStack(alignment: .bottom) {
+      SwiftUI.ZStack {
+        if isPresented {
+          BloomBackdrop(progress: min(max(1 - offset / max(height, 1), 0), 1), dim: BloomSheetMetrics.dim)
+            .onTapGesture { isPresented = false }
+            .transition(.opacity)
+        }
+      }
+      .animation(reduceMotion ? nil : BloomMotion.sheetFade, value: isPresented)
+      SwiftUI.ZStack(alignment: .bottom) {
+        if isPresented {
+          card(proxy, safeArea: safeArea, matched: source != nil)
+            .transition(source != nil || glassTransition == .materialize || reduceMotion ? .opacity : .move(edge: .bottom))
+        } else if let source, !source.isEmpty {
+          // Native matched geometry needs a counterpart for the disappearing sheet. The
+          // authored button continues to paint and receive focus in its original hierarchy.
+          SwiftUI.Color.clear
+            .matchedGeometryEffect(id: "card", in: movement)
+            .frame(width: source.width, height: source.height)
+            .position(x: source.midX, y: source.midY)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+      .animation(reduceMotion ? nil : (isPresented ? BloomMotion.sheet() : BloomMotion.sheetLeave), value: isPresented)
+    }
+    .modifier(SheetPresentations())
+    .onChange(of: proxy.size) { _ in panEnd.last = SheetPan() }
+  }
+
+  private func card(_ proxy: GeometryProxy, safeArea: EdgeInsets, matched: Bool) -> some View {
     let screen = Double(proxy.size.height)
-    let width = Double(proxy.size.width)
-    let side = detached ? max(BloomSheetMetrics.gap, (width - maxWidth) / 2) : 0
-    let bottom = detached ? Double(proxy.safeAreaInsets.bottom) + BloomSheetMetrics.gap : 0
+    let layout = SheetBounds(viewport: proxy.size, top: safeArea.top,
+      bottom: safeArea.bottom, maxWidth: maxWidth, detached: detached)
+    let bottom = layout.bottom
+    let offset = pan.offset(in: proxy.size)
+    let handleHeight = showDragIndicator ? BloomSheetMetrics.grabber.strip : 0
     let shape = SheetShape(radius: CGFloat(radius), detached: detached)
     return SwiftUI.VStack(spacing: 0) {
       if showDragIndicator {
@@ -208,13 +234,21 @@ private struct SheetLayer<Body: View>: View {
         .frame(width: CGFloat(BloomSheetMetrics.grabber.width), height: CGFloat(BloomSheetMetrics.grabber.height))
         .padding(.top, CGFloat(BloomSheetMetrics.grabber.top))
         .frame(height: CGFloat(BloomSheetMetrics.grabber.strip), alignment: .top)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
         .onTapGesture { isPresented = false }
+        .simultaneousGesture(drag(viewport: proxy.size, fromHandle: true))
         .accessibilityLabel("Close")
+        .accessibilityAddTraits(.isButton)
       }
-      sheet()
-        .environment(\.inDetachedSheet, true)
-        .padding(CGFloat(BloomSheetMetrics.padding))
-        .padding(.bottom, detached ? 0 : proxy.safeAreaInsets.bottom)
+      SheetBodyViewport(maxHeight: max(0, layout.height - handleHeight)) {
+        SwiftUI.VStack(spacing: 0) { sheet() }
+          .environment(\.inDetachedSheet, true)
+          .padding(CGFloat(BloomSheetMetrics.padding))
+          .padding(.bottom, detached ? 0 : safeArea.bottom)
+      }
+      .onPreferenceChange(SheetScrolled.self) { bodyAtTop = !$0 }
+      .simultaneousGesture(drag(viewport: proxy.size, fromHandle: false))
     }
     .frame(maxWidth: .infinity)
     .bloomMaterial(material, in: shape)
@@ -227,34 +261,126 @@ private struct SheetLayer<Body: View>: View {
           .onChange(of: sheet.size.height + bottom) { height = Double($0) }
       }
     }
-    .padding(.horizontal, CGFloat(side))
+    .padding(.horizontal, layout.side)
     .padding(.bottom, CGFloat(bottom))
     .scaleEffect(CGFloat(1 - BloomSheetMetrics.travelScale * min(max(offset, 0) / max(screen, 1), 1)), anchor: .bottom)
     .offset(y: CGFloat(offset))
-    .gesture(drag(screen: screen))
     .accessibilityElement(children: .contain)
     .modifier(SheetAccessibilityName(label: label))
     .accessibilityAddTraits(.isModal)
     .accessibilityAction(.escape) { isPresented = false }
   }
 
-  private func drag(screen: Double) -> some Gesture {
-    DragGesture(minimumDistance: 8)
-      .onChanged { value in
-        let dy = Double(value.translation.height)
-        var t = Transaction()
-        t.disablesAnimations = true
-        withTransaction(t) { offset = dy >= 0 ? dy : dy * BloomSheetMetrics.overdrag }
+  private func drag(viewport: CGSize, fromHandle: Bool) -> some Gesture {
+    DragGesture(minimumDistance: 8, coordinateSpace: .global)
+      .updating($pan) { value, state, transaction in
+        transaction.animation = nil
+        state.update(value.translation, viewport: viewport, fromHandle: fromHandle, bodyAtTop: bodyAtTop)
+        panEnd.last = state
       }
       .onEnded { value in
-        let distance = Double(value.translation.height)
-        let velocity = Double(value.velocity.height)
-        if BloomSheetMetrics.closes(distance: distance, velocity: velocity, screenHeight: screen) {
+        defer { panEnd.last = SheetPan() }
+        if panEnd.last.closes(value.translation.height, velocity: value.velocity.height, in: viewport) {
           isPresented = false
-        } else {
-          withAnimation(BloomMotion.sheet(velocity: velocity / max(height, 1))) { offset = 0 }
         }
       }
+  }
+}
+
+/// SwiftUI resets GestureState before onEnded in AppKit. Keep the last decision separately
+/// for that callback. This plain reference never publishes drag frames or drives presentation.
+private final class SheetPanEnd { var last = SheetPan() }
+
+/// Ownership is decided once per drag. A child that reaches its top during a swipe keeps that
+/// swipe. GestureState discards the owner and its translation on cancellation or completion.
+struct SheetPan {
+  private enum Owner { case undecided, sheet(CGSize), content }
+  private var owner = Owner.undecided
+  private var distance: CGFloat = 0
+
+  mutating func update(_ translation: CGSize, viewport: CGSize, fromHandle: Bool, bodyAtTop: Bool) {
+    if case .undecided = owner {
+      let vertical = abs(translation.height) > abs(translation.width)
+      owner = vertical && (fromHandle || (bodyAtTop && translation.height > 0)) ? .sheet(viewport) : .content
+    }
+    if case .sheet(let startSize) = owner, startSize != viewport { owner = .content }
+    distance = translation.height
+  }
+
+  func offset(in viewport: CGSize) -> CGFloat {
+    guard case .sheet(let startSize) = owner, startSize == viewport else { return 0 }
+    return distance >= 0 ? distance : distance * BloomSheetMetrics.overdrag
+  }
+
+  func closes(_ distance: CGFloat, velocity: CGFloat, in viewport: CGSize) -> Bool {
+    guard case .sheet(let startSize) = owner, startSize == viewport, distance > 0 else { return false }
+    return BloomSheetMetrics.closes(distance: distance, velocity: velocity, screenHeight: viewport.height)
+  }
+}
+
+struct SheetBounds {
+  let side, bottom, height: CGFloat
+  init(viewport: CGSize, top: CGFloat, bottom: CGFloat, maxWidth: CGFloat, detached: Bool) {
+    let gap = detached ? BloomSheetMetrics.gap : 0
+    side = max(gap, (viewport.width - maxWidth) / 2)
+    self.bottom = detached ? bottom + gap : 0
+    let available = max(0, viewport.height - top - gap - self.bottom)
+    height = viewport.width >= BloomSheetMetrics.panelMaxWidth ? min(available, viewport.height * 0.85) : available
+  }
+}
+
+private struct SheetScrolled: PreferenceKey {
+  static let defaultValue = false
+  static func reduce(value: inout Bool, nextValue: () -> Bool) { value = nextValue() || value }
+}
+
+/// Propose both the intrinsic and the available height. A paragraph keeps every line; an
+/// authored ScrollView or virtualized List gets a finite viewport and keeps its native scroll.
+private struct SheetBodyLayout: Layout {
+  var available: CGFloat
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let body = subviews.first else { return .zero }
+    let ideal = body.sizeThatFits(.init(width: proposal.width, height: nil))
+    let bounded = body.sizeThatFits(.init(width: proposal.width, height: available))
+    return CGSize(width: proposal.width ?? ideal.width, height: max(ideal.height, min(available, bounded.height)))
+  }
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: .init(bounds.size))
+  }
+}
+
+private struct SheetBodyViewport<Content: View>: View {
+  let maxHeight: CGFloat
+  @ViewBuilder let content: () -> Content
+  @Namespace private var space
+  @State private var measured: CGFloat?
+
+  var body: some View {
+    if #available(macOS 13.3, iOS 16.4, *) {
+      scroll.scrollBounceBehavior(.basedOnSize, axes: .vertical)
+    } else {
+      scroll
+    }
+  }
+
+  private var scroll: some View {
+    SwiftUI.ScrollView(.vertical) {
+      SheetBodyLayout(available: maxHeight) { content() }
+        .background {
+          GeometryReader { proxy in
+            SwiftUI.Color.clear
+              .preference(key: SheetScrolled.self, value: proxy.frame(in: .named(space)).minY < -0.5)
+              .onAppear { measured = proxy.size.height }
+              .onChange(of: proxy.size.height) { measured = $0 }
+          }
+        }
+        .backgroundPreferenceValue(BloomScrollOffsetKey.self) { y in
+          SwiftUI.Color.clear.preference(key: SheetScrolled.self, value: y > 0.5)
+        }
+        .transformPreference(BloomScrollOffsetKey.self) { $0 = 0 }
+    }
+    .coordinateSpace(name: space)
+    .frame(height: min(measured ?? maxHeight, maxHeight))
   }
 }
 

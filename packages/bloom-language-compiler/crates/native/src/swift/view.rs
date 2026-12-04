@@ -645,7 +645,7 @@ impl Emitter<'_> {
             body.push_str(&self.view_block(&children.body, indent + 1));
         }
         format!(
-            "\n{level}.bloomDetachedSheet(isPresented: {binding}, material: .{material}, detached: {detached}, showDragIndicator: {}, label: {label}{glass}) {{\n{body}{level}}}",
+            "\n{level}.bloomDetachedSheet(isPresented: {binding}, maxWidth: BloomSheetMetrics.panelMaxWidth, material: .{material}, detached: {detached}, showDragIndicator: {}, label: {label}{glass}) {{\n{body}{level}}}",
             sheet.show_drag_indicator,
         )
     }

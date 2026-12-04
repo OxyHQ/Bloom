@@ -32,7 +32,7 @@ public struct AskAlia: View {
       presented = true
     }
     .bloomGlassID("ask", scope)
-    .bloomDetachedSheet(isPresented: $presented, material: .surface, detached: false, showDragIndicator: true, label: nil, glassIdentity: BloomSheetGlassIdentity("ask", in: scope), glassTransition: .matchedGeometry) {
+    .bloomDetachedSheet(isPresented: $presented, maxWidth: BloomSheetMetrics.panelMaxWidth, material: .surface, detached: false, showDragIndicator: true, label: nil, glassIdentity: BloomSheetGlassIdentity("ask", in: scope), glassTransition: .matchedGeometry) {
       VStack {
         Text("Ask Alia")
         Button("Send")

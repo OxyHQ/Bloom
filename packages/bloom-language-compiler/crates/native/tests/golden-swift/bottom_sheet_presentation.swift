@@ -31,7 +31,7 @@ public struct SheetActions: View {
     .bloomDetachedSheet(isPresented: Binding(get: { `open` }, set: {
       guard !$0 else { return }
       `open` = false
-    }), material: .surface, detached: false, showDragIndicator: true, label: "Options") {
+    }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: .surface, detached: false, showDragIndicator: true, label: "Options") {
       VStack {
         Button("Options")
         .bloomOnPress {
@@ -40,7 +40,7 @@ public struct SheetActions: View {
         .bloomDetachedSheet(isPresented: Binding(get: { nested }, set: {
           guard !$0 else { return }
           nested = false
-        }), material: .flat, detached: true, showDragIndicator: false, label: "Commands") {
+        }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: .flat, detached: true, showDragIndicator: false, label: "Commands") {
           Button("Close")
             .bloomOnPress {
               nested = false
