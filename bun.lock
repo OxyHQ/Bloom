@@ -181,6 +181,12 @@
     "packages/bloom-language-compiler": {
       "name": "@oxy.so/bloom-language-compiler",
       "version": "1.23.0",
+      "bin": {
+        "bloom": "./js/bloomc.js",
+        "bloomc": "./js/bloomc.js",
+        "bloom-lang-check": "./js/check.js",
+        "bloom-lang-dts": "./js/dts.js",
+      },
       "dependencies": {
         "@jridgewell/trace-mapping": "0.3.31",
       },
@@ -195,6 +201,7 @@
         "babel-jest": "30.5.2",
         "babel-plugin-react-compiler": "1.0.0",
         "emnapi": "2.0.0-beta.3",
+        "metro-source-map": "0.87.1",
       },
       "optionalDependencies": {
         "@oxy.so/bloom-language-compiler-darwin-arm64": "workspace:*",
@@ -207,6 +214,9 @@
       "peerDependencies": {
         "metro-source-map": ">=0.83.0",
       },
+      "optionalPeers": [
+        "metro-source-map",
+      ],
     },
     "packages/bloom-language-compiler/npm/darwin-arm64": {
       "name": "@oxy.so/bloom-language-compiler-darwin-arm64",
