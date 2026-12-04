@@ -103,11 +103,29 @@ After the merge, `git grep` for `PageHeader`, `PageFooter`, `HeaderActions`, `Ap
 `emit.rs` (a Button of content is `label = "Search", onPress = …`, `ScreenChrome(topToolbar = null)`),
 `search_unsupported.rs` (a collapsible search is drawn), `text_whole_px.rs` (the editor's style).
 
-### Not resolved, left for the owners
+### The codemod's parity corpus after the merge
 
-Four tests of the codemod's parity corpus (`still detects a changed scroll handler`, `…handle geometry`,
-`…material accessibility`, `…header label`) fail with this merge and did not before. They describe
-`origin/main`'s native owner changes (`parity/support/native-owner-changes.ts`) against the toolbar's scrim
-as it was in #1684; this branch's top toolbar draws the scrim differently (a gradient background and a
-different height at rest), so the recorded expectations have to be re-recorded for the new rendering. The
-other 44 failures of that suite are in the baseline.
+The four tests that failed with the merge (`still detects a changed scroll handler`, `handle geometry`,
+`material accessibility`, `header label`) compared Bloom 22's tree with the one the current owners draw,
+through `parity/support/native-owner-changes.ts`, which lists each accepted difference as the exact old and
+new host shape (there is no script that records it: the file is the record). The merge left the new
+shapes out, and the whole native parity (217 tests; 27 failed before) passes with them:
+
+* the toolbar's scrim is `EdgeScrim`, an SVG ramp in a box of the chrome plus the tail of its fade (104
+  where Bloom 22's CSS gradient was 86.8, hidden at rest);
+* the title row measures itself (`onLayout`) and hugs a plain text title (`alignSelf: 'flex-start'`);
+* the Screen's content is the `BlurTargetView` the toolbar's backdrop samples;
+* an Android modal backdrop is the tint expo-blur draws (`rgba(25, 25, 25, 140/255)`), no longer a
+  `BlurView`.
+
+On the web, `data-bloom-reading-content`, `data-bloom-reading-screen` and `data-bloom-reading-slot` of the
+Screen are listed in `bloom-23-changes.ts`. What remains open in `parity web` (8 tests of the Settings and
+Thread routes, and the "meets each listed Bloom 23 change" count that follows from them) is the toolbar's
+own DOM: Bloom 22 drew `data-bloom-page-header*` attributes and an SVG gradient scrim that the toolbar
+draws as a progressive backdrop under `data-bloom-top-toolbar*`; it needs its own shapes in the file.
+
+`bun run corpus` does not reproduce the committed `parity/corpus`: the sample app still imports
+`PageHeader` from `@oxy.so/bloom/page-header` and the codemod, since the rename (`baa0be3b`), maps only
+`TopToolbar` and `Screen topToolbar=`, while the corpus was edited by hand to the new names. The codemod
+should accept the Bloom 22 names it migrates from (`page-header#PageHeader`, `header=`) and the corpus
+should name them for the Bloom 22 side only; until then the corpus is not regenerated.
