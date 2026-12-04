@@ -4,6 +4,7 @@
 // changing that barrel or the set of web-forked subpaths.
 
 export { PageHeader } from './PageHeader';
+export { usePageHeaderActionWidth } from './action-space';
 export { EdgeScrim, SCRIM_TAIL_RATIO } from './EdgeScrim';
 export type { EdgeScrimProps } from './EdgeScrim';
 

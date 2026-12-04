@@ -33,6 +33,8 @@ import {
   Stack,
   TabView,
 } from '../router';
+import { registerGlassSource } from '../motion/presentation-source';
+import { transitionNamespace } from '../motion/namespace';
 import { InPagerContext } from '../router/pager';
 import { AppShellMenuButton } from '../controls/app-shell-menu-button';
 
@@ -715,6 +717,59 @@ describe('screen() on Android', () => {
     expect(hosts(r, 'Text').some((t) => t.props.children === 'filters')).toBe(true);
     act(() => only(r, 'BottomSheet').props.onDismiss());
     expect(dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('matches a sheet to its live registered glass control and remeasures on dismissal', () => {
+    const namespace = transitionNamespace();
+    const sameNameElsewhere = transitionNamespace();
+    let x = 32;
+    const measure = () => ({ x, y: 88, width: 90, height: 36, nativeTag: 42 });
+    const release = registerGlassSource(namespace, 'ask', measure);
+    const releaseOther = registerGlassSource(sameNameElsewhere, 'ask', () => ({
+      ...measure(),
+      x: 900,
+    }));
+    try {
+      const App = screen(() =>
+        Text('home').sheet(true, () =>
+          BottomSheet(Text('details')).glassID('ask', namespace).glassTransition('matchedGeometry'),
+        ),
+      );
+      const r = mount(createElement(App));
+      const sheet = only(r, 'BottomSheet');
+      expect(sheet.props).toMatchObject({
+        open: true,
+        presentationOrigin: measure(),
+        presentationOriginNativeTag: 42,
+        presentationTransition: 'matchedGeometry',
+      });
+      x = 15;
+      const receive = jest.fn();
+      sheet.props.measurePresentationOrigin(receive);
+      expect(receive).toHaveBeenCalledWith(measure());
+      act(() => r.unmount());
+    } finally {
+      release();
+      releaseOther();
+    }
+    const Unmounted = screen(() =>
+      Text('home').sheet(true, () => BottomSheet(Text('details')).glassID('ask', namespace)),
+    );
+    expect(
+      only(mount(createElement(Unmounted)), 'BottomSheet').props.presentationOrigin,
+    ).toBeUndefined();
+  });
+
+  it('materializes in place even when the sheet has a source identity', () => {
+    const ns = transitionNamespace();
+    const App = screen(() =>
+      Text('home').sheet(true, () =>
+        BottomSheet(Text('details')).glassID('ask', ns).glassTransition('materialize'),
+      ),
+    );
+    const sheet = only(mount(createElement(App)), 'BottomSheet');
+    expect(sheet.props.presentationTransition).toBe('materialize');
+    expect(sheet.props.measurePresentationOrigin).toBeUndefined();
   });
 
   it('a BottomSheet with no options hands Bloom none, so its defaults hold', () => {

@@ -2,24 +2,20 @@ import React, { useCallback, useRef, useState } from 'react';
 import {
   View,
   type LayoutChangeEvent,
-  type ViewProps,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+
+import { SCROLL_EDGE_FADE_WIDTH } from './scroll-edge-mask-shared';
+export { SCROLL_EDGE_FADE_WIDTH } from './scroll-edge-mask-shared';
+export type { ScrollEdgeMaskProps } from './scroll-edge-mask-shared';
 
 import { useSurfaceFill } from '../styles/surface-levels';
 import { useSvgIdPrefix } from '../styles/svg-id';
 
 /** Pixels from an end within which the strip counts as scrolled to it. */
 const EDGE_EPSILON = 2;
-export const SCROLL_EDGE_FADE_WIDTH = 24;
-
-export interface ScrollEdgeMaskProps extends ViewProps {
-  start?: boolean;
-  end?: boolean;
-}
-
 export interface HorizontalScrollEdges {
   /** More content hides past the leading edge. */
   canScrollStart: boolean;

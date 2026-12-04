@@ -992,6 +992,7 @@ type scrollViewChecks = [
 ];
 
 type bottomSheetChecks = [
+  Expect<"bottomSheet.glassTransition(glassTransition)", Ok<At<View<'BottomSheet'>['glassTransition'], '0'>, S['glassTransition']>>,
   Expect<"bottomSheet.dragIndicator(dragIndicator)", Ok<At<View<'BottomSheet'>['dragIndicator'], '0'>, S['dragIndicator']>>,
   Expect<"bottomSheet.material arity", Same<Lengths<View<'BottomSheet'>['material']>, 1>>,
   Expect<"bottomSheet.material(sheetMaterial)", Ok<At<View<'BottomSheet'>['material'], '0'>, S['sheetMaterial']>>,

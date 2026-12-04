@@ -161,7 +161,7 @@ function AppWindowShell({
  */
 export function NativeShell(props: BottomSheetShellProps) {
   const portalShown = usePortalProviderPresent();
-  return getNativeLens() != null && portalShown ? (
+  return (props.sameWindow || getNativeLens() != null) && portalShown ? (
     <AppWindowShell {...props} />
   ) : (
     <ModalShell {...props} />

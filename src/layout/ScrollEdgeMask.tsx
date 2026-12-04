@@ -1,12 +1,12 @@
 import { View } from 'react-native';
 import type { WebCssStyle } from '../styles/web-view-style';
-import { SCROLL_EDGE_FADE_WIDTH, type ScrollEdgeMaskProps } from './ScrollEdgeFade';
+import { scrollEdgeFadeWidth, type ScrollEdgeMaskProps } from './scroll-edge-mask-shared';
 
 /** Fade the scrolled content itself on a material or translucent backing. */
-export function ScrollEdgeMask({ start, end, style, ...props }: ScrollEdgeMaskProps) {
-  const w = SCROLL_EDGE_FADE_WIDTH;
+export function ScrollEdgeMask({ start, end, fadeWidth, style, ...props }: ScrollEdgeMaskProps) {
+  const w = scrollEdgeFadeWidth(fadeWidth);
   const mask =
-    start || end
+    w && (start || end)
       ? `linear-gradient(to right, ${start ? `transparent, black ${w}px` : 'black'}, ${end ? `black calc(100% - ${w}px), transparent` : 'black'})`
       : undefined;
   const fade: WebCssStyle | undefined = mask

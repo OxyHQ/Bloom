@@ -98,18 +98,32 @@ export function surfacePresenceTargets(
   root: Element,
   material = materialHostSelector(),
 ): Element[] {
-  if (!material) return [root];
-  const holds = (node: Element) => node.matches(material) || node.querySelector(material) !== null;
-  if (!holds(root)) return [root];
-  const out: Element[] = [];
-  const visit = (node: Element) => {
-    for (const child of Array.from(node.children)) {
-      if (holds(child)) visit(child);
-      else out.push(child);
+  return Array.from(presenceNodes(root, material).targets);
+}
+
+function presenceNodes(root: Element, material = materialHostSelector()) {
+  const hosts = material ? Array.from(root.querySelectorAll(material)) : [];
+  const branches = new Set<Element>();
+  if (material && root.matches(material)) branches.add(root);
+  // Each material-bearing branch is marked once, including shared ancestors.
+  // The chat subtree only needs a single selector query when it changes.
+  for (const host of hosts) {
+    for (let node: Element | null = host; node && !branches.has(node); node = node.parentElement) {
+      branches.add(node);
+      if (node === root) break;
     }
+  }
+  const targets = new Set<Element>();
+  const visit = (node: Element) => {
+    // A boxless gesture wrapper passes its presence to the painted children.
+    if (!branches.has(node) && getComputedStyle(node).display !== 'contents') {
+      targets.add(node);
+      return;
+    }
+    for (const child of Array.from(node.children)) visit(child);
   };
   visit(root);
-  return out;
+  return { targets, hosts };
 }
 
 /**
@@ -273,10 +287,11 @@ function applyPresence(
   value: number,
   mode: PresenceMode,
   { duration, easing, blur }: { duration: number; easing: string; blur: number },
+  cached?: ReturnType<typeof presenceNodes>,
 ): void {
   const timing = `${duration}ms ${easing}`;
-  const targets = surfacePresenceTargets(root);
-  releaseStaleTargets(map, new Set(targets));
+  const { targets, hosts } = cached ?? presenceNodes(root);
+  if (!cached) releaseStaleTargets(map, targets);
   const touch = (node: HostNode): Touched => {
     let entry = map.get(node);
     if (!entry) {
@@ -306,15 +321,17 @@ function applyPresence(
     node.style.transition = instant
       ? 'none'
       : [`opacity ${timing}`, blur > 0 ? `filter ${timing}` : null].filter(Boolean).join(', ');
-    entry.setOpacity = opacity;
-    node.style.opacity = entry.setOpacity;
+    node.style.opacity = opacity;
+    // CSSOM normalizes fractional values. Remember the inline value the browser
+    // actually kept so the release can distinguish it from a later React write.
+    entry.setOpacity = node.style.opacity;
     if (blur > 0) {
       entry.setFilter = value >= 1 ? 'none' : `blur(${blur * (1 - value)}px)`;
       node.style.filter = entry.setFilter;
     }
     // Committed now, so a presence that changes before the next frame (a
     // surface placed in the same pass it mounted in) still transitions from here.
-    if (instant) {
+    if (instant && mode !== 'progress') {
       void getComputedStyle(node).opacity;
       landed = true;
     }
@@ -322,19 +339,16 @@ function applyPresence(
   // A nested material host's layers already follow the inherited presence; its
   // shadow cannot, so a host that is gone drops it too (a shadow and `none`
   // interpolate). Dims keep their shadows.
-  const material = materialHostSelector();
-  if (material) {
-    for (const host of Array.from(root.querySelectorAll(material))) {
-      if (!(host instanceof HTMLElement)) continue;
-      if (value > 0 && !map.has(host)) continue;
-      const entry = touch(host);
-      const shadow = value > 0 ? entry.boxShadow : 'none';
-      if (mode === 'mutation' && entry.setShadow === shadow) continue;
-      host.style.transition = mode === 'animate' ? `box-shadow ${timing}` : 'none';
-      entry.setShadow = shadow;
-      host.style.boxShadow = entry.setShadow;
-      if (mode !== 'animate') landed = true;
-    }
+  for (const host of hosts) {
+    if (!(host instanceof HTMLElement)) continue;
+    if (value > 0 && !map.has(host)) continue;
+    const entry = touch(host);
+    const shadow = value > 0 ? entry.boxShadow : 'none';
+    if (mode !== 'animate' && entry.setShadow === shadow) continue;
+    host.style.transition = mode === 'animate' ? `box-shadow ${timing}` : 'none';
+    entry.setShadow = shadow;
+    host.style.boxShadow = entry.setShadow;
+    if (mode !== 'animate') landed = true;
   }
   if (mode !== 'progress' && (landed || mode === 'instant')) flushMaterialLayers(root);
 }
@@ -469,34 +483,105 @@ let surfaceProgressListener = 1_000_000;
 export const useSurfacePresenceProgress: (target: unknown, progress: SharedValue<number>) => void =
   Platform.OS === 'web' ? useWebSurfacePresenceProgress : () => {};
 
+/** A scroll-driven fade or a sheet reveal can coincide with a child's own
+ * scroll opacity, animated SVG or blur. Let the browser multiply the two
+ * paints. The paused effect inherits the parent's progress and adds to any
+ * existing filters. No per-frame writes to the child's own animation. */
+function syncProgressPaint(effects: Map<Element, Animation>, targets: Set<Element>): void {
+  for (const [node, effect] of effects) {
+    if (targets.has(node)) continue;
+    effect.cancel();
+    effects.delete(node);
+  }
+  for (const node of targets) {
+    if (effects.has(node)) continue;
+    const filter = 'opacity(var(--bloom-surface-presence, 1))';
+    const effect = node.animate(
+      { filter: [filter, filter] },
+      {
+        composite: 'add',
+        duration: 1,
+        fill: 'both',
+      },
+    );
+    effect.pause();
+    effect.currentTime = 0;
+    effects.set(node, effect);
+  }
+}
+
 function useWebSurfacePresenceProgress(target: unknown, progress: SharedValue<number>): void {
   useIsomorphicLayoutEffect(() => {
     const root = resolveNode(target);
     if (!root) return;
     const map = new Map<HostNode, Touched>();
+    const effects = new Map<Element, Animation>();
+    const additive =
+      typeof root.animate === 'function' &&
+      typeof KeyframeEffect !== 'undefined' &&
+      'composite' in KeyframeEffect.prototype;
     const oldPresence = root.style.getPropertyValue('--bloom-surface-presence');
     const oldDuration = root.style.getPropertyValue('--bloom-surface-presence-ms');
+    // A scroll or morph can update every frame. Its descendants only need to
+    // be classified again when their DOM or material class actually changes.
+    let nodes: ReturnType<typeof presenceNodes> | undefined;
+    const release = () => {
+      for (const effect of effects.values()) effect.cancel();
+      effects.clear();
+      restorePresence(map, 0);
+      nodes = undefined;
+    };
+    root.style.setProperty('--bloom-surface-presence-ms', '0ms');
+    let published: number | undefined;
     const update = () => {
       const value = clampPresence(progress.value);
-      root.style.setProperty('--bloom-surface-presence', String(value));
-      root.style.setProperty('--bloom-surface-presence-ms', '0ms');
-      if (value >= 1) restorePresence(map, 0);
-      else applyPresence(root, map, value, 'progress', { duration: 0, easing: 'linear', blur: 0 });
+      if (value === published && (nodes || value === 1)) return;
+      if (value !== published) root.style.setProperty('--bloom-surface-presence', String(value));
+      published = value;
+      if (value >= 1) {
+        observer?.disconnect();
+        release();
+        return;
+      }
+      if (!nodes) {
+        observer?.observe(root, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['class'],
+        });
+        nodes = presenceNodes(root);
+        if (additive) {
+          syncProgressPaint(effects, nodes.targets);
+          // Material hosts still own their shadows and inherit the same variable.
+          // The flat pieces now have an independent paint effect.
+          nodes.targets.clear();
+        }
+        releaseStaleTargets(map, nodes.targets);
+      }
+      applyPresence(
+        root,
+        map,
+        value,
+        'progress',
+        { duration: 0, easing: 'linear', blur: 0 },
+        nodes,
+      );
     };
+    const observer =
+      typeof MutationObserver === 'undefined'
+        ? null
+        : new MutationObserver(() => {
+            nodes = undefined;
+            update();
+          });
     update();
     const listener = ++surfaceProgressListener;
     progress.addListener(listener, update);
-    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(update);
-    observer?.observe(root, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['class'],
-    });
     return () => {
       progress.removeListener(listener);
       observer?.disconnect();
-      restorePresence(map, 0);
+      release();
       if (oldPresence) root.style.setProperty('--bloom-surface-presence', oldPresence);
       else root.style.removeProperty('--bloom-surface-presence');
       if (oldDuration) root.style.setProperty('--bloom-surface-presence-ms', oldDuration);

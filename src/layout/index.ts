@@ -56,3 +56,6 @@ export type {
 } from './types';
 
 export { useContentSafeAreaInsets } from './safe-area-ownership';
+
+export { ScrollEdgeMask } from './ScrollEdgeMask';
+export type { ScrollEdgeMaskProps } from './scroll-edge-mask-shared';

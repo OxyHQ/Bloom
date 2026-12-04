@@ -595,6 +595,7 @@ function motionPlan(node: Node, layers: readonly Layer[]): MotionPlan {
   // A glass's identity is the engine's own motion: `materialize` fades the glass
   // in and out where it is, `matchedGeometry` (the default) grows it out of the
   // glass with its id. A transition or matched geometry the chain names wins.
+  if (glassID !== undefined) motion.glassSource = glassID;
   if (glassTransition === 'materialize') {
     motion.stable = true;
     motion.transition ??= opacity;

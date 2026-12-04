@@ -13,10 +13,12 @@ import { useRef, type ComponentType, type ReactNode } from 'react';
 import { useTheme } from '@oxy.so/bloom/theme';
 
 import type { Child, Modifier, Node } from '../node';
+import { glassPresentationOf } from '../glass-presentation';
 import { valuesOf } from '../platform/values';
 import { toElement } from '../render';
 import type { DragIndicator, SheetSizing } from '../tokens';
 import {
+  BloomBottomSheet,
   bottomSheetOf,
   SheetHost as BloomSheetHost,
   useSheetContent,
@@ -107,6 +109,8 @@ function SystemSheet({
   const sheet = bottomSheetOf(shown);
   const openRef = useRef(open);
   openRef.current = open;
+  if (sheet && glassPresentationOf(sheet) === 'matchedGeometry')
+    return <BloomBottomSheet open={open} node={sheet} onDismiss={options?.onDismiss} />;
   const presentation = presentationOf(sheet, options?.title, modifiers);
   const { Host, BottomSheet, Group, RNHostView } = swift;
   return (

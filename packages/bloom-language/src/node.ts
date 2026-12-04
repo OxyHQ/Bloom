@@ -5925,6 +5925,10 @@ export interface ScrollContentView
  * its body, which scrolls inside it unless `.scrollable(false)`.
  */
 export interface BottomSheetView extends ViewNode {
+  /** Unfold from the live control with this identity in the same namespace. */
+  glassID(id: string, namespace: Namespace): BottomSheetView;
+  /** Match the control's frame or present this sheet in place. */
+  glassTransition(value: GlassTransition): BottomSheetView;
   /** Keys the view among its siblings (a list's item, a branch): its identity. */
   id(value: string | number): BottomSheetView;
   /** Inset from the screen's edges with every corner rounded; full width with a rounded top by default. */

@@ -7,6 +7,7 @@ import { useSurfaceFill, useSurfaceLevelValue } from '../styles/surface-levels';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { hostNodes, resolvedStyle } from './support/rendered-style';
 import BottomSheet, { type BottomSheetRef } from '../bottom-sheet';
+import { SheetCard } from '../bottom-sheet/OriginSheetCard';
 
 function renderWithTheme(ui: React.ReactElement) {
   return render(
@@ -25,6 +26,57 @@ function renderWithDarkTheme(ui: React.ReactElement) {
 }
 
 describe('BottomSheet', () => {
+  const launchButton = { x: 18, y: 54, width: 96, height: 40 };
+
+  it('matches the measured button without requiring a custom outline', () => {
+    const screen = renderWithTheme(
+      <BottomSheet open presentationOrigin={launchButton} presentationTransition="matchedGeometry">
+        <Text>Chat</Text>
+      </BottomSheet>,
+    );
+    expect(screen.UNSAFE_getByType(SheetCard).props.originMotion).toMatchObject({
+      outlined: true,
+      origin: launchButton,
+    });
+  });
+
+  it('materializes independently of an available button or origin decoration', () => {
+    const renderOrigin = jest.fn(() => <Text>Button label</Text>);
+    const covered = jest.fn();
+    const screen = renderWithTheme(
+      <BottomSheet
+        open
+        presentationOrigin={launchButton}
+        presentationTransition="materialize"
+        renderPresentationOrigin={renderOrigin}
+        onPresentationOriginCovered={covered}
+      >
+        <Text>Chat</Text>
+      </BottomSheet>,
+    );
+    expect(screen.UNSAFE_getByType(SheetCard).props.originMotion).toBeUndefined();
+    expect(renderOrigin).not.toHaveBeenCalled();
+    expect(covered).not.toHaveBeenCalled();
+  });
+
+  it('keeps the center grabber clear of the header actions', () => {
+    const screen = renderWithTheme(
+      <BottomSheet open manualActivation>
+        <Text>Header</Text>
+      </BottomSheet>,
+    );
+    const grabber = hostNodes(screen.toJSON()).find((node) =>
+      node.children?.some(
+        (child) => typeof child === 'object' && child.props.testID === 'bloom-sheet-handle',
+      ),
+    );
+    expect(resolvedStyle(grabber?.props.style)).toMatchObject({
+      width: 88,
+      left: '50%',
+      height: 28,
+    });
+  });
+
   it('uses one shared material and keeps a custom background authoritative', () => {
     const ref = createRef<BottomSheetRef>();
     const screen = renderWithTheme(

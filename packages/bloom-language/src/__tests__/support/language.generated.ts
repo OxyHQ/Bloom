@@ -48,6 +48,7 @@ export * from '../../entries/fact-strip';
 export * from '../../entries/file-upload';
 export * from '../../entries/generic';
 export * from '../../entries/glass-group';
+export * from '../../entries/glass-presentation';
 export * from '../../entries/home-search';
 export * from '../../entries/hover-card';
 export * from '../../entries/input-group';

@@ -4208,6 +4208,7 @@
     "!**/*.spec.*",
     "!**/*.orig",
     "android",
+    "ios/lens",
     "expo-module.config.json",
     "!android/*/build",
     "!android/*/.gradle",

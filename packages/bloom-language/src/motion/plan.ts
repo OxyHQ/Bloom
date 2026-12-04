@@ -82,6 +82,7 @@ export interface MotionPlan {
   /** `.delay()`, in ms: what this node plays waits that long. */
   delay: number;
   matched: { id: string; namespace: Namespace } | undefined;
+  glassSource?: { id: string; namespace: Namespace };
   pressScale: boolean;
   /**
    * Bound geometry (a `MotionValue` in `.offset()`, `.scale()` or

@@ -714,6 +714,20 @@
         "default": "./lib/commonjs/entries/glass-group.js"
       }
     },
+    "./glass-presentation": {
+      "react-native": {
+        "types": "./lib/typescript/module/entries/glass-presentation.d.ts",
+        "default": "./src/entries/glass-presentation.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/entries/glass-presentation.d.ts",
+        "default": "./lib/module/entries/glass-presentation.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/entries/glass-presentation.d.ts",
+        "default": "./lib/commonjs/entries/glass-presentation.js"
+      }
+    },
     "./home-search": {
       "react-native": {
         "types": "./lib/typescript/module/entries/home-search.d.ts",

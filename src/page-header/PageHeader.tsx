@@ -8,19 +8,17 @@ import {
   HeaderActionsHostContext,
 } from './context';
 import { pointerEventsStyle } from '../styles/pointer-events';
-import {
-  memo,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentRef,
-} from 'react';
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ServerStyleSheet } from '../styles/ServerStyleSheet';
 import { dataHook, dataHooks } from '../styles/data-hook';
-import { Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import {
+  I18nManager,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 import { useMeasuredSizeClass } from '../hooks/use-width-class';
 import { useBorderBoxSize } from '../hooks/use-border-box-size';
 import Animated, {
@@ -236,7 +234,7 @@ function PageHeaderComponent({
   const HeaderView = (embedded ? Animated.View : View) as typeof Animated.View;
   const actionHost = useState(createHeaderActionsHost)[0];
   const actionGeometry = useRef({ width: 0, leading: 0 });
-  const startRef = useRef<ComponentRef<typeof View>>(null);
+  const startRef = actionHost.geometry.start;
   const [nativeLeadingPresent, setNativeLeadingPresent] = useState(false);
   const common = useCommonMessages();
   const directionProps = useDirectionProps();
@@ -350,6 +348,20 @@ function PageHeaderComponent({
   const sideInset = embedded ? 0 : OUTER_INSET - controlInset;
   const barStart = Math.max(sideInset, windowRoom);
 
+  useLayoutEffect(() => {
+    actionHost.geometry.preferredTitleWidth = 0;
+    actionHost.invalidateLayout();
+  }, [
+    actionHost,
+    title,
+    titleVariant,
+    titleVisual,
+    subtitle,
+    titleLayout,
+    titleAppearance,
+    controlSize,
+  ]);
+
   const updateActionBudget = () => {
     const localWidth = actionGeometry.current.width;
     if (!onBack && !history && leading == null) actionGeometry.current.leading = 0;
@@ -364,9 +376,21 @@ function PageHeaderComponent({
           actionGeometry.current.leading -
           (hasTitle ? MIN_CENTERED_TITLE_WIDTH + START_GAP : 0) -
           ROW_GAP;
+    Object.assign(actionHost.geometry, {
+      leading: actionGeometry.current.leading,
+      centered: titleAlign === 'center',
+      rtl: isWeb ? directionProps.dir === 'rtl' : I18nManager.isRTL,
+      gap: ROW_GAP,
+      titlePadding: navigationPresentation || embedded ? 0 : TITLE_PADDING,
+      trailingInset: sideInset,
+    });
     actionHost.setWidth(budget);
+    actionHost.invalidateLayout();
   };
   useLayoutEffect(updateActionBudget, [
+    actionHost,
+    directionProps.dir,
+    embedded,
     titleAlign,
     titleVisual,
     title,
@@ -687,6 +711,8 @@ function PageHeaderComponent({
     }
   };
   const onEndLayout = (e: LayoutChangeEvent) => {
+    if (!isWeb) actionHost.invalidateLayout(true);
+    if (!centered) return;
     const next = e.nativeEvent.layout.width;
     if (measuredSides.current.end !== next) {
       measuredSides.current.end = next;
@@ -816,6 +842,17 @@ function PageHeaderComponent({
   const [portraitPressed, setPortraitPressed] = useState(false);
   const identityContent = (
     <View
+      ref={actionHost.geometry.title}
+      collapsable={false}
+      onLayout={
+        isWeb
+          ? undefined
+          : (e) => {
+              const g = actionHost.geometry;
+              g.preferredTitleWidth = Math.max(g.preferredTitleWidth, e.nativeEvent.layout.width);
+              actionHost.invalidateLayout(true);
+            }
+      }
       {...(stackedCapsule && !portraitAction && dataHook('bloomAvatarPointerRegion'))}
       style={{
         minWidth: 0,
@@ -823,6 +860,10 @@ function PageHeaderComponent({
         flexShrink: 1,
         flexDirection: titleLayout === 'stacked' ? 'column' : 'row',
         alignItems: titleLayout === 'stacked' && !centered ? 'flex-start' : 'center',
+        // Plain text has an intrinsic width even when its start slot fills the row.
+        ...(!centered && (typeof title === 'string' || typeof title === 'number') && !onPressTitle
+          ? { alignSelf: 'flex-start' as const }
+          : null),
         gap: stackedCapsule ? 0 : stackedVisual ? 4 : ROW_GAP,
       }}
     >
@@ -1052,6 +1093,8 @@ function PageHeaderComponent({
   const actionsSlot =
     actions || search || searchActions ? (
       <View
+        ref={actionHost.geometry.actions}
+        collapsable={false}
         style={[
           [
             styles.actions,
@@ -1062,7 +1105,7 @@ function PageHeaderComponent({
           pointerEventsStyle(floating || embedded ? 'box-none' : undefined),
           embedded?.actions,
         ]}
-        onLayout={centered ? onEndLayout : undefined}
+        onLayout={centered || !isWeb ? onEndLayout : undefined}
         testID={testID ? `${testID}-actions` : undefined}
       >
         <HeaderActionsHostContext.Provider value={actionHost}>
@@ -1194,6 +1237,7 @@ function PageHeaderComponent({
         {barEmpty ? null : (
           <BloomScope controlDensity={navigationPresentation ? 'compact' : undefined}>
             <HeaderView
+              ref={actionHost.geometry.bar}
               {...(windowRoom > 0
                 ? dataHooks({ bloomPageHeaderBar: '', bloomPageHeaderWindow: '' })
                 : dataHook('bloomPageHeaderBar'))}

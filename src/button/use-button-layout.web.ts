@@ -1,5 +1,5 @@
 import { type ComponentRef, useCallback, useLayoutEffect, useRef, useState, type Ref } from 'react';
-import type { LayoutChangeEvent, View } from 'react-native';
+import type { LayoutChangeEvent, LayoutRectangle, View } from 'react-native';
 
 function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
   if (typeof ref === 'function') ref(value);
@@ -26,26 +26,21 @@ export function useButtonLayout(
   );
   useLayoutEffect(() => {
     if (!node || !enabled) return;
-    let last = '';
+    let last: LayoutRectangle | undefined;
     const measure = () => {
-      const rect = node.getBoundingClientRect();
-      const layout = {
-        x: node.offsetLeft,
-        y: node.offsetTop,
-        width: rect.width,
-        height: rect.height,
-      };
-      const key = JSON.stringify(layout);
-      if (key === last) return;
-      last = key;
+      const { width, height } = node.getBoundingClientRect();
+      const x = node.offsetLeft;
+      const y = node.offsetTop;
+      if (last && last.x === x && last.y === y && last.width === width && last.height === height)
+        return;
+      last = { x, y, width, height };
       callback.current?.({
-        nativeEvent: { layout },
+        nativeEvent: { layout: { x, y, width, height } },
         target: node,
         currentTarget: node,
       } as unknown as LayoutChangeEvent);
     };
     measureAfterCommit.current = measure;
-    measure();
     const Resize = node.ownerDocument.defaultView?.ResizeObserver;
     const observer = Resize ? new Resize(measure) : undefined;
     observer?.observe(node);

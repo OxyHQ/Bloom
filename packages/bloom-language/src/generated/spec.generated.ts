@@ -9154,6 +9154,8 @@ export type NodeModifiers = {
     "stickyIndices"
   ],
   "bottomSheet": [
+    "glassID",
+    "glassTransition",
     "detached",
     "dragIndicator",
     "material",

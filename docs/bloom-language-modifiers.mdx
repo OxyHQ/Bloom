@@ -2142,7 +2142,7 @@ SwiftUI's `glassEffectID`: the glass's identity in its `GlassGroup`. A glass tha
 - Category: `paint`, draws a layer around or behind the view: fill, border, corner, glass, shadow, opacity
 - Parameters: a value; `namespace`
 - Signature: `.glassID(id: string, namespace: Namespace)`
-- Taken by: every node (universal)
+- Taken by: every node (universal), and [bottomSheet](bloom-language-nodes.mdx#bottomsheet)
 
 ### `glassUnion`
 
@@ -2160,7 +2160,7 @@ How the glass arrives and leaves: `matchedGeometry` (the default) grows out of t
 - Category: `paint`, draws a layer around or behind the view: fill, border, corner, glass, shadow, opacity
 - Parameters: [glassTransition](bloom-language-tokens.mdx#glasstransition)
 - Signature: `.glassTransition(value: GlassTransition)`
-- Taken by: every node (universal)
+- Taken by: every node (universal), and [bottomSheet](bloom-language-nodes.mdx#bottomsheet)
 - `glassTransition` tokens: `'matchedGeometry'`, `'materialize'`
 
 ### `inContent`

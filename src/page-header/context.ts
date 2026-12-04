@@ -1,12 +1,56 @@
-import { createContext } from 'react';
-import type { StyleProp, ViewStyle } from 'react-native';
+import { createContext, createRef, type ComponentRef, type RefObject } from 'react';
+import type { StyleProp, View, ViewStyle } from 'react-native';
 import type { AnimatedStyle } from 'react-native-reanimated';
 
+type MeasuredHeaderView = RefObject<ComponentRef<typeof View> | null>;
+interface HeaderActionsHost {
+  geometry: {
+    bar: MeasuredHeaderView;
+    centered: boolean;
+    preferredTitleWidth: number;
+    start: MeasuredHeaderView;
+    title: MeasuredHeaderView;
+    actions: MeasuredHeaderView;
+    leading: number;
+    rtl: boolean;
+    gap: number;
+    titlePadding: number;
+    trailingInset: number;
+  };
+  subscribeLayout(listener: (rowOnly: boolean) => void): () => void;
+  invalidateLayout(rowOnly?: boolean): void;
+  subscribe(listener: () => void): () => void;
+  getWidth(): number;
+  setWidth(width: number): void;
+}
 /** Stable per-header geometry channel. No React state is published per pixel. */
-export function createHeaderActionsHost() {
+export function createHeaderActionsHost(): HeaderActionsHost {
   let width = 0;
   const listeners = new Set<() => void>();
+  const layoutListeners = new Set<(rowOnly: boolean) => void>();
   return {
+    geometry: {
+      bar: createRef<ComponentRef<typeof View>>(),
+      centered: false,
+      preferredTitleWidth: 0,
+      start: createRef<ComponentRef<typeof View>>(),
+      title: createRef<ComponentRef<typeof View>>(),
+      actions: createRef<ComponentRef<typeof View>>(),
+      leading: 0,
+      rtl: false,
+      gap: 0,
+      titlePadding: 0,
+      trailingInset: 0,
+    },
+    subscribeLayout(listener: (rowOnly: boolean) => void) {
+      layoutListeners.add(listener);
+      return () => {
+        layoutListeners.delete(listener);
+      };
+    },
+    invalidateLayout(rowOnly = false) {
+      layoutListeners.forEach((listener) => listener(rowOnly));
+    },
     getWidth: () => width,
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -22,9 +66,7 @@ export function createHeaderActionsHost() {
     },
   };
 }
-export const HeaderActionsHostContext = createContext<ReturnType<
-  typeof createHeaderActionsHost
-> | null>(null);
+export const HeaderActionsHostContext = createContext<HeaderActionsHost | null>(null);
 
 /** A containing navigation panel owns the padding, paint and geometry of its header. */
 export const EmbeddedPageHeaderLayout = createContext<{
