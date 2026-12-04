@@ -131,11 +131,10 @@ function presenceNodes(root: Element, material = materialHostSelector()) {
  * next change of `--bloom-surface-presence` transitions from it instead of from
  * whatever the layers last painted.
  */
-function flushMaterialLayers(root: Element): void {
+function flushMaterialLayers(root: Element, hosts: Element[]): void {
   const material = materialHostSelector();
   if (!material) return;
-  const hosts = root.matches(material) ? [root] : [];
-  hosts.push(...Array.from(root.querySelectorAll(material)));
+  if (root.matches(material)) void getComputedStyle(root).opacity;
   // A host's layers are computed with the host, so reading the host commits them.
   for (const host of hosts) void getComputedStyle(host).opacity;
 }
@@ -310,7 +309,18 @@ function applyPresence(
     }
     return entry;
   };
-  let landed = false;
+  // Snapshot the authored paint before changing any siblings. Interleaving computed
+  // opacity reads with inline writes makes the browser resolve the sheet for each piece.
+  if (mode !== 'progress' || value === 0) {
+    for (const node of targets) {
+      if (node instanceof HTMLElement && (value < 1 || mode === 'animate')) touch(node);
+    }
+    if (value === 0) {
+      for (const host of hosts) if (host instanceof HTMLElement) touch(host);
+    }
+  }
+  let landed: HTMLElement[] | undefined;
+  let shadowChanged = false;
   for (const node of targets) {
     if (!(node instanceof HTMLElement)) continue;
     if (value >= 1 && mode !== 'animate' && !map.has(node)) continue;
@@ -329,11 +339,9 @@ function applyPresence(
       entry.setFilter = value >= 1 ? 'none' : `blur(${blur * (1 - value)}px)`;
       node.style.filter = entry.setFilter;
     }
-    // Committed now, so a presence that changes before the next frame (a
-    // surface placed in the same pass it mounted in) still transitions from here.
     if (instant && mode !== 'progress') {
-      void getComputedStyle(node).opacity;
-      landed = true;
+      landed ??= [];
+      landed.push(node);
     }
   }
   // A nested material host's layers already follow the inherited presence; its
@@ -348,9 +356,13 @@ function applyPresence(
     host.style.transition = mode === 'animate' ? `box-shadow ${timing}` : 'none';
     entry.setShadow = shadow;
     host.style.boxShadow = entry.setShadow;
-    if (mode !== 'animate') landed = true;
+    shadowChanged = true;
   }
-  if (mode !== 'progress' && (landed || mode === 'instant')) flushMaterialLayers(root);
+  // Commit all starting paints together before a same-frame placement or reversal.
+  if (landed) for (const node of landed) void getComputedStyle(node).opacity;
+  if (mode === 'instant' || (mode === 'mutation' && (landed || shadowChanged))) {
+    flushMaterialLayers(root, hosts);
+  }
 }
 
 /**
