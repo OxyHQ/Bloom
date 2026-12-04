@@ -112,6 +112,7 @@ private struct GlassFixture: View {
 @MainActor private final class LitSources: ObservableObject {
   @Published var first = false
   @Published var second = false
+  var mountedDecorations: Set<String> = []
 }
 
 private struct LitButtons: View {
@@ -121,7 +122,9 @@ private struct LitButtons: View {
   func source(_ id: String, color: SwiftUI.Color, open: Binding<Bool>) -> some View {
     BloomUI.Button(id)
       .style(.glass)
-      .decoration(color.frame(width: 76, height: 10).offset(y: -22))
+      .decoration(color.frame(width: 76, height: 10).offset(y: -22)
+        .onAppear { state.mountedDecorations.insert(id) }
+        .onDisappear { state.mountedDecorations.remove(id) })
       .bloomOnPress { open.wrappedValue = true }
       .bloomGlassID(id, scope)
       .bloomDetachedSheet(isPresented: open, detached: false,
@@ -196,13 +199,15 @@ private struct LitButtons: View {
     }
   }
   func awaitLights(_ expected: [Bool]) throws {
+    let mounted = Set(zip(["First", "Second"], expected).filter { $0.1 }.map { $0.0 })
     let limit = Date().addingTimeInterval(2)
     repeat {
       RunLoop.main.run(until: Date().addingTimeInterval(0.018))
-      if try lights() == expected { return }
+      if try lights() == expected, state.mountedDecorations == mounted { return }
     } while Date() < limit
     let observed = try lights()
     #expect(observed == expected)
+    #expect(state.mountedDecorations == mounted)
   }
   state.first = true
   try awaitLights([false, true])

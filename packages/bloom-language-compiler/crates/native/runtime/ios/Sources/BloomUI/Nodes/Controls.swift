@@ -111,6 +111,7 @@ public struct Button<Label: View>: View {
   var side: Tokens.ControlSize = .md
   var appearance: Tokens.ButtonStyle = .solid
   private var decorationView: AnyView?
+  @Environment(\.bloomSourceDecorationVisible) private var bloomSourceDecorationVisible
   var buttonShape: Tokens.ButtonShape?
   var tone: Tokens.Tone? = nil
   var isLoading = false
@@ -204,7 +205,7 @@ public struct Button<Label: View>: View {
         if let fillOverride { shape.fill(palette.color(fillOverride)) }
       }
       .background {
-        if let decorationView {
+        if let decorationView, bloomSourceDecorationVisible {
           decorationView.allowsHitTesting(false).accessibilityHidden(true)
         }
       }

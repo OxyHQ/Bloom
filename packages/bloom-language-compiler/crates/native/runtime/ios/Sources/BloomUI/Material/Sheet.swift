@@ -427,6 +427,28 @@ private struct SheetMatchedCard: ViewModifier {
   }
 }
 
+private struct SourceDecorationVisible: EnvironmentKey { static let defaultValue = true }
+extension EnvironmentValues {
+  var bloomSourceDecorationVisible: Bool {
+    get { self[SourceDecorationVisible.self] }
+    set { self[SourceDecorationVisible.self] = newValue }
+  }
+}
+
+// Keep the decoration alive through the native transfer. Once the source is fully
+// transparent its button can stop drawing effects without unmounting its label or state.
+private struct SheetPaintFade: AnimatableModifier {
+  nonisolated var opacity: Double
+  nonisolated var animatableData: Double {
+    get { opacity }
+    set { opacity = newValue }
+  }
+  func body(content: Content) -> some View {
+    content.opacity(opacity)
+      .transformEnvironment(\.bloomSourceDecorationVisible) { visible in visible = visible && opacity > 0 }
+  }
+}
+
 private struct SheetSourcePaint: ViewModifier {
   let identity: BloomSheetGlassIdentity?
   @Environment(\.presentedSheetSources) private var active
@@ -435,7 +457,7 @@ private struct SheetSourcePaint: ViewModifier {
     if let identity {
       let handedOff = active.contains(identity)
       content
-        .opacity(handedOff ? 0 : 1)
+        .modifier(SheetPaintFade(opacity: handedOff ? 0 : 1))
         .matchedGeometryEffect(id: SourcePaintID(id: identity.id), in: identity.namespace,
           properties: handedOff && !reduceMotion ? .position : [], isSource: false)
         .animation(reduceMotion ? nil : BloomMotion.sheetFade, value: handedOff)
