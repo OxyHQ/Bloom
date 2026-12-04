@@ -1,6 +1,7 @@
 // Native entry (Android): the chrome is one native view (GlassChrome, Kotlin). Geometry, springs and fills are the
 // same as the web bar (ios-tab-bar-view.web.tsx); the native view runs its own frame loop and emits taps.
 import { requireNativeView } from "../expo";
+import { useCommonMessages } from "../../locale/common-messages";
 import type { ReactElement } from "react";
 import type { NativeSyntheticEvent } from "react-native";
 
@@ -32,18 +33,21 @@ const IosTabBar = ({
   onCreate,
   bottomInset,
   searchPlaceholder,
-}: TIosTabBarProps): ReactElement => (
-  <NativeChrome
-    labels={items.map((item): string => item.label)}
-    icons={items.map((item): string => item.icon)}
-    selectedIndex={selectedIndex}
-    bottomInset={bottomInset}
-    searchPlaceholder={searchPlaceholder ?? "Search"}
-    onTabSelect={(event): void => onSelect(event.nativeEvent.index)}
-    onSearchChange={(): void => undefined}
-    onCreate={(): void => onCreate()}
-    style={HOST_STYLE}
-  />
-);
+}: TIosTabBarProps): ReactElement => {
+  const messages = useCommonMessages();
+  return (
+    <NativeChrome
+      labels={items.map((item): string => item.label)}
+      icons={items.map((item): string => item.icon)}
+      selectedIndex={selectedIndex}
+      bottomInset={bottomInset}
+      searchPlaceholder={searchPlaceholder ?? messages.search}
+      onTabSelect={(event): void => onSelect(event.nativeEvent.index)}
+      onSearchChange={(): void => undefined}
+      onCreate={(): void => onCreate()}
+      style={HOST_STYLE}
+    />
+  );
+};
 
 export { IosTabBar };

@@ -477,16 +477,16 @@ describe('a Button as the trigger of a lens menu', () => {
     }
     const neutral = wrap(menu());
     const base = props()?.config?.tintColor;
-    expect(typeof base).toBe('string');
+    if (typeof base !== 'string') throw new Error('Expected the native menu to receive a tint');
     neutral.unmount();
 
     const colored = wrap(menu('#e12475'));
-    expect(props()?.config?.tintColor).toBe(tintedMenuSurface(base!, '#e12475'));
+    expect(props()?.config?.tintColor).toBe(tintedMenuSurface(base, '#e12475'));
     expect(props()?.config?.tintColor).not.toBe(base);
     colored.unmount();
 
     wrap(menu('#e12475', '#419af0'));
-    expect(props()?.config?.tintColor).toBe(tintedMenuSurface(base!, '#419af0'));
+    expect(props()?.config?.tintColor).toBe(tintedMenuSurface(base, '#419af0'));
   });
 
   it('tells the menu its fill and radius, so the menu morphs out of that shape', () => {

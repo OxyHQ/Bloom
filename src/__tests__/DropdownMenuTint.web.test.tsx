@@ -156,6 +156,7 @@ it('prefers the explicit trigger tint or primary hue over the button itself, ret
 it('follows the resting accent recipe and the current theme while the same menu stays open', () => {
   const light = renderMenu({ tone: 'accent' });
   const rootPanel = light.menus[0];
+  if (!rootPanel) throw new Error('Expected an open root menu');
   const fill = () => host.querySelector('button')!.style.getPropertyValue('--bloom-btn-bg');
   expect(fill()).not.toBe('');
   expect(rootPanel.style.getPropertyValue('--bloom-surface-fill')).toBe(
