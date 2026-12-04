@@ -1,118 +1,110 @@
-import { useSurfaceFill } from '../styles/surface-levels';
-/**
- * Ported from expo-glass-tabs v0.1.1 — src/progressive-blur.tsx
- * (MIT © 2026 David Mokos).
- */
+/** Adapted from expo-glass-tabs v0.1.1 (MIT © 2026 David Mokos). */
 import { BlurView } from 'expo-blur';
 import { useMemo } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import {
+  PixelRatio,
+  Platform,
+  requireNativeComponent,
+  StyleSheet,
+  UIManager,
+  View,
+  type ViewProps,
+} from 'react-native';
 
-import { useTheme } from '../theme/use-theme';
+import { useSurfaceFill } from '../styles/surface-levels';
 import { useReducedTransparency } from '../theme/reduced-transparency';
-import { androidBlurTint, blurTintColor } from '../overlay/backdrop-paint';
+import { useTheme } from '../theme/use-theme';
+import { androidBlurTint, clampBackdropNumber } from '../overlay/backdrop-paint';
 import { buildTailGradient, LAYER_HEIGHTS } from './shared';
 import type { ProgressiveBlurProps } from './types';
 
-/**
- * Progressive (gradient) blur: strongest at the anchored edge, fading to none.
- * Drop it behind a floating tab bar or a transparent header so content
- * dissolves rather than meeting a hard blur line.
- *
- * iOS has no public variable-blur API, so its implementation stacks
- * ten thin `BlurView`s with a tiny per-layer intensity — each layer's edge adds
- * only an imperceptible step, so the falloff reads as continuous (see
- * `LAYER_HEIGHTS`). A soft gradient in the theme's page color smooths the tail
- * and keeps overlaid content legible.
- *
- * Android has no separate blur target here and paints the same tint falloff
- * with one background gradient.
- *
- * On iOS with transparency reduced (`useReducedTransparency()`) each layer is its
- * tint alone, a plain view at the colour the blur view lays over what it
- * blurs, so the band and its tail look the same with nothing blurred.
- *
- * The web fork replaces the whole stack with one masked `backdrop-filter`:
- * `experimental_backgroundImage` is dropped silently by react-native-web, and
- * ten stacked backdrop passes would be far more expensive than the one the
- * browser can do natively.
- */
+type MaskProps = ViewProps & { fromBottom: boolean };
+type EffectProps = MaskProps & { dark: boolean; strength: number };
+
+function optionalView<Props extends ViewProps>(name: string) {
+  return UIManager?.hasViewManagerConfig?.(name) ? requireNativeComponent<Props>(name) : undefined;
+}
+
+const AndroidMask =
+  Platform.OS === 'android' && Number(Platform.Version) >= 31
+    ? optionalView<MaskProps>('BloomProgressiveBlurMaskV1')
+    : undefined;
+const AppleEffect =
+  Platform.OS === 'ios' ? optionalView<EffectProps>('BloomProgressiveBlurV1') : undefined;
+
 export function ProgressiveBlur({
   style,
   intensity = 5,
   direction = 'top',
+  blurTarget,
   ...rest
 }: ProgressiveBlurProps) {
   const { isDark } = useTheme();
   const surfaceFill = useSurfaceFill();
   const reduced = useReducedTransparency();
-  const anchor = direction === 'top' ? styles.anchorTop : styles.anchorBottom;
   const tint = isDark ? 'dark' : 'light';
-
-  // With no target in a separate window each Android BlurView paints a solid
-  // tint. Composite the same coverage steps in one native background shader.
-  const tintGradient = useMemo(() => {
-    if (Platform.OS !== 'android') return undefined;
-    const stops: string[] = [];
+  const fromBottom = direction === 'bottom';
+  const level = clampBackdropNumber(intensity, 5, 100);
+  // Accumulated opacity of the original layers at the anchored edge, applied to one effect.
+  const strength = 100 * (1 - (1 - level / 100) ** LAYER_HEIGHTS.length);
+  const tail = useMemo(
+    () => ({ experimental_backgroundImage: buildTailGradient(surfaceFill, direction) }),
+    [surfaceFill, direction],
+  );
+  const paint = !reduced && level > 0;
+  const fallback = useMemo(() => {
+    const stops = [];
     for (let i = LAYER_HEIGHTS.length - 1; i >= 0; i--) {
-      const color = androidBlurTint(tint, intensity, i + 1);
-      const start = LAYER_HEIGHTS[i + 1] ?? '0%';
-      stops.push(`${color} ${start}`, `${color} ${LAYER_HEIGHTS[i]}`);
+      const color = androidBlurTint(tint, level, i + 1);
+      stops.push(`${color} ${LAYER_HEIGHTS[i + 1] ?? '0%'}`, `${color} ${LAYER_HEIGHTS[i]}`);
     }
-    return `linear-gradient(to ${direction === 'top' ? 'bottom' : 'top'}, ${stops.join(', ')})`;
-  }, [direction, intensity, tint]);
+    return {
+      experimental_backgroundImage: `linear-gradient(to ${fromBottom ? 'top' : 'bottom'}, ${stops.join(', ')})`,
+    };
+  }, [fromBottom, level, tint]);
 
   return (
     <View {...rest} style={[styles.root, style]}>
-      {tintGradient ? (
-        <View style={[StyleSheet.absoluteFill, { experimental_backgroundImage: tintGradient }]} />
+      {paint && AndroidMask && blurTarget ? (
+        <AndroidMask style={StyleSheet.absoluteFill} fromBottom={fromBottom}>
+          <BlurView
+            style={StyleSheet.absoluteFill}
+            blurTarget={blurTarget}
+            blurMethod="dimezisBlurViewSdk31Plus"
+            intensity={strength}
+            blurReductionFactor={2 / PixelRatio.get()}
+            tint={tint}
+          />
+        </AndroidMask>
+      ) : paint && AppleEffect ? (
+        <AppleEffect
+          style={StyleSheet.absoluteFill}
+          strength={strength}
+          dark={isDark}
+          fromBottom={fromBottom}
+        />
+      ) : paint && Platform.OS === 'ios' ? (
+        // Older installed apps may not have the native masked effect yet.
+        LAYER_HEIGHTS.map((height) => (
+          <BlurView
+            key={height}
+            tint={tint}
+            intensity={level}
+            style={[styles.layer, fromBottom ? styles.bottom : styles.top, { height }]}
+          />
+        ))
       ) : (
-        LAYER_HEIGHTS.map((height) =>
-          reduced ? (
-            <View
-              key={height}
-              style={[
-                styles.layer,
-                anchor,
-                { height, backgroundColor: blurTintColor(tint, intensity) },
-              ]}
-            />
-          ) : (
-            <BlurView
-              key={height}
-              tint={tint}
-              intensity={intensity}
-              style={[styles.layer, anchor, { height }]}
-            />
-          ),
-        )
+        <View style={[StyleSheet.absoluteFill, fallback]} />
       )}
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          { experimental_backgroundImage: buildTailGradient(surfaceFill, direction) },
-        ]}
-      />
+      <View style={[StyleSheet.absoluteFill, tail]} />
     </View>
   );
 }
 
 ProgressiveBlur.displayName = 'ProgressiveBlur';
-
 const styles = StyleSheet.create({
-  root: {
-    // In the style object, not as a prop: RN-Web deprecated the `pointerEvents`
-    // prop and warns on every render when it is used.
-    pointerEvents: 'none',
-  },
-  layer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-  },
-  anchorTop: {
-    top: 0,
-  },
-  anchorBottom: {
-    bottom: 0,
-  },
+  root: { pointerEvents: 'none' },
+  layer: { position: 'absolute', left: 0, right: 0 },
+  top: { top: 0 },
+  bottom: { bottom: 0 },
 });

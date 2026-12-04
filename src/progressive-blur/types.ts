@@ -7,14 +7,13 @@
  * `index.web.tsx` itself on a web-platform Metro build), and so `TabBarBase`
  * can type its injected `Blur` component without importing either fork.
  */
+import type { BlurViewProps } from 'expo-blur';
 import type { ViewProps } from 'react-native';
 
 export type ProgressiveBlurProps = ViewProps & {
-  /**
-   * Blur strength at the anchored edge. Follows `expo-blur`'s 0–100 scale and
-   * is applied PER LAYER on native (see the native fork); the web fork maps it
-   * onto the single CSS blur radius that approximates the same stack.
-   */
+  /** Android source enclosing the content behind this band. Render the band as its sibling. */
+  blurTarget?: BlurViewProps['blurTarget'];
+  /** Strength at the anchored edge, on Expo's 0–100 scale. */
   intensity?: number;
   /** Which edge the blur is anchored to (strongest there, fading away). */
   direction?: 'top' | 'bottom';

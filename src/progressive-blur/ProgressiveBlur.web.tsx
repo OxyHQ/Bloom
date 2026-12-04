@@ -43,6 +43,7 @@ export function ProgressiveBlur({
   style,
   intensity = 5,
   direction = 'top',
+  blurTarget: _nativeSource,
   ...rest
 }: ProgressiveBlurProps) {
   const surfaceFill = useSurfaceFillRecipe();

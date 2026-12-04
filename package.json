@@ -4229,6 +4229,7 @@
     "android",
     "ios/lens",
     "ios/keyboard",
+    "ios/progressive-blur",
     "!ios/keyboard/__tests__",
     "BloomKeyboardContent.podspec",
     "expo-module.config.json",
