@@ -12,6 +12,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.background
@@ -348,10 +349,18 @@ fun ScrollArea(
   }
 }
 
+/** The edge a `.safeAreaInset(edge, view)` pins its view at. */
+enum class InsetEdge { top, bottom }
+
 /** `ScrollView { … }`: a vertical scroll of a column. */
 @Composable
 fun ScrollView(
   modifier: Modifier = Modifier,
+  // `.safeAreaInset(.bottom, view, spacing)`: the view pinned at the scroll's `insetEdge`; the content
+  // is inset by its measured height and the spacing, so it scrolls clear of it.
+  insetEdge: InsetEdge = InsetEdge.bottom,
+  inset: (@Composable () -> Unit)? = null,
+  insetSpacing: Dp = 0.dp,
   // `.contentView { v in … }`: the layout of the view inside the content container (its padding,
   // its spacing and alignment), as React Native's `contentContainerStyle` holds it.
   contentModifier: Modifier = Modifier,
@@ -384,16 +393,39 @@ fun ScrollView(
     previousInset[0] = inset
     layout(child.width, child.height) { child.place(0, 0) }
   } else Modifier
+  var insetHeight by remember { mutableStateOf(0) }
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val room = if (inset == null) 0.dp else with(density) { insetHeight.toDp() } + insetSpacing
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
-    Column(modifier.fillMaxSize().then(followEnd).verticalScroll(scrolled)) {
-      androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top - chrome.underlay))
-      Column(
-        Modifier.fillMaxWidth().then(contentModifier),
-        verticalArrangement = Arrangement.spacedBy(contentSpacing),
-        horizontalAlignment = across,
-        content = content,
-      )
-      androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.bottom))
+    Box(modifier.fillMaxSize()) {
+      Column(Modifier.fillMaxSize().then(followEnd).verticalScroll(scrolled)) {
+        androidx.compose.foundation.layout.Spacer(
+          Modifier.height(chrome.top - chrome.underlay + if (insetEdge == InsetEdge.top) room else 0.dp),
+        )
+        Column(
+          Modifier.fillMaxWidth().then(contentModifier),
+          verticalArrangement = Arrangement.spacedBy(contentSpacing),
+          horizontalAlignment = across,
+          content = content,
+        )
+        androidx.compose.foundation.layout.Spacer(
+          Modifier.height(chrome.bottom + if (insetEdge == InsetEdge.bottom) room else 0.dp),
+        )
+      }
+      if (inset != null) {
+        // Above the screen's chrome at the same edge: the bar the screen keeps there stays in front.
+        Box(
+          Modifier.align(if (insetEdge == InsetEdge.top) Alignment.TopCenter else Alignment.BottomCenter)
+            .fillMaxWidth()
+            .padding(
+              top = if (insetEdge == InsetEdge.top) chrome.top - chrome.underlay else 0.dp,
+              bottom = if (insetEdge == InsetEdge.bottom) chrome.bottom else 0.dp,
+            )
+            .onSizeChanged { insetHeight = it.height },
+        ) {
+          inset()
+        }
+      }
     }
   }
 }

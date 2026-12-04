@@ -7768,6 +7768,32 @@ impl<'a> Emitter<'a> {
                 content_margins.push(self.layout_modifier("ScrollView", "padding", m));
                 continue;
             }
+            // `.safeAreaInset(.bottom, view, spacing)`: the view pinned at the scroll's edge, the content
+            // inset by its measured height (and the spacing), so it scrolls clear of it. A `ScrollView`'s;
+            // the other scrolls take it when they are drawn with the same parameters.
+            if *name == "safeAreaInset" || *name == "safeAreaBar" {
+                if node != "ScrollView" || *name == "safeAreaBar" {
+                    self.unsupported(m.callee.span, format!("`.{name}` on `{node}`"));
+                    continue;
+                }
+                let (edge, view, spacing) = match m.args.as_slice() {
+                    [e, v] | [e, v, _] => (e, v, m.args.get(2)),
+                    _ => {
+                        self.unsupported(m.callee.span, "`.safeAreaInset` other than `(edge, view, spacing)`");
+                        continue;
+                    }
+                };
+                let ExprKind::ImplicitMember(edge) = &edge.value.kind else {
+                    self.unsupported(edge.value.span, "an inset edge that is not a token");
+                    continue;
+                };
+                args.push(format!("insetEdge = InsetEdge.{}", edge.name));
+                args.push(format!("inset = {}", self.view_arg(&view.value, indent)));
+                if let Some(spacing) = spacing {
+                    args.push(format!("insetSpacing = {}", self.token_or_expr("VStack", "spacing", &spacing.value)));
+                }
+                continue;
+            }
             // `.scrollbar(.never)`: the platform's scroll indicator hidden. Compose draws none, so
             // `never` is what it does; an indicator shown (`scroll`, `hover`, `always`) is not yet.
             if node == "ScrollArea" && *name == "scrollbar" {

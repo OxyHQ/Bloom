@@ -1,0 +1,9 @@
+// `.safeAreaInset(edge, view, spacing)` on a scroll: the view pinned at the edge, the content inset by it.
+public struct Filtered: View {
+  public var body: some View {
+    ScrollView {
+      VStack { Text("rows") }
+    }
+    .safeAreaInset(.bottom, Text("footer"), .md)
+  }
+}
