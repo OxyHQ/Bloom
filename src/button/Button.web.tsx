@@ -1,3 +1,4 @@
+import { buttonMenuTint, usePublishMenuTriggerTint } from '../floating/menu-trigger-tint';
 import { useSurfacePresence } from '../surface/use-surface-presence';
 import { GlyphAttention } from './GlyphAttention';
 import { resolveButtonOverrides } from './shared';
@@ -519,6 +520,14 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       ],
     );
     const palette = paintRecipe.paint.palette;
+    usePublishMenuTriggerTint(
+      buttonMenuTint(
+        appearance,
+        tone,
+        paintRecipe.current.palette.rest.background,
+        fill ?? colorsProp?.background,
+      ),
+    );
     const disabledPresence = disabled && !loading ? (palette.disabledOpacity ?? 1) : 1;
     const presence = useSurfacePresence(disabledPresence);
     const setVisualRoot = useCallback(
