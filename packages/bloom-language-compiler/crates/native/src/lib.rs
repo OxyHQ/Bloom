@@ -24,8 +24,8 @@ use bloom_lang::ast::*;
 
 pub mod android;
 pub mod kotlin;
-pub mod swift;
 mod sheet;
+pub mod swift;
 mod view_chain;
 
 /// `text` with each whole identifier `name` replaced by `with`.

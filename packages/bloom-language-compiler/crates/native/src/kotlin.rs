@@ -5608,6 +5608,10 @@ impl<'a> Emitter<'a> {
             return Some(drawn);
         }
         let chain = unwind(e)?;
+        if chain.name == "BottomSheet" && !self.decls.views.contains_key(chain.name) {
+            // A BottomSheet describes content for its presenting view's .sheet modifier.
+            return Some(String::new());
+        }
         for call in &chain.variants {
             self.untyped_variant(call, false);
         }
@@ -5703,6 +5707,7 @@ impl<'a> Emitter<'a> {
         let p = pad(indent);
         // Effects ride on the view: emitted beside it, in the same composable.
         let mut effects = String::new();
+        let mut presentations = String::new();
         let mut identity: Option<String> = None;
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
         let mut screen_mods: Vec<(&str, &Call)> = Vec::new();
@@ -5783,6 +5788,7 @@ impl<'a> Emitter<'a> {
         let outer_anchor = std::mem::replace(&mut self.rotation_anchor, anchor);
         for (name, call) in &chain.mods {
             match *name {
+                "sheet" => presentations.push_str(&self.sheet_presentation(call, indent)),
                 "borderStyle"
                     if let [a] = call.args.as_slice()
                         && let ExprKind::ImplicitMember(m) = &a.value.kind =>
@@ -6063,6 +6069,7 @@ impl<'a> Emitter<'a> {
         } else {
             self.screen_chrome(chain.name, &screen_mods, drawn, indent)
         };
+        let drawn = drawn + &presentations;
         let drawn = match identity {
             Some(k) => {
                 let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
@@ -6071,6 +6078,46 @@ impl<'a> Emitter<'a> {
             None => drawn,
         };
         Some(format!("{on_back}{drawn}{effects}"))
+    }
+
+    fn sheet_presentation(&mut self, call: &Call, indent: usize) -> String {
+        let p = pad(indent);
+        let sheet = match crate::sheet::Presentation::parse(call) {
+            Ok(sheet) => sheet,
+            Err(what) => return format!("{p}{}\n", self.unsupported(call.callee.span, what)),
+        };
+        let on_close = match sheet.on_dismiss {
+            None => "{ _ -> }".to_string(),
+            Some(e) if matches!(e.kind, ExprKind::None) => "{ _ -> }".to_string(),
+            Some(e) => format!("{{ _ -> ({})() }}", self.press_action(e)),
+        };
+        let detached = match sheet.detached {
+            None => "false".to_string(),
+            Some(None) => "true".to_string(),
+            Some(Some(value)) => self.expr(value),
+        };
+        let mut args = vec![
+            format!("open = {}", self.expr(sheet.open)),
+            format!("onOpenChange = {on_close}"),
+            format!("detached = {detached}"),
+        ];
+        if let Some(label) = sheet.label {
+            args.push(format!("label = {}", self.expr(label)));
+        }
+        if let Some(material) = sheet.material {
+            args.push(format!("material = SheetMaterial.{material}"));
+        }
+        if !sheet.show_drag_indicator {
+            args.push("showDragIndicator = false".to_string());
+        }
+        let mut body = String::new();
+        for arg in &sheet.body.args {
+            body.push_str(&self.view_stmt(&arg.value, indent + 1, None));
+        }
+        if let Some(content) = &sheet.body.trailing {
+            body.push_str(&self.view_block(&content.body, indent + 1, None));
+        }
+        format!("{p}BloomSheet({}) {{\n{body}{p}}}\n", args.join(", "))
     }
 
     /// The first node `e` builds (outside its closures) that the runtime does not draw, and where.
