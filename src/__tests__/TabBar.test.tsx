@@ -1,4 +1,3 @@
-import { resolveSurfaceFill, resolveSurfaceTint } from '../surface/shared';
 import React from 'react';
 import type { ReactTestInstance } from 'react-test-renderer';
 import { Platform } from 'react-native';
@@ -8,7 +7,7 @@ import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import type { ThemeColors } from '../theme/types';
 import { useTheme } from '../theme/use-theme';
 import { SurfaceLevelProvider, useSurfaceFill, surfaceFillOn } from '../styles/surface-levels';
-import { compositeOnto, resolveSurfaceTint } from '../surface/shared';
+import { compositeOnto, resolveSurfaceFill, resolveSurfaceTint } from '../surface/shared';
 import { TabBar, TabBarButton } from '../tab-bar';
 import { ScreenContext, type ScreenContextValue } from '../screen/context';
 import { TabBarGlyph } from '../tab-bar/glyph';
