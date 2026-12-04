@@ -233,6 +233,10 @@ const ICON_ALIASES: &[(&str, &str)] = &[("verified", "verifiedBadge"), ("verifie
 /// The nodes whose first parameter is an icon component, which take a glyph by name.
 pub(crate) const ICON_NODES: &[&str] = &["Icon", "IconCircle", "Action", "GroupedSectionIcon"];
 
+/// The modifiers whose first value is an icon component (`.icon(.robot2)`, spec `IconComponent`): the
+/// glyph by name, as the nodes of `ICON_NODES` take it.
+pub(crate) const ICON_MODIFIERS: &[&str] = &["icon", "activeIcon", "trailingIcon", "primaryAction"];
+
 /// Whether `component` (`RiHeartLine`) is a glyph of Bloom's icon set.
 pub fn icon_exists(component: &str) -> bool {
     crate::icons::ICONS.binary_search(&component).is_ok()
@@ -385,6 +389,14 @@ impl Lowering<'_> {
             && let Some(glyph) = self.glyph(&first.value)
         {
             // (`glyph` recorded each icon member it read)
+            first.value = glyph;
+            return;
+        }
+        // `.icon(.robot2)`, `.trailingIcon(.arrowRight)`: the glyph a modifier takes by its name.
+        if matches!(&c.callee.kind, ExprKind::Field(_, member) if ICON_MODIFIERS.contains(&member.name.as_str()))
+            && let Some(first) = c.args.first_mut().filter(|a| a.label.is_none())
+            && let Some(glyph) = self.glyph(&first.value)
+        {
             first.value = glyph;
             return;
         }

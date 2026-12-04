@@ -622,6 +622,11 @@ const NODES: &[&str] = &[
     "FAB",
     "BottomToolbar",
     "ToolbarGroup",
+    "Skeleton",
+    "SkeletonGroup",
+    "Badge",
+    "Chip",
+    "EmptyState",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -717,6 +722,12 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Item", "iconSize") => "IconSize",
         ("Item", "iconForeground") => "Colors",
         ("Icon" | "IconCircle", "size") => "IconSize",
+        ("Badge", "size") => "BadgeSize",
+        ("Chip", "size") => "ChipSize",
+        ("Badge", "style") => "BadgeStyle",
+        ("Chip", "style") => "ChipStyle",
+        ("EmptyState", "style") => "EmptyStateStyle",
+        ("EmptyState", "media") => "EmptyStateMedia",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Button", "linkTone") => "LinkTone",
@@ -7454,6 +7465,19 @@ impl<'a> Emitter<'a> {
                     children.push(&a.value);
                     continue;
                 }
+                // `Chip("Swift")`: the label; any views (`Chip(Icon(.star), Text("Swift"))`) its content.
+                ("Chip", None) if matches!(self.ty_of(&a.value), Some(Ty::Str)) => {
+                    positional += 1;
+                    args.push(format!("label = {}", self.expr(&a.value)));
+                    continue;
+                }
+                // `EmptyState("Title", Text("…"))`: the title, then the views between the explanation
+                // and the actions; `SkeletonGroup(shapes…)`: its shapes.
+                ("Chip" | "EmptyState" | "SkeletonGroup", None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    positional += 1;
+                    children.push(&a.value);
+                    continue;
+                }
                 // `Card(VStack { … })`: its views are its content.
                 ("Card", None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
                     positional += 1;
@@ -7879,6 +7903,36 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 args.push(format!("labels = DatePickerLabels({})", fields.join(", ")));
+                continue;
+            }
+            // What the display nodes do not draw yet is reported, not left for Gradle to find.
+            if matches!(
+                (node, *name),
+                ("Badge", "color" | "placement")
+                    | ("Chip", "hue")
+                    | ("EmptyState", "suggestions" | "suggestionsLabel")
+            ) {
+                self.unsupported(m.callee.span, format!("{node}'s `.{name}`"));
+                continue;
+            }
+            // `.onClose { remove() }`, `.onClose(remove, "Remove tag")`: a remove button and its name.
+            if node == "Chip" && *name == "onClose" {
+                let action = match m.trailing.as_deref() {
+                    Some(c) => self.closure(c),
+                    None => arg.map(|a| self.press_action(&a.value)).unwrap_or_default(),
+                };
+                args.push(format!("onClose = {action}"));
+                if let Some(label) = m.args.get(1) {
+                    args.push(format!("closeLabel = {}", self.expr(&label.value)));
+                }
+                continue;
+            }
+            // `.action(Button("Retry").onPress { … })`: a button view, drawn in its place.
+            if node == "EmptyState" && matches!(*name, "action" | "secondaryAction" | "illustration" | "caption") {
+                if let Some(a) = arg {
+                    let view = self.view_arg(&a.value, indent);
+                    args.push(format!("{name} = {view}"));
+                }
                 continue;
             }
             // A TrustBadge's press is a button's tap: no hold or double tap of its own.
