@@ -31,3 +31,56 @@ fn standalone_app_builds_a_dom_entry_point_without_installing_a_host() {
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("cannot be combined"));
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// An app that keeps its settings, localizes its text and names a web alternative of a file builds for
+/// the DOM in an empty directory: no `node_modules` above it, no symlink to the language, no React.
+#[test]
+fn a_dom_build_resolves_the_text_helpers_the_stores_the_alternatives_and_the_catalogs_by_itself() {
+    let dir = std::env::temp_dir().join(format!("bloom-dom-isolated-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let new = bloom(&dir, &["new", "Notes"]);
+    assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
+    let app = dir.join("Notes");
+    fs::remove_dir_all(app.join("Tests")).ok();
+    let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
+    let kept: Vec<&str> = manifest.lines().filter(|l| !l.contains(".tests(")).collect();
+    fs::write(app.join("Package.bloom"), kept.join("\n") + "\n").unwrap();
+    fs::write(
+        app.join("Sources/Notes/App.bloom"),
+        "public struct App: View {\n  public var body: some View {\n    VStack {\n      Text(String(localized: \"greeting\"))\n      Text(Settings.theme)\n      Text(Remembered.theme)\n    }\n  }\n}\n",
+    )
+    .unwrap();
+    // A file of the app's with a web alternative (the default one reaches the device's stores), and one
+    // with none that keeps its value in the standard library's `KeyValueStore`.
+    fs::write(
+        app.join("Sources/Notes/Settings.bloom"),
+        "public enum Settings {\n  public static var theme: String { KeyValueStore(name: \"native-only\").string(\"theme\") ?? \"native\" }\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        app.join("Sources/Notes/Settings.web.bloom"),
+        "public enum Settings {\n  public static var theme: String { \"web alternative\" }\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        app.join("Sources/Notes/Remembered.bloom"),
+        "public enum Remembered {\n  public static var theme: String { KeyValueStore(name: \"settings\").string(\"theme\") ?? \"light\" }\n}\n",
+    )
+    .unwrap();
+    fs::create_dir_all(app.join("Resources/Localizable")).unwrap();
+    fs::write(app.join("Resources/Localizable/en.json"), "{\"greeting\": \"Hello from the catalog\"}\n").unwrap();
+    let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
+    // The catalog is registered, the file's web alternative is the file, and the store is `localStorage`.
+    assert!(js.contains("Hello from the catalog"), "the catalogs were not registered");
+    assert!(js.contains("web alternative") && !js.contains("native-only"), "the web alternative was not taken");
+    assert!(js.contains("localStorage"), "the stores have no web backend");
+    for path in ["node_modules", "package.json"] {
+        assert!(!app.join(path).exists(), "{path} leaked into the build");
+    }
+    // The language's text helpers are the compiler's own copy, beside the runtime.
+    assert!(app.join(".bloom/build-dom/.bloom/dom/text/text.ts").is_file());
+    fs::remove_dir_all(dir).unwrap();
+}

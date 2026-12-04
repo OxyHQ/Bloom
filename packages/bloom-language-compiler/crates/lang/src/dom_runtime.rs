@@ -67,8 +67,17 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("menu.ts", include_str!("../../../../bloom-language/src/dom/menu.ts")),
 ];
 
+/// The language's string helpers (the strings and their break table, nothing of the UI): what the
+/// standard library's `text.ts` re-exports. A DOM build bundles the compiler's copy, under
+/// [`TEXT_DIR`], so an app with no `node_modules` resolves it.
+pub const TEXT: &str = "@oxy.so/bloom-language/text";
+
+/// Where the embedded copy of [`TEXT`] is, beside the runtime's files.
+const TEXT_DIR: &str = "text";
+
 /// Each published specifier and the file of the embedded copy it resolves to in a DOM build.
-pub const SPECIFIERS: &[(&str, &str)] = &[(MODULE, "index.ts"), (GLYPHS, "glyphs.generated.ts")];
+pub const SPECIFIERS: &[(&str, &str)] =
+    &[(MODULE, "index.ts"), (GLYPHS, "glyphs.generated.ts"), (TEXT, "text/text.ts")];
 
 /// The stylesheet's module (`STYLESHEET`, the CSS as a `String.raw` template, which the React
 /// host injects).
@@ -91,10 +100,19 @@ pub fn dir(root: &Path) -> PathBuf {
 pub fn ensure(root: &Path) -> std::io::Result<PathBuf> {
     let dir = dir(root);
     std::fs::create_dir_all(&dir)?;
-    for (name, contents) in SOURCES.iter().copied().chain([("bloom.css", stylesheet())]) {
-        let path = dir.join(name);
+    let text = crate::stdlib::LANGUAGE_TEXT.iter().map(|(name, contents)| (format!("{TEXT_DIR}/{name}"), *contents));
+    let files = SOURCES
+        .iter()
+        .map(|(name, contents)| (name.to_string(), *contents))
+        .chain([("bloom.css".to_string(), stylesheet())])
+        .chain(text);
+    for (name, contents) in files {
+        let path = dir.join(&name);
         if std::fs::read_to_string(&path).ok().as_deref() == Some(contents) {
             continue;
+        }
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
         }
         std::fs::write(&path, contents)?;
     }

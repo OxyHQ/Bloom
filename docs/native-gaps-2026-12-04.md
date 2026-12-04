@@ -22,6 +22,7 @@ smallest reproduction and the shape of the fix, so the next person starts from i
 | Gemies 18 (all but the composer) and 24: the Kotlin backend does not draw `EmptyState`, `Skeleton`, `SkeletonGroup`, `Badge` or `Chip`; `robot2` is not in the set; an icon cannot be written where a modifier takes one (`.icon(.robot2)` is `B0212`) | The five nodes are drawn (`ui/Display.kt`) with the options listed in `changes/compiler-kotlin-display-nodes.md`; the rest of their options are reported when the file is emitted. `.icon`, `.activeIcon`, `.trailingIcon` and `.primaryAction` take a glyph by its name. `robot2` and `robot2Fill` were already in the set (`Icons.robot2`): a golden holds them. **Not run on a device; the DOM draws none of them yet.** | `tests/golden/display_nodes.{bloom,kt}`, `view_alias_node_name.kt`; Gradle compile |
 | Gemies 18 (the composer) and the known Alia composer bug (`controlSize` 36 and `outerDiscSize` 44 made the main button larger): `ChatComposer` is not drawn on Kotlin | `ChatComposer($draft, { onSend, onMicPress, placeholder, maxLines, autoGrow, disabled })` is the compiled composer (voice, field and send as discs of one size, the microphone taking the send's slot while the draft is empty). The sizes come from one source (`ComposerBar.bloom`: `outerDiscSize = controlSize + 2 * capsuleInset`, `controlEdge`, `outerDiscEdge`) and every circular control of a bar takes the bar's edge. **Not run on a device. `CompactComposer`, the banner, attachments, suggestions and voice recording of the React Native `ChatComposer` are not drawn; the DOM reports `ChatComposer` (it draws `Composer`).** | `composer_backend::every_circular_control_of_a_bar_has_the_bars_one_edge`, `…::chat_composer_is_the_same_compiled_composer_with_its_own_option_names`, `tests/golden/chat_composer.{bloom,kt}`; DOM `composer.test.ts` geometry; `src/__tests__/composer-bar-geometry.test.ts`; Gradle compile |
 | Gemies 1 (last part) and 26: nothing in `.bloom` can say the device must not vibrate | `.haptics(Bool)` is an environment value of the language (spec `modifiers.haptics`, `Node.haptics`): React draws Bloom's `BloomHapticsProvider` around the view, Kotlin a `BloomHaptics` scope that every vibration of the runtime (the long press, the selection tick and the material's press) asks, SwiftUI `.environment(\.bloomHapticsEnabled, …)` (`HapticModifier` already read it), and the DOM nothing (the web has no haptic: `m$haptics` returns the node). A value of the app (the person's setting) or a literal; `true` is the default again for a view inside one that said `false`. **Swift was emitted, not compiled; nothing was run on a device.** | `haptics-modifier.test.tsx` (React), `kotlin_haptics.rs` (Kotlin and Swift emit, every vibration behind the scope), `dom.rs::haptics_is_a_modifier_the_web_has_nothing_to_draw_for`; Gradle compile |
+| Gemies 5, 6, 7 and 9: the DOM build needs `bun install` for `@oxy.so/bloom-language/text`, reaches React through `KeyValueStore`, ignores `X.web.bloom` and does not register the `Resources/Localizable` catalogs | The DOM build resolves `@oxy.so/bloom-language/text` to the compiler's own copy (`.bloom/dom/text/`, no symlink, no `node_modules`); the bundle takes a `.web.ts` file where there is one (`native-storage.web.ts`, so the stores keep their values in `localStorage`) and a native module's TurboModule spec is `null` there; a reached `X.bloom` is read from its `X.web.bloom` alternative; the catalogs are registered (they already were in this branch: held by the test). | `standalone_web::a_dom_build_resolves_the_text_helpers_the_stores_the_alternatives_and_the_catalogs_by_itself` (an empty directory, no `node_modules` above it) |
 | Oxy G5: two `?.` bindings in one `guard` break the TypeScript | The in-place clause closed one parenthesis too many (and the await form one too many). | `guard_optional_chain.rs` (fails without the fix) |
 | Oxy G6: a struct with no fields and an explicit `init() {}` | `self` is the `data object`. | `kotlin_empty_struct_init.rs`; Gradle compile |
 | Oxy G7: `error as? HTTPError` never matches on Kotlin | `as?` goes through the type's `cast`, as `catch let e as HTTPError` does. | `kotlin_error_cast.rs`; Gradle compile |
@@ -70,25 +71,22 @@ and a `.native` target's are declarations of Kotlin/Swift functions with no Type
 * A native Kotlin module that needs a Gradle library (the hybrid build reads them with
   `native_dependencies`) has none in the standalone project.
 
-### The DOM build (Gemies 5 to 11)
+### The DOM build (Gemies 5 to 11): what is still open
 
-Not started. Each of these reproduces on `bloom build web --renderer dom` of a package with
-`String(localized:)`, `KeyValueStore`, a `PreferenceStorage.web.bloom` beside `PreferenceStorage.bloom`, and a
-view with `.title`, `.toolbarLeading`, `.colorPreset` and a `NavigationStack`:
+Gemies 5 to 9 are closed (see the table). Still open, each reproducing on `bloom build web --renderer dom` of a
+package with a view that has:
 
-1. `Could not resolve: "@oxy.so/bloom-language/text"`: `.bloom/std/Bloom/text.ts` re-exports from the
-   npm package, so a package with no `node_modules` fails. The DOM build should write the module it
-   needs into `.bloom/std` as it does the runtime.
-2. `KeyValueStore` reaches React Native (`BloomStorage` through the TurboModule registry): the DOM
-   needs a `localStorage` backend for the standard library's `Storage`.
-3. `X.web.bloom` alternatives are not taken by the DOM renderer (the platform alternative is chosen
-   for the TypeScript build only).
-4. The `Resources/Localizable` catalogs are not registered by the DOM build (Android's
-   `registerBundledCatalogs` has no twin).
-5. `.title`, `.toolbarLeading`, `.colorPreset`, `NavigationStack` and an `@Observable` bound in the body
-   are `B0960`/`B0961` errors or a warning that does nothing; the page does not follow the app's accent
-   or scheme.
-6. `.frame(maxWidth: "640")` draws a column of about 372 px.
+1. `.title("…")`, `.toolbarLeading { … }` on a page: `.title` only warns (`Bloom DOM: .title() does nothing on
+   this node`) and `.toolbarLeading` is `B0960`; a page's chrome is `TopToolbar` on the DOM, which the screen
+   modifiers do not feed yet (the Kotlin backend draws them through `ScreenChrome`).
+2. `.colorPreset(prefs.colorPreset).colorScope(prefs.colorScope)`: `.colorScope` is `B0960`, and the page draws
+   with the default theme. The DOM runtime's styles are generated for one palette (`styles.generated.ts`); a preset
+   needs the theme engine's palette written as CSS variables on the scope's element.
+3. `NavigationStack`, `Tabs`, `Avatar`, `EmptyState` (and `Skeleton`, `Badge`, `Chip`) are `B0960` one by one:
+   the DOM runtime has none of them (Kotlin draws them all since this branch), so Activity, Gemies and Alia have
+   no web from one `.bloom`. `NavigationStack` and `Tabs` need a history-backed stack and a tab host.
+4. A view that binds an `@Observable` in its body, or reads `@Environment(\.openURL)` in an `App`: `B0961`.
+5. `.frame(maxWidth: "640")` draws a column of about 372 px (undiagnosed).
 
 ### Not asked for here
 
