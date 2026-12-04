@@ -271,27 +271,31 @@ private fun Modifier.bloomLens(value: GlassValue, corner: Dp): Modifier = compos
   val shape = remember { RectF() }
   this
     .lensPress(jelly, value.interactive) { frame++ }
-    .drawBehind {
+    .drawWithContent {
       frame.let { }
       val canvas = drawContext.canvas.nativeCanvas
-      if (!canvas.isHardwareAccelerated) {
-        // A software capture (a bitmap of the view) cannot run the engine's shaders.
-        drawRect(Color(backing))
-        return@drawBehind
-      }
-      lens.draw(canvas, size.width, size.height, cornerPx, backing, dark, trigger, shape)
-    }
-    .graphicsLayer {
-      // Pressed, the content follows the lens's shape (the base's `dispatchDraw`).
-      frame.let { }
       val w = size.width
       val h = size.height
-      if (jelly.isSettled || w <= 0f || h <= 0f || shape.isEmpty) return@graphicsLayer
-      scaleX = shape.width() / w
-      scaleY = shape.height() / h
-      translationX = shape.left
-      translationY = shape.top
-      transformOrigin = TransformOrigin(0f, 0f)
+      if (!canvas.isHardwareAccelerated || w <= 0f || h <= 0f) {
+        drawRect(Color(backing))
+        drawContent()
+        return@drawWithContent
+      }
+      // The lens computes its deformed bounds during this draw. Paint the entire
+      // contents, including decorations beyond the edge, in those very bounds.
+      lens.draw(canvas, w, h, cornerPx, backing, dark, trigger, shape)
+      if (jelly.isSettled || shape.isEmpty) {
+        drawContent()
+      } else {
+        val saved = canvas.save()
+        try {
+          canvas.translate(shape.left, shape.top)
+          canvas.scale(shape.width() / w, shape.height() / h)
+          drawContent()
+        } finally {
+          canvas.restoreToCount(saved)
+        }
+      }
     }
 }
 
@@ -587,7 +591,7 @@ private class WindowSurface(val density: Float) {
   val jelly = GlassJelly()
   val renderer = GlassRenderer(density, density * FIELD_STEP)
   val state = GlassSurfaceState()
-  val content = RenderNode("BloomMaterial.windowContent")
+  val content = RenderNode("BloomMaterial.windowContent").apply { clipToBounds = false }
   val rect = RectF()
   var corner: Float? = null
   var dark = false
