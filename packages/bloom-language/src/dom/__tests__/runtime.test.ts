@@ -102,8 +102,10 @@ import {
 } from '../index';
 import { installConstructedStyleSheets } from '../../../../../src/__tests__/support/constructed-style-sheets';
 import { $reactView, BloomDomHost } from '../react';
+import * as domPaint from '../paint';
 import {
   BloomThemeContext,
+  ThemeScopeContext,
   buildTheme,
   resolveButtonPalette,
   resolveSurfaceLayer,
@@ -1288,6 +1290,122 @@ describe('a view exported to React ($reactView)', () => {
       expect(css).toContain(`--bl-b-solid-accent-d:${button.disabled.background};`);
     }
     await act(async () => root.unmount());
+  });
+  test.each(['light', 'dark'] as const)(
+    'reuses %s surface paints across roots and remounts',
+    async (mode) => {
+      const theme = buildTheme('gemies', mode);
+      const context = {
+        theme,
+        mode,
+        colorPreset: 'gemies' as const,
+        setColorPreset() {},
+        setMode() {},
+        resetTheme() {},
+      };
+      const Controller = $reactView(() => Button(Text('Open')));
+      function panel(fill: string, level: 1 | 2 = 1) {
+        return createElement(
+          BloomThemeContext.Provider,
+          { value: context },
+          createElement(SurfaceLevelProvider, { fill, level, children: createElement(Controller) }),
+        );
+      }
+      const first = host();
+      const second = host();
+      const root1 = createRoot(first);
+      const root2 = createRoot(second);
+      const read = (element: Element) =>
+        element.querySelector<HTMLElement>('[data-bloom-dom]')!.dataset.bloomDomPalette!;
+      const calculate = jest.spyOn(domPaint, 'domStyleParts');
+      try {
+        await act(async () => root1.render(panel('#223344')));
+        const shared = read(first);
+        const calculated = calculate.mock.calls.length;
+        expect(calculated).toBeGreaterThan(1); // the base sheet and its button variant
+        await act(async () => root2.render(panel('#223344')));
+        expect(read(second)).toBe(shared);
+        expect(calculate).toHaveBeenCalledTimes(calculated);
+        await act(async () => root1.render(null));
+        expect(document.getElementById(`bloom-dom-${shared}`)).not.toBeNull();
+        await act(async () => root2.render(null));
+        expect(document.getElementById(`bloom-dom-${shared}`)).toBeNull();
+        await act(async () => root1.render(panel('#223344')));
+        expect(read(first)).toBe(shared);
+        expect(calculate).toHaveBeenCalledTimes(calculated);
+        await act(async () => root2.render(panel('#223344', 2)));
+        expect(read(second)).not.toBe(shared);
+        await act(async () => root2.render(panel('#abcdef')));
+        expect(read(second)).not.toBe(shared);
+        // A changing custom fill cannot retain an unlimited collection of CSS.
+        for (let shade = 0; shade < 12; shade++) {
+          await act(async () => root2.render(panel(`rgb(${shade}, 30, 50)`)));
+        }
+        await act(async () => root1.render(panel('#223344')));
+        expect(read(first)).toBe(shared); // still mounted after the recent-fill cache evicted it
+        await act(async () => root2.render(null));
+        await act(async () => root2.render(panel('#223344')));
+        expect(read(second)).not.toBe(shared); // a new host must recalculate an evicted fill
+      } finally {
+        calculate.mockRestore();
+        await act(async () => {
+          root1.unmount();
+          root2.unmount();
+        });
+      }
+    },
+  );
+  test('a different token scope or theme never reuses another root’s colors', async () => {
+    const first = host();
+    const second = host();
+    const root1 = createRoot(first);
+    const root2 = createRoot(second);
+    const colors = { '--custom-accent': '#f07028' };
+    const light = buildTheme('gemies', 'light');
+    const dark = buildTheme('blue', 'dark');
+    function scoped(theme: typeof light, vars: Record<string, string>) {
+      const palette = { theme, vars };
+      return createElement(
+        BloomThemeContext.Provider,
+        {
+          value: {
+            theme,
+            mode: theme.mode,
+            colorPreset: 'gemies',
+            setColorPreset() {},
+            setMode() {},
+            resetTheme() {},
+          },
+        },
+        createElement(
+          ThemeScopeContext.Provider,
+          { value: { ...palette, resolveMode: () => palette } },
+          createElement(CardComponent, { title: 'Device' }),
+        ),
+      );
+    }
+    function sheet(container: Element) {
+      const id = container.querySelector<HTMLElement>('[data-bloom-dom]')?.dataset.bloomDomPalette;
+      return document.getElementById(`bloom-dom-${id}`)?.textContent;
+    }
+    try {
+      await act(async () => {
+        root1.render(scoped(light, colors));
+        root2.render(scoped(dark, colors));
+      });
+      const original = sheet(first);
+      expect(original).toContain('color-scheme:light;');
+      expect(sheet(second)).toContain('color-scheme:dark;');
+      await act(async () => root2.render(scoped(light, { '--custom-accent': '#336699' })));
+      expect(sheet(second)).toContain('--custom-accent:#336699');
+      expect(sheet(first)).toBe(original);
+      expect(original).toContain('--custom-accent:#f07028');
+    } finally {
+      await act(async () => {
+        root1.unmount();
+        root2.unmount();
+      });
+    }
   });
   test('changing an embedded palette preserves the view and its controls', async () => {
     const container = host();

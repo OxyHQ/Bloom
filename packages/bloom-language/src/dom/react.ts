@@ -50,7 +50,16 @@ interface DomPalette {
 
 type HostSurface = ReturnType<typeof paint.useSurfaceSnapshot>;
 type SurfacePaint = { level: HostSurface['level']; fill: string };
-const palettes = new WeakMap<object, WeakMap<HostSurface, { fill: string; palette: DomPalette }>>();
+// A provider creates a new surface snapshot on mount. Only its resolved fill and
+// level enter domStyleParts. Keep recent paints within their actual theme and
+// token scope, so different panels and roots can reuse the same declarations.
+type SurfacePalette = SurfacePaint & { palette: DomPalette };
+interface ScopePalettes {
+  snapshot: WeakMap<HostSurface, SurfacePalette>;
+  recent: SurfacePalette[];
+}
+const palettes = new WeakMap<Theme, WeakMap<object, ScopePalettes>>();
+const MAX_SURFACE_PALETTES = 8;
 let nextPalette = 0;
 let systemPalette: DomPalette | undefined;
 
@@ -71,7 +80,21 @@ function createPalette(
   const tokens = theme
     ? `${root}{color-scheme:${mode};${paint.paintDeclarations(vars ?? {})}}`
     : FALLBACK_TOKENS;
-  return { preset, stylesheet: tokens + rules(), button: (style, tone) => rules({ style, tone }) };
+  const buttons = new Map<string, string>();
+  return {
+    preset,
+    stylesheet: tokens + rules(),
+    button(style, tone) {
+      const key = `${style}-${tone}`;
+      const saved = buttons.get(key);
+      if (saved !== undefined) return saved;
+      const css = rules({ style, tone });
+      // The paint spec defines a finite set of variants. Unknown pairs emit no
+      // CSS and never allocate cache entries.
+      if (css) buttons.set(key, css);
+      return css;
+    },
+  };
 }
 
 /** Cache by the resolved scope, so nested themes, custom seeds and their portalled controls match. */
@@ -82,17 +105,33 @@ function mountedPalette(
   mode = theme?.mode,
 ): DomPalette {
   if (!theme) return (systemPalette ??= createPalette('oxy'));
-  const key = vars ?? theme;
-  let surfaces = palettes.get(key);
-  if (!surfaces) palettes.set(key, (surfaces = new WeakMap()));
+  let scopes = palettes.get(theme);
+  if (!scopes) palettes.set(theme, (scopes = new WeakMap()));
+  const scope = vars ?? theme;
+  let surfaces = scopes.get(scope);
+  if (!surfaces) scopes.set(scope, (surfaces = { snapshot: new WeakMap(), recent: [] }));
   const fill = paint.resolveAmbientSurfaceFill(theme, surface, mode ?? theme.mode);
-  const saved = surfaces.get(surface);
-  if (saved?.fill === fill) return saved.palette;
-  const palette = createPalette(`scope-${++nextPalette}`, theme, vars, {
-    level: surface.level,
-    fill,
-  });
-  surfaces.set(surface, { fill, palette });
+  const level = surface.level;
+  // A live host keeps its identity even when a list has more unique surfaces
+  // than fit in the cache for freshly mounted providers.
+  const mounted = surfaces.snapshot.get(surface);
+  if (mounted?.fill === fill && mounted.level === level) return mounted.palette;
+  const recent = surfaces.recent;
+  const index = recent.findIndex((entry) => entry.level === level && entry.fill === fill);
+  if (index >= 0) {
+    const saved = recent[index]!;
+    if (index > 0) {
+      recent.splice(index, 1);
+      recent.unshift(saved);
+    }
+    surfaces.snapshot.set(surface, saved);
+    return saved.palette;
+  }
+  const palette = createPalette(`scope-${++nextPalette}`, theme, vars, { level, fill });
+  const entry = { level, fill, palette };
+  surfaces.snapshot.set(surface, entry);
+  recent.unshift(entry);
+  if (recent.length > MAX_SURFACE_PALETTES) recent.pop();
   return palette;
 }
 
