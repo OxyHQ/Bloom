@@ -48,11 +48,22 @@ The panel is UI and interaction state only. Sending, streaming, uploading and mo
 
 Both composers take the pair. `busy` **without** `onStop` draws no stop at all: a labelled control wired to nothing is worse than no control. It is the same shape `AgentChatComposer` already uses.
 
+## Composer
+
+Use `Composer` for a conversation. The app owns its draft and send action. The default chat layout grows up to `maxLines`. Pass `autoGrow={false}` for one visible line, including when the draft contains newlines.
+
+```tsx
+import { Composer } from '@oxy.so/bloom/composer';
+
+<Composer value={draft} onValueChange={setDraft} onSubmit={send} autoGrow maxLines={6} />
+```
+
 ## Exports
 
 | Export | What it is |
 |---|---|
-| `ComposerPanel` | The composer. |
+| `Composer` | The message field and its actions. |
+| `ComposerPanel` | The two-row agent panel. |
 | `ComposerAttachments` | `ComposerPanel` with a **simulated** sequential upload queue: files arriving with `progress: 0` land one after another. For demos and prototypes — real uploads pass their own `progress` to `ComposerPanel`. |
 | `ModelPicker` | The model picker on its own (provider rail, Quick Search, effort). |
 | `ComposerPanelStatusTab` | The status tab — branch, project folder, context meter. Pass it as `status`. |

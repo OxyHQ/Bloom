@@ -182,6 +182,7 @@ const SUBPATHS = /** @type {const} */ ([
   ['./composer-loader', 'composer-loader/index.ts'],
   // Voice mode: wave, controls and the full-surface overlay. Not web-forked.
   ['./voice', 'voice/index.ts'],
+  ['./composer', 'composer/index.ts'],
   ['./composer-panel', 'composer-panel/index.ts'],
   ['./questionnaire', 'questionnaire/index.ts'],
   ['./web-search', 'web-search/index.ts'],
@@ -497,6 +498,7 @@ const WEB_FORKED_SUBPATHS = new Set([
   './command',
   './motion',
   './composer-loader',
+  './composer',
   './composer-panel',
   './chat-composer',
   './agent-chat',

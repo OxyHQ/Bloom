@@ -432,11 +432,11 @@ export interface ComposerPillLabels {
   retry?: string;
 }
 
-export interface ComposerPillProps
+export interface ComposerProps
   extends KeyboardImageProps,
     ComposerPermissionProps,
     ComposerDockProps {
-  /** Use the messaging bar of ChatComposer with the same field, menus and actions. Defaults to 'pill'. */
+  /** Use the messaging bar of ChatComposer with the same field, menus and actions. Defaults to 'chat' for Composer and 'pill' for ComposerPill. */
   layout?: 'pill' | 'chat';
   /** With chat layout, the draft’s quote inside the messaging surface. */
   replyPreview?: ReactNode;
@@ -622,3 +622,6 @@ export interface ComposerStatusBarProps {
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
+
+/** The original pill entry uses the same properties as Composer. */
+export type ComposerPillProps = ComposerProps;

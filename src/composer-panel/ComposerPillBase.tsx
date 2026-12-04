@@ -560,8 +560,10 @@ export function ComposerPillBase({
     }),
     [labels],
   );
-  const placeholder = placeholderProp ?? messages.pillPlaceholder;
-  const compactPlaceholder = compactPlaceholderProp ?? messages.pillCompactPlaceholder;
+  const chat = layout === 'chat';
+  const placeholder = placeholderProp ?? (chat ? messages.message : messages.pillPlaceholder);
+  const compactPlaceholder =
+    compactPlaceholderProp ?? (chat ? placeholder : messages.pillCompactPlaceholder);
   const addMenu = useMemo(() => addMenuProp ?? composerAddMenu(messages), [addMenuProp, messages]);
   const effortLevels: ReadonlyArray<string> = effortLevelsProp ?? messages.effortLevels;
   const { width: windowWidth, fontScale } = useWindowDimensions();
@@ -711,7 +713,6 @@ export function ComposerPillBase({
     [palette, frosted],
   );
 
-  const chat = layout === 'chat';
   const chatHasContent = chat && !isComposerEmpty(text, attachments);
   const sendDisabled = disabled || (chat && !chatHasContent);
   const submit = useCallback(() => {

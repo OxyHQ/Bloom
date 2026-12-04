@@ -1544,6 +1544,25 @@
         "default": "./lib/commonjs/voice/index.js"
       }
     },
+    "./composer": {
+      "react-native": {
+        "types": "./lib/typescript/module/composer/index.d.ts",
+        "default": "./src/composer/index.ts"
+      },
+      "browser": {
+        "types": "./lib/typescript/module/composer/index.web.d.ts",
+        "import": "./lib/module/composer/index.web.js",
+        "require": "./lib/commonjs/composer/index.web.js"
+      },
+      "import": {
+        "types": "./lib/typescript/module/composer/index.d.ts",
+        "default": "./lib/module/composer/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/composer/index.d.ts",
+        "default": "./lib/commonjs/composer/index.js"
+      }
+    },
     "./composer-panel": {
       "react-native": {
         "types": "./lib/typescript/module/composer-panel/index.d.ts",
@@ -4819,6 +4838,9 @@
       ],
       "voice": [
         "./lib/typescript/module/voice/index.d.ts"
+      ],
+      "composer": [
+        "./lib/typescript/module/composer/index.d.ts"
       ],
       "composer-panel": [
         "./lib/typescript/module/composer-panel/index.d.ts"

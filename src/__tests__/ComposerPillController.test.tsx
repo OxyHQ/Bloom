@@ -12,6 +12,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 
+import { Composer } from '../composer';
 import { ComposerPanel, ComposerPill } from '../composer-panel';
 import type { ComposerPanelAttachment } from '../composer-panel';
 import { isComposerEmpty } from '../composer-panel/shared';
@@ -63,11 +64,12 @@ const photo: ComposerPanelAttachment = { id: 'p', name: 'Photo.png', kind: 'imag
 it('can hold a multiline draft in one visible line and enable growth on the same editor', () => {
   const text = 'first\nsecond\nthird';
   const draw = (autoGrow: boolean) => {
-    mount(<ComposerPill layout="chat" value={text} autoGrow={autoGrow} maxLines={2} />);
+    mount(<Composer value={text} autoGrow={autoGrow} maxLines={2} />);
   };
   draw(false);
   const field = container.querySelector('textarea')!;
   Object.defineProperty(field, 'scrollHeight', { configurable: true, value: 60 });
+  expect(field.placeholder).toBe('Message');
   expect(field.style.height).toBe('20px');
   draw(true);
   expect(container.querySelector('textarea')).toBe(field);
