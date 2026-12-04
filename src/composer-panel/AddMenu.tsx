@@ -1,3 +1,6 @@
+import { useDropdownMenu } from '../dropdown-menu/context';
+import { dismissTopFloatingSurface } from '../floating/escape-stack';
+import { IS_WEB } from '../styles/platform';
 import { useComposerButton, useComposerDropdown } from './context';
 import { COMPOSER_BUTTON_LAYOUT } from './button-layout';
 import React, { useEffect, useState } from 'react';
@@ -85,8 +88,9 @@ export function AddMenu({
     '--bloom-composer-ring': palette.focusRing,
   };
 
-  return (
+  const menu = (
     <D.DropdownMenu open={open} onOpenChange={setOpen}>
+      {IS_WEB && open ? <EditorMenuKeys /> : null}
       <D.DropdownMenuTrigger asChild label={labels.add}>
         <Button
           appearance={attachmentDisc ? 'solid' : 'subtle'}
@@ -111,6 +115,7 @@ export function AddMenu({
         side="top"
         align="start"
         sideOffset={8}
+        nativeFallback="anchored"
         alignRows
         testID={testID ? `${testID}-panel` : undefined}
         style={{ width: ADD_PANEL_WIDTH }}
@@ -155,6 +160,16 @@ export function AddMenu({
         })}
       </D.DropdownMenuContent>
     </D.DropdownMenu>
+  );
+
+  // A touch on the editor's own command should leave its selection and IME intact.
+  // React forwards events from the portaled menu to this scope as well as the trigger.
+  return IS_WEB ? (
+    <span style={{ display: 'contents' }} onPointerDownCapture={keepEditorFocus}>
+      {menu}
+    </span>
+  ) : (
+    menu
   );
 }
 
@@ -213,4 +228,42 @@ function AddMenuRow({
       {text}
     </D.DropdownMenuCheckboxItem>
   );
+}
+
+function keepEditorFocus(event: React.PointerEvent<HTMLSpanElement>) {
+  if (event.button !== 0 || !(event.target instanceof Element)) return;
+  const editor = event.currentTarget.ownerDocument.activeElement;
+  const dock = event.currentTarget.closest('[data-bloom-composer-dock],[data-bloom-composer-pill]');
+  if (
+    editor?.matches('textarea,input:not([type="button"]),[contenteditable="true"]') &&
+    dock?.contains(editor) &&
+    event.target.closest('button,[role^="menuitem"],[role="checkbox"],[role="radio"]')
+  )
+    event.preventDefault();
+}
+
+/** A touch leaves the IME in its editor. Route only menu keys before the editor handles them. */
+function EditorMenuKeys() {
+  const { anchorRef, focusIntent } = useDropdownMenu();
+  useEffect(() => {
+    const anchor = anchorRef.current as unknown as HTMLElement | null;
+    const dock = anchor?.closest<HTMLElement>('[data-bloom-composer-dock],[data-bloom-composer-pill]');
+    if (!dock) return;
+    const keyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229 || event.defaultPrevented ||
+          event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+          !(event.target instanceof HTMLElement) ||
+          !event.target.matches('textarea,input,[contenteditable="true"]')) return;
+      if (event.key === 'Escape') {
+        if (!dismissTopFloatingSurface()) return;
+      } else if (focusIntent && (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'Enter')) {
+        focusIntent.request(event.key === 'ArrowUp' ? 'last' : 'first');
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    dock.addEventListener('keydown', keyDown, true);
+    return () => dock.removeEventListener('keydown', keyDown, true);
+  }, [anchorRef, focusIntent]);
+  return null;
 }

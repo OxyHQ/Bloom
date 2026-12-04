@@ -82,6 +82,7 @@ const MenuBase: FC<IMenu> = ({
     content: {
       width: contentProps?.width,
       alignment: contentProps?.alignment,
+      anchorClearance: contentProps?.anchorClearance,
       fontFamily: contentProps?.fontFamily,
       config: contentProps?.config,
     },

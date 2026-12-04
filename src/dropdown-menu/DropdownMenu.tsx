@@ -28,6 +28,7 @@ import { BloomScope } from '../appearance';
 import React, { useCallback, useMemo, useRef, type ComponentRef, type ReactNode } from 'react';
 import type { PointerEvent, View } from 'react-native';
 
+import { MobilePopupSurface } from '../floating/MobilePopupSurface';
 import { SheetShell } from '../dialog/SheetShell';
 import { PopupPanel } from '../floating/PopupPanel';
 import { usePopupSurface } from '../platform-surface/context';
@@ -196,8 +197,25 @@ export function DropdownMenuTrigger({
     (React.isValidElement<{ onPress?: unknown; href?: string }>(children) &&
       (children.props.onPress != null || children.props.href != null));
 
-  const trigger = (
+  const lensHost = menu.lensHost && getNativeLens() ? menu.lensHost : null;
+  return (
     <TriggerSlot
+      renderSurface={
+        lensHost
+          ? (control) => (
+              <LensTrigger
+                lens={lensHost}
+                opensOnTap={!disabled && (menu.activation !== 'hover' || !primaryAction)}
+                triggerLens={lensTrigger || lensTone === 'primary' || lensTint != null}
+                tone={lensTone}
+                tint={lensTint}
+                fillAnchor
+              >
+                {control}
+              </LensTrigger>
+            )
+          : undefined
+      }
       asChild={asChild}
       pressTrigger={pressTrigger}
       onPrimaryOpenChange={menu.onPrimaryOpenChange}
@@ -238,18 +256,6 @@ export function DropdownMenuTrigger({
       {children}
     </TriggerSlot>
   );
-  if (!menu.lensHost || !getNativeLens()) return trigger;
-  return (
-    <LensTrigger
-      lens={menu.lensHost}
-      opensOnTap={!disabled && (menu.activation !== 'hover' || !primaryAction)}
-      triggerLens={lensTrigger || lensTone === 'primary' || lensTint != null}
-      tone={lensTone}
-      tint={lensTint}
-    >
-      {trigger}
-    </LensTrigger>
-  );
 }
 
 export function DropdownMenuContent(props: DropdownMenuContentProps) {
@@ -272,7 +278,8 @@ export function DropdownMenuContent(props: DropdownMenuContentProps) {
   const common = useCommonMessages();
   const label = labelProp ?? common.menu;
   const menu = useDropdownMenu();
-  const PopupSurface = usePopupSurface();
+  const platformPopup = usePopupSurface();
+  const PopupSurface = platformPopup ?? (props.nativeFallback === 'anchored' ? MobilePopupSurface : undefined);
   const { control, onSheetClose } = useSheetOpenBridge(menu.open, menu.setOpen);
   const surface = useMemo<MenuSurfaceContextValue>(
     () => ({ close: () => menu.setOpen(false), presentation: PopupSurface ? 'dropdown' : 'sheet' }),
@@ -296,6 +303,7 @@ export function DropdownMenuContent(props: DropdownMenuContentProps) {
           anchorRef={menu.anchorRef}
           side={side}
           align={align}
+          anchorClearance={props.anchorClearance}
           sideOffset={sideOffset}
           alignOffset={alignOffset}
           role="menu"

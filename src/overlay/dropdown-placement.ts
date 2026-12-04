@@ -120,9 +120,10 @@ function resolveMainAxis({
   const alternative = prefersNear ? far : near;
   const fitsAlternative = prefersNear ? fitsFar : fitsNear;
 
-  if (fitsPreferred) return preferred;
-  if (fitsAlternative) return alternative;
-  return clamp(preferred, min + gutter, max - gutter - extent);
+  // The IME or a panned viewport can leave the trigger entirely outside the
+  // visible bounds. Even a candidate with space on its far side must stay inside.
+  const position = !fitsPreferred && fitsAlternative ? alternative : preferred;
+  return clamp(position, min + gutter, max - gutter - extent);
 }
 
 /** The CROSS axis: align against the anchor, then clamp into the bounds. */
@@ -172,11 +173,12 @@ export function resolvePlacementBounds({
 }: {
   /** The enclosing panel's viewport-relative box, or `null` outside any panel. */
   boundary: DropdownAnchor | null;
-  viewport: { width: number; height: number };
+  viewport: { width: number; height: number; left?: number; top?: number };
   size: { width: number; height: number };
   gutter: number;
 }): DropdownAnchor {
-  const screen = { top: 0, left: 0, right: viewport.width, bottom: viewport.height };
+  const { top = 0, left = 0 } = viewport;
+  const screen = { top, left, right: left + viewport.width, bottom: top + viewport.height };
   if (!boundary) return screen;
   const visible = {
     top: Math.max(boundary.top, screen.top),

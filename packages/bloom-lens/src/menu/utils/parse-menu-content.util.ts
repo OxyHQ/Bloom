@@ -77,6 +77,7 @@ const parseMenuContent = (
         id: sub.props.id ?? `submenu-${items.length}`,
         title: sub.props.title,
         icon: sub.props.icon,
+        iconSlot: sub.props.leading != null ? icons.push(sub.props.leading) - 1 : undefined,
         items: children,
       });
     } else if (element.type === MenuItem) {

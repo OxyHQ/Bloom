@@ -259,6 +259,8 @@ export type PopupDismissReason =
  * keeps the panel on screen (flip on the side axis, slide on the other).
  */
 export interface PopupSurfaceProps {
+  /** Space outside the trigger occupied by the row or message that invoked this popup, in points. */
+  anchorClearance?: { above: number; below: number };
   /**
    * The view the popup is anchored to (the trigger). It may change while the popup is open, and
    * the content's size with it: the platform places the same popup again against the new view,

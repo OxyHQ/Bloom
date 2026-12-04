@@ -152,6 +152,7 @@ interface IMenuTrigger {
 }
 
 interface IMenuContent {
+  anchorClearance?: { above: number; below: number };
   items?: TMenuEntry[];
   width?: number;
   alignment?: TMenuAlignment;
@@ -166,6 +167,7 @@ interface ISubmenu {
   id?: string;
   title: string;
   icon?: TMenuIconName;
+  leading?: ReactNode;
   children?: ReactNode;
 }
 

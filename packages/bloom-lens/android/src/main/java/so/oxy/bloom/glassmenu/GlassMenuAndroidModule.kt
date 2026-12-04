@@ -53,6 +53,12 @@ class GlassMenuAndroidModule : Module() {
       Prop("restBackdrop") { view: GlassMenuAndroidView, color: android.graphics.Color? ->
         view.restBackdrop = color?.toArgb()
       }
+      Prop("anchorClearanceAbove") { view: GlassMenuAndroidView, value: Float? ->
+        view.anchorClearanceAbove = value?.takeIf { it.isFinite() }?.coerceAtLeast(0f)
+      }
+      Prop("anchorClearanceBelow") { view: GlassMenuAndroidView, value: Float? ->
+        view.anchorClearanceBelow = value?.takeIf { it.isFinite() }?.coerceAtLeast(0f)
+      }
       Prop("alignment") { view: GlassMenuAndroidView, alignment: String? ->
         view.alignment = alignment ?: "auto"
       }

@@ -18,7 +18,7 @@ import { webDataSet } from '../styles/web-data';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { useInteractiveWebCss } from '../styles/interactive-web-css';
 import { resolveSurfaceOptics, surfaceContrastEdge, surfaceOpticsVars } from './shared';
-import { SURFACE_HAIRLINE_VAR, surfaceMaterialCss } from './web-material';
+import { SURFACE_HAIRLINE_VAR, BAKED_BODY_VAR, surfaceMaterialCss } from './web-material';
 import { useBakedMaterial } from './baked-material';
 import type { SurfaceProps } from './types';
 import type { MemoRefComponent } from '../styles/native-refs';
@@ -42,6 +42,7 @@ const SurfaceComponent = forwardRef<ComponentRef<typeof View>, SurfaceProps>(
       rim = true,
       sheen: _sheen = true,
       frost,
+      backdrop = 'content',
       material: _material = 'surface',
       radius,
       cornerCurve = SURFACE_SHAPES.panel.curve,
@@ -119,13 +120,17 @@ const SurfaceComponent = forwardRef<ComponentRef<typeof View>, SurfaceProps>(
       },
       [parentLevel, parent, override],
     );
-    useBakedMaterial(localRef, material.painted, [materialRecipe.paint.paintFill, optics]);
+    useBakedMaterial(localRef, material.painted && backdrop === 'content', [
+      materialRecipe.paint.paintFill,
+      optics,
+    ]);
     const baseStyle: WebCssStyle = {
       ...surfaceOpticsVars(optics, geometry.radius ?? resolvedStyle?.borderRadius, rim),
       ...geometry.style,
       backgroundColor: 'transparent',
       '--bloom-surface-fill': materialRecipe.paint.paintFill,
       '--bloom-surface-solid': materialRecipe.paint.solidFill,
+      ...(backdrop === 'surface' ? { [BAKED_BODY_VAR]: materialRecipe.paint.solidFill } : {}),
       [SURFACE_HAIRLINE_VAR]: rim ? materialRecipe.paint.hairline : 'transparent',
     };
     return (
@@ -140,6 +145,7 @@ const SurfaceComponent = forwardRef<ComponentRef<typeof View>, SurfaceProps>(
           {...webDataSet({
             ...(hostProps as { dataSet?: Record<string, string> }).dataSet,
             bloomSurface: '',
+            ...(backdrop === 'surface' ? { bloomSurfaceBacking: 'local' } : {}),
             ...(material.painted ? { bloomSurfaceMaterial: '' } : null),
           })}
           accessibilityLabel={accessibilityLabel}

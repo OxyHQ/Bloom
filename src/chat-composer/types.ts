@@ -2,6 +2,7 @@ import type { ComponentRef, ReactNode, RefObject } from 'react';
 import type { StyleProp, TextInput, TextStyle, ViewStyle } from 'react-native';
 
 import type { BloomIconComponent } from '../icons/icon-component';
+import type { DropdownMenuContentProps } from '../dropdown-menu/types';
 
 /**
  * Every glyph slot in this family takes a Bloom icon component.
@@ -536,6 +537,8 @@ export interface MessageMenuItem {
 }
 
 export interface MessageContextMenuProps {
+  /** Space used by the message above and below its overflow button. */
+  anchorClearance?: DropdownMenuContentProps['anchorClearance'];
   /** The trigger. Rendered through `DropdownMenuTrigger asChild`. */
   children?: ReactNode;
   open?: boolean;

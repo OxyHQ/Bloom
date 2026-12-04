@@ -90,6 +90,7 @@ const COMPACT_WIDTH = BREAKPOINTS.sm;
 const COMPACT_PILL_WIDTH = 560;
 /** The pill at one line: the field's 20px line box plus 8px padding either side, in a 52 box. */
 const PILL_HEIGHT = 52;
+const PILL_INSET = 8;
 /** One line of `body-regular`, which is what the field was fixed at. */
 const LINE_HEIGHT = 20;
 
@@ -557,7 +558,7 @@ export function ComposerPillBase({
   const compactPlaceholder = compactPlaceholderProp ?? messages.pillCompactPlaceholder;
   const addMenu = useMemo(() => addMenuProp ?? composerAddMenu(messages), [addMenuProp, messages]);
   const effortLevels: ReadonlyArray<string> = effortLevelsProp ?? messages.effortLevels;
-  const windowWidth = useWindowDimensions().width;
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const [compact, setCompact] = useState<boolean | null>(null);
   const isCompact = compact ?? windowWidth < COMPACT_WIDTH;
   const measuredWidth = useRef<number | null>(null);
@@ -751,29 +752,14 @@ export function ComposerPillBase({
     [submit, sendDisabled, busy, onKeyPressProp],
   );
 
-  /*
-   * How tall the pill is: one line, or as many as the draft needs up to
-   * `maxLines`.
-   *
-   * It was `height: PILL_HEIGHT` with a `height: 20` field and no `multiline`
-   * — under react-native-web that is an `<input>`, which cannot hold a newline
-   * and cannot grow. A composer for an assistant has to hold a paragraph, so
-   * the field is multiline and the pill measures it.
-   *
-   * The radius stays at 9999 while it is one line and squares off to 26 beyond
-   * that: a fully-round multi-line box puts the first and last lines inside
-   * the curve, where the text meets the edge.
-   */
-  const lines = Math.min(maxLines, Math.max(1, Math.ceil(contentHeight / LINE_HEIGHT) || 1));
-  const fieldHeight = lines * LINE_HEIGHT;
-  /*
-   * At one line the pill is exactly what it always was. Its 52 comes from the
-   * CONTROLS — a 36px disc inside 8px padding — not from the 20px field, so
-   * growing from the field's height would have SHRUNK the resting pill to 36.
-   * Each line after the first adds its own height and nothing else moves.
-   */
-  const pillHeight = PILL_HEIGHT + (lines - 1) * LINE_HEIGHT;
-  const multiLine = lines > 1;
+  // Native text layout reports the shaped glyphs in dp, including fractional physical
+  // pixels and the user's font scale. Rounding up to whole lines invents a second line.
+  const lineHeight = IS_WEB ? LINE_HEIGHT : LINE_HEIGHT * fontScale;
+  const maxFieldHeight = Math.max(1, maxLines) * lineHeight;
+  const fieldHeight = Math.min(maxFieldHeight, Math.max(lineHeight, contentHeight));
+  // The controls and the field occupy the same row. Only the taller of them sets its height.
+  const pillHeight = Math.max(PILL_HEIGHT, fieldHeight + 2 * PILL_INSET);
+  const multiLine = pillHeight > PILL_HEIGHT;
   const hasAttachments = !!attachments && attachments.length > 0;
   const errorMessage = typeof error === 'string' && error !== '' ? error : undefined;
   const invalid = error !== undefined && error !== false && error !== '';
@@ -800,7 +786,7 @@ export function ComposerPillBase({
   useTextareaAutosize(fieldRef, text, {
     enabled: IS_WEB,
     height: fieldHeight,
-    minHeight: LINE_HEIGHT,
+    minHeight: lineHeight,
     onMeasure: setContentHeight,
     placeholder: isCompact ? compactPlaceholder : placeholder,
   });
@@ -817,20 +803,22 @@ export function ComposerPillBase({
       undefined,
     '--bloom-composer-ring': palette.focusRing,
   };
+  // Fabric measures Android EditText during layout. An exact height on the row or
+  // field keeps the preceding draft's height when the last character is cleared.
   const rowStyle: WebCssStyle = {
-    height: pillHeight,
+    ...(Platform.OS === 'android' ? { minHeight: PILL_HEIGHT } : { height: pillHeight }),
     flexDirection: 'row',
     // The controls sit with the LAST line once the field has grown, which is
     // where the caret is; centred, they would drift to the middle of the draft.
     alignItems: multiLine ? 'flex-end' : 'center',
     gap: 10,
-    padding: 8,
+    padding: PILL_INSET,
   };
 
   const fieldStyle: WebCssStyle = chat
     ? separatedChatFieldSlot
     : {
-        height: fieldHeight,
+        ...(Platform.OS === 'android' ? null : { height: fieldHeight }),
         minWidth: 0,
         flex: 1,
         // The fade that hints at overflowing text is a ONE-LINE affordance: on a
@@ -1006,15 +994,18 @@ export function ComposerPillBase({
             }
             style={{
               width: '100%',
-              height: fieldHeight,
+              ...(Platform.OS === 'android'
+                ? { minHeight: lineHeight, maxHeight: maxFieldHeight }
+                : { height: fieldHeight }),
               // react-native-web gives a multiline field a resize grip and a
               // scrollbar it does not need: the pill owns the height.
               ...(IS_WEB
-                ? { resize: 'none', overflowY: lines >= maxLines ? 'auto' : 'hidden' }
+                ? { resize: 'none', overflowY: fieldHeight >= maxFieldHeight ? 'auto' : 'hidden' }
                 : null),
               padding: 0,
               margin: 0,
               ...TYPE_SCALE['body-regular'],
+              ...(Platform.OS === 'android' ? { includeFontPadding: false } : null),
               fontFamily: IS_WEB ? 'var(--bloom-font-sans)' : 'Inter',
               color: palette.text,
               backgroundColor: 'transparent',

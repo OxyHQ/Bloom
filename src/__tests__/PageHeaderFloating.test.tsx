@@ -1,3 +1,4 @@
+import { SurfacePaint } from '../surface/SurfacePaint';
 import { Text, View } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
@@ -10,7 +11,7 @@ import { RiArrowRightSLine } from '../icons/remix/RiArrowRightSLine';
 import { TopEdgeProvider, useTopEdgeInset } from '../layout';
 import { PageHeader } from '../page-header';
 import type { PageHeaderProps } from '../page-header';
-import { hostNodes, resolvedStyle, surfaceSheens } from './support/rendered-style';
+import { hostNodes, resolvedStyle } from './support/rendered-style';
 import { mockWindowSize } from './support/window-size';
 
 function renderHeader(props: PageHeaderProps, mode: 'light' | 'dark' = 'light') {
@@ -25,7 +26,7 @@ function setWidth(width: number) {
   mockWindowSize({ width, height: 900, scale: 1, fontScale: 1 });
 }
 
-const materialCount = (tree: unknown) => surfaceSheens(tree).length;
+const materialCount = (screen: ReturnType<typeof render>) => screen.UNSAFE_queryAllByType(SurfacePaint.type).length;
 const opacity = (node: { props: Record<string, unknown> }) =>
   resolvedStyle(node.props.style).opacity;
 
@@ -39,7 +40,7 @@ describe('PageHeader, floating', () => {
     expect(screen.queryByTestId('h-background')).toBeNull();
     expect(screen.queryByTestId('h-border')).toBeNull();
     expect(screen.queryByTestId('h-shadow')).toBeNull();
-    expect(screen.getByTestId('h-scrim')).toBeTruthy();
+    expect(screen.queryByTestId('h-scrim')).toBeNull();
   });
 
   it('puts the back control in an island of its own, and names it', () => {
@@ -49,7 +50,7 @@ describe('PageHeader, floating', () => {
     // Its own capsule, not a member of the page's action group: a `group` of
     // one is a container a screen reader steps into for nothing.
     expect(island.props.role).not.toBe('group');
-    expect(materialCount(screen.toJSON())).toBe(1);
+    expect(materialCount(screen)).toBe(1);
     const back = screen.getByTestId('h-back');
     expect(back.props.accessibilityLabel).toBe('Go back');
     // A floating header's controls are Apple's 44pt: the visible capsule is the
@@ -68,7 +69,7 @@ describe('PageHeader, floating', () => {
       backCount: 0,
     });
     expect(screen.getByText('0')).toBeTruthy();
-    expect(materialCount(screen.toJSON())).toBe(1);
+    expect(materialCount(screen)).toBe(1);
     expect(screen.getByTestId('h-back').props.accessibilityLabel).toBe('Back to chats, 0 unread');
     fireEvent.press(screen.getByTestId('h-back'));
     expect(onBack).toHaveBeenCalledTimes(1);
@@ -91,7 +92,7 @@ describe('PageHeader, floating', () => {
     expect(identity.props.accessibilityRole).toBe('button');
     expect(resolvedStyle(identity.props.style)).not.toHaveProperty('backgroundColor');
     expect(resolvedStyle(identity.props.style)).not.toHaveProperty('transform');
-    expect(materialCount(screen.toJSON())).toBe(1);
+    expect(materialCount(screen)).toBe(1);
     expect(screen.UNSAFE_queryByType(RiArrowRightSLine)).toBeNull();
     expect(resolvedStyle(screen.getByTestId('h-title').props.style)).toMatchObject({
       ...fontFamilyStyle('sans'),
@@ -201,7 +202,7 @@ describe('PageHeader, floating', () => {
     });
     // One for the back capsule, one for the group. Two controls in the group,
     // and no third material under either of them.
-    expect(materialCount(screen.toJSON())).toBe(2);
+    expect(materialCount(screen)).toBe(2);
     expect(resolvedStyle(screen.getByTestId('search').props.style).backgroundColor).toBe(
       'transparent',
     );
@@ -225,21 +226,21 @@ describe('PageHeader, floating', () => {
         </>
       ),
     });
-    expect(materialCount(screen.toJSON())).toBe(2);
+    expect(materialCount(screen)).toBe(2);
   });
 
-  it('fades the edge effect in with scroll, and takes always/none literally', () => {
+  it('leaves the native scroll edge open and honors explicit scrims', () => {
     const rest = renderHeader({ title: 'A', scrollY: { value: 0 } as never });
-    expect(opacity(rest.getByTestId('h-scrim'))).toBe(0);
+    expect(rest.queryByTestId('h-scrim')).toBeNull();
     rest.unmount();
     const scrolled = renderHeader({ title: 'A', scrollY: { value: 20 } as never });
-    expect(opacity(scrolled.getByTestId('h-scrim'))).toBe(1);
+    expect(scrolled.queryByTestId('h-scrim')).toBeNull();
     scrolled.unmount();
     const always = renderHeader({ title: 'A', scrim: 'always', scrollY: { value: 0 } as never });
     expect(opacity(always.getByTestId('h-scrim'))).toBe(1);
     always.unmount();
     const none = renderHeader({ title: 'A', scrim: 'none', scrollY: { value: 500 } as never });
-    expect(opacity(none.getByTestId('h-scrim'))).toBe(0);
+    expect(none.queryByTestId('h-scrim')).toBeNull();
   });
 
   it.each(['light', 'dark'] as const)(
@@ -340,6 +341,7 @@ describe('PageHeader, floating', () => {
 
   it('the scrim takes no presses, and neither do the gaps between islands', () => {
     const screen = renderHeader({
+      scrim: 'always',
       title: 'A',
       onBack: () => {},
       actions: (

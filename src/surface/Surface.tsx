@@ -24,6 +24,7 @@ const SurfaceComponent = forwardRef<ComponentRef<typeof View>, SurfaceProps>(
       // The web's backdrop frost: native draws no backdrop filter.
       frost: _frost,
       material: materialProp = 'surface',
+      backdrop = 'content',
       radius,
       cornerCurve = SURFACE_SHAPES.panel.curve,
       style,
@@ -69,7 +70,7 @@ const SurfaceComponent = forwardRef<ComponentRef<typeof View>, SurfaceProps>(
     // draws behind the content. In the page's content it is drawn in its place, so it scrolls and
     // clips with the page; drawn by the window, a feed's compose prompt slid over the header and the
     // status bar as the feed scrolled (Mention's Home, Pixel 8a).
-    const frame = useLensFrame(materialProp === 'lens', style);
+    const frame = useLensFrame(materialProp === 'lens' && backdrop === 'content', style);
     const surface = (
       <View
         {...hostProps}

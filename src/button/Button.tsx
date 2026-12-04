@@ -6,7 +6,7 @@ import { ButtonGroupContext } from './context';
 import { useFontScale } from '../hooks/use-font-scale';
 import { controlHitInsets } from '../styles/hit-target';
 import { useLensFrame, withLens } from '../floating/lens/lens-frame';
-import { useLensOriginReporter } from '../floating/lens/use-lens-menu';
+import { useLensTriggerSurface } from '../floating/lens/use-lens-menu';
 import { compositeOnto } from '../surface/shared';
 import { useControlMaterial, useFloatingControl } from '../floating/lens/lens-material';
 import { useInLensBase } from '../floating/lens/native-lens';
@@ -594,7 +594,9 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
 
     // A button that is the trigger of a lens menu tells it its fill and radius: the menu morphs out
     // of the button's own shape. The resting paint, composited onto the page, is what it looks like.
-    const reportOrigin = useLensOriginReporter();
+    const triggerSurface = useLensTriggerSurface();
+    const reportOrigin = triggerSurface?.report;
+    const menuOwnsPaint = triggerSurface?.ownsButtonPaint === true;
     const restFill = palette.rest.background;
     const flatStyle = StyleSheet.flatten(style);
     const originRadius =
@@ -605,9 +607,15 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       reportOrigin(
         restFill === 'transparent'
           ? null
-          : { tint: compositeOnto(restFill, pageColor), radius: originRadius },
+          : {
+              tint:
+                menuOwnsPaint && appearance !== 'solid'
+                  ? undefined
+                  : compositeOnto(restFill, pageColor),
+              radius: originRadius,
+            },
       );
-    }, [reportOrigin, restFill, originRadius, pageColor]);
+    }, [reportOrigin, restFill, originRadius, pageColor, menuOwnsPaint, appearance]);
     const children =
       typeof childrenProp === 'function' ? childrenProp(paint.foreground) : childrenProp;
 
@@ -824,7 +832,7 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
         {...(ariaHasPopup == null ? {} : { 'aria-haspopup': ariaHasPopup })}
         testID={testID}
       >
-        {paint.surface && !frame.lens ? (
+        {paint.surface && !frame.lens && !menuOwnsPaint ? (
           <SurfacePaint
             fill={paint.background}
             radius={flatStyle?.borderRadius ?? BUTTON_RADIUS}

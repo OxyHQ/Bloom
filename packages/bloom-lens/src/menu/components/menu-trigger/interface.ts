@@ -26,6 +26,8 @@ interface INativeMenu {
   menuWidth?: number;
   fontFamily?: string;
   alignment?: TMenuAlignment;
+  anchorClearanceAbove?: number;
+  anchorClearanceBelow?: number;
   config?: TMenuConfig;
   triggerConfig?: TMenuTriggerConfig;
   openWithItems?: boolean;

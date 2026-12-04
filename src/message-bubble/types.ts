@@ -94,6 +94,8 @@ export interface MessageBubbleLabels {
 }
 
 export interface MessageBubbleProps {
+  /** Paint the body with Bloom's inline Surface. Emoji and bare media retain their own shape. */
+  material?: boolean;
   direction: MessageDirection;
   /** Default `'single'`. See {@link MessagePosition}. */
   position?: MessagePosition;

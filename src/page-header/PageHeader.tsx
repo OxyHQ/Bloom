@@ -994,45 +994,49 @@ function PageHeaderComponent({
   const fullBoxScrim = tone === 'onImage' || scrimFalloff !== 'smooth';
   const scrimHeight = height + (fullBoxScrim ? height * SCRIM_TAIL_RATIO : OUTER_INSET);
   const scrimHold = fullBoxScrim || scrimHeight <= 0 ? 0 : Math.min(padTop, height) / scrimHeight;
-  const chrome = embedded ? null : floating ? (
-    <Animated.View
-      style={[[styles.scrim, { height: scrimHeight }, scrimStyle], pointerEventsStyle('none')]}
-      testID={testID ? `${testID}-scrim` : undefined}
-    >
-      <EdgeScrim
-        // Fade into the containing surface (ContentPanel publishes its fill),
-        // falling back to the page. Explicit scrimColor remains an override.
-        color={scrimColor ?? (imageScrim ? '#000000' : surfaceFill)}
-        falloff={scrimFalloff}
-        opaqueFraction={scrimHold}
-        testID={testID ? `${testID}-scrim-gradient` : undefined}
-      />
-    </Animated.View>
-  ) : (
-    <>
+  // Keep the native edge-to-edge viewport visible between the floating controls.
+  const showScrim =
+    scrim !== 'none' && (isWeb || tone === 'onImage' || scrim === 'always' || scrimColor != null);
+  const chrome =
+    embedded || (floating && !showScrim) ? null : floating ? (
       <Animated.View
-        style={[
-          [StyleSheet.absoluteFill, { boxShadow: paint.shadow }, shadowStyle],
-          pointerEventsStyle('none'),
-        ]}
-        testID={testID ? `${testID}-shadow` : undefined}
-      />
-      <Animated.View
-        style={[
-          [StyleSheet.absoluteFill, { backgroundColor: paint.background }, backgroundStyle],
-          pointerEventsStyle('none'),
-        ]}
-        testID={testID ? `${testID}-background` : undefined}
-      />
-      <Animated.View
-        style={[
-          [styles.border, { backgroundColor: paint.separator }, borderStyle],
-          pointerEventsStyle('none'),
-        ]}
-        testID={testID ? `${testID}-border` : undefined}
-      />
-    </>
-  );
+        style={[[styles.scrim, { height: scrimHeight }, scrimStyle], pointerEventsStyle('none')]}
+        testID={testID ? `${testID}-scrim` : undefined}
+      >
+        <EdgeScrim
+          // Fade into the containing surface (ContentPanel publishes its fill),
+          // falling back to the page. Explicit scrimColor remains an override.
+          color={scrimColor ?? (imageScrim ? '#000000' : surfaceFill)}
+          falloff={scrimFalloff}
+          opaqueFraction={scrimHold}
+          testID={testID ? `${testID}-scrim-gradient` : undefined}
+        />
+      </Animated.View>
+    ) : (
+      <>
+        <Animated.View
+          style={[
+            [StyleSheet.absoluteFill, { boxShadow: paint.shadow }, shadowStyle],
+            pointerEventsStyle('none'),
+          ]}
+          testID={testID ? `${testID}-shadow` : undefined}
+        />
+        <Animated.View
+          style={[
+            [StyleSheet.absoluteFill, { backgroundColor: paint.background }, backgroundStyle],
+            pointerEventsStyle('none'),
+          ]}
+          testID={testID ? `${testID}-background` : undefined}
+        />
+        <Animated.View
+          style={[
+            [styles.border, { backgroundColor: paint.separator }, borderStyle],
+            pointerEventsStyle('none'),
+          ]}
+          testID={testID ? `${testID}-border` : undefined}
+        />
+      </>
+    );
 
   const actionsSlot =
     actions || search || searchActions ? (

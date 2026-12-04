@@ -41,6 +41,7 @@ import { lensRows, type LensRow } from './rows';
 
 /** A menu as a base opens it. */
 export interface LensMenu {
+  anchorClearance?: { above: number; below: number };
   rows: readonly LensRow[];
   /** The panel's material and the rows' ink. */
   config?: TMenuConfig;
@@ -193,7 +194,7 @@ export function LensBase({
       >
         <LensBaseContext.Provider value={handle}>{children}</LensBaseContext.Provider>
       </Menu.Trigger>
-      <Menu.Content fontFamily={menu?.fontFamily} config={menu?.config}>
+      <Menu.Content fontFamily={menu?.fontFamily} config={menu?.config} anchorClearance={menu?.anchorClearance}>
         {menu ? lensRows(menu.rows) : null}
       </Menu.Content>
     </Menu>

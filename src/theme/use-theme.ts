@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { BloomThemeContext } from './BloomThemeProvider';
+import { BloomThemeContext } from './context';
 import type { Theme, ThemeColors } from './types';
 
 export function useTheme(): Theme {

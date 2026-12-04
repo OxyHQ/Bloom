@@ -168,7 +168,7 @@ export interface PageHeaderProps {
    * behaviour asks for both.
    */
   transparent?: boolean;
-  /** `presentation="floating"` only. Default `auto`. */
+  /** `presentation="floating"` only. Auto fades the web scroll edge and photo headers. Native controls otherwise float over the content. */
   scrim?: PageHeaderScrim;
   /** Default smooth protects measured chrome and fades outside it; linear/onImage fade across the full box. */
   scrimFalloff?: 'smooth' | 'linear';

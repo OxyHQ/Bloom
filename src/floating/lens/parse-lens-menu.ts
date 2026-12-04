@@ -2,13 +2,13 @@
  * Reads a menu's rows as data for the native lens menu.
  *
  * The native overlay draws its own rows, so it takes a CLOSED vocabulary: a
- * title, an icon, a check, destructive, disabled, a separator, a heading or a sub-menu. The
- * parse is therefore all-or-nothing: one part outside the vocabulary (a body
- * that is not a string, a sub-menu, a swatch row, a wrapper component) and it
- * returns `null`, and the menu keeps its sheet, which draws anything.
+ * title, subtitle, icon, check, destructive or disabled state, separator, heading or submenu.
+ * A custom body or swatch row still needs the sheet. Returning `null` keeps the
+ * entire menu together in that renderer.
  */
 import { Children, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react';
 
+import { MenuRowCopy, type MenuRowCopyProps } from '../menu-row-copy';
 import type { LensRow } from './native-lens';
 import type {
   MenuCheckboxRowProps,
@@ -64,14 +64,17 @@ export function parseLensMenu(children: ReactNode, parts: LensMenuParts): Parsed
 
   const row = (
     id: string,
-    title: unknown,
+    body: ReactNode,
     leading: ReactNode,
     flags: { checked?: boolean; destructive?: boolean; disabled?: boolean; keepOpen?: boolean },
     run: () => void,
   ): boolean => {
+    const copy =
+      isValidElement<MenuRowCopyProps>(body) && body.type === MenuRowCopy ? body.props : undefined;
+    const title = copy?.title ?? body;
     if (typeof title !== 'string') return false;
     const icon = leading != null && leading !== false ? leading : undefined;
-    out.push({ kind: 'item', id, title, icon, ...flags, onSelect: run });
+    out.push({ kind: 'item', id, title, subtitle: copy?.subtitle, icon, ...flags, onSelect: run });
     return true;
   };
 
@@ -154,9 +157,15 @@ export function parseLensMenu(children: ReactNode, parts: LensMenuParts): Parsed
     });
     const trigger = read.trigger;
     if (!found || !trigger || typeof trigger.children !== 'string') return false;
-    // A disabled sub-menu is a row that cannot be opened; the lens menu's sub-menus take no glyph.
+    // A disabled submenu remains visible with its glyph.
     if (trigger.disabled) {
-      items.push({ kind: 'item', id, title: trigger.children, disabled: true });
+      items.push({
+        kind: 'item',
+        id,
+        title: trigger.children,
+        icon: trigger.leading,
+        disabled: true,
+      });
       return true;
     }
     const children: LensRow[] = [];
@@ -164,7 +173,13 @@ export function parseLensMenu(children: ReactNode, parts: LensMenuParts): Parsed
     const ok = walk(read.content, visitRows(group));
     out = items;
     if (!ok || children.length === 0) return false;
-    items.push({ kind: 'submenu', id, title: trigger.children, rows: children });
+    items.push({
+      kind: 'submenu',
+      id,
+      title: trigger.children,
+      icon: trigger.leading,
+      rows: children,
+    });
     return true;
   };
 

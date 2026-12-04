@@ -19,6 +19,7 @@ import { BlurWindow } from '../blur';
 import { act, fireEvent, render } from '@testing-library/react-native';
 
 import { BloomThemeProvider } from '../theme';
+import { MessageContextMenu } from '../chat-composer/MessageContextMenu';
 import { lens } from './lens-stub';
 import { LENS_FROST } from '../floating/lens/lens-frost';
 import { LensMaterialProvider } from '../floating/lens/lens-material';
@@ -75,6 +76,52 @@ beforeEach(() => {
 });
 
 describe('DropdownMenu as the native lens menu', () => {
+  it('gives the overflow button its own morph inside a message long-press trigger', () => {
+    const screen = wrap(
+      <ContextMenu>
+        <ContextMenuTrigger>
+          <Text>Message body</Text>
+          <MessageContextMenu items={[{ id: 'copy', label: 'Copy text' }]}>
+            <Text>More actions</Text>
+          </MessageContextMenu>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem>Long press</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>,
+    );
+    const bases = screen.getAllByTestId('native-lens');
+    expect(bases).toHaveLength(2);
+    expect(bases[1]).toHaveTextContent('More actions');
+    expect(bases[1]).not.toHaveTextContent('Message body');
+  });
+
+  it('keeps message reactions, shortcuts and actions in the same anchored native menu', () => {
+    const select = jest.fn();
+    const react = jest.fn();
+    wrap(
+      <MessageContextMenu
+        items={[{ id: 'copy', label: 'Copy', shortcut: '⌘C' }]}
+        reactions={['👍', '❤️']}
+        selectedReaction="❤️"
+        onSelect={select}
+        onSelectReaction={react}
+      >
+        <Text>More actions</Text>
+      </MessageContextMenu>,
+    );
+    const items = props()?.items ?? [];
+    expect(items.map((row) => row.title)).toEqual(['Quick reactions', 'Copy']);
+    expect(items[0]?.items?.map((row) => [row.title, row.checked])).toEqual([
+      ['👍', false],
+      ['❤️', true],
+    ]);
+    act(() => props()?.onItemSelect({ nativeEvent: { id: items[0]?.items?.[0]?.id ?? '' } }));
+    expect(react).toHaveBeenCalledWith('👍');
+    act(() => props()?.onItemSelect({ nativeEvent: { id: items[1]?.id ?? '' } }));
+    expect(select).toHaveBeenCalledWith('copy', expect.objectContaining({ label: 'Copy' }));
+  });
+
   it('hands its rows to the native view, sub-menu included', () => {
     const onShare = jest.fn();
     const screen = wrap(
@@ -448,9 +495,11 @@ describe('a Surface with the lens material', () => {
     expect(selection.backgroundColor).toBe('#ff0000');
     expect(selection.boxShadow).toBeUndefined();
     screen.unmount();
-    // Off the lens the same paint keeps its edge.
+    // Off the lens the paint keeps the fill without adding a simulated shadow.
     const off = wrap(<SurfacePaint fill="#ff0000" testID="selection" />);
-    expect(StyleSheet.flatten(off.getByTestId('selection').props.style).boxShadow).toBeTruthy();
+    const offStyle = StyleSheet.flatten(off.getByTestId('selection').props.style);
+    expect(offStyle.backgroundColor).toBe('#ff0000');
+    expect(offStyle.boxShadow).toBeUndefined();
     off.unmount();
     // A lens button: the engine draws its shadow, the button none of its own.
     const alone = wrap(
