@@ -288,6 +288,7 @@ const DECORATION_STYLE: CSSProperties = {
   position: 'absolute',
   inset: 0,
   display: 'grid',
+  gridTemplate: 'minmax(0,1fr) / minmax(0,1fr)',
   placeItems: 'center',
   pointerEvents: 'none',
   overflow: 'visible',
