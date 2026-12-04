@@ -110,4 +110,39 @@ describe('FloatingPanel inside a panel', () => {
   it('falls back to the viewport when the panel is too narrow for it', () => {
     expect(surfaceLeft('narrow')).toBe(440);
   });
+  it('keeps an open surface above the IME when only the visual viewport moves', async () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    const visual = Object.assign(new EventTarget(), {
+      offsetTop: 60,
+      offsetLeft: 550,
+      width: 400,
+      height: 180,
+      scale: 1,
+    });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: visual });
+    try {
+      const registration = jest.spyOn(visual, 'addEventListener');
+      surfaceLeft('panel');
+      expect(registration).toHaveBeenCalledWith('scroll', expect.any(Function));
+      const menu = document.querySelector<HTMLElement>('[role="dialog"]');
+      if (!menu) throw new Error('missing menu');
+      expect(parseFloat(menu.style.top)).toBeGreaterThanOrEqual(68);
+      expect(parseFloat(menu.style.top) + 100).toBeLessThanOrEqual(232);
+      expect(parseFloat(menu.style.maxHeight)).toBe(164);
+      await act(async () => {
+        visual.offsetTop = 260;
+        visual.height = 75;
+        visual.dispatchEvent(new Event('scroll'));
+        visual.dispatchEvent(new Event('resize'));
+        // useFrameThrottle coalesces native resize and scroll into one browser frame.
+        await new Promise((resolve) => setTimeout(resolve, 45));
+      });
+      expect(parseFloat(menu.style.top)).toBe(268);
+      expect(parseFloat(menu.style.maxHeight)).toBe(59);
+      expect(parseFloat(menu.style.left)).toBeGreaterThanOrEqual(558);
+    } finally {
+      if (original) Object.defineProperty(window, 'visualViewport', original);
+      else Reflect.deleteProperty(window, 'visualViewport');
+    }
+  });
 });
