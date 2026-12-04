@@ -544,6 +544,8 @@ export interface ComposerPillProps extends ComposerPermissionProps, ComposerDock
    * fixed single-line box this had before it could grow.
    */
   maxLines?: number;
+  /** Grow with the draft up to maxLines. False keeps one visible line and scrolls longer text. Defaults to true. */
+  autoGrow?: boolean;
 
   /**
    * Drawn where send would be, while there is nothing to send — no draft and

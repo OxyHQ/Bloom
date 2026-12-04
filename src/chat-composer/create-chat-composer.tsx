@@ -34,7 +34,7 @@ import { RiSendPlaneLine } from '../icons/remix/RiSendPlaneLine';
 import { useControllableState } from '../hooks/use-controllable-state';
 import { useIntrinsicFieldSizing, useTextareaAutosize } from '../hooks/use-textarea-autosize';
 import { ChatComposerBar, ChatComposerControl } from './ChatComposerBar';
-import { composerAction } from './composer-bar.generated';
+import { composerAction, composerLineLimit } from './composer-bar.generated';
 import { CHAT_DISC_SIZE, chatFieldSlot, separatedChatFieldSlot } from './bar-layout';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
@@ -149,6 +149,7 @@ export function createChatComposer({
     onSend,
     sendOn = 'enter',
     maxLines = DEFAULT_MAX_LINES,
+    autoGrow = true,
     minLines = 1,
     disabled = false,
     notice,
@@ -220,14 +221,14 @@ export function createChatComposer({
       requestedLineHeight > 0
         ? requestedLineHeight
         : LINE_HEIGHT;
-    const minHeight = Math.max(1, minLines) * lineHeight;
-    const maxHeight = Math.max(1, minLines, maxLines) * lineHeight;
+    const minHeight = composerLineLimit(autoGrow, minLines) * lineHeight;
+    const maxHeight = composerLineLimit(autoGrow, Math.max(minLines, maxLines)) * lineHeight;
     const [contentHeight, setContentHeight] = useState(minHeight);
     const height = Math.min(maxHeight, Math.max(minHeight, contentHeight));
 
     const intrinsic = useIntrinsicFieldSizing(IS_WEB);
     useTextareaAutosize(localRef, text, {
-      enabled: IS_WEB && !intrinsic,
+      enabled: IS_WEB && autoGrow && !intrinsic,
       height,
       minHeight,
       onMeasure: setContentHeight,
@@ -435,7 +436,7 @@ export function createChatComposer({
                     value={text}
                     onChangeText={setText}
                     onKeyPress={onKeyPress}
-                    onContentSizeChange={IS_WEB ? undefined : onContentSizeChange}
+                    onContentSizeChange={IS_WEB || !autoGrow ? undefined : onContentSizeChange}
                     onFocus={onFocus}
                     onBlur={onBlur}
                     placeholder={placeholder}

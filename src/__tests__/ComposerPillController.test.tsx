@@ -60,6 +60,23 @@ function click(element: HTMLElement) {
 
 const photo: ComposerPanelAttachment = { id: 'p', name: 'Photo.png', kind: 'image' };
 
+it('can hold a multiline draft in one visible line and enable growth on the same editor', () => {
+  const text = 'first\nsecond\nthird';
+  const draw = (autoGrow: boolean) => {
+    mount(<ComposerPill layout="chat" value={text} autoGrow={autoGrow} maxLines={2} />);
+  };
+  draw(false);
+  const field = container.querySelector('textarea')!;
+  Object.defineProperty(field, 'scrollHeight', { configurable: true, value: 60 });
+  expect(field.style.height).toBe('20px');
+  draw(true);
+  expect(container.querySelector('textarea')).toBe(field);
+  expect(field.style.height).toBe('40px');
+  draw(false);
+  expect(field.value).toBe(text);
+  expect(field.style.height).toBe('20px');
+});
+
 describe('isComposerEmpty — the one rule both composers ask', () => {
   it('is empty with no draft and no attachment', () => {
     expect(isComposerEmpty('', undefined)).toBe(true);

@@ -1,5 +1,5 @@
 import { ChatComposerBar, ChatComposerControl } from '../chat-composer/ChatComposerBar';
-import { composerAction } from '../chat-composer/composer-bar.generated';
+import { composerAction, composerLineLimit } from '../chat-composer/composer-bar.generated';
 import { CHAT_FIELD_RADIUS, separatedChatFieldSlot } from '../chat-composer/bar-layout';
 import { useComposerLoaderPaint, useReportComposerRadius } from '../composer-loader/context';
 import { useComposerButton } from './context';
@@ -499,6 +499,7 @@ export function ComposerPillBase({
   labels: labelOverrides,
   style,
   maxLines = 8,
+  autoGrow = true,
   emptyAction,
   onKeyPress: onKeyPressProp,
   testID,
@@ -757,7 +758,7 @@ export function ComposerPillBase({
   // Native text layout reports the shaped glyphs in dp, including fractional physical
   // pixels and the user's font scale. Rounding up to whole lines invents a second line.
   const lineHeight = IS_WEB ? LINE_HEIGHT : LINE_HEIGHT * fontScale;
-  const maxFieldHeight = Math.max(1, maxLines) * lineHeight;
+  const maxFieldHeight = composerLineLimit(autoGrow, maxLines) * lineHeight;
   const fieldHeight = Math.min(maxFieldHeight, Math.max(lineHeight, contentHeight));
   // The controls and the field occupy the same row. Only the taller of them sets its height.
   const pillHeight = Math.max(PILL_HEIGHT, fieldHeight + 2 * PILL_INSET);
@@ -780,7 +781,7 @@ export function ComposerPillBase({
   // The prompt variant also uses its measured height to change its outline and controls.
   const intrinsic = useIntrinsicFieldSizing(IS_WEB && chat);
   useTextareaAutosize(fieldRef, text, {
-    enabled: IS_WEB && !intrinsic,
+    enabled: IS_WEB && autoGrow && !intrinsic,
     height: fieldHeight,
     minHeight: lineHeight,
     onMeasure: setContentHeight,
@@ -994,7 +995,7 @@ export function ComposerPillBase({
             returnKeyType="send"
             multiline
             onContentSizeChange={
-              IS_WEB || (chat && Platform.OS === 'android')
+              IS_WEB || !autoGrow || (chat && Platform.OS === 'android')
                 ? undefined
                 : (event) => setContentHeight(event.nativeEvent.contentSize.height)
             }

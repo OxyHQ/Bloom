@@ -10,6 +10,13 @@ export const outerGap = 6;
 
 export const actionTransitionMS = 220;
 
+export function composerLineLimit(autoGrow: boolean, lines: number): number {
+if ((!autoGrow) || (lines < 1)) {
+return 1;
+}
+return lines;
+}
+
 export type ComposerAction = "send" | "microphone" | "empty" | "emptyWithMicrophone" | "stop";
 export const ComposerAction = { send: "send", microphone: "microphone", empty: "empty", emptyWithMicrophone: "emptyWithMicrophone", stop: "stop" } as const;
 

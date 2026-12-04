@@ -243,6 +243,8 @@ The English defaults below — strings, placeholders, and the default permission
 
 ### The pill grows
 
+Set `autoGrow` to `false` for one visible line. The field keeps the full draft and scrolls while you type. With the default `autoGrow` value of `true`, `maxLines` sets the growth limit. Chat layouts use intrinsic sizing on browsers that support it.
+
 It is 52px at rest — the height of its controls, not of its field — and gains a
 line's height for each line the draft wraps to, up to `maxLines` (default `8`),
 after which the field scrolls inside it. Past one line the corners square off

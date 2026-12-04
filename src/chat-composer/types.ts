@@ -166,6 +166,8 @@ export interface ChatComposerProps extends PartProps {
   sendOn?: ChatComposerSendOn;
   /** Lines the field grows to before it scrolls. Default `6`. */
   maxLines?: number;
+  /** Grow with the draft up to maxLines. False keeps one visible line and scrolls longer text. Defaults to true. */
+  autoGrow?: boolean;
   /** Lines the field occupies when empty. Default `1`. */
   minLines?: number;
   /** Greys the whole bar and stops every callback. */
