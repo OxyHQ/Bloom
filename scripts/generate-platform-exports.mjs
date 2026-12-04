@@ -159,6 +159,10 @@ const SUBPATHS = /** @type {const} */ ([
   ['./notification-center', 'notification-center/index.ts'],
   ['./theme-toggle', 'theme-toggle/index.ts'],
   ['./settings-modal', 'settings-modal/index.ts'],
+  ['./settings-modal/pages', 'settings-modal/pages.ts'],
+  ['./settings-modal/page-actions', 'settings-modal/page-actions.tsx'],
+  ['./settings-modal/storage', 'settings-modal/storage.ts'],
+  ['./dom-paints', 'dom-paints/index.ts'],
   // Rows on a screen should not link the dialog, its pages or the calendar.
   ['./settings-modal/rows', 'settings-modal/rows.ts'],
   // The settings select alone, without the rows it usually sits in.

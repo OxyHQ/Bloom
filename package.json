@@ -1286,6 +1286,62 @@
         "default": "./lib/commonjs/settings-modal/index.js"
       }
     },
+    "./settings-modal/pages": {
+      "react-native": {
+        "types": "./lib/typescript/module/settings-modal/pages.d.ts",
+        "default": "./src/settings-modal/pages.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/settings-modal/pages.d.ts",
+        "default": "./lib/module/settings-modal/pages.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/settings-modal/pages.d.ts",
+        "default": "./lib/commonjs/settings-modal/pages.js"
+      }
+    },
+    "./settings-modal/page-actions": {
+      "react-native": {
+        "types": "./lib/typescript/module/settings-modal/page-actions.d.ts",
+        "default": "./src/settings-modal/page-actions.tsx"
+      },
+      "import": {
+        "types": "./lib/typescript/module/settings-modal/page-actions.d.ts",
+        "default": "./lib/module/settings-modal/page-actions.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/settings-modal/page-actions.d.ts",
+        "default": "./lib/commonjs/settings-modal/page-actions.js"
+      }
+    },
+    "./settings-modal/storage": {
+      "react-native": {
+        "types": "./lib/typescript/module/settings-modal/storage.d.ts",
+        "default": "./src/settings-modal/storage.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/settings-modal/storage.d.ts",
+        "default": "./lib/module/settings-modal/storage.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/settings-modal/storage.d.ts",
+        "default": "./lib/commonjs/settings-modal/storage.js"
+      }
+    },
+    "./dom-paints": {
+      "react-native": {
+        "types": "./lib/typescript/module/dom-paints/index.d.ts",
+        "default": "./src/dom-paints/index.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/dom-paints/index.d.ts",
+        "default": "./lib/module/dom-paints/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/dom-paints/index.d.ts",
+        "default": "./lib/commonjs/dom-paints/index.js"
+      }
+    },
     "./settings-modal/rows": {
       "react-native": {
         "types": "./lib/typescript/module/settings-modal/rows.d.ts",
@@ -4707,6 +4763,18 @@
       ],
       "settings-modal": [
         "./lib/typescript/module/settings-modal/index.d.ts"
+      ],
+      "settings-modal/pages": [
+        "./lib/typescript/module/settings-modal/pages.d.ts"
+      ],
+      "settings-modal/page-actions": [
+        "./lib/typescript/module/settings-modal/page-actions.d.ts"
+      ],
+      "settings-modal/storage": [
+        "./lib/typescript/module/settings-modal/storage.d.ts"
+      ],
+      "dom-paints": [
+        "./lib/typescript/module/dom-paints/index.d.ts"
       ],
       "settings-modal/rows": [
         "./lib/typescript/module/settings-modal/rows.d.ts"
