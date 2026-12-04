@@ -141,6 +141,7 @@ interface IMenuTrigger {
   // (a trigger in a scroll, under the bars) against that colour; the overlay draws it only while the menu is open.
   restBackdrop?: string;
   backdropTargetId?: number;
+  backdropUnderlayId?: number;
   // Bloom: a tap on the trigger opens the menu natively, with no round trip to JS.
   openOnTap?: boolean;
   // Bloom: the trigger is a group of glasses: it draws each member's glass (found by the nativeID of its views), not its

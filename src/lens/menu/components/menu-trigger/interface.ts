@@ -33,6 +33,7 @@ interface INativeMenu {
   openWithItems?: boolean;
   restBackdrop?: string;
   backdropTargetId?: number;
+  backdropUnderlayId?: number;
   openOnTap?: boolean;
   members?: readonly TMenuGroupMember[];
   blend?: number;

@@ -1,38 +1,42 @@
 --- a/components/menu-trigger/interface.ts
 +++ b/components/menu-trigger/interface.ts
-@@ -32,6 +32,7 @@
+@@ -32,6 +32,8 @@
    triggerConfig?: TMenuTriggerConfig;
    openWithItems?: boolean;
    restBackdrop?: string;
 +  backdropTargetId?: number;
++  backdropUnderlayId?: number;
    openOnTap?: boolean;
    members?: readonly TMenuGroupMember[];
    blend?: number;
 --- a/components/menu-trigger/menu-trigger.android.tsx
 +++ b/components/menu-trigger/menu-trigger.android.tsx
-@@ -16,6 +16,7 @@
+@@ -16,6 +16,8 @@
    openWithItems,
    onMenuClosed,
    restBackdrop,
 +  backdropTargetId,
++  backdropUnderlayId,
    openOnTap,
    members,
    blend,
-@@ -45,6 +46,7 @@
+@@ -45,6 +47,8 @@
        openWithItems={openWithItems}
        onMenuClosed={onMenuClosed}
        restBackdrop={restBackdrop}
 +      backdropTargetId={backdropTargetId}
++      backdropUnderlayId={backdropUnderlayId}
        openOnTap={openOnTap}
        members={members}
        blend={blend}
 --- a/interface.ts
 +++ b/interface.ts
-@@ -140,6 +140,7 @@
+@@ -140,6 +140,8 @@
    // Bloom: the colour the trigger sits on. Set, the trigger draws its glass at rest in its place in the view hierarchy
    // (a trigger in a scroll, under the bars) against that colour; the overlay draws it only while the menu is open.
    restBackdrop?: string;
 +  backdropTargetId?: number;
++  backdropUnderlayId?: number;
    // Bloom: a tap on the trigger opens the menu natively, with no round trip to JS.
    openOnTap?: boolean;
    // Bloom: the trigger is a group of glasses: it draws each member's glass (found by the nativeID of its views), not its

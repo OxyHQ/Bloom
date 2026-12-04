@@ -209,7 +209,9 @@ export const SurfacePaint = memo(function SurfacePaint({
         style={[
           StyleSheet.absoluteFill,
           geometry,
-          { overflow: 'hidden', opacity: presence },
+          // The optical shader already masks the face. Keep its reflected rim and soft shadow
+          // outside a neutral floating control, as on the window's Back and call buttons.
+          { overflow: siblingTarget && neutralSibling ? 'visible' : 'hidden', opacity: presence },
           pointerEventsStyle('none'),
         ]}
       >
