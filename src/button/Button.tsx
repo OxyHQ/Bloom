@@ -6,6 +6,7 @@ import { ButtonGroupContext } from './context';
 import { useFontScale } from '../hooks/use-font-scale';
 import { controlHitInsets } from '../styles/hit-target';
 import { useLensFrame, withLens } from '../floating/lens/lens-frame';
+import { buttonMenuTint, usePublishMenuTriggerTint } from '../floating/menu-trigger-tint';
 import { useLensTriggerSurface } from '../floating/lens/use-lens-menu';
 import { compositeOnto } from '../surface/shared';
 import { useControlMaterial, useFloatingControl } from '../floating/lens/lens-material';
@@ -598,6 +599,8 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
     const reportOrigin = triggerSurface?.report;
     const menuOwnsPaint = triggerSurface?.ownsButtonPaint === true;
     const restFill = palette.rest.background;
+    const menuTint = buttonMenuTint(appearance, tone, restFill, fill ?? colorsProp?.background);
+    usePublishMenuTriggerTint(menuTint);
     const flatStyle = StyleSheet.flatten(style);
     const originRadius =
       typeof flatStyle?.borderRadius === 'number' ? flatStyle.borderRadius : BUTTON_RADIUS;
@@ -613,9 +616,10 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
                   ? undefined
                   : compositeOnto(restFill, pageColor),
               radius: originRadius,
+              menuTint,
             },
       );
-    }, [reportOrigin, restFill, originRadius, pageColor, menuOwnsPaint, appearance]);
+    }, [reportOrigin, restFill, originRadius, pageColor, menuOwnsPaint, appearance, menuTint]);
     const children =
       typeof childrenProp === 'function' ? childrenProp(paint.foreground) : childrenProp;
 

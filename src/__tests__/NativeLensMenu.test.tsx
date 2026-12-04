@@ -6,6 +6,7 @@
 import { useEffect, useImperativeHandle, useState } from 'react';
 import type React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { tintedMenuSurface } from '../floating/menu-surface-tint';
 import { SurfacePaint } from '../surface/SurfacePaint';
 import { Button } from '../button/Button';
 import { PageHeader } from '../page-header/PageHeader';
@@ -433,6 +434,35 @@ function OwnContent({ children }: { children: React.ReactNode }) {
 }
 
 describe('a Button as the trigger of a lens menu', () => {
+  it('carries a button’s custom tint into the expanded native glass', () => {
+    function menu(fill?: string, override?: string) {
+      return (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild lens="surface" lensTint={override}>
+            <Button appearance="solid" tone="neutral" fill={fill}>
+              Create
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem>New chat</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      );
+    }
+    const neutral = wrap(menu());
+    const base = props()?.config?.tintColor;
+    expect(typeof base).toBe('string');
+    neutral.unmount();
+
+    const colored = wrap(menu('#e12475'));
+    expect(props()?.config?.tintColor).toBe(tintedMenuSurface(base!, '#e12475'));
+    expect(props()?.config?.tintColor).not.toBe(base);
+    colored.unmount();
+
+    wrap(menu('#e12475', '#419af0'));
+    expect(props()?.config?.tintColor).toBe(tintedMenuSurface(base!, '#419af0'));
+  });
+
   it('tells the menu its fill and radius, so the menu morphs out of that shape', () => {
     wrap(
       <DropdownMenu>

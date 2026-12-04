@@ -20,6 +20,7 @@ import {
   useState,
 } from 'react';
 import { useTheme } from '../../theme/use-theme';
+import { tintedMenuSurface } from '../menu-surface-tint';
 import { useMenuPalette } from '../menu-palette';
 import { MENU_FONT_FAMILY } from '../menu-type';
 import {
@@ -188,7 +189,10 @@ export function useLensMenu({
   // base's all the same, waiting for them.
   const deferred = available && !element;
   const host = useMemo(
-    () => (rows || deferred ? { rows: rows ?? NO_ROWS, nativeRef, openChange, closed, anchorClearance } : undefined),
+    () =>
+      rows || deferred
+        ? { rows: rows ?? NO_ROWS, nativeRef, openChange, closed, anchorClearance }
+        : undefined,
     [rows, deferred, openChange, closed, anchorClearance],
   );
   return {
@@ -220,6 +224,8 @@ export function useLensContent(provider: LensContentProvider | undefined, props:
 export interface LensOrigin {
   /** The trigger's fill (`#rrggbb` or `rgb(...)`). */
   tint?: string;
+  /** The button's semantic colour, carried into the open menu. */
+  menuTint?: string;
   /** The trigger's corner radius in dp. */
   radius: number;
 }
@@ -232,7 +238,6 @@ interface LensTriggerSurface {
 // A grouped control can share its glass, but two nested menu triggers each own their
 // animation. An overflow button inside a long-press area must never absorb that area.
 const InsideMenuTrigger = createContext(false);
-
 
 const LensOriginContext = createContext<LensTriggerSurface | null>(null);
 
@@ -283,16 +288,20 @@ export function LensTrigger({
     }),
     [fill],
   );
-  const ownsButtonPaint = triggerLens === 'surface';
+  const sharedBase = inBase && !insideMenu;
+  const ownsButtonPaint = triggerLens === 'surface' && !sharedBase;
+  const menuTint = tint ?? (tone === 'primary' ? primary : origin?.menuTint);
   const surface = useMemo(() => ({ report: setOrigin, ownsButtonPaint }), [ownsButtonPaint]);
   if (!native) return <>{children}</>;
   const opener = (
     <InsideMenuTrigger.Provider value>
-      <LensOpener lens={lens}>{children}</LensOpener>
+      <LensOpener lens={lens} tint={menuTint}>
+        {children}
+      </LensOpener>
     </InsideMenuTrigger.Provider>
   );
-  if (inBase && !insideMenu) return opener;
   const content = <LensOriginContext.Provider value={surface}>{opener}</LensOriginContext.Provider>;
+  if (sharedBase) return content;
   const style = fillAnchor ? ANCHORED_TRIGGER_STYLE : TRIGGER_STYLE;
   if (triggerLens === 'surface') {
     return (
@@ -317,7 +326,15 @@ export function LensTrigger({
 }
 
 /** The menu in the nearest base: Bloom's menu palette colours the panel and inks the rows. */
-function LensOpener({ lens, children }: { lens: MenuLens; children: ReactNode }) {
+function LensOpener({
+  lens,
+  tint,
+  children,
+}: {
+  lens: MenuLens;
+  tint?: string;
+  children: ReactNode;
+}) {
   const { surface, border, text, textSecondary, destructive } = useMenuPalette();
   const { rows, openChange, closed, anchorClearance } = lens;
   const menu = useMemo(
@@ -328,7 +345,7 @@ function LensOpener({ lens, children }: { lens: MenuLens; children: ReactNode })
             anchorClearance,
             config: {
               blur: LENS_FROST.panel,
-              tintColor: surface,
+              tintColor: tintedMenuSurface(surface, tint),
               textColor: text,
               mutedColor: textSecondary,
               destructiveColor: destructive,
@@ -339,7 +356,18 @@ function LensOpener({ lens, children }: { lens: MenuLens; children: ReactNode })
             onClosed: closed,
           }
         : null,
-    [rows, surface, border, text, textSecondary, destructive, openChange, closed, anchorClearance],
+    [
+      rows,
+      tint,
+      surface,
+      border,
+      text,
+      textSecondary,
+      destructive,
+      openChange,
+      closed,
+      anchorClearance,
+    ],
   );
   const handle = useLensBaseMenu(menu);
   useLayoutEffect(() => {
