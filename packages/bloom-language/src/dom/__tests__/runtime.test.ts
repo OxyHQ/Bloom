@@ -66,7 +66,7 @@ import {
   m$textAlign,
   m$monospacedDigit,
   m$dismissOnBackdrop,
-  m$header,
+  m$topToolbar,
   m$label,
   m$accessibilityHidden,
   m$onDismissed,
@@ -242,10 +242,10 @@ describe('branches and lists', () => {
     const parent = host();
     mount(() => {
       const item = $derive(selection);
-      return $switch(() => item() ? 0 : 1, [
-        () => Text($r(() => item()!.id)),
-        () => Text('empty'),
-      ]);
+      return $switch(
+        () => (item() ? 0 : 1),
+        [() => Text($r(() => item()!.id)), () => Text('empty')],
+      );
     }, parent);
     select({ id: 'second' });
     await flush();
@@ -1483,7 +1483,7 @@ describe('Dialog: presented by its binding, modal over the page', () => {
         ),
       );
       d = m$label(d, 'Add panel');
-      d = m$header(d, { title: 'Add panel' });
+      d = m$topToolbar(d, { title: 'Add panel' });
       if (options.dismissOnBackdrop === false) d = m$dismissOnBackdrop(d, false);
       d = m$onDismissed(d, () => dismissed.push(1));
       return m$presented(d, [open, (v: boolean) => setOpen(v)] as const);

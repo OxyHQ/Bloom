@@ -86,7 +86,7 @@ export interface ListingHeaderView extends ViewModifiers<ListingHeaderView> {
 }
 /** Bloom `ListingHeaderAction`; `.onPress()` is what it does. */
 export interface ListingHeaderActionView extends ViewModifiers<ListingHeaderActionView> {
-  /** The icon alone (a narrow header); its label still names it. */
+  /** The icon alone (a narrow top toolbar); its label still names it. */
   iconOnly(value?: boolean): ListingHeaderActionView;
 }
 export interface ListingPhotoGridView extends ViewModifiers<ListingPhotoGridView> {

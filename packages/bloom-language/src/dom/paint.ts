@@ -513,7 +513,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
         return {
           // The panel: the floating material over the page's own fill.
           '--bl-dialog-fill': translucentTint(page.surface),
-          // Its header's actions (`HeaderActions`' group): a surface a level up from the page.
+          // Its top toolbar's actions (`ToolbarActions`' group): a surface a level up from the page.
           '--bl-dialog-action-fill': translucentTint(
             resolveSurfaceLayer(page.theme, page.surface, 1).fill,
           ),

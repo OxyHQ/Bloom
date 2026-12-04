@@ -12,6 +12,7 @@
       "Badge",
       "BottomBar",
       "BottomSheet",
+      "BottomToolbar",
       "Button",
       "ButtonGroup",
       "Command",
@@ -29,7 +30,6 @@
       "Grid",
       "Group",
       "HStack",
-      "Header",
       "Icon",
       "IconCircle",
       "Image",
@@ -45,7 +45,6 @@
       "NavItem",
       "Node",
       "Observable",
-      "PageFooter",
       "Rail",
       "RailItem",
       "RawText",
@@ -68,6 +67,7 @@
       "Tab",
       "Text",
       "Toolbar",
+      "TopToolbar",
       "TransitionValue",
       "TreeFolder",
       "TreeItem",
@@ -199,11 +199,11 @@
       "AiChatCodePanel",
       "AiChatContainer",
       "AiChatGalleryPanel",
-      "AiChatHeader",
       "AiChatMessageLine",
-      "AiChatMobileHeader",
+      "AiChatMobileTopToolbar",
       "AiChatShell",
       "AiChatThread",
+      "AiChatTopToolbar",
       "AiChatUserMessage"
     ],
     "ai-profile-card": [
@@ -285,10 +285,10 @@
       "ChatDateHeader",
       "ChatEmptyState",
       "ChatFolderTabs",
-      "ChatHeader",
       "ChatInfoPanel",
       "ChatSearchField",
       "ChatSearchResults",
+      "ChatTopToolbar",
       "ContactMessage",
       "DocumentGrid",
       "FileMessage",
@@ -777,7 +777,6 @@
       "Grid",
       "Group",
       "HStack",
-      "Header",
       "Icon",
       "IconCircle",
       "Image",
@@ -802,6 +801,7 @@
       "Submenu",
       "Tab",
       "Text",
+      "TopToolbar",
       "VStack",
       "ViewModifier",
       "ZStack",
@@ -882,9 +882,9 @@
       "Rail",
       "RailItem"
     ],
-    "page-footer": [
-      "EdgeScrim",
-      "PageFooter"
+    "bottom-toolbar": [
+      "BottomToolbar",
+      "EdgeScrim"
     ],
     "layout": [
       "AutoHideBar",

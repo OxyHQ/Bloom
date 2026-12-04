@@ -57,7 +57,7 @@ export function NavItem(label: string, icon: IconComponent): NavItemView {
   return new Node('navItem', { label, icon }, NO_CHILDREN);
 }
 
-/** A mode of the sidebar's switcher under its header: its label and glyph. */
+/** A mode of the sidebar's switcher under its top toolbar: its label and glyph. */
 export function SidebarMode(label: string, icon: IconComponent): SidebarModeView {
   return new Node('sidebarMode', { label, icon }, NO_CHILDREN);
 }

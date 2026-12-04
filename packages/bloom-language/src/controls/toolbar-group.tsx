@@ -12,7 +12,7 @@ export type ToolbarGroupKind = 'toolbarGroup' | 'toolbarSpacer';
 export type ToolbarSpacerKind = (typeof ENUMS.toolbarSpacer)[number];
 
 /**
- * SwiftUI's `ToolbarItemGroup`: a header toolbar's items that share one
+ * SwiftUI's `ToolbarItemGroup`: a top toolbar toolbar's items that share one
  * background. Each group is one glass: one lens base on Android and OxyOS
  * (a menu from any item grows out of the whole group), one Liquid Glass or
  * Surface capsule elsewhere, and items the system bar groups on iOS.

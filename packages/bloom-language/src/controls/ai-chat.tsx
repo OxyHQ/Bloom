@@ -8,9 +8,9 @@ import {
   AiChatGalleryPanel as BloomAiChatGalleryPanel,
   type AiChatGalleryPanelProps,
   type AiChatGeneration,
-  AiChatHeader as BloomAiChatHeader,
+  AiChatTopToolbar as BloomAiChatTopToolbar,
   AiChatMessageLine as BloomAiChatMessageLine,
-  AiChatMobileHeader as BloomAiChatMobileHeader,
+  AiChatMobileTopToolbar as BloomAiChatMobileTopToolbar,
   AiChatShell as BloomAiChatShell,
   type AiChatShellProps,
   AiChatThread as BloomAiChatThread,
@@ -41,8 +41,8 @@ export type AiChatKind =
   | 'aiChatUserMessage'
   | 'aiChatAssistantMessage'
   | 'aiChatMessageLine'
-  | 'aiChatHeader'
-  | 'aiChatMobileHeader'
+  | 'aiChatTopToolbar'
+  | 'aiChatMobileTopToolbar'
   | 'aiChatCodePanel'
   | 'aiChatGalleryPanel';
 
@@ -83,10 +83,10 @@ export type AiChatShellOptions = Omit<
 };
 export type AiChatContainerOptions = Omit<
   AiChatContainerProps,
-  Drawn | 'actions' | 'header' | 'composer' | 'background' | 'surface' | 'floatingChrome'
+  Drawn | 'actions' | 'topToolbar' | 'composer' | 'background' | 'surface' | 'floatingChrome'
 > & {
   readonly actions?: Child;
-  readonly header?: Child;
+  readonly topToolbar?: Child;
   readonly composer?: Child;
   readonly background?: Child;
 };
@@ -113,11 +113,11 @@ export interface AiChatShellView extends ViewModifiers<AiChatShellView> {
   /** `false` draws the shell without its own surface (on a surface of yours). */
   surface(value?: boolean): AiChatShellView;
 }
-/** Bloom `AiChatContainer`: the chat's header, its content, the composer under it. */
+/** Bloom `AiChatContainer`: the chat's top toolbar, its content, the composer under it. */
 export interface AiChatContainerView extends ViewModifiers<AiChatContainerView> {
   /** `false` draws the chat without its own surface. */
   surface(value?: boolean): AiChatContainerView;
-  /** The header and composer float over the thread. */
+  /** The top toolbar and composer float over the thread. */
   floatingChrome(value?: boolean): AiChatContainerView;
 }
 /** Bloom `AiChatThread`: the turns, kept at the bottom as they stream. */
@@ -133,10 +133,10 @@ export interface AiChatMessageLineView extends ViewModifiers<AiChatMessageLineVi
   /** `false`: the line's text cannot be selected (it can by default). */
   selectable(value: boolean): AiChatMessageLineView;
 }
-/** Bloom `AiChatHeader`: the chat's header row. */
-export type AiChatHeaderView = ViewModifiers<AiChatHeaderView>;
-/** Bloom `AiChatMobileHeader`: the chat's header on a phone. */
-export type AiChatMobileHeaderView = ViewModifiers<AiChatMobileHeaderView>;
+/** Bloom `AiChatTopToolbar`: the chat's top toolbar row. */
+export type AiChatTopToolbarView = ViewModifiers<AiChatTopToolbarView>;
+/** Bloom `AiChatMobileTopToolbar`: the chat's top toolbar on a phone. */
+export type AiChatMobileTopToolbarView = ViewModifiers<AiChatMobileTopToolbarView>;
 /** Bloom `AiChatCodePanel`: the code a turn changed, and its browser. */
 export interface AiChatCodePanelView extends ViewModifiers<AiChatCodePanelView> {
   tab(value: Bound<AiChatCodePanelProps, 'tab'>): AiChatCodePanelView;
@@ -182,11 +182,11 @@ export function AiChatMessageLine(content: string | Child): AiChatMessageLineVie
     ? new Node('aiChatMessageLine', { text: content }, [])
     : new Node('aiChatMessageLine', { text: undefined }, [content]);
 }
-export function AiChatHeader(content: Child): AiChatHeaderView {
-  return new Node('aiChatHeader', {}, [content]);
+export function AiChatTopToolbar(content: Child): AiChatTopToolbarView {
+  return new Node('aiChatTopToolbar', {}, [content]);
 }
-export function AiChatMobileHeader(title: string): AiChatMobileHeaderView {
-  return new Node('aiChatMobileHeader', { title }, []);
+export function AiChatMobileTopToolbar(title: string): AiChatMobileTopToolbarView {
+  return new Node('aiChatMobileTopToolbar', { title }, []);
 }
 export function AiChatCodePanel(
   code: string,
@@ -233,7 +233,7 @@ const AI_CHATS: Record<AiChatKind, ControlRenderer> = {
     },
   }),
   aiChatContainer: product(BloomAiChatContainer, {
-    slots: ['actions', 'header', 'composer', 'background'],
+    slots: ['actions', 'topToolbar', 'composer', 'background'],
     own: (d) => ({
       surface: d.own('surface')?.value,
       floatingChrome: d.own('floatingChrome')?.value,
@@ -255,8 +255,8 @@ const AI_CHATS: Record<AiChatKind, ControlRenderer> = {
         : d.component(BloomAiChatMessageLine, { ...props, ...own }, text),
     );
   },
-  aiChatHeader: product(BloomAiChatHeader),
-  aiChatMobileHeader: product(BloomAiChatMobileHeader),
+  aiChatTopToolbar: product(BloomAiChatTopToolbar),
+  aiChatMobileTopToolbar: product(BloomAiChatMobileTopToolbar),
   aiChatCodePanel: product(BloomAiChatCodePanel, {
     bindings: { tab: ['tab', 'onTabChange'] },
     slots: ['browser'],

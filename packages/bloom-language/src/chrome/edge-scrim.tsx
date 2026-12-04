@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { type StyleProp, View, type ViewStyle } from 'react-native';
-import { EdgeScrim as BloomEdgeScrim } from '@oxy.so/bloom/page-header';
+import { EdgeScrim as BloomEdgeScrim } from '@oxy.so/bloom/top-toolbar';
 
 import { Node, type ViewModifiers } from '../node';
 import type { ColorToken, ScrimEdge } from '../tokens';

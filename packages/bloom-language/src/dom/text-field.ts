@@ -167,9 +167,20 @@ function field(
   let searchToggle: HTMLButtonElement | null = null;
   const arrange = () =>
     e.replaceChildren(
-      ...[searchToggle, icon, prefix, input, reveal, glass ?? paint, rest, ring, suffix, trailing, clear, cancelSearch].filter(
-        (n): n is Element => n !== null,
-      ),
+      ...[
+        searchToggle,
+        icon,
+        prefix,
+        input,
+        reveal,
+        glass ?? paint,
+        rest,
+        ring,
+        suffix,
+        trailing,
+        clear,
+        cancelSearch,
+      ].filter((n): n is Element => n !== null),
     );
 
   // What the input shows and how it behaves.
@@ -187,7 +198,8 @@ function field(
   const showName = () => {
     const text = name ?? (search ? TEXT_FIELD_WORDS.search : '');
     setAttr(input, 'aria-label', text || null);
-    if (searchToggle && !e.hasAttribute('data-search-open')) searchToggle.setAttribute('aria-label', text);
+    if (searchToggle && !e.hasAttribute('data-search-open'))
+      searchToggle.setAttribute('aria-label', text);
     setAttr(input, 'placeholder', placeholder === null ? null : placeholder || text || null);
   };
   const showType = () => {
@@ -250,36 +262,46 @@ function field(
 
   // Listen on the shell so a change between single-line and multiline editing keeps one set of
   // handlers, and subsequent draft or presentation updates keep the same focused editing node.
-  const setFooterEditing = (editing: boolean) => {
+  const setBottomToolbarEditing = (editing: boolean) => {
     if (!cancelSearch) return;
     cancelSearch.hidden = !editing;
-    e.toggleAttribute('data-footer-editing', editing);
+    e.toggleAttribute('data-bottom-toolbar-editing', editing);
   };
-  const finishFooterEditing = () => {
-    if (onClear) void onClear(); else void binding[1]('');
-    setFooterEditing(false);
+  const finishBottomToolbarEditing = () => {
+    if (onClear) void onClear();
+    else void binding[1]('');
+    setBottomToolbarEditing(false);
     input.blur();
     cancelSearch?.blur();
   };
   e.addEventListener('focusin', (event) => {
     if (event.target !== input) return;
     e.classList.add('bl-tf-focused');
-    setFooterEditing(true);
+    setBottomToolbarEditing(true);
     if (focusBinding) void focusBinding[1](true);
   });
   e.addEventListener('focusout', (event) => {
     if (event.target !== input && event.target !== cancelSearch) return;
-    if (event.relatedTarget && (event.relatedTarget === cancelSearch || event.relatedTarget === input)) return;
+    if (
+      event.relatedTarget &&
+      (event.relatedTarget === cancelSearch || event.relatedTarget === input)
+    )
+      return;
     e.classList.remove('bl-tf-focused');
-    setFooterEditing(false);
+    setBottomToolbarEditing(false);
     if (focusBinding) void focusBinding[1](false);
   });
   e.addEventListener('click', () => input.focus());
   e.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && e.hasAttribute('data-footer-editing') && !composing && !event.isComposing) {
+    if (
+      event.key === 'Escape' &&
+      e.hasAttribute('data-bottom-toolbar-editing') &&
+      !composing &&
+      !event.isComposing
+    ) {
       event.preventDefault();
       event.stopPropagation();
-      finishFooterEditing();
+      finishBottomToolbarEditing();
       return;
     }
     if (event.target !== input) return;
@@ -356,13 +378,13 @@ function field(
         cancelSearch.addEventListener('pointerdown', (event) => event.preventDefault());
         cancelSearch.addEventListener('click', (event) => {
           event.stopPropagation();
-          finishFooterEditing();
+          finishBottomToolbarEditing();
         });
         e.appendChild(cancelSearch);
       } else if (mode !== 'floating' && glass) {
         cancelSearch?.remove();
         cancelSearch = null;
-        e.removeAttribute('data-footer-editing');
+        e.removeAttribute('data-bottom-toolbar-editing');
         glass.replaceWith(paint);
         glass = undefined;
       }
@@ -501,11 +523,14 @@ function field(
           });
         });
         e.addEventListener('keydown', (event) => {
-          if (event.key !== 'Escape' || event.isComposing || !e.hasAttribute('data-search-open')) return;
+          if (event.key !== 'Escape' || event.isComposing || !e.hasAttribute('data-search-open'))
+            return;
           event.preventDefault();
           event.stopPropagation();
           setOpen(false);
-          queueMicrotask(() => { if (!e.hasAttribute('data-search-open')) searchToggle?.focus(); });
+          queueMicrotask(() => {
+            if (!e.hasAttribute('data-search-open')) searchToggle?.focus();
+          });
         });
         arrange();
         showState();
@@ -522,7 +547,10 @@ function field(
       if (!searchToggle) return;
       searchToggle.hidden = !compact;
       searchToggle.setAttribute('aria-expanded', String(open));
-      searchToggle.setAttribute('aria-label', open ? TEXT_FIELD_WORDS.close : (name ?? TEXT_FIELD_WORDS.search));
+      searchToggle.setAttribute(
+        'aria-label',
+        open ? TEXT_FIELD_WORDS.close : (name ?? TEXT_FIELD_WORDS.search),
+      );
       setActionGlyph(searchToggle, open ? RiCloseLine : RiSearchLine);
     });
     handlers.onClearText = (action: (() => unknown) | null | undefined) => {

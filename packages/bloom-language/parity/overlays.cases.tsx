@@ -523,8 +523,8 @@ const more: ParityCase[] = [
         OPEN.dialog(
           [true, setOpen],
           O.Dialog(L.Text('Body'))
-            .header({ title: 'Settings', subtitle: 'Your account', largeTitle: false })
-            .footer(L.Text('Saved a minute ago'))
+            .topToolbar({ title: 'Settings', subtitle: 'Your account', largeTitle: false })
+            .bottomToolbar(L.Text('Saved a minute ago'))
             .label('Settings'),
         ),
       ),
@@ -733,7 +733,7 @@ const presentedDialogs: ParityCase[] = [
           .frame({ maxWidth: '400' })
           .padding('none')
           .presentAt('bottom', { md: 'center' })
-          .header({ title: 'Sources' })
+          .topToolbar({ title: 'Sources' })
           .buttons([{ label: 'Done', onPress: confirm }])
           .dismissOnBackdrop(false)
           .testID('sources')

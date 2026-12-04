@@ -43,7 +43,7 @@ export function AppLayout(navigator: NavStackView | TabNavigatorView): AppLayout
  * over the ones before it; `Sheet(name)` presents one as a sheet. With no
  * names, the directory's routes as expo-router finds them.
  *
- * - iOS: expo-router's native `Stack`, so a screen's `Header` is the system
+ * - iOS: expo-router's native `Stack`, so a screen's `TopToolbar` is the system
  *   navigation bar and a `Sheet` is the system's page sheet.
  * - Android and OxyOS: `ExperimentalStack`, whose back consumes Android's
  *   predictive gesture (every native stack of the app must be one); a `Sheet`

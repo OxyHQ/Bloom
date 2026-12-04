@@ -103,8 +103,8 @@ describe('presentations', () => {
           Dialog(Text('Body'))
             .frame({ width: '640', maxWidth: '768' })
             .padding('none')
-            .header({ title: 'Edit', largeTitle: false })
-            .footer(Text('Saved a minute ago'))
+            .topToolbar({ title: 'Edit', largeTitle: false })
+            .bottomToolbar(Text('Saved a minute ago'))
             .page({ key: 'details' })
             .presentAt('bottom', { sm: 'center', lg: 'end', xl: 'right' }),
         ),

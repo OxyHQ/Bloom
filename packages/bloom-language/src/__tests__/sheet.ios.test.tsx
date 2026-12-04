@@ -66,7 +66,7 @@ describe('a sheet on iOS is the system sheet', () => {
           .sizing('fill')
           .dragIndicator('visible')
           .interactiveDismissDisabled()
-          .footer(Text('apply')),
+          .bottomToolbar(Text('apply')),
       ),
     );
     const r = mount(createElement(Sheet));

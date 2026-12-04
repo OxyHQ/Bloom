@@ -12,9 +12,13 @@ import { view } from '../view';
 // and toolbar do: a route whose root is a view (`ProfileWebScreen(…)`, a host around a shared screen)
 // gets the overlay header, the Back and the reselect its body's root declares.
 
-jest.mock('../router/screen-header', () => jest.requireActual('../router/screen-header.tsx'));
+jest.mock('../router/screen-top-toolbar', () =>
+  jest.requireActual('../router/screen-top-toolbar.tsx'),
+);
 jest.mock('../router/sheet-host', () => jest.requireActual('../router/sheet-host.tsx'));
-jest.mock('../platform/header-host', () => jest.requireActual('../platform/header-host.tsx'));
+jest.mock('../platform/top-toolbar-host', () =>
+  jest.requireActual('../platform/top-toolbar-host.tsx'),
+);
 
 quietRenderer();
 
@@ -23,7 +27,7 @@ const reselect = jest.fn();
 
 const Profile = view(function Profile({ loaded }: { loaded: boolean }) {
   return VStack(Text('banner'))
-    .headerPlacement(loaded ? 'overlay' : 'inset')
+    .topToolbarPlacement(loaded ? 'overlay' : 'inset')
     .onBack(back)
     .onReselect(reselect);
 });
@@ -35,7 +39,7 @@ const Host = view(function Host({ loaded }: { loaded: boolean }) {
 
 /** A view's chrome as the drawn view writes it: placement plus a Back. */
 function Declares({ onBack }: { onBack: (() => void) | null }) {
-  useRisingChrome({ headerPlacement: 'overlay', onBack });
+  useRisingChrome({ topToolbarPlacement: 'overlay', onBack });
   return null;
 }
 
@@ -43,11 +47,11 @@ describe('the chrome that rises from a drawn view', () => {
   it('header placement, Back and reselect reach the screen through views', () => {
     const r = mount(createElement(() => drawScreen(Host({ loaded: true }))));
     const screen = only(r, 'Screen');
-    expect(screen.props.headerPlacement).toBe('overlay');
+    expect(screen.props.topToolbarPlacement).toBe('overlay');
     // They rise through a stable trampoline that calls the view's newest closure.
     screen.props.reselect?.refresh();
     expect(reselect).toHaveBeenCalledTimes(1);
-    only(r, 'PageHeader').props.onBack();
+    only(r, 'TopToolbar').props.onBack();
     expect(back).toHaveBeenCalledTimes(1);
   });
 
@@ -59,18 +63,20 @@ describe('the chrome that rises from a drawn view', () => {
       return drawScreen(Host({ loaded }));
     }
     const r = mount(createElement(Route));
-    expect(only(r, 'Screen').props.headerPlacement).toBe('inset');
+    expect(only(r, 'Screen').props.topToolbarPlacement).toBe('inset');
     act(() => set(true));
-    expect(only(r, 'Screen').props.headerPlacement).toBe('overlay');
+    expect(only(r, 'Screen').props.topToolbarPlacement).toBe('overlay');
   });
 
   it('the root’s own wins over what rises', () => {
     const own = jest.fn();
     const r = mount(
-      createElement(() => drawScreen(Host({ loaded: true }).headerPlacement('inset').onBack(own))),
+      createElement(() =>
+        drawScreen(Host({ loaded: true }).topToolbarPlacement('inset').onBack(own)),
+      ),
     );
-    expect(only(r, 'Screen').props.headerPlacement).toBe('inset');
-    expect(only(r, 'PageHeader').props.onBack).toBe(own);
+    expect(only(r, 'Screen').props.topToolbarPlacement).toBe('inset');
+    expect(only(r, 'TopToolbar').props.onBack).toBe(own);
   });
 
   it('a re-render with a new closure redraws nothing and calls the newest', () => {

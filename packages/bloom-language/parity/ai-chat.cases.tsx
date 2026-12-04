@@ -3,9 +3,9 @@ import {
   AiChatCodePanel,
   AiChatContainer,
   AiChatGalleryPanel,
-  AiChatHeader,
+  AiChatTopToolbar,
   AiChatMessageLine,
-  AiChatMobileHeader,
+  AiChatMobileTopToolbar,
   AiChatShell,
   AiChatThread,
   AiChatUserMessage,
@@ -166,11 +166,11 @@ const chrome: ParityCase[] = [
     ),
   },
   {
-    name: 'AiChatMobileHeader',
+    name: 'AiChatMobileTopToolbar',
     // Outside a compact AI chat shell the header draws nothing on the web.
     drawsNothing: ['web'],
-    language: () => toElement(L.AiChatMobileHeader('Trip')),
-    bloom: () => <AiChatMobileHeader title="Trip" />,
+    language: () => toElement(L.AiChatMobileTopToolbar('Trip')),
+    bloom: () => <AiChatMobileTopToolbar title="Trip" />,
   },
   {
     name: 'AiChatCodePanel',
@@ -286,7 +286,7 @@ export const AI_CHAT_CASES_MOVING: ParityCase[] = [
       toElement(
         L.AiChatContainer(L.AiChatMessageLine('Hello'), {
           working: true,
-          header: L.AiChatHeader(L.Text('Header')),
+          topToolbar: L.AiChatTopToolbar(L.Text('Header')),
           onShare: press,
         }).surface(false),
       ),
@@ -294,10 +294,10 @@ export const AI_CHAT_CASES_MOVING: ParityCase[] = [
       <AiChatContainer
         working
         surface={false}
-        header={
-          <AiChatHeader>
+        topToolbar={
+          <AiChatTopToolbar>
             <Text>Header</Text>
-          </AiChatHeader>
+          </AiChatTopToolbar>
         }
         onShare={press}
       >

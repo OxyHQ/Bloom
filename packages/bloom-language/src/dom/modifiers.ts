@@ -5,7 +5,7 @@
 // colour role is its theme variable. A node's own modifier (`.size` on a button, `.title` on a
 // section) is that element's `$own` handler.
 
-import { attachHeader, Header, measureReadingEdge } from './header';
+import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
 import { registerGlassSource } from './glass-presentation';
 import { bind, el, insert, type Child, type Node } from './core';
 import type { BloomElement } from './nodes';
@@ -704,7 +704,7 @@ function ownModifier(name: string) {
   };
 }
 
-export const m$title = /* @__PURE__ */ headerModifier('title');
+export const m$title = /* @__PURE__ */ topToolbarModifier('title');
 export const m$description = /* @__PURE__ */ ownModifier('description');
 export const m$descriptionLines = /* @__PURE__ */ ownModifier('descriptionLines');
 export const m$leadingView = /* @__PURE__ */ ownModifier('leadingView');
@@ -741,44 +741,44 @@ export const m$interactiveDismissDisabled = /* @__PURE__ */ ownModifier(
 );
 export const m$onDismissAttempt = /* @__PURE__ */ ownModifier('onDismissAttempt');
 export const m$presented = /* @__PURE__ */ ownModifier('presented');
-export function m$header(
+export function m$topToolbar(
   node: Node,
-  value: Parameters<typeof attachHeader>[1] | Record<string, unknown>,
+  value: Parameters<typeof attachTopToolbar>[1] | Record<string, unknown>,
 ): BloomElement {
   const e = element(node);
-  if (ownCall(e.$control ?? e, 'header', [value])) return e;
-  return attachHeader(e, value as Parameters<typeof attachHeader>[1]);
+  if (ownCall(e.$control ?? e, 'topToolbar', [value])) return e;
+  return attachTopToolbar(e, value as Parameters<typeof attachTopToolbar>[1]);
 }
-export function m$headerPlacement(node: Node, value: Value<string>): BloomElement {
+export function m$topToolbarPlacement(node: Node, value: Value<string>): BloomElement {
   const e = element(node);
   bind(value, (placement) => {
-    e.dataset.headerPlacement = placement;
-    if (e.parentElement?.classList.contains('bl-header-viewport')) {
-      e.parentElement.parentElement!.dataset.headerPlacement = placement;
+    e.dataset.topToolbarPlacement = placement;
+    if (e.parentElement?.classList.contains('bl-top-toolbar-viewport')) {
+      e.parentElement.parentElement!.dataset.topToolbarPlacement = placement;
     }
   });
   return e;
 }
-function headerModifier(name: string) {
+function topToolbarModifier(name: string) {
   return (node: Node, ...args: unknown[]): BloomElement => {
     const e = element(node);
     if (ownCall(e, name, args)) return e;
-    const header = e.classList.contains('bl-header-screen')
-      ? e.querySelector<HTMLElement>(':scope > .bl-page-header')
+    const topToolbar = e.classList.contains('bl-top-toolbar-screen')
+      ? e.querySelector<HTMLElement>(':scope > .bl-top-toolbar')
       : null;
-    if (header && ownCall(header, name, args)) return e;
-    const next = Header();
+    if (topToolbar && ownCall(topToolbar, name, args)) return e;
+    const next = TopToolbar();
     ownCall(next, name, args);
-    return attachHeader(e, next);
+    return attachTopToolbar(e, next);
   };
 }
-export const m$onBack = /* @__PURE__ */ headerModifier('onBack');
-export const m$toolbar = /* @__PURE__ */ headerModifier('toolbar');
-export const m$toolbarLeading = /* @__PURE__ */ headerModifier('toolbarLeading');
+export const m$onBack = /* @__PURE__ */ topToolbarModifier('onBack');
+export const m$toolbar = /* @__PURE__ */ topToolbarModifier('toolbar');
+export const m$toolbarLeading = /* @__PURE__ */ topToolbarModifier('toolbarLeading');
 export const m$search = /* @__PURE__ */ ownModifier('search');
 export const m$collapsible = /* @__PURE__ */ ownModifier('collapsible');
-export const m$backLabel = /* @__PURE__ */ headerModifier('backLabel');
-export const m$scrollEdge = /* @__PURE__ */ headerModifier('scrollEdge');
+export const m$backLabel = /* @__PURE__ */ topToolbarModifier('backLabel');
+export const m$scrollEdge = /* @__PURE__ */ topToolbarModifier('scrollEdge');
 export const m$presentation = /* @__PURE__ */ ownModifier('presentation');
 export const m$titleDisplay = /* @__PURE__ */ ownModifier('titleDisplay');
 export const m$inPage = /* @__PURE__ */ ownModifier('inPage');
@@ -831,26 +831,28 @@ export const m$onClearText = /* @__PURE__ */ ownModifier('onClearText');
 
 export const m$navOpen = /* @__PURE__ */ ownModifier('navOpen');
 
-/** Attach the footer to the panel containing the scrolling viewport. */
-export function m$footer(
+/** Attach the bottom toolbar to the panel containing the scrolling viewport. */
+export function m$bottomToolbar(
   node: Node,
   content: Child | (() => Child),
   options?: Value<{ placement?: string; keyboard?: string; scrollEdge?: string }>,
 ): BloomElement {
-  const host = el('div', 'bl-footer-screen');
-  const viewport = el('div', 'bl-footer-viewport');
-  const footer = el('div', 'bl-screen-footer');
+  const host = el('div', 'bl-bottom-toolbar-screen');
+  const viewport = el('div', 'bl-bottom-toolbar-viewport');
+  const bottomToolbar = el('div', 'bl-screen-bottom-toolbar');
   insert(viewport, node);
-  // A footer written as a trailing view builder mounts once, with live children inside.
+  // A bottom toolbar written as a trailing view builder mounts once, with live children inside.
   insert(
-    footer,
-    typeof content === 'function' && !isGetter<Child | (() => Child)>(content) ? content() : (content as Child),
+    bottomToolbar,
+    typeof content === 'function' && !isGetter<Child | (() => Child)>(content)
+      ? content()
+      : (content as Child),
   );
-  host.append(viewport, footer);
-  measureReadingEdge(footer, 'bottom');
+  host.append(viewport, bottomToolbar);
+  measureReadingEdge(bottomToolbar, 'bottom');
   bind(options, (value) => {
-    host.dataset.footerPlacement = value?.placement ?? 'inset';
-    host.dataset.footerScrollEdge = value?.scrollEdge ?? 'auto';
+    host.dataset.bottomToolbarPlacement = value?.placement ?? 'inset';
+    host.dataset.bottomToolbarScrollEdge = value?.scrollEdge ?? 'auto';
   });
   return host;
 }

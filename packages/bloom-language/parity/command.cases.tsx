@@ -115,7 +115,7 @@ const settings: ParityCase[] = [
     ),
   },
   {
-    name: 'floating header, a full-bleed page titled its own way',
+    name: 'floating top toolbar, a full-bleed page titled its own way',
     // Presented: it draws into the page's portal root, so each side has a page of its own.
     isolated: true,
     language: () =>
@@ -145,7 +145,7 @@ const settings: ParityCase[] = [
         pages={{
           Profile: { title: 'You', fullBleed: true, content: () => <Text>Your profile</Text> },
         }}
-        headerPresentation="floating"
+        topToolbarPresentation="floating"
       />
     ),
   },

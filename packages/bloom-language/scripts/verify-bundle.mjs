@@ -72,12 +72,12 @@ const CHROME = {
   'settings-modal': { module: 'settings', bloom: ['settings-modal'] },
   sidebar: { module: 'sidebar', bloom: ['sidebar'] },
   rail: { module: 'rail', bloom: ['rail'] },
-  'page-footer': { module: 'page-footer', bloom: ['page-footer'] },
+  'bottom-toolbar': { module: 'bottom-toolbar', bloom: ['bottom-toolbar'] },
   layout: { module: 'layout', bloom: [] },
 };
 const chromeOf = (input) =>
   input.match(
-    /packages\/bloom-language\/lib\/module\/chrome\/(command|settings|sidebar|rail|page-footer|edge-scrim|layout)(-hosts?)?\.js$/,
+    /packages\/bloom-language\/lib\/module\/chrome\/(command|settings|sidebar|rail|bottom-toolbar|edge-scrim|layout)(-hosts?)?\.js$/,
   )?.[1];
 
 /**

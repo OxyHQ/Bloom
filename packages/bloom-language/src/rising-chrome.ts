@@ -18,10 +18,10 @@ import {
 import { isNode, type Child, type Node } from './node';
 
 /**
- * The chrome a descendant view may set: the header's (and where it sits, its Back and what a press
+ * The chrome a descendant view may set: the top toolbar's (and where it sits, its Back and what a press
  * on the screen's own destination does), never what a node takes as its own. A host view around a
  * shared screen (a route drawing `ProfileScreen` with the web's slots) gives its screen the overlay
- * header, the Back and the reselect the shared screen's root declares.
+ * top toolbar, the Back and the reselect the shared screen's root declares.
  */
 export const RISING_KEYS = [
   'title',
@@ -31,7 +31,7 @@ export const RISING_KEYS = [
   'toolbarLeading',
   'backLabel',
   'scrollEdge',
-  'headerPlacement',
+  'topToolbarPlacement',
   'onBack',
   'onReselect',
 ] as const;
@@ -41,7 +41,7 @@ const OWN_TITLES: ReadonlySet<string> = new Set([
   'menuSection',
   'menuItem',
   'settingsItem',
-  'header',
+  'topToolbar',
   'dialog',
 ]);
 

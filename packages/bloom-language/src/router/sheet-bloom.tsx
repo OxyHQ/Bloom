@@ -140,8 +140,9 @@ function SheetPanel({
     else ref.current?.dismiss();
   }, [open]);
   const values = valuesOf(node);
-  let footer: Extract<Modifier, { kind: 'footer' }> | undefined;
-  for (const modifier of node.modifiers) if (modifier.kind === 'footer') footer = modifier;
+  let bottomToolbar: Extract<Modifier, { kind: 'bottomToolbar' }> | undefined;
+  for (const modifier of node.modifiers)
+    if (modifier.kind === 'bottomToolbar') bottomToolbar = modifier;
   const dismissDisabled = values.interactiveDismissDisabled as boolean | undefined;
   return (
     <BottomSheet
@@ -159,8 +160,8 @@ function SheetPanel({
       enablePanDownToClose={dismissDisabled === undefined ? undefined : !dismissDisabled}
       onDismissAttempt={values.onDismissAttempt as (() => boolean) | undefined}
       manualActivation={values.manualActivation as boolean | undefined}
-      footer={footer ? toElement(footer.content) : undefined}
-      footerBehavior={(footer?.options as SheetFooter | undefined)?.behavior}
+      footer={bottomToolbar ? toElement(bottomToolbar.content) : undefined}
+      footerBehavior={(bottomToolbar?.options as SheetFooter | undefined)?.behavior}
       animatedProgress={values.progress as Progress | undefined}
       accessibilityLabel={values.label as string | undefined}
     >

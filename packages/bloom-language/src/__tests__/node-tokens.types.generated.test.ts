@@ -85,9 +85,9 @@ type S = {
   "ringExtra": "none";
   "condition": "sm" | "md" | "lg" | "xl" | "2xl" | "dark" | "hovered" | "focused" | "pressed" | "disabled" | "web" | "native" | "ios" | "android";
   "overlayAlignment": "center" | "top" | "bottom" | "leading" | "trailing" | "top-leading" | "top-trailing" | "bottom-leading" | "bottom-trailing";
-  "headerPresentation": "floating" | "bar" | "navigation";
+  "topToolbarPresentation": "floating" | "bar" | "navigation";
   "settingsPresentation": "bar" | "floating";
-  "headerTone": "default" | "onImage";
+  "topToolbarTone": "default" | "onImage";
   "scrimFalloff": "smooth" | "linear";
   "titleReveal": "auto" | "always" | "onScroll" | "onDock";
   "titleDisplay": "large" | "inline";
@@ -177,7 +177,7 @@ type S = {
   "sidebarVariant": "panel" | "rail";
   "sidebarSurface": "card" | "plain" | "docked";
   "sidebarSize": "sm" | "md" | "lg";
-  "footerPinning": "absolute" | "document" | "inline" | "sticky";
+  "bottomToolbarPinning": "absolute" | "document" | "inline" | "sticky";
   "settingsView": "navigation" | "page";
   "shellLayout": "workspace" | "collection-detail" | "feed" | "deck" | "catalog" | "map-browser";
   "panelAppearance": "separated" | "joined" | "plain";
@@ -193,7 +193,7 @@ type S = {
   "scrollSurfaceStyle": "primary" | "secondary" | "full";
   "resizeHandleStyle": "grip" | "pill";
   "modePresentation": "segmented" | "toggle";
-  "teamPlacement": "footer" | "header";
+  "teamPlacement": "bottomToolbar" | "topToolbar";
   "hourFormat": "12h" | "24h";
   "timeFieldSize": "sm" | "md";
   "ratingSize": "sm" | "md";
@@ -442,7 +442,7 @@ type UniversalChecks = [
   Expect<"swipe(swipeDirection)", Ok<At<Any['swipe'], '0'>, S['swipeDirection']>>,
   Expect<"screenKind(screenKind)", Ok<At<Any['screenKind'], '0'>, S['screenKind']>>,
   Expect<"screenScroll(screenScroll)", Ok<At<Any['screenScroll'], '0'>, S['screenScroll']>>,
-  Expect<"headerPlacement(chromePlacement)", Ok<At<Any['headerPlacement'], '0'>, S['chromePlacement']>>,
+  Expect<"topToolbarPlacement(chromePlacement)", Ok<At<Any['topToolbarPlacement'], '0'>, S['chromePlacement']>>,
   Expect<"scrollEdge(scrollEdge)", Ok<At<Any['scrollEdge'], '0'>, S['scrollEdge']>>,
   Expect<"contentClearance(space)", Ok<At<Any['contentClearance'], '0'>, S['space']>>,
   Expect<"contentClearance(space) takes AppToken<'space'>", Takes<At<Any['contentClearance'], '0'>, AppToken<'space'>>>,
@@ -450,10 +450,10 @@ type UniversalChecks = [
   Expect<"colorPreset(colorPreset)", Ok<At<Any['colorPreset'], '0'>, S['colorPreset']>>,
   Expect<"screenBackground(color)", Ok<At<Any['screenBackground'], '0'>, S['color'] | AtOpacity>>,
   Expect<"screenBackground(color) takes AppToken<'color'>", Takes<At<Any['screenBackground'], '0'>, AppToken<'color'>>>,
-  Expect<"initialHeaderHeight(space)", Ok<At<Any['initialHeaderHeight'], '0'>, S['space']>>,
-  Expect<"initialHeaderHeight(space) takes AppToken<'space'>", Takes<At<Any['initialHeaderHeight'], '0'>, AppToken<'space'>>>,
-  Expect<"initialFooterHeight(space)", Ok<At<Any['initialFooterHeight'], '0'>, S['space']>>,
-  Expect<"initialFooterHeight(space) takes AppToken<'space'>", Takes<At<Any['initialFooterHeight'], '0'>, AppToken<'space'>>>,
+  Expect<"initialTopToolbarHeight(space)", Ok<At<Any['initialTopToolbarHeight'], '0'>, S['space']>>,
+  Expect<"initialTopToolbarHeight(space) takes AppToken<'space'>", Takes<At<Any['initialTopToolbarHeight'], '0'>, AppToken<'space'>>>,
+  Expect<"initialBottomToolbarHeight(space)", Ok<At<Any['initialBottomToolbarHeight'], '0'>, S['space']>>,
+  Expect<"initialBottomToolbarHeight(space) takes AppToken<'space'>", Takes<At<Any['initialBottomToolbarHeight'], '0'>, AppToken<'space'>>>,
   Expect<"colorScope(colorScopeMode)", Ok<At<Any['colorScope'], '0'>, S['colorScopeMode']>>,
   Expect<"keyboardAvoiding(flex)", Ok<At<Any['keyboardAvoiding'], '0'>, S['flex']>>,
   Expect<"glassTransition(glassTransition)", Ok<At<Any['glassTransition'], '0'>, S['glassTransition']>>,
@@ -680,15 +680,15 @@ type connectionStatusChecks = [
   Expect<"connectionStatus.restoredDuration(duration)", Ok<At<View<'ConnectionStatus'>['restoredDuration'], '0'>, S['duration']>>,
 ];
 
-type headerChecks = [
-  Expect<"header.titleDisplay(titleDisplay)", Ok<At<View<'Header'>['titleDisplay'], '0'>, S['titleDisplay']>>,
-  Expect<"header.scrollEdge(scrollEdge)", Ok<At<View<'Header'>['scrollEdge'], '0'>, S['scrollEdge']>>,
-  Expect<"header.presentation(headerPresentation)", Ok<At<View<'Header'>['presentation'], '0'>, S['headerPresentation']>>,
-  Expect<"header.titleAlign(titleAlign)", Ok<At<View<'Header'>['titleAlign'], '0'>, S['titleAlign']>>,
-  Expect<"header.tone(headerTone)", Ok<At<View<'Header'>['tone'], '0'>, S['headerTone']>>,
-  Expect<"header.scrimColor(color)", Ok<At<View<'Header'>['scrimColor'], '0'>, S['color'] | AtOpacity>>,
-  Expect<"header.scrimFalloff(scrimFalloff)", Ok<At<View<'Header'>['scrimFalloff'], '0'>, S['scrimFalloff']>>,
-  Expect<"header.titleReveal(titleReveal)", Ok<At<View<'Header'>['titleReveal'], '0'>, S['titleReveal']>>,
+type topToolbarChecks = [
+  Expect<"topToolbar.titleDisplay(titleDisplay)", Ok<At<View<'TopToolbar'>['titleDisplay'], '0'>, S['titleDisplay']>>,
+  Expect<"topToolbar.scrollEdge(scrollEdge)", Ok<At<View<'TopToolbar'>['scrollEdge'], '0'>, S['scrollEdge']>>,
+  Expect<"topToolbar.presentation(topToolbarPresentation)", Ok<At<View<'TopToolbar'>['presentation'], '0'>, S['topToolbarPresentation']>>,
+  Expect<"topToolbar.titleAlign(titleAlign)", Ok<At<View<'TopToolbar'>['titleAlign'], '0'>, S['titleAlign']>>,
+  Expect<"topToolbar.tone(topToolbarTone)", Ok<At<View<'TopToolbar'>['tone'], '0'>, S['topToolbarTone']>>,
+  Expect<"topToolbar.scrimColor(color)", Ok<At<View<'TopToolbar'>['scrimColor'], '0'>, S['color'] | AtOpacity>>,
+  Expect<"topToolbar.scrimFalloff(scrimFalloff)", Ok<At<View<'TopToolbar'>['scrimFalloff'], '0'>, S['scrimFalloff']>>,
+  Expect<"topToolbar.titleReveal(titleReveal)", Ok<At<View<'TopToolbar'>['titleReveal'], '0'>, S['titleReveal']>>,
 ];
 
 type bottomBarChecks = [
@@ -844,7 +844,7 @@ type groupChecks = [
   Expect<"group.titleDisplay(titleDisplay)", Ok<At<View<'Group'>['titleDisplay'], '0'>, S['titleDisplay']>>,
   Expect<"group.screenKind(screenKind)", Ok<At<View<'Group'>['screenKind'], '0'>, S['screenKind']>>,
   Expect<"group.screenScroll(screenScroll)", Ok<At<View<'Group'>['screenScroll'], '0'>, S['screenScroll']>>,
-  Expect<"group.headerPlacement(chromePlacement)", Ok<At<View<'Group'>['headerPlacement'], '0'>, S['chromePlacement']>>,
+  Expect<"group.topToolbarPlacement(chromePlacement)", Ok<At<View<'Group'>['topToolbarPlacement'], '0'>, S['chromePlacement']>>,
   Expect<"group.scrollEdge(scrollEdge)", Ok<At<View<'Group'>['scrollEdge'], '0'>, S['scrollEdge']>>,
   Expect<"group.contentClearance(space)", Ok<At<View<'Group'>['contentClearance'], '0'>, S['space']>>,
   Expect<"group.contentClearance(space) takes AppToken<'space'>", Takes<At<View<'Group'>['contentClearance'], '0'>, AppToken<'space'>>>,
@@ -852,10 +852,10 @@ type groupChecks = [
   Expect<"group.colorPreset(colorPreset)", Ok<At<View<'Group'>['colorPreset'], '0'>, S['colorPreset']>>,
   Expect<"group.screenBackground(color)", Ok<At<View<'Group'>['screenBackground'], '0'>, S['color'] | AtOpacity>>,
   Expect<"group.screenBackground(color) takes AppToken<'color'>", Takes<At<View<'Group'>['screenBackground'], '0'>, AppToken<'color'>>>,
-  Expect<"group.initialHeaderHeight(space)", Ok<At<View<'Group'>['initialHeaderHeight'], '0'>, S['space']>>,
-  Expect<"group.initialHeaderHeight(space) takes AppToken<'space'>", Takes<At<View<'Group'>['initialHeaderHeight'], '0'>, AppToken<'space'>>>,
-  Expect<"group.initialFooterHeight(space)", Ok<At<View<'Group'>['initialFooterHeight'], '0'>, S['space']>>,
-  Expect<"group.initialFooterHeight(space) takes AppToken<'space'>", Takes<At<View<'Group'>['initialFooterHeight'], '0'>, AppToken<'space'>>>,
+  Expect<"group.initialTopToolbarHeight(space)", Ok<At<View<'Group'>['initialTopToolbarHeight'], '0'>, S['space']>>,
+  Expect<"group.initialTopToolbarHeight(space) takes AppToken<'space'>", Takes<At<View<'Group'>['initialTopToolbarHeight'], '0'>, AppToken<'space'>>>,
+  Expect<"group.initialBottomToolbarHeight(space)", Ok<At<View<'Group'>['initialBottomToolbarHeight'], '0'>, S['space']>>,
+  Expect<"group.initialBottomToolbarHeight(space) takes AppToken<'space'>", Takes<At<View<'Group'>['initialBottomToolbarHeight'], '0'>, AppToken<'space'>>>,
   Expect<"group.colorScope(colorScopeMode)", Ok<At<View<'Group'>['colorScope'], '0'>, S['colorScopeMode']>>,
   Expect<"group.keyboardAvoiding(flex)", Ok<At<View<'Group'>['keyboardAvoiding'], '0'>, S['flex']>>,
 ];
@@ -1053,14 +1053,14 @@ type toolbarViewChecks = [
   Expect<"toolbarView.size(size: controlSize)", Ok<At<View<'Toolbar'>['size'], '0'>, S['controlSize']>>,
 ];
 
-type pageFooterChecks = [
-  Expect<"pageFooter.presentation arity", Same<Lengths<View<'PageFooter'>['presentation']>, 1>>,
-  Expect<"pageFooter.presentation(settingsPresentation)", Ok<At<View<'PageFooter'>['presentation'], '0'>, S['settingsPresentation']>>,
-  Expect<"pageFooter.pinning(footerPinning)", Ok<At<View<'PageFooter'>['pinning'], '0'>, S['footerPinning']>>,
-  Expect<"pageFooter.scrollEdge(scrollEdge)", Ok<At<View<'PageFooter'>['scrollEdge'], '0'>, S['scrollEdge']>>,
-  Expect<"pageFooter.contentMargins(edge)", Ok<Lead<View<'PageFooter'>['contentMargins']>, S['edge']>>,
-  Expect<"pageFooter.contentMargins(space)", Ok<Last<View<'PageFooter'>['contentMargins']>, S['space']>>,
-  Expect<"pageFooter.contentMargins(space) takes AppToken<'space'>", Takes<Last<View<'PageFooter'>['contentMargins']>, AppToken<'space'>>>,
+type bottomToolbarChecks = [
+  Expect<"bottomToolbar.presentation arity", Same<Lengths<View<'BottomToolbar'>['presentation']>, 1>>,
+  Expect<"bottomToolbar.presentation(settingsPresentation)", Ok<At<View<'BottomToolbar'>['presentation'], '0'>, S['settingsPresentation']>>,
+  Expect<"bottomToolbar.pinning(bottomToolbarPinning)", Ok<At<View<'BottomToolbar'>['pinning'], '0'>, S['bottomToolbarPinning']>>,
+  Expect<"bottomToolbar.scrollEdge(scrollEdge)", Ok<At<View<'BottomToolbar'>['scrollEdge'], '0'>, S['scrollEdge']>>,
+  Expect<"bottomToolbar.contentMargins(edge)", Ok<Lead<View<'BottomToolbar'>['contentMargins']>, S['edge']>>,
+  Expect<"bottomToolbar.contentMargins(space)", Ok<Last<View<'BottomToolbar'>['contentMargins']>, S['space']>>,
+  Expect<"bottomToolbar.contentMargins(space) takes AppToken<'space'>", Takes<Last<View<'BottomToolbar'>['contentMargins']>, AppToken<'space'>>>,
 ];
 
 type scrollAreaChecks = [
@@ -1931,12 +1931,12 @@ type aiChatMessageLineChecks = [
   Expect<"aiChatMessageLine.tint(tint: aiChatLineTone)", Ok<At<View<'AiChatMessageLine'>['tint'], '0'>, S['aiChatLineTone']>>,
 ];
 
-type aiChatHeaderChecks = [
-  Expect<'aiChatHeader: the universal modifiers', Universal<View<'AiChatHeader'>>>,
+type aiChatTopToolbarChecks = [
+  Expect<'aiChatTopToolbar: the universal modifiers', Universal<View<'AiChatTopToolbar'>>>,
 ];
 
-type aiChatMobileHeaderChecks = [
-  Expect<'aiChatMobileHeader: the universal modifiers', Universal<View<'AiChatMobileHeader'>>>,
+type aiChatMobileTopToolbarChecks = [
+  Expect<'aiChatMobileTopToolbar: the universal modifiers', Universal<View<'AiChatMobileTopToolbar'>>>,
 ];
 
 type aiChatCodePanelChecks = [
@@ -2051,14 +2051,14 @@ type chatEmptyStateChecks = [
   Expect<'chatEmptyState: the universal modifiers', Universal<View<'ChatEmptyState'>>>,
 ];
 
-type chatHeaderChecks = [
-  Expect<'chatHeader: the universal modifiers', Universal<View<'ChatHeader'>>>,
-  Expect<"chatHeader.tint(tint: chatStatusTone)", Ok<At<View<'ChatHeader'>['tint'], '0'>, S['chatStatusTone']>>,
-  Expect<"chatHeader.presentation(headerPresentation)", Ok<At<View<'ChatHeader'>['presentation'], '0'>, S['headerPresentation']>>,
-  Expect<"chatHeader.titleAlign(titleAlign)", Ok<At<View<'ChatHeader'>['titleAlign'], '0'>, S['titleAlign']>>,
-  Expect<"chatHeader.titleLayout(titleLayout)", Ok<At<View<'ChatHeader'>['titleLayout'], '0'>, S['titleLayout']>>,
-  Expect<"chatHeader.titleAppearance(titleAppearance)", Ok<At<View<'ChatHeader'>['titleAppearance'], '0'>, S['titleAppearance']>>,
-  Expect<"chatHeader.density(density)", Ok<At<View<'ChatHeader'>['density'], '0'>, "default" | "compact">>,
+type chatTopToolbarChecks = [
+  Expect<'chatTopToolbar: the universal modifiers', Universal<View<'ChatTopToolbar'>>>,
+  Expect<"chatTopToolbar.tint(tint: chatStatusTone)", Ok<At<View<'ChatTopToolbar'>['tint'], '0'>, S['chatStatusTone']>>,
+  Expect<"chatTopToolbar.presentation(topToolbarPresentation)", Ok<At<View<'ChatTopToolbar'>['presentation'], '0'>, S['topToolbarPresentation']>>,
+  Expect<"chatTopToolbar.titleAlign(titleAlign)", Ok<At<View<'ChatTopToolbar'>['titleAlign'], '0'>, S['titleAlign']>>,
+  Expect<"chatTopToolbar.titleLayout(titleLayout)", Ok<At<View<'ChatTopToolbar'>['titleLayout'], '0'>, S['titleLayout']>>,
+  Expect<"chatTopToolbar.titleAppearance(titleAppearance)", Ok<At<View<'ChatTopToolbar'>['titleAppearance'], '0'>, S['titleAppearance']>>,
+  Expect<"chatTopToolbar.density(density)", Ok<At<View<'ChatTopToolbar'>['density'], '0'>, "default" | "compact">>,
 ];
 
 type chatInfoPanelChecks = [

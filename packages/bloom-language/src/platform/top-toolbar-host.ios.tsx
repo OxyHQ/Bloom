@@ -1,6 +1,6 @@
 /**
  * iOS: the system navigation bar. In a screen of a native stack (expo-router's
- * `Stack`, which the router's `Stack` is on iOS), the header sets the screen's
+ * `Stack`, which the router's `Stack` is on iOS), the top toolbar sets the screen's
  * options and its toolbar, so UIKit draws the bar: the large title that folds
  * into the inline one as the page scrolls, the bar items on Liquid Glass on
  * iOS 26, and the system back button (which pops the stack: a custom `onBack`
@@ -15,7 +15,7 @@
  * - anything else is Bloom's own view, in the bar.
  *
  * Outside a native stack (a tab page, a panel), without expo-router, or
- * `.inPage()`, Bloom's PageHeader.
+ * `.inPage()`, Bloom's TopToolbar.
  *
  * NOT VERIFIED: written without an iOS build (no Mac on this machine).
  */
@@ -39,7 +39,7 @@ import {
 } from '../node';
 import { actionsOf, useMenuChoices } from './menu-actions';
 import { builtOnOpen, readMenuRows, type MenuRowData } from './menu-rows';
-import { PageHeaderHost, readHeader } from './header-page';
+import { TopToolbarPageHost, readTopToolbar } from './top-toolbar-page';
 import { sfSymbolOf } from './sf-symbol';
 import { nodesOf, valuesOf } from './values';
 import { TOOLBAR_SPACER_WIDTH } from '../controls/toolbar-group';
@@ -85,7 +85,7 @@ function loadRouter() {
 const NO_NAVIGATION = createContext<NavigationLike | undefined>(undefined);
 
 /**
- * Whether a header here is the system navigation bar: the screen is a native
+ * Whether a top toolbar here is the system navigation bar: the screen is a native
  * stack's. The navigator is read after render, in a layout effect (React
  * Navigation's state is never read while rendering), so the answer is
  * `undefined` for the first render of a screen in a navigator and settles
@@ -102,38 +102,38 @@ export function useSystemBar(): boolean | undefined {
   return system;
 }
 
-export function HeaderHost(props: NodeHostProps) {
+export function TopToolbarHost(props: NodeHostProps) {
   const system = useSystemBar();
   const loaded = loadRouter();
-  // Undecided until the layout effect reads the navigator: nothing, rather than a PageHeader to take down.
+  // Undecided until the layout effect reads the navigator: nothing, rather than a TopToolbar to take down.
   if (system === undefined) return null;
   const values = valuesOf(props.node);
   if (!system || !loaded || values.inPage === true || values.search != null) {
-    return <PageHeaderHost {...props} />;
+    return <TopToolbarPageHost {...props} />;
   }
   return <SystemBar {...props} Stack={loaded.Stack} />;
 }
 
 function SystemBar({ node, render, press, Stack }: NodeHostProps & { Stack: StackModule }) {
-  const header = readHeader(node);
+  const topToolbar = readTopToolbar(node);
   const { choose, running } = useMenuChoices();
   const item = (child: Node, index: number) =>
     barItem(child, index, { Stack, render, press, choose });
-  const trailing = nodesOf(header.toolbar);
-  const leading = nodesOf(header.leading);
+  const trailing = nodesOf(topToolbar.toolbar);
+  const leading = nodesOf(topToolbar.leading);
   return (
     <>
       <Stack.Screen
         options={{
           headerShown: true,
           // A title that is a view is UIKit's title view.
-          ...(isNode(header.title)
-            ? { headerTitle: () => render(header.title as Node) }
-            : { title: header.title }),
-          headerLargeTitle: header.display === 'large',
+          ...(isNode(topToolbar.title)
+            ? { headerTitle: () => render(topToolbar.title as Node) }
+            : { title: topToolbar.title }),
+          headerLargeTitle: topToolbar.display === 'large',
           headerTransparent: true,
-          headerShadowVisible: header.scrollEdge !== 'none',
-          headerBackVisible: header.onBack !== null,
+          headerShadowVisible: topToolbar.scrollEdge !== 'none',
+          headerBackVisible: topToolbar.onBack !== null,
         }}
       />
       {leading.length > 0 ? (

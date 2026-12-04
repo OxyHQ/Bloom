@@ -115,7 +115,7 @@ import type { GlassMember } from './platform/glass-host.types';
 import { type InsetRoom, insetsOf, NO_INSETS, SafeAreaInsets } from './chrome/safe-area-inset';
 import { MenuHost } from './platform/menu-host';
 import { DropdownMenuHost } from './platform/menu-dropdown';
-import { HeaderHost } from './platform/header-host';
+import { TopToolbarHost } from './platform/top-toolbar-host';
 import { BottomBarHost } from './platform/bottom-bar-host';
 import { ScrollViewHost } from './chrome/scroll-view-host';
 import { ScrollAreaHost, ScrollSurfaceHost } from './chrome/scroll-area-hosts';
@@ -3062,8 +3062,8 @@ function renderHost(
       if (!boxed) return menu;
       return drawHost(palette, View, boxOf('host', 'M'), hostProps(undefined, key), menu);
     }
-    case 'header':
-      return draw(HeaderHost, {
+    case 'topToolbar':
+      return draw(TopToolbarHost, {
         key,
         node,
         render: (child: Child) => renderChild(child, ctx, undefined),
@@ -3134,7 +3134,7 @@ function renderHost(
     case 'panel':
     case 'destination':
       return null as unknown as ReactElement;
-    // The chrome (a command palette, the settings, a sidebar, a rail, a page footer, the
+    // The chrome (a command palette, the settings, a sidebar, a rail, a bottom toolbar, the
     // layout family's toolbar, auto-hide bar, resize handle and sticky section) is drawn by
     // the host its family's module registers beside its constructors (`chrome/command.ts`…),
     // as a control is (the default case): it loads only with the nodes that need it.

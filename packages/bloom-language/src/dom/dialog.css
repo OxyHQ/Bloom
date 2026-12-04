@@ -113,7 +113,7 @@
   background-color: var(--background);
   opacity: var(--bl-dialog-collapse, 0);
 }
-/* The scroll edge (`page-header`'s scrim): the page's colour from the top, eased out over 68px. */
+/* The scroll edge (`top-toolbar`'s scrim): the page's colour from the top, eased out over 68px. */
 .bl-dialog-bar::after {
   content: "";
   position: absolute;

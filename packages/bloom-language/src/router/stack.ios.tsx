@@ -1,8 +1,8 @@
 /**
  * iOS: expo-router's native `Stack` (a UINavigationController), so a screen's
- * header is the system navigation bar (see platform/header-host.ios.tsx), its
+ * top toolbar is the system navigation bar (see platform/top-toolbar-host.ios.tsx), its
  * back is the system's, with its edge swipe, and a `Sheet` is the system's page
- * sheet. A screen without a header of its own shows no bar.
+ * sheet. A screen without a top toolbar of its own shows no bar.
  *
  * NOT VERIFIED: written without an iOS build (no Mac on this machine).
  */

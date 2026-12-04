@@ -25,7 +25,7 @@ export const AppShellMenuButton = 'AppShellMenuButton';
 /** A Screen around a point, as Bloom's own context says (`useScreenContext`): null outside one. */
 const ScreenAround = createContext<object | null>(null);
 const SCREEN = {};
-const ScreenHost = slotted('Screen', ['header', 'children', 'bottomBar']);
+const ScreenHost = slotted('Screen', ['topToolbar', 'children', 'bottomBar']);
 export function Screen(props: Record<string, unknown>) {
   return createElement(ScreenAround.Provider, { value: SCREEN }, createElement(ScreenHost, props));
 }

@@ -2,7 +2,7 @@
  * `@oxy.so/bloom-language`: the language. Its core (`/core`: views,
  * modifiers, values and renderer) and its chrome, each chrome family an entry
  * of its own (`/command`, `/settings-modal`, `/sidebar`, `/rail`,
- * `/page-footer`, `/layout`), its strings (`/text`) and what plays (`/motion`). The root re-exports them all, so it names
+ * `/bottom-toolbar`, `/layout`), its strings (`/text`) and what plays (`/motion`). The root re-exports them all, so it names
  * every view an app writes. The compiler imports each name from its own entry
  * (generate-entries.mjs, `module_of`), so a compiled module carries only the
  * chrome it draws, on native too.
@@ -18,5 +18,5 @@ export * from './entries/command';
 export * from './entries/settings-modal';
 export * from './entries/sidebar';
 export * from './entries/rail';
-export * from './entries/page-footer';
+export * from './entries/bottom-toolbar';
 export * from './entries/layout';

@@ -26,9 +26,9 @@ export {
 } from './environment';
 export { contentInsets, type EdgeInsets, safeAreaInsets, screenInsets } from './insets';
 export { $navigate, routeHref } from './navigate';
-export { Header } from './header';
+export { TopToolbar } from './top-toolbar';
 export { barTab, BottomBar, FAB } from './bottom-bar';
-export { footerControlEnvironment, PageFooter, ToolbarGroup } from './page-footer';
+export { bottomToolbarControlEnvironment, BottomToolbar, ToolbarGroup } from './bottom-toolbar';
 export { Composer, ComposerFocusLayout } from './composer';
 export { Search, SecureField, TextEditor, TextField, type TextBinding } from './text-field';
 export { openURLAction } from './open-url';

@@ -1,11 +1,11 @@
 /**
- * A `Header` as Bloom's `PageHeader`: Android and OxyOS, the web, and iOS
- * outside a native stack (or `.inPage()`). On Android a floating header's
+ * A `TopToolbar` as Bloom's `TopToolbar`: Android and OxyOS, the web, and iOS
+ * outside a native stack (or `.inPage()`). On Android a floating top toolbar's
  * controls take the lens (Bloom gives its islands the lens material); on the
  * web, Bloom's frosted islands.
  */
 import type { ComponentType } from 'react';
-import { PageHeader } from '@oxy.so/bloom/page-header';
+import { TopToolbar } from '@oxy.so/bloom/top-toolbar';
 
 import { type Child, type HeadingLevel, isNode, type Node, type ScrollOffset } from '../node';
 import { drawLeaf, type Paint, paintedLeaf } from '../paint';
@@ -13,8 +13,8 @@ import { isAppColor, role } from '../style';
 import type {
   AppToken,
   ColorToken,
-  HeaderPresentation,
-  HeaderTone,
+  TopToolbarPresentation,
+  TopToolbarTone,
   ScrimFalloff,
   ScrollEdge,
   TitleAlign,
@@ -27,7 +27,7 @@ import type { NodeHostProps } from './host.types';
 /** The large title: the ramp's first title step, as Bloom draws a screen's own heading. */
 const LARGE_TITLE = 'title-1-bold' as const;
 
-export function readHeader(node: Node) {
+export function readTopToolbar(node: Node) {
   const values = valuesOf(node);
   return {
     title: (node.props as { title?: string | Node }).title,
@@ -40,22 +40,22 @@ export function readHeader(node: Node) {
     headingLevel: values.headingLevel as HeadingLevel | undefined,
     scrollEdge: values.scrollEdge as ScrollEdge | undefined,
     scrollY: values.scrollY as ScrollOffset | undefined,
-    presentation: values.presentation as HeaderPresentation | undefined,
+    presentation: values.presentation as TopToolbarPresentation | undefined,
     testID: values.testID as string | undefined,
     inPage: values.inPage as boolean | undefined,
     safeArea: values.safeArea as boolean | undefined,
     titleAlign: values.titleAlign as TitleAlign | undefined,
     search: values.search as Child | undefined,
     accessory: values.accessory as Child | undefined,
-    tone: values.tone as HeaderTone | undefined,
+    tone: values.tone as TopToolbarTone | undefined,
     scrimColor: values.scrimColor as ColorToken | AppToken<'color'> | undefined,
     scrimFalloff: values.scrimFalloff as ScrimFalloff | undefined,
     titleReveal: values.titleReveal as TitleReveal | undefined,
   };
 }
 
-/** `PageHeader` as a painted host (which types its host's props loosely). */
-const PAINTED_HEADER = PageHeader as unknown as ComponentType<Record<string, unknown>>;
+/** `TopToolbar` as a painted host (which types its host's props loosely). */
+const PAINTED_TOP_TOOLBAR = TopToolbar as unknown as ComponentType<Record<string, unknown>>;
 
 const scrimPaints = new Map<ColorToken, Paint>();
 
@@ -74,41 +74,41 @@ function scrimPaint(color: ColorToken): Paint {
   return paint;
 }
 
-export function PageHeaderHost({ node, render, palette }: NodeHostProps) {
-  const header = readHeader(node);
+export function TopToolbarPageHost({ node, render, palette }: NodeHostProps) {
+  const topToolbar = readTopToolbar(node);
   const props = {
     // A title or subtitle that is a view is drawn in its place as it is.
-    title: isNode(header.title) ? render(header.title) : header.title,
-    titleVariant: header.display === 'large' ? LARGE_TITLE : undefined,
-    subtitle: isNode(header.subtitle) ? render(header.subtitle) : header.subtitle,
-    presentation: header.presentation,
-    scrim: header.scrollEdge,
-    scrollY: header.scrollY,
-    onBack: header.onBack,
-    backLabel: header.backLabel,
-    headingLevel: header.headingLevel,
-    leading: header.leading.length > 0 ? render(header.leading) : undefined,
-    actions: header.toolbar.length > 0 ? render(header.toolbar) : undefined,
-    safeArea: header.safeArea,
-    titleAlign: header.titleAlign,
-    search: header.search === undefined ? undefined : render(header.search),
-    accessory: header.accessory === undefined ? undefined : render(header.accessory),
-    tone: header.tone,
-    scrimFalloff: header.scrimFalloff,
-    titleReveal: header.titleReveal,
-    testID: header.testID,
+    title: isNode(topToolbar.title) ? render(topToolbar.title) : topToolbar.title,
+    titleVariant: topToolbar.display === 'large' ? LARGE_TITLE : undefined,
+    subtitle: isNode(topToolbar.subtitle) ? render(topToolbar.subtitle) : topToolbar.subtitle,
+    presentation: topToolbar.presentation,
+    scrim: topToolbar.scrollEdge,
+    scrollY: topToolbar.scrollY,
+    onBack: topToolbar.onBack,
+    backLabel: topToolbar.backLabel,
+    headingLevel: topToolbar.headingLevel,
+    leading: topToolbar.leading.length > 0 ? render(topToolbar.leading) : undefined,
+    actions: topToolbar.toolbar.length > 0 ? render(topToolbar.toolbar) : undefined,
+    safeArea: topToolbar.safeArea,
+    titleAlign: topToolbar.titleAlign,
+    search: topToolbar.search === undefined ? undefined : render(topToolbar.search),
+    accessory: topToolbar.accessory === undefined ? undefined : render(topToolbar.accessory),
+    tone: topToolbar.tone,
+    scrimFalloff: topToolbar.scrimFalloff,
+    titleReveal: topToolbar.titleReveal,
+    testID: topToolbar.testID,
   };
   // An app's own colour is the scrim's as written, in both schemes.
-  if (isAppColor(header.scrimColor))
-    return <PageHeader {...props} scrimColor={header.scrimColor.value} />;
-  if (header.scrimColor !== undefined) {
+  if (isAppColor(topToolbar.scrimColor))
+    return <TopToolbar {...props} scrimColor={topToolbar.scrimColor.value} />;
+  if (topToolbar.scrimColor !== undefined) {
     return drawLeaf(
       paintedLeaf(palette, {
         ...props,
-        host: PAINTED_HEADER,
-        paint: scrimPaint(header.scrimColor),
+        host: PAINTED_TOP_TOOLBAR,
+        paint: scrimPaint(topToolbar.scrimColor),
       }),
     );
   }
-  return <PageHeader {...props} />;
+  return <TopToolbar {...props} />;
 }

@@ -193,12 +193,12 @@ export function sidebarProps(node: Node, render: Draw, press: PressOf): SidebarP
   const onDrop = values.onDrop as ((drop: TreeDrop) => void) | undefined;
   const query = values.query as Binding<string> | undefined;
   const selection = values.selection as Binding<string> | undefined;
-  const header = values.header as Node | false | undefined;
+  const topToolbar = values.topToolbar as Node | false | undefined;
   const toolbar = values.toolbar as readonly Child[] | undefined;
-  let footer: Child;
+  let bottomToolbar: Child;
   let action: SidebarProps['primaryAction'];
   for (const modifier of node.modifiers) {
-    if (modifier.kind === 'footer') footer = modifier.content;
+    if (modifier.kind === 'bottomToolbar') bottomToolbar = modifier.content;
     else if (modifier.kind === 'primaryAction') {
       const onPress = press(modifier.action as Press);
       if (onPress) action = { icon: modifier.icon, label: modifier.label, onPress };
@@ -213,9 +213,10 @@ export function sidebarProps(node: Node, render: Draw, press: PressOf): SidebarP
         ? sections.map((section) => sectionOf(section, render, press))
         : undefined,
     ...selectionOf(selection),
-    header: header === undefined ? undefined : header === false ? false : render(header),
+    topToolbar:
+      topToolbar === undefined ? undefined : topToolbar === false ? false : render(topToolbar),
     toolbar: toolbar && toolbar.length > 0 ? render(toolbar) : undefined,
-    footer: footer ? render(footer) : undefined,
+    bottomToolbar: bottomToolbar ? render(bottomToolbar) : undefined,
     variant: values.variant as SidebarVariant | undefined,
     surface: values.surface as SidebarSurface | undefined,
     size: values.size as SidebarSize | undefined,

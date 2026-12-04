@@ -1,7 +1,7 @@
 /**
  * The layout family's chrome as Bloom's, on every platform: a `Toolbar` its
  * tools before its actions (`.trailing`) and accessory row, a `StickySection`
- * its children docked under the header, an `AutoHideBar` its bar over its
+ * its children docked under the top toolbar, an `AutoHideBar` its bar over its
  * body, a `ResizeHandle` the separator a drag resizes. Each passes only what
  * the chain names, so Bloom's defaults hold. Registered by `chrome/layout.ts`
  * beside their constructors; the scrolls are `scroll-area-hosts.tsx`'s.

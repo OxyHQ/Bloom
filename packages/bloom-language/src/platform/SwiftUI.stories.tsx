@@ -6,7 +6,7 @@ import { RiHeart3Line, RiShareLine, RiStarLine } from '@oxy.so/bloom/icons';
 import {
   Button,
   defineKeyframes,
-  Header,
+  TopToolbar,
   HStack,
   Icon,
   Item,
@@ -39,7 +39,7 @@ function Adoptions() {
     <View style={{ padding: 24, gap: 24, minHeight: 640 }}>
       {toElement(
         VStack(
-          Header('Landmark').toolbar(
+          TopToolbar('Landmark').toolbar(
             ToolbarGroup(Button(Icon(RiShareLine)).shape('circle').label('Share')),
             ToolbarSpacer('fixed'),
             ToolbarGroup(

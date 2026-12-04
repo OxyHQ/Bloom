@@ -1,4 +1,4 @@
-/** The web: no glass (Bloom's frosted Surface), Bloom's own menu, Bloom's PageHeader. */
+/** The web: no glass (Bloom's frosted Surface), Bloom's own menu, Bloom's TopToolbar. */
 import { useState } from 'react';
 import { LIGHT, withAlpha } from './support/bloom-theme';
 import { act, Glyph, hosts, mount, only, quietRenderer } from './support/mount';
@@ -8,7 +8,7 @@ import {
   Button,
   Divider,
   FAB,
-  Header,
+  TopToolbar,
   Icon,
   Item,
   Menu,
@@ -126,11 +126,11 @@ describe('the menu is Bloom’s menu', () => {
   });
 });
 
-describe('the header is Bloom’s PageHeader', () => {
+describe('the header is Bloom’s TopToolbar', () => {
   it('a large title, its toolbar and how it meets the scrolled content', () => {
     const r = mount(
       toElement(
-        Header('Home')
+        TopToolbar('Home')
           .titleDisplay('large')
           .toolbar(Button(Icon(Glyph)).shape('circle'))
           .onBack(null)
@@ -138,7 +138,7 @@ describe('the header is Bloom’s PageHeader', () => {
           .presentation('bar'),
       ),
     );
-    const header = only(r, 'PageHeader');
+    const header = only(r, 'TopToolbar');
     expect(header.props).toMatchObject({
       title: 'Home',
       titleVariant: 'title-1-bold',
@@ -149,13 +149,16 @@ describe('the header is Bloom’s PageHeader', () => {
     expect(header.props.actions).toHaveLength(1);
   });
 
-  it('passes an optional leading button and the Search control to the PageHeader search slot', () => {
+  it('passes an optional leading button and the Search control to the TopToolbar search slot', () => {
     const draft: [string, (text: string) => void] = ['', jest.fn()];
-    const screen = (show: boolean) => toElement(Header('Agents')
-      .toolbarLeading(show && Button(Text('Menu')))
-      .search(Search(draft).collapsible().placeholder('Find')));
+    const screen = (show: boolean) =>
+      toElement(
+        TopToolbar('Agents')
+          .toolbarLeading(show && Button(Text('Menu')))
+          .search(Search(draft).collapsible().placeholder('Find')),
+      );
     const tree = mount(screen(true));
-    const header = only(tree, 'PageHeader');
+    const header = only(tree, 'TopToolbar');
     expect(header.props.title).toBe('Agents');
     expect(header.props.search).toBeTruthy();
     expect(header.props.leading).toBeTruthy();
@@ -165,13 +168,13 @@ describe('the header is Bloom’s PageHeader', () => {
   it('toolbar items keep their keys, a menu among them too', () => {
     const r = mount(
       toElement(
-        Header('Home').toolbar(
+        TopToolbar('Home').toolbar(
           Button(Icon(Glyph)).shape('circle').label('Search'),
           Menu(Icon(Glyph), Item('Copy')).label('More'),
         ),
       ),
     );
-    const keys = (only(r, 'PageHeader').props.actions as { key: string | null }[]).map(
+    const keys = (only(r, 'TopToolbar').props.actions as { key: string | null }[]).map(
       (a) => a.key,
     );
     expect(keys).toEqual(['0', '1']);
@@ -184,11 +187,15 @@ describe('a contextual BottomBar action', () => {
     const markRead = jest.fn();
     function ContextBar() {
       const [selected, select] = useState('home');
-      return toElement(BottomBar(Tab('Home', Glyph).id('home'), Tab('Alerts', Glyph).id('alerts'))
-        .selection([selected, select])
-        .action(selected === 'alerts'
-          ? FAB(Icon(Glyph)).label('Mark read').onPress(markRead)
-          : FAB(Icon(Glyph)).label('Create').onPress(create)));
+      return toElement(
+        BottomBar(Tab('Home', Glyph).id('home'), Tab('Alerts', Glyph).id('alerts'))
+          .selection([selected, select])
+          .action(
+            selected === 'alerts'
+              ? FAB(Icon(Glyph)).label('Mark read').onPress(markRead)
+              : FAB(Icon(Glyph)).label('Create').onPress(create),
+          ),
+      );
     }
     const tree = mount(<ContextBar />);
     const bar = only(tree, 'BottomBar');

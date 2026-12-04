@@ -5,7 +5,7 @@
  * under the finger on the UI thread, unless the glass says it is not interactive
  * (`regular.interactive(false)`: the engine's jelly is off).
  *
- * The lens belongs to the fixed layer (a header, a bar, a floating button): the window draws it,
+ * The lens belongs to the fixed layer (a top toolbar, a bar, a floating button): the window draws it,
  * so it does not follow a scroll view's overscroll stretch, and each one is drawn every frame
  * (Bloom measured 60 at once at 21% janky frames on a Pixel 8a while scrolling).
  */

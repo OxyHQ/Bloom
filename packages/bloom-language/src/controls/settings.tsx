@@ -45,7 +45,7 @@ export interface SettingsChoice<T extends string> {
 export interface SettingsSectionView extends ViewModifiers<SettingsSectionView> {
   /** A muted line under the label. */
   description(value: string): SettingsSectionView;
-  /** An action at the header's end, bottom-aligned with the label (Bloom's `action`). */
+  /** An action at the top toolbar's end, bottom-aligned with the label (Bloom's `action`). */
   trailing(...value: Child[]): SettingsSectionView;
   /** The label's inset (12 by default; Bloom's Tools page uses 8). */
   inset(value: SpaceToken): SettingsSectionView;

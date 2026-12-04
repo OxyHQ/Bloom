@@ -1680,18 +1680,18 @@
         "default": "./lib/commonjs/entries/rail.js"
       }
     },
-    "./page-footer": {
+    "./bottom-toolbar": {
       "react-native": {
-        "types": "./lib/typescript/module/entries/page-footer.d.ts",
-        "default": "./src/entries/page-footer.ts"
+        "types": "./lib/typescript/module/entries/bottom-toolbar.d.ts",
+        "default": "./src/entries/bottom-toolbar.ts"
       },
       "import": {
-        "types": "./lib/typescript/module/entries/page-footer.d.ts",
-        "default": "./lib/module/entries/page-footer.js"
+        "types": "./lib/typescript/module/entries/bottom-toolbar.d.ts",
+        "default": "./lib/module/entries/bottom-toolbar.js"
       },
       "require": {
-        "types": "./lib/typescript/commonjs/entries/page-footer.d.ts",
-        "default": "./lib/commonjs/entries/page-footer.js"
+        "types": "./lib/typescript/commonjs/entries/bottom-toolbar.d.ts",
+        "default": "./lib/commonjs/entries/bottom-toolbar.js"
       }
     },
     "./layout": {

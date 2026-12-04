@@ -139,7 +139,7 @@ export type AvatarMotion = (typeof ENUMS.avatarMotion)[number];
 /**
  * Whose safe area `.safeAreaPadding()` pads by: the device's insets, or the
  * content's, what is left of them inside the frame around the view (Bloom's
- * `useContentSafeAreaInsets()`: a screen's header or bar consumed the rest).
+ * `useContentSafeAreaInsets()`: a screen's top toolbar or bar consumed the rest).
  */
 export type SafeArea = (typeof ENUMS.safeArea)[number];
 /** The pointer's shape over a view, on the web (CSS's `cursor`). */
@@ -197,12 +197,12 @@ export type TitleDisplay = (typeof ENUMS.titleDisplay)[number];
 export type ScrollEdge = (typeof ENUMS.scrollEdge)[number];
 /** The edge an `EdgeScrim`'s colour is solid at. */
 export type ScrimEdge = (typeof ENUMS.scrimEdge)[number];
-export type HeaderPresentation = (typeof ENUMS.headerPresentation)[number];
-/** A page header's text over media (`onImage`: light), or the page's (`default`). */
-export type HeaderTone = (typeof ENUMS.headerTone)[number];
-/** How a page header's scrim fades: `smooth` holds behind its chrome, `linear` fades across it. */
+export type TopToolbarPresentation = (typeof ENUMS.topToolbarPresentation)[number];
+/** A top toolbar's text over media (`onImage`: light), or the page's (`default`). */
+export type TopToolbarTone = (typeof ENUMS.topToolbarTone)[number];
+/** How a top toolbar's scrim fades: `smooth` holds behind its chrome, `linear` fades across it. */
 export type ScrimFalloff = (typeof ENUMS.scrimFalloff)[number];
-/** When a page header's title shows: Bloom's `titleReveal`. */
+/** When a top toolbar's title shows: Bloom's `titleReveal`. */
 export type TitleReveal = (typeof ENUMS.titleReveal)[number];
 export type ScreenKind = (typeof ENUMS.screenKind)[number];
 export type ScreenScroll = (typeof ENUMS.screenScroll)[number];
@@ -240,7 +240,7 @@ export type SidebarVariant = (typeof ENUMS.sidebarVariant)[number];
 /** A sidebar's edge: a `card`, `plain` (flush) or `docked`. */
 export type SidebarSurface = (typeof ENUMS.sidebarSurface)[number];
 export type SidebarSize = (typeof ENUMS.sidebarSize)[number];
-export type FooterPinning = (typeof ENUMS.footerPinning)[number];
+export type BottomToolbarPinning = (typeof ENUMS.bottomToolbarPinning)[number];
 export type SettingsView = (typeof ENUMS.settingsView)[number];
 export type ShellLayout = (typeof ENUMS.shellLayout)[number];
 export type ShellPresentation = (typeof ENUMS.shellPresentation)[number];
@@ -329,11 +329,11 @@ export type AccentTone = (typeof ENUMS.accentTone)[number];
 export type LockupSize = (typeof ENUMS.lockupSize)[number];
 /** An action bar's tone: `onImage` keeps it legible over artwork (a video). */
 export type EngagementBarTone = (typeof ENUMS.engagementBarTone)[number];
-/** Where a header's title sits: `start` or `center`. */
+/** Where a top toolbar's title sits: `start` or `center`. */
 export type TitleAlign = (typeof ENUMS.titleAlign)[number];
-/** A header's title and status on one line (`inline`) or two (`stacked`). */
+/** A top toolbar's title and status on one line (`inline`) or two (`stacked`). */
 export type TitleLayout = (typeof ENUMS.titleLayout)[number];
-/** A header's title as text (`plain`) or in a `capsule`. */
+/** A top toolbar's title as text (`plain`) or in a `capsule`. */
 export type TitleAppearance = (typeof ENUMS.titleAppearance)[number];
 /** What a pinned bar's dismiss button does: `close` the bar or `unpin`. */
 export type DismissIcon = (typeof ENUMS.dismissIcon)[number];

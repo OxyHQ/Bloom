@@ -15,7 +15,7 @@ export const BlurIsland = 'BlurIsland';
 export const Surface = 'Surface';
 export { getAppleLens } from '../../../../../src/surface/apple-lens';
 export const Fab = 'BloomFab';
-export const PageHeader = 'PageHeader';
+export const TopToolbar = 'TopToolbar';
 export const EdgeScrim = 'EdgeScrim';
 export const BottomBar = 'BottomBar';
 export const DropdownMenu = 'DropdownMenu';
@@ -51,14 +51,14 @@ export const Text = 'SkeletonText';
 export const Circle = 'SkeletonCircle';
 export const Pill = 'SkeletonPill';
 export const Box = 'SkeletonBox';
-// The app chrome: Sidebar, Rail and PageFooter, drawing their slots as the real ones do.
+// The app chrome: Sidebar, Rail and BottomToolbar, drawing their slots as the real ones do.
 export function Sidebar(props: Record<string, unknown>) {
   return createElement(
     'Sidebar',
     props,
-    props.header as never,
+    props.topToolbar as never,
     props.toolbar as never,
-    props.footer as never,
+    props.bottomToolbar as never,
   );
 }
 export function Rail(props: Record<string, unknown>) {
@@ -66,13 +66,13 @@ export function Rail(props: Record<string, unknown>) {
   return createElement(
     'Rail',
     props,
-    props.header as never,
+    props.topToolbar as never,
     ...items.map((item) => item.icon as never),
-    props.footer as never,
+    props.bottomToolbar as never,
   );
 }
-export function PageFooter(props: Record<string, unknown>) {
-  return createElement('PageFooter', props, props.children as never, props.actions as never);
+export function BottomToolbar(props: Record<string, unknown>) {
+  return createElement('BottomToolbar', props, props.children as never, props.actions as never);
 }
 export const Command = 'Command';
 export const SettingsModal = 'SettingsModal';

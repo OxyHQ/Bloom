@@ -39,7 +39,7 @@ import {
   type SettingsModalView,
   type NavItemView,
   type SidebarModeView,
-  type PageFooterView,
+  type BottomToolbarView,
   type RailItemView,
   type RailView,
   type SidebarView,
@@ -54,7 +54,7 @@ import {
   type EmbedView,
   type GroupView,
   type FabView,
-  type HeaderView,
+  type TopToolbarView,
   type MenuChild,
   type MenuActionTable,
   type MenuActionsView,
@@ -337,16 +337,16 @@ export function BottomBar(
 }
 
 /**
- * The page header, or the navigation bar (`.presentation('navigation')`),
+ * The top toolbar, or the navigation bar (`.presentation('navigation')`),
  * titled `title`: a text, or a view drawn in the title's place as it is.
  */
-export function Header(title?: string | ViewNode): HeaderView {
-  return new Node('header', { title }, NO_CHILDREN);
+export function TopToolbar(title?: string | ViewNode): TopToolbarView {
+  return new Node('topToolbar', { title }, NO_CHILDREN);
 }
 
 /**
  * The screen's scroller (Bloom `ScreenScrollView`): its children are the
- * content, in a column, bound to the screen's header fade, bottom bar fold,
+ * content, in a column, bound to the screen's top toolbar fade, bottom bar fold,
  * reselect and keyboard.
  *
  * ```ts

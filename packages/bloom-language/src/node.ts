@@ -17,7 +17,7 @@ import type {
   BloomImageSource,
 } from '@oxy.so/bloom/image';
 import type { BottomBarProps } from '@oxy.so/bloom/bottom-bar';
-import type { PageHeaderProps } from '@oxy.so/bloom/page-header';
+import type { TopToolbarProps } from '@oxy.so/bloom/top-toolbar';
 import type { AppShellProps } from '@oxy.so/bloom/app-shell';
 import type {
   SidebarAccount,
@@ -409,8 +409,8 @@ import {
   type InsetEdge,
   type ButtonStyle,
   type WeightName,
-  type HeaderPresentation,
-  type HeaderTone,
+  type TopToolbarPresentation,
+  type TopToolbarTone,
   type ScrimFalloff,
   type TitleReveal,
   type ScrollEdge,
@@ -438,7 +438,7 @@ import {
   type SidebarVariant,
   type SidebarSurface,
   type SidebarSize,
-  type FooterPinning,
+  type BottomToolbarPinning,
   type SettingsView,
   type PanelAppearance,
   type ShellBreakpoint,
@@ -465,8 +465,8 @@ export type {
   FabShape,
   ContentFit,
   Edge,
-  HeaderPresentation,
-  HeaderTone,
+  TopToolbarPresentation,
+  TopToolbarTone,
   Role,
   ScrimFalloff,
   ScrollEdge,
@@ -503,7 +503,7 @@ export type {
   SidebarVariant,
   SidebarSurface,
   SidebarSize,
-  FooterPinning,
+  BottomToolbarPinning,
   SettingsView,
   PanelAppearance,
   ShellBreakpoint,
@@ -569,7 +569,7 @@ export type ShellOptions = (
 ) => Omit<AppShellProps, 'primaryAction' | 'bottomBar' | 'children'>;
 
 /** A screen's own bar at its foot (a reply composer): Bloom `Screen`'s `bottomBar`. */
-export interface ScreenFooter {
+export interface ScreenBottomToolbar {
   /** `overlay` floats it over the content, whose scroller pads its end clear of it; `inset` (default) keeps the content above it. */
   readonly placement?: 'inset' | 'overlay';
   /** `follow` rides the keyboard and keeps the focused input above it; `hide` (default) gives way to it. */
@@ -594,15 +594,15 @@ export interface FloatingActionOptions {
 /** The title's heading level for assistive technology (the web's `aria-level`); 1 by default. */
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
-/** What a screen's header is: a presentation of the screen's own title and toolbar, none, or a header of its own. */
-export type ScreenHeader = HeaderPresentation | false | ViewNode;
+/** What a screen's top toolbar is: a presentation of the screen's own title and toolbar, none, or a top toolbar of its own. */
+export type ScreenTopToolbar = TopToolbarPresentation | false | ViewNode;
 export type ImageLoadHandler = (info: BloomImageLoadInfo) => void;
 export type ImageErrorHandler = (info: BloomImageErrorInfo) => void;
 
 /** A progress on the UI thread (a Reanimated shared value), as Bloom's bars take it. */
 export type Progress = NonNullable<BottomBarProps['minimizeProgress']>;
-/** The page's scroll offset on the UI thread, as Bloom's header takes it. */
-export type ScrollOffset = NonNullable<PageHeaderProps['scrollY']>;
+/** The page's scroll offset on the UI thread, as Bloom's top toolbar takes it. */
+export type ScrollOffset = NonNullable<TopToolbarProps['scrollY']>;
 
 /**
  * The modifiers whose value is stored as given: flags, handlers, slots and the
@@ -629,20 +629,20 @@ export interface ValueModifiers {
   progress: Progress | undefined;
   hide: Progress | undefined;
   titleDisplay: TitleDisplay;
-  /** A line under the title; a header's may be a view. */
+  /** A line under the title; a top toolbar's may be a view. */
   subtitle: string | ViewNode | undefined;
   toolbar: readonly Child[];
   toolbarLeading: readonly Child[];
   onBack: (() => void) | null | undefined;
   scrollEdge: ScrollEdge;
   scrollY: ScrollOffset | undefined;
-  presentation: HeaderPresentation;
-  header: ScreenHeader | DialogHeaderConfig;
+  presentation: TopToolbarPresentation;
+  topToolbar: ScreenTopToolbar | DialogHeaderConfig;
   headingLevel: HeadingLevel;
   backLabel: string | undefined;
   inPage: boolean;
   safeArea: boolean;
-  tone: HeaderTone;
+  tone: TopToolbarTone;
   scrimColor: ColorToken | AppToken<'color'>;
   scrimFalloff: ScrimFalloff;
   titleReveal: TitleReveal;
@@ -651,7 +651,7 @@ export interface ValueModifiers {
   screenKind: ScreenKind;
   screenScroll: ScreenScroll;
   documentScroll: boolean;
-  headerPlacement: ChromePlacement;
+  topToolbarPlacement: ChromePlacement;
   underlay: Child;
   contentClearance: SpaceToken;
   navigationScope: NavigationScope;
@@ -663,8 +663,8 @@ export interface ValueModifiers {
   screenBackground: InkToken;
   /** Where a screen that drives its own scroll has its top (Bloom `Screen`'s `reselect`). */
   reselectTop: ReselectTop;
-  initialHeaderHeight: SpaceToken;
-  initialFooterHeight: SpaceToken;
+  initialTopToolbarHeight: SpaceToken;
+  initialBottomToolbarHeight: SpaceToken;
   /** The screen's own scheme (`undefined`: the app's), a `BloomColorScope` around it. */
   colorScope: ColorScopeMode | undefined;
   /** The screen kept above the keyboard, React Native's `KeyboardAvoidingView` around it: its fill, or React Native's `flex: 1`. */
@@ -698,7 +698,7 @@ export interface ValueModifiers {
   logo: SidebarLogo;
   account: SidebarAccount;
   width: SpaceToken | ColumnWidthToken;
-  pinning: FooterPinning;
+  pinning: BottomToolbarPinning;
   ignoresSafeArea: boolean;
   /** `null`: none at all (a text field's label is not drawn in its place either). */
   placeholder: string | null;
@@ -1723,11 +1723,11 @@ export type Modifier =
       readonly options: SheetOptions | undefined;
     }
   | {
-      readonly kind: 'footer';
+      readonly kind: 'bottomToolbar';
       readonly key: string;
       readonly content: Child;
-      /** A screen's footer options, or a bottom sheet's. */
-      readonly options: ScreenFooter | SheetFooter | undefined;
+      /** A screen's bottom toolbar options, or a bottom sheet's. */
+      readonly options: ScreenBottomToolbar | SheetFooter | undefined;
     }
   | {
       readonly kind: 'floatingAction';
@@ -1902,7 +1902,7 @@ export type NodeKind =
   | 'grid'
   | 'menuContent'
   | 'menuActions'
-  | 'header'
+  | 'topToolbar'
   | 'bottomBar'
   | 'tab'
   | 'appLayout'
@@ -1922,7 +1922,7 @@ export type NodeKind =
   | 'treeItem'
   | 'rail'
   | 'railItem'
-  | 'pageFooter'
+  | 'bottomToolbar'
   | 'command'
   | 'commandItem'
   | 'commandGroup'
@@ -2857,11 +2857,11 @@ export class Node {
   scrollY(value: ScrollOffset | undefined): Node {
     return this.set('scrollY', value);
   }
-  presentation(value: HeaderPresentation): Node {
+  presentation(value: TopToolbarPresentation): Node {
     return this.set('presentation', value);
   }
-  header(value: ScreenHeader | DialogHeaderConfig): Node {
-    return this.set('header', value);
+  topToolbar(value: ScreenTopToolbar | DialogHeaderConfig): Node {
+    return this.set('topToolbar', value);
   }
   headingLevel(value: HeadingLevel): Node {
     return this.set('headingLevel', value);
@@ -2875,7 +2875,7 @@ export class Node {
   safeArea(value = true): Node {
     return this.set('safeArea', value);
   }
-  tone(value: HeaderTone): Node {
+  tone(value: TopToolbarTone): Node {
     return this.set('tone', value);
   }
   scrimColor(value: ColorToken | AppToken<'color'>): Node {
@@ -2893,8 +2893,8 @@ export class Node {
   onReselect(value: ((name: string) => void) | undefined): Node {
     return this.set('onReselect', value);
   }
-  footer(content: Child, options?: ScreenFooter | SheetFooter): Node {
-    return this.with({ kind: 'footer', key: 'footer', content, options });
+  bottomToolbar(content: Child, options?: ScreenBottomToolbar | SheetFooter): Node {
+    return this.with({ kind: 'bottomToolbar', key: 'bottomToolbar', content, options });
   }
   screenKind(value: ScreenKind): Node {
     return this.set('screenKind', value);
@@ -2905,8 +2905,8 @@ export class Node {
   documentScroll(value = true): Node {
     return this.set('documentScroll', value);
   }
-  headerPlacement(value: ChromePlacement): Node {
-    return this.set('headerPlacement', value);
+  topToolbarPlacement(value: ChromePlacement): Node {
+    return this.set('topToolbarPlacement', value);
   }
   underlay(value: Child): Node {
     return this.set('underlay', value);
@@ -2938,11 +2938,11 @@ export class Node {
   reselectTop(isAtTop: () => boolean, scrollToTop: () => void): Node {
     return this.set('reselectTop', { isAtTop, scrollToTop });
   }
-  initialHeaderHeight(value: SpaceToken): Node {
-    return this.set('initialHeaderHeight', value);
+  initialTopToolbarHeight(value: SpaceToken): Node {
+    return this.set('initialTopToolbarHeight', value);
   }
-  initialFooterHeight(value: SpaceToken): Node {
-    return this.set('initialFooterHeight', value);
+  initialBottomToolbarHeight(value: SpaceToken): Node {
+    return this.set('initialBottomToolbarHeight', value);
   }
   colorScope(value: ColorScopeMode | undefined): Node {
     return this.set('colorScope', value);
@@ -3056,7 +3056,7 @@ export class Node {
   width(value: SpaceToken | ColumnWidthToken): Node {
     return this.set('width', value);
   }
-  pinning(value: FooterPinning): Node {
+  pinning(value: BottomToolbarPinning): Node {
     return this.set('pinning', value);
   }
   ignoresSafeArea(value = true): Node {
@@ -4676,20 +4676,20 @@ function geometryKey(value: string | AppToken | Points | MotionValue | undefined
 /** Modifiers every view takes. `Self` is the view's own type, so a chain keeps its kind. */
 /** The screen's chrome: read from the root of a router `screen()` body, nothing elsewhere. */
 export interface ScreenModifiers<Self> {
-  /** The screen's title: the navigation bar's on iOS, the page header's elsewhere. */
+  /** The screen's title: the navigation bar's on iOS, the top toolbar's elsewhere. */
   title(value: string): Self;
   /** `large`: the large title that folds into the bar as the page scrolls; `inline` (default). */
   titleDisplay(value: TitleDisplay): Self;
   subtitle(value: string | undefined): Self;
   /**
-   * The screen's header: a presentation of its title and toolbar (`floating`,
-   * the default, `bar` or `navigation`), `false` for none, or a header node of
+   * The screen's top toolbar: a presentation of its title and toolbar (`floating`,
+   * the default, `bar` or `navigation`), `false` for none, or a top toolbar node of
    * its own (drawn in the page on every platform).
    */
-  header(value: ScreenHeader): Self;
-  /** The header's trailing items, in reading order. */
+  topToolbar(value: ScreenTopToolbar): Self;
+  /** The top toolbar's trailing items, in reading order. */
   toolbar(...value: Child[]): Self;
-  /** The header's leading items, after the back button. */
+  /** The top toolbar's leading items, after the back button. */
   toolbarLeading(...value: Child[]): Self;
   /** The back button's action; `null` shows none (a top-level destination). */
   onBack(value: (() => void) | null | undefined): Self;
@@ -4700,7 +4700,7 @@ export interface ScreenModifiers<Self> {
   /** The title's heading level (the web's `aria-level`); 1 by default. */
   headingLevel(value: HeadingLevel): Self;
   /** The screen's own bar at its foot (a reply composer), over or under its content. */
-  footer(content: Child, options?: ScreenFooter): Self;
+  bottomToolbar(content: Child, options?: ScreenBottomToolbar): Self;
   /** A sheet over the screen while `open`: Bloom's Dialog, from the bottom and centred from `md`. */
   sheet(open: boolean, content: () => Child, options?: SheetOptions): Self;
   /** Pressing the screen's destination while it is in front (after it scrolled back to the top). */
@@ -4718,11 +4718,11 @@ export interface ScreenModifiers<Self> {
   screenScroll(value: ScreenScroll): Self;
   /** Web: the window scrolls the page, and the chrome stays sticky in its column. */
   documentScroll(value?: boolean): Self;
-  /** `overlay`: the header paints over the content and reserves no room; `inset` by default. */
-  headerPlacement(value: ChromePlacement): Self;
-  /** How the screen's header meets the content scrolled under it: `auto` fades it in as the page scrolls. */
+  /** `overlay`: the top toolbar paints over the content and reserves no room; `inset` by default. */
+  topToolbarPlacement(value: ChromePlacement): Self;
+  /** How the screen's top toolbar meets the content scrolled under it: `auto` fades it in as the page scrolls. */
   scrollEdge(value: ScrollEdge): Self;
-  /** A layer behind the whole screen, header and footer included, never interactive (a wallpaper). */
+  /** A layer behind the whole screen, top toolbar and bottom toolbar included, never interactive (a wallpaper). */
   underlay(value: Child): Self;
   /** The screen's own floating action (a `FAB`): the content pads its end clear of it, and the shell's steps aside. */
   floatingAction(content: Child, options?: FloatingActionOptions): Self;
@@ -4750,12 +4750,12 @@ export interface ScreenModifiers<Self> {
    * The screen's own bar takes the place of the app's bottom bar (Bloom
    * `Screen`'s `replacesBottomBar`): a post's reply prompt with the tabs docked
    * beside it. While the screen is in front the app's bar steps aside in one
-   * cut, on the UI thread, from the screen's first frame (before a footer that
+   * cut, on the UI thread, from the screen's first frame (before a bottom toolbar that
    * waits for the push to end mounts). `true` by default.
    */
   replacesBottomBar(value?: boolean): Self;
   /**
-   * The screen's own fill, behind its header and content (Bloom `Screen`'s
+   * The screen's own fill, behind its top toolbar and content (Bloom `Screen`'s
    * `style.backgroundColor`, the surface its chrome is painted for): a role,
    * which Bloom's theme gives as its colour, or an app colour (a reel's black).
    */
@@ -4768,10 +4768,10 @@ export interface ScreenModifiers<Self> {
    * scroller in front answers.
    */
   reselectTop(isAtTop: () => boolean, scrollToTop: () => void): Self;
-  /** The header's height before it measures itself (Bloom `Screen`'s `headerHeight`, safe area included). */
-  initialHeaderHeight(value: SpaceToken): Self;
-  /** The footer's height before it measures itself (Bloom `Screen`'s `bottomBarHeight`, safe area included). */
-  initialFooterHeight(value: SpaceToken): Self;
+  /** The top toolbar's height before it measures itself (Bloom `Screen`'s `topToolbarHeight`, safe area included). */
+  initialTopToolbarHeight(value: SpaceToken): Self;
+  /** The bottom toolbar's height before it measures itself (Bloom `Screen`'s `bottomBarHeight`, safe area included). */
+  initialBottomToolbarHeight(value: SpaceToken): Self;
   /**
    * The screen in a colour scheme of its own (Bloom's `BloomColorScope`, its
    * `mode`, around the Screen with `asChild`): a dark reel or camera over a
@@ -4789,7 +4789,7 @@ export interface ScreenModifiers<Self> {
   keyboardAvoiding(fill?: FlexName): Self;
   /**
    * A provider around the screen (a React component that draws its children:
-   * Bloom's `HeaderDockProvider`, an app's own context the screen's header and
+   * Bloom's `ToolbarDockProvider`, an app's own context the screen's top toolbar and
    * content share), with the props it takes besides its children. `undefined`
    * draws none: a provider only some people get (`supervised ? undefined :
    * AskProvider`), the screen drawn again inside it when that changes, as JSX
@@ -4806,8 +4806,8 @@ export interface ScreenModifiers<Self> {
    * The root is a full-screen surface of its own (Bloom's `CallScreen` or
    * `IncomingCallScreen`, a story viewer): a `screen()` branch that returns it
    * draws it as it is, with no Bloom `Screen` around it, as a route that
-   * returns that surface in JSX does. Its screen chrome (title, header,
-   * footer, floating action) is the Screen's and is not drawn; its sheets,
+   * returns that surface in JSX does. Its screen chrome (title, top toolbar,
+   * bottom toolbar, floating action) is the Screen's and is not drawn; its sheets,
    * colour scope, keyboard avoidance and providers are. Another branch of the
    * same body can still be a Screen (a call route's no-call notice), and a
    * branch that returns `null` draws nothing. `true` by default.
@@ -5745,53 +5745,53 @@ export type MenuContentView = ViewNode;
 /** An `actions()` view: what a menu's tagged rows do, built when one is chosen. */
 export type MenuActionsView = ViewNode;
 /**
- * The page header and the navigation bar: a title, its toolbar items and how
+ * The top toolbar and the navigation bar: a title, its toolbar items and how
  * it meets the scrolled content.
  */
-export interface HeaderView extends ViewNode {
+export interface TopToolbarView extends ViewNode {
   /** Keys the view among its siblings (a list's item, a branch): its identity. */
-  id(value: string | number): HeaderView;
+  id(value: string | number): TopToolbarView;
   /** `large`: the title at the ramp's title step; `inline` (default): the bar's own. */
-  titleDisplay(value: TitleDisplay): HeaderView;
+  titleDisplay(value: TitleDisplay): TopToolbarView;
   /** A line under the title: a text, or a view drawn there as it is. */
-  subtitle(value: string | ViewNode | undefined): HeaderView;
+  subtitle(value: string | ViewNode | undefined): TopToolbarView;
   /** Trailing items, in reading order. */
-  toolbar(...value: Child[]): HeaderView;
+  toolbar(...value: Child[]): TopToolbarView;
   /** Leading items, after the back button. */
-  toolbarLeading(...value: Child[]): HeaderView;
+  toolbarLeading(...value: Child[]): TopToolbarView;
   /** The back button's action; `null` shows none (a top-level destination). */
-  onBack(value: (() => void) | null | undefined): HeaderView;
+  onBack(value: (() => void) | null | undefined): TopToolbarView;
   /** Hides the back button when `hidden` (SwiftUI's name; `.onBack(null)`); `false` leaves it. */
-  navigationBarBackButtonHidden(hidden?: boolean): HeaderView;
+  navigationBarBackButtonHidden(hidden?: boolean): TopToolbarView;
   /** The back button's name for assistive technology; Bloom's "Back" by default. */
-  backLabel(value: string | undefined): HeaderView;
+  backLabel(value: string | undefined): TopToolbarView;
   /** The title's heading level (the web's `aria-level`); 1 by default. The system bar has none. */
-  headingLevel(value: HeadingLevel): HeaderView;
+  headingLevel(value: HeadingLevel): TopToolbarView;
   /** How the edge meets the content under it: `auto` fades in as it scrolls. */
-  scrollEdge(value: ScrollEdge): HeaderView;
-  /** The page's scroll offset, when the header is not in a Bloom `Screen`. */
-  scrollY(value: ScrollOffset | undefined): HeaderView;
+  scrollEdge(value: ScrollEdge): TopToolbarView;
+  /** The page's scroll offset, when the top toolbar is not in a Bloom `Screen`. */
+  scrollY(value: ScrollOffset | undefined): TopToolbarView;
   /** `floating` (default) islands, a `bar`, or the compact `navigation` bar. */
-  presentation(value: HeaderPresentation): HeaderView;
-  testID(value: string): HeaderView;
-  /** Bloom's `PageHeader` on iOS too, even in a native stack (no system bar). */
-  inPage(value?: boolean): HeaderView;
+  presentation(value: TopToolbarPresentation): TopToolbarView;
+  testID(value: string): TopToolbarView;
+  /** Bloom's `TopToolbar` on iOS too, even in a native stack (no system bar). */
+  inPage(value?: boolean): TopToolbarView;
   /** Pads its top by the safe-area inset (Bloom's default: on native, not on the web). */
-  safeArea(value?: boolean): HeaderView;
+  safeArea(value?: boolean): TopToolbarView;
   /** The title after the back button (`start`, the default) or centred on the bar. */
-  titleAlign(value: TitleAlign): HeaderView;
+  titleAlign(value: TitleAlign): TopToolbarView;
   /** Full-width chrome under the title row (tabs, a toolbar). */
-  /** The header allocates the row when a collapsible search opens. */
-  search(value: Child): HeaderView;
-  accessory(value: Child): HeaderView;
+  /** The top toolbar allocates the row when a collapsible search opens. */
+  search(value: Child): TopToolbarView;
+  accessory(value: Child): TopToolbarView;
   /** `onImage`: light title and text over media. */
-  tone(value: HeaderTone): HeaderView;
+  tone(value: TopToolbarTone): TopToolbarView;
   /** The opaque colour its scrim fades from, painted from a role (the page's background by default). */
   /** A colour role (painted from the theme, at an opacity too), or an app's own colour as written. */
-  scrimColor(value: ColorToken | AppToken<'color'>): HeaderView;
-  scrimFalloff(value: ScrimFalloff): HeaderView;
+  scrimColor(value: ColorToken | AppToken<'color'>): TopToolbarView;
+  scrimFalloff(value: ScrimFalloff): TopToolbarView;
   /** When the title shows: `auto` (default), `always`, `onScroll`, `onDock`. */
-  titleReveal(value: TitleReveal): HeaderView;
+  titleReveal(value: TitleReveal): TopToolbarView;
 }
 /** The bottom bar: its tabs, the selected one, and its action (a `FAB`). */
 export interface BottomBarView extends ViewNode {
@@ -5862,7 +5862,7 @@ export interface GroupView extends ViewNode, ScreenModifiers<GroupView> {
 export type ComposedView = ViewModifiers<ComposedView>;
 
 /**
- * Bloom `ScreenScrollView`: the screen's scroller, bound to its header's fade,
+ * Bloom `ScreenScrollView`: the screen's scroller, bound to its top toolbar's fade,
  * the bottom bar's fold, its reselect and its keyboard. Its children are its
  * content, laid out in a column.
  */
@@ -5979,7 +5979,7 @@ export interface BottomSheetView extends ViewNode {
   /** The body's drag starts only at the top of its scroll and past 8 down (for scrolling content on Android). */
   manualActivation(value?: boolean): BottomSheetView;
   /** A bar under the body, its height reserved; `viewport` keeps it at the screen's edge while dragged. */
-  footer(content: Child, options?: SheetFooter): BottomSheetView;
+  bottomToolbar(content: Child, options?: SheetFooter): BottomSheetView;
   /** The sheet's presence, 0 (closed) to 1 (presented), on the UI thread. */
   progress(value: Progress | undefined): BottomSheetView;
   /** The sheet's accessible name. */
@@ -6001,11 +6001,11 @@ export interface SidebarView extends ViewNode {
    */
   selection(value: Binding<string>): SidebarView;
   /** Replaces the logo and account row; `false` draws none. */
-  header(value: ViewNode | false): SidebarView;
-  /** A row of controls under the header, kept in view. */
+  topToolbar(value: ViewNode | false): SidebarView;
+  /** A row of controls under the top toolbar, kept in view. */
   toolbar(...value: Child[]): SidebarView;
   /** What stays at its foot, under the rows. */
-  footer(content: Child): SidebarView;
+  bottomToolbar(content: Child): SidebarView;
   /** `panel` (default) or the narrow `rail`. */
   variant(value: SidebarVariant): SidebarView;
   /** `card` (default), `plain` or `docked`. */
@@ -6030,7 +6030,7 @@ export interface SidebarView extends ViewNode {
   /** Its accessible name. */
   label(value: string | undefined): SidebarView;
   testID(value: string): SidebarView;
-  /** The key of the selected `SidebarMode` (its switcher under the header): a binding, a press or its shortcut writing it. */
+  /** The key of the selected `SidebarMode` (its switcher under the top toolbar): a binding, a press or its shortcut writing it. */
   mode(value: Binding<string>): SidebarView;
   /** `segmented` (default), the labelled control; `toggle`, a compact switch for two modes. */
   modePresentation(value: ModePresentation): SidebarView;
@@ -6038,7 +6038,7 @@ export interface SidebarView extends ViewNode {
   modesLabel(value: string): SidebarView;
   /** The team: its card at the foot and the menu it opens (Bloom's `SidebarTeam`). */
   team(value: SidebarTeam): SidebarView;
-  /** `header`: the team is the switcher at the top and the account the card at the foot; `footer` by default. */
+  /** `topToolbar`: the team is the switcher at the top and the account the card at the foot; `bottomToolbar` by default. */
   teamPlacement(value: TeamPlacement): SidebarView;
   /** The plan card at the foot, in place of the team card (Bloom's `SidebarPlan`). */
   plan(value: SidebarPlan): SidebarView;
@@ -6156,9 +6156,9 @@ export interface RailView extends ViewNode {
   /** The id of the active item: a binding, an item's press writing it. */
   selection(value: Binding<string>): RailView;
   /** Pinned above the items (a brand mark). */
-  header(value: ViewNode): RailView;
+  topToolbar(value: ViewNode): RailView;
   /** Pinned below the items (an account control). */
-  footer(content: Child): RailView;
+  bottomToolbar(content: Child): RailView;
   /** Its width; Bloom's 80 by default. */
   width(value: SpaceToken): RailView;
   testID(value: string): RailView;
@@ -6169,24 +6169,24 @@ export interface RailItemView extends ViewNode {
   /** The glyph while it is active. */
   activeIcon(value: ViewNode): RailItemView;
 }
-/** Bloom `PageFooter`: a page's foot, its actions on a scrim over the content. */
-export interface PageFooterView extends ViewNode {
-  /** Floating controls share the page header's glass material and control scale. */
-  presentation(value: 'floating' | 'bar'): PageFooterView;
+/** Bloom `BottomToolbar`: a page's foot, its actions on a scrim over the content. */
+export interface BottomToolbarView extends ViewNode {
+  /** Floating controls share the top toolbar's glass material and control scale. */
+  presentation(value: 'floating' | 'bar'): BottomToolbarView;
   /** Keys the view among its siblings (a list's item, a branch): its identity. */
-  id(value: string | number): PageFooterView;
+  id(value: string | number): BottomToolbarView;
   /** The controls row. */
-  toolbar(...value: Child[]): PageFooterView;
+  toolbar(...value: Child[]): BottomToolbarView;
   /** `absolute` (default) over the page, `sticky` or `document` in the web's flow, or `inline`. */
-  pinning(value: FooterPinning): PageFooterView;
+  pinning(value: BottomToolbarPinning): BottomToolbarView;
   /** The gradient behind it: `always` (default), `auto` as the page scrolls, or `none`. */
-  scrollEdge(value: ScrollEdge): PageFooterView;
+  scrollEdge(value: ScrollEdge): BottomToolbarView;
   /** No bottom safe-area padding (native pads it by default). */
-  ignoresSafeArea(value?: boolean): PageFooterView;
+  ignoresSafeArea(value?: boolean): BottomToolbarView;
   /** Its row's padding, Bloom's `contentContainerStyle`: `.contentMargins('left', 'sm')`. */
-  contentMargins(value: SpaceToken): PageFooterView;
-  contentMargins(edge: Edge, value: SpaceToken): PageFooterView;
-  testID(value: string): PageFooterView;
+  contentMargins(value: SpaceToken): BottomToolbarView;
+  contentMargins(edge: Edge, value: SpaceToken): BottomToolbarView;
+  testID(value: string): BottomToolbarView;
 }
 
 /**
@@ -6240,7 +6240,7 @@ export interface SettingsModalView extends ViewNode {
   selection(value: Binding<string>): SettingsModalView;
   /** Where a narrow screen starts: the `navigation` list (default) or the `page`. */
   initialView(value: SettingsView): SettingsModalView;
-  /** Its header: a `bar` (default) or the `floating` capsule. */
+  /** Its top toolbar: a `bar` (default) or the `floating` capsule. */
   presentation(value: 'bar' | 'floating'): SettingsModalView;
   testID(value: string): SettingsModalView;
 }
@@ -6277,7 +6277,7 @@ export interface ToolbarView extends ViewNode {
   size(value: BloomSize): ToolbarView;
   testID(value: string): ToolbarView;
 }
-/** Bloom `StickySection`: a section that docks under the header as the page scrolls past it. */
+/** Bloom `StickySection`: a section that docks under the top toolbar as the page scrolls past it. */
 export interface StickySectionView extends ViewNode {
   /** Keys the view among its siblings (a list's item, a branch): its identity. */
   id(value: string | number): StickySectionView;

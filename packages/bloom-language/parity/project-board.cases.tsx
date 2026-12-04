@@ -175,7 +175,7 @@ const boards: ParityCase[] = [
           ownerName: 'Maya',
           initialColumns: TICKETS,
           members: MEMBERS,
-          headerActions: L.Text('Inbox'),
+          toolbarActions: L.Text('Inbox'),
         }),
       ),
     bloom: () => (
@@ -185,7 +185,7 @@ const boards: ParityCase[] = [
         ownerName="Maya"
         initialColumns={TICKETS}
         members={MEMBERS}
-        headerActions={<Text>Inbox</Text>}
+        toolbarActions={<Text>Inbox</Text>}
       />
     ),
   },

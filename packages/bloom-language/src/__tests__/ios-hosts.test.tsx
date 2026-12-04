@@ -6,7 +6,7 @@ import { createContext, createElement, type ReactNode } from 'react';
 
 import { DARK, LIGHT, withAlpha } from './support/bloom-theme';
 import { act, Glyph, hosts, mount, only, quietRenderer } from './support/mount';
-import { Button, Header, HStack, Icon, Item, Menu, menu, Section, Text } from '../primitives';
+import { Button, TopToolbar, HStack, Icon, Item, Menu, menu, Section, Text } from '../primitives';
 import { clear, regular } from '../glass';
 import { GLASS_OPACITY } from '../generated/spec.generated';
 import { GlassGroup } from '../controls/glass-group';
@@ -159,7 +159,7 @@ describe('the header is the navigation bar', () => {
   it('in a native stack, sets its screen’s options and toolbar: the large title, the bar items, the system back', () => {
     const r = mount(
       toElement(
-        Header('Home')
+        TopToolbar('Home')
           .titleDisplay('large')
           .toolbar(Button(Icon(Glyph))),
       ),
@@ -174,13 +174,13 @@ describe('the header is the navigation bar', () => {
     // A glyph without an SF Symbol keeps Bloom's own button, in the bar.
     expect(only(r, 'ToolbarView')).toBeTruthy();
     expect(hosts(r, 'BloomButton')).toHaveLength(1);
-    expect(hosts(r, 'PageHeader')).toHaveLength(0);
+    expect(hosts(r, 'TopToolbar')).toHaveLength(0);
   });
 
-  it('in the page, stays Bloom’s PageHeader in a native stack: no system bar', () => {
-    const r = mount(toElement(Header('Home').inPage().titleAlign('center').safeArea(false)));
+  it('in the page, stays Bloom’s TopToolbar in a native stack: no system bar', () => {
+    const r = mount(toElement(TopToolbar('Home').inPage().titleAlign('center').safeArea(false)));
     expect(hosts(r, 'StackScreen')).toHaveLength(0);
-    expect(only(r, 'PageHeader').props).toMatchObject({
+    expect(only(r, 'TopToolbar').props).toMatchObject({
       title: 'Home',
       titleAlign: 'center',
       safeArea: false,
@@ -232,7 +232,7 @@ describe('glass groups and glass styles on iOS', () => {
 
   it('a prominent glass button in the system bar is the bar’s prominent item', () => {
     const r = mount(
-      toElement(Header('Edit').toolbar(Button(Text('Done')).style('glassProminent'))),
+      toElement(TopToolbar('Edit').toolbar(Button(Text('Done')).style('glassProminent'))),
     );
     expect(only(r, 'ToolbarButton').props.variant).toBe('prominent');
   });
@@ -267,7 +267,7 @@ describe('toolbar groups in the system bar', () => {
   it('a group’s items sit side by side, and a spacer separates groups', () => {
     const r = mount(
       toElement(
-        Header('Edit').toolbar(
+        TopToolbar('Edit').toolbar(
           ToolbarGroup(Button(Text('Bold')), Button(Text('Italic'))),
           ToolbarSpacer('fixed'),
           Button(Text('Done')).style('glassProminent'),

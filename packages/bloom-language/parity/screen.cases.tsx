@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { KeyboardAvoidingView, Platform, RefreshControl, View } from 'react-native';
-import { EdgeScrim, PageHeader, SCRIM_TAIL_RATIO } from '@oxy.so/bloom/page-header';
+import { EdgeScrim, TopToolbar, SCRIM_TAIL_RATIO } from '@oxy.so/bloom/top-toolbar';
 import { CallScreen } from '@oxy.so/bloom/call-ui';
 import { Screen, ScreenScrollView, type ScreenScrollViewProps } from '@oxy.so/bloom/screen';
 import { tokens, useSurfaceFill } from '@oxy.so/bloom/styles';
@@ -353,59 +353,59 @@ const contentViews: ParityCase[] = (
   })),
 );
 
-/** A `Header` as Bloom's `PageHeader`, each prop an app gives it that the header maps. */
-const pageHeaders: ParityCase[] = [
+/** A `Header` as Bloom's `TopToolbar`, each prop an app gives it that the header maps. */
+const topToolbars: ParityCase[] = [
   {
     name: 'a header',
-    language: () => toElement(L.Header('Home')),
-    bloom: () => <PageHeader title="Home" />,
+    language: () => toElement(L.TopToolbar('Home')),
+    bloom: () => <TopToolbar title="Home" />,
   },
   {
     name: 'a header in the page',
-    language: () => toElement(L.Header('Home').inPage()),
-    bloom: () => <PageHeader title="Home" />,
+    language: () => toElement(L.TopToolbar('Home').inPage()),
+    bloom: () => <TopToolbar title="Home" />,
   },
   ...[true, false].map((safeArea) => ({
     name: `a header's safe area ${safeArea}`,
-    language: () => toElement(L.Header('Home').safeArea(safeArea)),
-    bloom: () => <PageHeader title="Home" safeArea={safeArea} />,
+    language: () => toElement(L.TopToolbar('Home').safeArea(safeArea)),
+    bloom: () => <TopToolbar title="Home" safeArea={safeArea} />,
   })),
   ...ENUMS.titleAlign.map((align) => ({
     name: `a header's title aligned ${align}`,
-    language: () => toElement(L.Header('Home').titleAlign(align)),
-    bloom: () => <PageHeader title="Home" titleAlign={align} />,
+    language: () => toElement(L.TopToolbar('Home').titleAlign(align)),
+    bloom: () => <TopToolbar title="Home" titleAlign={align} />,
   })),
   {
     name: 'a header titled by a view',
-    language: () => toElement(L.Header(L.Text('Home'))),
-    bloom: () => <PageHeader title={<Text>Home</Text>} />,
+    language: () => toElement(L.TopToolbar(L.Text('Home'))),
+    bloom: () => <TopToolbar title={<Text>Home</Text>} />,
   },
   {
     name: 'a header whose subtitle is a view',
-    language: () => toElement(L.Header('Home').subtitle(L.Text('3 new'))),
-    bloom: () => <PageHeader title="Home" subtitle={<Text>3 new</Text>} />,
+    language: () => toElement(L.TopToolbar('Home').subtitle(L.Text('3 new'))),
+    bloom: () => <TopToolbar title="Home" subtitle={<Text>3 new</Text>} />,
   },
   {
     name: 'a header with a text subtitle',
-    language: () => toElement(L.Header('Home').subtitle('3 new')),
-    bloom: () => <PageHeader title="Home" subtitle="3 new" />,
+    language: () => toElement(L.TopToolbar('Home').subtitle('3 new')),
+    bloom: () => <TopToolbar title="Home" subtitle="3 new" />,
   },
   {
     name: 'a header with an accessory',
-    language: () => toElement(L.Header('Home').accessory(L.Text('Tabs'))),
-    bloom: () => <PageHeader title="Home" accessory={<Text>Tabs</Text>} />,
+    language: () => toElement(L.TopToolbar('Home').accessory(L.Text('Tabs'))),
+    bloom: () => <TopToolbar title="Home" accessory={<Text>Tabs</Text>} />,
   },
-  ...ENUMS.headerTone.map((tone) => ({
+  ...ENUMS.topToolbarTone.map((tone) => ({
     name: `a header's tone ${tone}`,
-    language: () => toElement(L.Header('Home').tone(tone)),
-    bloom: () => <PageHeader title="Home" tone={tone} />,
+    language: () => toElement(L.TopToolbar('Home').tone(tone)),
+    bloom: () => <TopToolbar title="Home" tone={tone} />,
   })),
   {
     name: 'a header’s scrim colour',
-    language: () => toElement(L.Header('Home').scrollEdge('always').scrimColor('surface')),
+    language: () => toElement(L.TopToolbar('Home').scrollEdge('always').scrimColor('surface')),
     bloom: () => (
       <Themed>
-        {(c) => <PageHeader title="Home" scrim="always" scrimColor={c.backgroundSecondary} />}
+        {(c) => <TopToolbar title="Home" scrim="always" scrimColor={c.backgroundSecondary} />}
       </Themed>
     ),
   },
@@ -413,32 +413,32 @@ const pageHeaders: ParityCase[] = [
     // Mention's videos: a black scrim over the player, the same in both schemes.
     name: 'a header’s scrim in an app colour',
     language: () =>
-      toElement(L.Header('Videos').scrollEdge('always').scrimColor(SCRIM.color.black)),
-    bloom: () => <PageHeader title="Videos" scrim="always" scrimColor="#000000" />,
+      toElement(L.TopToolbar('Videos').scrollEdge('always').scrimColor(SCRIM.color.black)),
+    bloom: () => <TopToolbar title="Videos" scrim="always" scrimColor="#000000" />,
   },
   ...ENUMS.scrimFalloff.map((falloff) => ({
     name: `a header's scrim falloff ${falloff}`,
-    language: () => toElement(L.Header('Home').scrollEdge('always').scrimFalloff(falloff)),
-    bloom: () => <PageHeader title="Home" scrim="always" scrimFalloff={falloff} />,
+    language: () => toElement(L.TopToolbar('Home').scrollEdge('always').scrimFalloff(falloff)),
+    bloom: () => <TopToolbar title="Home" scrim="always" scrimFalloff={falloff} />,
   })),
   // A back chosen at render, as an app writes it: Bloom's own (`undefined`), none
   // (`null`) or the app's handler.
   ...([undefined, null, () => {}] as const).map((back, index) => ({
     name: `a header's back chosen at render: ${['Bloom’s own', 'none', 'a handler'][index]}`,
-    language: () => toElement(L.Header('Home').onBack(back).presentation('floating')),
-    bloom: () => <PageHeader title="Home" onBack={back} presentation="floating" />,
+    language: () => toElement(L.TopToolbar('Home').onBack(back).presentation('floating')),
+    bloom: () => <TopToolbar title="Home" onBack={back} presentation="floating" />,
   })),
   ...ENUMS.titleReveal.map((reveal) => ({
     name: `a header's title reveal ${reveal}`,
-    language: () => toElement(L.Header('Home').titleReveal(reveal)),
-    bloom: () => <PageHeader title="Home" titleReveal={reveal} />,
+    language: () => toElement(L.TopToolbar('Home').titleReveal(reveal)),
+    bloom: () => <TopToolbar title="Home" titleReveal={reveal} />,
   })),
 ];
 
 const screens: ParityCase[] = [
   {
     name: 'a screen without a header',
-    language: () => <ScreenHost root={L.Text('a').header(false)} />,
+    language: () => <ScreenHost root={L.Text('a').topToolbar(false)} />,
     bloom: () => (
       <Screen>
         <Text>a</Text>
@@ -446,19 +446,19 @@ const screens: ParityCase[] = [
     ),
   },
   {
-    name: 'a titled screen: the floating PageHeader',
+    name: 'a titled screen: the floating TopToolbar',
     language: () => <ScreenHost root={L.Text('a').title('Home')} />,
     bloom: () => (
-      <Screen header={<PageHeader title="Home" presentation="floating" />}>
+      <Screen topToolbar={<TopToolbar title="Home" presentation="floating" />}>
         <Text>a</Text>
       </Screen>
     ),
   },
   {
-    name: 'a header in the page: the Screen’s own PageHeader',
-    language: () => <ScreenHost root={L.Text('a').header(L.Header('Home').inPage())} />,
+    name: 'a header in the page: the Screen’s own TopToolbar',
+    language: () => <ScreenHost root={L.Text('a').topToolbar(L.TopToolbar('Home').inPage())} />,
     bloom: () => (
-      <Screen header={<PageHeader title="Home" />}>
+      <Screen topToolbar={<TopToolbar title="Home" />}>
         <Text>a</Text>
       </Screen>
     ),
@@ -467,14 +467,14 @@ const screens: ParityCase[] = [
     name: `the header's scroll edge ${edge}`,
     language: () => <ScreenHost root={L.Text('a').title('Home').scrollEdge(edge)} />,
     bloom: () => (
-      <Screen header={<PageHeader title="Home" presentation="floating" scrim={edge} />}>
+      <Screen topToolbar={<TopToolbar title="Home" presentation="floating" scrim={edge} />}>
         <Text>a</Text>
       </Screen>
     ),
   })),
   ...ENUMS.screenKind.map((kind) => ({
     name: `a ${kind} screen`,
-    language: () => <ScreenHost root={L.Text('a').header(false).screenKind(kind)} />,
+    language: () => <ScreenHost root={L.Text('a').topToolbar(false).screenKind(kind)} />,
     bloom: () => (
       <Screen kind={kind}>
         <Text>a</Text>
@@ -484,7 +484,7 @@ const screens: ParityCase[] = [
   ...ENUMS.screenScroll.map((scroll) => ({
     name: `scrolled by ${scroll}`,
     language: () => (
-      <ScreenHost root={L.ScrollView(L.Text('a')).header(false).screenScroll(scroll)} />
+      <ScreenHost root={L.ScrollView(L.Text('a')).topToolbar(false).screenScroll(scroll)} />
     ),
     bloom: () => (
       <Screen scroll={scroll}>
@@ -495,13 +495,13 @@ const screens: ParityCase[] = [
     ),
   })),
   {
-    name: 'document scroll, an overlaid header, the content’s clearance and an isolated scope',
+    name: 'document scroll, an overlaid top toolbar, the content’s clearance and an isolated scope',
     language: () => (
       <ScreenHost
         root={L.Text('a')
           .title('Home')
           .documentScroll()
-          .headerPlacement('overlay')
+          .topToolbarPlacement('overlay')
           .contentClearance('2xl')
           .navigationScope('isolated')}
       />
@@ -509,8 +509,8 @@ const screens: ParityCase[] = [
     bloom: () => (
       <Screen
         documentScroll
-        header={<PageHeader title="Home" presentation="floating" />}
-        headerPlacement="overlay"
+        topToolbar={<TopToolbar title="Home" presentation="floating" />}
+        topToolbarPlacement="overlay"
         contentClearance={space._2xl}
         navigationScope="isolated"
       >
@@ -520,7 +520,9 @@ const screens: ParityCase[] = [
   },
   {
     name: 'an underlay behind the screen',
-    language: () => <ScreenHost root={L.Text('a').header(false).underlay(L.Text('wallpaper'))} />,
+    language: () => (
+      <ScreenHost root={L.Text('a').topToolbar(false).underlay(L.Text('wallpaper'))} />
+    ),
     bloom: () => (
       <Screen underlay={<Text>wallpaper</Text>}>
         <Text>a</Text>
@@ -531,7 +533,7 @@ const screens: ParityCase[] = [
     name: `the screen's floating action, ${placement}`,
     language: () => (
       <ScreenHost
-        root={L.Text('a').header(false).floatingAction(L.Text('new'), {
+        root={L.Text('a').topToolbar(false).floatingAction(L.Text('new'), {
           placement,
           visibility: 'alone',
         })}
@@ -551,7 +553,9 @@ const screens: ParityCase[] = [
     name: `a footer, ${placement}, visible with the keyboard`,
     language: () => (
       <ScreenHost
-        root={L.Text('a').header(false).footer(L.Text('reply'), { placement, keyboard: 'visible' })}
+        root={L.Text('a')
+          .topToolbar(false)
+          .bottomToolbar(L.Text('reply'), { placement, keyboard: 'visible' })}
       />
     ),
     bloom: () => (
@@ -568,7 +572,7 @@ const screens: ParityCase[] = [
   ...ENUMS.colorPreset.map((preset) => ({
     name: `a ${preset} screen`,
     language: () => (
-      <ScreenHost root={L.Text('a').header(false).colorPreset(preset).testID('tinted')} />
+      <ScreenHost root={L.Text('a').topToolbar(false).colorPreset(preset).testID('tinted')} />
     ),
     bloom: () => (
       <Screen colorPreset={preset} testID="tinted">
@@ -579,7 +583,7 @@ const screens: ParityCase[] = [
   {
     name: 'a screen seeded by a colour, over a preset',
     language: () => (
-      <ScreenHost root={L.Text('a').header(false).colorPreset('teal').seed('#8e5137')} />
+      <ScreenHost root={L.Text('a').topToolbar(false).colorPreset('teal').seed('#8e5137')} />
     ),
     bloom: () => (
       <Screen colorPreset="teal" seed="#8e5137">
@@ -590,7 +594,7 @@ const screens: ParityCase[] = [
   {
     name: 'a screen filled with an app colour (a reel’s black)',
     language: () => (
-      <ScreenHost root={L.Text('a').header(false).screenBackground(REEL.color.black)} />
+      <ScreenHost root={L.Text('a').topToolbar(false).screenBackground(REEL.color.black)} />
     ),
     bloom: () => (
       <Screen style={{ backgroundColor: '#000000' }}>
@@ -600,7 +604,9 @@ const screens: ParityCase[] = [
   },
   {
     name: 'a screen filled with a role, as the theme gives it',
-    language: () => <ScreenHost root={L.Text('a').header(false).screenBackground('background')} />,
+    language: () => (
+      <ScreenHost root={L.Text('a').topToolbar(false).screenBackground('background')} />
+    ),
     bloom: () => (
       <ThemedRgb>
         {(colors) => (
@@ -617,20 +623,20 @@ const screens: ParityCase[] = [
       <ScreenHost
         root={L.ScrollView(L.Text('a'))
           .title('Home')
-          .footer(L.Text('reply'))
+          .bottomToolbar(L.Text('reply'))
           .screenScroll('content')
           .screenActive(false)
-          .initialHeaderHeight('64')
-          .initialFooterHeight('96')}
+          .initialTopToolbarHeight('64')
+          .initialBottomToolbarHeight('96')}
       />
     ),
     bloom: () => (
       <Screen
         scroll="content"
         active={false}
-        header={<PageHeader title="Home" presentation="floating" />}
+        topToolbar={<TopToolbar title="Home" presentation="floating" />}
         bottomBar={<Text>reply</Text>}
-        headerHeight={64}
+        topToolbarHeight={64}
         bottomBarHeight={96}
       >
         <ScreenScrollView>
@@ -736,7 +742,7 @@ const groups: ParityCase[] = [
       <ScreenHost root={L.Group(L.Text('a'), L.VStack(L.Text('b')).padding('lg')).title('Home')} />
     ),
     bloom: () => (
-      <Screen header={<PageHeader title="Home" presentation="floating" />}>
+      <Screen topToolbar={<TopToolbar title="Home" presentation="floating" />}>
         <Text>a</Text>
         <View
           style={{
@@ -756,8 +762,8 @@ const groups: ParityCase[] = [
     language: () => (
       <ScreenHost
         root={L.Group(L.Text('a'), shown ? L.Text('b') : null)
-          .header(false)
-          .footer(L.Text('reply'), { placement: 'overlay', keyboard: 'follow' })
+          .topToolbar(false)
+          .bottomToolbar(L.Text('reply'), { placement: 'overlay', keyboard: 'follow' })
           .testID('thread')}
       />
     ),
@@ -778,7 +784,7 @@ const groups: ParityCase[] = [
     language: () => (
       <ScreenHost
         root={L.Group(L.ScrollView(L.Text('a')), L.Text('b'))
-          .header(false)
+          .topToolbar(false)
           .screenScroll('content')}
       />
     ),
@@ -815,7 +821,7 @@ const KEYBOARD_BEHAVIOR = Platform.OS === 'ios' ? 'padding' : 'height';
 const wrappers: ParityCase[] = [
   ...(['dark', 'light', undefined] as const).map((mode) => ({
     name: `a screen in its own scheme (${mode ?? 'the app’s'})`,
-    language: () => <ScreenHost root={L.Text('a').header(false).colorScope(mode)} />,
+    language: () => <ScreenHost root={L.Text('a').topToolbar(false).colorScope(mode)} />,
     bloom: () => (
       <BloomColorScope mode={mode} asChild>
         <Screen>
@@ -826,7 +832,7 @@ const wrappers: ParityCase[] = [
   })),
   {
     name: 'a screen kept above the keyboard',
-    language: () => <ScreenHost root={L.Text('a').header(false).keyboardAvoiding()} />,
+    language: () => <ScreenHost root={L.Text('a').topToolbar(false).keyboardAvoiding()} />,
     bloom: () => (
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={KEYBOARD_BEHAVIOR}>
         <Screen>
@@ -837,7 +843,7 @@ const wrappers: ParityCase[] = [
   },
   {
     name: 'a screen kept above the keyboard, filled by Tailwind’s flex-1',
-    language: () => <ScreenHost root={L.Text('a').header(false).keyboardAvoiding('1')} />,
+    language: () => <ScreenHost root={L.Text('a').topToolbar(false).keyboardAvoiding('1')} />,
     bloom: () => (
       <KeyboardAvoidingView
         style={{ flexGrow: 1, flexShrink: 1, flexBasis: '0%' }}
@@ -854,7 +860,7 @@ const wrappers: ParityCase[] = [
     language: () => <ScreenHost root={L.Text('a').title('Saved').provider(Dock)} />,
     bloom: () => (
       <Dock>
-        <Screen header={<PageHeader title="Saved" presentation="floating" />}>
+        <Screen topToolbar={<TopToolbar title="Saved" presentation="floating" />}>
           <Text>a</Text>
         </Screen>
       </Dock>
@@ -864,7 +870,7 @@ const wrappers: ParityCase[] = [
     // In chain order: the provider is outermost, the scope inside it.
     name: 'a dark screen inside an app’s provider, wrapped in chain order',
     language: () => (
-      <ScreenHost root={L.Text('a').header(false).colorScope('dark').provider(Dock)} />
+      <ScreenHost root={L.Text('a').topToolbar(false).colorScope('dark').provider(Dock)} />
     ),
     bloom: () => (
       <Dock>
@@ -931,7 +937,7 @@ const branches: ParityCase[] = [
     name: 'a branch that is a Screen beside it',
     language: () => <Branch root={L.Text('nobody').title('Call').ownScreen(false)} />,
     bloom: () => (
-      <Screen header={<PageHeader title="Call" presentation="floating" />}>
+      <Screen topToolbar={<TopToolbar title="Call" presentation="floating" />}>
         <Text>nobody</Text>
       </Screen>
     ),
@@ -939,7 +945,7 @@ const branches: ParityCase[] = [
   {
     name: 'a screen inside a provider with its props',
     language: () => (
-      <ScreenHost root={L.Text('a').header(false).provider(Asking, { context: '2 unread' })} />
+      <ScreenHost root={L.Text('a').topToolbar(false).provider(Asking, { context: '2 unread' })} />
     ),
     bloom: () => (
       <Asking context="2 unread">
@@ -951,7 +957,7 @@ const branches: ParityCase[] = [
   },
   {
     name: 'a screen whose provider is undefined: none drawn',
-    language: () => <ScreenHost root={L.Text('a').header(false).provider(undefined)} />,
+    language: () => <ScreenHost root={L.Text('a').topToolbar(false).provider(undefined)} />,
     bloom: () => (
       <Screen>
         <Text>a</Text>
@@ -966,7 +972,7 @@ export const SCREEN_CASES: ParityCase[] = [
   ...scrollViews,
   ...insets,
   ...contentViews,
-  ...pageHeaders,
+  ...topToolbars,
   ...screens,
   ...groups,
 ];

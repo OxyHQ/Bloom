@@ -903,7 +903,7 @@ export function dialogSurface(
     bar = el('div', 'bl-dialog-bar');
     const small = el('h2', 'bl-dialog-bar-title');
     small.id = `${id}-title`;
-    // The close action (`DialogHeader`'s, through `HeaderActions`): an icon button in a group
+    // The close action (`DialogHeader`'s, through `ToolbarActions`): an icon button in a group
     // whose material is a surface one level up from the panel's.
     const group = el('div', 'bl-dialog-actions bl-material bl-live');
     group.setAttribute('role', 'group');
@@ -998,7 +998,7 @@ export function dialogSurface(
         else hide();
       });
     },
-    header,
+    topToolbar: header,
     label: (v: Value<string | null | undefined>) =>
       bind(v, (l) => {
         label = l ?? null;
@@ -1086,11 +1086,23 @@ export function DetentTrack(
   track.append(fill, dots, thumb, input);
   let choices: readonly string[] = [];
   let current = 0;
-  let drag: { id: number; left: number; width: number; rtl: boolean; originX: number; originY: number; moved: boolean } | undefined;
+  let drag:
+    | {
+        id: number;
+        left: number;
+        width: number;
+        rtl: boolean;
+        originX: number;
+        originY: number;
+        moved: boolean;
+      }
+    | undefined;
   const paint = (fraction: number) => {
     track.style.setProperty('--bl-detent-progress', String(fraction));
     for (let i = 0; i < dots.children.length; i++) {
-      dots.children.item(i)?.classList.toggle('bl-detent-passed', i <= fraction * (choices.length - 1));
+      dots.children
+        .item(i)
+        ?.classList.toggle('bl-detent-passed', i <= fraction * (choices.length - 1));
     }
   };
   const update = () => {
@@ -1135,14 +1147,24 @@ export function DetentTrack(
     if (drag || input.disabled || !event.isPrimary || event.button !== 0) return;
     event.preventDefault();
     const r = track.getBoundingClientRect();
-    drag = { id: event.pointerId, left: r.left, width: r.width, rtl: getComputedStyle(track).direction === 'rtl', originX: event.clientX, originY: event.clientY, moved: false };
+    drag = {
+      id: event.pointerId,
+      left: r.left,
+      width: r.width,
+      rtl: getComputedStyle(track).direction === 'rtl',
+      originX: event.clientX,
+      originY: event.clientY,
+      moved: false,
+    };
     input.setPointerCapture(event.pointerId);
     // A touch on a composer accessory leaves the editor and its keyboard in place.
-    if (!doc().activeElement?.matches('textarea,input:not([type=range]),[contenteditable=true]')) input.focus({ preventScroll: true });
+    if (!doc().activeElement?.matches('textarea,input:not([type=range]),[contenteditable=true]'))
+      input.focus({ preventScroll: true });
   });
   input.addEventListener('pointermove', (event) => {
     if (event.pointerId !== drag?.id || !drag) return;
-    const dx = Math.abs(event.clientX - drag.originX), dy = Math.abs(event.clientY - drag.originY);
+    const dx = Math.abs(event.clientX - drag.originX),
+      dy = Math.abs(event.clientY - drag.originY);
     if (!drag.moved && (dx < 3 || dy > dx)) return;
     drag.moved = true;
     moveTo(event.clientX);
@@ -1155,7 +1177,10 @@ export function DetentTrack(
     update();
     if (accepted) onCommit?.();
   });
-  input.addEventListener('lostpointercapture', () => { drag = undefined; update(); });
+  input.addEventListener('lostpointercapture', () => {
+    drag = undefined;
+    update();
+  });
   input.addEventListener('keydown', (event) => {
     if (input.disabled) return;
     if (event.key === 'Enter' && onCommit) {
@@ -1171,5 +1196,7 @@ export function DetentTrack(
       select(current + ((event.key === 'ArrowLeft') === rtl ? 1 : -1));
     }
   });
-  return own(track, { label: (value: Value<string>) => bind(value, (text) => input.setAttribute('aria-label', text)) });
+  return own(track, {
+    label: (value: Value<string>) => bind(value, (text) => input.setAttribute('aria-label', text)),
+  });
 }

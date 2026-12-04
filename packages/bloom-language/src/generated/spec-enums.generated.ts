@@ -207,7 +207,7 @@ export const ENUMS = {
     "bottom-leading",
     "bottom-trailing"
   ],
-  "headerPresentation": [
+  "topToolbarPresentation": [
     "floating",
     "bar",
     "navigation"
@@ -216,7 +216,7 @@ export const ENUMS = {
     "bar",
     "floating"
   ],
-  "headerTone": [
+  "topToolbarTone": [
     "default",
     "onImage"
   ],
@@ -960,7 +960,7 @@ export const ENUMS = {
     "md",
     "lg"
   ],
-  "footerPinning": [
+  "bottomToolbarPinning": [
     "absolute",
     "document",
     "inline",
@@ -1104,8 +1104,8 @@ export const ENUMS = {
     "toggle"
   ],
   "teamPlacement": [
-    "footer",
-    "header"
+    "bottomToolbar",
+    "topToolbar"
   ],
   "hourFormat": [
     "12h",

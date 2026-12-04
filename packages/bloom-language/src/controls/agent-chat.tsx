@@ -30,16 +30,16 @@ export type AgentChatHistoryOptions = Omit<
   | 'onSelect'
 > & { readonly after?: Child };
 
-type ChatSlots = 'emptyState' | 'headerLeading' | 'headerIdentity';
+type ChatSlots = 'emptyState' | 'topToolbarLeading' | 'topToolbarIdentity';
 /**
  * Bloom `AgentChat`'s state, draft, handlers, history and words, as Bloom
- * takes them; `emptyState`, `headerLeading` and `headerIdentity` are
+ * takes them; `emptyState`, `topToolbarLeading` and `topToolbarIdentity` are
  * language children.
  */
 export type AgentChatOptions = Omit<
   AgentChatProps,
   | 'messages'
-  | 'headerTitleAlign'
+  | 'topToolbarTitleAlign'
   | 'style'
   | 'testID'
   | ChatSlots
@@ -62,7 +62,7 @@ export interface AgentChatView extends ViewModifiers<AgentChatView> {
   value(value: Bound<AgentChatProps, 'value'>): AgentChatView;
   /** The open thread's id in its history: a binding, a thread's press writing it. */
   selection(value: Bound<AgentChatProps, 'activeThreadId'>): AgentChatView;
-  /** The header's title: `start` or `center`. */
+  /** The top toolbar's title: `start` or `center`. */
   titleAlign(value: TitleAlign): AgentChatView;
 }
 
@@ -92,8 +92,8 @@ const AGENT_CHATS: Record<AgentChatKind, ControlRenderer> = {
       value: ['value', 'onValueChange'],
       selection: ['activeThreadId', 'onSelectThread'],
     },
-    slots: ['emptyState', 'headerLeading', 'headerIdentity'],
-    own: (d) => ({ headerTitleAlign: d.own('titleAlign')?.value }),
+    slots: ['emptyState', 'topToolbarLeading', 'topToolbarIdentity'],
+    own: (d) => ({ topToolbarTitleAlign: d.own('titleAlign')?.value }),
   }),
 };
 defineControls(AGENT_CHATS);

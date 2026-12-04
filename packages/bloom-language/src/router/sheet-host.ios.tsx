@@ -87,12 +87,13 @@ function presentationOf(sheet: Node | undefined, title: string | undefined, modi
 
 function bodyOf(shown: Child, sheet: Node | undefined): ReactNode {
   if (!sheet) return shown === null ? null : toElement(shown);
-  let footer: Extract<Modifier, { kind: 'footer' }> | undefined;
-  for (const modifier of sheet.modifiers) if (modifier.kind === 'footer') footer = modifier;
+  let bottomToolbar: Extract<Modifier, { kind: 'bottomToolbar' }> | undefined;
+  for (const modifier of sheet.modifiers)
+    if (modifier.kind === 'bottomToolbar') bottomToolbar = modifier;
   return (
     <>
       {toElement(sheet.children)}
-      {footer ? toElement(footer.content) : null}
+      {bottomToolbar ? toElement(bottomToolbar.content) : null}
     </>
   );
 }
