@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compile } from 'react-native-css/compiler';
 
-import { nativeTree } from '../../bloom-language/parity/support/native';
+import { type HostTree, nativeTree } from '../../bloom-language/parity/support/native';
 import { appNative, bloom22Native } from './support/native-frames';
 import { bloom23Labels, withBloom23Changes } from './support/bloom-23-changes';
 import { CORPUS, expectSame, loadCorpus } from './support/corpus';
@@ -44,6 +44,54 @@ describe.each(['light', 'dark'] as const)('%s', (scheme) => {
     expectSame(results, `${scheme} ${name}`, after, before);
   });
 });
+
+// Deliberately break a real property beside each accepted difference: an unrelated
+// discrepancy in the migrated component must still make its parity comparison fail.
+if (!process.env.CODEMOD_CORPUS) {
+  it.each([
+    [
+      'components/Components.tsx:131',
+      'scroll handler',
+      (node: HostTree) => node.type === 'Animated.ScrollView',
+      { onScroll: null },
+    ],
+    [
+      'components/Dialogs.tsx:8',
+      'material accessibility',
+      (node: HostTree) => node.props.testID === 'bloom-sheet-material',
+      { accessible: true },
+    ],
+    [
+      'components/Dialogs.tsx:8',
+      'handle geometry',
+      (node: HostTree) => node.props.testID === 'bloom-sheet-handle',
+      { style: { height: 20 } },
+    ],
+    [
+      'components/SettingsRoute.tsx:13',
+      'header label',
+      (node: HostTree) => node.type === 'Text',
+      { accessibilityLabel: 'Different label' },
+    ],
+  ] as const)('%s still detects a changed %s', (name, _, match, delta) => {
+    const fixture = cases.find((example) => example.name === name);
+    if (!fixture) throw new Error(`Missing corpus fixture ${name}`);
+    const before = normalizeNative(nativeTree(fixture.before(), 'light', bloom22Native));
+    const after = normalizeNative(nativeTree(fixture.after(), 'light'));
+    expect(withBloom23Changes(before, after, 'native', new Set())).toEqual(after);
+    let changed = false;
+    function change(node: HostTree | string) {
+      if (typeof node === 'string' || changed) return;
+      if (match(node)) {
+        Object.assign(node.props, delta);
+        changed = true;
+      } else node.children.forEach(change);
+    }
+    (after as HostTree[]).forEach(change);
+    expect(changed).toBe(true);
+    expect(withBloom23Changes(before, after, 'native', new Set())).not.toEqual(after);
+  });
+}
 
 // The sample's Bloom 22 regions still meet every listed Bloom 23 change; one no longer met goes.
 if (!process.env.CODEMOD_CORPUS)
