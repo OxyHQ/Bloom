@@ -14,6 +14,7 @@ import { Sidebar, SidebarToolbar } from '../sidebar';
 import { sidebarToolbarButton } from '../sidebar/toolbar-button';
 import { useTouchInput } from '../styles/pointer';
 import { createTokenStyles, useColorTokens } from '../theme/color-tokens';
+import { useIncreasedContrast } from '../theme/increased-contrast';
 import { Text } from '../typography';
 import { MenuRowCopy } from '../floating/menu-row-copy';
 import type { ConversationSidebarProps } from './types';
@@ -67,14 +68,15 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
     const themed = useStyles();
     const toolButton = sidebarToolbarButton(useTouchInput());
     const tokens = useColorTokens();
+    const createInk = useIncreasedContrast() ? tokens.primaryForeground : '#fff';
     const createButton = {
       ...toolButton,
       appearance: 'solid',
       tone: 'accent',
       fill: tokens.primary,
       hoverFill: tokens.primary,
-      color: '#fff',
-      hoverColor: '#fff',
+      color: createInk,
+      hoverColor: createInk,
     } as const;
     const l = {
       conversations: messages.conversations,
