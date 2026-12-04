@@ -634,7 +634,7 @@ fun interface ScrollOffset {
   fun px(): Float?
 }
 
-/** The nearest enclosing scroll's offset (a VirtualList's), for `.scrollLinked`. */
+/** The nearest enclosing ScrollView or VirtualList's vertical offset, for `.scrollLinked`. */
 val LocalScrollOffset = androidx.compose.runtime.staticCompositionLocalOf<ScrollOffset> { ScrollOffset { null } }
 
 /**
