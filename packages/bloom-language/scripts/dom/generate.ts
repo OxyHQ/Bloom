@@ -173,6 +173,7 @@ const tokens = {
   corner: scale('corner'),
   fontSize: scale('fontSize'),
   leading: scale('leading'),
+  tracking: scale('tracking'),
   weight: scale('weight'),
   borderWidth: scale('borderWidth'),
   length: scale('length'),

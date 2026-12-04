@@ -234,6 +234,15 @@ export function m$grow(node: Node, v: Value<number | string> = 1): BloomElement 
   return e;
 }
 
+/** Width divided by height, just as on React Native and Compose. */
+export function m$aspectRatio(node: Node, value: Value<number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (ratio) => ({
+    'aspect-ratio': Number.isFinite(ratio) && ratio > 0 ? String(ratio) : undefined,
+  }));
+  return e;
+}
+
 export function m$shrink(node: Node, v: Value<number | string> = 1): BloomElement {
   const e = element(node);
   bindStyle(e, v, (s) => ({
@@ -411,6 +420,23 @@ export function m$font(node: Node, v: Value<string | number>): BloomElement {
     const size = t === undefined ? undefined : px(t);
     return { 'font-size': size, '--bl-text-size': size };
   });
+  return e;
+}
+
+/** Tailwind-style tracking tokens are fractions of the current font size. */
+export function m$tracking(node: Node, value: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (name) => {
+    const ratio = tokens.tracking[name];
+    const tracking = ratio === undefined ? undefined : `${ratio}em`;
+    return { 'letter-spacing': tracking, '--bl-text-tracking': tracking };
+  });
+  return e;
+}
+
+export function m$textCase(node: Node, value: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (textCase) => ({ 'text-transform': textCase }));
   return e;
 }
 

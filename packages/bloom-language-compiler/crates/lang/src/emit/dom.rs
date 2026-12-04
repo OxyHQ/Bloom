@@ -94,6 +94,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "flex",
     "grow",
     "shrink",
+    "aspectRatio",
     "alignSelf",
     "wrap",
     "sticky",
@@ -118,6 +119,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "textAlign",
     "monospacedDigit",
     "lines",
+    "tracking",
+    "textCase",
     // Interaction and accessibility.
     "onPress",
     "onLongPress",

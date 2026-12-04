@@ -31,6 +31,9 @@ import {
   m$checked,
   m$color,
   m$frame,
+  m$aspectRatio,
+  m$tracking,
+  m$textCase,
   m$destructive,
   m$keepOpen,
   m$selection,
@@ -829,6 +832,28 @@ describe('@Observable on the DOM: $observed', () => {
       Observable: unknown;
     };
     expect(ReactObservable).toBe(Observable);
+  });
+});
+
+describe('message preview typography and cover geometry', () => {
+  test('the cover ratio and site label react to new traits and drop invalid constraints', async () => {
+    const [ratio, setRatio] = $signal(2);
+    const [tracking, setTracking] = $signal('wide');
+    const root = host();
+    const dispose = mount(
+      () => m$aspectRatio(m$textCase(m$tracking(Text('Site'), tracking), 'uppercase'), ratio),
+      root,
+    );
+    const label = root.firstElementChild as HTMLElement;
+    expect(label.style.aspectRatio).toBe('2');
+    expect(label.style.textTransform).toBe('uppercase');
+    expect(label.style.letterSpacing).toBe('0.025em');
+    setTracking('invalid');
+    setRatio(0);
+    await flush();
+    expect(label.style.letterSpacing).toBe('');
+    expect(label.style.aspectRatio).toBe('');
+    dispose();
   });
 });
 
