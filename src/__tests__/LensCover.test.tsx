@@ -59,22 +59,24 @@ function restBackdrop(tree: ReturnType<typeof render>): string | undefined {
   return views[0]?.props.restBackdrop;
 }
 
+function SheetControl({ name }: { name: string }) {
+  const lens = getNativeLens()!;
+  const sharesPresenter = lens.useInLensBase();
+  return (
+    <lens.LensBase>
+      <Text>
+        {name}
+        {sharesPresenter ? ' under presenter' : ' in sheet'}
+      </Text>
+    </lens.LensBase>
+  );
+}
+
 describe('lens ownership in a presented sheet', () => {
   it('keeps the presenter and nested sheets on their own surface', () => {
     const outer = createRef<BottomSheetRef>();
     const inner = createRef<BottomSheetRef>();
     const lens = getNativeLens()!;
-    function SheetControl({ name }: { name: string }) {
-      const sharesPresenter = lens.useInLensBase();
-      return (
-        <lens.LensBase>
-          <Text>
-            {name}
-            {sharesPresenter ? ' under presenter' : ' in sheet'}
-          </Text>
-        </lens.LensBase>
-      );
-    }
     const tree = render(
       <BloomThemeProvider fonts={false}>
         <lens.LensBase>
