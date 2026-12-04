@@ -16,7 +16,7 @@ const css = `
 .bl-suggestion-stage {position:relative;}
 .bl-suggestion-list {display:grid; gap:6px; position:relative; isolation:isolate;}
 .bl-suggestion-item {min-width:0;}
-.bl-suggestion-detail {display:grid; align-content:start; justify-items:start; gap:6px; padding:16px;}
+.bl-suggestion-detail {position:relative; display:grid; align-content:start; justify-items:start; gap:6px; padding:16px;}
 .bl-suggestion-detail h2 {font:inherit; font-size:18px; line-height:1.26; font-weight:600; margin:4px 0 0;}
 .bl-suggestion-body {margin:0; font-size:16px; line-height:1.4;}
 .bl-suggestion-symbol {line-height:1.15; font-size:18px;}
@@ -51,6 +51,7 @@ const css = `
     border-radius:20px; border:1px solid var(--deck-border); background:var(--deck-fill);
     color:inherit; font:inherit; text-align:start; cursor:pointer; animation-name:bl-deck-close-cover;
   }
+  .bl-suggestion-summary .bl-suggestion-symbol {flex:none; white-space:nowrap; font-size:14px;}
   .bl-suggestion-summary::before,.bl-suggestion-summary::after {
     content:""; position:absolute; pointer-events:none; z-index:-1; top:100%; height:5px;
     border:1px solid var(--deck-border); border-top:0; border-radius:0 0 16px 16px;
