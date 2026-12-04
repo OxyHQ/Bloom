@@ -485,6 +485,13 @@ fn std_runtime(program: &Program) -> impl Iterator<Item = (&'static str, &'stati
         .map(|(_, path, text)| (*path, *text))
 }
 
+/// Whether the Android runtime has Kotlin for the standard library's `module` (`Storage`'s stores
+/// and externs): an app that imports it links it. A module without (`Navigation`, whose names are
+/// the runtime's own stack) is not compiled from its `.bloom`.
+pub fn links_std(module: &str) -> bool {
+    STD_RUNTIME.iter().any(|(name, _, _)| *name == module)
+}
+
 /// Whether `program` compiles the standard library's `module` (`Dialogs`).
 fn compiles_std(program: &Program, module: &str) -> bool {
     // The standard library is one module (`Bloom`), its files named after its modules (#1266).

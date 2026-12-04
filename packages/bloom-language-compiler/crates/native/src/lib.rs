@@ -745,7 +745,8 @@ pub fn load_modules_for_target(
         // The standard-library set follows the app modules. An app links the standard-library
         // modules it imports (`import Storage` is `.bloom/std/Bloom/Storage.bloom`, whether the
         // import is in the app's own file or in a dependency's) and the modules those need
-        // (`std_closure`): nothing else is compiled into the app.
+        // (`std_closure`): nothing else is compiled into the app. Only the modules the Android runtime
+        // has Kotlin for are linked (`android::links_std`): `Navigation`'s names are the runtime's stack.
         if is_std && target == Target::KotlinCompose {
             let std_dir = bloom_lang::stdlib::dir(dir);
             // The checker lowers every file's sugar into imports of its own (`Mutation$callAsFunction`
@@ -765,6 +766,7 @@ pub fn load_modules_for_target(
                     }
                     Some(path.file_stem()?.to_string_lossy().into_owned())
                 })
+                .filter(|module| android::links_std(module))
                 .collect();
             let wanted: Vec<&str> = imported.iter().map(String::as_str).collect();
             for module in std_closure(&wanted) {
