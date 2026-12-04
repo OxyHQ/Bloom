@@ -67,6 +67,17 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
   private var target: View? = null
   private var sourceTransitionAlpha = 1f
   private var targetTransitionAlpha = 1f
+  // The backdrop records its decor's ordinary children by reference. A material drawn inside
+  // one of those children would make the display list sample itself on RenderThread. Only
+  // this non-interactive direct decor child draws; the bound view owns the presentation.
+  private val paintLayer = object : View(context) {
+    init {
+      isClickable = false
+      isFocusable = false
+      importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    override fun onDraw(canvas: Canvas) = drawPresentation(canvas)
+  }
   private var page: GlassBackdrop? = null
   private var running = false
   private var captured = false
@@ -77,7 +88,7 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
   private var progress = -1f
 
   init {
-    setWillNotDraw(false)
+    setWillNotDraw(true)
     importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
   }
 
@@ -120,9 +131,6 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     target = sheet
     val pageRoot = (button.rootView as? ViewGroup) ?: root
     pageRoot.getLocationOnScreen(base)
-    getLocationOnScreen(offset)
-    offset[0] -= base[0]
-    offset[1] -= base[1]
     limits.set(0, 0, pageRoot.width, pageRoot.height)
     boundsOf(button, sourceRect)
     boundsOf(sheet, targetRect)
@@ -142,7 +150,10 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     surface.captureBounds.inset(-48f * density, -48f * density)
     surface.lockedFieldStep = max(5f * density, max(surface.captureBounds.width(), surface.captureBounds.height()) / 64f)
     if (page == null) {
-      page = GlassBackdrop.forRoot(pageRoot).also { backdrop -> backdrop.register(this) { if (dark) Color.BLACK else Color.WHITE } }
+      root.addView(paintLayer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+      page = GlassBackdrop.forRoot(pageRoot).also { backdrop ->
+        backdrop.register(paintLayer) { if (dark) Color.BLACK else Color.WHITE }
+      }
     }
     // Handoff in the same UI traversal. Both living layouts remain available to Fabric, IME and TalkBack.
     val initial = !captured
@@ -155,7 +166,7 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     motion.retarget(expanded)
     lastFrame = 0L
     scheduleFrame()
-    invalidate()
+    paintLayer.invalidate()
   }
 
   private fun retarget() {
@@ -205,11 +216,10 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
       clearPaint()
       onSettled(expanded)
     } else scheduleFrame()
-    invalidate()
+    paintLayer.invalidate()
   }
 
-  override fun onDraw(canvas: Canvas) {
-    super.onDraw(canvas)
+  private fun drawPresentation(canvas: Canvas) {
     val backdrop = page ?: return
     if (!running || GlassBackdrop.recording || !canvas.isHardwareAccelerated) return
     val frame = motion.frame
@@ -224,7 +234,8 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     surface.lensHeight = frame.lensHeight
     surface.materialProgress = frame.contentProgress
     val save = canvas.save()
-    canvas.translate(-offset[0].toFloat(), -offset[1].toFloat())
+    paintLayer.getLocationOnScreen(offset)
+    canvas.translate((base[0] - offset[0]).toFloat(), (base[1] - offset[1]).toFloat())
     try {
       renderer.prepare(surface)
       renderer.drawGlass(canvas, backdrop, surface, limits)
@@ -247,10 +258,11 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
 
   private fun clearPaint() {
     page?.let {
-      it.unregister(this)
+      it.unregister(paintLayer)
       renderer.release()
     }
     page = null
+    (paintLayer.parent as? ViewGroup)?.removeView(paintLayer)
     sourceNode.discardDisplayList()
     targetNode.discardDisplayList()
   }
@@ -275,7 +287,7 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     preparingSince = 0L
     lastFrame = 0L
     progress = -1f
-    invalidate()
+    paintLayer.invalidate()
   }
 
   private fun fail() {

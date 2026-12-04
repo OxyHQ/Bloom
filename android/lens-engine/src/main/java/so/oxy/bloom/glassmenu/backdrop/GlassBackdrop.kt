@@ -209,7 +209,7 @@ class GlassBackdrop private constructor(private val root: ViewGroup) :
     // overflowed). Direct children of the root (the menu overlay) are excluded from the loop instead.
     val hidden = ArrayList<View>()
     for (view in excluded) {
-      if (view.parent !== root && view.visibility == View.VISIBLE) {
+      if (view.rootView === root && view.parent !== root && view.visibility == View.VISIBLE) {
         view.visibility = View.INVISIBLE
         hidden.add(view)
       }
