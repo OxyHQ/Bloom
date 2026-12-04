@@ -32,7 +32,7 @@ import { RiForbidLine } from '../icons/remix/RiForbidLine';
 import { RiMic2Line } from '../icons/remix/RiMic2Line';
 import { RiSendPlaneLine } from '../icons/remix/RiSendPlaneLine';
 import { useControllableState } from '../hooks/use-controllable-state';
-import { useTextareaAutosize } from '../hooks/use-textarea-autosize';
+import { useIntrinsicFieldSizing, useTextareaAutosize } from '../hooks/use-textarea-autosize';
 import { ChatComposerBar, ChatComposerControl } from './ChatComposerBar';
 import { composerAction } from './composer-bar.generated';
 import { CHAT_DISC_SIZE, chatFieldSlot, separatedChatFieldSlot } from './bar-layout';
@@ -225,17 +225,9 @@ export function createChatComposer({
     const [contentHeight, setContentHeight] = useState(minHeight);
     const height = Math.min(maxHeight, Math.max(minHeight, contentHeight));
 
-    /**
-     * Web autosize measures the node, native reads `onContentSizeChange`.
-     *
-     * They are not interchangeable: react-native-web reports `scrollHeight`,
-     * which never falls below the height already applied, so a field grown to six
-     * lines and then emptied would stay six lines tall. `useTextareaAutosize`
-     * collapses the node to measure it only when the draft may have got SHORTER —
-     * collapsing on every keystroke re-laid-out the whole page three times a key.
-     */
+    const intrinsic = useIntrinsicFieldSizing(IS_WEB);
     useTextareaAutosize(localRef, text, {
-      enabled: IS_WEB,
+      enabled: IS_WEB && !intrinsic,
       height,
       minHeight,
       onMeasure: setContentHeight,
@@ -443,18 +435,20 @@ export function createChatComposer({
                     value={text}
                     onChangeText={setText}
                     onKeyPress={onKeyPress}
-                    onContentSizeChange={onContentSizeChange}
+                    onContentSizeChange={IS_WEB ? undefined : onContentSizeChange}
                     onFocus={onFocus}
                     onBlur={onBlur}
                     placeholder={placeholder}
                     placeholderTextColor={palette.textPlaceholder}
                     selectionColor={palette.accent}
                     cursorColor={palette.accent}
-                    scrollEnabled={height >= maxHeight}
+                    scrollEnabled={intrinsic || height >= maxHeight}
                     style={[
                       {
                         width: '100%',
-                        height,
+                        ...(intrinsic
+                          ? { fieldSizing: 'content', minHeight, overflowY: 'auto' }
+                          : { height }),
                         maxHeight,
                         padding: 0,
                         margin: 0,

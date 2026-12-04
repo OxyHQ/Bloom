@@ -33,7 +33,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useControllableState } from '../hooks/use-controllable-state';
-import { useTextareaAutosize } from '../hooks/use-textarea-autosize';
+import { useIntrinsicFieldSizing, useTextareaAutosize } from '../hooks/use-textarea-autosize';
 import { RiArrowDownSLine } from '../icons/remix/RiArrowDownSLine';
 import { RiErrorWarningLine } from '../icons/remix/RiErrorWarningLine';
 import { useCommonMessages } from '../locale/common-messages';
@@ -776,17 +776,11 @@ export function ComposerPillBase({
   // A loader around the pill paints its container and traces its rim: it follows this radius.
   useReportComposerRadius(radius);
 
-  /*
-   * On web the field is measured, not reported. react-native-web's
-   * `onContentSizeChange` reads `scrollHeight` on input only, and that never
-   * falls below the height already applied: a pill grown to four lines stayed
-   * four lines tall after the draft was deleted, and after send — a
-   * programmatic clear fires no input at all. `useTextareaAutosize` measures on
-   * every change of the draft and collapses the field only when it may have
-   * got shorter.
-   */
+  // Chat controls sit on the bottom row, so text layout can grow the field directly.
+  // The prompt variant also uses its measured height to change its outline and controls.
+  const intrinsic = useIntrinsicFieldSizing(IS_WEB && chat);
   useTextareaAutosize(fieldRef, text, {
-    enabled: IS_WEB,
+    enabled: IS_WEB && !intrinsic,
     height: fieldHeight,
     minHeight: lineHeight,
     onMeasure: setContentHeight,
@@ -1000,17 +994,21 @@ export function ComposerPillBase({
             returnKeyType="send"
             multiline
             onContentSizeChange={
-              IS_WEB ? undefined : (event) => setContentHeight(event.nativeEvent.contentSize.height)
+              IS_WEB || (chat && Platform.OS === 'android')
+                ? undefined
+                : (event) => setContentHeight(event.nativeEvent.contentSize.height)
             }
             style={{
               width: '100%',
-              ...(Platform.OS === 'android'
+              ...(intrinsic || Platform.OS === 'android'
                 ? { minHeight: lineHeight, maxHeight: maxFieldHeight }
                 : { height: fieldHeight }),
-              // react-native-web gives a multiline field a resize grip and a
-              // scrollbar it does not need: the pill owns the height.
+              ...(intrinsic ? { fieldSizing: 'content' } : null),
               ...(IS_WEB
-                ? { resize: 'none', overflowY: fieldHeight >= maxFieldHeight ? 'auto' : 'hidden' }
+                ? {
+                    resize: 'none',
+                    overflowY: intrinsic || fieldHeight >= maxFieldHeight ? 'auto' : 'hidden',
+                  }
                 : null),
               padding: 0,
               margin: 0,
