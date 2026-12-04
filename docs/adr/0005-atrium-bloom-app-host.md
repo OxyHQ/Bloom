@@ -80,15 +80,17 @@ reports the first construct outside the catalog with the fix. The catalog grows 
    device.
 3. Atrium fetches the **manifest**, then each module, verifies the SHA-256 of every module against
    the manifest, and starts the project at its `.app` target's root view.
-4. On every save the dev server recompiles the changed modules and pushes the new manifest over a
-   WebSocket. Atrium downloads the changed modules and rebinds at the next safe point without a
+4. On every save the dev server recompiles the changed modules and raises the session's revision;
+   Atrium holds a long poll (`GET /poll?rev=N`, up to 25 seconds) that returns when the revision
+   rises or the compile status changes, so a save reaches it at once with no WebSocket (a WebSocket
+   can replace the poll later without changing the manifest). Atrium downloads the changed modules and rebinds at the next safe point without a
    restart (ADR 0004's rule: no function of the changed modules on the stack, state in `@State` and
    models kept); a changed model layout restarts the project. A compile error is sent too and
    drawn by Atrium as an error screen with the diagnostic, file and line, the project's last good
    state kept behind it.
 
 The session token is random per run, travels only in the link's fragment (not logged by servers or
-proxies) and is checked by the server on every request and on the WebSocket. The dev server serves
+proxies) and is checked by the server on every request, the poll included. The dev server serves
 IR and assets of that session only, never source or other files, and refuses requests whose `Host`
 or `Origin` is not its own.
 
@@ -121,8 +123,10 @@ serves both:
 }
 ```
 
-`signature` is absent for a `dev` source and required for a `preview` one. Modules are zstd-compressed
-on the wire. The server sends `ETag`s and Atrium sends `If-None-Match`, so a save downloads only the
+`signature` is absent for a `dev` source and required for a `preview` one. A development session
+sends modules as they are (`"encoding": "identity"`); a preview's may be zstd-compressed, as ADR
+0004's patch packages are (a bundle names its encoding per module, and a device refuses one it does
+not know). The server sends `ETag`s and Atrium sends `If-None-Match`, so a save downloads only the
 changed modules.
 
 ### D7. Sandbox, identity and privacy
@@ -170,8 +174,8 @@ existing deployment; its objects go to R2.
 | Phase | Delivers | Acceptance | Depends on |
 |---|---|---|---|
 | **A0** | This ADR (the manifest format is D6) and the task-index row | Merged through the queue | — |
-| **A1** | Compiler side: `bloom ir --atrium` produces the bundle (manifest + modules + assets); `bloom run atrium` dev server with QR, tokens, ETags and WebSocket; `bloom check --atrium` | Rust tests: a bundle verifies; a tampered module, a wrong token and a foreign `Host` are rejected; a save re-serves only the changed module; CI green | `crates/ir` (on main) |
-| **A2** | Atrium Android shell: scan/paste/open a link, recent projects, error screen, project bar, the loader and verifier in Kotlin | A JVM test of the loader (fetch, verify, reject, cache) with a fake server; a Gradle build of the shell in CI; the APK as a CI artifact | A1 |
+| **A1** | Compiler side: `bloom ir --atrium` produces the bundle (manifest + modules); `bloom run atrium` dev server with QR, tokens, ETags and a long poll. **Done** (#1683); assets and `bloom check --atrium` come with the catalog (A3) | Rust tests: a bundle verifies; a tampered module, a wrong token and a foreign `Host` are rejected; a save re-serves only the changed module; CI green | `crates/ir` (on main) |
+| **A2** | The loader and verifier in Kotlin (`so.oxy.bloom.atrium`, **done**, #1685, held by a JVM conformance against a local server), then the Atrium Android shell: scan/paste/open a link, recent projects, error screen, project bar | A JVM test of the loader (fetch, verify, reject, cache) with a fake server; a Gradle build of the shell in CI; the APK as a CI artifact | A1 |
 | **A3** | The Bloom VM on ART binds a whole project (PR #1193, draft, another lane's) and Atrium runs the `Demo` example from a QR | An emulator job in CI runs `Demo` from the dev server and asserts its first frame's semantics; the owner's Pixel 8a confirms the real device | A2, **PR #1193 merged** |
 | **A4** | The live loop: rebinding at safe points, error screens, restart on a model-layout change | The emulator job edits a view and asserts the redraw without a restart and that state is kept | A3 |
 | **A5** | `bloom publish preview` and Oxy Updates serving Atrium packages (oxy repo: oxy-updates-bloom-1) | A preview published from CI opens in the emulator; a tampered package and a wrong runtime are rejected; rollback and kill switch work | A3, oxy-updates-bloom-1 |
