@@ -29,72 +29,152 @@ public enum BloomSheetMetrics {
   }
 }
 
-struct DetachedSheet<Body: View>: ViewModifier {
+// A nested presenter can be a button inside the rounded card. Its layer belongs to the
+// covering viewport, outside the parent card's clip, drag gesture and content padding.
+private struct NestedSheet: Identifiable {
+  let id: Namespace.ID
+  let view: AnyView
+}
+private struct NestedSheets: PreferenceKey {
+  static var defaultValue: [NestedSheet] { [] }
+  static func reduce(value: inout [NestedSheet], nextValue: () -> [NestedSheet]) { value += nextValue() }
+}
+private struct InDetachedSheet: EnvironmentKey { static let defaultValue = false }
+private extension EnvironmentValues {
+  var inDetachedSheet: Bool {
+    get { self[InDetachedSheet.self] }
+    set { self[InDetachedSheet.self] = newValue }
+  }
+}
+
+private struct SheetAccessibilityName: ViewModifier {
+  let label: String?
+  func body(content: Content) -> some View {
+    if let label { content.accessibilityLabel(SwiftUI.Text(verbatim: label)) } else { content }
+  }
+}
+
+private struct SheetShape: Shape {
+  var radius: CGFloat
+  var detached: Bool
+  func path(in rect: CGRect) -> Path {
+    var path = RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: rect)
+    if !detached {
+      path.addRect(CGRect(x: rect.minX, y: rect.midY, width: rect.width, height: rect.height / 2))
+    }
+    return path
+  }
+}
+
+private struct DetachedSheet<Body: View>: ViewModifier {
   @Binding var isPresented: Bool
   let radius: Double
   let maxWidth: Double
+  let material: BloomMaterial
+  let detached: Bool
+  let showDragIndicator: Bool
+  let label: String?
   let sheet: () -> Body
-  /// How far below its rest the sheet is (its height when off screen).
-  @State private var offset = 0.0
-  @State private var height = 600.0
-  @State private var shown = false
-  @State private var opacity = 0.0
-  @Environment(\.bloomPalette) private var palette
+  @Environment(\.inDetachedSheet) private var nested
+  @Namespace private var identity
 
   func body(content: Content) -> some View {
-    content
-      .overlay {
-        if shown {
-          GeometryReader { proxy in
-            layer(proxy)
-          }
-          .ignoresSafeArea()
-          .transition(.move(edge: .bottom).combined(with: .opacity))
-        }
-      }
-      .onAppear { if isPresented { present() } }
-      .onChange(of: isPresented) { now in
-        now ? present() : leave()
-      }
+    if nested {
+      content.preference(key: NestedSheets.self, value: [
+        NestedSheet(id: identity, view: AnyView(presentation))
+      ])
+    } else {
+      content.accessibilityHidden(isPresented).overlay { presentation }
+    }
   }
 
-  private var progress: Double { opacity * min(max(1 - offset / max(height, 1), 0), 1) }
+  private var presentation: some View {
+    SheetLayer(isPresented: $isPresented, radius: radius, maxWidth: maxWidth, material: material, detached: detached,
+      showDragIndicator: showDragIndicator, label: label, sheet: sheet)
+  }
+}
 
-  private func layer(_ proxy: GeometryProxy) -> some View {
+private struct SheetLayer<Body: View>: View {
+  @Binding var isPresented: Bool
+  let radius: Double
+  let maxWidth: Double
+  let material: BloomMaterial
+  let detached: Bool
+  let showDragIndicator: Bool
+  let label: String?
+  let sheet: () -> Body
+  @State private var offset = 0.0
+  @State private var height = 1.0
+  @Environment(\.bloomPalette) private var palette
+
+  var body: some View {
+    GeometryReader { proxy in
+      SwiftUI.ZStack(alignment: .bottom) {
+        SwiftUI.ZStack {
+          if isPresented {
+            BloomBackdrop(progress: min(max(1 - offset / max(height, 1), 0), 1), dim: BloomSheetMetrics.dim)
+              .onTapGesture { isPresented = false }
+              .transition(.opacity)
+          }
+        }
+        .animation(BloomMotion.sheetFade, value: isPresented)
+        SwiftUI.ZStack(alignment: .bottom) {
+          if isPresented { card(proxy).transition(.move(edge: .bottom)) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .animation(isPresented ? BloomMotion.sheet() : BloomMotion.sheetLeave, value: isPresented)
+      }
+      .overlayPreferenceValue(NestedSheets.self) { requests in
+        SwiftUI.ZStack { ForEach(requests) { $0.view } }
+      }
+      .transformPreference(NestedSheets.self) { $0.removeAll() }
+    }
+    .ignoresSafeArea()
+    .allowsHitTesting(isPresented)
+    .accessibilityHidden(!isPresented)
+    .onChange(of: isPresented) { open in if open { offset = 0 } }
+  }
+
+  private func card(_ proxy: GeometryProxy) -> some View {
     let screen = Double(proxy.size.height)
     let width = Double(proxy.size.width)
-    let side = max(BloomSheetMetrics.gap, (width - maxWidth) / 2)
-    let bottom = max(Double(proxy.safeAreaInsets.bottom) + BloomSheetMetrics.gap, BloomSheetMetrics.gap)
-    let shape = RoundedRectangle(cornerRadius: CGFloat(radius), style: .continuous)
-    return SwiftUI.ZStack(alignment: .bottom) {
-      BloomBackdrop(progress: progress, dim: BloomSheetMetrics.dim)
-        .onTapGesture { isPresented = false }
-      SwiftUI.VStack(spacing: 0) {
+    let side = detached ? max(BloomSheetMetrics.gap, (width - maxWidth) / 2) : 0
+    let bottom = detached ? Double(proxy.safeAreaInsets.bottom) + BloomSheetMetrics.gap : 0
+    let shape = SheetShape(radius: CGFloat(radius), detached: detached)
+    return SwiftUI.VStack(spacing: 0) {
+      if showDragIndicator {
         Capsule()
-          .fill(palette.color(BloomColor(.foreground, opacity: 0.5)))
-          .frame(width: CGFloat(BloomSheetMetrics.grabber.width), height: CGFloat(BloomSheetMetrics.grabber.height))
-          .padding(.top, CGFloat(BloomSheetMetrics.grabber.top))
-          .frame(height: CGFloat(BloomSheetMetrics.grabber.strip), alignment: .top)
-          .onTapGesture { isPresented = false }
-          .accessibilityLabel("Close")
-        sheet()
-          .padding(CGFloat(BloomSheetMetrics.padding))
+        .fill(palette.color(BloomColor(.foreground, opacity: 0.5)))
+        .frame(width: CGFloat(BloomSheetMetrics.grabber.width), height: CGFloat(BloomSheetMetrics.grabber.height))
+        .padding(.top, CGFloat(BloomSheetMetrics.grabber.top))
+        .frame(height: CGFloat(BloomSheetMetrics.grabber.strip), alignment: .top)
+        .onTapGesture { isPresented = false }
+        .accessibilityLabel("Close")
       }
-      .frame(maxWidth: .infinity)
-      .bloomMaterial(.glass(.regular, tint: .background, opacity: MaterialTokens.floatingTint), in: shape)
-      .clipShape(shape)
-      .background {
-        GeometryReader { sheet in
-          SwiftUI.Color.clear.onAppear { height = Double(sheet.size.height) + bottom }
-        }
-      }
-      .padding(.horizontal, CGFloat(side))
-      .padding(.bottom, CGFloat(bottom))
-      .scaleEffect(CGFloat(1 - BloomSheetMetrics.travelScale * min(max(offset, 0) / max(screen, 1), 1)), anchor: .bottom)
-      .offset(y: CGFloat(offset))
-      .opacity(opacity)
-      .gesture(drag(screen: screen))
+      sheet()
+        .environment(\.inDetachedSheet, true)
+        .padding(CGFloat(BloomSheetMetrics.padding))
+        .padding(.bottom, detached ? 0 : proxy.safeAreaInsets.bottom)
     }
+    .frame(maxWidth: .infinity)
+    .bloomMaterial(material, in: shape)
+    .clipShape(shape)
+    .background {
+      GeometryReader { sheet in
+        SwiftUI.Color.clear
+          .onAppear { height = Double(sheet.size.height) + bottom }
+          .onChange(of: sheet.size.height + bottom) { height = Double($0) }
+      }
+    }
+    .padding(.horizontal, CGFloat(side))
+    .padding(.bottom, CGFloat(bottom))
+    .scaleEffect(CGFloat(1 - BloomSheetMetrics.travelScale * min(max(offset, 0) / max(screen, 1), 1)), anchor: .bottom)
+    .offset(y: CGFloat(offset))
+    .gesture(drag(screen: screen))
+    .accessibilityElement(children: .contain)
+    .modifier(SheetAccessibilityName(label: label))
+    .accessibilityAddTraits(.isModal)
+    .accessibilityAction(.escape) { isPresented = false }
   }
 
   private func drag(screen: Double) -> some Gesture {
@@ -115,28 +195,6 @@ struct DetachedSheet<Body: View>: ViewModifier {
         }
       }
   }
-
-  private func present() {
-    guard !shown else { return }
-    offset = height
-    shown = true
-    withAnimation(BloomMotion.sheet()) { offset = 0 }
-    withAnimation(BloomMotion.sheetFade) { opacity = 1 }
-  }
-
-  private func leave() {
-    guard shown else { return }
-    withAnimation(BloomMotion.sheetFade) { opacity = 0 }
-    if #available(iOS 17, macOS 14, *) {
-      withAnimation(BloomMotion.sheetLeave, completionCriteria: .logicallyComplete) {
-        offset = height
-      } completion: {
-        if !isPresented { shown = false }
-      }
-    } else {
-      withAnimation(BloomMotion.sheetLeave) { shown = false }
-    }
-  }
 }
 
 extension View {
@@ -144,9 +202,12 @@ extension View {
   /// sheet route). Applied at the root of what it covers (the navigation does).
   public func bloomDetachedSheet<Content: View>(
     isPresented: Binding<Bool>, radius: Double = BloomSheetMetrics.radius, maxWidth: Double = BloomSheetMetrics.maxWidth,
+    material: Tokens.SheetMaterial = .surface, detached: Bool = true,
+    showDragIndicator: Bool = true, label: String? = nil,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
-    modifier(DetachedSheet(isPresented: isPresented, radius: radius, maxWidth: maxWidth, sheet: content))
+    modifier(DetachedSheet(isPresented: isPresented, radius: radius, maxWidth: maxWidth, material: material == .flat ? .solid(.background) : .glass(.regular),
+      detached: detached, showDragIndicator: showDragIndicator, label: label, sheet: content))
   }
 }
 #endif

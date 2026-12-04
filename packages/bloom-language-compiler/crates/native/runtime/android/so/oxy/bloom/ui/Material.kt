@@ -8,9 +8,11 @@ import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.runtime.Composable
+import androidx.core.view.doOnPreDraw
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import so.oxy.bloom.glassmenu.backdrop.GlassBackdrop
@@ -37,6 +39,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -148,7 +152,7 @@ fun Modifier.bloomMaterial(
  */
 fun Modifier.bloomGlass(value: GlassValue = GlassValue.regular, corner: Dp = Dp.Infinity): Modifier = composed {
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !value.dimmed) {
-    return@composed if (LocalFloatingRegion.current) bloomWindowLens(value, corner) else bloomLens(value, corner)
+    return@composed if (LocalFloatingRegion.current && !LocalSheetContent.current) bloomWindowLens(value, corner) else bloomLens(value, corner)
   }
   val material = value.material
   val opacity = (value.tintOpacity ?: material.tintOpacity)?.value
@@ -159,6 +163,78 @@ fun Modifier.bloomGlass(value: GlassValue = GlassValue.regular, corner: Dp = Dp.
   }
   val body = if (value.dimmed) dim(fill) else fill
   bloomMaterial(materialShape(corner), body, sheen = material.sheen, pressable = value.interactive)
+}
+
+/** A dialog owns its drawing layer. Its glass samples the presenting window, which never
+ * contains this dialog; its content and controls remain together in the dialog's normal draw. */
+internal fun sheetShape(corner: Dp, detached: Boolean): Shape =
+  if (detached) RoundedCornerShape(corner) else RoundedCornerShape(topStart = corner, topEnd = corner)
+
+internal fun Modifier.bloomSheetGlass(presenter: View, corner: Dp, detached: Boolean): Modifier = composed {
+  val root = presenter.rootView as? ViewGroup
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || root == null) {
+    return@composed background(Colors.background, sheetShape(corner, detached))
+  }
+  bloomDialogGlass(root, corner, detached)
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun Modifier.bloomDialogGlass(root: ViewGroup, corner: Dp, detached: Boolean): Modifier = composed {
+  val view = LocalView.current
+  val dark = LocalDark.current
+  val base = Colors.page
+  val currentBase by rememberUpdatedState(base)
+  val density = LocalDensity.current.density
+  val trigger = rememberLensTrigger(GlassValue.regular)
+  val radius = corner.value * density
+  val corners = remember(detached, radius) { if (detached) null else listOf(radius, radius, 0f, 0f) }
+  val backdrop = remember(root) { GlassBackdrop.forRoot(root) }
+  val lens = remember(backdrop, view) { backdrop.lens() }
+  val renderer = remember(density) { GlassRenderer(density, density * FIELD_STEP) }
+  val state = remember { GlassSurfaceState() }
+  val jelly = remember { GlassJelly() }
+  val menu = remember { GlassMenuConfigRecord() }
+  val rootAt = remember { IntArray(2) }
+  val limits = remember { Rect() }
+  val sample = remember { Rect() }
+  var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+  var sourceReady by remember(backdrop) { mutableStateOf(false) }
+  DisposableEffect(backdrop, view) {
+    // The exclusion is in the dialog's window; no content of the presenting window is excluded.
+    backdrop.register(view) { currentBase.toArgb() }
+    val firstDraw = root.doOnPreDraw { sourceReady = true }
+    root.invalidate()
+    onDispose {
+      firstDraw.removeListener()
+      lens.release()
+      backdrop.unregister(view)
+    }
+  }
+  DisposableEffect(renderer) { onDispose { renderer.release() } }
+  this.onGloballyPositioned { coordinates = it }.drawBehind {
+    val canvas = drawContext.canvas.nativeCanvas
+    val position = coordinates?.takeIf { it.isAttached }?.localToScreen(Offset.Zero)
+    if (!sourceReady || !canvas.isHardwareAccelerated || position == null || !position.x.isFinite() ||
+      !position.y.isFinite() || !backdrop.node.hasDisplayList()) {
+      drawOutline(sheetShape(corner, detached).createOutline(size, layoutDirection, this), base)
+    } else {
+      root.getLocationOnScreen(rootAt)
+      val x = position.x - rootAt[0]
+      val y = position.y - rootAt[1]
+      state.physicalCorners = corners
+      prepareLensState(state, jelly, x, y, size.width, size.height, radius, dark, trigger, menu, density)
+      limits.set(0, 0, root.width, root.height)
+      state.captureBounds.roundOut(sample)
+      val guard = kotlin.math.ceil(2f + 2f * max(menu.blur, trigger.blur) * density).toInt()
+      sample.inset(-guard, -guard)
+      if (!sample.intersect(limits)) return@drawBehind
+      val saved = canvas.save()
+      canvas.translate(-x, -y)
+      renderer.prepare(state)
+      renderer.drawGlass(canvas, lens.sample(sample), state, limits)
+      canvas.restoreToCount(saved)
+    }
+  }
 }
 
 /**
@@ -405,6 +481,9 @@ private fun Modifier.lensPress(jelly: GlassJelly, interactive: Boolean, onFrame:
  * `LensMaterialProvider` makes a region's controls float. In the page, glass is drawn in its place.
  */
 val LocalFloatingRegion = staticCompositionLocalOf { false }
+
+/** Controls in a sheet are drawn in its moving, clipped layer, including nested toolbars. */
+internal val LocalSheetContent = staticCompositionLocalOf { false }
 
 /**
  * Whether the screen in scope is drawn (a navigation stack's layer: not covered by a pushed
@@ -818,6 +897,7 @@ private const val LENS_FILL_TINT = 0.8f
  * ([bloomWindowLens]), else the material's body over the floating level's fill.
  */
 fun Modifier.bloomBlur(corner: Dp = Dp.Infinity): Modifier = composed {
+  if (LocalSheetContent.current) return@composed bloomGlass(GlassValue.regular, corner)
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return@composed bloomWindowLens(GlassValue.regular, corner)
   bloomMaterial(materialShape(corner), Colors.popover)
 }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -94,6 +98,12 @@ internal object SheetGeometry {
   fun <T> leave() = spring<T>(dampingRatio = 0.884f, stiffness = 312.5f)
 }
 
+/** The language's sheetMaterial values. Flat uses the theme's backing fill. */
+enum class SheetMaterial { surface, flat }
+
+// A child dialog lives in its own window, so an exiting parent must withdraw it immediately.
+private val LocalSheetPresented = compositionLocalOf { true }
+
 /**
  * A detached sheet in its own window over the app, as Bloom's SheetShell presents a menu on a
  * phone: the app behind blurred and dimmed ([bloomBackdrop]), the card floating 16dp in from the
@@ -108,12 +118,18 @@ fun BloomSheet(
   onOpenChange: (Boolean) -> Unit,
   label: String? = null,
   gap: Dp = 0.dp,
+  material: SheetMaterial = SheetMaterial.surface,
+  detached: Boolean = true,
+  showDragIndicator: Boolean = true,
+  bodyPadding: PaddingValues = PaddingValues(SheetGeometry.bodyPadding),
   content: @Composable () -> Unit,
 ) {
+  if (!LocalSheetPresented.current) return
   var mounted by remember { mutableStateOf(open) }
   if (open && !mounted) mounted = true
   if (!mounted) return
-  val close by rememberUpdatedState { onOpenChange(false) }
+  val presenter = LocalView.current
+  val close by rememberUpdatedState { if (open) onOpenChange(false) }
   Dialog(
     onDismissRequest = { close() },
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -171,13 +187,11 @@ fun BloomSheet(
     if (window != null) BloomWindowBlur(window) { fade.value * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
     val density = LocalDensity.current
     // Above the navigation bar, or above the keyboard while it is up (`EDGE_GAP` over either).
-    val bottomGap = with(density) {
-      maxOf(
-        WindowInsets.navigationBars.getBottom(this).toDp() + SheetGeometry.edgeGap,
-        WindowInsets.ime.getBottom(this).toDp() + SheetGeometry.edgeGap,
-        SheetGeometry.edgeGap,
-      )
-    }
+    val navigation = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val keyboard = with(density) { WindowInsets.ime.getBottom(this).toDp() }
+    val bottomGap = if (detached) maxOf(navigation, keyboard) + SheetGeometry.edgeGap else keyboard
+    val navigationPadding = if (!detached && keyboard < navigation) navigation - keyboard else 0.dp
+    val sideGap = if (detached) SheetGeometry.sideGap else 0.dp
     val screenHeight = LocalWindowInfo.current.containerSize.height.toFloat()
     val topGap = with(density) { maxOf(WindowInsets.statusBars.getTop(this).toDp() + SheetGeometry.edgeGap, SheetGeometry.edgeGap) }
     val bottomGapPx = with(density) { bottomGap.toPx() }
@@ -187,15 +201,20 @@ fun BloomSheet(
         .bloomBackdrop(SheetGeometry.DIM) { fade.value * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
     ) {
-      val shape = RoundedCornerShape(SheetGeometry.corner)
+      val shape = sheetShape(SheetGeometry.corner, detached)
       Box(
         Modifier
           .align(Alignment.BottomCenter)
-          .padding(start = SheetGeometry.sideGap, end = SheetGeometry.sideGap, bottom = bottomGap, top = topGap)
-          .widthIn(max = SheetGeometry.maxWidth)
+          .padding(start = sideGap, end = sideGap, bottom = bottomGap, top = topGap)
+          .widthIn(max = if (detached) SheetGeometry.maxWidth else Dp.Infinity)
           .fillMaxWidth()
           .onSizeChanged { height = it.height.toFloat() }
-          .graphicsLayer { translationY = out.value * (height + bottomGapPx) + drag }
+          .graphicsLayer {
+            translationY = out.value * (height + bottomGapPx) + drag
+            val scale = 1f - 0.05f * (translationY / screenHeight.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            scaleX = scale
+            scaleY = scale
+          }
           .pointerInput(Unit) {
             val tracker = VelocityTracker()
             detectVerticalDragGestures(
@@ -236,14 +255,20 @@ fun BloomSheet(
           }
           // The card takes its own presses: a press on it never reaches the backdrop.
           .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
-          .bloomMaterial(shape, Colors.background)
+          .clip(shape)
+          .then(
+            if (material == SheetMaterial.surface) Modifier.bloomSheetGlass(presenter, SheetGeometry.corner, detached)
+            else Modifier.background(Colors.background, shape)
+          )
           .semantics { if (label != null) contentDescription = label },
       ) {
         Column(
-          Modifier.fillMaxWidth().padding(SheetGeometry.bodyPadding),
+          Modifier.fillMaxWidth().padding(bottom = navigationPadding).padding(bodyPadding),
           verticalArrangement = Arrangement.spacedBy(gap),
-        ) { content() }
-        SheetHandle(onPress = { close() })
+        ) {
+          CompositionLocalProvider(LocalSheetContent provides true, LocalSheetPresented provides open, content = content)
+        }
+        if (showDragIndicator) SheetHandle(onPress = { close() })
       }
     }
   }
