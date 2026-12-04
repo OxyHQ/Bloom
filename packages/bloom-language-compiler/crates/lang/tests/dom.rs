@@ -1198,7 +1198,10 @@ fn text_fields_and_searches_are_the_runtimes_nodes() {
 #[test]
 fn a_multiline_chat_draft_uses_the_dom_field_binding() {
     let source = include_str!("../../../bench/noreact/app/Sources/Settings/ComposeMessage.bloom");
-    let root = package("composer", &[("Package.bloom", MANIFEST), ("Sources/Settings/ComposeMessage.bloom", source)]);
+    let root = package(
+        "composer",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/ComposeMessage.bloom", source)],
+    );
     let out = build(&root, "Sources/Settings/ComposeMessage.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("m$multiline(TextField([draft, setDraft] as const"), "{}", out.code);

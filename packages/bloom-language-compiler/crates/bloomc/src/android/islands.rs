@@ -1064,7 +1064,10 @@ mod tests {
             std::fs::write(source.join("Glass.kt"), text).unwrap();
             stage_embedded_lens(&main, &embedded).unwrap();
             assert!(!source.exists());
-            assert_eq!(std::fs::read_to_string(embedded.join(LENS_ENGINE_SOURCES).join("Glass.kt")).unwrap(), text);
+            assert_eq!(
+                std::fs::read_to_string(embedded.join(LENS_ENGINE_SOURCES).join("Glass.kt")).unwrap(),
+                text
+            );
         }
         std::fs::remove_dir_all(base).unwrap();
     }

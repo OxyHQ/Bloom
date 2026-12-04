@@ -562,7 +562,9 @@ impl Emitter<'_> {
                 // Traits and labels applied to a SwiftUI container propagate to each child.
                 // An interactive Bloom role instead describes a single activation target.
                 "button" => "accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)",
-                "imagebutton" => "accessibilityElement(children: .combine).accessibilityAddTraits([.isImage, .isButton])",
+                "imagebutton" => {
+                    "accessibilityElement(children: .combine).accessibilityAddTraits([.isImage, .isButton])"
+                }
                 "link" => "accessibilityElement(children: .combine).accessibilityAddTraits(.isLink)",
                 "header" => "accessibilityAddTraits(.isHeader)",
                 "image" => "accessibilityAddTraits(.isImage)",

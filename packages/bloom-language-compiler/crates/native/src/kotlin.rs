@@ -1786,7 +1786,10 @@ impl<'a> Emitter<'a> {
                     let local = format!("p_{prop}");
                     let _ = writeln!(body, "  val {local} = {value}");
                     for (field, decoder) in [("index", "Int"), ("width", "Double"), ("height", "Double")] {
-                        let _ = writeln!(body, "  val {local}_{field} = remember({local}) {{ {decoder}__decode(jsonField({local}, \"{field}\", \"{at}\"), \"{at}.{field}\") }}");
+                        let _ = writeln!(
+                            body,
+                            "  val {local}_{field} = remember({local}) {{ {decoder}__decode(jsonField({local}, \"{field}\", \"{at}\"), \"{at}.{field}\") }}"
+                        );
                     }
                     args.push(format!("{} = {{ so.oxy.bloom.islands.BloomHostedSlot(Math.toIntExact({local}_index), {local}_width.toFloat(), {local}_height.toFloat()) }}", kw(&prop)));
                 }
