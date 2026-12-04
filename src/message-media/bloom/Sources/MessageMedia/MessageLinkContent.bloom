@@ -1,0 +1,35 @@
+/// A link inside its message bubble. The host resolves the image source and supplies its cover.
+public struct MessageLinkContent: View {
+  let site: String
+  let heading: String
+  let detail: String
+  let textColor: Color
+  let mutedColor: Color
+  let accent: Color
+  let hasCover: Bool
+  let inline: Bool
+  let cover: () -> View
+
+  var body: some View {
+    HStack(alignment: .top, spacing: .md) {
+      VStack(alignment: .leading, spacing: "2xs") {
+        if site != "" {
+          Text(site).font(.caption2).weight(.medium).tracking(.wide).textCase(.uppercase).foreground(accent).lines(1)
+        }
+        Text(heading).font(.body2).weight(.medium).foreground(textColor).lines(2)
+        if detail != "" {
+          Text(detail).font(.caption1).foreground(mutedColor).lines(2)
+        }
+        if hasCover && !inline {
+          VStack(spacing: .none) { cover() }
+            .frame(width: .full).aspectRatio(1.923076923076923).margin(.top, .sm)
+        }
+      }
+      .flex("1").shrink(.normal)
+      if hasCover && inline {
+        VStack(spacing: .none) { cover() }.frame(width: "56", height: "56")
+      }
+    }
+    .frame(width: .full)
+  }
+}
