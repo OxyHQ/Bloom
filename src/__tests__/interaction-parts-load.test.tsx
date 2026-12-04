@@ -1,9 +1,9 @@
 import type React from 'react';
-import { act, render } from '@testing-library/react-native';
+import { act, render, waitFor } from '@testing-library/react-native';
 
 import { DatePicker } from '../date-picker';
 import { datePickerParts } from '../date-picker/load-picker-parts';
-import { lazyPart } from '../hooks/use-lazy-part';
+import { lazyPart, useWarmWhenIdle, warmPart } from '../hooks/use-lazy-part';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { toast, ToastOutlet } from '../toast';
 import { toasterOverlay } from '../toast/load-toaster-overlay';
@@ -66,4 +66,34 @@ test('a failed load can be retried', async () => {
   expect(part.current()).toBeUndefined();
   await expect(part.load()).resolves.toBe('loaded');
   expect(part.current()).toBe('loaded');
+});
+
+test('native links the parts: they render on the first frame, with no load', () => {
+  const { toasterOverlay: nativeOverlay } = jest.requireActual<
+    typeof import('../toast/load-toaster-overlay')
+  >('../toast/load-toaster-overlay.native');
+  const { datePickerParts: nativeParts } = jest.requireActual<
+    typeof import('../date-picker/load-picker-parts')
+  >('../date-picker/load-picker-parts.native');
+  expect(nativeOverlay.current()).toBeDefined();
+  expect(nativeParts.current()?.Calendar).toBeDefined();
+});
+
+test('a part is fetched once the app is idle after its first render', async () => {
+  const part = lazyPart(async () => 'overlay');
+  function Host() {
+    useWarmWhenIdle(part);
+    return null;
+  }
+  render(<Host />);
+  expect(part.current()).toBeUndefined();
+  await waitFor(() => expect(part.current()).toBe('overlay'), { timeout: 6000 });
+}, 10000);
+
+test('warming a part starts its load without waiting on it', async () => {
+  const part = lazyPart(async () => 'panel');
+  warmPart(part);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(part.current()).toBe('panel');
 });

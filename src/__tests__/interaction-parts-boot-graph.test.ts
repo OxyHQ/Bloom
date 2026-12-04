@@ -110,21 +110,27 @@ const CASES = [
   },
 ] as const;
 
-describe.each(['web', 'native'] as const)(
-  'interaction-only parts stay out of boot (%s)',
-  (platform) => {
-    test.each(CASES)(
-      '$entry imports its interaction-only parts lazily',
-      ({ entry, loader, parts }) => {
-        const { reached, lazy } = staticGraph(at(entry), platform);
-        expect(rel(parts.map(at).filter((part) => reached.has(part)))).toEqual([]);
-        // The parts still exist and are still loaded: by import(), from the entry's graph.
-        expect(rel(lazy)).toContain(loader);
-        for (const part of parts) expect(existsSync(at(part))).toBe(true);
-      },
-    );
-  },
-);
+describe('interaction-only parts stay out of the web boot bundle', () => {
+  test.each(CASES)(
+    '$entry imports its interaction-only parts lazily',
+    ({ entry, loader, parts }) => {
+      const { reached, lazy } = staticGraph(at(entry), 'web');
+      expect(rel(parts.map(at).filter((part) => reached.has(part)))).toEqual([]);
+      // The parts still exist and are still loaded: by import(), from the entry's graph.
+      expect(rel(lazy)).toContain(loader);
+      for (const part of parts) expect(existsSync(at(part))).toBe(true);
+    },
+  );
+});
+
+// A native bundle is one file: a lazy part saves nothing there and would cost a
+// frame, so the `.native.ts` loaders link the parts statically (`loadedPart`).
+describe('native links the same parts statically', () => {
+  test.each(CASES)('$entry links its parts on native', ({ entry, parts }) => {
+    const { reached } = staticGraph(at(entry), 'native');
+    expect(rel(parts.map(at).filter((part) => !reached.has(part)))).toEqual([]);
+  });
+});
 
 test('detects a static import of an interaction-only part', () => {
   const toaster = at('toast/Toaster.tsx');

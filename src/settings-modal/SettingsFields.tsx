@@ -6,7 +6,7 @@ import { useResolvedBloomLocale } from '../locale/context';
 import { borderRadius } from '../styles/tokens';
 import { webDataSet } from '../styles/web-data';
 import { datePickerParts } from '../date-picker/load-picker-parts';
-import { useLazyPart } from '../hooks/use-lazy-part';
+import { useLazyPart, warmPart } from '../hooks/use-lazy-part';
 import { RiCalendarLine } from '../icons/remix/RiCalendarLine';
 import { Popover, PopoverContent, PopoverTrigger } from '../popover';
 import { TextField, TextFieldIcon, TextFieldInput } from '../text-field';
@@ -133,8 +133,13 @@ export function SettingsDateField({
           role="button"
           accessibilityLabel={`${label}, ${text}`}
           {...webDataSet({ bloomSettingsPress: '' })}
-          onHoverIn={onHoverIn}
+          onHoverIn={() => {
+            warmPart(datePickerParts);
+            onHoverIn();
+          }}
           onHoverOut={onHoverOut}
+          onPressIn={() => warmPart(datePickerParts)}
+          onFocus={() => warmPart(datePickerParts)}
           testID={testID}
           style={[
             styles.dateTrigger,
