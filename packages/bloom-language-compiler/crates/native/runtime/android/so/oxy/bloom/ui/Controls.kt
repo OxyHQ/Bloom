@@ -124,7 +124,7 @@ fun Menu(
   ) {
     CompositionLocalProvider(LocalTriggerPress provides { setOpen(true) }) { trigger() }
   }
-  BloomSheet(open = open, onOpenChange = setOpen, gap = MenuGeometry.rowGap) {
+  BloomSheet(maxWidth = SheetGeometry.pickerWidth, open = open, onOpenChange = setOpen, gap = MenuGeometry.rowGap) {
     CompositionLocalProvider(LocalMenuDismiss provides { setOpen(false) }, LocalInMenu provides true) {
       MenuRows(content)
     }

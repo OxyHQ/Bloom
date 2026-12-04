@@ -307,7 +307,7 @@ fun DatePicker(
     modifier = modifier,
   )
 
-  BloomSheet(open = open && !disabled, onOpenChange = setOpen,
+  BloomSheet(maxWidth = SheetGeometry.pickerWidth, open = open && !disabled, onOpenChange = setOpen,
     bodyPadding = PaddingValues(start = 8.dp, top = 20.dp, end = 8.dp, bottom = 8.dp)) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
       androidx.compose.runtime.key(session.count) {

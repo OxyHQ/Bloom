@@ -158,7 +158,7 @@ fun <T> SettingsSelect(
     )
     SelectChevron(geometry.glyph.dp, Colors.muted)
   }
-  BloomSheet(open = open && enabled, onOpenChange = { open = it }, label = label) {
+  BloomSheet(maxWidth = SheetGeometry.pickerWidth, open = open && enabled, onOpenChange = { open = it }, label = label) {
     Text(label, font = Font.title2Semibold, modifier = Modifier.padding(vertical = 8.dp))
     LazyColumn(
       modifier = Modifier.selectableGroup(),

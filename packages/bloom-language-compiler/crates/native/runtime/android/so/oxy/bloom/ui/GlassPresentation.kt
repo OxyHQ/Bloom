@@ -53,6 +53,7 @@ internal fun supportsGlassPresentation() =
 internal fun GlassSheetOverlay(
   source: View, destination: View, open: Boolean, onProgress: (Float) -> Unit,
   onSettled: (Boolean) -> Unit, onUnavailable: () -> Unit,
+  onCoordinator: (GlassMatchedSheetView?) -> Unit,
 ) {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
   val isDark = LocalDark.current
@@ -67,9 +68,11 @@ internal fun GlassSheetOverlay(
       coordinator.layout(0, 0, root.width, root.height)
     }
     root.overlay.add(coordinator)
+    onCoordinator(coordinator)
     root.addOnLayoutChangeListener(resize)
     coordinator.layout(0, 0, root.width, root.height)
     onDispose {
+      onCoordinator(null)
       root.removeOnLayoutChangeListener(resize)
       root.overlay.remove(coordinator)
     }

@@ -4,18 +4,27 @@ import android.graphics.Bitmap
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
+import androidx.activity.BackEventCompat
+import androidx.activity.ComponentDialog
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
@@ -127,4 +136,118 @@ class DetachedSheetTest {
       after.recycle()
     }
   }
+  @Test fun scrollHandsOffAtTheStartAndTheHandleAlwaysDrags() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val launcher = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
+    ActivityScenario.launch<ComponentActivity>(launcher).use { scene ->
+      val open = mutableStateOf(true)
+      var dismissals = 0
+      lateinit var scroll: androidx.compose.foundation.ScrollState
+      scene.onActivity { activity ->
+        activity.setContent {
+          BloomThemeProvider {
+            BloomSheet(open.value, { open.value = it; dismissals++ }, label = "Sheet") {
+              scroll = rememberScrollState()
+              Column(Modifier.fillMaxWidth().height(300.dp).testTag("list").verticalScroll(scroll)) {
+                repeat(64) { BasicText("Row $it", Modifier.height(36.dp)) }
+              }
+            }
+          }
+        }
+      }
+      val list = compose.onNodeWithTag("list")
+      val sheet = compose.onNodeWithContentDescription("Sheet")
+      list.performTouchInput { swipe(Offset(centerX,bottom - 10), Offset(centerX,top + 10), 250) }
+      compose.waitUntil(3_000) { scroll.value > 0 }
+      compose.waitForIdle()
+      val position = scroll.value
+      list.performTouchInput { swipe(center, center + Offset(0f,100f), 450) }
+      compose.runOnIdle { assertTrue("A list drag away from the start must stay in the sheet", open.value); assertTrue("List should consume drag: before=$position after=${scroll.value}", scroll.value < position) }
+      // The handle takes its own drag even when the list is far from its start.
+      sheet.performTouchInput { swipe(Offset(centerX,top + 10.dp.toPx()), Offset(centerX,bottom - 8), 350) }
+      compose.waitUntil(4_000) { !open.value }
+      compose.waitForIdle()
+      compose.runOnIdle { open.value = true }
+      compose.waitUntil(4_000) { scroll.value == 0 }
+      list.performTouchInput { swipe(Offset(centerX,top + 18), Offset(centerX,bottom - 12), 400) }
+      compose.waitUntil(4_000) { !open.value }
+      assertEquals(2, dismissals)
+    }
+  }
+
+  @Test fun dialogPredictiveBackMovesCancelsAndCommitsOnce() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val launcher = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
+    ActivityScenario.launch<ComponentActivity>(launcher).use { scene ->
+      val open = mutableStateOf(true)
+      var dismissals = 0
+      lateinit var dialog: ComponentDialog
+      scene.onActivity { activity -> activity.setContent {
+        BloomThemeProvider {
+          BloomSheet(open.value, { open.value = it; dismissals++ }, label = "Preview") {
+            val view = androidx.compose.ui.platform.LocalView.current
+            dialog = ((view.parent as androidx.compose.ui.window.DialogWindowProvider).window.callback as ComponentDialog)
+            BasicText("Back gesture", Modifier.fillMaxWidth().height(190.dp))
+          }
+        }
+      } }
+      val node = compose.onNodeWithContentDescription("Preview")
+      fun top() = node.fetchSemanticsNode().boundsInWindow.top
+      fun event(progress: Float) = BackEventCompat(0f, 140f, progress, BackEventCompat.EDGE_LEFT)
+      compose.waitForIdle()
+      val initial = top()
+      fun begin() = compose.runOnIdle { dialog.onBackPressedDispatcher.dispatchOnBackStarted(event(0f)) }
+      fun advance() = compose.runOnIdle { dialog.onBackPressedDispatcher.dispatchOnBackProgressed(event(0.7f)) }
+      begin()
+      advance()
+      compose.waitUntil(3_000) { top() > initial + 8f }
+      compose.runOnIdle { dialog.onBackPressedDispatcher.dispatchOnBackCancelled() }
+      compose.waitUntil(3_000) { kotlin.math.abs(top()-initial) < 2f }
+      assertEquals(0, dismissals)
+      begin()
+      advance()
+      compose.runOnIdle { dialog.onBackPressedDispatcher.onBackPressed() }
+      compose.waitUntil(3_000) { !open.value }
+      assertEquals(1, dismissals)
+    }
+  }
+
+  @Test fun attachedAndDetachedSheetsRespectTheAvailableWindow() {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val launcher = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
+    ActivityScenario.launch<ComponentActivity>(launcher).use { scene ->
+      val detached = mutableStateOf(false)
+      var width = 0
+      var height = 0
+      var density = 0f
+      scene.onActivity { activity ->
+        val bounds = activity.windowManager.currentWindowMetrics.bounds
+        width = bounds.width()
+        height = bounds.height()
+        density = activity.resources.displayMetrics.density
+        activity.setContent {
+          BloomThemeProvider {
+            BloomSheet(true, {}, label = "Limits", detached = detached.value, showDragIndicator = false) {
+              Box(Modifier.fillMaxWidth().height(2000.dp))
+            }
+          }
+        }
+      }
+      for (floating in listOf(false, true)) {
+        compose.runOnIdle { detached.value = floating }
+        compose.waitForIdle()
+        val bounds = compose.onNodeWithContentDescription("Limits").fetchSemanticsNode().boundsInWindow
+        val expectedWidth = minOf(800f * density, width - (if (floating) 32f * density else 0f))
+        assertEquals(expectedWidth, bounds.width, 2f)
+        assertEquals("centered", width / 2f, bounds.center.x, 2f)
+        if (width / density >= 800f) {
+          assertTrue("large sheet height was ${bounds.height}/$height", bounds.height <= height * .85f + 1)
+        } else {
+          assertTrue("mobile kept its top safe area", bounds.top >= 15 * density)
+        }
+        if (floating) assertTrue("detached bottom gap", bounds.bottom <= height - 15 * density)
+      }
+    }
+  }
+
 }

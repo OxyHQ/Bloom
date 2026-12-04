@@ -1,5 +1,7 @@
 ---
-"@oxy.so/bloom-language": minor
+package: '@oxy.so/bloom-language-compiler'
+bump: minor
+section: Added
 ---
 
-A Compose app can present a glass sheet from its matching control and return to that control on dismissal. The living sheet retains its inputs and accessibility actions. A missing source or disabled animation uses the ordinary sheet presentation.
+- A Compose app can present a glass sheet from its matching control and return to that control when dismissed. A missing source or disabled animation uses the ordinary sheet presentation.

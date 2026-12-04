@@ -12,7 +12,6 @@ import androidx.core.view.doOnPreDraw
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import so.oxy.bloom.glassmenu.backdrop.GlassBackdrop

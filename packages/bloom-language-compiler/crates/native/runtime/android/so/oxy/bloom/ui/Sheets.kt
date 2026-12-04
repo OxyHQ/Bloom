@@ -11,8 +11,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -48,11 +49,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -61,6 +62,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import android.os.Build
+import so.oxy.bloom.glassmenu.presentation.GlassMatchedSheetView
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** The detached sheet's geometry and motion (`BottomSheetBase`, `SheetShell`, `layout/edge`). */
@@ -73,7 +77,8 @@ internal object SheetGeometry {
   val corner = 20.dp
 
   /** The style's `maxWidth` (SheetShell). */
-  val maxWidth = 500.dp
+  val maxWidth = 800.dp
+  val pickerWidth = 500.dp
 
   /** SheetShell's body padding, every side. */
   val bodyPadding = 20.dp
@@ -124,6 +129,7 @@ fun BloomSheet(
   detached: Boolean = true,
   showDragIndicator: Boolean = true,
   bodyPadding: PaddingValues = PaddingValues(SheetGeometry.bodyPadding),
+  maxWidth: Dp = SheetGeometry.maxWidth,
   sourceID: String? = null,
   namespace: BloomGlassNamespace? = null,
   transition: GlassTransition = GlassTransition.matchedGeometry,
@@ -180,6 +186,7 @@ fun BloomSheet(
     }
     var failed by remember(source) { mutableStateOf(false) }
     var destination by remember { mutableStateOf<android.view.View?>(null) }
+    var coordinator by remember { mutableStateOf<GlassMatchedSheetView?>(null) }
     var exposure by remember { mutableFloatStateOf(0f) }
     val matched = source != null && !failed
     val fade = remember { Animatable(0f) }
@@ -188,12 +195,37 @@ fun BloomSheet(
     var drag by remember { mutableFloatStateOf(0f) }
     var height by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
+    val latestOpen by rememberUpdatedState(open)
+    var returnJob by remember { mutableStateOf<Job?>(null) }
+    val returnToRest = {
+      returnJob?.cancel()
+      val from = drag
+      if (from != 0f) returnJob = scope.launch {
+        Animatable(from).animateTo(0f, SheetGeometry.enter()) { drag = value }
+      }
+    }
+    val requestClose = {
+      close()
+      scope.launch {
+        androidx.compose.runtime.withFrameNanos { }
+        if (latestOpen) {
+          if (Build.VERSION.SDK_INT >= 33) coordinator?.cancelBackProgress()
+          returnToRest()
+        }
+      }
+      Unit
+    }
     LaunchedEffect(open, matched) {
       if (matched) return@LaunchedEffect
       if (open) {
         launch { fade.animateTo(1f, tween(SheetGeometry.FADE_MS, easing = FastOutSlowInEasing)) }
         out.animateTo(0f, SheetGeometry.enter())
       } else {
+        if (drag > 0f && height > 0f) {
+          out.snapTo((out.value + drag / height).coerceIn(0f, 1f))
+          fade.snapTo((fade.value * (1f - drag / height)).coerceIn(0f, 1f))
+          drag = 0f
+        }
         launch { fade.animateTo(0f, tween(SheetGeometry.FADE_MS, easing = FastOutSlowInEasing)) }
         out.animateTo(1f, SheetGeometry.leave())
         fade.snapTo(0f)
@@ -209,15 +241,48 @@ fun BloomSheet(
     val bottomGap = if (detached) maxOf(navigation, keyboard) + SheetGeometry.edgeGap else keyboard
     val navigationPadding = if (!detached && keyboard < navigation) navigation - keyboard else 0.dp
     val sideGap = if (detached) SheetGeometry.sideGap else 0.dp
-    val screenHeight = LocalWindowInfo.current.containerSize.height.toFloat()
+    val size = LocalWindowInfo.current.containerSize
+    val screenHeight = size.height.toFloat()
+    val wide = with(density) { size.width.toDp() >= 800.dp }
+    val maxHeight = if (wide) with(density) { size.height.toDp() * 0.85f } else Dp.Infinity
     val topGap = with(density) { maxOf(WindowInsets.statusBars.getTop(this).toDp() + SheetGeometry.edgeGap, SheetGeometry.edgeGap) }
     val bottomGapPx = with(density) { bottomGap.toPx() }
+    SheetPredictiveBack(window, open,
+      begin = {
+        returnJob?.cancel()
+        if (Build.VERSION.SDK_INT >= 33) coordinator?.beginBackProgress()
+      },
+      progress = { value ->
+        val engine = coordinator
+        if (Build.VERSION.SDK_INT >= 33 && engine != null) engine.updateBackProgress(value)
+        else drag = minOf(height * 0.35f, 96f * density.density) * value
+      },
+      cancel = {
+        if (Build.VERSION.SDK_INT >= 33) coordinator?.cancelBackProgress()
+        returnToRest()
+      },
+      commit = {
+        if (Build.VERSION.SDK_INT >= 33) coordinator?.commitBackProgress()
+        requestClose()
+      },
+    )
+    val moveSheet: (Float) -> Unit = { dy ->
+      returnJob?.cancel()
+      val next = drag + dy
+      drag = if (next >= 0f) next else drag.coerceAtMost(0f) + minOf(dy, 0f) * SheetGeometry.OVERDRAG
+    }
+    val finishDrag: (Float) -> Unit = { velocity ->
+      val reach = minOf(140f * density.density, height * 0.45f)
+      if (drag > 0f && (velocity > 900f * density.density || (drag >= reach && velocity > -300f * density.density))) {
+        requestClose()
+      } else returnToRest()
+    }
     Box(
       Modifier
         .fillMaxSize()
-        .bloomBackdrop(SheetGeometry.DIM, backdropProgress)
-        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
+        .bloomBackdrop(SheetGeometry.DIM, backdropProgress),
     ) {
+      Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } })
       val shape = sheetShape(SheetGeometry.corner, detached)
       // Screen-space glass samples the card's resting layout. A compositor-only slide can
       // otherwise leave its cached render node clipped to the screen's last few pixels.
@@ -225,7 +290,8 @@ fun BloomSheet(
       val position = Modifier
         .align(Alignment.BottomCenter)
         .padding(start = sideGap, end = sideGap, bottom = bottomGap, top = topGap)
-        .widthIn(max = if (detached) SheetGeometry.maxWidth else Dp.Infinity)
+        .widthIn(max = maxWidth)
+        .heightIn(max = maxHeight)
         .fillMaxWidth()
         .onSizeChanged { height = it.height.toFloat() }
         .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
@@ -237,52 +303,18 @@ fun BloomSheet(
         }
       val card: @Composable (Modifier) -> Unit = { modifier ->
         Box(
-          modifier.pointerInput(Unit) {
-            val tracker = VelocityTracker()
-            detectVerticalDragGestures(
-              onDragStart = { tracker.resetTracking() },
-              onVerticalDrag = { change, amount ->
-                tracker.addPosition(change.uptimeMillis, change.position)
-                // Down 1:1; up, above its rest, at the overdrag.
-                val next = drag + amount
-                drag = if (next < 0f) drag + amount * SheetGeometry.OVERDRAG else next
-                change.consume()
-              },
-              onDragEnd = {
-                val velocity = tracker.calculateVelocity().y
-                // React Native's `shouldClosePan`: a fling down, or a pull past 140dp (a quarter of
-                // the screen on a tall one) that is not flung back up.
-                val dp = density.density
-                val reach = maxOf(140f * dp, screenHeight * 0.25f)
-                if (velocity > 900f * dp || (drag > reach && velocity > -300f * dp)) {
-                  // Leave from where the finger let go: the card and the backdrop take the drag's
-                  // place first, then the drag is let go, in one frame, so neither flashes back.
-                  val from = drag
-                  scope.launch {
-                    fade.snapTo(fade.value * (1f - (from / (height + 1f)).coerceIn(0f, 1f)))
-                    out.snapTo((from / (height + bottomGapPx)).coerceIn(0f, 1f))
-                    drag = 0f
-                    close()
-                  }
-                } else {
-                  val from = drag
-                  scope.launch {
-                    val back = Animatable(from)
-                    back.animateTo(0f, SheetGeometry.enter()) { drag = value }
-                  }
-                }
-              },
-              onDragCancel = { drag = 0f },
-            )
-          }
+          modifier.sheetDragging({ drag }, moveSheet, finishDrag, returnToRest)
           // The card takes its own presses: a press on it never reaches the backdrop.
-          .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+          .pointerInput(Unit) { detectTapGestures { } }
           .clip(shape)
           .then(
             if (material == SheetMaterial.surface) Modifier.bloomSheetGlass(presenter, SheetGeometry.corner, detached) { glassOrigin }
             else Modifier.background(Colors.background, shape)
           )
-          .semantics { if (label != null) contentDescription = label },
+          .semantics {
+            if (label != null) contentDescription = label
+            dismiss { close(); true }
+          },
         ) {
           Column(
             Modifier.fillMaxWidth().padding(bottom = navigationPadding).padding(bodyPadding),
@@ -303,7 +335,8 @@ fun BloomSheet(
         if (target != null && !failed) {
           GlassSheetOverlay(source, target, open, onProgress = { exposure = it },
             onSettled = { expanded -> if (!expanded) mounted = false },
-            onUnavailable = { target.alpha = 1f; failed = true })
+            onUnavailable = { target.alpha = 1f; failed = true },
+            onCoordinator = { coordinator = it })
         }
       }
     }
