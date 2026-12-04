@@ -66,6 +66,10 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("text-field.ts", include_str!("../../../../bloom-language/src/dom/text-field.ts")),
     ("text-field.generated.ts", include_str!("../../../../bloom-language/src/dom/text-field.generated.ts")),
     ("menu.ts", include_str!("../../../../bloom-language/src/dom/menu.ts")),
+    ("theme.ts", include_str!("../../../../bloom-language/src/dom/theme.ts")),
+    ("paint.ts", include_str!("../../../../bloom-language/src/dom/paint.ts")),
+    ("paint-engine.generated.js", include_str!("../../../../bloom-language/src/dom/paint-engine.generated.js")),
+    ("structure.generated.ts", include_str!("../../../../bloom-language/src/dom/structure.generated.ts")),
 ];
 
 /// The language's string helpers (the strings and their break table, nothing of the UI): what the

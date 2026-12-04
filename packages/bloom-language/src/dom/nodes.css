@@ -1082,6 +1082,8 @@
 .bl-bottom-bar[data-appearance="bare"] .bl-bottom-tabs, .bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab { background: transparent; }
 .bl-bottom-action:empty { display: none; }
 .bl-bottom-action { display: flex; align-items: center; }
+/* A view in a colour scope of its own (theme.ts): its text reads the scope's foreground, not the one it inherits. */
+[data-bloom-scope], [data-bloom-scheme] { color: var(--foreground) }
 /* The stack draws its screen where the page is; with tabs the bar sits under it, and a pushed screen covers it. */
 .bl-navigation-stack, .bl-navigation-screens { display: contents }
 .bl-navigation-tabs { display: flex; flex-direction: column; block-size: 100%; min-block-size: 0 }

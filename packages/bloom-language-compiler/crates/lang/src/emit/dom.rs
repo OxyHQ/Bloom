@@ -153,6 +153,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "id",
     // Environment values the web has nothing to draw for: the view itself.
     "haptics",
+    // The view's own colour scheme and recipe (`theme.ts`).
+    "colorScope",
+    "colorPreset",
+    "seed",
     // A node's own.
     "title",
     "description",

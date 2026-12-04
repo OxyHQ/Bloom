@@ -12,6 +12,7 @@ import type { BloomElement } from './nodes';
 import { disable, ownCall, stopInherited } from './environment';
 import { $v, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
+import { scopeTo, setPreset, setScheme, setSeed } from './theme';
 
 type Css = Partial<Record<string, string>>;
 
@@ -689,6 +690,28 @@ export function m$id<N extends Node>(node: N, _key: unknown): N {
 /** `.haptics(enabled)`: the web has no haptic to turn off, so the view is the node, and nothing is drawn for it. */
 export function m$haptics<N extends Node>(node: N, _enabled: unknown): N {
   return node;
+}
+
+/**
+ * `.colorScope(.dark)`, `.colorPreset(.gemies)`, `.seed(accent)`: the view and what is inside it drawn in a colour
+ * scheme and recipe of its own (see `theme.ts`). A value that is none leaves the scope's as it is.
+ */
+export function m$colorScope(node: Node, mode: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  bind(mode, (value) => scopeTo(e, (target) => setScheme(target, value ?? undefined)));
+  return e;
+}
+
+export function m$colorPreset(node: Node, preset: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  bind(preset, (value) => scopeTo(e, (target) => setPreset(target, value ?? undefined)));
+  return e;
+}
+
+export function m$seed(node: Node, seed: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  bind(seed, (value) => scopeTo(e, (target) => setSeed(target, value ?? undefined)));
+  return e;
 }
 
 // ---- a node's own --------------------------------------------------------------------

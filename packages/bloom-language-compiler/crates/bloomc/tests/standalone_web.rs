@@ -188,3 +188,34 @@ fn the_dom_build_draws_the_tab_bar_with_the_glyphs_of_its_icons() {
     assert!(js.contains("bl-bottom-bar") && js.contains("bl-navigation-tabs"), "the tab bar was not bundled");
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// `.colorPreset`, `.colorScope` and `.seed` on the DOM (they were B0960): the page carries the presets and the
+/// seed engine, a preset's token is the name Bloom's colour engine knows it by (`forest-fire`), and a scope is the
+/// view's. The palette is solved where the page runs, by Bloom's own engine.
+#[test]
+fn the_dom_build_draws_a_views_colour_preset_scheme_and_seed() {
+    let dir = std::env::temp_dir().join(format!("bloom-dom-theme-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let new = bloom(&dir, &["new", "Themed"]);
+    assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
+    let app = dir.join("Themed");
+    fs::remove_dir_all(app.join("Tests")).ok();
+    let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
+    let kept: Vec<&str> = manifest.lines().filter(|l| !l.contains(".tests(")).collect();
+    fs::write(app.join("Package.bloom"), kept.join("\n") + "\n").unwrap();
+    fs::write(
+        app.join("Sources/Themed/App.bloom"),
+        "public struct App: View {\n  public var body: some View {\n    VStack {\n      Text(\"a\")\n      Text(\"b\").colorScope(.dark).seed(\"#ff5500\")\n    }\n    .colorPreset(.forestFire)\n    .colorScope(nil)\n  }\n}\n",
+    )
+    .unwrap();
+    let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let module = fs::read_to_string(app.join(".bloom/build-dom/Sources/Themed/App.bloom.ts")).unwrap();
+    assert!(module.contains("m$colorPreset(") && module.contains("\"forest-fire\""), "{module}");
+    assert!(module.contains("m$colorScope(") && module.contains("\"dark\"") && module.contains("undefined"), "{module}");
+    assert!(module.contains("m$seed(Text(\"b\")") || module.contains("m$seed("), "{module}");
+    let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
+    assert!(js.contains("data-bloom-scope-style") && js.contains("forest-fire"), "the colour engine was not bundled");
+    fs::remove_dir_all(dir).unwrap();
+}
