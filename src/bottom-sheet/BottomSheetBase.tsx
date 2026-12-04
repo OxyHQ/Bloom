@@ -973,7 +973,6 @@ export const BottomSheetBase = forwardRef(
             progress: opacity,
             originReady,
             drag: translateY,
-            keyboard: keyboardHeight,
             fill: surfaceFill,
             backgroundColor: sheetBackgroundColor,
             material: outlined ? sheetMaterial : undefined,

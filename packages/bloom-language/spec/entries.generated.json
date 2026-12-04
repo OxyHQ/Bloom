@@ -429,6 +429,9 @@
     "glass-group": [
       "GlassGroup"
     ],
+    "glass-presentation": [
+      "glassPresentationOf"
+    ],
     "home-search": [
       "HomeSearchBar",
       "PropertyTypePicker",

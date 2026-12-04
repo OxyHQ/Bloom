@@ -70,7 +70,6 @@ type OriginMotion = {
   onCovered?: BottomSheetProps['onPresentationOriginCovered'];
   progress: SharedValue<number>;
   drag: SharedValue<number>;
-  keyboard: SharedValue<number>;
   radius: number;
   fill: string;
   backgroundColor: string;
@@ -111,7 +110,6 @@ const OriginSheetCard = forwardRef<ComponentRef<typeof View>, CardProps>(functio
     onCovered,
     progress,
     drag,
-    keyboard,
     radius,
     fill,
     backgroundColor,
@@ -231,15 +229,14 @@ const OriginSheetCard = forwardRef<ComponentRef<typeof View>, CardProps>(functio
         bounds,
         p,
         drag.value,
-        keyboard.value,
       );
       return { transform: [{ translateX }, { translateY }] };
     }
     return {
       opacity: 1,
-      transform: originSheetTransform(origin, bounds, p, drag.value, keyboard.value),
+      transform: originSheetTransform(origin, bounds, p, drag.value),
     };
-  }, [origin, bounds, progress, drag, keyboard, outlined]);
+  }, [origin, bounds, progress, drag, outlined]);
   const coverStyle = useAnimatedStyle(
     () => ({
       opacity: Math.max(0, Math.min(1, (0.9 - progress.value) / 0.52)),

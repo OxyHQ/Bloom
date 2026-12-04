@@ -8,7 +8,6 @@ export function originSheetFrame(
   card: LayoutRectangle,
   progress: number,
   drag: number,
-  keyboard: number,
 ) {
   'worklet';
   const p = Math.max(0, Math.min(1, progress));
@@ -18,7 +17,7 @@ export function originSheetFrame(
   const dy = origin.y + origin.height / 2 - card.y - card.height / 2;
   return {
     translateX: dx * (1 - horizontal),
-    translateY: dy * (1 - vertical) + (drag - keyboard) * vertical,
+    translateY: dy * (1 - vertical) + drag * vertical,
     width: origin.width + (card.width - origin.width) * horizontal,
     height: origin.height + (card.height - origin.height) * vertical,
   };
@@ -37,7 +36,6 @@ export function outlinedSheetFrame(
   card: LayoutRectangle,
   progress: number,
   drag = 0,
-  keyboard = 0,
 ) {
   'worklet';
   const p = Math.min(1, Math.max(0, progress));
@@ -55,7 +53,7 @@ export function outlinedSheetFrame(
     height: card.height * scale + extraHeight * excess,
     translateX: (origin.x + origin.width / 2 - card.x - card.width / 2) * (1 - p),
     translateY:
-      (origin.y + origin.height / 2 - card.y - card.height / 2) * (1 - p) + (drag - keyboard) * p,
+      (origin.y + origin.height / 2 - card.y - card.height / 2) * (1 - p) + drag * p,
     scale,
   };
 }
@@ -64,10 +62,9 @@ export function originSheetTransform(
   card: LayoutRectangle,
   progress: number,
   drag: number,
-  keyboard: number,
 ) {
   'worklet';
-  const frame = originSheetFrame(origin, card, progress, drag, keyboard);
+  const frame = originSheetFrame(origin, card, progress, drag);
   return [
     { translateX: frame.translateX },
     { translateY: frame.translateY },

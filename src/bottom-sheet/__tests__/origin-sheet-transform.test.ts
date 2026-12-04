@@ -9,13 +9,13 @@ const source = { x: 24, y: 32, width: 120, height: 40 };
 const sheet = { x: 12, y: 240, width: 360, height: 480 };
 
 it('fits the control exactly when closed and the resting sheet exactly when open', () => {
-  expect(originSheetTransform(source, sheet, 0, 90, 86)).toEqual([
+  expect(originSheetTransform(source, sheet, 0, 90)).toEqual([
     { translateX: -108 },
     { translateY: -428 },
     { scaleX: 1 / 3 },
     { scaleY: 1 / 12 },
   ]);
-  expect(originSheetTransform(source, sheet, 1, 0, 0)).toEqual([
+  expect(originSheetTransform(source, sheet, 1, 0)).toEqual([
     { translateX: expect.closeTo(0) },
     { translateY: 0 },
     { scaleX: 1 },
@@ -23,11 +23,11 @@ it('fits the control exactly when closed and the resting sheet exactly when open
   ]);
 });
 
-it('opens vertically before widening, then lets drag and the keyboard position the surface', () => {
-  const frame = originSheetTransform(source, sheet, 0.5, 0, 0);
+it('opens vertically before widening, then lets a drag move the laid-out surface', () => {
+  const frame = originSheetTransform(source, sheet, 0.5, 0);
   expect(frame[2]?.scaleX).toBeCloseTo(0.5);
   expect(frame[3]?.scaleY).toBeCloseTo(0.75 + 0.25 / 12);
-  expect(originSheetTransform(source, sheet, 1, 24, 80)[1]).toEqual({ translateY: -56 });
+  expect(originSheetTransform(source, sheet, 1, 24)[1]).toEqual({ translateY: 24 });
 });
 
 const corners = {
@@ -59,11 +59,11 @@ it('starts as the undistorted capsule and lands on each individual panel corner'
 it('gives the decoration the physical viewport everywhere along the returnable center path', () => {
   for (const p of [0, 0.02, 0.18, 0.5, 0.68, 0.9, 1, 0.68, 0.2, 0]) {
     const outline = originSheetOutline(source, sheet, p, corners);
-    const frame = outlinedSheetFrame(source, sheet, p, 5, 40);
+    const frame = outlinedSheetFrame(source, sheet, p, 5);
     expect(outline.width).toBeCloseTo(frame.width);
     expect(outline.height).toBeCloseTo(frame.height);
     expect(frame.translateX).toBeCloseTo(-108 * (1 - p));
-    expect(frame.translateY).toBeCloseTo(-428 * (1 - p) - 35 * p);
+    expect(frame.translateY).toBeCloseTo(-428 * (1 - p) + 5 * p);
     expect(outline.radius + outline.bottomRadius).toBeLessThanOrEqual(outline.height);
     if (outlinedSheetExposure(p).material > 0) {
       expect(outline.radius).toBe(28);
