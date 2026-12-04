@@ -97,6 +97,32 @@ package with a view that has:
 4. A view that binds an `@Observable` in its body, or reads `@Environment(\.openURL)` in an `App`: `B0961`.
 5. `.frame(maxWidth: "640")` draws a column of about 372 px (undiagnosed).
 
+### Where the DOM and the platform modules stand (nothing of this is started in code)
+
+The facts the next change starts from, found while doing the rest:
+
+* **The DOM's theme is `light-dark()` variables on `:root` for one palette** (`styles.generated.ts`, from
+  `scripts/dom/generate.ts`). `.colorScope(.light | .dark)` is therefore a `color-scheme` on the scope's element
+  (`[data-theme]` already selects it); `.colorPreset` and `.seed` need each preset's palette as a block of the same
+  variables (about 25 KB with the aliases, written as `var()` references instead of copies it would be a few KB),
+  which the generator has to write for the spec's presets and the stylesheet pruning (`prune_stylesheet`) has to
+  keep only for the presets a page names.
+* **The DOM runtime has no navigator**: `navigation.ts` is `navigate(href)` through `history`/an app's router.
+  `NavigationStack` and `Tabs` need a stack of typed routes in a signal, the environment navigator
+  (`push`, `dismiss`, `.onBack`) the Kotlin runtime has, the browser's back button (`popstate`) and a tab host; `.title`
+  and `.toolbarLeading` then feed the `TopToolbar` the DOM already draws (`top-toolbar.ts`) from the stack's top screen.
+* **A DOM node is** a function in `nodes.ts`, rules in `nodes.css`, its name in `emit/dom.rs`'s `NODES` and its
+  modifiers in `MODIFIERS` (the test `every_node_and_modifier_the_emitter_lowers_is_the_runtimes` holds the three
+  together). `EmptyState`, `Skeleton`, `Badge`, `Chip`, `Avatar` follow `Admonition`'s pattern; their Kotlin
+  semantics are `ui/Display.kt`'s.
+* **Platform modules**: `Splash` and `DocumentPicker` have TurboModules only (`Native/BloomSplash`, `Native/BloomDocuments`);
+  Android needs their Kotlin in `STD_RUNTIME` (`Splash`: the activity's splash screen API; `DocumentPicker`: an
+  `ActivityResultContract` the generated activity registers). The stdlib has no WebSocket, camera or photo picker, no
+  runtime permissions and no push: each is a new `extern native` module (Kotlin `WebSocket` over OkHttp or
+  `HttpURLConnection` upgrade, `ActivityResultContracts.TakePicture`/`PickVisualMedia`, `ActivityResultContracts.RequestPermission`,
+  `FirebaseMessagingService` through a manifest `<service>` that `App(…)` would declare) with the `Task`/closure style
+  of `HTTPClient.stream` (closures, since the language has no `for await`).
+
 ### Not asked for here
 
 `ColorPreset` cannot be made from a string, so an app that stores the person's accent as a name maps it
