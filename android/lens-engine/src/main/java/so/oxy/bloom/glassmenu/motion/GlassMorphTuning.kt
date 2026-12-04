@@ -5,7 +5,7 @@ import so.oxy.bloom.glassmenu.records.GlassShrinkRecord
 import kotlin.math.max
 
 // absorbScale shortens the close (absorb) spring only: the submenu layer uses it so its collapse ends sooner.
-internal class GlassMorphTuning(shrink: GlassShrinkRecord?, absorb: GlassAbsorbRecord?, absorbScale: Float = 1f) {
+class GlassMorphTuning(shrink: GlassShrinkRecord?, absorb: GlassAbsorbRecord?, absorbScale: Float = 1f) {
   private val shrinkDuration = max(shrink?.duration ?: DefaultShrinkDuration, MinimumDuration)
   private val shrinkDamping = shrink?.damping?.coerceIn(MinimumDamping, 1f)
 

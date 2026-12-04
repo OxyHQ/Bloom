@@ -2,7 +2,7 @@ package so.oxy.bloom.glassmenu.motion
 
 import android.graphics.RectF
 
-internal class GlassMorphFrame {
+class GlassMorphFrame {
   val bounds = RectF()
   var radiusX = 0f
   var radiusY = 0f

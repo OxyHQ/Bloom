@@ -7,7 +7,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-internal class GlassMotion {
+class GlassMotion {
   val frame = GlassMorphFrame()
   var initialized = false
     private set
@@ -442,34 +442,34 @@ internal class GlassMotion {
   }
 
   // internal: the submenu navigation (GlassMenuSession) reuses RowsRevealSpring.
-  internal companion object {
+  companion object {
     // Measurement only (the length of the close timeline for a scrub): not tuning values.
-    const val ScrubStepSeconds = 1f / 240f
-    const val MaxScrubSeconds = 3f
-    const val GeometrySpeed = 0.7f
-    const val MaxGrowth = 1.2f
-    const val ClosePinch = .84f
-    const val RowsBlur = 18f
-    const val PortalBlur = 6f
-    const val CorrectionDelay = 0.1f * GeometrySpeed
-    const val SmoothingReleaseDelay = 0.3f * GeometrySpeed
-    const val EjectOpticalReleaseDelay = 0.12f * GeometrySpeed
-    const val AbsorbOpticalReleaseDelay = 0.1f * GeometrySpeed
-    const val AbsorbEjecteeUnkickDelay = 0.1f * GeometrySpeed
-    const val AbsorbSourceUnkickDelay = 0.15f * GeometrySpeed
-    const val AbsorbSmoothingReleaseDelay = 0.1f * GeometrySpeed
+    private const val ScrubStepSeconds = 1f / 240f
+    private const val MaxScrubSeconds = 3f
+    private const val GeometrySpeed = 0.7f
+    private const val MaxGrowth = 1.2f
+    private const val ClosePinch = .84f
+    private const val RowsBlur = 18f
+    private const val PortalBlur = 6f
+    private const val CorrectionDelay = 0.1f * GeometrySpeed
+    private const val SmoothingReleaseDelay = 0.3f * GeometrySpeed
+    private const val EjectOpticalReleaseDelay = 0.12f * GeometrySpeed
+    private const val AbsorbOpticalReleaseDelay = 0.1f * GeometrySpeed
+    private const val AbsorbEjecteeUnkickDelay = 0.1f * GeometrySpeed
+    private const val AbsorbSourceUnkickDelay = 0.15f * GeometrySpeed
+    private const val AbsorbSmoothingReleaseDelay = 0.1f * GeometrySpeed
     val CollapseSpring = GlassSpringSpec(1f, 0.3f * GeometrySpeed)
     val EjectSpring = GlassSpringSpec(0.75f, 0.32f)
-    val CorrectionSpring = EjectSpring
-    val KickSpring = GlassSpringSpec(1f, 0.2f * GeometrySpeed)
-    val BlurInSpring = GlassSpringSpec(1f, 0.3f * GeometrySpeed)
-    val BlurOutSpring = GlassSpringSpec(0.8f, 0.45f * GeometrySpeed)
-    val LensOnSpring = GlassSpringSpec(1f, 0.2f * GeometrySpeed)
-    val EjectLensOffSpring = GlassSpringSpec(1f, 0.6f * GeometrySpeed)
-    val AbsorbLensOffSpring = GlassSpringSpec(1f, 0.4f * GeometrySpeed)
-    val AbsorbContentSpring = GlassSpringSpec(1f, 0.15f)
+    private val CorrectionSpring = EjectSpring
+    private val KickSpring = GlassSpringSpec(1f, 0.2f * GeometrySpeed)
+    private val BlurInSpring = GlassSpringSpec(1f, 0.3f * GeometrySpeed)
+    private val BlurOutSpring = GlassSpringSpec(0.8f, 0.45f * GeometrySpeed)
+    private val LensOnSpring = GlassSpringSpec(1f, 0.2f * GeometrySpeed)
+    private val EjectLensOffSpring = GlassSpringSpec(1f, 0.6f * GeometrySpeed)
+    private val AbsorbLensOffSpring = GlassSpringSpec(1f, 0.4f * GeometrySpeed)
+    private val AbsorbContentSpring = GlassSpringSpec(1f, 0.15f)
     val RowsRevealSpring = GlassSpringSpec(1f, 0.3f)
-    val AbsorbSmoothingSpring = GlassSpringSpec(1f, 0.1f * GeometrySpeed)
-    val SmoothingReleaseSpring = GlassSpringSpec(1f, 0.6f * GeometrySpeed)
+    private val AbsorbSmoothingSpring = GlassSpringSpec(1f, 0.1f * GeometrySpeed)
+    private val SmoothingReleaseSpring = GlassSpringSpec(1f, 0.6f * GeometrySpeed)
   }
 }

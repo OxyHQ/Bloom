@@ -23,6 +23,9 @@ const ENGINE_DIRS = ['backdrop', 'field', 'render'];
 const ENGINE_FILES = [
   'motion/GlassJelly.kt',
   'motion/GlassSpring.kt',
+  'motion/GlassMotion.kt',
+  'motion/GlassMorphFrame.kt',
+  'motion/GlassMorphTuning.kt',
   'overlay/GlassFeedback.kt',
   'chrome/StaticGlassCache.kt',
 ];
@@ -48,7 +51,10 @@ function move(rel) {
 }
 
 // Only the synced engine is rewritten: the project's manifest and Bloom's own engine code (so.oxy.bloom.material) stay.
-fs.rmSync(engine, { recursive: true, force: true });
+for (const entry of fs.existsSync(engine) ? fs.readdirSync(engine) : []) {
+  if (entry !== 'presentation')
+    fs.rmSync(path.join(engine, entry), { recursive: true, force: true });
+}
 for (const dir of ENGINE_DIRS) move(dir);
 for (const file of ENGINE_FILES) move(file);
 
@@ -135,7 +141,18 @@ function walk(dir) {
   });
 }
 for (const file of walk(engine)) {
-  const text = fs.readFileSync(file, 'utf8');
+  let text = fs.readFileSync(file, 'utf8');
+  if (path.basename(file) === 'GlassMotion.kt') {
+    // Three recipes are shared with Expo chrome and menus. The rest belong to the glass timeline.
+    text = text.replace(/internal companion object \{[\s\S]*$/, (body) =>
+      body
+        .replace('internal companion object', 'companion object')
+        .replace(
+          /^( {4})((?:const )?val )(?!CollapseSpring\b|EjectSpring\b|RowsRevealSpring\b)/gm,
+          '$1private $2',
+        ),
+    );
+  }
   if (/^import (com\.facebook|expo)\./m.test(text))
     fail(`${path.relative(here, file)} imports React Native or Expo`);
   fs.writeFileSync(
