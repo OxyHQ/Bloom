@@ -685,6 +685,8 @@ export interface ValueModifiers {
   initialBottomToolbarHeight: SpaceToken;
   /** The screen's own scheme (`undefined`: the app's), a `BloomColorScope` around it. */
   colorScope: ColorScopeMode | undefined;
+  /** Whether the device may vibrate for what is inside (an environment value: a view inside sets its own). */
+  haptics: boolean;
   /** The screen kept above the keyboard, React Native's `KeyboardAvoidingView` around it: its fill, or React Native's `flex: 1`. */
   keyboardAvoiding: FlexName | undefined;
   /** A provider (a component of children, with its props) drawn around the screen; `undefined` none. */
@@ -2971,6 +2973,9 @@ export class Node {
   colorScope(value: ColorScopeMode | undefined): Node {
     return this.set('colorScope', value);
   }
+  haptics(value: boolean): Node {
+    return this.set('haptics', value);
+  }
   keyboardAvoiding(fill?: FlexName): Node {
     return this.set('keyboardAvoiding', fill);
   }
@@ -4824,6 +4829,12 @@ export interface ScreenModifiers<Self> {
    * scheme that changes at render never remounts the screen.
    */
   colorScope(mode: ColorScopeMode | undefined): Self;
+  /**
+   * Whether what is inside may vibrate (`false`: no haptic plays there, whatever the person's own
+   * setting; `true` leaves the person's setting in charge, and a view inside may say otherwise). An
+   * environment value, as SwiftUI's sensory feedback is: it draws nothing and the web ignores it.
+   */
+  haptics(enabled: boolean): Self;
   /**
    * The screen kept above the keyboard: React Native's `KeyboardAvoidingView`
    * around it, filling, padded on iOS and resized elsewhere, as React Native

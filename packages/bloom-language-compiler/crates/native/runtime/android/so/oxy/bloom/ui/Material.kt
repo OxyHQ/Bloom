@@ -492,6 +492,7 @@ private fun rememberLensTrigger(value: GlassValue): GlassTriggerConfigRecord {
  */
 private fun Modifier.lensPress(jelly: GlassJelly, interactive: Boolean, onFrame: () -> Unit): Modifier = composed {
   val view = LocalView.current
+  val vibrates = LocalHapticsEnabled.current
   var moving by remember { mutableIntStateOf(0) }
   LaunchedEffect(moving) {
     if (moving == 0) return@LaunchedEffect
@@ -504,11 +505,11 @@ private fun Modifier.lensPress(jelly: GlassJelly, interactive: Boolean, onFrame:
       if (jelly.isSettled) break
     }
   }
-  pointerInput(interactive) {
+  pointerInput(interactive, vibrates) {
     awaitEachGesture {
       val down = awaitFirstDown(requireUnconsumed = false)
       jelly.down(down.position.x, down.position.y)
-      if (interactive) GlassFeedback.tick(view)
+      if (interactive && vibrates) GlassFeedback.tick(view)
       moving++
       while (true) {
         val event = awaitPointerEvent()
@@ -990,6 +991,7 @@ private class MaterialPress(val modifier: Modifier)
 @Composable
 private fun rememberMaterialPress(): MaterialPress {
   val view = LocalView.current
+  val vibrates = LocalHapticsEnabled.current
   val density = LocalDensity.current.density
   val jelly = remember { GlassJelly() }
   var frame by remember { mutableIntStateOf(0) }
@@ -1007,11 +1009,11 @@ private fun rememberMaterialPress(): MaterialPress {
   }
   val rect = remember { RectF() }
   val modifier = Modifier
-    .pointerInput(Unit) {
+    .pointerInput(vibrates) {
       awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         jelly.down(down.position.x, down.position.y)
-        GlassFeedback.tick(view)
+        if (vibrates) GlassFeedback.tick(view)
         moving++
         while (true) {
           val event = awaitPointerEvent()
@@ -1047,8 +1049,11 @@ private fun rememberMaterialPress(): MaterialPress {
 @Composable
 fun rememberLongPressTick(): () -> Unit {
   val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-  return remember(haptics) {
-    { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+  val vibrates = LocalHapticsEnabled.current
+  return remember(haptics, vibrates) {
+    {
+      if (vibrates) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+    }
   }
 }
 
@@ -1060,7 +1065,21 @@ fun rememberLongPressTick(): () -> Unit {
 @Composable
 fun rememberSelectionTick(): () -> Unit {
   val view = LocalView.current
-  return remember(view) { { GlassFeedback.tick(view) } }
+  val vibrates = LocalHapticsEnabled.current
+  return remember(view, vibrates) { { if (vibrates) GlassFeedback.tick(view) } }
+}
+
+/** Whether what is drawn may vibrate (`.haptics(…)`): every vibration of the runtime asks it. */
+val LocalHapticsEnabled = androidx.compose.runtime.staticCompositionLocalOf { true }
+
+/**
+ * `.haptics(false)`: nothing inside vibrates, a long press, a selection's tick and the material's press
+ * included; `.haptics(true)` is the default again, whatever a view above said. The runtime vibrates in
+ * this file only (`material_gate`), so this is the one place that can say it may not.
+ */
+@Composable
+fun BloomHaptics(enabled: Boolean, content: @Composable () -> Unit) {
+  androidx.compose.runtime.CompositionLocalProvider(LocalHapticsEnabled provides enabled, content = content)
 }
 
 /**

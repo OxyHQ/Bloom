@@ -686,6 +686,11 @@ export function m$id<N extends Node>(node: N, _key: unknown): N {
   return node;
 }
 
+/** `.haptics(enabled)`: the web has no haptic to turn off, so the view is the node, and nothing is drawn for it. */
+export function m$haptics<N extends Node>(node: N, _enabled: unknown): N {
+  return node;
+}
+
 // ---- a node's own --------------------------------------------------------------------
 
 /**

@@ -1974,6 +1974,7 @@
     "initialTopToolbarHeight": ["space"],
     "initialBottomToolbarHeight": ["space"],
     "colorScope": ["colorScopeMode"],
+    "haptics": ["value"],
     "keyboardAvoiding": ["flex?"],
     "avoidsKeyboard": ["keyboardBehavior", "padding?"],
     "provider": ["value", "value?"],
@@ -2393,6 +2394,7 @@
     "initialTopToolbarHeight",
     "initialBottomToolbarHeight",
     "colorScope",
+    "haptics",
     "keyboardAvoiding",
     "provider",
     "ownScreen",
@@ -2579,6 +2581,7 @@
         "colorPreset",
         "seed",
         "colorScope",
+        "haptics",
         "provider",
         "modifier"
       ],
@@ -3155,6 +3158,7 @@
         "initialTopToolbarHeight",
         "initialBottomToolbarHeight",
         "colorScope",
+        "haptics",
         "keyboardAvoiding",
         "provider",
         "ownScreen"

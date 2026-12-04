@@ -151,6 +151,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "accessibilityHidden",
     "testID",
     "id",
+    // Environment values the web has nothing to draw for: the view itself.
+    "haptics",
     // A node's own.
     "title",
     "description",

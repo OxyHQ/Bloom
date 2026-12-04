@@ -21,6 +21,7 @@ smallest reproduction and the shape of the fix, so the next person starts from i
 | Found with the display nodes: `(cond ? A : B).font(.headline)` on Kotlin wrote the chain as calls on the conditional (`(if …).font(…)`), which does not compile | A modifier chain on a conditional view is each branch's own, as it reads. | `tests/golden/view_conditional_modifiers.{bloom,kt}` |
 | Gemies 18 (all but the composer) and 24: the Kotlin backend does not draw `EmptyState`, `Skeleton`, `SkeletonGroup`, `Badge` or `Chip`; `robot2` is not in the set; an icon cannot be written where a modifier takes one (`.icon(.robot2)` is `B0212`) | The five nodes are drawn (`ui/Display.kt`) with the options listed in `changes/compiler-kotlin-display-nodes.md`; the rest of their options are reported when the file is emitted. `.icon`, `.activeIcon`, `.trailingIcon` and `.primaryAction` take a glyph by its name. `robot2` and `robot2Fill` were already in the set (`Icons.robot2`): a golden holds them. **Not run on a device; the DOM draws none of them yet.** | `tests/golden/display_nodes.{bloom,kt}`, `view_alias_node_name.kt`; Gradle compile |
 | Gemies 18 (the composer) and the known Alia composer bug (`controlSize` 36 and `outerDiscSize` 44 made the main button larger): `ChatComposer` is not drawn on Kotlin | `ChatComposer($draft, { onSend, onMicPress, placeholder, maxLines, autoGrow, disabled })` is the compiled composer (voice, field and send as discs of one size, the microphone taking the send's slot while the draft is empty). The sizes come from one source (`ComposerBar.bloom`: `outerDiscSize = controlSize + 2 * capsuleInset`, `controlEdge`, `outerDiscEdge`) and every circular control of a bar takes the bar's edge. **Not run on a device. `CompactComposer`, the banner, attachments, suggestions and voice recording of the React Native `ChatComposer` are not drawn; the DOM reports `ChatComposer` (it draws `Composer`).** | `composer_backend::every_circular_control_of_a_bar_has_the_bars_one_edge`, `…::chat_composer_is_the_same_compiled_composer_with_its_own_option_names`, `tests/golden/chat_composer.{bloom,kt}`; DOM `composer.test.ts` geometry; `src/__tests__/composer-bar-geometry.test.ts`; Gradle compile |
+| Gemies 1 (last part) and 26: nothing in `.bloom` can say the device must not vibrate | `.haptics(Bool)` is an environment value of the language (spec `modifiers.haptics`, `Node.haptics`): React draws Bloom's `BloomHapticsProvider` around the view, Kotlin a `BloomHaptics` scope that every vibration of the runtime (the long press, the selection tick and the material's press) asks, SwiftUI `.environment(\.bloomHapticsEnabled, …)` (`HapticModifier` already read it), and the DOM nothing (the web has no haptic: `m$haptics` returns the node). A value of the app (the person's setting) or a literal; `true` is the default again for a view inside one that said `false`. **Swift was emitted, not compiled; nothing was run on a device.** | `haptics-modifier.test.tsx` (React), `kotlin_haptics.rs` (Kotlin and Swift emit, every vibration behind the scope), `dom.rs::haptics_is_a_modifier_the_web_has_nothing_to_draw_for`; Gradle compile |
 | Oxy G5: two `?.` bindings in one `guard` break the TypeScript | The in-place clause closed one parenthesis too many (and the await form one too many). | `guard_optional_chain.rs` (fails without the fix) |
 | Oxy G6: a struct with no fields and an explicit `init() {}` | `self` is the `data object`. | `kotlin_empty_struct_init.rs`; Gradle compile |
 | Oxy G7: `error as? HTTPError` never matches on Kotlin | `as?` goes through the type's `cast`, as `catch let e as HTTPError` does. | `kotlin_error_cast.rs`; Gradle compile |
@@ -29,18 +30,6 @@ smallest reproduction and the shape of the fix, so the next person starts from i
 the feature (Gradle 9.4.1, JDK 17, SDK 37, offline).
 
 ## Open
-
-### Haptics off from the declaration (Gemies 1, last part)
-
-There is no way to say in `.bloom` that the device must not vibrate; the person's setting
-(`haptics` of the app's preferences) is the one the generated app cannot read. `GemiesAppearance.kt`
-still has to provide a `NoHaptics` `LocalHapticFeedback`.
-
-Shape of the fix: a built-in environment value like `controlSize` (`.haptics(false)`, `environment.ts`
-`environmentValues.haptics`): the spec (`language.json`, `environment` category), `Node.haptics`, the
-React host (`BloomHapticsProvider enabled`), a no-op in the DOM (no haptics on the web), the Kotlin
-`ColorScope`-style wrapper providing `LocalHapticFeedback`, and Swift's `.sensoryFeedback` (or reported
-as unsupported). It crosses every backend and the spec, so it is its own change.
 
 ### Standard library modules the Android build still does not link
 

@@ -46,7 +46,7 @@ import {
   Image as ShapeImage,
 } from '@oxy.so/bloom/shapes';
 import { ResponsiveGrid } from '@oxy.so/bloom/grid';
-import { openExternal } from '@oxy.so/bloom/hooks';
+import { BloomHapticsProvider, openExternal } from '@oxy.so/bloom/hooks';
 import {
   Blockquote,
   H1,
@@ -1619,6 +1619,11 @@ function drawNode(
       dialog: confirmation.content,
       render: (child: Child) => renderChild(child, inner, undefined),
     });
+  // `.haptics(false)`: nothing inside vibrates, as Bloom's own `BloomHapticsProvider` has it (the person's
+  // setting still applies on top: `true` is never louder than they asked).
+  const haptics = ownValue(p, 'haptics');
+  if (haptics !== undefined)
+    element = draw(BloomHapticsProvider, { key: reactKey, enabled: haptics.value }, element);
   const alert = ownValue(p, 'alert')?.value;
   const dialog = ownValue(p, 'dialog')?.value;
   const popover = ownValue(p, 'popover')?.value;

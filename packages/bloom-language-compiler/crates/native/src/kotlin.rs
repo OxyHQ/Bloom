@@ -5838,6 +5838,7 @@ impl<'a> Emitter<'a> {
         // `.colorPreset(…)`, `.seed(…)` and `.colorScope(…)`: the colour recipe and scheme the view
         // and what is inside it are drawn in (`ColorScope`), as one scope.
         let mut theme: Vec<String> = Vec::new();
+        let mut haptics: Option<String> = None;
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
@@ -6055,6 +6056,10 @@ impl<'a> Emitter<'a> {
                 // The colour recipe and the scheme: the view is drawn in a `ColorScope` of its own.
                 // A preset, a seed or a scheme that is not a literal (the person's accent, read from the
                 // app's storage) is the value the app computes.
+                // `.haptics(false)`: the device does not vibrate for what is inside (an environment value).
+                "haptics" if let [a] = call.args.as_slice() => {
+                    haptics = Some(self.expr(&a.value));
+                }
                 "colorPreset" | "seed" | "colorScope" if let [a] = call.args.as_slice() => {
                     let value = match *name {
                         "seed" => self.expr(&a.value),
@@ -6277,6 +6282,13 @@ impl<'a> Emitter<'a> {
             }
             let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
             format!("{p}ColorScope({}) {{\n{inner}{p}}}\n", theme.join(", "))
+        };
+        let drawn = match haptics {
+            Some(enabled) => {
+                let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+                format!("{p}BloomHaptics({enabled}) {{\n{inner}{p}}}\n")
+            }
+            None => drawn,
         };
         let drawn = match identity {
             Some(k) => {

@@ -1311,3 +1311,20 @@ fn a_floating_bottom_toolbar_shares_its_button_material_and_preserves_the_group(
         assert!(output.code.contains(symbol), "expected {symbol} in {}", output.code);
     }
 }
+
+/// `.haptics(enabled)` is an environment value for a device that vibrates; the web has nothing to turn
+/// off, so the DOM builds the view as it is (before, `B0960`: the modifier was not drawn at all).
+#[test]
+fn haptics_is_a_modifier_the_web_has_nothing_to_draw_for() {
+    let source = r#"public struct Quiet: View {
+  let haptics: Bool
+  var body: some View {
+    VStack { Text("hola") }.haptics(haptics)
+  }
+}
+"#;
+    let root = package("haptics", &[("Package.bloom", MANIFEST), ("Sources/Settings/Quiet.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Quiet.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(out.code.contains("m$haptics"), "{}", out.code);
+}
