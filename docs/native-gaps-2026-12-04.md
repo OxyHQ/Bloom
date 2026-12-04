@@ -55,8 +55,9 @@ Everything else a program is likely to use (`Task`, `TaskGroup`, `AsyncStream`, 
   `packages/core/bloom` instead hits G2 (below): `bloomc build --lib` of core compiles the target's
   `.bloom` and fails with `cannot find the module ./NativePlatformBridge`.
 * `OxyAccountUI` can then drop its copy of the sign-in types (`SignInService.bloom`) and write
-  `.package("OxyCore", path: "../../core/bloom")` + `import OxyCore`: the module name clash (`B0807`) is
-  a clash between two modules of one program, and the loader now reports it with both packages named.
+  `.package("OxyCore", path: "../../core/bloom")` + `import OxyCore`, which removes the `B0807` an app
+  that reads both copies gets (`AccountOption is declared in more than one place`). Not run here:
+  oxy was not edited.
 * An app imports the modules by naming the package once: `.package("OxyCore", path: …)` and
   `dependencies: ["OxyCore"]` on the target, then `import OxyCore`, `import OxyDeviceSession` (any
   `.module` of that package).
