@@ -19,6 +19,7 @@ import {
 } from './shared';
 import { SURFACE_HAIRLINE_VAR } from './web-material';
 import { useSurfacePaintLayer } from './use-surface-paint-layer';
+import { hasNativeLensPaint, NativeLensPaint } from './native-lens-paint';
 import { SurfaceBlur } from './SurfaceBlur';
 import { useReducedTransparency } from '../theme/reduced-transparency';
 import { useIncreasedContrast } from '../theme/increased-contrast';
@@ -40,11 +41,9 @@ ${surfaceMaterialCss('[data-bloom-surface-paint]', 'var(--bloom-surface-paint-fi
 /**
  * The material under a surface's content: tint, sheen and rim.
  *
- * Web adds a backdrop blur beneath them. Native paints one `View` (tint as
- * `backgroundColor`, rim and sheen as inset `boxShadow`s): no SVG, no layout
- * state. On iOS a `floating` surface also has the system's material under its
- * tint (`SurfaceBlur`). Nowhere else on native: a `BlurView` inside a surface
- * can SIGSEGV on Android, and an in-flow surface has nothing moving behind it.
+ * Web filters its backdrop in CSS. UIKit and Android's resting Lens paint an
+ * absolute, decorative child of the layout owner. Older binaries retain the
+ * static fill and edge (and the system blur for floating surfaces on iOS).
  */
 export const SurfacePaint = memo(function SurfacePaint({
   fill,
@@ -142,6 +141,8 @@ export const SurfacePaint = memo(function SurfacePaint({
   const onLens = useInLensBase();
   const rim = rimProp && !onLens;
   const sheen = sheenProp && !onLens;
+  const reduced = useReducedTransparency();
+  const { isDark } = useTheme();
   const isWeb = Platform.OS === 'web';
   const contextBacking = useCompositeBacking();
   const resolvedFill = resolveSurfaceTint(
@@ -197,6 +198,37 @@ export const SurfacePaint = memo(function SurfacePaint({
       </>
     );
   }
+  const body = fill === undefined ? 'transparent' : resolvedFill;
+  if (
+    !reduced &&
+    !increasedContrast &&
+    !onLens &&
+    !platformMaterial &&
+    (rim || sheen) &&
+    hasNativeLensPaint()
+  ) {
+    return (
+      <View
+        testID={testID}
+        accessible={false}
+        style={[
+          StyleSheet.absoluteFill,
+          geometry,
+          { overflow: 'hidden', opacity: presence },
+          pointerEventsStyle('none'),
+        ]}
+      >
+        <NativeLensPaint
+          geometry={geometry}
+          body={body}
+          dark={isDark}
+          rim={rim}
+          sheen={sheen}
+          floating={floating}
+        />
+      </View>
+    );
+  }
   // Increased contrast: a 1px hairline that holds 3:1 against the body replaces
   // the edge light. A border, not a shadow, so every renderer draws it (OxyOS's
   // host draws no box shadows).
@@ -210,7 +242,6 @@ export const SurfacePaint = memo(function SurfacePaint({
               .join(', '),
           }
         : null;
-  const body = fill === undefined ? 'transparent' : resolvedFill;
   if (
     (Platform.OS === 'ios' || platformMaterial !== null) &&
     floating &&

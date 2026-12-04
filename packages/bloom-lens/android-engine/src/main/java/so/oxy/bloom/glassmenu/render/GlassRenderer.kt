@@ -131,6 +131,9 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     shader.setFloatUniform("halfSize", a.width() / 2f, a.height() / 2f)
     if (inIncoming) shader.setFloatUniform("cornerRadii", shapes.radii[0], shapes.radii[0])
     else shader.setFloatUniform("cornerRadii", state.radiusX, state.radiusY)
+    val corners = state.physicalCorners
+    if (corners == null) shader.setFloatUniform("physicalCorners", -1f, 0f, 0f, 0f)
+    else shader.setFloatUniform("physicalCorners", corners[0], corners[1], corners[2], corners[3])
     val b = if (inSource) shapes.rects[0] else if (state.hasSource) state.source else a
     val bRadius = if (inSource) shapes.radii[0] else state.sourceRadius
     shader.setFloatUniform("secondaryEnabled", if (state.hasSource) 1f else 0f)
@@ -269,6 +272,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     put(state.incoming); put(state.source); put(state.captureBounds)
     put(nodeRect.left.toFloat()); put(nodeRect.top.toFloat()); put(nodeRect.right.toFloat()); put(nodeRect.bottom.toFloat())
     put(if (state.hasSource) 1f else 0f); put(if (state.dark) 1f else 0f)
+    for (corner in 0..3) put(state.physicalCorners?.get(corner) ?: -1f)
     put(state.radiusX); put(state.radiusY); put(state.sourceRadius); put(state.smoothing); put(state.lockedFieldStep)
     put(state.lensHeight); put(state.lensAmount); put(state.lensBand); put(state.materialProgress)
     put(state.surfaceOpacity); put(state.refractionScale); put(state.magnify)
@@ -347,7 +351,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     val fieldWarmed = AtomicBoolean(false)
     val pipelinesWarmed = AtomicBoolean(false)
     const val MorphBlur = 1.2f
-    const val SignatureSize = 38 + GlassShapes.Capacity * 5
+    const val SignatureSize = 42 + GlassShapes.Capacity * 5
     // The shader's member uniforms: a trigger's shapes beyond its first.
     const val MemberSlots = GlassShapes.Capacity - 1
     const val BlurReach = 2f

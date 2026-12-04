@@ -8,6 +8,7 @@
  *
  * NOT VERIFIED: written without an iOS build (no Mac on this machine).
  */
+import { getAppleLens } from '@oxy.so/bloom/surface';
 import type { ComponentType } from 'react';
 import { StyleSheet, View, type ViewProps } from 'react-native';
 import { useTheme, withAlpha, type ThemeColors } from '@oxy.so/bloom/theme';
@@ -17,35 +18,11 @@ import { paletteColor, withSurface } from '../paint';
 import { CONTROL_FILL_OPACITY } from './lens-glass';
 import type { GlassHostProps, PlatformGlass } from './glass-host.types';
 
-interface GlassEffectModule {
-  GlassView: ComponentType<
-    ViewProps & {
-      glassEffectStyle?: 'regular' | 'clear';
-      tintColor?: string;
-      isInteractive?: boolean;
-      colorScheme?: 'light' | 'dark';
-    }
-  >;
-  isLiquidGlassAvailable: () => boolean;
-}
 interface BlurModule {
   BlurView: ComponentType<ViewProps & { intensity?: number; tint?: string }>;
 }
 
-let glassEffect: GlassEffectModule | null | undefined;
 let blur: BlurModule | null | undefined;
-
-function loadGlassEffect(): GlassEffectModule | null {
-  if (glassEffect !== undefined) return glassEffect;
-  glassEffect = null;
-  try {
-    const module = require('expo-glass-effect') as GlassEffectModule;
-    glassEffect = module.isLiquidGlassAvailable() ? module : null;
-  } catch {
-    glassEffect = null;
-  }
-  return glassEffect;
-}
 
 function loadBlur(): BlurModule | null {
   if (blur !== undefined) return blur;
@@ -87,9 +64,10 @@ function tintOf(
 const CAPSULE = 9999;
 
 function LiquidGlass(props: GlassHostProps) {
-  const { GlassView } = loadGlassEffect() as GlassEffectModule;
+  const GlassView = getAppleLens?.()?.GlassView;
   const theme = useTheme();
   const palette = withSurface(theme.colors, props.surface);
+  if (!GlassView) return <View style={props.style}>{props.children}</View>;
   return (
     <GlassView
       glassEffectStyle={GLASS[props.glass.material].iosStyle}
@@ -127,6 +105,6 @@ function BlurGlass(props: GlassHostProps) {
 BlurGlass.displayName = 'BloomBlurGlass';
 
 export function getPlatformGlass(): PlatformGlass {
-  if (loadGlassEffect()) return LiquidGlass;
+  if (getAppleLens?.()) return LiquidGlass;
   return loadBlur() ? BlurGlass : null;
 }

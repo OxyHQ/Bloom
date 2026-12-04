@@ -33,10 +33,13 @@ import expo.modules.kotlin.views.ExpoView
 import kotlin.math.abs
 import kotlin.math.min
 
-class GlassMenuAndroidView(context: Context, appContext: AppContext) : ExpoView(context, appContext), GlassBackdrop.OffPage {
+open class GlassMenuAndroidView(context: Context, appContext: AppContext) : ExpoView(context, appContext), GlassBackdrop.OffPage {
   private val onItemSelect by EventDispatcher<Map<String, Any?>>()
   private val onMenuOpenChange by EventDispatcher<Map<String, Any?>>()
   private val onMenuClosed by EventDispatcher<Map<String, Any?>>()
+
+  // A decorative surface shares the resting material. It never joins a window overlay or takes touches.
+  protected open val paintOnly: Boolean get() = false
 
   private var overlay: GlassMenuOverlay? = null
   private var glassRenderer: Any? = null
@@ -52,12 +55,12 @@ class GlassMenuAndroidView(context: Context, appContext: AppContext) : ExpoView(
   internal var triggerConfig = GlassTriggerConfigRecord()
     set(value) {
       field = value
-      overlay?.invalidate()
+      refreshDrawing()
     }
   internal var config = GlassMenuConfigRecord()
     set(value) {
       field = value
-      overlay?.invalidate()
+      refreshDrawing()
     }
 
   internal val surfaceState = GlassSurfaceState()
@@ -94,12 +97,17 @@ class GlassMenuAndroidView(context: Context, appContext: AppContext) : ExpoView(
   internal var cornerRadius: Float? = null
     set(value) {
       field = value
-      overlay?.invalidate()
+      refreshDrawing()
+    }
+  internal var physicalCorners: List<Float>? = null
+    set(value) {
+      field = value?.takeIf { it.size == 4 }?.map { it.coerceAtLeast(0f) * density }
+      refreshDrawing()
     }
   internal var colorScheme = "auto"
     set(value) {
       field = value
-      overlay?.invalidate()
+      refreshDrawing()
     }
   // The colour the trigger sits on. Set, the view draws its own lens at rest, in its place in the view hierarchy (so
   // a trigger in a scroll is clipped and stacked as the content it belongs to, under the bars), against that colour:
@@ -167,6 +175,7 @@ class GlassMenuAndroidView(context: Context, appContext: AppContext) : ExpoView(
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
+    if (paintOnly) return
     val root = rootView as? ViewGroup ?: return
     overlay = GlassMenuOverlay.obtain(root).also { it.register(this) }
     if (drawsGlass && !inPlace) GlassDevGuard.warnIfInOverscrollScroll(this)
@@ -236,8 +245,8 @@ class GlassMenuAndroidView(context: Context, appContext: AppContext) : ExpoView(
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private fun drawRestInPlace(canvas: Canvas) {
     if (width == 0 || height == 0) return
-    val renderer = restRenderer as? GlassRenderer ?: newRenderer(density).also { restRenderer = it }
-    if (jelly.isSettled && drawRestStill(canvas, renderer)) return
+    if (jelly.isSettled && drawRestStill(canvas)) return
+    val renderer = restingRenderer()
     val node = restNode as? RenderNode ?: RenderNode("GlassMenu.restInPlace").also {
       it.setUseCompositingLayer(true, null)
       restNode = it
@@ -260,11 +269,11 @@ class GlassMenuAndroidView(context: Context, appContext: AppContext) : ExpoView(
   // The settled lens: the still of its look, shared with every trigger that looks the same. False until it has
   // arrived (the view is invalidated then); the live lens is drawn meanwhile.
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-  private fun drawRestStill(canvas: Canvas, renderer: GlassRenderer): Boolean {
+  private fun drawRestStill(canvas: Canvas): Boolean {
     val backdrop = prepareRest()
     val state = surfaceState
     val look = RestLook(
-      restLimits.width(), restLimits.height(), state.radiusX, restBackdrop ?: 0, state.dark, density,
+      restLimits.width(), restLimits.height(), state.radiusX, physicalCorners, restBackdrop ?: 0, state.dark, density,
       config.blur, config.tintColor?.toArgb(), config.tintOpacity, config.saturation, config.refraction, config.rim,
       triggerConfig.blur, triggerConfig.tintColor?.toArgb(), triggerConfig.tintOpacity, triggerConfig.saturation,
       triggerConfig.refraction, triggerConfig.rim,
@@ -275,6 +284,7 @@ class GlassMenuAndroidView(context: Context, appContext: AppContext) : ExpoView(
       val limits = Rect(restLimits)
       SharedStills.acquire(look, limits.width(), limits.height()) { recording ->
         recording.translate(-limits.left.toFloat(), -limits.top.toFloat())
+        val renderer = restingRenderer()
         renderer.prepare(state)
         renderer.drawGlass(recording, backdrop, state, limits)
       }
@@ -286,9 +296,17 @@ class GlassMenuAndroidView(context: Context, appContext: AppContext) : ExpoView(
       restRecorded = false
     }
     canvas.drawBitmap(still, restLimits.left.toFloat(), restLimits.top.toFloat(), null)
-    if (renderer.warmPipelines(canvas)) postInvalidateOnAnimation()
+    if (paintOnly) {
+      // Once the still is ready, a card owns only its share of the texture, not three RuntimeShaders.
+      (restRenderer as? GlassRenderer)?.release()
+      restRenderer = null
+    } else if (restingRenderer().warmPipelines(canvas)) postInvalidateOnAnimation()
     return true
   }
+
+  @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+  private fun restingRenderer(): GlassRenderer =
+    restRenderer as? GlassRenderer ?: newRenderer(density).also { restRenderer = it }
 
   // The resting lens's limits and state, in this view's coordinates, and the fill it samples.
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -311,6 +329,7 @@ class GlassMenuAndroidView(context: Context, appContext: AppContext) : ExpoView(
     val radius = cornerRadiusPx(state.incoming)
     state.radiusX = radius
     state.radiusY = radius
+    state.physicalCorners = physicalCorners
     state.hasSource = false
     state.members.clear()
     state.smoothing = 0f
@@ -328,13 +347,14 @@ class GlassMenuAndroidView(context: Context, appContext: AppContext) : ExpoView(
   // What the resting lens drawn in place looks like: its size, shape, fill, scheme and material. Triggers that agree
   // on all of it draw the same pixels, so they share one still.
   private data class RestLook(
-    val width: Int, val height: Int, val radius: Float, val fill: Int, val dark: Boolean, val density: Float,
+    val width: Int, val height: Int, val radius: Float, val corners: List<Float>?, val fill: Int, val dark: Boolean, val density: Float,
     val blur: Float, val tint: Int?, val tintOpacity: Float?, val saturation: Float, val refraction: Float, val rim: Float,
     val triggerBlur: Float, val triggerTint: Int?, val triggerTintOpacity: Float?, val triggerSaturation: Float,
     val triggerRefraction: Float, val triggerRim: Float,
   )
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+    if (paintOnly) return false
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
         pressX = event.x

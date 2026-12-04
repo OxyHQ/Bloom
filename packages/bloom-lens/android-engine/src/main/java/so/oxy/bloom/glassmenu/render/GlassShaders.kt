@@ -49,6 +49,7 @@ private const val FieldFunctions = SdfFunctions + """
 uniform float2 center;
 uniform float2 halfSize;
 uniform float2 cornerRadii;
+uniform float4 physicalCorners;
 uniform float secondaryEnabled;
 uniform float2 secondaryCenter;
 uniform float2 secondaryHalfSize;
@@ -84,7 +85,15 @@ float3 liquidMemberField(float2 point, float3 first) {
 // The glass's field: the incoming shape, and in a morph the trigger it grows out of (the secondary shape). The
 // trigger's other shapes, if it has any, are drawn where the trigger is: the secondary in a morph, else the incoming.
 float3 liquidAnalyticFieldGradient(float2 point) {
-    float3 a = nativeGlassRoundedField(point - center, halfSize, cornerRadii, 0.5);
+    float2 local = point - center;
+    float2 radii = cornerRadii;
+    if (physicalCorners.x >= 0.0) {
+        float r = local.y < 0.0
+            ? (local.x < 0.0 ? physicalCorners.x : physicalCorners.y)
+            : (local.x < 0.0 ? physicalCorners.z : physicalCorners.w);
+        radii = float2(min(r, min(halfSize.x, halfSize.y)));
+    }
+    float3 a = nativeGlassRoundedField(local, halfSize, radii, 0.5);
     if (secondaryEnabled < 0.5) return liquidMemberField(point, a);
     float3 b = liquidMemberField(point,
         nativeGlassRoundedField(point - secondaryCenter, secondaryHalfSize, secondaryRadii, 0.5));

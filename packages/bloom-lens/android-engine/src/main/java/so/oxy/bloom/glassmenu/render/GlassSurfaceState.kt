@@ -11,6 +11,8 @@ class GlassSurfaceState {
   var lockedFieldStep = 0f
   var radiusX = 0f
   var radiusY = 0f
+  // Physical corners, clockwise by row. The usual uniform or elliptical shape needs no array.
+  var physicalCorners: List<Float>? = null
   val source = RectF()
   var hasSource = false
   var sourceRadius = 0f
