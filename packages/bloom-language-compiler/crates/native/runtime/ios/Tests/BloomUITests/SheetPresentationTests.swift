@@ -28,7 +28,7 @@ private struct SheetFixture: View {
         SwiftUI.VStack {
           SheetProbe(name: "parent").frame(height: 30)
           SwiftUI.Button("Options") { state.child = true }
-            .bloomDetachedSheet(isPresented: $state.child, material: .flat) {
+            .bloomDetachedSheet(isPresented: $state.child, material: .flat, detached: false, showDragIndicator: false, label: "Options") {
               SwiftUI.VStack {
                 SheetProbe(name: "child").frame(height: 40)
                 SwiftUI.Button("Done") { state.child = false }
@@ -71,7 +71,8 @@ private struct SheetFixture: View {
   state.child = true
   try await wait("child", present: true)
   let nested = try #require(probe("child", in: host))
-  #expect(nested.bounds.width > 250, "The sheet uses the screen, even when opened by a small button.")
+  let outer = try #require(probe("parent", in: host))
+  #expect(nested.bounds.width > outer.bounds.width + 25, "The attached child uses the window width outside the detached parent and its small button.")
   state.child = false
   try await Task.sleep(for: .milliseconds(45))
   state.child = true

@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -51,7 +52,8 @@ class DetachedSheetTest {
                   BasicText("Child options", Modifier.fillMaxWidth().height(60.dp)
                     .bloomGlass(GlassValue.regular, 18.dp).clickable { inner.value = true })
                 }
-                BloomSheet(open = inner.value, onOpenChange = { inner.value = it }, material = SheetMaterial.flat) {
+                BloomSheet(open = inner.value, onOpenChange = { inner.value = it }, material = SheetMaterial.flat,
+                  detached = false, showDragIndicator = false, label = "Options") {
                   FloatingRegion {
                     BasicText("Done", Modifier.fillMaxWidth().height(60.dp)
                       .bloomBlur(18.dp).clickable { presses++; inner.value = false })
@@ -101,6 +103,8 @@ class DetachedSheetTest {
       button.performClick()
       checkWindows(2)
       val done = compose.onNodeWithText("Done")
+      compose.onNodeWithContentDescription("Options").assertExists()
+      assertTrue("The attached body is wider than the detached parent", done.fetchSemanticsNode().boundsInWindow.width > bounds.width)
       val flat = snapshot()
       val flatY = (done.fetchSemanticsNode().boundsInWindow.bottom + 7).toInt()
       assertEquals("Flat paints its plain theme fill", flat.getPixel(flat.width / 4, flatY), flat.getPixel(flat.width * 3 / 4, flatY))
