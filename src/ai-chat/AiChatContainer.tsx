@@ -148,7 +148,11 @@ export function AiChatContainerBase({
         }
         bottomBar={
           working || composer ? (
-            <PageFooter safeArea={false} scrim="auto" scrimExtent={composerScrimExtent ?? (floatingChrome ? 'edge' : undefined)}>
+            <PageFooter
+              safeArea={false}
+              scrim="auto"
+              scrimExtent={composerScrimExtent ?? (floatingChrome ? 'edge' : undefined)}
+            >
               <View style={[CHAT_CONTENT_STYLE, { gap: 10 }]}>
                 {working ? <AgentThinking variant="infinity" label={workingLabel} /> : null}
                 {composer}

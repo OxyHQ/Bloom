@@ -27,7 +27,6 @@ import { usePlatformMaterial } from '../platform-surface/context';
 import { useTheme } from '../theme/use-theme';
 import { useInLensBase } from '../floating/lens/native-lens';
 
-
 const WEB_PAINT_CSS = `
 [data-bloom-surface-paint] { isolation: isolate; overflow: clip; overflow-clip-margin: 1px; }
 ${surfaceMaterialCss('[data-bloom-surface-paint]', 'var(--bloom-surface-paint-fill)', 'var(--bloom-surface-paint-transition, background-color 0s)')}
@@ -226,7 +225,13 @@ export const SurfacePaint = memo(function SurfacePaint({
     return (
       <View
         testID={testID}
-        style={[StyleSheet.absoluteFill, geometry, { overflow: 'hidden' }, opacity, pointerEventsStyle('none')]}
+        style={[
+          StyleSheet.absoluteFill,
+          geometry,
+          { overflow: 'hidden' },
+          opacity,
+          pointerEventsStyle('none'),
+        ]}
       >
         <Material
           testID={testID ? `${testID}-material` : undefined}
@@ -241,17 +246,25 @@ export const SurfacePaint = memo(function SurfacePaint({
     );
   }
   // Let the existing native base show through any decoration-only layer it owns.
-  const solid = fill === undefined || body === 'transparent'
-    ? 'transparent' : compositeOnto(body, backing ?? contextBacking);
-  const edge = increasedContrast && rimProp
-    ? { borderWidth: 1, borderColor: surfaceContrastEdge(solid, text) } : undefined;
+  const solid =
+    fill === undefined || body === 'transparent'
+      ? 'transparent'
+      : compositeOnto(body, backing ?? contextBacking);
+  const edge =
+    increasedContrast && rimProp
+      ? { borderWidth: 1, borderColor: surfaceContrastEdge(solid, text) }
+      : undefined;
   return (
     <View
       testID={testID}
       accessible={false}
       style={[
-        StyleSheet.absoluteFill, geometry, { backgroundColor: solid, overflow: 'hidden' },
-        edge, opacity, pointerEventsStyle('none'),
+        StyleSheet.absoluteFill,
+        geometry,
+        { backgroundColor: solid, overflow: 'hidden' },
+        edge,
+        opacity,
+        pointerEventsStyle('none'),
       ]}
     />
   );

@@ -194,7 +194,11 @@ export function LensBase({
       >
         <LensBaseContext.Provider value={handle}>{children}</LensBaseContext.Provider>
       </Menu.Trigger>
-      <Menu.Content fontFamily={menu?.fontFamily} config={menu?.config} anchorClearance={menu?.anchorClearance}>
+      <Menu.Content
+        fontFamily={menu?.fontFamily}
+        config={menu?.config}
+        anchorClearance={menu?.anchorClearance}
+      >
         {menu ? lensRows(menu.rows) : null}
       </Menu.Content>
     </Menu>

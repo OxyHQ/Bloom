@@ -242,16 +242,29 @@ function EditorMenuKeys() {
   const { anchorRef, focusIntent } = useDropdownMenu();
   useEffect(() => {
     const anchor = anchorRef.current as unknown as HTMLElement | null;
-    const dock = anchor?.closest<HTMLElement>('[data-bloom-composer-dock],[data-bloom-composer-pill]');
+    const dock = anchor?.closest<HTMLElement>(
+      '[data-bloom-composer-dock],[data-bloom-composer-pill]',
+    );
     if (!dock) return;
     const keyDown = (event: KeyboardEvent) => {
-      if (event.isComposing || event.keyCode === 229 || event.defaultPrevented ||
-          event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-          !(event.target instanceof HTMLElement) ||
-          !event.target.matches('textarea,input,[contenteditable="true"]')) return;
+      if (
+        event.isComposing ||
+        event.keyCode === 229 ||
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        !(event.target instanceof HTMLElement) ||
+        !event.target.matches('textarea,input,[contenteditable="true"]')
+      )
+        return;
       if (event.key === 'Escape') {
         if (!dismissTopFloatingSurface()) return;
-      } else if (focusIntent && (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'Enter')) {
+      } else if (
+        focusIntent &&
+        (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'Enter')
+      ) {
         focusIntent.request(event.key === 'ArrowUp' ? 'last' : 'first');
       } else return;
       event.preventDefault();

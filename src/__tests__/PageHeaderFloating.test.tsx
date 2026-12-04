@@ -26,7 +26,8 @@ function setWidth(width: number) {
   mockWindowSize({ width, height: 900, scale: 1, fontScale: 1 });
 }
 
-const materialCount = (screen: ReturnType<typeof render>) => screen.UNSAFE_queryAllByType(SurfacePaint.type).length;
+const materialCount = (screen: ReturnType<typeof render>) =>
+  screen.UNSAFE_queryAllByType(SurfacePaint.type).length;
 const opacity = (node: { props: Record<string, unknown> }) =>
   resolvedStyle(node.props.style).opacity;
 

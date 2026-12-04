@@ -32,9 +32,7 @@ jest.mock(
   { virtual: true },
 );
 jest.mock('../lens/menu/components/menu-trigger/menu-trigger', () =>
-  jest.requireActual(
-    '../lens/menu/components/menu-trigger/menu-trigger.android',
-  ),
+  jest.requireActual('../lens/menu/components/menu-trigger/menu-trigger.android'),
 );
 jest.mock('../floating/lens/native-lens', () => {
   const actual = jest.requireActual('../floating/lens/native-lens');

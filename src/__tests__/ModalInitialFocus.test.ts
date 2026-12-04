@@ -1,5 +1,9 @@
 /** @jest-environment jsdom */
-import { firstTabbableWithin, initialFocusWithin, tabbablesWithin } from '../overlay/modal-keyboard';
+import {
+  firstTabbableWithin,
+  initialFocusWithin,
+  tabbablesWithin,
+} from '../overlay/modal-keyboard';
 function rect(top: number, height: number) {
   return {
     top,

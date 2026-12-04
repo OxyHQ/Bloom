@@ -384,7 +384,8 @@ function PageHeaderComponent({
   // that would remain as an empty flex item when a container query hides them.
   useLayoutEffect(() => {
     if (!isWeb || typeof ResizeObserver === 'undefined') return;
-    if (titleAlign === 'center' && (title != null || subtitle != null || titleVisual != null)) return;
+    if (titleAlign === 'center' && (title != null || subtitle != null || titleVisual != null))
+      return;
     const start = startRef.current as unknown as HTMLElement | null;
     if (!start) return;
     const measure = () => {
