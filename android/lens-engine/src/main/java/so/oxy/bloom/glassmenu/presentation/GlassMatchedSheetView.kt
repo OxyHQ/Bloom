@@ -8,6 +8,8 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.RenderNode
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Choreographer
 import android.view.View
 import android.view.ViewGroup
@@ -81,6 +83,7 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     override fun onDraw(canvas: Canvas) = drawPresentation(canvas)
   }
   private var page: GlassBackdrop? = null
+  private val main = Handler(Looper.getMainLooper())
   // Back owns the optical frame until the caller accepts or cancels its close request.
   // The live sheet stays mounted for the complete interactive gesture on either host.
   private enum class BackPreview { Idle, Tracking, Committed }
@@ -202,7 +205,10 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     surface.captureBounds.inset(-48f * density, -48f * density)
     surface.lockedFieldStep = max(5f * density, max(surface.captureBounds.width(), surface.captureBounds.height()) / 64f)
     if (page == null) {
-      root.addView(paintLayer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+      if (paintLayer.parent !== root) {
+        (paintLayer.parent as? ViewGroup)?.removeView(paintLayer)
+        root.addView(paintLayer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+      }
       page = GlassBackdrop.forRoot(pageRoot).also { backdrop ->
         backdrop.register(paintLayer) { if (dark) Color.BLACK else Color.WHITE }
       }
@@ -336,7 +342,12 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
       renderer.release()
     }
     page = null
-    (paintLayer.parent as? ViewGroup)?.removeView(paintLayer)
+    // Detaching an endpoint can release a transition while DecorView is iterating its
+    // children in dispatchDetachedFromWindow. Remove the inert painter after that walk.
+    (paintLayer.parent as? ViewGroup)?.let { parent ->
+      paintLayer.invalidate()
+      main.post { if (page == null && paintLayer.parent === parent) parent.removeView(paintLayer) }
+    }
     sourceNode.discardDisplayList()
     targetNode.discardDisplayList()
   }
