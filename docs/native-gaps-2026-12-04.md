@@ -46,6 +46,28 @@ Checked by compiling a module that names each: `Splash.preventAutoHide()` and
 Everything else a program is likely to use (`Task`, `TaskGroup`, `AsyncStream`, `sleep`, `Math`,
 `Regex`, `Logger`, `Date`, `Pasteboard`, `Storage`, `URL`, `JSON`, `HTTP`) compiles.
 
+### What Oxy has to change on its side for G3 (oxy is not edited here)
+
+* `packages/core/bloom-android` (`OxyHost`: `OxyNativeHost`, `OxyHostAccount`, the `extern native`
+  `OxyPlatform`) has no `Package.bloom`, so there is nothing to put in `.package("OxyHost", path:)`.
+  It needs one (`.module("OxyHost", dependencies: ["OxyCore", "OxyDeviceSession"])` and a
+  `.native("OxyPlatform", kotlin: …)` target beside it). Putting that `.native` target in
+  `packages/core/bloom` instead hits G2 (below): `bloomc build --lib` of core compiles the target's
+  `.bloom` and fails with `cannot find the module ./NativePlatformBridge`.
+* `OxyAccountUI` can then drop its copy of the sign-in types (`SignInService.bloom`) and write
+  `.package("OxyCore", path: "../../core/bloom")` + `import OxyCore`: the module name clash (`B0807`) is
+  a clash between two modules of one program, and the loader now reports it with both packages named.
+* An app imports the modules by naming the package once: `.package("OxyCore", path: …)` and
+  `dependencies: ["OxyCore"]` on the target, then `import OxyCore`, `import OxyDeviceSession` (any
+  `.module` of that package).
+
+### G2: a `.native` target stops the TypeScript library build
+
+Reproduction in `docs/auth/bloom-native-gaps.md` of oxy (`bloomc build . --lib --emit ts` of a package
+with `.native("Platform", kotlin: …)`): `cannot find the module ./NativePlatformBridge (a platform's alternative
+needs --platform)`. Not started: the library build compiles every `.bloom` under the package's directory,
+and a `.native` target's are declarations of Kotlin/Swift functions with no TypeScript.
+
 ### The rest of Oxy G4
 
 * The Swift side: the `.native` target's `swift:` directory is not copied into the generated Swift
