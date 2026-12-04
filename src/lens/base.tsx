@@ -25,6 +25,8 @@
  * link). In its place the lens is under whatever covers it, as the rest of its screen is.
  */
 import { excludeFromPortalBridge } from '../portal/context-bridge';
+import { useScreenChromeBackdrop } from '../blur/blur-target';
+import { useSiblingLensTargetId } from '../surface/use-sibling-lens-target';
 import { LensMaterialProvider } from '../floating/lens/lens-material';
 import { InsideMenuTrigger, LensOriginContext } from '../floating/lens/trigger-context';
 import {
@@ -167,6 +169,8 @@ export function LensBase({
   // On a covered screen the lens is drawn in its place (see the top of this file).
   const localBackdrop = useContext(RestBackdropContext);
   const backdrop = restBackdrop ?? localBackdrop ?? undefined;
+  const chrome = useScreenChromeBackdrop();
+  const targetId = useSiblingLensTargetId(backdrop && !localBackdrop ? chrome : undefined);
   const native = useRef<IMenuHandle | null>(null);
   const [held, setHeld] = useState<Held | null>(null);
   const [pending, setPending] = useState(false);
@@ -208,6 +212,7 @@ export function LensBase({
         cornerRadius={cornerRadius}
         config={trigger}
         restBackdrop={backdrop}
+        backdropTargetId={targetId}
         openOnTap={openOnTap}
         members={members}
         blend={blend}

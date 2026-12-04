@@ -32,6 +32,7 @@ interface INativeMenu {
   triggerConfig?: TMenuTriggerConfig;
   openWithItems?: boolean;
   restBackdrop?: string;
+  backdropTargetId?: number;
   openOnTap?: boolean;
   members?: readonly TMenuGroupMember[];
   blend?: number;

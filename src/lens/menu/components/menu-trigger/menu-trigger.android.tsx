@@ -16,6 +16,7 @@ const MenuTriggerBase: FC<IMenuTrigger> = ({
   openWithItems,
   onMenuClosed,
   restBackdrop,
+  backdropTargetId,
   openOnTap,
   members,
   blend,
@@ -45,6 +46,7 @@ const MenuTriggerBase: FC<IMenuTrigger> = ({
       openWithItems={openWithItems}
       onMenuClosed={onMenuClosed}
       restBackdrop={restBackdrop}
+      backdropTargetId={backdropTargetId}
       openOnTap={openOnTap}
       members={members}
       blend={blend}

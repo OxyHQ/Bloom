@@ -4,10 +4,11 @@ import { resolveSurfaceGeometry } from './resolve-surface-geometry';
 import { SURFACE_SHAPES } from '../design-tokens/shapes';
 import { forwardRef, memo } from 'react';
 import type { ComponentRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { borderRadius } from '../styles/tokens';
 import { SurfaceLevelProvider } from '../styles/surface-levels';
 import { useResolvedSurface } from './use-resolved-surface';
+import { useScreenChromeBackdrop } from '../blur/blur-target';
 import { SurfacePaint } from './SurfacePaint';
 import { useLensFrame, withLens } from '../floating/lens/lens-frame';
 import type { SurfaceProps } from './types';
@@ -70,7 +71,12 @@ const SurfaceComponent = forwardRef<ComponentRef<typeof View>, SurfaceProps>(
     // draws behind the content. In the page's content it is drawn in its place, so it scrolls and
     // clips with the page; drawn by the window, a feed's compose prompt slid over the header and the
     // status bar as the feed scrolled (Mention's Home, Pixel 8a).
-    const frame = useLensFrame(materialProp === 'lens' && backdrop === 'content', style);
+    const chrome = useScreenChromeBackdrop();
+    const usesLens = materialProp === 'lens' && backdrop === 'content';
+    // Screen publishes the sibling context before its native tag attaches. The plate and its
+    // content therefore keep the same host, initial focus and accessibility tree throughout.
+    const sibling = usesLens && Platform.OS === 'android' ? chrome : undefined;
+    const frame = useLensFrame(usesLens && sibling === undefined, style);
     const surface = (
       <View
         {...hostProps}
@@ -88,8 +94,10 @@ const SurfaceComponent = forwardRef<ComponentRef<typeof View>, SurfaceProps>(
           },
         ]}
       >
-        {material.painted && !frame.lens ? (
+        {(material.painted || sibling !== undefined) && !frame.lens ? (
           <SurfacePaint
+            siblingTarget={sibling}
+            neutralSibling={override === undefined}
             rim={rim}
             sheen={sheen}
             fill={material.paintFill}
