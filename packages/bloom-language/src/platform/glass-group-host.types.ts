@@ -23,6 +23,7 @@ export interface SystemGlassGroupInput {
   node: Node;
   blend: number | undefined;
   press: (value: Press | undefined) => (() => void) | undefined;
+  render: (child: Node) => ReactNode;
 }
 
 /**

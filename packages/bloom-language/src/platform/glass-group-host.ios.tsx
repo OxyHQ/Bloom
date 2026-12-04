@@ -7,8 +7,9 @@
  * NOT VERIFIED: written without an iOS build (no Mac on this machine).
  */
 import { type ComponentType, createElement, type ReactNode, useId } from 'react';
+import { View } from 'react-native';
 import { getAppleLens } from '@oxy.so/bloom/surface';
-import { useTheme } from '@oxy.so/bloom/theme';
+import { useReducedTransparency, useTheme } from '@oxy.so/bloom/theme';
 
 import { GLASS } from '../generated/spec.generated';
 import type { GlassValue } from '../glass';
@@ -25,8 +26,9 @@ import type {
 } from './glass-group-host.types';
 
 function LiquidGlassGroup({ blend, style, children }: GlassGroupHostProps) {
+  const reduced = useReducedTransparency();
   const GlassContainer = getAppleLens?.()?.GlassContainer;
-  if (!GlassContainer) return <>{children}</>;
+  if (reduced || !GlassContainer) return <View style={style}>{children}</View>;
   return (
     <GlassContainer spacing={blend} style={style}>
       {children}
@@ -143,16 +145,19 @@ function SwiftGlassGroup({
   gap,
   blend,
   press,
+  renderOpaque,
 }: {
   items: readonly SwiftItem[];
   axis: StackProps['axis'];
   gap: number | undefined;
   blend: number | undefined;
   press: SystemGlassGroupInput['press'];
+  renderOpaque: () => ReactNode;
 }) {
   const { ui, modifiers } = loadSwiftUI() as NonNullable<typeof swift>;
   const theme = useTheme();
   const namespace = useId();
+  if (useReducedTransparency()) return renderOpaque();
   const Stack = axis === 'vertical' ? ui.VStack : ui.HStack;
   return createElement(
     ui.Host,
@@ -199,7 +204,7 @@ function SwiftGlassGroup({
   );
 }
 
-export const systemGlassGroup: SystemGlassGroup = ({ node, blend, press }) => {
+export const systemGlassGroup: SystemGlassGroup = ({ node, blend, press, render }) => {
   if (!loadSwiftUI()) return null;
   const [stack, ...others] = nodesOf(node.children);
   if (stack?.kind !== 'stack' || others.length > 0) return null;
@@ -217,5 +222,6 @@ export const systemGlassGroup: SystemGlassGroup = ({ node, blend, press }) => {
     gap: spacing === undefined ? undefined : resolveSpace(spacing.value as SpaceToken),
     blend,
     press,
+    renderOpaque: () => render(stack),
   });
 };

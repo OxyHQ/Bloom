@@ -8,6 +8,7 @@ import { DARK, LIGHT, withAlpha } from './support/bloom-theme';
 import { act, Glyph, hosts, mount, only, quietRenderer } from './support/mount';
 import { Button, Header, HStack, Icon, Item, Menu, menu, Section, Text } from '../primitives';
 import { clear, regular } from '../glass';
+import { GLASS_OPACITY } from '../generated/spec.generated';
 import { GlassGroup } from '../controls/glass-group';
 import { ToolbarGroup, ToolbarSpacer } from '../controls/toolbar-group';
 import { ConfirmationDialog } from '../controls/confirmation-dialog';
@@ -16,8 +17,10 @@ import { useNamespace } from '../motion/namespace';
 import { RiDeleteBinLine } from '@oxy.so/bloom/icons/RiDeleteBinLine';
 import { RiLinkM } from '@oxy.so/bloom/icons/RiLinkM';
 import { toElement } from '../render';
+import { ReducedTransparencyProvider } from '../../../../src/theme/reduced-transparency';
 // The confirmation dialog's host, as `@oxy.so/bloom-language/confirmation-dialog` loads it.
 import '../platform/confirmation-feature';
+import '../motion/feature';
 
 const host = (name: string) => (props: { children?: ReactNode }) =>
   createElement(name, props, props.children);
@@ -186,6 +189,30 @@ describe('the header is the navigation bar', () => {
 });
 
 describe('glass groups and glass styles on iOS', () => {
+  it('removes the UIKit effects when transparency is reduced and restores the group when it returns', () => {
+    const child = toElement(
+      GlassGroup(
+        HStack(
+          HStack(Text('Tint')).glass(clear.tint('primary', 'medium')),
+          HStack(Text('Plain')).glass(),
+        ),
+      ),
+    );
+    const tree = (reduced: boolean) =>
+      createElement(ReducedTransparencyProvider, { value: reduced }, child);
+    const r = mount(tree(false));
+    expect(hosts(r, 'GlassContainer')).toHaveLength(1);
+    expect(hosts(r, 'GlassView')).toHaveLength(2);
+    act(() => r.update(tree(true)));
+    expect(hosts(r, 'GlassContainer')).toHaveLength(0);
+    expect(hosts(r, 'GlassView')).toHaveLength(0);
+    const surfaces = hosts(r, 'Surface');
+    expect(surfaces).toHaveLength(2);
+    expect(surfaces[0]?.props.fill).toBe(withAlpha(LIGHT.primary as string, GLASS_OPACITY.medium));
+    act(() => r.update(tree(false)));
+    expect(hosts(r, 'GlassContainer')).toHaveLength(1);
+    expect(hosts(r, 'GlassView')).toHaveLength(2);
+  });
   it('a glass group is UIKit’s glass container, its spacing the blend', () => {
     const r = mount(
       toElement(
@@ -252,21 +279,39 @@ describe('toolbar groups in the system bar', () => {
   });
 });
 
-describe('a group of glass icon buttons is SwiftUI’s own glass', () => {
-  function Tools({ erasing }: { erasing: boolean }) {
-    const ns = useNamespace();
-    return toElement(
-      GlassGroup(
-        HStack(
-          Button(Icon(RiLinkM)).label('Link').glass().glassID('link', ns),
-          erasing
-            ? Button(Icon(RiDeleteBinLine)).label('Erase').glass().glassID('erase', ns)
-            : null,
-        ).spacing('xl'),
-      ).blend('xl'),
-    );
-  }
+function Tools({ erasing, press }: { erasing: boolean; press?: () => void }) {
+  const ns = useNamespace();
+  return toElement(
+    GlassGroup(
+      HStack(
+        Button(Icon(RiLinkM))
+          .label('Link')
+          .onPress(() => press?.())
+          .glass()
+          .glassID('link', ns),
+        erasing ? Button(Icon(RiDeleteBinLine)).label('Erase').glass().glassID('erase', ns) : null,
+      ).spacing('xl'),
+    ).blend('xl'),
+  );
+}
 
+describe('a group of glass icon buttons is SwiftUI’s own glass', () => {
+  it('keeps an actionable labelled button and removes the SwiftUI glass group under reduced transparency', () => {
+    const press = jest.fn();
+    const r = mount(
+      createElement(
+        ReducedTransparencyProvider,
+        { value: true },
+        createElement(Tools, { erasing: false, press }),
+      ),
+    );
+    expect(hosts(r, 'SwiftGlassEffectContainer')).toHaveLength(0);
+    expect(hosts(r, 'GlassView')).toHaveLength(0);
+    const button = only(r, 'BloomButton');
+    expect(button.props.accessibilityLabel).toBe('Link');
+    act(() => button.props.onPress());
+    expect(press).toHaveBeenCalledTimes(1);
+  });
   it('each button has glassEffect and its glassEffectId in the group’s namespace', () => {
     const r = mount(createElement(Tools, { erasing: true }));
     expect(only(r, 'SwiftGlassEffectContainer').props.spacing).toBe(resolveSpace('xl'));

@@ -32,7 +32,12 @@ const GLASS_GROUPS: Record<GlassGroupKind, ControlRenderer> = {
     const blend = d.own('blend')?.value;
     const points = blend === undefined ? undefined : resolveSpace(blend as SpaceToken);
     // iOS: a group of glass icon buttons is SwiftUI's own glass, morphing by `glassID`.
-    const system = systemGlassGroup?.({ node: d.node, blend: points, press: d.press });
+    const system = systemGlassGroup?.({
+      node: d.node,
+      blend: points,
+      press: d.press,
+      render: d.render,
+    });
     if (system) return d.around(system);
     const host = getPlatformGlassGroup();
     const props = d.props();

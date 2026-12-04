@@ -27,6 +27,7 @@ export function useThemePaint(): ThemeColors {
   return useContext(PaintContext);
 }
 export { parseRgb, withAlpha } from '../../../../../src/theme/color-utils';
+export { useReducedTransparency } from '../../../../../src/theme/reduced-transparency';
 
 /**
  * The theme's RGB palette when a test paints with another one: a web prepaint,

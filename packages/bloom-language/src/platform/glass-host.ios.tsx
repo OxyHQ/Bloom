@@ -1,7 +1,6 @@
 /** UIKit Liquid Glass where linked and supported. The shared Surface paints older binaries. */
-import { getAppleLens } from '@oxy.so/bloom/surface';
-import { View } from 'react-native';
-import { useTheme, withAlpha, type ThemeColors } from '@oxy.so/bloom/theme';
+import { getAppleLens, Surface } from '@oxy.so/bloom/surface';
+import { useReducedTransparency, useTheme, withAlpha, type ThemeColors } from '@oxy.so/bloom/theme';
 
 import { GLASS, GLASS_OPACITY } from '../generated/spec.generated';
 import { paletteColor, withSurface } from '../paint';
@@ -35,12 +34,20 @@ const CAPSULE = 9999;
 function LiquidGlass(props: GlassHostProps) {
   const GlassView = getAppleLens?.()?.GlassView;
   const theme = useTheme();
+  const reduced = useReducedTransparency();
   const palette = withSurface(theme.colors, props.surface);
-  if (!GlassView) return <View style={props.style}>{props.children}</View>;
+  const tint = tintOf(props, palette);
+  if (reduced || !GlassView) {
+    return (
+      <Surface fill={tint} radius={props.radius ?? CAPSULE} style={props.style}>
+        {props.children}
+      </Surface>
+    );
+  }
   return (
     <GlassView
       glassEffectStyle={GLASS[props.glass.material].iosStyle}
-      tintColor={tintOf(props, palette)}
+      tintColor={tint}
       isInteractive={props.interactive}
       colorScheme={theme.isDark ? 'dark' : 'light'}
       style={[props.style, { borderRadius: props.radius ?? CAPSULE }]}
