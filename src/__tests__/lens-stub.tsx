@@ -22,6 +22,7 @@ import type { Lens, LensMenu, LensRow } from '../floating/lens/native-lens';
 export interface StubItem {
   id: string;
   title: string;
+  subtitle?: string;
   checked?: boolean;
   destructive?: boolean;
   disabled?: boolean;
@@ -59,6 +60,7 @@ function toItem(row: LensRow): StubItem {
       return {
         id: row.id,
         title: row.title,
+        subtitle: row.subtitle,
         checked: row.checked,
         destructive: row.destructive,
         disabled: row.disabled,

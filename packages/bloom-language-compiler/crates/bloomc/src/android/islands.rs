@@ -22,7 +22,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::autolink;
+use super::{autolink, hybrid::ExpoLink};
 use crate::project::{Package, write};
 
 /// The library's Gradle project and its dependency name (`:bloom-islands`).
@@ -121,6 +121,7 @@ import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.facebook.react.BaseReactPackage
+import com.facebook.react.ViewManagerOnDemandReactPackage
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReactApplicationContext
@@ -141,7 +142,7 @@ import so.oxy.bloom.ui.PressAnchor
 import so.oxy.bloom.ui.DEFAULT_PRESET
 
 /** Registers the `BloomIsland` view and the `BloomIslands` module (autolinked by `bloom build android`). */
-class BloomIslandPackage : BaseReactPackage() {
+class BloomIslandPackage : BaseReactPackage(), ViewManagerOnDemandReactPackage {
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
     if (name == NativeBloomIslandsSpec.NAME) BloomIslandsModule(reactContext) else null
 
@@ -158,6 +159,12 @@ class BloomIslandPackage : BaseReactPackage() {
         )
     )
   }
+
+  override fun getViewManagerNames(reactContext: ReactApplicationContext): Collection<String> =
+    listOf(BloomIslandViewManager.NAME)
+
+  override fun createViewManager(reactContext: ReactApplicationContext, viewManagerName: String): ViewManager<in Nothing, in Nothing>? =
+    if (viewManagerName == BloomIslandViewManager.NAME) BloomIslandViewManager() else null
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<in Nothing, in Nothing>> =
     listOf(BloomIslandViewManager())
@@ -657,25 +664,26 @@ pub const LENS_ENGINE_PROJECT: &str = ":oxy.so-bloom-lens-engine";
 /// The engine's Kotlin package root, as the native backend writes it beside the runtime.
 pub const LENS_ENGINE_SOURCES: &str = "so/oxy/bloom/glassmenu";
 
-/// What the islands take the lens engine from: the app's `@oxy.so/bloom-lens` (its engine
-/// project, linked by Expo autolinking) when it has one, else the engine's sources the native
-/// backend wrote beside the runtime. An app with both would have the engine's classes twice.
-fn lens_engine(package_root: &Path) -> Result<bool, String> {
-    let Some(lens) = package_root
-        .ancestors()
-        .map(|d| d.join("node_modules/@oxy.so/bloom-lens"))
-        .find(|p| p.join("package.json").is_file())
+/// Use the Gradle engine only when Expo links Lens. The autolinker resolves nested installs
+/// under Bloom and package-manager virtual stores, and honours the app's exclusions.
+fn use_linked_lens(kotlin: &Path, expo: Option<&ExpoLink>) -> Result<bool, String> {
+    const LENS: &str = "@oxy.so/bloom-lens";
+    let Some(lens) = expo.and_then(|link| link.modules.get(LENS).filter(|_| link.linked.contains(LENS)))
     else {
         return Ok(false);
     };
-    if lens.join("android-engine/build.gradle").is_file() {
-        return Ok(true);
+    if !lens.join("android-engine/build.gradle").is_file() {
+        return Err(format!(
+            "{} predates its engine project (android-engine): update @oxy.so/bloom-lens so the app and its islands share one engine",
+            lens.display()
+        ));
     }
-    Err(format!(
-        "{} predates its engine project (android-engine): the islands' material draws through the same lens engine, \
-         so update @oxy.so/bloom-lens (its classes would be in the app twice)",
-        lens.display()
-    ))
+    let sources = kotlin.join(LENS_ENGINE_SOURCES);
+    match std::fs::remove_dir_all(&sources) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Err(e) => Err(format!("remove {} before linking the Lens engine: {e}", sources.display())),
+    }
 }
 
 /// The library's `build.gradle`; `lens_project`: the lens engine comes from bloom-lens's project.
@@ -732,7 +740,11 @@ dependencies {{
 
 /// Writes `:bloom-islands` for the package's islands and returns it as a library to link, or
 /// `None` when it marks none.
-pub fn write_library(build: &Path, package: &Package) -> Result<Option<autolink::Library>, String> {
+pub fn write_library(
+    build: &Path,
+    package: &Package,
+    expo: Option<&ExpoLink>,
+) -> Result<Option<autolink::Library>, String> {
     let islands = islands(package);
     if islands.is_empty() {
         return Ok(None);
@@ -779,10 +791,7 @@ pub fn write_library(build: &Path, package: &Package) -> Result<Option<autolink:
         ));
     }
     // The lens engine once: bloom-lens's project when the app links it, the written sources else.
-    let lens_project = lens_engine(&package.root)?;
-    if lens_project {
-        let _ = std::fs::remove_dir_all(kotlin.join(LENS_ENGINE_SOURCES));
-    }
+    let lens_project = use_linked_lens(&kotlin, expo)?;
     let generated = kotlin.join(PACKAGE.replace('.', "/"));
     write(&generated.join("IslandRegistry.kt"), &registry(&package.manifest.name, &islands))?;
     write(&generated.join("BloomIslandPackage.kt"), &package_source())?;
@@ -906,16 +915,35 @@ mod tests {
         assert!(with.contains("  implementation project(\":oxy.so-bloom-lens-engine\")\n}"), "{with}");
         assert!(!build_gradle_with(Path::new("/b/k"), false).contains("bloom-lens-engine"));
         let dir = std::env::temp_dir().join(format!("bloomc-lens-{}", std::process::id()));
-        let app = dir.join("app");
-        std::fs::create_dir_all(&app).unwrap();
-        assert_eq!(lens_engine(&app), Ok(false), "no bloom-lens: the written sources");
-        let lens = dir.join("node_modules/@oxy.so/bloom-lens");
+        let kotlin = dir.join("build/kotlin");
+        let sources = kotlin.join(LENS_ENGINE_SOURCES);
+        std::fs::create_dir_all(&sources).unwrap();
+        let painter = sources.join("Lens.kt");
+        std::fs::write(&painter, "// native backend output").unwrap();
+        assert_eq!(use_linked_lens(&kotlin, None), Ok(false));
+        assert!(painter.exists(), "a standalone build keeps its engine");
+
+        let name = "@oxy.so/bloom-lens".to_owned();
+        let lens = dir.join("node_modules/@oxy.so/bloom/node_modules/@oxy.so/bloom-lens");
+        let mut expo = ExpoLink {
+            modules: [(name.clone(), lens.clone())].into(),
+            linked: Default::default(),
+            excluded: [name.clone()].into(),
+            allowed: Default::default(),
+            gradle_plugin: dir.join("plugin"),
+            project_root: dir.clone(),
+        };
         std::fs::create_dir_all(&lens).unwrap();
         std::fs::write(lens.join("package.json"), "{}").unwrap();
-        assert!(lens_engine(&app).unwrap_err().contains("predates its engine project"));
+        assert_eq!(use_linked_lens(&kotlin, Some(&expo)), Ok(false));
+        assert!(painter.exists(), "an installed but excluded module adds no Gradle engine");
+        expo.excluded.clear();
+        expo.linked.insert(name);
+        assert!(use_linked_lens(&kotlin, Some(&expo)).unwrap_err().contains("predates its engine project"));
         std::fs::create_dir_all(lens.join("android-engine")).unwrap();
         std::fs::write(lens.join("android-engine/build.gradle"), "").unwrap();
-        assert_eq!(lens_engine(&app), Ok(true));
+        assert_eq!(use_linked_lens(&kotlin, Some(&expo)), Ok(true));
+        assert!(!sources.exists(), "the linked project is the only copy of the Lens classes");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -941,7 +969,14 @@ mod tests {
     #[test]
     fn the_package_hosts_an_island_in_a_compose_view() {
         let text = package_source();
-        assert!(text.contains("class BloomIslandPackage : BaseReactPackage()"), "{text}");
+        assert!(text.contains("BaseReactPackage(), ViewManagerOnDemandReactPackage"), "{text}");
+        assert!(text.contains("listOf(BloomIslandViewManager.NAME)"), "{text}");
+        assert!(
+            text.contains(
+                "if (viewManagerName == BloomIslandViewManager.NAME) BloomIslandViewManager() else null"
+            ),
+            "{text}"
+        );
         assert!(text.contains("const val NAME = \"BloomIsland\""), "{text}");
         assert!(text.contains("@ReactProp(name = \"island\")"), "{text}");
         // React Native drops a child's `requestLayout`: the island measures itself.

@@ -538,7 +538,7 @@ html,body{margin:0;min-height:100%;background:var(--background);color:var(--fore
 button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer}
 .bl-v,.bl-h,.bl-z{display:flex;flex-direction:column;align-items:stretch;flex-shrink:0;min-width:0;min-height:0;box-sizing:border-box;position:relative}
 .bl-h{flex-direction:row}
-.bl-z{display:grid}
+.bl-z{display:grid;place-items:center}
 .bl-z>*{grid-area:1 / 1}
 .bl-spacer{flex:1 1 0;min-width:0;min-height:0}
 .bl-divider{align-self:stretch;flex:none;height:1px;background:var(--border)}

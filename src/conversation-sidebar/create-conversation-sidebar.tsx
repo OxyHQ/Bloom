@@ -14,7 +14,8 @@ import { MULTI_AGENT_CHAT_MESSAGES } from '../multi-agent-chat/messages';
 import { Sidebar, SidebarToolbar } from '../sidebar';
 import { IS_WEB } from '../styles/platform';
 import { createTokenStyles, useColorTokens } from '../theme/color-tokens';
-import { TYPE_SCALE, Text } from '../typography';
+import { Text } from '../typography';
+import { MenuRowCopy } from '../floating/menu-row-copy';
 import type { ConversationSidebarProps } from './types';
 
 interface ConversationSidebarComponents {
@@ -31,7 +32,6 @@ const styles = StyleSheet.create({
   createMenu: { width: 323, borderRadius: 20, padding: 6 },
   // Longhands: a desktop row's own geometry is longhand, and a shorthand loses to it.
   createRow: { borderRadius: 14, paddingTop: 8, paddingRight: 8, paddingBottom: 8, paddingLeft: 8 },
-  createCopy: { flex: 1, minWidth: 0, flexDirection: 'column' },
   noShadow: { boxShadow: 'none' },
 });
 
@@ -45,8 +45,6 @@ const useStyles = createTokenStyles((t) => ({
   },
   toolHostPressed: { backgroundColor: t.accent },
   createHost: { backgroundColor: t.primary, color: WHITE },
-  createLabel: { ...TYPE_SCALE['body-medium'], color: t.foreground },
-  createDescription: { ...TYPE_SCALE['body-2-medium'], color: t.mutedForeground },
   // The class's 14px size lost to Text's own; its line height and weight held.
   empty: {
     paddingInline: 8,
@@ -166,12 +164,7 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
                 style={styles.createRow}
                 leading={option.leading}
               >
-                <View style={styles.createCopy}>
-                  <Text style={themed.createLabel}>{option.label}</Text>
-                  {option.description ? (
-                    <Text style={themed.createDescription}>{option.description}</Text>
-                  ) : null}
-                </View>
+                <MenuRowCopy title={option.label} subtitle={option.description} />
               </D.DropdownMenuItem>
             ))}
           </D.DropdownMenuContent>

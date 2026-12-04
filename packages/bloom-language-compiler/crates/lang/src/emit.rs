@@ -6203,8 +6203,10 @@ impl<'a> Emitter<'a> {
                 let name = param_name(i, &p.name.name);
                 match ty {
                     Ty::Foreign(ref path) if path.is_empty() => name,
-                    // A view: where it is passed says which (TS's `V extends ViewModifiers<V>`).
-                    Ty::Var(_) | Ty::Unknown | Ty::View(None) => name,
+                    // A view: where it is passed says which (TS's `V extends ViewModifiers<V>`); a
+                    // `.when(c) { v in … }` variant's is the node it is on (`(variant: Self) => Self`),
+                    // which `Child` would widen.
+                    Ty::Var(_) | Ty::Unknown | Ty::View(_) => name,
                     // `reduce(into:)`'s result, written in place (`crate::cow`): TS's mutable type.
                     _ if self.owned_local(p.name.span).is_some() => {
                         format!("{name}: {}", self.ts_mutable(&ty))
@@ -7850,8 +7852,14 @@ impl<'a> Emitter<'a> {
                 self.string(&[StrPart::Interp(value)])
             }
             CallRes::Convert { int } => {
-                let value = call.args.first().map_or(Frag::of("0"), |a| self.expr(&a.value));
-                if int { value.wrap("Math.trunc(", ")") } else { value }
+                let Some(arg) = call.args.first() else { return Frag::of("0") };
+                if int {
+                    self.expr(&arg.value).wrap("Math.trunc(", ")")
+                } else {
+                    // A widening conversion vanishes in JS. Keep the operand's grouping
+                    // when its enclosing operator binds more tightly than the argument.
+                    self.operand(&arg.value)
+                }
             }
             // `Task.yield()`: a promise that settles on the next microtask.
             CallRes::TaskYield => Frag::of("Promise.resolve()"),

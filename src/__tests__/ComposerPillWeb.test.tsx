@@ -268,6 +268,33 @@ it('docks chat attachments and the idle microphone outside its capsule, with emo
   expect(container.querySelector(mic)?.closest('[inert]')).toBeTruthy();
 });
 
+it('retains the active mic and input focus as dictation inserts a transcript', () => {
+  const draft = (value: string, voiceState: 'idle' | 'recording' | 'transcribing') =>
+    mount(
+      <ComposerPill
+        layout="chat"
+        value={value}
+        voiceState={voiceState}
+        emptyAction={<button type="button" data-testid="empty-action" />}
+      />,
+    );
+  const active = (side: string) =>
+    container.querySelector(`[data-bloom-composer-action="${side}"]:not([inert])`);
+  draft('', 'recording');
+  const input = field();
+  act(() => input.focus());
+  expect(active('inside')?.querySelector('[data-testid="empty-action"]')).toBeTruthy();
+  const microphone = active('outside')?.querySelector('button');
+  expect(microphone).toBeTruthy();
+  draft('Dictated text', 'transcribing');
+  expect(active('outside')?.querySelector('button')).toBe(microphone);
+  expect(active('inside')).toBeNull();
+  draft('Dictated text', 'idle');
+  expect(active('inside')?.querySelector('[aria-label="Send message"]')).toBeTruthy();
+  expect(active('outside')).toBeNull();
+  expect(document.activeElement).toBe(input);
+});
+
 it('reverses a live action swap and releases the departing control after its motion', () => {
   jest.useFakeTimers();
   try {
