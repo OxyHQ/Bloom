@@ -14,6 +14,13 @@ import { TabBar, TabBarButton } from '../tab-bar';
 import { RiSearchLine } from '../icons/remix/RiSearchLine';
 import { RiFilterLine } from '../icons/remix/RiFilterLine';
 import { Surface } from '../surface/Surface';
+import { AddMenu } from '../composer-panel/AddMenu';
+import { ComposerDropdownContext } from '../composer-panel/context';
+import { resolveComposerPalette } from '../composer-panel/shared';
+import { useTheme } from '../theme/use-theme';
+import * as Dropdown from '../dropdown-menu';
+import { lensRows } from '../../packages/bloom-lens/src/rows';
+import { parseMenuContent } from '../../packages/bloom-lens/src/menu/utils/parse-menu-content.util';
 import { ComposerPopover } from '../composer-panel/ComposerPopover';
 import { BlurWindow } from '../blur';
 import { act, fireEvent, render } from '@testing-library/react-native';
@@ -226,6 +233,85 @@ describe('a lens trigger', () => {
     expect(props()?.lens).toBe(true);
     expect(props()?.triggerConfig).toMatchObject({ tintOpacity: LENS_FILL_TINT });
     expect(LENS_FILL_TINT).toBe(0.8);
+  });
+});
+
+describe.each([false, true])('the composer add trigger (attachment disc %s)', (disc) => {
+  it('gives the native menu its actual artwork, grouped actions and selectable submenus', () => {
+    const choose = jest.fn();
+    const groups = [
+      {
+        label: 'Attach',
+        rows: [
+          { id: 'photo', label: 'Photos', icon: RiSearchLine },
+          { id: 'file', label: 'Files', disabled: true },
+        ],
+      },
+      {
+        label: 'Tools',
+        rows: [{ id: 'search', label: 'Research', description: 'Search the web', checked: false }],
+      },
+      {
+        label: 'Apps',
+        submenu: true,
+        icon: RiFilterLine,
+        rows: [
+          {
+            id: 'calendar',
+            label: 'Calendar',
+            checked: true,
+            image: <View testID="connector-image" />,
+          },
+        ],
+      },
+    ];
+    function ComposerMenu() {
+      const palette = resolveComposerPalette(useTheme());
+      return (
+        <ComposerDropdownContext.Provider value={Dropdown}>
+          <AddMenu
+            attachmentDisc={disc}
+            groups={groups}
+            onSelect={choose}
+            palette={palette}
+            labels={{ add: 'Add', addMenu: 'Add to the message' }}
+            testID="attachments"
+          />
+        </ComposerDropdownContext.Provider>
+      );
+    }
+    const screen = wrap(<ComposerMenu />);
+    expect(screen.getByTestId('native-lens')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Add'));
+    expect(lens.handle.open).toHaveBeenCalledTimes(1);
+    const { items, icons, handlers } = parseMenuContent({ children: lensRows(lens.rows) }, 'light');
+    expect(items.map((item) => item.title)).toEqual([
+      'Attach',
+      'Photos',
+      'Files',
+      '',
+      'Tools',
+      'Research',
+      '',
+      'Apps',
+    ]);
+    expect(items[2]).toMatchObject({ disabled: true });
+    expect(items[5]).toMatchObject({ subtitle: 'Search the web', checked: false });
+    const app = items[7]?.items?.[0];
+    expect(app).toMatchObject({ title: 'Calendar', checked: true });
+    expect(icons).toHaveLength(3);
+    expect(icons[items[1]?.iconSlot ?? -1]).toMatchObject({ type: RiSearchLine });
+    expect(icons[items[7]?.iconSlot ?? -1]).toMatchObject({ type: RiFilterLine });
+    expect(icons[app?.iconSlot ?? -1]).toMatchObject({
+      props: { children: { props: { testID: 'connector-image' } } },
+    });
+    act(() => {
+      handlers[items[1]?.id ?? '']?.();
+      handlers[items[5]?.id ?? '']?.();
+      handlers[app?.id ?? '']?.();
+    });
+    expect(choose.mock.calls).toEqual([['photo'], ['search'], ['calendar']]);
+    expect(screen.queryByTestId('attachments-panel')).toBeNull();
   });
 });
 

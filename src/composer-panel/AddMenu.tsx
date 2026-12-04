@@ -22,6 +22,7 @@ import type {
   ComposerPanelAddMenuRow,
   ComposerPanelLabels,
 } from './types';
+import { MenuRowCopy } from '../floating/menu-row-copy';
 import { InlineAside } from './InlineAside';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 
@@ -33,7 +34,7 @@ interface AddMenuProps {
   palette: ComposerPalette;
   groups: ReadonlyArray<ComposerPanelAddMenuGroup>;
   onSelect?: (rowId: string) => void;
-  labels: Required<ComposerPanelLabels>;
+  labels: Required<Pick<ComposerPanelLabels, 'add' | 'addMenu'>>;
   testID?: string;
 }
 
@@ -115,20 +116,12 @@ export function AddMenu({
         side="top"
         align="start"
         sideOffset={8}
-        nativeFallback="anchored"
         alignRows
         testID={testID ? `${testID}-panel` : undefined}
         style={{ width: ADD_PANEL_WIDTH }}
       >
         {groups.map((group, index) => {
-          const rows = group.rows.map((row) => (
-            <AddMenuRow
-              key={row.id}
-              row={row}
-              palette={palette}
-              onSelect={() => onSelect?.(row.id)}
-            />
-          ));
+          const rows = group.rows.map((row) => renderAddMenuRow(D, row, palette, onSelect));
           const Icon = group.icon;
           return (
             <React.Fragment key={group.label}>
@@ -143,9 +136,7 @@ export function AddMenu({
                     }
                     accessibilityLabel={group.label}
                   >
-                    <Text variant="body-medium" numberOfLines={1} style={{ color: palette.text }}>
-                      {group.label}
-                    </Text>
+                    {group.label}
                   </D.DropdownMenuSubTrigger>
                   <D.DropdownMenuSubContent label={group.label}>{rows}</D.DropdownMenuSubContent>
                 </D.DropdownMenuSub>
@@ -173,17 +164,13 @@ export function AddMenu({
   );
 }
 
-/** One row: its label with the description inline, after the icon (or artwork) that leads it. */
-function AddMenuRow({
-  row,
-  palette,
-  onSelect,
-}: {
-  row: ComposerPanelAddMenuRow;
-  palette: ComposerPalette;
-  onSelect: () => void;
-}) {
-  const D = useComposerDropdown();
+/** Build dropdown primitives here so Lens can read the rows before the native trigger opens. */
+function renderAddMenuRow(
+  D: ReturnType<typeof useComposerDropdown>,
+  row: ComposerPanelAddMenuRow,
+  palette: ComposerPalette,
+  onSelect: AddMenuProps['onSelect'],
+) {
   const Icon = row.icon;
   const iconSize = row.iconSize ?? 20;
   const leading = row.image ? (
@@ -199,17 +186,24 @@ function AddMenuRow({
       ) : null}
     </Text>
   );
+  const body = (
+    <MenuRowCopy title={row.label} subtitle={row.description}>
+      {text}
+    </MenuRowCopy>
+  );
+  const select = () => onSelect?.(row.id);
   const name = row.description ? `${row.label} ${row.description}` : row.label;
 
   if (row.checked === undefined) {
     return (
       <D.DropdownMenuItem
+        key={row.id}
         leading={leading}
         accessibilityLabel={name}
         disabled={row.disabled}
-        onPress={onSelect}
+        onPress={select}
       >
-        {text}
+        {body}
       </D.DropdownMenuItem>
     );
   }
@@ -217,15 +211,16 @@ function AddMenuRow({
   // label has taken its width (a long label truncates rather than pushing the state off the row).
   return (
     <D.DropdownMenuCheckboxItem
+      key={row.id}
       checked={row.checked}
-      onCheckedChange={onSelect}
+      onCheckedChange={select}
       indicatorPosition="trailing"
       leading={leading}
       accessibilityLabel={name}
       disabled={row.disabled}
       testID={`bloom-row-${row.id}`}
     >
-      {text}
+      {body}
     </D.DropdownMenuCheckboxItem>
   );
 }
