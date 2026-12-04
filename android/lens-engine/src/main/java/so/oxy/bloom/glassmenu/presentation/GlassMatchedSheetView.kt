@@ -3,6 +3,7 @@ package so.oxy.bloom.glassmenu.presentation
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.RenderNode
@@ -61,7 +62,8 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
   private val xy = IntArray(2)
   private val base = IntArray(2)
   private val offset = IntArray(2)
-  private val sourceNode = RenderNode("BloomSheet.source")
+  private val sourceOutline = Path()
+  private val sourceNode = RenderNode("BloomSheet.source").apply { clipToBounds = false }
   private val targetNode = RenderNode("BloomSheet.destination")
   private var source: View? = null
   private var target: View? = null
@@ -299,8 +301,19 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     canvas.translate((base[0] - offset[0]).toFloat(), (base[1] - offset[1]).toFloat())
     try {
       renderer.prepare(surface)
-      renderer.drawGlass(canvas, backdrop, surface, limits)
       place(sourceNode, surface.source, frame.sourceZoom, frame.sourceOpacity)
+      if (sourceNode.alpha > 0f) {
+        // A source can draw beyond its measured control (for example an animated light).
+        // Only its exterior belongs behind the glass. Its label and face stay in the
+        // refracted foreground and the incoming sheet still clips its own contents.
+        val exterior = canvas.save()
+        sourceOutline.rewind()
+        sourceOutline.addRoundRect(surface.source, surface.sourceRadius, surface.sourceRadius, Path.Direction.CW)
+        canvas.clipOutPath(sourceOutline)
+        canvas.drawRenderNode(sourceNode)
+        canvas.restoreToCount(exterior)
+      }
+      renderer.drawGlass(canvas, backdrop, surface, limits)
       place(targetNode, surface.incoming, frame.contentZoom, min(frame.rowsOpacity, frame.contentProgress))
       renderer.drawForeground(canvas, surface, true, frame.portalBlur) { c ->
         if (sourceNode.alpha > 0f) c.drawRenderNode(sourceNode)

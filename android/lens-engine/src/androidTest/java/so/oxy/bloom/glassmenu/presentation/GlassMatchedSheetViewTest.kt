@@ -2,7 +2,12 @@ package so.oxy.bloom.glassmenu.presentation
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
 import android.os.Bundle
 import android.view.View
 import android.widget.FrameLayout
@@ -27,6 +32,82 @@ class MatchedSheetTestActivity : Activity() {
 @SdkSuppress(minSdkVersion = 33)
 @RunWith(AndroidJUnit4::class)
 class GlassMatchedSheetViewTest {
+  @Test fun capturedOriginKeepsItsExteriorPaintUntilItFadesWithTheSource() {
+    val context = InstrumentationRegistry.getInstrumentation().context
+    val intent = Intent(context, MatchedSheetTestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    ActivityScenario.launch<MatchedSheetTestActivity>(intent).use { scenario ->
+      lateinit var source: FrameLayout
+      lateinit var sheet: View
+      lateinit var overlay: GlassMatchedSheetView
+      val open = CountDownLatch(1)
+      val point = IntArray(2)
+      scenario.onActivity { activity ->
+        val root = FrameLayout(activity).apply { setBackgroundColor(Color.BLACK); clipChildren = false }
+        activity.setContentView(root)
+        source = FrameLayout(activity).apply { clipChildren = false }
+        // Like an authored button light, the child is larger than its logical origin.
+        source.addView(View(activity).apply { setBackgroundColor(Color.MAGENTA) },
+          FrameLayout.LayoutParams(144, 88).apply { leftMargin = -12; topMargin = -12 })
+        source.addView(View(activity).apply { setBackgroundColor(Color.RED) }, FrameLayout.LayoutParams(120, 64))
+        root.addView(source, FrameLayout.LayoutParams(120, 64).apply { leftMargin = 70; topMargin = 130 })
+        sheet = View(activity).apply { setBackgroundColor(Color.BLUE); alpha = 0f }
+        root.addView(sheet, FrameLayout.LayoutParams(250, 320).apply { leftMargin = 130; topMargin = 330 })
+        overlay = GlassMatchedSheetView(activity)
+        root.addView(overlay)
+      }
+
+      fun sample(x: Int = 60, y: Int = -7): Int {
+        val ready = CountDownLatch(1)
+        val image = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        var status = -1
+        scenario.onActivity { activity ->
+          source.getLocationInWindow(point)
+          val left = point[0] + x
+          val top = point[1] + y
+          PixelCopy.request(activity.window, Rect(left, top, left + 1, top + 1), image,
+            { result -> status = result; ready.countDown() }, Handler(Looper.getMainLooper()))
+        }
+        assertTrue(ready.await(3, TimeUnit.SECONDS))
+        assertEquals(PixelCopy.SUCCESS, status)
+        return image.getPixel(0, 0).also { image.recycle() }
+      }
+      fun isLight(color: Int) = Color.red(color) > 180 && Color.blue(color) > 180 && Color.green(color) < 35
+      fun awaitColor(message: String, check: (Int) -> Boolean) {
+        val until = android.os.SystemClock.elapsedRealtime() + 2000
+        var color: Int
+        do {
+          color = sample()
+          if (check(color)) return
+          Thread.sleep(20)
+        } while (android.os.SystemClock.elapsedRealtime() < until)
+        assertTrue("$message: pixel was ${Integer.toHexString(color)}", check(color))
+      }
+      awaitColor("Live control paints seven pixels outside the logical button", ::isLight)
+      scenario.onActivity {
+        overlay.onSettled = { expanded -> if (expanded) open.countDown() }
+        overlay.setEndpoints(source, sheet)
+        overlay.prepare()
+      }
+      assertTrue(open.await(10, TimeUnit.SECONDS))
+      // The open sheet and backdrop must not leave the hidden author's halo at its starting position.
+      awaitColor("Source disappeared after opening") { !isLight(it) }
+      scenario.onActivity {
+        overlay.beginBackProgress()
+        overlay.updateBackProgress(1f)
+        assertEquals(0f, source.transitionAlpha, .001f)
+      }
+      // With Back held at the collapsed pose only the shared transition is visible.
+      awaitColor("The optical copy includes the original outer light", ::isLight)
+      scenario.onActivity { overlay.updateBackProgress(.96f) }
+      awaitColor("An intermediate pose fades the same exterior paint") {
+        Color.green(it) < 30 && Color.red(it) in 120..238 && Color.blue(it) in 120..238
+      }
+      scenario.onActivity { overlay.updateBackProgress(0f) }
+      awaitColor("The light fades with the source instead of remaining painted separately") { !isLight(it) }
+      scenario.onActivity { overlay.cancelBackProgress() }
+    }
+  }
+
   @Test fun settlesAndRestoresTheActualEndpointsWhenTheOwnerDisappears() {
     val context = InstrumentationRegistry.getInstrumentation().context
     val intent = Intent(context, MatchedSheetTestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
