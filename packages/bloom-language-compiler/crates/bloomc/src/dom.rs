@@ -188,7 +188,10 @@ pub(super) fn compile_graph(
         dev,
         ..package.options(false)
     };
-    let dirs: Vec<PathBuf> = package.source_dirs().into_iter().chain([std_dir.clone()]).collect();
+    let dependencies = dependency_roots(package)?;
+    let base = mirror_base(package)?;
+    let dirs: Vec<PathBuf> =
+        package.source_dirs().into_iter().chain([std_dir.clone()]).chain(dependencies.iter().cloned()).collect();
     let mut seen = std::collections::BTreeSet::new();
     let mut level = entries.to_vec();
     let mut ok = true;
@@ -209,7 +212,7 @@ pub(super) fn compile_graph(
                 ok = false;
                 continue;
             }
-            let rel = file.strip_prefix(root).unwrap_or(file);
+            let rel = file.strip_prefix(&base).unwrap_or(file);
             write(&out.join(format!("{}.ts", rel.to_string_lossy())), &output.code)?;
             for dep in output.dependencies {
                 let dep = if dep.is_absolute() {
@@ -220,7 +223,9 @@ pub(super) fn compile_graph(
                 // A file is reached under its own name, whichever alternative the checker named.
                 let dep = base_of(&crate::files::normalize(&dep));
                 let module = dirs.iter().any(|d| dep.starts_with(d));
-                if module && dep.extension().is_some_and(|e| e == "bloom") && !seen.contains(&dep) {
+                // (A package's manifest is read by the checker, never built.)
+                let manifest = dep.file_name().is_some_and(|n| bloom_lang::package::is_manifest(&n.to_string_lossy()));
+                if module && !manifest && dep.extension().is_some_and(|e| e == "bloom") && !seen.contains(&dep) {
                     next.push(dep);
                 }
             }
@@ -243,6 +248,29 @@ fn base_of(file: &Path) -> PathBuf {
     file.to_path_buf()
 }
 
+/// The roots of the packages `package` depends on by `path:`, transitively: their modules are built
+/// with the package's (`.package("OxyCore", path: …)`).
+pub(super) fn dependency_roots(package: &Package) -> Result<Vec<PathBuf>, String> {
+    let loaded = bloom_lang::modules::load(&package.root);
+    let graph = loaded.as_ref().as_ref().map_err(|_| "Package.bloom does not evaluate".to_string())?;
+    Ok(bloom_lang::modules::dependency_packages(graph)?.into_iter().map(|d| d.root).collect())
+}
+
+/// The directory the build's output mirrors: the package's own root, or, with dependencies on disk, the
+/// nearest directory that holds them all. Each file is built at its path from there, so the relative
+/// specifiers the compiler wrote between files (`../../sdk/bloom/Sources/X.bloom`) still name them.
+pub(super) fn mirror_base(package: &Package) -> Result<PathBuf, String> {
+    let mut base = package.root.clone();
+    for root in dependency_roots(package)? {
+        while !root.starts_with(&base) {
+            if !base.pop() {
+                break;
+            }
+        }
+    }
+    Ok(base)
+}
+
 /// The file a web build reads for `file`: its `.web.bloom` alternative when there is one.
 fn web_alternative(file: &Path) -> PathBuf {
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -261,8 +289,9 @@ pub(super) fn prepare_runtime(package: &Package, out: &Path) -> Result<(), Strin
     // The runtime, and the files the standard library and the modules import that are not
     // `.bloom` (the std's `text.ts`, an app's own TS), at their paths.
     bloom_lang::dom_runtime::ensure(out).map_err(|e| format!("{}: {e}", out.display()))?;
-    for dir in package.source_dirs().into_iter().chain([std_dir]) {
-        copy_sources(root, &dir, out)?;
+    let base = mirror_base(package)?;
+    for dir in package.source_dirs().into_iter().chain([std_dir]).chain(dependency_roots(package)?) {
+        copy_sources(&base, &dir, out)?;
     }
     Ok(())
 }
@@ -276,7 +305,11 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         return Ok(false);
     };
     prepare_runtime(package, &out)?;
-    let rel = entry_file.strip_prefix(root).unwrap_or(&entry_file).to_string_lossy().replace('\\', "/");
+    let base = mirror_base(package)?;
+    let rel = entry_file.strip_prefix(&base).unwrap_or(&entry_file).to_string_lossy().replace('\\', "/");
+    // The package's own root in the output, where its standard library is.
+    let at = root.strip_prefix(&base).unwrap_or(Path::new("")).to_string_lossy().replace('\\', "/");
+    let std_at = if at.is_empty() { String::new() } else { format!("{at}/") };
     let connection = out.join(".bloom/dom/connection-status.ts");
     write(&connection, include_str!("dom/connection-status.ts"))?;
     write(
@@ -285,7 +318,7 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     )?;
     let catalog_calls = crate::library::catalogs(root)?;
     let catalog_setup = if catalog_calls.is_empty() { String::new() } else {
-        format!("import {{ registerCatalog }} from \"./.bloom/std/Bloom/runtime\";\n{catalog_calls}")
+        format!("import {{ registerCatalog }} from \"./{std_at}.bloom/std/Bloom/runtime\";\n{catalog_calls}")
     };
     // `App(version:, build:)` of Package.bloom, where `Bundle.main` reads it (the defaults the Android
     // manifest has when the package declares none).

@@ -680,6 +680,8 @@ pub fn load_modules_for_target(
     let mut decls = Decls::default();
     let mut sets: Vec<(String, Vec<PathBuf>, bool)> = Vec::new();
     let mut dirs: HashMap<String, PathBuf> = HashMap::new();
+    // The modules of the packages it depends on by `path:`: only those something imports are loaded.
+    let mut dependency_modules: BTreeSet<String> = BTreeSet::new();
     // The manifest's app and module targets, with the files the React Native build compiles (every
     // `.bloom` under the target's directory, a nested target's apart), less their `nativeExclude:`.
     if let Ok(graph) = bloom_lang::modules::load(dir).as_ref() {
@@ -714,6 +716,7 @@ pub fn load_modules_for_target(
                         continue;
                     }
                     dirs.insert(module.name.clone(), module.dir);
+                    dependency_modules.insert(module.name.clone());
                     sets.push((module.name, module.files, false));
                 }
             }
@@ -748,6 +751,15 @@ pub fn load_modules_for_target(
             .filter(|p| std.iter().any(|n| p.file_stem().is_some_and(|s| s == *n)))
             .collect();
         sets.push((bloom_lang::stdlib::MODULE.to_string(), chosen, true));
+    }
+    // Without a module named, every module of the program is loaded, and of a dependency the ones they
+    // import: a module of a library that nothing here imports is not this program's, and may not
+    // build against this toolchain.
+    if only.is_none() && !dependency_modules.is_empty() {
+        let own: Vec<String> =
+            sets.iter().filter(|(n, _, std)| !std && !dependency_modules.contains(n)).map(|(n, _, _)| n.clone()).collect();
+        let keep = module_closure(&sets, &own);
+        sets.retain(|(n, _, std)| *std || !dependency_modules.contains(n) || keep.contains(n));
     }
     if let Some(only) = only {
         let missing: Vec<&String> = only.iter().filter(|m| !sets.iter().any(|(n, _, _)| n == *m)).collect();

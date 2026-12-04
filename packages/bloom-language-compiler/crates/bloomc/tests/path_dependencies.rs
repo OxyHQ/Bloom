@@ -169,3 +169,70 @@ fn a_library_native_target_without_its_kotlin_is_an_error_naming_the_package() {
     );
     let _ = fs::remove_dir_all(&root);
 }
+
+/// A library of pure Bloom (no `.native` target) and an app over it: the TypeScript lane, which builds
+/// the web and runs the tests, takes the library's modules where they are. Each file is built at its path
+/// from the nearest directory that holds the app and the library, so the relative imports the compiler
+/// wrote between them still name the right files, and nothing is written into the library.
+fn pure_fixture(name: &str) -> (PathBuf, PathBuf) {
+    let root = std::env::temp_dir().join(format!("bloom-path-deps-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let kit = root.join("Kit");
+    write(
+        &kit.join("Package.bloom"),
+        "let package = Package(\n  name: \"Kit\",\n  platforms: [.android(26), .web],\n  targets: [.module(\"KitCore\")]\n)\n",
+    );
+    write(
+        &kit.join("Sources/KitCore/Words.bloom"),
+        "public func shout(_ text: String) -> String { text.uppercased() + \"!\" }\n",
+    );
+    let made = bloom(&root, &["new", "Travel"]);
+    assert!(made.status.success(), "{}", stderr(&made));
+    let travel = root.join("Travel");
+    let manifest = fs::read_to_string(travel.join("Package.bloom")).unwrap();
+    write(
+        &travel.join("Package.bloom"),
+        &manifest
+            .replace(
+                ".package(\"Bloom\", from: \"24.5.0\"),",
+                ".package(\"Bloom\", from: \"24.5.0\"),\n    .package(\"Kit\", path: \"../Kit\"),",
+            )
+            .replace(".module(\"TravelKit\"),", ".module(\"TravelKit\", dependencies: [\"Kit\"]),"),
+    );
+    write(
+        &travel.join("Sources/TravelKit/Shouting.bloom"),
+        "import KitCore\n\npublic func loud(name: String) -> String { shout(name) }\n",
+    );
+    write(
+        &travel.join("Sources/Travel/App.bloom"),
+        "import TravelKit\n\npublic struct App: View {\n  public var body: some View {\n    Text(loud(name: \"from the library\"))\n  }\n}\n",
+    );
+    write(
+        &travel.join("Tests/TravelKitTests/ShoutingTests.bloom"),
+        "import TravelKit\n\ntest(\"shouts through the library\") {\n  #expect(loud(name: \"ada\") == \"ADA!\")\n}\n",
+    );
+    (root, travel)
+}
+
+#[test]
+fn the_dom_build_takes_the_modules_of_a_package_on_disk_and_writes_nothing_into_it() {
+    let (root, travel) = pure_fixture("dom");
+    let before: Vec<_> = fs::read_dir(root.join("Kit/Sources/KitCore")).unwrap().flatten().map(|e| e.file_name()).collect();
+    let built = bloom(&travel, &["build", "web", "--renderer", "dom"]);
+    assert!(built.status.success(), "{}", stderr(&built));
+    let js = fs::read_to_string(travel.join(".bloom/dist/web/entry.js")).unwrap();
+    assert!(js.contains("from the library") && js.contains("toUpperCase"), "the library's module was not bundled");
+    let after: Vec<_> = fs::read_dir(root.join("Kit/Sources/KitCore")).unwrap().flatten().map(|e| e.file_name()).collect();
+    assert_eq!(before, after, "the build wrote into the library");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn bloom_test_loads_a_module_that_imports_a_package_on_disk() {
+    let (root, travel) = pure_fixture("test");
+    let ran = bloom(&travel, &["test"]);
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert!(stderr(&ran).contains("2 pass") && stderr(&ran).contains("0 fail"), "{}", stderr(&ran));
+    assert!(!root.join("Kit/Sources/KitCore/Words.bloom.ts").exists(), "the test run wrote into the library");
+    let _ = fs::remove_dir_all(&root);
+}

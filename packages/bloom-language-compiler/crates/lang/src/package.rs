@@ -2051,18 +2051,29 @@ fn validate(manifest: &Manifest, open: bool) -> Vec<(Option<PathBuf>, Diagnostic
                 last.labels.clear();
             }
         }
-        if manifest.dependencies.iter().any(|d| d.name == target.name) {
-            out.push((
-                target.declared_in.clone(),
-                Diagnostic::error(
-                    "B0813",
-                    target.name_span,
-                    format!("`{}` is also a package dependency", target.name),
+        if let Some(dependency) = manifest.dependencies.iter().find(|d| d.name == target.name) {
+            let by_path = matches!(dependency.requirement, Requirement::Path(_));
+            let help = if by_path {
+                format!(
+                    "a package on disk is named here only for `dependencies:`: call it something else (`.package(\"{}Kit\", path: …)`, and list that name), and `import` its modules by their own names",
+                    target.name
                 )
-                .label("rename the target")
-                .help("`import` would not know which one it means")
-                .toolchain(SPEC),
-            ));
+            } else {
+                format!("rename the target: `import {}` would not know which one it means", target.name)
+            };
+            let mut diagnostic = Diagnostic::error(
+                "B0813",
+                target.name_span,
+                format!("`{}` is both a target and a package dependency", target.name),
+            )
+            .label("the target")
+            .help(help)
+            .toolchain(SPEC);
+            // (Two files' spans are not one snippet's.)
+            if target.declared_in.is_none() {
+                diagnostic = diagnostic.with_label(dependency.span, "the package");
+            }
+            out.push((target.declared_in.clone(), diagnostic));
         }
     }
     if !open

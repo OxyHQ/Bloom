@@ -107,9 +107,10 @@ fn standalone(
     let config = json::object([("compilerOptions", json::object([("paths", Value::Object(paths))]))]);
     write("tsconfig.json", &json::write(&config))?;
     let mut entry = String::new();
+    let base = crate::dom::mirror_base(package)?;
     for file in sources {
         let relative =
-            file.strip_prefix(&package.root).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
+            file.strip_prefix(&base).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
         let module = json::write(&Value::String(format!("./{relative}.ts")));
         entry.push_str(&format!("import {module};\n"));
     }
