@@ -764,7 +764,12 @@ class RealCurlTransport(unittest.TestCase):
         self.assertEqual(delays, [3, 4])
 
     def test_untrusted_tls_still_fails_without_an_http_request(self):
-        with patch.dict(module.os.environ, {'CURL_CA_BUNDLE': '/etc/ssl/certs/ca-certificates.crt'}):
+        # An unrelated trust root exercises curl's certificate validation on every host.
+        unrelated_ca = self.root / 'unrelated.pem'
+        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                        '-days', '1', '-subj', '/CN=unrelated', '-keyout', str(self.root / 'unrelated.key'),
+                        '-out', str(unrelated_ca)], check=True, capture_output=True)
+        with patch.dict(module.os.environ, {'CURL_CA_BUNDLE': str(unrelated_ca)}):
             with self.assertRaisesRegex(module.DownloadFailure, 'curl 60'):
                 module.download(self.url, self.root / 'artifact', sleep=self.fail)
         self.assertEqual(self.requests, 0)
