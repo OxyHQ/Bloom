@@ -445,6 +445,23 @@ export interface GifMessageProps extends MessageMediaToneProps {
 //  LinkPreviewMessage
 // ---------------------------------------------------------------------------
 
+/** The content of a link inside a message. The parent owns sizing, the accent rule and gestures. */
+export interface MessageLinkPresentation {
+  site?: string;
+  heading: string;
+  description?: string;
+  accent: string;
+  textColor: string;
+  mutedColor: string;
+  placeholderColor: string;
+  inline: boolean;
+  image?: MessageMediaSource;
+  imageVariant?: string;
+  coverRadius: number;
+  /** Existing Bloom image renderer, with the app's resolver, for hosts that can embed it. */
+  cover: ReactNode;
+}
+
 export interface LinkPreviewMessageProps extends MessageMediaToneProps {
   url: string;
   siteName?: string;
@@ -452,7 +469,9 @@ export interface LinkPreviewMessageProps extends MessageMediaToneProps {
   description?: string;
   image?: MessageMediaSource;
   imageVariant?: string;
-  /** `large` puts the image above the text; `inline` keeps a 56px thumb beside it. */
+  /** A compiled message view can supply the content while retaining normal link and hold actions. */
+  renderContent?: (presentation: MessageLinkPresentation) => ReactNode;
+  /** `large` puts the image below the text; `inline` keeps a 56px thumb beside it. */
   layout?: 'large' | 'inline';
   width?: number;
   radius?: number;

@@ -4186,6 +4186,7 @@
       }
     },
     "./design-tokens/theme.css": "./src/design-tokens/theme.css",
+    "./message-media/MessageLinkContent.bloom": "./src/message-media/bloom/Sources/MessageMedia/MessageLinkContent.bloom",
     "./design-tokens/tokens.json": "./src/design-tokens/tokens.json",
     "./package.json": "./package.json",
     "./app.plugin.js": "./app.plugin.js"
