@@ -1082,6 +1082,12 @@
 .bl-bottom-bar[data-appearance="bare"] .bl-bottom-tabs, .bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab { background: transparent; }
 .bl-bottom-action:empty { display: none; }
 .bl-bottom-action { display: flex; align-items: center; }
+/* The stack draws its screen where the page is; with tabs the bar sits under it, and a pushed screen covers it. */
+.bl-navigation-stack, .bl-navigation-screens { display: contents }
+.bl-navigation-tabs { display: flex; flex-direction: column; block-size: 100%; min-block-size: 0 }
+.bl-navigation-tabs > .bl-navigation-screens { display: block; flex: 1 1 0; min-block-size: 0; overflow: auto }
+.bl-navigation-tabs > .bl-bottom-bar { flex: none; padding: 8px 8px max(8px, env(safe-area-inset-bottom)) }
+.bl-navigation-tabs > .bl-bottom-bar[hidden] { display: none }
 .bl-fab { min-width: 56px; height: 56px; border-radius: 16px; }
 .bl-top-toolbar {
   position: relative;

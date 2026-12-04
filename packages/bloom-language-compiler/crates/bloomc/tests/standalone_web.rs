@@ -151,11 +151,40 @@ fn the_dom_build_draws_a_navigation_stack_over_the_browsers_history() {
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let entry = fs::read_to_string(app.join(".bloom/build-dom/entry.ts")).unwrap();
     assert!(
-        entry.contains("installRoutes({\"root\":\"home\",\"routes\":{\"detail\":[{\"label\":\"id\",\"type\":\"String\"}],\"home\":[]},\"tabs\":[]})"),
+        entry.contains("installRoutes({\"root\":\"home\",\"routes\":{\"detail\":[{\"label\":\"id\",\"type\":\"String\"}],\"home\":[]},\"tabs\":[]}, {})"),
         "{entry}"
     );
     let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
     assert!(js.contains("bl-navigation-stack") && js.contains("popstate"), "the DOM's navigator was not bundled");
     assert!(!js.contains("expo-router"), "the React navigator was bundled");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+/// A `NavigationStack` with `tabs:` and an `action:` on the DOM: the entry imports the glyphs of the icons they
+/// name (outline and filled) and hands the navigator their paths, so the bar draws from Bloom's set.
+#[test]
+fn the_dom_build_draws_the_tab_bar_with_the_glyphs_of_its_icons() {
+    let dir = std::env::temp_dir().join(format!("bloom-dom-tabs-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let new = bloom(&dir, &["new", "Tabbed"]);
+    assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
+    let app = dir.join("Tabbed");
+    fs::remove_dir_all(app.join("Tests")).ok();
+    let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
+    let kept: Vec<&str> = manifest.lines().filter(|l| !l.contains(".tests(")).collect();
+    fs::write(app.join("Package.bloom"), kept.join("\n") + "\n").unwrap();
+    fs::write(
+        app.join("Sources/Tabbed/App.bloom"),
+        "public enum Route: Routable {\n  case home\n  case search\n  case compose\n}\n\npublic struct App: View {\n  let titleOfHome = \"Home\"\n  public var body: some View {\n    NavigationStack(\n      root: Route.home,\n      tabs: [\n        Tab(route: Route.home, title: titleOfHome, icon: \"home\"),\n        Tab(route: Route.search, title: \"Search\", icon: \"search\"),\n      ],\n      action: Tab(route: Route.compose, title: \"Compose\", icon: \"add\"),\n    ) { route in\n      switch route {\n      case .home: Text(\"home\").title(\"Home\")\n      case .search: Text(\"search\").title(\"Search\")\n      case .compose: Text(\"compose\").title(\"Compose\")\n      }\n    }\n  }\n}\n",
+    )
+    .unwrap();
+    let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let entry = fs::read_to_string(app.join(".bloom/build-dom/entry.ts")).unwrap();
+    assert!(entry.contains("import { RiAddFill, RiAddLine, RiHomeFill, RiHomeLine, RiSearchFill, RiSearchLine }"), "{entry}");
+    assert!(entry.contains("\"home\": [RiHomeLine, RiHomeFill]") && entry.contains("\"add\": [RiAddLine, RiAddFill]"), "{entry}");
+    let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
+    assert!(js.contains("bl-bottom-bar") && js.contains("bl-navigation-tabs"), "the tab bar was not bundled");
     fs::remove_dir_all(dir).unwrap();
 }

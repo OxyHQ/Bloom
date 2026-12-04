@@ -21,9 +21,20 @@ const table = {
     agents: [{ label: 'id', type: 'String?' }],
     page: [{ label: 'n', type: 'Int' }],
     trendGraph: [],
+    search: [],
+    compose: [],
   },
-  tabs: [],
+  tabs: [
+    { case: 'home', title: 'Home', icon: 'home' },
+    { case: 'search', title: 'Search', icon: 'search' },
+  ],
 };
+const glyphs = { home: ['M1 1', 'M2 2'], search: ['M3 3'], add: ['M4 4'] } as const;
+const tabs = [
+  { route: { kind: 'home' }, title: 'Home', icon: 'home' },
+  { route: { kind: 'search' }, title: 'Search', icon: 'search' },
+];
+const compose = { route: { kind: 'compose' }, title: 'Compose', icon: 'add' };
 
 const screen = (route: { kind: string; [label: string]: unknown }) =>
   m$title(VStack(Text(`${route.kind}:${String(route.id ?? route.n ?? '')}`)), route.kind);
@@ -32,7 +43,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const shown = () => document.querySelector('.bl-navigation-stack')?.textContent ?? '';
 
 beforeEach(() => {
-  installRoutes(table);
+  installRoutes(table, glyphs);
   history.replaceState(null, '', '/');
   document.body.innerHTML = '';
 });
@@ -56,7 +67,7 @@ describe('routes and paths', () => {
 
 describe('the stack', () => {
   it('draws the root, pushes over it, goes back with the browser, and replaces', async () => {
-    const dispose = mount(() => navigationRoot(screen), document.body);
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
     try {
       await settle();
       expect(shown()).toContain('home:');
@@ -86,11 +97,57 @@ describe('the stack', () => {
 
   it('opens the screen a link names, with the root under it', async () => {
     history.replaceState(null, '', '/c/7');
-    const dispose = mount(() => navigationRoot(screen), document.body);
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
     try {
       await settle();
       expect(shown()).toContain('c:7');
       expect(navigationCanGoBack()).toBe(true);
+    } finally {
+      dispose();
+    }
+  });
+});
+
+describe('the tab bar', () => {
+  const bar = () => document.querySelector<HTMLElement>('.bl-bottom-bar');
+  const tabButtons = () => [...document.querySelectorAll<HTMLElement>('.bl-bottom-tab')];
+
+  it('draws the tabs under the page, switches by replacing it, and the bar goes under a pushed screen', async () => {
+    const dispose = mount(() => navigationRoot(tabs, [], compose, screen), document.body);
+    try {
+      await settle();
+      expect(tabButtons().map((b) => b.getAttribute('aria-label'))).toEqual(['Home', 'Search']);
+      expect(tabButtons().map((b) => b.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+      expect(shown()).toContain('home:');
+      tabButtons()[1]!.click();
+      await settle();
+      expect(location.pathname).toBe('/search');
+      expect(shown()).toContain('search:');
+      expect(tabButtons().map((b) => b.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+      expect(navigationCanGoBack()).toBe(false);
+      // The bar's action goes to its route over the page, and the bar is covered.
+      document.querySelector<HTMLElement>('.bl-fab')!.click();
+      await settle();
+      expect(shown()).toContain('compose:');
+      expect(bar()!.hidden).toBe(true);
+      expect(document.querySelector('.bl-fab')!.getAttribute('aria-label')).toBe('Compose');
+      navigationBack();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(shown()).toContain('search:');
+      expect(bar()!.hidden).toBe(false);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('opens a link to a tab as that page alone', async () => {
+    history.replaceState(null, '', '/search');
+    const dispose = mount(() => navigationRoot(tabs, [], undefined, screen), document.body);
+    try {
+      await settle();
+      expect(shown()).toContain('search:');
+      expect(navigationCanGoBack()).toBe(false);
+      expect(tabButtons()[1]!.getAttribute('aria-selected')).toBe('true');
     } finally {
       dispose();
     }

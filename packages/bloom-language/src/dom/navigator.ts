@@ -6,8 +6,9 @@
 // The DOM build gives the entry the route table (`installRoutes`, from the enum), as the Android build
 // gives its router its own. A route is the value the compiler emits for a case: `{ kind: "detail", id }`.
 import { el, insert, type Node } from './core';
-import type { BloomElement } from './nodes';
-import { $derive, $r, $signal, onCleanup, untrack } from './reactive';
+import { barTab, BottomBar, FAB } from './bottom-bar';
+import { Icon, type BloomElement } from './nodes';
+import { $derive, $r, $signal, effect, onCleanup, untrack } from './reactive';
 
 /** A route as the DOM emits a case: its name as `kind`, its associated values by label. */
 export type Route = { readonly kind: string; readonly [label: string]: unknown };
@@ -21,11 +22,26 @@ export interface RouteTable {
   readonly tabs: readonly { readonly case: string; readonly title: string; readonly icon: string }[];
 }
 
-let table: RouteTable | undefined;
+/** A tab or the bar's action as the app writes it: `Tab(route:, title:, icon:)`. */
+export interface TabValue {
+  readonly route: Route;
+  readonly title: string;
+  readonly icon: string;
+}
 
-/** Installs the app's route table: the generated entry calls it once, before it mounts. */
-export function installRoutes(next: RouteTable): void {
+/** An icon's glyph paths by name: the outline, and the filled one a selected tab draws. */
+export type TabGlyphs = Readonly<Record<string, readonly [string, string?]>>;
+
+let table: RouteTable | undefined;
+let glyphs: TabGlyphs = {};
+
+/**
+ * Installs the app's route table (and the glyphs of the icons its tabs name, which the build imports
+ * from Bloom's set): the generated entry calls it once, before it mounts.
+ */
+export function installRoutes(next: RouteTable, icons: TabGlyphs = {}): void {
   table = next;
+  glyphs = icons;
 }
 
 function installed(): RouteTable {
@@ -93,7 +109,9 @@ function stackAt(state: unknown): readonly Route[] {
   if (held && held.length > 0) return held;
   const { root } = installed();
   const named = routeOfPath(globalThis.location?.pathname ?? '/');
-  return named && named.kind !== root ? [{ kind: root }, named] : [{ kind: root }];
+  if (!named || named.kind === root) return [{ kind: root }];
+  // A tab's page is the stack's one screen; any other screen opens over the root.
+  return table?.tabs.some((tab) => tab.case === named.kind) ? [named] : [{ kind: root }, named];
 }
 
 export function navigationPush<R>(route: R): void {
@@ -127,9 +145,16 @@ export function navigationHref<R>(route: R): string {
 /**
  * The stack: the front screen is drawn by `destination`, and drawn again only when the stack's front route
  * changes. A screen pushed over another gets Back in its top toolbar (its `.title` made one) unless it
- * has its own (`.onBack`).
+ * has its own (`.onBack`). With `tabs`, the stack's first screen is a tab's page, with the tab bar
+ * (and `action`, the bar's button) under it; a pushed screen covers the bar, as it does on Android.
+ * `sheets` are pushed like any route: the DOM has no sheet presentation of a route yet.
  */
-export function navigationRoot<R>(destination: (route: R) => Node): Node {
+export function navigationRoot<R>(
+  tabs: readonly TabValue[],
+  _sheets: readonly R[],
+  action: TabValue | undefined,
+  destination: (route: R) => Node,
+): Node {
   const [stack, setStack] = $signal<readonly Route[]>(stackAt(globalThis.history?.state));
   globalThis.history?.replaceState({ bloomStack: stack() }, '', routePath(stack()[stack().length - 1]!));
   const navigator: Navigator = { stack, set: setStack };
@@ -144,8 +169,9 @@ export function navigationRoot<R>(destination: (route: R) => Node): Node {
   const host: BloomElement = el('div', 'bl-navigation-stack');
   // What changes the screen: the front route and how deep it is.
   const key = $derive(() => `${stack().length}:${JSON.stringify(stack()[stack().length - 1])}`);
+  const screens = el('div', 'bl-navigation-screens');
   insert(
-    host,
+    screens,
     $r(() => {
       key();
       return untrack(() => {
@@ -156,7 +182,46 @@ export function navigationRoot<R>(destination: (route: R) => Node): Node {
       });
     }),
   );
+  host.appendChild(screens);
+  if (tabs.length > 0) {
+    const bar = tabBar(tabs, action);
+    host.classList.add('bl-navigation-tabs');
+    effect(() => {
+      bar.hidden = stack().length > 1;
+    });
+    host.appendChild(bar);
+  }
   return host;
+}
+
+/** The tab bar: a tab is the stack's one screen, so choosing it replaces the page (and the address). */
+function tabBar(tabs: readonly TabValue[], action: TabValue | undefined): BloomElement {
+  const icon = (name: string) => glyphs[name] ?? glyphs.info ?? ['', undefined];
+  const bar = BottomBar(
+    ...tabs.map((tab) => {
+      const [line, filled] = icon(tab.icon);
+      return barTab(tab.title, tab.route.kind, line, filled ?? line);
+    }),
+  );
+  const navigator = front();
+  (bar.$own?.selection as (binding: unknown) => void)([
+    $derive(() => navigator.stack()[0]?.kind ?? ''),
+    (kind: string) => {
+      const route = tabs.find((tab) => tab.route.kind === kind)?.route;
+      if (!route) return;
+      const next = [route];
+      globalThis.history?.replaceState({ bloomStack: next }, '', routePath(route));
+      navigator.set(next);
+    },
+  ]);
+  if (action) {
+    const [line] = icon(action.icon);
+    const button = FAB(Icon(line));
+    button.setAttribute('aria-label', action.title);
+    button.addEventListener('click', () => navigationPush(action.route));
+    (bar.$own?.action as (content: Node) => void)(button);
+  }
+  return bar;
 }
 
 /** Back in the top toolbar of a screen pushed over another, unless the screen drew its own. */

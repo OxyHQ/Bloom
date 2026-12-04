@@ -344,12 +344,8 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         ),
     )?;
     // The app's routes, from the `Routable` enum its `NavigationStack` names, for the DOM's navigator.
-    let routes = match crate::navigation::table(package)? {
-        Some(table) => format!(
-            "import {{ installRoutes }} from \"{}\";\ninstallRoutes({});\n",
-            bloom_lang::dom_runtime::MODULE,
-            crate::navigation::dom_table(&table)
-        ),
+    let routes = match crate::navigation::routes(package)? {
+        Some(table) => dom_routes(&table)?,
         None => String::new(),
     };
     let entry = out.join("entry.ts");
@@ -575,4 +571,43 @@ mod tests {
         let out = super::prune_stylesheet(css, "e.classList.add(\"bl-button\");s(\"subtle\");t={glass:1}");
         assert_eq!(out, "a{}\n.x{}\nb{}\n");
     }
+}
+
+/// The entry's lines that install the route table, with the glyphs of the icons its tabs name (the bar
+/// draws them from Bloom's set, by the paths imported here).
+fn dom_routes(table: &crate::navigation::Table) -> Result<String, String> {
+    let mut imports = Vec::new();
+    let mut icons = Vec::new();
+    let mut named: Vec<&str> =
+        table.tabs.iter().map(|t| t.icon.as_str()).chain(table.action_icon.as_deref()).collect();
+    named.sort_unstable();
+    named.dedup();
+    for name in named {
+        let line = bloom_lang::bloomui::icon_component(name);
+        if !bloom_lang::bloomui::icon_exists(&line) {
+            return Err(format!("the icon \"{name}\" of the navigation's tabs is not an icon of Bloom's set (no `{line}`)"));
+        }
+        let filled = bloom_lang::bloomui::selected_tab_glyph(&line);
+        let mut entry = format!("{name:?}: [{line}");
+        imports.push(line);
+        if let Some(filled) = filled {
+            entry.push_str(&format!(", {filled}"));
+            imports.push(filled);
+        }
+        entry.push(']');
+        icons.push(entry);
+    }
+    imports.sort();
+    imports.dedup();
+    let glyphs = if imports.is_empty() {
+        String::new()
+    } else {
+        format!("import {{ {} }} from \"{}\";\n", imports.join(", "), bloom_lang::dom_runtime::GLYPHS)
+    };
+    Ok(format!(
+        "import {{ installRoutes }} from \"{}\";\n{glyphs}installRoutes({}, {{{}}});\n",
+        bloom_lang::dom_runtime::MODULE,
+        crate::navigation::dom_table(table),
+        icons.join(", ")
+    ))
 }
