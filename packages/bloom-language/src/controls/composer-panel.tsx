@@ -83,6 +83,10 @@ export interface ComposerPanelView extends ViewModifiers<ComposerPanelView> {
 /** Bloom `ComposerPill`: the composer in one pill, which grows as it is written in. */
 export interface ComposerPillView extends ViewModifiers<ComposerPillView> {
   autoGrow(value: boolean): ComposerPillView;
+  maxLines(value: number): ComposerPillView;
+  layout(value: 'chat' | 'pill'): ComposerPillView;
+  placeholder(value: string): ComposerPillView;
+  onSubmit(send: (text: string) => void): ComposerPillView;
   model(value: Bound<ComposerPillProps, 'model'>): ComposerPillView;
   effort(value: Bound<ComposerPillProps, 'effort'>): ComposerPillView;
   voiceState(value: Bound<ComposerPillProps, 'voiceState'>): ComposerPillView;
@@ -133,12 +137,23 @@ const messageComposer = {
     permission: ['permission', 'onPermissionChange'],
   },
   ...composer,
-  own: (d) => ({
-    disabled: d.own('disabled')?.value,
-    surface: d.own('surface')?.value,
-    frosted: d.own('frosted')?.value,
-    ...(d.own('autoGrow') && { autoGrow: d.own('autoGrow')?.value }),
-  }),
+  own: (d) => {
+    const props: Record<string, unknown> = {};
+    for (const name of [
+      'disabled',
+      'surface',
+      'frosted',
+      'autoGrow',
+      'layout',
+      'maxLines',
+      'placeholder',
+      'onSubmit',
+    ] as const) {
+      const modifier = d.own(name);
+      if (modifier) props[name] = modifier.value;
+    }
+    return props;
+  },
 } satisfies ProductSpec;
 
 const COMPOSER_PANELS: Record<ComposerPanelKind, ControlRenderer> = {

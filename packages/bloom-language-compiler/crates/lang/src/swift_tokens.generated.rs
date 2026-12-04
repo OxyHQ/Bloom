@@ -63,6 +63,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("columnWidth", &[("none", "none"), ("xxs", "2xs"), ("xs", "xs"), ("sm", "sm"), ("md", "md"), ("lg", "lg"), ("xl", "xl"), ("xxl", "2xl"), ("xxxl", "3xl"), ("xxxxl", "4xl"), ("xxxxxl", "5xl"), ("fit", "fit")]),
     ("columnWidthExtra", &[("fit", "fit")]),
     ("composerButtonTone", &[("plain", "plain"), ("accent", "accent")]),
+    ("composerLayout", &[("chat", "chat"), ("pill", "pill")]),
     ("condition", &[("sm", "sm"), ("md", "md"), ("lg", "lg"), ("xl", "xl"), ("xxl", "2xl"), ("dark", "dark"), ("hovered", "hovered"), ("focused", "focused"), ("pressed", "pressed"), ("disabled", "disabled"), ("web", "web"), ("native", "native"), ("ios", "ios"), ("android", "android")]),
     ("contentAlignment", &[("start", "start"), ("center", "center")]),
     ("contentFit", &[("cover", "cover"), ("contain", "contain"), ("fill", "fill"), ("none", "none"), ("scaleDown", "scale-down")]),

@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (686). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (687). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -1670,7 +1670,8 @@ Where an attached badge sits on its view.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [avatarLayout](bloom-language-tokens.mdx#avatarlayout)
 - Signature: `.layout(value: AvatarLayout)`
-- Taken by: [avatarGroup](bloom-language-nodes.mdx#avatargroup)
+- Taken by: [avatarGroup](bloom-language-nodes.mdx#avatargroup), [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
+- Narrower on: [composer](bloom-language-nodes.mdx#composer) ([composerLayout](bloom-language-tokens.mdx#composerlayout)), [composerPill](bloom-language-nodes.mdx#composerpill) ([composerLayout](bloom-language-tokens.mdx#composerlayout))
 - `avatarLayout` tokens: `'stack'`, `'row'`, `'cluster'`, `'conversation'`
 
 ### `total`
@@ -2338,7 +2339,7 @@ Shown while the field is empty; `null` shows none (not even the label, which Blo
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.placeholder(value: string | null)`
-- Taken by: [textField](bloom-language-nodes.mdx#textfield), [textEditor](bloom-language-nodes.mdx#texteditor), [picker](bloom-language-nodes.mdx#picker), [search](bloom-language-nodes.mdx#search), [command](bloom-language-nodes.mdx#command), [settingsTextField](bloom-language-nodes.mdx#settingstextfield), [datePicker](bloom-language-nodes.mdx#datepicker), [dateRangePicker](bloom-language-nodes.mdx#daterangepicker), [timeField](bloom-language-nodes.mdx#timefield), [tagField](bloom-language-nodes.mdx#tagfield), [phoneInput](bloom-language-nodes.mdx#phoneinput), [dataTableSearch](bloom-language-nodes.mdx#datatablesearch)
+- Taken by: [textField](bloom-language-nodes.mdx#textfield), [textEditor](bloom-language-nodes.mdx#texteditor), [picker](bloom-language-nodes.mdx#picker), [search](bloom-language-nodes.mdx#search), [command](bloom-language-nodes.mdx#command), [settingsTextField](bloom-language-nodes.mdx#settingstextfield), [datePicker](bloom-language-nodes.mdx#datepicker), [dateRangePicker](bloom-language-nodes.mdx#daterangepicker), [timeField](bloom-language-nodes.mdx#timefield), [tagField](bloom-language-nodes.mdx#tagfield), [phoneInput](bloom-language-nodes.mdx#phoneinput), [dataTableSearch](bloom-language-nodes.mdx#datatablesearch), [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
 
 ### `invalid`
 
@@ -2478,7 +2479,7 @@ The return key's action.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onSubmit(value: () => void)`
-- Taken by: [textField](bloom-language-nodes.mdx#textfield), [search](bloom-language-nodes.mdx#search)
+- Taken by: [textField](bloom-language-nodes.mdx#textfield), [search](bloom-language-nodes.mdx#search), [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
 
 ### `onClearText`
 
@@ -5961,6 +5962,14 @@ A frosted pill over what is behind it.
 - Signature: `.autoGrow(value: boolean)`
 - Taken by: [chatComposer](bloom-language-nodes.mdx#chatcomposer), [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
 - Narrower on: [chatComposer](bloom-language-nodes.mdx#chatcomposer) (a boolean, no token), [composer](bloom-language-nodes.mdx#composer) (a boolean, no token), [composerPill](bloom-language-nodes.mdx#composerpill) (a boolean, no token)
+
+### `maxLines`
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: `number`
+- Signature: `.maxLines(value: number)`
+- Taken by: [composer](bloom-language-nodes.mdx#composer), [composerPill](bloom-language-nodes.mdx#composerpill)
+- Narrower on: [composer](bloom-language-nodes.mdx#composer) (`number`), [composerPill](bloom-language-nodes.mdx#composerpill) (`number`)
 
 ### `methodTitleAlign`
 

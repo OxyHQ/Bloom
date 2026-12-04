@@ -1060,7 +1060,7 @@ impl<'a> Emitter<'a> {
         }
         if !self.dom_imports.is_empty() {
             let (types, values): (Vec<&String>, Vec<&String>) =
-                self.dom_imports.iter().partition(|n| *n == "Node");
+                self.dom_imports.iter().partition(|n| matches!(n.as_str(), "Node" | "Value"));
             // The React interop host's names (`$reactView`) are `/dom/react`'s.
             let (react, values): (Vec<&String>, Vec<&String>) =
                 values.into_iter().partition(|n| crate::dom_runtime::REACT_NAMES.contains(&n.as_str()));
@@ -1082,7 +1082,8 @@ impl<'a> Emitter<'a> {
             }
             if !types.is_empty() {
                 out.s(&format!(
-                    "import type {{ Node }} from {};\n",
+                    "import type {{ {} }} from {};\n",
+                    types.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", "),
                     string_literal(crate::dom_runtime::MODULE)
                 ));
             }
@@ -1521,7 +1522,8 @@ impl<'a> Emitter<'a> {
             }
             Ty::Binding(t) if self.options.renderer == crate::Renderer::Dom => {
                 let t = self.ts_type(t);
-                format!("readonly [{t} | (() => {t}), (value: {t}) => void]")
+                self.dom_imports.insert("Value".into());
+                format!("readonly [Value<{t}>, (value: {t}) => void]")
             }
             // A scroll view, as the language types it (`ScrollView(…)` is a `ScrollViewNode`), so
             // its own modifiers type-check on a prop of it.

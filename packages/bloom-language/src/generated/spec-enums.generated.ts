@@ -437,6 +437,10 @@ export const ENUMS = {
     "2xl",
     "3xl"
   ],
+  "composerLayout": [
+    "chat",
+    "pill"
+  ],
   "avatarLayout": [
     "stack",
     "row",

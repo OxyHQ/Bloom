@@ -465,6 +465,14 @@ impl Emitter<'_> {
     pub(crate) fn view_expr(&mut self, e: &Expr, indent: usize) -> String {
         let chain = unwind(e);
         let ctor = constructor(chain.base).map(str::to_string);
+        if ctor.as_deref() == Some("Composer") && !self.decls.views.contains_key("Composer")
+            && !self.program_witnesses.is_some_and(|w| w.public_types.contains("Composer"))
+        {
+            return match bloom_lang::portable_composer::native_call(e) {
+                Ok(view) => self.view_expr(&view, indent),
+                Err(reason) => self.unsupported(e.span, reason),
+            };
+        }
         let base = self.view_base(chain.base, ctor.as_deref(), indent);
         let (mut own, mut rest) = (Vec::new(), Vec::new());
         // A Bloom border and adjacent corner describe one shape. SwiftUI propagates

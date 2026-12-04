@@ -784,7 +784,7 @@ export interface ValueModifiers {
   dot: true;
   max: number;
   placement: BadgePlacement;
-  layout: AvatarLayout;
+  layout: AvatarLayout | 'chat' | 'pill';
   total: number | undefined;
   overflow: AvatarOverflow;
   initials: true;
@@ -828,7 +828,7 @@ export interface ValueModifiers {
   contentType: ContentType;
   textContentType: TextContentType;
   submitLabel: SubmitLabel;
-  onSubmit: () => void;
+  onSubmit: (() => void) | ((text: string) => void);
   onClearText: () => void;
   autoFocus: true;
   maxLength: number;
@@ -1258,6 +1258,7 @@ export interface ValueModifiers {
   filled: boolean;
   mono: boolean;
   frosted: boolean;
+  maxLines: number;
   autoGrow: boolean;
   methodTitleAlign: MethodTitleAlign;
   methodTitleVariant: TypeRampStep;
@@ -3316,7 +3317,7 @@ export class Node {
   placement(value: BadgePlacement): Node {
     return this.set('placement', value);
   }
-  layout(value: AvatarLayout): Node {
+  layout(value: AvatarLayout | 'pill' | 'chat'): Node {
     return this.set('layout', value);
   }
   total(value: number | undefined): Node {
@@ -3552,7 +3553,7 @@ export class Node {
   submitLabel(value: SubmitLabel): Node {
     return this.set('submitLabel', value);
   }
-  onSubmit(value: () => void): Node {
+  onSubmit(value: (() => void) | ((text: string) => void)): Node {
     return this.set('onSubmit', value);
   }
   onClearText(value: () => void): Node {
@@ -4610,6 +4611,9 @@ export class Node {
   }
   mono(value = true): Node {
     return this.set('mono', value);
+  }
+  maxLines(value: number): Node {
+    return this.set('maxLines', value);
   }
   autoGrow(value: boolean): Node {
     return this.set('autoGrow', value);

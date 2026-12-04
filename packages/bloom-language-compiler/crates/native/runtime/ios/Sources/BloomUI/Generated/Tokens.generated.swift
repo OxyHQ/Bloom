@@ -1037,6 +1037,15 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .plain }
   }
 
+  /// `composerLayout`: 2 token(s).
+  public enum ComposerLayout: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case chat = "chat"
+    case pill = "pill"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .chat }
+  }
+
   /// `condition`: 14 token(s).
   public enum Condition: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case sm = "sm"

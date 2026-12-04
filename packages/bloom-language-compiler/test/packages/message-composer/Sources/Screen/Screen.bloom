@@ -10,6 +10,7 @@ public struct Draft: View {
   var body: some View {
     VStack {
       Composer($draft)
+      Composer($draft).layout("pill").maxLines(6).autoGrow(grow).placeholder("Message").onSubmit { text in send(text) }
       Composer($draft, MessageOptions(layout: "chat", maxLines: 4, onSubmit: send)).autoGrow(grow)
       Composer($draft, MessageOptions(layout: "pill", maxLines: 8, onSubmit: send)).autoGrow(false)
     }

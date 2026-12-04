@@ -599,6 +599,7 @@ const NODES: &[&str] = &[
     "FollowButton",
     "RawText",
     "TextEditor",
+    "PortableComposer",
     "Menu",
     "Row",
     "Card",
@@ -5612,6 +5613,12 @@ impl<'a> Emitter<'a> {
             return Some(drawn);
         }
         let chain = unwind(e)?;
+        if chain.name == "Composer" && !self.decls.views.contains_key("Composer") {
+            return match bloom_lang::portable_composer::native_call(e) {
+                Ok(view) => self.view_expr(&view, indent, outer),
+                Err(reason) => Some(self.unsupported(e.span, reason)),
+            };
+        }
         if chain.name == "BottomSheet" && !self.decls.views.contains_key(chain.name) {
             // A BottomSheet describes content for its presenting view's .sheet modifier.
             return Some(String::new());

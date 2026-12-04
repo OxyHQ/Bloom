@@ -672,6 +672,7 @@
     "avatarColor": ["neutral", "blue", "lime", "pink"],
     "presence": ["online", "idle", "busy", "offline"],
     "iconCircleSize": ["2xs", "xs", "sm", "md", "lg", "xl", "2xl", "3xl"],
+    "composerLayout": ["chat", "pill"],
     "avatarLayout": ["stack", "row", "cluster", "conversation"],
     "avatarOverflow": ["count", "truncate"],
     "badgeStyle": ["solid", "subtle", "outlined", "onMedia"],
@@ -2213,6 +2214,7 @@
     "mono": ["value?"],
     "frosted": ["value?"],
     "autoGrow": ["value"],
+    "maxLines": ["number"],
     "methodTitleAlign": ["methodTitleAlign"],
     "methodTitleVariant": ["typeRamp"],
     "multiline": ["value?"],
@@ -4576,12 +4578,16 @@
         "surface",
         "frosted",
         "autoGrow",
+        "maxLines",
+        "layout",
+        "placeholder",
+        "onSubmit",
         "model",
         "effort",
         "voiceState",
         "permission"
       ],
-      "params": { "surface": ["boolean?"], "autoGrow": ["boolean"] }
+      "params": { "surface": ["boolean?"], "autoGrow": ["boolean"], "layout": ["composerLayout"], "maxLines": ["number"] }
     },
     "composerPill": {
       "constructors": ["ComposerPill"],
@@ -4590,12 +4596,16 @@
         "surface",
         "frosted",
         "autoGrow",
+        "maxLines",
+        "layout",
+        "placeholder",
+        "onSubmit",
         "model",
         "effort",
         "voiceState",
         "permission"
       ],
-      "params": { "surface": ["boolean?"], "autoGrow": ["boolean"] }
+      "params": { "surface": ["boolean?"], "autoGrow": ["boolean"], "layout": ["composerLayout"], "maxLines": ["number"] }
     },
     "composerPanelStatusTab": { "constructors": ["ComposerPanelStatusTab"], "modifiers": [] },
     "aiChatShell": {

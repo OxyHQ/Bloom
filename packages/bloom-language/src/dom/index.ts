@@ -26,7 +26,8 @@ export {
 } from './environment';
 export { contentInsets, type EdgeInsets, safeAreaInsets, screenInsets } from './insets';
 export { $navigate, routeHref } from './navigate';
-export { Search, SecureField, TextField, type TextBinding } from './text-field';
+export { Composer } from './composer';
+export { Search, SecureField, TextEditor, TextField, type TextBinding } from './text-field';
 export { openURLAction } from './open-url';
 export { Navigation, type Navigate, setNavigator } from './navigation';
 export { Item, Menu, Section } from './menu';

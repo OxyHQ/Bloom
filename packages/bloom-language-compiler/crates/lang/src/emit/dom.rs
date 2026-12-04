@@ -58,6 +58,8 @@ pub(crate) const NODES: &[&str] = &[
     "Section",
     // A text field, its secure entry and a search (`text-field.ts`).
     "TextField",
+    "Composer",
+    "TextEditor",
     "SecureField",
     "Search",
 ];
@@ -194,6 +196,11 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "trailingIcon",
     "keyboard",
     "inputMode",
+    "layout",
+    "maxLines",
+    "autoGrow",
+    "rows",
+    "autoResize",
     "multiline",
     "autocapitalize",
     "autocorrect",
@@ -1406,6 +1413,9 @@ impl Emitter<'_> {
                 return Some(self.dom_unsupported(call.callee.span, format!("{what} (a lazy view's)")));
             }
             CallRes::Node(ctor) => {
+                if ctor == "Composer" && let Err(reason) = crate::portable_composer::option_fields(call) {
+                    return Some(self.dom_unsupported(call.callee.span, reason));
+                }
                 if !NODES.contains(&ctor) {
                     return Some(self.dom_unsupported(call.callee.span, format!("`{ctor}`")));
                 }

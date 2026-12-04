@@ -739,6 +739,43 @@
   color: var(--bl-tf-text);
   outline: none;
 }
+/* The textarea owns caret, composition, selection and scrolling even when only one line is visible. */
+.bl-tf.bl-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  padding-block: 6px;
+  min-width: 0;
+  font-size: var(--bl-tf-font, 16px);
+  line-height: 1.4;
+}
+.bl-tf.bl-editor > textarea.bl-tf-input,
+.bl-editor-auto::after {
+  grid-area: 1 / 1;
+  box-sizing: content-box;
+  width: auto;
+  height: auto;
+  min-height: min(calc(var(--bl-editor-rows, 3) * 1lh), var(--bl-editor-max, 100000lh));
+  max-height: var(--bl-editor-max, none);
+  padding: 0 var(--bl-tf-inset);
+  overflow: auto;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bl-editor-auto > textarea.bl-tf-input { field-sizing: content; }
+@supports not (field-sizing: content) {
+  .bl-editor-auto::after {
+    content: attr(data-bl-editor-value) ' ';
+    visibility: hidden;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .bl-editor-auto > textarea.bl-tf-input {
+    height: 100%;
+    min-height: 0;
+  }
+}
 .bl-tf:dir(rtl) > .bl-tf-input {
   padding: 0 var(--bl-tf-inset) 0 0;
 }

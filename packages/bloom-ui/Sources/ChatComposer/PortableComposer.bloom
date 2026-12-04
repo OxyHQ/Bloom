@@ -1,0 +1,60 @@
+// Text editing and the available actions use the same controls in both layouts.
+struct PortableMessageEditor: View {
+  @Binding var draft: String
+  let placeholder: String
+  let lineLimit: Int
+
+  var body: some View {
+    TextEditor($draft, placeholder).placeholder(placeholder).rows(1).autoResize(lineLimit)
+  }
+}
+
+struct PortableMessageAction: View {
+  let message: String
+  let sendLabel: String
+  let stopLabel: String
+  let disabled: Bool
+  let busy: Bool
+  let onSubmit: ((String) -> Void)?
+  let onStop: (() -> Void)?
+
+  var body: some View {
+    if busy, let stop = onStop {
+      Button(HStack {}.frame(width: "14", height: "14").background(.foreground).corner(.xs)).style(.glass).shape(.circle).label(stopLabel)
+        .onPress { stop() }
+    } else if let send = onSubmit {
+      Button(Icon(.arrowUp)).style(.glass).shape(.circle).label(sendLabel)
+        .disabled(disabled || busy || message.isEmpty)
+        .onPress { send(message) }
+    }
+  }
+}
+
+public struct PortableComposer: View {
+  @Binding var draft: String
+  let layout: String
+  let autoGrow: Bool
+  let maxLines: Int
+  let placeholder: String
+  let sendLabel: String
+  let stopLabel: String
+  let disabled: Bool
+  let busy: Bool
+  let onSubmit: ((String) -> Void)?
+  let onStop: (() -> Void)?
+
+  var body: some View {
+    if layout == "pill" {
+      HStack(alignment: .bottom, spacing: .xs) {
+        PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1).grow().shrink(.normal)
+        PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, disabled: disabled, busy: busy, onSubmit: onSubmit, onStop: onStop)
+      }.padding(.all, .xs).corner(.full).glass().frame(width: .full)
+    } else {
+      HStack(alignment: .bottom, spacing: .xs) {
+        HStack { PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1).grow().shrink(.normal) }
+          .padding(.all, .xs).corner(.full).glass().grow().shrink(.normal)
+        PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, disabled: disabled, busy: busy, onSubmit: onSubmit, onStop: onStop)
+      }.frame(width: .full)
+    }
+  }
+}

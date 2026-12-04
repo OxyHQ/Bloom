@@ -36,8 +36,29 @@ fn compiled_library_preserves_composer_options_and_honors_the_requested_renderer
         assert!(js.contains(text), "{text} missing from {js}");
     }
     let dom = compile("dom");
-    assert!(!dom.status.success());
-    let diagnostics =
-        format!("{}{}", String::from_utf8_lossy(&dom.stdout), String::from_utf8_lossy(&dom.stderr));
-    assert!(diagnostics.contains("the DOM renderer does not draw `Composer` yet"), "{diagnostics}");
+    assert!(dom.status.success(), "{}", String::from_utf8_lossy(&dom.stderr));
+    let js = std::fs::read_to_string(target.join("dom/Sources/Screen/Screen.ts")).unwrap();
+    assert!(js.contains("@oxy.so/bloom-language/dom") && !js.contains("from \"react\""));
+    for text in ["m$maxLines", "m$onSubmit", "m$layout", "m$autoGrow", "Composer([draft, setDraft]"] {
+        assert!(js.contains(text), "{text} missing from {js}");
+    }
+
+    // A host-specific attachment menu cannot disappear silently in a standalone build.
+    let file = package.join("Sources/Screen/Screen.bloom");
+    std::fs::write(
+        &file,
+        std::fs::read_to_string(&file)
+            .unwrap()
+            .replace("let maxLines: Int", "let models: [String]\n  let maxLines: Int")
+            .replace("MessageOptions(layout:", "MessageOptions(models: [\"Deep\"], layout:"),
+    )
+    .unwrap();
+    let unsupported = compile("dom");
+    assert!(!unsupported.status.success());
+    let message = format!(
+        "{}{}",
+        String::from_utf8_lossy(&unsupported.stdout),
+        String::from_utf8_lossy(&unsupported.stderr)
+    );
+    assert!(message.contains("standalone Composer option `models`"), "{message}");
 }

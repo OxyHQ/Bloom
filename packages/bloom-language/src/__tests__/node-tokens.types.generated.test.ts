@@ -120,6 +120,7 @@ type S = {
   "avatarColor": "neutral" | "blue" | "lime" | "pink";
   "presence": "online" | "idle" | "busy" | "offline";
   "iconCircleSize": "2xs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl";
+  "composerLayout": "chat" | "pill";
   "avatarLayout": "stack" | "row" | "cluster" | "conversation";
   "avatarOverflow": "count" | "truncate";
   "badgeStyle": "solid" | "subtle" | "outlined" | "onMedia";
@@ -1852,6 +1853,9 @@ type composerChecks = [
   Expect<"composer.surface(boolean)", Ok<At<View<'Composer'>['surface'], '0'>, never>>,
   Expect<"composer.autoGrow arity", Same<Lengths<View<'Composer'>['autoGrow']>, 1>>,
   Expect<"composer.autoGrow(boolean)", Ok<At<View<'Composer'>['autoGrow'], '0'>, never>>,
+  Expect<"composer.maxLines arity", Same<Lengths<View<'Composer'>['maxLines']>, 1>>,
+  Expect<"composer.layout arity", Same<Lengths<View<'Composer'>['layout']>, 1>>,
+  Expect<"composer.layout(composerLayout)", Ok<At<View<'Composer'>['layout'], '0'>, S['composerLayout']>>,
 ];
 
 type composerPillChecks = [
@@ -1860,6 +1864,9 @@ type composerPillChecks = [
   Expect<"composerPill.surface(boolean)", Ok<At<View<'ComposerPill'>['surface'], '0'>, never>>,
   Expect<"composerPill.autoGrow arity", Same<Lengths<View<'ComposerPill'>['autoGrow']>, 1>>,
   Expect<"composerPill.autoGrow(boolean)", Ok<At<View<'ComposerPill'>['autoGrow'], '0'>, never>>,
+  Expect<"composerPill.maxLines arity", Same<Lengths<View<'ComposerPill'>['maxLines']>, 1>>,
+  Expect<"composerPill.layout arity", Same<Lengths<View<'ComposerPill'>['layout']>, 1>>,
+  Expect<"composerPill.layout(composerLayout)", Ok<At<View<'ComposerPill'>['layout'], '0'>, S['composerLayout']>>,
 ];
 
 type composerPanelStatusTabChecks = [

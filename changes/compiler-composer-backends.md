@@ -4,4 +4,4 @@ bump: minor
 section: Added
 ---
 
-- Compile the shared Composer in React-hosted views. Library builds now honor an explicit DOM renderer, and standalone builds diagnose unavailable composer controls during emission.
+- Compile the shared Composer into DOM, Jetpack Compose and SwiftUI, with one portable Bloom view for both layouts. Library builds also honor an explicit DOM renderer. Unsupported host integrations report their names during emission.

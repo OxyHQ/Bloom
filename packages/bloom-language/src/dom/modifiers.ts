@@ -757,6 +757,11 @@ export const m$message = /* @__PURE__ */ ownModifier('message');
 export const m$buttons = /* @__PURE__ */ ownModifier('buttons');
 
 // A text field's and a search's own (`TextField`, `SecureField`, `Search`).
+export const m$layout = /* @__PURE__ */ ownModifier('layout');
+export const m$autoGrow = /* @__PURE__ */ ownModifier('autoGrow');
+export const m$maxLines = /* @__PURE__ */ ownModifier('maxLines');
+export const m$rows = /* @__PURE__ */ ownModifier('rows');
+export const m$autoResize = /* @__PURE__ */ ownModifier('autoResize');
 export const m$multiline = /* @__PURE__ */ ownModifier('multiline');
 export const m$placeholder = /* @__PURE__ */ ownModifier('placeholder');
 export const m$invalid = /* @__PURE__ */ ownModifier('invalid');

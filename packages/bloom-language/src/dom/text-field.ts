@@ -123,7 +123,7 @@ function whenConnected(input: HTMLElement, run: () => void): void {
 }
 
 interface FieldOptions {
-  readonly kind: 'textField' | 'search';
+  readonly kind: 'textField' | 'textEditor' | 'search';
   readonly secure: boolean;
 }
 
@@ -134,14 +134,19 @@ function field(
 ): BloomElement {
   const search = kind === 'search';
   const e: BloomElement = el('div', search ? 'bl-tf bl-tf-pill' : 'bl-tf');
-  let input: HTMLInputElement | HTMLTextAreaElement = el('input', 'bl-tf-input');
+  const editor = kind === 'textEditor';
+  const mirror = editor && !doc().defaultView?.CSS?.supports('field-sizing', 'content');
+  if (editor) e.classList.add('bl-editor');
+  let input: HTMLInputElement | HTMLTextAreaElement = editor
+    ? el('textarea', 'bl-tf-input')
+    : el('input', 'bl-tf-input');
   // react-native-web's defaults, then a search's own (`Search.tsx`).
   input.setAttribute('autocapitalize', search ? 'none' : 'sentences');
   input.setAttribute('autocomplete', search ? 'off' : 'on');
   input.setAttribute('autocorrect', search ? 'off' : 'on');
   input.setAttribute('dir', 'auto');
   if (search) input.setAttribute('enterkeyhint', 'search');
-  input.setAttribute('rows', '1');
+  input.setAttribute('rows', editor ? '3' : '1');
   input.setAttribute('spellcheck', search ? 'false' : 'true');
   input.setAttribute('virtualkeyboardpolicy', 'auto');
   if (search) input.setAttribute('role', 'search');
@@ -208,6 +213,7 @@ function field(
   function syncValue() {
     const held = $v(binding[0]) ?? '';
     if (!composing && input.value !== held) input.value = held;
+    if (mirror) e.dataset.blEditorValue = input.value;
     value = held;
     showClear();
   }
@@ -231,6 +237,7 @@ function field(
   });
   e.addEventListener('input', (event) => {
     if (event.target !== input) return;
+    if (mirror) e.dataset.blEditorValue = input.value;
     void binding[1](input.value);
     if (!composing) queueMicrotask(syncValue);
   });
@@ -472,6 +479,22 @@ function field(
       },
     });
   }
+  if (editor) {
+    handlers.rows = (v: Value<number>) =>
+      effect(() => {
+        const rows = Math.max(1, Math.floor($v(v) || 1));
+        input.setAttribute('rows', String(rows));
+        e.style.setProperty('--bl-editor-rows', String(rows));
+      });
+    handlers.autoResize = (v?: Value<number>) =>
+      effect(() => {
+        const limit = v === undefined ? undefined : $v(v);
+        e.classList.add('bl-editor-auto');
+        if (limit === undefined) e.style.removeProperty('--bl-editor-max');
+        else
+          e.style.setProperty('--bl-editor-max', `calc(${Math.max(1, Math.floor(limit))} * 1lh)`);
+      });
+  }
   e.$own = { ...e.$own, ...handlers };
   return taker(e, kind);
 }
@@ -479,6 +502,11 @@ function field(
 /** `TextField($text, label)`: Bloom's text field over a text binding, the label its name. */
 export function TextField(binding: TextBinding, label: Value<string>): BloomElement {
   return field(binding, label, { kind: 'textField', secure: false });
+}
+
+/** A multiline binding. Rows and the height limit change presentation and preserve the editing node. */
+export function TextEditor(binding: TextBinding, label?: Value<string>): BloomElement {
+  return field(binding, label, { kind: 'textEditor', secure: false });
 }
 
 /** `SecureField($text, label)`: a text field whose text is hidden (`.revealable()` shows it). */
