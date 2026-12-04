@@ -696,6 +696,7 @@ export const m$descriptionLines = /* @__PURE__ */ ownModifier('descriptionLines'
 export const m$leadingView = /* @__PURE__ */ ownModifier('leadingView');
 export const m$value = /* @__PURE__ */ ownModifier('value');
 export const m$chevron = /* @__PURE__ */ ownModifier('chevron');
+export const m$decoration = /* @__PURE__ */ ownModifier('decoration');
 export const m$trailing = /* @__PURE__ */ ownModifier('trailing');
 export const m$wrapControl = /* @__PURE__ */ ownModifier('wrapControl');
 export const m$separator = /* @__PURE__ */ ownModifier('separator');

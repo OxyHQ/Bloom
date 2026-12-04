@@ -774,6 +774,7 @@ Modifiers:
 - [`.iconSize()`](bloom-language-modifiers.mdx#iconsize) `(value: IconSizeToken)`: Its glyph's size, an icon rung (`xl` is 28) or a numeric size (`'22'`), over its size's own (Bloom's `iconSize`).
 - [`.stopPropagation()`](bloom-language-modifiers.mdx#stoppropagation) `(value?: boolean)`: Its press goes no further on the web: a button inside a pressable row presses only itself (Bloom's `stopPropagation`). Native presses never bubble.
 - [`.loadingIndicator()`](bloom-language-modifiers.mdx#loadingindicator) `(value: ViewNode | null)`: Its spinner while loading: a view, or `null` for none, the label or glyph staying (Bloom's `loadingIndicator`).
+- [`.decoration()`](bloom-language-modifiers.mdx#decoration) `(value: ViewNode)`: A noninteractive layer behind the label, sized by and moving with the button.
 - [`.hoverForeground()`](bloom-language-modifiers.mdx#hoverforeground) `(value: ColorToken | undefined)`: Its ink under the pointer, a colour role (Bloom's `hoverColor`); its ink at rest is `.foreground(role)` (Bloom's `color`); `undefined` is Bloom's own.
 
 And every universal modifier.

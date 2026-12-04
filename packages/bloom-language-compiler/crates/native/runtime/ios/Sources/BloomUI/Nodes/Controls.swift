@@ -110,6 +110,7 @@ public struct Button<Label: View>: View {
   var action: (@MainActor () -> Void)?
   var side: Tokens.ControlSize = .md
   var appearance: Tokens.ButtonStyle = .solid
+  private var decorationView: AnyView?
   var buttonShape: Tokens.ButtonShape?
   var tone: Tokens.Tone? = nil
   var isLoading = false
@@ -202,6 +203,11 @@ public struct Button<Label: View>: View {
       .background {
         if let fillOverride { shape.fill(palette.color(fillOverride)) }
       }
+      .background {
+        if let decorationView {
+          decorationView.allowsHitTesting(false).accessibilityHidden(true)
+        }
+      }
       .bloomPress(material, in: shape, pressedFill: appearance == .plain ? "primarySubtle" : nil) { action?() }
       // A custom ButtonStyle draws its own disabled face, including author-supplied colours.
       .opacity(isDisabled ? 0.5 : 1)
@@ -211,6 +217,11 @@ public struct Button<Label: View>: View {
   }
 
   /// Keep the hit target, VoiceOver element and its styled face on the same native control.
+  public func decoration<Decoration: View>(_ view: Decoration) -> Self {
+    var button = self
+    button.decorationView = AnyView(view)
+    return button
+  }
   public func shape(_ shape: Tokens.ButtonShape) -> Self { var b = self; b.buttonShape = shape; return b }
   public func pressed(_ value: Bool = true) -> Self { var b = self; b.isPressed = value; return b }
   public func bloomLabel(_ text: String) -> Self { var b = self; b.accessibilityTitle = text; return b }

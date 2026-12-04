@@ -595,6 +595,7 @@ type buttonChecks = [
   Expect<"button.density(density)", Ok<At<View<'Button'>['density'], '0'>, "default" | "compact">>,
   Expect<"button.iconSize(iconSize)", Ok<At<View<'Button'>['iconSize'], '0'>, S['iconSize']>>,
   Expect<"button.iconSize(iconSize) takes AppToken<'iconSize'>", Takes<At<View<'Button'>['iconSize'], '0'>, AppToken<'iconSize'>>>,
+  Expect<"button.decoration(view)", Ok<At<View<'Button'>['decoration'], '0'>, never>>,
   Expect<"button.hoverForeground(color)", Ok<At<View<'Button'>['hoverForeground'], '0'>, S['color'] | AtOpacity>>,
 ];
 

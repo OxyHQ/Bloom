@@ -1192,6 +1192,7 @@ export interface ValueModifiers {
   /** Which menu a `Menu` is: the platform's (the default) or Bloom's dropdown everywhere. */
   menuStyle: MenuStyle;
   /** A button's spinner while loading: a view, or `null` for none (Bloom's `loadingIndicator`). */
+  decoration: ViewNode;
   loadingIndicator: ViewNode | null;
   /** A button's ink under the pointer (Bloom's `hoverColor`), from a colour role. */
   hoverForeground: ColorToken;
@@ -4469,6 +4470,9 @@ export class Node {
   stopPropagation(value = true): Node {
     return this.set('stopPropagation', value);
   }
+  decoration(value: ViewNode): Node {
+    return this.set('decoration', value);
+  }
   loadingIndicator(value: ViewNode | null): Node {
     return this.set('loadingIndicator', value);
   }
@@ -5476,6 +5480,8 @@ export interface ImageView extends ViewModifiers<ImageView> {
 export interface ButtonView extends ViewModifiers<ButtonView> {
   /** Its glyph's size, an icon rung (`xl` is 28) or a numeric size (`'22'`), over its size's own (Bloom's `iconSize`). */
   iconSize(value: IconSizeToken): ButtonView;
+  /** A noninteractive layer behind the label, sized by and moving with the button. */
+  decoration(value: ViewNode): ButtonView;
   /**
    * Its press goes no further on the web: a button inside a pressable row
    * presses only itself (Bloom's `stopPropagation`). Native presses never bubble.

@@ -2940,7 +2940,8 @@ function renderHost(
         leading: leadingView === undefined ? undefined : renderNode(leadingView, ctx, undefined),
         trailing: trailingView === undefined ? undefined : renderNode(trailingView, ctx, undefined),
         // `null`: no spinner while loading (the label or glyph stays).
-        loadingIndicator: loadingIndicatorOf(ownValue(p, 'loadingIndicator')?.value, ctx),
+        loadingIndicator: buttonViewSlot(ownValue(p, 'loadingIndicator')?.value, ctx),
+        decoration: buttonViewSlot(ownValue(p, 'decoration')?.value, ctx),
         // A circle is Bloom's square icon button; a pill, its wide one; fit
         // grows with its content, never narrower than it is tall.
         iconOnly: iconOnly ? true : undefined,
@@ -3943,8 +3944,8 @@ function buttonInks(p: Plan): (readonly [string, ColorName, number?])[] {
   return inks;
 }
 
-/** A button's `.loadingIndicator()`: `null` draws none, a view is drawn in the spinner's place. */
-function loadingIndicatorOf(value: ViewNode | null | undefined, ctx: Context): ReactNode {
+/** Draws an authored view for a button slot and preserves the loading indicator’s explicit null. */
+function buttonViewSlot(value: ViewNode | null | undefined, ctx: Context): ReactNode {
   if (value === undefined || value === null) return value;
   return renderNode(value as Node, ctx, undefined);
 }

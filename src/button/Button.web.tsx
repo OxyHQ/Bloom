@@ -177,6 +177,7 @@ export const BLOOM_BUTTON_CSS = `@layer base {\n${interactiveWebCss({
   box-shadow: none;
   transform: none;
 }
+.bloom-btn[data-bloom-button-decoration] { overflow: visible; }
 .bloom-btn[data-bloom-button-loading] {
   opacity: 1;
   cursor: progress;
@@ -283,6 +284,15 @@ ${surfaceMaterialCss('.bloom-btn--surface', 'var(--bloom-btn-bg)', `background-c
 // ---------------------------------------------------------------------------
 
 /** The spinner layer over a loading button's (still laid out) content. */
+const DECORATION_STYLE: CSSProperties = {
+  position: 'absolute',
+  inset: 0,
+  display: 'grid',
+  placeItems: 'center',
+  pointerEvents: 'none',
+  overflow: 'visible',
+};
+
 const LOADING_OVERLAY_STYLE: CSSProperties = {
   position: 'absolute',
   inset: 0,
@@ -437,6 +447,7 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
         ]),
       ),
       'data-bloom-button-loading': loading ? '' : undefined,
+      'data-bloom-button-decoration': decoration != null ? '' : undefined,
       'data-bloom-button-visual-height': paintHeight,
       'data-bloom-button-touch-paint': touchPaint ? '' : undefined,
     };
@@ -795,9 +806,15 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
     // the name of controls whose label comes from their descendants.
     const body = (
       <>
+        {decoration != null && (
+          <span inert aria-hidden="true" style={DECORATION_STYLE}>
+            {decoration}
+          </span>
+        )}
         <span
           style={{
             display: 'inline-flex',
+            position: decoration != null ? 'relative' : undefined,
             flexDirection: 'inherit',
             flexWrap: 'inherit',
             alignItems: 'inherit',
@@ -829,7 +846,6 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
             )}
           </span>
         ) : null}
-        {decoration}
       </>
     );
 

@@ -139,6 +139,7 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "button.linkTone(linkTone)", constructor: "Button", call: "Button().linkTone(@)", sets: &["linkTone"], tokens: &[], opacity: false },
     TokenParam { label: "button.density(density)", constructor: "Button", call: "Button().density(@)", sets: &[], tokens: &["default", "compact"], opacity: false },
     TokenParam { label: "button.iconSize(iconSize)", constructor: "Button", call: "Button().iconSize(@)", sets: &["iconSize"], tokens: &[], opacity: false },
+    TokenParam { label: "button.decoration(view)", constructor: "Button", call: "Button().decoration(@)", sets: &[], tokens: &[], opacity: false },
     TokenParam { label: "button.hoverForeground(color)", constructor: "Button", call: "Button().hoverForeground(@)", sets: &["color"], tokens: &[], opacity: true },
     TokenParam { label: "shape.size(size: space)", constructor: "Shape", call: "Shape().size(@)", sets: &["space"], tokens: &[], opacity: false },
     TokenParam { label: "shape.fill(color)", constructor: "Shape", call: "Shape().fill(@)", sets: &["color"], tokens: &[], opacity: true },

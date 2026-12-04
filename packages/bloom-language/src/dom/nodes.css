@@ -346,6 +346,17 @@
   color: var(--bl-btn-dfg);
   cursor: default;
 }
+.bl-button-decoration {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  overflow: visible;
+}
+.bl-button-decoration + .bl-button-label {
+  position: relative;
+}
 .bl-button-label {
   display: inline-flex;
   align-items: center;

@@ -7647,7 +7647,7 @@ impl<'a> Emitter<'a> {
                     self.unsupported(m.callee.span, format!("GroupedSection's `.{name}`"));
                     continue;
                 }
-                (_, "trailing" | "leadingView", Some(a)) => {
+                (_, "trailing" | "leadingView" | "decoration", Some(a)) => {
                     // `.trailing(if isActive { Icon(…) })`: drawn when its condition holds.
                     let inner = self.view_stmt(&a.value, indent + 1, None);
                     format!("{{\n{inner}{p}}}")

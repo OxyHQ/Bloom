@@ -4048,6 +4048,7 @@ export type NodeModifiers = {
     "iconSize",
     "stopPropagation",
     "loadingIndicator",
+    "decoration",
     "hoverForeground"
   ],
   "shape": [

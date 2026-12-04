@@ -142,6 +142,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "description",
     "descriptionLines",
     "leadingView",
+    "decoration",
     "value",
     "chevron",
     "trailing",

@@ -188,6 +188,18 @@ export function Button(...content: Child[]): BloomElement {
     e,
     {
       size: (v: Value<string>) => bind(v, sized),
+      decoration: (view: Child) => {
+        let layer = e.querySelector<HTMLElement>(':scope > .bl-button-decoration');
+        if (!layer) {
+          layer = el('span', 'bl-button-decoration');
+          layer.inert = true;
+          layer.setAttribute('aria-hidden', 'true');
+          e.insertBefore(layer, label);
+        } else {
+          layer.replaceChildren();
+        }
+        insert(layer, view);
+      },
       style: (v: Value<string>) => bind(v, setStyle),
       tint: (v: Value<string>) => {
         toned = true;

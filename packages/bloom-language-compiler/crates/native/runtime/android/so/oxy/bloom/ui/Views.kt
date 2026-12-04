@@ -84,6 +84,8 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.disabled
@@ -1173,11 +1175,12 @@ fun Button(
   linkTone: LinkTone? = null,
   modifier: Modifier = Modifier,
   shape: ButtonShape = ButtonShape.pill,
+  decoration: (@Composable () -> Unit)? = null,
 ) {
   val (font, weight) = buttonType(size)
   Button(
     content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) },
-    onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, linkTone = linkTone, modifier = modifier, shape = shape,
+    onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, linkTone = linkTone, modifier = modifier, shape = shape, decoration = decoration,
   )
 }
 
@@ -1230,6 +1233,7 @@ fun Button(
   linkTone: LinkTone? = null,
   modifier: Modifier = Modifier,
   shape: ButtonShape = ButtonShape.pill,
+  decoration: (@Composable () -> Unit)? = null,
 ) {
   // A label-only button lets the menu own the hit target and its accessibility action.
   val trigger = LocalTriggerPress.current
@@ -1243,7 +1247,7 @@ fun Button(
   // In a floating header or a button group: Bloom's floating control (its island of glass, or
   // its segment of the group's).
   if (LocalHeaderControls.current || LocalButtonGroup.current) {
-    ChromeButton(content, press, named, pressed = pressed)
+    ChromeButton(content, press, named, pressed = pressed, decoration = decoration)
     return
   }
   val link = if (style == ButtonStyle.plain) linkTone else null
@@ -1301,19 +1305,31 @@ fun Button(
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
     named.then(geometry).then(material).then(if (on && glassy(style)) Modifier.background(bg, outline) else Modifier)
-      .clip(outline).then(
+      .then(
         if (press == null) Modifier else Modifier.clickable(enabled = !loading, interactionSource = null, indication = null, onClick = press),
       )
       .semantics { if (loading) stateDescription = "busy" }
-      .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier)
-      .padding(horizontal = if (shape == ButtonShape.circle) 0.dp else padX),
+      .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier),
     contentAlignment = Alignment.Center,
   ) {
+    if (decoration != null) ButtonDecoration(Modifier.matchParentSize(), decoration)
     val color = foreground ?: fg
-    Box(if (loading) Modifier.alpha(0f) else Modifier, contentAlignment = Alignment.Center) {
-      CompositionLocalProvider(LocalForeground provides color) { content() }
+    Box(Modifier.clip(outline).padding(horizontal = if (shape == ButtonShape.circle) 0.dp else padX), contentAlignment = Alignment.Center) {
+      Box(if (loading) Modifier.alpha(0f) else Modifier, contentAlignment = Alignment.Center) {
+        CompositionLocalProvider(LocalForeground provides color) { content() }
+      }
+      if (loading) BloomSpinner(20.dp, color)
     }
-    if (loading) BloomSpinner(20.dp, color)
+  }
+}
+
+/** Decoration never participates in measurement, gestures or accessibility. A passive hit shield
+ * keeps authored descendants from winning pointer hit tests while the parent receives the press. */
+@Composable
+internal fun ButtonDecoration(modifier: Modifier, content: @Composable () -> Unit) {
+  Box(modifier.clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+    content()
+    Box(Modifier.matchParentSize().pointerInput(Unit) { kotlinx.coroutines.awaitCancellation() })
   }
 }
 

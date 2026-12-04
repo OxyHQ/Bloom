@@ -1653,6 +1653,7 @@
     "accessibilityValue": ["accessibilityValue"],
     "stopPropagation": ["value?"],
     "loadingIndicator": ["value"],
+    "decoration": ["view"],
     "hoverForeground": ["color"],
     "editable": ["value"],
     "control": ["value"],
@@ -2717,6 +2718,7 @@
         "iconSize",
         "stopPropagation",
         "loadingIndicator",
+        "decoration",
         "hoverForeground"
       ],
       "densities": ["default", "compact"],

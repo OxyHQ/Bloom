@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (684). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (685). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -817,6 +817,15 @@ Its spinner while loading: a view, or `null` for none, the label or glyph stayin
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.loadingIndicator(value: ViewNode | null)`
+- Taken by: [button](bloom-language-nodes.mdx#button)
+
+### `decoration`
+
+A noninteractive layer behind the label, sized by and moving with the button.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a view, no token
+- Signature: `.decoration(value: ViewNode)`
 - Taken by: [button](bloom-language-nodes.mdx#button)
 
 ### `hoverForeground`

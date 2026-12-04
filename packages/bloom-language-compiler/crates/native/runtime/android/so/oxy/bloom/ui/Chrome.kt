@@ -552,7 +552,7 @@ private fun GroupSegments(content: @Composable () -> Unit) {
  * 12 in from each side.
  */
 @Composable
-internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)?, modifier: Modifier = Modifier, pressed: Boolean? = null) {
+internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)?, modifier: Modifier = Modifier, pressed: Boolean? = null, decoration: (@Composable () -> Unit)? = null) {
   val m = ChromeMetrics
   val grouped = LocalButtonGroup.current
   // Pressed (`.pressed(on)`): the segment's selected paint, the muted fill under the group's glass
@@ -563,6 +563,7 @@ internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)
   val body = (if (grouped) modifier else modifier.bloomGlass(GlassValue.regular.interactive())).then(fill).then(state)
   Layout(
     content = {
+      if (decoration != null) ButtonDecoration(Modifier, decoration)
       CompositionLocalProvider(
         LocalForeground provides Colors.foreground,
         LocalIconSize provides 20.dp,
@@ -573,12 +574,16 @@ internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)
     },
     modifier = if (onPress == null) body else body.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPress),
   ) { measurables, constraints ->
-    val inner = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
+    val inner = measurables.last().measure(constraints.copy(minWidth = 0, minHeight = 0))
     val side = m.control.roundToPx()
     val pad = 12.dp.roundToPx()
     // A glyph alone (no wider than a glyph and its room) sits in a square.
     val width = if (inner.width <= 24.dp.roundToPx()) side else inner.width + pad * 2
-    layout(width, side) { inner.place((width - inner.width) / 2, (side - inner.height) / 2) }
+    val light = if (decoration == null) null else measurables.first().measure(androidx.compose.ui.unit.Constraints.fixed(width, side))
+    layout(width, side) {
+      light?.place(0, 0)
+      inner.place((width - inner.width) / 2, (side - inner.height) / 2)
+    }
   }
 }
 
