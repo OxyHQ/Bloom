@@ -120,6 +120,7 @@ type PaintEngine = Pick<
   | 'fontFamilies'
   | 'parseRgba'
   | 'paintDeclarations'
+  | 'textField'
 >;
 
 export function domStyleParts(options: Options, engine: PaintEngine): string[] {
@@ -143,6 +144,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     fontFamilies,
     parseRgba,
     paintDeclarations,
+    textField,
   } = engine;
   const livePaints: string[] = [];
   let buttonRules = false;
@@ -585,5 +587,82 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
       options.asset?.('menu.css') ?? '',
     ].join('\n'),
   );
+  // A text field and a search (`text-field/TextField.tsx`, `search/Search.tsx`): the input palette
+  // for the surface the field is on (`resolveTextFieldPalette`), on each rung. Its fill is the
+  // material composited onto that surface (`SurfacePaint composite`), as an admonition's; its quiet
+  // placeholder reads the material's body at the size's own inset; its plain buttons (the reveal
+  // eye, the clear ✕) are a neutral plain button's palette a surface up (`Button.web.tsx`).
+  const TEXT_FIELD_SIZES = options.spec.controlSize;
+  const textFieldPaint = (step: Step): Record<string, string> => {
+    const geometry = textField.TEXT_FIELD_GEOMETRY;
+    const insetOf = (size: keyof typeof geometry) =>
+      Math.max(0, (geometry[size].height - textField.textFieldText(size).lineHeight) / 2);
+    const p = textField.resolveTextFieldPalette(step.theme, step.surface, false, insetOf('md'));
+    const layer = resolveSurfaceLayer(step.theme, step.surface, step.level);
+    const action = resolveButtonPalette(
+      'plain',
+      step.theme,
+      'neutral',
+      undefined,
+      layer.fill,
+      'surface',
+    );
+    const vars: Record<string, string> = {
+      '--bl-tf-bg': translucentTint(compositeOnto(p.background, step.surface)),
+      '--bl-tf-bg-invalid': translucentTint(compositeOnto(p.backgroundInvalid, step.surface)),
+      '--bl-tf-rest': p.restBorder,
+      '--bl-tf-ring-hover': p.ringHover,
+      '--bl-tf-ring-focus': p.ringFocus,
+      '--bl-tf-text': p.text,
+      '--bl-tf-text-disabled': p.textDisabled,
+      '--bl-tf-ph-invalid': p.placeholderInvalid,
+      '--bl-tf-icon': p.icon,
+      '--bl-tf-icon-disabled': p.iconDisabled,
+      '--bl-tf-icon-invalid': p.iconInvalid,
+      '--bl-tf-hint': p.hint,
+      '--bl-tf-action-fg': action.rest.foreground,
+      '--bl-tf-action-h': action.hover.background,
+      '--bl-tf-action-hfg': action.hover.foreground,
+      '--bl-tf-action-a': action.active.background,
+      '--bl-tf-action-dfg': action.disabled.foreground,
+    };
+    for (const size of TEXT_FIELD_SIZES) {
+      vars[`--bl-tf-ph-${size}`] = textField.resolveTextFieldPalette(
+        step.theme,
+        step.surface,
+        false,
+        insetOf(size),
+      ).placeholder;
+    }
+    return vars;
+  };
+  // Each size's geometry (`TEXT_FIELD_GEOMETRY`, `textFieldText`) and its reveal button's box and
+  // glyph (`revealGeometry`: 4 inside the shell's height, the icon size less where it crowds).
+  const textFieldSizes = TEXT_FIELD_SIZES.map((size) => {
+    const { height, paddingHorizontal } = textField.TEXT_FIELD_GEOMETRY[size];
+    const type = textField.textFieldText(size);
+    const box = height - 8;
+    const glyph = Math.min(textField.TEXT_FIELD_ICON_SIZE, box - 6);
+    const inset = (box - glyph) / 2;
+    return `.bl-tf-${size}{padding:0 ${paddingHorizontal}px;--bl-tf-ph:var(--bl-tf-ph-${size})}.bl-tf-${size}>.bl-tf-input{height:${height}px;font-size:${type.fontSize}px;line-height:${type.lineHeight}px;font-weight:${type.fontWeight}}.bl-tf-${size}>.bl-tf-reveal{margin-inline:${textField.TEXT_FIELD_TRAILING_GAP - inset}px ${-inset}px}.bl-tf-${size}>.bl-tf-reveal>.bl-tf-action{width:${box}px;height:${box}px;--bl-tf-glyph:${glyph}px}`;
+  });
+  needs(
+    ['bl-tf'],
+    [
+      ...RUNGS.filter((rung) => rung.needs.length === 0).map(({ at, steps, depth }) =>
+        moded(at, (mode) => textFieldPaint(steps[mode][depth]!)),
+      ),
+      `${ROOT}{--bl-tf-radius:${textField.TEXT_FIELD_RADIUS}px;--bl-tf-ring-w:${textField.TEXT_FIELD_RING_WIDTH}px;--bl-tf-rest-w:${textField.TEXT_FIELD_REST_BORDER_WIDTH}px;--bl-tf-inset:${textField.TEXT_FIELD_INPUT_INSET}px;--bl-tf-lead:${textField.TEXT_FIELD_LEADING_GAP}px;--bl-tf-trail:${textField.TEXT_FIELD_TRAILING_GAP}px;--bl-tf-icon-size:${textField.TEXT_FIELD_ICON_SIZE}px;--bl-tf-ms:${textField.TEXT_FIELD_TRANSITION_MS}ms}`,
+      ...textFieldSizes,
+      `.bl-tf>textarea.bl-tf-input{height:auto;min-height:${textField.TEXT_FIELD_MULTILINE_MIN_HEIGHT}px;padding-block:${textField.TEXT_FIELD_MULTILINE_PADDING}px;font-size:${textField.TEXT_FIELD_TEXT.fontSize}px;font-weight:${textField.TEXT_FIELD_TEXT.fontWeight};line-height:${textField.TEXT_FIELD_TEXT.lineHeight}px}`,
+    ].join('\n'),
+  );
+  needs(
+    ['bl-dialog', 'bl-tf'],
+    RUNGS.filter((rung) => rung.needs.length > 0)
+      .map(({ at, steps, depth }) => moded(at, (mode) => textFieldPaint(steps[mode][depth]!)))
+      .join('\n'),
+  );
+
   return options.active ? livePaints : parts;
 }

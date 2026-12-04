@@ -55,6 +55,10 @@ pub(crate) const NODES: &[&str] = &[
     "Menu",
     "Item",
     "Section",
+    // A text field, its secure entry and a search (`text-field.ts`).
+    "TextField",
+    "SecureField",
+    "Search",
 ];
 
 /// The standard library's views drawn with React alone, by their std file: a DOM view that calls one
@@ -169,6 +173,27 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A dialog's own (`Dialog`): its alert content.
     "message",
     "buttons",
+    // A text field's and a search's own (`TextField`, `SecureField`, `Search`).
+    "placeholder",
+    "invalid",
+    "revealable",
+    "prefix",
+    "suffix",
+    "trailingIcon",
+    "keyboard",
+    "inputMode",
+    "multiline",
+    "autocapitalize",
+    "autocorrect",
+    "contentType",
+    "textContentType",
+    "submitLabel",
+    "onSubmit",
+    "autoFocus",
+    "maxLength",
+    "focused",
+    "editable",
+    "onClearText",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",
@@ -181,8 +206,16 @@ const ENVIRONMENT_SETTERS: &[&str] = &["environment", "disabled", "controlSize",
 /// The kinds of the DOM's nodes that take `disabled` themselves and keep it from what they hold
 /// (`ENVIRONMENT_TAKERS.disabled` but a stack: render.tsx `handsDownDisabled`). A test reads the
 /// DOM runtime's generated `takers` to keep this the same.
-const DISABLED_KEEPERS: &[&str] =
-    &["zstack", "button", "groupedSectionItem", "toggle", "checkbox", "settingsSelect"];
+const DISABLED_KEEPERS: &[&str] = &[
+    "zstack",
+    "button",
+    "groupedSectionItem",
+    "textField",
+    "toggle",
+    "checkbox",
+    "search",
+    "settingsSelect",
+];
 
 /// A view being emitted for the DOM.
 #[derive(Default)]

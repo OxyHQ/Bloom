@@ -43,6 +43,8 @@ import {
   SANS_FONT_FAMILY,
   TEXT_FIELD_ADDON_PADDING,
   TEXT_FIELD_GEOMETRY,
+  TEXT_FIELD_MULTILINE_MIN_HEIGHT,
+  TEXT_FIELD_MULTILINE_PADDING,
   TEXT_FIELD_HINT_TEXT,
   TEXT_FIELD_ICON_SIZE,
   TEXT_FIELD_INPUT_INSET,
@@ -167,9 +169,6 @@ const WEB_INPUT_OUTLINE_RESET: TextStyle | undefined =
 const WEB_INPUT_DISABLED_CURSOR: TextStyle | undefined = IS_WEB
   ? ({ cursor: 'not-allowed' } as unknown as TextStyle)
   : undefined;
-
-/** The textarea rests at three lines: 3 × 20 + 2 × 8. */
-const MULTILINE_MIN_HEIGHT = 3 * TEXT_FIELD_TEXT.lineHeight + 16;
 
 export function TextField({
   children,
@@ -631,9 +630,9 @@ export function TextFieldInput({
       ? {
           lineHeight: TEXT_FIELD_TEXT.lineHeight,
           textAlignVertical: 'top' as const,
-          minHeight: MULTILINE_MIN_HEIGHT,
-          paddingTop: 8,
-          paddingBottom: 8,
+          minHeight: TEXT_FIELD_MULTILINE_MIN_HEIGHT,
+          paddingTop: TEXT_FIELD_MULTILINE_PADDING,
+          paddingBottom: TEXT_FIELD_MULTILINE_PADDING,
         }
       : {
           // The input IS the shell's height, so the whole field is the hit area.
