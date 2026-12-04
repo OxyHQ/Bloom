@@ -1,0 +1,29 @@
+// `HTTPClient.stream` and `.streamLines` (stdlib/Bloom/HTTP.bloom), run on the JVM against a server
+// that writes its body slowly: what the closure sees while the request is open.
+func client(_ base: String) -> HTTPClient {
+  HTTPClient(baseURL: URL.parse(base) ?? fatal())
+}
+
+/// The status, with each chunk of the body handed to `onChunk` as it arrives.
+public func readChunks(_ base: String, _ path: String, _ signal: TaskSignal?, _ onChunk: (String) -> Void) async throws -> Int {
+  let response = try await client(base).stream(.get, path, cancellation: signal) { chunk in onChunk(chunk) }
+  return response.status
+}
+
+/// The status, with each line of the body handed to `onLine` as it is complete.
+public func readLines(_ base: String, _ path: String, _ signal: TaskSignal?, _ onLine: (String) -> Void) async throws -> Int {
+  let response = try await client(base).streamLines(.post, path, cancellation: signal) { line in onLine(line) }
+  return response.status
+}
+
+/// What a failed request threw: its status and body.
+public func failure(_ base: String, _ path: String) async -> String {
+  do {
+    let _ = try await client(base).stream(.get, path) { chunk in }
+    return "no error"
+  } catch let failed as HTTPError {
+    return "\(failed.status) \(failed.body)"
+  } catch {
+    return "other"
+  }
+}

@@ -1,0 +1,5 @@
+let package = Package(
+  name: "HttpJvm",
+  platforms: [.android(26)],
+  targets: [.module("Streams")]
+)

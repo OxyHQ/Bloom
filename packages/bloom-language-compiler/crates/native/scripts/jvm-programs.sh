@@ -4,6 +4,7 @@
 # format-app's own files, below) is emitted, compiled with the runtime's std files it
 # calls (Std.kt, Builtins.kt, InPlace.kt) and the JVM stubs, and run by its harness
 # (tests/jvm/<Name>Conformance.kt) against the TypeScript test's values.
+# PROGRAM: one program's name (`http-stream`), run alone.
 # BLOOM_NATIVE: the bloom-native binary (default: built from this checkout, in CARGO_TARGET_DIR).
 # Uses the Kotlin compiler from the Gradle cache (GRADLE_USER_HOME_DIR, else GRADLE_USER_HOME, else ~/.gradle).
 set -euo pipefail
@@ -44,8 +45,10 @@ cp "$HERE/tests/jvm/behaviour/"*.bloom "$OUT/behaviour-pkg/Sources/Behaviour/"
 mkdir -p "$OUT/regex-pkg/Sources/RegexSwift"
 printf 'let package = Package(\n  name: "RegexJvm",\n  platforms: [.android(26)],\n  targets: [.module("RegexSwift")]\n)\n' > "$OUT/regex-pkg/Package.bloom"
 cp "$C/test/packages/format-app/Sources/App/RegexSwift.bloom" "$OUT/regex-pkg/Sources/RegexSwift/"
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance main-actor:MainActorConformance regex:RegexConformance codable:CodableConformance dialogs:DialogsConformance; do
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance main-actor:MainActorConformance regex:RegexConformance codable:CodableConformance dialogs:DialogsConformance http-stream:HttpStreamConformance; do
   dir=${program%%:*}; harness=${program##*:}
+  # PROGRAM=http-stream runs that program alone.
+  [ -n "${PROGRAM:-}" ] && [ "$dir" != "$PROGRAM" ] && continue
   src="$HERE/tests/jvm/$dir"
   [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"
   [ "$dir" = regex ] && src="$OUT/regex-pkg"
@@ -78,6 +81,12 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
     std=(--std JSON); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/LoggerExterns.kt")
     stubs=JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,MathStubs,CodableStubs
   fi
+  # http-stream: the standard library's HTTP (with the JSON it calls) beside its externs (HttpExterns.kt),
+  # against a local server that writes its body slowly (the harness starts it).
+  if [ "$dir" = http-stream ]; then
+    std=(--std HTTP); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/LoggerExterns.kt" "$STD/ConcurrencyExterns.kt" "$STD/HttpExterns.kt")
+    stubs=JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,MathStubs,CodableStubs
+  fi
   # dialogs: the standard library's Dialogs beside its externs (DialogsExterns.kt) and the host's
   # requests (DialogQueue.kt, what DialogHost draws), answered by the harness.
   if [ "$dir" = dialogs ]; then
@@ -94,6 +103,7 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
     for _ in 1 2 3 4 5 6; do out=$(taskset -c 0 java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES" "${harness}Kt" 2>&1) || { echo "on one CPU: $out"; status=1; }; done
   fi
 done
+[ -n "${PROGRAM:-}" ] && exit $status
 # The data layer (Data.bloom's runtime) against the TypeScript one, scenario by scenario.
 bash "$HERE/scripts/data-conformance.sh" || status=1
 # The runtime's image sources (an id through the app's resolver) against Bloom's isImageUrl.

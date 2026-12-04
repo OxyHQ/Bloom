@@ -8,7 +8,11 @@ package so.oxy.bloom.std
 
 import java.net.HttpURLConnection
 import java.net.URI
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 
 /**
@@ -52,6 +56,68 @@ internal suspend fun request(
     }
     HTTPReply(status.toLong(), text, out)
   } finally {
+    connection.disconnect()
+  }
+}
+
+/**
+ * `request`, the body handed to [onChunk] as it arrives (`HTTPClient.stream`, as the TypeScript
+ * runtime's `requestStream` over `fetch`'s stream): text read a chunk at a time through a UTF-8 reader,
+ * so a character is never split. A status outside 200–299 has its body read whole into `text` and no
+ * chunk. The blocking read ends when the coroutine is cancelled (the connection is closed), and a
+ * [signal] that was aborted stops it between chunks. The host's [BloomHttp.intercept] answers a test's
+ * request whole, delivered as one chunk. The timeout is the connection's and the silence between chunks.
+ */
+internal suspend fun requestStream(
+  method: String,
+  url: String,
+  headers: Map<String, String>,
+  body: String?,
+  signal: TaskSignal?,
+  timeoutMs: Double,
+  onChunk: (String) -> Unit,
+): HTTPReply = withContext(Dispatchers.IO) {
+  BloomHttp.intercept?.invoke(method, url, body)?.let { reply ->
+    if (reply.status in 200..299 && reply.text.isNotEmpty()) onChunk(reply.text)
+    return@withContext if (reply.status in 200..299) HTTPReply(reply.status, "", reply.headers) else reply
+  }
+  val connection = URI(url).toURL().openConnection() as HttpURLConnection
+  // A closed connection ends a read that is blocked: cancelling the call must not wait for the server.
+  val closing = coroutineContext.job.invokeOnCompletion { connection.disconnect() }
+  try {
+    connection.requestMethod = method
+    connection.instanceFollowRedirects = true
+    if (timeoutMs > 0) {
+      connection.connectTimeout = timeoutMs.toInt()
+      connection.readTimeout = timeoutMs.toInt()
+    }
+    for ((name, value) in headers) connection.setRequestProperty(name, value)
+    if (body != null) {
+      connection.doOutput = true
+      connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+    }
+    val status = connection.responseCode
+    val out = LinkedHashMap<String, String>()
+    for ((name, values) in connection.headerFields) {
+      if (name != null) out[name.lowercase()] = values.joinToString(", ")
+    }
+    if (status !in 200..299) {
+      val text = connection.errorStream?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+      return@withContext HTTPReply(status.toLong(), text, out)
+    }
+    connection.inputStream.reader(Charsets.UTF_8).use { reader ->
+      val buffer = CharArray(4096)
+      while (true) {
+        coroutineContext.ensureActive()
+        if (signal?.aborted == true) throw CancellationException("cancelled")
+        val read = reader.read(buffer)
+        if (read < 0) break
+        if (read > 0) onChunk(String(buffer, 0, read))
+      }
+    }
+    HTTPReply(status.toLong(), "", out)
+  } finally {
+    closing.dispose()
     connection.disconnect()
   }
 }

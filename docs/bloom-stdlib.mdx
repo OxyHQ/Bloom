@@ -161,7 +161,7 @@ A glyph of Bloom's icon set, as a value: a struct's `let icon: Glyph`, filled wi
 
 ### `struct EdgeInsets: Equatable`
 
-Insets on each side, in points (SwiftUI's `EdgeInsets`): what `@Environment(\.safeAreaInsets)` reads, the device's safe area as the view is drawn, and `@Environment(\.contentInsets)`, the room a full-bleed view keeps clear: the safe area plus the chrome the screen draws over its content (its header, the bottom bar), the safe area alone outside a screen.
+Insets on each side, in points (SwiftUI's `EdgeInsets`): what `@Environment(\.safeAreaInsets)` reads, the device's safe area as the view is drawn, and `@Environment(\.contentInsets)`, the room a full-bleed view keeps clear: the safe area plus the chrome the screen draws over its content (its top toolbar, the bottom bar), the safe area alone outside a screen.
 
 - `let top: Double`
 - `let leading: Double`
@@ -836,6 +836,15 @@ A status outside 200–299 throws an `HTTPError` (its status and body); a networ
 failure, a timeout or a cancellation throws the platform's error. In `.task { }`,
 pass `cancellation: Task.signal`: leaving the view cancels the request.
 
+A response read as it arrives (a model's answer, server-sent events) is `stream` and
+`streamLines`: each chunk, or each line, reaches a closure while the request is open, and the
+call returns when the body ends:
+
+```swift
+let response = try await api.streamLines(.post, "v1/chat/completions", json: body,
+  cancellation: Task.signal) { line in sse.feed(line) }
+```
+
 ### `struct HTTPReply: Equatable`
 
 What the runtime answers for a request.
@@ -895,9 +904,15 @@ A client for one server: its base URL, the headers every request sends and a tim
 - `func timeout(_ duration: Duration) -> HTTPClient`: The client with this timeout per request.
 - `func url(_ path: String, query: [String: String] = [:]) -> URL`: The URL of `path` (relative to `baseURL`) with `query`.
 - `func send(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, cancellation: TaskSignal? = none) async throws -> HTTPResponse`: One request; throws an `HTTPError` unless its status is 200–299.
+- `func stream(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, cancellation: TaskSignal? = none, onChunk: (String) -> Void) async throws -> HTTPResponse`: One request whose body is read as it arrives: `onChunk` gets each piece of text while the request is open and the call returns the status and headers (its `text` empty) when the body ends. Throws an `HTTPError` (the body read whole) when the status is outside 200–299, and `onChunk` is then never called; a network failure, a timeout or a cancellation (`cancellation`, or the `.task` that leaves) throws the platform's error and stops the body.
+- `func streamLines(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, cancellation: TaskSignal? = none, onLine: (String) -> Void) async throws -> HTTPResponse`: `stream`, read a line at a time (`\n` or `\r\n`; a line is whole when it ends): what a server-sent events or a newline-delimited JSON body is read by. A last line with no ending is delivered when the body ends.
 - `func get<T>(_ path: String, as codec: Codec<T>, query: [String: String] = [:], cancellation: TaskSignal? = none) async throws -> T`: `GET path`, its body decoded as a `T`.
 - `func post<B, T>(_ path: String, body: B, encoding: Codec<B>, as codec: Codec<T>, cancellation: TaskSignal? = none) async throws -> T`: `POST path` with `body` (encoded by `encoding`), the answer decoded as a `T`.
 - `func perform(_ method: HTTPMethod, _ path: String, json body: JSONValue? = none, cancellation: TaskSignal? = none) async throws`: `method path` with a JSON body, the answer ignored (`POST /posts/:id/like`).
+
+### `final class HTTPLineSplitter`
+
+Whole lines out of the chunks of a body: the end of a chunk is not the end of a line.
 
 ### `extension Error`
 
@@ -971,6 +986,28 @@ Larger values (documents, caches of responses), by path within the app's storage
 - `func write(_ text: String, to path: String)`: Writes `text` to the file at `path`.
 - `func delete(_ path: String)`: Deletes the file at `path`.
 - `var paths: [String]`: The paths of every file, in no order.
+
+## Bundle
+
+Bloom (app): the running app's own version, the one `App(version:, build:)` of Package.bloom
+declares, readable where the app is written so that no second copy of it is kept.
+
+```swift
+Text("Version \(Bundle.main.version) (\(Bundle.main.build))")
+
+```
+
+Android reads what its manifest holds (`versionName` and `versionCode`, which the build writes
+from the same declaration) and the web build is given it by its entry. An app that is not built
+from a package (a test, a library) has the version "0.0.0" and the build 0.
+
+### `struct Bundle`
+
+The app's bundle: its version and its build number.
+
+- `static let main`: The app that is running.
+- `var version: String`: `App(version: "1.2.0")`: the version people read (major.minor.patch).
+- `var build: Int`: `App(build: 1200)`: the number a store orders releases by (Android's `versionCode`).
 
 ## Pasteboard
 
@@ -1465,6 +1502,19 @@ The name `Locale.HourCycle` had before types nested.
 ### `func registerLocalizations(_ locale: String, _ catalog: JSONValue)`
 
 Registers a catalog (`bloom build` registers the package's own at startup).
+
+## LocaleObservation
+
+
+### `struct LocaleObservation`
+
+A preferred-locale subscription for renderers that own their own view lifecycle.
+
+- `let state: () -> String`
+- `let dispose: () -> Void`
+
+### `func observeLocalization(_ onChange: () -> Void, _ previous: LocaleObservation?) -> LocaleObservation`
+
 
 ## LocalizationHook
 

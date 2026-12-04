@@ -1928,6 +1928,11 @@ impl<'a> Emitter<'a> {
         self.package == "so.oxy.bloom.std"
     }
 
+    /// Whether `name` is the standard library's type (`Task`), not one of the program's own of that name.
+    fn is_std_type(&self, name: &str) -> bool {
+        self.decls.declared_in.get(name).is_none_or(|file| bloom_lang::stdlib::contains(file))
+    }
+
     fn file_name(&self) -> String {
         self.file.path.file_name().unwrap_or_default().to_string_lossy().into_owned()
     }
@@ -9315,6 +9320,16 @@ impl<'a> Emitter<'a> {
                         .is_some_and(|m| !m.whole && m.fields.contains(&field.name)) =>
             {
                 self.init_mode.as_ref().map(|m| m.local(&field.name)).unwrap_or_default()
+            }
+            // `Task.signal` in a `.task { }`: the coroutine's own cancellation is what stops a request
+            // there (`HTTPClient`, `sleep(for:)` take it by themselves when given none, as the
+            // Concurrency header says), so no signal is passed; `await Task.cancellation` waits for it.
+            ExprKind::Field(base, field)
+                if matches!(&base.kind, ExprKind::Name(n) if n == "Task")
+                    && matches!(field.name.as_str(), "signal" | "cancellation")
+                    && self.is_std_type("Task") =>
+            {
+                if field.name == "signal" { "null".to_string() } else { "kotlinx.coroutines.awaitCancellation()".to_string() }
             }
             ExprKind::Field(base, field) => self.field(e, base, field),
             // `r?.count`: a built-in member (a range's `count()`) written against `r` bound non-null.
