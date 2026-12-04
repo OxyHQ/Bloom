@@ -2,13 +2,12 @@ import React, { useState } from 'react';
 import { View } from 'react-native';
 
 import { useControllableState } from '../hooks/use-controllable-state';
+import { useLazyPart } from '../hooks/use-lazy-part';
 import { useMessages } from '../locale/messages';
-import { Calendar } from './Calendar';
 import { formatTriggerDate } from './calendar-grid';
-import { DateChipInput } from './DateChipInput';
+import { datePickerParts } from './load-picker-parts';
 import { DATE_PICKER_MESSAGES } from './messages';
 import { PickerActions, PickerShell, usePickerPalette } from './PickerShell';
-import { SummaryPresence } from './SummaryPresence';
 import type { DatePickerProps } from './types';
 
 /**
@@ -75,9 +74,12 @@ export function DatePicker({
     }
   }
 
+  // The popup opens once its parts have loaded, so it never shows an empty panel.
+  const parts = useLazyPart(datePickerParts, open);
+
   return (
     <PickerShell
-      open={open}
+      open={open && parts !== undefined}
       onOpenChange={setOpenState}
       triggerText={committed ? formatTriggerDate(committed, locale) : placeholder}
       accessibilityLabel={accessibilityLabel}
@@ -86,59 +88,61 @@ export function DatePicker({
       style={style}
       testID={testID}
     >
-      <View style={{ paddingTop: 8, paddingRight: 8, paddingBottom: 12, paddingLeft: 8 }}>
-        <Calendar
-          key={openCount}
-          value={pending}
-          onChange={setPending}
-          minDate={minDate}
-          maxDate={maxDate}
-          isDateUnavailable={isDateUnavailable}
-          weekStartsOn={weekStartsOn}
-          locale={locale}
-          accessibilityLabel={accessibilityLabel}
-          labels={labels}
-          testID={testID ? `${testID}-calendar` : undefined}
-        />
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            paddingTop: 12,
-            paddingRight: 16,
-            paddingLeft: 16,
-          }}
-        >
-          <View>
-            <SummaryPresence show={pending != null}>
-              {pending ? (
-                <DateChipInput
-                  date={pending}
-                  label={accessibilityLabel}
-                  onCommit={setPending}
-                  palette={palette}
-                  testID={testID ? `${testID}-chip` : undefined}
-                />
-              ) : null}
-            </SummaryPresence>
-          </View>
-          <PickerActions
-            onCancel={() => {
-              setPending(committed);
-              setOpenState(false);
-            }}
-            onApply={() => {
-              setCommitted(pending);
-              setOpenState(false);
-            }}
-            applyDisabled={!pending}
-            cancelLabel={labels?.cancel ?? messages.cancel}
-            applyLabel={labels?.apply ?? messages.apply}
-            testID={testID}
+      {parts ? (
+        <View style={{ paddingTop: 8, paddingRight: 8, paddingBottom: 12, paddingLeft: 8 }}>
+          <parts.Calendar
+            key={openCount}
+            value={pending}
+            onChange={setPending}
+            minDate={minDate}
+            maxDate={maxDate}
+            isDateUnavailable={isDateUnavailable}
+            weekStartsOn={weekStartsOn}
+            locale={locale}
+            accessibilityLabel={accessibilityLabel}
+            labels={labels}
+            testID={testID ? `${testID}-calendar` : undefined}
           />
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingTop: 12,
+              paddingRight: 16,
+              paddingLeft: 16,
+            }}
+          >
+            <View>
+              <parts.SummaryPresence show={pending != null}>
+                {pending ? (
+                  <parts.DateChipInput
+                    date={pending}
+                    label={accessibilityLabel}
+                    onCommit={setPending}
+                    palette={palette}
+                    testID={testID ? `${testID}-chip` : undefined}
+                  />
+                ) : null}
+              </parts.SummaryPresence>
+            </View>
+            <PickerActions
+              onCancel={() => {
+                setPending(committed);
+                setOpenState(false);
+              }}
+              onApply={() => {
+                setCommitted(pending);
+                setOpenState(false);
+              }}
+              applyDisabled={!pending}
+              cancelLabel={labels?.cancel ?? messages.cancel}
+              applyLabel={labels?.apply ?? messages.apply}
+              testID={testID}
+            />
+          </View>
         </View>
-      </View>
+      ) : null}
     </PickerShell>
   );
 }

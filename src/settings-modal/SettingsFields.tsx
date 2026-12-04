@@ -5,7 +5,8 @@ import { formatGregorian } from '../locale/format-date';
 import { useResolvedBloomLocale } from '../locale/context';
 import { borderRadius } from '../styles/tokens';
 import { webDataSet } from '../styles/web-data';
-import { Calendar } from '../date-picker';
+import { datePickerParts } from '../date-picker/load-picker-parts';
+import { useLazyPart } from '../hooks/use-lazy-part';
 import { RiCalendarLine } from '../icons/remix/RiCalendarLine';
 import { Popover, PopoverContent, PopoverTrigger } from '../popover';
 import { TextField, TextFieldIcon, TextFieldInput } from '../text-field';
@@ -108,6 +109,8 @@ export function SettingsDateField({
   const showSaved = useSettingsSavedToast();
   const locale = useResolvedBloomLocale();
   const [open, setOpen] = useState(false);
+  // The calendar loads on the first open; the popup opens once it has.
+  const parts = useLazyPart(datePickerParts, open);
   const { state: hovered, onIn: onHoverIn, onOut: onHoverOut } = useInteractionState();
   const text = formatDate ? formatDate(value) : formatBirthDate(value, locale);
 
@@ -124,7 +127,7 @@ export function SettingsDateField({
       : { backgroundColor: palette.secondary };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open && parts !== undefined} onOpenChange={setOpen}>
       <PopoverTrigger asChild label={`${label}, ${text}`} style={CENTERED}>
         <Pressable
           role="button"
@@ -153,19 +156,21 @@ export function SettingsDateField({
         </Pressable>
       </PopoverTrigger>
       <PopoverContent label={label} side="bottom" align="end" sideOffset={4} style={panel}>
-        <Calendar
-          value={value}
-          defaultMonth={value}
-          minDate={minDate}
-          maxDate={maxDate}
-          accessibilityLabel={label}
-          onChange={(date) => {
-            setOpen(false);
-            if (date.getTime() === value.getTime()) return;
-            onChange(date);
-            if (showSavedToast) showSaved();
-          }}
-        />
+        {parts ? (
+          <parts.Calendar
+            value={value}
+            defaultMonth={value}
+            minDate={minDate}
+            maxDate={maxDate}
+            accessibilityLabel={label}
+            onChange={(date) => {
+              setOpen(false);
+              if (date.getTime() === value.getTime()) return;
+              onChange(date);
+              if (showSavedToast) showSaved();
+            }}
+          />
+        ) : null}
       </PopoverContent>
     </Popover>
   );
