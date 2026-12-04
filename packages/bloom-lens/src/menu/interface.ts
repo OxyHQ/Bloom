@@ -166,6 +166,7 @@ interface ISubmenu {
   id?: string;
   title: string;
   icon?: TMenuIconName;
+  leading?: ReactNode;
   children?: ReactNode;
 }
 

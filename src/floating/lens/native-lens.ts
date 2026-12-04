@@ -28,7 +28,7 @@ export type LensRow =
       keepOpen?: boolean;
       onSelect?: () => void;
     }
-  | { kind: 'submenu'; id: string; title: string; rows: readonly LensRow[] }
+  | { kind: 'submenu'; id: string; title: string; icon?: ReactNode; rows: readonly LensRow[] }
   | { kind: 'heading'; id: string; title: string }
   | { kind: 'separator'; id: string };
 

@@ -22,7 +22,7 @@ export type LensRow =
       keepOpen?: boolean;
       onSelect?: () => void;
     }
-  | { kind: 'submenu'; id: string; title: string; rows: readonly LensRow[] }
+  | { kind: 'submenu'; id: string; title: string; icon?: ReactNode; rows: readonly LensRow[] }
   | { kind: 'heading'; id: string; title: string }
   | { kind: 'separator'; id: string };
 
@@ -36,7 +36,7 @@ export function lensRows(rows: readonly LensRow[]): ReactNode[] {
         return <Menu.Label key={row.id}>{row.title}</Menu.Label>;
       case 'submenu':
         return (
-          <Menu.Submenu key={row.id} id={row.id} title={row.title}>
+          <Menu.Submenu key={row.id} id={row.id} title={row.title} leading={row.icon}>
             {lensRows(row.rows)}
           </Menu.Submenu>
         );

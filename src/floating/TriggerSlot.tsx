@@ -127,7 +127,8 @@ function cloneTrigger(children: React.ReactNode, handle: TriggerHandleProps): Re
   // A child that states what it is (a list's item, a list) stays that: a
   // region that opens a context menu is not a button because it does, and has
   // none of a menu button's state (`aria-haspopup`, `aria-expanded`) either.
-  const ownRole = childProps.accessibilityRole !== undefined;
+  const ownRole =
+    childProps.accessibilityRole !== undefined && childProps.accessibilityRole !== 'button';
   const { 'aria-haspopup': _popup, 'aria-expanded': _expanded, ...buttonless } = handle;
   return cloneElement(child, {
     ...(ownRole ? buttonless : handle),

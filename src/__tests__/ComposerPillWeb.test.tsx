@@ -35,6 +35,7 @@ jest.mock('react-native', () => jest.requireActual('react-native-web'));
 
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { ComposerPanel, ComposerPill } from '../composer-panel';
+import { ComposerPill as WebComposerPill } from '../composer-panel/ComposerPill.web';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -412,5 +413,34 @@ describe('ComposerPanel — host keys', () => {
     keyDown(field(), 'Enter');
 
     expect(onSubmit).toHaveBeenCalledWith('hi');
+  });
+});
+
+describe.each(['pill', 'chat'] as const)('the %s composer attachment menu on the web', (layout) => {
+  it('opens from its labelled trigger and selects the described action once', () => {
+    const choose = jest.fn();
+    mount(
+      <WebComposerPill
+        layout={layout}
+        testID="message"
+        addMenu={[
+          { label: 'Tools', rows: [{ id: 'poll', label: 'Poll', description: 'Ask the group' }] },
+        ]}
+        onAddMenuSelect={choose}
+      />,
+    );
+    const trigger = container.querySelector<HTMLElement>('[data-testid="message-add"]');
+    expect(trigger?.getAttribute('aria-label')).toBeTruthy();
+    expect(trigger?.getAttribute('aria-haspopup')).toBe('menu');
+    act(() => trigger?.click());
+    expect(trigger?.getAttribute('aria-expanded')).toBe('true');
+    const action = document.querySelector<HTMLElement>(
+      '[role="menuitem"][aria-label="Poll Ask the group"]',
+    );
+    expect(action?.textContent).toContain('Poll');
+    expect(action?.textContent).toContain('Ask the group');
+    act(() => action?.click());
+    expect(choose.mock.calls).toEqual([['poll']]);
+    expect(trigger?.getAttribute('aria-expanded')).toBe('false');
   });
 });
