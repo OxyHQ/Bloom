@@ -6469,6 +6469,11 @@ impl<'a> Emitter<'a> {
                         args.push(format!("backLabel = {v}"));
                     }
                 }
+                // `.navigationBarBackButtonHidden()`: a pushed screen draws no Back of its own.
+                "navigationBarBackButtonHidden" => {
+                    let v = call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+                    args.push(format!("backHidden = {v}"));
+                }
                 "topToolbar" => match call.args.first().map(|a| &a.value) {
                     Some(v) if matches!(&v.kind, ExprKind::Bool(false)) => none = true,
                     Some(v) if matches!(&v.kind, ExprKind::Bool(true)) => {}

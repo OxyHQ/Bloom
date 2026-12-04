@@ -334,7 +334,11 @@ fun <T : Any> NavigationStack(
       // The window's glass of the base (its top toolbar, the bar) is out of sight once a screen is
       // pushed over it, and back once none is.
       val baseVisible = remember(nav) { { nav.entries.isEmpty() } }
-      CompositionLocalProvider(LocalRouteInFront provides (nav.entries.isEmpty()), LocalLayerVisible provides baseVisible) {
+      CompositionLocalProvider(
+        LocalRouteInFront provides (nav.entries.isEmpty()),
+        LocalBackInFront provides (nav.top() == null),
+        LocalLayerVisible provides baseVisible,
+      ) {
         if (tabs.isEmpty()) {
           holder.SaveableStateProvider("root") { Screen { draw(root) } }
         } else {
@@ -346,7 +350,13 @@ fun <T : Any> NavigationStack(
       key(entry.key) {
         Layer(shown = { cover <= index }) {
           val visible = remember(entry) { { nav.entries.lastOrNull() === entry || nav.entries.indexOf(entry) == nav.entries.size - 2 && nav.entries.last().leaving } }
-          CompositionLocalProvider(LocalRouteInFront provides (index == nav.entries.lastIndex), LocalLayerVisible provides visible) {
+          val back = remember(nav, entry) { ScreenBack(nav, entry) }
+          CompositionLocalProvider(
+            LocalRouteInFront provides (index == nav.entries.lastIndex),
+            LocalBackInFront provides (nav.top() === entry),
+            LocalScreenBack provides back,
+            LocalLayerVisible provides visible,
+          ) {
             holder.SaveableStateProvider(entry.key) {
               if (entry.sheet) SheetLayer(nav, entry, draw) else PushedLayer(entry, draw)
             }
@@ -356,6 +366,28 @@ fun <T : Any> NavigationStack(
     }
   }
 }
+
+/**
+ * The screen of a stack a view is drawn in, for its `.onBack`: the gesture moves this screen as the
+ * stack's own does ([follow]), and the screen's action decides what happens when it is let go.
+ */
+internal class ScreenBack(private val nav: Navigator, private val entry: RouteEntry) {
+  suspend fun follow(progress: kotlinx.coroutines.flow.Flow<androidx.activity.BackEventCompat>, action: () -> Unit) {
+    try {
+      progress.collect { event -> entry.out.snapTo(event.progress * 0.9f) }
+    } catch (e: CancellationException) {
+      nav.scope?.launch { entry.out.animateTo(0f, Navigator.ENTER) } ?: entry.out.snapTo(0f)
+      throw e
+    }
+    action()
+    // The action may have taken the screen away: it leaves from where the finger let go. If it did
+    // not, the screen comes back.
+    if (!entry.leaving) nav.scope?.launch { entry.out.animateTo(0f, Navigator.ENTER) } ?: entry.out.snapTo(0f)
+  }
+}
+
+/** The screen of a stack in scope, null at the base (the root or a tab's page) and outside a stack. */
+internal val LocalScreenBack = staticCompositionLocalOf<ScreenBack?> { null }
 
 /** A layer of the stack: composed always, measured and drawn only while [shown]. */
 @Composable

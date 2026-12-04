@@ -448,6 +448,7 @@ fun TopToolbar(
   leading: (@Composable () -> Unit)? = null,
   toolbar: (@Composable () -> Unit)? = null,
   onBack: (() -> Unit)? = null,
+  backHidden: Boolean = false,
   backLabel: String = "Back",
   titleReveal: TitleReveal = TitleReveal.always,
   scrollEdge: ScrollEdge? = null,
@@ -459,6 +460,9 @@ fun TopToolbar(
   val expanded = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
   val searching = search != null && expanded.value
   val pushed = LocalPushedScreen.current
+  // A screen pushed over another draws Back by itself (SwiftUI's navigation bar does): the screen's
+  // own `.onBack` when it has one, else the stack's, unless `.navigationBarBackButtonHidden()`.
+  val back: (() -> Unit)? = onBack ?: if (pushed && !backHidden) ::dismiss else null
   val lift = if (pushed) m.pushedLift else 0.dp
   val foot = if (pushed) m.pushedFoot else 0.dp
   val scroll = LocalScreenScroll.current
@@ -519,7 +523,7 @@ fun TopToolbar(
         content = {
           Row(horizontalArrangement = Arrangement.spacedBy(m.topToolbarGap), verticalAlignment = Alignment.CenterVertically) {
             if (!searching) {
-              if (onBack != null) TopToolbarIconButton(Icons.arrowLeft, backLabel, onBack)
+              if (back != null) TopToolbarIconButton(Icons.arrowLeft, backLabel, back)
               leading?.invoke()
             }
           }
