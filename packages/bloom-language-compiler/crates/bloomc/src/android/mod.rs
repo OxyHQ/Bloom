@@ -24,8 +24,8 @@ use std::process::Command;
 
 use bloom_lang::package::Platform;
 
-use crate::platform::{Mode, application_id, run_in, shown_rel};
 use crate::json::{self, Value};
+use crate::platform::{Mode, application_id, run_in, shown_rel};
 use crate::project::{CheckOptions, Package, check_modules, write};
 
 /// The shims of the Expo surface a Bloom build answers, by file: what Bloom's own components
