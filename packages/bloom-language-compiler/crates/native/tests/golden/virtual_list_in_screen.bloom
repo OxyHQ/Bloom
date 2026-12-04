@@ -1,0 +1,17 @@
+// A `VirtualList` under other views in a screen's stack (the screen scrolls): the same Kotlin as a list at
+// the root; the runtime draws it as long as its rows there (`kotlin_virtual_list_in_screen`).
+public struct Row: Identifiable {
+  public let id: String
+}
+
+public struct Inbox: View {
+  let rows: [Row]
+
+  public var body: some View {
+    VStack {
+      Text("Inbox")
+      VirtualList(rows, { row in Text(row.item.id) })
+    }
+    .title("Inbox")
+  }
+}

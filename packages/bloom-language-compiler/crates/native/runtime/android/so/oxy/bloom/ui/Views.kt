@@ -474,6 +474,57 @@ fun <T : Identifiable> VirtualList(
     }
     return
   }
+  // A list in a view that scrolls (a screen's stack: the screen is a scroller) is given no height to
+  // be lazy in: a lazy list there would be measured at infinity and crash. It is as long as its rows
+  // then, drawn as a column in the page's own scroll, with the chrome's room the page keeps.
+  androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+    if (constraints.hasBoundedHeight) {
+      LazyVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position, row)
+    } else {
+      InlineVirtualList(items, headerContent, footerContent, emptyState, onEndReached, row)
+    }
+  }
+}
+
+/** A `VirtualList` in a view that scrolls: its header, rows and footer in a column, as long as they are. */
+@Composable
+private fun <T : Identifiable> InlineVirtualList(
+  items: List<T>,
+  headerContent: (@Composable () -> Unit)?,
+  footerContent: (@Composable () -> Unit)?,
+  emptyState: (@Composable () -> Unit)?,
+  onEndReached: (() -> Unit)?,
+  row: @Composable (VirtualListRow<T>) -> Unit,
+) {
+  Column(Modifier.fillMaxWidth()) {
+    headerContent?.invoke()
+    if (items.isEmpty() && emptyState != null) emptyState()
+    items.forEachIndexed { index, item ->
+      androidx.compose.runtime.key(item.id) { row(VirtualListRow(item, index.toLong())) }
+    }
+    footerContent?.invoke()
+  }
+  // Every row is drawn, so the end is always in view: once for each length of the list.
+  if (onEndReached != null) {
+    val action by rememberUpdatedState(onEndReached)
+    LaunchedEffect(items.size) { action() }
+  }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun <T : Identifiable> LazyVirtualList(
+  items: List<T>,
+  modifier: Modifier,
+  headerContent: (@Composable () -> Unit)?,
+  footerContent: (@Composable () -> Unit)?,
+  emptyState: (@Composable () -> Unit)?,
+  onEndReached: (() -> Unit)?,
+  endThreshold: Double,
+  stickyIndices: List<Long>?,
+  position: so.oxy.bloom.std.Binding<String?>?,
+  row: @Composable (VirtualListRow<T>) -> Unit,
+) {
   val prepareSidebar = LocalSidebarPreparation.current
   val prefetch = prepareSidebar?.let { remember(it) { SidebarListPrefetch(it) } }
   val state = if (prefetch != null) rememberLazyListState(prefetchStrategy = prefetch) else rememberLazyListState()
