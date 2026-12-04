@@ -404,9 +404,6 @@ private fun fieldPadding(size: ControlSize): Dp = when (size) {
 /** `TEXT_FIELD_RADIUS` (`radius-12`). */
 private val FIELD_RADIUS = 12.dp
 
-/** `BUTTON_TOUCH_TARGET`: a search's height under a finger (`touch && { minHeight: 44 }`). */
-private val SEARCH_TOUCH_HEIGHT = 44.dp
-
 /** The palette of `resolveTextFieldPalette`, on the surface in scope. */
 private class FieldPalette(
   val restBorder: Color,
