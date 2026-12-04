@@ -17,6 +17,10 @@ fn generated_apple_app_owns_the_connection_notice_and_library_hosts_do_not() {
         include_bytes!("../runtime/connection-messages.json"),
     );
     let yml = std::fs::read_to_string(app.join("project.yml")).unwrap();
+    assert!(yml.contains("  BloomRuntime:\n    path: BloomRuntime"));
+    for direct_import in ["Bloom", "BloomUI"] {
+        assert!(yml.contains(&format!("- package: BloomRuntime\n        product: {direct_import}\n")));
+    }
     assert!(yml.contains("PRODUCT_MODULE_NAME: ConnectionCheckAppHost"));
     let library = root.join("library");
     bloom_native::swift::project::write_library(&library, &program, &out).unwrap();
