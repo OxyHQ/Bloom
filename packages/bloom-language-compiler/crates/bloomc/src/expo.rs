@@ -6,12 +6,23 @@
 //! for the web, `expo prebuild` and Gradle for Android. It is regenerated on
 //! every build, never edited, and git-ignored. iOS is phase F.
 
-use crate::platform::{Mode, application_id, device, entry, run_in, shown_rel};
+use crate::platform::{self, Mode, application_id, device, entry, run_in, shown_rel};
 use std::path::{Path, PathBuf};
 
 use bloom_lang::package::{Platform, TargetKind};
 
 use crate::project::{CheckOptions, Package, check_modules, write};
+
+/// Expo's CLI and its Gradle project use this environment only when a host was requested.
+fn expo_tool(dir: &Path, program: &str, args: &[&str]) -> std::process::Command {
+    let mut command = platform::tool(dir, program, args);
+    command.env("EXPO_NO_TELEMETRY", "1");
+    command
+}
+
+fn run_expo(dir: &Path, program: &str, args: &[&str]) -> Result<(), String> {
+    platform::execute(expo_tool(dir, program, args))
+}
 
 use crate::scaffold::BLOOM_VERSION;
 
@@ -104,7 +115,7 @@ pub fn build(package: &Package, platform: &str, mode: &Mode) -> Result<bool, Str
     let dist = package.dot().join("dist").join(platform);
     match platform {
         "web" => {
-            run_in(
+            run_expo(
                 &build,
                 "bun",
                 &["x", "expo", "export", "--platform", "web", "--output-dir", &dist.to_string_lossy()],
@@ -137,11 +148,11 @@ pub fn run(package: &Package, platform: &str, mode: &Mode) -> Result<bool, Strin
             crate::deps::install(package)?;
             if platform == "web" {
                 // Metro's dev server, with fast refresh.
-                run_in(&build, "bun", &["x", "expo", "start", "--web"])?;
+                run_expo(&build, "bun", &["x", "expo", "start", "--web"])?;
             } else {
                 let serial = device(mode)?;
                 prebuild(package)?;
-                run_in(&build, "bun", &["x", "expo", "run:android", "--device", &serial])?;
+                run_expo(&build, "bun", &["x", "expo", "run:android", "--device", &serial])?;
             }
             Ok(true)
         }
@@ -149,7 +160,7 @@ pub fn run(package: &Package, platform: &str, mode: &Mode) -> Result<bool, Strin
             if !self::build(package, "web", mode)? {
                 return Ok(false);
             }
-            run_in(&build, "bun", &["x", "expo", "serve", "--port", "8081"])?;
+            run_expo(&build, "bun", &["x", "expo", "serve", "--port", "8081"])?;
             Ok(true)
         }
         _ => {
@@ -176,7 +187,7 @@ fn android_build(package: &Package, release: bool) -> Result<PathBuf, String> {
     let android = package.build_dir().join("android");
     let variant = if release { "Release" } else { "Debug" };
     let abis = std::env::var("BLOOM_ANDROID_ABIS").unwrap_or_else(|_| "x86_64".into());
-    run_in(
+    run_expo(
         &android,
         "./gradlew",
         &[&format!("assemble{variant}"), &format!("-PreactNativeArchitectures={abis}"), "--no-daemon"],
@@ -199,7 +210,7 @@ fn prebuild(package: &Package) -> Result<(), String> {
     if prebuilt(&build, &key) {
         return Ok(());
     }
-    run_in(&build, "bun", &["x", "expo", "prebuild", "--platform", "android", "--no-install", "--clean"])?;
+    run_expo(&build, "bun", &["x", "expo", "prebuild", "--platform", "android", "--no-install", "--clean"])?;
     write(&stamp, &key)
 }
 
@@ -512,6 +523,20 @@ mod tests {
 
     /// The stores' native backends are the generated app's dependencies (not Bloom's),
     /// and its Metro config keeps them out of the web bundle.
+    #[test]
+    fn tool_environments_are_specific_to_the_selected_host() {
+        let dir = Path::new(".");
+        for name in ["gradle", "xcrun", "adb"] {
+            assert_eq!(platform::tool(dir, name, &[]).get_envs().count(), 0, "{name}");
+        }
+        let bun = platform::tool(dir, "bun", &["test"]);
+        let overrides: Vec<_> = bun.get_envs().map(|(k, _)| k).collect();
+        assert_eq!(overrides, ["BUN_INSTALL_CACHE_DIR"]);
+        let expo = expo_tool(dir, "bun", &["x", "expo"]);
+        let overrides: Vec<_> = expo.get_envs().map(|(k, _)| k).collect();
+        assert_eq!(overrides, ["BUN_INSTALL_CACHE_DIR", "EXPO_NO_TELEMETRY"]);
+    }
+
     #[test]
     fn the_generated_app_ships_the_stores_native_backends() {
         let root = std::env::temp_dir().join(format!("bloom-native-stores-{}", std::process::id()));

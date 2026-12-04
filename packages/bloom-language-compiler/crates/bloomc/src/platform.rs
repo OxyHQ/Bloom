@@ -66,20 +66,31 @@ pub fn application_id(package: &Package) -> String {
     format!("so.bloom.{}", name.to_lowercase())
 }
 
-pub fn run_in(dir: &Path, program: &str, args: &[&str]) -> Result<(), String> {
-    let program = if program == "bun" {
-        std::env::var("BLOOM_BUN").unwrap_or_else(|_| "bun".into())
+pub(crate) fn tool(dir: &Path, program: &str, args: &[&str]) -> Command {
+    let mut command = if program == "bun" {
+        let mut bun = Command::new(std::env::var_os("BLOOM_BUN").unwrap_or_else(|| "bun".into()));
+        bun.env("BUN_INSTALL_CACHE_DIR", crate::deps::store());
+        bun
     } else {
-        program.into()
+        Command::new(program)
     };
-    let status = Command::new(&program)
-        .args(args)
-        .current_dir(dir)
-        .env("BUN_INSTALL_CACHE_DIR", crate::deps::store())
-        .env("EXPO_NO_TELEMETRY", "1")
-        .status()
-        .map_err(|e| format!("{program}: {e}"))?;
-    if status.success() { Ok(()) } else { Err(format!("`{program} {}` failed ({status})", args.join(" "))) }
+    command.current_dir(dir).args(args);
+    command
+}
+
+pub(crate) fn execute(mut command: Command) -> Result<(), String> {
+    let result = command.status();
+    let program = command.get_program().to_string_lossy();
+    let status = result.map_err(|e| format!("{program}: {e}"))?;
+    if status.success() {
+        return Ok(());
+    }
+    let args: Vec<_> = command.get_args().map(|arg| arg.to_string_lossy()).collect();
+    Err(format!("`{program} {}` failed ({status})", args.join(" ")))
+}
+
+pub fn run_in(dir: &Path, program: &str, args: &[&str]) -> Result<(), String> {
+    execute(tool(dir, program, args))
 }
 
 pub(crate) fn shown_rel(package: &Package, path: &Path) -> String {
