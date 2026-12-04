@@ -155,12 +155,21 @@ export function withLens(frame: LensFrame, control: ReactElement, look: LensLook
 }
 
 interface LensButtonHostProps extends LensLook {
+  openOnTap?: boolean;
   style?: ViewStyle;
   children: ReactElement;
 }
 
 /** The lens base around a control its frame put on the lens (`withLens`). */
-function LensButtonHost({ tint, radius, jelly, floating, style, children }: LensButtonHostProps) {
+export function LensButtonHost({
+  tint,
+  radius,
+  jelly,
+  floating,
+  openOnTap,
+  style,
+  children,
+}: LensButtonHostProps) {
   const theme = useTheme();
   const inFloatingRegion = useInFloatingRegion();
   const backing = useSurfaceFillForSnapshot(theme, useSurfaceSnapshot());
@@ -184,6 +193,7 @@ function LensButtonHost({ tint, radius, jelly, floating, style, children }: Lens
       colorScheme={theme.isDark ? 'dark' : 'light'}
       cornerRadius={radius}
       config={config}
+      openOnTap={openOnTap}
       restBackdrop={floating || inFloatingRegion ? undefined : backing}
       style={[HOST, style]}
     >

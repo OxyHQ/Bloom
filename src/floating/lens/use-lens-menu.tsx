@@ -29,6 +29,7 @@ import {
   useInLensBase,
   useLensBaseMenu,
 } from './native-lens';
+import { LensButtonHost } from './lens-frame';
 import { LENS_FROST } from './lens-frost';
 import { LENS_FILL_TINT } from './lens-tint';
 import type { ParsedLensMenu } from './parse-lens-menu';
@@ -215,20 +216,19 @@ export function useLensContent(provider: LensContentProvider | undefined, props:
 /** What a trigger's own surface looks like, so the menu can morph out of it. */
 export interface LensOrigin {
   /** The trigger's fill (`#rrggbb` or `rgb(...)`). */
-  tint: string;
+  tint?: string;
   /** The trigger's corner radius in dp. */
   radius: number;
 }
 
-const LensOriginContext = createContext<((origin: LensOrigin | null) => void) | null>(null);
-LensOriginContext.displayName = 'BloomLensOriginContext';
+interface LensTriggerSurface {
+  report: (origin: LensOrigin | null) => void;
+  /** This button's local material is already drawn by its native menu host. */
+  ownsButtonPaint: boolean;
+}
+const LensOriginContext = createContext<LensTriggerSurface | null>(null);
 
-/**
- * Where a control inside a lens trigger reports its own surface. A `Button` that is the trigger
- * of a menu publishes its fill and radius here, and the menu morphs out of that shape. Null
- * outside a lens trigger.
- */
-export function useLensOriginReporter(): ((origin: LensOrigin | null) => void) | null {
+export function useLensTriggerSurface(): LensTriggerSurface | null {
   return useContext(LensOriginContext);
 }
 
@@ -239,7 +239,7 @@ interface LensTriggerProps {
   /** A tap on the trigger opens the menu (natively, with no round trip to JS); not for a long press's menu. */
   opensOnTap: boolean;
   /** Draw the trigger itself as lens (a fixed-layer control), not only the menu. */
-  triggerLens: boolean;
+  triggerLens: boolean | 'surface';
   tone: 'neutral' | 'primary';
   tint?: string;
   children: ReactNode;
@@ -274,9 +274,20 @@ export function LensTrigger({
     }),
     [fill],
   );
+  const ownsButtonPaint = triggerLens === 'surface';
+  const surface = useMemo(() => ({ report: setOrigin, ownsButtonPaint }), [ownsButtonPaint]);
   if (!native) return <>{children}</>;
   const opener = <LensOpener lens={lens}>{children}</LensOpener>;
   if (inBase) return opener;
+  const content = <LensOriginContext.Provider value={surface}>{opener}</LensOriginContext.Provider>;
+  const style = fillAnchor ? ANCHORED_TRIGGER_STYLE : TRIGGER_STYLE;
+  if (triggerLens === 'surface') {
+    return (
+      <LensButtonHost tint={fill} radius={origin?.radius} openOnTap={opensOnTap} style={style}>
+        {content}
+      </LensButtonHost>
+    );
+  }
   const { LensBase } = native;
   return (
     <LensBase
@@ -285,9 +296,9 @@ export function LensTrigger({
       cornerRadius={origin?.radius}
       config={triggerConfig}
       openOnTap={opensOnTap}
-      style={fillAnchor ? ANCHORED_TRIGGER_STYLE : TRIGGER_STYLE}
+      style={style}
     >
-      <LensOriginContext.Provider value={setOrigin}>{opener}</LensOriginContext.Provider>
+      {content}
     </LensBase>
   );
 }

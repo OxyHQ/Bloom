@@ -181,6 +181,9 @@ describe('DropdownMenu as the native lens menu', () => {
     );
     // The menu trigger itself is the toolbar's third glass control.
     expect(props()?.lens).toBe(true);
+    expect(props()?.restBackdrop).toBeDefined();
+    expect(props()?.triggerConfig?.tintColor).toBeUndefined();
+    expect(view.getByLabelText('Create bot or chat').findAllByType(SurfacePaint)).toHaveLength(0);
     const items = props()?.items ?? [];
     expect(items.map(({ title, subtitle }) => [title, subtitle])).toEqual([
       ['New chat', 'Talk to Alia'],

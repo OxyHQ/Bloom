@@ -103,7 +103,7 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
       ) : null,
       createOptions?.length ? (
         <D.DropdownMenu key="create">
-          <D.DropdownMenuTrigger asChild lens style={{ width: '100%' }}>
+          <D.DropdownMenuTrigger asChild lens="surface" style={{ width: '100%' }}>
             <Button {...toolButton} icon={RiAddLine} accessibilityLabel={l.create} />
           </D.DropdownMenuTrigger>
           <D.DropdownMenuContent label={l.createMenu} align="start" style={styles.createMenu}>

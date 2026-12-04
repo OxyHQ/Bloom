@@ -1,6 +1,7 @@
 import { AvatarGroup } from '../avatar-group';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
+import { fn } from 'storybook/test';
 import { View } from 'react-native';
 import { AgentAvatar } from '../agent-avatar';
 import type { AgentReplyAgent } from '../agent-reply';
@@ -58,7 +59,10 @@ const CONVERSATIONS: ConversationSidebarItem[] = [
   { id: '4', title: 'Weekly metrics', description: 'Start a conversation', agents: [AGENTS[2]!] },
 ];
 
+const onMarketplace = fn();
+
 /** The conversations of an account, with all three tools on top and a context menu on each row. */
+
 export const Default: Story = {
   render: () => {
     const [activeId, setActiveId] = useState('1');
@@ -81,6 +85,7 @@ export const Default: Story = {
           onSelect={setActiveId}
           query={query}
           onQueryChange={setQuery}
+          onMarketplace={onMarketplace}
           createOptions={[
             {
               key: 'agent',
