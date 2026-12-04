@@ -4,4 +4,8 @@
 // changing that barrel or the set of web-forked subpaths.
 
 export { SuggestionStack } from './SuggestionStack.web';
-export type { SuggestionStackItem, SuggestionStackProps } from './types';
+export type {
+  SuggestionDetailAccessibility,
+  SuggestionStackItem,
+  SuggestionStackProps,
+} from './types';

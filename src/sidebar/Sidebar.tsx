@@ -28,8 +28,6 @@ import {
   TextInput,
   View,
   type LayoutChangeEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
   type ScrollView,
   type TextStyle,
 } from 'react-native';
@@ -873,19 +871,6 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   );
   // Touch drags scroll the viewport near its edges, and read how far it went.
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const scrollOffset = useRef(0);
-  const readScrollOffset = useCallback(() => scrollOffset.current, []);
-  const treeScroll = useMemo(
-    () => ({ ref: scrollRef, offset: readScrollOffset }),
-    [readScrollOffset],
-  );
-  const handleScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      scrollOffset.current = event.nativeEvent.contentOffset.y;
-      onScroll?.(event);
-    },
-    [onScroll],
-  );
   const nothingMatches =
     shownItems.length === 0 &&
     shownSecondary.length === 0 &&
@@ -1131,7 +1116,7 @@ const SidebarPanel: React.FC<SidebarProps> = ({
           sections={sections}
           onDrop={onTreeItemDrop}
           movedLabel={messages.moved}
-          scroll={treeScroll}
+          scrollRef={scrollRef}
         >
           {treeView}
         </TreeDragProvider>
@@ -1214,7 +1199,7 @@ const SidebarPanel: React.FC<SidebarProps> = ({
             <SidebarScrollArea
               ref={scrollRef}
               scrollbarSide={scrollbarSide}
-              onScroll={handleScroll}
+              onScroll={onScroll}
               testID={`${testID ?? 'sidebar'}-scroll`}
               fadeColor={publishedFill ? publishedPaint : parentRecipe.paint}
               style={{
