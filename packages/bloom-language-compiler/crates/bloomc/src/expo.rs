@@ -13,8 +13,7 @@ use bloom_lang::package::{Platform, TargetKind};
 
 use crate::project::{CheckOptions, Package, check_modules, write};
 
-/// The Bloom release this toolchain builds against (`bloom new` writes it).
-pub const BLOOM_VERSION: &str = "24.5.0";
+use crate::scaffold::BLOOM_VERSION;
 
 /// The runtime under a Bloom app, pinned as Bloom's own repository pins it
 /// (a test keeps this table equal to Bloom's `package.json` files).
@@ -111,21 +110,10 @@ impl Mode {
 const IOS: &str = "iOS builds come with phase F (ADR 0002, section 7: the Bloom platform without Expo); for now build web or android";
 
 fn platform_check(package: &Package, platform: &str) -> Result<(), String> {
-    let wanted = match platform {
-        "web" => Platform::Web,
-        "android" => Platform::Android(0),
-        "ios" => return Err(IOS.into()),
-        other => return Err(format!("no platform `{other}`: use web or android")),
-    };
-    let listed = package
-        .manifest
-        .platforms
-        .iter()
-        .any(|p| std::mem::discriminant(p) == std::mem::discriminant(&wanted));
-    if !listed {
-        return Err(format!("Package.bloom does not list `.{platform}` in `platforms:`"));
+    if platform == "ios" {
+        return Err(IOS.into());
     }
-    Ok(())
+    package.require_platform(platform)
 }
 
 /// `bloom build <platform>`: check, generate, install, build.

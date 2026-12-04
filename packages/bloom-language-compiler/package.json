@@ -16,6 +16,7 @@
     "./package.json": "./package.json"
   },
   "bin": {
+    "bloom": "./js/bloomc.js",
     "bloomc": "./js/bloomc.js",
     "bloom-lang-check": "./js/check.js",
     "bloom-lang-dts": "./js/dts.js"
