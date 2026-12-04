@@ -664,7 +664,6 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("HStack" | "VStack", "justify") => "Justify",
         // A settings section's label inset, a rung of the space scale.
         ("SettingsSection", "inset") => "Space",
-        ("GroupedSection", "separator") => "GroupedSeparator",
         // A grid's narrowest cell (a rung of the space scale) and its flow (spec `gridFlow`).
         ("Grid", "minCellWidth") => "Space",
         ("Grid", "flow") => "GridFlow",

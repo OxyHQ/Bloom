@@ -887,7 +887,6 @@ dependencies {{
 pub fn write_library(
     build: &Path,
     package: &Package,
-    _expo: Option<&super::hybrid::ExpoLink>,
 ) -> Result<Option<autolink::Library>, String> {
     let islands = islands(package);
     if islands.is_empty() {
