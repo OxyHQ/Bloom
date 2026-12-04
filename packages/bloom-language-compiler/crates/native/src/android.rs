@@ -86,6 +86,14 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/TrustBadge.kt", include_str!("../runtime/android/so/oxy/bloom/ui/TrustBadge.kt")),
     ("so/oxy/bloom/ui/Material.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Material.kt")),
     ("so/oxy/bloom/ui/AvatarGroup.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AvatarGroup.kt")),
+    (
+        "so/oxy/bloom/ui/ProgressiveHeader.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/ProgressiveHeader.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/ProgressiveEdgeRamp.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/ProgressiveEdgeRamp.kt"),
+    ),
     ("so/oxy/bloom/ui/Chrome.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Chrome.kt")),
     ("so/oxy/bloom/ui/DefaultAvatar.kt", include_str!("../runtime/android/so/oxy/bloom/ui/DefaultAvatar.kt")),
     ("so/oxy/bloom/ui/BloomRef.kt", include_str!("../runtime/android/so/oxy/bloom/ui/BloomRef.kt")),

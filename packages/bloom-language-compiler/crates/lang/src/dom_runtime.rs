@@ -35,6 +35,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("index.ts", include_str!("../../../../bloom-language/src/dom/index.ts")),
     ("reactive.ts", include_str!("../../../../bloom-language/src/dom/reactive.ts")),
     ("core.ts", include_str!("../../../../bloom-language/src/dom/core.ts")),
+    ("header.ts", include_str!("../../../../bloom-language/src/dom/header.ts")),
     ("nodes.ts", include_str!("../../../../bloom-language/src/dom/nodes.ts")),
     ("modifiers.ts", include_str!("../../../../bloom-language/src/dom/modifiers.ts")),
     ("environment.ts", include_str!("../../../../bloom-language/src/dom/environment.ts")),

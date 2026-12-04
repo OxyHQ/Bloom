@@ -5,6 +5,7 @@
 // colour role is its theme variable. A node's own modifier (`.size` on a button, `.title` on a
 // section) is that element's `$own` handler.
 
+import { attachHeader, Header } from './header';
 import { registerGlassSource } from './glass-presentation';
 import { bind, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
@@ -703,7 +704,7 @@ function ownModifier(name: string) {
   };
 }
 
-export const m$title = /* @__PURE__ */ ownModifier('title');
+export const m$title = /* @__PURE__ */ headerModifier('title');
 export const m$description = /* @__PURE__ */ ownModifier('description');
 export const m$descriptionLines = /* @__PURE__ */ ownModifier('descriptionLines');
 export const m$leadingView = /* @__PURE__ */ ownModifier('leadingView');
@@ -740,7 +741,48 @@ export const m$interactiveDismissDisabled = /* @__PURE__ */ ownModifier(
 );
 export const m$onDismissAttempt = /* @__PURE__ */ ownModifier('onDismissAttempt');
 export const m$presented = /* @__PURE__ */ ownModifier('presented');
-export const m$header = /* @__PURE__ */ ownModifier('header');
+export function m$header(
+  node: Node,
+  value: Parameters<typeof attachHeader>[1] | Record<string, unknown>,
+): BloomElement {
+  const e = element(node);
+  if (ownCall(e.$control ?? e, 'header', [value])) return e;
+  return attachHeader(e, value as Parameters<typeof attachHeader>[1]);
+}
+export function m$headerPlacement(node: Node, value: Value<string>): BloomElement {
+  const e = element(node);
+  bind(value, (placement) => {
+    e.dataset.headerPlacement = placement;
+    if (e.parentElement?.classList.contains('bl-header-viewport')) {
+      e.parentElement.parentElement!.dataset.headerPlacement = placement;
+    }
+  });
+  return e;
+}
+function headerModifier(name: string) {
+  return (node: Node, ...args: unknown[]): BloomElement => {
+    const e = element(node);
+    if (ownCall(e, name, args)) return e;
+    const header = e.classList.contains('bl-header-screen')
+      ? e.querySelector<HTMLElement>(':scope > .bl-page-header')
+      : null;
+    if (header && ownCall(header, name, args)) return e;
+    const next = Header();
+    ownCall(next, name, args);
+    return attachHeader(e, next);
+  };
+}
+export const m$onBack = /* @__PURE__ */ headerModifier('onBack');
+export const m$toolbar = /* @__PURE__ */ headerModifier('toolbar');
+export const m$toolbarLeading = /* @__PURE__ */ headerModifier('toolbarLeading');
+export const m$backLabel = /* @__PURE__ */ headerModifier('backLabel');
+export const m$scrollEdge = /* @__PURE__ */ headerModifier('scrollEdge');
+export const m$presentation = /* @__PURE__ */ ownModifier('presentation');
+export const m$titleDisplay = /* @__PURE__ */ ownModifier('titleDisplay');
+export const m$inPage = /* @__PURE__ */ ownModifier('inPage');
+export const m$titleAlign = /* @__PURE__ */ ownModifier('titleAlign');
+export const m$headingLevel = /* @__PURE__ */ ownModifier('headingLevel');
+export const m$safeArea = /* @__PURE__ */ ownModifier('safeArea');
 export const m$dismissOnBackdrop = /* @__PURE__ */ ownModifier('dismissOnBackdrop');
 export const m$onDismissed = /* @__PURE__ */ ownModifier('onDismissed');
 // A menu's own (`Menu`, `Item`, `Section`).

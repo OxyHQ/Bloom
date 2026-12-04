@@ -711,6 +711,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "tint") => "Tone",
         (_, "icon") => "Icons",
         (_, "edge") => "Edge",
+        ("Header", "presentation") => "HeaderPresentation",
         (_, "headerPlacement") => "ChromePlacement",
         (_, "titleReveal") => "TitleReveal",
         (_, "scrollEdge") => "ScrollEdge",
@@ -6190,6 +6191,8 @@ impl<'a> Emitter<'a> {
         let p = pad(indent);
         let mut args: Vec<String> = Vec::new();
         let mut none = false;
+        let mut edge_mode = None;
+        let mut header_style = None;
         // `.screenScroll(…)`: who scrolls the screen. `auto` (the default) is the screen's own
         // viewport: a stack at its root scrolls in a `ScrollView`, which keeps the chrome's room at
         // either end (a list at the root scrolls itself). `content` and `none` leave it as it is.
@@ -6264,6 +6267,7 @@ impl<'a> Emitter<'a> {
                 "scrollEdge" => {
                     if let Some(a) = call.args.first() {
                         let v = self.token_or_expr("Screen", "scrollEdge", &a.value);
+                        edge_mode = Some(v.clone());
                         args.push(format!("scrollEdge = {v}"));
                     }
                 }
@@ -6317,6 +6321,9 @@ impl<'a> Emitter<'a> {
                                     "titleReveal" | "scrollEdge" => {
                                         if let Some(a) = c.args.first() {
                                             let v = self.token_or_expr("Header", m, &a.value);
+                                            if *m == "scrollEdge" {
+                                                edge_mode = Some(v.clone());
+                                            }
                                             args.push(format!("{m} = {v}"));
                                         }
                                     }
@@ -6326,10 +6333,22 @@ impl<'a> Emitter<'a> {
                                             args.push(format!("backLabel = {v}"));
                                         }
                                     }
-                                    // The header's presentation is the floating one on the native
-                                    // host, and it is always Bloom's own header in the page
-                                    // (`.inPage()`): Android has no system bar to give it to.
-                                    "presentation" | "inPage" => {}
+                                    // The floating Android row has an inline title. A large title
+                                    // needs a collapsing layout this renderer does not provide.
+                                    "titleDisplay" if c.args.first().is_some_and(|a|
+                                        matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "inline")
+                                    ) => {}
+                                    "presentation" => {
+                                        if let Some(a) = c.args.first() {
+                                            let v = self.token_or_expr("Header", "presentation", &a.value);
+                                            if v != "HeaderPresentation.floating" {
+                                                args.push(format!("presentation = {v}"));
+                                                header_style = Some(v);
+                                            }
+                                        }
+                                    }
+                                    // Android draws the header inside its screen.
+                                    "inPage" => {}
                                     other => {
                                         self.unsupported(
                                             c.callee.span,
@@ -6370,6 +6389,31 @@ impl<'a> Emitter<'a> {
                     | "scrollEdge"
             )
         });
+        if chromed && !none {
+            let mut conditions = Vec::new();
+            for (value, expected, unconditional) in [
+                (
+                    header_style,
+                    "HeaderPresentation.floating",
+                    &["HeaderPresentation.bar", "HeaderPresentation.navigation"][..],
+                ),
+                (edge_mode, "ScrollEdge.auto", &["ScrollEdge.none", "ScrollEdge.always"][..]),
+            ] {
+                if let Some(value) = value
+                    && value != expected
+                {
+                    if unconditional.contains(&value.as_str()) {
+                        conditions.clear();
+                        conditions.push("false".to_owned());
+                        break;
+                    }
+                    conditions.push(format!("{value} == {expected}"));
+                }
+            }
+            if !conditions.is_empty() {
+                own.push(format!("progressiveHeader = {}", conditions.join(" && ")));
+            }
+        }
         let header = if none || !chromed {
             "null".to_string()
         } else {

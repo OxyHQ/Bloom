@@ -84,6 +84,9 @@ data class ChromeInsets(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val underlay:
 /** `.headerPlacement(…)`: the header keeps its room above the content, or paints over it. */
 enum class ChromePlacement { inset, overlay }
 
+/** The floating islands or a full-width navigation bar. */
+enum class HeaderPresentation { floating, bar, navigation }
+
 /**
  * `Header(…).titleReveal(…)`: when the header's title shows. `always` and `auto` (a header with no
  * docking row keeps its title): from the start. `onDock`: as the screen's first sticky row docks
@@ -366,6 +369,7 @@ fun PageHeader(
   backLabel: String = "Back",
   titleReveal: TitleReveal = TitleReveal.always,
   scrollEdge: ScrollEdge? = null,
+  presentation: HeaderPresentation = HeaderPresentation.floating,
   modifier: Modifier = Modifier,
 ) {
   val m = ChromeMetrics
@@ -379,7 +383,9 @@ fun PageHeader(
   val docking = scroll?.dock != null
   // Behind the islands, from the window's top (over the status bar) to the header's foot: the
   // scrim (`.scrollEdge`), fading out as the header docks, and the docked header's opaque fill.
-  if (scroll != null && (docking || (scrollEdge != null && scrollEdge != ScrollEdge.none))) {
+  val floating = presentation == HeaderPresentation.floating
+  val progressive = floating && (scrollEdge == null || scrollEdge == ScrollEdge.auto)
+  if (scroll != null && (docking || !floating || scrollEdge != ScrollEdge.none)) {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val fill = Colors.surfaceFill
     Box(
@@ -390,11 +396,17 @@ fun PageHeader(
         layout(placeable.width, 0) { placeable.place(0, -up) }
       },
     ) {
-      if (scrollEdge != null && scrollEdge != ScrollEdge.none) {
+      if (!floating) {
+        Box(Modifier.fillMaxWidth().height(status + lift + m.headerBand + foot).background(fill))
+      } else if (progressive) {
+        ProgressiveHeaderEdge(
+          LocalScreenBackdrop.current, status, fill,
+          Modifier.fillMaxSize().graphicsLayer { alpha = if (docking) 1f - scroll.docked() else 1f },
+        )
+      } else if (scrollEdge == ScrollEdge.always) {
         Column(
           Modifier.fillMaxSize().graphicsLayer {
-            val edge = if (scrollEdge == ScrollEdge.always) 1f else (scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f)
-            alpha = edge * (if (docking) 1f - scroll.docked() else 1f)
+            alpha = if (docking) 1f - scroll.docked() else 1f
           },
         ) {
           Box(Modifier.fillMaxWidth().height(status).background(fill))
@@ -611,6 +623,7 @@ fun ScreenChrome(
   footer: (@Composable () -> Unit)? = null,
   replacesBottomBar: Boolean = false,
   headerPlacement: ChromePlacement = ChromePlacement.inset,
+  progressiveHeader: Boolean = header != null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -653,6 +666,10 @@ fun ScreenChrome(
   val pushed = LocalPushedScreen.current
   val band = if (pushed) ChromeMetrics.pushedLift + ChromeMetrics.headerBand + ChromeMetrics.pushedFoot else ChromeMetrics.headerBand
   val top = if (header != null) outer.top + band else outer.top
+  // A single display-list reference to the actual scroller. Only automatic floating
+  // chrome needs it; standard bars and explicit scrims never allocate a backdrop.
+  val backdrop = if (progressiveHeader && header != null && android.os.Build.VERSION.SDK_INT >= 31)
+    androidx.compose.ui.graphics.rememberGraphicsLayer() else null
   Box(filled.fillMaxSize()) {
     CompositionLocalProvider(
       LocalChromeInsets provides outer.copy(
@@ -666,13 +683,14 @@ fun ScreenChrome(
       LocalBarReplaced provides null,
       LocalScreenScroll provides scroll,
     ) {
-      if (showsFooter) {
-        Box(Modifier.fillMaxSize().padding(bottom = footerRoom + FOOTER_CLEARANCE)) { content() }
+      if (showsFooter || backdrop != null) {
+        val viewport = if (showsFooter) Modifier.padding(bottom = footerRoom + FOOTER_CLEARANCE) else Modifier
+        Box(Modifier.fillMaxSize().recordScreenBackdrop(backdrop).then(viewport)) { content() }
       } else {
         content()
       }
     }
-    CompositionLocalProvider(LocalScreenScroll provides scroll) { header?.invoke() }
+    CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop) { header?.invoke() }
     if (showsFooter) {
       // At the foot of the room in scope: above the app's bar, or in its place.
       // Above the navigation bar where nothing below has kept it clear (a tab page; a pushed screen's
