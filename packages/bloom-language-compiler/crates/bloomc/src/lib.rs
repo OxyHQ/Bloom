@@ -5,7 +5,7 @@
 //! bloom init --adopt
 //! bloom check [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
 //! bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
-//! bloom build web|android|ios [--release] [--store] [--with-expo] [--generate]
+//! bloom build web|android|ios [--release] [--store] [--target native|react-native] [--with-expo] [--generate]
 //! bloom run web|android|ios [--release] [--device <serial>] [--with-expo]
 //! bloom test [filter]
 //! bloom add <package> [--from <version>] [--npm <npm-package>]
@@ -63,7 +63,7 @@ const USAGE: &str = "usage:
   bloom init --adopt
   bloom check [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
   bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
-  bloom build web|android|ios [--release] [--store] [--with-expo] [--generate] [--renderer react|dom] [--view Module/View]
+  bloom build web|android|ios [--release] [--store] [--target native|react-native] [--with-expo] [--generate] [--renderer react|dom] [--view Module/View]
   bloom run web|android|ios [--release] [--device <serial>] [--with-expo]
   bloom run atrium [--lan] [--port N] [--platform android|ios]
   bloom test [filter]
@@ -107,6 +107,12 @@ struct Args {
     /// `build`/`run android --with-expo`: Expo's prebuild and modules underneath (the
     /// fallback while phase F replaces them, ADR 0002 section 7).
     with_expo: bool,
+    /// `build|run android|ios --target native|react-native`: which build the package asks for, so
+    /// a script does not depend on what its manifest implies. `native` is the standalone
+    /// application (Compose and SwiftUI, no JavaScript); `react-native` the hybrid build over React
+    /// Native's Gradle plugin. Without it a package that adopts a React Native app builds the
+    /// hybrid and any other the standalone application.
+    target: Option<BuildTarget>,
     /// `build android --generate`: write the Gradle project (for Android Studio) and stop.
     generate: bool,
     /// `build android --store`: a release for the stores, the app bundle (AAB) and one APK per
@@ -187,6 +193,14 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             }
             "--view" => args.view = Some(value(&mut raw, "--view", "a view (Module/View)")?),
             "--release" => args.release = true,
+            "--target" => {
+                let name = value(&mut raw, "--target", "native or react-native")?;
+                args.target = Some(match name.as_str() {
+                    "native" => BuildTarget::Native,
+                    "react-native" => BuildTarget::ReactNative,
+                    other => return Err(format!("--target {other}: not native or react-native")),
+                });
+            }
             "--with-expo" => args.with_expo = true,
             "--generate" => args.generate = true,
             "--store" => {
@@ -243,6 +257,12 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
     // A store release is the app bundle and the APKs of `build android` alone: `run` would
     // install the bundle, and the web and Expo builds make no store artifacts.
     let android_build = args.command == "build" && args.paths == [PathBuf::from("android")];
+    if args.target == Some(BuildTarget::Native) && args.with_expo {
+        return Err("--target native is the application with no React Native; --with-expo is Expo's".into());
+    }
+    if args.target.is_some() && !matches!(args.command.as_str(), "build" | "run") {
+        return Err("--target is for `build` and `run`".into());
+    }
     if args.store && (!android_build || args.with_expo) {
         return Err(
             "--store is for `build android` (without --with-expo): a store release's bundle and APKs".into(),
@@ -295,6 +315,13 @@ pub fn main() -> ExitCode {
     }
 }
 
+/// `--target`: the build an application asks for by name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BuildTarget {
+    Native,
+    ReactNative,
+}
+
 /// Applications select the renderer at the package boundary. Compilation for a host
 /// library (`build --out`) keeps its own renderer and does not pass through here.
 fn run_package(platform: &str, args: &Args, check: &project::CheckOptions) -> Result<bool, String> {
@@ -304,7 +331,20 @@ fn run_package(platform: &str, args: &Args, check: &project::CheckOptions) -> Re
         return Err("--renderer dom requires web and cannot be combined with --with-expo".into());
     }
     let run = args.command == "run";
-    let standalone = !args.with_expo && package.manifest.adopt.is_none();
+    let standalone = match args.target {
+        Some(BuildTarget::Native) if package.manifest.adopt.is_some() => {
+            return Err(
+                "--target native builds the standalone application, and this package adopts a React Native app (`adopt:`)"
+                    .into(),
+            );
+        }
+        Some(BuildTarget::Native) => true,
+        Some(BuildTarget::ReactNative) => false,
+        None => !args.with_expo && package.manifest.adopt.is_none(),
+    };
+    if args.target.is_some() && !matches!(platform, "android" | "ios") {
+        return Err(format!("--target is for the native platforms (android, ios), not {platform}"));
+    }
     if platform == "web" && (args.renderer == Some(Renderer::Dom) || (args.renderer.is_none() && standalone))
     {
         package.require_platform(platform)?;
@@ -504,6 +544,23 @@ mod tests {
             "migrate --check src",
         ] {
             assert!(args(line).is_err(), "{line}");
+        }
+    }
+
+    /// `--target` names the build: the standalone application, or the hybrid over React Native.
+    #[test]
+    fn target_names_the_build() {
+        assert_eq!(args("build android --target native --store").unwrap().target, Some(BuildTarget::Native));
+        assert_eq!(args("run ios --target react-native").unwrap().target, Some(BuildTarget::ReactNative));
+        assert_eq!(args("build android").unwrap().target, None);
+        for (line, error) in [
+            ("build android --target web", "not native or react-native"),
+            ("build android --target native --with-expo", "no React Native"),
+            ("check --target native", "for `build` and `run`"),
+            ("build android --target", "needs"),
+        ] {
+            let message = args(line).unwrap_err();
+            assert!(message.contains(error), "{line}: {message}");
         }
     }
 

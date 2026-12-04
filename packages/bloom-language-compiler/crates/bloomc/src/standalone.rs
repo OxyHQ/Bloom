@@ -197,6 +197,19 @@ fn product(package: &Package, platform: &str, mode: &Mode, run: bool) -> Result<
             "--store builds the Android App Bundle and split APKs; use bloom build android --store".into()
         );
     }
+    // An app that declares permissions (`App(declaredPermissions:)`) owns their names on every
+    // device it is installed on: released under another key it blocks the apps signed with the
+    // right one (`INSTALL_FAILED_DUPLICATE_PERMISSION`). Its store release says which certificate
+    // it must carry, and every artifact is checked against it (`store_release`).
+    if mode.store
+        && !package.manifest.app.declared_permissions.is_empty()
+        && std::env::var_os("BLOOM_ANDROID_CERT_SHA256").is_none()
+    {
+        return Err(format!(
+            "this app declares permissions ({}): only the apps signed with its key hold them, so a store release must name the certificate it is signed with: set $BLOOM_ANDROID_CERT_SHA256 to its SHA-256",
+            package.manifest.app.declared_permissions.join(", ")
+        ));
+    }
     if run && mode.generate {
         return Err(
             "choose build --generate to write the project, or run to build and install the application"

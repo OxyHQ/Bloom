@@ -162,3 +162,58 @@ fn the_android_project_links_the_standard_library_the_app_imports() {
     assert!(!std.join("storage/Stores.kt").exists());
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// `bloomc build android --target native --store` (the flag oxy's `android-release.yml` passes) is
+/// the standalone application's store release; a package that adopts a React Native app refuses it,
+/// and an app that declares permissions needs the certificate its release must carry before any
+/// Gradle runs.
+#[test]
+fn the_native_target_and_the_certificate_a_declaring_app_must_carry() {
+    let dir = std::env::temp_dir().join(format!("bloom-native-target-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    command(&dir, &["new", "Travel"]);
+    let app = dir.join("Travel");
+    // Explicit, it is what a package with nothing else says does by default.
+    command(&app, &["build", "android", "--target", "native", "--generate"]);
+    assert!(app.join(".bloom/native/android/app/build.gradle.kts").is_file());
+    let fail = |args: &[&str], envs: &[(&str, &str)], removes: &[&str]| {
+        let mut process = Command::new(env!("CARGO_BIN_EXE_bloom"));
+        process.current_dir(&app).args(args);
+        for (key, value) in envs {
+            process.env(key, value);
+        }
+        for key in removes {
+            process.env_remove(key);
+        }
+        let output = process.output().unwrap();
+        assert!(!output.status.success(), "{args:?}");
+        String::from_utf8_lossy(&output.stderr).into_owned()
+    };
+    // The manifest now declares a permission: a store release must name its certificate.
+    let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
+    fs::write(
+        app.join("Package.bloom"),
+        manifest.replace(
+            "  targets: [",
+            "  app: App(id: \"so.oxy.travel\", declaredPermissions: [\"so.oxy.permission.IDENTITY\"]),\n  targets: [",
+        ),
+    )
+    .unwrap();
+    let error = fail(
+        &["build", "android", "--target", "native", "--store"],
+        &[],
+        &["BLOOM_ANDROID_CERT_SHA256", "BLOOM_ANDROID_KEYSTORE", "BLOOM_ANDROID_KEYSTORE_PASSWORD"],
+    );
+    assert!(error.contains("declares permissions (so.oxy.permission.IDENTITY)"), "{error}");
+    assert!(error.contains("BLOOM_ANDROID_CERT_SHA256"), "{error}");
+    // A package that adopts a React Native app has no standalone application to build.
+    fs::write(
+        app.join("Package.bloom"),
+        manifest.replace("  targets: [", "  adopt: Expo(entry: \"expo-router/entry\"),\n  targets: ["),
+    )
+    .unwrap();
+    let error = fail(&["build", "android", "--target", "native", "--generate"], &[], &[]);
+    assert!(error.contains("--target native builds the standalone application"), "{error}");
+    let _ = fs::remove_dir_all(&dir);
+}

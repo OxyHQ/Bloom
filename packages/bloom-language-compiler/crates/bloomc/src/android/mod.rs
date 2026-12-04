@@ -736,29 +736,10 @@ fn react_native_dependency(layout: &hybrid::Layout, react_native: &Path, name: &
         .or_else(|| layout.resolve(name))
 }
 
-/// The manifest's `<uses-permission>` lines: the network, then each permission's Android
-/// ones, each once, with the API ceiling a permission sets for it (`.photos`' storage).
+/// The manifest's `<uses-permission>` lines: the network, then each permission's Android ones,
+/// each once, with the API ceiling a permission sets for it (`.photos`' storage).
 fn uses_permissions(asked: &[bloom_lang::package::Permission]) -> String {
-    let mut permissions: Vec<(String, Option<u32>)> = vec![("android.permission.INTERNET".to_string(), None)];
-    for p in asked {
-        for name in p.android() {
-            let max_sdk = p.android_max_sdk(&name);
-            match permissions.iter_mut().find(|(n, _)| *n == name) {
-                // Asked for on every version by one permission: no ceiling.
-                Some((_, ceiling)) => *ceiling = (*ceiling).zip(max_sdk).map(|(a, b)| a.max(b)),
-                None => permissions.push((name, max_sdk)),
-            }
-        }
-    }
-    permissions
-        .iter()
-        .map(|(p, max_sdk)| match max_sdk {
-            Some(sdk) => {
-                format!("  <uses-permission android:name=\"{}\" android:maxSdkVersion=\"{sdk}\" />\n", xml(p))
-            }
-            None => format!("  <uses-permission android:name=\"{}\" />\n", xml(p)),
-        })
-        .collect()
+    bloom_lang::package::android_uses_permissions(&["android.permission.INTERNET"], asked)
 }
 
 /// Removes the Android project a `--with-expo` build prebuilt where this one goes: its own
@@ -1084,7 +1065,14 @@ dependencies {{
             },
         ),
     )?;
-    let uses = uses_permissions(&package.manifest.app.permissions);
+    // The permissions asked, the ones the app declares for its signer's apps, and the packages and
+    // providers it queries (`App(permissions:, declaredPermissions:, queries:)`).
+    let uses = format!(
+        "{}{}{}",
+        package.manifest.app.android_declared_permissions(),
+        uses_permissions(&package.manifest.app.permissions),
+        package.manifest.app.android_queries()
+    );
     let deep_links: String = schemes(package)
         .iter()
         .map(|s| {

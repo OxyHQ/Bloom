@@ -141,9 +141,115 @@ pub struct AppSettings {
     /// An image centered on the launch background, relative to the package root.
     pub splash_image: Option<String>,
     pub permissions: Vec<Permission>,
+    /// `declaredPermissions: ["so.oxy.permission.IDENTITY"]`: permissions the app defines for
+    /// itself and the apps of its signer (`<permission android:protectionLevel="signature">`), the
+    /// ones other apps of the ecosystem ask for in `permissions:`. Only the apps signed with the
+    /// same key hold them: an app declaring one under another key takes the name from every app
+    /// signed with the right one.
+    pub declared_permissions: Vec<String>,
+    /// `queries: [.package("so.oxy.commons"), .provider("so.oxy.commons.identity")]`: the
+    /// packages and content providers the app talks to (Android 11's package visibility: what is not
+    /// listed does not exist for it).
+    pub queries: Vec<Query>,
     /// `reactNativeFromSource: true`: React Native's Android libraries built from the app's
     /// installed `react-native` (its patches included) rather than taken prebuilt.
     pub react_native_from_source: bool,
+}
+
+/// A dotted Android name: an application id or a permission, segments of letters, digits and `_`.
+fn is_android_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.split('.').all(|s| {
+            s.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+}
+
+/// A content provider's authority: dotted segments that may also carry `-`.
+fn is_authority(name: &str) -> bool {
+    !name.is_empty()
+        && name.split('.').all(|s| {
+            !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        })
+}
+
+/// An entry of `queries:`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Query {
+    /// `.package("so.oxy.commons")`: another app, by its application id.
+    Package(String),
+    /// `.provider("so.oxy.commons.identity")`: a content provider, by its authority.
+    Provider(String),
+}
+
+/// The Android manifest's `<uses-permission>` lines: `base` (`android.permission.INTERNET`), then
+/// each permission's Android ones, each once, with the API ceiling a permission sets for it
+/// (`.photos`' storage).
+pub fn android_uses_permissions(base: &[&str], asked: &[Permission]) -> String {
+    let mut permissions: Vec<(String, Option<u32>)> = base.iter().map(|n| (n.to_string(), None)).collect();
+    for p in asked {
+        for name in p.android() {
+            let max_sdk = p.android_max_sdk(&name);
+            match permissions.iter_mut().find(|(n, _)| *n == name) {
+                // Asked for on every version by one permission: no ceiling.
+                Some((_, ceiling)) => *ceiling = (*ceiling).zip(max_sdk).map(|(a, b)| a.max(b)),
+                None => permissions.push((name, max_sdk)),
+            }
+        }
+    }
+    permissions
+        .iter()
+        .map(|(name, max_sdk)| match max_sdk {
+            Some(sdk) => format!(
+                "  <uses-permission android:name=\"{}\" android:maxSdkVersion=\"{sdk}\" />\n",
+                xml_attribute(name)
+            ),
+            None => format!("  <uses-permission android:name=\"{}\" />\n", xml_attribute(name)),
+        })
+        .collect()
+}
+
+impl AppSettings {
+    /// The manifest's `<permission>` lines: what the app declares, signature-level.
+    pub fn android_declared_permissions(&self) -> String {
+        self.declared_permissions
+            .iter()
+            .map(|name| {
+                format!(
+                    "  <permission android:name=\"{}\" android:protectionLevel=\"signature\" />\n",
+                    xml_attribute(name)
+                )
+            })
+            .collect()
+    }
+
+    /// The manifest's `<queries>` element: the packages and providers the app talks to; none
+    /// when `queries:` lists none.
+    pub fn android_queries(&self) -> String {
+        if self.queries.is_empty() {
+            return String::new();
+        }
+        let mut out = String::from("  <queries>\n");
+        for query in &self.queries {
+            match query {
+                Query::Package(name) => {
+                    out.push_str(&format!("    <package android:name=\"{}\" />\n", xml_attribute(name)));
+                }
+                Query::Provider(authority) => {
+                    out.push_str(&format!(
+                        "    <provider android:authorities=\"{}\" />\n",
+                        xml_attribute(authority)
+                    ));
+                }
+            }
+        }
+        out.push_str("  </queries>\n");
+        out
+    }
+}
+
+fn xml_attribute(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
 /// `adaptiveIcon: AdaptiveIcon(foreground: "…", background: "…" | "#RRGGBB", monochrome: "…")`:
@@ -1385,6 +1491,8 @@ impl Eval<'_> {
             "splash",
             "splashImage",
             "permissions",
+            "declaredPermissions",
+            "queries",
             "reactNativeFromSource",
         ];
         let mut args = self.labeled(value, "App", None, &labels)?;
@@ -1495,6 +1603,60 @@ impl Eval<'_> {
                     "biometrics" => Permission::Biometrics,
                     _ => Permission::Vibrate,
                 });
+            }
+        }
+        if let Some(v) = self.take(&mut args, "declaredPermissions")
+            && let Some((items, _)) = self.array(v, "`declaredPermissions:`")
+        {
+            for item in items {
+                if let Some((name, span)) = self.string(item, "a permission name") {
+                    if !is_android_name(&name) {
+                        self.error(
+                            Diagnostic::error("B0811", span, format!("\"{name}\" is not a permission name"))
+                                .label("a dotted name, such as \"so.oxy.permission.IDENTITY\"")
+                                .help("write the permission as Android names it: segments of letters, digits and `_`")
+                                .toolchain(SPEC),
+                        );
+                    } else if !settings.declared_permissions.contains(&name) {
+                        settings.declared_permissions.push(name);
+                    }
+                }
+            }
+        }
+        if let Some(v) = self.take(&mut args, "queries")
+            && let Some((items, _)) = self.array(v, "`queries:`")
+        {
+            for item in items {
+                let Some(kind) = self.member(&item, "query", &["package", "provider"]) else { continue };
+                let Some(mut call) = self.labeled(item, &format!(".{kind}"), Some("name"), &["name"]) else {
+                    continue;
+                };
+                let Some((name, span)) = self
+                    .required(&mut call, "name", &format!(".{kind}"))
+                    .and_then(|v| self.string(v, "the name"))
+                else {
+                    continue;
+                };
+                // A provider is named by its authority, which may carry `-`; a package by its id.
+                let valid = if kind == "package" { is_android_name(&name) } else { is_authority(&name) };
+                if !valid {
+                    self.error(
+                        Diagnostic::error("B0811", span, format!("\"{name}\" is not a {kind} name"))
+                            .label(if kind == "package" {
+                                "an application id, such as \"so.oxy.commons\""
+                            } else {
+                                "a provider authority, such as \"so.oxy.commons.identity\""
+                            })
+                            .help("write it as Android names it")
+                            .toolchain(SPEC),
+                    );
+                    continue;
+                }
+                let query =
+                    if kind == "package" { Query::Package(name) } else { Query::Provider(name) };
+                if !settings.queries.contains(&query) {
+                    settings.queries.push(query);
+                }
             }
         }
         Some(settings)
@@ -2306,6 +2468,50 @@ let package = Package(
         );
         assert!(e.iter().any(|e| e.contains("\"Demo\" is not a URL scheme")), "{e:?}");
         assert!(e.iter().any(|e| e.contains("\"white\" is not a colour")), "{e:?}");
+    }
+
+    /// The permissions an Oxy app shares with its siblings: asked by name, declared with the
+    /// signature protection, and the packages and providers it queries.
+    #[test]
+    fn reads_the_declared_permissions_and_queries() {
+        let m = parse(
+            r##"let package = Package(
+  name: "Gemies",
+  app: App(
+    id: "ai.gemies.app",
+    permissions: ["so.oxy.permission.IDENTITY", .camera],
+    declaredPermissions: ["so.oxy.permission.DEVICE_SESSION"],
+    queries: [.package("so.oxy.commons"), .provider("so.oxy.commons.identity"), .provider("so.oxy.accounts.dev.devicesession")]
+  ),
+  targets: [.app("Gemies")]
+)"##,
+            "Package.bloom",
+        )
+        .unwrap();
+        assert_eq!(m.app.permissions[0], Permission::Android("so.oxy.permission.IDENTITY".into()));
+        assert_eq!(m.app.declared_permissions, ["so.oxy.permission.DEVICE_SESSION"]);
+        assert_eq!(
+            m.app.queries,
+            [
+                Query::Package("so.oxy.commons".into()),
+                Query::Provider("so.oxy.commons.identity".into()),
+                Query::Provider("so.oxy.accounts.dev.devicesession".into()),
+            ]
+        );
+        assert_eq!(
+            m.app.android_declared_permissions(),
+            "  <permission android:name=\"so.oxy.permission.DEVICE_SESSION\" android:protectionLevel=\"signature\" />\n"
+        );
+        assert_eq!(
+            m.app.android_queries(),
+            "  <queries>\n    <package android:name=\"so.oxy.commons\" />\n    <provider android:authorities=\"so.oxy.commons.identity\" />\n    <provider android:authorities=\"so.oxy.accounts.dev.devicesession\" />\n  </queries>\n"
+        );
+        let e = errors(
+            "let package = Package(name: \"A\", app: App(declaredPermissions: [\"not a name\"], queries: [.package(\"x y\"), .intent(\"a\")]), targets: [.app(\"A\")])",
+        );
+        assert!(e.iter().any(|e| e.contains("\"not a name\" is not a permission name")), "{e:?}");
+        assert!(e.iter().any(|e| e.contains("\"x y\" is not a package name")), "{e:?}");
+        assert!(e.iter().any(|e| e.contains("intent")), "{e:?}");
     }
 
     /// `links:`: the web hosts the app opens, each a host alone.
