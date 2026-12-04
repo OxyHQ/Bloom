@@ -53,8 +53,8 @@ impl Gf {
         let mut exp = [0u8; 512];
         let mut log = [0u8; 256];
         let mut x: u32 = 1;
-        for i in 0..255 {
-            exp[i] = x as u8;
+        for (i, slot) in exp.iter_mut().enumerate().take(255) {
+            *slot = x as u8;
             log[x as usize] = i as u8;
             x <<= 1;
             if x & 0x100 != 0 {
@@ -133,7 +133,7 @@ fn data_codewords(bytes: &[u8], version: usize) -> Vec<u8> {
     }
     let terminator = (capacity * 8 - bits.len()).min(4);
     push_bits(&mut bits, 0, terminator);
-    while bits.len() % 8 != 0 {
+    while !bits.len().is_multiple_of(8) {
         bits.push(false);
     }
     let mut out: Vec<u8> = bits.chunks(8).map(|c| c.iter().fold(0u8, |a, &b| (a << 1) | b as u8)).collect();
@@ -353,7 +353,7 @@ impl Grid {
         let dark = self.dark.iter().flatten().filter(|&&d| d).count();
         let total = size * size;
         let percent = dark * 100 / total;
-        let deviation = if percent >= 50 { percent - 50 } else { 50 - percent };
+        let deviation = percent.abs_diff(50);
         score + (deviation / 5) as u32 * 10
     }
 }

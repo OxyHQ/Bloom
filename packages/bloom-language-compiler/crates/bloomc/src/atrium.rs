@@ -363,10 +363,10 @@ fn snapshot(root: &Path) -> Vec<(PathBuf, SystemTime)> {
                 if !name.starts_with('.') && name != "node_modules" {
                     stack.push(path);
                 }
-            } else if name.ends_with(".bloom") {
-                if let Ok(modified) = entry.metadata().and_then(|m| m.modified()) {
-                    out.push((path, modified));
-                }
+            } else if name.ends_with(".bloom")
+                && let Ok(modified) = entry.metadata().and_then(|m| m.modified())
+            {
+                out.push((path, modified));
             }
         }
     }
@@ -551,17 +551,13 @@ mod tests {
     fn a_browser_origin_or_a_foreign_host_is_refused_even_with_the_token() {
         let (_, addr, token, _) = server();
         let host = addr.to_string();
-        let with = |extra: &[(&str, &str)]| {
-            let mut v = vec![("Authorization", auth(&token))];
-            v.extend(extra.iter().map(|(k, x)| (*k, x.to_string())));
-            v
-        };
-        let headers = with(&[("Origin", "https://evil.example")]);
-        let refs: Vec<(&str, &str)> = headers.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        assert_eq!(get(addr, "/manifest.json", &host, &refs).status, 403);
-        let own = with(&[]);
-        let refs: Vec<(&str, &str)> = own.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        assert_eq!(get(addr, "/manifest.json", "evil.example:80", &refs).status, 403);
+        let a = auth(&token);
+        let with_origin = [("Authorization", a.as_str()), ("Origin", "https://evil.example")];
+        assert_eq!(get(addr, "/manifest.json", &host, &with_origin).status, 403);
+        assert_eq!(
+            get(addr, "/manifest.json", "evil.example:80", &[("Authorization", a.as_str())]).status,
+            403
+        );
     }
 
     #[test]
