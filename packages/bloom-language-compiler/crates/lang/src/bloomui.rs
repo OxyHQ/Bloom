@@ -767,8 +767,9 @@ impl Lowering<'_> {
     }
 }
 
-/// `for x in items { closure's body }` (`_` when the closure names no parameter).
-fn for_each(items: Expr, closure: Closure, span: Span) -> Stmt {
+/// `for x in items { closure's body }` (`_` when the closure names no parameter): what a builder's
+/// `ForEach(items) { x in … }` is, for a backend that reads the tree as it was written.
+pub fn for_each(items: Expr, closure: Closure, span: Span) -> Stmt {
     let pattern = match closure.params.first() {
         Some(p) => Pattern { kind: PatternKind::Bind(p.name.clone()), span: p.name.span },
         None => Pattern { kind: PatternKind::Wildcard, span: fresh(span) },

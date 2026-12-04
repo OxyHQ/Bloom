@@ -5578,6 +5578,20 @@ impl<'a> Emitter<'a> {
             }
             // A view value (a prop of type `View`): drawn by calling it.
             ExprKind::Name(n) if matches!(self.ty_of(e), Some(Ty::View(_))) => format!("{p}{}()\n", kw(n)),
+            // `ForEach(xs) { x in … }`: the builder's `for x in xs { … }`, each pass drawing its views
+            // (the checker lowers it so; this backend reads the tree as written).
+            ExprKind::Call(call)
+                if matches!(&call.callee.kind, ExprKind::Name(n) if n == "ForEach")
+                    && !self.decls.views.contains_key("ForEach")
+                    && !self.is_local_view_fn("ForEach")
+                    && call.trailing.as_deref().is_some_and(|c| c.params.len() <= 1)
+                    && call.args.iter().filter(|a| a.label.is_none()).count() == 1 =>
+            {
+                let items = call.args.iter().find(|a| a.label.is_none()).map(|a| a.value.clone()).unwrap();
+                let closure = call.trailing.as_deref().unwrap().clone();
+                let stmt = bloom_lang::bloomui::for_each(items, closure, e.span);
+                self.stmt(&stmt, indent, Mode::View)
+            }
             // `Redirect(to: href)`: draws nothing; once it appears, the runtime's navigator puts the
             // path in place of the route in front (expo-router's `<Redirect href>`). The navigator
             // and the path are read in the composition, the replace runs in the effect.
