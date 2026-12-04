@@ -110,6 +110,32 @@ describe('FloatingPanel inside a panel', () => {
   it('falls back to the viewport when the panel is too narrow for it', () => {
     expect(surfaceLeft('narrow')).toBe(440);
   });
+  it('keeps the desktop menu attached to its trigger when only a scrollbar narrows the viewport', () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    const trigger = BOXES.trigger;
+    const visual = Object.assign(new EventTarget(), {
+      offsetTop: 0,
+      offsetLeft: 0,
+      width: 985,
+      height: 500,
+      scale: 1,
+    });
+    jest.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(985);
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: visual });
+    BOXES.trigger = rect(610, 800, 640, 840);
+    try {
+      surfaceLeft(null);
+      const surface = document.querySelector<HTMLElement>('[role="dialog"]');
+      // A historical anchored menu scrolls away with a distant trigger instead of sticking
+      // to the screen edge. The 15px scrollbar is not evidence of an on-screen keyboard.
+      expect(parseFloat(surface!.style.top)).toBeGreaterThan(window.innerHeight);
+    } finally {
+      BOXES.trigger = trigger;
+      if (original) Object.defineProperty(window, 'visualViewport', original);
+      else Reflect.deleteProperty(window, 'visualViewport');
+    }
+  });
+
   it('keeps an open surface above the IME when only the visual viewport moves', async () => {
     const original = Object.getOwnPropertyDescriptor(window, 'visualViewport');
     const visual = Object.assign(new EventTarget(), {

@@ -93,6 +93,7 @@ import { Portal } from '../portal/index.web';
 import { AriaView } from '../styles/aria-hosts';
 import { SurfaceLevelProvider, surfaceFillVars, useSurfaceFill } from '../styles/surface-levels';
 import { webDataSet } from '../styles/web-data';
+import { clamp } from '../styles/clamp';
 import { WEB_OVERFLOW_CLIP, WEB_POSITION_FIXED, type WebCssStyle } from '../styles/web-view-style';
 import {
   DEFAULT_ALIGN_OFFSET,
@@ -196,7 +197,7 @@ function resolvedSide(
  * in a fixed header, or in an ancestor the gesture is not scrolling.
  */
 interface PanelPlacement extends DropdownPlacement {
-  viewportHeight: number;
+  viewportHeight: number | null;
   narrowWidth: number | null;
 }
 
@@ -400,7 +401,18 @@ export function FloatingPanel({
     const alignsVertically = side === 'left' || side === 'right';
     const shiftY = alignsVertically ? alignOffset : 0;
     const shiftX = alignsVertically ? 0 : alignOffset;
-    const visual = window.visualViewport;
+    // Desktop scrollbars belong to the layout viewport. Only a separately reduced or
+    // panned visual viewport (system keyboard, pinch zoom) changes the anchor's bounds.
+    const available = window.visualViewport;
+    const documentRoot = document.documentElement;
+    const visual =
+      available &&
+      (available.offsetLeft !== 0 ||
+        available.offsetTop !== 0 ||
+        available.width + 1 < (documentRoot.clientWidth || window.innerWidth) ||
+        available.height + 1 < (documentRoot.clientHeight || window.innerHeight))
+        ? available
+        : null;
     const left = visual?.offsetLeft ?? 0;
     const top = visual?.offsetTop ?? 0;
     const viewport = {
@@ -420,15 +432,25 @@ export function FloatingPanel({
       viewport.width < window.innerWidth ? Math.max(0, viewport.width - 2 * VIEWPORT_GUTTER) : null;
     const size = {
       width: Math.min(width, narrowWidth ?? Infinity),
-      height: Math.min(layoutHeight, Math.max(0, viewport.height - 2 * VIEWPORT_GUTTER)),
+      height: visual
+        ? Math.min(layoutHeight, Math.max(0, viewport.height - 2 * VIEWPORT_GUTTER))
+        : layoutHeight,
+    };
+    const positioned = {
+      top: anchor.top - originY + shiftY,
+      bottom: anchor.bottom - originY + shiftY,
+      left: anchor.left - originX + shiftX,
+      right: anchor.right - originX + shiftX,
     };
     const next = resolveDropdownPlacement({
-      anchor: {
-        top: anchor.top - originY + shiftY,
-        bottom: anchor.bottom - originY + shiftY,
-        left: anchor.left - originX + shiftX,
-        right: anchor.right - originX + shiftX,
-      },
+      anchor: visual
+        ? {
+            top: clamp(positioned.top, top, top + viewport.height),
+            bottom: clamp(positioned.bottom, top, top + viewport.height),
+            left: clamp(positioned.left, left, left + viewport.width),
+            right: clamp(positioned.right, left, left + viewport.width),
+          }
+        : positioned,
       size,
       bounds: resolvePlacementBounds({
         boundary: fitted && {
@@ -450,7 +472,7 @@ export function FloatingPanel({
     // and storing a NEW object for them would re-render the panel and rebuild
     // its motion style for a position it already holds. Dropping the update is
     // what makes a settled panel free to scroll past.
-    store({ ...next, viewportHeight: viewport.height, narrowWidth });
+    store({ ...next, viewportHeight: visual?.height ?? null, narrowWidth });
   }, [store, phase, anchor, panelNode, boundary, side, align, sideOffset, alignOffset, minWidth]);
 
   // Coalesced to one pass per frame: a scroll gesture dispatches a stream of

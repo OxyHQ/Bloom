@@ -120,10 +120,9 @@ function resolveMainAxis({
   const alternative = prefersNear ? far : near;
   const fitsAlternative = prefersNear ? fitsFar : fitsNear;
 
-  // The IME or a panned viewport can leave the trigger entirely outside the
-  // visible bounds. Even a candidate with space on its far side must stay inside.
-  const position = !fitsPreferred && fitsAlternative ? alternative : preferred;
-  return clamp(position, min + gutter, max - gutter - extent);
+  if (fitsPreferred) return preferred;
+  if (fitsAlternative) return alternative;
+  return clamp(preferred, min + gutter, max - gutter - extent);
 }
 
 /** The CROSS axis: align against the anchor, then clamp into the bounds. */
