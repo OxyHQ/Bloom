@@ -15,6 +15,7 @@ const d = require('./packages/format-app/Sources/App/Dates.bloom') as {
   moved: (d: Date, by: number) => Date;
   between: (a: Date, b: Date) => number;
   same: (a: Date, b: Date) => boolean;
+  sameDay: (a: Date, b: Date, utc: boolean) => boolean;
   before: (a: Date, b: Date) => boolean;
   nowIsRecent: () => boolean;
   sameStamp: (a: number, b: number) => boolean;
@@ -55,4 +56,12 @@ it('takes and gives the JS Date TS code holds', () => {
   expect(back).toBeInstanceOf(Date);
   expect(back.toISOString()).toBe('2026-11-26T18:31:00.000Z');
   expect(fromTS.toISOString()).toBe('2026-11-26T18:30:00.000Z');
+});
+
+it('compares dates in the selected calendar, including years before 100', () => {
+  expect(d.sameDay(new Date(2026, 2, 4), new Date(2026, 2, 4, 23, 59), false)).toBe(true);
+  expect(d.sameDay(new Date(2026, 2, 4, 23, 59), new Date(2026, 2, 5), false)).toBe(false);
+  const ancient = new Date('0099-12-31T00:00:00Z');
+  expect(d.sameDay(ancient, new Date('0099-12-31T23:59:00Z'), true)).toBe(true);
+  expect(d.sameDay(ancient, new Date('1999-12-31T00:00:00Z'), true)).toBe(false);
 });

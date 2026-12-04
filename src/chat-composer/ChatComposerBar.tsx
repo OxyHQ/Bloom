@@ -3,6 +3,7 @@ import { StyleSheet, View, type ViewProps } from 'react-native';
 
 import { resolveButtonRamps } from '../button/shared';
 import { ComposerActionSlot } from './ComposerActionSlot';
+import { innerGap, outerGap } from './composer-bar.generated';
 import { dataHook } from '../styles/data-hook';
 import { hairlineOn } from '../styles/surface-levels';
 import type { WebCssStyle } from '../styles/web-view-style';
@@ -100,7 +101,7 @@ export function ChatComposerBar({
           <ComposerReplyInset.Provider value>{replyPreview}</ComposerReplyInset.Provider>
         </View>
       ) : null}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: innerGap }}>
         {children}
         {separatedControls ? (
           <ComposerActionSlot placement="inside">
@@ -115,7 +116,7 @@ export function ChatComposerBar({
     <View
       {...props}
       {...dataHook('bloomChatComposerBar')}
-      style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}
+      style={{ flexDirection: 'row', alignItems: 'flex-end', gap: outerGap }}
     >
       {leadingControl}
       <View style={{ flex: 1, minWidth: 0 }}>

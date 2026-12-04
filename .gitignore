@@ -20,3 +20,6 @@ scripts/native-check/.kotlin/
 
 # The language guides' examples, written by packages/bloom-language/scripts/check-doc-examples.mjs.
 packages/bloom-language/.doc-examples/
+
+# Bloom’s local standard-library cache for the shipped UI modules.
+packages/bloom-ui/.bloom/
