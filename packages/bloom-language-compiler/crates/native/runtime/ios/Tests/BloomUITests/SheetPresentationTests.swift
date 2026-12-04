@@ -23,7 +23,7 @@ private struct SheetProbe: NSViewRepresentable {
 private struct SheetFixture: View {
   @ObservedObject var state: SheetState
   var body: some View {
-    SwiftUI.Color.black
+    SwiftUI.Color.black.frame(width: 36, height: 36)
       .bloomDetachedSheet(isPresented: $state.parent) {
         SwiftUI.VStack {
           SheetProbe(name: "parent").frame(height: 30)
@@ -36,6 +36,7 @@ private struct SheetFixture: View {
             }
         }
       }
+      .bloomSheetHost()
   }
 }
 
@@ -72,6 +73,7 @@ private struct SheetFixture: View {
   try await wait("child", present: true)
   let nested = try #require(probe("child", in: host))
   let outer = try #require(probe("parent", in: host))
+  #expect(outer.bounds.width > 250, "The small source presents over its scene.")
   #expect(nested.bounds.width > outer.bounds.width + 25, "The attached child uses the window width outside the detached parent and its small button.")
   state.child = false
   try await Task.sleep(for: .milliseconds(45))

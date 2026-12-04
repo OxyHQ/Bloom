@@ -47,6 +47,15 @@ private extension EnvironmentValues {
   }
 }
 
+private struct SheetPresentations: ViewModifier {
+  func body(content: Content) -> some View {
+    content.overlayPreferenceValue(NestedSheets.self) { requests in
+      SwiftUI.ZStack { ForEach(requests) { $0.view } }
+    }
+    .transformPreference(NestedSheets.self) { $0.removeAll() }
+  }
+}
+
 private struct SheetAccessibilityName: ViewModifier {
   let label: String?
   func body(content: Content) -> some View {
@@ -124,10 +133,7 @@ private struct SheetLayer<Body: View>: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .animation(isPresented ? BloomMotion.sheet() : BloomMotion.sheetLeave, value: isPresented)
       }
-      .overlayPreferenceValue(NestedSheets.self) { requests in
-        SwiftUI.ZStack { ForEach(requests) { $0.view } }
-      }
-      .transformPreference(NestedSheets.self) { $0.removeAll() }
+      .modifier(SheetPresentations())
     }
     .ignoresSafeArea()
     .allowsHitTesting(isPresented)
@@ -198,6 +204,14 @@ private struct SheetLayer<Body: View>: View {
 }
 
 extension View {
+  /// The standalone scene owns every sheet's viewport, including one requested by a tiny label.
+  /// Embedded islands that present from a native full-screen cover can use the modifier directly.
+  public func bloomSheetHost() -> some View {
+    environment(\.inDetachedSheet, true)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .modifier(SheetPresentations())
+  }
+
   /// Presents `content` as Bloom's detached sheet while `isPresented` (a menu, a select, a
   /// sheet route). Applied at the root of what it covers (the navigation does).
   public func bloomDetachedSheet<Content: View>(
