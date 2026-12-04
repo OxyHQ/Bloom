@@ -365,7 +365,7 @@ export function SuggestionStack({
         runOnJS(notifyReading)(pastFirstCard);
       }
     },
-    [coverTop, notifyReading, scroll, stop, trackReading],
+    [coverTop, notifyReading, reading, scroll, stop, trackReading],
   );
   const changePhase = useCallback((phase: number) => {
     deckUnfolded.current = phase >= 2;
