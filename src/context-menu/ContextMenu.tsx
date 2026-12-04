@@ -216,8 +216,23 @@ export function ContextMenuTrigger({
   // rather than TriggerSlot's `Pressable`: a Pressable holds the touch
   // responder, which on Android keeps a horizontal ScrollView inside the
   // trigger (a code block in a chat turn) from ever scrolling.
-  const trigger = (
+  return (
     <TriggerSlot
+      renderSurface={
+        lens && getNativeLens()
+          ? (control) => (
+              <LensTrigger
+                lens={lens}
+                opensOnTap={false}
+                triggerLens={false}
+                tone="neutral"
+                fillAnchor
+              >
+                {control}
+              </LensTrigger>
+            )
+          : undefined
+      }
       asChild
       anchorRef={menu.triggerRef}
       onPointerDown={onPointerDown}
@@ -253,12 +268,6 @@ export function ContextMenuTrigger({
     >
       {asChild ? children : <LongPressArea>{children}</LongPressArea>}
     </TriggerSlot>
-  );
-  if (!lens || !getNativeLens()) return trigger;
-  return (
-    <LensTrigger lens={lens} opensOnTap={false} triggerLens={false} tone="neutral">
-      {trigger}
-    </LensTrigger>
   );
 }
 
