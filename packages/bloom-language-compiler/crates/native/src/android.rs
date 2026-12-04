@@ -132,6 +132,18 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/StorageExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/StorageExterns.kt"),
     ),
+    // Illustration.bloom's `IllustrationView`: the tree drawn on a Compose Canvas, its colours
+    // blended towards the theme's roles (IllustrationBlend.kt, Compose-free for the JVM programs).
+    (
+        "Illustration",
+        "so/oxy/bloom/std/IllustrationExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/IllustrationExterns.kt"),
+    ),
+    (
+        "Illustration",
+        "so/oxy/bloom/std/IllustrationBlend.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/IllustrationBlend.kt"),
+    ),
     // Pasteboard.bloom's `Pasteboard.general`: the system's ClipboardManager, as text.
     (
         "Pasteboard",
