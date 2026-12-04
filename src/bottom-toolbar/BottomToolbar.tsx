@@ -181,6 +181,14 @@ function BottomToolbarComponent({
                 paddingBottom: padBottom,
               }
             : { bottom, paddingBottom: padBottom },
+          // An in-flow bottom toolbar is laid out beside its siblings, so it has nothing to float over.
+          // A raised level would also lift it out of the surface that holds it: on Android the
+          // elevation is drawn above every non-elevated surface that overlaps it, so a bottom toolbar
+          // in a drawer showed through the page sliding over that drawer (predictive back, reveal).
+          // A web sticky bottom toolbar does float over the scroller it is pinned to, so it keeps its level.
+          inFlow && !(position === 'sticky' && Platform.OS === 'web') && !positionedByScreen
+            ? { zIndex: undefined, elevation: undefined }
+            : undefined,
           documentAnchor.style,
           style,
         ]}

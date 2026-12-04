@@ -418,4 +418,43 @@ describe('BottomToolbar', () => {
     layout(screen.getByTestId('bottom-toolbar-row'), NaN, NaN);
     expect(screen.getByTestId('clearance').props.children).toBe(56);
   });
+  describe('stacking level', () => {
+    const bottomToolbar = (position: 'absolute' | 'inline' | 'sticky') => (
+      <Providers>
+        <BottomToolbar
+          testID="bottom-toolbar"
+          position={position}
+          actions={<Button>Reply</Button>}
+        />
+      </Providers>
+    );
+
+    it('keeps the floating level of a bottom toolbar pinned over its scroller', () => {
+      (Platform as { OS: string }).OS = 'android';
+      const style = resolvedStyle(
+        render(bottomToolbar('absolute')).getByTestId('bottom-toolbar').props.style,
+      );
+      expect(style.zIndex).toBeDefined();
+      expect(style.elevation).toBeDefined();
+    });
+
+    it('gives an in-flow bottom toolbar no level, so a drawer that holds it is not lifted over the page sliding on it', () => {
+      (Platform as { OS: string }).OS = 'android';
+      for (const position of ['inline', 'sticky'] as const) {
+        const style = resolvedStyle(
+          render(bottomToolbar(position)).getByTestId('bottom-toolbar').props.style,
+        );
+        expect(style.zIndex).toBeUndefined();
+        expect(style.elevation).toBeUndefined();
+      }
+    });
+
+    it('keeps the level of a web sticky bottom toolbar, which does float over the scroller it pins to', () => {
+      (Platform as { OS: string }).OS = 'web';
+      const style = resolvedStyle(
+        render(bottomToolbar('sticky')).getByTestId('bottom-toolbar').props.style,
+      );
+      expect(style.zIndex).toBeDefined();
+    });
+  });
 });
