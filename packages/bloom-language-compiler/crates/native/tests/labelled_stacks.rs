@@ -23,7 +23,9 @@ public struct Place: View {
         problems.iter().map(|p| p.message.as_str()).collect::<Vec<_>>().join("\n")
     );
     let text: String = files.iter().map(|file| file.text.as_str()).collect();
-    assert_eq!(text.matches(".bloomLabel(name)").count(), 3, "{text}");
+    assert_eq!(text.matches(".bloomLabel(name").count(), 3, "{text}");
+    // The pressed stack with a role is one accessible element, its children merged into it.
+    assert_eq!(text.matches(".bloomLabel(name, group = true)").count(), 1, "{text}");
     assert!(text.contains(".bloomTestID(\"map\")") && text.contains(".bloomTestID(\"pin\")"), "{text}");
     assert!(text.contains(".bloomTestID(\"name\")"), "{text}");
     assert!(text.contains(".bloomOnPress(") && text.contains("Icons.mapPin2Fill"), "{text}");

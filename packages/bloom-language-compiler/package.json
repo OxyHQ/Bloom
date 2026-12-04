@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/bloom-language-compiler",
-  "version": "1.22.0",
+  "version": "1.23.0",
   "description": "The Bloom compiler and CLI for .bloom applications, their web and native renderers, and adapters for existing hosts.",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {

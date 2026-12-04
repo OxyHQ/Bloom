@@ -9,10 +9,7 @@ let native: Spec | undefined;
 function module(): Spec {
   if (!native) {
     const found = (require('./NativeBloomPasteboard') as { default: Spec | null }).default;
-    if (!found)
-      throw new Error(
-        'Bloom: the native module BloomPasteboard is not in this build (bloom build android links it)',
-      );
+    if (!found) throw new Error('Bloom: the native module BloomPasteboard is not in this build (bloom build android links it)');
     native = found;
   }
   return native;
@@ -33,9 +30,7 @@ export function setString(text: string): Promise<boolean> {
 }
 
 export function string(): Promise<string | undefined> {
-  return module()
-    .string()
-    .then((value) => value ?? undefined);
+  return module().string().then((value) => value ?? undefined);
 }
 
 export function hasStrings(): Promise<boolean> {

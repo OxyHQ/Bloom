@@ -14,7 +14,7 @@ inline fun CallActions(muted: Boolean, notice: String, modifier: Modifier = Modi
   HStack(modifier = modifier) {
     Icon((if (muted) Icons.micOff else Icons.mic), size = IconSize._31)
     Icon(Icons.phoneFill, size = IconSize._31, foreground = Colors.onError, modifier = Modifier.bloomRotation(135.0))
-    Text(notice, modifier = Modifier.bloomTestID("notice").bloomLiveRegion(LiveRegion.polite))
+    Text(notice, modifier = Modifier.bloomTestID("notice").bloomLiveRegion())
   }
 }
 

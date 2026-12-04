@@ -39,6 +39,8 @@ function panelOf(node: Node, navigator: ReactNode): AppShellPanelDefinition {
   // A resizable panel's width as the app's state: where it rests, and what a drag settles on.
   const resizable = values.resizable as boolean | Binding<number> | undefined;
   const width = Array.isArray(resizable) ? resizable : undefined;
+  const sticky = values.sticky as string | false | undefined;
+  const bottomToolbar = node.modifiers.find((modifier) => modifier.kind === 'bottomToolbar');
   return defined({
     id,
     role: values.panelRole as PanelRole | undefined,
@@ -55,6 +57,11 @@ function panelOf(node: Node, navigator: ReactNode): AppShellPanelDefinition {
     open: (values.presented as Binding<boolean> | undefined)?.[0],
     onOpenChange: (values.presented as Binding<boolean> | undefined)?.[1],
     testID: values.testID as string | undefined,
+    sticky: sticky === undefined ? undefined : sticky !== false,
+    hideBelow: values.hideBelow as AppShellPanelDefinition['hideBelow'],
+    appearance: values.panelAppearance as AppShellPanelDefinition['appearance'],
+    chrome: values.panelChrome as AppShellPanelDefinition['chrome'],
+    bottomBar: bottomToolbar && 'content' in bottomToolbar ? toElement(bottomToolbar.content as Child) : undefined,
   });
 }
 

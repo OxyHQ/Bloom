@@ -34,6 +34,7 @@ export const RISING_KEYS = [
   'topToolbarPlacement',
   'onBack',
   'onReselect',
+  'expandedPanel',
 ] as const;
 
 /** Nodes whose `title` / `subtitle` are their own (a menu section's, a settings row's). */

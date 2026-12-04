@@ -32,6 +32,7 @@ type S = {
   "corner": "6" | "7" | "10" | "14" | "15" | "18" | "22" | "none" | "2xs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "full" | "concentric" | "infinite";
   "cornerRadius": "6" | "7" | "10" | "14" | "15" | "18" | "22" | "none" | "2xs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "full" | "infinite";
   "columnWidth": "1" | "3" | "6" | "10" | "14" | "28" | "30" | "36" | "38" | "44" | "48" | "56" | "64" | "72" | "76" | "80" | "96" | "120" | "128" | "140" | "160" | "192" | "200" | "224" | "240" | "256" | "260" | "280" | "288" | "300" | "320" | "360" | "380" | "384" | "400" | "420" | "422" | "440" | "448" | "480" | "512" | "520" | "540" | "560" | "640" | "672" | "720" | "768" | "1200" | "none" | "2xs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl" | "fit";
+  "panelWidth": "1" | "3" | "6" | "10" | "14" | "28" | "30" | "36" | "38" | "44" | "48" | "56" | "64" | "72" | "76" | "80" | "96" | "120" | "128" | "140" | "160" | "192" | "200" | "224" | "240" | "256" | "260" | "280" | "288" | "300" | "320" | "360" | "380" | "384" | "400" | "420" | "422" | "440" | "448" | "480" | "512" | "520" | "540" | "560" | "640" | "672" | "720" | "768" | "1200" | "none" | "2xs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl";
   "separator": "space" | "line" | "none" | "inset";
   "font": "large-title" | "display-1" | "display-2" | "display-3" | "display-4" | "title-1" | "title-2" | "title-3" | "headline" | "body" | "body-2" | "caption-1" | "caption-2" | "9" | "11" | "14" | "16" | "18" | "24" | "28" | "30" | "36" | "42" | "96" | "2xs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl" | "12.5" | "mono" | "display" | "system-mono";
   "labelFont": "large-title" | "display-1" | "display-2" | "display-3" | "display-4" | "title-1" | "title-2" | "title-3" | "headline" | "body" | "body-2" | "caption-1" | "caption-2" | "9" | "11" | "14" | "16" | "18" | "24" | "28" | "30" | "36" | "42" | "96" | "2xs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl" | "12.5";
@@ -184,6 +185,11 @@ type S = {
   "shellBreakpoint": "sm" | "md" | "lg" | "xl";
   "shellPresentation": "continuous" | "framed" | "floating";
   "panelRole": "main" | "collection" | "detail" | "inspector" | "context" | "canvas";
+  "panelId": "main" | "collection" | "detail" | "inspector" | "context" | "canvas";
+  "shellDrawer": "overlay" | "reveal";
+  "breakpoint": "sm" | "md" | "lg" | "xl" | "2xl";
+  "panelSurface": "solid" | "plain";
+  "panelChrome": "elevated" | "border" | "none";
   "colorScopeMode": "light" | "dark";
   "colorPreset": "teal" | "blue" | "green" | "yellow" | "red" | "purple" | "pink" | "sky" | "orange" | "mint" | "oxy" | "faircoin" | "pumpkin" | "gray" | "brown" | "peach" | "rose" | "mono" | "grove" | "ember" | "merlot" | "cobalt" | "jade" | "pine" | "olive" | "lagoon" | "navy" | "azure" | "violet" | "lavender" | "plum" | "cherry" | "chocolate" | "graphite" | "forest-fire" | "malachite-rush" | "moss-voltage" | "viridian-orbit" | "acid-canopy" | "pacific-flare" | "reef-pulse" | "electric-tide" | "arctic-signal" | "ultramarine-gold" | "midnight-citrus" | "persimmon-wave" | "solar-flux" | "paprika-current" | "crimson-spark" | "flamenco-sun" | "saffron-depth" | "clay-current" | "bronze-neon" | "copper-field" | "umber-signal" | "amethyst-current" | "ruby-current" | "orchid-flare" | "garnet-acid" | "indigo-ember" | "raspberry-gold" | "ink-orange" | "charcoal-lime" | "pewter-current" | "gemies";
   "scrollbarVisibility": "scroll" | "hover" | "always" | "never";
@@ -450,6 +456,7 @@ type UniversalChecks = [
   Expect<"colorPreset(colorPreset)", Ok<At<Any['colorPreset'], '0'>, S['colorPreset']>>,
   Expect<"screenBackground(color)", Ok<At<Any['screenBackground'], '0'>, S['color'] | AtOpacity>>,
   Expect<"screenBackground(color) takes AppToken<'color'>", Takes<At<Any['screenBackground'], '0'>, AppToken<'color'>>>,
+  Expect<"expandedPanel(panelId)", Ok<At<Any['expandedPanel'], '0'>, S['panelId']>>,
   Expect<"initialTopToolbarHeight(space)", Ok<At<Any['initialTopToolbarHeight'], '0'>, S['space']>>,
   Expect<"initialTopToolbarHeight(space) takes AppToken<'space'>", Takes<At<Any['initialTopToolbarHeight'], '0'>, AppToken<'space'>>>,
   Expect<"initialBottomToolbarHeight(space)", Ok<At<Any['initialBottomToolbarHeight'], '0'>, S['space']>>,
@@ -852,6 +859,7 @@ type groupChecks = [
   Expect<"group.colorPreset(colorPreset)", Ok<At<View<'Group'>['colorPreset'], '0'>, S['colorPreset']>>,
   Expect<"group.screenBackground(color)", Ok<At<View<'Group'>['screenBackground'], '0'>, S['color'] | AtOpacity>>,
   Expect<"group.screenBackground(color) takes AppToken<'color'>", Takes<At<View<'Group'>['screenBackground'], '0'>, AppToken<'color'>>>,
+  Expect<"group.expandedPanel(panelId)", Ok<At<View<'Group'>['expandedPanel'], '0'>, S['panelId']>>,
   Expect<"group.initialTopToolbarHeight(space)", Ok<At<View<'Group'>['initialTopToolbarHeight'], '0'>, S['space']>>,
   Expect<"group.initialTopToolbarHeight(space) takes AppToken<'space'>", Takes<At<View<'Group'>['initialTopToolbarHeight'], '0'>, AppToken<'space'>>>,
   Expect<"group.initialBottomToolbarHeight(space)", Ok<At<View<'Group'>['initialBottomToolbarHeight'], '0'>, S['space']>>,
@@ -868,6 +876,13 @@ type appLayoutChecks = [
   Expect<"appLayout.navFrom(shellBreakpoint)", Ok<At<View<'AppLayout'>['navFrom'], '0'>, S['shellBreakpoint']>>,
   Expect<"appLayout.contentMaxWidth(space)", Ok<At<View<'AppLayout'>['contentMaxWidth'], '0'>, S['space']>>,
   Expect<"appLayout.contentMaxWidth(space) takes AppToken<'space'>", Takes<At<View<'AppLayout'>['contentMaxWidth'], '0'>, AppToken<'space'>>>,
+  Expect<"appLayout.drawer(shellDrawer)", Ok<At<View<'AppLayout'>['drawer'], '0'>, S['shellDrawer']>>,
+  Expect<"appLayout.gutter arity", Same<Lengths<View<'AppLayout'>['gutter']>, 1>>,
+  Expect<"appLayout.gutter(space)", Ok<At<View<'AppLayout'>['gutter'], '0'>, S['space']>>,
+  Expect<"appLayout.gutter(space) takes AppToken<'space'>", Takes<At<View<'AppLayout'>['gutter'], '0'>, AppToken<'space'>>>,
+  Expect<"appLayout.panelGap arity", Same<Lengths<View<'AppLayout'>['panelGap']>, 1>>,
+  Expect<"appLayout.panelGap(space)", Ok<At<View<'AppLayout'>['panelGap'], '0'>, S['space']>>,
+  Expect<"appLayout.panelGap(space) takes AppToken<'space'>", Takes<At<View<'AppLayout'>['panelGap'], '0'>, AppToken<'space'>>>,
 ];
 
 type textFieldChecks = [
@@ -1007,11 +1022,14 @@ type bottomSheetChecks = [
 ];
 
 type sidebarChecks = [
+  Expect<"sidebar.bottomToolbar arity", Same<Lengths<View<'Sidebar'>['bottomToolbar']>, 1>>,
+  Expect<"sidebar.bottomToolbar(view)", Ok<At<View<'Sidebar'>['bottomToolbar'], '0'>, never>>,
   Expect<"sidebar.variant(sidebarVariant)", Ok<At<View<'Sidebar'>['variant'], '0'>, S['sidebarVariant']>>,
   Expect<"sidebar.surface(sidebarSurface)", Ok<At<View<'Sidebar'>['surface'], '0'>, S['sidebarSurface']>>,
   Expect<"sidebar.size(size: sidebarSize)", Ok<At<View<'Sidebar'>['size'], '0'>, S['sidebarSize']>>,
   Expect<"sidebar.modePresentation(modePresentation)", Ok<At<View<'Sidebar'>['modePresentation'], '0'>, S['modePresentation']>>,
   Expect<"sidebar.teamPlacement(teamPlacement)", Ok<At<View<'Sidebar'>['teamPlacement'], '0'>, S['teamPlacement']>>,
+  Expect<"sidebar.contentAlignment(contentAlignment)", Ok<At<View<'Sidebar'>['contentAlignment'], '0'>, S['contentAlignment']>>,
 ];
 
 type navItemChecks = [
@@ -1037,12 +1055,18 @@ type settingsChecks = [
 type panelChecks = [
   Expect<"panel.panelRole(panelRole)", Ok<At<View<'Panel'>['panelRole'], '0'>, S['panelRole']>>,
   Expect<"panel.width arity", Same<Lengths<View<'Panel'>['width']>, 1>>,
-  Expect<"panel.width(space)", Ok<At<View<'Panel'>['width'], '0'>, S['space']>>,
-  Expect<"panel.width(space) takes AppToken<'space'>", Takes<At<View<'Panel'>['width'], '0'>, AppToken<'space'>>>,
-  Expect<"panel.minWidth(space)", Ok<At<View<'Panel'>['minWidth'], '0'>, S['space']>>,
-  Expect<"panel.minWidth(space) takes AppToken<'space'>", Takes<At<View<'Panel'>['minWidth'], '0'>, AppToken<'space'>>>,
-  Expect<"panel.maxWidth(space)", Ok<At<View<'Panel'>['maxWidth'], '0'>, S['space']>>,
-  Expect<"panel.maxWidth(space) takes AppToken<'space'>", Takes<At<View<'Panel'>['maxWidth'], '0'>, AppToken<'space'>>>,
+  Expect<"panel.width(panelWidth)", OkPoints<At<View<'Panel'>['width'], '0'>, S['panelWidth']>>,
+  Expect<"panel.minWidth arity", Same<Lengths<View<'Panel'>['minWidth']>, 1>>,
+  Expect<"panel.minWidth(panelWidth)", OkPoints<At<View<'Panel'>['minWidth'], '0'>, S['panelWidth']>>,
+  Expect<"panel.maxWidth arity", Same<Lengths<View<'Panel'>['maxWidth']>, 1>>,
+  Expect<"panel.maxWidth(panelWidth)", OkPoints<At<View<'Panel'>['maxWidth'], '0'>, S['panelWidth']>>,
+  Expect<"panel.sticky(stickyEdge)", Ok<At<View<'Panel'>['sticky'], '0'>, S['stickyEdge']>>,
+  Expect<"panel.hideBelow(breakpoint)", OkPoints<At<View<'Panel'>['hideBelow'], '0'>, S['breakpoint']>>,
+  Expect<"panel.panelAppearance arity", Same<Lengths<View<'Panel'>['panelAppearance']>, 1>>,
+  Expect<"panel.panelAppearance(panelSurface)", Ok<At<View<'Panel'>['panelAppearance'], '0'>, S['panelSurface']>>,
+  Expect<"panel.panelChrome(panelChrome)", Ok<At<View<'Panel'>['panelChrome'], '0'>, S['panelChrome']>>,
+  Expect<"panel.bottomToolbar arity", Same<Lengths<View<'Panel'>['bottomToolbar']>, 1>>,
+  Expect<"panel.bottomToolbar(view)", Ok<At<View<'Panel'>['bottomToolbar'], '0'>, never>>,
 ];
 
 type destinationChecks = [

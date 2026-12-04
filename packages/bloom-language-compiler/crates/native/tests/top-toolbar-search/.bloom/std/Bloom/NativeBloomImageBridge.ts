@@ -11,10 +11,7 @@ let native: Spec | undefined;
 function module(): Spec {
   if (!native) {
     const found = (require('./NativeBloomImage') as { default: Spec | null }).default;
-    if (!found)
-      throw new Error(
-        'Bloom: the native module BloomImage is not in this build (bloom build android links it)',
-      );
+    if (!found) throw new Error('Bloom: the native module BloomImage is not in this build (bloom build android links it)');
     native = found;
   }
   return native;
@@ -63,42 +60,23 @@ function hostOf(name: string, load: () => unknown): Host | null {
 let BloomImageViewHost: Host | null | undefined;
 
 /** The native view `BloomImageView` (a Fabric component). It draws nothing where the build does not link it. */
-export function BloomImageView(
-  source: string | undefined,
-  headers: readonly string[],
-  placeholder: string | undefined,
-  contentFit: 'cover' | 'contain' | 'fill' | 'none' | 'scale-down',
-  transition: number,
-  cachePolicy: 'memory-disk' | 'memory' | 'disk' | 'none',
-  recyclingKey: string | undefined,
-  tint: number,
-  blurRadius: number,
-  onLoad: ((event: { readonly width: number; readonly height: number }) => void) | undefined,
-  onError: ((event: { readonly error: string }) => void) | undefined,
-): Child {
-  if (BloomImageViewHost === undefined)
-    BloomImageViewHost = hostOf('BloomImageView', () => require('./BloomImageViewNativeComponent'));
+export function BloomImageView(source: string | undefined, headers: readonly string[], placeholder: string | undefined, contentFit: 'cover' | 'contain' | 'fill' | 'none' | 'scale-down', transition: number, cachePolicy: 'memory-disk' | 'memory' | 'disk' | 'none', recyclingKey: string | undefined, tint: number, blurRadius: number, onLoad: ((event: { readonly width: number; readonly height: number }) => void) | undefined, onError: ((event: { readonly error: string }) => void) | undefined): Child {
+  if (BloomImageViewHost === undefined) BloomImageViewHost = hostOf('BloomImageView', () => require('./BloomImageViewNativeComponent'));
   if (BloomImageViewHost === null) return Embed(null);
   return Embed(
     createElement(BloomImageViewHost, {
       style: FILL,
-      source,
-      headers,
-      placeholder,
-      contentFit,
-      transition,
-      cachePolicy,
-      recyclingKey,
-      tint,
-      blurRadius,
-      onLoad:
-        onLoad === undefined
-          ? undefined
-          : (e: { nativeEvent: { width: number; height: number } }) => onLoad(e.nativeEvent),
-      onError:
-        onError === undefined
-          ? undefined
-          : (e: { nativeEvent: { error: string } }) => onError(e.nativeEvent),
+    source,
+    headers,
+    placeholder,
+    contentFit,
+    transition,
+    cachePolicy,
+    recyclingKey,
+    tint,
+    blurRadius,
+    onLoad: onLoad === undefined ? undefined : (e: { nativeEvent: { width: number; height: number } }) => onLoad(e.nativeEvent),
+    onError: onError === undefined ? undefined : (e: { nativeEvent: { error: string } }) => onError(e.nativeEvent),
     }) as Parameters<typeof Embed>[0],
   );
 }

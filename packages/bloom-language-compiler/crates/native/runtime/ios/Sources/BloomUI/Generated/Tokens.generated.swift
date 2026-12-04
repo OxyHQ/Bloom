@@ -554,6 +554,29 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .absolute }
   }
 
+  /// `breakpoint`: 5 token(s).
+  public enum Breakpoint: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case sm = "sm"
+    case md = "md"
+    case lg = "lg"
+    case xl = "xl"
+    case xxl = "2xl"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
+
+    /// The token's value in points (the spec's `scales.breakpoint`).
+    public var value: Double {
+      switch self {
+      case .sm: 640
+      case .md: 768
+      case .lg: 1024
+      case .xl: 1280
+      case .xxl: 1536
+      }
+    }
+  }
+
   /// `buttonMaterial`: 4 token(s).
   public enum ButtonMaterial: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case surface = "surface"
@@ -2411,6 +2434,29 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .separated }
   }
 
+  /// `panelChrome`: 3 token(s).
+  public enum PanelChrome: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case elevated = "elevated"
+    case border = "border"
+    case none = "none"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .elevated }
+  }
+
+  /// `panelId`: 6 token(s).
+  public enum PanelId: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case main = "main"
+    case collection = "collection"
+    case detail = "detail"
+    case inspector = "inspector"
+    case context = "context"
+    case canvas = "canvas"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .main }
+  }
+
   /// `panelRole`: 6 token(s).
   public enum PanelRole: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case main = "main"
@@ -2422,6 +2468,33 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .main }
+  }
+
+  /// `panelSurface`: 2 token(s).
+  public enum PanelSurface: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case solid = "solid"
+    case plain = "plain"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .solid }
+  }
+
+  /// `panelWidth`: 11 token(s).
+  public enum PanelWidth: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case none = "none"
+    case xxs = "2xs"
+    case xs = "xs"
+    case sm = "sm"
+    case md = "md"
+    case lg = "lg"
+    case xl = "xl"
+    case xxl = "2xl"
+    case xxxl = "3xl"
+    case xxxxl = "4xl"
+    case xxxxxl = "5xl"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .none }
   }
 
   /// `paymentStatusStyle`: 2 token(s).
@@ -3043,6 +3116,15 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
+  }
+
+  /// `shellDrawer`: 2 token(s).
+  public enum ShellDrawer: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case overlay = "overlay"
+    case reveal = "reveal"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .overlay }
   }
 
   /// `shellLayout`: 6 token(s).

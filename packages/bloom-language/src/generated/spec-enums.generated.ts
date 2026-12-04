@@ -1002,6 +1002,34 @@ export const ENUMS = {
     "context",
     "canvas"
   ],
+  "panelId": [
+    "main",
+    "collection",
+    "detail",
+    "inspector",
+    "context",
+    "canvas"
+  ],
+  "shellDrawer": [
+    "overlay",
+    "reveal"
+  ],
+  "breakpoint": [
+    "sm",
+    "md",
+    "lg",
+    "xl",
+    "2xl"
+  ],
+  "panelSurface": [
+    "solid",
+    "plain"
+  ],
+  "panelChrome": [
+    "elevated",
+    "border",
+    "none"
+  ],
   "colorScopeMode": [
     "light",
     "dark"

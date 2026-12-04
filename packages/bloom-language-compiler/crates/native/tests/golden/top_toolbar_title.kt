@@ -15,7 +15,7 @@ inline fun ExploreScreen(noinline search: () -> Unit, modifier: Modifier = Modif
     TopToolbar(title = "Explore", toolbar = {
         Button({
           Icon(Icons.search)
-        }, onPress = { search() }, modifier = Modifier.bloomLabel("Search"))
+        }, onPress = { search() }, label = "Search", iconOnly = true)
       })
   }) {
     ScrollView {

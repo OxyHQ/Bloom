@@ -22,8 +22,10 @@ targets:
     sources: [Tests]
     dependencies:
       - target: ConnectionCheck
-      - package: Modules
-        product: ConnectionCheck
+      - package: BloomRuntime
+        product: Bloom
+      - package: BloomRuntime
+        product: BloomUI
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: so.bloom.connectioncheck.tests

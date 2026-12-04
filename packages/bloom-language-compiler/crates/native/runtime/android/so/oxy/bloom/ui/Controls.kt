@@ -327,7 +327,7 @@ fun TextEditor(
     enabled = enabled,
     minLines = minRows,
     maxLines = maxRows,
-    textStyle = style,
+    textStyle = wholePx(style),
     modifier = modifier.fillMaxWidth().then(minimum)
       .clip(RoundedCornerShape(Corner.md))
       .then(if (useDefaultBackground) Modifier.background(Colors.mutedFill) else Modifier)
@@ -337,7 +337,7 @@ fun TextEditor(
         if (value.isEmpty() && !placeholder.isNullOrEmpty()) {
           BasicText(
             placeholder, modifier = Modifier.clearAndSetSemantics {},
-            style = style.copy(color = Colors.textTertiary), maxLines = minRows,
+            style = wholePx(style.copy(color = Colors.textTertiary)), maxLines = minRows,
           )
         }
         input()

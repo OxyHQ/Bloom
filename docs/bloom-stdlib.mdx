@@ -1063,7 +1063,8 @@ module, so a web build loads an illustration's art only with the view that draws
 with a `role` is the theme's: drawn as `hex * (1 - w) + role * w` per RGB channel, `w` its
 `strength` / 100, rounded (`surface` is the theme's `primaryLight`, `vivid` its `vivid` (its
 `tint` on themes without one), `secondary` its `secondary`). On TS it draws with
-react-native-svg (`illustration-canvas.ts`).
+react-native-svg (`illustration-canvas.ts`); on Kotlin with a Compose Canvas (the runtime's
+`IllustrationExterns.kt`), its paths parsed once per illustration.
 
 ### `enum IllustrationRole`
 

@@ -9,10 +9,7 @@ let native: Spec | undefined;
 function module(): Spec {
   if (!native) {
     const found = (require('./NativeBloomSplash') as { default: Spec | null }).default;
-    if (!found)
-      throw new Error(
-        'Bloom: the native module BloomSplash is not in this build (bloom build android links it)',
-      );
+    if (!found) throw new Error('Bloom: the native module BloomSplash is not in this build (bloom build android links it)');
     native = found;
   }
   return native;

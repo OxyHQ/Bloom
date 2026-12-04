@@ -11,11 +11,15 @@
  * tree has no value there at all; or, for a value Bloom changed (`was`), only
  * where the Bloom 22 tree has exactly the old value there. Nothing else is
  * folded: any other difference, or the same key at another value, still fails.
+ * Native owners that replaced an entire paint layer are compared in
+ * `native-owner-changes.ts` by the old and new host shapes.
  *
  * The package's own suites fail when a listed change is no longer met, so the
  * list holds only what still differs (`bloom-22` updated to a release that has
  * the change, the entry goes).
  */
+import { nativeOwnerLabels, withNativeOwnerChanges } from './native-owner-changes';
+
 type Platform = 'native' | 'web';
 
 export interface Bloom23Change {
@@ -95,36 +99,15 @@ export const BLOOM_23_CHANGES: readonly Bloom23Change[] = [
       was,
     }),
   ),
-  // A floating header's scroll edge is one eased fade from its top (no status bar here) to nothing
-  // 12pt past its foot (was a 0.55x tail of the whole header, opaque over the header): over a 56pt
-  // header, a 68pt box, the fade smoothstep sampled at 16 even steps (was 0.86 and 0.38 at 0.42 and
-  // 0.72 of a tail after 56/86.8 held opaque).
-  ...(
-    [
-      ['native', 'props', 'style.height', 68, 86.8],
-      ...(['247, 235, 240', '31, 3, 29'] as const).map(
-        (rgb) =>
-          [
-            'native',
-            'props',
-            'style.experimental_backgroundImage',
-            `linear-gradient(to bottom, ${SCROLL_EDGE.map(([offset, opacity]) => `rgba(${rgb}, ${opacity}) ${Number(offset) * 100}%`).join(', ')})`,
-            `linear-gradient(to bottom, ${BLOOM_22_SCROLL_EDGE.map(([offset, opacity]) => `rgba(${rgb}, ${opacity}) ${Number(offset) * 100}%`).join(', ')})`,
-          ] as const,
-      ),
-      ['web', 'children', 'offset stop-opacity', SCROLL_EDGE, BLOOM_22_SCROLL_EDGE],
-    ] as const
-  ).map(
-    ([platform, where, key, value, was]): Bloom23Change => ({
-      commit: '#874',
-      what: "A floating header's scroll edge is one eased fade from its top to just past its foot",
-      platform,
-      in: where,
-      key,
-      value,
-      was,
-    }),
-  ),
+  {
+    commit: '#874',
+    what: "A floating web header's scroll edge is one eased fade from its top to just past its foot",
+    platform: 'web',
+    in: 'children',
+    key: 'offset stop-opacity',
+    value: SCROLL_EDGE,
+    was: BLOOM_22_SCROLL_EDGE,
+  },
   // One hit-area rule (styles/hit-target): a switch's touch target reaches 48dp on Android above and
   // below its track (was a fixed 8 all round), and a control under a finger carries the web's
   // invisible target box (`data-bloom-hit-target`), which react-native-web's dropped `hitSlop` never was.
@@ -151,7 +134,9 @@ const label = (change: Bloom23Change) => `${change.commit} ${change.key}`;
 
 /** The labels of the changes for `platform`, to check each is still met (one per commit and key). */
 export function bloom23Labels(platform: Platform): string[] {
-  return [...new Set(BLOOM_23_CHANGES.filter((c) => c.platform === platform).map(label))];
+  const labels = new Set(BLOOM_23_CHANGES.filter((c) => c.platform === platform).map(label));
+  if (platform === 'native') for (const change of nativeOwnerLabels) labels.add(change);
+  return [...labels];
 }
 
 type Tree = Record<string, unknown>;
@@ -220,6 +205,7 @@ export function withBloom23Changes(
       );
       met.add(label(change));
     }
+    if (platform === 'native') withNativeOwnerChanges(node, other, met);
     if (Array.isArray(node.children) && Array.isArray(other.children))
       node.children = visit(node.children, other.children);
     return node;

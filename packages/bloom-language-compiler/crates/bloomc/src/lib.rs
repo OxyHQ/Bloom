@@ -30,6 +30,7 @@
 
 mod adopt;
 mod android;
+mod atrium;
 mod bind;
 mod build;
 mod complete;
@@ -46,6 +47,7 @@ mod navigation;
 mod parallel;
 mod platform;
 mod project;
+mod qr;
 mod scaffold;
 mod standalone;
 mod testing;
@@ -63,6 +65,7 @@ const USAGE: &str = "usage:
   bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
   bloom build web|android|ios [--release] [--store] [--with-expo] [--generate] [--renderer react|dom] [--view Module/View]
   bloom run web|android|ios [--release] [--device <serial>] [--with-expo]
+  bloom run atrium [--lan] [--port N] [--platform android|ios]
   bloom test [filter]
   bloom add <package> [--from <version>] [--npm <npm-package>]
   bloom bind <npm-package>[@version] [--name <Name>]
@@ -71,6 +74,7 @@ const USAGE: &str = "usage:
   bloom gen illustrations <dir>… --out <dir> [--check]
   bloom lsp
   bloom ir [--platform android|ios] [--text] [--out <dir>]
+  bloom ir --atrium [--platform android|ios] [--out <dir>]
   bloom abi [--platform android|ios] [--out <file>]
   bloom patch --abi <record> [--cold-start] [--channel <name>] [--number N] [--base <dir>] [--out <dir>]
   bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios] [--renderer react|dom] [--lib [--emit js|ts]]";
@@ -134,6 +138,12 @@ struct Args {
     base: Option<PathBuf>,
     /// `ir --text`: the IR as text.
     text: bool,
+    /// `ir --atrium`: the project as an Atrium bundle (ADR 0005).
+    atrium: bool,
+    /// `run atrium --lan`: listen on the network, not only the loopback.
+    lan: bool,
+    /// `run atrium --port N`: the dev server's port (a free one by default).
+    port: Option<u16>,
 }
 
 fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
@@ -204,6 +214,12 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             }
             "--base" => args.base = Some(value(&mut raw, "--base", "a patch package")?.into()),
             "--text" => args.text = true,
+            "--atrium" => args.atrium = true,
+            "--lan" => args.lan = true,
+            "--port" => {
+                let n = value(&mut raw, "--port", "a port")?;
+                args.port = Some(n.parse().map_err(|_| format!("--port {n}: not a port"))?);
+            }
             "--jobs" | "-j" => {
                 let n = value(&mut raw, "--jobs", "a number")?;
                 args.jobs =
@@ -372,7 +388,13 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
             _ => Err("build takes a platform (web, android or ios), or <dir> --out <dir>".to_string()),
         },
         "run" => {
-            let platform = one(args, "a platform (web, android or ios)")?;
+            let platform = one(args, "a platform (web, android, ios or atrium)")?;
+            if platform == "atrium" {
+                return atrium::serve(
+                    &project::require(&[])?,
+                    &atrium::ServeOptions { platform: args.platform, lan: args.lan, port: args.port },
+                );
+            }
             run_package(&platform, args, &check_options)
         }
         "test" => {
@@ -408,6 +430,7 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
             _ => Err("gen takes what to generate: `bloom gen illustrations <dir>… --out <dir>`".into()),
         },
         "lsp" => lsp::serve(std::io::stdin().lock(), std::io::stdout().lock()),
+        "ir" if args.atrium => atrium::ir(&project::require(&[])?, args.platform, args.out.as_deref()),
         "ir" => updates::ir(&project::require(&[])?, args.platform, args.text, args.out.as_deref()),
         "abi" => updates::abi(&project::require(&[])?, args.platform, args.out.as_deref()),
         "patch" => updates::patch(

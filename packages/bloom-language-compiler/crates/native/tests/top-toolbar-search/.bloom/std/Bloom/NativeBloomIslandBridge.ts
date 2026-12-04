@@ -25,27 +25,17 @@ function hostOf(name: string, load: () => unknown): Host | null {
 let BloomIslandHost: Host | null | undefined;
 
 /** The native view `BloomIsland` (a Fabric component). It draws nothing where the build does not link it. */
-export function BloomIsland(
-  island: string,
-  props: string,
-  themePreset: string | undefined,
-  themeScheme: string | undefined,
-  onIslandEvent: ((event: { readonly name: string; readonly payload: string }) => void) | undefined,
-): Child {
-  if (BloomIslandHost === undefined)
-    BloomIslandHost = hostOf('BloomIsland', () => require('./BloomIslandNativeComponent'));
+export function BloomIsland(island: string, props: string, themePreset: string | undefined, themeScheme: string | undefined, onIslandEvent: ((event: { readonly name: string; readonly payload: string }) => void) | undefined): Child {
+  if (BloomIslandHost === undefined) BloomIslandHost = hostOf('BloomIsland', () => require('./BloomIslandNativeComponent'));
   if (BloomIslandHost === null) return Embed(null);
   return Embed(
     createElement(BloomIslandHost, {
       style: FILL,
-      island,
-      props,
-      themePreset,
-      themeScheme,
-      onIslandEvent:
-        onIslandEvent === undefined
-          ? undefined
-          : (e: { nativeEvent: { name: string; payload: string } }) => onIslandEvent(e.nativeEvent),
+    island,
+    props,
+    themePreset,
+    themeScheme,
+    onIslandEvent: onIslandEvent === undefined ? undefined : (e: { nativeEvent: { name: string; payload: string } }) => onIslandEvent(e.nativeEvent),
     }) as Parameters<typeof Embed>[0],
   );
 }

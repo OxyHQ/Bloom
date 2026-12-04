@@ -1061,3 +1061,11 @@ export function refreshRun(
     },
   ];
 }
+
+/** The preferred locale as a renderer-owned subscription. */
+export function observeLocalization(
+  onChange: () => void,
+  previous?: { state(): string; dispose(): void },
+) {
+  return previous ?? { state: preferredLocale, dispose: subscribeLocale(onChange) };
+}

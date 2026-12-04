@@ -1,0 +1,51 @@
+// A shell view (Mention's, signed out): Bloom's `AppShell` around the page it is given, its page
+// the builder's content (`AppLayout { content }`), the panels and their options as modifiers, and
+// a page that fills the row with the main panel (`.expandedPanel(.main)`), as `.title` rises.
+
+let mainWidth: Double = 620
+let contextWidth: Double = 350
+let contextFrom: Double = 990
+
+public struct FeedShell: View {
+  let content: View
+
+  var body: some View {
+    AppLayout { content }
+      .shellLayout(.feed)
+      .shellPresentation(.framed)
+      .drawer(.reveal)
+      .gutter(.sm)
+      .panelGap(.none)
+      .bottomBar(false)
+      .reserveBottomBarSpace()
+      .onBack { }
+      .panels(
+        Panel(.main)
+          .panelRole(.main)
+          .width(mainWidth)
+          .keepMounted()
+          .bottomToolbar { Text("Sign in") },
+        Panel(.context) { Text("Right bar") }
+          .panelRole(.context)
+          .width(contextWidth)
+          .sticky()
+          .hideBelow(contextFrom)
+          .panelAppearance(.plain)
+          .panelChrome(.none)
+      )
+  }
+}
+
+public struct Insights: View {
+  var body: some View {
+    Text("Insights")
+      .title("Insights")
+      .expandedPanel(.main)
+  }
+}
+
+public struct App: View {
+  var body: some View {
+    FeedShell { Insights() }
+  }
+}

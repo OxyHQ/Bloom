@@ -6,18 +6,13 @@ export interface NativeProps extends ViewProps {
   source?: string;
   headers: ReadonlyArray<string>;
   placeholder?: string;
-  contentFit?: CodegenTypes.WithDefault<
-    'cover' | 'contain' | 'fill' | 'none' | 'scale-down',
-    'cover'
-  >;
+  contentFit?: CodegenTypes.WithDefault<'cover' | 'contain' | 'fill' | 'none' | 'scale-down', 'cover'>;
   transition?: CodegenTypes.WithDefault<CodegenTypes.Int32, 0>;
   cachePolicy?: CodegenTypes.WithDefault<'memory-disk' | 'memory' | 'disk' | 'none', 'memory-disk'>;
   recyclingKey?: string;
   tint?: CodegenTypes.WithDefault<CodegenTypes.Int32, 0>;
   blurRadius?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;
-  onLoad?: CodegenTypes.DirectEventHandler<
-    Readonly<{ width: CodegenTypes.Double; height: CodegenTypes.Double }>
-  >;
+  onLoad?: CodegenTypes.DirectEventHandler<Readonly<{ width: CodegenTypes.Double; height: CodegenTypes.Double }>>;
   onError?: CodegenTypes.DirectEventHandler<Readonly<{ error: string }>>;
 }
 

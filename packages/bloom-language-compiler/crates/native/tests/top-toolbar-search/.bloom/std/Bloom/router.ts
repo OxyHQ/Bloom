@@ -5,7 +5,7 @@
 //   pushed with the platform's transition; a `sheets:` route is the platform's form sheet.
 // - **Screens.** Each route's view is a Bloom `Screen` drawn by the language's screen host
 //   (`@oxy.so/bloom-language/screen-host`, which imports no expo-router): its `.title()`,
-//   `.toolbar()`, `.header()`, `.footer()` and `.sheet()` are its chrome, as under
+//   `.toolbar()`, `.topToolbar()`, `.bottomToolbar()` and `.sheet()` are its chrome, as under
 //   expo-router's `screen()`. A route's view is a `view()` (`struct PostScreen: View`): it is
 //   drawn through (`throughViews`), so the chrome its body's root declares is the screen's.
 //   A pushed route's header offers Back (the route in front pops).

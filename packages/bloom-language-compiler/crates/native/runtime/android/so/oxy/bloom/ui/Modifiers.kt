@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +42,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
@@ -356,7 +357,7 @@ fun Modifier.bloomOpacity(value: Double): Modifier = alpha(value.toFloat())
 
 enum class LiveRegion { none, polite, assertive }
 
-fun Modifier.bloomLiveRegion(value: LiveRegion = LiveRegion.polite): Modifier =
+fun Modifier.bloomLiveRegion(value: LiveRegion): Modifier =
   if (value == LiveRegion.none) this else semantics {
     liveRegion = if (value == LiveRegion.polite) LiveRegionMode.Polite else LiveRegionMode.Assertive
   }
@@ -392,6 +393,8 @@ fun Modifier.bloomAspectRatio(ratio: Double): Modifier =
  * host presents a menu from. With `.onDoubleTap { }`, a second tap runs it and not the tap.
  * `.onPress(cond ? none : { … })` gives an optional press: `null` with no long press or double tap
  * is no press at all, as React Native's host without an `onPress`.
+ * `onClickLabel` is the view's `.hint(…)`: what a screen reader says the tap does ("Double-tap to
+ * …"), Android's nearest to React Native's `accessibilityHint`.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun Modifier.bloomOnPress(
@@ -399,6 +402,7 @@ fun Modifier.bloomOnPress(
   onLongPress: (() -> Unit)? = null,
   onDoubleTap: (() -> Unit)? = null,
   pressFade: Float? = null,
+  onClickLabel: String? = null,
 ): Modifier = if (action == null && onLongPress == null && onDoubleTap == null) this else composed {
   val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
   val anchor = { placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) } }
@@ -416,7 +420,7 @@ fun Modifier.bloomOnPress(
     Modifier.graphicsLayer { this.alpha = alpha }
   } else Modifier
   if (onLongPress == null && onDoubleTap == null) {
-    then(faded).onPlaced { placed[0] = it }.clickable(interactionSource = source, indication = null) {
+    then(faded).onPlaced { placed[0] = it }.clickable(interactionSource = source, indication = null, onClickLabel = onClickLabel) {
       anchor()
       action?.invoke()
     }
@@ -425,6 +429,7 @@ fun Modifier.bloomOnPress(
     then(faded).onPlaced { placed[0] = it }.combinedClickable(
       interactionSource = source,
       indication = null,
+      onClickLabel = onClickLabel,
       onLongClick = onLongPress?.let { hold ->
         {
           anchor()
@@ -446,11 +451,6 @@ enum class AccessibilityRole {
   button, link, header, image, text, none, checkbox, radio, tab, radiogroup, tablist, list, alert,
   progressbar, imagebutton, summary, option, listbox,
 }
-
-fun Modifier.bloomTestID(id: String?): Modifier = if (id == null) this else testTag(id)
-
-/** The accessible name of a stack, independent of the children it contains. */
-fun Modifier.bloomLabel(label: String?): Modifier = if (label == null) this else semantics { contentDescription = label }
 
 /** Keep decorative content visible while omitting it from the accessibility tree. */
 fun Modifier.bloomAccessibilityHidden(hidden: Boolean): Modifier =
@@ -485,6 +485,32 @@ fun Modifier.bloomLink(href: String?, announce: Boolean = true): Modifier = if (
 /** `.link(href)` on a stack with its own `.onPress`: announced as a link while `href` is one. */
 fun Modifier.bloomLinkRole(href: String?): Modifier =
   if (href == null) this else bloomRole(AccessibilityRole.link)
+
+/**
+ * `.label(…)`: what a screen reader says for the view, React Native's `accessibilityLabel` (its
+ * content description, in place of the text inside; `null` is none). `group`: a pressed view or one with a role is
+ * one element, its children's texts merged into it, as React Native's accessible view reads.
+ */
+fun Modifier.bloomLabel(label: String?, group: Boolean = false): Modifier =
+  if (label == null) this else semantics(mergeDescendants = group) { contentDescription = label }
+
+/**
+ * `.testID(…)`: the view's id for UI tests, React Native's `testID` (Android's resource id, as
+ * React Native sets `viewIdResourceName`: a test finds it by `By.res(id)`).
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+fun Modifier.bloomTestID(id: String?): Modifier = if (id == null) this else semantics {
+  testTagsAsResourceId = true
+  testTag = id
+}
+
+/**
+ * `.liveRegion(.polite)`: a screen reader announces the view's changes, React Native's
+ * `accessibilityLiveRegion` (`.assertive` interrupts; `.none` emits nothing).
+ */
+fun Modifier.bloomLiveRegion(assertive: Boolean = false): Modifier = semantics {
+  liveRegion = if (assertive) LiveRegionMode.Assertive else LiveRegionMode.Polite
+}
 
 /** `.onLongPress { }` on a view with no `.onPress`: the hold alone; a tap passes through. */
 fun Modifier.bloomOnLongPress(action: () -> Unit): Modifier = composed {

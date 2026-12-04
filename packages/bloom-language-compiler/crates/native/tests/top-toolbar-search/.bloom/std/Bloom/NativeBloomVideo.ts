@@ -14,28 +14,11 @@ export interface Spec extends TurboModule {
   setRate(id: number, rate: number): boolean;
   setTimeInterval(id: number, seconds: number): boolean;
   release(id: number): boolean;
-  readonly onStatus: CodegenTypes.EventEmitter<
-    Readonly<{ player: CodegenTypes.Int32; status: string; error?: string }>
-  >;
-  readonly onPlaying: CodegenTypes.EventEmitter<
-    Readonly<{ player: CodegenTypes.Int32; playing: boolean }>
-  >;
-  readonly onTime: CodegenTypes.EventEmitter<
-    Readonly<{
-      player: CodegenTypes.Int32;
-      currentTime: CodegenTypes.Double;
-      buffered: CodegenTypes.Double;
-    }>
-  >;
+  readonly onStatus: CodegenTypes.EventEmitter<Readonly<{ player: CodegenTypes.Int32; status: string; error?: string }>>;
+  readonly onPlaying: CodegenTypes.EventEmitter<Readonly<{ player: CodegenTypes.Int32; playing: boolean }>>;
+  readonly onTime: CodegenTypes.EventEmitter<Readonly<{ player: CodegenTypes.Int32; currentTime: CodegenTypes.Double; buffered: CodegenTypes.Double }>>;
   readonly onEnd: CodegenTypes.EventEmitter<Readonly<{ player: CodegenTypes.Int32 }>>;
-  readonly onSource: CodegenTypes.EventEmitter<
-    Readonly<{
-      player: CodegenTypes.Int32;
-      duration: CodegenTypes.Double;
-      width: CodegenTypes.Double;
-      height: CodegenTypes.Double;
-    }>
-  >;
+  readonly onSource: CodegenTypes.EventEmitter<Readonly<{ player: CodegenTypes.Int32; duration: CodegenTypes.Double; width: CodegenTypes.Double; height: CodegenTypes.Double }>>;
 }
 
 export default TurboModuleRegistry.get<Spec>('BloomVideo');

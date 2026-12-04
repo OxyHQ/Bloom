@@ -5,6 +5,9 @@
 // layout ones are layout values Bloom's stacks read (Layout/FlexLayout.swift).
 #if canImport(SwiftUI)
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 // ---- inherited: what a subtree's text and glyphs draw with ---------------------------
 
@@ -314,8 +317,7 @@ private struct BloomMaximumSize: Layout {
   }
 }
 
-/// Keep tap, hold and VoiceOver activation on the same hit area. SwiftUI's exclusive
-/// gesture lets an enclosing ScrollView win a drag and prevents tap after a successful hold.
+/// Keep tap, hold and VoiceOver activation on the same hit area.
 public struct BloomPressTarget<Label: View>: View {
   let label: Label
   let tap: @MainActor () -> Void
@@ -327,13 +329,7 @@ public struct BloomPressTarget<Label: View>: View {
 
   @ViewBuilder public var body: some View {
     if let hold {
-      label.contentShape(Rectangle())
-        .gesture(LongPressGesture().exclusively(before: TapGesture()).onEnded { value in
-          switch value {
-          case .first: hold()
-          case .second: tap()
-          }
-        })
+      interactiveLabel(hold: hold)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { tap() }
@@ -341,7 +337,59 @@ public struct BloomPressTarget<Label: View>: View {
       label.bloomPress(.flat, in: Rectangle(), action: tap)
     }
   }
+
+  @ViewBuilder private func interactiveLabel(hold: @escaping @MainActor () -> Void) -> some View {
+    #if os(iOS)
+    label.contentShape(Rectangle()).overlay {
+      BloomTouchPress(tap: tap, hold: hold)
+    }
+    #else
+    label.contentShape(Rectangle())
+      .gesture(LongPressGesture().exclusively(before: TapGesture()).onEnded { value in
+        switch value {
+        case .first: hold()
+        case .second: tap()
+        }
+      })
+    #endif
+  }
 }
+
+#if os(iOS)
+/// One hit surface for a dual-action region. UIKit arbitrates these recognizers against
+/// the enclosing scroll view's pan, and only permits a tap once the hold has failed.
+private struct BloomTouchPress: UIViewRepresentable {
+  let tap: @MainActor () -> Void
+  let hold: @MainActor () -> Void
+
+  func makeUIView(context: Context) -> UIView {
+    let view = UIView()
+    view.accessibilityElementsHidden = true
+    let press = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.held(_:)))
+    let click = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped))
+    click.require(toFail: press)
+    view.addGestureRecognizer(press)
+    view.addGestureRecognizer(click)
+    return view
+  }
+
+  func updateUIView(_ view: UIView, context: Context) {
+    context.coordinator.actions = self
+    view.isUserInteractionEnabled = context.environment.isEnabled
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+  @MainActor final class Coordinator: NSObject {
+    var actions: BloomTouchPress
+    init(_ actions: BloomTouchPress) { self.actions = actions }
+    @objc func held(_ press: UILongPressGestureRecognizer) {
+      if press.state == .began { actions.hold() }
+    }
+    @objc func tapped() { actions.tap() }
+  }
+}
+#endif
 
 public struct FrameHost<Content: View>: View {
   let width: Tokens.Length?

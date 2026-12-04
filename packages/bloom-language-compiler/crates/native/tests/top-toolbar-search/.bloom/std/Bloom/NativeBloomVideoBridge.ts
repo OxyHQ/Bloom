@@ -11,10 +11,7 @@ let native: Spec | undefined;
 function module(): Spec {
   if (!native) {
     const found = (require('./NativeBloomVideo') as { default: Spec | null }).default;
-    if (!found)
-      throw new Error(
-        'Bloom: the native module BloomVideo is not in this build (bloom build android links it)',
-      );
+    if (!found) throw new Error('Bloom: the native module BloomVideo is not in this build (bloom build android links it)');
     native = found;
   }
   return native;
@@ -75,33 +72,19 @@ export function release(id: number): void {
 }
 
 /** Adds `listener` to the module's `onStatus` events; returns what removes it. */
-export function onStatus(
-  listener: (event: {
-    readonly player: number;
-    readonly status: string;
-    readonly error?: string | undefined;
-  }) => void,
-): () => void {
+export function onStatus(listener: (event: { readonly player: number; readonly status: string; readonly error?: string | undefined }) => void): () => void {
   const subscription = module().onStatus(listener as Parameters<Spec['onStatus']>[0]);
   return () => subscription.remove();
 }
 
 /** Adds `listener` to the module's `onPlaying` events; returns what removes it. */
-export function onPlaying(
-  listener: (event: { readonly player: number; readonly playing: boolean }) => void,
-): () => void {
+export function onPlaying(listener: (event: { readonly player: number; readonly playing: boolean }) => void): () => void {
   const subscription = module().onPlaying(listener as Parameters<Spec['onPlaying']>[0]);
   return () => subscription.remove();
 }
 
 /** Adds `listener` to the module's `onTime` events; returns what removes it. */
-export function onTime(
-  listener: (event: {
-    readonly player: number;
-    readonly currentTime: number;
-    readonly buffered: number;
-  }) => void,
-): () => void {
+export function onTime(listener: (event: { readonly player: number; readonly currentTime: number; readonly buffered: number }) => void): () => void {
   const subscription = module().onTime(listener as Parameters<Spec['onTime']>[0]);
   return () => subscription.remove();
 }
@@ -113,14 +96,7 @@ export function onEnd(listener: (event: { readonly player: number }) => void): (
 }
 
 /** Adds `listener` to the module's `onSource` events; returns what removes it. */
-export function onSource(
-  listener: (event: {
-    readonly player: number;
-    readonly duration: number;
-    readonly width: number;
-    readonly height: number;
-  }) => void,
-): () => void {
+export function onSource(listener: (event: { readonly player: number; readonly duration: number; readonly width: number; readonly height: number }) => void): () => void {
   const subscription = module().onSource(listener as Parameters<Spec['onSource']>[0]);
   return () => subscription.remove();
 }
@@ -146,23 +122,15 @@ function hostOf(name: string, load: () => unknown): Host | null {
 let BloomVideoViewHost: Host | null | undefined;
 
 /** The native view `BloomVideoView` (a Fabric component). It draws nothing where the build does not link it. */
-export function BloomVideoView(
-  player: number,
-  contentFit: 'contain' | 'cover' | 'fill',
-  onFirstFrame: ((event: { readonly player: number }) => void) | undefined,
-): Child {
-  if (BloomVideoViewHost === undefined)
-    BloomVideoViewHost = hostOf('BloomVideoView', () => require('./BloomVideoViewNativeComponent'));
+export function BloomVideoView(player: number, contentFit: 'contain' | 'cover' | 'fill', onFirstFrame: ((event: { readonly player: number }) => void) | undefined): Child {
+  if (BloomVideoViewHost === undefined) BloomVideoViewHost = hostOf('BloomVideoView', () => require('./BloomVideoViewNativeComponent'));
   if (BloomVideoViewHost === null) return Embed(null);
   return Embed(
     createElement(BloomVideoViewHost, {
       style: FILL,
-      player,
-      contentFit,
-      onFirstFrame:
-        onFirstFrame === undefined
-          ? undefined
-          : (e: { nativeEvent: { player: number } }) => onFirstFrame(e.nativeEvent),
+    player,
+    contentFit,
+    onFirstFrame: onFirstFrame === undefined ? undefined : (e: { nativeEvent: { player: number } }) => onFirstFrame(e.nativeEvent),
     }) as Parameters<typeof Embed>[0],
   );
 }
