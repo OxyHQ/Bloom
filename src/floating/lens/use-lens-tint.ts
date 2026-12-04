@@ -21,7 +21,10 @@ export function useLensTint(): LensTint {
 }
 
 /** Native-independent triggers also work without a provider; only a primary tint needs its theme. */
-export function useLensTriggerTint(tone?: 'neutral' | 'primary', tint?: string): string | undefined {
+export function useLensTriggerTint(
+  tone?: 'neutral' | 'primary',
+  tint?: string,
+): string | undefined {
   const theme = useContext(BloomThemeContext)?.theme;
   return tint ?? (tone === 'primary' ? theme?.colors.vivid : undefined);
 }
