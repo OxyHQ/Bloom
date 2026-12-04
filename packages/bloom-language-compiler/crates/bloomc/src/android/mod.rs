@@ -24,7 +24,7 @@ use std::process::Command;
 
 use bloom_lang::package::Platform;
 
-use crate::expo::{Mode, application_id, run_in, shown_rel};
+use crate::platform::{Mode, application_id, run_in, shown_rel};
 use crate::json::{self, Value};
 use crate::project::{CheckOptions, Package, check_modules, write};
 
@@ -1328,7 +1328,7 @@ fn apksigner() -> PathBuf {
 /// `bloom run android`: build, install and start on the emulator; a debug build with Metro.
 pub fn run(package: &Package, mode: &Mode) -> Result<bool, String> {
     let Some(apk) = build(package, mode)? else { return Ok(false) };
-    let serial = crate::expo::device(mode)?;
+    let serial = crate::platform::device(mode)?;
     let build_dir = package.build_dir();
     run_in(&build_dir, "adb", &["-s", &serial, "install", "-r", &apk.to_string_lossy()])?;
     if !mode.release {

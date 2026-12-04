@@ -44,8 +44,10 @@ mod lsp;
 mod migrate;
 mod navigation;
 mod parallel;
+mod platform;
 mod project;
 mod scaffold;
+mod standalone;
 mod testing;
 mod text;
 mod tsc;
@@ -303,7 +305,14 @@ fn run_package(platform: &str, args: &Args, check: &project::CheckOptions) -> Re
         }
         return Ok(true);
     }
-    let mode = expo::Mode::new(args, check);
+    let mode = platform::Mode::new(args, check);
+    if standalone && args.renderer.is_none() && matches!(platform, "android" | "ios") {
+        return if run {
+            standalone::run(&package, platform, &mode)
+        } else {
+            standalone::build(&package, platform, &mode)
+        };
+    }
     if run { expo::run(&package, platform, &mode) } else { expo::build(&package, platform, &mode) }
 }
 

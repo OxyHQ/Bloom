@@ -4,8 +4,9 @@
 //! `#expect(…)`); the compiler lowers it onto a small runtime (`bloom:testing`,
 //! shared by the standalone runner and the Jest adapter in adopted Expo applications).
 
-use crate::expo::{generate, run_in};
+use crate::expo::generate;
 use crate::json::{self, Value};
+use crate::platform::run_in;
 use crate::project::{CheckOptions, Package, check_modules};
 use std::path::{Path, PathBuf};
 use std::process::Command;

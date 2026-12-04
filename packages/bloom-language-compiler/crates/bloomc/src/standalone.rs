@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use bloom_lang::package::{Platform, TargetKind};
 use bloom_native::{Problem, Target};
 
-use crate::expo::{Mode, application_id, device, run_in, shown_rel};
+use crate::platform::{Mode, application_id, device, run_in, shown_rel};
 use crate::project::Package;
 
 fn io(error: std::io::Error) -> String {
@@ -45,7 +45,7 @@ fn emit(package: &Package, platform: &str, output: &Path) -> Result<(), String> 
             apps.len()
         ));
     }
-    crate::expo::entry(package)?;
+    crate::platform::entry(package)?;
     // The Compose runtime bridges JSONValue, URL and Duration through the
     // compiled standard library. SwiftUI supplies these in its Swift package.
     let std_modules: &[&str] = if target == Target::KotlinCompose { &["JSON"] } else { &[] };
