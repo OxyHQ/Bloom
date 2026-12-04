@@ -15,6 +15,7 @@ import { RiSearchLine } from '../icons/remix/RiSearchLine';
 import { RiFilterLine } from '../icons/remix/RiFilterLine';
 import { Surface } from '../surface/Surface';
 import { ComposerPopover } from '../composer-panel/ComposerPopover';
+import { ComposerLoader } from '../composer-loader/ComposerLoader';
 import { BlurWindow } from '../blur';
 import { act, fireEvent, render } from '@testing-library/react-native';
 
@@ -405,6 +406,23 @@ describe('a floating PageHeader', () => {
 });
 
 describe('a Surface with the lens material', () => {
+  it('paints a single lens underneath the composer without taking over its editor or its menus', () => {
+    const screen = wrap(
+      <LensMaterialProvider value="lens">
+        <ComposerLoader testID="composer" phase="idle">
+          <Text>Draft</Text>
+        </ComposerLoader>
+      </LensMaterialProvider>,
+    );
+    const plate = screen.getByTestId('composer-surface', { includeHiddenElements: true });
+    expect(plate.props.pointerEvents).toBe('none');
+    expect(StyleSheet.flatten(plate.props.style).boxShadow).toBeUndefined();
+    expect(plate.findAllByProps({ testID: 'native-lens' }).length).toBeGreaterThan(0);
+    expect(plate.findAllByType(Text)).toHaveLength(0);
+    expect(props()?.restBackdrop).toBeTruthy();
+    expect(screen.getByText('Draft')).toBeTruthy();
+  });
+
   it('is drawn by the native lens and holds its content', () => {
     const screen = wrap(
       <Surface material="lens" testID="panel">
