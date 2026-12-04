@@ -286,6 +286,9 @@ struct Emitter<'a> {
     /// ternaries): the screen's root view. `.onBack` puts the top toolbar's back arrow only there; on an
     /// inner view (a confirmation box) it is only the platform's BACK.
     root_views: Vec<Span>,
+    /// The view being emitted is the application's own `App`: its root view's colour scope is the
+    /// app's, and the system bars follow it.
+    app_root: bool,
     /// Copy-on-write (the checker's `copy_on_write`): the `var`s that own their array or
     /// dictionary (a `MutableList`/`MutableMap`, written in place) and the reads that copy one.
     cow: bloom_lang::backend::Cow,
@@ -687,6 +690,9 @@ fn node_owns(node: &str, name: &str) -> bool {
 fn token_class(node: &str, param: &str) -> &'static str {
     match (node, param) {
         (_, "spacing" | "horizontalSpacing" | "verticalSpacing") => "Space",
+        // `.colorPreset(.gemies)` and `.colorScope(.dark)`: the runtime's own enums (`ColorScope`).
+        (_, "colorPreset") => "ColorPreset",
+        (_, "colorScope") => "ColorScopeMode",
         ("HStack", "alignment" | "align") => "VAlign",
         ("VStack", "alignment" | "align") => "HAlign",
         ("ZStack", "alignment") => "Align",
@@ -802,6 +808,7 @@ impl<'a> Emitter<'a> {
             island: None,
             island_target: false,
             root_views: Vec::new(),
+            app_root: false,
             cow: bloom_lang::backend::copy_on_write(&file.lowered, &file.checked),
             inout_params: Default::default(),
             inout_boxes: HashMap::new(),
@@ -3877,7 +3884,9 @@ impl<'a> Emitter<'a> {
         let mut roots = Vec::new();
         root_views(&v.body.stmts, &mut roots);
         let outer_roots = std::mem::replace(&mut self.root_views, roots);
+        let outer_app = std::mem::replace(&mut self.app_root, v.name.name == "App");
         let drawn = self.view_block(&v.body.stmts, 1, Some("modifier"));
+        self.app_root = outer_app;
         self.root_views = outer_roots;
         self.modifier_content = outer_content;
         self.dropped_refs.clear();
@@ -5787,6 +5796,9 @@ impl<'a> Emitter<'a> {
         let mut identity: Option<String> = None;
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
         let mut screen_mods: Vec<(&str, &Call)> = Vec::new();
+        // `.colorPreset(…)`, `.seed(…)` and `.colorScope(…)`: the colour recipe and scheme the view
+        // and what is inside it are drawn in (`ColorScope`), as one scope.
+        let mut theme: Vec<String> = Vec::new();
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
@@ -6001,6 +6013,21 @@ impl<'a> Emitter<'a> {
                 // the host's screen (React Native's) draws it, so an island's view ignores it; on any
                 // other target it is reported until that host exists.
                 // (A node that gives one its own meaning keeps it: `GroupedSection`'s `title`.)
+                // The colour recipe and the scheme: the view is drawn in a `ColorScope` of its own.
+                // A preset, a seed or a scheme that is not a literal (the person's accent, read from the
+                // app's storage) is the value the app computes.
+                "colorPreset" | "seed" | "colorScope" if let [a] = call.args.as_slice() => {
+                    let value = match *name {
+                        "seed" => self.expr(&a.value),
+                        _ => self.token_or_expr(chain.name, name, &a.value),
+                    };
+                    let param = match *name {
+                        "colorPreset" => "preset",
+                        "colorScope" => "scope",
+                        other => other,
+                    };
+                    theme.push(format!("{param} = {value}"));
+                }
                 // `.onBack` is the platform's BACK as well, drawn above (`on_back`).
                 n if category(n) == "screen" && !node_owns(chain.name, n) => {
                     // In an island the host's screen (React Native's) draws it; in a module of the
@@ -6202,6 +6229,16 @@ impl<'a> Emitter<'a> {
             None => drawn,
         };
         let drawn = drawn + &presentations;
+        let drawn = if theme.is_empty() {
+            drawn
+        } else {
+            // The app's root view (`App`'s body) also sets the system bars' scheme.
+            if self.app_root && self.root_views.contains(&e.span) {
+                theme.push("systemBars = true".into());
+            }
+            let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+            format!("{p}ColorScope({}) {{\n{inner}{p}}}\n", theme.join(", "))
+        };
         let drawn = match identity {
             Some(k) => {
                 let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();

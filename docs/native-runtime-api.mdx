@@ -179,6 +179,34 @@ persistence (`persistence.ts`).
 A Bloom colour role in `.bloom` code (`.primary`, `.surfaceContainer`, `.primary.opacity(0.1)`)
 reads the nearest theme or scope on every backend; the emitter never inlines a colour value.
 
+### An app declares its theme in `.bloom`
+
+An app does not touch the generated activity to choose its colour or its scheme. `.colorPreset(…)`,
+`.seed(…)` and `.colorScope(…)` on any view draw it, and what is inside it, in a `ColorScope` of
+its own on Kotlin; a value that is not a literal (the person's accent and appearance, which the app
+reads from its storage and holds as `ColorPreset` and `ColorScopeMode?`) redraws the subtree when it
+changes:
+
+```swift
+public struct App: View {
+  var body: some View {
+    Shell()
+      .colorPreset(preferences.accent)   // a ColorPreset: .gemies, .forestFire, …
+      .colorScope(preferences.scheme)    // .light, .dark, or nil: the device's
+  }
+}
+```
+
+* `ColorScope(preset:, scope:, seed:)` keeps what it does not set: a scope that names only the
+  scheme keeps the preset in scope and its seed; one that names a preset leaves the seed behind.
+  `nil` is the scheme in scope (the device's at the root).
+* The root view of the app's own `App` also sets the system bars (`systemBars = true`): the
+  generated `MainActivity` gives the app's root `LocalSystemBars` (`bloomSystemBars()`), so the
+  status and navigation icons are drawn for the app's scheme and not the device's.
+* `ColorPreset` (generated with the palettes, every case of the spec's `colorPreset`) and
+  `ColorScopeMode` are the runtime's types; a `ColorPreset` is not made from a string. An app that
+  stores the person's choice as a name maps it with a `switch` to the case.
+
 ## State and effects
 
 | Bloom | Compose | SwiftUI |

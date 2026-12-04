@@ -6,11 +6,13 @@
 
 package so.oxy.bloom.ui
 
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import bloom.bloomthemeengine.colorengine.SchemeVariant
 import bloom.bloomthemeengine.colorengine.SeedThemeOptions
@@ -89,6 +91,33 @@ private val LocalPalette = staticCompositionLocalOf<BloomPalette?> { null }
 /** Whether the theme in scope is dark (its material's edge is the dark one). */
 val LocalDark = staticCompositionLocalOf { false }
 
+/** The preset in scope, by name: a scope that sets only the scheme keeps the colour. */
+private val LocalPreset = staticCompositionLocalOf { DEFAULT_PRESET }
+
+/** The seed in scope (`.seed(…)`), kept by a scope that sets only the scheme. */
+private val LocalSeed = staticCompositionLocalOf<String?> { null }
+
+/** `.colorScope(…)`: the scheme a screen or an app is drawn in. */
+enum class ColorScopeMode { light, dark }
+
+/**
+ * What the app's activity gives the app's root, so the system bars (the status bar's clock and the
+ * navigation bar's icons) are drawn for the scheme the app is in, not the device's.
+ */
+fun interface SystemBars {
+  fun scheme(dark: Boolean)
+}
+
+val LocalSystemBars = staticCompositionLocalOf<SystemBars?> { null }
+
+/** The generated activity's [SystemBars]: edge to edge, the bars transparent and their icons for the scheme. */
+fun androidx.activity.ComponentActivity.bloomSystemBars(): SystemBars = SystemBars { dark ->
+  val style = androidx.activity.SystemBarStyle.auto(
+    android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
+  ) { dark }
+  enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+}
+
 /** The theme in scope: the palette every colour role reads. */
 object BloomTheme {
   val palette: BloomPalette
@@ -126,6 +155,8 @@ fun BloomThemeProvider(
   CompositionLocalProvider(
     LocalPalette provides palette,
     LocalDark provides dark,
+    LocalPreset provides preset,
+    LocalSeed provides seed,
     LocalThemeColors provides (colors ?: emptyMap()),
     // `backing`: the surface fill the host draws the island on (its `useSurfaceFill()`), what a
     // lens in the island's page samples.
@@ -134,6 +165,40 @@ fun BloomThemeProvider(
   )
 }
 
+
+/**
+ * `.colorPreset(…)`, `.seed(…)` and `.colorScope(…)`: the view and what is inside it drawn in a
+ * colour recipe and a scheme of its own, the rest of the theme kept. A scope that names no preset
+ * keeps the one in scope (and its seed); one that names a preset leaves the seed behind (a seed is
+ * given over its preset). No scheme (`.colorScope(nil)`) is the scheme in scope: the device's at
+ * the app's root. A value that changes (the person's accent or appearance, read from the app's
+ * storage) draws the subtree again, with no activity of its own to restart.
+ *
+ * `systemBars` is the app's root: the status and navigation bars take its scheme (the host's
+ * [LocalSystemBars]), so the icons stay readable when the person chose a scheme the device is not in.
+ */
+@Composable
+fun ColorScope(
+  preset: ColorPreset? = null,
+  scope: ColorScopeMode? = null,
+  seed: String? = null,
+  systemBars: Boolean = false,
+  content: @Composable () -> Unit,
+) {
+  val dark = when (scope) {
+    ColorScopeMode.dark -> true
+    ColorScopeMode.light -> false
+    null -> LocalDark.current
+  }
+  val name = preset?.token ?: LocalPreset.current
+  val inheritedSeed = LocalSeed.current
+  val seeded = seed ?: if (preset == null) inheritedSeed else null
+  if (systemBars) {
+    val bars = LocalSystemBars.current
+    SideEffect { bars?.scheme(dark) }
+  }
+  BloomThemeProvider(preset = name, dark = dark, seed = seeded, content = content)
+}
 
 /**
  * An island's theme from Bloom's colour engine (ADR 0003): the preset's palette derived on the
