@@ -1,14 +1,8 @@
 import { type ComponentRef, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import {
-  BackHandler,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { BackHandler, Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { ScrollArea } from '../layout/ScrollArea';
+import { ScrollMetricsContext } from '../layout/scroll-metrics';
 import { useKeyboardMetrics } from '../hooks/use-keyboard-metrics';
 import { Portal, usePortalProviderPresent } from '../portal/Portal';
 import { resolveDropdownPlacement, type DropdownAnchor } from '../overlay/dropdown-placement';
@@ -137,30 +131,31 @@ export function MobilePopupSurface({
         style={StyleSheet.absoluteFill}
         onPress={() => onDismiss('outside-press')}
       />
-      <ScrollView
-        testID={testID}
-        accessibilityLabel={label}
-        keyboardShouldPersistTaps="handled"
-        bounces={false}
-        showsVerticalScrollIndicator={false}
-        onLayout={({ nativeEvent: { layout } }) =>
-          setSize((previous) =>
-            previous.width === layout.width && previous.height === layout.height
-              ? previous
-              : { width: layout.width, height: layout.height },
-          )
-        }
-        style={{
-          position: 'absolute',
-          maxWidth: bounds.right - bounds.left - 16,
-          maxHeight: Math.max(1, availableHeight),
-          opacity: position ? 1 : 0,
-          left: (position?.left ?? bounds.left) - frame.x,
-          top: (position?.top ?? bounds.top) - frame.y,
-        }}
-      >
-        {children}
-      </ScrollView>
+      <ScrollMetricsContext.Provider value={null}>
+        <ScrollArea
+          testID={testID}
+          accessibilityLabel={label}
+          bounces={false}
+          scrollbar="never"
+          onLayout={({ nativeEvent: { layout } }) =>
+            setSize((previous) =>
+              previous.width === layout.width && previous.height === layout.height
+                ? previous
+                : { width: layout.width, height: layout.height },
+            )
+          }
+          style={{
+            position: 'absolute',
+            maxWidth: bounds.right - bounds.left - 16,
+            maxHeight: Math.max(1, availableHeight),
+            opacity: position ? 1 : 0,
+            left: (position?.left ?? bounds.left) - frame.x,
+            top: (position?.top ?? bounds.top) - frame.y,
+          }}
+        >
+          {children}
+        </ScrollArea>
+      </ScrollMetricsContext.Provider>
     </View>
   );
   // The app window owns the focused editor. Opening a new native window can dismiss its IME.
