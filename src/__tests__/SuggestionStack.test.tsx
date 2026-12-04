@@ -72,9 +72,11 @@ describe('SuggestionStack', () => {
           items={suggestions}
           renderHeading={() => <Text>Custom heading</Text>}
           renderSummary={(item) => <Text>{`Preview ${item.id}`}</Text>}
-          renderDetail={(item, select) => (
+          renderDetail={(item, select, accessibility) => (
             <Pressable
               accessible
+              testID={`detail-${item.id}`}
+              accessibilityElementsHidden={accessibility?.hidden}
               accessibilityRole="button"
               accessibilityLabel={item.actionLabel}
               onPress={select}
@@ -91,6 +93,10 @@ describe('SuggestionStack', () => {
     expect(ui.queryByText('Fallback greeting', { includeHiddenElements: true })).toBeNull();
     expect(ui.getByText('Preview one')).toBeTruthy();
     expect(ui.queryByText('Details one')).toBeNull();
+    expect(
+      ui.getByTestId('detail-one', { includeHiddenElements: true }).props
+        .accessibilityElementsHidden,
+    ).toBe(true);
     const scroll = ui.getByTestId('deck');
     fireEvent(scroll, 'layout', {
       nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 844 } },
@@ -100,6 +106,7 @@ describe('SuggestionStack', () => {
       nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 843 } },
     });
     for (const item of suggestions) {
+      expect(ui.getByTestId(`detail-${item.id}`).props.accessibilityElementsHidden).toBe(false);
       fireEvent.press(ui.getByRole('button', { name: item.actionLabel }));
       expect(ui.queryByText(item.body, { includeHiddenElements: true })).toBeNull();
     }

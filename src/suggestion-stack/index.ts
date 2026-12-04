@@ -1,2 +1,6 @@
 export { SuggestionStack } from './SuggestionStack';
-export type { SuggestionStackItem, SuggestionStackProps } from './types';
+export type {
+  SuggestionDetailAccessibility,
+  SuggestionStackItem,
+  SuggestionStackProps,
+} from './types';

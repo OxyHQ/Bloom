@@ -21,7 +21,10 @@ import Animated, {
 
 import { Button } from '../button';
 import { Surface } from '../surface';
-import { useAccessibilityFocus } from '../hooks/use-accessibility-focus';
+import {
+  useAccessibilityFocus,
+  useRestoreAccessibilityFocus,
+} from '../hooks/use-accessibility-focus';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 import { useScreenContext } from '../screen/context';
 import { ScreenScrollView } from '../screen/ScreenScrollView';
@@ -65,6 +68,7 @@ interface ItemProps {
   item: SuggestionStackItem;
   open: boolean;
   onSelect: (id: string) => void;
+  focusOnReveal?: boolean;
   firstAction?: RefObject<ComponentRef<typeof View> | null>;
 }
 
@@ -73,14 +77,14 @@ const CardContent = memo(function CardContent({
   open,
   onSelect,
   firstAction,
+  focusOnReveal = false,
   renderDetail,
 }: ItemProps) {
   const select = useCallback(() => onSelect(item.id), [item.id, onSelect]);
-  const compiled = renderDetail?.(item, select);
+  const compiled = renderDetail?.(item, select, { hidden: !open, focusOnReveal });
   if (compiled != null) {
     return (
       <View
-        ref={firstAction}
         collapsable={false}
         style={styles.detail}
         pointerEvents={open ? 'auto' : 'none'}
@@ -163,6 +167,7 @@ interface PlateProps extends ItemProps {
   onCoverHeight: (event: LayoutChangeEvent) => void;
   onCover: () => void;
   canExpand: boolean;
+  coverRef?: RefObject<ComponentRef<typeof View> | null>;
   testID?: string;
 }
 
@@ -181,12 +186,14 @@ const Plate = memo(function Plate({
   open,
   onSelect,
   firstAction,
+  focusOnReveal = false,
   renderDetail,
   renderSummary,
   onHeight,
   onCoverHeight,
   onCover,
   canExpand,
+  coverRef,
   testID,
 }: PlateProps) {
   const depth = Math.min(index, 2);
@@ -241,6 +248,7 @@ const Plate = memo(function Plate({
               onSelect={onSelect}
               open={open}
               firstAction={firstAction}
+              focusOnReveal={focusOnReveal}
               renderDetail={renderDetail}
             />
           </Animated.View>
@@ -253,6 +261,7 @@ const Plate = memo(function Plate({
         >
           {index === 0 ? (
             <Pressable
+              ref={coverRef}
               accessible
               focusable
               onLayout={onCoverHeight}
@@ -315,6 +324,8 @@ export function SuggestionStack({
   const requested = useRef(false);
   const deckUnfolded = useRef(false);
   const firstAction = useAccessibilityFocus<ComponentRef<typeof View>>(focusAction);
+  const coverRef = useRef<ComponentRef<typeof View>>(null);
+  useRestoreAccessibilityFocus(focusAction, coverRef);
   const record = useCallback((id: string, h: number) => {
     if (h > 0) setHeights((previous) => (previous[id] === h ? previous : { ...previous, [id]: h }));
   }, []);
@@ -421,6 +432,8 @@ export function SuggestionStack({
         renderSummary={renderSummary}
         renderDetail={renderDetail}
         firstAction={index === 0 ? firstAction : undefined}
+        coverRef={index === 0 ? coverRef : undefined}
+        focusOnReveal={index === 0 && focusAction}
         onCover={activate}
         canExpand={items.length > 1}
         testID={testID && `${testID}-card-${item.id}`}
