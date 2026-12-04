@@ -352,5 +352,18 @@
 }
 /* Matching uses the real sheet. The trigger stays mounted for keyboard focus and return. */
 .bl-sheet-glass-origin { opacity: 0; }
+.bl-button-decoration[popover] {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: var(--bl-handoff-width);
+  height: var(--bl-handoff-height);
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  transform-origin: top left;
+}
+.bl-button-decoration[popover]::backdrop { display: none; }
 .bl-dialog-root.bl-sheet-glass-matched { animation: none; }
 .bl-sheet-glass-matched > .bl-dialog { animation: none; transform-origin: top left; }

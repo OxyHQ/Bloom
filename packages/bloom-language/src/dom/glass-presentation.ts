@@ -48,13 +48,27 @@ export function sheetGlassMotion() {
   let source: HTMLElement | undefined;
   let panel: HTMLElement | undefined;
   let motion: Animation | undefined;
+  let decoration: HTMLElement | undefined;
+  let decorationMotion: Animation | undefined;
   let expanded = false;
   let preference: MediaQueryList | undefined;
   const onPreference = () => {
     if (preference?.matches) release();
   };
 
+  function restoreDecoration() {
+    decorationMotion?.cancel();
+    decorationMotion = undefined;
+    if (!decoration) return;
+    if (decoration.isConnected) decoration.hidePopover();
+    decoration.removeAttribute('popover');
+    decoration.style.removeProperty('--bl-handoff-width');
+    decoration.style.removeProperty('--bl-handoff-height');
+    decoration = undefined;
+  }
+
   function release() {
+    restoreDecoration();
     motion?.cancel();
     motion = undefined;
     preference?.removeEventListener?.('change', onPreference);
@@ -86,12 +100,22 @@ export function sheetGlassMotion() {
     }
     if (source && source !== control) release();
     if (motion && motion.playState === 'running' && source === control && target === panel) {
-      if (expanded !== show) motion.reverse();
+      if (expanded !== show) {
+        motion.reverse();
+        decorationMotion?.reverse();
+      }
       expanded = show;
       settle(motion, show);
       return motion;
     }
+    const light = control.querySelector<HTMLElement>(':scope > .bl-button-decoration');
+    // A browser without the top layer can still present the ordinary sheet.
+    if (light && typeof light.showPopover !== 'function') {
+      release();
+      return;
+    }
     motion?.cancel();
+    restoreDecoration();
     expanded = show;
     if (!source) {
       source = control;
@@ -108,10 +132,34 @@ export function sheetGlassMotion() {
       return;
     }
     const compact = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`;
+    const timing = {
+      duration: show ? 280 : 220,
+      easing: 'cubic-bezier(0.2, 0, 0, 1)',
+      fill: 'both' as const,
+    };
+    if (light && presentations.get(control) === 1) {
+      // The live, inert decoration keeps its inherited theme and authored animations.
+      // The browser's top layer lets it paint past the hidden source and the sheet clip.
+      decoration = light;
+      light.style.setProperty('--bl-handoff-width', `${from.width}px`);
+      light.style.setProperty('--bl-handoff-height', `${from.height}px`);
+      light.setAttribute('popover', 'manual');
+      light.showPopover();
+      const origin = { transform: `translate(${from.left}px, ${from.top}px)`, opacity: 1 };
+      const destination = {
+        transform: `translate(${to.left}px, ${to.top}px) scale(${to.width / from.width}, ${to.height / from.height})`,
+        opacity: 0,
+      };
+      const faded = { opacity: 0, offset: 0.5 };
+      decorationMotion = light.animate(
+        show ? [origin, faded, destination] : [destination, faded, origin],
+        timing,
+      );
+    }
     control.classList.add('bl-sheet-glass-origin');
     motion = target.animate(
       [{ transform: show ? compact : 'none' }, { transform: show ? 'none' : compact }],
-      { duration: show ? 280 : 220, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'both' },
+      timing,
     );
     settle(motion, show);
     return motion;
@@ -124,6 +172,7 @@ export function sheetGlassMotion() {
     void current.finished.then(
       () => {
         if (motion === current && expanded) {
+          restoreDecoration();
           current.cancel();
           motion = undefined;
         }
