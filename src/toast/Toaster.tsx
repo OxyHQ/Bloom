@@ -16,7 +16,7 @@
 import * as React from 'react';
 
 import { toastDefaults } from './constants';
-import { useLazyPart } from '../hooks/use-lazy-part';
+import { useLazyPart, useWarmWhenIdle } from '../hooks/use-lazy-part';
 import { toasterOverlay } from './load-toaster-overlay';
 import { toastStore } from './toast-store';
 import type {
@@ -191,7 +191,10 @@ export const Toaster: React.FC<ToasterProps> = ({
     toastStore.dismissToast(id, 'onDismiss');
   }, []);
 
-  // The overlay's module loads with the first toast.
+  // The overlay's module is out of the app's first load. It loads once the app is
+  // idle, so it is there when a toast reports that the network went away, and at
+  // the latest with the first toast. A failed load leaves the tree as it is.
+  useWarmWhenIdle(toasterOverlay);
   const Overlay = useLazyPart(toasterOverlay, shouldShowOverlay);
 
   // Nothing to host while idle. `shouldShowOverlay` stays true for the length of

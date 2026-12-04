@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View } from 'react-native';
 
 import { useControllableState } from '../hooks/use-controllable-state';
-import { useLazyPart } from '../hooks/use-lazy-part';
+import { useLazyPart, warmPart } from '../hooks/use-lazy-part';
 import { useMessages } from '../locale/messages';
 import { formatTriggerDate } from './calendar-grid';
 import { datePickerParts } from './load-picker-parts';
@@ -24,6 +24,9 @@ import type { DatePickerProps } from './types';
  * The chip drops in and out (`SummaryPresence`: 12px, fade,
  * 250ms with a slight overshoot).
  */
+/** Starts loading the panel when an open is likely, so it opens without a wait. */
+const warmPickerParts = () => warmPart(datePickerParts);
+
 export function DatePicker({
   value,
   defaultValue = null,
@@ -81,6 +84,7 @@ export function DatePicker({
     <PickerShell
       open={open && parts !== undefined}
       onOpenChange={setOpenState}
+      onWarm={warmPickerParts}
       triggerText={committed ? formatTriggerDate(committed, locale) : placeholder}
       accessibilityLabel={accessibilityLabel}
       disabled={disabled}
