@@ -1,0 +1,25 @@
+// Generated from ComposerBar.bloom by scripts/generate-chat-composer.mjs.
+
+export const controlSize = 36;
+
+export const outerDiscSize = 44;
+
+export const innerGap = 2;
+
+export const outerGap = 6;
+
+export const actionTransitionMS = 220;
+
+export type ComposerAction = "send" | "microphone" | "empty" | "emptyWithMicrophone" | "stop";
+export const ComposerAction = { send: "send", microphone: "microphone", empty: "empty", emptyWithMicrophone: "emptyWithMicrophone", stop: "stop" } as const;
+
+export function composerAction(hasContent: boolean, hasMicrophone: boolean, voiceActive: boolean, stopping: boolean, hasEmptyAction: boolean): ComposerAction {
+if (stopping) {
+return "stop";
+}
+const microphone = hasMicrophone && ((!hasContent) || voiceActive);
+if ((!hasContent) && hasEmptyAction) {
+return microphone ? ("emptyWithMicrophone") : ("empty");
+}
+return microphone ? ("microphone") : ("send");
+}

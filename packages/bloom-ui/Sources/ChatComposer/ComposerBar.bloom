@@ -1,0 +1,28 @@
+public let controlSize = 36
+public let outerDiscSize = 44
+public let innerGap = 2
+public let outerGap = 6
+public let actionTransitionMS = 220
+
+public enum ComposerAction: String {
+  case send
+  case microphone
+  case empty
+  case emptyWithMicrophone
+  case stop
+}
+
+// Recording and transcription retain the microphone as dictated text arrives.
+// A custom empty action lives in the field and can coexist with the mic outside.
+public func composerAction(
+  _ hasContent: Bool,
+  _ hasMicrophone: Bool,
+  _ voiceActive: Bool,
+  _ stopping: Bool,
+  _ hasEmptyAction: Bool,
+) -> ComposerAction {
+  if stopping { return .stop }
+  let microphone = hasMicrophone && (!hasContent || voiceActive)
+  if !hasContent && hasEmptyAction { return microphone ? .emptyWithMicrophone : .empty }
+  return microphone ? .microphone : .send
+}

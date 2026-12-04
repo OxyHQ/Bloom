@@ -235,7 +235,10 @@ fun HStack(
  */
 @Composable
 fun ZStack(alignment: Align = Align.center, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  androidx.compose.ui.layout.Layout(content, modifier) { measurables, constraints ->
+  androidx.compose.ui.layout.Layout(content, modifier) { all, constraints ->
+    // A pinned child (`.position`) is out of the flow: laid out over the stack once it has its size.
+    val pins = all.filter { it.isPinned }
+    val measurables = if (pins.isEmpty()) all else all.filter { !it.isPinned }
     val loose = constraints.copy(minWidth = 0, minHeight = 0)
     val placeables = arrayOfNulls<androidx.compose.ui.layout.Placeable>(measurables.size)
     var width = constraints.minWidth
@@ -253,11 +256,20 @@ fun ZStack(alignment: Align = Align.center, modifier: Modifier = Modifier, conte
         placeables[index] = child.measure(androidx.compose.ui.unit.Constraints(maxWidth = width, maxHeight = height))
       }
     }
+    val box = androidx.compose.ui.unit.IntSize(width, height)
+    fun aligned(w: Int, h: Int) = alignment.alignment.align(androidx.compose.ui.unit.IntSize(w, h), box, layoutDirection)
+    val pinned = measurePinned(pins, width, height, staticX = { w -> aligned(w, 0).x }, staticY = { h -> aligned(0, h).y })
     layout(width, height) {
-      val box = androidx.compose.ui.unit.IntSize(width, height)
-      for (placeable in placeables) {
-        placeable ?: continue
-        placeable.place(alignment.alignment.align(androidx.compose.ui.unit.IntSize(placeable.width, placeable.height), box, layoutDirection))
+      // In the order written: a pinned child is drawn over the children before it.
+      var flow = 0
+      var pin = 0
+      for (m in all) {
+        if (m.isPinned) {
+          pinned[pin++].let { (p, at) -> p.place(at) }
+        } else {
+          val placeable = placeables[flow++] ?: continue
+          placeable.place(aligned(placeable.width, placeable.height))
+        }
       }
     }
   }
@@ -347,7 +359,10 @@ fun ScrollView(
   }
   // The screen's chrome (the floating header and bar) keeps its room at either end of the scroll.
   val chrome = LocalChromeInsets.current
-  Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+  val scrolled = rememberScrollState()
+  // The screen's header reads the page's scroll (its `.scrollEdge`): the first scroll claims it.
+  SpeakForScreen(remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }, null)
+  Column(modifier.fillMaxSize().verticalScroll(scrolled)) {
     androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top - chrome.underlay))
     Column(
       Modifier.fillMaxWidth().then(contentModifier),
@@ -422,6 +437,21 @@ fun <T : Identifiable> VirtualList(
   }
   // The list's scroll for `.scrollLinked` inside it, read in a draw layer only (no recomposition).
   val offset = remember(state) { ScrollOffset { listScrollOffset(state) } }
+  // The screen's header reads the page's scroll, and how far the first sticky row has docked under
+  // it (`.titleReveal(.onDock)`): 0 until the row is 12 from the header's foot, 1 once it is there
+  // (Bloom's `HeaderDockProvider`). The lazy list's offsets start at its content's start, the
+  // header's foot.
+  val firstSticky = sticky.firstOrNull()?.let { items[it].id }
+  val ramp = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
+  val dock = remember(state, firstSticky, ramp) {
+    firstSticky?.let { key ->
+      {
+        val at = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+        if (at == null) 0f else ((ramp - at.offset) / ramp).coerceIn(0f, 1f)
+      }
+    }
+  }
+  SpeakForScreen(offset, dock)
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
   // The chrome floating over the list (a header, the bar): its first and last rows rest clear of it.
   val chrome = LocalChromeInsets.current
@@ -1828,6 +1858,28 @@ fun LinearGradient(
       drawRect(androidx.compose.ui.graphics.Brush.linearGradient(*drawn.toTypedArray(), start = start, end = end))
     },
   )
+}
+
+/**
+ * The screen's page: the first vertical scroll of a screen ([ScreenChrome]) gives its header the
+ * page's offset and its docking row, while it is composed; a scroll inside it does not.
+ */
+@Composable
+private fun SpeakForScreen(offset: ScrollOffset, dock: (() -> Float)?) {
+  val screen = LocalScreenScroll.current ?: return
+  DisposableEffect(screen, offset, dock) {
+    val claimed = screen.offset == null || screen.offset === offset
+    if (claimed) {
+      screen.offset = offset
+      screen.dock = dock
+    }
+    onDispose {
+      if (claimed && screen.offset === offset) {
+        screen.offset = null
+        screen.dock = null
+      }
+    }
+  }
 }
 
 /**

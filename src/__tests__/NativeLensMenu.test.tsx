@@ -20,6 +20,7 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 
 import { BloomThemeProvider } from '../theme';
 import { lens } from './lens-stub';
+import { ConversationSidebar } from '../conversation-sidebar';
 import { LENS_FROST } from '../floating/lens/lens-frost';
 import { LensMaterialProvider } from '../floating/lens/lens-material';
 import {
@@ -145,6 +146,31 @@ describe('DropdownMenu as the native lens menu', () => {
     fireEvent.press(screen.getByText('Open'));
     expect(lens.handle.open).toHaveBeenCalledTimes(1);
     expect(lens.mounts).toBe(1);
+  });
+
+  it('opens the real sidebar creation menu with each title, hint and action intact', () => {
+    const chat = jest.fn();
+    const team = jest.fn();
+    const view = wrap(
+      <ConversationSidebar
+        conversations={[]}
+        onSelect={() => {}}
+        createOptions={[
+          { key: 'chat', label: 'New chat', description: 'Talk to Alia', onPress: chat },
+          { key: 'team', label: 'Build your team', onPress: team },
+        ]}
+      />,
+    );
+    const items = props()?.items ?? [];
+    expect(items.map(({ title, subtitle }) => [title, subtitle])).toEqual([
+      ['New chat', 'Talk to Alia'],
+      ['Build your team', undefined],
+    ]);
+    fireEvent.press(view.getByLabelText('Create bot or chat'));
+    expect(lens.handle.open).toHaveBeenCalledTimes(1);
+    act(() => props()?.onItemSelect({ nativeEvent: { id: items[1]!.id, index: 1 } }));
+    expect(team).toHaveBeenCalledTimes(1);
+    expect(chat).not.toHaveBeenCalled();
   });
 
   it('keeps its sheet when a row leaves the vocabulary', () => {
