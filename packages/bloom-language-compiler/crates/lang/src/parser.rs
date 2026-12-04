@@ -1496,6 +1496,25 @@ impl<'s, 'i> Parser<'s, 'i> {
                             value,
                         }));
                     }
+                    (Some("Namespace"), _) => {
+                        let attr = attr.expect("an attribute");
+                        if !*mutable || value.is_some() || ty.is_some() || !attr.args.is_empty() {
+                            self.error(Diagnostic::error(
+                                "B0101",
+                                member.span,
+                                "a namespace is declared as `@Namespace var name`",
+                            ));
+                            continue;
+                        }
+                        members.push(Member::State(StateDecl {
+                            attr: StateAttr::Namespace,
+                            attr_span: attr.span,
+                            name: prop.clone(),
+                            ty: None,
+                            span: member.span,
+                            value: self.expr_node(ExprKind::Unit, member.span),
+                        }));
+                    }
                     (Some("Environment"), _) => {
                         let attr = attr.expect("an attribute");
                         let Some(key) = attr.args.first().map(|a| a.value.clone()) else {

@@ -630,6 +630,12 @@ impl Emitter<'_> {
                 match state.attr {
                     // A view with a handle stops at `dom_view_decl`.
                     StateAttr::Forwarded => {}
+                    StateAttr::Namespace => {
+                        self.push_stmt(Frag::at(
+                            state.span,
+                            format!("const {name} = {{ frames: new Map() }};"),
+                        ));
+                    }
                     StateAttr::Ref => {
                         let value =
                             if self.is_view_ref(local) { Frag::of("null") } else { self.expr(&state.value) };

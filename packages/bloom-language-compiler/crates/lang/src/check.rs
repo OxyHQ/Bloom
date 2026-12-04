@@ -4599,6 +4599,7 @@ impl<'o> Checker<'o> {
                             self.unique_id_state = saved;
                             ty
                         }
+                        StateAttr::Namespace => Ty::Foreign("Bloom.Namespace".into()),
                         StateAttr::Ref => self.expr(&state.value, declared.as_ref()),
                         // The caller's ref, `ViewRef<T>?`.
                         StateAttr::Forwarded => declared.unwrap_or(Ty::Unknown),

@@ -11013,6 +11013,13 @@ impl<'a> Emitter<'a> {
                 let ts = self.ts_type(&ty);
                 let name = self.local_name(local);
                 let line = match state.attr {
+                    StateAttr::Namespace => {
+                        self.import_name(
+                            bloom_language_compiler::entries::module_of("useNamespace"),
+                            "useNamespace",
+                        );
+                        Frag::at(state.span, format!("const {name} = useNamespace();"))
+                    }
                     // `@Forwarded let ref`: the caller's ref, `forwardRef`'s second argument.
                     StateAttr::Forwarded => Frag::at(
                         state.span,
@@ -11174,7 +11181,7 @@ impl<'a> Emitter<'a> {
                     self.state_refresh(state.span, &name, &state.value);
                 }
                 // A forwarded ref is the caller's, which may change (a callback ref): reactive.
-                if state.attr != StateAttr::Ref && !self.open_url(state) {
+                if !matches!(state.attr, StateAttr::Ref | StateAttr::Namespace) && !self.open_url(state) {
                     self.view.as_mut().expect("a view").reactive.insert(local);
                 }
             }

@@ -12,6 +12,8 @@ pub(crate) struct Presentation<'a> {
     pub detached: Option<Option<&'a Expr>>,
     pub show_drag_indicator: bool,
     pub material: Option<&'a str>,
+    pub glass_id: Option<(&'a Expr, &'a Expr)>,
+    pub glass_transition: Option<&'a str>,
 }
 
 impl<'a> Presentation<'a> {
@@ -43,6 +45,8 @@ impl<'a> Presentation<'a> {
             detached: None,
             show_drag_indicator: true,
             material: None,
+            glass_id: None,
+            glass_transition: None,
         };
         match options {
             [] => {}
@@ -66,6 +70,18 @@ impl<'a> Presentation<'a> {
         for (name, modifier, _) in chain.mods {
             let first = modifier.args.first().map(|a| &a.value);
             match name.name.as_str() {
+                "glassID" => {
+                    let [id, namespace] = modifier.args.as_slice() else {
+                        return Err("glassID requires an ID and a namespace".into());
+                    };
+                    sheet.glass_id = Some((&id.value, &namespace.value));
+                }
+                "glassTransition" => {
+                    let Some(value @ ("matchedGeometry" | "materialize")) = first.and_then(token) else {
+                        return Err("unsupported glass sheet transition".into());
+                    };
+                    sheet.glass_transition = Some(value);
+                }
                 "label" => sheet.label = first,
                 "detached" => sheet.detached = Some(first),
                 "material" => {

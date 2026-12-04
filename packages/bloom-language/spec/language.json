@@ -3370,6 +3370,8 @@
       "constructors": ["BottomSheet"],
       "universal": false,
       "modifiers": [
+        "glassID",
+        "glassTransition",
         "detached",
         "dragIndicator",
         "material",

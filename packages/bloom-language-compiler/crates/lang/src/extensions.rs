@@ -347,6 +347,7 @@ const BUILTIN_ATTRS: &[&str] = &[
     "State",
     "Binding",
     "Environment",
+    "Namespace",
     "Observable",
     "ObservationIgnored",
     "Published",
