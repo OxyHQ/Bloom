@@ -841,6 +841,11 @@
         "types": "./lib/typescript/module/suggestion-stack/index.d.ts",
         "default": "./src/suggestion-stack/index.ts"
       },
+      "browser": {
+        "types": "./lib/typescript/module/suggestion-stack/index.web.d.ts",
+        "import": "./lib/module/suggestion-stack/index.web.js",
+        "require": "./lib/commonjs/suggestion-stack/index.web.js"
+      },
       "import": {
         "types": "./lib/typescript/module/suggestion-stack/index.d.ts",
         "default": "./lib/module/suggestion-stack/index.js"

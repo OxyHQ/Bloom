@@ -1,6 +1,7 @@
 import { action } from 'storybook/actions';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { View } from 'react-native';
+import { Screen } from '../screen';
 import { SuggestionStack } from './index';
 
 const meta = {
@@ -37,7 +38,9 @@ const meta = {
   decorators: [
     (Story) => (
       <View style={{ height: 580, width: '100%' }}>
-        <Story />
+        <Screen>
+          <Story />
+        </Screen>
       </View>
     ),
   ],
