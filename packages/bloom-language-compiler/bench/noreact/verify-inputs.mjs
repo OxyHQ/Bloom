@@ -105,7 +105,8 @@ const read = (page) =>
       // A textarea child holds its default value. Browsers paint its current value,
       // which is already captured in inputs for both controlled and native DOM fields.
       const parent = n.parentElement;
-      if (text && parent?.getClientRects().length && parent.tagName !== 'TEXTAREA') texts.push(text);
+      if (text && parent?.getClientRects().length && parent.tagName !== 'TEXTAREA')
+        texts.push(text);
     }
     const active = document.activeElement;
     const selection =

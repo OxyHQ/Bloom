@@ -8,7 +8,7 @@ import { defaultVectorAssetLoader } from '../../agent-avatar/default-catalog';
 import { MaskedAvatarCircle } from '../../avatar/MaskedAvatarCircle';
 import { BloomThemeProvider } from '../../theme/BloomThemeProvider';
 
-const character = { preset: 'blue_beret' };
+const character = { preset: 'blue_beret' } as const;
 
 jest.mock('../../agent-avatar/VectorNativeSurface', () => ({
   ...jest.requireActual('../../agent-avatar/VectorNativeSurface'),
