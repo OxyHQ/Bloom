@@ -163,7 +163,7 @@ role-generation and colour-policy pipeline.
 
 ## Compose an application
 
-Use `AppShell.panelLayout` for application regions and `AppShellPanels layout` for an embedded workspace (`scope="local"` inside a page panel). Stable panel IDs preserve screen identity through mode changes, resizing and reordering. Each route declares one `Screen` with its `PageHeader`, body and optional `bottomBar`; `ScreenScrollView` follows that host’s scroll owner. Native and web share these contracts, with document scrolling and CSS framing specific to web.
+Use `AppShell.panelLayout` for application regions and `AppShellPanels layout` for an embedded workspace (`scope="local"` inside a page panel). Stable panel IDs preserve screen identity through mode changes, resizing and reordering. Each route declares one `Screen` with its `TopToolbar`, body and optional `bottomBar`; `ScreenScrollView` follows that host’s scroll owner. Native and web share these contracts, with document scrolling and CSS framing specific to web.
 
 Start with [Compose application layouts](./docs/compose-layouts.mdx), then [panel routing](./docs/panel-routing.mdx), [Screen](./docs/screen.mdx) and [scroll restoration](./docs/scroll.mdx). The guide covers fixed main columns, ordered transitions, accessible reordering, viewport access and platform boundaries.
 
@@ -176,7 +176,7 @@ Icons go one step further: every glyph is its own subpath, `@oxy.so/bloom/icons/
 | Group | Exports |
 |---|---|
 | Providers and theme | `provider`, `theme`, `theme-toggle`, `color-presets`, `preset-vars`, `design-tokens`, `tailwind-preset` (apps still using `className`), `styles`, `appearance`, `hooks` |
-| App shell and navigation | `app-shell`, `panel-routing`, `screen`, `page-header`, `page-footer`, `sidebar`, `rail`, `breadcrumb`, `pagination`, `tabs`, `tab-bar`, `layout`, `content-panel` |
+| App shell and navigation | `app-shell`, `panel-routing`, `screen`, `top-toolbar`, `bottom-toolbar`, `sidebar`, `rail`, `breadcrumb`, `pagination`, `tabs`, `tab-bar`, `layout`, `content-panel` |
 | Overlays | `dialog`, `alert-dialog`, `bottom-sheet`, `popover`, `context-menu`, `dropdown-menu`, `menubar`, `tooltip`, `overlay`, `portal`, `surfaces`, `settings-modal` |
 | Actions | `button`, `button-group`, `social-button`, `fab`, `frosted-icon-button`, `pressable-scale`, `subtle-hover`, `engagement-bar` |
 | Forms | `text-field`, `textarea`, `phone-input`, `input-otp`, `field`, `input-group`, `label`, `select`, `command`, `checkbox`, `radio`, `switch`, `slider`, `segmented-control`, `search`, `date-picker`, `file-upload`, `auth-card`, `stepper`, `rating`, `wizard` |

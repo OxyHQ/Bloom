@@ -1,10 +1,10 @@
-/** Header/media compositions: real pointer input, shared bottom search, and responsive geometry. */
+/** Top toolbar/media compositions: real pointer input, shared bottom search, and responsive geometry. */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 const require = createRequire(import.meta.url);
 const puppeteer = require(process.env.PUPPETEER_PATH ?? 'puppeteer-core');
-const output = '.local/header-media-check';
+const output = '.local/top-toolbar-media-check';
 await mkdir(output, { recursive: true });
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME_PATH,
@@ -21,7 +21,7 @@ try {
       await page.setViewport({ width: 390, height: 844, hasTouch: touch });
       const visit = async (story) => {
         await page.goto(
-          `${base}/iframe.html?id=blocks-page-header-media--${story}&viewMode=story&globals=theme:${theme}`,
+          `${base}/iframe.html?id=blocks-top-toolbar-media--${story}&viewMode=story&globals=theme:${theme}`,
           { waitUntil: 'domcontentloaded' },
         );
         await page.waitForSelector('[data-testid="media-navigation"]');
@@ -101,14 +101,14 @@ try {
             const message = document
               .querySelector('[data-testid="photo-empty"]')
               .getBoundingClientRect();
-            const header = document
-              .querySelector('[data-testid="library-header"]')
+            const topToolbar = document
+              .querySelector('[data-testid="library-top-toolbar"]')
               .getBoundingClientRect();
-            return { messageTop: message.top, headerBottom: header.bottom };
+            return { messageTop: message.top, topToolbarBottom: topToolbar.bottom };
           });
           assert(
-            empty.messageTop >= empty.headerBottom - 1,
-            'Empty state must remain below the header',
+            empty.messageTop >= empty.topToolbarBottom - 1,
+            'Empty state must remain below the top toolbar',
           );
           await page.click('[data-testid="searchTextInputClearBtn"]');
           await page.waitForSelector('[data-testid="photo-forest"]');

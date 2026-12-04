@@ -142,8 +142,8 @@ try {
       );
       const geometry = await page.evaluate(() => {
         const menu = document.querySelector('[data-testid="navigation-menu"]');
-        const start = document.querySelector('[data-testid="navigation-header-start"]');
-        const title = document.querySelector('[data-testid="navigation-header-title-block"]');
+        const start = document.querySelector('[data-testid="navigation-top-toolbar-start"]');
+        const title = document.querySelector('[data-testid="navigation-top-toolbar-title-block"]');
         return {
           identity: menu === window.__navigationMenu,
           direct: menu.parentElement === start,

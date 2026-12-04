@@ -1,4 +1,4 @@
-/** Validate painted viewport gutters and sticky header placement during document scroll. */
+/** Validate painted viewport gutters and sticky top toolbar placement during document scroll. */
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const puppeteer = require(process.env.PUPPETEER_MODULE ?? 'puppeteer-core');
@@ -31,12 +31,12 @@ try {
           const mask = document
             .querySelector('[data-testid="content-panel-bleed-mask"]')
             .getBoundingClientRect();
-          const title = document.querySelector('[data-testid="social-header-title-block"]');
+          const title = document.querySelector('[data-testid="social-top-toolbar-title-block"]');
           const titleRect = title.getBoundingClientRect();
-          let header = title;
-          while (header && getComputedStyle(header).position !== 'sticky')
-            header = header.parentElement;
-          const headerRect = header?.getBoundingClientRect();
+          let topToolbar = title;
+          while (topToolbar && getComputedStyle(topToolbar).position !== 'sticky')
+            topToolbar = topToolbar.parentElement;
+          const topToolbarRect = topToolbar?.getBoundingClientRect();
           const image = new Image();
           image.src = 'data:image/png;base64,' + png;
           await image.decode();
@@ -58,9 +58,9 @@ try {
             y: scrollY,
             maskTop: mask.top,
             maskBottom: mask.bottom,
-            headerTop: headerRect?.top,
-            headerLeft: headerRect?.left,
-            headerRight: headerRect?.right,
+            topToolbarTop: topToolbarRect?.top,
+            topToolbarLeft: topToolbarRect?.left,
+            topToolbarRight: topToolbarRect?.right,
             maskLeft: mask.left,
             maskRight: mask.right,
             titleTop: titleRect.top,
@@ -73,17 +73,17 @@ try {
           rgb.every((v, i) => Math.abs(v - result.expected[i]) <= 2),
         );
         if (
-          Math.abs(result.headerLeft - result.maskLeft) > 1 ||
-          Math.abs(result.headerRight - result.maskRight) > 1 ||
+          Math.abs(result.topToolbarLeft - result.maskLeft) > 1 ||
+          Math.abs(result.topToolbarRight - result.maskRight) > 1 ||
           !paintMatches ||
           result.titleTop < result.maskTop ||
           result.titleBottom > result.maskBottom ||
-          (offset > 0 && Math.abs(result.headerTop - gutter) > 1)
+          (offset > 0 && Math.abs(result.topToolbarTop - gutter) > 1)
         )
           failures.push(`${mode} gutter=${gutter} offset=${offset}: ${JSON.stringify(result)}`);
       }
       console.log(
-        `${mode} gutter=${gutter}: checked top/bottom pixels, full-width header and insets at 0, 360, 800px`,
+        `${mode} gutter=${gutter}: checked top/bottom pixels, full-width top toolbar and insets at 0, 360, 800px`,
       );
     }
 } finally {

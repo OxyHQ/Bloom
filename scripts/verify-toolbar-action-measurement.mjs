@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { resolveHeaderActionLayout } from '../src/page-header/action-layout.ts';
+import { resolveToolbarActionLayout } from '../src/top-toolbar/action-layout.ts';
 const require = createRequire(import.meta.url);
 const puppeteer = require(process.env.PUPPETEER_CORE_PATH ?? 'puppeteer-core');
-const output = process.env.BLOOM_MEASUREMENT_OUTPUT || '/tmp/bloom-header-measurement';
+const output = process.env.BLOOM_MEASUREMENT_OUTPUT || '/tmp/bloom-top-toolbar-measurement';
 mkdirSync(output, { recursive: true });
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME_PATH,
@@ -76,9 +76,9 @@ try {
               },
             ]),
           ),
-          visible: [...document.querySelectorAll('[data-header-action-id]')]
+          visible: [...document.querySelectorAll('[data-toolbar-action-id]')]
             .filter((n) => n.getAttribute('aria-hidden') !== 'true')
-            .map((n) => n.getAttribute('data-header-action-id')),
+            .map((n) => n.getAttribute('data-toolbar-action-id')),
         };
       });
       assert.equal(actual.coarse, touch);
@@ -94,7 +94,7 @@ try {
           'probe equals visible overflow recipe',
         );
       assert.equal(actual.probe, touch ? 44 : 36);
-      const expected = resolveHeaderActionLayout(
+      const expected = resolveToolbarActionLayout(
         actions,
         new Map(Object.entries(actual.measurements)),
         Math.max(0, actual.budget - 4),

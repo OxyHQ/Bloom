@@ -1,11 +1,11 @@
-/** Integrated header interactions against the live Storybook, including real pointer hit testing. */
+/** Integrated top toolbar interactions against the live Storybook, including real pointer hit testing. */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const puppeteer = require(process.env.PUPPETEER_PATH ?? 'puppeteer-core');
-const output = '.local/header-pattern-check';
+const output = '.local/top-toolbar-pattern-check';
 await mkdir(output, { recursive: true });
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME_PATH,
@@ -38,22 +38,22 @@ try {
       await page.setViewport({ width, height: 844, hasTouch: width === 360 });
       const open = async (story) => {
         await page.goto(
-          `${base}/iframe.html?id=blocks-page-header-patterns--${story}&viewMode=story&globals=theme:${theme}`,
+          `${base}/iframe.html?id=blocks-top-toolbar-patterns--${story}&viewMode=story&globals=theme:${theme}`,
           { waitUntil: 'domcontentloaded' },
         );
       };
 
       await page.goto(
-        `${base}/iframe.html?id=blocks-page-header--floating&viewMode=story&globals=theme:${theme}`,
+        `${base}/iframe.html?id=blocks-top-toolbar--floating&viewMode=story&globals=theme:${theme}`,
         { waitUntil: 'domcontentloaded' },
       );
-      await page.waitForSelector('[data-testid="header-bar"]');
+      await page.waitForSelector('[data-testid="top-toolbar-bar"]');
       await page.waitForFunction(
         () =>
-          document.querySelector('[data-testid="header-bar"]').getBoundingClientRect().height ===
-          60,
+          document.querySelector('[data-testid="top-toolbar-bar"]').getBoundingClientRect()
+            .height === 60,
       );
-      const ordinary = await page.$eval('[data-testid="header-back"]', (node) => ({
+      const ordinary = await page.$eval('[data-testid="top-toolbar-back"]', (node) => ({
         target: node.getBoundingClientRect().height,
         paint: parseFloat(getComputedStyle(node, '::before').height),
       }));
@@ -62,11 +62,11 @@ try {
         assert.equal(ordinary.paint, 36, 'touch retains normal visible button size');
 
       await open('conversation');
-      await page.waitForSelector('[data-testid="conversation-header-identity"]');
-      await page.click('[data-testid="conversation-header-identity"]');
+      await page.waitForSelector('[data-testid="conversation-top-toolbar-identity"]');
+      await page.click('[data-testid="conversation-top-toolbar-identity"]');
       await page.waitForSelector('[data-testid="profile-cover"]');
-      await page.click('[data-testid="cover-profile-header-back"]');
-      await page.waitForSelector('[data-testid="conversation-header-identity"]');
+      await page.click('[data-testid="cover-profile-top-toolbar-back"]');
+      await page.waitForSelector('[data-testid="conversation-top-toolbar-identity"]');
       assert.equal(
         await page.$eval(
           'input[aria-label="Search messages"]',
@@ -90,9 +90,9 @@ try {
       await page.screenshot({ path: `${output}/conversation-${width}-${theme}.png` });
 
       await open('pinned-conversation');
-      await page.waitForSelector('[data-testid="conversation-header-back"]');
+      await page.waitForSelector('[data-testid="conversation-top-toolbar-back"]');
       assert.equal(
-        await page.$eval('[data-testid="conversation-header-back"]', (node) =>
+        await page.$eval('[data-testid="conversation-top-toolbar-back"]', (node) =>
           node.textContent.trim(),
         ),
         '23',
@@ -100,13 +100,13 @@ try {
       assert((await page.evaluate(() => document.body.innerText)).includes('Pinned message'));
 
       await open('group-conversation');
-      await page.waitForSelector('[data-testid="conversation-header-identity"]');
+      await page.waitForSelector('[data-testid="conversation-top-toolbar-identity"]');
       const geometry = await page.evaluate(() => {
         const identity = document
-          .querySelector('[data-testid="conversation-header-identity"]')
+          .querySelector('[data-testid="conversation-top-toolbar-identity"]')
           .getBoundingClientRect();
         const back = document
-          .querySelector('[data-testid="conversation-header-back"]')
+          .querySelector('[data-testid="conversation-top-toolbar-back"]')
           .getBoundingClientRect();
         const call = document
           .querySelector('button[aria-label="Start video call"]')
@@ -117,26 +117,26 @@ try {
             Math.abs(
               (identity.left + identity.right) / 2 -
                 document
-                  .querySelector('[data-testid="conversation-header"]')
+                  .querySelector('[data-testid="conversation-top-toolbar"]')
                   .getBoundingClientRect().x -
                 document
-                  .querySelector('[data-testid="conversation-header"]')
+                  .querySelector('[data-testid="conversation-top-toolbar"]')
                   .getBoundingClientRect().width /
                   2,
             ) < 1,
           height: identity.height,
           insets: (() => {
-            const header = document
-              .querySelector('[data-testid="conversation-header"]')
+            const topToolbar = document
+              .querySelector('[data-testid="conversation-top-toolbar"]')
               .getBoundingClientRect();
             return {
-              top: back.top - header.top,
-              left: back.left - header.left,
+              top: back.top - topToolbar.top,
+              left: back.left - topToolbar.left,
               right:
-                header.right -
-                document.querySelector('[data-bloom-page-header-end]').getBoundingClientRect()
+                topToolbar.right -
+                document.querySelector('[data-bloom-top-toolbar-end]').getBoundingClientRect()
                   .right,
-              bottom: header.bottom - identity.bottom,
+              bottom: topToolbar.bottom - identity.bottom,
             };
           })(),
           topAligned:
@@ -145,7 +145,7 @@ try {
             .querySelector('[data-testid="conversation-visual"]')
             .getBoundingClientRect().width,
           capsule: document
-            .querySelector('[data-testid="conversation-header-title-capsule"]')
+            .querySelector('[data-testid="conversation-top-toolbar-title-capsule"]')
             .getBoundingClientRect().height,
           overflow: document.documentElement.scrollWidth > innerWidth,
         };
@@ -171,27 +171,27 @@ try {
 
       await open('cover-profile');
       await page.waitForSelector(
-        '[data-testid="cover-profile-header-title-block"][aria-hidden="true"]',
+        '[data-testid="cover-profile-top-toolbar-title-block"][aria-hidden="true"]',
       );
       await page.evaluate(() => window.scrollTo(0, 640));
       await page.waitForFunction(
         () =>
           document
-            .querySelector('[data-testid="cover-profile-header-title-block"]')
+            .querySelector('[data-testid="cover-profile-top-toolbar-title-block"]')
             .getAttribute('aria-hidden') !== 'true',
       );
       const dock = await page.evaluate(() => ({
-        header: document
-          .querySelector('[data-testid="cover-profile-header"]')
+        topToolbar: document
+          .querySelector('[data-testid="cover-profile-top-toolbar"]')
           .getBoundingClientRect().bottom,
         tabs: document.querySelector('[data-testid="profile-content-tabs"]').getBoundingClientRect()
           .top,
       }));
-      assert(Math.abs(dock.header - dock.tabs) < 2, JSON.stringify(dock));
+      assert(Math.abs(dock.topToolbar - dock.tabs) < 2, JSON.stringify(dock));
       await page.screenshot({ path: `${output}/profile-docked-${width}-${theme}.png` });
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForSelector(
-        '[data-testid="cover-profile-header-title-block"][aria-hidden="true"]',
+        '[data-testid="cover-profile-top-toolbar-title-block"][aria-hidden="true"]',
       );
       await clickText(page, 'Follow');
       await page.waitForFunction(() => document.body.innerText.includes('Following'));
@@ -247,30 +247,30 @@ try {
         `${base}/iframe.html?id=templates-housing--explore&viewMode=story&globals=theme:${theme}`,
         { waitUntil: 'domcontentloaded' },
       );
-      await page.waitForSelector('[data-testid="housing-header-title-block"]');
+      await page.waitForSelector('[data-testid="housing-top-toolbar-title-block"]');
       await page.evaluate(async () => {
         await document.fonts.ready;
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       });
       const housing = await page.evaluate(() => {
-        const header = document
-          .querySelector('[data-testid="housing-header"]')
+        const topToolbar = document
+          .querySelector('[data-testid="housing-top-toolbar"]')
           .getBoundingClientRect();
         const controls = [
           ...document.querySelectorAll(
-            '[data-testid="housing-header-title-block"] button, [data-testid="housing-header-title-block"] [role="button"]',
+            '[data-testid="housing-top-toolbar-title-block"] button, [data-testid="housing-top-toolbar-title-block"] [role="button"]',
           ),
         ]
           .map((node) => node.getBoundingClientRect())
           .filter((rect) => rect.width > 0)
           .map((rect) => ({ left: rect.left, right: rect.right, width: rect.width }));
-        return { left: header.left, right: header.right, controls };
+        return { left: topToolbar.left, right: topToolbar.right, controls };
       });
       assert(housing.controls.length > 0, 'Custom housing title has real controls');
       for (const control of housing.controls) {
         assert(
           control.left >= housing.left - 1 && control.right <= housing.right + 1,
-          `Custom title control stays inside the header: ${JSON.stringify({ housing, control })}`,
+          `Custom title control stays inside the top toolbar: ${JSON.stringify({ housing, control })}`,
         );
       }
       await page.screenshot({ path: `${output}/housing-${width}-${theme}.png` });

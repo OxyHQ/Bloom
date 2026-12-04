@@ -68,12 +68,12 @@ without the capability or while the window is full screen. `leading` is the
 left in a left-to-right locale and the right in a right-to-left one, so keep
 it with `paddingInlineStart`, never `paddingLeft`.
 
-## `useWindowHeaderRoom()`
+## `useWindowTopToolbarRoom()`
 
-In the region that is the window's chrome — the header of a `Screen` along
+In the region that is the window's chrome — the top toolbar of a `Screen` along
 the window's top edge, or the content of a panel there with no `Screen` of its
 own — the room its top bar keeps clear for the controls, from its own leading
-edge; 0 everywhere else. `PageHeader` keeps it itself, inside its bar; a header
+edge; 0 everywhere else. `TopToolbar` keeps it itself, inside its bar; a top toolbar
 of an application's own keeps it with `paddingInlineStart` (see
 [Panes as the title area](#panes-as-the-title-area)).
 
@@ -139,7 +139,7 @@ own presses. Text and plain boxes take none, so a press on a toolbar's title
 moves the window.
 
 `disabled` makes it the plain `View`: a slot that is the window's chrome only
-some of the time (a header in a full-screen window) keeps one tree, so its
+some of the time (a top toolbar in a full-screen window) keeps one tree, so its
 content is never remounted.
 
 It takes the first mouse, so an inactive window moves by its title area in one
@@ -172,7 +172,7 @@ content: they draw the controls and keep their room. A shell or a settings
 layout inside one of them is a panel, away from the corner, and is laid out as
 without windows.
 
-A page that sets `AppShell header={null}` without panels owns the corner
+A page that sets `AppShell topToolbar={null}` without panels owns the corner
 itself when nothing else is there (no sidebar in flow, no top bar): its own
 toolbar keeps `useWindowControlsRoom()` and is a `WindowDragRegion`.
 
@@ -183,10 +183,10 @@ window's start edge holds the controls at its top and the panes beside it are
 the window's title area. An `AppShell` whose sidebar is in the window at every
 width it can take (in a window that is the default; an explicit `navFrom` other than 0 opts out) and flush to its edge (`surface: 'docked'`,
 or `'plain'` with `navigationAlign="content"`, the
-[desktop window](/docs/app-shell#a-desktop-window)), with no top bar or header,
+[desktop window](/docs/app-shell#a-desktop-window)), with no top bar or top toolbar,
 lays its panels out as [below](#panes-as-the-title-area), with one difference:
 
-- **While the sidebar is shown** it is at the corner, so the panels' headers
+- **While the sidebar is shown** it is at the corner, so the panels' top toolbars
   keep no room; each one along the window's top edge is still the window's
   toolbar row (52 on OxyOS, centred on the controls) and moves the window.
 - **Hidden by its dock**, the first panel is at the corner and keeps the room
@@ -201,7 +201,7 @@ without windows.
 
 As in a desktop mail or notes application with panes and no sidebar, each
 pane's toolbar is the window's title area. An `AppShell` with a panel layout
-and nothing of its own at the corner (no sidebar, no top bar, no header) hands
+and nothing of its own at the corner (no sidebar, no top bar, no top toolbar) hands
 the corner to its panels:
 
 - **The panels fill the window**, rather than a reading envelope centred in
@@ -221,25 +221,25 @@ the corner to its panels:
   `ContentPanel` takes per-corner radii from `surfaceStyle` for its clip and
   its material.
 - **The panel at the top leading corner** keeps the controls' room in its
-  header: `room.leading` less where the panel already starts (the frame's
+  top toolbar: `room.leading` less where the panel already starts (the frame's
   start inset).
-- **Every panel header along the window's top edge** is a drag region (side by
+- **Every panel top toolbar along the window's top edge** is a drag region (side by
   side, a deck, retained panels whose box touches the top). Stacked, only the
   top one is. A collapsed layout's shown panel is at the corner. A floating
   panel is a dialog: none.
-- **A layout `header`** spans the panels: it is the chrome, and the panels
+- **A layout `topToolbar`** spans the panels: it is the chrome, and the panels
   below it keep nothing.
 - The controls are drawn once, by the shell. Full screen: none of this; the
   frame, bars and corners are as without windows. `windowControls="overlay"`:
   no room, no drag, no toolbar geometry.
 
-The header is a panel route's `Screen` header (`header={<PageHeader …/>}`): the
+The top toolbar is a panel route's `Screen` top toolbar (`topToolbar={<TopToolbar …/>}`): the
 `Screen` makes its header slot the drag region (as chrome it takes the presses
-nothing inside takes, rather than letting them through) and `PageHeader` keeps
+nothing inside takes, rather than letting them through) and `TopToolbar` keeps
 the room inside its own bar, so its background runs under the controls. The
 room already holds the gap after the controls, so the bar starts at the larger
-of its side inset and the room; a centred title clears it too. A header of an
-application's own reads `useWindowHeaderRoom()`; a panel without a `Screen`
+of its side inset and the room; a centred title clears it too. A top toolbar of an
+application's own reads `useWindowTopToolbarRoom()`; a panel without a `Screen`
 reads it in its content and wraps its own toolbar in a `WindowDragRegion`.
 
 ### A `Screen` as the window
@@ -247,13 +247,13 @@ reads it in its content and wraps its own toolbar in a `WindowDragRegion`.
 A `Screen` that nothing else holds the corner for — no shell, no settings
 layout, no outer `Screen`, no dialog or sheet (`ScreenScope`) — is the window's
 content: it draws the controls in its corner (once; a `Screen` inside it is
-not at the corner) and its header is the chrome above, with the whole
+not at the corner) and its top toolbar is the chrome above, with the whole
 `room.leading`, the window's toolbar row at the window's top.
 
 Gates: `AppShellWindowPanels.test.tsx` (the toolbar row centred on the
 controls' centre line, the top frame inset 0 only for panes touching the top,
 the concentric top corners; split, deck, collapsed, stacked,
-retained, a layout header, a panel without a `Screen`, nested, beside a flush
+retained, a layout top toolbar, a panel without a `Screen`, nested, beside a flush
 sidebar shown and hidden by its dock (and a drawer-able or card sidebar keeping
 the corner), a `Screen` as the window, right to left, full screen without remounting the routes, and
 without the capability the same markup), `ScreenWindowChrome.web.test.tsx`

@@ -1,5 +1,5 @@
 /**
- * Does the floating `PageHeader` actually paint islands, and does the edge
+ * Does the floating `TopToolbar` actually paint islands, and does the edge
  * effect actually end in nothing?
  *
  * MEASUREMENT + EVIDENCE. Nothing here is imported by the library, and it is
@@ -12,12 +12,12 @@
  * Usage — start the Storybook DEV server first:
  *
  *   bun run storybook
- *   node scripts/verify-header-islands.mjs [--url http://localhost:6006] [--out docs/page-header-islands.png]
+ *   node scripts/verify-top-toolbar-islands.mjs [--url http://localhost:6006] [--out docs/top-toolbar-islands.png]
  *
  * ── THE FOUR MEASUREMENTS ───────────────────────────────────────────────────
  *
  * 1. ISLANDS, NOT A STRIP. Sample a horizontal line through the middle of the
- *    header. A strip is one colour all the way across; islands are two or more
+ *    top toolbar. A strip is one colour all the way across; islands are two or more
  *    runs of chrome separated by runs of whatever is behind them. Counted as
  *    the number of distinct RUNS, so "it looks separated" becomes a number.
  *
@@ -89,20 +89,20 @@ const CHROME = findChrome();
 
 /** Storybook ids of the stories this reads. */
 const STORIES = {
-  floating: 'blocks-page-header--floating',
+  floating: 'blocks-top-toolbar--floating',
   // The same islands over a PHOTOGRAPH, at rest — the scrim is `auto`, so at
   // scroll 0 it paints nothing and the capsule really is over the picture.
-  image: 'blocks-page-header--floating-over-image',
+  image: 'blocks-top-toolbar--floating-over-image',
   // `scrim="always"` over a page colour the theme did not pick, WITH the colour
-  // handed to the header — so the ramp is the page's own colour and vanishes.
-  colour: 'blocks-page-header--floating-over-colour',
+  // handed to the top toolbar — so the ramp is the page's own colour and vanishes.
+  colour: 'blocks-top-toolbar--floating-over-colour',
   // The same screen with the colour NOT handed over. It is the wrong way to
-  // configure a header and the only fixture in which the ramp's own shape is
+  // configure a top toolbar and the only fixture in which the ramp's own shape is
   // visible: a scrim in the page's colour is invisible against the page by
   // construction, so measuring its profile needs a backdrop it contrasts with.
-  mismatch: 'blocks-page-header--floating-over-colour&args=scrimColor:!undefined',
-  dark: 'blocks-page-header--floating&globals=theme:dark',
-  bar: 'blocks-page-header--bar',
+  mismatch: 'blocks-top-toolbar--floating-over-colour&args=scrimColor:!undefined',
+  dark: 'blocks-top-toolbar--floating&globals=theme:dark',
+  bar: 'blocks-top-toolbar--bar',
 };
 
 const VIEWPORT = { width: 900, height: 780, deviceScaleFactor: 1 };
@@ -114,7 +114,7 @@ async function openStory(browser, id) {
     waitUntil: 'networkidle0',
     timeout: 60_000,
   });
-  await page.waitForSelector('[data-testid="header"]', { timeout: 30_000 });
+  await page.waitForSelector('[data-testid="top-toolbar"]', { timeout: 30_000 });
   // The scrim and the islands are painted; give the blur a frame to land.
   await new Promise((resolve) => setTimeout(resolve, 600));
   return page;
@@ -190,16 +190,16 @@ function islandRuns(row, tol = 1) {
   return { runs: real.length, widths: real };
 }
 
-async function headerBox(page) {
+async function topToolbarBox(page) {
   return page.evaluate(() => {
-    const el = document.querySelector('[data-testid="header"]');
+    const el = document.querySelector('[data-testid="top-toolbar"]');
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   });
 }
 
 function fail(message) {
-  console.error(`[verify-header-islands] FAIL — ${message}`);
+  console.error(`[verify-top-toolbar-islands] FAIL — ${message}`);
   process.exitCode = 1;
 }
 
@@ -212,9 +212,9 @@ const browser = await puppeteer.launch({
 });
 
 try {
-  // ── 1 + 3 + 4: the floating header over a list ────────────────────────────
+  // ── 1 + 3 + 4: the floating top toolbar over a list ────────────────────────────
   const floating = await openStory(browser, STORIES.floating);
-  const box = await headerBox(floating);
+  const box = await topToolbarBox(floating);
   const rowY = Math.round(box.y + box.height / 2);
   const shot = await samples(floating, {
     left: Math.round(box.x + 2),
@@ -250,7 +250,7 @@ try {
   await floating.close();
 
   const overImage = await openStory(browser, STORIES.image);
-  const imageBox = await headerBox(overImage);
+  const imageBox = await topToolbarBox(overImage);
   const imageRowY = Math.round(imageBox.y + imageBox.height / 2);
   const onPhoto = await samples(overImage, {
     left: Math.round(imageBox.x + 34),
@@ -283,7 +283,7 @@ try {
   // backdrop, with no single-row step — is a property of the stop table, and it
   // is the same table either way.
   const mismatch = await openStory(browser, STORIES.mismatch);
-  const mismatchBox = await headerBox(mismatch);
+  const mismatchBox = await topToolbarBox(mismatch);
   const ramp = await samples(mismatch, {
     left: Math.round(mismatchBox.x + 6),
     right: Math.round(mismatchBox.x + 7),
@@ -309,11 +309,11 @@ try {
 
   // ── And the complementary property: a MATCHED scrim is invisible ──────────
   //
-  // The same header, the same `scrim="always"`, with the page colour handed
+  // The same top toolbar, the same `scrim="always"`, with the page colour handed
   // over. Over the page itself the ramp must paint nothing — that is what makes
   // it a fade of the CONTENT rather than a band across the screen.
   const matched = await openStory(browser, STORIES.colour);
-  const matchedBox = await headerBox(matched);
+  const matchedBox = await topToolbarBox(matched);
   const flat = await samples(matched, {
     left: Math.round(matchedBox.x + 6),
     right: Math.round(matchedBox.x + 7),
@@ -337,7 +337,7 @@ try {
   // only there is the most common way a dark island ends up invisible against
   // a dark page, and it is invisible in exactly the way a prop test cannot see.
   const darkPage = await openStory(browser, STORIES.dark);
-  const darkBox = await headerBox(darkPage);
+  const darkBox = await topToolbarBox(darkPage);
   const darkShot = await samples(darkPage, {
     left: Math.round(darkBox.x + 2),
     right: Math.round(darkBox.x + darkBox.width - 2),
@@ -357,7 +357,7 @@ try {
 
   // ── The control: `presentation="bar"` IS a strip ──────────────────────────
   const bar = await openStory(browser, STORIES.bar);
-  const barBox = await headerBox(bar);
+  const barBox = await topToolbarBox(bar);
   const barShot = await samples(bar, {
     left: Math.round(barBox.x + 2),
     right: Math.round(barBox.x + barBox.width - 2),
@@ -386,5 +386,5 @@ try {
   await browser.close();
 }
 
-for (const line of results) console.log(`[verify-header-islands] ${line}`);
-if (!process.exitCode) console.log('[verify-header-islands] ok');
+for (const line of results) console.log(`[verify-top-toolbar-islands] ${line}`);
+if (!process.exitCode) console.log('[verify-top-toolbar-islands] ok');

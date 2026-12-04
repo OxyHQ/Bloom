@@ -98,7 +98,7 @@
         "docs/compose-layouts.mdx",
         "docs/app-shell.mdx",
         "docs/screen.mdx",
-        "docs/page-header.mdx"
+        "docs/top-toolbar.mdx"
       ],
       "example": "docs/examples/workspace.tsx",
       "story": {
@@ -149,25 +149,25 @@
           }
         },
         {
-          "from": "@oxy.so/bloom/page-header",
-          "symbols": ["PageHeader"],
+          "from": "@oxy.so/bloom/top-toolbar",
+          "symbols": ["TopToolbar"],
           "conditions": {
             "react-native": {
-              "types": "./lib/typescript/module/page-header/index.d.ts",
-              "default": "./src/page-header/index.ts"
+              "types": "./lib/typescript/module/top-toolbar/index.d.ts",
+              "default": "./src/top-toolbar/index.ts"
             },
             "browser": {
-              "types": "./lib/typescript/module/page-header/index.web.d.ts",
-              "import": "./lib/module/page-header/index.web.js",
-              "require": "./lib/commonjs/page-header/index.web.js"
+              "types": "./lib/typescript/module/top-toolbar/index.web.d.ts",
+              "import": "./lib/module/top-toolbar/index.web.js",
+              "require": "./lib/commonjs/top-toolbar/index.web.js"
             },
             "import": {
-              "types": "./lib/typescript/module/page-header/index.d.ts",
-              "default": "./lib/module/page-header/index.js"
+              "types": "./lib/typescript/module/top-toolbar/index.d.ts",
+              "default": "./lib/module/top-toolbar/index.js"
             },
             "require": {
-              "types": "./lib/typescript/commonjs/page-header/index.d.ts",
-              "default": "./lib/commonjs/page-header/index.js"
+              "types": "./lib/typescript/commonjs/top-toolbar/index.d.ts",
+              "default": "./lib/commonjs/top-toolbar/index.js"
             }
           }
         },
@@ -292,25 +292,25 @@
           }
         },
         {
-          "from": "@oxy.so/bloom/page-header",
-          "symbols": ["PageHeader"],
+          "from": "@oxy.so/bloom/top-toolbar",
+          "symbols": ["TopToolbar"],
           "conditions": {
             "react-native": {
-              "types": "./lib/typescript/module/page-header/index.d.ts",
-              "default": "./src/page-header/index.ts"
+              "types": "./lib/typescript/module/top-toolbar/index.d.ts",
+              "default": "./src/top-toolbar/index.ts"
             },
             "browser": {
-              "types": "./lib/typescript/module/page-header/index.web.d.ts",
-              "import": "./lib/module/page-header/index.web.js",
-              "require": "./lib/commonjs/page-header/index.web.js"
+              "types": "./lib/typescript/module/top-toolbar/index.web.d.ts",
+              "import": "./lib/module/top-toolbar/index.web.js",
+              "require": "./lib/commonjs/top-toolbar/index.web.js"
             },
             "import": {
-              "types": "./lib/typescript/module/page-header/index.d.ts",
-              "default": "./lib/module/page-header/index.js"
+              "types": "./lib/typescript/module/top-toolbar/index.d.ts",
+              "default": "./lib/module/top-toolbar/index.js"
             },
             "require": {
-              "types": "./lib/typescript/commonjs/page-header/index.d.ts",
-              "default": "./lib/commonjs/page-header/index.js"
+              "types": "./lib/typescript/commonjs/top-toolbar/index.d.ts",
+              "default": "./lib/commonjs/top-toolbar/index.js"
             }
           }
         },
@@ -494,7 +494,7 @@
         "docs/compose-layouts.mdx",
         "docs/screen.mdx",
         "docs/list.mdx",
-        "docs/page-header.mdx"
+        "docs/top-toolbar.mdx"
       ],
       "example": "docs/examples/discovery.tsx",
       "story": {
@@ -545,25 +545,25 @@
           }
         },
         {
-          "from": "@oxy.so/bloom/page-header",
-          "symbols": ["PageHeader"],
+          "from": "@oxy.so/bloom/top-toolbar",
+          "symbols": ["TopToolbar"],
           "conditions": {
             "react-native": {
-              "types": "./lib/typescript/module/page-header/index.d.ts",
-              "default": "./src/page-header/index.ts"
+              "types": "./lib/typescript/module/top-toolbar/index.d.ts",
+              "default": "./src/top-toolbar/index.ts"
             },
             "browser": {
-              "types": "./lib/typescript/module/page-header/index.web.d.ts",
-              "import": "./lib/module/page-header/index.web.js",
-              "require": "./lib/commonjs/page-header/index.web.js"
+              "types": "./lib/typescript/module/top-toolbar/index.web.d.ts",
+              "import": "./lib/module/top-toolbar/index.web.js",
+              "require": "./lib/commonjs/top-toolbar/index.web.js"
             },
             "import": {
-              "types": "./lib/typescript/module/page-header/index.d.ts",
-              "default": "./lib/module/page-header/index.js"
+              "types": "./lib/typescript/module/top-toolbar/index.d.ts",
+              "default": "./lib/module/top-toolbar/index.js"
             },
             "require": {
-              "types": "./lib/typescript/commonjs/page-header/index.d.ts",
-              "default": "./lib/commonjs/page-header/index.js"
+              "types": "./lib/typescript/commonjs/top-toolbar/index.d.ts",
+              "default": "./lib/commonjs/top-toolbar/index.js"
             }
           }
         },
@@ -602,7 +602,7 @@
         "docs/compose-layouts.mdx",
         "docs/grid.mdx",
         "docs/chart-cards.mdx",
-        "docs/page-header.mdx"
+        "docs/top-toolbar.mdx"
       ],
       "example": "docs/examples/dashboard.tsx",
       "story": {
@@ -612,7 +612,7 @@
         "observedIndex": "Storybook /index.json, 2026-11-08",
         "title": "Templates/Home Dashboard"
       },
-      "choose": "ResponsiveGrid chooses columns from its local host and preserves children while resizing. Use chart cards for data encoding and shared HeaderActions for semantic action overflow.",
+      "choose": "ResponsiveGrid chooses columns from its local host and preserves children while resizing. Use chart cards for data encoding and shared ToolbarActions for semantic action overflow.",
       "avoid": "Do not switch keyed chart trees at window breakpoints or measure every card height in React. A data table keeps its own horizontal scroll region; do not shrink global control size to fit it.",
       "ownership": {
         "state": "Application owns data, navigation, permissions and persistence. Stable panel IDs preserve UI identity.",
@@ -672,25 +672,25 @@
           }
         },
         {
-          "from": "@oxy.so/bloom/page-header",
-          "symbols": ["PageHeader"],
+          "from": "@oxy.so/bloom/top-toolbar",
+          "symbols": ["TopToolbar"],
           "conditions": {
             "react-native": {
-              "types": "./lib/typescript/module/page-header/index.d.ts",
-              "default": "./src/page-header/index.ts"
+              "types": "./lib/typescript/module/top-toolbar/index.d.ts",
+              "default": "./src/top-toolbar/index.ts"
             },
             "browser": {
-              "types": "./lib/typescript/module/page-header/index.web.d.ts",
-              "import": "./lib/module/page-header/index.web.js",
-              "require": "./lib/commonjs/page-header/index.web.js"
+              "types": "./lib/typescript/module/top-toolbar/index.web.d.ts",
+              "import": "./lib/module/top-toolbar/index.web.js",
+              "require": "./lib/commonjs/top-toolbar/index.web.js"
             },
             "import": {
-              "types": "./lib/typescript/module/page-header/index.d.ts",
-              "default": "./lib/module/page-header/index.js"
+              "types": "./lib/typescript/module/top-toolbar/index.d.ts",
+              "default": "./lib/module/top-toolbar/index.js"
             },
             "require": {
-              "types": "./lib/typescript/commonjs/page-header/index.d.ts",
-              "default": "./lib/commonjs/page-header/index.js"
+              "types": "./lib/typescript/commonjs/top-toolbar/index.d.ts",
+              "default": "./lib/commonjs/top-toolbar/index.js"
             }
           }
         },

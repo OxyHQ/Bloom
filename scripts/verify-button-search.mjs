@@ -20,7 +20,7 @@ try {
       page.on('pageerror', (error) => errors.push(error.message));
       await page.setViewport({ width: 1000, height: 650, hasTouch: touch });
       await page.goto(
-        `${base}/iframe.html?id=blocks-page-header--floating&viewMode=story&globals=theme:${theme};material:contrast`,
+        `${base}/iframe.html?id=blocks-top-toolbar--floating&viewMode=story&globals=theme:${theme};material:contrast`,
         { waitUntil: 'domcontentloaded' },
       );
       await page.waitForSelector('[data-testid="header-back"]');
@@ -55,7 +55,7 @@ try {
       }
       await page.screenshot({ path: `${output}/buttons-${theme}-${touch}.png` });
       await page.goto(
-        `${base}/iframe.html?id=blocks-page-header--adaptive-search&viewMode=story&globals=theme:${theme}`,
+        `${base}/iframe.html?id=blocks-top-toolbar--adaptive-search&viewMode=story&globals=theme:${theme}`,
         { waitUntil: 'domcontentloaded' },
       );
       await page.waitForSelector('input[aria-label="Search notes"]', { visible: true });

@@ -6,7 +6,7 @@ several agents talk in one place; for a single assistant use
 [`AgentChat`](./agent-chat.mdx) or [`AiChat`](./ai-chat.mdx) (see
 [Building AI interfaces](./ai-overview.mdx)).
 
-The shared `PageHeader` centers an `AgentProfile`: a 56px agent avatar above a
+The shared `TopToolbar` centers an `AgentProfile`: a 56px agent avatar above a
 28px name capsule. The identity sets the header height; navigation and actions
 use Bloom's floating `Button.Group` islands.
 Press it to edit the active agent, or choose participants in a group chat. Long
@@ -85,14 +85,14 @@ the shared reveal drawer; the editor opens through its floating panel state belo
 its breakpoint. Dismissing either leaves the conversation mounted. The workspace
 does not create private drawers, swipe handlers or a replacement conversation.
 
-The conversation declares `Screen scroll="auto"`: its PageHeader is `header`,
-its ComposerPanel sits in `bottomBar` through PageFooter, and its transcript
+The conversation declares `Screen scroll="auto"`: its TopToolbar is `header`,
+its ComposerPanel sits in `bottomBar` through BottomToolbar, and its transcript
 uses ScreenScrollView. The shell owns the panel surface and available region;
 Screen owns the viewport, measured chrome clearance and scroll metrics.
 `bottomBarKeyboardBehavior="visible"` keeps the native composer available
 while its keyboard is open. The
 header's central AgentProfile retains its avatar reference for the measured
-journey. Avoid fixed header heights, another panel frame, a second scroll
+journey. Avoid fixed top toolbar heights, another panel frame, a second scroll
 container or independent safe-area padding.
 
 Panel IDs remain stable while selecting conversations or opening the editor.

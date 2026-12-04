@@ -13,7 +13,7 @@ try {
   const page = await browser.newPage();
   await page.setViewport({ width: 390, height: 844 });
   const url = new URL('iframe.html', process.env.STORYBOOK_URL ?? 'http://localhost:6014');
-  url.searchParams.set('id', 'blocks-page-header--reveal-after-content-heading');
+  url.searchParams.set('id', 'blocks-top-toolbar--reveal-after-content-heading');
   await page.goto(url.href, { waitUntil: 'networkidle0' });
   const offset = await page.$eval(
     '[data-testid="content-heading"]',
@@ -29,13 +29,13 @@ try {
     await page.evaluate((y) => window.scrollTo(0, y), scroll);
     await page.waitForFunction(
       (expected) => {
-        const title = document.querySelector('[data-testid="revealed-header-title-block"]');
+        const title = document.querySelector('[data-testid="revealed-top-toolbar-title-block"]');
         return title && Math.abs(Number(getComputedStyle(title).opacity) - expected) < 0.06;
       },
       {},
       opacity,
     );
-    const state = await page.$eval('[data-testid="revealed-header-title-block"]', (node) => ({
+    const state = await page.$eval('[data-testid="revealed-top-toolbar-title-block"]', (node) => ({
       opacity: getComputedStyle(node).opacity,
       hidden: node.getAttribute('aria-hidden'),
       text: node.textContent,

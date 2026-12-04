@@ -1,12 +1,12 @@
 import { Text } from 'react-native';
-import { PageHeader, PageHeaderTitleInput } from '@bloom/page-header';
+import { TopToolbar, TopToolbarTitleInput } from '@bloom/top-toolbar';
 import type { Cases } from '../support/cases';
 
 export const CASES: Cases = {
-  'PageHeader plain': () => <PageHeader title="Inbox" testID="h" />,
-  'PageHeader compact': () => <PageHeader title="Inbox" density="compact" onBack={() => {}} />,
-  'PageHeader navigation, loaded': () => (
-    <PageHeader
+  'TopToolbar plain': () => <TopToolbar title="Inbox" testID="h" />,
+  'TopToolbar compact': () => <TopToolbar title="Inbox" density="compact" onBack={() => {}} />,
+  'TopToolbar navigation, loaded': () => (
+    <TopToolbar
       title="Projects"
       subtitle="12 open"
       overline={<Text>Team</Text>}
@@ -17,13 +17,13 @@ export const CASES: Cases = {
       testID="h"
     />
   ),
-  'PageHeader with accessory': () => (
-    <PageHeader
+  'TopToolbar with accessory': () => (
+    <TopToolbar
       title="Board"
       accessory={<Text>12 records</Text>}
       border="always"
       presentation="bar"
     />
   ),
-  PageHeaderTitleInput: () => <PageHeaderTitleInput label="Title" value="Projects" />,
+  TopToolbarTitleInput: () => <TopToolbarTitleInput label="Title" value="Projects" />,
 };

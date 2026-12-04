@@ -168,13 +168,13 @@ its bounded web content boundary; consumers should use the shell's slot.
 
 A header that participates in layout answers this by existing: the content
 starts where the header ends, because they are siblings in a column. A header
-that **overlays** content — [`PageHeader`](/docs/page-header)'s
+that **overlays** content — [`TopToolbar`](/docs/top-toolbar)'s
 `placement="overlay"`, where the page scrolls under translucent islands —
 occupies no layout space at all, and the first item of the content lands
 underneath it.
 
 ```tsx
-// The chrome that parks there — PageHeader does this for you.
+// The chrome that parks there — TopToolbar does this for you.
 useClaimTopEdge(measuredHeight);
 
 // The content that has to clear it.
@@ -206,7 +206,7 @@ it never creates one. See [Compose application layouts](/docs/bloom/main/compose
 
 A screen has exactly one scroll owner, and the owner publishes its offset. Chrome
 reads it. Neither imports the other, so two panels side by side — each with its
-own header and its own scroller — resolve correctly, because the provider's
+own top toolbar and its own scroller — resolve correctly, because the provider's
 position in the tree is what pairs them.
 
 ```tsx
@@ -217,7 +217,7 @@ const onScroll = useAnimatedScrollHandler(
 );
 
 <ScrollOffsetProvider value={scrollY}>
-  <PageHeader title="Inbox" />
+  <TopToolbar title="Inbox" />
   <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16}>…</Animated.ScrollView>
 </ScrollOffsetProvider>
 ```
@@ -229,7 +229,7 @@ would re-render every consumer per frame, which is precisely the cost this
 avoids — the same reasoning as the section below.
 
 For ordinary routes, Screen and ScreenScrollView supply this ownership.
-PageHeader first resolves an explicit offset, HeaderDock, ScrollMetrics or Screen
+TopToolbar first resolves an explicit offset, ToolbarDock, ScrollMetrics or Screen
 before this low-level provider. Without any owner, it falls back to `window.scrollY`
 on web and rests on native. That default is right for exactly one layout — a web page whose document
 *is* the scroller — and silently wrong for a desktop panel and for every native
@@ -250,7 +250,7 @@ contracts cross it, and neither failure has an error in it:
 
 ```tsx
 <ScreenScope>
-  <PageHeader title="Edit listing" onBack={close} />
+  <TopToolbar title="Edit listing" onBack={close} />
   <ScrollView contentContainerStyle={{ paddingTop: useTopEdgeInset() }}>…</ScrollView>
 </ScreenScope>
 ```
@@ -315,23 +315,23 @@ on a real layout pass.
 
 ### Header and sticky section docking
 
-`HeaderDockProvider` pairs one `PageHeader` with one `StickySection`. Give it the
+`ToolbarDockProvider` pairs one `TopToolbar` with one `StickySection`. Give it the
 existing scroll owner's `SharedValue`, or place it inside `Screen`; it adds no
 scroll listener. The provider scopes measured top-edge claims to this screen.
 
 ```tsx
-import { HeaderDockProvider, StickySection, useHeaderDockInset } from '@oxy.so/bloom/layout';
-import { PageHeader } from '@oxy.so/bloom/page-header';
+import { ToolbarDockProvider, StickySection, useToolbarDockInset } from '@oxy.so/bloom/layout';
+import { TopToolbar } from '@oxy.so/bloom/top-toolbar';
 
-<HeaderDockProvider scrollY={scrollPosition}>
-  <PageHeader placement="overlap" title="Profile" titleReveal="onDock" />
+<ToolbarDockProvider scrollY={scrollPosition}>
+  <TopToolbar placement="overlap" title="Profile" titleReveal="onDock" />
   <ProfileSummary />
   <StickySection><ProfileTabs /></StickySection>
   <ProfileContent />
-</HeaderDockProvider>
+</ToolbarDockProvider>
 ```
 
-On web, `overlap` keeps the measured header sticky while allowing the following
+On web, `overlap` keeps the measured top toolbar sticky while allowing the following
 banner to begin behind it. `StickySection` measures its normal-flow position and
 docks below that header, including `ContentPanel`'s viewport inset. Both paint
 the inherited surface fill; the header's scrim becomes an opaque matching fill
@@ -340,7 +340,7 @@ needed. A section must be in the same scroll owner as its provider's scroll valu
 
 On native, the **list owns stickiness**. `StickySection` stays in normal flow;
 pass its list-content Y as `offset` (usually the measured list header height).
-Inside the provider, `useHeaderDockInset()` returns the measured header height
+Inside the provider, `useToolbarDockInset()` returns the measured top toolbar height
 for an overlapping header, or zero for an inline header already above the list.
 Pass that number to a list's supported sticky-header offset, for example
 FlashList's `stickyHeaderConfig.offset`. Keep `stickyHeaderIndices` on the list.
@@ -377,9 +377,9 @@ scroll owners in the `KeyboardReveal` story.
 
 ```tsx
 <ScrollMetricsProvider>
-  <PageHeader title="Conversation" placement="overlay" scrim="auto" />
+  <TopToolbar title="Conversation" placement="overlay" scrim="auto" />
   <ScrollArea contentContainerStyle={contentStyle}>{messages}</ScrollArea>
-  <PageFooter actions={replyActions} scrim="auto" />
+  <BottomToolbar actions={replyActions} scrim="auto" />
 </ScrollMetricsProvider>
 ```
 
@@ -501,7 +501,7 @@ metrics, header actions and route restoration from the underlying page.
 `Toolbar` composes a horizontal `ScrollArea` for its children and a fixed
 `actions` slot. As the container narrows, tools remain reachable by scrolling and
 the primary action remains visible. An optional `accessory` renders a secondary
-row below both. Use it in `PageHeader.accessory`; Screen measures the entire
+row below both. Use it in `TopToolbar.accessory`; Screen measures the entire
 header, including wrapped summaries, without a consumer height calculation.
 
 ```tsx
@@ -603,7 +603,7 @@ function Tab({ tab, current, publish }) {
 
 `useContentSafeAreaInsets()` returns physical insets minus the edges already owned
 by the enclosing AppShell frame/navigation. Use it for custom inline layout that
-must clear a device edge. Shared PageHeader/Screen ownership already observes this
+must clear a device edge. Shared TopToolbar/Screen ownership already observes this
 contract; applications should prefer those owners over calculating padding.
 Independent `ScreenScope` surfaces reset the consumed-edge claim. Bounded regions
 that create a new scroll/chrome scope inside the same frame use `inheritSafeArea`.

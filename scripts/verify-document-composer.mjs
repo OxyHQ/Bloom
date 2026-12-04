@@ -12,7 +12,7 @@ try {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(
-    `${process.argv[2] || 'http://localhost:6006'}/iframe.html?id=page-footer-contracts--document-composer&viewMode=story`,
+    `${process.argv[2] || 'http://localhost:6006'}/iframe.html?id=bottom-toolbar-contracts--document-composer&viewMode=story`,
   );
   const footer = page.getByTestId('document-footer');
   await footer.waitFor({ timeout: 120000 });

@@ -42,17 +42,17 @@ try {
         count: owners.length,
         side: side.getBoundingClientRect().toJSON(),
         owner: owner.getBoundingClientRect().toJSON(),
-        headerInside:
-          !side.querySelector('[data-testid$="-fixed-header"]') ||
-          owner.contains(side.querySelector('[data-testid$="-fixed-header"]')),
-        footerInside:
-          !side.querySelector('[data-testid$="-sticky-footer"]') ||
-          owner.contains(side.querySelector('[data-testid$="-sticky-footer"]')),
+        topToolbarInside:
+          !side.querySelector('[data-testid$="-fixed-top-toolbar"]') ||
+          owner.contains(side.querySelector('[data-testid$="-fixed-top-toolbar"]')),
+        bottomToolbarInside:
+          !side.querySelector('[data-testid$="-sticky-bottom-toolbar"]') ||
+          owner.contains(side.querySelector('[data-testid$="-sticky-bottom-toolbar"]')),
       };
     });
     assert.equal(measurement.count, 1, story + ' must own exactly one scroll viewport');
     assert(
-      measurement.headerInside && measurement.footerInside,
+      measurement.topToolbarInside && measurement.bottomToolbarInside,
       story + ' chrome belongs inside the viewport',
     );
     assert(
@@ -103,7 +103,7 @@ try {
         '[role="complementary"] [data-bloom-scroll-area]',
         (n) => n.scrollTop,
       );
-      assert(moved > 0, story + ' wheel over header must scroll whole sidebar');
+      assert(moved > 0, story + ' wheel over top toolbar must scroll whole sidebar');
       scrollStyleReads = await page.evaluate(() => {
         window.getComputedStyle = window.sidebarOriginalStyle;
         return window.sidebarPaintStyleReads;
@@ -118,21 +118,24 @@ try {
         (n) => (n.scrollTop = n.scrollHeight),
       );
       await new Promise((r) => setTimeout(r, 100));
-      const footerPoint = await page.$eval(
+      const bottomToolbarPoint = await page.$eval(
         '[role="complementary"] [data-bloom-scroll-area]',
         (n) => {
           const r = n.getBoundingClientRect();
           return { x: r.left + r.width / 2, y: r.bottom - 8, offset: n.scrollTop };
         },
       );
-      await page.mouse.move(footerPoint.x, footerPoint.y);
+      await page.mouse.move(bottomToolbarPoint.x, bottomToolbarPoint.y);
       await page.mouse.wheel({ deltaY: -100 });
       await new Promise((r) => setTimeout(r, 250));
       const back = await page.$eval(
         '[role="complementary"] [data-bloom-scroll-area]',
         (n) => n.scrollTop,
       );
-      assert(back < footerPoint.offset, story + ' wheel over footer must scroll same owner');
+      assert(
+        back < bottomToolbarPoint.offset,
+        story + ' wheel over bottom toolbar must scroll same owner',
+      );
       await page.$eval(
         '[role="complementary"] [data-bloom-scroll-area]',
         (n) => (n.scrollTop = 70),

@@ -108,7 +108,7 @@ scrolling does not snap between groups.
 `ProjectBoard` uses one canvas in its ticket and controlled modes: the original
 columns and card material, interaction controller, Gesture Handler recognizer,
 measured presence animation and Reanimated landing overlay. `variant="embedded"`
-hides the template header while preserving the existing panel deck, PageHeader,
+hides the template header while preserving the existing panel deck, TopToolbar,
 column scrolling, card material and layout behavior from the ticket board. Render slots supply product-owned content without
 converting records into tickets. There is no separate board component or HTML
 drag engine.
@@ -144,7 +144,7 @@ their `ScreenScrollView` column scrollers for edge auto-scroll. The
 viewport also reveals newly created tickets without consumer width arithmetic.
 `fillColumns` shares spare room through the deck. Optional `onColumnOrderChange`
 enables controlled column reordering; omit it when the product does not persist
-column order. `renderColumnHeader` supplies the PageHeader title content and
+column order. `renderColumnHeader` supplies the TopToolbar title content and
 `renderColumnActions` supplies its actions.
 
 ## Ticket template
@@ -181,12 +181,12 @@ uses AppShell for navigation, the responsive drawer and outer insets; it no long
 implements an independent sidebar-width or drawer-animation engine. Column widths
 start at 273px, and the compositor shares spare room through positive span when
 fill-columns is selected. ScreenScrollView binds column content to the same
-measured header clearance and vertical viewport.
+measured top toolbar clearance and vertical viewport.
 
 Columns retain their flat secondary fill, hover fill and 20px corners through
 `chrome="none"`, `surfaceStyle`, `surfaceColor` and a local
-`BloomScope panelRadius={20}`. Their PageHeaders use `density="compact"` (32pt
-minimum, 12pt side inset); larger controls and text can grow the measured header.
+`BloomScope panelRadius={20}`. Their TopToolbars use `density="compact"` (32pt
+minimum, 12pt side inset); larger controls and text can grow the measured top toolbar.
 This is a surface choice, not a second frame or inverse corner mask.
 
 Column grips use the compositor’s shared reorder contract, including keyboard

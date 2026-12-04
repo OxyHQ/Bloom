@@ -7,7 +7,7 @@ import {
   usePanelSessionState,
 } from './.source/app-shell';
 import { Screen } from './.source/screen';
-import { PageHeader } from './.source/page-header';
+import { TopToolbar } from './.source/top-toolbar';
 import { Textarea } from './.source/textarea';
 import { Button } from './.source/button';
 import { Text } from './.source/typography';
@@ -37,7 +37,7 @@ function Draft({
   return (
     <Screen
       kind="form"
-      header={<PageHeader title="Inspector draft" actions={<DetailDialogLab />} />}
+      header={<TopToolbar title="Inspector draft" actions={<DetailDialogLab />} />}
     >
       <View className="gap-4 p-4">
         <Button testID="native-session-adapt" onPress={adapt} disabled={pending}>
@@ -124,7 +124,7 @@ export function PanelSessionLab() {
             role: 'main',
             minHeight: 100,
             content: (
-              <Screen header={<PageHeader title="Session continuity" />}>
+              <Screen header={<TopToolbar title="Session continuity" />}>
                 <Button testID="native-session-open" onPress={() => setOpen(true)}>
                   Open inspector
                 </Button>

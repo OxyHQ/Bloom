@@ -49,7 +49,7 @@ This page is generated from `packages/bloom-language/spec/language.json` and the
 | [connectionStatus](#connectionstatus) | `ConnectionStatus` | `@oxy.so/bloom-language/overlays` |
 | [menuContent](#menucontent) |  |  |
 | [menuActions](#menuactions) |  |  |
-| [header](#header) | `Header` | `@oxy.so/bloom-language` |
+| [topToolbar](#toptoolbar) | `TopToolbar` | `@oxy.so/bloom-language` |
 | [bottomBar](#bottombar) | `BottomBar` | `@oxy.so/bloom-language` |
 | [tab](#tab) | `Tab` | `@oxy.so/bloom-language` |
 | [action](#action) | `Action` | `@oxy.so/bloom-language` |
@@ -117,7 +117,7 @@ This page is generated from `packages/bloom-language/spec/language.json` and the
 | [destination](#destination) | `Destination` | `@oxy.so/bloom-language/router` |
 | [toolbarView](#toolbarview) | `Toolbar` | `@oxy.so/bloom-language` |
 | [stickySection](#stickysection) | `StickySection` | `@oxy.so/bloom-language` |
-| [pageFooter](#pagefooter) | `PageFooter` | `@oxy.so/bloom-language` |
+| [bottomToolbar](#bottomtoolbar) | `BottomToolbar` | `@oxy.so/bloom-language` |
 | [scrollArea](#scrollarea) | `ScrollArea` | `@oxy.so/bloom-language` |
 | [scrollSurface](#scrollsurface) | `ScrollSurface` | `@oxy.so/bloom-language` |
 | [autoHideBar](#autohidebar) | `AutoHideBar` | `@oxy.so/bloom-language` |
@@ -266,8 +266,8 @@ This page is generated from `packages/bloom-language/spec/language.json` and the
 | [aiChatUserMessage](#aichatusermessage) | `AiChatUserMessage` | `@oxy.so/bloom-language/ai-chat` |
 | [aiChatAssistantMessage](#aichatassistantmessage) | `AiChatAssistantMessage` | `@oxy.so/bloom-language/ai-chat` |
 | [aiChatMessageLine](#aichatmessageline) | `AiChatMessageLine` | `@oxy.so/bloom-language/ai-chat` |
-| [aiChatHeader](#aichatheader) | `AiChatHeader` | `@oxy.so/bloom-language/ai-chat` |
-| [aiChatMobileHeader](#aichatmobileheader) | `AiChatMobileHeader` | `@oxy.so/bloom-language/ai-chat` |
+| [aiChatTopToolbar](#aichattoptoolbar) | `AiChatTopToolbar` | `@oxy.so/bloom-language/ai-chat` |
+| [aiChatMobileTopToolbar](#aichatmobiletoptoolbar) | `AiChatMobileTopToolbar` | `@oxy.so/bloom-language/ai-chat` |
 | [aiChatCodePanel](#aichatcodepanel) | `AiChatCodePanel` | `@oxy.so/bloom-language/ai-chat` |
 | [aiChatGalleryPanel](#aichatgallerypanel) | `AiChatGalleryPanel` | `@oxy.so/bloom-language/ai-chat` |
 | [statCard](#statcard) | `StatCard` | `@oxy.so/bloom-language/stat-cards` |
@@ -290,7 +290,7 @@ This page is generated from `packages/bloom-language/spec/language.json` and the
 | [chatBackground](#chatbackground) | `ChatBackground` | `@oxy.so/bloom-language/chat` |
 | [chatDateHeader](#chatdateheader) | `ChatDateHeader` | `@oxy.so/bloom-language/chat` |
 | [chatEmptyState](#chatemptystate) | `ChatEmptyState` | `@oxy.so/bloom-language/chat` |
-| [chatHeader](#chatheader) | `ChatHeader` | `@oxy.so/bloom-language/chat` |
+| [chatTopToolbar](#chattoptoolbar) | `ChatTopToolbar` | `@oxy.so/bloom-language/chat` |
 | [chatInfoPanel](#chatinfopanel) | `ChatInfoPanel` | `@oxy.so/bloom-language/chat` |
 | [pinnedMessageBar](#pinnedmessagebar) | `PinnedMessageBar` | `@oxy.so/bloom-language/chat` |
 | [scrollToBottomButton](#scrolltobottombutton) | `ScrollToBottomButton` | `@oxy.so/bloom-language/chat` |
@@ -973,8 +973,8 @@ Modifiers:
 - [`.dismissOnBackdrop()`](bloom-language-modifiers.mdx#dismissonbackdrop) `(value: boolean)`: `false`: a press on the backdrop does not dismiss it.
 - [`.scrollable()`](bloom-language-modifiers.mdx#scrollable) `(value?: boolean)`: Its content scrolls when it is taller than the dialog.
 - [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
-- [`.header()`](bloom-language-modifiers.mdx#header) `(value: DialogHeaderConfig)`: Bloom's dialog header: a collapsing title, its slots and its layout.
-- [`.footer()`](bloom-language-modifiers.mdx#footer) `(content: Child)`: A view pinned under the content (Bloom's `footer`).
+- [`.topToolbar()`](bloom-language-modifiers.mdx#toptoolbar) `(value: DialogHeaderConfig)`: Bloom's dialog top toolbar: a collapsing title, its slots and its layout.
+- [`.bottomToolbar()`](bloom-language-modifiers.mdx#bottomtoolbar) `(content: Child)`: A view pinned under the content (Bloom's `bottomToolbar`).
 - [`.page()`](bloom-language-modifiers.mdx#page) `(value: DialogScreenFrame)`: A page of a dialog that navigates (Bloom's `frame`: its key, header and travel).
 - [`.frame()`](bloom-language-modifiers.mdx#frame) `(value: DialogFrame)`: Its width and its ceiling.
 - [`.padding()`](bloom-language-modifiers.mdx#padding) `(value: SpaceToken)` (here: [space](bloom-language-tokens.mdx#space)): The padding around its content (Bloom's `contentPadding`).
@@ -1032,9 +1032,9 @@ Takes only the modifiers above (no universal modifiers).
 
 Takes only the modifiers above (no universal modifiers).
 
-### `header`
+### `topToolbar`
 
-- `Header(title?: string | ViewNode)`: The page header, or the navigation bar (`.presentation('navigation')`), titled `title`: a text, or a view drawn in the title's place as it is.
+- `TopToolbar(title?: string | ViewNode)`: The top toolbar, or the navigation bar (`.presentation('navigation')`), titled `title`: a text, or a view drawn in the title's place as it is.
 
 Imported from `@oxy.so/bloom-language`.
 
@@ -1047,17 +1047,17 @@ Modifiers:
 - [`.onBack()`](bloom-language-modifiers.mdx#onback) `(value: (() => void) | null | undefined)`: The back button's action; `null` shows none (a top-level destination).
 - [`.navigationBarBackButtonHidden()`](bloom-language-modifiers.mdx#navigationbarbackbuttonhidden) `(hidden?: boolean)`: Hides the back button when `hidden` (SwiftUI's name; `.onBack(null)`); `false` leaves it.
 - [`.scrollEdge()`](bloom-language-modifiers.mdx#scrolledge) `(value: ScrollEdge)`: How the edge meets the content under it: `auto` fades in as it scrolls.
-- [`.scrollY()`](bloom-language-modifiers.mdx#scrolly) `(value: ScrollOffset | undefined)`: The page's scroll offset, when the header is not in a Bloom `Screen`.
-- [`.presentation()`](bloom-language-modifiers.mdx#presentation) `(value: HeaderPresentation)`: `floating` (default) islands, a `bar`, or the compact `navigation` bar.
+- [`.scrollY()`](bloom-language-modifiers.mdx#scrolly) `(value: ScrollOffset | undefined)`: The page's scroll offset, when the top toolbar is not in a Bloom `Screen`.
+- [`.presentation()`](bloom-language-modifiers.mdx#presentation) `(value: TopToolbarPresentation)`: `floating` (default) islands, a `bar`, or the compact `navigation` bar.
 - [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
 - [`.headingLevel()`](bloom-language-modifiers.mdx#headinglevel) `(value: HeadingLevel)`: The title's heading level (the web's `aria-level`); 1 by default. The system bar has none.
 - [`.backLabel()`](bloom-language-modifiers.mdx#backlabel) `(value: string | undefined)`: The back button's name for assistive technology; Bloom's "Back" by default.
-- [`.inPage()`](bloom-language-modifiers.mdx#inpage) `(value?: boolean)`: Bloom's `PageHeader` on iOS too, even in a native stack (no system bar).
+- [`.inPage()`](bloom-language-modifiers.mdx#inpage) `(value?: boolean)`: Bloom's `TopToolbar` on iOS too, even in a native stack (no system bar).
 - [`.safeArea()`](bloom-language-modifiers.mdx#safearea) `(value?: boolean)`: Pads its top by the safe-area inset (Bloom's default: on native, not on the web).
 - [`.titleAlign()`](bloom-language-modifiers.mdx#titlealign) `(value: TitleAlign)`: The title after the back button (`start`, the default) or centred on the bar.
-- [`.search()`](bloom-language-modifiers.mdx#search) `(value: Child)`: The header allocates the row when a collapsible search opens.
+- [`.search()`](bloom-language-modifiers.mdx#search) `(value: Child)`: The top toolbar allocates the row when a collapsible search opens.
 - [`.accessory()`](bloom-language-modifiers.mdx#accessory) `(value: Child)`
-- [`.tone()`](bloom-language-modifiers.mdx#tone) `(value: HeaderTone)`: `onImage`: light title and text over media.
+- [`.tone()`](bloom-language-modifiers.mdx#tone) `(value: TopToolbarTone)`: `onImage`: light title and text over media.
 - [`.scrimColor()`](bloom-language-modifiers.mdx#scrimcolor) `(value: ColorToken | AppToken<'color'>)`: A colour role (painted from the theme, at an opacity too), or an app's own colour as written.
 - [`.scrimFalloff()`](bloom-language-modifiers.mdx#scrimfalloff) `(value: ScrimFalloff)`
 - [`.titleReveal()`](bloom-language-modifiers.mdx#titlereveal) `(value: TitleReveal)`: When the title shows: `auto` (default), `always`, `onScroll`, `onDock`.
@@ -1497,40 +1497,40 @@ Modifiers:
 
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`
 - [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`: On a `screen()` body's root, the screen's own name; elsewhere it names nothing.
-- [`.title()`](bloom-language-modifiers.mdx#title) `(value: string)`: The screen's title: the navigation bar's on iOS, the page header's elsewhere.
+- [`.title()`](bloom-language-modifiers.mdx#title) `(value: string)`: The screen's title: the navigation bar's on iOS, the top toolbar's elsewhere.
 - [`.titleDisplay()`](bloom-language-modifiers.mdx#titledisplay) `(value: TitleDisplay)`: `large`: the large title that folds into the bar as the page scrolls; `inline` (default).
 - [`.subtitle()`](bloom-language-modifiers.mdx#subtitle) `(value: string | undefined)`
-- [`.header()`](bloom-language-modifiers.mdx#header) `(value: ScreenHeader)`: The screen's header: a presentation of its title and toolbar (`floating`, the default, `bar` or `navigation`), `false` for none, or a header node of its own (drawn in the page on every platform).
-- [`.toolbar()`](bloom-language-modifiers.mdx#toolbar) `(...value: Child[])`: The header's trailing items, in reading order.
-- [`.toolbarLeading()`](bloom-language-modifiers.mdx#toolbarleading) `(...value: Child[])`: The header's leading items, after the back button.
+- [`.topToolbar()`](bloom-language-modifiers.mdx#toptoolbar) `(value: ScreenTopToolbar)`: The screen's top toolbar: a presentation of its title and toolbar (`floating`, the default, `bar` or `navigation`), `false` for none, or a top toolbar node of its own (drawn in the page on every platform).
+- [`.toolbar()`](bloom-language-modifiers.mdx#toolbar) `(...value: Child[])`: The top toolbar's trailing items, in reading order.
+- [`.toolbarLeading()`](bloom-language-modifiers.mdx#toolbarleading) `(...value: Child[])`: The top toolbar's leading items, after the back button.
 - [`.onBack()`](bloom-language-modifiers.mdx#onback) `(value: (() => void) | null | undefined)`: The back button's action; `null` shows none (a top-level destination).
 - [`.navigationBarBackButtonHidden()`](bloom-language-modifiers.mdx#navigationbarbackbuttonhidden) `(hidden?: boolean)`: Hides the back button when `hidden` (SwiftUI's name; `.onBack(null)`); `false` leaves it.
 - [`.backLabel()`](bloom-language-modifiers.mdx#backlabel) `(value: string | undefined)`: The back button's name for assistive technology; Bloom's "Back" by default.
 - [`.headingLevel()`](bloom-language-modifiers.mdx#headinglevel) `(value: HeadingLevel)`: The title's heading level (the web's `aria-level`); 1 by default.
-- [`.footer()`](bloom-language-modifiers.mdx#footer) `(content: Child, options?: ScreenFooter)`: The screen's own bar at its foot (a reply composer), over or under its content.
+- [`.bottomToolbar()`](bloom-language-modifiers.mdx#bottomtoolbar) `(content: Child, options?: ScreenBottomToolbar)`: The screen's own bar at its foot (a reply composer), over or under its content.
 - [`.sheet()`](bloom-language-modifiers.mdx#sheet) `(open: boolean, content: () => Child, options?: SheetOptions)`: A sheet over the screen while `open`: Bloom's Dialog, from the bottom and centred from `md`.
 - [`.onReselect()`](bloom-language-modifiers.mdx#onreselect) `(value: (() => void) | undefined)`: Pressing the screen's destination while it is in front (after it scrolled back to the top).
 - [`.screenKind()`](bloom-language-modifiers.mdx#screenkind) `(value: ScreenKind)`: What the screen's body is (Bloom `Screen`'s `kind`): `document`, `form`, `collection`, `table` or `canvas`. A collection or a table scrolls by its own list (`content`), a canvas does not scroll (`none`).
 - [`.screenScroll()`](bloom-language-modifiers.mdx#screenscroll) `(value: ScreenScroll)`: Who scrolls the screen: `auto` (default) its own viewport, `content` the list in it (a `ScrollView`), `none` a bounded canvas the chrome sits around.
 - [`.documentScroll()`](bloom-language-modifiers.mdx#documentscroll) `(value?: boolean)`: Web: the window scrolls the page, and the chrome stays sticky in its column.
-- [`.headerPlacement()`](bloom-language-modifiers.mdx#headerplacement) `(value: ChromePlacement)`: `overlay`: the header paints over the content and reserves no room; `inset` by default.
-- [`.scrollEdge()`](bloom-language-modifiers.mdx#scrolledge) `(value: ScrollEdge)`: How the screen's header meets the content scrolled under it: `auto` fades it in as the page scrolls.
-- [`.underlay()`](bloom-language-modifiers.mdx#underlay) `(value: Child)`: A layer behind the whole screen, header and footer included, never interactive (a wallpaper).
+- [`.topToolbarPlacement()`](bloom-language-modifiers.mdx#toptoolbarplacement) `(value: ChromePlacement)`: `overlay`: the top toolbar paints over the content and reserves no room; `inset` by default.
+- [`.scrollEdge()`](bloom-language-modifiers.mdx#scrolledge) `(value: ScrollEdge)`: How the screen's top toolbar meets the content scrolled under it: `auto` fades it in as the page scrolls.
+- [`.underlay()`](bloom-language-modifiers.mdx#underlay) `(value: Child)`: A layer behind the whole screen, top toolbar and bottom toolbar included, never interactive (a wallpaper).
 - [`.floatingAction()`](bloom-language-modifiers.mdx#floatingaction) `(content: Child, options?: FloatingActionOptions)`: The screen's own floating action (a `FAB`): the content pads its end clear of it, and the shell's steps aside.
 - [`.contentClearance()`](bloom-language-modifiers.mdx#contentclearance) `(value: SpaceToken)`: The room the content keeps above the screen's bottom chrome; Bloom's 16 by default.
 - [`.navigationScope()`](bloom-language-modifiers.mdx#navigationscope) `(value: NavigationScope)`: `isolated` keeps the shell's collapse and navigation motion out of a modal screen; `inherit` by default.
 - [`.colorPreset()`](bloom-language-modifiers.mdx#colorpreset) `(value: ColorPreset)`: The screen's own colour recipe, one of Bloom's presets (Bloom `Screen`'s `colorPreset`): its content, its panel and the shell around it, restored when it leaves.
 - [`.seed()`](bloom-language-modifiers.mdx#seed) `(value: string)`: The screen's colours from one RGB seed (`#rrggbb`, Bloom `Screen`'s `seed`, a colour the person chose): over `colorPreset`, the roles from Bloom's colour engine.
 - [`.screenActive()`](bloom-language-modifiers.mdx#screenactive) `(value?: boolean)`: Whether the screen is in front (Bloom `Screen`'s `active`): a retained screen (`false`) drives no scroll, chrome or reselect. `true` by default.
-- [`.replacesBottomBar()`](bloom-language-modifiers.mdx#replacesbottombar) `(value?: boolean)`: The screen's own bar takes the place of the app's bottom bar (Bloom `Screen`'s `replacesBottomBar`): a post's reply prompt with the tabs docked beside it. While the screen is in front the app's bar steps aside in one cut, on the UI thread, from the screen's first frame (before a footer that waits for the push to end mounts). `true` by default.
-- [`.screenBackground()`](bloom-language-modifiers.mdx#screenbackground) `(value: InkToken)`: The screen's own fill, behind its header and content (Bloom `Screen`'s `style.backgroundColor`, the surface its chrome is painted for): a role, which Bloom's theme gives as its colour, or an app colour (a reel's black).
+- [`.replacesBottomBar()`](bloom-language-modifiers.mdx#replacesbottombar) `(value?: boolean)`: The screen's own bar takes the place of the app's bottom bar (Bloom `Screen`'s `replacesBottomBar`): a post's reply prompt with the tabs docked beside it. While the screen is in front the app's bar steps aside in one cut, on the UI thread, from the screen's first frame (before a bottom toolbar that waits for the push to end mounts). `true` by default.
+- [`.screenBackground()`](bloom-language-modifiers.mdx#screenbackground) `(value: InkToken)`: The screen's own fill, behind its top toolbar and content (Bloom `Screen`'s `style.backgroundColor`, the surface its chrome is painted for): a role, which Bloom's theme gives as its colour, or an app colour (a reel's black).
 - [`.reselectTop()`](bloom-language-modifiers.mdx#reselecttop) `(isAtTop: () => boolean, scrollToTop: () => void)`: Where the top is for a screen that drives its own scroll (a reel, whose top is its first slide), and how to go back there: reselecting it away from the top calls `scrollToTop`, and at the top `.onReselect()` (Bloom `Screen`'s `reselect`, its `isAtTop` and `scrollToTop`). Without it the scroller in front answers.
-- [`.initialHeaderHeight()`](bloom-language-modifiers.mdx#initialheaderheight) `(value: SpaceToken)`: The header's height before it measures itself (Bloom `Screen`'s `headerHeight`, safe area included).
-- [`.initialFooterHeight()`](bloom-language-modifiers.mdx#initialfooterheight) `(value: SpaceToken)`: The footer's height before it measures itself (Bloom `Screen`'s `bottomBarHeight`, safe area included).
+- [`.initialTopToolbarHeight()`](bloom-language-modifiers.mdx#initialtoptoolbarheight) `(value: SpaceToken)`: The top toolbar's height before it measures itself (Bloom `Screen`'s `topToolbarHeight`, safe area included).
+- [`.initialBottomToolbarHeight()`](bloom-language-modifiers.mdx#initialbottomtoolbarheight) `(value: SpaceToken)`: The bottom toolbar's height before it measures itself (Bloom `Screen`'s `bottomBarHeight`, safe area included).
 - [`.colorScope()`](bloom-language-modifiers.mdx#colorscope) `(mode: ColorScopeMode | undefined)`: The screen in a colour scheme of its own (Bloom's `BloomColorScope`, its `mode`, around the Screen with `asChild`): a dark reel or camera over a light app. `undefined` is the app's scheme, the scope still drawn, so a scheme that changes at render never remounts the screen.
 - [`.keyboardAvoiding()`](bloom-language-modifiers.mdx#keyboardavoiding) `(fill?: FlexName)`: The screen kept above the keyboard: React Native's `KeyboardAvoidingView` around it, filling, padded on iOS and resized elsewhere, as React Native recommends. SwiftUI avoids the keyboard by default; React Native does not. It fills with React Native's `flex: 1`, or with a flex token (`'1'` is Tailwind's `flex-1`, `flex: 1 1 0%`, as `.flex()` writes it).
-- [`.provider()`](bloom-language-modifiers.mdx#provider) `(component: ScreenProvider | undefined)` or `(component: ComponentType<P & { children?: ReactNode }> | undefined, props: P)`: A provider around the screen (a React component that draws its children: Bloom's `HeaderDockProvider`, an app's own context the screen's header and content share), with the props it takes besides its children. `undefined` draws none: a provider only some people get (`supervised ? undefined : AskProvider`), the screen drawn again inside it when that changes, as JSX that wraps an element in a branch is. Each of these three wraps what the root's modifiers before it drew, in chain order, as SwiftUI's modifiers do: the last one is outermost.
-- [`.ownScreen()`](bloom-language-modifiers.mdx#ownscreen) `(value?: boolean)`: The root is a full-screen surface of its own (Bloom's `CallScreen` or `IncomingCallScreen`, a story viewer): a `screen()` branch that returns it draws it as it is, with no Bloom `Screen` around it, as a route that returns that surface in JSX does. Its screen chrome (title, header, footer, floating action) is the Screen's and is not drawn; its sheets, colour scope, keyboard avoidance and providers are. Another branch of the same body can still be a Screen (a call route's no-call notice), and a branch that returns `null` draws nothing. `true` by default.
+- [`.provider()`](bloom-language-modifiers.mdx#provider) `(component: ScreenProvider | undefined)` or `(component: ComponentType<P & { children?: ReactNode }> | undefined, props: P)`: A provider around the screen (a React component that draws its children: Bloom's `ToolbarDockProvider`, an app's own context the screen's top toolbar and content share), with the props it takes besides its children. `undefined` draws none: a provider only some people get (`supervised ? undefined : AskProvider`), the screen drawn again inside it when that changes, as JSX that wraps an element in a branch is. Each of these three wraps what the root's modifiers before it drew, in chain order, as SwiftUI's modifiers do: the last one is outermost.
+- [`.ownScreen()`](bloom-language-modifiers.mdx#ownscreen) `(value?: boolean)`: The root is a full-screen surface of its own (Bloom's `CallScreen` or `IncomingCallScreen`, a story viewer): a `screen()` branch that returns it draws it as it is, with no Bloom `Screen` around it, as a route that returns that surface in JSX does. Its screen chrome (title, top toolbar, bottom toolbar, floating action) is the Screen's and is not drawn; its sheets, colour scope, keyboard avoidance and providers are. Another branch of the same body can still be a Screen (a call route's no-call notice), and a branch that returns `null` draws nothing. `true` by default.
 
 Takes only the modifiers above (no universal modifiers).
 
@@ -1980,7 +1980,7 @@ And every universal modifier.
 
 ### `scrollView`
 
-- `ScrollView(...children: Child[])`: The screen's scroller (Bloom `ScreenScrollView`): its children are the content, in a column, bound to the screen's header fade, bottom bar fold, reselect and keyboard.
+- `ScrollView(...children: Child[])`: The screen's scroller (Bloom `ScreenScrollView`): its children are the content, in a column, bound to the screen's top toolbar fade, bottom bar fold, reselect and keyboard.
 
 Imported from `@oxy.so/bloom-language`.
 
@@ -2019,7 +2019,7 @@ Modifiers:
 - [`.interactiveDismissDisabled()`](bloom-language-modifiers.mdx#interactivedismissdisabled) `(value?: boolean)`: A drag down does not dismiss it.
 - [`.onDismissAttempt()`](bloom-language-modifiers.mdx#ondismissattempt) `(value: () => boolean)`: Asked before the reader's dismissal (back, the backdrop, Escape, a drag); `false` keeps it open.
 - [`.manualActivation()`](bloom-language-modifiers.mdx#manualactivation) `(value?: boolean)`: The body's drag starts only at the top of its scroll and past 8 down (for scrolling content on Android).
-- [`.footer()`](bloom-language-modifiers.mdx#footer) `(content: Child, options?: SheetFooter)`: A bar under the body, its height reserved; `viewport` keeps it at the screen's edge while dragged.
+- [`.bottomToolbar()`](bloom-language-modifiers.mdx#bottomtoolbar) `(content: Child, options?: SheetFooter)`: A bar under the body, its height reserved; `viewport` keeps it at the screen's edge while dragged.
 - [`.progress()`](bloom-language-modifiers.mdx#progress) `(value: Progress | undefined)`: The sheet's presence, 0 (closed) to 1 (presented), on the UI thread.
 - [`.label()`](bloom-language-modifiers.mdx#label) `(value: string | undefined)`: The sheet's accessible name.
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
@@ -2039,9 +2039,9 @@ Token sets:
 Modifiers:
 
 - [`.selection()`](bloom-language-modifiers.mdx#selection) `(value: Binding<string>)`: The id of the selected row, a destination or a tree row: a binding, a pressed tree row writing it, and a destination that links (Bloom's `onNavigate`, which then takes over the link's own push).
-- [`.header()`](bloom-language-modifiers.mdx#header) `(value: ViewNode | false)`: Replaces the logo and account row; `false` draws none.
-- [`.toolbar()`](bloom-language-modifiers.mdx#toolbar) `(...value: Child[])`: A row of controls under the header, kept in view.
-- [`.footer()`](bloom-language-modifiers.mdx#footer) `(content: Child)`: What stays at its foot, under the rows.
+- [`.topToolbar()`](bloom-language-modifiers.mdx#toptoolbar) `(value: ViewNode | false)`: Replaces the logo and account row; `false` draws none.
+- [`.toolbar()`](bloom-language-modifiers.mdx#toolbar) `(...value: Child[])`: A row of controls under the top toolbar, kept in view.
+- [`.bottomToolbar()`](bloom-language-modifiers.mdx#bottomtoolbar) `(content: Child)`: What stays at its foot, under the rows.
 - [`.variant()`](bloom-language-modifiers.mdx#variant) `(value: SidebarVariant)`: `panel` (default) or the narrow `rail`.
 - [`.surface()`](bloom-language-modifiers.mdx#surface) `(value: SidebarSurface)`: `card` (default), `plain` or `docked`.
 - [`.size()`](bloom-language-modifiers.mdx#size) `(value: SidebarSize)`: Its width and rows: `sm`, `md` (default) or `lg`.
@@ -2053,11 +2053,11 @@ Modifiers:
 - [`.account()`](bloom-language-modifiers.mdx#account) `(value: SidebarAccount)`
 - [`.label()`](bloom-language-modifiers.mdx#label) `(value: string | undefined)`: Its accessible name.
 - [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
-- [`.mode()`](bloom-language-modifiers.mdx#mode) `(value: Binding<string>)`: The key of the selected `SidebarMode` (its switcher under the header): a binding, a press or its shortcut writing it.
+- [`.mode()`](bloom-language-modifiers.mdx#mode) `(value: Binding<string>)`: The key of the selected `SidebarMode` (its switcher under the top toolbar): a binding, a press or its shortcut writing it.
 - [`.modePresentation()`](bloom-language-modifiers.mdx#modepresentation) `(value: ModePresentation)`: `segmented` (default), the labelled control; `toggle`, a compact switch for two modes.
 - [`.modesLabel()`](bloom-language-modifiers.mdx#modeslabel) `(value: string)`: The modes' accessible name.
 - [`.team()`](bloom-language-modifiers.mdx#team) `(value: SidebarTeam)`: The team: its card at the foot and the menu it opens (Bloom's `SidebarTeam`).
-- [`.teamPlacement()`](bloom-language-modifiers.mdx#teamplacement) `(value: TeamPlacement)`: `header`: the team is the switcher at the top and the account the card at the foot; `footer` by default.
+- [`.teamPlacement()`](bloom-language-modifiers.mdx#teamplacement) `(value: TeamPlacement)`: `topToolbar`: the team is the switcher at the top and the account the card at the foot; `bottomToolbar` by default.
 - [`.plan()`](bloom-language-modifiers.mdx#plan) `(value: SidebarPlan)`: The plan card at the foot, in place of the team card (Bloom's `SidebarPlan`).
 - [`.onboarding()`](bloom-language-modifiers.mdx#onboarding) `(value: SidebarOnboarding)`: The getting-started card under the destinations.
 - [`.query()`](bloom-language-modifiers.mdx#query) `(value: Binding<string>)`: Its quick search's text, and what to tell when it changes (the app filters its own content with it).
@@ -2152,8 +2152,8 @@ Imported from `@oxy.so/bloom-language`.
 Modifiers:
 
 - [`.selection()`](bloom-language-modifiers.mdx#selection) `(value: Binding<string>)`: The id of the active item: a binding, an item's press writing it.
-- [`.header()`](bloom-language-modifiers.mdx#header) `(value: ViewNode)`: Pinned above the items (a brand mark).
-- [`.footer()`](bloom-language-modifiers.mdx#footer) `(content: Child)`: Pinned below the items (an account control).
+- [`.topToolbar()`](bloom-language-modifiers.mdx#toptoolbar) `(value: ViewNode)`: Pinned above the items (a brand mark).
+- [`.bottomToolbar()`](bloom-language-modifiers.mdx#bottomtoolbar) `(content: Child)`: Pinned below the items (an account control).
 - [`.width()`](bloom-language-modifiers.mdx#width) `(value: SpaceToken)` (here: [space](bloom-language-tokens.mdx#space)): Its width; Bloom's 80 by default.
 - [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
@@ -2232,7 +2232,7 @@ Modifiers:
 - [`.presented()`](bloom-language-modifiers.mdx#presented) `(value: Binding<boolean>)`: Presented: a binding, told `false` when the reader closes it.
 - [`.selection()`](bloom-language-modifiers.mdx#selection) `(value: Binding<string>)`: The id of the page shown: a binding, its navigation writing it.
 - [`.initialView()`](bloom-language-modifiers.mdx#initialview) `(value: SettingsView)`: Where a narrow screen starts: the `navigation` list (default) or the `page`.
-- [`.presentation()`](bloom-language-modifiers.mdx#presentation) `(value: 'bar' | 'floating')` (here: [settingsPresentation](bloom-language-tokens.mdx#settingspresentation)): Its header: a `bar` (default) or the `floating` capsule.
+- [`.presentation()`](bloom-language-modifiers.mdx#presentation) `(value: 'bar' | 'floating')` (here: [settingsPresentation](bloom-language-tokens.mdx#settingspresentation)): Its top toolbar: a `bar` (default) or the `floating` capsule.
 - [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
 
@@ -2335,7 +2335,7 @@ Takes only the modifiers above (no universal modifiers).
 
 ### `stickySection`
 
-- `StickySection(...children: Child[])`: A section that docks under the header as the page scrolls past it (Bloom `StickySection`).
+- `StickySection(...children: Child[])`: A section that docks under the top toolbar as the page scrolls past it (Bloom `StickySection`).
 
 Imported from `@oxy.so/bloom-language`.
 
@@ -2346,16 +2346,17 @@ Modifiers:
 
 Takes only the modifiers above (no universal modifiers).
 
-### `pageFooter`
+### `bottomToolbar`
 
-- `PageFooter(...children: Child[])`: A page's foot (Bloom `PageFooter`): its content, then its actions (`.toolbar`), on a scrim.
+- `BottomToolbar(...children: Child[])`: A page's foot (Bloom `BottomToolbar`): its content, then its actions (`.toolbar`), on a scrim.
 
 Imported from `@oxy.so/bloom-language`.
 
 Modifiers:
 
+- [`.presentation()`](bloom-language-modifiers.mdx#presentation) `(value: 'floating' | 'bar')` (here: [settingsPresentation](bloom-language-tokens.mdx#settingspresentation)): Floating controls share the top toolbar's glass material and control scale.
 - [`.toolbar()`](bloom-language-modifiers.mdx#toolbar) `(...value: Child[])`: The controls row.
-- [`.pinning()`](bloom-language-modifiers.mdx#pinning) `(value: FooterPinning)`: `absolute` (default) over the page, `sticky` or `document` in the web's flow, or `inline`.
+- [`.pinning()`](bloom-language-modifiers.mdx#pinning) `(value: BottomToolbarPinning)`: `absolute` (default) over the page, `sticky` or `document` in the web's flow, or `inline`.
 - [`.scrollEdge()`](bloom-language-modifiers.mdx#scrolledge) `(value: ScrollEdge)`: The gradient behind it: `always` (default), `auto` as the page scrolls, or `none`.
 - [`.ignoresSafeArea()`](bloom-language-modifiers.mdx#ignoressafearea) `(value?: boolean)`: No bottom safe-area padding (native pads it by default).
 - [`.contentMargins()`](bloom-language-modifiers.mdx#contentmargins) `(value: SpaceToken)` or `(edge: Edge, value: SpaceToken)`: Its row's padding, Bloom's `contentContainerStyle`: `.contentMargins('left', 'sm')`.
@@ -2475,7 +2476,7 @@ Takes only the modifiers above (no universal modifiers).
 
 ### `sidebarMode`
 
-- `SidebarMode(label: string, icon: IconComponent)`: A mode of the sidebar's switcher under its header: its label and glyph.
+- `SidebarMode(label: string, icon: IconComponent)`: A mode of the sidebar's switcher under its top toolbar: its label and glyph.
 
 Imported from `@oxy.so/bloom-language`.
 
@@ -2495,7 +2496,7 @@ Imported from `@oxy.so/bloom-language/settings`.
 Modifiers:
 
 - [`.description()`](bloom-language-modifiers.mdx#description) `(value: string)`: A muted line under the label.
-- [`.trailing()`](bloom-language-modifiers.mdx#trailing) `(...value: Child[])`: An action at the header's end, bottom-aligned with the label (Bloom's `action`).
+- [`.trailing()`](bloom-language-modifiers.mdx#trailing) `(...value: Child[])`: An action at the top toolbar's end, bottom-aligned with the label (Bloom's `action`).
 - [`.inset()`](bloom-language-modifiers.mdx#inset) `(value: SpaceToken)`: The label's inset (12 by default; Bloom's Tools page uses 8).
 
 And every universal modifier.
@@ -3353,7 +3354,7 @@ And every universal modifier.
 
 ### `appShellMenuButton`
 
-- `AppShellMenuButton()`: Bloom `AppShellMenuButton`: the button that opens the app shell's drawer, for a page that draws its own header (a header's `.toolbarLeading()`). It hides while the sidebar is in flow, and shows a close glyph while the drawer is open.
+- `AppShellMenuButton()`: Bloom `AppShellMenuButton`: the button that opens the app shell's drawer, for a page that draws its own top toolbar (a top toolbar's `.toolbarLeading()`). It hides while the sidebar is in flow, and shows a close glyph while the drawer is open.
 
 Imported from `@oxy.so/bloom-language/app-shell-menu-button`.
 
@@ -4776,7 +4777,7 @@ Imported from `@oxy.so/bloom-language/ai-chat`.
 Modifiers:
 
 - [`.surface()`](bloom-language-modifiers.mdx#surface) `(value?: boolean)` (here: a boolean, no token (optional)): `false` draws the chat without its own surface.
-- [`.floatingChrome()`](bloom-language-modifiers.mdx#floatingchrome) `(value?: boolean)`: The header and composer float over the thread.
+- [`.floatingChrome()`](bloom-language-modifiers.mdx#floatingchrome) `(value?: boolean)`: The top toolbar and composer float over the thread.
 
 And every universal modifier.
 
@@ -4821,17 +4822,17 @@ Modifiers:
 
 And every universal modifier.
 
-### `aiChatHeader`
+### `aiChatTopToolbar`
 
-- `AiChatHeader(content: Child)`
+- `AiChatTopToolbar(content: Child)`
 
 Imported from `@oxy.so/bloom-language/ai-chat`.
 
 Takes the universal modifiers.
 
-### `aiChatMobileHeader`
+### `aiChatMobileTopToolbar`
 
-- `AiChatMobileHeader(title: string)`
+- `AiChatMobileTopToolbar(title: string)`
 
 Imported from `@oxy.so/bloom-language/ai-chat`.
 
@@ -5078,7 +5079,7 @@ Modifiers:
 - [`.railSelection()`](bloom-language-modifiers.mdx#railselection) `(value: RailSelection)`: A rail's selection: an accent `pill` (default), or the `icon` alone.
 - [`.modesPresentation()`](bloom-language-modifiers.mdx#modespresentation) `(value: ModesPresentation)`: Its modes as a `segmented` control (default) or a two-mode `toggle`.
 - [`.scrollbarSide()`](bloom-language-modifiers.mdx#scrollbarside) `(value: ScrollbarSide)`: The web scrollbar's side: `end` (default) or `start`.
-- [`.teamPlacement()`](bloom-language-modifiers.mdx#teamplacement) `(value: TeamPlacement)`: The team switcher in the `footer` (default) or the `header`.
+- [`.teamPlacement()`](bloom-language-modifiers.mdx#teamplacement) `(value: TeamPlacement)`: The team switcher in the `bottomToolbar` (default) or the `topToolbar`.
 - [`.query()`](bloom-language-modifiers.mdx#query) `(value: Bound<ConversationSidebarProps, 'query'>)`
 - [`.mode()`](bloom-language-modifiers.mdx#mode) `(value: Bound<ConversationSidebarProps, 'mode'>)`
 - [`.collapsed()`](bloom-language-modifiers.mdx#collapsed) `(value: Bound<ConversationSidebarProps, 'collapsed'>)`
@@ -5144,9 +5145,9 @@ Imported from `@oxy.so/bloom-language/chat`.
 
 Takes the universal modifiers.
 
-### `chatHeader`
+### `chatTopToolbar`
 
-- `ChatHeader(title: string, options: ChatHeaderOptions = {})`
+- `ChatTopToolbar(title: string, options: ChatTopToolbarOptions = {})`
 
 Imported from `@oxy.so/bloom-language/chat`.
 
@@ -5158,11 +5159,11 @@ Token sets:
 Modifiers:
 
 - [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ChatStatusTone)`: The status line's tone: `muted` (default) or `accent`.
-- [`.presentation()`](bloom-language-modifiers.mdx#presentation) `(value: HeaderPresentation)`: Bloom's header presentation: `floating` (default) islands, a `bar`, or the `navigation` bar.
+- [`.presentation()`](bloom-language-modifiers.mdx#presentation) `(value: TopToolbarPresentation)`: Bloom's top toolbar presentation: `floating` (default) islands, a `bar`, or the `navigation` bar.
 - [`.titleAlign()`](bloom-language-modifiers.mdx#titlealign) `(value: TitleAlign)`: Where the avatar and title sit: `start` (default) or `center`.
 - [`.titleLayout()`](bloom-language-modifiers.mdx#titlelayout) `(value: TitleLayout)`: The title and status on one line (`inline`, default) or two (`stacked`).
 - [`.titleAppearance()`](bloom-language-modifiers.mdx#titleappearance) `(value: TitleAppearance)`: The title as text (`plain`, default) or in a `capsule`.
-- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'chatHeader'>)`: `compact` gutters, or `default`; with neither, the window's width decides.
+- [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'chatTopToolbar'>)`: `compact` gutters, or `default`; with neither, the window's width decides.
 - [`.dividers()`](bloom-language-modifiers.mdx#dividers) `(value?: boolean)`: The bar presentation's bottom hairline: drawn by default.
 
 And every universal modifier.
@@ -5511,7 +5512,7 @@ Imported from `@oxy.so/bloom-language/listings`.
 
 Modifiers:
 
-- [`.iconOnly()`](bloom-language-modifiers.mdx#icononly) `(value?: boolean)`: The icon alone (a narrow header); its label still names it.
+- [`.iconOnly()`](bloom-language-modifiers.mdx#icononly) `(value?: boolean)`: The icon alone (a narrow top toolbar); its label still names it.
 
 And every universal modifier.
 
@@ -7012,7 +7013,7 @@ Imported from `@oxy.so/bloom-language/agent-chat`.
 
 Modifiers:
 
-- [`.titleAlign()`](bloom-language-modifiers.mdx#titlealign) `(value: TitleAlign)`: The header's title: `start` or `center`.
+- [`.titleAlign()`](bloom-language-modifiers.mdx#titlealign) `(value: TitleAlign)`: The top toolbar's title: `start` or `center`.
 - [`.value()`](bloom-language-modifiers.mdx#value) `(value: Bound<AgentChatProps, 'value'>)`
 - [`.selection()`](bloom-language-modifiers.mdx#selection) `(value: Bound<AgentChatProps, 'activeThreadId'>)`: The open thread's id in its history: a binding, a thread's press writing it.
 

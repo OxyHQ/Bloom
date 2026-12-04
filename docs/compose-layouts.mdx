@@ -23,14 +23,14 @@ than assuming arbitrary local React state is retained.
 | --- | --- | --- |
 | `AppShell` | Sidebar, responsive envelope, panel geometry and transitions | Navigation and panel descriptors |
 | Panel descriptor | Surface, visibility, optional history and scroll scope | Stable id, screen content, optional persistent actions |
-| `Screen` | One scroll owner, header/footer placement, clearance, recipe | `header`, `bottomBar`, body and active state |
-| `PageHeader` / `PageFooter` | Shared chrome material and controls | Title, actions, footer content |
+| `Screen` | One scroll owner, top and bottom toolbar placement, clearance, recipe | `topToolbar`, `bottomBar`, body and active state |
+| `TopToolbar` / `BottomToolbar` | Shared chrome material and controls | Title, actions, footer content |
 | `ScreenScrollView` | Content bound to the enclosing Screen's owner | Body content and pagination |
 | `ScrollArea` / `ScrollBar` | Shared scrolling primitive / indicator | Independently scrolling content / existing viewport ref |
 | Application store | Account policy and durable persistence | Controlled histories, snapshot storage, conflict handling |
 
-A screen-specific header belongs to its `Screen`; its containing panel does not
-add another copy. Chrome spanning the workspace belongs in `layout.header`,
+A screen-specific top toolbar belongs to its `Screen`; its containing panel does not
+add another copy. Chrome spanning the workspace belongs in `layout.topToolbar`,
 where the compositor reserves it once above all panel tracks. Each panel keeps
 its own content scroll owner; an indicator observes that owner without
 introducing another scroll container.
@@ -38,7 +38,7 @@ introducing another scroll container.
 ### Interaction follows the same ownership
 
 Navigation opens through `useAppShell()` or `AppShellMenuButton`, including when
-the page supplies its own PageHeader. A conversation list is shell navigation;
+the page supplies its own TopToolbar. A conversation list is shell navigation;
 it does not replace the conversation with another compact content panel.
 The default compact drawer opens over the page (`drawer="overlay"`). Use
 `drawer="reveal"` to keep navigation beneath a displaced, rounded page, as the
@@ -55,7 +55,7 @@ publish scroll observations, trigger pagination, or execute imperative scrolling
 against the visible document. Geometry observations describe the actual viewport,
 not a content wrapper whose height increases as messages arrive.
 
-Explicit navigation actions keep their intent: a PageHeader `onBack` overrides
+Explicit navigation actions keep their intent: a TopToolbar `onBack` overrides
 an inferred panel-history action. Composer variants share the same draft
 contract: uncontrolled drafts clear after submission; controlled drafts remain
 owned by the host. Disabled restrictions combine across adapters rather than
@@ -128,16 +128,16 @@ an isolated modal. Native uses the same screen structure.
 
 ```tsx
 import { Text } from 'react-native';
-import { PageHeader } from '@oxy.so/bloom/page-header';
-import { PageFooter } from '@oxy.so/bloom/page-footer';
+import { TopToolbar } from '@oxy.so/bloom/top-toolbar';
+import { BottomToolbar } from '@oxy.so/bloom/bottom-toolbar';
 import { Screen, ScreenScrollView } from '@oxy.so/bloom/screen';
 
 export function ActivityScreen() {
   return (
     <Screen
       scroll="auto"
-      header={<PageHeader title="Activity" />}
-      bottomBar={<PageFooter><Text>All times are local</Text></PageFooter>}
+      topToolbar={<TopToolbar title="Activity" />}
+      bottomBar={<BottomToolbar><Text>All times are local</Text></BottomToolbar>}
     >
       <ScreenScrollView contentContainerClassName="gap-4 p-4">
         {Array.from({ length: 40 }, (_, index) => (
@@ -149,9 +149,9 @@ export function ActivityScreen() {
 }
 ```
 
-`PageHeader` follows this Screen's offset, including its surface change while
-scrolling. Insets clear measured chrome once. Use `headerPlacement="overlay"`
-for a hero that extends beneath the header. In a `split` layout, the active
+`TopToolbar` follows this Screen's offset, including its surface change while
+scrolling. Insets clear measured chrome once. Use `topToolbarPlacement="overlay"`
+for a hero that extends beneath the top toolbar. In a `split` layout, the active
 Screen's `colorPreset` (or exact `seed`) themes the whole shell, including the sidebar, bottom bar
 and sibling panels. In a `deck`, it themes only that column's content, chrome
 and enclosing panel, including its border. Leaving the screen restores the prior
@@ -166,7 +166,7 @@ import { AppShell } from '@oxy.so/bloom/app-shell';
 export function Workspace() {
   return (
     <AppShell
-      header={null}
+      topToolbar={null}
       scroll="page"
       panelLayout={{
         mode: 'split',
@@ -212,8 +212,8 @@ Below that width it opens in Bloom's floating side sheet while the conversation 
 in place. Use the sheet's `open` state for this action; `activePanel` selects
 between compact content tracks. Keep edited data in the workspace so it survives
 moving the secondary panel between its inline and modal hosts. The same
-`Screen` declares its `PageHeader` and `bottomBar` in both presentations. The host
-adds dismissal to that header; the surface owns focus and transition, without
+`Screen` declares its `TopToolbar` and `bottomBar` in both presentations. The host
+adds dismissal to that top toolbar; the surface owns focus and transition, without
 adding its own scrolling wrapper. Use `ScreenScrollView` for content so chrome,
 restoration and the one overlay scrollbar follow the actual panel viewport.
 Editor, code and gallery panels use this same contract. Bounded web viewports
@@ -245,7 +245,7 @@ export function PageWorkspace({
   return (
     <AppShell
       variant="feed"
-      header={null}
+      topToolbar={null}
       scroll="page"
       panelLayout={{
         mode: deck ? 'deck' : 'split',
@@ -297,7 +297,7 @@ arrows and Home/End, plus native accessibility move actions. The compositor
 scrolls its actual horizontal owner at an edge, preserves panel content identity
 and reading offsets, and commits after the drag lands. Reordering does not replay
 a panel entrance; DOM order follows the accepted visual order for accessibility.
-A group handle rendered in a nested panel header keeps the outer group’s axis,
+A group handle rendered in a nested panel top toolbar keeps the outer group’s axis,
 logical direction and focus ownership; nested groups may reuse local panel IDs.
 
 Persist only accepted order. Capture the current account/workspace generation in
@@ -311,17 +311,17 @@ separate operations. See [Motion](/docs/bloom/main/motion).
 `appearance: 'joined' | 'separated' | 'plain'` describes the group. A plain group
 keeps joined geometry and dividers while inheriting its enclosing Surface;
 use it for a local workspace inside a Dialog that already owns material.
-Its shared header and panel scroll contracts remain the same. For an individual
+Its shared top toolbar and panel scroll contracts remain the same. For an individual
 painted panel without raised chrome, use `chrome: 'none'`, `surfaceStyle`
 and the matching resolved `surfaceColor`. A panel's `appearance: 'plain'` leaves
 that panel transparent and inherits its enclosing fill. Use `BloomScope panelRadius`
 for local corner geometry. Bounded panels clip their actual rounded surface, so
 dragging them does not paint page-colored corners over their neighbors.
 
-A panel-wide sign-in prompt or status footer belongs in descriptor `bottomBar`.
+A panel-wide sign-in prompt or status bottom toolbar belongs in descriptor `bottomBar`.
 The first route Screen composes it below its own bottom bar and measures the
 combined clearance inside the panel. Do not wrap the route in another Screen to
-add this footer. For compact column headings, use `PageHeader density="compact"`;
+add this bottom toolbar. For compact column headings, use `TopToolbar density="compact"`;
 its 32pt minimum and 12pt side insets still grow for larger controls and text.
 
 ### Compose navigation as one Sidebar
@@ -376,19 +376,19 @@ list bindings, pagination and inset ownership.
 ## A bounded canvas inside a page
 
 Use `Screen scroll="none"` when the body is a bounded board, map or other canvas
-with its own independent scrollers. Screen reserves its measured header/footer
+with its own independent scrollers. Screen reserves its measured top toolbar/bottom toolbar
 without creating another vertical viewport. `scroll="content"` is the explicit
 list-binding mode; it does not reserve chrome around arbitrary canvas children.
 
 ```tsx
 import type { AppShellPanelDefinition } from '@oxy.so/bloom/app-shell';
 import { AppShellPanels } from '@oxy.so/bloom/app-shell';
-import { PageHeader } from '@oxy.so/bloom/page-header';
+import { TopToolbar } from '@oxy.so/bloom/top-toolbar';
 import { Screen } from '@oxy.so/bloom/screen';
 
 export function CanvasPage({ panels }: { panels: readonly AppShellPanelDefinition[] }) {
   return (
-    <Screen scroll="none" header={<PageHeader title="Workspace" />}>
+    <Screen scroll="none" topToolbar={<TopToolbar title="Workspace" />}>
       <AppShellPanels scope="local" layout={{ mode: 'deck', panels }} />
     </Screen>
   );
@@ -402,12 +402,12 @@ instead: it already supplies that canvas, gesture engine and local composition.
 Use `variant="grouped"` for controlled lanes with the board’s own outer vertical
 viewport. Do not recreate column measurements or lane heights in the consumer.
 
-Header accessories can compose `Toolbar` for horizontally reachable tools with
-a fixed actions slot. Editable titles use `PageHeaderTitleInput`; both grow
-inside the same measured PageHeader. See [PageHeader](/docs/bloom/main/page-header),
+Top toolbar accessories can compose `Toolbar` for horizontally reachable tools with
+a fixed actions slot. Editable titles use `TopToolbarTitleInput`; both grow
+inside the same measured TopToolbar. See [TopToolbar](/docs/bloom/main/top-toolbar),
 [Layout](/docs/bloom/main/layout) and [Project Board](/docs/bloom/main/project-board).
 
-## Independent routes, one header
+## Independent routes, one top toolbar
 
 Add `navigation` to each descriptor requiring independent history:
 
@@ -432,13 +432,13 @@ screens import routing hooks and links from
 inside one they use that panel's history. Avoid the global Expo `router` singleton
 in reusable screens. Nested layouts render `PanelRouteSlot`.
 
-History provides Back to the existing PageHeader only when Back is possible.
+History provides Back to the existing TopToolbar only when Back is possible.
 Forward remains available on the controller; it need not be another visible
-button. Use descriptor `headerActions` for persistent column settings controls,
+button. Use descriptor `toolbarActions` for persistent column settings controls,
 which compose with the route's actions. Keep independent actions separate from
 intentional button groups. Import `usePanelNavigation` and
 `useOptionalPanelNavigation` from `@oxy.so/bloom/app-shell/hooks` in reusable
-headers and route components, so they share history without importing the shell
+top toolbars and route components, so they share history without importing the shell
 renderer. `usePanelNavigation` requires a navigation-enabled
 panel; shared optional consumers use `useOptionalPanelNavigation`.
 See [Panel routing](/docs/bloom/main/panel-routing).
@@ -472,14 +472,14 @@ API. See [Scroll restoration](/docs/bloom/main/scroll).
 
 SettingsModal's ordinary pages use `Screen`, its header slot and
 `ScreenScrollView`; section navigation uses the same Screen composition. Its
-scroll-linked header and Bloom scrollbar observe the modal's own viewport.
+scroll-linked top toolbar and Bloom scrollbar observe the modal's own viewport.
 Overlay `ScreenScope` boundaries isolate chrome, panel actions and restoration
 from the page underneath, while retaining appearance and theme.
 
 A SettingsModal page with `fullBleed: true` can supply its own Screen through the
 content callback, composing the provided Back and close actions into its existing
-header. It must also own its content insets and scrolling. Do not render a second
-PageHeader outside that Screen. See [SettingsModal](/docs/bloom/main/settings-modal).
+top toolbar. It must also own its content insets and scrolling. Do not render a second
+TopToolbar outside that Screen. See [SettingsModal](/docs/bloom/main/settings-modal).
 
 For independently scrolling component content, use `ScrollArea` from
 `@oxy.so/bloom/layout`. Its web outer wrapper takes `style`, `containerClassName` and
@@ -495,14 +495,14 @@ pagers retain their paging controls. Do not add component-specific scrollbar CSS
 
 Existing `children`, `AppShellPanel` and `AppShellPanels` compositions remain
 supported when `panelLayout` is absent. The JSX panel family uses the same shared
-renderer. Descriptor `header` and `scroll="panel"` remain compatibility adapters
+renderer. Descriptor `topToolbar` and `scroll="panel"` remain compatibility adapters
 for content without a Screen; new screens use Screen slots and descriptor
 `scroll="content"` (the default). `Screen` defaults to `scroll="auto"`. Explicit list-owned legacy screens must
 set `scroll="content"`; bounded canvases use `scroll="none"`.
 
 Replace manual viewport arithmetic and nested scroll containers with ownership
-props. Remove duplicate panel/screen headers, repeated safe-area padding,
-per-screen sidebar positioning, and global scroll listeners for panel headers.
+props. Remove duplicate panel/screen top toolbars, repeated safe-area padding,
+per-screen sidebar positioning, and global scroll listeners for panel top toolbars.
 Check document flow, bounded Deck, compact layout, Back, delayed loading and
 account switching before removing a legacy adapter. Cached data can render
 immediately; a cold network request still needs an accurate skeleton and error
@@ -615,6 +615,6 @@ laying out the panels, with no content measurement loop during dragging.
 
 Nested native panels consume the top safe area once: a first panel at the physical
 window edge keeps it, while lower vertical panels and panels below a workspace
-header receive an already-consumed top inset. Floating sheets use the original
+top toolbar receive an already-consumed top inset. Floating sheets use the original
 window insets to position their surface, while their content receives an already
 consumed top inset. Consumers do not add safe-area offsets to compensate for nesting.

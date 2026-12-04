@@ -30,7 +30,7 @@ is `toElement`'s second argument, a child's `.id()`).
 | a style's text shadow written out, `insetInline`, `insetBlock`; `sticky` with `top-0` or `bottom-0` (both bare or both `web:`) | `.textShadow(token)` when its colour, offset and radius are a text shadow token's exactly (any other is a reason); `.position({ horizontal })` and `.position({ vertical })` of the space token of its points; `.sticky('top')` or `.sticky('bottom')`, the web's alone as NativeWind draws it |
 | a `TextFieldInput`'s `textContentType` | `.textContentType(token)` (iOS's `URL`, `emailAddress`, `oneTimeCode`…) |
 | a `Button`'s `appearance` or `tone` set at runtime, `iconSize`, `stopPropagation`, `loadingIndicator={null}`, `aria-expanded`, `color` and `hoverColor` | `.style(expr)` / `.tint(expr)`; `.iconSize(token)` of the exact size (`28` is `'xl'`); `.stopPropagation()`; `.loadingIndicator(null)`; `.accessibilityState({ expanded })`; `.foreground(role)` and `.hoverForeground(role)` for a theme colour (a colour held in a variable stays a reason). `aria-pressed` stays a reason: Bloom's `pressed` is a toggle that draws pressed, which the JSX's attribute does not |
-| a `Tabs`' `pressOpenTab`; a `TextFieldInput`'s `multiline` and `editable`; a `PageHeader`'s `title` or `subtitle` that is an element | `.pressOpenTab(token)`; `.multiline()` and `.editable(value)`; `Header(view)` and `.subtitle(view)` |
+| a `Tabs`' `pressOpenTab`; a `TextFieldInput`'s `multiline` and `editable`; a `TopToolbar`'s `title` or `subtitle` that is an element | `.pressOpenTab(token)`; `.multiline()` and `.editable(value)`; `Header(view)` and `.subtitle(view)` |
 | a `VirtualList`'s `refreshing` and `onRefresh` | `.refreshable({ refreshing, onRefresh })`, each as written (a query's `isRefetching` and `refetch`) |
 | a `Field`'s `multiple`; a `Chip`'s `variant` (`solid`, `subtle`) and `color` | `.multiple()`; `.style()` (Bloom reads the appearance over a variant of the same name) and `.tint()` of the Bloom tone the accent tone paints in (`error` is `danger`) |
 | a style's `borderRadius` (and each corner's own, `borderTopLeftRadius`…`borderBottomEndRadius`), `zIndex`, `aspectRatio`, `overflow: 'visible'`, `inset` | `.corner(token)` (`.corner(token, side)` for one corner: `top-left`, `bottom-trailing`…) and `.zIndex(token)` of the exact value (a named rung over a numeric token; a radius of 999 is `full`, in a style and in a class (`rounded-[999px]`), which draws alike on any box under 1998pt), `.aspectRatio(ratio)`; `overflow: 'visible'` (and the class `overflow-visible`) is `.clipped(false)`, written out as the app wrote it, over a clip the view would otherwise have (a ScrollView's, an earlier style's); `inset` is its four edges; a value that is no token stays a reason |
@@ -109,7 +109,7 @@ the element JSX with the reason `Node:prop`.
 | `Card`, `Item`, `Chip`, `ResponsiveGrid` | `Card(...children)`, `Row(title)`, `Chip(Icon, Text, Icon)`, `Grid(...cells)` |
 | `Divider`, `Loading`, `Badge`, `IconCircle`, `Avatar`, `EngagementAction` | `Divider()`, `Loading()`, `Badge(content)`, `IconCircle(icon)`, `Avatar(source, { variant, name })`, `Action(icon, label, { activeIcon, pop })` |
 | `ChatEmptyState` | `ChatEmptyState({ title, description, illustration, action })` |
-| `PageHeader`, `SpinnerIcon`, `Slider`, `Admonition` | `Header(title).inPage()`, `SpinnerIcon()`, `Slider([value, set], label).bounds(min, max)`, `Admonition(Text(…)).style(type)` |
+| `TopToolbar`, `SpinnerIcon`, `Slider`, `Admonition` | `Header(title).inPage()`, `SpinnerIcon()`, `Slider([value, set], label).bounds(min, max)`, `Admonition(Text(…)).style(type)` |
 | `Tabs` with its `TabsTrigger`s | `Tabs([value, set], TabItem(value, label).count(n)…).style(variant)` |
 | `SegmentedControl` with its `SegmentedControlItem`s (each its `SegmentedControlItemText`) | `Segmented([value, set], Option(value, text)…)`, `type="tabs"` its `.tabs()` |
 | `SettingsSelect`, `AvatarGroup`, `List` | `SettingsSelect(label, [value, onChange], items)`, `AvatarGroup(items)`, `List(items).headerContent().emptyState()` |
@@ -306,7 +306,7 @@ role), `variant` and a one-parameter `renderItemAction` are `.ringColor()`,
 `ScreenScrollView`'s `stickyHeaderIndices` are `.editable()` and
 `.stickyIndices()`, as written.
 
-`PageHeader` is `Header(title).inPage()`: Bloom's PageHeader on every platform,
+`TopToolbar` is `Header(title).inPage()`: Bloom's TopToolbar on every platform,
 iOS in a native stack included (a `Header` alone is the system bar there).
 
 A `Screen` is what a `screen()` body returns (`SCREEN`). `screen()` wraps the
@@ -325,13 +325,13 @@ root: its one child, or a `Group` of its children when it has several (a
 comment or a condition among them, or one condition), a fragment's children
 each one of them, as React draws them; the Screen's props are the root's
 screen modifiers (`scroll` is `.screenScroll()`, `kind` `.screenKind()`,
-`documentScroll`, `headerPlacement`, `contentClearance`, `navigationScope`,
+`documentScroll`, `topToolbarPlacement`, `contentClearance`, `navigationScope`,
 `colorPreset`, `testID`). Its `bottomBar` is `.footer(view, { placement,
 keyboard })`, its `bottomBarPlacement` and `bottomBarKeyboardBehavior` the
 options; the bar is an element, a fragment or a `const` holding one, and any
 other value (a name that may hold `undefined`, where Bloom draws no bar) is a
 reason (`screen:bottomBar`). No `header` is `.header(false)`; a header element is its view, so
-Bloom's PageHeader is `.header(Header(…).inPage())`, the Screen's own header
+Bloom's TopToolbar is `.header(Header(…).inPage())`, the Screen's own top toolbar
 on every platform (a bare `Header` is the system bar on iOS in a native
 stack), and a `const` holding the element, or a language view placed with
 `toElement()` (`header={toElement(Header(…).inPage())}`), is
@@ -346,7 +346,7 @@ those two props) is `.colorScope(m)`, a `<KeyboardAvoidingView>` whose style
 reads as a fill (React Native's `flex: 1`, or Tailwind's `flex-1` as
 `.keyboardAvoiding('1')`) and whose behavior is React Native's
 (`Platform.OS === 'ios' ? 'padding' : 'height'`) is `.keyboardAvoiding()`, and
-a `…Provider` with no props (Bloom's `HeaderDockProvider`, an app's own) is
+a `…Provider` with no props (Bloom's `ToolbarDockProvider`, an app's own) is
 `.provider(Name)`. Their imports go where nothing else reads them. The parity
 draws the same elements around the Screen on the before side, the scope's
 mode a hole on both sides and the behavior read from the corpus's
@@ -407,7 +407,7 @@ FAB is on glass, so an app's solid Fab names none (parity/button.cases.tsx).
 Its `accessibilityLabel` is `.label()`, and `size`, `appearance`, `tone`,
 `disabled`, `collapsed`, `onPress` and `testID` the modifiers of the same
 meaning; anything else (`iconSize`, a spread) keeps it JSX. Bloom's
-`PageFooter` is `PageFooter(...children)` with its `actions` as `.toolbar()`,
+`BottomToolbar` is `BottomToolbar(...children)` with its `actions` as `.toolbar()`,
 `position` as `.pinning()` and `scrim` as `.scrollEdge()`.
 
 A `DropdownMenu` tree is `Menu(trigger, ...rows).label(label).menuStyle('dropdown')`,

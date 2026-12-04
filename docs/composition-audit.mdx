@@ -16,7 +16,7 @@ layout contracts and platform limits live in
 The subsequent compositor work adds shared root/embedded descriptor layouts,
 ordered mode transitions, retained Screen scroll-owner handoff, panel footer
 composition, accessible reordering and viewport access. Project Board adopts that
-owner while retaining flat surface tokens and compact measured headers. Bounded
+owner while retaining flat surface tokens and compact measured top toolbars. Bounded
 panels clip their real rounded surface; document panels retain viewport framing.
 The source-generated adoption matrix covers its four original contracts and
 does not independently certify these layout behaviors or native device paint.
@@ -29,7 +29,7 @@ does not independently certify these layout behaviors or native device paint.
 | Panel geometry, visibility, retention and resizing | AppShellPanels / panel layout engine | Declare panel slots, bounds and controlled state |
 | Scroll viewport, activity, restoration and chrome clearance | Screen | Choose one scroll owner and mark retained routes active |
 | Scroll content or virtualized content | ScreenScrollView / VirtualList | Supply content and reading-column width |
-| Header and footer geometry | PageHeader / PageFooter | Supply identity, actions and accessories |
+| Header and footer geometry | TopToolbar / BottomToolbar | Supply identity, actions and accessories |
 | Overlay stacking, modality and isolated screen scope | Overlay / Dialog / BottomSheet | Supply presentation and dismissal behavior |
 | Nested scroll surface and indicators | ScrollSurface / ScrollArea / ScrollBar | Supply bounded dimensions and content |
 | Control appearance | BloomScope | Override size/tone only where intended |
@@ -42,12 +42,12 @@ These owners cooperate through scoped contracts. Domain state, visual defaults a
 
 ### Panels and scroll ownership
 
-- QueuePanel, LibraryPanel and scrollable ChatInfoPanel now compose Screen, PageHeader and ScreenScrollView. Their headers read their own viewport and their scrollbars sit on that viewport's edge. Non-scrollable ChatInfoPanel keeps normal flow and an isolated screen/metrics scope.
+- QueuePanel, LibraryPanel and scrollable ChatInfoPanel now compose Screen, TopToolbar and ScreenScrollView. Their headers read their own viewport and their scrollbars sit on that viewport's edge. Non-scrollable ChatInfoPanel keeps normal flow and an isolated screen/metrics scope.
 - ChatSplitLayout delegates its list/conversation/info slots to AppShellPanels. The shared engine owns responsive geometry, RTL, retention and resize previews. The public chat props remain an adapter; there is no second pointer/measurement implementation.
 - Nested Screens inherit inactive ancestors even when navigation is isolated. A nested Screen cannot claim the outer panel's host metrics, header actions or color recipe. Dialogs establish their own ScreenScope.
 - ScreenScrollView's `scrollEnabled` constrains the actual web scroll owner, including document mode. Locks are reference counted; scrollbar gestures respect them. Programmatic restoration remains available.
 - ScrollSurface uses scoped scroll metrics and the existing EdgeScrim. It no longer sets React state on every scroll or maintains a second blur implementation.
-- WizardFooter delegates placement and safe-area handling to PageFooter. Inline and sticky positions share the footer contract; Screen.bottomBar remains the positioning owner when used. Responsive web insets use container queries instead of measuring width on every pixel.
+- WizardFooter delegates placement and safe-area handling to BottomToolbar. Inline and sticky positions share the footer contract; Screen.bottomBar remains the positioning owner when used. Responsive web insets use container queries instead of measuring width on every pixel.
 - Reading-column width belongs to content. Header/footer clearance pads that content; it does not inset the scrollbar track.
 
 Web scroll viewports use CSS containment, so their host must have a usable width and bounded height. Library and chat Storybook hosts now declare their width explicitly instead of relying on content to give a shrink-wrapped parent its dimensions.

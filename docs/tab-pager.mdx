@@ -111,7 +111,7 @@ unselected/pager-driven behavior. The app declares which host owns navigation;
 this option does not register, portal, or duplicate bars.
 
 The pages are the app's top-level destinations, so their screens carry no route
-Back (`BloomProvider back`): a page's `PageHeader` shows no back button unless
+Back (`BloomProvider back`): a page's `TopToolbar` shows no back button unless
 given an `onBack`. A screen pushed over the pager keeps its own.
 
 ## `useTabPager()`
@@ -201,7 +201,7 @@ that arbitrate a drag between the pager and a child that also scrolls.
 switch by tap only, and a dev warning names the package.
 
 On Android, version 9's pager is a Compose `HorizontalPager`, and its pages need
-a patch while they hold lens controls (a floating `PageHeader`'s buttons). Compose
+a patch while they hold lens controls (a floating `TopToolbar`'s buttons). Compose
 prefetches the page past the ones it keeps ahead of a scroll and attaches that
 page's host before it lays it out or draws it, so the page is attached and shown
 at the window's origin. The lens draws a control's glass and content in a window

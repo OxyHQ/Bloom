@@ -1,11 +1,11 @@
 /**
- * Browser verification for PageHeader's real container-width action adaptation.
+ * Browser verification for TopToolbar's real container-width action adaptation.
  * Start Storybook first, then provide Chrome and Puppeteer Core:
  *
  *   STORYBOOK_URL=http://127.0.0.1:6138 \
  *   CHROME_PATH=/path/to/chrome \
  *   PUPPETEER_CORE_PATH=/path/to/puppeteer-core \
- *   node scripts/verify-page-header-responsive-actions.mjs
+ *   node scripts/verify-top-toolbar-responsive-actions.mjs
  */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -17,7 +17,9 @@ const puppeteer = require(process.env.PUPPETEER_CORE_PATH ?? 'puppeteer-core');
 const chrome = process.env.CHROME_PATH;
 if (!chrome) throw new Error('Set CHROME_PATH to the Chromium/Chrome executable.');
 const storybook = process.env.STORYBOOK_URL ?? 'http://localhost:6006';
-const output = resolve(process.env.HEADER_ACTIONS_OUTPUT ?? 'docs/audits/issue-663/header-actions');
+const output = resolve(
+  process.env.TOOLBAR_ACTIONS_OUTPUT ?? 'docs/audits/issue-663/toolbar-actions',
+);
 mkdirSync(output, { recursive: true });
 const browser = await puppeteer.launch({
   executablePath: chrome,
@@ -61,7 +63,7 @@ try {
   await page.goto(`${storybook}/iframe.html?id=${report.story}&viewMode=story`, {
     waitUntil: 'domcontentloaded',
   });
-  await page.waitForSelector('[data-testid="action-header"]');
+  await page.waitForSelector('[data-testid="action-top-toolbar"]');
   await wait(900);
   await setHostWidth(1400);
   await page.screenshot({ path: resolve(output, 'spacious.png') });

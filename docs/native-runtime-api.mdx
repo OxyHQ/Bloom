@@ -265,7 +265,7 @@ and one modifier:
 
 A Bloom component takes a `material:` and passes it to this primitive; that is all it does about
 its look. The components that draw through it, on both platforms: `Button` (every
-`buttonMaterial`), the header's glass buttons (`src/page-header`), `BottomBar` (`src/bottom-bar`),
+`buttonMaterial`), the header's glass buttons (`src/top-toolbar`), `BottomBar` (`src/bottom-bar`),
 `Fab` (`src/fab`), `TabBar` (`src/tab-bar`), `Menu` and its trigger, `Sheet`, `Popover`, `Toast`,
 and `Surface` itself.
 
@@ -301,7 +301,7 @@ cannot drift; the spec's tests already hold `lensBlur` equal to `LENS_FROST`.
 
 - A lens is never drawn inside a lens: inside a material container, a control's glass is the
   container's surface (`useControlMaterial`, `useInLensBase`).
-- A region publishes its controls' material: a floating header, a toolbar or a bar makes its
+- A region publishes its controls' material: a floating top toolbar, a toolbar or a bar makes its
   controls glass without each one saying so (`LensMaterialProvider`), and a floating control is
   Bloom's one floating size (`floatingControlSize`): 44 under a finger (`FLOATING_CONTROL_SIZE`),
   36 in a window a pointer drives. A `Button.Group` or a follow toggle that names no material takes
