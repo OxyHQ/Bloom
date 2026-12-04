@@ -88,6 +88,23 @@ fn native_kotlin(package: &Package, source: &Path) -> Result<(), String> {
         }
         copy_tree(&from, source)?;
     }
+    // The same for the packages the app depends on by `path:`: their modules are compiled into the
+    // program (`bloom_native::load_modules_for_target`), and so are the externs their `.native`
+    // targets answer.
+    let loaded = bloom_lang::modules::load(&package.root);
+    let graph = loaded.as_ref().as_ref().map_err(|_| "Package.bloom does not evaluate".to_string())?;
+    for dependency in bloom_lang::modules::dependency_packages(graph)? {
+        for (name, kotlin, _) in &dependency.native {
+            if !kotlin.is_dir() {
+                return Err(format!(
+                    "the native target `{name}` of the package `{}` has no Kotlin: {} is not a directory",
+                    dependency.name,
+                    kotlin.display()
+                ));
+            }
+            copy_tree(kotlin, source)?;
+        }
+    }
     Ok(())
 }
 

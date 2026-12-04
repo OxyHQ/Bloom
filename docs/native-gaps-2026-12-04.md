@@ -14,6 +14,7 @@ smallest reproduction and the shape of the fix, so the next person starts from i
 | Gemies 8: `.onBack` takes the predictive gesture from the `NavigationStack`, and a stacked route draws no Back | On a stack's screen `.onBack` is a predictive handler of that screen (it follows the finger, then runs the action; an action that does not take the screen away brings it back); the stack provides `LocalBackInFront`; a pushed screen draws Back itself unless `.navigationBarBackButtonHidden()`. | `kotlin_on_back.rs`; Gradle compile. **Not run on a device or an emulator.** |
 | Gemies 4 and Oxy G1: the workflow calls `--target native`; no `<permission>`, `<queries>` or `App(permissions:)` in the native manifest; no release-key guard | `--target native\|react-native`; `App(permissions:, declaredPermissions:, queries:)` written by both manifests; a `--store` build of an app that declares permissions needs `BLOOM_ANDROID_CERT_SHA256`. The contract is in `docs/bloom-toolchain.mdx` ("The store release and the ecosystem key"). | `android_manifest.rs`, `package.rs`, `standalone_projects.rs`; a real `--store` build (R8, ABI splits, certificate pin) |
 | Oxy G4 (Android): a `.native` target's Kotlin is not wired | Its `.kt` and `.java` files are copied into the app's sources. | `standalone_projects::the_kotlin_of_a_native_target_is_copied_into_the_application`; Gradle compile |
+| Oxy G3: a package imports the modules of another by `path:` | `.package("OxyCore", path: …)` and `import OxyCore`: the checker reads the dependency's modules (`modules::path_modules`), `bloom-native` compiles the ones the app imports into the program and `bloom build android` copies the Kotlin of the dependencies' `.native` targets. | `tests/path_dependencies.rs` (5 tests); Gradle compile of a generated app over a library with a `.native`, and of an app over Oxy's `OxyCore` (see Open: `Concurrency`) |
 | Oxy G5: two `?.` bindings in one `guard` break the TypeScript | The in-place clause closed one parenthesis too many (and the await form one too many). | `guard_optional_chain.rs` (fails without the fix) |
 | Oxy G6: a struct with no fields and an explicit `init() {}` | `self` is the `data object`. | `kotlin_empty_struct_init.rs`; Gradle compile |
 | Oxy G7: `error as? HTTPError` never matches on Kotlin | `as?` goes through the type's `cast`, as `catch let e as HTTPError` does. | `kotlin_error_cast.rs`; Gradle compile |
@@ -34,24 +35,6 @@ Shape of the fix: a built-in environment value like `controlSize` (`.haptics(fal
 React host (`BloomHapticsProvider enabled`), a no-op in the DOM (no haptics on the web), the Kotlin
 `ColorScope`-style wrapper providing `LocalHapticFeedback`, and Swift's `.sensoryFeedback` (or reported
 as unsupported). It crosses every backend and the spec, so it is its own change.
-
-### G3: a package imports the modules of another by `path:`
-
-```
-// B/Package.bloom
-dependencies: [.package("A", path: "../A")], targets: [.module("B", dependencies: ["A"])]
-// B/Sources/B/File.bloom
-import A
-$ bloomc check B      error[B0801]: no module `A`
-```
-
-`resolve_import` (`crates/lang/src/modules.rs`) knows a target of this package, a known package and
-an npm package's `bloom/` (`Source::Npm`); a `Requirement::Path` dependency is read by none. Shape of
-the fix: a `Source::Path` that loads the dependency's manifest and takes its module's files (as
-`npm_module` does), the checker reading them; the TypeScript lane emitting the imported module under
-the dependency's own specifier; and the native loader (`load_modules_for_target`) adding the
-dependency's module directories as module sets, with a name clash an error (B0807). It touches the
-checker, both emitters and the loader, so it was not started.
 
 ### The rest of Oxy G4
 

@@ -117,6 +117,18 @@ barrel. The module is never compiled into the app. The package's compiled code c
 copy of the standard library files it reaches. The React Native and web builds only: the
 native build does not read it yet.
 
+A package on disk is a dependency the same way: `.package("OxyCore", path: "../core/bloom")` makes
+every `.module` of that package importable by the targets that list `"OxyCore"` in their
+`dependencies:` (`import OxyCore`, `import OxyDeviceSession`). The dependency's own manifest is read
+for its modules, each file is checked against its own package, and its `public` names are the
+module's exports. The native build (`bloom-native`, `bloom build android`) compiles the modules
+the app imports, and the ones they import in turn, into the app's program under the app's Kotlin
+package, and `bloom build android` also copies the Kotlin of the `.native` targets of every package it
+depends on. Two packages with a module of one name are B0807, and a module of the app with the
+name of a dependency's is the same error. The TypeScript library build (`--lib`) cannot place a
+module outside its package: a dependency that is also an npm package (`npm:`) is imported from
+that package's `bloom` entry instead.
+
 Nothing depends on an `.app` or `.tests` target, and a binding module depends only
 on other binding modules. Mistakes are reported with the fix: an unknown argument
 names the closest one, an unknown target or package says which exist, and a cycle
@@ -585,7 +597,7 @@ target is an error (B0823).
 | Code | Means |
 |---|---|
 | B0801 | no such module, or a file importing its own module |
-| B0802 | a module not in the target's dependencies, or an app or test target imported |
+| B0802 | a module (or the package that holds it) not in the target's dependencies, or an app or test target imported |
 | B0803 | a name `internal` to another module |
 | B0804 | a name `private` to another file |
 | B0805 | a dependency cycle |

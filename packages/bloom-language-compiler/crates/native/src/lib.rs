@@ -696,6 +696,33 @@ pub fn load_modules_for_target(
             dirs.insert(target.name.clone(), target_dir);
             sets.push((target.name.clone(), graph.files_for(index, true), false));
         }
+        // The modules of the packages it depends on by `path:` (`.package("OxyCore", path: "../core/bloom")`),
+        // compiled with the app's as modules of its program: a module's Kotlin package is the app's
+        // and its own name, and the closure below keeps the ones the app imports.
+        match bloom_lang::modules::dependency_packages(graph) {
+            Ok(packages) => {
+                for module in packages.into_iter().flat_map(|package| package.modules) {
+                    if sets.iter().any(|(name, _, _)| *name == module.name) {
+                        problems.push(Problem {
+                            file: module.dir.clone(),
+                            span: Span::default(),
+                            message: format!(
+                                "module `{}` of the package `{}` has the name of another module of the program",
+                                module.name, module.package
+                            ),
+                        });
+                        continue;
+                    }
+                    dirs.insert(module.name.clone(), module.dir);
+                    sets.push((module.name, module.files, false));
+                }
+            }
+            Err(message) => problems.push(Problem {
+                file: manifest_path.clone(),
+                span: Span::default(),
+                message,
+            }),
+        }
     }
     for module_dir in module_dirs {
         let module_name = module_dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
