@@ -15,14 +15,11 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.RequiresApi
 import so.oxy.bloom.glassmenu.backdrop.GlassBackdrop
-import so.oxy.bloom.glassmenu.motion.GlassMorphTuning
-import so.oxy.bloom.glassmenu.motion.GlassMotion
 import so.oxy.bloom.glassmenu.records.GlassMenuConfigRecord
 import so.oxy.bloom.glassmenu.records.GlassTriggerConfigRecord
 import so.oxy.bloom.glassmenu.render.GlassRenderer
 import so.oxy.bloom.glassmenu.render.GlassSurfaceState
 import kotlin.math.max
-import kotlin.math.min
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class GlassMatchedSheetView(context: Context) : View(context), Choreographer.FrameCallback {
@@ -55,7 +52,7 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
   var onSettled: (Boolean) -> Unit = {}
   var onUnavailable: () -> Unit = {}
   private val density = resources.displayMetrics.density
-  private val motion = GlassMotion()
+  private val motion = MatchedSheetMotion()
   private val renderer by lazy { GlassRenderer(density, 2f * density) }
   private val surface = GlassSurfaceState()
   private val sourceRect = RectF()
@@ -64,7 +61,7 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
   private val xy = IntArray(2)
   private val base = IntArray(2)
   private val offset = IntArray(2)
-  private val sourceOutline = Path()
+  private val sheetOutline = Path()
   private val sourceNode = RenderNode("BloomSheet.source").apply { clipToBounds = false }
   private val targetNode = RenderNode("BloomSheet.destination")
   private var source: View? = null
@@ -149,7 +146,7 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
 
   private fun renderBackProgress() {
     motion.scrubTo(backProgress)
-    reportProgress(motion.frame.contentProgress.coerceIn(0f, 1f))
+    reportProgress(motion.progress)
     paintLayer.invalidate()
   }
 
@@ -192,20 +189,15 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     boundsOf(button, sourceRect)
     boundsOf(sheet, targetRect)
     if (!captured) {
-      motion.initialize(sourceRect, targetRect, radius * density, density, sourceRect, false, GlassMorphTuning(null, null))
+      motion.initialize(sourceRect, targetRect, radius * density)
     } else {
-      motion.updateSource(sourceRect, sourceRect)
-      motion.updateTarget(targetRect, radius * density)
+      motion.updateEndpoints(sourceRect, targetRect, radius * density)
     }
     record(sourceNode, button)
     record(targetNode, sheet)
     surface.dark = dark
     surface.config = GlassMenuConfigRecord(tintColor = sheetTint)
     surface.trigger = GlassTriggerConfigRecord(tintColor = originTint)
-    surface.captureBounds.set(sourceRect)
-    surface.captureBounds.union(targetRect)
-    surface.captureBounds.inset(-48f * density, -48f * density)
-    surface.lockedFieldStep = max(5f * density, max(surface.captureBounds.width(), surface.captureBounds.height()) / 64f)
     if (page == null) {
       if (paintLayer.parent !== root) {
         (paintLayer.parent as? ViewGroup)?.removeView(paintLayer)
@@ -243,8 +235,7 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     if (!captured) return
     target?.let { boundsOf(it, targetRect) }
     source?.let { boundsOf(it, sourceRect) }
-    motion.updateTarget(targetRect, radius * density)
-    motion.updateSource(sourceRect, sourceRect)
+    motion.updateEndpoints(sourceRect, targetRect, radius * density)
   }
 
   private fun boundsOf(view: View, out: RectF) {
@@ -277,12 +268,12 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
   override fun doFrame(frameTimeNanos: Long) {
     if (!running || motion.scrubbing) return
     // Layout/measurement of a modal window can precede its first drawn buffer.
-    // Keep the spring at its source pose until the replacement can actually paint it.
+    // Keep the sheet at its source pose until the replacement can actually paint it.
     if (awaitingFirstPaint) { paintLayer.invalidate(); return }
     val elapsed = if (lastFrame == 0L) 0f else (frameTimeNanos - lastFrame) / 1_000_000_000f
     lastFrame = frameTimeNanos
     val done = motion.advanceBy(elapsed)
-    val next = if (done) { if (expanded) 1f else 0f } else motion.frame.contentProgress.coerceIn(0f, 1f)
+    val next = if (done) { if (expanded) 1f else 0f } else motion.progress
     reportProgress(next)
     if (done) {
       running = false
@@ -309,49 +300,49 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
       lastFrame = 0L
       if (!motion.scrubbing) scheduleFrame()
     }
-    val frame = motion.frame
-    surface.incoming.set(frame.bounds)
-    surface.radiusX = frame.radiusX
-    surface.radiusY = frame.radiusY
-    surface.hasSource = true
-    surface.source.set(frame.sourceLobe)
-    surface.sourceRadius = min(surface.source.width(), surface.source.height()) * .5f
-    surface.smoothing = frame.smoothing
-    surface.lensAmount = frame.lensAmount
-    surface.lensHeight = frame.lensHeight
-    surface.materialProgress = frame.contentProgress
+    val position = motion.progress
+    val contour = motion.bounds
+    val sourceOpacity = (1f - position / .24f).coerceIn(0f, 1f)
+    val sheetOpacity = (position / .65f).coerceIn(0f, 1f)
     val save = canvas.save()
     paintLayer.getLocationOnScreen(offset)
     canvas.translate((base[0] - offset[0]).toFloat(), (base[1] - offset[1]).toFloat())
     try {
-      renderer.prepare(surface)
-      place(sourceNode, surface.source, frame.sourceZoom, frame.sourceOpacity)
-      if (sourceNode.alpha > 0f) {
-        // A source can draw beyond its measured control (for example an animated light).
-        // Only its exterior belongs behind the glass. Its label and face stay in the
-        // refracted foreground and the incoming sheet still clips its own contents.
-        val exterior = canvas.save()
-        sourceOutline.rewind()
-        sourceOutline.addRoundRect(surface.source, surface.sourceRadius, surface.sourceRadius, Path.Direction.CW)
-        canvas.clipOutPath(sourceOutline)
-        canvas.drawRenderNode(sourceNode)
-        canvas.restoreToCount(exterior)
+      // Both captures already contain their authored material. Only paint the exposed
+      // glass between them, at the current contour's size. At either end the live
+      // material is fully represented by its own display list.
+      surface.surfaceOpacity = 1f - max(sourceOpacity, sheetOpacity)
+      if (surface.surfaceOpacity > 0f) {
+        surface.incoming.set(contour)
+        surface.captureBounds.set(contour)
+        surface.radiusX = motion.radius
+        surface.radiusY = motion.radius
+        surface.materialProgress = position
+        renderer.prepare(surface)
+        renderer.drawGlass(canvas, backdrop, surface, limits)
       }
-      renderer.drawGlass(canvas, backdrop, surface, limits)
-      place(targetNode, surface.incoming, frame.contentZoom, min(frame.rowsOpacity, frame.contentProgress))
-      renderer.drawForeground(canvas, surface, true, frame.portalBlur) { c ->
-        if (sourceNode.alpha > 0f) c.drawRenderNode(sourceNode)
-        if (targetNode.alpha > 0f) c.drawRenderNode(targetNode)
+      if (sourceOpacity > 0f) {
+        // The origin owns its decoration. Drawing it once preserves exterior light
+        // and prevents a second outlined control from lingering at the start.
+        place(sourceNode, contour, sourceOpacity)
+        canvas.drawRenderNode(sourceNode)
+      }
+      if (sheetOpacity > 0f) {
+        sheetOutline.rewind()
+        sheetOutline.addRoundRect(contour, motion.radius, motion.radius, Path.Direction.CW)
+        canvas.clipPath(sheetOutline)
+        place(targetNode, contour, sheetOpacity)
+        canvas.drawRenderNode(targetNode)
       }
     } finally { canvas.restoreToCount(save) }
   }
 
-  private fun place(node: RenderNode, rect: RectF, zoom: Float, alpha: Float) {
-    node.scaleX = rect.width() / node.width.coerceAtLeast(1) * zoom
-    node.scaleY = rect.height() / node.height.coerceAtLeast(1) * zoom
-    node.translationX = rect.left + rect.width() * .5f * (1f - zoom)
-    node.translationY = rect.top + rect.height() * .5f * (1f - zoom)
-    node.alpha = alpha.coerceIn(0f, 1f)
+  private fun place(node: RenderNode, rect: RectF, alpha: Float) {
+    node.scaleX = rect.width() / node.width.coerceAtLeast(1)
+    node.scaleY = rect.height() / node.height.coerceAtLeast(1)
+    node.translationX = rect.left
+    node.translationY = rect.top
+    node.alpha = alpha
   }
 
   private fun clearPaint() {

@@ -74,17 +74,17 @@ class GlassMatchedSheetViewTest {
         return image.getPixel(0, 0).also { image.recycle() }
       }
       fun isLight(color: Int) = Color.red(color) > 180 && Color.blue(color) > 180 && Color.green(color) < 35
-      fun awaitColor(message: String, check: (Int) -> Boolean) {
+      fun awaitColor(message: String, x: Int = 60, y: Int = -7, check: (Int) -> Boolean) {
         val until = android.os.SystemClock.elapsedRealtime() + 2000
         var color: Int
         do {
-          color = sample()
+          color = sample(x, y)
           if (check(color)) return
           Thread.sleep(20)
         } while (android.os.SystemClock.elapsedRealtime() < until)
         assertTrue("$message: pixel was ${Integer.toHexString(color)}", check(color))
       }
-      awaitColor("Live control paints seven pixels outside the logical button", ::isLight)
+      awaitColor("Live control paints seven pixels outside the logical button", check = ::isLight)
       // The presenting window can acquire and measure the sheet before its first buffer.
       // Hold just drawing for two frames: the live source must still own those pixels.
       val pendingFrame = CountDownLatch(1)
@@ -119,11 +119,13 @@ class GlassMatchedSheetViewTest {
         assertEquals(0f, source.transitionAlpha, .001f)
       }
       // With Back held at the collapsed pose only the shared transition is visible.
-      awaitColor("The optical copy includes the original outer light", ::isLight)
+      awaitColor("The optical copy includes the original outer light", check = ::isLight)
       scenario.onActivity { overlay.updateBackProgress(.96f) }
-      awaitColor("An intermediate pose fades the same exterior paint") {
+      // At 4% of the span the contour is 8 px lower and its top rim has moved with it.
+      awaitColor("An intermediate pose fades the same exterior paint", x = 65, y = 1) {
         Color.green(it) < 30 && Color.red(it) in 120..238 && Color.blue(it) in 120..238
       }
+      awaitColor("No copy of the halo remains above the original button") { !isLight(it) }
       scenario.onActivity { overlay.updateBackProgress(0f) }
       awaitColor("The light fades with the source instead of remaining painted separately") { !isLight(it) }
       scenario.onActivity { overlay.cancelBackProgress() }
