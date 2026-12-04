@@ -247,6 +247,7 @@ export function createPanelLayoutView(
     children,
     horizontal = false,
     enabled,
+    fitToViewport = false,
     document = false,
     testID,
     scrollRef,
@@ -256,6 +257,7 @@ export function createPanelLayoutView(
     children: React.ReactNode;
     horizontal?: boolean;
     enabled: boolean;
+    fitToViewport?: boolean;
     document?: boolean;
     testID?: string;
     scrollRef?: React.MutableRefObject<unknown>;
@@ -306,7 +308,8 @@ export function createPanelLayoutView(
         onScroll={onScroll}
         style={FILL}
         contentContainerStyle={{
-          flexGrow: 1,
+          // A fixed split's tracks share the viewport. Their own lists scroll within it.
+          ...(fitToViewport ? { flex: 1 } : { flexGrow: 1 }),
           alignItems: 'stretch',
           paddingBottom: bottomInset,
         }}
@@ -1700,6 +1703,7 @@ export function createPanelLayoutView(
           layout.onViewportScroll?.(event.nativeEvent.contentOffset);
         }}
         enabled={deck && !documentHorizontal}
+        fitToViewport={!deck && !document}
         document={document}
         bottomInset={
           vertical && visible.length > 1 && !document && region?.underBottomBar

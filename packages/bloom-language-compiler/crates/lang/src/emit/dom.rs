@@ -122,6 +122,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "lines",
     // Interaction and accessibility.
     "onPress",
+    "onLongPress",
     "disabled",
     "role",
     "label",
