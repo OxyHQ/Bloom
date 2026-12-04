@@ -217,3 +217,68 @@ fn the_native_target_and_the_certificate_a_declaring_app_must_carry() {
     assert!(error.contains("--target native builds the standalone application"), "{error}");
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// The Kotlin of a `.native` target is part of the application: its `extern native` calls are bare
+/// names and nothing else resolves them. The files keep their layout under `src/main/kotlin`, and a
+/// target taken out of the manifest takes its Kotlin with it.
+#[test]
+fn the_kotlin_of_a_native_target_is_copied_into_the_application() {
+    let dir = std::env::temp_dir().join(format!("bloom-native-kotlin-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    command(&dir, &["new", "Travel"]);
+    let app = dir.join("Travel");
+    let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
+    fs::write(
+        app.join("Package.bloom"),
+        manifest
+            .replace("dependencies: [\"TravelKit\"]", "dependencies: [\"TravelKit\", \"Probe\"]")
+            .replace("    .module(\"TravelKit\"),", "    .module(\"TravelKit\", dependencies: [\"Probe\"]),\n    .native(\"Probe\", kotlin: \"Native/Probe/kt\"),"),
+    )
+    .unwrap();
+    let kt = app.join("Native/Probe/kt/so/oxy/bloom/std");
+    fs::create_dir_all(&kt).unwrap();
+    fs::write(
+        kt.join("Probe.kt"),
+        "package so.oxy.bloom.std\n\nsuspend fun readSlot(name: String): Map<String, String> = mapOf(\"slot\" to name)\n",
+    )
+    .unwrap();
+    fs::create_dir_all(app.join("Native/Probe")).unwrap();
+    fs::write(
+        app.join("Native/Probe/Probe.bloom"),
+        "extern native \"Probe\" {\n  @extern(\"readSlot\") public func readSlot(_ name: String) async throws -> [String: String]\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        app.join("Sources/TravelKit/Slot.bloom"),
+        "import Probe\n\npublic func slot() async -> String {\n  let found = try? await readSlot(\"a\")\n  return found?[\"slot\"] ?? \"none\"\n}\n",
+    )
+    .unwrap();
+    command(&app, &["build", "android", "--generate"]);
+    let copied = app.join(".bloom/native/android/app/src/main/kotlin/so/oxy/bloom/std/Probe.kt");
+    assert!(fs::read_to_string(&copied).unwrap().contains("suspend fun readSlot"));
+    // The call is the bare name the copied file answers.
+    let slot = fs::read_to_string(app.join(".bloom/native/android/app/src/main/kotlin/bloom/travel/travelkit/Slot.kt")).unwrap();
+    assert!(slot.contains("readSlot("), "{slot}");
+    // A target that is gone takes its Kotlin with it.
+    fs::write(app.join("Package.bloom"), manifest).unwrap();
+    fs::remove_file(app.join("Sources/TravelKit/Slot.bloom")).unwrap();
+    command(&app, &["build", "android", "--generate"]);
+    assert!(!copied.exists());
+    // A native target whose Kotlin is missing is an error naming it.
+    fs::write(
+        app.join("Package.bloom"),
+        fs::read_to_string(app.join("Package.bloom"))
+            .unwrap()
+            .replace("    .module(\"TravelKit\"),", "    .module(\"TravelKit\"),\n    .native(\"Ghost\", kotlin: \"Native/Ghost/kt\"),"),
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_bloom"))
+        .current_dir(&app)
+        .args(["build", "android", "--generate"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("the native target `Ghost` has no Kotlin"));
+    let _ = fs::remove_dir_all(&dir);
+}

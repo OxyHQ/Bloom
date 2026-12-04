@@ -65,9 +65,45 @@ fn emit(package: &Package, platform: &str, output: &Path) -> Result<(), String> 
             for file in files {
                 crate::project::write(&source.join(file.path), &file.text)?;
             }
-            Ok(())
+            native_kotlin(package, &source)
         }
     }
+}
+
+/// The Kotlin of the package's `.native` targets (`.native("Platform", kotlin: "Native/Platform/kt")`),
+/// copied into the app's sources as they are laid out: the program's `extern native "Platform"`
+/// calls are bare names, and these files are what answers them (a top-level function in
+/// `so.oxy.bloom.std`, or in the caller's package). Whatever they need beyond Compose, the
+/// coroutines and the platform is not added to the Gradle project.
+fn native_kotlin(package: &Package, source: &Path) -> Result<(), String> {
+    for target in &package.manifest.targets {
+        let Some((kotlin, _)) = target.native_sources() else { continue };
+        let from = package.root.join(&kotlin);
+        if !from.is_dir() {
+            return Err(format!(
+                "the native target `{}` has no Kotlin: {} is not a directory",
+                target.name,
+                kotlin.display()
+            ));
+        }
+        copy_tree(&from, source)?;
+    }
+    Ok(())
+}
+
+fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+    fs::create_dir_all(to).map_err(io)?;
+    let mut entries: Vec<_> = fs::read_dir(from).map_err(io)?.collect::<Result<_, _>>().map_err(io)?;
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        let (path, dest) = (entry.path(), to.join(entry.file_name()));
+        if entry.file_type().map_err(io)?.is_dir() {
+            copy_tree(&path, &dest)?;
+        } else if path.extension().is_some_and(|e| e == "kt" || e == "java") {
+            fs::copy(&path, &dest).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    Ok(())
 }
 
 // Only the source roots are authoritative. Preserve the IDE project, Gradle
