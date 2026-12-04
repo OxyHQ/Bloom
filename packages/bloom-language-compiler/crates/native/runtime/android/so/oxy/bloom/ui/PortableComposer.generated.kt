@@ -16,7 +16,7 @@ inline fun PortableMessageEditor(draft: Binding<String>, placeholder: String, li
 }
 
 @Composable
-fun PortableMessageAction(message: String, sendLabel: String, stopLabel: String, disabled: Boolean, busy: Boolean, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun PortableMessageAction(message: String, sendLabel: String, stopLabel: String, microphoneLabel: String, disabled: Boolean, busy: Boolean, edge: Double, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, onMicrophone: (() -> Unit)?, modifier: Modifier = Modifier) {
   run if1@{
     if (busy) {
       val stop = onStop
@@ -24,23 +24,34 @@ fun PortableMessageAction(message: String, sendLabel: String, stopLabel: String,
         Button({
           HStack(modifier = Modifier.bloomCorner(Corner.xs).bloomBackground(Colors.foreground).bloomFrame(width = Space._14, height = Space._14)) {
           }
-        }, style = ButtonStyle.glass, shape = ButtonShape.circle, onPress = { stop() }, modifier = modifier.bloomLabel(stopLabel))
+        }, style = ButtonStyle.glass, shape = ButtonShape.circle, label = stopLabel, onPress = { stop() }, modifier = modifier.bloomFrame(width = edge, height = edge))
         return@if1
       }
     }
-    run {
-      val send = onSubmit
-      if (send != null) {
-        Button({
-          Icon(Icons.arrowUp)
-        }, style = ButtonStyle.glass, shape = ButtonShape.circle, onPress = { send(message) }, modifier = modifier.bloomDisabled(disabled || busy || message.isEmpty()).bloomLabel(sendLabel))
+    run if2@{
+      if (message.isEmpty()) {
+        val microphone = onMicrophone
+        if (microphone != null) {
+          Button({
+            Icon(Icons.mic)
+          }, style = ButtonStyle.glass, shape = ButtonShape.circle, label = microphoneLabel, onPress = { microphone() }, iconOnly = true, modifier = modifier.bloomFrame(width = edge, height = edge).bloomDisabled(disabled || busy))
+          return@if2
+        }
+      }
+      run {
+        val send = onSubmit
+        if (send != null) {
+          Button({
+            Icon(Icons.arrowUp)
+          }, style = ButtonStyle.glass, shape = ButtonShape.circle, label = sendLabel, onPress = { send(message) }, iconOnly = true, modifier = modifier.bloomFrame(width = edge, height = edge).bloomDisabled(disabled || busy || message.isEmpty()))
+        }
       }
     }
   }
 }
 
 @Composable
-fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, expandOnFocus: Boolean, maxLines: Long, placeholder: String, sendLabel: String, stopLabel: String, disabled: Boolean, busy: Boolean, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, accessoryLabel: String, onAccessory: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, expandOnFocus: Boolean, maxLines: Long, placeholder: String, sendLabel: String, stopLabel: String, disabled: Boolean, busy: Boolean, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, accessoryLabel: String, onAccessory: (() -> Unit)?, microphoneLabel: String, onMicrophone: (() -> Unit)?, modifier: Modifier = Modifier) {
   if (layout == "pill" && expandOnFocus) {
     ComposerFocusLayout({
       PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L))
@@ -54,9 +65,9 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
         }
       }
     }, {
-      PortableMessageAction(draft.value, sendLabel, stopLabel, disabled, busy, onSubmit, onStop)
+      PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, controlEdge, onSubmit, onStop, onMicrophone)
     }, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.xl).bloomCorner(Corner.xl).bloomPadding(Edge.all, Space.xs))
-  } else run if2@{
+  } else run if3@{
     if (layout == "pill") {
       val accessory = onAccessory
       if (accessory != null) {
@@ -65,23 +76,23 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
           HStack(alignment = VAlign.center, spacing = Space.xs, modifier = Modifier.bloomFrame(width = Length.full)) {
             Button(accessoryLabel, style = ButtonStyle.plain, onPress = { accessory() })
             Spacer()
-            PortableMessageAction(draft.value, sendLabel, stopLabel, disabled, busy, onSubmit, onStop)
+            PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, controlEdge, onSubmit, onStop, onMicrophone)
           }
         }
-        return@if2
+        return@if3
       }
     }
     if (layout == "pill") {
       HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.full).bloomCorner(Corner.full).bloomPadding(Edge.all, Space.xs)) {
         PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.weight(1f))
-        PortableMessageAction(draft.value, sendLabel, stopLabel, disabled, busy, onSubmit, onStop)
+        PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, controlEdge, onSubmit, onStop, onMicrophone)
       }
     } else {
       HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full)) {
-        HStack(modifier = Modifier.weight(1f).bloomGlass(corner = Corner.full).bloomCorner(Corner.full).bloomPadding(Edge.all, Space.xs)) {
+        HStack(modifier = Modifier.weight(1f).bloomFrame(minHeight = outerDiscEdge).bloomGlass(corner = Corner.full).bloomCorner(Corner.full).bloomPadding(Edge.all, Space.xs)) {
           PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.weight(1f))
         }
-        PortableMessageAction(draft.value, sendLabel, stopLabel, disabled, busy, onSubmit, onStop)
+        PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, outerDiscEdge, onSubmit, onStop, onMicrophone)
       }
     }
   }

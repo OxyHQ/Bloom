@@ -21,6 +21,6 @@ inline fun PortablePowerSelector(level: Binding<Long>, labels: List<String>, tit
         Text(labels[minOf(maxOf(level.value, 0L), Math.subtractExact(labels.count, 1L))], font = Font.title1, weight = Weight.semibold, foreground = Colors.muted)
       }
     }
-    DetentTrack(level, labels, onCommit, foreground = Colors.primary, label = title)
+    DetentTrack(level, labels, onCommit, foreground = Colors.primary, modifier = Modifier.bloomLabel(title))
   }
 }

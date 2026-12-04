@@ -14,9 +14,21 @@ pub const OPTIONS: &[&str] = &[
     "onStop",
     "accessoryLabel",
     "onAccessory",
+    "microphoneLabel",
+    "onMicrophone",
 ];
 
-pub fn option_fields(call: &Call) -> Result<Vec<(&str, &Expr)>, String> {
+/// What `ChatComposer`'s options are called here: its send and microphone handlers (`onSend`,
+/// `onMicPress`) are the standalone view's `onSubmit` and `onMicrophone`.
+fn canonical(key: &str, chat: bool) -> &str {
+    match (chat, key) {
+        (true, "onSend") => "onSubmit",
+        (true, "onMicPress") => "onMicrophone",
+        _ => key,
+    }
+}
+
+pub fn option_fields(call: &Call, chat: bool) -> Result<Vec<(&str, &Expr)>, String> {
     let Some(first) = call.args.first() else { return Err("a draft binding is required".into()) };
     if first.label.is_some() || call.args.len() > 2 {
         return Err("expected a draft binding and an optional options record".into());
@@ -26,7 +38,7 @@ pub fn option_fields(call: &Call) -> Result<Vec<(&str, &Expr)>, String> {
         ExprKind::Record(record) => record
             .iter()
             .map(|entry| match entry {
-                RecordEntry::Field { key, value } => Ok((key.name.as_str(), value)),
+                RecordEntry::Field { key, value } => Ok((canonical(key.name.as_str(), chat), value)),
                 _ => Err("spread options in a standalone composer".to_string()),
             })
             .collect::<Result<Vec<_>, _>>()?,
@@ -37,7 +49,7 @@ pub fn option_fields(call: &Call) -> Result<Vec<(&str, &Expr)>, String> {
                 field
                     .label
                     .as_ref()
-                    .map(|key| (key.name.as_str(), &field.value))
+                    .map(|key| (canonical(key.name.as_str(), chat), &field.value))
                     .ok_or_else(|| "expected named composer options".to_string())
             })
             .collect::<Result<Vec<_>, _>>()?,
@@ -89,8 +101,11 @@ pub fn native_call(original: &Expr) -> Result<Expr, String> {
         ("onStop", ExprKind::None),
         ("accessoryLabel", string("")),
         ("onAccessory", ExprKind::None),
+        ("microphoneLabel", string("Voice message")),
+        ("onMicrophone", ExprKind::None),
     ];
-    let fields = option_fields(base)?;
+    let chat = matches!(&base.callee.kind, ExprKind::Name(name) if name == "ChatComposer");
+    let fields = option_fields(base, chat)?;
     let mut args = vec![argument("draft", base.args[0].value.clone())];
     args.extend(defaults.into_iter().map(|(name, kind)| {
         argument(

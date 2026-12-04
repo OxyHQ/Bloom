@@ -2,6 +2,14 @@
 
 export const controlSize = 36;
 
+export const capsuleInset = 4;
+
+export const outerDiscSize = controlSize + (2 * capsuleInset);
+
+export const controlEdge: number = controlSize;
+
+export const outerDiscEdge: number = outerDiscSize;
+
 export const compactInputHeight = 52;
 
 export const inlineInputLineHeight = 20;
@@ -9,8 +17,6 @@ export const inlineInputLineHeight = 20;
 export const inlineInputInset = 8;
 
 export const inlineInputGap = 10;
-
-export const outerDiscSize = 44;
 
 export const innerGap = 2;
 

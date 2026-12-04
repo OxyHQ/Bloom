@@ -43,10 +43,13 @@ struct PortableMessageAction: View {
   let message: String
   let sendLabel: String
   let stopLabel: String
+  let microphoneLabel: String
   let disabled: Bool
   let busy: Bool
+  let edge: Double
   let onSubmit: ((String) -> Void)?
   let onStop: (() -> Void)?
+  let onMicrophone: (() -> Void)?
 
   var body: some View {
     if busy, let stop = onStop {
@@ -60,6 +63,15 @@ struct PortableMessageAction: View {
       .shape(.circle)
       .bloomLabel(stopLabel)
       .bloomOnPress { stop() }
+      .bloomFrame(width: edge, height: edge)
+    } else if message.isEmpty, let microphone = onMicrophone {
+      Button(Icon(.mic))
+      .style(.glass)
+      .shape(.circle)
+      .bloomLabel(microphoneLabel)
+      .bloomDisabled(disabled || busy)
+      .bloomOnPress { microphone() }
+      .bloomFrame(width: edge, height: edge)
     } else if let send = onSubmit {
       Button(Icon(.arrowUp))
       .style(.glass)
@@ -67,17 +79,21 @@ struct PortableMessageAction: View {
       .bloomLabel(sendLabel)
       .bloomDisabled(disabled || busy || message.isEmpty)
       .bloomOnPress { send(message) }
+      .bloomFrame(width: edge, height: edge)
     }
   }
 
-  init(message: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?) {
+  init(message: String, sendLabel: String, stopLabel: String, microphoneLabel: String, disabled: Bool, busy: Bool, edge: Double, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, onMicrophone: (() -> Void)?) {
     self.message = message
     self.sendLabel = sendLabel
     self.stopLabel = stopLabel
+    self.microphoneLabel = microphoneLabel
     self.disabled = disabled
     self.busy = busy
+    self.edge = edge
     self.onSubmit = onSubmit
     self.onStop = onStop
+    self.onMicrophone = onMicrophone
   }
 }
 
@@ -96,6 +112,8 @@ public struct PortableComposer: View {
   let onStop: (() -> Void)?
   let accessoryLabel: String
   let onAccessory: (() -> Void)?
+  let microphoneLabel: String
+  let onMicrophone: (() -> Void)?
 
   public var body: some View {
     if layout == "pill" && expandOnFocus {
@@ -105,7 +123,7 @@ public struct PortableComposer: View {
             .style(.plain)
             .bloomOnPress { accessory() }
           }
-        }, PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, disabled: disabled, busy: busy, onSubmit: onSubmit, onStop: onStop))
+        }, PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone))
       .bloomPadding(.all, .xs)
       .bloomGlass()
       .bloomCorner(.xl)
@@ -119,7 +137,7 @@ public struct PortableComposer: View {
           .style(.plain)
           .bloomOnPress { accessory() }
           Spacer(minLength: 0).bloomGrow()
-          PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, disabled: disabled, busy: busy, onSubmit: onSubmit, onStop: onStop)
+          PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone)
         }
         .bloomFrame(width: .full)
       }
@@ -132,7 +150,7 @@ public struct PortableComposer: View {
         PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1)
         .bloomGrow()
         .bloomShrink(.normal)
-        PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, disabled: disabled, busy: busy, onSubmit: onSubmit, onStop: onStop)
+        PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone)
       }
       .bloomPadding(.all, .xs)
       .bloomGlass()
@@ -148,15 +166,16 @@ public struct PortableComposer: View {
         .bloomPadding(.all, .xs)
         .bloomGlass()
         .bloomCorner(.full)
+        .bloomFrame(minHeight: outerDiscEdge)
         .bloomGrow()
         .bloomShrink(.normal)
-        PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, disabled: disabled, busy: busy, onSubmit: onSubmit, onStop: onStop)
+        PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: outerDiscEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone)
       }
       .bloomFrame(width: .full)
     }
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?) {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?) {
     self._draft = draft
     self.layout = layout
     self.autoGrow = autoGrow
@@ -171,5 +190,7 @@ public struct PortableComposer: View {
     self.onStop = onStop
     self.accessoryLabel = accessoryLabel
     self.onAccessory = onAccessory
+    self.microphoneLabel = microphoneLabel
+    self.onMicrophone = onMicrophone
   }
 }

@@ -1446,7 +1446,7 @@ impl Emitter<'_> {
             }
             CallRes::Node(ctor) => {
                 if ctor == "Composer"
-                    && let Err(reason) = crate::portable_composer::option_fields(call)
+                    && let Err(reason) = crate::portable_composer::option_fields(call, false)
                 {
                     return Some(self.dom_unsupported(call.callee.span, reason));
                 }

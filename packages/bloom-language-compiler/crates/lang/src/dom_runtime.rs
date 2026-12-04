@@ -60,6 +60,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("power-selector.ts", include_str!("../../../../bloom-language/src/dom/power-selector.ts")),
     ("power-selector.generated.ts", include_str!("../../../../bloom-language/src/dom/power-selector.generated.ts")),
     ("composer.ts", include_str!("../../../../bloom-language/src/dom/composer.ts")),
+    ("composer-bar.generated.ts", include_str!("../../../../bloom-language/src/dom/composer-bar.generated.ts")),
     ("portable-composer.generated.ts", include_str!("../../../../bloom-language/src/dom/portable-composer.generated.ts")),
     ("text-field.ts", include_str!("../../../../bloom-language/src/dom/text-field.ts")),
     ("text-field.generated.ts", include_str!("../../../../bloom-language/src/dom/text-field.generated.ts")),

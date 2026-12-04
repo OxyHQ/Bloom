@@ -3,7 +3,9 @@ import type { BloomElement } from './nodes';
 import { PortableComposer, type PortableComposerProps } from './portable-composer.generated';
 import { $signal, $v, onCleanup, type Value } from './reactive';
 
-type Options = Partial<Omit<PortableComposerProps, 'draft' | 'sendLabel' | 'stopLabel'>>;
+type Options = Partial<
+  Omit<PortableComposerProps, 'draft' | 'sendLabel' | 'stopLabel' | 'microphoneLabel'>
+>;
 
 /** Bind a public Composer to the standalone view. Only the option that changes invalidates its
  * consumers. The editable textarea keeps its native selection when text and options are updated. */
@@ -53,6 +55,8 @@ export function Composer(
       },
       sendLabel: 'Send message',
       stopLabel: 'Stop generating',
+      microphoneLabel: 'Voice message',
+      get onMicrophone() { return read('onMicrophone'); },
       get accessoryLabel() { return read('accessoryLabel') ?? ''; },
       get onAccessory() { return read('onAccessory'); },
       get disabled() {

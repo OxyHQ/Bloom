@@ -5705,7 +5705,9 @@ impl<'a> Emitter<'a> {
             return Some(drawn);
         }
         let chain = unwind(e)?;
-        if chain.name == "Composer" && !self.decls.views.contains_key("Composer") {
+        // `Composer($draft)` and `ChatComposer($draft, { onSend: send, onMicPress: dictate })`: the one
+        // compiled composer, its options named as the public node names them.
+        if matches!(chain.name, "Composer" | "ChatComposer") && !self.decls.views.contains_key(chain.name) {
             return match bloom_lang::portable_composer::native_call(e) {
                 Ok(view) => self.view_expr(&view, indent, outer),
                 Err(reason) => Some(self.unsupported(e.span, reason)),

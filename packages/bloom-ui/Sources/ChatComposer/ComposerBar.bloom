@@ -1,9 +1,16 @@
+// One source for the geometry of a message bar. A control in the field's capsule is `controlSize`, the
+// capsule insets it by `capsuleInset` on every side, so the capsule is `outerDiscSize` high, and a
+// control that docks outside it is that disc. Every circular control of one bar has one edge: the
+// bar's `controlEdge` (inside the capsule) or its `outerDiscEdge` (outside), never one of each.
 public let controlSize = 36
+public let capsuleInset = 4
+public let outerDiscSize = controlSize + 2 * capsuleInset
+public let controlEdge: Double = Double(controlSize)
+public let outerDiscEdge: Double = Double(outerDiscSize)
 public let compactInputHeight = 52
 public let inlineInputLineHeight = 20
 public let inlineInputInset = 8
 public let inlineInputGap = 10
-public let outerDiscSize = 44
 public let innerGap = 2
 public let outerGap = 6
 public let actionTransitionMS = 220

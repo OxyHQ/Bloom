@@ -13,6 +13,13 @@ import {
   m$placeholder,
   mount,
 } from '../index';
+import {
+  capsuleInset,
+  controlEdge,
+  controlSize,
+  outerDiscEdge,
+  outerDiscSize,
+} from '../composer-bar.generated';
 
 it.each(['chat', 'pill'])(
   'keeps the live draft and submits only through an enabled action in %s layout',
@@ -136,3 +143,47 @@ it.each([['chat', true], ['pill', false]] as const)(
     finally { dispose(); }
   },
 );
+
+/** The geometry of one message bar: every circular control has one edge, and the capsule beside an
+ * outside control is that disc high (`ComposerBar.bloom`, the one source). */
+describe.each(['chat', 'pill'])('the composer bar geometry, %s layout', (layout) => {
+  const edgeOf = (button: Element) => {
+    const box = (button as HTMLElement).style;
+    return [box.width, box.height];
+  };
+
+  it('draws the microphone and the send at one size, which is the bar source\'s', async () => {
+    const [draft, write] = $signal('');
+    const dispose = mount(
+      () =>
+        Composer([draft, write], {
+          layout,
+          onSubmit: () => undefined,
+          onMicrophone: () => undefined,
+        }),
+      document.body,
+    );
+    try {
+      await Promise.resolve();
+      const expected = layout === 'chat' ? outerDiscEdge : controlEdge;
+      const [microphone] = Array.from(document.querySelectorAll('button'));
+      expect(microphone?.getAttribute('aria-label')).toBe('Voice message');
+      expect(edgeOf(microphone!)).toEqual([`${expected}px`, `${expected}px`]);
+      const input = document.querySelector('textarea')!;
+      input.value = 'hola';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await Promise.resolve();
+      const [send] = Array.from(document.querySelectorAll('button'));
+      expect(send?.getAttribute('aria-label')).toBe('Send message');
+      expect(edgeOf(send!)).toEqual(edgeOf(microphone!));
+    } finally {
+      dispose();
+    }
+  });
+});
+
+it('derives the outside disc from the control and the capsule inset', () => {
+  expect(outerDiscSize).toBe(controlSize + 2 * capsuleInset);
+  expect(outerDiscEdge).toBe(outerDiscSize);
+  expect(controlEdge).toBe(controlSize);
+});

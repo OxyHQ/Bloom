@@ -1,0 +1,14 @@
+// `ChatComposer` is the one compiled composer: its `onSend` is the submit and its `onMicPress` the
+// microphone, which takes the send's slot while the draft is empty.
+public struct Ask: View {
+  @State private var draft = ""
+
+  func send(_ text: String) { draft = "" }
+  func dictate() {}
+
+  public var body: some View {
+    VStack {
+      ChatComposer($draft, { placeholder: "Ask", onSend: send, onMicPress: dictate, maxLines: 4 })
+    }
+  }
+}
