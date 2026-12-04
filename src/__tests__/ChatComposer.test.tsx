@@ -981,6 +981,22 @@ it('opens the shared composer emoji picker with the supplied catalogue and inser
   expect(document.querySelector('[data-testid="choose-picker"]')).toBeNull();
 });
 
+it('delegates a system keyboard request once and mounts only its trigger', () => {
+  const open = jest.fn();
+  mount(
+    <ComposerEmojiButton
+      label="Insert emoji"
+      accessibilityHint="Use the emoji key on your keyboard."
+      onRequestKeyboard={open}
+      testID="choose"
+    />,
+  );
+  press(byTestId('choose'));
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(document.querySelector('[data-testid="choose-picker"]')).toBeNull();
+  expect(byTestId('choose').getAttribute('aria-haspopup')).toBeNull();
+});
+
 it('keeps a composer picker open across choices and dismisses it with Escape', () => {
   const select = jest.fn();
   mount(

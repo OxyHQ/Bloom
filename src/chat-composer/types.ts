@@ -430,6 +430,15 @@ export interface EmojiPickerLabels {
   emojiTab: string;
 }
 
+export interface ComposerEmojiKeyboardTriggerProps {
+  /** Focus the conversation editor and request its system keyboard. */
+  onRequestKeyboard: () => void;
+  accessibilityHint: string;
+  label: string;
+  disabled?: boolean;
+  testID?: string;
+}
+
 /** The composer control that opens a searchable picker. The host supplies its emoji catalogue. */
 export interface ComposerEmojiButtonProps {
   groups: ReadonlyArray<EmojiGroup>;
