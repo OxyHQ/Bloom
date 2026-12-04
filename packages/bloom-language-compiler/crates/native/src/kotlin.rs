@@ -622,6 +622,9 @@ const NODES: &[&str] = &[
     "FAB",
     "BottomToolbar",
     "ToolbarGroup",
+    "MessageBubble",
+    "TypingBubble",
+    "Markdown",
     "Skeleton",
     "SkeletonGroup",
     "Badge",
@@ -663,7 +666,7 @@ fn universal(name: &str) -> bool {
 /// (the arm reads the call).
 fn owns_label(node: &str, name: &str) -> bool {
     name == "label"
-        && matches!(node, "EmptyState" | "FAB" | "Icon" | "Sparkline" | "SkeletonGroup" | "Toggle" | "TrustBadge")
+        && matches!(node, "EmptyState" | "FAB" | "Icon" | "Sparkline" | "SkeletonGroup" | "Toggle" | "TrustBadge" | "TypingBubble")
 }
 
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
@@ -722,6 +725,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Item", "iconSize") => "IconSize",
         ("Item", "iconForeground") => "Colors",
         ("Icon" | "IconCircle", "size") => "IconSize",
+        ("MessageBubble", "groupPosition") => "MessagePosition",
+        ("Markdown", "size") => "MarkdownSize",
         ("Badge", "size") => "BadgeSize",
         ("Chip", "size") => "ChipSize",
         ("Badge", "style") => "BadgeStyle",
@@ -7484,6 +7489,29 @@ impl<'a> Emitter<'a> {
                     children.push(&a.value);
                     continue;
                 }
+                // `MessageBubble("incoming", "hello")`: the side, then its text (a view is its content).
+                ("MessageBubble", None) if positional == 0 => {
+                    positional += 1;
+                    match &a.value.kind {
+                        ExprKind::ImplicitMember(side) => args.push(format!("direction = MessageTone.{}", side.name)),
+                        // The language takes the side as a word (`MessageBubble("incoming", …)`).
+                        ExprKind::Str { parts, .. } if let [StrPart::Text(side)] = parts.as_slice() => {
+                            args.push(format!("direction = MessageTone.{}", token_name(side)))
+                        }
+                        _ => args.push(format!("direction = {}", self.expr(&a.value))),
+                    }
+                    continue;
+                }
+                ("MessageBubble", None) if matches!(self.ty_of(&a.value), Some(Ty::Str)) => {
+                    positional += 1;
+                    args.push(format!("text = {}", self.expr(&a.value)));
+                    continue;
+                }
+                ("MessageBubble", None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    positional += 1;
+                    children.push(&a.value);
+                    continue;
+                }
                 // `Chip("Swift")`: the label; any views (`Chip(Icon(.star), Text("Swift"))`) its content.
                 ("Chip", None) if matches!(self.ty_of(&a.value), Some(Ty::Str)) => {
                     positional += 1;
@@ -7924,10 +7952,26 @@ impl<'a> Emitter<'a> {
                 args.push(format!("labels = DatePickerLabels({})", fields.join(", ")));
                 continue;
             }
+            // `.onLinkPress { url in … }`, `.onLinkPress(open)`: what a link does.
+            if node == "Markdown" && *name == "onLinkPress" {
+                let action = match (m.trailing.as_deref(), arg.map(|a| &a.value.kind)) {
+                    (Some(c), _) => self.closure(c),
+                    (None, Some(ExprKind::Name(n))) if self.decls.funcs.contains_key(n.as_str()) => format!("::{}", kw(n)),
+                    (None, Some(_)) => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
+                    (None, None) => {
+                        self.unsupported(m.callee.span, "`.onLinkPress` without an action");
+                        continue;
+                    }
+                };
+                args.push(format!("onLinkPress = {action}"));
+                continue;
+            }
             // What the display nodes do not draw yet is reported, not left for Gradle to find.
             if matches!(
                 (node, *name),
-                ("Badge", "color" | "placement")
+                ("MessageBubble", "mediaFit" | "tail" | "metaOverlay" | "senderTint")
+                    | ("Markdown", "codeBlock")
+                    | ("Badge", "color" | "placement")
                     | ("Chip", "hue")
                     | ("EmptyState", "suggestions" | "suggestionsLabel")
             ) {

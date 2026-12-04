@@ -931,6 +931,7 @@ class TextRun(
   val onPress: (() -> Unit)? = null,
   val font: androidx.compose.ui.text.TextStyle? = null,
   val background: Color? = null,
+  val monospace: Boolean = false,
 )
 
 /**
@@ -979,6 +980,7 @@ fun Text(
           color = run.color ?: Color.Unspecified,
           fontSize = run.font?.fontSize ?: androidx.compose.ui.unit.TextUnit.Unspecified,
           fontWeight = run.weight ?: run.font?.fontWeight,
+          fontFamily = if (run.monospace) androidx.compose.ui.text.font.FontFamily.Monospace else null,
           background = run.background ?: Color.Unspecified,
           fontStyle = if (run.italic) androidx.compose.ui.text.font.FontStyle.Italic else null,
           textDecoration = androidx.compose.ui.text.style.TextDecoration.combine(

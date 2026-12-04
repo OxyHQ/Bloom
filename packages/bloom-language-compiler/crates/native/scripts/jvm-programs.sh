@@ -110,6 +110,8 @@ bash "$HERE/scripts/data-conformance.sh" || status=1
 bash "$HERE/scripts/image-sources-conformance.sh" || status=1
 # An illustration's colours (blended towards the theme's roles) against illustration-canvas.ts's paintColor.
 bash "$HERE/scripts/illustration-blend-conformance.sh" || status=1
+# The Markdown parser's blocks and spans.
+bash "$HERE/scripts/markdown-conformance.sh" || status=1
 # A grid's column count (ResponsiveGrid's rule).
 bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
 # The runtime's character kinds (isLetter, isWhitespace, … on code points) against their regexes.
