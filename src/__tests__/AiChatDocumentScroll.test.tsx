@@ -72,10 +72,14 @@ afterEach(() => {
 
 function mount({
   scroll,
+  screenScroll,
+  children,
   threadRef,
   onScroll,
 }: {
   scroll?: 'container' | 'document';
+  screenScroll?: 'auto' | 'none';
+  children?: React.ReactNode;
   threadRef?: React.Ref<AiChatThreadHandle>;
   onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }) {
@@ -90,12 +94,15 @@ function mount({
         >
           <AiChatContainer
             testID="chat"
+            scroll={screenScroll}
             title="Chat"
             composer={<Text testID="composer">compose</Text>}
           >
-            <AiChatThread ref={threadRef} testID="thread" onScroll={onScroll} autoFollow={false}>
-              <Text>turn</Text>
-            </AiChatThread>
+            {children ?? (
+              <AiChatThread ref={threadRef} testID="thread" onScroll={onScroll} autoFollow={false}>
+                <Text>turn</Text>
+              </AiChatThread>
+            )}
           </AiChatContainer>
         </AiChatShell>
       </BloomThemeProvider>,
@@ -197,6 +204,23 @@ describe('AiChatShell scroll="document"', () => {
 });
 
 describe('AiChatShell scroll="container"', () => {
+  it('keeps a custom welcome viewport bounded while it owns the scroll', () => {
+    mount({
+      screenScroll: 'none',
+      children: <div data-testid="welcome" style={{ overflowY: 'auto' }} />,
+    });
+    expect(container.querySelector('[data-testid="chat-viewport"]')).toBeNull();
+    expect(style(byTestId('chat-content')).minHeight).toMatch(/^0(px)?$/);
+    let node = byTestId('welcome').parentElement;
+    while (node && node !== byTestId('chat')) {
+      expect(['auto', 'scroll']).not.toContain(style(node).overflowY);
+      node = node.parentElement;
+    }
+    expect(byTestId('composer')).toBeTruthy();
+    mount({});
+    expect(style(byTestId('chat-viewport')).overflowY).toBe('auto');
+  });
+
   it('reuses the Screen element viewport without adding a second thread scroller', () => {
     const ref = React.createRef<AiChatThreadHandle>();
     mount({ threadRef: ref });

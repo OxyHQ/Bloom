@@ -339,6 +339,8 @@ export interface AiChatContainerLabels {
 }
 
 export interface AiChatContainerProps {
+  /** Use none when a child owns its own bounded scrolling viewport. */
+  scroll?: 'auto' | 'none';
   /**
    * The project crumb, after its folder glyph. Omit it for a chat that belongs
    * to no project: the breadcrumb is then the title alone, with no empty crumb
