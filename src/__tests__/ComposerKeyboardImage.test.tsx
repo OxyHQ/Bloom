@@ -30,12 +30,17 @@ jest.mock('react-native', () => ({
 const focusedEditor = {} as TextInputInstance;
 const image = { uri: 'file:///cache/test.png', name: 'image.png', mimeType: 'image/png', size: 74 };
 
-function Editor({ keyboardImageScope, onKeyboardImage, onKeyboardImageError }: KeyboardImageProps) {
+function Editor({
+  keyboardImageScope,
+  onKeyboardImage,
+  onKeyboardImageError,
+  eventCount = 0,
+}: KeyboardImageProps & { eventCount?: number }) {
   const setRef = useKeyboardImage(onKeyboardImage, onKeyboardImageError, keyboardImageScope);
   useLayoutEffect(() => {
     setRef(focusedEditor);
     return () => setRef(null);
-  }, [setRef]);
+  }, [setRef, eventCount]);
   return null;
 }
 
@@ -82,4 +87,19 @@ it('rejects stale successes and errors when the focused field moves between draf
   expect(mockBridge.unbind).toHaveBeenLastCalledWith(nextId);
   expect(mockEvents.listenerCount('bloomKeyboardImage')).toBe(0);
   expect(mockEvents.listenerCount('bloomKeyboardImageError')).toBe(0);
+});
+
+it('keeps the same receiver across native edit events that reattach the host ref', () => {
+  const onImage = jest.fn();
+  const view = render(<Editor onKeyboardImage={onImage} />);
+  const id = mockBridge.bind.mock.calls[0][1];
+  for (let eventCount = 1; eventCount <= 5; eventCount++) {
+    view.rerender(<Editor onKeyboardImage={onImage} eventCount={eventCount} />);
+  }
+  expect(mockBridge.bind).toHaveBeenCalledTimes(1);
+  expect(mockBridge.unbind).not.toHaveBeenCalled();
+  mockEvents.emit('bloomKeyboardImage', { receiverId: id, image });
+  expect(onImage).toHaveBeenCalledWith(image);
+  view.unmount();
+  expect(mockBridge.unbind).toHaveBeenCalledTimes(1);
 });
