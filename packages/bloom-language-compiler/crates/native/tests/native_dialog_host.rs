@@ -64,7 +64,12 @@ fn an_app_that_never_asks_ships_no_dialogs() {
     let root =
         package("never", "public struct App: View {\n  var body: some View {\n    Text(\"Hi\")\n  }\n}\n");
     let (activity, paths) = project(&root, &["Core"]);
-    assert!(activity.contains("ConnectionFrame(R.raw.bloom_connection_messages) { App(); so.oxy.bloom.ui.BloomToastStack() }"), "{activity}");
+    assert!(
+        activity.contains(
+            "ConnectionFrame(R.raw.bloom_connection_messages) { App(); so.oxy.bloom.ui.BloomToastStack() }"
+        ),
+        "{activity}"
+    );
     assert!(!paths.iter().any(|p| p.contains("Dialog")), "{paths:?}");
 }
 
