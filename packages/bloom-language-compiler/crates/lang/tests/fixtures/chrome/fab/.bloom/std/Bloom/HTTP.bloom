@@ -7,6 +7,13 @@
 // A status outside 200–299 throws an `HTTPError` (its status and body); a network
 // failure, a timeout or a cancellation throws the platform's error. In `.task { }`,
 // pass `cancellation: Task.signal`: leaving the view cancels the request.
+//
+// A response read as it arrives (a model's answer, server-sent events) is `stream` and
+// `streamLines`: each chunk, or each line, reaches a closure while the request is open, and the
+// call returns when the body ends:
+//
+//     let response = try await api.streamLines(.post, "v1/chat/completions", json: body,
+//       cancellation: Task.signal) { line in sse.feed(line) }
 
 extern module "./runtime" {
   private func request(
@@ -16,6 +23,17 @@ extern module "./runtime" {
     _ body: String?,
     _ signal: TaskSignal?,
     _ timeoutMs: Double,
+  ) async throws -> HTTPReply
+  /// `request`, the body handed to `onChunk` as it arrives (text, a chunk at a time, never split inside
+  /// a character); the reply's `text` is empty unless the status is outside 200–299, whose body is read whole.
+  private func requestStream(
+    _ method: String,
+    _ url: String,
+    _ headers: [String: String],
+    _ body: String?,
+    _ signal: TaskSignal?,
+    _ timeoutMs: Double,
+    _ onChunk: (String) -> Void,
   ) async throws -> HTTPReply
   private func stringifyJSON(_ value: JSONValue, _ indent: Int) -> String
   private func parseJSON(_ text: String) -> JSONValue
@@ -144,6 +162,53 @@ extension HTTPClient {
     return response
   }
 
+  /// One request whose body is read as it arrives: `onChunk` gets each piece of text while the request
+  /// is open and the call returns the status and headers (its `text` empty) when the body ends. Throws
+  /// an `HTTPError` (the body read whole) when the status is outside 200–299, and `onChunk` is then
+  /// never called; a network failure, a timeout or a cancellation (`cancellation`, or the `.task` that
+  /// leaves) throws the platform's error and stops the body.
+  public func stream(
+    _ method: HTTPMethod,
+    _ path: String,
+    query: [String: String] = [:],
+    json body: JSONValue? = none,
+    cancellation: TaskSignal? = none,
+    onChunk: (String) -> Void,
+  ) async throws -> HTTPResponse {
+    let target = self.url(path, query: query)
+    let headers = body == none ? self.headers : self.headers.setting("content-type", "application/json")
+    let text = body.map { stringifyJSON($0, 0) }
+    let reply = try await requestStream(verb(method), target.absoluteString, headers, text, cancellation, self.timeoutSeconds * 1000.0, onChunk)
+    let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
+    if !response.isSuccess {
+      throw HTTPError(
+        status: reply.status,
+        body: reply.text,
+        message: "\(verb(method)) \(target.absoluteString): \(reply.status)",
+        response: response,
+      )
+    }
+    return response
+  }
+
+  /// `stream`, read a line at a time (`\n` or `\r\n`; a line is whole when it ends): what a server-sent
+  /// events or a newline-delimited JSON body is read by. A last line with no ending is delivered when the body ends.
+  public func streamLines(
+    _ method: HTTPMethod,
+    _ path: String,
+    query: [String: String] = [:],
+    json body: JSONValue? = none,
+    cancellation: TaskSignal? = none,
+    onLine: (String) -> Void,
+  ) async throws -> HTTPResponse {
+    let splitter = HTTPLineSplitter()
+    let response = try await self.stream(method, path, query: query, json: body, cancellation: cancellation) { chunk in
+      splitter.push(chunk, onLine)
+    }
+    splitter.finish(onLine)
+    return response
+  }
+
   /// `GET path`, its body decoded as a `T`.
   public func get<T>(
     _ path: String,
@@ -176,6 +241,32 @@ extension HTTPClient {
     cancellation: TaskSignal? = none,
   ) async throws {
     let _ = try await self.send(method, path, json: body, cancellation: cancellation)
+  }
+}
+
+/// Whole lines out of the chunks of a body: the end of a chunk is not the end of a line.
+public final class HTTPLineSplitter {
+  private var pending: String = ""
+
+  public init() {}
+
+  /// Calls `onLine` with each line `chunk` completes (without its ending, `\r\n` or `\n`).
+  public func push(_ chunk: String, _ onLine: (String) -> Void) {
+    let parts = (self.pending + chunk).replacingOccurrences(of: "\u{D}\n", with: "\n").split("\n")
+    // The last part is a line still being written.
+    self.pending = parts.last ?? ""
+    var index = 0
+    while index < parts.count - 1 {
+      onLine(parts[index])
+      index += 1
+    }
+  }
+
+  /// Calls `onLine` with the line that has no ending, when there is one.
+  public func finish(_ onLine: (String) -> Void) {
+    let rest = self.pending
+    self.pending = ""
+    if !rest.isEmpty { onLine(rest) }
   }
 }
 

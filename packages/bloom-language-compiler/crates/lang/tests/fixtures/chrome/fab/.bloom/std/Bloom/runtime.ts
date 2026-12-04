@@ -622,6 +622,58 @@ export async function request(
   }
 }
 
+/**
+ * `request`, the body handed to `onChunk` as it arrives: text a chunk at a time (decoded as a stream,
+ * so a character is never split), over `fetch`'s `ReadableStream`. A status outside 200–299 has its
+ * body read whole into `text`, and `onChunk` is never called. A `fetch` with no stream body (React
+ * Native's) delivers the whole body as one chunk when it is there.
+ */
+export async function requestStream(
+  method: string,
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  body: string | undefined,
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+  onChunk: (chunk: string) => void,
+): Promise<HTTPReply> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort);
+  // The timeout is the connection's: a stream that is flowing is not cut off by it.
+  const timer = timeoutMs > 0 ? setTimeout(abort, timeoutMs) : undefined;
+  try {
+    const response = await fetch(url, { method, headers, body, signal: controller.signal });
+    if (timer !== undefined) clearTimeout(timer);
+    const out: Record<string, string> = {};
+    response.headers.forEach((value, key) => {
+      out[key] = value;
+    });
+    if (response.status < 200 || response.status > 299) {
+      return { status: response.status, text: await response.text(), headers: out };
+    }
+    const reader = response.body?.getReader();
+    if (reader === undefined) {
+      const text = await response.text();
+      if (text.length > 0) onChunk(text);
+    } else {
+      const decoder = new TextDecoder();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const text = decoder.decode(value, { stream: true });
+        if (text.length > 0) onChunk(text);
+      }
+      const rest = decoder.decode();
+      if (rest.length > 0) onChunk(rest);
+    }
+    return { status: response.status, text: '', headers: out };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
 /** The status of an `HTTPError` (thrown by `HTTPClient`), or `undefined`. */
 export function errorStatus(error: unknown): number | undefined {
   const status =
@@ -911,6 +963,23 @@ export function logLine(level: string, subsystem: string, category: string, mess
     default:
       console.error(line);
   }
+}
+
+/**
+ * The running app's own version (`App(version:, build:)` of Package.bloom): what the host that builds
+ * the app sets as `globalThis.__bloomApp` (the DOM build's entry does), and the version of an app that
+ * has none otherwise.
+ */
+function bundle(): { version?: string; build?: number } {
+  return (globalThis as { __bloomApp?: { version?: string; build?: number } }).__bloomApp ?? {};
+}
+
+export function bundleVersion(): string {
+  return bundle().version ?? '0.0.0';
+}
+
+export function bundleBuild(): number {
+  return bundle().build ?? 0;
 }
 
 export function isDevelopment(): boolean {
