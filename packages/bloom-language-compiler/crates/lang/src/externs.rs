@@ -34,6 +34,38 @@ pub fn namespace(index: usize) -> String {
     format!("__extern{index}")
 }
 
+/// Whether `name` is an extern module's namespace (`namespace`). The emitter imports from
+/// it only the names the module reads (`import { a as __extern0$a }`), never the namespace
+/// whole: a bundler keeps every export of a module imported as `* as`, and with them everything
+/// those exports import.
+pub fn is_namespace(name: &str) -> bool {
+    name.strip_prefix("__extern")
+        .is_some_and(|index| !index.is_empty() && index.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Whether `item` is an extern module's binding as `lower` writes it: a function whose body
+/// calls the package, or a constant that is the package's value. The emitter exports it even
+/// when the module keeps it to itself: a bundler drops an export nothing reads, and with it the
+/// package's names it imports, but keeps a module's own top-level function (Expo's tree shaking
+/// removes exports and imports only), which would hold every name it reads.
+pub fn is_binding(item: &Item) -> bool {
+    fn reads_package(e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Await(inner) | ExprKind::Throwing(_, inner) => reads_package(inner),
+            ExprKind::Call(call) => reads_package(&call.callee),
+            ExprKind::Field(base, _) => matches!(&base.kind, ExprKind::Name(n) if is_namespace(n)),
+            _ => false,
+        }
+    }
+    match &item.kind {
+        ItemKind::Fn(f) => {
+            matches!(f.body.stmts.as_slice(), [Stmt { kind: StmtKind::Expr(e), .. }] if reads_package(e))
+        }
+        ItemKind::Const(c) => reads_package(&c.value),
+        _ => false,
+    }
+}
+
 fn expr(kind: ExprKind, span: Span) -> Expr {
     Expr { id: id(), kind, span }
 }
