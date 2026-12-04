@@ -9007,6 +9007,12 @@ impl<'a> Emitter<'a> {
             }
             // `x as? T` / `x as! T`: a literal union's is a membership test (`as!` is the value
             // itself, as a release build's TypeScript is); any other type's, Kotlin's cast.
+            // `error as? HTTPError`: the `cast` of a type that has one (`HTTPError$$cast`) reads the
+            // error a `BloomError` holds, as the catch of `catch let e as HTTPError` does. A plain
+            // Kotlin `as?` of the `BloomError` itself never matches.
+            ExprKind::CastAs(value, _, false) if let Some(cast) = self.file.checked.casts.get(&e.id).cloned() => {
+                format!("{}({})", static_name(&cast), self.expr(value))
+            }
             ExprKind::CastAs(value, ty, forced) => {
                 let union = match self.ty_of(e) {
                     Some(Ty::Strings(set)) => Some(set.clone()),
