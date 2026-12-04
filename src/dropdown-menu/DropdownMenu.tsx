@@ -196,8 +196,25 @@ export function DropdownMenuTrigger({
     (React.isValidElement<{ onPress?: unknown; href?: string }>(children) &&
       (children.props.onPress != null || children.props.href != null));
 
-  const trigger = (
+  const lensHost = menu.lensHost && getNativeLens() ? menu.lensHost : null;
+  return (
     <TriggerSlot
+      renderSurface={
+        lensHost
+          ? (control) => (
+              <LensTrigger
+                lens={lensHost}
+                opensOnTap={!disabled && (menu.activation !== 'hover' || !primaryAction)}
+                triggerLens={lensTrigger || lensTone === 'primary' || lensTint != null}
+                tone={lensTone}
+                tint={lensTint}
+                fillAnchor
+              >
+                {control}
+              </LensTrigger>
+            )
+          : undefined
+      }
       asChild={asChild}
       pressTrigger={pressTrigger}
       onPrimaryOpenChange={menu.onPrimaryOpenChange}
@@ -237,18 +254,6 @@ export function DropdownMenuTrigger({
     >
       {children}
     </TriggerSlot>
-  );
-  if (!menu.lensHost || !getNativeLens()) return trigger;
-  return (
-    <LensTrigger
-      lens={menu.lensHost}
-      opensOnTap={!disabled && (menu.activation !== 'hover' || !primaryAction)}
-      triggerLens={lensTrigger || lensTone === 'primary' || lensTint != null}
-      tone={lensTone}
-      tint={lensTint}
-    >
-      {trigger}
-    </LensTrigger>
   );
 }
 

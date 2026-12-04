@@ -16,7 +16,7 @@ import { RiFilterLine } from '../icons/remix/RiFilterLine';
 import { Surface } from '../surface/Surface';
 import { ComposerPopover } from '../composer-panel/ComposerPopover';
 import { BlurWindow } from '../blur';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
 
 import { BloomThemeProvider } from '../theme';
 import { lens } from './lens-stub';
@@ -148,6 +148,24 @@ describe('DropdownMenu as the native lens menu', () => {
     expect(lens.mounts).toBe(1);
   });
 
+  it('honours a proportional trigger width once and stretches its lens inside that anchor', () => {
+    const view = wrap(
+      <DropdownMenu>
+        <DropdownMenuTrigger testID="sized-anchor" style={{ width: '60%' }} asChild lens>
+          <Button iconOnly accessibilityLabel="Add" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem onPress={() => {}}>New</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    const anchor = view.getByTestId('sized-anchor');
+    expect(StyleSheet.flatten(anchor.props.style).width).toBe('60%');
+    const nativeLens = within(anchor).getByTestId('native-lens');
+    expect(StyleSheet.flatten(nativeLens.props.style)).toMatchObject({ alignSelf: 'stretch' });
+    expect(StyleSheet.flatten(nativeLens.props.style).width).toBeUndefined();
+  });
+
   it('opens the real sidebar creation menu with each title, hint and action intact', () => {
     const chat = jest.fn();
     const team = jest.fn();
@@ -161,6 +179,8 @@ describe('DropdownMenu as the native lens menu', () => {
         ]}
       />,
     );
+    // The menu trigger itself is the toolbar's third glass control.
+    expect(props()?.lens).toBe(true);
     const items = props()?.items ?? [];
     expect(items.map(({ title, subtitle }) => [title, subtitle])).toEqual([
       ['New chat', 'Talk to Alia'],

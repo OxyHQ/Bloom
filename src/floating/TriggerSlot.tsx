@@ -41,6 +41,8 @@ import type { OverlayTriggerProps, TriggerHandleProps } from './types';
 import { PrimaryTriggerStateContext } from './context';
 
 export interface TriggerSlotProps {
+  /** An optional native surface inside the measured anchor. It follows the anchor's layout. */
+  renderSurface?: (control: React.ReactElement) => React.ReactElement;
   /** Optional independent press wrapper around the merged control, never another control. */
   pressTrigger?: React.ReactElement<OverlayTriggerProps>;
   onPrimaryOpenChange?: (open: boolean) => void;
@@ -210,6 +212,7 @@ function composeAccessibilityActions(
 }
 
 export function TriggerSlot({
+  renderSurface,
   asChild = false,
   pressTrigger,
   onPrimaryOpenChange,
@@ -244,6 +247,17 @@ export function TriggerSlot({
   ) : (
     <AriaPressable {...handle}>{children}</AriaPressable>
   );
+  const content = pressTrigger ? (
+    <PrimaryTriggerStateContext.Provider value={onPrimaryOpenChange ?? null}>
+      {cloneElement(pressTrigger, {
+        asChild: true,
+        style: [{ minWidth: 0, alignSelf: 'stretch' }, pressTrigger.props.style],
+        children: control,
+      })}
+    </PrimaryTriggerStateContext.Provider>
+  ) : (
+    control
+  );
   return (
     <View
       ref={mergeRefs([ownRef, anchorRef])}
@@ -255,17 +269,7 @@ export function TriggerSlot({
       style={[styles.wrap, style]}
       testID={testID}
     >
-      {pressTrigger ? (
-        <PrimaryTriggerStateContext.Provider value={onPrimaryOpenChange ?? null}>
-          {cloneElement(pressTrigger, {
-            asChild: true,
-            style: [{ minWidth: 0, alignSelf: 'stretch' }, pressTrigger.props.style],
-            children: control,
-          })}
-        </PrimaryTriggerStateContext.Provider>
-      ) : (
-        control
-      )}
+      {renderSurface ? renderSurface(content) : content}
     </View>
   );
 }

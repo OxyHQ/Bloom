@@ -14,7 +14,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { View } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { Lens, LensMenu, LensRow } from '../floating/lens/native-lens';
 
@@ -95,6 +95,7 @@ export const lens = {
 const BaseContext = createContext<{ hold: (menu: LensMenu | null) => void } | null>(null);
 
 function LensBase(props: {
+  style?: StyleProp<ViewStyle>;
   lens?: boolean;
   colorScheme?: string;
   cornerRadius?: number;
@@ -126,7 +127,7 @@ function LensBase(props: {
   }, []);
   return createElement(
     View,
-    { testID: 'native-lens' },
+    { testID: 'native-lens', style: props.style },
     createElement(BaseContext.Provider, { value: base }, props.children),
   );
 }

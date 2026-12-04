@@ -233,6 +233,8 @@ export function useLensOriginReporter(): ((origin: LensOrigin | null) => void) |
 }
 
 interface LensTriggerProps {
+  /** The trigger owns a measured anchor and the lens fills it. */
+  fillAnchor?: boolean;
   lens: MenuLens;
   /** A tap on the trigger opens the menu (natively, with no round trip to JS); not for a long press's menu. */
   opensOnTap: boolean;
@@ -249,6 +251,7 @@ interface LensTriggerProps {
  * reads the theme, so it is a component of its own: only a menu the lens presents mounts it.
  */
 export function LensTrigger({
+  fillAnchor = false,
   lens,
   opensOnTap,
   triggerLens,
@@ -282,7 +285,7 @@ export function LensTrigger({
       cornerRadius={origin?.radius}
       config={triggerConfig}
       openOnTap={opensOnTap}
-      style={TRIGGER_STYLE}
+      style={fillAnchor ? ANCHORED_TRIGGER_STYLE : TRIGGER_STYLE}
     >
       <LensOriginContext.Provider value={setOrigin}>{opener}</LensOriginContext.Provider>
     </LensBase>
@@ -320,4 +323,5 @@ function LensOpener({ lens, children }: { lens: MenuLens; children: ReactNode })
   return <>{children}</>;
 }
 
+const ANCHORED_TRIGGER_STYLE = { alignSelf: 'stretch' } as const;
 const TRIGGER_STYLE = { alignSelf: 'flex-start' } as const;
