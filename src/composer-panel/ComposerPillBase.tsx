@@ -23,6 +23,7 @@ import {
   TextInput,
   View,
   useWindowDimensions,
+  type LayoutChangeEvent,
   type TextInputKeyPressEvent,
   type ViewProps,
 } from 'react-native';
@@ -196,13 +197,6 @@ function ModelRow({
 }) {
   const { state: hovered, onIn: onHoverIn, onOut: onHoverOut } = useInteractionState();
   const [focused, setFocused] = useState(false);
-  /**
-   * The field's measured content height, from `onContentSizeChange`.
-   *
-   * Measured rather than counted: a draft wraps, so the number of LINES is not
-   * the number of newlines, and only the field knows how its own text laid out.
-   */
-  const [contentHeight, setContentHeight] = useState(LINE_HEIGHT);
   return (
     <Pressable
       {...dataHook('bloomComposerRow')}
@@ -788,9 +782,13 @@ export function ComposerPillBase({
   // A loader around the pill paints its container and traces its rim: it follows this radius.
   useReportComposerRadius(radius);
 
-  // Chat controls sit on the bottom row, so text layout can grow the field directly.
-  // The prompt variant also uses its measured height to change its outline and controls.
-  const intrinsic = useIntrinsicFieldSizing(IS_WEB && chat);
+  // The browser sizes the field. Only the unified pill needs to know when real line wraps
+  // change its outline and control alignment.
+  const intrinsic = useIntrinsicFieldSizing(IS_WEB);
+  const naturalHeight = intrinsic || Platform.OS === 'android';
+  const fieldDidResize = useCallback((event: LayoutChangeEvent) => {
+    setContentHeight(event.nativeEvent.layout.height);
+  }, []);
   useTextareaAutosize(fieldRef, text, {
     enabled: IS_WEB && autoGrow && !intrinsic,
     height: fieldHeight,
@@ -814,7 +812,7 @@ export function ComposerPillBase({
   // Fabric measures Android EditText during layout. An exact height on the row or
   // field keeps the preceding draft's height when the last character is cleared.
   const rowStyle: WebCssStyle = {
-    ...(Platform.OS === 'android' ? { minHeight: PILL_HEIGHT } : { height: pillHeight }),
+    ...(naturalHeight ? { minHeight: PILL_HEIGHT } : { height: pillHeight }),
     flexDirection: 'row',
     // The controls sit with the LAST line once the field has grown, which is
     // where the caret is; centred, they would drift to the middle of the draft.
@@ -826,7 +824,7 @@ export function ComposerPillBase({
   const fieldStyle: WebCssStyle = chat
     ? separatedChatFieldSlot
     : {
-        ...(Platform.OS === 'android' ? null : { height: fieldHeight }),
+        ...(naturalHeight ? null : { height: fieldHeight }),
         minWidth: 0,
         flex: 1,
         // The fade that hints at overflowing text is a ONE-LINE affordance: on a
@@ -1005,6 +1003,7 @@ export function ComposerPillBase({
             cursorColor={palette.accent500}
             returnKeyType="send"
             multiline
+            onLayout={intrinsic && !chat && autoGrow ? fieldDidResize : undefined}
             onContentSizeChange={
               IS_WEB || !autoGrow || (chat && Platform.OS === 'android')
                 ? undefined
@@ -1012,7 +1011,7 @@ export function ComposerPillBase({
             }
             style={{
               width: '100%',
-              ...(intrinsic || Platform.OS === 'android'
+              ...(naturalHeight
                 ? { minHeight: lineHeight, maxHeight: maxFieldHeight }
                 : { height: fieldHeight }),
               ...(intrinsic ? { fieldSizing: 'content' } : null),
