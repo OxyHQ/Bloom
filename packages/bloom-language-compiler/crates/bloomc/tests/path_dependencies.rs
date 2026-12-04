@@ -236,3 +236,16 @@ fn bloom_test_loads_a_module_that_imports_a_package_on_disk() {
     assert!(!root.join("Kit/Sources/KitCore/Words.bloom.ts").exists(), "the test run wrote into the library");
     let _ = fs::remove_dir_all(&root);
 }
+
+/// A package on disk named like a target: the label of a path dependency is the app's to choose, and the
+/// error says to choose another (`import` names modules, never the package).
+#[test]
+fn a_package_on_disk_named_like_a_target_says_how_to_name_it() {
+    let (root, travel) = fixture("named", DEPENDS);
+    let manifest = fs::read_to_string(travel.join("Package.bloom")).unwrap();
+    write(&travel.join("Package.bloom"), &manifest.replace(".package(\"Kit\", path: \"../Kit\")", ".package(\"Travel\", path: \"../Kit\")").replace("dependencies: [\"Kit\"]", "dependencies: [\"Travel\"]"));
+    let wrong = stderr(&bloom(&travel, &["check"]));
+    assert!(wrong.contains("B0813") && wrong.contains("`Travel` is both a target and a package dependency"), "{wrong}");
+    assert!(wrong.contains("call it something else (`.package(\"TravelKit\", path: …)`"), "{wrong}");
+    let _ = fs::remove_dir_all(&root);
+}
