@@ -1379,7 +1379,7 @@ export const GLASS = {
     "lensMenuBlur": 24,
     "webBlur": 3,
     "iosStyle": "regular",
-    "iosFallback": "systemThinMaterial"
+    "iosFallback": "solid"
   },
   "clear": {
     "sheen": false,
@@ -1388,7 +1388,7 @@ export const GLASS = {
     "lensBlur": 2,
     "webBlur": 1.5,
     "iosStyle": "clear",
-    "iosFallback": "systemUltraThinMaterial"
+    "iosFallback": "solid"
   }
 } as const;
 
