@@ -2,7 +2,7 @@ import { useContext, useRef, type ComponentRef, type FC } from "react";
 import { Pressable, type GestureResponderEvent } from "react-native";
 import { useCommonMessages } from "../../../../locale/common-messages";
 import type { IMenuContext } from "../../context/interface";
-import { MenuContext } from "../../context/menu.context";
+import { MenuContext } from "../../context/context";
 import type { TMenuTriggerButton } from "../../interface";
 import { registerComponent } from "../../utils/register-component.util";
 

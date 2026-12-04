@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef } from 'react';
 
 import { useMessages } from '../locale/messages';
-import { ConnectionNoticeContext } from './notice-context';
+import { ConnectionNoticeContext } from './context';
 import { toast } from '../toast';
 import { CONNECTION_STATUS_MESSAGES } from './messages';
 

@@ -2,7 +2,7 @@ import { useContext, type FC, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { MENU_ICON_HOST_ID } from "../../constants/menu.const";
 import type { IMenuContext } from "../../context/interface";
-import { MenuContext } from "../../context/menu.context";
+import { MenuContext } from "../../context/context";
 import type { IMenuTrigger, TMenuSelectEvent } from "../../interface";
 import { registerComponent } from "../../utils/register-component.util";
 import { NativeMenu } from "./native-menu.android";

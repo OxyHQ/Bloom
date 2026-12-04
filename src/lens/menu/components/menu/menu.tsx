@@ -14,7 +14,7 @@ import type {
   TNativeMenuItem,
   TParsedMenu,
 } from "../../context/interface";
-import { MenuContext } from "../../context/menu.context";
+import { MenuContext } from "../../context/context";
 import type {
   IMenu,
   IMenuContent,

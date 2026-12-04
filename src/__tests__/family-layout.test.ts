@@ -45,6 +45,9 @@ const FACTORY_BARRELS = [
   'command/index.web.ts',
   'conversation-sidebar/index.ts',
   'conversation-sidebar/index.web.ts',
+  // Compound controls bind their native children through the same factory.
+  'lens/menu/components/menu/index.ts',
+  'lens/menu/components/menu-item/index.ts',
   'surfaces/index.ts',
   'surfaces/index.web.ts',
   'tab-bar/index.ts',

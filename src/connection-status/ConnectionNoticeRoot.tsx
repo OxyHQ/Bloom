@@ -17,7 +17,7 @@ import { Z_INDEX } from '../styles/z-index';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
 import { CONNECTION_STATUS_MESSAGES } from './messages';
-import { ConnectionNoticeContext } from './notice-context';
+import { ConnectionNoticeContext } from './context';
 import { useNetworkStatus } from './use-network-status';
 import { useNetworkStatus as useBrowserNetworkStatus } from './use-network-status.web';
 
