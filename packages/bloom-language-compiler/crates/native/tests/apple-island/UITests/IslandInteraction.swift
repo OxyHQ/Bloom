@@ -31,19 +31,25 @@ final class IslandInteraction: XCTestCase {
   }
 
   func testNativeChildrenKeepTheirOwnActionsAndMoveWithTheirRows() {
+    continueAfterFailure = false
     let app = XCUIApplication()
     app.launchArguments.append("-host-slots")
     app.launch()
     let first = app.buttons["First native action"]
     let second = app.buttons["Second native action"]
+    let result = app.staticTexts["slot-result"]
+    func waitForAction(_ name: String) {
+      let receipt = expectation(for: NSPredicate(format: "label == %@", name), evaluatedWith: result)
+      wait(for: [receipt], timeout: 10)
+    }
     XCTAssertTrue(first.waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertLessThan(first.frame.minY, second.frame.minY)
     first.tap()
-    XCTAssertEqual(app.staticTexts["slot-result"].label, "First native action")
+    waitForAction("First native action")
     app.buttons["Swap hosted rows"].tap()
     XCTAssertLessThan(second.frame.minY, first.frame.minY)
     second.tap()
-    XCTAssertEqual(app.staticTexts["slot-result"].label, "Second native action")
+    waitForAction("Second native action")
     app.buttons["Remove first"].tap()
     XCTAssertFalse(first.exists)
     XCTAssertTrue(second.isHittable)
