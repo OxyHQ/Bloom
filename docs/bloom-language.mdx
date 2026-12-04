@@ -3771,6 +3771,27 @@ ComposerPill([prompt, setPrompt], { onSubmit: send, models: ['Fast', 'Deep'] }).
 ComposerPanelStatusTab({ branch: 'main', project: 'bloom', context: 42 })
 ```
 
+The public message entry point in a `.bloom` view is `Composer`. It binds the message text in both directions:
+
+```bloom
+struct MessageBarOptions {
+  let layout: String
+  let maxLines: Int
+  let onSubmit: (String) -> Void
+}
+
+public struct ReplyBar: View {
+  @State private var draft = ""
+  let send: (String) -> Void
+
+  var body: some View {
+    Composer($draft, MessageBarOptions(layout: "pill", maxLines: 5, onSubmit: send)).autoGrow(true)
+  }
+}
+```
+
+The default layout is `"chat"`, with separate controls. With `"pill"` the controls share one capsule. `.autoGrow(false)` keeps one visible line and lets longer drafts scroll inside the field. The React host supports this control on web, Android and iOS. Standalone DOM, Jetpack Compose and SwiftUI builds report an unsupported-control diagnostic.
+
 Bloom's `composer-panel` family: the agent composer writes the prompt its
 binding holds (`value`/`onValueChange`). The options are its data as Bloom
 takes them (Bloom's `COMPOSER_PANEL_ADD_MENU` and `COMPOSER_PANEL_PERMISSIONS`

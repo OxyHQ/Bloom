@@ -1,4 +1,5 @@
 import {
+  Composer as BloomComposer,
   ComposerPanel as BloomComposerPanel,
   type ComposerPanelProps,
   ComposerPanelStatusTab as BloomComposerPanelStatusTab,
@@ -10,10 +11,14 @@ import {
 import type { Binding, Bound } from '../binding';
 import { type Child, Node, type ViewModifiers } from '../node';
 import { type ControlRenderer, defineControls } from './draw';
-import { product } from './product';
+import { product, type ProductSpec } from './product';
 
 /** The agent composer: the two-row panel, the pill and the status tab above it. */
-export type ComposerPanelKind = 'composerPanel' | 'composerPill' | 'composerPanelStatusTab';
+export type ComposerPanelKind =
+  | 'composer'
+  | 'composerPanel'
+  | 'composerPill'
+  | 'composerPanelStatusTab';
 
 /** What both composers' options replace: their slots, as language children. */
 interface Slots {
@@ -62,6 +67,9 @@ export type ComposerPillOptions = Omit<
   | 'onPermissionChange'
 > &
   Slots;
+export type ComposerOptions = ComposerPillOptions;
+export type ComposerView = ComposerPillView;
+
 export type ComposerPanelStatusTabOptions = Omit<ComposerPanelStatusTabProps, 'style' | 'testID'>;
 
 /** Bloom `ComposerPanel`: prompt, add menu, permissions, model and effort, voice and send. */
@@ -74,6 +82,7 @@ export interface ComposerPanelView extends ViewModifiers<ComposerPanelView> {
 }
 /** Bloom `ComposerPill`: the composer in one pill, which grows as it is written in. */
 export interface ComposerPillView extends ViewModifiers<ComposerPillView> {
+  autoGrow(value: boolean): ComposerPillView;
   model(value: Bound<ComposerPillProps, 'model'>): ComposerPillView;
   effort(value: Bound<ComposerPillProps, 'effort'>): ComposerPillView;
   voiceState(value: Bound<ComposerPillProps, 'voiceState'>): ComposerPillView;
@@ -94,6 +103,10 @@ export function ComposerPanel(
 ): ComposerPanelView {
   return new Node('composerPanel', { binding: prompt, options }, []);
 }
+/** The canonical message composer. An omitted layout uses the kit's chat layout. */
+export function Composer(prompt: Binding<string>, options: ComposerOptions = {}): ComposerView {
+  return new Node('composer', { binding: prompt, options }, []);
+}
 /** Bloom `ComposerPill`, writing the prompt the binding holds. */
 export function ComposerPill(
   prompt: Binding<string>,
@@ -112,6 +125,22 @@ const composer = {
   slots: ['question', 'status', 'emptyAction'],
 } as const;
 
+const messageComposer = {
+  bindings: {
+    model: ['model', 'onModelChange'],
+    effort: ['effort', 'onEffortChange'],
+    voiceState: ['voiceState', 'onVoiceStateChange'],
+    permission: ['permission', 'onPermissionChange'],
+  },
+  ...composer,
+  own: (d) => ({
+    disabled: d.own('disabled')?.value,
+    surface: d.own('surface')?.value,
+    frosted: d.own('frosted')?.value,
+    ...(d.own('autoGrow') && { autoGrow: d.own('autoGrow')?.value }),
+  }),
+} satisfies ProductSpec;
+
 const COMPOSER_PANELS: Record<ComposerPanelKind, ControlRenderer> = {
   composerPanel: product(BloomComposerPanel, {
     bindings: {
@@ -123,20 +152,8 @@ const COMPOSER_PANELS: Record<ComposerPanelKind, ControlRenderer> = {
     ...composer,
     own: (d) => ({ disabled: d.own('disabled')?.value }),
   }),
-  composerPill: product(BloomComposerPill, {
-    bindings: {
-      model: ['model', 'onModelChange'],
-      effort: ['effort', 'onEffortChange'],
-      voiceState: ['voiceState', 'onVoiceStateChange'],
-      permission: ['permission', 'onPermissionChange'],
-    },
-    ...composer,
-    own: (d) => ({
-      disabled: d.own('disabled')?.value,
-      surface: d.own('surface')?.value,
-      frosted: d.own('frosted')?.value,
-    }),
-  }),
+  composer: product(BloomComposer, messageComposer),
+  composerPill: product(BloomComposerPill, messageComposer),
   composerPanelStatusTab: product(BloomComposerPanelStatusTab),
 };
 defineControls(COMPOSER_PANELS);

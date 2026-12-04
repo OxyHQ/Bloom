@@ -342,6 +342,7 @@
       "ColorSwatchPicker"
     ],
     "composer-panel": [
+      "Composer",
       "ComposerPanel",
       "ComposerPanelStatusTab",
       "ComposerPill"

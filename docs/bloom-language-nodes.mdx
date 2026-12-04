@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (437), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (438), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 The root, `@oxy.so/bloom-language`, holds the language's views, modifiers and values; each family of nodes is an entry of its own (`@oxy.so/bloom-language/<family>`), so an app's bundle carries only the families it imports. Each node names the module it is imported from.
 
@@ -253,6 +253,7 @@ This page is generated from `packages/bloom-language/spec/language.json` and the
 | [stepsCard](#stepscard) | `StepsCard` | `@oxy.so/bloom-language/chart-cards` |
 | [tokensChartCard](#tokenschartcard) | `TokensChartCard` | `@oxy.so/bloom-language/chart-cards` |
 | [composerPanel](#composerpanel) | `ComposerPanel` | `@oxy.so/bloom-language/composer-panel` |
+| [composer](#composer) | `Composer` | `@oxy.so/bloom-language/composer-panel` |
 | [composerPill](#composerpill) | `ComposerPill` | `@oxy.so/bloom-language/composer-panel` |
 | [composerPanelStatusTab](#composerpanelstatustab) | `ComposerPanelStatusTab` | `@oxy.so/bloom-language/composer-panel` |
 | [aiChatShell](#aichatshell) | `AiChatShell` | `@oxy.so/bloom-language/ai-chat` |
@@ -4281,6 +4282,7 @@ Imported from `@oxy.so/bloom-language/chat-composer`.
 Modifiers:
 
 - [`.activeIndex()`](bloom-language-modifiers.mdx#activeindex) `(value: Bound<ChatComposerProps, 'activeIndex'>)`
+- [`.autoGrow()`](bloom-language-modifiers.mdx#autogrow) `(value: boolean)` (here: a boolean, no token)
 
 And every universal modifier.
 
@@ -4661,6 +4663,24 @@ Modifiers:
 
 And every universal modifier.
 
+### `composer`
+
+- `Composer(prompt: Binding<string>, options: ComposerOptions = {})`: The canonical message composer. An omitted layout uses the kit's chat layout.
+
+Imported from `@oxy.so/bloom-language/composer-panel`.
+
+Modifiers:
+
+- [`.surface()`](bloom-language-modifiers.mdx#surface) `(value?: boolean)` (here: a boolean, no token (optional)): `false` draws it without its own surface (on a surface of yours).
+- [`.frosted()`](bloom-language-modifiers.mdx#frosted) `(value?: boolean)`: A frosted pill over what is behind it.
+- [`.autoGrow()`](bloom-language-modifiers.mdx#autogrow) `(value: boolean)` (here: a boolean, no token)
+- [`.model()`](bloom-language-modifiers.mdx#model) `(value: Bound<ComposerPillProps, 'model'>)`
+- [`.effort()`](bloom-language-modifiers.mdx#effort) `(value: Bound<ComposerPillProps, 'effort'>)`
+- [`.voiceState()`](bloom-language-modifiers.mdx#voicestate) `(value: Bound<ComposerPillProps, 'voiceState'>)`
+- [`.permission()`](bloom-language-modifiers.mdx#permission) `(value: Bound<ComposerPillProps, 'permission'>)`
+
+And every universal modifier.
+
 ### `composerPill`
 
 - `ComposerPill(prompt: Binding<string>, options: ComposerPillOptions = {})`: Bloom `ComposerPill`, writing the prompt the binding holds.
@@ -4671,6 +4691,7 @@ Modifiers:
 
 - [`.surface()`](bloom-language-modifiers.mdx#surface) `(value?: boolean)` (here: a boolean, no token (optional)): `false` draws it without its own surface (on a surface of yours).
 - [`.frosted()`](bloom-language-modifiers.mdx#frosted) `(value?: boolean)`: A frosted pill over what is behind it.
+- [`.autoGrow()`](bloom-language-modifiers.mdx#autogrow) `(value: boolean)` (here: a boolean, no token)
 - [`.model()`](bloom-language-modifiers.mdx#model) `(value: Bound<ComposerPillProps, 'model'>)`
 - [`.effort()`](bloom-language-modifiers.mdx#effort) `(value: Bound<ComposerPillProps, 'effort'>)`
 - [`.voiceState()`](bloom-language-modifiers.mdx#voicestate) `(value: Bound<ComposerPillProps, 'voiceState'>)`

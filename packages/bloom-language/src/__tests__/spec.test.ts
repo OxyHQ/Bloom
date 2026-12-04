@@ -147,6 +147,7 @@ import type {
   TokensChartCardView,
 } from '../controls/chart-cards';
 import type {
+  ComposerView,
   ComposerPanelView,
   ComposerPillView,
   ComposerPanelStatusTabView,
@@ -875,6 +876,7 @@ describe('the spec drives the rules', () => {
       Same<MethodsOf<StageBarsCardView>, Of<'stageBarsCard'>>,
       Same<MethodsOf<StepsCardView>, Of<'stepsCard'>>,
       Same<MethodsOf<TokensChartCardView>, Of<'tokensChartCard'>>,
+      Same<MethodsOf<ComposerView>, Of<'composer'>>,
       Same<MethodsOf<ComposerPanelView>, Of<'composerPanel'>>,
       Same<MethodsOf<ComposerPillView>, Of<'composerPill'>>,
       Same<MethodsOf<ComposerPanelStatusTabView>, Of<'composerPanelStatusTab'>>,
@@ -1080,6 +1082,7 @@ describe('the spec drives the rules', () => {
       // A scroll view's content view takes exactly the spec's `contentView.modifiers`.
       Same<MethodsOf<ScrollContentView>, (typeof CONTENT_VIEW_MODIFIERS)[number]>,
     ] = [
+      true,
       true,
       true,
       true,

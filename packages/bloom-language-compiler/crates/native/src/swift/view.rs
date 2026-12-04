@@ -665,6 +665,14 @@ impl Emitter<'_> {
     fn view_base(&mut self, base: &Expr, ctor: Option<&str>, indent: usize) -> String {
         let ExprKind::Call(call) = &base.kind else { return self.expr(base) };
         let Some(name) = ctor else { return self.expr(base) };
+        // These product controls are hosted by Bloom on React. Forwarding their names
+        // as Swift initializers would report success and leave the linker an unknown view.
+        if matches!(name, "Composer" | "ChatComposer" | "ComposerPill" | "ComposerPanel")
+            && !self.decls.views.contains_key(name)
+            && !self.program_witnesses.is_some_and(|w| w.public_types.contains(name))
+        {
+            return self.unsupported(base.span, format!("the `{name}` node"));
+        }
         if name == "Menu" {
             let Some((trigger, rows)) = call.args.split_first() else {
                 return self.unsupported(base.span, "a menu without its trigger");

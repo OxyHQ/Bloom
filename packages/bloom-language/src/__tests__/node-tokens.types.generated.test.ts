@@ -1715,6 +1715,8 @@ type agentAvatarChecks = [
 
 type chatComposerChecks = [
   Expect<'chatComposer: the universal modifiers', Universal<View<'ChatComposer'>, "disabled">>,
+  Expect<"chatComposer.autoGrow arity", Same<Lengths<View<'ChatComposer'>['autoGrow']>, 1>>,
+  Expect<"chatComposer.autoGrow(boolean)", Ok<At<View<'ChatComposer'>['autoGrow'], '0'>, never>>,
 ];
 
 type compactComposerChecks = [
@@ -1844,10 +1846,20 @@ type composerPanelChecks = [
   Expect<'composerPanel: the universal modifiers', Universal<View<'ComposerPanel'>, "disabled">>,
 ];
 
+type composerChecks = [
+  Expect<'composer: the universal modifiers', Universal<View<'Composer'>, "disabled">>,
+  Expect<"composer.surface arity", Same<Lengths<View<'Composer'>['surface']>, 0 | 1>>,
+  Expect<"composer.surface(boolean)", Ok<At<View<'Composer'>['surface'], '0'>, never>>,
+  Expect<"composer.autoGrow arity", Same<Lengths<View<'Composer'>['autoGrow']>, 1>>,
+  Expect<"composer.autoGrow(boolean)", Ok<At<View<'Composer'>['autoGrow'], '0'>, never>>,
+];
+
 type composerPillChecks = [
   Expect<'composerPill: the universal modifiers', Universal<View<'ComposerPill'>, "disabled">>,
   Expect<"composerPill.surface arity", Same<Lengths<View<'ComposerPill'>['surface']>, 0 | 1>>,
   Expect<"composerPill.surface(boolean)", Ok<At<View<'ComposerPill'>['surface'], '0'>, never>>,
+  Expect<"composerPill.autoGrow arity", Same<Lengths<View<'ComposerPill'>['autoGrow']>, 1>>,
+  Expect<"composerPill.autoGrow(boolean)", Ok<At<View<'ComposerPill'>['autoGrow'], '0'>, never>>,
 ];
 
 type composerPanelStatusTabChecks = [

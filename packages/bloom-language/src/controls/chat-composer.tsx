@@ -143,6 +143,7 @@ export type MessageContextMenuOptions = Omit<
 
 /** Bloom `ChatComposer`: a person-to-person chat's message bar. */
 export interface ChatComposerView extends ViewModifiers<ChatComposerView> {
+  autoGrow(value: boolean): ChatComposerView;
   activeIndex(value: Bound<ChatComposerProps, 'activeIndex'>): ChatComposerView;
   disabled(value?: boolean): ChatComposerView;
 }
@@ -284,7 +285,10 @@ const CHAT_COMPOSERS: Record<ChatComposerKind, ControlRenderer> = {
     bindings: { activeIndex: ['activeIndex', 'onActiveIndexChange'] },
     binding: ['value', 'onValueChange'],
     slots: ['notice', 'banner', 'leading', 'emojiSlot', 'recorder'],
-    own: (d) => ({ disabled: d.own('disabled')?.value }),
+    own: (d) => ({
+      disabled: d.own('disabled')?.value,
+      ...(d.own('autoGrow') && { autoGrow: d.own('autoGrow')?.value }),
+    }),
   }),
   compactComposer: product(BloomCompactComposer, {
     binding: ['value', 'onChangeText'],

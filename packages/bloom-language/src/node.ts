@@ -1258,6 +1258,7 @@ export interface ValueModifiers {
   filled: boolean;
   mono: boolean;
   frosted: boolean;
+  autoGrow: boolean;
   methodTitleAlign: MethodTitleAlign;
   methodTitleVariant: TypeRampStep;
   // Agent creator (controls/agent-creator.tsx)
@@ -4609,6 +4610,9 @@ export class Node {
   }
   mono(value = true): Node {
     return this.set('mono', value);
+  }
+  autoGrow(value: boolean): Node {
+    return this.set('autoGrow', value);
   }
   frosted(value = true): Node {
     return this.set('frosted', value);

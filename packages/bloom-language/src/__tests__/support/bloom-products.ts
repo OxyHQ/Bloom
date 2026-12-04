@@ -26,6 +26,7 @@ export const StepsCard = 'StepsCard';
 export const TokensChartCard = 'TokensChartCard';
 export const ComposerPanel = 'ComposerPanel';
 export const ComposerPanelStatusTab = 'ComposerPanelStatusTab';
+export const Composer = 'Composer';
 export const ComposerPill = 'ComposerPill';
 export const AiChatAssistantMessage = 'AiChatAssistantMessage';
 export const AiChatCodePanel = 'AiChatCodePanel';

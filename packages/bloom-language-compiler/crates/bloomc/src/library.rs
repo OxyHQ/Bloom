@@ -55,6 +55,7 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
     let compile_options = bloom_lang::Options {
         root: Some(dir.clone()),
         platform: options.platform,
+        renderer: options.renderer,
         dev: options.dev,
         library: true,
         ..bloom_lang::Options::default()

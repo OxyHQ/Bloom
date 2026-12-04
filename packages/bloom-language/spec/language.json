@@ -2212,6 +2212,7 @@
     "filled": ["value?"],
     "mono": ["value?"],
     "frosted": ["value?"],
+    "autoGrow": ["value"],
     "methodTitleAlign": ["methodTitleAlign"],
     "methodTitleVariant": ["typeRamp"],
     "multiline": ["value?"],
@@ -4468,7 +4469,11 @@
       "modifiers": ["size", "mood", "paused", "interactive", "portrait"],
       "size": "avatarSize"
     },
-    "chatComposer": { "constructors": ["ChatComposer"], "modifiers": ["disabled", "activeIndex"] },
+    "chatComposer": {
+      "constructors": ["ChatComposer"],
+      "modifiers": ["disabled", "activeIndex", "autoGrow"],
+      "params": { "autoGrow": ["boolean"] }
+    },
     "compactComposer": { "constructors": ["CompactComposer"], "modifiers": ["disabled"] },
     "composerBanner": {
       "constructors": ["ComposerBanner"],
@@ -4564,18 +4569,33 @@
       "constructors": ["ComposerPanel"],
       "modifiers": ["disabled", "model", "effort", "voiceState", "permission"]
     },
+    "composer": {
+      "constructors": ["Composer"],
+      "modifiers": [
+        "disabled",
+        "surface",
+        "frosted",
+        "autoGrow",
+        "model",
+        "effort",
+        "voiceState",
+        "permission"
+      ],
+      "params": { "surface": ["boolean?"], "autoGrow": ["boolean"] }
+    },
     "composerPill": {
       "constructors": ["ComposerPill"],
       "modifiers": [
         "disabled",
         "surface",
         "frosted",
+        "autoGrow",
         "model",
         "effort",
         "voiceState",
         "permission"
       ],
-      "params": { "surface": ["boolean?"] }
+      "params": { "surface": ["boolean?"], "autoGrow": ["boolean"] }
     },
     "composerPanelStatusTab": { "constructors": ["ComposerPanelStatusTab"], "modifiers": [] },
     "aiChatShell": {
@@ -5572,6 +5592,7 @@
     "StepsCard": ["value", "value?"],
     "TokensChartCard": ["value", "value?"],
     "ComposerPanel": ["binding", "value?"],
+    "Composer": ["binding", "value?"],
     "ComposerPill": ["binding", "value?"],
     "ComposerPanelStatusTab": ["value?"],
     "AiChatShell": ["view", "value"],
