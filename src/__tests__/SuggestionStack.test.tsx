@@ -86,11 +86,14 @@ describe('SuggestionStack', () => {
     const stop = limit - 844;
     const coverTop = Math.round(844 * 0.39) + 70 + 16;
     expect(coverTop + stackMotion(844, coverTop, 128).offset - stop).toBe(112 + 16);
-    scrollTo(stop);
+    expect(scroll.props.snapToOffsets).toEqual([0, stop]);
+    // Rounding or an interrupted native fling may stop a few points short.
+    scrollTo(stop - 8);
     layout(843);
     expect(scrollLimit()).toBeDefined();
     fireEvent(scroll, 'touchStart');
     expect(scrollLimit()).toBeUndefined();
+    expect(scroll.props.snapToOffsets).toBeUndefined();
     scrollTo(0);
     layout(844);
     expect(scrollLimit()).toBe(limit);

@@ -1,4 +1,12 @@
-import { memo, useCallback, useRef, useState, type ComponentRef, type RefObject } from 'react';
+import {
+  memo,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type RefObject,
+} from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   runOnJS,
@@ -249,7 +257,7 @@ export function SuggestionStack({
   const [browsing, setBrowsing] = useState(false);
   const [focusAction, setFocusAction] = useState(false);
   const requested = useRef(false);
-  const atOpenStop = useRef(false);
+  const deckUnfolded = useRef(false);
   const firstAction = useAccessibilityFocus<ComponentRef<typeof View>>(focusAction);
   const record = useCallback((id: string, h: number) => {
     if (h > 0) setHeights((previous) => (previous[id] === h ? previous : { ...previous, [id]: h }));
@@ -271,6 +279,7 @@ export function SuggestionStack({
     clearance,
     reduced,
   );
+  const openingStops = useMemo(() => [0, stop], [stop]);
   const progress = useDerivedValue(
     () => unfoldAt(scroll.value, unfold, reduced),
     [unfold, reduced],
@@ -282,7 +291,7 @@ export function SuggestionStack({
     [stop],
   );
   const changePhase = useCallback((phase: number) => {
-    atOpenStop.current = phase === 3;
+    deckUnfolded.current = phase >= 2;
     setOpen(phase >= 2);
     if (phase === 0) {
       setBrowsing(false);
@@ -306,7 +315,7 @@ export function SuggestionStack({
     [stop],
   );
   const beginGesture = useCallback(() => {
-    if (atOpenStop.current) setBrowsing(true);
+    if (deckUnfolded.current) setBrowsing(true);
   }, []);
   const first = items[0]?.id;
   const activate = useCallback(() => {
@@ -348,7 +357,7 @@ export function SuggestionStack({
         firstAction={index === 0 ? firstAction : undefined}
         onCover={activate}
         canExpand={items.length > 1}
-        testID={testID && testID + '-card-' + item.id}
+        testID={testID && `${testID}-card-${item.id}`}
       />
     );
   });
@@ -370,6 +379,7 @@ export function SuggestionStack({
       style={[styles.viewport, style]}
       keyboardShouldPersistTaps="handled"
       onTouchStart={beginGesture}
+      snapToOffsets={browsing ? undefined : openingStops}
       scrollEventThrottle={16}
       {...(screen ? { handler: onScroll } : { onScroll })}
       showsVerticalScrollIndicator={false}
@@ -417,7 +427,7 @@ export function SuggestionStack({
                 {items.slice(VISIBLE_PLATES).map((item) => (
                   <Card
                     key={item.id}
-                    testID={testID && testID + '-card-' + item.id}
+                    testID={testID && `${testID}-card-${item.id}`}
                     appearance="solid"
                     radius="radius-20"
                     elevation="none"
