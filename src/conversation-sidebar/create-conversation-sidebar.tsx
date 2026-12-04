@@ -13,7 +13,7 @@ import { MULTI_AGENT_CHAT_MESSAGES } from '../multi-agent-chat/messages';
 import { Sidebar, SidebarToolbar } from '../sidebar';
 import { sidebarToolbarButton } from '../sidebar/toolbar-button';
 import { useTouchInput } from '../styles/pointer';
-import { createTokenStyles } from '../theme/color-tokens';
+import { createTokenStyles, useColorTokens } from '../theme/color-tokens';
 import { Text } from '../typography';
 import { MenuRowCopy } from '../floating/menu-row-copy';
 import type { ConversationSidebarProps } from './types';
@@ -66,6 +66,16 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
     const { messages } = useMessages(MULTI_AGENT_CHAT_MESSAGES);
     const themed = useStyles();
     const toolButton = sidebarToolbarButton(useTouchInput());
+    const tokens = useColorTokens();
+    const createButton = {
+      ...toolButton,
+      appearance: 'solid',
+      tone: 'accent',
+      fill: tokens.primary,
+      hoverFill: tokens.primary,
+      color: '#fff',
+      hoverColor: '#fff',
+    } as const;
     const l = {
       conversations: messages.conversations,
       search: messages.searchConversations,
@@ -96,6 +106,10 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
         <Button
           key="marketplace"
           {...toolButton}
+          fill={tokens.popover}
+          hoverFill={tokens.accent}
+          color={tokens.mutedForeground}
+          hoverColor={tokens.mutedForeground}
           icon={RiStore2Line}
           accessibilityLabel={l.marketplace}
           onPress={onMarketplace}
@@ -104,7 +118,7 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
       createOptions?.length ? (
         <D.DropdownMenu key="create">
           <D.DropdownMenuTrigger asChild lens="surface" style={{ width: '100%' }}>
-            <Button {...toolButton} icon={RiAddLine} accessibilityLabel={l.create} />
+            <Button {...createButton} icon={RiAddLine} accessibilityLabel={l.create} />
           </D.DropdownMenuTrigger>
           <D.DropdownMenuContent label={l.createMenu} align="start" style={styles.createMenu}>
             {createOptions.map((option) => (
@@ -123,7 +137,7 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
       ) : onCreate ? (
         <Button
           key="create"
-          {...toolButton}
+          {...createButton}
           icon={RiAddLine}
           accessibilityLabel={l.create}
           onPress={onCreate}
