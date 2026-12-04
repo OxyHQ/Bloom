@@ -8,6 +8,7 @@
  * app owns drafts per conversation and a composer that kept its own would lose
  * them on every navigation.
  */
+import { useKeyboardImage } from './keyboard-content/use-keyboard-image';
 import React, { type ComponentRef, useCallback, useMemo, useRef, useState } from 'react';
 import {
   StyleSheet,
@@ -178,6 +179,9 @@ export function createChatComposer({
     onEditLast,
     showKeyboardHint = false,
     inputRef,
+    onKeyboardImage,
+    onKeyboardImageError,
+    keyboardImageScope,
     onFocus,
     onBlur,
     labels: labelOverrides,
@@ -205,13 +209,19 @@ export function createChatComposer({
       onChange: onValueChange,
     });
 
+    const setKeyboardEditor = useKeyboardImage(
+      onKeyboardImage,
+      onKeyboardImageError,
+      keyboardImageScope,
+    );
     const localRef = useRef<ComponentRef<typeof TextInput> | null>(null);
     const setFieldRef = useCallback(
       (node: ComponentRef<typeof TextInput> | null) => {
         localRef.current = node;
+        setKeyboardEditor(node);
         if (inputRef) inputRef.current = node;
       },
-      [inputRef],
+      [inputRef, setKeyboardEditor],
     );
 
     const requestedLineHeight = StyleSheet.flatten(inputStyle)?.lineHeight;

@@ -1,3 +1,4 @@
+import { useKeyboardImage } from '../chat-composer/keyboard-content/use-keyboard-image';
 import { ChatComposerBar, ChatComposerControl } from '../chat-composer/ChatComposerBar';
 import { composerAction, composerLineLimit } from '../chat-composer/composer-bar.generated';
 import { CHAT_FIELD_RADIUS, separatedChatFieldSlot } from '../chat-composer/bar-layout';
@@ -496,6 +497,9 @@ export function ComposerPillBase({
   surface: surfaceProp,
   frosted: frostedProp,
   inputRef,
+  onKeyboardImage,
+  onKeyboardImageError,
+  keyboardImageScope,
   labels: labelOverrides,
   style,
   maxLines = 8,
@@ -600,14 +604,20 @@ export function ComposerPillBase({
   const [contentHeight, setContentHeight] = useState(LINE_HEIGHT);
   const [modelWidth, setModelWidth] = useState(0);
 
+  const setKeyboardEditor = useKeyboardImage(
+    onKeyboardImage,
+    onKeyboardImageError,
+    keyboardImageScope,
+  );
   const fieldRef = useRef<ComponentRef<typeof TextInput> | null>(null);
   const setFieldRef = useCallback(
     (node: ComponentRef<typeof TextInput> | null) => {
       fieldRef.current = node;
+      setKeyboardEditor(node);
       if (inputRef)
         (inputRef as React.MutableRefObject<ComponentRef<typeof TextInput> | null>).current = node;
     },
-    [inputRef],
+    [inputRef, setKeyboardEditor],
   );
 
   const [emojiEdit, setEmojiEdit] = useState<{

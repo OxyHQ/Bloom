@@ -1,3 +1,5 @@
+import type { KeyboardImageProps } from './keyboard-content/types';
+export type { ComposerKeyboardImage, KeyboardImageError } from './keyboard-content/types';
 import type { ComponentRef, ReactNode, RefObject } from 'react';
 import type { StyleProp, TextInput, TextStyle, ViewStyle } from 'react-native';
 
@@ -146,7 +148,7 @@ export interface ChatComposerLabels {
   modEnterHint: string;
 }
 
-export interface ChatComposerProps extends PartProps {
+export interface ChatComposerProps extends KeyboardImageProps, PartProps {
   /** Dock circular attachment and microphone controls outside the input capsule. */
   separatedControls?: boolean;
   /** Style the input bar itself; outer `style` includes suggestions and banners. */

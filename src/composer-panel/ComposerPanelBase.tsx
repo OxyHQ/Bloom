@@ -1,3 +1,4 @@
+import { useKeyboardImage } from '../chat-composer/keyboard-content/use-keyboard-image';
 import React, { type ComponentRef, useCallback, useMemo, useRef, useState } from 'react';
 import { Surface } from '../surface';
 import {
@@ -89,6 +90,9 @@ export function ComposerPanelBase({
   emptyAction,
   onKeyPress: onKeyPressProp,
   inputRef,
+  onKeyboardImage,
+  onKeyboardImageError,
+  keyboardImageScope,
   labels: labelOverrides,
   style,
   testID,
@@ -135,14 +139,20 @@ export function ComposerPanelBase({
     onChange: onVoiceStateChange,
   });
 
+  const setKeyboardEditor = useKeyboardImage(
+    onKeyboardImage,
+    onKeyboardImageError,
+    keyboardImageScope,
+  );
   const fieldRef = useRef<ComponentRef<typeof TextInput> | null>(null);
   const setFieldRef = useCallback(
     (node: ComponentRef<typeof TextInput> | null) => {
       fieldRef.current = node;
+      setKeyboardEditor(node);
       if (inputRef)
         (inputRef as React.MutableRefObject<ComponentRef<typeof TextInput> | null>).current = node;
     },
-    [inputRef],
+    [inputRef, setKeyboardEditor],
   );
 
   // The prompt grows with its text, one 20px line at a time, up to 200 before it
