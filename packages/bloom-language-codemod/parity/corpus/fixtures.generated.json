@@ -1129,7 +1129,7 @@
  {
   "name": "components/Components.tsx:382",
   "before": "<PageHeader\n      title={'⟨0⟩'}\n      backLabel={'⟨1⟩'}\n      onBack={() => {}}\n      titleAlign=\"center\"\n      safeArea={false}\n      actions={<Button onPress={() => {}}>{'⟨3⟩'}</Button>}\n    />",
-  "after": "toElement(LHeader('⟨0⟩').backLabel('⟨1⟩').onBack(() => {}).titleAlign('center').safeArea(false).toolbar(LButton(LText('⟨3⟩')).onPress(() => {})).inPage())",
+  "after": "toElement(LTopToolbar('⟨0⟩').backLabel('⟨1⟩').onBack(() => {}).titleAlign('center').safeArea(false).toolbar(LButton(LText('⟨3⟩')).onPress(() => {})).inPage())",
   "bindings": {
    "PageHeader": {
     "module": "@oxy.so/bloom/page-header",
@@ -1186,7 +1186,7 @@
  {
   "name": "components/Components.tsx:394",
   "before": "<PageHeader title={'⟨0⟩'} onBack={null} presentation=\"floating\" />",
-  "after": "toElement(LHeader('⟨0⟩').onBack(null).presentation('floating').inPage())",
+  "after": "toElement(LTopToolbar('⟨0⟩').onBack(null).presentation('floating').inPage())",
   "bindings": {
    "PageHeader": {
     "module": "@oxy.so/bloom/page-header",
@@ -1239,7 +1239,7 @@
  {
   "name": "components/Components.tsx:400",
   "before": "<PageHeader\n      title={'⟨0⟩'}\n      onBack={() => {}}\n      presentation=\"floating\"\n    />",
-  "after": "toElement(LHeader('⟨0⟩').onBack(() => {}).presentation('floating').inPage())",
+  "after": "toElement(LTopToolbar('⟨0⟩').onBack(() => {}).presentation('floating').inPage())",
   "bindings": {
    "PageHeader": {
     "module": "@oxy.so/bloom/page-header",
@@ -2352,7 +2352,7 @@
  {
   "name": "components/Dialogs.tsx:35",
   "before": "<View className=\"gap-2\">\n      <Text>Shortcuts</Text>\n      <Dialog\n        open={true}\n        onClose={(() => {})}\n        header={ITEMS}\n        placement=\"center\"\n      >\n        <View className=\"px-5\" />\n      </Dialog>\n    </View>",
-  "after": "toElement(VStack(LText('Shortcuts'), LDialog(VStack().padding('horizontal', 'xl')).header(ITEMS).presentAt('center').presented([true, () => (() => {})()])).spacing('sm'))",
+  "after": "toElement(VStack(LText('Shortcuts'), LDialog(VStack().padding('horizontal', 'xl')).topToolbar(ITEMS).presentAt('center').presented([true, () => (() => {})()])).spacing('sm'))",
   "bindings": {
    "View": {
     "module": "react-native",
@@ -3074,7 +3074,7 @@
  {
   "name": "components/ReelRoute.tsx:8 (false)",
   "before": "<Screen\n      reselect={{ isAtTop: () => {}, scrollToTop: () => {}, refresh: () => {} }}\n      style={{ backgroundColor: false ? parityTheme.colors.background : '#000000' }}\n    >\n      <Text>Reel</Text>\n    </Screen>",
-  "after": "LText('Reel').header(false).onReselect(() => {}).reselectTop(() => {}, () => {}).screenBackground(false ? 'background' : appColors.color.hex000000)",
+  "after": "LText('Reel').topToolbar(false).onReselect(() => {}).reselectTop(() => {}, () => {}).screenBackground(false ? 'background' : appColors.color.hex000000)",
   "bindings": {
    "Screen": {
     "module": "@oxy.so/bloom/screen",
@@ -3104,7 +3104,7 @@
  {
   "name": "components/ReelRoute.tsx:8",
   "before": "<Screen\n      reselect={{ isAtTop: () => {}, scrollToTop: () => {}, refresh: () => {} }}\n      style={{ backgroundColor: true ? parityTheme.colors.background : '#000000' }}\n    >\n      <Text>Reel</Text>\n    </Screen>",
-  "after": "LText('Reel').header(false).onReselect(() => {}).reselectTop(() => {}, () => {}).screenBackground(true ? 'background' : appColors.color.hex000000)",
+  "after": "LText('Reel').topToolbar(false).onReselect(() => {}).reselectTop(() => {}, () => {}).screenBackground(true ? 'background' : appColors.color.hex000000)",
   "bindings": {
    "Screen": {
     "module": "@oxy.so/bloom/screen",
@@ -3134,7 +3134,7 @@
  {
   "name": "components/ReelRoute.tsx:18",
   "before": "<Screen scroll=\"none\" style={{ backgroundColor: '#000' }}>\n      <Text>Camera</Text>\n    </Screen>",
-  "after": "LText('Camera').header(false).screenScroll('none').screenBackground(appColors.color.hex000)",
+  "after": "LText('Camera').topToolbar(false).screenScroll('none').screenBackground(appColors.color.hex000)",
   "bindings": {
    "Screen": {
     "module": "@oxy.so/bloom/screen",
@@ -3705,7 +3705,7 @@
  {
   "name": "components/SettingsRoute.tsx:13",
   "before": "<Screen header={<PageHeader title={'⟨1⟩'} />}>\n        <Text className=\"text-sm text-muted-foreground\">{'⟨0⟩'}</Text>\n      </Screen>",
-  "after": "LText('⟨0⟩').font('14').leading('20px').foreground('muted').header(Header('⟨1⟩').inPage())",
+  "after": "LText('⟨0⟩').font('14').leading('20px').foreground('muted').topToolbar(TopToolbar('⟨1⟩').inPage())",
   "bindings": {
    "Screen": {
     "module": "@oxy.so/bloom/screen",
@@ -3737,7 +3737,7 @@
  {
   "name": "components/SettingsRoute.tsx:17",
   "before": "<PageHeader title={'⟨0⟩'} />",
-  "after": "toElement(Header('⟨0⟩').inPage())",
+  "after": "toElement(TopToolbar('⟨0⟩').inPage())",
   "bindings": {
    "PageHeader": {
     "module": "@oxy.so/bloom/page-header",
@@ -3758,7 +3758,7 @@
  {
   "name": "components/SettingsRoute.tsx:19",
   "before": "<Screen header={<Hole n=\"1\" />} scroll=\"content\">\n      <ScreenScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>\n        <Text className=\"text-sm\">{'⟨0⟩'}</Text>\n      </ScreenScrollView>\n    </Screen>",
-  "after": "ScrollView(LText('⟨0⟩').font('14').leading('20px')).contentMargins('lg').spacing('md').header(Embed(<Hole n=\"1\" />)).screenScroll('content')",
+  "after": "ScrollView(LText('⟨0⟩').font('14').leading('20px')).contentMargins('lg').spacing('md').topToolbar(Embed(<Hole n=\"1\" />)).screenScroll('content')",
   "bindings": {
    "Screen": {
     "module": "@oxy.so/bloom/screen",
@@ -4046,7 +4046,7 @@
  {
   "name": "components/ThreadRoute.tsx:12",
   "before": "<Screen header={<PageHeader title={'⟨1⟩'} />}>\n        <>\n          <Text className=\"text-sm\">{'⟨0⟩'}</Text>\n          <View className=\"p-4\" />\n        </>\n      </Screen>",
-  "after": "Group(LText('⟨0⟩').font('14').leading('20px'), VStack().padding('all', 'lg')).header(Header('⟨1⟩').inPage())",
+  "after": "Group(LText('⟨0⟩').font('14').leading('20px'), VStack().padding('all', 'lg')).topToolbar(TopToolbar('⟨1⟩').inPage())",
   "bindings": {
    "Screen": {
     "module": "@oxy.so/bloom/screen",
@@ -4084,7 +4084,7 @@
  {
   "name": "components/ThreadRoute.tsx:20 (false)",
   "before": "<Screen\n      scroll=\"content\"\n      bottomBar={<View className=\"px-4 py-2 bg-card\" />}\n      bottomBarPlacement=\"overlay\"\n      bottomBarKeyboardBehavior=\"follow\"\n    >\n      {/* The messages, then a note under them. */}\n      <ScreenScrollView>\n        <Text>{'⟨0⟩'}</Text>\n      </ScreenScrollView>\n      {false ? <Text className=\"text-xs text-muted-foreground\">{'⟨2⟩'}</Text> : null}\n    </Screen>",
-  "after": "Group(/* The messages, then a note under them. */ ScrollView(LText('⟨0⟩')), false ? LText('⟨2⟩').font('xs').leading('16px').foreground('muted') : null).header(false).screenScroll('content').footer(VStack().padding('horizontal', 'lg').padding('vertical', 'sm').background('card'), { placement: 'overlay', keyboard: 'follow' })",
+  "after": "Group(/* The messages, then a note under them. */ ScrollView(LText('⟨0⟩')), false ? LText('⟨2⟩').font('xs').leading('16px').foreground('muted') : null).topToolbar(false).screenScroll('content').bottomToolbar(VStack().padding('horizontal', 'lg').padding('vertical', 'sm').background('card'), { placement: 'overlay', keyboard: 'follow' })",
   "bindings": {
    "Screen": {
     "module": "@oxy.so/bloom/screen",
@@ -4126,7 +4126,7 @@
  {
   "name": "components/ThreadRoute.tsx:20",
   "before": "<Screen\n      scroll=\"content\"\n      bottomBar={<View className=\"px-4 py-2 bg-card\" />}\n      bottomBarPlacement=\"overlay\"\n      bottomBarKeyboardBehavior=\"follow\"\n    >\n      {/* The messages, then a note under them. */}\n      <ScreenScrollView>\n        <Text>{'⟨0⟩'}</Text>\n      </ScreenScrollView>\n      {true ? <Text className=\"text-xs text-muted-foreground\">{'⟨2⟩'}</Text> : null}\n    </Screen>",
-  "after": "Group(/* The messages, then a note under them. */ ScrollView(LText('⟨0⟩')), true ? LText('⟨2⟩').font('xs').leading('16px').foreground('muted') : null).header(false).screenScroll('content').footer(VStack().padding('horizontal', 'lg').padding('vertical', 'sm').background('card'), { placement: 'overlay', keyboard: 'follow' })",
+  "after": "Group(/* The messages, then a note under them. */ ScrollView(LText('⟨0⟩')), true ? LText('⟨2⟩').font('xs').leading('16px').foreground('muted') : null).topToolbar(false).screenScroll('content').bottomToolbar(VStack().padding('horizontal', 'lg').padding('vertical', 'sm').background('card'), { placement: 'overlay', keyboard: 'follow' })",
   "bindings": {
    "Screen": {
     "module": "@oxy.so/bloom/screen",

@@ -70,11 +70,11 @@ export const A = ({ uri, still }) => <Avatar source={uri} motion={still ? 'never
   });
   it("maps a spinner's and a header scrim's app colour", () => {
     const { code } = run(`import { Loading } from '@oxy.so/bloom/loading';
-import { PageHeader } from '@oxy.so/bloom/page-header';
+import { TopToolbar } from '@oxy.so/bloom/top-toolbar';
 import { View } from 'react-native';
 export const A = () => (
   <View>
-    <PageHeader title="Videos" scrim="always" scrimColor="#000000" />
+    <TopToolbar title="Videos" scrim="always" scrimColor="#000000" />
     <Loading color="#fff" />
   </View>
 );
@@ -282,9 +282,9 @@ export function A() {
     expect(flat(code)).toContain("<View style={{ borderWidth: 1, borderColor: '#123456' }}>");
   });
   it("maps a header's back chosen at render between Bloom's own and none", () => {
-    const { code } = run(`import { PageHeader } from '@oxy.so/bloom/page-header';
+    const { code } = run(`import { TopToolbar } from '@oxy.so/bloom/top-toolbar';
 export const A = ({ showBack }) => (
-  <PageHeader title="Profile" onBack={showBack ? undefined : null} presentation="floating" />
+  <TopToolbar title="Profile" onBack={showBack ? undefined : null} presentation="floating" />
 );
 `);
     expect(flat(code)).toContain('.onBack(showBack ? undefined : null)');
@@ -813,16 +813,16 @@ export const E = () => <View className={cn('p-2', isOpen() && 'opacity-50')} />;
   });
   it('makes a route whose every return is a Screen a screen() body', () => {
     const result = run(`import { Screen } from '@oxy.so/bloom/screen';
-import { PageHeader } from '@oxy.so/bloom/page-header';
+import { TopToolbar } from '@oxy.so/bloom/top-toolbar';
 import { View } from 'react-native';
 export default function Route({ id }) {
-  if (!id) return <Screen header={<PageHeader title="B" />}><View className="p-4" /></Screen>;
-  const header = <PageHeader title="A" />;
-  return <Screen header={header} scroll="content"><View /></Screen>;
+  if (!id) return <Screen topToolbar={<TopToolbar title="B" />}><View className="p-4" /></Screen>;
+  const header = <TopToolbar title="A" />;
+  return <Screen topToolbar={header} scroll="content"><View /></Screen>;
 }
 `);
     expect(flat(result.code)).toContain(
-      "export default screen(function Route({ id }) { if (!id) return VStack().padding('all', 'lg').header(Header('B').inPage()); const header = toElement(Header('A').inPage()); return VStack().header(Embed(header)).screenScroll('content'); });",
+      "export default screen(function Route({ id }) { if (!id) return VStack().padding('all', 'lg').topToolbar(LTopToolbar('B').inPage()); const header = toElement(LTopToolbar('A').inPage()); return VStack().topToolbar(Embed(header)).screenScroll('content'); });",
     );
     expect(result.code).toContain("import { screen } from '@oxy.so/bloom-language/router';");
     expect(result.fixtures.filter((f) => f.screen)).toHaveLength(2);
@@ -844,13 +844,13 @@ export default function Route({ id, reply }) {
 }
 `);
     expect(flat(result.code)).toContain(
-      "if (!id) return Group(Embed(<Seo />), /* the thread */ VStack().padding('all', 'lg')).header(false).footer(VStack().padding('all', 'sm'), { placement: 'overlay', keyboard: 'follow' });",
+      "if (!id) return Group(Embed(<Seo />), /* the thread */ VStack().padding('all', 'lg')).topToolbar(false).bottomToolbar(VStack().padding('all', 'sm'), { placement: 'overlay', keyboard: 'follow' });",
     );
     // A fragment's children are the Screen's; a condition is a Group of one.
     expect(flat(result.code)).toContain(
-      "if (id === 'x') return Group(id ? VStack() : null, VStack()).header(false);",
+      "if (id === 'x') return Group(id ? VStack() : null, VStack()).topToolbar(false);",
     );
-    expect(flat(result.code)).toContain('return Group(id ? VStack() : null).header(false);');
+    expect(flat(result.code)).toContain('return Group(id ? VStack() : null).topToolbar(false);');
     expect(result.unconverted).toEqual([]);
     const lone = run(`import { Screen } from '@oxy.so/bloom/screen';
 export default function Route() { return <Screen bottomBarPlacement="overlay" />; }
@@ -1067,14 +1067,14 @@ export const C = () => <Fab icon={RiAddLine} iconSize={20} />;
     );
     expect(result.unconverted.map((u) => u.reasons[0]?.code)).toEqual(['Fab:iconSize']);
   });
-  it('makes Bloom’s PageFooter a PageFooter, its actions its toolbar', () => {
-    const result = run(`import { PageFooter } from '@oxy.so/bloom/page-footer';
+  it('makes Bloom’s BottomToolbar a BottomToolbar, its actions its toolbar', () => {
+    const result = run(`import { BottomToolbar } from '@oxy.so/bloom/bottom-toolbar';
 import { Text } from '@oxy.so/bloom/typography';
-export const A = () => <PageFooter scrim="always" actions={<Text>Save</Text>}><Text>2 selected</Text></PageFooter>;
+export const A = () => <BottomToolbar scrim="always" actions={<Text>Save</Text>}><Text>2 selected</Text></BottomToolbar>;
 `);
     expect(result.unconverted).toEqual([]);
     expect(flat(result.code)).toContain(
-      "LPageFooter(LText('2 selected')).scrollEdge('always').toolbar(LText('Save'))",
+      "LBottomToolbar(LText('2 selected')).scrollEdge('always').toolbar(LText('Save'))",
     );
   });
   it('reads a Chip’s colour chosen at render, none a branch of it', () => {
@@ -1167,14 +1167,14 @@ const styles = StyleSheet.create({
     const result = run(`import { Screen } from '@oxy.so/bloom/screen';
 import { BloomColorScope } from '@oxy.so/bloom/theme';
 import { KeyboardAvoidingView, Platform } from 'react-native';
-import { HeaderDockProvider } from '@/components/HeaderDock';
+import { ToolbarDockProvider } from '@/components/ToolbarDock';
 export default function Saved() {
   return (
-    <HeaderDockProvider>
+    <ToolbarDockProvider>
       <BloomColorScope mode={dark ? 'dark' : undefined} asChild>
         <Screen scroll="auto"><Hole /></Screen>
       </BloomColorScope>
-    </HeaderDockProvider>
+    </ToolbarDockProvider>
   );
 }
 export function Boost() {
@@ -1187,9 +1187,9 @@ export function Boost() {
 `);
     expect(result.unconverted).toEqual([]);
     expect(flat(result.code)).toContain(
-      ".header(false).screenScroll('auto').colorScope(dark ? 'dark' : undefined).provider(HeaderDockProvider)",
+      ".topToolbar(false).screenScroll('auto').colorScope(dark ? 'dark' : undefined).provider(ToolbarDockProvider)",
     );
-    expect(flat(result.code)).toContain('.header(false).keyboardAvoiding()');
+    expect(flat(result.code)).toContain('.topToolbar(false).keyboardAvoiding()');
     const tailwind = run(`import { Screen } from '@oxy.so/bloom/screen';
 import { KeyboardAvoidingView, Platform } from 'react-native';
 const FILL = { flexGrow: 1, flexShrink: 1, flexBasis: '0%' } satisfies object;
@@ -1611,17 +1611,17 @@ export const A = () => (
   });
   it('takes a language view placed with toElement() as a Screen’s header', () => {
     const result = run(`import { Screen } from '@oxy.so/bloom/screen';
-import { Header, toElement } from '@oxy.so/bloom-language';
+import { TopToolbar, toElement } from '@oxy.so/bloom-language';
 import { View } from 'react-native';
 export function Edit({ loading }) {
-  const header = toElement(Header('Edit').inPage());
-  if (loading) return <Screen header={header}><View /></Screen>;
-  return <Screen header={toElement(Header('Edit').inPage())}><View /></Screen>;
+  const header = toElement(TopToolbar('Edit').inPage());
+  if (loading) return <Screen topToolbar={header}><View /></Screen>;
+  return <Screen topToolbar={toElement(TopToolbar('Edit').inPage())}><View /></Screen>;
 }
 `);
     const code = flat(result.code);
-    expect(code).toContain('if (loading) return VStack().header(Embed(header));');
-    expect(code).toContain("return VStack().header(Header('Edit').inPage());");
+    expect(code).toContain('if (loading) return VStack().topToolbar(Embed(header));');
+    expect(code).toContain("return VStack().topToolbar(TopToolbar('Edit').inPage());");
     expect(result.unconverted).toEqual([]);
   });
   it('makes any component whose every return is a Screen a screen(), wherever it is declared', () => {
@@ -1643,16 +1643,16 @@ Named.options = {};
 `);
     const code = flat(result.code);
     expect(code).toContain(
-      "/** The list, behind its gate. */ const ListScreen = screen(function ListScreen({ id }: { id: string }) { if (!id) return VStack().header(false); return VStack().header(false).screenScroll('content'); });",
+      "/** The list, behind its gate. */ const ListScreen = screen(function ListScreen({ id }: { id: string }) { if (!id) return VStack().topToolbar(false); return VStack().topToolbar(false).screenScroll('content'); });",
     );
     expect(code).toContain(
-      'export const Sheet = screen(function Sheet() { return VStack().header(false); });',
+      'export const Sheet = screen(function Sheet() { return VStack().topToolbar(false); });',
     );
     expect(code).toContain(
-      'const Saved = screen(function Saved() { return VStack().header(false); }); export default Saved;',
+      'const Saved = screen(function Saved() { return VStack().topToolbar(false); }); export default Saved;',
     );
     expect(code).toContain(
-      'const Named = screen(function Named() { return VStack().header(false); }); export default Named; Named.options = {};',
+      'const Named = screen(function Named() { return VStack().topToolbar(false); }); export default Named; Named.options = {};',
     );
     expect(result.unconverted).toEqual([]);
   });
@@ -2164,7 +2164,7 @@ export const C = () => <VirtualList data={posts} renderItem={renderPost} content
     const result = run(`import { Button } from '@oxy.so/bloom/button';
 import { Tabs, TabsTrigger } from '@oxy.so/bloom/tabs';
 import { TextFieldInput } from '@oxy.so/bloom/text-field';
-import { PageHeader } from '@oxy.so/bloom/page-header';
+import { TopToolbar } from '@oxy.so/bloom/top-toolbar';
 import { Text } from '@oxy.so/bloom/typography';
 import { RiMoreFill } from '@oxy.so/bloom/icons';
 import { useTheme } from '@oxy.so/bloom/theme';
@@ -2175,7 +2175,7 @@ export function A({ open, busy, on, tab, setTab, bio, setBio, can }) {
       <Button appearance={on ? 'solid' : 'subtle'} leadingIcon={RiMoreFill} iconOnly iconSize={28} stopPropagation loading={busy} loadingIndicator={null} aria-expanded={open} color={theme.colors.error} hoverColor={theme.colors.error} accessibilityLabel="More" />
       <Tabs value={tab} onValueChange={setTab} pressOpenTab="reselect"><TabsTrigger value="a" label="A" /></Tabs>
       <TextFieldInput label="Bio" value={bio} onValueChange={setBio} multiline editable={can} />
-      <PageHeader title={<Text>Home</Text>} />
+      <TopToolbar title={<Text>Home</Text>} />
     </>
   );
 }
@@ -2189,7 +2189,7 @@ export function A({ open, busy, on, tab, setTab, bio, setBio, can }) {
     expect(code).toContain(".foreground('error').hoverForeground('error')");
     expect(code).toContain(".pressOpenTab('reselect')");
     expect(code).toContain('.multiline().editable(can)');
-    expect(code).toContain("Header(LText('Home')).inPage()");
+    expect(code).toContain("TopToolbar(LText('Home')).inPage()");
   });
 
   it('moves a VirtualList’s refreshing and onRefresh as one query-driven refresh', () => {
