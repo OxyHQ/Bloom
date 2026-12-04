@@ -1,0 +1,41 @@
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
+
+export interface Leaf {
+  name: string | undefined;
+  count: number | undefined;
+}
+
+export interface Tree {
+  left: Leaf | undefined;
+  right: Leaf | undefined;
+}
+
+export function both(tree: Tree | undefined): string | undefined {
+const $t0 = tree?.left?.name;
+let $t1: string | undefined;
+if (!(($t0 != null) && (($t1 = tree?.right?.name) != null))) {
+return undefined;
+}
+return `${$t0}${$t1}`;
+}
+
+export function three(tree: Tree | undefined): number {
+const $t2 = tree?.left?.count;
+let $t3: number | undefined;
+if (($t2 != null) && ($t2 > 0) && (($t3 = tree?.right?.count) != null)) {
+return $t2 + $t3;
+}
+return 0;
+}
+
+export function entries(payload: Tree | undefined, o: Readonly<Record<string, Leaf>>): string | undefined {
+const $t4 = $own(o, "a")?.name;
+let $t5: string | undefined;
+if (!(($t4 != null) && (($t5 = $own(o, "b")?.name) != null))) {
+return undefined;
+}
+return `${$t4}${$t5}`;
+}
+

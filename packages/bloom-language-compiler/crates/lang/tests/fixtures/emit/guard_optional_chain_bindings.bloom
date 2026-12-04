@@ -1,0 +1,30 @@
+// Two bindings of one `guard`, each read through an optional chain, are one condition: the second
+// is only read when the first holds.
+public struct Leaf {
+  public var name: String?
+  public var count: Int?
+}
+
+public struct Tree {
+  public var left: Leaf?
+  public var right: Leaf?
+}
+
+public func both(_ tree: Tree?) -> String? {
+  guard let a = tree?.left?.name, let b = tree?.right?.name else { return none }
+  return "\(a)\(b)"
+}
+
+// And an `if`, with a plain condition between the bindings.
+public func three(_ tree: Tree?) -> Int {
+  if let n = tree?.left?.count, n > 0, let m = tree?.right?.count {
+    return n + m
+  }
+  return 0
+}
+
+// A dictionary's subscript is optional, and the chain goes on from it.
+public func entries(_ payload: Tree?, _ o: [String: Leaf]) -> String? {
+  guard let first = o["a"]?.name, let second = o["b"]?.name else { return none }
+  return "\(first)\(second)"
+}

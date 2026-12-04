@@ -4088,15 +4088,14 @@ impl<'a> Emitter<'a> {
         if before.is_empty() {
             return value;
         }
+        // `(() => { … })()`, or `(await (async () => { … })())` when it awaits: each parenthesis
+        // closed once, so the result sits in a condition as any other operand does.
         let awaits = before.iter().any(|f| f.text.contains("await ")) || value.text.contains("await ");
         let mut out = Frag::of(if awaits { "(await (async () => {\n" } else { "(() => {\n" });
         for line in before {
             out.f(line).s("\n");
         }
-        out.s("return ").f(value).s(";\n})())");
-        if awaits {
-            out.s(")");
-        }
+        out.s("return ").f(value).s(if awaits { ";\n})())" } else { ";\n})()" });
         out
     }
 
