@@ -150,11 +150,10 @@ describe('MostActiveDaysCard', () => {
     );
     const scroll = getByTestId('days-scroll');
     // Give every month a laid-out top: 10px content padding, then 400px per month.
-    const months = scroll.props.children as unknown[];
-    expect(months).toHaveLength(12);
     const blocks = scroll.children.filter((n) => typeof n === 'object') as unknown as {
       props: { onLayout: (e: unknown) => void };
     }[];
+    expect(blocks).toHaveLength(12);
     act(() => {
       blocks.forEach((b, i) =>
         b.props.onLayout({

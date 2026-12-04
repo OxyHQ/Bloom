@@ -12,6 +12,7 @@
  * reads both for every type.
  */
 import { paintedFill } from './support/material-fill';
+import { compositeOnto } from '../surface/shared';
 import type React from 'react';
 import { Text, View } from 'react-native';
 import { render } from '@testing-library/react-native';
@@ -129,7 +130,7 @@ describe('Admonition', () => {
   it('uses the information palette for info rather than a neutral fallback', () => {
     const colors = themeColors();
     const outer = subjectRoot(<Admonition type="info">x</Admonition>);
-    expect(paintedFill(outer)).toBe(colors.infoSubtle);
+    expect(paintedFill(outer)).toBe(compositeOnto(colors.infoSubtle, colors.background));
     const border = hostNodes(outer).find(
       (node) => resolvedStyle(node.props.style).borderWidth === 1,
     );

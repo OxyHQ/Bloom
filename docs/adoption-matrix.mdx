@@ -32,13 +32,13 @@ The classification is an EQUALITY in `src/__tests__/adoption-matrix.test.ts`, no
 
 ## Totals
 
-- **222 families** in `src/`, **221** published (a subpath, the root barrel, or both). **64** carry a web fork.
+- **225 families** in `src/`, **224** published (a subpath, the root barrel, or both). **65** carry a web fork.
 - Docs, stories and suites are gated as a standard by `src/__tests__/family-coverage.test.ts`; the table below says which families have each.
 
 | contract | applies to | reads | delegated | n/a¹ | adaptation |
 | --- | --- | --- | --- | --- | --- |
 | Field membership | 46 | 28 | 0 | 18 | 0 |
-| Control presentation | 59 | 58 | 1 | 0 | 0 |
+| Control presentation | 60 | 59 | 1 | 0 | 0 |
 | Trigger composition | 11 | 8 | 0 | 3 | 0 |
 | Controlled / uncontrolled state | 53 | 50 | 2 | 1 | 0 |
 
@@ -162,6 +162,7 @@ None.
 | `dialog` | `@oxy.so/bloom/dialog` + barrel | web fork | `dialog.mdx` | yes | yes |  |  | n/a¹ |  |
 | `directions` | `@oxy.so/bloom/directions` + barrel | universal | `directions.mdx` | yes | yes |  |  |  |  |
 | `divider` | `@oxy.so/bloom/divider` + barrel | universal | `divider.mdx` | yes | yes |  |  |  |  |
+| `dom-paints` | `@oxy.so/bloom/dom-paints` | universal | `dom-paints.mdx` | — | yes |  | reads |  |  |
 | `drop-zone` | `@oxy.so/bloom/drop-zone` + barrel | web fork | `drop-zone.mdx` | yes | yes |  |  |  |  |
 | `dropdown-menu` | `@oxy.so/bloom/dropdown-menu` + barrel | web fork | `dropdown-menu.mdx` | yes | yes |  |  | reads | reads |
 | `empty-state` | `@oxy.so/bloom/empty-state` + barrel | universal | `empty-state.mdx` | yes | yes |  |  |  |  |
@@ -193,6 +194,7 @@ None.
 | `kbd` | `@oxy.so/bloom/kbd` + barrel | universal | `kbd.mdx` | yes | yes |  | reads |  |  |
 | `label` | `@oxy.so/bloom/label` + barrel | universal | `label.mdx` | yes | yes |  | reads |  |  |
 | `layout` | `@oxy.so/bloom/layout` + barrel | web fork | `layout.mdx` | yes | yes |  | reads |  |  |
+| `lens` | `@oxy.so/bloom/lens` | universal | `lens.mdx` | yes | yes |  |  |  |  |
 | `link-preview` | `@oxy.so/bloom/link-preview` | universal | `link-preview.mdx` | yes | yes |  |  |  |  |
 | `list` | `@oxy.so/bloom/list` + barrel | web fork | `list.mdx` | yes | yes |  |  |  |  |
 | `listing-actions` | `@oxy.so/bloom/listing-actions` + barrel | universal | `listing-actions.mdx` | yes | yes | reads |  |  | reads |
@@ -283,6 +285,7 @@ None.
 | `styles` | `@oxy.so/bloom/styles` + barrel | universal | `styles.mdx` | yes | yes | n/a¹ | reads |  |  |
 | `subscription-plans` | `@oxy.so/bloom/subscription-plans` + barrel | universal | `subscription-plans.mdx` | yes | yes |  |  |  |  |
 | `subtle-hover` | `@oxy.so/bloom/subtle-hover` + barrel | universal | `subtle-hover.mdx` | yes | yes |  |  |  |  |
+| `suggestion-stack` | `@oxy.so/bloom/suggestion-stack` | web fork | `suggestion-stack.mdx` | yes | yes |  |  |  |  |
 | `surface` | `@oxy.so/bloom/surface` + barrel | web fork | `surface.mdx` | yes | yes |  |  |  |  |
 | `surfaces` | `@oxy.so/bloom/surfaces` + barrel | web fork | `alert.mdx` | yes | yes |  |  |  |  |
 | `swipe-row` | `@oxy.so/bloom/swipe-row` + barrel | universal | `swipe-row.mdx` | yes | yes |  |  |  |  |

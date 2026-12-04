@@ -209,13 +209,13 @@ const Plate = memo(function Plate({
               { scaleX: 1 - depth * 0.035 * (1 - t) },
             ],
     };
-  }, [depth, index, offset]);
+  }, [depth, index, offset, progress]);
   const clip = useAnimatedStyle(
     () => ({
       transform:
         progress.value === 1 ? [] : [{ translateY: -(height - cover) * (1 - progress.value) }],
     }),
-    [cover, height],
+    [cover, height, progress],
   );
   const content = useAnimatedStyle(
     () => ({
@@ -223,11 +223,12 @@ const Plate = memo(function Plate({
       transform:
         progress.value === 1 ? [] : [{ translateY: (height - cover) * (1 - progress.value) }],
     }),
-    [cover, height],
+    [cover, height, progress],
   );
-  const summary = useAnimatedStyle(() => ({
-    opacity: Math.max(0, Math.min(1, (0.5 - progress.value) / 0.46)),
-  }));
+  const summary = useAnimatedStyle(
+    () => ({ opacity: Math.max(0, Math.min(1, (0.5 - progress.value) / 0.46)) }),
+    [progress],
+  );
   const measure = useCallback(
     (event: LayoutChangeEvent) => onHeight(item.id, layoutHeight(event)),
     [item.id, onHeight],
@@ -351,7 +352,7 @@ export function SuggestionStack({
   const openingStops = useMemo(() => [0, stop], [stop]);
   const progress = useDerivedValue(
     () => unfoldAt(scroll.value, unfold, reduced),
-    [unfold, reduced],
+    [unfold, reduced, scroll],
   );
   const trackReading = onReadingChange !== undefined && items.length > 0;
   const onScroll = useAnimatedScrollHandler(
@@ -364,7 +365,7 @@ export function SuggestionStack({
         runOnJS(notifyReading)(pastFirstCard);
       }
     },
-    [coverTop, notifyReading, stop, trackReading],
+    [coverTop, notifyReading, scroll, stop, trackReading],
   );
   const changePhase = useCallback((phase: number) => {
     deckUnfolded.current = phase >= 2;
@@ -388,7 +389,7 @@ export function SuggestionStack({
     (phase, last) => {
       if (phase !== last) runOnJS(changePhase)(phase);
     },
-    [stop],
+    [changePhase, progress, scroll, stop],
   );
   const beginGesture = useCallback(() => {
     if (deckUnfolded.current) setBrowsing(true);
@@ -406,7 +407,7 @@ export function SuggestionStack({
     () => ({
       opacity: Math.max(0, Math.min(1, (top - scroll.value - (clearance - 16)) / 24)),
     }),
-    [top, clearance],
+    [top, clearance, scroll],
   );
   // Bound independently animated surfaces by the number of compact rows the viewport can reveal.
   const animatedCount = Math.min(items.length, Math.max(3, Math.ceil(viewport / cover) + 1));
@@ -446,7 +447,7 @@ export function SuggestionStack({
       opacity: t,
       transform: t === 1 ? [] : [{ translateY: -(leadingHeight - 2 * PLATE_OFFSET) * (1 - t) }],
     };
-  }, [leadingHeight]);
+  }, [leadingHeight, progress]);
   // On native a Screen provides the frame and chrome while its scrolling child
   // registers the single physical viewport. An isolated showcase has no frame to bind.
   const Scroller = screen ? ScreenScrollView : Animated.ScrollView;
