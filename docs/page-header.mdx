@@ -156,26 +156,17 @@ Use ordinary `Button` controls for both standalone and grouped actions. `Button.
 
 ### The edge effect
 
-The default smooth scrim keeps the page colour opaque throughout the header's measured box, including subtitles, accessories and safe-area padding, then fades to nothing **below** it over a short tail: the 12pt inset the row keeps below its islands, the way Apple's scroll edge ends just past the bar. The band is the header's real height (status bar plus row, measured) and that tail, never a ratio of the header, which grew with the status bar and laid a band over whatever sat under it; only the tail fades, so scrolling text cannot show through the title. That overhang is the point: a translucent rectangle ends at its own bottom edge, and that edge is a line across the screen whether or not it is drawn.
+The default floating header uses Bloom’s progressive blur. Content under the status area is the most diffuse and becomes clear towards the bottom of the islands. The screen supplies its scrolling content as the backdrop. Apps inherit the material without subscribing their list to scroll events. Reduced transparency uses the theme’s legibility fill.
 
-It is an opacity ramp of one flat colour, not a blur of varying intensity. `backdrop-filter` and `expo-blur` both take a single radius for a whole surface; a real blur falloff needs the stacked layers `progressive-blur` uses, and is not what this is.
+A photo header or an explicit scrim colour uses a tinted gradient. `scrim="always"` keeps the gradient visible at rest. `scrim="none"` removes the edge effect. The `bar` presentation draws its own full-width surface.
 
-`scrim="auto"` fades it in over `[0, scrollThreshold]`, so it appears when content starts passing under. `"always"` paints it at rest — for a header born over a photograph. `"none"` removes it and leaves legibility to the islands alone.
+The default floating header uses Bloom’s shared progressive blur mask. Scroll content stays legible below the controls and softens as it moves behind them. The controls keep their own Lens material. Reduced transparency uses the theme’s fallback.
 
-`scrimFalloff="linear"` fades uniformly from fully opaque at the top to transparent
-at the bottom, with half opacity at the midpoint. The default `"smooth"` is Apple's
-scroll edge: the page colour solid over the status bar, then one eased fade (smoothstep,
-drawn with 16 segments) across the header to nothing 12pt past its foot, flat where it
-leaves the colour and where it arrives at nothing, with no band, plateau or step. The
-islands carry their own material over it.
-`tone="onImage"` keeps a full-box fade for photographic overlays, including its
-existing layer opacity. Both extend 0.55× (`SCRIM_TAIL_RATIO`) below the header and leave title/action
-opacity unchanged. `EdgeScrim falloff="linear"` exposes the same option for other
-floating chrome; Android's background gradient and the SVG use the same stops.
+For a tinted edge, `scrimFalloff="linear"` fades the surface colour uniformly. An explicit `scrimColor` with smooth falloff uses an eased tint. Photo headers keep their full-height fade. These effects extend below the header and leave its controls at their original opacity.
 
 **The colour follows the containing surface.** The ramp inherits the fill published by ContentPanel/SurfaceLevelProvider, falling back to the page background. A custom background unknown to that context must publish its resolved fill (for a panel, `surfaceColor`) or explicitly pass `scrimColor`. Pass an **opaque** colour: the alpha belongs to the ramp, and a colour carrying its own would multiply with it.
 
-**The islands protect themselves; the title does not.** An island carries its own material and is legible over both ends of the backdrop range (measured, in [Blur](/docs/blur)). A title is bare text on whatever is behind it, and with `scrim="auto"` there is nothing behind it until the page scrolls. So a header that sits over a photograph **at rest** needs a declared heading relationship or a choice that keeps its title readable:
+**The islands protect themselves; the title does not.** An island carries its own material and is legible over both ends of the backdrop range (measured, in [Blur](/docs/blur)). A photo header fades in its tint with scroll. A plain title can initially sit directly over the image. So a header that sits over a photograph **at rest** needs a declared heading relationship or a choice that keeps its title readable:
 
 - `titleReveal="auto"` (default) — a declared heading offset or registered docking section supplies the relationship automatically. Without that relationship, the title stays visible.
 - `titleReveal="onScroll"` — the photo already names the screen, and the title arrives with the scrim. This is what the hero pattern wants.

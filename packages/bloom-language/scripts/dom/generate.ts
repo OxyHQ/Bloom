@@ -19,6 +19,7 @@
 // Bloom's modules import `react-native`; it is react-native-web here (`--preload`), as on the web.
 //
 //   bun run generate:dom [--check]   (in packages/bloom-language)
+import { progressiveEdgeMask } from '../../../../src/design-tokens/progressive-edge';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { minify } from './minify';
@@ -289,6 +290,7 @@ const styleParts = (structureOnly = false) =>
   );
 const componentRules = (structureOnly = false) =>
   [
+    minify(`:root{--bl-progressive-edge-mask:${progressiveEdgeMask('top')}}`),
     // Bloom's one web material: a surface's tint over its backdrop, frosted, with its edge light.
     minify(surfaceMaterialCss('.bl-material', 'var(--bl-fill)')),
     // Baked in the flow, as Bloom bakes it: the body is the tint over the backdrop filtered, and

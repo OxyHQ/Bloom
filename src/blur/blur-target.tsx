@@ -1,7 +1,7 @@
-import React, { createContext, memo, useContext, useMemo, useRef, useState } from 'react';
+import React, { createContext, memo, useContext, useMemo, useState } from 'react';
 import type { ComponentRef } from 'react';
-import { Platform, StyleSheet, type View } from 'react-native';
-import { BlurTargetView } from 'expo-blur';
+import { Platform, StyleSheet, View } from 'react-native';
+import { BlurTargetView, type BlurViewProps } from 'expo-blur';
 
 import { excludeFromPortalBridge } from '../portal/context-bridge';
 import type { BlurTargetProviderProps, BlurWindowProps } from './types';
@@ -27,9 +27,8 @@ import type { BlurTargetProviderProps, BlurWindowProps } from './types';
  *                                      window, and the target is reachable
  *                                      across that boundary)
  *
- * So a blur target is only ever safe for a surface in a DIFFERENT native window
- * from the content it blurs. In Bloom that is exactly one thing: a surface
- * inside an RN `<Modal>`.
+ * A modal may sample the root across its window boundary. Screen chrome
+ * may sample its content sibling. Neither target is published to its own children.
  *
  * ── WHY THE TARGET IS NOT SIMPLY HANDED TO EVERY CONSUMER ───────────────────
  *
@@ -90,6 +89,28 @@ const RootBlurTargetContext = excludeFromPortalBridge(
  */
 const SeparateWindowContext = excludeFromPortalBridge(createContext(false));
 
+/** Only Screen's header and footer receive the sibling content target. */
+const ScreenChromeBackdropContext = excludeFromPortalBridge(
+  createContext<BlurViewProps['blurTarget']>(undefined),
+);
+export const ScreenChromeBackdrop: React.Provider<BlurViewProps['blurTarget']> =
+  ScreenChromeBackdropContext.Provider;
+export function useScreenChromeBackdrop(): BlurViewProps['blurTarget'] {
+  return useContext(ScreenChromeBackdropContext);
+}
+
+/** Expo resolves the view handle when the ref object changes. A callback ref
+ * covers attachment, replacement and removal without an onLayout round trip. */
+export function useMountedBlurTarget(): {
+  attach: (node: ComponentRef<typeof View> | null) => void;
+  target: BlurViewProps['blurTarget'];
+  Host: typeof BlurTargetView | typeof View;
+} {
+  const [node, attach] = useState<ComponentRef<typeof View> | null>(null);
+  const target = useMemo(() => (isAndroid() ? { current: node } : undefined), [node]);
+  return { attach, target, Host: isAndroid() ? BlurTargetView : View };
+}
+
 /**
  * Wraps the app content so a portaled surface can blur it.
  *
@@ -103,17 +124,7 @@ export const BlurTargetProvider = memo(function BlurTargetProvider({
   children,
   style,
 }: BlurTargetProviderProps) {
-  const ref = useRef<ComponentRef<typeof View>>(null);
-  // `BlurView` resolves `findNodeHandle(blurTarget.current)` in
-  // `componentDidMount` and re-resolves only when `blurTarget.current` DIFFERS
-  // from the previous render's — a comparison a stable ref object can never
-  // trip, because both sides read the same object. So the published value is a
-  // fresh wrapper minted once the node exists. `onLayout` is the signal because
-  // it is typed (`BlurTargetView`'s `ref` prop is a `RefObject`, not a callback
-  // ref, so the node cannot be captured through `setState` directly) and it
-  // cannot run before the ref is attached.
-  const [attached, setAttached] = useState(false);
-  const target = useMemo(() => ({ current: attached ? ref.current : null }), [attached]);
+  const { attach, target } = useMountedBlurTarget();
 
   // Off Android there is nothing to target and nothing to publish, so the
   // provider is a pass-through rather than an extra layout node at every app
@@ -122,11 +133,7 @@ export const BlurTargetProvider = memo(function BlurTargetProvider({
 
   return (
     <RootBlurTargetContext.Provider value={target}>
-      <BlurTargetView
-        ref={ref}
-        style={style ?? styles.fill}
-        onLayout={attached ? undefined : () => setAttached(true)}
-      >
+      <BlurTargetView ref={attach} style={style ?? styles.fill}>
         {children}
       </BlurTargetView>
     </RootBlurTargetContext.Provider>

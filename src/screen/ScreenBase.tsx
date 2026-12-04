@@ -1,3 +1,4 @@
+import { ScreenChromeBackdrop, useMountedBlurTarget } from '../blur/blur-target';
 import { SafeAreaConsumedContext } from '../layout/safe-area-ownership';
 import { useAppShellPanel } from '../app-shell/context';
 import { ScreenKindContext } from './content';
@@ -117,6 +118,8 @@ export function createScreen(
     testID,
     ...props
   }: ScreenProps) {
+    const { attach, target, Host: ContentHost } = useMountedBlurTarget();
+    const android = Platform.OS === 'android';
     const panel = useAppShellPanel();
     const primaryAction =
       primaryActionVisibility === 'alone' && !panel.alone ? null : declaredPrimaryAction;
@@ -596,8 +599,11 @@ export function createScreen(
                             {underlay}
                           </View>
                         ) : null}
-                        {headerNode}
-                        <View
+                        {headerNode && (
+                          <ScreenChromeBackdrop value={target}>{headerNode}</ScreenChromeBackdrop>
+                        )}
+                        <ContentHost
+                          ref={android && (header != null || hasBottom) ? attach : undefined}
                           testID={testID ? `${testID}-content` : undefined}
                           style={
                             document
@@ -716,8 +722,10 @@ export function createScreen(
                               insets={{ start: reservedTop, end: reservedBottom }}
                             />
                           ) : null}
-                        </View>
-                        {bottomNode}
+                        </ContentHost>
+                        {bottomNode && (
+                          <ScreenChromeBackdrop value={target}>{bottomNode}</ScreenChromeBackdrop>
+                        )}
                         {windowControlsNode}
                       </View>
                     </ScrollOffsetProvider>

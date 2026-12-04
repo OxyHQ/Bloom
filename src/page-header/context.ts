@@ -75,3 +75,6 @@ export const EmbeddedPageHeaderLayout = createContext<{
   start?: StyleProp<AnimatedStyle<ViewStyle>>;
   actions?: StyleProp<ViewStyle>;
 } | null>(null);
+
+/** Padding owned by the header slot itself, above PageHeader's own layout box. */
+export const HeaderBackdropInsetContext = createContext(0);

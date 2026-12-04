@@ -26,7 +26,9 @@ export const SettingsPageActionsContext = createContext<SetPageActions | null>(n
 /** How the settings page header is drawn: Bloom's flat `bar`, or the `floating` capsules. */
 export type SettingsHeaderPresentation = 'bar' | 'floating';
 
-export const SettingsHeaderPresentationContext = createContext<SettingsHeaderPresentation>('bar');
+export const SettingsHeaderPresentationContext = createContext<
+  SettingsHeaderPresentation | undefined
+>(undefined);
 
 /**
  * The actions of the page it is rendered in, shown in the page's header beside the close button:

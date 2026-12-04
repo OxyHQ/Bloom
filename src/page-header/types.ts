@@ -55,8 +55,8 @@ export type PageHeaderBorder = 'auto' | 'always' | 'none';
  * The floating header's edge effect: a vertical gradient from the page colour
  * to full transparency, behind the title and the islands.
  *
- * `auto` (default) fades it in over `[0, scrollThreshold]` of the scroll
- * offset, so it appears exactly when content starts passing under it. `always`
+ * `auto` (default) progressively blurs the live content behind the islands.
+ * A photo, explicit colour or linear ramp uses a scroll-linked tint. `always`
  * paints it at rest — for a header that is born over a photograph. `none`
  * removes it, which leaves the islands to carry legibility on their own.
  */
@@ -168,7 +168,7 @@ export interface PageHeaderProps {
    * behaviour asks for both.
    */
   transparent?: boolean;
-  /** `presentation="floating"` only. Auto fades the web scroll edge and photo headers. Native controls otherwise float over the content. */
+  /** `presentation="floating"` only. By default, the content passing behind the islands blurs towards the top edge. */
   scrim?: PageHeaderScrim;
   /** Default smooth protects measured chrome and fades outside it; linear/onImage fade across the full box. */
   scrimFalloff?: 'smooth' | 'linear';

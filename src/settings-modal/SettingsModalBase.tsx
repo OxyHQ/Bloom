@@ -349,7 +349,7 @@ export function createSettings(
     onPageChange,
     initialView = 'navigation',
     labels,
-    headerPresentation = 'bar',
+    headerPresentation,
     testID,
   }: SettingsModalProps) {
     const panelRef = useRef<ComponentRef<typeof View>>(null);
@@ -668,7 +668,7 @@ export function createSettings(
         initialView = 'navigation',
         layout: layoutProp,
         windowControls = 'auto',
-        headerPresentation = 'bar',
+        headerPresentation,
         density = 'comfortable',
         search,
         onHistoryChange,

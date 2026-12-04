@@ -50,6 +50,14 @@ afterEach(() => {
 });
 
 describe('PageHeader', () => {
+  it('provides the progressive edge for floating chrome at rest and leaves flat bars alone', () => {
+    const floating = renderHeader({ title: 'Settings' });
+    expect(floating.getByTestId('h-edge-blur')).toBeTruthy();
+    expect(opacity(floating.getByTestId('h-scrim'))).toBe(1);
+    expect(renderBar({ title: 'Home' }).queryByTestId('h-edge-blur')).toBeNull();
+    expect(renderHeader({ title: 'Home', scrim: 'none' }).queryByTestId('h-scrim')).toBeNull();
+  });
+
   it('holds the page colour over the status bar only, then fades across the header to nothing', () => {
     // Apple's scroll edge: solid at the top of the screen, one eased fade to nothing just past the
     // header's foot. The whole header held opaque with only a 12pt fade below it cut the text

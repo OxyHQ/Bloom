@@ -2,19 +2,13 @@
  * Ported from expo-glass-tabs v0.1.1 — src/progressive-blur.tsx
  * (MIT © 2026 David Mokos).
  *
- * The falloff math both forks share, so the native stack and the web mask
- * describe the SAME curve and a bar looks the same on a phone and in a browser.
+ * Shared tint and intensity calibration for the native and web effects.
  */
 import { withAlpha } from '../theme/color-utils';
 
 /**
- * Per-layer heights of the native blur stack, as a fraction of the box.
- *
- * iOS has no public variable-blur API, so the native fork stacks many thin
- * `BlurView`s with a tiny per-layer intensity: each layer's edge adds only an
- * imperceptible step, so the falloff reads as continuous. Coverage at a given
- * depth is the number of layers still tall enough to reach it — 10 at the
- * anchored edge, ~5 at the midpoint, 1 at the far edge.
+ * Layer heights retained for the compatibility renderer on older Apple hosts.
+ * The current native hosts and web each use one masked effect.
  */
 export const LAYER_HEIGHTS = [
   '100%',
@@ -61,21 +55,4 @@ export function buildTailGradient(background: string, direction: 'top' | 'bottom
   );
 }
 
-/**
- * Alpha ramp the web fork masks its single blur with — the only way to fade a
- * `backdrop-filter`. The stops trace the native stack's layer coverage (full at
- * the anchored edge, ~half at the midpoint) and then close all the way to zero,
- * which the stack cannot do: its tallest layer spans the whole box, leaving a
- * faint blur step at the far edge.
- */
-export function buildMaskGradient(direction: 'top' | 'bottom'): string {
-  const to = towards(direction);
-  return (
-    `linear-gradient(to ${to}, ` +
-    `rgba(0, 0, 0, 1) 0%, ` +
-    `rgba(0, 0, 0, 0.9) 20%, ` +
-    `rgba(0, 0, 0, 0.5) 50%, ` +
-    `rgba(0, 0, 0, 0.2) 80%, ` +
-    `rgba(0, 0, 0, 0) 100%)`
-  );
-}
+export { progressiveEdgeMask as buildMaskGradient } from '../design-tokens/progressive-edge';

@@ -52,6 +52,7 @@ function sources(dir: string, out: string[] = []): string[] {
 function code(path: string): string {
   return readFileSync(path, 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^import type [^;]+;/gm, '')
     .replace(/(^|[^:])\/\/.*$/gm, '$1');
 }
 

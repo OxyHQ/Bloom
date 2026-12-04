@@ -3,7 +3,7 @@
 // Re-run `bun run generate:exports` (or any `bun run build`) after
 // changing that barrel or the set of web-forked subpaths.
 
-export { PageHeader } from './PageHeader';
+export { PageHeader } from './PageHeader.web';
 export { usePageHeaderActionWidth } from './action-space';
 export { EdgeScrim, SCRIM_TAIL_RATIO } from './EdgeScrim';
 export type { EdgeScrimProps } from './EdgeScrim';

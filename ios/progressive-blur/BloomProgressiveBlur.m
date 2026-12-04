@@ -1,3 +1,4 @@
+#import "BloomProgressiveEdgeRamp.h"
 #import "BloomProgressiveBlur.h"
 
 @implementation BloomProgressiveBlur {
@@ -30,14 +31,9 @@
     format.scale = 1;
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1, 101) format:format];
     images[0] = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
-      NSArray *colors = @[(__bridge id)UIColor.blackColor.CGColor,
-                          (__bridge id)[UIColor colorWithWhite:0 alpha:0.9].CGColor,
-                          (__bridge id)[UIColor colorWithWhite:0 alpha:0.5].CGColor,
-                          (__bridge id)[UIColor colorWithWhite:0 alpha:0.2].CGColor,
-                          (__bridge id)UIColor.clearColor.CGColor];
-      CGFloat stops[] = {0, 0.2, 0.5, 0.8, 1};
-      CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-      CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, stops);
+      CGColorSpaceRef space = CGColorSpaceCreateDeviceGray();
+      CGGradientRef gradient = CGGradientCreateWithColorComponents(space, BloomMaskGrayAlpha,
+        BloomMaskStops, sizeof(BloomMaskStops) / sizeof(BloomMaskStops[0]));
       CGContextDrawLinearGradient(context.CGContext, gradient, CGPointMake(0, 0.5), CGPointMake(0, 100.5), 0);
       CGGradientRelease(gradient);
       CGColorSpaceRelease(space);

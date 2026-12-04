@@ -15,7 +15,8 @@ export const BlurView = React.forwardRef<unknown, Record<string, unknown>>(
  * test can assert what the blur layer wraps and what it hands downwards.
  */
 export const BlurTargetView = React.forwardRef<unknown, Record<string, unknown>>(
-  function BlurTargetView(props, _ref) {
+  function BlurTargetView(props, ref) {
+    React.useImperativeHandle(ref, () => ({}), []);
     return React.createElement('BlurTargetView', props, props.children as React.ReactNode);
   },
 );
