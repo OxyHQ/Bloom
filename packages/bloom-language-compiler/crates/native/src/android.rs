@@ -46,6 +46,7 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/Controls.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Controls.kt")),
     ("so/oxy/bloom/ui/ItemRow.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ItemRow.kt")),
     ("so/oxy/bloom/ui/Card.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Card.kt")),
+    ("so/oxy/bloom/ui/ListItem.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ListItem.kt")),
     ("so/oxy/bloom/ui/Inputs.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Inputs.kt")),
     ("so/oxy/bloom/ui/DatePicker.kt", include_str!("../runtime/android/so/oxy/bloom/ui/DatePicker.kt")),
     ("so/oxy/bloom/ui/Sheets.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Sheets.kt")),
@@ -131,6 +132,18 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "Storage",
         "so/oxy/bloom/std/StorageExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/StorageExterns.kt"),
+    ),
+    // Illustration.bloom's `IllustrationView`: the tree drawn on a Compose Canvas, its colours
+    // blended towards the theme's roles (IllustrationBlend.kt, Compose-free for the JVM programs).
+    (
+        "Illustration",
+        "so/oxy/bloom/std/IllustrationExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/IllustrationExterns.kt"),
+    ),
+    (
+        "Illustration",
+        "so/oxy/bloom/std/IllustrationBlend.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/IllustrationBlend.kt"),
     ),
     // Pasteboard.bloom's `Pasteboard.general`: the system's ClipboardManager, as text.
     (
@@ -698,7 +711,7 @@ dependencies {{
     write(
         &dir.join("app/src/main/kotlin").join(id_dir).join("MainActivity.kt"),
         &format!(
-            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.ConnectionFrame\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) intent?.data?.let {{ Navigation.open(it) }}\n    setContent {{ BloomThemeProvider {{ ConnectionFrame(R.raw.bloom_connection_messages) {{ {root} }} }} }}\n  }}\n\n  // A deep link while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    intent.data?.let {{ Navigation.open(it) }}\n  }}\n}}\n"
+            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.ConnectionFrame\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) intent?.data?.let {{ Navigation.open(it) }}\n    setContent {{ BloomThemeProvider {{ ConnectionFrame(R.raw.bloom_connection_messages) {{ {root}; so.oxy.bloom.ui.BloomToastStack() }} }} }}\n  }}\n\n  // A deep link while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    intent.data?.let {{ Navigation.open(it) }}\n  }}\n}}\n"
         ),
     )?;
     for (path, text) in RUNTIME.iter().chain(ENGINE).chain(THEME_ENGINE).copied().chain(std_runtime(program))

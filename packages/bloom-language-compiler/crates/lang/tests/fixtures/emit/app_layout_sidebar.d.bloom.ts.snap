@@ -1,0 +1,19 @@
+import type { Child, ComposedView } from "@oxy.so/bloom-language";
+import type { ReactElement } from "react";
+export interface FeedShellProps {
+  readonly content: Child | ReactElement;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(FeedShell())`), or from TSX as `toElement(FeedShell())`. */
+export declare const FeedShell: (props: FeedShellProps) => ComposedView;
+export interface PlainShellProps {
+  readonly content: Child | ReactElement;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(PlainShell())`), or from TSX as `toElement(PlainShell())`. */
+export declare const PlainShell: (props: PlainShellProps) => ComposedView;
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(App())`), or from TSX as `toElement(App())`. */
+export declare const App: () => ComposedView;
+export interface BoundShellProps {
+  readonly content: Child | ReactElement;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(BoundShell())`), or from TSX as `toElement(BoundShell())`. */
+export declare const BoundShell: (props: BoundShellProps) => ComposedView;

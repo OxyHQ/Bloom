@@ -602,6 +602,7 @@ const NODES: &[&str] = &[
     "Menu",
     "Row",
     "Card",
+    "ListItem",
     "Section",
     "Item",
     "ErrorBoundary",
@@ -663,6 +664,8 @@ fn node_owns(node: &str, name: &str) -> bool {
             // A card's padding is inside its fill and border (React Native's style), and its
             // `.clipped()` clips its content to its corner, not its shadow.
             | ("Card", "padding" | "clipped")
+            // A list row dims itself and takes no press; its `.label` is its name.
+            | ("ListItem", "disabled" | "label")
     )
 }
 
@@ -704,6 +707,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Card", "radius") => "Corner",
         ("Card", "elevation") => "CardElevation",
         ("Card", "outline") => "CardBorder",
+        ("ListItem", "density") => "ListItemDensity",
+        ("ListItem", "supportingLines") => "ListItemLines",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
         (_, "textCase") => "TextCase",
@@ -2096,6 +2101,15 @@ impl<'a> Emitter<'a> {
                     })
                     .collect();
                 self.define_tokens(vis, &c.name.name, &scales)
+            }
+            // `let footerless = Sidebar()…`: the shell's sidebar, which is the native host's, as
+            // `AppLayout` is (ADR 0004). Reported, and a `TODO()` so the file still compiles.
+            ItemKind::Const(c) if matches!(self.ty_of(&c.value), Some(Ty::View(Some("sidebar")))) => {
+                let todo = self.unsupported(
+                    c.value.span,
+                    "`Sidebar` (the app shell's sidebar) outside an island, until the native host (ADR 0004)",
+                );
+                format!("{vis}val {}: Any = {todo}\n", decl_name(&c.name.name))
             }
             ItemKind::Const(c) => {
                 let ty = c.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
@@ -5555,6 +5569,9 @@ impl<'a> Emitter<'a> {
                     let what = if *n == "Header" {
                         "`Header` (the screen's chrome) outside an island, until the native host (ADR 0004)"
                             .to_string()
+                    } else if *n == "AppLayout" {
+                        "`AppLayout` (the app's shell) outside an island, until the native host (ADR 0004)"
+                            .to_string()
                     } else {
                         format!("the `{n}` node")
                     };
@@ -5726,7 +5743,8 @@ impl<'a> Emitter<'a> {
         // `onPress`. A list row's press is its own (its pressed presence), not the view's.
         let pressable =
             !matches!(chain.name, "Button" | "Action" | "TrustBadge" | "Item" | "GroupedSectionItem")
-                && !(chain.name == "Row" && !self.decls.views.contains_key("Row"));
+                && !(chain.name == "Row" && !self.decls.views.contains_key("Row"))
+                && !(chain.name == "ListItem" && !self.decls.views.contains_key("ListItem"));
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -7577,6 +7595,37 @@ impl<'a> Emitter<'a> {
                 }
                 ("Card", "tint" | "align" | "justify" | "cornerCurve", _) => {
                     self.unsupported(m.callee.span, format!("a card's `.{name}`"));
+                    continue;
+                }
+                // A list row's slots: views drawn in it.
+                ("ListItem", "prefix" | "content" | "trailing", Some(a)) => self.view_arg(&a.value, indent),
+                // `.density("compact")`: the node's own density set, by name.
+                ("ListItem", "density", Some(a)) => {
+                    match self.file.checked.swift_tokens.get(&a.value.id).cloned().or_else(|| {
+                        match &a.value.kind {
+                            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                                [StrPart::Text(t)] => Some(t.clone()),
+                                _ => None,
+                            },
+                            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                            _ => None,
+                        }
+                    }) {
+                        Some(d) => format!("ListItemDensity.{}", token_name(&d)),
+                        None => format!("ListItemDensity.valueOf({})", self.expr(&a.value)),
+                    }
+                }
+                ("ListItem", "supporting", Some(a)) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    self.unsupported(a.value.span, "a list row's supporting view (a string is drawn)");
+                    continue;
+                }
+                (
+                    "ListItem",
+                    "footnote" | "attachments" | "link" | "onPrefetch" | "checkable" | "selecting"
+                    | "selectionLabel" | "rowActions" | "swipeActions" | "swipeEnabled" | "contextMenu",
+                    _,
+                ) => {
+                    self.unsupported(m.callee.span, format!("a list row's `.{name}`"));
                     continue;
                 }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
