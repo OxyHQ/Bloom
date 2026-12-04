@@ -11,6 +11,8 @@ import type { ViewRef } from '../styles/native-refs';
 import type { OverlayShellContextValue } from '../floating/types';
 import type { LensContentProvider, MenuLens } from '../floating/lens/use-lens-menu';
 
+import type { PublishMenuTriggerTint } from '../floating/menu-trigger-tint';
+
 export type DropdownMenuLens = MenuLens;
 
 export interface DropdownMenuContextValue extends OverlayShellContextValue {
@@ -20,6 +22,8 @@ export interface DropdownMenuContextValue extends OverlayShellContextValue {
   lensHost?: DropdownMenuLens;
   /** Set when a `Content` the root cannot see (rendered by a component of the owner's) may hand it its rows. */
   lensContent?: LensContentProvider;
+  triggerTint?: string;
+  publishTriggerTint?: PublishMenuTriggerTint;
   activation?: 'click' | 'hover';
   onPrimaryOpenChange?: (open: boolean) => void;
   panelRef?: React.RefObject<ViewRef | null>;

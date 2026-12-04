@@ -32,41 +32,21 @@ Native paints a single view: tint as `backgroundColor`, and the edge line and it
 
 `Surface` has no press, disabled, loading or business state. Controls such as Button own those states and consume the **same paint** directly: `SurfacePaint` for universal components, `surfaceMaterialCss` and `useSurfaceMaterial` for web hosts. A `Screen` inside a painted surface leaves its canvas transparent, so the surface's material and edge stay visible.
 
-## iOS: the system's material under floating surfaces
+## Native material
 
-On iOS a surface that floats over content (`SurfacePaint floating`) draws the
-system's material under its tint, as the web's material does: a
-`UIVisualEffectView` (expo-blur's `BlurView`, `surface/SurfaceBlur.tsx`) with the
-thinnest system material, light or dark by the theme, then the tint at the web's
-72% (`SURFACE_TINT_OPACITY`; an explicit alpha is kept), then the edge light, all
-clipped to the surface's shape. The blur and its saturation are the platform's;
-the tint and the edge stay Bloom's. The floating surfaces are an equality in
-`surface-ios-blur.test.tsx`, each with its reason: `BlurIsland`, the tab bar's
-capsule (so `BottomBar`'s), `BottomSheet`'s panel, `Dialog`'s panels and centred
-card, toasts, native tooltips and the composer's popover.
+On Android 13 and later, a binary with the Bloom Lens surface module uses the menu engine’s
+resting material. Its absolute paint layer samples the surrounding surface colour and shares a
+finished texture with other surfaces of the same size, tint, shape and appearance. The paint takes
+no input and registers no window overlay. Rows, title chips and sheet bodies retain their own
+layout, scroll clipping and accessibility. Independent physical corner radii apply to the shader
+and its clipping, including a sheet with a rounded top and square bottom.
 
-- **In-flow surfaces stay one opaque view.** A card in a feed has nothing moving
-  behind it, and a `UIVisualEffectView` per row is an offscreen pass per row.
-- **Android never blurs a surface.** A `BlurView` inside its own blur
-  target crashes Android's render thread ([Blur](./blur.mdx)); its floating
-  surfaces stay opaque, so iOS and Android floating surfaces differ by design.
-- **A platform with its own material blurs through it.** An adapter that
-  reports `material` (OxyOS: the compositor's blur of the windows and desktop
-  behind, [Platform surfaces](./platform-surface.mdx)) supplies a `Material`
-  view; a floating surface draws it where iOS draws `SurfaceBlur`, under the
-  same translucent tint, and not at all with transparency reduced. Bloom never
-  mounts expo-blur's `BlurView` there. `surface-platform-material.test.tsx`.
-- **A `composite` fill keeps the opaque paint:** its token is made to read over
-  the surface.
-- **With transparency reduced** (or contrast increased) the floating surface is
-  the opaque view every other native surface paints, with no blur mounted.
-  Only floating surfaces read the switch, so in-flow ones pay nothing for it.
-- The colour a floating surface publishes to its content stays its opaque fill:
-  the text on it is measured against what reduced transparency paints exactly.
-
-Not run on a device here: the gate is the Jest suite above, and the checklist
-for a device is the striped-backdrop scenario in
-[the study](./surface-material-study.mdx) (phase 3).
+On iOS the same capability used by Bloom language glass views selects UIKit Liquid Glass when
+`expo-glass-effect` is installed and the native binary supports it. Theme, tint and corners are
+forwarded to the system effect. Older binaries retain the static paint and, on iOS, the system
+blur for floating surfaces. A platform that supplies its own window material continues to own it.
+Increased contrast and reduced transparency keep opaque surfaces. The shared material does not
+implement media filters or the dimming backdrop of a modal.
 
 ## Reduced transparency
 
@@ -247,7 +227,7 @@ Native ignores it.
 ## The native lens material
 
 `<Surface material="lens">` draws the surface with the native lens on Android 13+ (the engine in
-`@oxy.so/bloom-lens`) and keeps the shared paint on every other platform. It is for one floating
+`@oxy.so/bloom/lens`) and keeps the shared paint on every other platform. It is for one floating
 surface over content, such as a panel. The engine draws the glass's rim, light and shadow, so nothing
 on the lens draws an edge of its own: a paint inside a lens base (a bar's selection highlight, a
 selected item of a lens group) keeps its fill only, and a lens button has no drop shade. Three measured

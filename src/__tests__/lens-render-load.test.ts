@@ -1,23 +1,23 @@
-// A source gate for what the lens engine (packages/bloom-lens, Android) costs RenderThread and the GPU per frame.
+// A source gate for what the lens engine (Bloom for Android) costs RenderThread and the GPU per frame.
 //
 // Measured on a Pixel 8a in Mention (AGENTS.rules.md, lens menu): a still let go through a renderer that draws to a
 // surface waited on RenderThread for the GPU to go idle (7 to 23 ms as a menu closed); a menu's glass sampled the live
 // page for the whole of its opening; and a frame of an opening menu invalidated the overlay,
 // a damage of the whole window, so the page was drawn again and the glass's blur and material ran over the whole of
 // the menu's capture on every frame. These gates keep each fix in the engine's source, with comments stripped, and as
-// an added line of the patch (the engine changes only through patches/bloom.patch and sync-from-upstream.sh).
+// an added line of the patch (the engine changes only through scripts/lens/patches/bloom.patch and sync-from-upstream.sh).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const lens = join(__dirname, '../../packages/bloom-lens');
-// Since the split the engine is its own Gradle project (android-engine), and the Expo adapter
+const lens = join(__dirname, '../..');
+// Since the split the engine is its own Gradle project (android/lens-engine), and the Expo adapter
 // (android/) keeps the menu and the chrome: a file is read from whichever holds it.
-const engineDir = join(lens, 'android-engine/src/main/java/so/oxy/bloom/glassmenu');
-const adapterDir = join(lens, 'android/src/main/java/so/oxy/bloom/glassmenu');
+const engineDir = join(lens, 'android/lens-engine/src/main/java/so/oxy/bloom/glassmenu');
+const adapterDir = join(lens, 'android/lens-expo/src/main/java/so/oxy/bloom/glassmenu');
 function source(file: string): string {
   return join(existsSync(join(engineDir, file)) ? engineDir : adapterDir, file);
 }
-const patch = readFileSync(join(lens, 'patches/bloom.patch'), 'utf8');
+const patch = readFileSync(join(lens, 'scripts/lens/patches/bloom.patch'), 'utf8');
 
 // Kotlin without its comments: a comment that names a fix must not satisfy the gate.
 function code(file: string): string {

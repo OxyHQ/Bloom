@@ -9,60 +9,26 @@ import {
   edgeLightFilter,
   materialFilter,
 } from './optics';
-import { NATIVE_RIM_LINE, type GlowStop, glowStops, nativeGlowShadow } from './native-edge';
-
-const white = (opacity: number) => `rgba(255, 255, 255, ${opacity})`;
-
-/**
- * Native has no backdrop to brighten, so it paints the same edge as white light:
- * top and bottom lines that thin out around each corner, over a short glow.
- *
- * The glow is two inset shadows, one from each edge, never a gradient: a
- * gradient can only place a stop at a fixed depth in `px`, which React Native
- * draws past the end of a short host, and the Android emulator's renderer
- * crashes on such gradients (a SIGSEGV in its render thread, on the first
- * frame). An inset shadow keeps to the host at any height, follows its corners,
- * and fades out along the sides as the measured edge light does.
- */
-function nativeGlow(stops: readonly GlowStop[]): string {
-  const { reach, blur, gain } = nativeGlowShadow(stops);
-  const edge = (sign: string) => `inset 0 ${sign}${reach}px ${blur}px -${blur}px ${white(gain)}`;
-  return `${edge('')}, ${edge('-')}`;
-}
-
-function nativeRim(line: number): string {
-  return [`inset 0 1px 0 ${white(line)}`, `inset 0 -1px 0 ${white(line)}`].join(', ');
-}
 
 export const SURFACE_FILTER = materialFilter(SURFACE_LOOKS.light);
 export const SURFACE_HIGHLIGHT_FILTER = edgeLightFilter(SURFACE_LOOKS.light);
 export const SURFACE_EDGE_GLOW = edgeGlowMask(SURFACE_LOOKS.light.rim);
-export const SURFACE_SHEEN_SHADOW = nativeGlow(glowStops(SURFACE_LOOKS.light));
-export const SURFACE_RIM = nativeRim(NATIVE_RIM_LINE.light);
 
 export interface SurfaceOptics {
   filter: string;
   highlightFilter: string;
   glow: string;
-  /** Native only: the edge glow, as inset shadows. */
-  sheenShadow: string;
-  /** Native only. */
-  rim: string;
 }
 
 const LIGHT_OPTICS: SurfaceOptics = {
   filter: SURFACE_FILTER,
   highlightFilter: SURFACE_HIGHLIGHT_FILTER,
   glow: SURFACE_EDGE_GLOW,
-  sheenShadow: SURFACE_SHEEN_SHADOW,
-  rim: SURFACE_RIM,
 };
 const DARK_OPTICS: SurfaceOptics = {
   filter: materialFilter(SURFACE_LOOKS.dark),
   highlightFilter: edgeLightFilter(SURFACE_LOOKS.dark),
   glow: edgeGlowMask(SURFACE_LOOKS.dark.rim),
-  sheenShadow: nativeGlow(glowStops(SURFACE_LOOKS.dark)),
-  rim: nativeRim(NATIVE_RIM_LINE.dark),
 };
 
 const FROSTED_OPTICS = new Map<string, SurfaceOptics>();

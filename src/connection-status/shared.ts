@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 
 import { useMessages } from '../locale/messages';
+import { ConnectionNoticeContext } from './notice-context';
 import { toast } from '../toast';
 import { CONNECTION_STATUS_MESSAGES } from './messages';
 
@@ -48,6 +49,7 @@ export function useConnectionStatusToasts(
     restoredDurationMs = DEFAULTS.restoredDurationMs,
   }: ConnectionStatusToastsProps = {},
 ): void {
+  const hasNotice = useContext(ConnectionNoticeContext) !== null;
   const { messages } = useMessages(CONNECTION_STATUS_MESSAGES, locale);
   const offlineMessage = offlineProp ?? messages.offline;
   const reconnectingMessage = reconnectingProp ?? messages.reconnecting;
@@ -68,7 +70,7 @@ export function useConnectionStatusToasts(
   }, []);
 
   useEffect(() => {
-    if (isOnline === null) return undefined;
+    if (hasNotice || isOnline === null) return undefined;
 
     if (!isOnline) {
       wasOffline.current = true;
@@ -90,6 +92,7 @@ export function useConnectionStatusToasts(
     }
     return undefined;
   }, [
+    hasNotice,
     isOnline,
     offlineMessage,
     reconnectingMessage,

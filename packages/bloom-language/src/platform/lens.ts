@@ -1,5 +1,5 @@
 /**
- * The lens (`@oxy.so/bloom-lens`): the upstream app's menu component (verbatim) on Bloom's lens
+ * The lens (`@oxy.so/bloom/lens`): the upstream app's menu component (verbatim) on Bloom's lens
  * engine, and the lens base built from its glass trigger. Android 13+ in a binary built with the
  * module, and OxyOS, which takes the Android files. Bloom's menus and controls on glass adapt to
  * it: they give it their rows, their shape and Bloom's colours, and it draws, presses and opens.
@@ -117,7 +117,7 @@ export function getLens(): Lens | null {
       requireOptionalNativeModule?: (name: string) => unknown;
     };
     if (!expo.requireOptionalNativeModule?.('BloomLensMenu')) return resolved;
-    resolved = require('@oxy.so/bloom-lens') as Lens;
+    resolved = require('@oxy.so/bloom/lens') as Lens;
   } catch {
     resolved = null;
   }

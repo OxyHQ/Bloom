@@ -93,6 +93,7 @@ import { Portal } from '../portal/index.web';
 import { AriaView } from '../styles/aria-hosts';
 import { SurfaceLevelProvider, surfaceFillVars, useSurfaceFill } from '../styles/surface-levels';
 import { webDataSet } from '../styles/web-data';
+import { clamp } from '../styles/clamp';
 import { WEB_OVERFLOW_CLIP, WEB_POSITION_FIXED, type WebCssStyle } from '../styles/web-view-style';
 import {
   DEFAULT_ALIGN_OFFSET,
@@ -108,7 +109,7 @@ import { useMenuPalette } from './menu-palette';
 import { pushFloatingEscape } from './escape-stack';
 import { FloatingTreeProvider, useFloatingTree } from './floating-tree';
 import type { FloatingPanelProps, FloatingSide } from './types';
-import { observeSize, rectOf } from './use-anchor-rect';
+import { observeSize, observeViewportChanges, rectOf } from './use-anchor-rect';
 import { useFrameThrottle } from './use-frame-throttle';
 import { useCommonMessages } from '../locale/common-messages';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
@@ -195,10 +196,20 @@ function resolvedSide(
  * the page scrolls most passes produce the two it already had — the trigger sits
  * in a fixed header, or in an ancestor the gesture is not scrolling.
  */
-function samePlacement(a: DropdownPlacement | null, b: DropdownPlacement | null): boolean {
+interface PanelPlacement extends DropdownPlacement {
+  viewportHeight: number | null;
+  narrowWidth: number | null;
+}
+
+function samePlacement(a: PanelPlacement | null, b: PanelPlacement | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.top === b.top && a.left === b.left;
+  return (
+    a.top === b.top &&
+    a.left === b.left &&
+    a.viewportHeight === b.viewportHeight &&
+    a.narrowWidth === b.narrowWidth
+  );
 }
 
 /** The corner the panel grows from: the one nearest its trigger. */
@@ -252,14 +263,6 @@ export function FloatingPanel({
   const density = useMenuDensity();
   const { height: viewportHeight } = useWindowDimensions();
   const callerStyle = StyleSheet.flatten(style);
-  const heightCeiling = Math.max(
-    0,
-    Math.min(
-      viewportHeight - VIEWPORT_GUTTER * 2,
-      maxHeight ?? Infinity,
-      typeof callerStyle?.maxHeight === 'number' ? callerStyle.maxHeight : Infinity,
-    ),
-  );
   const isMenuSurface = surface !== 'popover';
   const palette = useMenuPalette();
   const ownFill = StyleSheet.flatten(style)?.backgroundColor ?? palette.surface;
@@ -295,13 +298,13 @@ export function FloatingPanel({
   // The panel the trigger lives in, if any: the box this surface is fitted
   // against while it fits there (`resolvePlacementBounds`).
   const boundary = usePlacementBoundary();
-  const [placement, setPlacement] = useState<DropdownPlacement | null>(null);
+  const [placement, setPlacement] = useState<PanelPlacement | null>(null);
   // What was last published, mirrored so a pass that resolves to the position
   // the panel already holds never reaches the dispatcher. Returning the current
   // state from a `setState` updater is not the same thing: React still
   // re-renders once before it bails out, which on a scroll is a render per frame
   // for a surface that did not move.
-  const published = useRef<DropdownPlacement | null>(null);
+  const published = useRef<PanelPlacement | null>(null);
   const [phase, setPhase] = useState<Phase>(open ? 'open' : 'closed');
   const [lastOpen, setLastOpen] = useState(open);
   const still = usePrefersReducedMotion() || instant;
@@ -317,7 +320,7 @@ export function FloatingPanel({
   // portal of its own (`floating-tree.ts`).
   const { tree, owns } = useFloatingTree(panelNode as unknown as Node | null);
 
-  const store = useCallback((next: DropdownPlacement | null) => {
+  const store = useCallback((next: PanelPlacement | null) => {
     if (samePlacement(published.current, next)) return;
     published.current = next;
     setPlacement(next);
@@ -398,18 +401,65 @@ export function FloatingPanel({
     const alignsVertically = side === 'left' || side === 'right';
     const shiftY = alignsVertically ? alignOffset : 0;
     const shiftX = alignsVertically ? 0 : alignOffset;
-    const size = { width, height: layoutHeight };
+    // Desktop scrollbars belong to the layout viewport. Only a separately reduced or
+    // panned visual viewport (system keyboard, pinch zoom) changes the anchor's bounds.
+    const available = window.visualViewport;
+    const documentRoot = document.documentElement;
+    const visual =
+      available &&
+      (available.offsetLeft !== 0 ||
+        available.offsetTop !== 0 ||
+        available.width + 1 < (documentRoot.clientWidth || window.innerWidth) ||
+        available.height + 1 < (documentRoot.clientHeight || window.innerHeight))
+        ? available
+        : null;
+    const left = visual?.offsetLeft ?? 0;
+    const top = visual?.offsetTop ?? 0;
+    const viewport = {
+      left,
+      top,
+      width: visual?.width ?? window.innerWidth,
+      height: visual?.height ?? window.innerHeight,
+    };
+    // Client rects and CSS fixed positions can use different origins on a panned
+    // mobile viewport. The actual fixed portal at (0,0) gives us the conversion.
+    const origin =
+      left || top ? document.getElementById('bloom-portal-root')?.getBoundingClientRect() : null;
+    const originX = origin?.left ?? 0;
+    const originY = origin?.top ?? 0;
+    const fitted = rectOf(boundary?.current as ComponentRef<typeof View> | null);
+    const narrowWidth =
+      viewport.width < window.innerWidth ? Math.max(0, viewport.width - 2 * VIEWPORT_GUTTER) : null;
+    const size = {
+      width: Math.min(width, narrowWidth ?? Infinity),
+      height: visual
+        ? Math.min(layoutHeight, Math.max(0, viewport.height - 2 * VIEWPORT_GUTTER))
+        : layoutHeight,
+    };
+    const positioned = {
+      top: anchor.top - originY + shiftY,
+      bottom: anchor.bottom - originY + shiftY,
+      left: anchor.left - originX + shiftX,
+      right: anchor.right - originX + shiftX,
+    };
     const next = resolveDropdownPlacement({
-      anchor: {
-        top: anchor.top + shiftY,
-        bottom: anchor.bottom + shiftY,
-        left: anchor.left + shiftX,
-        right: anchor.right + shiftX,
-      },
+      anchor: visual
+        ? {
+            top: clamp(positioned.top, top, top + viewport.height),
+            bottom: clamp(positioned.bottom, top, top + viewport.height),
+            left: clamp(positioned.left, left, left + viewport.width),
+            right: clamp(positioned.right, left, left + viewport.width),
+          }
+        : positioned,
       size,
       bounds: resolvePlacementBounds({
-        boundary: rectOf(boundary?.current as ComponentRef<typeof View> | null),
-        viewport: { width: window.innerWidth, height: window.innerHeight },
+        boundary: fitted && {
+          top: fitted.top - originY,
+          bottom: fitted.bottom - originY,
+          left: fitted.left - originX,
+          right: fitted.right - originX,
+        },
+        viewport,
         size,
         gutter: VIEWPORT_GUTTER,
       }),
@@ -422,7 +472,7 @@ export function FloatingPanel({
     // and storing a NEW object for them would re-render the panel and rebuild
     // its motion style for a position it already holds. Dropping the update is
     // what makes a settled panel free to scroll past.
-    store(next);
+    store({ ...next, viewportHeight: visual?.height ?? null, narrowWidth });
   }, [store, phase, anchor, panelNode, boundary, side, align, sideOffset, alignOffset, minWidth]);
 
   // Coalesced to one pass per frame: a scroll gesture dispatches a stream of
@@ -446,14 +496,12 @@ export function FloatingPanel({
   // the effect that owned the listeners.
   useEffect(() => {
     if (phase !== 'open' || typeof window === 'undefined') return;
-    window.addEventListener('resize', schedule);
-    window.addEventListener('scroll', schedule, true);
+    const unobserveViewport = observeViewportChanges(schedule);
     // A panel resized by its divider moves the box the surface is fitted
     // against without a window `resize` or a `scroll`.
     const fitted = observeSize(boundary?.current, schedule);
     return () => {
-      window.removeEventListener('resize', schedule);
-      window.removeEventListener('scroll', schedule, true);
+      unobserveViewport();
       fitted?.disconnect();
     };
   }, [phase, schedule, boundary]);
@@ -483,10 +531,37 @@ export function FloatingPanel({
   // A re-measure can resolve to nothing for a frame (the anchor is re-read, the
   // panel node is replaced); without this the panel jumped back to its anchor and
   // its material faded out and in again for that frame — a visible flicker.
-  const [placedAt, setPlacedAt] = useState<DropdownPlacement | null>(null);
+  const [placedAt, setPlacedAt] = useState<PanelPlacement | null>(null);
   if (phase === 'open' && placement && placement !== placedAt) setPlacedAt(placement);
   if (phase === 'closed' && placedAt) setPlacedAt(null);
   const shownPlacement = placement ?? (phase === 'closed' ? null : placedAt);
+
+  const heightCeiling = Math.max(
+    0,
+    Math.min(
+      (shownPlacement?.viewportHeight ?? viewportHeight) - VIEWPORT_GUTTER * 2,
+      maxHeight ?? Infinity,
+      typeof callerStyle?.maxHeight === 'number' ? callerStyle.maxHeight : Infinity,
+    ),
+  );
+  const narrowWidth = shownPlacement?.narrowWidth;
+  const visualWidth =
+    narrowWidth == null
+      ? null
+      : {
+          minWidth: Math.min(
+            narrowWidth,
+            typeof callerStyle?.minWidth === 'number'
+              ? callerStyle.minWidth
+              : (minWidth ?? defaultMinWidth ?? 0),
+          ),
+          maxWidth: Math.min(
+            narrowWidth,
+            typeof callerStyle?.maxWidth === 'number'
+              ? callerStyle.maxWidth
+              : (maxWidth ?? Infinity),
+          ),
+        };
 
   const [held, setHeld] = useState(landed);
   if (landed && landed !== held) setHeld(landed);
@@ -690,6 +765,7 @@ export function FloatingPanel({
             presenceStyle,
             style,
             materialStyle,
+            visualWidth,
             { maxHeight: heightCeiling },
           ]}
         >

@@ -22,6 +22,8 @@ export interface SurfaceProps extends Omit<ViewProps, 'style' | 'children'> {
    * a scroll view's overscroll stretch and each live lens has a cost. Defaults to `'surface'`.
    */
   material?: 'surface' | 'lens';
+  /** Sample the enclosing surface colour for material that moves with scrolling content. */
+  backdrop?: 'content' | 'surface';
   /** Radius shared by host and paint. Explicit prop wins over style.borderRadius, then default 20. */
   radius?: number | 'concentric';
   /** Platform-adaptive corners shared by the host and material. */

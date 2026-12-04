@@ -88,6 +88,39 @@
         "default": "./lib/commonjs/surface/index.js"
       }
     },
+    "./lens": {
+      "react-native": {
+        "types": "./lib/typescript/module/lens/index.d.ts",
+        "default": "./src/lens/index.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/lens/index.d.ts",
+        "default": "./lib/module/lens/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/lens/index.d.ts",
+        "default": "./lib/commonjs/lens/index.js"
+      }
+    },
+    "./suggestion-stack": {
+      "react-native": {
+        "types": "./lib/typescript/module/suggestion-stack/index.d.ts",
+        "default": "./src/suggestion-stack/index.ts"
+      },
+      "browser": {
+        "types": "./lib/typescript/module/suggestion-stack/index.web.d.ts",
+        "import": "./lib/module/suggestion-stack/index.web.js",
+        "require": "./lib/commonjs/suggestion-stack/index.web.js"
+      },
+      "import": {
+        "types": "./lib/typescript/module/suggestion-stack/index.d.ts",
+        "default": "./lib/module/suggestion-stack/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/suggestion-stack/index.d.ts",
+        "default": "./lib/commonjs/suggestion-stack/index.js"
+      }
+    },
     "./blur": {
       "react-native": {
         "types": "./lib/typescript/module/blur/index.d.ts",
@@ -1251,6 +1284,62 @@
       "require": {
         "types": "./lib/typescript/commonjs/settings-modal/index.d.ts",
         "default": "./lib/commonjs/settings-modal/index.js"
+      }
+    },
+    "./settings-modal/pages": {
+      "react-native": {
+        "types": "./lib/typescript/module/settings-modal/pages.d.ts",
+        "default": "./src/settings-modal/pages.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/settings-modal/pages.d.ts",
+        "default": "./lib/module/settings-modal/pages.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/settings-modal/pages.d.ts",
+        "default": "./lib/commonjs/settings-modal/pages.js"
+      }
+    },
+    "./settings-modal/page-actions": {
+      "react-native": {
+        "types": "./lib/typescript/module/settings-modal/page-actions.d.ts",
+        "default": "./src/settings-modal/page-actions.tsx"
+      },
+      "import": {
+        "types": "./lib/typescript/module/settings-modal/page-actions.d.ts",
+        "default": "./lib/module/settings-modal/page-actions.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/settings-modal/page-actions.d.ts",
+        "default": "./lib/commonjs/settings-modal/page-actions.js"
+      }
+    },
+    "./settings-modal/storage": {
+      "react-native": {
+        "types": "./lib/typescript/module/settings-modal/storage.d.ts",
+        "default": "./src/settings-modal/storage.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/settings-modal/storage.d.ts",
+        "default": "./lib/module/settings-modal/storage.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/settings-modal/storage.d.ts",
+        "default": "./lib/commonjs/settings-modal/storage.js"
+      }
+    },
+    "./dom-paints": {
+      "react-native": {
+        "types": "./lib/typescript/module/dom-paints/index.d.ts",
+        "default": "./src/dom-paints/index.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/dom-paints/index.d.ts",
+        "default": "./lib/module/dom-paints/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/dom-paints/index.d.ts",
+        "default": "./lib/commonjs/dom-paints/index.js"
       }
     },
     "./settings-modal/rows": {
@@ -4116,7 +4205,11 @@
     "!**/*.stories.*",
     "!**/*.test.*",
     "!**/*.spec.*",
+    "!**/*.orig",
     "android",
+    "expo-module.config.json",
+    "!android/*/build",
+    "!android/*/.gradle",
     "react-native.config.js",
     "app.plugin.js",
     "!android/build",
@@ -4288,7 +4381,6 @@
   },
   "peerDependencies": {
     "@lottiefiles/dotlottie-react": ">=0.13.0",
-    "@oxy.so/bloom-lens": "workspace:>=1.0.0",
     "@react-native-community/netinfo": ">=11.1.0",
     "@react-native-masked-view/masked-view": "^0.3.2",
     "@shopify/flash-list": ">=2.0.0",
@@ -4296,6 +4388,7 @@
     "expo-blur": "*",
     "expo-clipboard": "*",
     "expo-font": "*",
+    "expo-glass-effect": ">=58.0.0",
     "expo-haptics": "*",
     "expo-image": "*",
     "expo-sharing": "*",
@@ -4318,9 +4411,6 @@
     "@lottiefiles/dotlottie-react": {
       "optional": true
     },
-    "@oxy.so/bloom-lens": {
-      "optional": true
-    },
     "@react-native-community/netinfo": {
       "optional": true
     },
@@ -4337,6 +4427,9 @@
       "optional": true
     },
     "expo-font": {
+      "optional": true
+    },
+    "expo-glass-effect": {
       "optional": true
     },
     "expo-haptics": {
@@ -4441,6 +4534,12 @@
       ],
       "surface": [
         "./lib/typescript/module/surface/index.d.ts"
+      ],
+      "lens": [
+        "./lib/typescript/module/lens/index.d.ts"
+      ],
+      "suggestion-stack": [
+        "./lib/typescript/module/suggestion-stack/index.d.ts"
       ],
       "blur": [
         "./lib/typescript/module/blur/index.d.ts"
@@ -4666,6 +4765,18 @@
       ],
       "settings-modal": [
         "./lib/typescript/module/settings-modal/index.d.ts"
+      ],
+      "settings-modal/pages": [
+        "./lib/typescript/module/settings-modal/pages.d.ts"
+      ],
+      "settings-modal/page-actions": [
+        "./lib/typescript/module/settings-modal/page-actions.d.ts"
+      ],
+      "settings-modal/storage": [
+        "./lib/typescript/module/settings-modal/storage.d.ts"
+      ],
+      "dom-paints": [
+        "./lib/typescript/module/dom-paints/index.d.ts"
       ],
       "settings-modal/rows": [
         "./lib/typescript/module/settings-modal/rows.d.ts"

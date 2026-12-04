@@ -7,6 +7,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import { useAiChatPlatform } from './context';
+import { AiChatHeaderInset } from './AiChatHeaderInset';
 import { useScreenContext } from '../screen/context';
 import { PageHeader } from '../page-header/PageHeader';
 import { PageFooter } from '../page-footer';
@@ -49,6 +50,7 @@ export function AiChatContainerBase({
   background,
   surface = true,
   floatingChrome = false,
+  scroll = 'auto',
   composerScrimExtent,
   labels,
   style,
@@ -97,53 +99,56 @@ export function AiChatContainerBase({
       <Screen
         testID={testID}
         active={active}
-        scroll="auto"
+        scroll={scroll}
         bottomBarKeyboardBehavior="visible"
         documentScroll={documentScroll}
         headerPlacement={floatingChrome ? 'overlay' : 'inset'}
+        bottomBarPlacement={floatingChrome ? 'overlay' : 'inset'}
         contentClearance={0}
         // The field fills the whole container, under the composer too: a child of the content area
         // would stop where the composer's bar begins.
         underlay={background}
         style={[surface ? undefined : { backgroundColor: 'transparent' }, style, backing.vars]}
         header={
-          header ?? (
-            <PageHeader
-              title={crumbs}
-              safeArea={false}
-              leading={
-                shell?.navCollapsed && shell.hasNav ? (
-                  <Button.Group>
-                    <Button
-                      iconOnly
-                      leadingIcon={RiMenuLine}
-                      accessibilityLabel={shell.labels.openNavigation}
-                      onPress={shell.openNav}
-                    />
-                  </Button.Group>
-                ) : undefined
-              }
-              actions={
-                <>
-                  {headerActions}
-                  {shell?.compact && shell.hasPanel ? (
+          <AiChatHeaderInset>
+            {header ?? (
+              <PageHeader
+                title={crumbs}
+                safeArea={false}
+                leading={
+                  shell?.navCollapsed && shell.hasNav ? (
                     <Button.Group>
                       <Button
                         iconOnly
-                        leadingIcon={shell.panelIcon}
-                        accessibilityLabel={shell.labels.openPanel(shell.panelLabel)}
-                        onPress={shell.openPanel}
+                        leadingIcon={RiMenuLine}
+                        accessibilityLabel={shell.labels.openNavigation}
+                        onPress={shell.openNav}
                       />
                     </Button.Group>
-                  ) : null}
-                </>
-              }
-            />
-          )
+                  ) : undefined
+                }
+                actions={
+                  <>
+                    {headerActions}
+                    {shell?.compact && shell.hasPanel ? (
+                      <Button.Group>
+                        <Button
+                          iconOnly
+                          leadingIcon={shell.panelIcon}
+                          accessibilityLabel={shell.labels.openPanel(shell.panelLabel)}
+                          onPress={shell.openPanel}
+                        />
+                      </Button.Group>
+                    ) : null}
+                  </>
+                }
+              />
+            )}
+          </AiChatHeaderInset>
         }
         bottomBar={
           working || composer ? (
-            <PageFooter safeArea={false} scrim="auto" scrimExtent={composerScrimExtent}>
+            <PageFooter safeArea={false} scrim="auto" scrimExtent={composerScrimExtent ?? (floatingChrome ? 'edge' : undefined)}>
               <View style={[CHAT_CONTENT_STYLE, { gap: 10 }]}>
                 {working ? <AgentThinking variant="infinity" label={workingLabel} /> : null}
                 {composer}

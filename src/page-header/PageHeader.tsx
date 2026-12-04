@@ -384,6 +384,7 @@ function PageHeaderComponent({
   // that would remain as an empty flex item when a container query hides them.
   useLayoutEffect(() => {
     if (!isWeb || typeof ResizeObserver === 'undefined') return;
+    if (titleAlign === 'center' && (title != null || subtitle != null || titleVisual != null)) return;
     const start = startRef.current as unknown as HTMLElement | null;
     if (!start) return;
     const measure = () => {
@@ -399,10 +400,18 @@ function PageHeaderComponent({
     const observer = new ResizeObserver(measure);
     const observe = () => {
       observer.disconnect();
+      let hasControls = false;
       for (const child of start.children) {
-        if (!child.hasAttribute('data-bloom-page-header-title-block')) observer.observe(child);
+        if (child.hasAttribute('data-bloom-page-header-title-block')) continue;
+        hasControls = true;
+        observer.observe(child);
       }
-      measure();
+      // Newly observed controls deliver their initial size after the browser's layout.
+      // Reading them here would synchronously lay out the page during a drawer press.
+      if (!hasControls) {
+        actionGeometry.current.leading = 0;
+        updateActionBudget();
+      }
     };
     const mutations = new MutationObserver(observe);
     mutations.observe(start, { childList: true });
@@ -418,6 +427,7 @@ function PageHeaderComponent({
     onBack,
     title,
     subtitle,
+    titleVisual,
     titleAlign,
     compact,
     navigationPresentation,
@@ -994,45 +1004,49 @@ function PageHeaderComponent({
   const fullBoxScrim = tone === 'onImage' || scrimFalloff !== 'smooth';
   const scrimHeight = height + (fullBoxScrim ? height * SCRIM_TAIL_RATIO : OUTER_INSET);
   const scrimHold = fullBoxScrim || scrimHeight <= 0 ? 0 : Math.min(padTop, height) / scrimHeight;
-  const chrome = embedded ? null : floating ? (
-    <Animated.View
-      style={[[styles.scrim, { height: scrimHeight }, scrimStyle], pointerEventsStyle('none')]}
-      testID={testID ? `${testID}-scrim` : undefined}
-    >
-      <EdgeScrim
-        // Fade into the containing surface (ContentPanel publishes its fill),
-        // falling back to the page. Explicit scrimColor remains an override.
-        color={scrimColor ?? (imageScrim ? '#000000' : surfaceFill)}
-        falloff={scrimFalloff}
-        opaqueFraction={scrimHold}
-        testID={testID ? `${testID}-scrim-gradient` : undefined}
-      />
-    </Animated.View>
-  ) : (
-    <>
+  // Keep the native edge-to-edge viewport visible between the floating controls.
+  const showScrim =
+    scrim !== 'none' && (isWeb || tone === 'onImage' || scrim === 'always' || scrimColor != null);
+  const chrome =
+    embedded || (floating && !showScrim) ? null : floating ? (
       <Animated.View
-        style={[
-          [StyleSheet.absoluteFill, { boxShadow: paint.shadow }, shadowStyle],
-          pointerEventsStyle('none'),
-        ]}
-        testID={testID ? `${testID}-shadow` : undefined}
-      />
-      <Animated.View
-        style={[
-          [StyleSheet.absoluteFill, { backgroundColor: paint.background }, backgroundStyle],
-          pointerEventsStyle('none'),
-        ]}
-        testID={testID ? `${testID}-background` : undefined}
-      />
-      <Animated.View
-        style={[
-          [styles.border, { backgroundColor: paint.separator }, borderStyle],
-          pointerEventsStyle('none'),
-        ]}
-        testID={testID ? `${testID}-border` : undefined}
-      />
-    </>
-  );
+        style={[[styles.scrim, { height: scrimHeight }, scrimStyle], pointerEventsStyle('none')]}
+        testID={testID ? `${testID}-scrim` : undefined}
+      >
+        <EdgeScrim
+          // Fade into the containing surface (ContentPanel publishes its fill),
+          // falling back to the page. Explicit scrimColor remains an override.
+          color={scrimColor ?? (imageScrim ? '#000000' : surfaceFill)}
+          falloff={scrimFalloff}
+          opaqueFraction={scrimHold}
+          testID={testID ? `${testID}-scrim-gradient` : undefined}
+        />
+      </Animated.View>
+    ) : (
+      <>
+        <Animated.View
+          style={[
+            [StyleSheet.absoluteFill, { boxShadow: paint.shadow }, shadowStyle],
+            pointerEventsStyle('none'),
+          ]}
+          testID={testID ? `${testID}-shadow` : undefined}
+        />
+        <Animated.View
+          style={[
+            [StyleSheet.absoluteFill, { backgroundColor: paint.background }, backgroundStyle],
+            pointerEventsStyle('none'),
+          ]}
+          testID={testID ? `${testID}-background` : undefined}
+        />
+        <Animated.View
+          style={[
+            [styles.border, { backgroundColor: paint.separator }, borderStyle],
+            pointerEventsStyle('none'),
+          ]}
+          testID={testID ? `${testID}-border` : undefined}
+        />
+      </>
+    );
 
   const actionsSlot =
     actions || search || searchActions ? (

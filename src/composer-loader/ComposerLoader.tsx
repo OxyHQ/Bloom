@@ -14,6 +14,7 @@ import Animated, {
 import Svg, { Defs, FeGaussianBlur, Filter, G, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { BUTTON_SHADOW } from '../button/shared';
+import { LensMaterialProvider, useLensAvailable } from '../floating/lens/lens-material';
 import { useTheme } from '../theme/use-theme';
 import { useSvgIdPrefix } from '../styles/svg-id';
 import {
@@ -126,6 +127,7 @@ function ComposerLoaderComponent({
   testID,
 }: ComposerLoaderProps) {
   const showLight = resolveComposerLoaderActive(phase);
+  const lens = useLensAvailable();
   const theme = useTheme();
   const gradientId = `${useSvgIdPrefix('bloom-cl')}gradient`;
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -213,7 +215,7 @@ function ComposerLoaderComponent({
 
   const surfaceStyle: ViewStyle = {
     borderRadius: cornerRadius,
-    boxShadow: BUTTON_SHADOW[theme.isDark ? 'dark' : 'light'],
+    boxShadow: lens ? undefined : BUTTON_SHADOW[theme.isDark ? 'dark' : 'light'],
   };
 
   return (
@@ -225,9 +227,11 @@ function ComposerLoaderComponent({
           style={[StyleSheet.absoluteFill, surfaceStyle]}
           testID={testID ? `${testID}-surface` : undefined}
         >
-          {/* The plate is the shared Surface, filling its frame (its own class sets `position`,
-              so it cannot be the absolutely-positioned node itself). */}
-          <Surface radius={cornerRadius} style={{ flex: 1 }} />
+          {/* Paint in place under the editor. Its caret and the individual menu
+              triggers stay in the content layer above the glass. */}
+          <LensMaterialProvider value="surface">
+            <Surface material="lens" radius={cornerRadius} style={styles.plate} />
+          </LensMaterialProvider>
         </View>
       ) : null}
 
@@ -339,6 +343,7 @@ function ComposerLoaderComponent({
 }
 
 const styles = StyleSheet.create({
+  plate: { width: '100%', height: '100%' },
   root: { position: 'relative' },
   clip: { overflow: 'hidden' },
   content: { position: 'relative' },

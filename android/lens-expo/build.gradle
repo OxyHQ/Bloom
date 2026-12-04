@@ -1,0 +1,24 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+// Expo requires module coordinates. The adapter ships with the UI package.
+group = 'so.oxy.bloom'
+version = new groovy.json.JsonSlurper().parseText(
+  providers.fileContents(layout.projectDirectory.file('../../package.json')).asText.get()
+).version
+
+android {
+  namespace "so.oxy.bloom.glassmenu"
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // Use Bloom's one engine, including when the app embeds compiled Bloom views.
+  implementation project(':oxy.so-bloom-lens-engine')
+  implementation 'com.facebook.react:react-android'
+  implementation 'androidx.customview:customview:1.1.0'
+}

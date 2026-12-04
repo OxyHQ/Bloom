@@ -35,3 +35,5 @@ export type { DesktopTextStyle } from './desktop-scale';
 
 export { TypographyScope, useDesktopTypography } from './TypographyScope';
 export type { TypographyScopeProps, TypographyMode, TypographyScale } from './TypographyScope';
+
+export { LineFitProvider } from './LineFitProvider';

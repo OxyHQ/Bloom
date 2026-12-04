@@ -157,9 +157,15 @@ export function parseLensMenu(children: ReactNode, parts: LensMenuParts): Parsed
     });
     const trigger = read.trigger;
     if (!found || !trigger || typeof trigger.children !== 'string') return false;
-    // A disabled sub-menu is a row that cannot be opened; the lens menu's sub-menus take no glyph.
+    // A disabled submenu remains visible with its glyph.
     if (trigger.disabled) {
-      items.push({ kind: 'item', id, title: trigger.children, disabled: true });
+      items.push({
+        kind: 'item',
+        id,
+        title: trigger.children,
+        icon: trigger.leading,
+        disabled: true,
+      });
       return true;
     }
     const children: LensRow[] = [];
@@ -167,7 +173,13 @@ export function parseLensMenu(children: ReactNode, parts: LensMenuParts): Parsed
     const ok = walk(read.content, visitRows(group));
     out = items;
     if (!ok || children.length === 0) return false;
-    items.push({ kind: 'submenu', id, title: trigger.children, rows: children });
+    items.push({
+      kind: 'submenu',
+      id,
+      title: trigger.children,
+      icon: trigger.leading,
+      rows: children,
+    });
     return true;
   };
 

@@ -14,6 +14,7 @@ import { webDataSet } from '../styles/web-data';
 import { adoptStyleSheet } from '../styles/adopt-style-sheet';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { useTheme } from '../theme/use-theme';
+import { Surface } from '../surface/Surface';
 import { Text } from '../typography';
 import { BubbleTail, ForwardedLine, MessageText, MetaRow, ReplyQuote, RetryButton } from './parts';
 import {
@@ -104,6 +105,7 @@ function MessageBubbleComponent({
   direction,
   position = 'single',
   shape = 'grouped',
+  material = false,
   text,
   children,
   media,
@@ -295,12 +297,15 @@ function MessageBubbleComponent({
     ? { '--bloom-message-ring': paint.focusRing, '--bloom-message-selection': side.quoteFill }
     : {};
 
+  const materialBody = material && !bare;
+  const Body = materialBody ? Surface : View;
   const body = (
-    <View
+    <Body
+      {...(materialBody ? { backdrop: 'surface' as const, rim: !side.border } : undefined)}
       {...webDataSet({ bloomMessageBubble: direction })}
       style={[
         {
-          borderRadius: 0,
+          borderRadius: materialBody ? BUBBLE_RADIUS : 0,
           ...radii,
           backgroundColor: bare ? 'transparent' : fill,
           borderWidth: bare || side.border === undefined ? 0 : 1,
@@ -407,7 +412,7 @@ function MessageBubbleComponent({
           )}
         </View>
       )}
-    </View>
+    </Body>
   );
 
   const bubble = interactive ? (

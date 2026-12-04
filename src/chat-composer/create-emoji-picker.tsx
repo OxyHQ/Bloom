@@ -1,4 +1,4 @@
-import { ScrollBar } from '../layout/ScrollBar';
+import type { ScrollBarProps } from '../layout/types';
 import { useCardFill } from '../card/use-card-fill';
 import type { Surface as SurfaceComponent } from '../surface';
 /**
@@ -18,7 +18,7 @@ import type { Surface as SurfaceComponent } from '../surface';
  * dozen are mounted, and the exact offsets are what let a category tab jump
  * straight to its header instead of estimating.
  */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, type ComponentType } from 'react';
 import type { Button as ButtonComponent } from '../button';
 import { FlatList, View } from 'react-native';
 import { BloomScope, useBloomAppearance } from '../appearance';
@@ -60,6 +60,7 @@ export function createEmojiPicker({
   TabsTrigger,
   TextField,
   TextFieldInput,
+  ScrollBar,
 }: {
   Surface: typeof SurfaceComponent;
   Button: typeof ButtonComponent;
@@ -67,6 +68,7 @@ export function createEmojiPicker({
   TabsTrigger: typeof TabsTriggerComponent;
   TextField: typeof TextFieldComponent;
   TextFieldInput: typeof TextFieldInputComponent;
+  ScrollBar?: ComponentType<ScrollBarProps>;
 }) {
   const HEADER_HEIGHT = 26;
   const EMOJI_TAB = '__emoji';
@@ -499,7 +501,7 @@ export function createEmojiPicker({
                       showsVerticalScrollIndicator={false}
                       testID={testID ? `${testID}-grid` : undefined}
                     />
-                    <ScrollBar target={listRef} />
+                    {ScrollBar ? <ScrollBar target={listRef} /> : null}
                   </View>
                 )}
               </View>

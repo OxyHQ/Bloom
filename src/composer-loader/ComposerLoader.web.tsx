@@ -157,7 +157,7 @@ function ComposerLoaderComponent({
         >
           {/* The plate is the shared Surface, filling its frame (its own class sets `position`,
               so it cannot be the absolutely-positioned node itself). */}
-          <Surface radius={cornerRadius} style={{ flex: 1 }} />
+          <Surface material="lens" radius={cornerRadius} style={{ flex: 1 }} />
         </View>
       ) : null}
 

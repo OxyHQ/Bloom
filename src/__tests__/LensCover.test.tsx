@@ -4,7 +4,7 @@
  * Mention drew Home's header over the settings modal a deep link opened (Pixel 8a). A lens drawn in
  * its place is one whose native view has a `restBackdrop`; the lens base sets it from `LensCover`.
  *
- * The base is the real one (`@oxy.so/bloom-lens`, its Android menu trigger); only its native view is
+ * The base is the real one (`@oxy.so/bloom/lens`, its Android menu trigger); only its native view is
  * a stand-in, whose props are the contract with the engine.
  */
 import { createElement } from 'react';
@@ -31,14 +31,14 @@ jest.mock(
   },
   { virtual: true },
 );
-jest.mock('../../packages/bloom-lens/src/menu/components/menu-trigger/menu-trigger', () =>
+jest.mock('../lens/menu/components/menu-trigger/menu-trigger', () =>
   jest.requireActual(
-    '../../packages/bloom-lens/src/menu/components/menu-trigger/menu-trigger.android',
+    '../lens/menu/components/menu-trigger/menu-trigger.android',
   ),
 );
 jest.mock('../floating/lens/native-lens', () => {
   const actual = jest.requireActual('../floating/lens/native-lens');
-  const lens = jest.requireActual('../../packages/bloom-lens/src');
+  const lens = jest.requireActual('../lens');
   return { ...actual, getNativeLens: () => lens };
 });
 

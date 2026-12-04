@@ -52,13 +52,17 @@ function registry(): EscapeRegistry {
   return globalThis.__oxy_so_bloom_floating_escape__;
 }
 
-function onKeyDown(event: KeyboardEvent): void {
-  if (event.key !== 'Escape') return;
+/** Dismiss the front surface, including an open submenu, before a focused editor consumes Escape. */
+export function dismissTopFloatingSurface(): boolean {
   const stack = registry().stack;
   const top = stack[stack.length - 1];
-  if (!top) return;
-  event.stopPropagation();
+  if (!top) return false;
   top.dismiss();
+  return true;
+}
+
+function onKeyDown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && dismissTopFloatingSurface()) event.stopPropagation();
 }
 
 /**

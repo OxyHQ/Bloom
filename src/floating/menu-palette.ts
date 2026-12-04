@@ -1,7 +1,9 @@
 /** Shared tonal surfaces for menus, select fields and tooltips. */
-import { useMemo } from 'react';
+import { useContext, useMemo } from 'react';
 import { resolveSurfaceLevel } from '../styles/surface-levels';
 
+import { MenuSurfaceTintContext } from './menu-trigger-tint';
+import { tintedMenuSurface } from './menu-surface-tint';
 import { BUTTON_SHADOW } from '../button/shared';
 import { resolveFieldRestBorder } from '../styles/field-border';
 import { resolveLabelColors } from '../theme/label-colors';
@@ -100,5 +102,10 @@ export function resolveMenuPalette(theme: Theme, desktop: boolean = false): Menu
 export function useMenuPalette(): MenuPalette {
   const theme = useTheme();
   const desktop = useDesktopPlatform();
-  return useMemo(() => resolveMenuPalette(theme, desktop), [theme, desktop]);
+  const tint = useContext(MenuSurfaceTintContext);
+  return useMemo(() => {
+    const palette = resolveMenuPalette(theme, desktop);
+    if (!tint) return palette;
+    return { ...palette, surface: tintedMenuSurface(palette.surface, tint) };
+  }, [theme, desktop, tint]);
 }

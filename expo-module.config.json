@@ -1,0 +1,21 @@
+{
+  "platforms": [
+    "android"
+  ],
+  "android": {
+    "modules": [
+      "so.oxy.bloom.glassmenu.GlassMenuAndroidModule",
+      "so.oxy.bloom.lens.LensSurfaceModule",
+      "so.oxy.bloom.glassmenu.chrome.GlassChromeModule",
+      "so.oxy.bloom.glassmenu.chrome.SurfaceNodesModule"
+    ],
+    "projects": [
+      {
+        "name": "oxy.so-bloom-lens-engine",
+        "path": "android/lens-engine"
+      }
+    ],
+    "name": "oxy-so-bloom-native",
+    "path": "android/lens-expo"
+  }
+}

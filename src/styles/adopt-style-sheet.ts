@@ -55,18 +55,8 @@ function sheetsFor(doc: Document): Map<string, AdoptedSheet> {
   return created;
 }
 
-/**
- * Whether `doc` can take a constructed stylesheet. Evaluated per call, not once
- * at module scope: a test installs the API on its window after this module has
- * already been imported, and a module-scope constant would freeze the answer
- * from before that.
- */
-function supportsAdoption(doc: Document): boolean {
-  return (
-    'adoptedStyleSheets' in doc &&
-    typeof CSSStyleSheet === 'function' &&
-    typeof CSSStyleSheet.prototype.replaceSync === 'function'
-  );
+function currentDocument(): Document | undefined {
+  return typeof document === 'undefined' ? undefined : document;
 }
 
 /**
@@ -80,14 +70,15 @@ function supportsAdoption(doc: Document): boolean {
  *
  * No-op off the web, so a platform-neutral component can call it unguarded.
  */
-export function adoptStyleSheet(id: string, css: string): void {
-  if (typeof document === 'undefined') return;
+export function adoptStyleSheet(id: string, css: string, doc = currentDocument()): void {
+  if (!doc) return;
 
-  if (supportsAdoption(document)) {
-    const sheets = sheetsFor(document);
+  const Sheet = doc.defaultView?.CSSStyleSheet;
+  if ('adoptedStyleSheets' in doc && Sheet && typeof Sheet.prototype.replaceSync === 'function') {
+    const sheets = sheetsFor(doc);
     let entry = sheets.get(id);
     if (!entry) {
-      entry = { sheet: new CSSStyleSheet(), css: '' };
+      entry = { sheet: new Sheet(), css: '' };
       sheets.set(id, entry);
     }
     if (entry.css !== css) {
@@ -96,21 +87,21 @@ export function adoptStyleSheet(id: string, css: string): void {
     }
     // Re-adoption after a consumer (or a test) has reset the list. `includes`
     // is what makes the common repeat call free.
-    if (!document.adoptedStyleSheets.includes(entry.sheet)) {
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, entry.sheet];
+    if (!doc.adoptedStyleSheets.includes(entry.sheet)) {
+      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, entry.sheet];
     }
     return;
   }
 
-  const existing = document.getElementById(id);
-  if (existing instanceof HTMLStyleElement) {
+  const existing = doc.getElementById(id);
+  if (existing?.localName === 'style') {
     if (existing.textContent !== css) existing.textContent = css;
     return;
   }
-  const element = document.createElement('style');
+  const element = doc.createElement('style');
   element.id = id;
   element.textContent = css;
-  document.head?.appendChild(element);
+  doc.head?.appendChild(element);
 }
 
 /**
@@ -121,15 +112,13 @@ export function adoptStyleSheet(id: string, css: string): void {
  * never dropped: it is the same bytes for the life of the page, and removing it
  * on unmount would make a re-mount re-parse it.
  */
-export function dropStyleSheet(id: string): void {
-  if (typeof document === 'undefined') return;
+export function dropStyleSheet(id: string, doc = currentDocument()): void {
+  if (!doc) return;
 
-  const entry = adoptedByDocument.get(document)?.get(id);
+  const entry = adoptedByDocument.get(doc)?.get(id);
   if (entry) {
-    document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
-      (sheet) => sheet !== entry.sheet,
-    );
-    adoptedByDocument.get(document)?.delete(id);
+    doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((sheet) => sheet !== entry.sheet);
+    adoptedByDocument.get(doc)?.delete(id);
   }
-  document.getElementById(id)?.remove();
+  doc.getElementById(id)?.remove();
 }

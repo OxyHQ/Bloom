@@ -312,16 +312,6 @@ enum class Tone {
     }
 }
 
-/** The native edge: the rim's 1px lines and the sheen's two inset shadows (Surface's `NATIVE_SURFACE_EDGE`), in dp. */
-@Immutable
-class MaterialEdge(val rimLine: Float, val sheenReach: Float, val sheenBlur: Float, val sheenGain: Float)
-
-/** The edge of each scheme. */
-object MaterialEdges {
-  val light = MaterialEdge(rimLine = 0.7f, sheenReach = 8.0f, sheenBlur = 5.18f, sheenGain = 0.14f)
-  val dark = MaterialEdge(rimLine = 0.4f, sheenReach = 7.0f, sheenBlur = 5.18f, sheenGain = 0.14f)
-}
-
 /** A glass tint's opacity (`spec.scales.glassOpacity`). */
 enum class GlassOpacity(val value: Float) { subtle(0.24f), dim(0.35f), medium(0.48f), strong(0.72f) }
 

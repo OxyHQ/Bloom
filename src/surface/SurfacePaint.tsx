@@ -1,7 +1,7 @@
 import { pointerEventsStyle } from '../styles/pointer-events';
 import { surfaceStyle } from '../shapes/surface-style';
 import type { SurfaceShape, SurfaceStyle } from '../shapes/corner-types';
-import { memo, useEffect, type ComponentType } from 'react';
+import { memo, useEffect } from 'react';
 import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import { webDataSet } from '../styles/web-data';
 import { adoptStyleSheet } from '../styles/adopt-style-sheet';
@@ -19,18 +19,14 @@ import {
 } from './shared';
 import { SURFACE_HAIRLINE_VAR } from './web-material';
 import { useSurfacePaintLayer } from './use-surface-paint-layer';
-import { SurfaceBlur } from './SurfaceBlur';
+import { hasNativeLensPaint, NativeLensPaint } from './native-lens-paint';
 import { useReducedTransparency } from '../theme/reduced-transparency';
 import { useIncreasedContrast } from '../theme/increased-contrast';
 import { useSurfaceFill } from '../styles/surface-levels';
 import { usePlatformMaterial } from '../platform-surface/context';
-import type { PlatformMaterialProps } from '../platform-surface/types';
 import { useTheme } from '../theme/use-theme';
 import { useInLensBase } from '../floating/lens/native-lens';
 
-// Backing participates only in web compositing. Native uses the supplied tint
-// directly, so it does not subscribe every painted surface to the backing tree.
-const useCompositeBacking = Platform.OS === 'web' ? useSurfaceFill : () => 'transparent';
 
 const WEB_PAINT_CSS = `
 [data-bloom-surface-paint] { isolation: isolate; overflow: clip; overflow-clip-margin: 1px; }
@@ -40,11 +36,8 @@ ${surfaceMaterialCss('[data-bloom-surface-paint]', 'var(--bloom-surface-paint-fi
 /**
  * The material under a surface's content: tint, sheen and rim.
  *
- * Web adds a backdrop blur beneath them. Native paints one `View` (tint as
- * `backgroundColor`, rim and sheen as inset `boxShadow`s): no SVG, no layout
- * state. On iOS a `floating` surface also has the system's material under its
- * tint (`SurfaceBlur`). Nowhere else on native: a `BlurView` inside a surface
- * can SIGSEGV on Android, and an in-flow surface has nothing moving behind it.
+ * Web filters its backdrop in CSS. UIKit and Android's resting Lens paint an
+ * absolute, decorative child of the layout owner. Older binaries use a solid semantic fill.
  */
 export const SurfacePaint = memo(function SurfacePaint({
   fill,
@@ -67,11 +60,8 @@ export const SurfacePaint = memo(function SurfacePaint({
   sheen?: boolean;
   /**
    * The surface floats over content that moves or differs under it: a bar,
-   * an island, a sheet, a dialog, a toast, a tooltip. On iOS it then draws the
-   * system's material (a `UIVisualEffectView`) under a translucent tint, as the
-   * web's material does, unless transparency is reduced. Nothing changes on
-   * the web (where every material filters its backdrop) or on Android.
-   * A `composite` fill keeps the opaque paint: its token reads over the surface.
+   * an island, a sheet, a dialog, a toast or a tooltip. The native Lens renderer
+   * resolves its panel material, and older platforms paint its semantic fill.
    */
   floating?: boolean;
   /**
@@ -142,8 +132,10 @@ export const SurfacePaint = memo(function SurfacePaint({
   const onLens = useInLensBase();
   const rim = rimProp && !onLens;
   const sheen = sheenProp && !onLens;
+  const reduced = useReducedTransparency();
+  const { isDark } = useTheme();
   const isWeb = Platform.OS === 'web';
-  const contextBacking = useCompositeBacking();
+  const contextBacking = useSurfaceFill();
   const resolvedFill = resolveSurfaceTint(
     composite && isWeb && fill !== undefined
       ? compositeOnto(fill, backing ?? contextBacking)
@@ -197,131 +189,70 @@ export const SurfacePaint = memo(function SurfacePaint({
       </>
     );
   }
-  // Increased contrast: a 1px hairline that holds 3:1 against the body replaces
-  // the edge light. A border, not a shadow, so every renderer draws it (OxyOS's
-  // host draws no box shadows).
-  const edge: ViewStyle | null =
-    increasedContrast && rimProp
-      ? { borderWidth: 1, borderColor: surfaceContrastEdge(paintFill ?? resolvedFill, text) }
-      : !increasedContrast && (rim || sheen)
-        ? {
-            boxShadow: [rim ? optics.rim : null, sheen ? optics.sheenShadow : null]
-              .filter(Boolean)
-              .join(', '),
-          }
-        : null;
   const body = fill === undefined ? 'transparent' : resolvedFill;
   if (
-    (Platform.OS === 'ios' || platformMaterial !== null) &&
-    floating &&
-    !composite &&
-    fill !== undefined
+    !reduced &&
+    !increasedContrast &&
+    !onLens &&
+    !platformMaterial &&
+    (rim || sheen) &&
+    hasNativeLensPaint()
   ) {
     return (
-      <FloatingIosPaint
+      <View
         testID={testID}
-        geometry={geometry}
-        body={body}
-        edge={edge}
-        presence={presence}
-        Material={platformMaterial}
-      />
+        accessible={false}
+        style={[
+          StyleSheet.absoluteFill,
+          geometry,
+          { overflow: 'hidden', opacity: presence },
+          pointerEventsStyle('none'),
+        ]}
+      >
+        <NativeLensPaint
+          geometry={geometry}
+          body={body}
+          dark={isDark}
+          rim={rim}
+          sheen={sheen}
+          floating={floating}
+        />
+      </View>
     );
   }
+  const opacity = presence === undefined ? undefined : { opacity: presence };
+  const Material = platformMaterial;
+  if (Material && floating && !reduced && !increasedContrast && !composite && fill !== undefined) {
+    return (
+      <View
+        testID={testID}
+        style={[StyleSheet.absoluteFill, geometry, { overflow: 'hidden' }, opacity, pointerEventsStyle('none')]}
+      >
+        <Material
+          testID={testID ? `${testID}-material` : undefined}
+          appearance={isDark ? 'dark' : 'light'}
+          style={StyleSheet.absoluteFill}
+        />
+        <View
+          testID={testID ? `${testID}-tint` : undefined}
+          style={[StyleSheet.absoluteFill, { backgroundColor: translucentTint(body) }]}
+        />
+      </View>
+    );
+  }
+  // Let the existing native base show through any decoration-only layer it owns.
+  const solid = fill === undefined || body === 'transparent'
+    ? 'transparent' : compositeOnto(body, backing ?? contextBacking);
+  const edge = increasedContrast && rimProp
+    ? { borderWidth: 1, borderColor: surfaceContrastEdge(solid, text) } : undefined;
   return (
     <View
       testID={testID}
-      // Only decorative paint owns a texture; content keeps its normal rendering.
-      // Android invalidates this layer when fill/geometry/optics props change.
-      renderToHardwareTextureAndroid={Platform.OS === 'android' && (rim || sheen)}
+      accessible={false}
       style={[
-        [
-          StyleSheet.absoluteFill,
-          geometry,
-          {
-            overflow: 'hidden',
-            backgroundColor: body,
-            ...edge,
-            ...(presence === undefined ? null : { opacity: presence }),
-          },
-        ],
-        pointerEventsStyle('none'),
+        StyleSheet.absoluteFill, geometry, { backgroundColor: solid, overflow: 'hidden' },
+        edge, opacity, pointerEventsStyle('none'),
       ]}
     />
   );
 });
-
-/**
- * A floating surface on iOS: the system's material, the tint over it at the
- * web's `SURFACE_TINT_OPACITY` (an explicit alpha is kept), then the edge on
- * top, all clipped to the surface's shape. With transparency reduced (or
- * contrast increased, which reduces it) it is the opaque paint every other
- * native surface draws: the colour the surface publishes to its content.
- * Only a floating surface reads the switch, so in-flow surfaces pay nothing.
- */
-function FloatingIosPaint({
-  testID,
-  geometry,
-  body,
-  edge,
-  presence,
-  Material,
-}: {
-  testID?: string;
-  geometry: ViewStyle;
-  body: string;
-  edge: ViewStyle | null;
-  presence?: number;
-  /**
-   * The platform's own material (`material`, `usePlatformMaterial()`): an
-   * OxyOS window's behind-window blur. Drawn in place of iOS's, the same way.
-   */
-  Material: ComponentType<PlatformMaterialProps> | null;
-}) {
-  const reduced = useReducedTransparency();
-  const { isDark } = useTheme();
-  const opacity = presence === undefined ? null : { opacity: presence };
-  if (reduced) {
-    return (
-      <View
-        testID={testID}
-        style={[
-          [
-            StyleSheet.absoluteFill,
-            geometry,
-            { overflow: 'hidden', backgroundColor: body },
-            edge,
-            opacity,
-          ],
-          pointerEventsStyle('none'),
-        ]}
-      />
-    );
-  }
-  return (
-    <View
-      testID={testID}
-      style={[
-        [StyleSheet.absoluteFill, geometry, { overflow: 'hidden' }, opacity],
-        pointerEventsStyle('none'),
-      ]}
-    >
-      {Material ? (
-        <Material
-          testID={testID ? `${testID}-material` : undefined}
-          appearance={isDark ? 'dark' : 'light'}
-          style={[StyleSheet.absoluteFill, geometry]}
-        />
-      ) : (
-        <SurfaceBlur />
-      )}
-      <View
-        testID={testID ? `${testID}-tint` : undefined}
-        style={[
-          [StyleSheet.absoluteFill, geometry, { backgroundColor: translucentTint(body) }, edge],
-          pointerEventsStyle('none'),
-        ]}
-      />
-    </View>
-  );
-}

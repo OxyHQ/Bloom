@@ -1,3 +1,12 @@
+import {
+  MenuSurfaceTintContext,
+  MenuTriggerTintProvider,
+  useMenuTriggerTint,
+  useMenuTriggerTintPublisher,
+} from '../floating/menu-trigger-tint';
+import { useLensTint } from '../floating/lens/use-lens-tint';
+import { useMenuPalette } from '../floating/menu-palette';
+import { tintedMenuSurface } from '../floating/menu-surface-tint';
 import { useMenuDensity } from '../floating/use-menu-density';
 import { BloomScope } from '../appearance';
 /**
@@ -28,6 +37,7 @@ import { BloomScope } from '../appearance';
 import React, { useCallback, useMemo, useRef, type ComponentRef, type ReactNode } from 'react';
 import type { PointerEvent, View } from 'react-native';
 
+import { MobilePopupSurface } from '../floating/MobilePopupSurface';
 import { SheetShell } from '../dialog/SheetShell';
 import { PopupPanel } from '../floating/PopupPanel';
 import { usePopupSurface } from '../platform-surface/context';
@@ -134,8 +144,11 @@ export function DropdownMenu({
     open: isOpen,
     setOpen: setMenuOpen,
   });
+  const { tint: triggerTint, publishTint: publishTriggerTint } = useMenuTriggerTint();
   const value = useMemo(
     () => ({
+      triggerTint,
+      publishTriggerTint,
       open: isOpen,
       setOpen: setMenuOpen,
       anchorRef,
@@ -156,6 +169,8 @@ export function DropdownMenu({
       onPrimaryOpenChange,
       lens,
       lensHost,
+      triggerTint,
+      publishTriggerTint,
       contentProvider,
     ],
   );
@@ -196,59 +211,72 @@ export function DropdownMenuTrigger({
     (React.isValidElement<{ onPress?: unknown; href?: string }>(children) &&
       (children.props.onPress != null || children.props.href != null));
 
-  const trigger = (
-    <TriggerSlot
-      asChild={asChild}
-      pressTrigger={pressTrigger}
-      onPrimaryOpenChange={menu.onPrimaryOpenChange}
-      anchorRef={menu.anchorRef}
-      restoreFocus={restoreFocus}
-      onPointerEnter={
-        hover
-          ? (event: PointerEvent) => {
-              if (pointerTypeOf(event) !== 'touch') hover.enter();
-            }
-          : undefined
-      }
-      onPointerLeave={
-        hover
-          ? (event: PointerEvent) => {
-              if (pointerTypeOf(event) !== 'touch') hover.hide();
-            }
-          : undefined
-      }
-      style={style}
-      testID={testID}
-      handle={{
-        onPress: () => {
-          const open = menu.activation !== 'hover' || !primaryAction;
-          // The native menu morphs out of the touch that opened it: open it here, not through state.
-          if (open && menu.lens) void menu.lens.nativeRef.current?.open();
-          else menu.setOpen(open);
-        },
-        onLongPress: menu.activation === 'hover' ? () => menu.setOpen(true) : undefined,
-        ...showMenu,
-        disabled,
-        accessibilityLabel: label,
-        accessibilityRole: menu.activation === 'hover' && asChild ? undefined : 'button',
-        'aria-haspopup': MENU_TRIGGER_POPUP,
-        'aria-expanded': menu.open,
-      }}
-    >
-      {children}
-    </TriggerSlot>
+  const lensHost = menu.lensHost && getNativeLens() ? menu.lensHost : null;
+  const primary = useLensTint().color;
+  const explicitTint = lensTint ?? (lensTone === 'primary' ? primary : undefined);
+  const publish = useMenuTriggerTintPublisher(
+    lensHost ? undefined : menu.publishTriggerTint,
+    explicitTint,
   );
-  if (!menu.lensHost || !getNativeLens()) return trigger;
   return (
-    <LensTrigger
-      lens={menu.lensHost}
-      opensOnTap={!disabled && (menu.activation !== 'hover' || !primaryAction)}
-      triggerLens={lensTrigger || lensTone === 'primary' || lensTint != null}
-      tone={lensTone}
-      tint={lensTint}
-    >
-      {trigger}
-    </LensTrigger>
+    <MenuTriggerTintProvider value={publish}>
+      <TriggerSlot
+        renderSurface={
+          lensHost
+            ? (control) => (
+                <LensTrigger
+                  lens={lensHost}
+                  opensOnTap={!disabled && (menu.activation !== 'hover' || !primaryAction)}
+                  triggerLens={lensTrigger || lensTone === 'primary' || lensTint != null}
+                  tone={lensTone}
+                  tint={lensTint}
+                  fillAnchor
+                >
+                  {control}
+                </LensTrigger>
+              )
+            : undefined
+        }
+        asChild={asChild}
+        pressTrigger={pressTrigger}
+        onPrimaryOpenChange={menu.onPrimaryOpenChange}
+        anchorRef={menu.anchorRef}
+        restoreFocus={restoreFocus}
+        onPointerEnter={
+          hover
+            ? (event: PointerEvent) => {
+                if (pointerTypeOf(event) !== 'touch') hover.enter();
+              }
+            : undefined
+        }
+        onPointerLeave={
+          hover
+            ? (event: PointerEvent) => {
+                if (pointerTypeOf(event) !== 'touch') hover.hide();
+              }
+            : undefined
+        }
+        style={style}
+        testID={testID}
+        handle={{
+          onPress: () => {
+            const open = menu.activation !== 'hover' || !primaryAction;
+            // The native menu morphs out of the touch that opened it: open it here, not through state.
+            if (open && menu.lens) void menu.lens.nativeRef.current?.open();
+            else menu.setOpen(open);
+          },
+          onLongPress: menu.activation === 'hover' ? () => menu.setOpen(true) : undefined,
+          ...showMenu,
+          disabled,
+          accessibilityLabel: label,
+          accessibilityRole: menu.activation === 'hover' && asChild ? undefined : 'button',
+          'aria-haspopup': MENU_TRIGGER_POPUP,
+          'aria-expanded': menu.open,
+        }}
+      >
+        {children}
+      </TriggerSlot>
+    </MenuTriggerTintProvider>
   );
 }
 
@@ -272,7 +300,10 @@ export function DropdownMenuContent(props: DropdownMenuContentProps) {
   const common = useCommonMessages();
   const label = labelProp ?? common.menu;
   const menu = useDropdownMenu();
-  const PopupSurface = usePopupSurface();
+  const palette = useMenuPalette();
+  const platformPopup = usePopupSurface();
+  const PopupSurface =
+    platformPopup ?? (props.nativeFallback === 'anchored' ? MobilePopupSurface : undefined);
   const { control, onSheetClose } = useSheetOpenBridge(menu.open, menu.setOpen);
   const surface = useMemo<MenuSurfaceContextValue>(
     () => ({ close: () => menu.setOpen(false), presentation: PopupSurface ? 'dropdown' : 'sheet' }),
@@ -290,54 +321,62 @@ export function DropdownMenuContent(props: DropdownMenuContentProps) {
     // The platform's popup: mounted while open, closed by the platform on an
     // outside press (or a refused grab), which closes the menu.
     return menu.open ? (
-      <BloomScope size={size}>
-        <PopupPanel
-          PopupSurface={PopupSurface}
-          anchorRef={menu.anchorRef}
-          side={side}
-          align={align}
-          sideOffset={sideOffset}
-          alignOffset={alignOffset}
-          role="menu"
-          label={label}
-          focusIntent={menu.focusIntent}
-          onDismiss={() => menu.setOpen(false)}
-          onClose={() => menu.setOpen(false)}
-          // Hover: the pointer over the trigger goes on reaching it while the popup is open, and
-          // the pointer on the panel or a key in it keeps the menu open.
-          trackingRef={menu.hover ? menu.anchorRef : undefined}
-          onPointerEnter={menu.hover?.hold}
-          onPointerLeave={menu.hover?.hide}
-          onKey={menu.hover?.key}
-          minWidth={minWidth}
-          maxWidth={maxWidth}
-          maxHeight={maxHeight}
-          style={style}
-          testID={testID}
-        >
-          <MenuSurfaceProvider value={surface}>
-            <MenuRowAlignmentScope enabled={alignRows}>{children}</MenuRowAlignmentScope>
-          </MenuSurfaceProvider>
-        </PopupPanel>
-      </BloomScope>
+      <MenuSurfaceTintContext.Provider value={menu.triggerTint}>
+        <BloomScope size={size}>
+          <PopupPanel
+            PopupSurface={PopupSurface}
+            anchorRef={menu.anchorRef}
+            side={side}
+            align={align}
+            anchorClearance={props.anchorClearance}
+            sideOffset={sideOffset}
+            alignOffset={alignOffset}
+            role="menu"
+            label={label}
+            focusIntent={menu.focusIntent}
+            onDismiss={() => menu.setOpen(false)}
+            onClose={() => menu.setOpen(false)}
+            // Hover: the pointer over the trigger goes on reaching it while the popup is open, and
+            // the pointer on the panel or a key in it keeps the menu open.
+            trackingRef={menu.hover ? menu.anchorRef : undefined}
+            onPointerEnter={menu.hover?.hold}
+            onPointerLeave={menu.hover?.hide}
+            onKey={menu.hover?.key}
+            minWidth={minWidth}
+            maxWidth={maxWidth}
+            maxHeight={maxHeight}
+            style={style}
+            testID={testID}
+          >
+            <MenuSurfaceProvider value={surface}>
+              <MenuRowAlignmentScope enabled={alignRows}>{children}</MenuRowAlignmentScope>
+            </MenuSurfaceProvider>
+          </PopupPanel>
+        </BloomScope>
+      </MenuSurfaceTintContext.Provider>
     ) : null;
   }
 
   return (
-    <BloomScope size={size}>
-      <SheetShell
-        anchored
-        control={control}
-        label={label}
-        onClose={onSheetClose}
-        contentStyle={[{ gap: density.gap }, style]}
-        contentTestID={testID}
-      >
-        <MenuSurfaceProvider value={surface}>
-          <MenuRowAlignmentScope enabled={alignRows}>{children}</MenuRowAlignmentScope>
-        </MenuSurfaceProvider>
-      </SheetShell>
-    </BloomScope>
+    <MenuSurfaceTintContext.Provider value={menu.triggerTint}>
+      <BloomScope size={size}>
+        <SheetShell
+          anchored
+          backgroundFill={
+            menu.triggerTint ? tintedMenuSurface(palette.surface, menu.triggerTint) : undefined
+          }
+          control={control}
+          label={label}
+          onClose={onSheetClose}
+          contentStyle={[{ gap: density.gap }, style]}
+          contentTestID={testID}
+        >
+          <MenuSurfaceProvider value={surface}>
+            <MenuRowAlignmentScope enabled={alignRows}>{children}</MenuRowAlignmentScope>
+          </MenuSurfaceProvider>
+        </SheetShell>
+      </BloomScope>
+    </MenuSurfaceTintContext.Provider>
   );
 }
 

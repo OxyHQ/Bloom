@@ -158,6 +158,7 @@ export function PopupPanelChrome({
 }
 
 export interface PopupPanelProps extends FloatingPositionProps {
+  anchorClearance?: PopupSurfaceProps['anchorClearance'];
   /** The adapter's popup component (`usePopupSurface()`). */
   PopupSurface: ComponentType<PopupSurfaceProps>;
   anchorRef: RefObject<ComponentRef<typeof View> | null>;
@@ -197,6 +198,7 @@ export function PopupPanel({
   trackingRef,
   side = 'bottom',
   align = 'start',
+  anchorClearance,
   sideOffset = DEFAULT_SIDE_OFFSET,
   alignOffset = DEFAULT_ALIGN_OFFSET,
   role,
@@ -245,6 +247,7 @@ export function PopupPanel({
       trackingRef={trackingRef}
       side={side}
       align={align}
+      anchorClearance={anchorClearance}
       sideOffset={sideOffset}
       alignOffset={alignOffset}
       role={role}
