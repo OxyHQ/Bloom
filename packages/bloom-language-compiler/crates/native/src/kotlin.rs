@@ -1124,7 +1124,15 @@ impl<'a> Emitter<'a> {
             .flatten()
             .filter(|n| fields.iter().any(|f| f.name == *n))
             .collect();
-        if whole {
+        // A struct with no fields and no generics is a `data object` (`struct_decl`): `self` is that
+        // one value, there is nothing to assign it, and an explicit `init() {}` returns it.
+        let object = fields.is_empty()
+            && self.file.ast.items.iter().any(|i| {
+                matches!(&i.kind, ItemKind::Struct(st) if st.name.name == owner && st.generics.is_empty())
+            });
+        if whole && object {
+            let _ = writeln!(head, "{p}var self: {owner} = {owner}");
+        } else if whole {
             let _ = writeln!(head, "{p}var self: {owner}");
         } else {
             for field in &fields {
