@@ -304,6 +304,12 @@ export function createPanelLayoutView(
         }}
         horizontal={enabled && horizontal}
         scrollEnabled={enabled}
+        // A fixed panel keeps its native viewport for layout continuity. Only
+        // an actual scroller should arbitrate taps or dismiss the editor's IME.
+        {...(!enabled && {
+          disableScrollViewPanResponder: true,
+          keyboardShouldPersistTaps: 'always',
+        })}
         testID={testID}
         onScroll={onScroll}
         style={FILL}

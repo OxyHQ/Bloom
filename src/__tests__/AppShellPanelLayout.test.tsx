@@ -55,9 +55,13 @@ describe('root modular panels', () => {
     const tree = render(shell('split'), { wrapper });
     const viewport = () => tree.getByTestId('shell-panels-scroll');
     expect(viewport().props.scrollEnabled).toBe(false);
+    expect(viewport().props.disableScrollViewPanResponder).toBe(true);
+    expect(viewport().props.keyboardShouldPersistTaps).toBe('always');
     expect(resolvedStyle(viewport().props.contentContainerStyle)).toMatchObject({ flex: 1 });
     tree.rerender(shell('deck'));
     expect(viewport().props.scrollEnabled).toBe(true);
+    expect(viewport().props.disableScrollViewPanResponder).toBeFalsy();
+    expect(viewport().props.keyboardShouldPersistTaps).toBe('handled');
     expect(resolvedStyle(viewport().props.contentContainerStyle)).toMatchObject({ flexGrow: 1 });
     expect(resolvedStyle(viewport().props.contentContainerStyle).flex).toBeUndefined();
   });
