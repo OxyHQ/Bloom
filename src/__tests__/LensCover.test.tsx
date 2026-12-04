@@ -7,10 +7,11 @@
  * The base is the real one (`@oxy.so/bloom/lens`, its Android menu trigger); only its native view is
  * a stand-in, whose props are the contract with the engine.
  */
-import { createElement } from 'react';
+import { createElement, createRef } from 'react';
 import { Text } from 'react-native';
 import { act, render } from '@testing-library/react-native';
 
+import BottomSheet, { type BottomSheetRef } from '../bottom-sheet';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { SurfaceLevelProvider } from '../styles/surface-levels';
 import { stackSceneLayout } from '../panel-routing/expo-router';
@@ -57,6 +58,53 @@ function restBackdrop(tree: ReturnType<typeof render>): string | undefined {
   expect(views).toHaveLength(1);
   return views[0]?.props.restBackdrop;
 }
+
+describe('lens ownership in a presented sheet', () => {
+  it('keeps the presenter and nested sheets on their own surface', () => {
+    const outer = createRef<BottomSheetRef>();
+    const inner = createRef<BottomSheetRef>();
+    const lens = getNativeLens()!;
+    function SheetControl({ name }: { name: string }) {
+      const sharesPresenter = lens.useInLensBase();
+      return (
+        <lens.LensBase>
+          <Text>
+            {name}
+            {sharesPresenter ? ' under presenter' : ' in sheet'}
+          </Text>
+        </lens.LensBase>
+      );
+    }
+    const tree = render(
+      <BloomThemeProvider fonts={false}>
+        <lens.LensBase>
+          <Text>Presenter</Text>
+          <BottomSheet ref={outer} backgroundFill={FILL}>
+            <SheetControl name="Outer" />
+            <BottomSheet ref={inner} backgroundFill="#abcdef">
+              <SheetControl name="Inner" />
+            </BottomSheet>
+          </BottomSheet>
+        </lens.LensBase>
+      </BloomThemeProvider>,
+    );
+    const backgrounds = () =>
+      tree.UNSAFE_root.findAll((node) => (node.type as unknown) === 'BloomLensMenu').map(
+        (node) => node.props.restBackdrop,
+      );
+    expect(backgrounds()).toEqual([undefined]);
+    act(() => outer.current!.present());
+    expect(tree.getByText('Outer in sheet')).toBeTruthy();
+    expect(backgrounds()).toEqual([undefined, FILL]);
+    act(() => inner.current!.present());
+    expect(tree.getByText('Inner in sheet')).toBeTruthy();
+    expect(backgrounds()).toEqual([undefined, FILL, '#abcdef']);
+    act(() => outer.current!.dismiss());
+    expect(backgrounds()).toEqual([undefined]);
+    act(() => outer.current!.present());
+    expect(backgrounds()).toEqual([undefined, FILL]);
+  });
+});
 
 describe('a lens base on a covered screen is drawn in its place', () => {
   it('in front, the window draws it; covered, it draws itself against the fill', () => {

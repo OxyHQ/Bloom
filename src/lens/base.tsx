@@ -24,6 +24,8 @@
  * over the screen in front of them (Mention: Home's header over the settings modal opened by a deep
  * link). In its place the lens is under whatever covers it, as the rest of its screen is.
  */
+import { LensMaterialProvider } from '../floating/lens/lens-material';
+import { InsideMenuTrigger, LensOriginContext } from '../floating/lens/trigger-context';
 import {
   createContext,
   useContext,
@@ -87,6 +89,21 @@ LensBaseContext.displayName = 'BloomLensBase';
 /** The fill the bases of a covered screen draw their lens against; `null` on a screen in front. */
 const LensCoverContext = createContext<string | null>(null);
 LensCoverContext.displayName = 'BloomLensCover';
+
+/** A presented sheet owns the anchors in its local coordinate space, including its header and footer. */
+export function LensSheetSurface({ fill, children }: { fill: string; children?: ReactNode }) {
+  return (
+    <LensBaseContext.Provider value={null}>
+      <LensCoverContext.Provider value={fill}>
+        <LensMaterialProvider value="surface">
+          <InsideMenuTrigger.Provider value={false}>
+            <LensOriginContext.Provider value={null}>{children}</LensOriginContext.Provider>
+          </InsideMenuTrigger.Provider>
+        </LensMaterialProvider>
+      </LensCoverContext.Provider>
+    </LensBaseContext.Provider>
+  );
+}
 
 export interface LensCoverProps {
   /** Something is in front of this screen: a stack scene over it, a modal overlay over the app. */
