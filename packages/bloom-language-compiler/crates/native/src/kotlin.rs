@@ -631,6 +631,18 @@ fn universal(name: &str) -> bool {
         || name == "rotationEffect"
 }
 
+/// Whether `node`'s runtime takes `.label(…)` as its own parameter (the text it draws or announces
+/// itself) rather than as the view's content description. `Toggle`'s is the switch's own
+/// accessibility label (`Toggle(…).label("Sync")`, as SettingsSection's rows write it), and a
+/// `TrustBadge`'s names its button. An `Icon`'s is its own content description
+/// (`Icon(.moreFill).label("More")`, the menu trigger's). A `Button` of content
+/// (`Button(Icon(.search)).label("Search")`) takes its own too; a `Button("Send")`'s is the view's
+/// (the arm reads the call).
+fn owns_label(node: &str, name: &str) -> bool {
+    name == "label"
+        && matches!(node, "EmptyState" | "Icon" | "Sparkline" | "SkeletonGroup" | "Toggle" | "TrustBadge")
+}
+
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
 /// (`GroupedSection(…).title("General")`), rather than the screen's.
 fn node_owns(node: &str, name: &str) -> bool {
@@ -5762,6 +5774,14 @@ impl<'a> Emitter<'a> {
         // This chain's own, restored after it (a view drawn inside it sets its own, and a path
         // that reaches `layout_modifier` with no chain of its own reads none).
         let outer_anchor = std::mem::replace(&mut self.rotation_anchor, anchor);
+        // `.hint(…)`: what the view's press does, said by a screen reader (React Native's
+        // `accessibilityHint`), as the press's click label; a view with no press has none to say.
+        let hint = chain
+            .mods
+            .iter()
+            .find(|(name, _)| *name == "hint")
+            .and_then(|(_, call)| call.args.first())
+            .map(|a| self.expr(&a.value));
         for (name, call) in &chain.mods {
             match *name {
                 "borderStyle"
@@ -5772,20 +5792,6 @@ impl<'a> Emitter<'a> {
                 }
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
-                "testID"
-                    if matches!(chain.name, "HStack" | "VStack" | "ZStack" | "Icon")
-                        && let [a] = call.args.as_slice() =>
-                {
-                    layout.push(format!(".bloomTestID({})", self.expr(&a.value)));
-                }
-                // A stack's label describes its whole accessible element, including a press
-                // made from the stack. Its layout function only takes geometry and children.
-                "label"
-                    if matches!(chain.name, "HStack" | "VStack" | "ZStack")
-                        && let [a] = call.args.as_slice() =>
-                {
-                    layout.push(format!(".bloomLabel({})", self.expr(&a.value)));
-                }
                 // `.role(.button)`: what a screen reader calls the view.
                 "role"
                     if let [a] = call.args.as_slice()
@@ -5836,6 +5842,45 @@ impl<'a> Emitter<'a> {
                 // Native has no sticky position and draws the view in place (the language's
                 // `sticky`), and so does Compose; a scroll's own sticky rows are `.stickyIndices()`.
                 "sticky" => {}
+                // What a screen reader says for the view and a UI test finds it by (React Native's
+                // `accessibilityLabel` and `testID`).
+                // A node whose runtime takes its own `label` (`EmptyState`'s) keeps it as its argument.
+                // A labelled view that is pressed or has a role is read once, as one element (React
+                // Native's accessible view), its children's texts merged into it.
+                "label" | "testID"
+                    if !owns_label(chain.name, name)
+                        && !(*name == "label"
+                            && chain.name == "Button"
+                            && chain
+                                .call
+                                .args
+                                .first()
+                                .is_none_or(|a| matches!(self.ty_of(&a.value), Some(Ty::View(_)))))
+                        && !node_owns(chain.name, name)
+                        && let [a] = call.args.as_slice() =>
+                {
+                    let value = self.expr(&a.value);
+                    let group = *name == "label"
+                        && (has_press || chain.mods.iter().any(|(m, _)| *m == "role"))
+                        && pressable;
+                    let group = if group { ", group = true" } else { "" };
+                    layout.push(format!(".bloom{}({value}{group})", upper_first(name)));
+                }
+                // Read with the view's `.onPress` (above); a node that takes its own press (`Button`)
+                // and a view with none say nothing more.
+                "hint" => {}
+                // `.liveRegion(.polite)`: a screen reader announces the view's changes; `.none`
+                // announces nothing, React Native's default.
+                "liveRegion"
+                    if let [a] = call.args.as_slice()
+                        && let ExprKind::ImplicitMember(m) = &a.value.kind =>
+                {
+                    match m.name.as_str() {
+                        "polite" => layout.push(".bloomLiveRegion()".into()),
+                        "assertive" => layout.push(".bloomLiveRegion(assertive = true)".into()),
+                        _ => {}
+                    }
+                }
                 n if universal(n) && !node_owns(chain.name, n) => {
                     layout.push(self.layout_modifier(chain.name, n, call))
                 }
@@ -5899,6 +5944,12 @@ impl<'a> Emitter<'a> {
                     {
                         press.pop();
                         press.push_str(&format!(", onDoubleTap = {action})"));
+                    }
+                    if let Some(label) = &hint
+                        && press.ends_with(')')
+                    {
+                        press.pop();
+                        press.push_str(&format!(", onClickLabel = {label})"));
                     }
                     if let Some(fade) = &press_fade
                         && press.ends_with(')')
