@@ -793,7 +793,9 @@ mod tests {
                     "exports.getDefaultConfig = (root) => ({ projectRoot: root, resolver: {}, transformer: {} });",
                 ),
             ],
-        );
+        )
+        .canonicalize()
+        .unwrap();
         let package = Package::load(&root).unwrap();
         write_js(&package, None, &[], &[], "", "").unwrap();
         let script = r#"
