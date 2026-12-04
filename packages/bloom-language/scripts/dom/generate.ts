@@ -47,6 +47,8 @@ const { resolveBloomColors } = await src('appearance/colors.ts');
 const { resolveSwitchOffPaint } = await src('switch/paint.ts');
 const { filterColor, parseLook } = await src('surface/filter-color.ts');
 const { resolveAccentColors } = await src('theme/accent-colors.ts');
+const { buttonMenuTint } = await src('floating/menu-trigger-tint.ts');
+const { tintedMenuSurface } = await src('floating/menu-surface-tint.ts');
 const { resolveMenuPalette } = await src('floating/menu-palette.ts');
 const { fontFamilies } = await src('fonts/tokens.ts');
 const { isDisplayVariant } = await src('typography/Typography.tsx');
@@ -75,6 +77,8 @@ const paintEngine = {
   parseLook,
   resolveAccentColors,
   resolveMenuPalette,
+  buttonMenuTint,
+  tintedMenuSurface,
   fontFamilies,
   parseRgba,
   paintDeclarations,

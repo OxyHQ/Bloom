@@ -117,6 +117,8 @@ type PaintEngine = Pick<
   | 'parseLook'
   | 'resolveAccentColors'
   | 'resolveMenuPalette'
+  | 'buttonMenuTint'
+  | 'tintedMenuSurface'
   | 'fontFamilies'
   | 'parseRgba'
   | 'paintDeclarations'
@@ -141,6 +143,8 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     parseLook,
     resolveAccentColors,
     resolveMenuPalette,
+    buttonMenuTint,
+    tintedMenuSurface,
     fontFamilies,
     parseRgba,
     paintDeclarations,
@@ -361,6 +365,9 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     for (const tone of TONES) {
       if (options.active && tone !== options.active.button?.tone) continue;
       const key = `${style}-${tone}`;
+      const appearance =
+        style === 'glass' ? 'subtle' : style === 'glassProminent' ? 'solid' : style;
+      const menuFills = new Map<Step, string>();
       const paints = (rungs: typeof RUNGS) =>
         rungs
           .map(({ at, steps, depth }) =>
@@ -368,8 +375,6 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
               const step = steps[mode][depth]!;
               // The glass styles are a button on glass (`render.tsx`'s `GLASS_STYLES`): `glass` the
               // `subtle` ink over the glass's own fill, `glassProminent` a `solid` fill tinting it.
-              const appearance =
-                style === 'glass' ? 'subtle' : style === 'glassProminent' ? 'solid' : style;
               // A button is a surface one step up (`Button.web.tsx`'s `resolveSurfaceLayer`): its palette
               // reads that layer's fill.
               const layer = resolveSurfaceLayer(step.theme, step.surface, step.level);
@@ -381,6 +386,12 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
                 layer.fill,
                 'surface',
               );
+              const tint = buttonMenuTint(appearance, tone, palette.rest.background);
+              if (tint)
+                menuFills.set(
+                  step,
+                  translucentTint(tintedMenuSurface(resolveMenuPalette(step.theme).surface, tint)),
+                );
               // On glass the glass casts no button shadow of its own.
               if (style === 'glass') palette.shadow = false;
               return {
@@ -408,6 +419,24 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
         ['bl-dialog', 'bl-button', style, tone],
         paints(RUNGS.filter((rung) => rung.needs.length > 0)),
       );
+      // A menu is portalled out of the button's surface. Publish the paint of its actual
+      // trigger. Most palettes are identical at every depth; only emit a depth override
+      // when it differs, preserving scoped themes without multiplying page CSS.
+      if (buttonMenuTint(appearance, tone, 'currentColor')) {
+        const variable = `--bl-b-${key}-menu`;
+        const sameAtEveryDepth = RUNGS.every(({ steps, depth }) =>
+          MODES.every(
+            (mode) => menuFills.get(steps[mode][depth]!) === menuFills.get(ladder[mode][0]!),
+          ),
+        );
+        const rules = (sameAtEveryDepth ? RUNGS.slice(0, 1) : RUNGS).map(({ at, steps, depth }) =>
+          moded(at, (mode) => ({ [variable]: menuFills.get(steps[mode][depth]!)! })),
+        );
+        needs(
+          ['bl-menu', 'bl-button', style, tone],
+          [...rules, `${cls}{--bl-trigger-menu-surface:var(${variable})}`].join('\n'),
+        );
+      }
     }
   }
   buttonRules = false;

@@ -2064,6 +2064,23 @@ describe("Menu: a trigger and its rows (Bloom's web DropdownMenu)", () => {
     dispose();
   });
 
+  test('the portalled panel follows its trigger paint and releases it on a neutral trigger', async () => {
+    const { trigger, dispose } = build();
+    trigger.style.setProperty('--bl-trigger-menu-surface', 'rgb(40, 70, 90)');
+    trigger.focus();
+    key(trigger, 'ArrowDown');
+    const panel = menu() as HTMLElement;
+    expect(panel.style.getPropertyValue('--bl-fill')).toBe('rgb(40, 70, 90)');
+    expect(panel.contains(document.activeElement)).toBe(true);
+    trigger.classList.replace('bl-tone-accent', 'bl-tone-neutral');
+    trigger.style.removeProperty('--bl-trigger-menu-surface');
+    await flush();
+    expect(panel.style.getPropertyValue('--bl-fill')).toBe('');
+    key(panel, 'Escape');
+    expect(document.activeElement).toBe(trigger);
+    dispose();
+  });
+
   test('.presented binds whether it is open', async () => {
     const [open, setOpen] = $signal(false);
     const root = host();

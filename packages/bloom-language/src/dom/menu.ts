@@ -220,6 +220,16 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
 
   let floating: Floating | null = null;
   let waitingForAnchor: MutationObserver | undefined;
+  let tintObserver: MutationObserver | undefined;
+  const syncTint = () => {
+    const tint =
+      control.ownerDocument.defaultView
+        ?.getComputedStyle(control)
+        .getPropertyValue('--bl-trigger-menu-surface')
+        .trim() || wrapper.closest<HTMLElement>('.bl-menu')?.style.getPropertyValue('--bl-fill');
+    if (tint) panel.style.setProperty('--bl-fill', tint);
+    else panel.style.removeProperty('--bl-fill');
+  };
   let binding: readonly [Value<boolean>, (open: boolean) => unknown] | null = null;
   /** Where focus lands as the menu opens: a keyboard open's edge, or nowhere (a pointer's). */
   let edge: 'first' | 'last' | null = null;
@@ -245,6 +255,12 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
     waitingForAnchor = undefined;
     for (const section of panel.querySelectorAll<SectionElement>('.bl-menu-section'))
       section.$mark?.();
+    syncTint();
+    const Observer = control.ownerDocument.defaultView?.MutationObserver;
+    if (Observer) {
+      tintObserver = new Observer(syncTint);
+      tintObserver.observe(control, { attributes: true, attributeFilter: ['class', 'style'] });
+    }
     floating = openFloating({
       anchor: wrapper,
       trigger: control,
@@ -264,6 +280,8 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
   const hide = () => {
     waitingForAnchor?.disconnect();
     waitingForAnchor = undefined;
+    tintObserver?.disconnect();
+    tintObserver = undefined;
     floating?.close();
     floating = null;
     control.setAttribute('aria-expanded', 'false');

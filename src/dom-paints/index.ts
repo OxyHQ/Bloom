@@ -17,6 +17,8 @@ export { resolveBloomColors } from '../appearance/colors';
 export { resolveSwitchOffPaint } from '../switch/paint';
 export { filterColor, parseLook } from '../surface/filter-color';
 export { resolveAccentColors } from '../theme/accent-colors';
+export { buttonMenuTint } from '../floating/menu-trigger-tint';
+export { tintedMenuSurface } from '../floating/menu-surface-tint';
 export { resolveMenuPalette } from '../floating/menu-palette';
 export { fontFamilies } from '../fonts/tokens';
 export { parseRgba } from '../theme/color-utils';
