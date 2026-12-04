@@ -1,8 +1,9 @@
 // The DOM sheet presentation reuses the dialog layer for focus, Escape, scroll lock and backdrop.
+import { installSheetDrag } from './sheet-drag';
 import { bind, type Child, el, insert, mount, type Node } from './core';
 import { ownCall } from './environment';
 import { type BloomElement, dialogSurface } from './nodes';
-import { $r, $v, context, type Value } from './reactive';
+import { $r, $v, context, onCleanup, type Value } from './reactive';
 
 interface SheetOptions {
   readonly title?: string;
@@ -93,29 +94,20 @@ export function m$sheet(
         bind(descriptor.dragIndicator ?? 'visible', (value) => {
           grip.hidden = value === 'hidden';
         });
-        let start: number | undefined;
-        grip.addEventListener('pointerdown', (event) => {
-          if (event.button !== 0 || $v(descriptor.interactiveDismissDisabled)) return;
-          start = event.clientY;
-          grip.setPointerCapture(event.pointerId);
+        panel.prepend(grip);
+        const removeDrag = installSheetDrag(
+          panel,
+          grip,
+          () => !!$v(descriptor.interactiveDismissDisabled),
+          dismiss,
+        );
+        onCleanup(() => {
+          removeDrag();
+          grip.remove();
         });
-        const reset = () => {
-          start = undefined;
-          panel.style.removeProperty('translate');
-        };
-        grip.addEventListener('pointermove', (event) => {
-          if (start !== undefined)
-            panel.style.translate = `0 ${Math.max(0, event.clientY - start)}px`;
-        });
-        grip.addEventListener('pointerup', (event) => {
-          const travel = start === undefined ? 0 : event.clientY - start;
-          reset();
-          if (travel >= 48 && !$v(descriptor.interactiveDismissDisabled)) dismiss();
-        });
-        grip.addEventListener('lostpointercapture', reset);
         const children = el('div', 'bl-sheet-content');
         insert(children, descriptor.children);
-        return [grip, children];
+        return children;
       },
       inner,
       undefined,

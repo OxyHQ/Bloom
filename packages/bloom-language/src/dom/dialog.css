@@ -283,8 +283,8 @@
   background-color: var(--bl-surface, var(--background));
 }
 .bl-sheet-detached {
-  padding-inline: 12px;
-  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
 }
 .bl-sheet-detached > .bl-dialog {
   border-radius: 28px;
@@ -296,9 +296,8 @@
   overflow-y: hidden;
 }
 .bl-sheet-root .bl-sheet-grip {
-  margin: -12px auto 4px;
-  width: 72px;
-  height: 24px;
+  flex: 0 0 36px;
+  width: 100%;
   touch-action: none;
   cursor: grab;
   display: grid;
@@ -314,4 +313,40 @@
 }
 .bl-sheet-root .bl-sheet-grip[hidden] {
   display: none;
+}
+
+@media (min-width: 768px) {
+  .bl-bottom-sheet-root > .bl-dialog {
+    max-width: min(800px, 100%);
+    max-height: 85%;
+  }
+}
+.bl-bottom-sheet-root > .bl-dialog {
+  animation-name: bl-sheet-enter;
+  transition: translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bl-bottom-sheet-root > .bl-dialog[data-dragging] {
+  transition: none;
+  user-select: none;
+}
+.bl-bottom-sheet-root.bl-leaving > .bl-dialog {
+  translate: 0 calc(100% + 16px);
+  transition-duration: 150ms;
+}
+.bl-bottom-sheet-root .bl-sheet-grip + .bl-dialog-body .bl-dialog-content {
+  padding-top: 0;
+}
+@keyframes bl-sheet-enter {
+  from {
+    transform: translateY(calc(100% + 16px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-bottom-sheet-root > .bl-dialog {
+    animation: none;
+    transition: none;
+  }
+  .bl-bottom-sheet-root.bl-leaving > .bl-dialog {
+    translate: none;
+  }
 }

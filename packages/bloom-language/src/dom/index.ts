@@ -31,7 +31,7 @@ export { openURLAction } from './open-url';
 export { Navigation, type Navigate, setNavigator } from './navigation';
 export { Item, Menu, Section } from './menu';
 export * from './modifiers';
-export * from './sheet';
+export { BottomSheet, m$sheet } from './sheet';
 export {
   Admonition,
   Button,

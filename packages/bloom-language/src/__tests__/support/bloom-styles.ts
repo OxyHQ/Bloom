@@ -30,3 +30,5 @@ export function surfaceFillOn(
 ): string {
   return mixColors(parent, theme.colors.text ?? '', theme.isDark ? 0.1 : 0.07);
 }
+
+export { SurfaceLevelProvider } from '../../../../../src/styles/surface-levels';

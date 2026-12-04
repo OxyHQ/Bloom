@@ -101,8 +101,7 @@ import type { MemoRefComponent } from '../styles/native-refs';
 // ---------------------------------------------------------------------------
 //  Per-state CSS injection — button-press colour transitions for the
 //  primary/danger fills, expressed against per-instance custom properties.
-//  A 0.98 press scale is deliberately not used: a press is the active paint
-//  alone.
+//  Glass moves as one control, including any light painted beyond its edge.
 //
 //  EVERY colour a state rule changes arrives as a `--bloom-btn-*` property and
 //  is declared only in the sheet. An inline `background-color` would outrank the
@@ -154,7 +153,7 @@ export const BLOOM_BUTTON_CSS = `@layer base {\n${interactiveWebCss({
     font-family: var(--bloom-font-sans, inherit);
     text-decoration: none;
   `,
-  transition: `background-color ${T} ease, border-color ${T} ease, box-shadow ${T} ease, color ${T} ease`,
+  transition: `background-color ${T} ease, border-color ${T} ease, box-shadow ${T} ease, color ${T} ease, transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1)`,
   hover: {
     declarations: `
       background-color: var(--bloom-btn-bg-hover);
@@ -267,6 +266,9 @@ ${surfaceMaterialCss('.bloom-btn--surface', 'var(--bloom-btn-bg)', `background-c
 }
 .bloom-btn--underline-hover${NOT_DISABLED}:hover {
   text-decoration: underline;
+}
+@media (prefers-reduced-motion: no-preference) {
+.bloom-btn { --bloom-glass-press-scale: 1.025, 1.05; }
 }
 @media (prefers-reduced-motion: reduce) {
 .bloom-btn,
@@ -403,7 +405,8 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
     // A floating control (in a floating region) is the floating size, whatever its caller says: 44
     // under a finger, 36 under a fine pointer (`floatingControlSize`), where it takes the pointer on
     // its own paint, as every other control there does.
-    const sizeProp = useFloatingControl(materialProp) ? floatingControlSize(touch) : requestedSize;
+    const floatingControl = useFloatingControl(materialProp);
+    const sizeProp = floatingControl ? floatingControlSize(touch) : requestedSize;
     const { size, tone } = useBloomAppearance(
       { size: typeof sizeProp === 'number' ? undefined : sizeProp, tone: toneProp },
       { size: 'md', tone: 'accent' },
@@ -583,8 +586,10 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
         ),
         ['--bloom-btn-gap' as string]: `${geometry.gap}px`,
         ['--bloom-btn-ring' as string]: palette.ring,
-        // No press scale — the pressed state is the active paint alone.
-        ['--bloom-btn-press-scale' as string]: 1,
+        // The floating glass and all its content share the press transform.
+        ['--bloom-btn-press-scale' as string]: floatingControl
+          ? 'var(--bloom-glass-press-scale, 1)'
+          : 1,
         ['--bloom-btn-shadow' as string]: shadow,
         ['--bloom-btn-border-width' as string]: `${palette.borderWidth}px`,
         ['--bloom-btn-fg' as string]: (togglePressed && !loading ? palette.selected : palette.rest)
@@ -668,6 +673,7 @@ const ButtonWebComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       togglePressed,
       disabled,
       loading,
+      floatingControl,
       material,
       appearance,
     ]);

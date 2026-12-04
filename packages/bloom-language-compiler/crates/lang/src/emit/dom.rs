@@ -1933,7 +1933,7 @@ mod tests {
         for node in super::NODES {
             assert!(words.contains(node), "`{node}` is not exported by src/dom/index.ts");
         }
-        let modifiers = std::fs::read_to_string(format!("{dir}/modifiers.ts")).expect("modifiers.ts");
+        let modifiers = ["modifiers.ts", "sheet.ts"].map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));
         for name in super::MODIFIERS {
             if matches!(*name, "environment" | "buttonStyle") {
                 continue;
@@ -1944,7 +1944,7 @@ mod tests {
                 format!("export const m${name} ="),
             ];
             assert!(
-                exported.iter().any(|e| modifiers.contains(e.as_str())),
+                exported.iter().any(|e| modifiers.iter().any(|module| module.contains(e.as_str()))),
                 "`.{name}` has no `m${name}` in src/dom/modifiers.ts"
             );
         }
