@@ -1,7 +1,7 @@
 {
   "name": "@oxy.so/bloom-language-compiler",
   "version": "1.23.0",
-  "description": "Bloom's compiler: compiles .bloom modules (Bloom's own language) to typed TypeScript, and optimises @oxy.so/bloom-language chains (hoists static chains, opts view bodies into the React Compiler, checks chains against the language spec). A pre-pass in front of Metro's and Jest's own transformers.",
+  "description": "The Bloom compiler and CLI for .bloom applications, their web and native renderers, and adapters for existing hosts.",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
@@ -44,8 +44,12 @@
   "peerDependencies": {
     "metro-source-map": ">=0.83.0"
   },
+  "peerDependenciesMeta": {
+    "metro-source-map": { "optional": true }
+  },
   "packageManager": "bun@1.4.3",
   "devDependencies": {
+    "metro-source-map": "0.87.1",
     "@babel/core": "7.29.7",
     "@babel/plugin-transform-modules-commonjs": "7.29.7",
     "@babel/preset-typescript": "7.29.7",

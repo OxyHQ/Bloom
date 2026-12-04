@@ -90,7 +90,7 @@ pub struct DomOptions {
 /// Serve the compiled output with the bundler that produced it. Only the files in this
 /// build are routable. Source files, package metadata and host dependencies stay private.
 pub fn serve(package: &Package) -> Result<(), String> {
-    crate::expo::run_in(&package.dot().join("dist/web"), "bun", &["-e", include_str!("dom/serve.js")])
+    crate::platform::run_in(&package.dot().join("dist/web"), "bun", &["-e", include_str!("dom/serve.js")])
 }
 
 /// `.bloom/build-dom/`: the compiled modules, the runtime and the entry.
@@ -265,8 +265,8 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         .map(|(specifier, file)| format!("{specifier:?}: {file:?}"))
         .collect();
     write(&out.join("bundle.ts"), &BUNDLE.replace("/*RUNTIME*/", &format!("{{ {} }}", runtime.join(", "))))?;
-    let mut bun = Command::new("bun");
-    bun.current_dir(&out).arg("bundle.ts").arg(&dist);
+    let mut bun = Command::new(std::env::var("BLOOM_BUN").unwrap_or_else(|_| "bun".into()));
+    bun.current_dir(&out).arg("--no-install").arg("bundle.ts").arg(&dist);
     if options.dev {
         bun.arg("--dev");
     }

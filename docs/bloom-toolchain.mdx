@@ -211,7 +211,7 @@ so build a library of view-free modules.
 | `bloom build web\|android\|ios` | Compiles a standalone app for that platform. Use `--generate` for the native project and `--release` for a release build. |
 | `bloom build web --renderer dom [--view Module/View] [--dev]` | the web without React (ADR 0004): the page's views compiled for the DOM renderer and bundled with no React, react-native-web or language runtime (`.bloom/dist/web/`; below) |
 | `bloom run web\|android\|ios` | Builds and runs a standalone app. On web, the command prints a loopback URL. Set `PORT` to choose its port. |
-| `bloom test [filter]` | the `.tests` targets, run by Jest underneath |
+| `bloom test [filter]` | Runs the package’s `.tests` targets with Bun. Adopted React hosts use Jest. |
 | `bloom add <Package> [--from x.y.z] [--npm <pkg>]` | a Bloom package, recorded in `Package.bloom` and `Package.resolved` |
 | `bloom bind <npm-package>[@version] [--name <Name>]` | a binding module for a JS or native package (below) |
 | `bloom gen illustrations <dir>… --out <dir> [--check]` | one `.bloom` file per SVG of the directories (an `.svg`, or the `.svg.json` of one): a public view `<Name>Illustration(size:)` drawing its art as a `Bloom.Illustration` (the standard library), each its own module, so a web build loads only the art it draws. Art outside the subset `Illustration` holds (groups with a `matrix` transform and a clip, paths filled and stroked with a hex colour or a user-space linear gradient, round joins, theme roles from `data-bloom-paints`) fails, naming the file, the element and the attribute. `--check` fails when the output differs (a generated file whose SVG is gone included) |

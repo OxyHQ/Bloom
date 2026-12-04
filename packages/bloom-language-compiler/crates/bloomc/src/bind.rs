@@ -12,7 +12,8 @@
 
 use bloom_lang::package::{self, TargetKind, split_npm_spec};
 
-use crate::expo::{run_in, write_manifests};
+use crate::expo::write_manifests;
+use crate::platform::run_in;
 use crate::project::{CheckOptions, Package, check_modules, write};
 
 /// `@sentry/react-native` → `Sentry`; `left-pad` → `LeftPad`.
