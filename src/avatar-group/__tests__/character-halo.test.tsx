@@ -3,6 +3,8 @@ import { Platform, View } from 'react-native';
 import { Mask, Path } from 'react-native-svg';
 
 import { AvatarGroup } from '..';
+import { loadVectorPortrait } from '../../agent-avatar/vector-portrait';
+import { defaultVectorAssetLoader } from '../../agent-avatar/default-catalog';
 import { MaskedAvatarCircle } from '../../avatar/MaskedAvatarCircle';
 import { BloomThemeProvider } from '../../theme/BloomThemeProvider';
 
@@ -48,6 +50,7 @@ describe('AvatarGroup with characters', () => {
         { id: 'a', name: 'Alia', kind: 'bot', character },
         { id: 'b', name: 'Codea', kind: 'bot', character },
       ];
+      await loadVectorPortrait(character, defaultVectorAssetLoader);
       const view = render(group(items));
       const dedicatedSurfaces = () =>
         view.queryAllByTestId('dedicated-native-avatar-surface', { includeHiddenElements: true });
