@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type React from 'react';
 import { useContext } from 'react';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { useScreenContext } from '../screen/context';
 import { BottomBarSlotContext } from '../layout/bottom-bar-slot';
 import { ResizeHandle } from '../layout/ResizeHandle';
 import { SurfaceLevelProvider, useSurfaceFill } from '../styles/surface-levels';
@@ -519,6 +520,22 @@ describe('AiChatContainer host slots', () => {
     expect(getByText('coding scenario')).toBeTruthy();
     expect(queryByText('vibl')).toBeNull();
   });
+
+  it.each([true, false])(
+    'assigns footer clearance to the scroller when floating=%s',
+    (floating) => {
+      function Insets() {
+        const screen = useScreenContext();
+        return <Text>{screen?.bottomInsetHandled ? 'inset frame' : 'scrolling inset'}</Text>;
+      }
+      const chat = renderIn(
+        <AiChatContainer floatingChrome={floating} composer={<Text>Compose</Text>}>
+          <Insets />
+        </AiChatContainer>,
+      );
+      expect(chat.getByText(floating ? 'scrolling inset' : 'inset frame')).toBeTruthy();
+    },
+  );
 
   it('renders the background layer and drops its own paint on request', () => {
     const plain = renderIn(

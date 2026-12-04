@@ -101,6 +101,7 @@ export function AiChatContainerBase({
         bottomBarKeyboardBehavior="visible"
         documentScroll={documentScroll}
         headerPlacement={floatingChrome ? 'overlay' : 'inset'}
+        bottomBarPlacement={floatingChrome ? 'overlay' : 'inset'}
         contentClearance={0}
         // The field fills the whole container, under the composer too: a child of the content area
         // would stop where the composer's bar begins.
@@ -143,7 +144,11 @@ export function AiChatContainerBase({
         }
         bottomBar={
           working || composer ? (
-            <PageFooter safeArea={false} scrim="auto" scrimExtent={composerScrimExtent}>
+            <PageFooter
+              safeArea={false}
+              scrim="auto"
+              scrimExtent={composerScrimExtent ?? (floatingChrome ? 'edge' : undefined)}
+            >
               <View style={[CHAT_CONTENT_STYLE, { gap: 10 }]}>
                 {working ? <AgentThinking variant="infinity" label={workingLabel} /> : null}
                 {composer}
@@ -308,8 +313,8 @@ const ScrollThread = forwardRef<AiChatThreadHandle, AiChatThreadProps>(function 
     const wasAtEnd =
       previousHeight > 0 && lastHeight.current - offset.current - previousHeight <= EDGE_THRESHOLD;
     viewport.current = nextHeight;
-    // Screen reserves chrome outside the native viewport. Composer growth is a
-    // viewport resize, not a new message: preserve the end without animating;
+    // A resized viewport (for example, after the keyboard opens) should preserve
+    // the end without animating;
     // readers in older turns keep their offset.
     if (previousHeight > 0 && nextHeight !== previousHeight && (following.current || wasAtEnd)) {
       following.current = true;
