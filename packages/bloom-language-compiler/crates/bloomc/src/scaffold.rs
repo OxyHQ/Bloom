@@ -2,8 +2,10 @@
 
 use std::path::Path;
 
-use crate::expo::BLOOM_VERSION;
 use crate::project::write;
+
+/// Library version in both the package manifest and compatible host builds.
+pub(crate) const BLOOM_VERSION: &str = "24.5.0";
 
 /// Creates the package `name` in a new directory of that name.
 pub fn new(name: &str, template: &str) -> Result<bool, String> {

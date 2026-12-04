@@ -20,6 +20,7 @@ path = "src/main.rs"
 bloom_fmt = { path = "../fmt" }
 bloom_ir = { path = "../ir" }
 bloom_lang = { path = "../lang" }
+bloom_native = { path = "../native" }
 bloom_migrate = { path = "../migrate" }
 bloom_android_res = { path = "../androidres" }
 bloom_language_compiler = { path = "../compiler" }
@@ -31,4 +32,5 @@ oxc_span = { workspace = true }
 # A pool whose threads live as long as the process: each keeps its caches (TS files, module
 # signatures) from one pass to the next (`parallel::map`).
 rayon = "1.12"
+getrandom = { version = "0.3.4", default-features = false }
 

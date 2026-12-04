@@ -530,6 +530,57 @@ pub fn namespace_of(id: &str) -> String {
 }
 
 pub fn write_project(dir: &Path, program: &Program, id: &str) -> Result<(), String> {
+    project(dir, program, id, 26, true)
+}
+
+/// A distributable app uses the package's minimum SDK and the developer's release signing identity.
+pub fn write_app_project(dir: &Path, program: &Program, id: &str, minimum_sdk: u32) -> Result<(), String> {
+    project(dir, program, id, minimum_sdk.max(26), false)
+}
+
+fn project(dir: &Path, program: &Program, id: &str, minimum_sdk: u32, benchmark: bool) -> Result<(), String> {
+    let release_signing = if benchmark {
+        "signingConfig = signingConfigs.getByName(\"debug\")"
+    } else {
+        "signingConfig = signingConfigs.findByName(\"bloomRelease\")"
+    };
+    let signing_configs = if benchmark {
+        ""
+    } else {
+        r#"  signingConfigs {
+    System.getenv("BLOOM_ANDROID_KEYSTORE")?.let { store ->
+      create("bloomRelease") {
+        storeFile = file(store)
+        storePassword = requireNotNull(System.getenv("BLOOM_ANDROID_KEYSTORE_PASSWORD"))
+        keyAlias = System.getenv("BLOOM_ANDROID_KEY_ALIAS") ?: "upload"
+        keyPassword = System.getenv("BLOOM_ANDROID_KEY_PASSWORD") ?: storePassword
+      }
+    }
+  }
+"#
+    };
+
+    let (abi_properties, bundle_abis, split_apks) = if benchmark {
+        ("", "", "")
+    } else {
+        (
+            r#"val bloomAbis = providers.gradleProperty("bloomArchitectures").orNull?.split(",").orEmpty()
+val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
+
+"#,
+            r#"    if (!bloomSplitApks && bloomAbis.isNotEmpty()) { ndk { abiFilters += bloomAbis } }
+"#,
+            r#"  splits {
+    abi {
+      isEnable = bloomSplitApks
+      reset()
+      if (bloomAbis.isNotEmpty()) include(*bloomAbis.toTypedArray())
+      isUniversalApk = false
+    }
+  }
+"#,
+        )
+    };
     let namespace = namespace_of(id);
     // `Package.bloom`'s `app: App(…)`: the name under the icon, the version, the icon.
     let app = &program.app;
@@ -567,23 +618,22 @@ pub fn write_project(dir: &Path, program: &Program, id: &str) -> Result<(), Stri
   id("org.jetbrains.kotlin.plugin.compose")
 }}
 
-android {{
+{abi_properties}android {{
   namespace = "{namespace}"
   compileSdk = 37
   defaultConfig {{
     applicationId = "{id}"
-    minSdk = 26
+    minSdk = {minimum_sdk}
     targetSdk = 36
     versionCode = {version_code}
     versionName = "{version_name}"
-  }}
-  buildTypes {{
+{bundle_abis}  }}
+{split_apks}{signing_configs}  buildTypes {{
     release {{
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-      // The bench signs with the debug key; `bloom build` would use the app's keystore.
-      signingConfig = signingConfigs.getByName("debug")
+      {release_signing}
     }}
   }}
   compileOptions {{
