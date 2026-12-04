@@ -7,8 +7,7 @@ description: Modules, Package.bloom, Package.resolved, the bloom command, bindin
 
 Bloom 2.0 is a language with its own modules, manifest and command line, in the
 spirit of Swift packages and Cargo ([ADR 0002](./adr/0002-swift-grade-language-and-toolchain.md)).
-JS, npm, Metro, Expo and Gradle stay underneath as the build substrate; app code and
-app configuration never name them.
+Standalone packages build for the browser DOM, Jetpack Compose and SwiftUI. An app with `adopt: Expo(…)` keeps its existing host while its screens migrate.
 
 ## A package
 
@@ -209,23 +208,22 @@ so build a library of view-free modules.
 | `bloom check [--tsc] [--allow-ts-imports] [paths…]` | the manifest and every module; with `--tsc`, also runs `tsc` over the binding modules' emitted TS |
 | `bloom fmt [--check] [paths…]` | formats the package's files |
 | `bloom lsp` | the language server, module-aware: diagnostics with their fix-its as quick fixes, hover types, go to definition (in Bloom and TS files), references and rename in the file (an exported item is renamed where its importers can be read: not yet), completion, signature help (a call's parameters, labels and all), formatting |
-| `bloom build web\|android [--release] [--store] [--with-expo] [--generate]` | checks, generates `.bloom/build/`, installs, and builds: `expo export` for the web (`.bloom/dist/web/`); for Android, Bloom's own Gradle project, no Expo (`.bloom/dist/android/<Name>.apk`, x86_64 by default; below). `--with-expo` builds Android through `expo prebuild` instead; `--generate` writes the Gradle project and stops  `--store` is a store release: the app bundle `<Name>.aab` and one APK per ABI, `<Name>-<abi>.apk` (React Native's four ABIs unless `BLOOM_ANDROID_ABIS` names others) |
+| `bloom build web\|android\|ios` | Compiles a standalone app for that platform. Use `--generate` for the native project and `--release` for a release build. |
 | `bloom build web --renderer dom [--view Module/View] [--dev]` | the web without React (ADR 0004): the page's views compiled for the DOM renderer and bundled with no React, react-native-web or language runtime (`.bloom/dist/web/`; below) |
-| `bloom run web\|android [--release] [--device <serial>]` | the dev server with fast refresh; with `--release`, the built app, installed and started |
+| `bloom run web\|android\|ios` | Builds and runs a standalone app. On web, the command prints a loopback URL. Set `PORT` to choose its port. |
 | `bloom test [filter]` | the `.tests` targets, run by Jest underneath |
 | `bloom add <Package> [--from x.y.z] [--npm <pkg>]` | a Bloom package, recorded in `Package.bloom` and `Package.resolved` |
 | `bloom bind <npm-package>[@version] [--name <Name>]` | a binding module for a JS or native package (below) |
 | `bloom gen illustrations <dir>… --out <dir> [--check]` | one `.bloom` file per SVG of the directories (an `.svg`, or the `.svg.json` of one): a public view `<Name>Illustration(size:)` drawing its art as a `Bloom.Illustration` (the standard library), each its own module, so a web build loads only the art it draws. Art outside the subset `Illustration` holds (groups with a `matrix` transform and a clip, paths filled and stroked with a hex colour or a user-space linear gradient, round joins, theme roles from `data-bloom-paints`) fails, naming the file, the element and the attribute. `--check` fails when the output differs (a generated file whose SVG is gone included) |
 
-iOS builds come with phase F (ADR 0002, section 7); `bloom build ios` says so.
+Standalone iOS projects use the [SwiftUI build](bloom-build-ios.mdx). An app that still declares an Expo host uses its existing iOS build while it migrates.
 
 `bloom run android` uses `--device`, else `$ANDROID_SERIAL`, else the one running
 emulator: it never picks a phone by itself.
 
-### The generated build directory
+### The generated React host
 
-`.bloom/build/` is written on every build and never edited (an Expo app for the web
-and `--with-expo`; for Android, see below): its
+For an adopted app or an explicit React build, Bloom writes the compatibility host to `.bloom/build/`. The generated files include its
 `package.json`, `bunfig.toml` (the quarantine), `app.json` (from the manifest's name
 and platforms), `index.js` (the app's root view), `metro.config.js` (the package's
 modules through the compiler's Metro adapter), `babel.config.js`, `tsconfig.json`,
@@ -243,7 +241,7 @@ modules through the compiler's Metro adapter), `babel.config.js`, `tsconfig.json
 
 ### The DOM renderer
 
-`bloom build web --renderer dom` builds the web without React (ADR 0004). Only the views change:
+A standalone package uses the DOM renderer for `bloom build web` and `bloom run web`. An adopted app can select it explicitly with `--renderer dom` (ADR 0004). Only the views change:
 every struct, enum, extension, function and `async` is the TypeScript the React path emits, and
 inside a view every expression is too.
 

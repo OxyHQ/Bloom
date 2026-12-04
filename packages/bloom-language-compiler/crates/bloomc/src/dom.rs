@@ -87,6 +87,12 @@ pub struct DomOptions {
     pub dev: bool,
 }
 
+/// Serve the compiled output with the bundler that produced it. Only the files in this
+/// build are routable. Source files, package metadata and host dependencies stay private.
+pub fn serve(package: &Package) -> Result<(), String> {
+    crate::expo::run_in(&package.dot().join("dist/web"), "bun", &["-e", include_str!("dom/serve.js")])
+}
+
 /// `.bloom/build-dom/`: the compiled modules, the runtime and the entry.
 fn out_dir(package: &Package) -> PathBuf {
     package.dot().join("build-dom")

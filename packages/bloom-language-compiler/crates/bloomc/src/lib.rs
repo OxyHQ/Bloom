@@ -93,8 +93,8 @@ struct Args {
     dev: bool,
     /// `bloomc build <dir> --platform web`: what `#if os(…)` tests.
     platform: Option<bloom_lang::Platform>,
-    /// `--renderer dom`: views draw the DOM directly (ADR 0004); `react` is the default.
-    renderer: bloom_lang::Renderer,
+    /// Explicit renderer override. Packages and host libraries have different defaults.
+    renderer: Option<bloom_lang::Renderer>,
     /// `build web --renderer dom --view Module/View`: the view the page mounts.
     view: Option<String>,
     /// `bloomc build <package> --out <dir> --lib`: a plain npm library (`.js` + `.d.ts`).
@@ -178,8 +178,10 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             }
             "--renderer" => {
                 let name = value(&mut raw, "--renderer", "react or dom")?;
-                args.renderer = bloom_lang::Renderer::parse(&name)
-                    .ok_or(format!("--renderer {name}: not react or dom"))?;
+                args.renderer = Some(
+                    bloom_lang::Renderer::parse(&name)
+                        .ok_or(format!("--renderer {name}: not react or dom"))?,
+                );
             }
             "--view" => args.view = Some(value(&mut raw, "--view", "a view (Module/View)")?),
             "--release" => args.release = true,
@@ -291,6 +293,36 @@ pub fn main() -> ExitCode {
     }
 }
 
+/// Applications select the renderer at the package boundary. Compilation for a host
+/// library (`build --out`) keeps its own renderer and does not pass through here.
+fn run_package(platform: &str, args: &Args, check: &project::CheckOptions) -> Result<bool, String> {
+    use bloom_lang::Renderer;
+    let package = project::require(&[])?;
+    if args.renderer == Some(Renderer::Dom) && (args.with_expo || platform != "web") {
+        return Err("--renderer dom requires web and cannot be combined with --with-expo".into());
+    }
+    let run = args.command == "run";
+    let standalone = !args.with_expo && package.manifest.adopt.is_none();
+    if platform == "web" && (args.renderer == Some(Renderer::Dom) || (args.renderer.is_none() && standalone))
+    {
+        package.require_platform(platform)?;
+        let options = dom::DomOptions {
+            jobs: check.jobs,
+            view: args.view.clone(),
+            dev: args.dev || (run && !args.release),
+        };
+        if !dom::build(&package, &options)? {
+            return Ok(false);
+        }
+        if run {
+            dom::serve(&package)?;
+        }
+        return Ok(true);
+    }
+    let mode = expo::Mode::new(args, check);
+    if run { expo::run(&package, platform, &mode) } else { expo::build(&package, platform, &mode) }
+}
+
 fn run(args: &Args, jobs: usize) -> Result<bool, String> {
     let check_options =
         project::CheckOptions { jobs, tsc: args.tsc, allow_ts_imports: args.allow_ts_imports };
@@ -327,7 +359,7 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
                     cache: false,
                     dev: args.dev,
                     platform: args.platform,
-                    renderer: args.renderer,
+                    renderer: args.renderer.unwrap_or_default(),
                 },
                 if args.emit_ts { library::Emit::Ts } else { library::Emit::Js },
             ),
@@ -340,32 +372,21 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
                     cache: !args.no_cache,
                     dev: args.dev,
                     platform: args.platform,
-                    renderer: args.renderer,
+                    renderer: args.renderer.unwrap_or_default(),
                 },
             ),
-            ([platform], None) if args.renderer == bloom_lang::Renderer::Dom => {
-                if platform.as_os_str() != "web" {
-                    return Err("--renderer dom builds the web: `bloom build web --renderer dom`".into());
-                }
-                let package = project::require(&[])?;
-                dom::build(&package, &dom::DomOptions { jobs, view: args.view.clone(), dev: args.dev })
-            }
-            ([platform], None) => {
-                let package = project::require(&[])?;
-                expo::build(&package, &platform.to_string_lossy(), &expo::Mode::new(args, &check_options))
-            }
+            ([platform], None) => run_package(&platform.to_string_lossy(), args, &check_options),
             _ => Err("build takes a platform (web, android or ios), or <dir> --out <dir>".to_string()),
         },
         "run" => {
             let platform = one(args, "a platform (web, android, ios or atrium)")?;
-            let package = project::require(&[])?;
             if platform == "atrium" {
                 return atrium::serve(
-                    &package,
+                    &project::require(&[])?,
                     &atrium::ServeOptions { platform: args.platform, lan: args.lan, port: args.port },
                 );
             }
-            expo::run(&package, &platform, &expo::Mode::new(args, &check_options))
+            run_package(&platform, args, &check_options)
         }
         "test" => {
             let package = project::require(&[])?;
