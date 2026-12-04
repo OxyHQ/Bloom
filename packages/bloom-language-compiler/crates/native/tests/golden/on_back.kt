@@ -35,15 +35,17 @@ fun StepsScreen(steps: Steps, close: () -> Unit, modifier: Modifier = Modifier) 
   ScreenChrome(header = {
     PageHeader(onBack = (if (steps.canGoBack) ({ steps.back() }) else null))
   }) {
-    VStack(spacing = Space.md, modifier = modifier) {
-      Text("Step ${steps.step}")
-      if (confirming) {
-        OnBack({ dismiss() })
-        VStack() {
-          Text("Leave?")
+    ScrollView {
+      VStack(spacing = Space.md, modifier = modifier) {
+        Text("Step ${steps.step}")
+        if (confirming) {
+          OnBack({ dismiss() })
+          VStack() {
+            Text("Leave?")
+          }
         }
+        Button("Next", onPress = { steps.next() })
       }
-      Button("Next", onPress = { steps.next() })
     }
   }
 }

@@ -1,4 +1,5 @@
 import { ChatComposerBar, ChatComposerControl } from '../chat-composer/ChatComposerBar';
+import { composerAction } from '../chat-composer/composer-bar.generated';
 import { CHAT_FIELD_RADIUS, separatedChatFieldSlot } from '../chat-composer/bar-layout';
 import { useComposerLoaderPaint, useReportComposerRadius } from '../composer-loader/context';
 import { useComposerButton } from './context';
@@ -699,7 +700,8 @@ export function ComposerPillBase({
   );
 
   const chat = layout === 'chat';
-  const sendDisabled = disabled || (chat && isComposerEmpty(text, attachments));
+  const chatHasContent = chat && !isComposerEmpty(text, attachments);
+  const sendDisabled = disabled || (chat && !chatHasContent);
   const submit = useCallback(() => {
     if (sendDisabled || busy) return;
     onSubmit?.(text);
@@ -844,9 +846,16 @@ export function ComposerPillBase({
           : null),
       };
 
-  const empty = isComposerEmpty(text, attachments);
-  const stopping = busy && onStop !== undefined;
-  const micOutside = chat && showVoice !== false && !stopping && (empty || voice !== 'idle');
+  const action = chat
+    ? composerAction(
+        chatHasContent,
+        showVoice !== false,
+        voice !== 'idle',
+        busy && onStop !== undefined,
+        emptyAction != null,
+      )
+    : undefined;
+  const micOutside = action === 'microphone' || action === 'emptyWithMicrophone';
   const addControl =
     addMenu.length > 0 ? (
       <View style={{ position: 'relative', flexShrink: 0 }}>
@@ -871,13 +880,14 @@ export function ComposerPillBase({
       palette={controlPalette}
     />
   ) : null;
-  const chatAction = stopping ? (
-    <StopButton onPress={onStop} label={labels.stop} />
-  ) : empty && emptyAction != null ? (
-    emptyAction
-  ) : micOutside ? null : (
-    <SendButton chat disabled={sendDisabled || busy} onPress={submit} label={labels.send} />
-  );
+  const chatAction =
+    action === 'stop' ? (
+      <StopButton onPress={onStop} label={labels.stop} />
+    ) : action === 'empty' || action === 'emptyWithMicrophone' ? (
+      emptyAction
+    ) : action === 'send' ? (
+      <SendButton chat disabled={sendDisabled || busy} onPress={submit} label={labels.send} />
+    ) : null;
   const Row = chat ? ChatComposerBar : View;
 
   const pill = (
