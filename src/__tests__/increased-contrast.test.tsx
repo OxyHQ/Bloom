@@ -179,9 +179,10 @@ describe('the native paint with contrast increased', () => {
     expect(style.backgroundColor).toBe('#f4f4f6');
   });
 
-  it('keeps the edge light, and no border, at rest', () => {
+  it('uses the opaque fallback at rest without the high-contrast edge', () => {
     const style = resolvedStyle(paint({}, false).getByTestId('paint').props.style);
-    expect(style.boxShadow).toEqual(expect.any(String));
+    expect(style.backgroundColor).toBe('#f4f4f6');
+    expect(style.boxShadow).toBeUndefined();
     expect(style.borderWidth).toBeUndefined();
   });
 

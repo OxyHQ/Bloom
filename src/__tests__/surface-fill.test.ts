@@ -25,32 +25,17 @@ it('keeps an opaque fill opaque on native, which has no blur beneath it', () => 
   expect(resolveSurfaceTint('#123456')).toBe('#123456');
 });
 
-describe('the native material', () => {
-  // React Native reads a `boxShadow` string by its own parser: one value it
-  // cannot read drops the whole shadow, silently. `calc()`/`var()` are never read.
-  const LENGTH = '(-?\\d+(?:\\.\\d+)?)(?:px)?';
-  const SHADOW = new RegExp(
-    `^inset 0 ${LENGTH} ${LENGTH}(?: ${LENGTH})? rgba\\(255, 255, 255, (0(?:\\.\\d+)?|1)\\)$`,
-  );
-
-  it.each([false, true])(
-    'paints its sheen as inset shadows, never a gradient (dark: %s)',
-    (isDark) => {
-      const { sheenShadow, rim } = resolveSurfaceOptics(isDark);
-      for (const css of [sheenShadow, rim]) {
-        expect(css).not.toMatch(/gradient|calc\(|var\(/);
-        for (const layer of css.split(/,(?![^(]*\))/).map((part) => part.trim()))
-          expect(layer).toMatch(SHADOW);
-      }
-      const [top, bottom] = sheenShadow
-        .split(/,(?![^(]*\))/)
-        .map((part) => part.trim().match(SHADOW));
-      expect(Number(top?.[1])).toBeGreaterThan(0);
-      expect(Number(bottom?.[1])).toBe(-Number(top?.[1]));
-      // A spread of minus the blur keeps the glow off the sides.
-      expect(Number(top?.[3])).toBe(-Number(top?.[2]));
-    },
-  );
+describe('the shared material', () => {
+  it.each([false, true])('keeps the rim on the edges as frost changes (dark: %s)', (isDark) => {
+    const resting = resolveSurfaceOptics(isDark);
+    const frosted = resolveSurfaceOptics(isDark, 8);
+    expect(resting.glow).toMatch(/^linear-gradient\(to bottom,/);
+    expect(resting.glow).toContain('calc(100% - ');
+    expect(frosted.glow).toBe(resting.glow);
+    expect(frosted.highlightFilter).toBe(resting.highlightFilter);
+    expect(frosted.filter).toContain('blur(8px)');
+    expect(frosted.filter).not.toBe(resting.filter);
+  });
 
   it('leaves a fully present host without an opacity of its own', () => {
     expect(surfacePresenceStyle(1)).toEqual({});
