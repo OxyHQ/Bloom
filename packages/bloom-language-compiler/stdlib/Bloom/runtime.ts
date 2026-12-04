@@ -371,6 +371,22 @@ export function dateParts(
       };
 }
 
+/** Compare calendar fields on the original dates, including years before 100. */
+export function sameCalendarDay(a: Date, b: Date, utc: boolean): boolean {
+  if (utc) {
+    return (
+      a.getUTCFullYear() === b.getUTCFullYear() &&
+      a.getUTCMonth() === b.getUTCMonth() &&
+      a.getUTCDate() === b.getUTCDate()
+    );
+  }
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
 export function dateFromParts(
   year: number,
   month: number,

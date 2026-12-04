@@ -1,0 +1,18 @@
+{
+  // The project `bloomc check --tsc` checks in tests/tsc.rs's struct test: a Bloom struct
+  // crossing into a TS module's own struct type, which TypeScript checks (`satisfies`).
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "skipLibCheck": true,
+    "types": [],
+    "paths": {
+      "@/*": ["./src/*"],
+      "@oxy.so/bloom-language": ["./stubs/bloom-language.d.ts"],
+      "@oxy.so/bloom-language/*": ["./stubs/bloom-language.d.ts"]
+    }
+  }
+}

@@ -157,7 +157,7 @@ export const WAVE_HEIGHT = 24;
 /** State colours everywhere in the family. */
 export const TRANSITION_MS = animation.duration.fast;
 /** Mic ↔ send crossfade. Long enough to read as a swap, short enough to type through. */
-export const SWAP_MS = 220;
+export { actionTransitionMS as SWAP_MS } from './composer-bar.generated';
 
 // ---------------------------------------------------------------------------
 //  Pure helpers

@@ -42,6 +42,9 @@ export interface ContextMenuContextValue {
   focusIntent?: MenuFocusIntent;
 }
 
+/** A nested control can pass its sustained press to the enclosing trigger. */
+export const ContextMenuHold = createContext<(() => void) | undefined>(undefined);
+
 const ContextMenuContext = createContext<ContextMenuContextValue | null>(null);
 ContextMenuContext.displayName = 'BloomContextMenuContext';
 

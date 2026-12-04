@@ -52,6 +52,8 @@ picks the tint; without it a `name` lands deterministically on one of the four,
 so the same user always gets the same tint, and explicit `initials` default to
 `neutral`.
 
+For a contact card, `getInitials(name)` from `@oxy.so/bloom/avatar` returns the uppercase initials of the first two words. The same helper supplies `ContactMessage` on web and native.
+
 | `color`   | disc                               | initials                  |
 | --------- | ---------------------------------- | ------------------------- |
 | `neutral` | `neutral-300` (dark `neutral-800`) | `neutral-500`             |

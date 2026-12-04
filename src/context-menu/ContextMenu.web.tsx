@@ -30,7 +30,7 @@ import { createFlyoutMenuSub } from '../floating/menu-sub-flyout';
 import { TriggerSlot } from '../floating/TriggerSlot';
 import type { FloatingAnchor } from '../floating/types';
 import { useIsomorphicLayoutEffect } from '../theme/use-isomorphic-layout-effect';
-import { ContextMenuProvider, useContextMenu } from './context';
+import { ContextMenuHold, ContextMenuProvider, useContextMenu } from './context';
 import { pointAnchor, useControlledAnchor } from './shared';
 import type { ContextMenuContentProps, ContextMenuProps, ContextMenuTriggerProps } from './types';
 import { useMessages } from '../locale/messages';
@@ -164,25 +164,34 @@ export function ContextMenuTrigger({
     };
   }, [openAt, disabled, focusIntent]);
 
+  const openFromTrigger = useCallback(() => {
+    const box = hostElement(wrapperRef.current)?.getBoundingClientRect();
+    if (!box || disabled) return;
+    if (focusIntent) focusIntent.edge.current = 'first';
+    openAt({ top: box.top, right: box.right, bottom: box.bottom, left: box.left });
+  }, [disabled, openAt, focusIntent]);
+
   return (
-    <TriggerSlot
-      asChild={asChild}
-      anchorRef={wrapperRef}
-      style={style}
-      testID={testID}
-      handle={{
-        // Left-click is not how a context menu opens. The child keeps whatever
-        // press behaviour it brought.
-        onPress: () => {},
-        disabled,
-        accessibilityLabel: label,
-        accessibilityRole: 'button',
-        'aria-haspopup': MENU_TRIGGER_POPUP,
-        'aria-expanded': menu.open,
-      }}
-    >
-      {children}
-    </TriggerSlot>
+    <ContextMenuHold.Provider value={disabled ? undefined : openFromTrigger}>
+      <TriggerSlot
+        asChild={asChild}
+        anchorRef={wrapperRef}
+        style={style}
+        testID={testID}
+        handle={{
+          // Left-click is not how a context menu opens. The child keeps whatever
+          // press behaviour it brought.
+          onPress: () => {},
+          disabled,
+          accessibilityLabel: label,
+          accessibilityRole: 'button',
+          'aria-haspopup': MENU_TRIGGER_POPUP,
+          'aria-expanded': menu.open,
+        }}
+      >
+        {children}
+      </TriggerSlot>
+    </ContextMenuHold.Provider>
   );
 }
 

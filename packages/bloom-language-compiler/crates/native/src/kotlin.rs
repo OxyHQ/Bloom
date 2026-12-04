@@ -705,6 +705,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "icon") => "Icons",
         (_, "edge") => "Edge",
         (_, "headerPlacement") => "ChromePlacement",
+        (_, "titleReveal") => "TitleReveal",
+        (_, "scrollEdge") => "ScrollEdge",
         (_, "length") => "Length",
         (_, "weight") => "Weight",
         (_, "leading") => "Leading",
@@ -5770,6 +5772,20 @@ impl<'a> Emitter<'a> {
                 }
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
+                "testID"
+                    if matches!(chain.name, "HStack" | "VStack" | "ZStack" | "Icon")
+                        && let [a] = call.args.as_slice() =>
+                {
+                    layout.push(format!(".bloomTestID({})", self.expr(&a.value)));
+                }
+                // A stack's label describes its whole accessible element, including a press
+                // made from the stack. Its layout function only takes geometry and children.
+                "label"
+                    if matches!(chain.name, "HStack" | "VStack" | "ZStack")
+                        && let [a] = call.args.as_slice() =>
+                {
+                    layout.push(format!(".bloomLabel({})", self.expr(&a.value)));
+                }
                 // `.role(.button)`: what a screen reader calls the view.
                 "role"
                     if let [a] = call.args.as_slice()
@@ -6020,8 +6036,11 @@ impl<'a> Emitter<'a> {
             return None;
         };
         // The screen's chrome (ADR 0004's native host): its header floating over it.
-        let drawn =
-            if screen_mods.is_empty() { drawn } else { self.screen_chrome(&screen_mods, drawn, indent) };
+        let drawn = if screen_mods.is_empty() {
+            drawn
+        } else {
+            self.screen_chrome(chain.name, &screen_mods, drawn, indent)
+        };
         let drawn = match identity {
             Some(k) => {
                 let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
@@ -6056,10 +6075,14 @@ impl<'a> Emitter<'a> {
     /// `ScreenChrome` with Bloom's floating `PageHeader`, from the screen's `.title`, `.toolbar`,
     /// `.toolbarLeading` and `.onBack`, or from `.header(Header(…))` (its title, a text or a
     /// view, and its own toolbars and `.titleAlign`); `.header(false)` draws none.
-    fn screen_chrome(&mut self, mods: &[(&str, &Call)], drawn: String, indent: usize) -> String {
+    fn screen_chrome(&mut self, root: &str, mods: &[(&str, &Call)], drawn: String, indent: usize) -> String {
         let p = pad(indent);
         let mut args: Vec<String> = Vec::new();
         let mut none = false;
+        // `.screenScroll(…)`: who scrolls the screen. `auto` (the default) is the screen's own
+        // viewport: a stack at its root scrolls in a `ScrollView`, which keeps the chrome's room at
+        // either end (a list at the root scrolls itself). `content` and `none` leave it as it is.
+        let mut scrolls = root == "VStack";
         // The screen's own arguments (not its header's): `.ownScreen()` and `.screenBackground(…)`.
         let mut own: Vec<String> = Vec::new();
         for (name, call) in mods {
@@ -6095,6 +6118,13 @@ impl<'a> Emitter<'a> {
                         own.push(format!("headerPlacement = {v}"));
                     }
                 }
+                "screenScroll" => {
+                    scrolls = root == "VStack"
+                        && match call.args.first().map(|a| &a.value.kind) {
+                            Some(ExprKind::ImplicitMember(m)) => m.name.as_str() == "auto",
+                            _ => true,
+                        };
+                }
                 // `.replacesBottomBar()`: while the screen is in front, its footer takes the place
                 // of the app's bottom bar.
                 "replacesBottomBar" => {
@@ -6118,6 +6148,20 @@ impl<'a> Emitter<'a> {
                         None => call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default(),
                     };
                     args.push(format!("onBack = {action}"));
+                }
+                // `.scrollEdge(…)`: the floating header's scrim over the content scrolled under it.
+                "scrollEdge" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.token_or_expr("Screen", "scrollEdge", &a.value);
+                        args.push(format!("scrollEdge = {v}"));
+                    }
+                }
+                // `.backLabel(…)`: the back button's accessible name.
+                "backLabel" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.expr(&a.value);
+                        args.push(format!("backLabel = {v}"));
+                    }
                 }
                 "header" => match call.args.first().map(|a| &a.value) {
                     Some(v) if matches!(&v.kind, ExprKind::Bool(false)) => none = true,
@@ -6157,8 +6201,24 @@ impl<'a> Emitter<'a> {
                                         };
                                         args.push(format!("onBack = {action}"));
                                     }
-                                    // The header's presentation is the floating one on the native host.
-                                    "presentation" => {}
+                                    // When the title shows (`.onDock`: as the first sticky row
+                                    // docks under the header, which turns opaque), and the scrim.
+                                    "titleReveal" | "scrollEdge" => {
+                                        if let Some(a) = c.args.first() {
+                                            let v = self.token_or_expr("Header", m, &a.value);
+                                            args.push(format!("{m} = {v}"));
+                                        }
+                                    }
+                                    "backLabel" => {
+                                        if let Some(a) = c.args.first() {
+                                            let v = self.expr(&a.value);
+                                            args.push(format!("backLabel = {v}"));
+                                        }
+                                    }
+                                    // The header's presentation is the floating one on the native
+                                    // host, and it is always Bloom's own header in the page
+                                    // (`.inPage()`): Android has no system bar to give it to.
+                                    "presentation" | "inPage" => {}
                                     other => {
                                         self.unsupported(
                                             c.callee.span,
@@ -6190,7 +6250,13 @@ impl<'a> Emitter<'a> {
         let chromed = mods.iter().any(|(n, _)| {
             !matches!(
                 *n,
-                "ownScreen" | "screenBackground" | "footer" | "replacesBottomBar" | "headerPlacement"
+                "ownScreen"
+                    | "screenBackground"
+                    | "footer"
+                    | "replacesBottomBar"
+                    | "headerPlacement"
+                    | "screenScroll"
+                    | "scrollEdge"
             )
         });
         let header = if none || !chromed {
@@ -6202,6 +6268,12 @@ impl<'a> Emitter<'a> {
 {p}}}",
                 args.join(", ")
             )
+        };
+        let drawn = if scrolls {
+            let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+            format!("{p}ScrollView {{\n{inner}{p}}}\n")
+        } else {
+            drawn
         };
         let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
         let own: String = own.iter().map(|a| format!(", {a}")).collect();
@@ -6365,9 +6437,8 @@ impl<'a> Emitter<'a> {
         Some(format!(".then(if ({on}) Modifier{} else Modifier)", layout.concat()))
     }
 
-    /// A variant's modifier whose token the checker left a plain string (`v.frame(minHeight:
-    /// "384")` in a `.when` closure, whose `v` it does not type yet): reported, since the runtime
-    /// would read `"384"` as no length at all. With `named`, a string that names a token
+    /// Report a modifier token that reaches the emitter as a plain string, since the runtime
+    /// would read it as no length. With `named`, a string that names a token
     /// (`"background/80"`, `"floating"`: [token_text]) is read as one and not reported.
     fn untyped_variant(&mut self, call: &Call, named: bool) -> bool {
         let untyped = call.args.iter().find(|a| {
@@ -6478,6 +6549,11 @@ impl<'a> Emitter<'a> {
             };
             return format!(".bloomAspectRatio({ratio})");
         }
+        // `.position({ top: .none, leading: .none })`, `.position(right: .lg, top: insets.top + 8)`:
+        // pinned to the parent's edges, out of its flow (the runtime's `bloomPosition`).
+        if name == "position" {
+            return self.position_modifier(call);
+        }
         // `.zIndex(.raised)`, `.zIndex("20")`: the scale's token (`spec.scales.zIndex`) is its
         // level; a computed order is passed as it is.
         if name == "zIndex"
@@ -6584,6 +6660,79 @@ impl<'a> Emitter<'a> {
             args.push(self.closure(closure));
         }
         format!(".{kname}({})", args.join(", "))
+    }
+
+    /// `.position(…)`'s edges, written as a record (`{ top: .none, leading: .none }`) or as
+    /// labelled arguments (`right: .lg, top: insets.top + 8`), each a distance ([Self::edge_distance]).
+    fn position_modifier(&mut self, call: &Call) -> String {
+        let entries: Vec<(String, &Expr, Span)> = match call.args.as_slice() {
+            [a] if a.label.is_none()
+                && let ExprKind::Record(entries) = &a.value.kind =>
+            {
+                entries
+                    .iter()
+                    .filter_map(|en| match en {
+                        RecordEntry::Field { key, value } => Some((key.name.clone(), value, key.span)),
+                        RecordEntry::Spread(_) => {
+                            self.unsupported(a.value.span, "a spread in `.position`'s edges");
+                            None
+                        }
+                    })
+                    .collect()
+            }
+            args => args
+                .iter()
+                .filter_map(|a| match &a.label {
+                    Some(l) => Some((l.name.clone(), &a.value, l.span)),
+                    None => {
+                        self.unsupported(a.value.span, "this argument of `.position`");
+                        None
+                    }
+                })
+                .collect(),
+        };
+        let mut edges = Vec::new();
+        for (edge, value, span) in entries {
+            if !matches!(
+                edge.as_str(),
+                "top" | "bottom" | "leading" | "trailing" | "left" | "right" | "horizontal" | "vertical"
+            ) {
+                self.unsupported(span, format!("`.position`'s `{edge}`"));
+                continue;
+            }
+            let distance = self.edge_distance(value);
+            edges.push(format!("{edge} = {distance}"));
+        }
+        format!(".bloomPosition({})", edges.join(", "))
+    }
+
+    /// An edge distance (the spec's `EdgeDistance`): a space token (`.lg`, `"none"`; `"-sm"` the
+    /// other way, past the edge), a number written as text (`"8"`), or points computed at render.
+    fn edge_distance(&mut self, e: &Expr) -> String {
+        let token = self.file.checked.swift_tokens.get(&e.id).cloned().or(match &e.kind {
+            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                [StrPart::Text(t)] => Some(t.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+        if let ExprKind::Ternary(c, a, b) = &e.kind {
+            let cond = self.expr(c);
+            let a = self.edge_distance(a);
+            let b = self.edge_distance(b);
+            return format!("(if ({cond}) {a} else {b})");
+        }
+        let Some(token) = token else { return self.expr(e) };
+        let (sign, rung) = match token.strip_prefix('-') {
+            Some(rest) => ("-", rest),
+            None => ("", token.as_str()),
+        };
+        match rung.parse::<f64>() {
+            Ok(n) => format!("{sign}{}.dp", kotlin_number(n)),
+            Err(_) if sign.is_empty() => format!("Space.{}", token_name(rung)),
+            Err(_) => format!("(-Space.{})", token_name(rung)),
+        }
     }
 
     /// A slice of `b` (core19a's `slices`): a partial range drops or takes, any other range is the

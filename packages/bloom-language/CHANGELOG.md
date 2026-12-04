@@ -1,5 +1,84 @@
 # Changelog
 
+## 2.15.0
+
+### Compatibility
+
+- The call controls use the localized, immersive surfaces in Bloom 24.5. Install `@oxy.so/bloom` 24.5.0 or later with this version of the language.
+
+### Added
+
+- `colorHex(hex)` and `colorRGB(red, green, blue, opacity?)`: an app colour (`AppColorToken`) made
+  where it is used, what a `.bloom` file's `Color(hex:)` and `Color(red:green:blue:opacity:)`
+  compile to; the DOM runtime's are the CSS string. A hex that is none draws transparent.
+- `.rotation(degrees)`: a turn computed as the view renders (a number of degrees), beside the
+  rotation tokens and a `MotionValue`; a variant's too. It is what a `.bloom` file's
+  `.rotationEffect(.degrees(angle))` compiles to.
+- The DOM runtime draws `.rotation` (CSS's `rotate`, a token's degrees or a number) and
+  `.anchor` (`transform-origin`), as React's transform does.
+- `defineTokens({ length, corner })`: an app's own frame lengths (points, or a percentage of the
+  parent such as `'48%'`) and corner radii, for values Bloom's scales lack (Mention's skeleton lines
+  at 34–94%, a 5pt corner). `.frame(width: t.length['48%'])` and `.corner(t.corner['5'])` draw
+  them; before, a `corner` token drew Bloom's default radius. A length that is not points or a
+  percentage (a CSS variable) is refused, since Android and iOS have none.
+- Call screens can draw the caller's portrait and the call backdrop through the `avatarSlot` and `backdrop` slots.
+- `navigate(…, replace: true)`: goes in place of the screen in front. That is expo-router's
+  `router.replace` on React (a press's navigator too) and `location.replace` on the DOM. The
+  runtime's `navigate(href, params, { replace })` carries it as `Navigation.options`.
+- `@oxy.so/bloom-language/router` exports `push(href)` and `replace(href)`, which Bloom's
+  `push(href:)` and `replace(href:)` compile to: a path moves through the router the outermost
+  `layout()` registers (Bloom's panel-aware `useRouter()`), an `http(s)` URL opens with
+  `Linking.openURL`.
+- `@oxy.so/bloom-language/router` exports `Redirect` (Bloom's panel-aware one: expo-router's
+  `<Redirect href>`, a deck panel's own on the web), which `Redirect(to:)` compiles to.
+- `@oxy.so/bloom-language/router` exports `useScreenFocus(effect)`: Bloom's panel-aware
+  `useFocusEffect` that runs the latest `effect` each time the screen comes into focus and its
+  cleanup each time it loses it, what `.onScreenFocus`/`.onScreenBlur` compile to.
+- `@oxy.so/bloom-language/router` exports `Slot`, Bloom's panel-aware expo-router `<Slot />` (a
+  deck panel's own on the web): what `Slot()` in Bloom draws.
+
+### Changed
+
+- A screen's header placement (`.headerPlacement()`), its Back (`.onBack()`, and
+  `.navigationBarBackButtonHidden()`, which is `.onBack(null)`) and its reselect (`.onReselect()`) rise
+  from a view it draws, as its title and toolbar already did. A route whose root is a host view
+  around a shared screen (Mention's `ProfileWebScreen` drawing MentionProfile's `ProfileScreen`)
+  gets the overlay header, the Back and the reselect the shared screen's root declares; before,
+  they drew nothing there. The root's own still win.
+  A Back or reselect closure that is new on each render of the view rises as one stable function
+  that calls the newest, so it doesn't draw the screen's header again; an `AppLayout`'s own
+  `.onReselect` stays its own.
+- The spec names `.supportingLines`' tokens (`supportingLines`: `adaptive`) and, in its new
+  `numbers` table, the parameters that take a whole number written out besides their tokens, so
+  the compiler checks `.supportingLines(.adaptive)` and `.supportingLines(2)` alike.
+
+### Performance
+
+- A pressable whose only live variants are `.when(.pressed)` on its own box (native) is drawn by
+  React Native's `Pressable` from its own pressed state (`style={({ pressed }) => …}`), as an app
+  writes it: no state host, interaction context or conditioned leaf around it, so it costs no
+  component, hook or context read over the same pressable without the variant. A press re-renders
+  the Pressable alone. Variants under `hovered` or `focused`, or that reach the text or a layer
+  inside the box, keep the state host. Rendering is unchanged.
+- On the web, `Slider` and `RangeSlider` load `@oxy.so/bloom/slider` with the first slider drawn,
+  not with the page, so an app's boot chunk no longer carries Bloom's slider (about 15 KB minified)
+  for a settings page that may never open. Until the chunk is in, a slider draws its box at its
+  size (its label, its track's room) so nothing moves when it arrives; once it is in, every slider
+  draws at once. An app that draws Bloom's `Slider` itself shares the chunk by loading it with
+  `import('@oxy.so/bloom/slider')`. A chunk that fails to load is not kept: the slider keeps its
+  box and the next one drawn loads it again. Native is unchanged.
+
+### Fixed
+
+- An `ErrorBoundary` reads no context where its tree starts: a boundary around content that
+  reads nothing (an `Embed` of a React row) no longer makes its root read the environment and the
+  theme (Mention's feed rows, each in a `PostErrorBoundary`, paid two context reads a row). What
+  it draws when it catches (`.fallback`) reads what it takes where it is drawn then, through
+  `ControlDraw.later`, a control's way to draw a child it shows only later.
+- `GroupedSectionItem` takes `.role(…)`: a row that opens a page can say it is a `.link`
+  (it was B0501, as the node listed no role). Bloom's `GroupedSectionItem` already reads
+  `accessibilityRole`, so a pressed row is a `button` only when it names no role.
+
 ## 2.14.0
 
 ### Added

@@ -1,0 +1,40 @@
+
+export interface ImageMedia {
+  readonly url: string;
+  width?: number | undefined;
+}
+
+export interface VideoMedia {
+  readonly url: string;
+  readonly seconds: number;
+}
+
+export type Media = ({ readonly type: "image" } & ImageMedia) | ({ readonly type: "video" } & VideoMedia);
+
+export function urlOf(media: Media): string {
+if (media.type === "image") {
+return media.url;
+} else {
+return media.url;
+}
+}
+
+export function cover(url: string): Media {
+return { ...{ url: url, width: 640 }, type: "image" as const };
+}
+
+export function clip(video: VideoMedia): Media {
+return { ...video, type: "video" as const };
+}
+
+export function same(a: Media, b: Media): boolean {
+return a === b || (a.type === "image" && b.type === "image" ? a.url === b.url && a.width === b.width : a.type === "video" && b.type === "video" ? a.url === b.url && a.seconds === b.seconds : false);
+}
+
+export function isVideo(media: Media): boolean {
+if (media.type === "video") {
+return true;
+}
+return false;
+}
+

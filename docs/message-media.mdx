@@ -66,6 +66,11 @@ size it is shown rather than cropped off-centre.
 has to take the bubble's radius on the side it touches, or the two draw two arcs
 a pixel apart. Default 16; `message-bubble` passes its own.
 
+Custom attachment controls can call `useMessageMediaHold()` from
+`@oxy.so/bloom/message-media` and pass its callback to their long-press gesture.
+The callback opens the enclosing bubble or context menu. Outside a menu it is
+undefined, so the control can leave that gesture to its parent.
+
 ## `ImageMessage`
 
 ```tsx
@@ -231,6 +236,12 @@ reads the clock renders differently in every test and every timezone.
 Avatar, name, handle, and two EQUAL actions. "Message" and "Add" are the same
 size of decision, and ranking one with a filled button puts a second accent
 surface inside an accent surface. Only the actions are pressable.
+
+A compiled DOM contact card can call `createDOMContactAction(paint)` from
+`@oxy.so/bloom/message-media` for each action. Pass the result of
+`resolveMessageMediaPaint`, append the button's visible label and bind its click
+and message-hold handlers. The button shares its hover fill and focus ring with
+`ContactMessage`.
 
 ## `PollMessage`
 

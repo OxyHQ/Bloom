@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/bloom",
-  "version": "24.4.0",
+  "version": "24.5.0",
   "packageManager": "bun@1.4.3",
   "description": "Bloom UI — Oxy ecosystem component library for React Native + Expo + Web",
   "main": "lib/commonjs/index.js",
@@ -4103,6 +4103,8 @@
   },
   "files": [
     "NOTICE",
+    "packages/bloom-ui/Package.bloom",
+    "packages/bloom-ui/Sources",
     "scripts/migrate-icons-to-remix.mjs",
     "scripts/migrations/unify-bloom-api.mjs",
     "src",
@@ -4399,6 +4401,7 @@
   },
   "overrides": {
     "cross-spawn": "7.1.0",
+    "dompurify": "3.5.0",
     "basic-ftp": "5.2.2",
     "defu": "6.1.7",
     "handlebars": "4.7.10",
