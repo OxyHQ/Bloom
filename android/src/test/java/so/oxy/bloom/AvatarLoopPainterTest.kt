@@ -3,7 +3,7 @@ package so.oxy.bloom
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.os.Looper
+import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
@@ -11,7 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.LooperMode
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -42,20 +42,23 @@ class AvatarLoopPainterTest {
   }
 
   @Test
+  @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
   fun aConcurrentDiskMissPreservesTheFirstSuppliedLoop() {
     val context = RuntimeEnvironment.getApplication()
     val key = "coldput"
     context.cacheDir.resolve("bloom-avatar-loops/" + key + ".loop").delete()
     var supplied: AvatarLoop? = null
-    val prepared = CountDownLatch(1)
-    AvatarLoops.get(context, key) { }
-    AvatarLoops.put(context, key, { frame().also { prepared.countDown() } }) { supplied = it }
-    val main = shadowOf(Looper.getMainLooper())
-    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
-    while (supplied == null && System.nanoTime() < deadline) {
-      main.idle()
-      prepared.await(5, TimeUnit.MILLISECONDS)
+    val completed = CountDownLatch(1)
+    // Both requests originate in the same UI turn. Let its event loop deliver the disk miss
+    // and subsequent cache write just as it does in the app, including cold graphics startup.
+    InstrumentationRegistry.getInstrumentation().runOnMainSync {
+      AvatarLoops.get(context, key) { }
+      AvatarLoops.put(context, key, ::frame) { loop ->
+        supplied = loop
+        completed.countDown()
+      }
     }
+    assertTrue("The supplying host received its callback", completed.await(30, TimeUnit.SECONDS))
     assertNotNull(supplied)
   }
 }
