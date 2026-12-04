@@ -36,6 +36,7 @@ import { useCommonMessages } from '../locale/common-messages';
 
 export interface SheetShellProps {
   material?: 'surface' | 'flat';
+  backgroundFill?: string;
   control: DialogControlProps;
   label?: string;
   header?: React.ReactNode;
@@ -60,6 +61,7 @@ export interface SheetShellProps {
  */
 export function SheetShell({
   material = 'surface',
+  backgroundFill,
   control,
   label,
   header,
@@ -130,6 +132,9 @@ export function SheetShell({
 
   const context = useMemo(() => ({ close, isWithinDialog: true }), [close]);
 
+  const sheetFill = String(
+    StyleSheet.flatten(contentStyle)?.backgroundColor ?? backgroundFill ?? theme.colors.background,
+  );
   const sheetStyle = useMemo(
     () => ({
       maxWidth: 500,
@@ -167,9 +172,7 @@ export function SheetShell({
     return (
       <CenteredCard
         material={material}
-        backgroundFill={String(
-          StyleSheet.flatten(contentStyle)?.backgroundColor ?? theme.colors.background,
-        )}
+        backgroundFill={sheetFill}
         ref={ref}
         onDismiss={handleDismiss}
         accessibilityLabel={label}
@@ -185,9 +188,7 @@ export function SheetShell({
       // Always the panel's tint: the sheet style clears the host's own
       // background, and the sheet would otherwise take that `transparent` as
       // its material's fill and paint no panel at all.
-      backgroundFill={String(
-        StyleSheet.flatten(contentStyle)?.backgroundColor ?? theme.colors.background,
-      )}
+      backgroundFill={sheetFill}
       ref={ref}
       onDismiss={handleDismiss}
       enablePanDownToClose

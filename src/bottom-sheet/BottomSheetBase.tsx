@@ -42,6 +42,7 @@ import { resolveSurfaceTransition } from '../motion/surface-transition';
 import type { Timing } from '../motion/timing';
 import { ScrollBar } from '../layout/ScrollBar';
 import type { WebCssStyle } from '../styles/web-view-style';
+import { surfaceContrastEdge } from '../surface/shared';
 import { SurfacePaint } from '../surface/SurfacePaint';
 import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
 import { SurfaceLevelProvider, surfaceFillVars } from '../styles/surface-levels';
@@ -664,7 +665,6 @@ export const BottomSheetBase = forwardRef(
       return StyleSheet.create({
         handle: {
           ...styles.handle,
-          backgroundColor: theme.isDark ? '#444' : '#C7C7CC',
         },
         sheet: {
           ...styles.sheet,
@@ -712,13 +712,26 @@ export const BottomSheetBase = forwardRef(
         flatSurfaceStyle?.borderBottomRightRadius ?? (detached ? surfaceRadius : 0),
     };
 
+    const handleFill = useMemo(
+      () =>
+        rendered && showHandle && !handleComponent
+          ? surfaceContrastEdge(surfaceFill, colors.text)
+          : undefined,
+      [rendered, showHandle, handleComponent, surfaceFill, colors.text],
+    );
+
     // Publish the sheet's keyboard shared value to the shell so the native
     // shell's keyboard tracker can drive it. Kept stable
     // (shared values are stable refs) so the shell never re-mounts for this.
     if (!rendered) return null;
 
     // Default handle render — used when `handleComponent` is not provided.
-    const renderDefaultHandle = () => <View style={dynamicStyles.handle} />;
+    const renderDefaultHandle = () => (
+      <View
+        testID="bloom-sheet-handle"
+        style={[dynamicStyles.handle, { backgroundColor: handleFill }]}
+      />
+    );
     const handleNode = showHandle
       ? handleComponent
         ? handleComponent()
@@ -915,7 +928,8 @@ export const BottomSheetBase = forwardRef(
                     <SurfacePaint
                       floating
                       fill={paintFill}
-                      shape={{ curve: SURFACE_SHAPES.panel.curve }}
+                      testID="bloom-sheet-material"
+                      geometryStyle={surfaceCorners}
                       radius={surfaceRadius}
                     />
                   </View>

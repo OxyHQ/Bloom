@@ -318,6 +318,11 @@ struct Emitter<'a> {
     dom: Option<dom::DomView>,
     /// What the file imports from the DOM runtime (`@oxy.so/bloom-language/dom`).
     dom_imports: BTreeSet<String>,
+    /// The extern modules' namespaces (`crate::externs`), each to its specifier: a read of
+    /// `__extern0.a` is the name `__extern0$a`, imported alone (`extern_imports`).
+    extern_modules: HashMap<String, String>,
+    /// Per specifier, the names the module reads from it (`a as __extern0$a`).
+    extern_imports: BTreeMap<String, BTreeSet<String>>,
     /// Where the file imports each `.bloom` name from (`FeedPost`: `"../Feed/FeedData.bloom"`).
     bloom_sources: HashMap<String, String>,
     /// Another file's default functions a construction calls (`FeedPost$$default$warningLabels`),
@@ -473,6 +478,8 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             .collect(),
         dom: None,
         dom_imports: BTreeSet::new(),
+        extern_modules: HashMap::default(),
+        extern_imports: BTreeMap::new(),
         own_bindings: HashSet::default(),
         bloom_sources: file
             .imports
@@ -1087,6 +1094,17 @@ impl<'a> Emitter<'a> {
                 ));
             }
         }
+        for (module, names) in &self.extern_imports {
+            let (whole, names): (Vec<&String>, Vec<&String>) =
+                names.iter().partition(|name| name.starts_with("* as "));
+            for ns in whole {
+                out.s(&format!("import {ns} from {};\n", string_literal(module)));
+            }
+            if !names.is_empty() {
+                let names: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
+                out.s(&format!("import {{ {} }} from {};\n", names.join(", "), string_literal(module)));
+            }
+        }
         for (module, names) in &self.type_imports {
             let names: Vec<String> = names.iter().map(|n| crate::nested::js(n).into_owned()).collect();
             out.s(&format!("import type {{ {} }} from {};\n", names.join(", "), string_literal(module)));
@@ -1095,6 +1113,23 @@ impl<'a> Emitter<'a> {
             out.s(&format!("import {};\n", string_literal(&format!("{LANGUAGE}/{family}"))));
         }
         out
+    }
+
+    /// `__extern0.a`, a read of an extern module's package (`crate::externs`): the name
+    /// `__extern0$a`, imported alone from the package. A name that is no JS identifier is read
+    /// from the namespace, imported whole.
+    fn extern_member(&mut self, object: &Expr, name: &Ident) -> Option<Frag> {
+        let ExprKind::Name(ns) = &object.kind else { return None };
+        let specifier = self.extern_modules.get(ns)?.clone();
+        let names = self.extern_imports.entry(specifier).or_default();
+        if is_ident(&name.name) {
+            let local = format!("{ns}${}", name.name);
+            names.insert(format!("{} as {local}", name.name));
+            Some(Frag::at(name.span, local))
+        } else {
+            names.insert(format!("* as {ns}"));
+            None
+        }
     }
 
     /// The family a language modifier draws with, imported for its effect (`families`).
@@ -1160,6 +1195,15 @@ impl<'a> Emitter<'a> {
             "js" => return Frag::default(),
             other => other,
         };
+        // An extern module's package: only the names the module reads are imported, where
+        // they are read (`extern_member`), so a bundler drops the package's other exports.
+        if let ImportKind::Namespace(ns) = &import.kind
+            && crate::externs::is_namespace(&ns.name)
+            && !import.public
+        {
+            self.extern_modules.insert(ns.name.clone(), specifier.to_string());
+            return Frag::default();
+        }
         // `public import { X, Y as Z } from "./M"`: TS's `export { X, Y as Z } from "./M"` (a
         // type as `type X`), and the file's own import of the names besides (`default` is no
         // binding of the file's).
@@ -1951,7 +1995,13 @@ impl<'a> Emitter<'a> {
     // ---- items ------------------------------------------------------------
 
     fn item(&mut self, index: usize, item: &Item) -> Frag {
-        let export = if !item.visibility.exported(self.options.modules) { "" } else { "export " };
+        // An extern module's binding is exported too (`crate::externs::is_binding`), so a
+        // bundler drops it, and the package's names it reads, once nothing reads it.
+        let export = if item.visibility.exported(self.options.modules) || crate::externs::is_binding(item) {
+            "export "
+        } else {
+            ""
+        };
         match &item.kind {
             ItemKind::Struct(s) => {
                 let mut out = self.struct_decl(s, export);
@@ -5732,6 +5782,9 @@ impl<'a> Emitter<'a> {
     /// does, and a lowering that wraps the object reads it once and is `undefined` when it is
     /// `none` (`xs?.isEmpty`, `a?.m.keys`), as Swift's chain is.
     fn field(&mut self, expr: &Expr, object: &Expr, name: &Ident) -> Frag {
+        if let Some(read) = self.extern_member(object, name) {
+            return read;
+        }
         let opt = matches!(expr.kind, ExprKind::OptField(..));
         let res = self.ck.fields.get(&expr.id).cloned();
         // `id.string` of a `@Transparent` struct: the value is its field (`id?.string`: `id`).
@@ -6177,8 +6230,17 @@ impl<'a> Emitter<'a> {
         // A builder passed as a value (`() -> View`): its children, which a stack flattens.
         if info.builder {
             let child = self.ts_type(&Ty::View(None));
+            let params: Vec<String> = c
+                .params
+                .iter()
+                .zip(&info.params)
+                .map(|(p, local)| {
+                    let ty = self.ck.locals[*local].ty.clone();
+                    format!("{}: {}", js_name(&p.name.name), self.ts_type(&ty))
+                })
+                .collect();
             let children = self.children(&c.body);
-            return Frag::join(children, ", ").wrap(&format!("(): {child} => ["), "]");
+            return Frag::join(children, ", ").wrap(&format!("({}): {child} => [", params.join(", ")), "]");
         }
         // `{ _, _ in … }`: each wildcard a parameter of its own (TS refuses a name twice).
         let param_name = |i: usize, name: &str| {
@@ -7491,7 +7553,9 @@ impl<'a> Emitter<'a> {
                     values.push(Frag::join(entries, ", ").wrap("{ ", " }"));
                 }
                 if let Some(trailing) = &call.trailing {
-                    if self.ck.closures.get(&trailing.span).is_some_and(|c| c.builder) {
+                    // A builder of a parameter (`.footer { collapsed in … }`) is a function of it.
+                    if self.ck.closures.get(&trailing.span).is_some_and(|c| c.builder && c.params.is_empty())
+                    {
                         values.extend(self.children(&trailing.body));
                     } else {
                         values.push(self.closure(trailing));

@@ -21,6 +21,21 @@ import type { View } from 'react-native';
 import type { FloatingAnchor } from './types';
 import { useFrameThrottle } from './use-frame-throttle';
 
+/** The IME and pinch/pan can change the visible area without moving the layout viewport. */
+export function observeViewportChanges(schedule: () => void): () => void {
+  const visual = window.visualViewport;
+  window.addEventListener('resize', schedule);
+  window.addEventListener('scroll', schedule, true);
+  visual?.addEventListener('resize', schedule);
+  visual?.addEventListener('scroll', schedule);
+  return () => {
+    window.removeEventListener('resize', schedule);
+    window.removeEventListener('scroll', schedule, true);
+    visual?.removeEventListener('resize', schedule);
+    visual?.removeEventListener('scroll', schedule);
+  };
+}
+
 /**
  * react-native-web resolves a `View` ref to the DOM element itself. Read
  * through the one method needed rather than asserting the whole `HTMLElement`
@@ -157,16 +172,14 @@ export function useAnchorRect(
     //
     // `schedule` is stable for the hook's whole life, so this pair is registered
     // ONCE per open and survives every re-measurement.
-    window.addEventListener('resize', schedule);
-    window.addEventListener('scroll', schedule, true);
+    const unobserveViewport = observeViewportChanges(schedule);
     // The trigger can change size with nothing scrolling or resizing the window:
     // its label's web font lands after the surface opened, its text changes. The
     // surface was placed against the old box, so it is re-measured when the
     // trigger's box (and, under `asChild`, its control's) changes size.
     const observer = virtual ? null : observeSize(ref.current, schedule);
     return () => {
-      window.removeEventListener('resize', schedule);
-      window.removeEventListener('scroll', schedule, true);
+      unobserveViewport();
       observer?.disconnect();
     };
   }, [open, schedule, ref, virtual]);

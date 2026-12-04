@@ -4,19 +4,53 @@
 // `textTertiary`).
 package so.oxy.bloom.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled as markDisabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import so.oxy.bloom.std.Binding
 
 /**
  * `SettingsSection(label) { … }`: a labelled block, Bloom's `SettingsSection`. The heading (the
@@ -67,5 +101,116 @@ fun SettingsSection(
       heading?.invoke()
     }
     content()
+  }
+}
+
+/** The native settings field and its single-choice sheet (settings-select-parts, select/Select). */
+@Composable
+fun <T> SettingsSelect(
+  label: String,
+  selection: Binding<String>,
+  items: List<T>,
+  itemValue: (T) -> String,
+  itemLabel: (T) -> String,
+  compact: Boolean = true,
+  size: ControlSize = ControlSize.md,
+  disabled: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
+  val value = selection.get()
+  val display by remember(items, value, itemValue, itemLabel) {
+    derivedStateOf { items.firstOrNull { itemValue(it) == value }?.let(itemLabel) ?: value }
+  }
+  val enabled = !disabled && LocalFieldControl.current?.disabled != true
+  var open by rememberSaveable(enabled) { mutableStateOf(false) }
+  val geometry = when (size) {
+    ControlSize.xs -> SelectGeometry.xs
+    ControlSize.sm -> SelectGeometry.sm
+    ControlSize.md -> SelectGeometry.md
+    ControlSize.lg -> SelectGeometry.lg
+  }
+  val show = { open = true }
+  val ink = if (enabled) Colors.foreground else Colors.textTertiary
+  Row(
+    modifier
+      .shadow(if (enabled) 1.dp else 0.dp, CircleShape)
+      .background(Colors.surface, CircleShape)
+      .border(1.dp, Colors.input, CircleShape)
+      .clip(CircleShape)
+      .clearAndSetSemantics {
+        role = Role.Button
+        contentDescription = label
+        stateDescription = display
+        if (enabled) onClick { show(); true } else markDisabled()
+      }
+      .clickable(enabled = enabled, role = Role.Button, onClick = show)
+      .heightIn(min = 44.dp)
+      .padding(horizontal = geometry.side.dp, vertical = if (compact) 5.dp else geometry.block.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else geometry.gap.dp),
+  ) {
+    BasicText(
+      display,
+      modifier = Modifier.weight(1f, fill = false),
+      style = rampStyle(geometry.font, ink),
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    SelectChevron(geometry.glyph.dp, Colors.muted)
+  }
+  BloomSheet(open = open && enabled, onOpenChange = { open = it }, label = label) {
+    Text(label, font = Font.title2Semibold, modifier = Modifier.padding(vertical = 8.dp))
+    LazyColumn(
+      modifier = Modifier.selectableGroup(),
+      verticalArrangement = Arrangement.spacedBy(MenuGeometry.rowGap),
+    ) {
+      items(items, key = itemValue) { item ->
+        val option = itemValue(item)
+        val chosen = option == value
+        Row(
+          Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(MenuGeometry.corner))
+            .background(if (chosen) Colors.surface else Color.Transparent)
+            .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton) {
+              open = false
+              selection.set(option)
+            }
+            .heightIn(min = MenuGeometry.rowHeight)
+            .padding(horizontal = MenuGeometry.rowInset, vertical = MenuGeometry.rowBlock),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(itemLabel(item), font = geometry.font, lines = 1, modifier = Modifier.weight(1f))
+          if (chosen) Icon(Icons.check, foreground = Colors.muted, modifier = Modifier.size(MenuGeometry.tick))
+        }
+      }
+    }
+  }
+}
+
+private enum class SelectGeometry(
+  val side: Int,
+  val block: Int,
+  val gap: Int,
+  val glyph: Int,
+  val font: TextStyle,
+) {
+  xs(8, 5, 4, 14, Font.caption1Medium),
+  sm(10, 6, 6, 16, Font.body2Medium),
+  md(12, 7, 8, 18, Font.bodyMedium),
+  lg(16, 10, 8, 20, Font.headlineMedium),
+}
+
+/** The select family's rounded 16-unit chevron. */
+@Composable
+private fun SelectChevron(diameter: Dp, color: Color) {
+  Canvas(Modifier.size(diameter)) {
+    val unit = size.width / 16f
+    val path = Path().apply {
+      moveTo(4f * unit, 7f * unit)
+      lineTo(7.29289f * unit, 10.2929f * unit)
+      cubicTo(7.68342f * unit, 10.6834f * unit, 8.31658f * unit, 10.6834f * unit, 8.70711f * unit, 10.2929f * unit)
+      lineTo(12f * unit, 7f * unit)
+    }
+    drawPath(path, color, style = Stroke(width = 2f * unit, cap = StrokeCap.Round))
   }
 }

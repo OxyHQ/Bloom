@@ -22,7 +22,14 @@ public struct DeckPage: View {
       .description("What the home feed shows.")
       .inset(.sm)
       SettingsSection("Columns") {
-        GroupedSection { GroupedSectionItem("Width") }
+        GroupedSection {
+          GroupedSectionItem("Width")
+            .leadingView(Text("W"))
+            .value("120")
+            .onPress { reset() }
+            .disabled(!sync)
+            .chevron(false)
+        }
       }
       .trailing(Button("Reset") { reset() })
       SettingsSection(none) {

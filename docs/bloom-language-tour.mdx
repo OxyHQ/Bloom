@@ -400,6 +400,7 @@ export default screen(function Home() {
 | --- | --- |
 | `layout(body)`, `screen(body)` | a route file's default export; the body may call hooks |
 | `AppLayout(navigator)` | Bloom's `AppShell` (sidebar, bottom bar, FAB); `.primaryAction()`, `.bottomBar(shown)`, `.panels()` |
+| `AppLayout { content }` | a shell view's: Bloom's `AppShell` around the page it is given, drawn as a screen in its main panel; the page's `.expandedPanel(.main)` fills the row |
 | `Stack(...routes)` | a stack: the native stack on iOS, predictive back on Android, in place on the web |
 | `Sheet(name)` | a route presented as a sheet (the system page sheet on iOS) |
 | `TabView()` | tabs: the system tab bar on iOS, Bloom's pager elsewhere |
@@ -643,7 +644,7 @@ Bloom's everywhere else; the same chain runs on all four.
 
 | | iOS | Android | OxyOS | Web |
 | --- | --- | --- | --- | --- |
-| Glass | Liquid Glass (`expo-glass-effect`, iOS 26), `expo-blur` before | the lens (`@oxy.so/bloom-lens`, Android 13+) | the lens | Bloom `Surface` (frosted) |
+| Glass | Liquid Glass (`expo-glass-effect`, iOS 26), `expo-blur` before | the lens (`@oxy.so/bloom/lens`, Android 13+) | the lens | Bloom `Surface` (frosted) |
 | Menu | SwiftUI `Menu` (`@expo/ui`) | the lens menu | the lens menu | Bloom's menu |
 | Stack | the native stack and navigation bar | predictive back | predictive back | the route in place, document scroll |
 | Tabs | the system tab bar | Bloom's pager | Bloom's pager | Bloom's pager |

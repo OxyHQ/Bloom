@@ -311,16 +311,11 @@ cannot drift; the spec's tests already hold `lensBlur` equal to `LENS_FROST`.
 - A material in a scrolling list is the shared paint, not a live lens: each live lens has a cost
   and the window-drawn lens does not follow the overscroll stretch (`Surface`'s `material` doc).
 
-### Android: once, on the bloom-lens engine
+### Android material engine
 
-- **Reuse, do not rewrite.** `packages/bloom-lens/android/src/main/java/so/oxy/bloom/glassmenu/`
-  (chrome, overlay, motion, render, backdrop, field; about 7,300 lines) is plain Android Views and
-  RenderEffect shaders. Three files touch React Native: `com.facebook.react.R` ids in
-  `motion/GlassGroup.kt` and `chrome/SurfaceNodesHost.kt`, and `ReactFontManager` in
-  `content/GlassMenuContent.kt`. The engine moves into an RN-free Gradle module (its own id
-  resources, a font provider interface) that the React Native package and the Compose runtime
-  both depend on, so one engine serves both. That edit is in `bloom-lens`, agreed with its owners
-  first.
+- `android/lens-engine` contains the Kotlin renderer, backdrop and shaders. The
+  compiled Compose runtime and Bloom's Expo adapter in `android/lens-expo`
+  share this engine. Both Gradle projects ship inside `@oxy.so/bloom`.
 - `bloomMaterial` and `BloomSurface` are the only Compose code that touches the engine: the lens
   surfaces through `AndroidView` (`GlassChromeView`, `SurfaceNodesView`), groups through
   `GlassGroup`, menus through `GlassMenuOverlay` / `GlassMenuSession` with the same `records/`
@@ -387,11 +382,25 @@ A natively compiled `.bloom` screen runs inside today's React Native app as one 
 - **Marking (experimental).** `.module("FeedIsland", native: .island)` in `Package.bloom`. It is experimental until #1067 lands and `bloom-native` ships in the compiler's platform packages: 1.9.0 has no native backend, so a build with islands asks for `BLOOM_NATIVE`. The island is the view
   named after its module (`FeedIsland`): its `Codable` props are its data, and each event prop
   (`(T) -> Void`) an intent. State lives native.
+- **Host content on iOS.** A host advertising `hostContentSlotsVersion: 1` accepts
+  `hostContentSlots` and an ordered set of native children on `BloomIsland`. A compiled
+  view can place each of those children once using a `BloomHostedSlot` value with
+  `index`, `width` and `height` in points. Use a stable React key for each child and
+  send its measured dimensions when its content or available width changes. The native
+  view keeps its responders, accessibility and state when its SwiftUI position changes.
 - **The host side.** The stdlib's `Island(name, props:, onEvent:)` (`stdlib/Bloom/Island.bloom`)
   over `extern native "BloomIsland"`: the component `BloomIsland` with `island: String`, `props:
   String` (the props as one JSON object) and `onIslandEvent: { name, payload }` (the event prop's
   name, the value's JSON). JSON text crosses for the first islands; a typed Fabric event per
   island can come later, if a measurement asks for it.
+- **Android hosted views.** A typed adapter can register a compiled layout with
+  `IslandRegistry.register(name, adapter)`. Compile its normal module with
+  `bloom-native emit --target kotlin-compose --library --module <module> <project> --out <kotlin-sources>`.
+  A host setting `hostContentSlots` passes its existing Fabric children in a stable order and sends
+  each child's index and measured dimensions in dp. A view parameter can then render
+  `BloomHostedSlot(index, width, height)`. Compose places the original Android view, retaining its
+  callbacks and accessibility tree. The view manager advertises `hostContentSlotsVersion: 1`;
+  a consumer that also needs intrinsic measurement checks both capability versions.
 - **Keyed islands** (`islandKey`, #1080). A host with a key draws that key's one shared
   composition (`IslandSlot`), kept for the React instance: it lives in the host attached last and
   goes back to the host before when that one leaves, so an island mounted early out of sight (at
@@ -439,7 +448,7 @@ A natively compiled `.bloom` screen runs inside today's React Native app as one 
   `emit`. `bloom build android` (#1074) generates `:bloom-islands`: the islands' Kotlin and the
   runtime (`bloom-native emit --module <islands> --std JSON,Core --runtime`), `IslandRegistry`
   (`Map<String, @Composable (String, (String, String) -> Unit) -> Unit>`), `BloomIslandView` and
-  the `BloomIslands` module. When the app links `@oxy.so/bloom-lens` with its engine project
+  the `BloomIslands` module. When the app links `@oxy.so/bloom` with its bundled engine project
   (#1083), `:bloom-islands` depends on `:oxy.so-bloom-lens-engine` instead of the engine's
   sources, so the engine is in the app once. **iOS:** a Fabric component hosting a
   `UIHostingController`, with the same props, module and events.
@@ -472,6 +481,26 @@ fully native host (ADR 0004) gives Kotlin a screen of its own:
   a `CoroutineExceptionHandler`); a failure disposes that child, reports `onError`, and the parent
   draws `fallback`, whose `retry()` creates a new child. A crash in a measure or draw pass would
   still need the host's handler.
+
+
+### Building an Apple island
+
+The Swift backend reads the checked `.bloom` module. From the compiler workspace, build a standalone Swift package with its generated SwiftUI view and the `Bloom`, `BloomTheme` and `BloomUI` runtimes.
+
+```sh
+cargo run --locked -p bloom_native --bin bloom-native -- emit \
+  --target swiftui /path/to/package --module ComposerSuggestions \
+  --swift-package /path/to/build/CompiledSuggestions
+swift build --package-path /path/to/build/CompiledSuggestions
+```
+
+Declare `.module("ComposerSuggestions", native: .island)` in `Package.bloom` for a JSON host. In a Swift application, call the generated `ComposerSuggestions__register()` before mounting `BloomIslandController`.
+
+For a React Native app that uses CocoaPods and Fabric, the generated `ReactNative` directory is an autolinkable local dependency. It includes the React Native codegen specification, podspec and registration bridge for the package’s islands. The podspec adds local SwiftPM products using React Native’s `spm_dependency` helper. Run `pod install` from the app’s iOS directory after generating the package.
+
+The `BloomIslands` module exposes `directEventVersion` and `registeredIslands` so an app can detect which views a binary contains. Pass the island name, JSON props, `themeScheme` and JSON `themeColors` to the `BloomIsland` view. Each view delivers `onIslandEvent` with its own event `name` and JSON `payload`. Older keyed subscribers can still receive `BloomIslandEvent` when the view has an `islandKey`.
+
+On a Mac with Xcode, an installed iPhone simulator and XcodeGen, `crates/native/scripts/test-swiftui-island.sh` builds and taps a generated list, reorders its rows and tests a second host in the same screen. The backend and Foundation runtime originate in [Nate Isern’s SwiftUI implementation](https://github.com/OxyHQ/Bloom/pull/1076).
 
 ## Conformance
 

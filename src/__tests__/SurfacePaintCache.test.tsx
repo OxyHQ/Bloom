@@ -3,38 +3,60 @@ import { render } from '@testing-library/react-native';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { SurfacePaint } from '../surface/SurfacePaint';
 import { resolvedStyle } from './support/rendered-style';
-const original = Platform.OS;
+
+jest.mock('expo', () => ({
+  requireNativeView: (name: string) => name,
+  requireOptionalNativeModule: (name: string) => (name === 'BloomLensSurface' ? {} : null),
+}));
+
+const original = { os: Platform.OS, version: Platform.Version };
 afterEach(() => {
-  Platform.OS = original;
+  Platform.OS = original.os;
+  Object.defineProperty(Platform, 'Version', { configurable: true, value: original.version });
 });
-it('caches only Android decorative material and delivers changed paint and geometry to the same native view', () => {
+
+it('reuses the same Android Lens and updates its paint and geometry without an extra cached texture', () => {
   Platform.OS = 'android';
+  Object.defineProperty(Platform, 'Version', { configurable: true, value: 35 });
   const fixture = (mode: 'light' | 'dark', fill: string, radius: number, material = true) => (
     <BloomThemeProvider mode={mode} fonts={false}>
       <SurfacePaint testID="paint" fill={fill} radius={radius} rim={material} sheen={material} />
     </BloomThemeProvider>
   );
-  const tree = render(fixture('light', '#eeeeee', 12));
-  const originalView = tree.getByTestId('paint');
-  const before = resolvedStyle(originalView.props.style);
-  expect(originalView.props.renderToHardwareTextureAndroid).toBe(true);
-  expect(originalView.children).toHaveLength(0);
+  const nativeType = 'BloomLensSurface' as never;
+  const tree = render(fixture('light', 'rgba(238, 238, 238, 0.4)', 12));
+  const pane = tree.getByTestId('paint');
+  const host = tree.UNSAFE_getByType(nativeType);
+  expect(pane.props.renderToHardwareTextureAndroid).toBeFalsy();
+  expect(host.props).toMatchObject({
+    colorScheme: 'light',
+    cornerRadius: 12,
+    triggerConfig: { tintColor: 'rgb(238, 238, 238)', tintOpacity: 0.4, rim: 1, shine: 1 },
+  });
   tree.rerender(fixture('dark', '#202020', 24));
-  const updated = tree.getByTestId('paint');
-  expect(updated).toBe(originalView);
-  const after = resolvedStyle(updated.props.style);
-  expect(after.backgroundColor).toBe('#202020');
-  expect(after.borderRadius).toBe(24);
-  expect(after.boxShadow).not.toBe(before.boxShadow);
+  expect(tree.getByTestId('paint')).toBe(pane);
+  expect(tree.UNSAFE_getByType(nativeType)).toBe(host);
+  expect(host.props).toMatchObject({
+    colorScheme: 'dark',
+    cornerRadius: 24,
+    triggerConfig: { tintColor: 'rgb(32, 32, 32)', tintOpacity: 0.72, rim: 1, shine: 1 },
+  });
   tree.rerender(fixture('dark', '#202020', 24, false));
-  expect(tree.getByTestId('paint').props.renderToHardwareTextureAndroid).toBe(false);
+  expect(tree.UNSAFE_queryAllByType(nativeType)).toHaveLength(0);
+  expect(resolvedStyle(tree.getByTestId('paint').props.style)).toMatchObject({
+    borderRadius: 24,
+    backgroundColor: '#202020',
+  });
 });
-it('does not request Android texture allocation for iOS paint', () => {
+
+it('keeps a hardware texture out of iOS fallback paint', () => {
   Platform.OS = 'ios';
   const tree = render(
     <BloomThemeProvider fonts={false}>
       <SurfacePaint testID="paint" fill="#fff" />
     </BloomThemeProvider>,
   );
-  expect(tree.getByTestId('paint').props.renderToHardwareTextureAndroid).toBe(false);
+  const paint = tree.getByTestId('paint');
+  expect(paint.props.renderToHardwareTextureAndroid).toBeFalsy();
+  expect(paint.children).toHaveLength(0);
 });

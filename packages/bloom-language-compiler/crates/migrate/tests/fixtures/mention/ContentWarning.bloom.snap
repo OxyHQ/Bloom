@@ -62,7 +62,7 @@ public struct ContentWarning: View {
             RawText(text).foreground(.foreground).font(.md).weight(.semibold).lines(3)
           }
         }
-        .flex("1")
+        .flex(.one)
         .shrink(.normal)
         .spacing(.xxs)
         VStack { RawText(show).foreground(.onPrimary).font(.sm).weight(.semibold) }

@@ -1,5 +1,464 @@
 # Changelog
 
+## 1.23.0
+
+### Compatibility
+
+- `QueryCache.shared.update(where:)` runs on `@oxy.so/bloom-data` 0.6.0's
+  `QueryCache.updateWhere`: an app that calls it needs `@oxy.so/bloom-data` 0.6.0 or later.
+  Nothing else needs a newer `@oxy.so/bloom-data`.
+
+### Added
+
+- Kotlin: an app's `length` and `corner` tokens (`defineTokens`). A length of points or a corner
+  is a `Dp`, a percentage a `LengthFraction` that a frame's width or height fills
+  (`fillMaxWidth(0.48f)`). A token named by no identifier (`"48%"`, `"13"`) gets a name the JVM
+  takes (`_48pct`, `_13`), and `t.length["48%"]` reads it.
+- `bloom migrate [--write] [--report] [--print] [--jobs N] <paths…>`: moves embedded-language
+  `.tsx` modules to Bloom 2.0 `.bloom` files (ADR 0002, phase D). It covers views, screens and
+  routes, a file's TS imports kept in migration mode, className through the codemod's table, and
+  `toElement`/`Embed` from the language's core entry. This is the `bloom_migrate` crate.
+- `--write` writes every module that migrated or needs review (`// bloom: review` markers) as
+  `X.bloom` and `X.d.bloom.ts`, then removes `X.tsx`. Every file is written and read back before
+  any TS is removed. A file that cannot be read or written is refused on its own, and the rest of
+  the batch goes on. After writing, a module that does not check against the batch's `.bloom`
+  modules is migrated once more. If a route still does not check, it goes back to its TS, refused.
+  Any other module stays written, with a warning.
+- Only `.tsx`/`.ts` modules are migrated. A `.bloom`, `.d.ts` or `.d.bloom.*` file named on the
+  command line is skipped. `--write`, `--report` and `--print` are rejected on other commands, and
+  `--check` is rejected without `--from 0.x`. `--report` lists what stays TS and why.
+- A `Codable` struct's `@jsNull` field (`@jsNull let deletedAt: Date?`, TS's `Date | null`) is
+  `null` on the wire: its derived encoder writes `none` as `null` rather than leaving the key out
+  (the standard library's new `Optional.encodeNull`), and `null` or an absent key decodes as `none`.
+  The encoder reads the field's TS `null` as `none` first, so the emitted TS type-checks.
+- Kotlin: another module's static function passed as a value (the standard library's
+  `Double.decode` a derived `Codable` hands to `Optional.decode`) is a function reference
+  (`::Double__decode`), which kotlinc requires.
+- `Color(hex: "#8b5cf6")` and SwiftUI's `Color(red:green:blue:opacity:)`: an app's own colour
+  wherever a colour goes, on the TypeScript backend, the DOM renderer and Kotlin (Compose's
+  `Color`). Written out it is a constant, and a hex that is none or a channel outside 0 to 1 is
+  B0502. A `Color` property is `InkToken` in TypeScript and Compose's `Color` in Kotlin.
+- `Deferred(after: preloadTagField()) { FeedBuilder(…) } placeholder: { Shell() }`: the placeholder
+  stays until the lazy views in the content have loaded and the pending value (a TS promise or a
+  Bloom `async` call) has settled, a rejection included; it is started once per mount. On TS it is
+  the runtime's `DeferredAfter`; on Kotlin a Bloom `async` call runs in a `LaunchedEffect` and the
+  placeholder is drawn until it is done (a TS promise there is reported). `after:` of anything
+  else is B0614. Without `after:` the output is unchanged.
+- `@discriminator("type")` on an enum whose cases each hold one struct: a flat tagged union, as
+  TS and JSON write one. TS's type is `({ type: "image" } & ImageMedia) | …`, a case is built
+  `{ ...media, type: "image" }` and matched by its tag with the value bound as the struct. A
+  `Codable` one decodes the struct of the tag's case from the same object and encodes the struct's
+  fields with the tag (the standard library's new `jsonTagged`). A case that holds no single struct
+  is B0106, a struct field named as the tag B0217. Natively the enum is unchanged (a sealed class);
+  only its codec is flat.
+- `import lazy { ComposeScreen } from "./ComposeScreen"`, `Deferred { ComposeScreen(…) }
+  placeholder: { … }` and `preload(ComposeScreen)`: a view whose module loads when it is first
+  drawn or preloaded. On TS each name is one `lazyView(() => import("./X").then((m) => m.X))` (a
+  plain `import()`, no static import), `Deferred` is React's `Suspense`; on Kotlin the view is a
+  static call, `Deferred` draws its content and `preload` does nothing. A lazy view drawn outside
+  a `Deferred` or used as a value is B0612, a lazy import of a non-view B0611, `preload` of
+  anything else B0613; the DOM renderer reports it (B0960). The formatter and the tree-sitter
+  grammar read `import lazy`.
+- A `Codable` type's `JSONValue` field (`[String: JSONValue]`, `[JSONValue]`, `JSONValue?`) is
+  free-form JSON, coded as it is: the standard library's `JSONValue.self` decodes and encodes any
+  value unchanged (TS's `unknown`, Kotlin's `Any?`). On Kotlin, a derived coder passes a standard
+  library decoder as a function reference (`::JSONValue__decode`) even when the standard library is
+  not emitted beside the module.
+- `navigate("/search", q: text, replace: true)`: `replace` is a Bool option, never a route parameter
+  (no B0702). It is emitted as the runtime's third argument.
+- The standard library's `canDismiss() -> Bool`: whether `dismiss()` has somewhere to go back to.
+  On an expo-router app that registers no `NavigationStack`, `dismiss()` and `canDismiss()` are
+  expo-router's `router.back()` and `router.canGoBack()`; before, they threw "no NavigationStack
+  is mounted".
+- `push(href: "/post/42")` and `replace(href:)`: an app of expo-router's file routes moves to a
+  path. TS calls the language router's `push` and `replace`, imported under names of the
+  compiler's so a file's own `push` import stays its own; Kotlin moves the runtime navigator
+  (`Environment.navigator`, read where the view draws), opening an `http(s)` URL with
+  `Environment.openUri`. The standard library's `push(route)` of a `Routable` enum is unchanged:
+  the label tells them apart, and a function of the file's own taking an `href:` wins. The DOM
+  renderer reports it.
+- `QueryCache.shared.update(where:) { (value: T) in … }` (Data.bloom): changes every cached key the
+  predicate takes that holds a value, such as each copy of a profile under its several keys. `none`
+  from the change leaves that key alone, a paged key is skipped, and the predicate must pick keys
+  of one type. In a `Mutation`'s `optimistic:`, a throw restores every key it changed. It works on
+  TypeScript and on Kotlin, and a shared data-conformance scenario (`update-where`) holds both to
+  the same output.
+- `Redirect(to: href)`: a view that draws nothing and, when it appears, replaces the route on
+  screen with the path (expo-router's `<Redirect href>`). TS draws the language router's
+  `Redirect` (a deck panel's own on the web), imported under a name of the compiler's so a file's
+  own `Redirect` import stays its own (and is what `Redirect` names there); Kotlin replaces the
+  route from a `LaunchedEffect(Unit)` through the runtime's `Environment.navigator`, which the
+  Kotlin runtime has yet to provide. A call without one `to:` is B0207; the DOM renderer reports it.
+- SwiftUI's `.rotationEffect(.degrees(a))`, `.radians(r)`, `.zero` and `anchor:`: the language's
+  `.rotation` in degrees (a token when written out as one: `.degrees(45)` is `"45"`) and the
+  chain's `.anchor`. Kotlin draws `.rotation` and `.rotationEffect` now (`bloomRotation`, a turn
+  of the draw layer about the anchor), where it drew neither; so does the DOM renderer (CSS's
+  `rotate` and `transform-origin`).
+- `.onScreenFocus { }` and `.onScreenBlur { }` at the end of a view's body: the screen's focus
+  effect and its cleanup, run each time the screen comes into focus and each time it loses it
+  (the latest body, never a stale one). TS calls the language router's `useScreenFocus`; Kotlin
+  the runtime's `ScreenFocusEffect`, which the Kotlin runtime has yet to provide. The formatter
+  keeps them as written; the DOM renderer reports them.
+- `Slot()`: where a layout draws the route below it, with no navigator of its own (expo-router's
+  `<Slot />`), anywhere in a layout's body (`VStack { Header(); Slot() }`). TS draws the language
+  router's `Slot` (a deck panel's own on the web), imported under a name of the compiler's so a
+  file's own `Slot` import stays its own; Kotlin calls the runtime's `Slot()` composable, which the
+  Kotlin runtime has yet to provide. A call with arguments is B0207; the DOM renderer reports it.
+- `Bloom.Illustration`: SVG art as a typed tree in the standard library (groups with a transform
+  matrix and a clip, paths filled and stroked with a solid colour or a user-space linear gradient,
+  colours blended `strength` percent towards a theme role: `surface` is `primaryLight`, `vivid`
+  is `vivid` (else `tint`), `secondary` is `secondary`), drawn by `IllustrationView(art, size:)`
+  with react-native-svg on TS, painted once per theme. The DOM renderer reports it (B0960).
+- `bloom gen illustrations <dir>… --out <dir> [--check]`: one `.bloom` view per SVG (an `.svg`, or
+  an app's `.svg.json`), `<Name>Illustration(size:)`, each its own module so a web build loads only
+  the art it draws. Art outside the subset fails, naming the file, the element and the attribute.
+- Per-module manifests: with `.modules(in: "Sources")` among a package's targets, every
+  `Sources/<Name>/Module.bloom` (`let module = Module(dependencies: ["MentionCore"], native:
+  .island)`, `.module`'s labels without the name) declares module `<Name>`, read into the same
+  target list as `Package.bloom`'s own. Adding a module adds a file and never edits
+  `Package.bloom`. `.app(…, dependencies: .everyModule)` depends on every module of the package.
+  Imports are checked against each `Module.bloom`'s `dependencies:` (B0802), cycles across the
+  files are B0805, a module declared both in `Package.bloom` and in a `Module.bloom` is B0813, and
+  an unknown module's B0801 suggests creating its `Module.bloom`. `bloom check`/`build`, the IR,
+  the native host and its islands, the Metro and Jest transformers (their cache keys hold every
+  `Module.bloom`) and the language server (it watches `**/Module.bloom` and rebuilds the graph)
+  read the merged graph. `Module.bloom`, like `Package.bloom`, is a manifest and never a module
+  source. A manifest without `.modules(in:)` reads as before.
+- `bloom patch` refuses a view body that draws more than the store build's Bloom VM can draw yet (P043): a node or modifier its view driver doesn't perform, a hook, an embedded view or an environment read. Such a body would trap on the device. The Kotlin VM draws `Text`, `Spacer`, `HStack`, `VStack`, `.padding` and `.spacing` so far.
+- `bloom migrate --write` keeps a route's file under an app's `app/` (the nearest ancestor named
+  `app` beside a `Package.bloom`) as the one line Expo Router finds,
+  `export { default } from './<name>.bloom';`, instead of deleting it: Expo Router discovers
+  `.[tj]sx?` files only, so a written route stayed on the web app. A platform's file keeps its
+  suffix (`deck.web.tsx` re-exports `deck.web.bloom`); a test under `app/**/__tests__` is no route.
+- Deep links on the Kotlin native host.
+  - `App(links: ["mention.org", "www.mention.org"])` in Package.bloom lists the web hosts whose
+    `https` addresses the app opens.
+  - `bloom-native --android-project` writes an `ACTION_VIEW` filter for each of `schemes:`, and one
+    verified filter (`autoVerify`, Android App Links) for those hosts.
+  - Each `Routable` enum gets the way back from a path to a route (`/p/42` is `.p(id: "42")`).
+  - `Navigation.open(uri)` opens that route: at a cold start as the stack starts, and over the
+    screen in front while the app runs. The generated activity calls it.
+- The Kotlin runtime holds a view's handle: `BloomRef<H>` is the `ViewRef` a parent remembers,
+  whose `current` (not snapshot state, as React's `ref.current`) the child view sets while it is
+  composed through `BindHandle(ref, handle)` and clears when it leaves. The compiler's Kotlin emit
+  for `ViewRef`, `.ref(r)` and `@Forwarded` builds on it.
+- `Button.linkTone(.primary | .secondary | .text)` on Kotlin: a plain button drawn as a link, as
+  Bloom's `resolveLinkButtonPalette` paints it. Its label takes the primary colour, the secondary
+  text or the text colour, with no fill, and a pressed text link turns to the secondary text.
+  It needs `.style(.plain)`, and a `.tint(…)` beside it wins, as on React Native. Like on React
+  Native, it is never underlined on a phone. The emitter used to write `Tokens.secondary`, which
+  kotlinc rejected; it now writes `LinkTone`. The new golden is `button_link_tone`.
+- The Kotlin backend draws `Card` as Bloom's card on Android: the surface layer's fill (the card
+  colour on the page, the next surface up inside another surface) as the material, with its rim
+  when it has no border; the style's defaults (`solid` raised at shadow-s, `outline` a 1 border,
+  `subtle`, `plain` with no fill) and `.outline()` / `.elevation()` over them; `.radius()` (the
+  card's 20 by default; `panel` and `concentric` are that on a phone); its padding inside its fill
+  and border; `.clipped()` clipping the content to the corner; the content a column, or a row with
+  `.axis(.horizontal)`, `.spacing()` apart. A tone other than `neutral`, the `floating` elevation, `.align`, `.justify` and
+  `.cornerCurve` are reported as not drawn yet.
+- Kotlin: `DialogHost`, the host's dialogs for the standard library's `confirm` and `alert`. An
+  Android app that compiles `Dialogs` has it at its root: each awaited call shows Bloom's centred
+  card (the title, the message, the buttons stacked full width, in the locale's words unless the
+  caller names its own), the newest on top. Confirm answers true; cancel, the backdrop and back
+  answer false; a cancelled caller's dialog closes.
+- `Grid(cells…)` on Kotlin, drawn as Bloom's `ResponsiveGrid`. Its cells sit in equal columns:
+  as many as fit at `.minCellWidth` (320) and `.spacing` (16) apart, up to `.columns` (2) and the
+  cell count, and at least one. With `.flow(.rows)`, cells fill rows that are as tall as their
+  tallest cell (`.stretchItems()` draws each cell at that height). With `.flow(.columns)`, there is
+  one stack per column. The cells may be a list (`Grid(xs.map { x in … })`), which the backend
+  draws as a loop over it. Mention's `ContentSkeleton` uses it. The column count is held on the JVM
+  to ResponsiveGrid's rule (`scripts/grid-columns-conformance.sh`).
+- Kotlin draws `IconCircle(.glyph)`, as Bloom's React `IconCircle`: the glyph in the primary ink on
+  the primary-subtle disc, 64 across (52 at `.size(.lg)`), the glyph at its icon size. A frame from
+  the caller sizes the disc. A caller's `.corner` does not yet replace the disc's round shape.
+- Kotlin, for Mention's feed controls:
+  - `.corner(.infinite)` draws a capsule (the corner scale's `full`, `Corner.infinite`).
+  - A `Bool` variant (`.when(cond, { v in v.background(…).zIndex(…) })`) reads a token written as
+    text (`"background/80"`, `"floating"`) as the modifier's token; a number written as text
+    (`"384"`) is still reported.
+  - `Button { Icon(.arrowUp); Text(…) }.onPress(f)` draws its trailing closure as its content, side
+    by side 2 apart, as React Native's button lays its children. Before, the closure was passed as a
+    second `onPress`.
+  - `.flex("1")` (and `auto`, `grow`) is a weight in its stack; `initial` shrinks.
+  - The `close` and `arrowUp` glyphs are drawn.
+  - A background written after the view's corner is drawn in the corner's shape, as React Native
+    rounds a view's background whatever the order.
+- The Kotlin runtime has a navigator: `BloomNavigator` (the back stack as app paths, with `push`,
+  `replace` and `back`), `LocalNavigator`, which the host provides at its root, and
+  `BloomPathNavigator` / `rememberPathNavigator()` over a snapshot-state stack, or
+  `BloomRouteNavigator` over an app's own stack (its emitted `Navigation`).
+  `Environment.pathname` (expo-router's `usePathname()`) and `Environment.navigator` (what
+  `Redirect(to:)` replaces through) read it. Outside a navigator the path is `/` and every move does
+  nothing. Moves run on the main thread's next turn, so a redirect in a screen's first frame never
+  edits the stack mid-composition; a link with a scheme is opened outside the app.
+- The Kotlin backend gives `.onBack(action)` the platform's BACK (Android's button and gesture):
+  while `action` is set, BACK runs it; `none` leaves BACK to an outer view's `.onBack`, then the
+  navigation host's Back, then the activity, which leaves the app. The innermost `.onBack` wins.
+  A host that keeps covered screens composed provides the runtime's `LocalBackInFront` as `false`
+  for them, so a covered screen does not take BACK from the one in front. In an island, React
+  Native's screen still handles BACK, as before. On the native host, the screen's root view's
+  `.onBack` is also the header's back arrow; an inner view's (a confirmation box) is only BACK.
+- The Kotlin runtime takes what Mention's native profile draws with:
+  - `Image(source, alt, contentFit, onError)`. `alt` names the picture to accessibility, and an
+    empty `alt` leaves it decorative. `onError` hears a load that failed, with its message; an
+    HTTP failure reads "status code: 404", as Glide words it, so `classifyImageFailure` can read it.
+  - `ProgressView(foreground:)`, which colours the arc.
+  - `Pasteboard.general` on Android's `ClipboardManager`, through the externs of the standard
+    library's `Pasteboard` module (`--std Pasteboard`), as Bloom's own `BloomPasteboard` module
+    reads and writes it.
+- The Kotlin runtime has `ScreenFocusEffect` (what `.onScreenFocus` and `.onScreenBlur` compile to,
+  expo-router's `useFocusEffect`): its block runs each time the screen comes into focus (it is the
+  screen in front, `LocalBackInFront`, and the app is resumed) and is cancelled when it loses focus,
+  so an `.onScreenBlur` body runs then. Outside a navigation host a screen is focused while the app
+  is resumed.
+- On Kotlin, a screen's `.footer { … }` draws at the screen's foot, and the content keeps its height clear. `.replacesBottomBar()` hides the app's bottom bar while that screen is in front. Mention uses them for its signed-out "Don't miss what's happening" banner.
+- On Kotlin, `.headerPlacement(.overlay)` starts a screen's content under the floating header. A `VirtualList`'s `.headerContent` rises under it, the way a profile's banner does.
+- On Kotlin, `Button(…).inverted()` takes the theme's text colour as its fill and the background as its label, as Bloom's `inverted` does: the banner's "Create account".
+- Bloom's share on Kotlin: `shareUrl(ShareUrlInput(url, title, message))` and the composable
+  `useShare()` (Bloom's `shareUrl` and `useShare`) send a link through Android's chooser, as
+  React Native's `Share.share` does: `ACTION_SEND` of plain text, the link after any message, the
+  title as the subject. Where no chooser can start, the link goes to the clipboard (`Copied`); the
+  outcome is Bloom's `ShareOutcome`. A native host passes it to a screen's `onShare`.
+- The Kotlin runtime has `Slot()` (expo-router's `<Slot />`): a layout draws the route below it
+  there, the child route in front, which the host provides in `LocalSlotContent` around each layout
+  it draws. Outside a host (a preview, a test host) it draws nothing. A Kotlin build of a layout
+  with `Slot()` no longer fails at kotlinc.
+- Kotlin: a run of a Text takes `.font` (its size, and the token's weight when the run sets none)
+  and `.background` (a highlight behind its glyphs), as PostItem's thread chip
+  `Text(" 1/3 ").font("11").background(.surface)` does. A run's `.corner` and `.label` draw
+  nothing on Android, where React Native's nested Text ignores a radius and has no label of its
+  own; they are no longer reported as not covered.
+
+### Changed
+
+- `bloom migrate --from 0.x` writes a view's `effect` members as 2.0's modifiers on its body.
+  An effect whose `id:` is any integer literal, or `()`, runs once and becomes `.onAppear { … }`,
+  with each top-level `defer` as `.onDisappear { … }`. When a `defer` reads a local of the
+  effect, the effect becomes one `.task { … }` that waits for its cancellation. `effect(id: x)`
+  becomes `.task(id: x) { … }`, its `defer` running when the task is cancelled. A debounce
+  (`setTimeout` cleared by its `defer`) becomes `sleep(for:)` before the work.
+- An `effect` with no `id:` re-runs for what it reads, which no modifier can say, so it stays as
+  it is. The one exception is the reset `if seen != v { seen = v; … }`, which becomes
+  `.onChange(of: v)` when `seen` starts as `v` and nothing else writes it (`.onChange` does not
+  run on mount, and in that case neither did the reset).
+- Rebuilt bodies keep their comments. The notes give the line as written. Effects whose rewrites
+  would overlap stay as they are, with a note.
+- `bloom migrate --from 0.x` keeps a `@jsOptions` function's parameter labels, and writes a view's
+  value refs (`@ref x = v`) as 2.0's `@State` of a `Ref(v)` read as `x.value`, interpolations
+  included. A ref handed to a host view (`.ref(field)`, `.inputRef(field)`) becomes its
+  `ViewRef<T>()`. A view where a binding shadows one of its value refs stays 0.x, with a note.
+- A Bloom struct passed where a TS module's own struct type is taken (`scheduledDate(post)`, with
+  a shared types package's `Post`) is no longer B0201 when it has each field TS requires but one
+  of a type Bloom reads as another (a TS enum, a tuple): it is emitted `(post satisfies Post)` and
+  TypeScript checks it (`bloom check --tsc` reports tsc's error at the `.bloom` span). The same
+  holds for a TS value fit to a Bloom struct: its copy is emitted `satisfies` the struct. A
+  required field that is missing stays B0201, which now names it (`it has no \`id\``).
+- `bloomc migrate` takes up a module that imports a `.bloom` module (a route drawing its screen as
+  JSX, `import { WelcomeScreen } from '@/components/WelcomeScreen.bloom'`), as it does one that
+  imports `@oxy.so/bloom-language`. Such a route was skipped without a line in the report.
+- The Kotlin runtime's window glass draws the page under it once a frame per band (a run of glass
+  surfaces sharing rows, such as a tab bar and its button) and every glass in the band blurs that
+  layer, where each glass drew the page again into its own layer. It warms the GPU's programs
+  before a fling needs them: the page drawn into a layer as it fills, and the feed's draw families
+  (images, rounded and circular clips, gradients, strokes, text, emoji) drawn once into a small
+  layer as the page first shows, both invisible. On the Pixel 8a, Home's fling jank on a cold
+  install is level with the island feed's (0.91% and 0.98% against 0.65% to 1.06%).
+- A `Routable` case's path segment is now its name in kebab-case: `case trendGraph` is
+  `/trend-graph`, where it used to be `/trendGraph`. One-word names are unchanged.
+  - This applies to every router table: the Bloom router, the Expo file routes, the tab bar's
+    hrefs, and the Kotlin host.
+  - No shipped app has a multi-word `Routable` case (core27 checked every Oxy repo).
+- An Optional last associated value may be left off a path. `case search(query: String?)` matches
+  both `/search` and `/search/<query>`:
+  - `href` leaves off a `none`;
+  - a link without the segment reads `none`;
+  - the Expo path writes both route files.
+
+  Every other value stays required.
+
+### Performance
+
+- Kotlin: `Character`'s `isLetter`, `isNumber`, `isWhitespace`, `isUppercase`, `isLowercase` and
+  `isPunctuation` read the code points' general categories instead of matching a regex on every
+  call. They give the same answers: a new JVM check compares them with the regexes for every
+  Unicode scalar. Code that tests text one character at a time, such as a feed row's linkify,
+  no longer runs a regex match per character.
+- Kotlin: a view's `static let` is built once, as its top-level constant (`Card__fallback`); the
+  composable names it, where it used to rebuild the value on every recomposition (an
+  `Illustration`'s whole drawing tree, each frame it recomposed). (Its code already shipped in 1.22.0, whose notes left it out.)
+
+### Documented
+
+- The spec's interop rule says a passed-through TS value's value semantics assume TS does not
+  change the object in place after handing it over, and the emit golden pins that a list read
+  from it and written in place is copied first.
+
+### Fixed
+
+- A labelled stack on Android exposes its accessible name alongside its tap action. Stacks and icons keep their test identifiers on the native element. The filled location pin can be used in a native location preview.
+- `await field?.save() ?? false` compiles: as in Swift, the `await` covers the whole expression,
+  so an optional chain's async call is awaited where it is and reads as `Bool?`. It was B0201
+  ("expected `async Bool?`, found `Bool`") on the default, so a view handle's async method needed
+  an `if let` around it.
+- `bloom build android` bundles again when only an `EXPO_PUBLIC_*` variable (or `NODE_ENV`)
+  changed: the bundle task takes the public environment as an input. Gradle does not track the
+  environment, so a flag flipped alone left `createBundle…JsAndAssets` UP-TO-DATE and the APK
+  shipped the JS built with the old value.
+- `update({ goldReputationCheck })` where a TS function takes a value (an object type, read or
+  not, or a generic's `T` such as a mutation's variables) is B0201, "`{ goldReputationCheck }` is
+  a closure, not an object", whose help names the record literal Bloom takes there,
+  `{ goldReputationCheck: goldReputationCheck }`. A generic `T` took the closure silently, and an
+  object type Bloom reads reported only the function type's mismatch.
+- `{ (ok: Bool, s: String) in … }`, Swift's typed parameter list, is a closure of two parameters.
+  It was read as one tuple's names, so passing it to an optional function type
+  (`Mutation(onSuccess:)`, `useCallback`) was B0201 "takes a tuple of 2". An untyped
+  `{ (a, b) in … }` still names a tuple's items.
+- The DOM renderer compiles the existing grouped row modifiers `.descriptionLines()`, `.leadingView()`, `.value()` and `.chevron()`.
+- A view where TS takes a React element beside something else (`icon: ReactNode |
+  IconComponent`, chart-cards' `ChartIcon`; `trailing?: ReactElement | string`) crosses as an
+  element, `toElement(view)`, as where TS takes only an element. Before, it was handed over as
+  the language's node, and TS or the screen failed. (Its code already shipped in 1.22.0, whose notes left it out.)
+- A `func … -> ReactElement` (or `-> ReactNode`, imported from `"react"`) returns its view as an
+  element; before, it returned the language's node. (Its code already shipped in 1.22.0, whose notes left it out.)
+- `Embed(x)` where a TS component takes a `ReactNode` (Bloom's `GroupedSectionItem`'s
+  `rightElement:`), alone or as `cond ? Embed(x) : none`, reaches React as one element: a TS
+  component's own (`$jsx(Badge, …)`), a Bloom view's `toElement(x)`. It was
+  `toElement(Embed(Embed(…)))`, whose inner `Embed` node React was handed as a child ("Objects are
+  not valid as a React child"). `Embed(TSComponent(…))` in a Bloom tree is one `Embed` of the TS
+  element too, never an `Embed` of an `Embed`.
+- `@Environment(\.locale)` in a file that doesn't import `Localization`: `locale.identifier` is a
+  `String`, so the Kotlin backend calls `isEmpty()` on it (it read `isEmpty` as a property, which
+  doesn't compile).
+- `if let v = value` of a TS value Bloom does not map (an entry of a
+  `Readonly<Record<string, T | undefined>>`, a `?.` read of one) tests it for `null` on TS and the
+  DOM, as it does an optional. It emitted `if (true)` (or `(($t = x?.y), true)` in a later clause)
+  and then read the value unguarded, so a missing key threw at runtime.
+- Kotlin: a closure passed past a skipped default (`PostItem(post: p, onLike: { … })`) takes the
+  arity of the parameter its label fills. It took the type of the parameter at its position, so a
+  `() -> Void` closure there came out as `{ _ -> … }` and kotlinc rejected the call. (Its code already shipped in 1.22.0, whose notes left it out.)
+- Kotlin: `Kind(rawValue: $0)` inside a closure (`raw.flatMap { Kind(rawValue: $0) }`,
+  `names.compactMap { … }`) finds the case again. The lookup's implicit `it` shadowed the closure's
+  `$0`, so it compared each case with itself and returned no case, without an error. The lookup now
+  names its parameter (`firstOrNull { entry1 -> entry1.rawValue == it }`).
+- **On Kotlin, a text in a box shorter than its lines is drawn whole.** React Native lets the
+  lines overflow their box, centred by the row's alignment. Kotlin instead cut off the last line's
+  descenders, for example on PostItem's "Reposted by" line in its 18-high row at a font scale of
+  1.15. The runtime's `Text` now keeps its own height and overflows evenly above and below the box,
+  and the box's size is unchanged. `.clipped()` and `.corner(…)` still clip. (Its code already shipped in 1.22.0, whose notes left it out.)
+- A list row's own tokens by their Swift names: `.density(.compact)` on `ListItem`, `MailRow` and
+  every node with densities of its own (it was B0502), and `.supportingLines(.adaptive)` (it was
+  B0212). `.supportingLines` still takes a count written out (`.supportingLines(2)`): the spec's
+  new `numbers` lists the parameters that take a whole number besides their tokens. (Its code already shipped in 1.22.0, whose notes left it out.)
+- On React, a view that holds a `navigate(…)` emits `const bloom$router = useNavigator();` once, and
+  each `navigate` in it (its handlers' too) is passed that router. A view with a called
+  `navigate(…)()` is a component, not drawn inline. A view whose `navigate`s are only press values
+  stays inline, with no hook. The DOM and Kotlin are unchanged.
+- A TS value fit to a Bloom struct carries a TS `null` in an optional field as `none`
+  (`fan.name ?? undefined`), not as `null`, which a `String?` never is; a `@jsNull` field keeps it.
+- A `for` among a `Text`'s or a `RawText`'s runs draws them: `RawText { for part in parts { if …
+  { Text("Terms").link(url) } else { Text(part) } } }` was one run holding an array, which
+  checked clean and drew nothing. The loop's runs are now the text's own, spread in order
+  (`...parts.flatMap(…)` when an iteration draws several), wherever the loop stands. (Its code already shipped in 1.22.0, whose notes left it out.)
+- A TS component's one-line builder holding a value whose TS type Bloom cannot read
+  (`DropdownMenuRadioItem(value: lane.id) { lane.name }`, with `lane` from a hook whose return TS
+  infers) is the component's children as given, as JSX's `{lane.name}` is. It was drawn as a node,
+  and a string there drew nothing, with no error or warning.
+- A TS type read in a file and through a `.bloom` module it imports is one type when one of
+  its fields is an intersection (`threadItems: Array<DraftBox & { id: string; text: string }>`).
+  The intersection and its inline member shared a name and a path, so an importer took the
+  2-field member for the 16-field element, and `Draft` was "expected `Draft`, found `Draft`".
+- Development builds keep fresh array literals and concatenations writable when a local variable or private field mutates them in place.
+- `bloomc migrate`: an async closure handed to a `.bloom` module's function (`EmptyState({ error:
+  { onRetry: async () => { await onRetry() } } })`) is Bloom's, its slot typed `async throws`, so its
+  `await` is `try await`. It was written in the TS-callback form, `await x?`, which is B0214 there.
+- `bloomc migrate`: a type parameter bounded by `string` (`<Code extends string>`, a picker over a
+  string union) is no parameter in Bloom, `Code` read as `String`. It was printed as `struct X<Code>`,
+  which failed on a `String` operation of it (`foldSearchText(option.code)`, `===`).
+- On Kotlin, `.aspectRatio(r)` with a ratio of 0, a negative one or NaN sets no ratio, as React
+  Native ignores it, where Compose threw during composition and took the screen down. An `Int`
+  ratio read from data (an image whose size is unknown) can be 0.
+- Kotlin: a comparison among a call's arguments or a list's items is parenthesised:
+  `Row(isParent: i < last, isChild: i > 0)` emitted `Row(i < last, i > 0L)`, which kotlinc reads as
+  `i` given the type arguments `<last, i>`.
+- Kotlin: a struct spread with arguments over it, `Row(..last, replyBranch: b)`, names each
+  parameter from the spread's fields or the arguments (the later one winning, as on TS); it emitted
+  `Row(*last.toTypedArray(), …)`. A spread of a computed value is reported (`let` it first).
+- Kotlin: a pressed button in a `ButtonGroup` or a floating header (`.pressed(on)`) draws its
+  segment's selected paint, the muted fill under the group's glass (Profile's poke), and it
+  announces its toggle state.
+- The Kotlin runtime's header title is drawn as React Native's PageHeader draws it: a heading in
+  `headline-medium` (16/22, 500) in Bloom's display face (BlomusModernus), which React Native's
+  `Text` gives a heading on a phone, through `BloomFonts.display()` (a 500 draws the Regular cut).
+  It was Inter at 400.
+- Kotlin: the display steps of the type ramp (`large-title-*`, `display-*`, `title-1/2/3-*`) are
+  drawn in Bloom's display face, BlomusModernus, as on React Native. Bold and semibold weights take
+  its Bold cut and lighter weights its Regular cut, never a synthesized bold. Before this they were
+  drawn in Inter: on the Pixel 8a, Mention's sign-in banner title was 464 px wide against React
+  Native's 405 px. The app's assets carry the two cuts (`fonts/BlomusModernus-Regular.ttf`,
+  `fonts/BlomusModernus-Bold.ttf`); without them these steps stay in Inter.
+- Kotlin: a class's field named like a function the file imports is the field in the class's
+  methods. `settled[key] = v`, beside another module's `settled(_:)`, emitted
+  `::settled = ::settled + (key to v)` (a function reference); it is now
+  `settled = settled + (key to v)`. (Its code already shipped in 1.22.0, whose notes left it out.)
+- Kotlin: `.flex("1")` and the spec's other flex tokens are drawn as grow and shrink in a stack
+  (`1`, `auto` and `grow` take a weight, `initial` only shrinks, `none` does neither), instead of
+  an unresolved `bloomFlex`. Outside a stack, as `.grow`, it does nothing. (Its code already shipped in 1.22.0, whose notes left it out.)
+- Kotlin: the glyphs `.time`, `.user`, `.nodeTree` and `.rocket2` are in the runtime's icon set,
+  for Mention's Search (a recent search, "Go to @handle"), Explore (the trend graph's link) and a
+  starter pack's mark. Before, they were unresolved references.
+- On Kotlin, `GroupedSection` and `GroupedSectionItem` are drawn as Bloom's React Native
+  components draw them at their comfortable density.
+  - **The card:** radius 28, filled as the surface layer's card (`.style(.plain)` is the card colour,
+    `.style(.filled)` the secondary background). Rows are 2 apart in the colour behind the card
+    (`.separator(.space)`), or set apart by a 30% hairline 16 in (`.line`), or by nothing (`.none`).
+    The title is in uppercase `caption-2-semibold`, and `.caption` sits under the card. The section
+    keeps 16 below it.
+  - **The row:** 16 from the sides, 12 above and below, at least 52 tall. The title is 15/20 medium
+    (`.destructive()` paints it in the error colour) on `.lines` lines. `.description` is on
+    `.descriptionLines` lines. The row also takes `.leadingView(…)` in a 28 box, `.value(…)`, and a
+    chevron when it has a press (`.chevron(…)` overrides it). The press is the row's own, at 60% while
+    pressed. `.wrapControl()` wraps the control under the text when the text would be narrower than 140.
+  - These used to be a plain card with full-width hairlines: rows had no glyph, value or chevron, and
+    `.leadingView` did not compile.
+  - Not drawn yet (reported): `.density` and `.radius`.
+- Kotlin: a child that grows in a stack (`.grow()`, `.flex("1")`) now ends where its share of the
+  room ends, as Yoga's flex-grow box does. Before this, the stack placed the children after it from
+  the end of the grower's content, so a row's trailing chevron sat right after the text instead of
+  at the row's end (99 px too far left in Mention's Who to follow invite banner on the Pixel 8a),
+  and a column's footer sat under its growing body's content.
+- Kotlin: the `.heartFill` glyph (RiHeartFill, a post's "Liked by …" line) and the `.broadcast`
+  glyph (RiBroadcastLine, a room card's live disc) are in the runtime's icon set.
+- Android now draws the download glyph used by import buttons. An emitted `Icon(.download)`
+  previously referenced a missing member of the Compose runtime.
+- The Kotlin backend: a menu's `.label(…)` names it (the trigger's accessibility name; the runtime's
+  `Menu` takes its trigger as `trigger`), a menu row's `.subtitle(…)` is the row's own (it was taken
+  for the screen's chrome and reported), and a row's `.shortcut(…)` and a menu's `.actions { }` are
+  reported as not drawn yet instead of reaching kotlinc as parameters `Menu` and `Item` do not have.
+- Kotlin: `.onPress(cond ? none : { … })` compiles. It is a press only when one is given, as a
+  React Native host without `onPress`. Each branch of a press's ternary is a press of its own
+  (a handler by name too). The `.barChartBox` glyph (a post's insights action) is in the Kotlin glyph set.
+- The glyphs `.spotifyFill`, `.appleFill`, `.youtubeFill` and `.radio` on Kotlin (Mention's
+  PostItem podcast card, with `.mic2`), generated from Bloom's Remix icons like the others.
+- The native backend's JVM scripts (`data-`, `math-`, `color-` and `image-sources-conformance.sh`,
+  `jvm-programs.sh`, `compile-goldens.sh`) and the theme engine's `kotlin-golden.sh` find Gradle's
+  cache in `GRADLE_USER_HOME_DIR`, else `GRADLE_USER_HOME`, else `~/.gradle`, instead of a
+  retired machine-local Gradle home. CI sets `GRADLE_USER_HOME_DIR` and is unchanged.
+- On Kotlin, a `VirtualList`'s sticky rows (`.stickyIndices`) pin below the screen's floating header, as Bloom's do, instead of under it.
+- Kotlin: a tab has Bloom's trigger padding (Tabs.tsx's `GEOMETRY`: underline 10 across and 8
+  down, pill and filled 8 and 5; label to count 10 and 4), so a strip's tabs no longer run
+  together. A strip wider than its room scrolls sideways instead of cutting its last tabs, and
+  brings the chosen tab into view, centred where it can be. `fullWidth` still shares the width.
+  A strip whose parent gives it unbounded width (a row that measures its children unbounded, as
+  Profile's grid frame does) takes its tabs' own width instead of crashing Compose's scroll. (Its code already shipped in 1.22.0, whose notes left it out.)
+- Kotlin: a trailing closure on a struct view fills its first function prop no argument names.
+  Before, a view's props had no labels for the slot search, so `FlowAction(label:, pending:) { … }`
+  with `var disabled = false` before `let action` passed the closure by position into `disabled`;
+  it is now `action = { … }`. (Its code already shipped in 1.22.0, whose notes left it out.)
+- A wrapping HStack (`.wrap()`) follows its `.justify(…)` on Kotlin, line by line beside the gap,
+  as Yoga places a `flexWrap` row's lines with `justifyContent`. Its lines always sat at the start,
+  so Mention's profile controls (`.wrap().justify(.end)` across the width) drew the "…" at the left
+  on the Pixel 8a, where React Native draws it at the right.
+
 ## 1.22.0
 
 ### Added

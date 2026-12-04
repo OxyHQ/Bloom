@@ -1,3 +1,4 @@
+import { dataHook } from '../styles/data-hook';
 import React, { type ReactNode } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -18,7 +19,11 @@ interface ComposerDockProps {
  */
 export function ComposerDock({ question, status, style, testID, children }: ComposerDockProps) {
   return (
-    <View testID={testID} style={[{ width: '100%', flexDirection: 'column' }, style]}>
+    <View
+      {...dataHook('bloomComposerDock')}
+      testID={testID}
+      style={[{ width: '100%', flexDirection: 'column' }, style]}
+    >
       {question ? <View style={{ marginBottom: 8 }}>{question}</View> : null}
       {status ?? null}
       {children}

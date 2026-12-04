@@ -131,14 +131,15 @@ it('preserves content padding and consumer callbacks and never captures edge pre
   expect(m.top()!.props['aria-hidden']).toBe(true);
 });
 
-it.each(['ios', 'android'])('retains the %s system indicator and one scroll owner', (platform) => {
+it.each(['ios', 'android'])('uses one %s scroll owner without painting a scrollbar', (platform) => {
   const previous = Platform.OS;
   Object.defineProperty(Platform, 'OS', { configurable: true, value: platform });
   try {
     const m = mount();
     expect(m.view.UNSAFE_getAllByType(ScrollView)).toHaveLength(1);
-    expect(m.scroll.props.showsVerticalScrollIndicator).toBe(true);
-    expect(m.scroll.props.indicatorStyle).toBe('black');
+    expect(m.scroll.props.showsVerticalScrollIndicator).toBe(false);
+    expect(m.scroll.props.showsHorizontalScrollIndicator).toBe(false);
+    expect(m.scroll.props.indicatorStyle).toBeUndefined();
   } finally {
     Object.defineProperty(Platform, 'OS', { configurable: true, value: previous });
   }
@@ -171,34 +172,38 @@ it('keeps sidebar measurements separate from the surrounding screen', () => {
   expect(metrics.page!.scrollY.value).toBe(0);
   expect(metrics.page!.contentHeight.value).toBe(-1);
 });
-it('keeps the scrollbar below the measured header while the header is sticky', () => {
-  const view = render(
-    <BloomThemeProvider fonts={false}>
-      <SidebarScrollArea
-        testID="side"
-        fadeColor="#ffffff"
-        stickyHeader={<Text>Header</Text>}
-        scrollIndicatorInsets={{ top: 8, bottom: 6 }}
-      >
-        <Text>Content</Text>
-      </SidebarScrollArea>
-    </BloomThemeProvider>,
-  );
-  const measure = (id: string, height: number) =>
-    fireEvent(view.getByTestId(id), 'layout', {
-      nativeEvent: { layout: { width: 260, height } },
-    });
+it.each([undefined, 'scroll'] as const)(
+  'only insets a visible indicator below the sticky header (%s)',
+  (scrollbar) => {
+    const view = render(
+      <BloomThemeProvider fonts={false}>
+        <SidebarScrollArea
+          testID="side"
+          fadeColor="#ffffff"
+          stickyHeader={<Text>Header</Text>}
+          scrollbar={scrollbar}
+          scrollIndicatorInsets={{ top: 8, bottom: 6 }}
+        >
+          <Text>Content</Text>
+        </SidebarScrollArea>
+      </BloomThemeProvider>,
+    );
+    const measure = (id: string, height: number) =>
+      fireEvent(view.getByTestId(id), 'layout', {
+        nativeEvent: { layout: { width: 260, height } },
+      });
 
-  measure('side', 300);
-  const insets = () => view.getByTestId('side').props.scrollIndicatorInsets;
-  expect(insets()).toEqual({ top: 8, bottom: 6 });
-  measure('side-sticky-header', 91);
-  expect(insets()).toEqual({ top: 91, bottom: 6 });
-  measure('side-sticky-header', 74);
-  expect(insets()).toEqual({ top: 74, bottom: 6 });
-  measure('side', 100);
-  expect(insets()).toEqual({ top: 8, bottom: 6 });
-});
+    measure('side', 300);
+    const insets = () => view.getByTestId('side').props.scrollIndicatorInsets;
+    expect(insets()).toEqual({ top: 8, bottom: 6 });
+    measure('side-sticky-header', 91);
+    expect(insets()).toEqual({ top: scrollbar ? 91 : 8, bottom: 6 });
+    measure('side-sticky-header', 74);
+    expect(insets()).toEqual({ top: scrollbar ? 74 : 8, bottom: 6 });
+    measure('side', 100);
+    expect(insets()).toEqual({ top: 8, bottom: 6 });
+  },
+);
 it('keeps existing ScrollSurface sizing defaults and separates new host layout from content layout', () => {
   const ui = (custom: boolean) => (
     <BloomThemeProvider fonts={false}>

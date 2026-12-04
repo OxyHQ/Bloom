@@ -1,53 +1,49 @@
-import { act } from 'react';
-import TestRenderer from 'react-test-renderer';
 import { Platform } from 'react-native';
-// Bloom's Jest resolver does not select .native; exercise that fork explicitly.
-jest.mock('../surface/use-surface-paint-layer', () =>
-  jest.requireActual('../surface/use-surface-paint-layer.native'),
-);
+import { render } from '@testing-library/react-native';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { SurfacePaint } from '../surface/SurfacePaint';
+import { adoptStyleSheet } from '../styles/adopt-style-sheet';
+import { useBakedMaterial } from '../surface/baked-material';
+import { useSurfacePaintLayer } from '../surface/use-surface-paint-layer';
 
-type Fiber = {
-  type?: { name?: string } | string | null;
-  return: Fiber | null;
-  child: Fiber | null;
-  sibling: Fiber | null;
-  stateNode?: { current?: Fiber } | null;
-  memoizedState: { next: unknown } | null;
-};
+// Jest's resolver does not select Metro's native fork.
+jest.mock('../surface/use-surface-paint-layer', () => ({
+  useSurfacePaintLayer: jest.fn(
+    jest.requireActual('../surface/use-surface-paint-layer.native').useSurfacePaintLayer,
+  ),
+}));
+jest.mock('../surface/baked-material', () => ({
+  ...jest.requireActual('../surface/baked-material'),
+  useBakedMaterial: jest.fn(jest.requireActual('../surface/baked-material').useBakedMaterial),
+}));
+jest.mock('../styles/adopt-style-sheet', () => ({
+  ...jest.requireActual('../styles/adopt-style-sheet'),
+  adoptStyleSheet: jest.fn(jest.requireActual('../styles/adopt-style-sheet').adoptStyleSheet),
+}));
 
 const originalOS = Platform.OS;
 afterEach(() => {
   Platform.OS = originalOS;
+  jest.clearAllMocks();
 });
 
-it.each(['ios', 'android'] as const)('does not allocate web material hooks on %s', (os) => {
-  Platform.OS = os;
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  let renderer!: TestRenderer.ReactTestRenderer;
-  act(() => {
-    renderer = TestRenderer.create(
+it.each(['ios', 'android'] as const)(
+  'keeps DOM material observation and stylesheets out of %s',
+  (os) => {
+    Platform.OS = os;
+    render(
       <BloomThemeProvider fonts={false}>
         <SurfacePaint fill="#fff" />
       </BloomThemeProvider>,
     );
-  });
-  let root = (renderer.root as unknown as { _fiber: Fiber })._fiber;
-  while (root.return) root = root.return;
-  root = root.stateNode?.current ?? root;
-  const pending = [root];
-  let paint: Fiber | undefined;
-  while (pending.length) {
-    const fiber = pending.pop();
-    if (!fiber) continue;
-    if (typeof fiber.type !== 'string' && fiber.type?.name === 'SurfacePaint') paint = fiber;
-    if (fiber.child) pending.push(fiber.child);
-    if (fiber.sibling && fiber !== root) pending.push(fiber.sibling);
-  }
-  if (!paint) throw new Error('SurfacePaint fiber was not mounted');
-  let count = 0;
-  for (let hook = paint.memoizedState; hook; hook = hook.next as typeof hook) count += 1;
-  expect(count).toBe(3);
-  act(() => renderer.unmount());
-});
+    const layer = jest.mocked(useSurfacePaintLayer);
+    expect(layer.mock.calls.length).toBeGreaterThan(0);
+    expect(layer.mock.calls.every(([enabled]) => !enabled)).toBe(true);
+    expect(layer.mock.results.every(({ value }) => value === null)).toBe(true);
+    expect(useBakedMaterial).not.toHaveBeenCalled();
+    expect(adoptStyleSheet).not.toHaveBeenCalledWith(
+      'bloom-surface-paint-web-css',
+      expect.anything(),
+    );
+  },
+);

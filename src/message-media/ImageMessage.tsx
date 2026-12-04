@@ -89,8 +89,8 @@ function ImageMessageComponent({
   }, [hidden, onPress, onReveal]);
 
   const frame: WebCssStyle = {
-    width,
-    height,
+    width: '100%',
+    aspectRatio: width / height,
     borderRadius: radius,
     overflow: 'hidden',
     position: 'relative',
@@ -99,7 +99,7 @@ function ImageMessageComponent({
   const sending = state === 'sending';
 
   return (
-    <View style={[{ width }, style ?? null]} testID={testID}>
+    <View style={[{ width, maxWidth: '100%' }, style ?? null]} testID={testID}>
       <MediaPressable
         accessibilityLabel={accessibilityLabel}
         accessibilityHint={hidden ? spoilerLabel : undefined}

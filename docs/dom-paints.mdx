@@ -1,0 +1,14 @@
+---
+title: DOM paint recipes
+description: Use Bloom’s theme and material recipes in a DOM renderer.
+---
+
+# DOM paint recipes
+
+Renderers can import the same colour, geometry and typography functions as Bloom controls from `@oxy.so/bloom/dom-paints`. For example, an opaque fallback for a translucent panel needs the colour of the surface behind it.
+
+```ts
+import { compositeOnto } from '@oxy.so/bloom/dom-paints';
+
+const fill = compositeOnto('rgba(40, 100, 80, 0.5)', 'rgb(20, 40, 30)');
+```

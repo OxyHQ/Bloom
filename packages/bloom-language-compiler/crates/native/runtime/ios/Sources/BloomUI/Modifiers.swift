@@ -1,0 +1,535 @@
+// The universal modifiers (`spec/language.json` `universal`), as `.bloom<Name>` on any view:
+// the Swift backend writes `.padding(.horizontal, .lg)` as `.bloomPadding(.horizontal, .lg)`,
+// out of SwiftUI's own overloads (docs/native-runtime-api.mdx, "Modifiers"). The inherited
+// ones (`foreground`, `font`, `weight`, `lines`) are environment values the nodes read; the
+// layout ones are layout values Bloom's stacks read (Layout/FlexLayout.swift).
+#if canImport(SwiftUI)
+import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
+
+// ---- inherited: what a subtree's text and glyphs draw with ---------------------------
+
+/// Author-facing color roles and the component palette both resolve against the current theme.
+enum BloomForeground: Sendable, Equatable {
+  case role(BloomColor)
+  case themeKey(String)
+}
+
+/// The text and glyph style a subtree inherits.
+public struct BloomInk: Sendable, Equatable {
+  public var font: Tokens.Font? = nil
+  var pointSize: Double? = nil
+  var leading: BloomLeading? = nil
+  var tracking: BloomTracking? = nil
+  var textCase: Tokens.TextCase? = nil
+  public var weight: Tokens.Weight? = nil
+  var foregroundSource: BloomForeground? = nil
+  public var foreground: BloomColor? {
+    get { if case .role(let color) = foregroundSource { return color }; return nil }
+    set { foregroundSource = newValue.map(BloomForeground.role) }
+  }
+
+  func foregroundColor(in palette: BloomPalette) -> SwiftUI.Color {
+    switch foregroundSource {
+    case .role(let color): palette.color(color)
+    case .themeKey(let key): palette.color(key)
+    case nil: palette.color(.foreground)
+    }
+  }
+  public var opacity: Double? = nil
+  public init() {}
+}
+
+struct InkKey: EnvironmentKey {
+  static let defaultValue = BloomInk()
+}
+
+extension EnvironmentValues {
+  public var bloomInk: BloomInk {
+    get { self[InkKey.self] }
+    set { self[InkKey.self] = newValue }
+  }
+}
+
+extension Tokens.Weight {
+  var number: Int {
+    switch self {
+    case .light: 300
+    case .regular: 400
+    case .medium: 500
+    case .semibold: 600
+    case .bold: 700
+    case .extrabold: 800
+    }
+  }
+}
+
+extension View {
+  public func bloomFont(_ font: Tokens.Font) -> some View {
+    transformEnvironment(\.bloomInk) { $0.font = font; $0.pointSize = nil }
+  }
+
+  public func bloomFont(_ points: Double) -> some View {
+    transformEnvironment(\.bloomInk) { $0.font = nil; $0.pointSize = points }
+  }
+
+  public func bloomLeading(_ token: Tokens.Leading) -> some View {
+    transformEnvironment(\.bloomInk) { $0.leading = .multiple(token.value) }
+  }
+
+  public func bloomLeading(_ points: Double) -> some View {
+    transformEnvironment(\.bloomInk) { $0.leading = .points(points) }
+  }
+
+  public func bloomWeight(_ weight: Tokens.Weight) -> some View {
+    transformEnvironment(\.bloomInk) { $0.weight = weight }
+  }
+
+  public func bloomTracking(_ token: Tokens.Tracking) -> some View {
+    bloomTracking(.em(token.value))
+  }
+
+  public func bloomTracking(_ amount: BloomTracking) -> some View {
+    transformEnvironment(\.bloomInk) { $0.tracking = amount }
+  }
+
+  /// The ink of the subtree's text and glyphs: a colour role (`.foregroundStyle(.muted)`),
+  /// at an opacity (`.primary.opacity(0.5)`).
+  public func bloomForeground(_ color: BloomColor) -> some View {
+    transformEnvironment(\.bloomInk) { $0.foreground = color }
+  }
+
+  func bloomForeground(themeKey: String) -> some View {
+    transformEnvironment(\.bloomInk) { $0.foregroundSource = .themeKey(themeKey) }
+  }
+
+  /// `.label("Likes")`: what VoiceOver reads.
+  public func bloomLabel(_ text: String) -> some View { accessibilityLabel(text) }
+
+  /// `.controlSize(.sm)`: the size the subtree's controls take.
+  public func bloomControlSize(_ size: Tokens.ControlSize) -> some View {
+    environment(\.bloomControlSize, size)
+  }
+
+  /// `.disabled(true)`.
+  public func bloomDisabled(_ disabled: Bool = true) -> some View {
+    self.disabled(disabled)
+  }
+}
+
+// ---- layout -------------------------------------------------------------------------
+
+extension Tokens.Padding {
+  var points: CGFloat {
+    if let space = Tokens.Space(rawValue: rawValue) { return CGFloat(space.value) }
+    return 0
+  }
+}
+
+extension Tokens.Edge {
+  var set: SwiftUI.Edge.Set {
+    switch self {
+    case .all: .all
+    case .horizontal: .horizontal
+    case .vertical: .vertical
+    case .top: .top
+    case .bottom: .bottom
+    case .leading, .left: .leading
+    case .trailing, .right: .trailing
+    }
+  }
+}
+
+extension View {
+  /// `.padding(.lg)`, `.padding(.horizontal, .lg)`.
+  public func bloomPadding(_ edge: Tokens.Edge = .all, _ space: Tokens.Padding) -> some View {
+    padding(edge.set, space.points)
+  }
+
+  public func bloomPadding(_ space: Tokens.Padding) -> some View { padding(.all, space.points) }
+
+  /// `.padding(8)`: points on every edge.
+  public func bloomPadding(_ points: Double) -> some View { padding(.all, CGFloat(points)) }
+
+  /// `.padding(12)`: points.
+  public func bloomPadding(_ edge: Tokens.Edge = .all, _ points: Double) -> some View {
+    padding(edge.set, CGFloat(points))
+  }
+
+  public func bloomMargin(_ space: Tokens.Margin) -> some View { bloomMargin(.all, space) }
+
+  @ViewBuilder public func bloomMargin(_ edge: Tokens.Edge, _ space: Tokens.Margin) -> some View {
+    if space == .auto {
+      switch edge {
+      case .all: frame(maxWidth: .infinity, maxHeight: .infinity)
+      case .horizontal: frame(maxWidth: .infinity)
+      case .vertical: frame(maxHeight: .infinity)
+      case .leading, .left: frame(maxWidth: .infinity, alignment: .trailing)
+      case .trailing, .right: frame(maxWidth: .infinity, alignment: .leading)
+      case .top: frame(maxHeight: .infinity, alignment: .bottom)
+      case .bottom: frame(maxHeight: .infinity, alignment: .top)
+      }
+    } else {
+      padding(edge.set, CGFloat(Tokens.Space(rawValue: space.rawValue)?.value ?? 0))
+    }
+  }
+
+  public func bloomMargin(_ points: Double) -> some View { padding(.all, CGFloat(points)) }
+
+  public func bloomMargin(_ edge: Tokens.Edge, _ points: Double) -> some View {
+    padding(edge.set, CGFloat(points))
+  }
+
+  /// Bloom's flex utilities write the same factors as the shared language scale.
+  @ViewBuilder public func bloomFlex(_ token: Tokens.Flex) -> some View {
+    switch token {
+    case .one: layoutValue(key: FlexGrowKey.self, value: 1)
+        .layoutValue(key: FlexShrinkKey.self, value: 1).layoutValue(key: FlexZeroBasisKey.self, value: true)
+    case .auto: layoutValue(key: FlexGrowKey.self, value: 1)
+        .layoutValue(key: FlexShrinkKey.self, value: 1).layoutValue(key: FlexZeroBasisKey.self, value: false)
+    case .initial: layoutValue(key: FlexGrowKey.self, value: 0)
+        .layoutValue(key: FlexShrinkKey.self, value: 1).layoutValue(key: FlexZeroBasisKey.self, value: false)
+    case .none: layoutValue(key: FlexGrowKey.self, value: 0)
+        .layoutValue(key: FlexShrinkKey.self, value: 0).layoutValue(key: FlexZeroBasisKey.self, value: false)
+    case .grow: layoutValue(key: FlexGrowKey.self, value: 1)
+    }
+  }
+
+  public func bloomGrow() -> some View { bloomFlex(.one) }
+
+  public func bloomShrink(_ shrink: Tokens.Shrink = .normal) -> some View {
+    layoutValue(key: FlexShrinkKey.self, value: shrink.value)
+  }
+
+  /// `.frame(width: .full)`, `.frame(width: .lg)`, `.frame(height: …)`.
+  public func bloomFrame(width: Tokens.Length? = nil, height: Tokens.Length? = nil) -> FrameHost<Self> {
+    FrameHost(width: width, height: height, content: self)
+  }
+
+  /// `.frame(width: 120)`: points.
+  public func bloomFrame(width: Double? = nil, height: Double? = nil) -> some View {
+    frame(width: width.map { CGFloat($0) }, height: height.map { CGFloat($0) })
+  }
+
+  /// A relative or tokenised axis can be paired with a measured axis.
+  public func bloomFrame(width: Tokens.Length, height: Double) -> some View {
+    FrameHost(width: width, height: nil, content: frame(height: CGFloat(height)))
+  }
+  public func bloomFrame(width: Double, height: Tokens.Length) -> some View {
+    FrameHost(width: nil, height: height, content: frame(width: CGFloat(width)))
+  }
+
+  /// `.aspectRatio(r)`: the height is the width over `r` (React Native's `aspectRatio`).
+  public func bloomAspectRatio(_ ratio: Double) -> some View {
+    BloomAspectRatioLayout(ratio: ratio) { self }
+  }
+
+  /// The universal glass modifier emitted by the language. The same native material
+  /// pipeline as Surface and Button handles transparency and contrast.
+  public func bloomGlass(_ kind: BloomGlassKind = .regular) -> some View {
+    modifier(ViewGlass(kind: kind))
+  }
+
+  /// `.corner(.lg)`: a radius, circular as React Native draws it (`.cornerCurve(.smooth)`
+  /// is continuous).
+  public func bloomCorner(_ corner: Tokens.Corner) -> some View {
+    bloomCorner(corner.value ?? 0)
+  }
+
+  /// `.corner("15")`: points. A border inside it follows the radius (`.border(…).corner(…)`).
+  public func bloomCorner(_ points: Double) -> some View {
+    environment(\.bloomCornerRadius, points)
+      .clipShape(RoundedRectangle(cornerRadius: CGFloat(points), style: .circular))
+  }
+
+  /// `.border(.border, .hairline)`, `.border(.border, .hairline, .bottom)`: a line in a colour
+  /// role, inside the view's bounds (React Native's border), round with the view's corner.
+  public func bloomBorder(_ color: BloomColor, _ width: Tokens.BorderWidth = .hairline, _ edge: Tokens.BorderEdge = .all) -> some View {
+    modifier(BorderPaint(color: color, points: width.value, edge: edge))
+  }
+
+  public func bloomBorder(_ color: BloomColor, _ points: Double, _ edge: Tokens.BorderEdge = .all) -> some View {
+    modifier(BorderPaint(color: color, points: points, edge: edge))
+  }
+
+  /// `.offset(x: -16)`: moved where it is drawn, its room kept.
+  public func bloomOffset(x: Double = 0, y: Double = 0) -> some View { offset(x: CGFloat(x), y: CGFloat(y)) }
+
+  /// `.frame(maxWidth: 420)`: bounds on the view's size.
+  @ViewBuilder public func bloomFrame(minWidth: Double? = nil, maxWidth: Double? = nil, minHeight: Double? = nil, maxHeight: Double? = nil) -> some View {
+    let minimum = frame(minWidth: minWidth.map(CGFloat.init(_:)), minHeight: minHeight.map(CGFloat.init(_:)))
+    if maxWidth != nil || maxHeight != nil {
+      BloomMaximumSize(width: maxWidth, height: maxHeight) { minimum }
+    } else {
+      minimum
+    }
+  }
+
+  public func bloomRotation(_ token: Tokens.Rotation) -> some View { rotationEffect(.degrees(token.value)) }
+  public func bloomRotation(_ degrees: Double) -> some View { rotationEffect(.degrees(degrees)) }
+
+  public func bloomLiveRegion(_ policy: Tokens.LiveRegion) -> some View {
+    environment(\.bloomLiveRegion, policy)
+  }
+
+  public func bloomOpacity(_ opacity: Double) -> some View { self.opacity(opacity) }
+
+  public func bloomOpacity(_ opacity: Tokens.Opacity) -> some View { self.opacity(opacity.value) }
+
+  /// `.background(.card)`: a colour role behind the view.
+  public func bloomBackground(_ color: BloomColor) -> some View {
+    modifier(RoleBackground(color: color))
+  }
+
+  /// `.onPress { … }` on a view that is not a control: a plain press (no paint, no haptic).
+  public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> BloomPressTarget<Self> {
+    BloomPressTarget(label: self, tap: action, hold: nil)
+  }
+
+  @ViewBuilder public func bloomOnLongPress(_ action: (@MainActor () -> Void)?) -> some View {
+    if let action { onLongPressGesture(perform: action) } else { self }
+  }
+
+
+}
+
+/// A maximum only constrains the proposal. A short child keeps its ideal width on an
+/// unspecified axis, while a long one wraps at the limit, as Yoga's maxWidth does.
+private struct BloomMaximumSize: Layout {
+  let width: Double?
+  let height: Double?
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let child = subviews.first else { return .zero }
+    let ideal = child.sizeThatFits(proposal)
+    let limited = ProposedViewSize(
+      width: width.map { min(max(0, CGFloat($0)), proposal.width ?? ideal.width) } ?? proposal.width,
+      height: height.map { min(max(0, CGFloat($0)), proposal.height ?? ideal.height) } ?? proposal.height)
+    let measured = child.sizeThatFits(limited)
+    return CGSize(width: min(measured.width, width.map { max(0, CGFloat($0)) } ?? .infinity),
+                  height: min(measured.height, height.map { max(0, CGFloat($0)) } ?? .infinity))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+  }
+}
+
+/// Keep tap, hold and VoiceOver activation on the same hit area.
+public struct BloomPressTarget<Label: View>: View {
+  let label: Label
+  let tap: @MainActor () -> Void
+  let hold: (@MainActor () -> Void)?
+
+  public func bloomOnLongPress(_ action: (@MainActor () -> Void)?) -> Self {
+    BloomPressTarget(label: label, tap: tap, hold: action)
+  }
+
+  @ViewBuilder public var body: some View {
+    if let hold {
+      interactiveLabel(hold: hold)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { tap() }
+    } else {
+      label.bloomPress(.flat, in: Rectangle(), action: tap)
+    }
+  }
+
+  @ViewBuilder private func interactiveLabel(hold: @escaping @MainActor () -> Void) -> some View {
+    #if os(iOS)
+    label.contentShape(Rectangle()).overlay {
+      BloomTouchPress(tap: tap, hold: hold)
+    }
+    #else
+    label.contentShape(Rectangle())
+      .gesture(LongPressGesture().exclusively(before: TapGesture()).onEnded { value in
+        switch value {
+        case .first: hold()
+        case .second: tap()
+        }
+      })
+    #endif
+  }
+}
+
+#if os(iOS)
+/// One hit surface for a dual-action region. UIKit arbitrates these recognizers against
+/// the enclosing scroll view's pan, and only permits a tap once the hold has failed.
+private struct BloomTouchPress: UIViewRepresentable {
+  let tap: @MainActor () -> Void
+  let hold: @MainActor () -> Void
+
+  func makeUIView(context: Context) -> UIView {
+    let view = UIView()
+    view.accessibilityElementsHidden = true
+    let press = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.held(_:)))
+    let click = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped))
+    click.require(toFail: press)
+    view.addGestureRecognizer(press)
+    view.addGestureRecognizer(click)
+    return view
+  }
+
+  func updateUIView(_ view: UIView, context: Context) {
+    context.coordinator.actions = self
+    view.isUserInteractionEnabled = context.environment.isEnabled
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+  @MainActor final class Coordinator: NSObject {
+    var actions: BloomTouchPress
+    init(_ actions: BloomTouchPress) { self.actions = actions }
+    @objc func held(_ press: UILongPressGestureRecognizer) {
+      if press.state == .began { actions.hold() }
+    }
+    @objc func tapped() { actions.tap() }
+  }
+}
+#endif
+
+public struct FrameHost<Content: View>: View {
+  let width: Tokens.Length?
+  let height: Tokens.Length?
+  let content: Content
+
+  private var flex: BloomFlex {
+    var value = BloomFlex()
+    value.fullWidth = width == .full
+    value.fullHeight = height == .full
+    return value
+  }
+
+  /// A custom Layout is a new layout-value boundary. The surrounding flexbox still
+  /// needs the percentage axes to propose the final width before deriving the height.
+  public func bloomAspectRatio(_ ratio: Double) -> some View {
+    BloomAspectRatioLayout(ratio: ratio) { self }
+      .layoutValue(key: BloomFlexKey.self, value: flex)
+  }
+
+  public var body: some View {
+    content
+      .frame(
+        width: points(width), height: points(height))
+      .frame(
+        maxWidth: width == .full ? .infinity : nil,
+        maxHeight: height == .full ? .infinity : nil)
+      .layoutValue(key: BloomFlexKey.self, value: flex)
+  }
+
+  private func points(_ l: Tokens.Length?) -> CGFloat? {
+    guard let l, let space = Tokens.Space(rawValue: l.rawValue) else { return nil }
+    return CGFloat(space.value)
+  }
+}
+
+struct CornerRadiusKey: EnvironmentKey {
+  static let defaultValue: Double? = nil
+}
+
+extension EnvironmentValues {
+  /// The radius of the `.corner` around the view: what a border inside it follows.
+  public var bloomCornerRadius: Double {
+    get { self[CornerRadiusKey.self] ?? 0 }
+    set { self[CornerRadiusKey.self] = newValue }
+  }
+
+  fileprivate var explicitCornerRadius: Double? { self[CornerRadiusKey.self] }
+}
+
+private struct ViewGlass: ViewModifier {
+  let kind: BloomGlassKind
+  @Environment(\.explicitCornerRadius) private var radius
+
+  @ViewBuilder func body(content: Content) -> some View {
+    if let radius {
+      content.bloomMaterial(.glass(kind), in: RoundedRectangle(cornerRadius: CGFloat(radius), style: .circular))
+    } else {
+      content.bloomMaterial(.glass(kind), in: Capsule())
+    }
+  }
+}
+
+struct BorderPaint: ViewModifier {
+  let color: BloomColor
+  let points: Double?
+  let edge: Tokens.BorderEdge
+  @Environment(\.bloomPalette) private var palette
+  @Environment(\.bloomCornerRadius) private var radius
+  @Environment(\.displayScale) private var scale
+  @Environment(\.layoutDirection) private var direction
+
+  func body(content: Content) -> some View {
+    // `hairline` is React Native's `StyleSheet.hairlineWidth`: one device pixel.
+    let w = max(0, CGFloat(points ?? Double(1 / scale)))
+    let ink = palette.color(color)
+    return content.overlay {
+      switch edge {
+      case .all:
+        RoundedRectangle(cornerRadius: CGFloat(radius), style: .circular).inset(by: w / 2).stroke(ink, lineWidth: w)
+      case .top, .bottom:
+        Rectangle().fill(ink).frame(height: w).frame(maxHeight: .infinity, alignment: edge == .top ? .top : .bottom)
+      default:
+        let leading = edge == .leading || (edge == .left) == (direction == .leftToRight)
+        Rectangle().fill(ink).frame(width: w).frame(maxWidth: .infinity, alignment: leading ? .leading : .trailing)
+      }
+    }
+  }
+}
+
+struct RoleBackground: ViewModifier {
+  let color: BloomColor
+  @Environment(\.bloomPalette) private var palette
+  func body(content: Content) -> some View {
+    content.background(palette.color(color))
+  }
+}
+
+struct ControlSizeKey: EnvironmentKey {
+  static let defaultValue: Tokens.ControlSize = .md
+}
+
+struct ButtonStyleKey: EnvironmentKey {
+  static let defaultValue: Tokens.ButtonStyle = .solid
+}
+
+extension EnvironmentValues {
+  /// Bloom's built-in `\.controlSize` (SwiftUI's own is another type).
+  public var bloomControlSize: Tokens.ControlSize {
+    get { self[ControlSizeKey.self] }
+    set { self[ControlSizeKey.self] = newValue }
+  }
+
+  /// Bloom's built-in `\.buttonStyle`.
+  public var bloomButtonStyle: Tokens.ButtonStyle {
+    get { self[ButtonStyleKey.self] }
+    set { self[ButtonStyleKey.self] = newValue }
+  }
+
+  /// Bloom's built-in `\.disabled`.
+  public var bloomDisabled: Bool { !isEnabled }
+}
+
+/// React Native's `aspectRatio`: given a width, the height is `width / ratio`; given only a
+/// height, the width is `height × ratio`; given neither, nothing (0 × 0, as an unsized
+/// image is in React Native).
+public struct BloomAspectRatioLayout: Layout {
+  public let ratio: Double
+
+  public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let r = CGFloat(ratio > 0 ? ratio : 1)
+    if let w = proposal.width, w.isFinite { return CGSize(width: w, height: w / r) }
+    if let h = proposal.height, h.isFinite { return CGSize(width: h * r, height: h) }
+    return .zero
+  }
+
+  public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    for child in subviews {
+      child.place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    }
+  }
+}
+#endif

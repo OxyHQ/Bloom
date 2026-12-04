@@ -1,24 +1,30 @@
-<p align="center">
-  <b>Bloom is the UI library every Oxy app is built with.</b><br>
-  One component set for React Native, Expo and the web, with the same props on every platform.
-</p>
+# Bloom
 
-<p align="center">
-  <a href="https://www.npmjs.com/package/@oxy.so/bloom"><img alt="npm" src="https://img.shields.io/npm/v/@oxy.so/bloom?style=flat-square&color=440151&label=%40oxy.so%2Fbloom"></a>
-  <a href="./LICENSE"><img alt="License Breathe 1.0" src="https://img.shields.io/badge/license-Breathe%201.0-informational?style=flat-square"></a>
-  <img alt="React Native" src="https://img.shields.io/badge/React%20Native-0.73%2B-61DAFB?style=flat-square&logo=react&logoColor=black">
-  <img alt="Expo" src="https://img.shields.io/badge/Expo-supported-000020?style=flat-square&logo=expo&logoColor=white">
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white">
-  <img alt="Bun" src="https://img.shields.io/badge/Bun-1.4.3-000000?style=flat-square&logo=bun&logoColor=white">
-</p>
+Bloom is Oxy's UI language and toolchain. An app has a `Package.bloom` manifest and declares its screens in `.bloom` files. The web compiler renders those screens to the DOM. The native backends generate Jetpack Compose for Android and SwiftUI for Apple platforms.
 
----
+## Start an app
+
+From this checkout, install the command once with a Rust toolchain that supports the workspace. Bun bundles and serves the web output.
+
+```sh
+cargo install --locked --path packages/bloom-language-compiler/crates/bloomc --bin bloom
+bloom new MyApp
+cd MyApp
+bloom run web
+```
+
+Edit `Sources/MyApp/App.bloom`. Run `bloom build web` for static files in `.bloom/dist/web/`. See the [toolchain guide](docs/bloom-toolchain.mdx) for native builds, package targets and existing app integration.
+
+## Existing React Native applications
+
+The published `@oxy.so/bloom` UI kit supplies the components used by apps that still have a React host. Its install instructions, peer dependencies and provider setup follow.
+
 
 <table>
 <tr>
 <td valign="top" width="50%">
 
-### What it is
+### The React Native kit
 
 Components, hooks and design tokens published as `@oxy.so/bloom` through component subpath exports, shipped as `src` for Metro and as compiled CommonJS and ESM for everyone else. Web builds resolve platform forks automatically through export conditions, so a `.web.tsx` fork never reaches a native bundle.
 
@@ -37,7 +43,7 @@ Where an app does use the SDK, the two meet at one seam: register `imageResolver
 </tr>
 </table>
 
-## Install
+## Install the React Native kit
 
 ```bash
 bun add @oxy.so/bloom
@@ -88,7 +94,7 @@ node node_modules/@oxy.so/bloom/scripts/migrate-icons-to-remix.mjs <app-root> --
 
 Coming from 18.x, read [`docs/migrating-to-19.mdx`](./docs/migrating-to-19.mdx) for the toast API and layout changes. Coming from 0.x, read [`docs/migrating-to-1.0.mdx`](./docs/migrating-to-1.0.mdx) first. These guides ship inside the package, so the copy under `node_modules/@oxy.so/bloom/docs/` describes the version you installed.
 
-## Getting started
+## Set up an existing React host
 
 Mount `BloomProvider` once, at the very top of the app. It composes every piece of app wide Bloom state, theme, haptics, image resolution, scroll restoration and tab bar minimise progress, so none of them can end up at the wrong depth.
 

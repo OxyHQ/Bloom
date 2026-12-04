@@ -52,13 +52,17 @@ export type DropdownMenuTriggerProps = OverlayTriggerProps & {
    * Draw the trigger itself as lens. Off by default: a menu opens as lens from any trigger, but
    * a lens trigger belongs to the fixed layer (a header, a toolbar, a floating button), never
    * inside a scrolling area, whose overscroll stretch it does not follow. `lensTone` and
-   * `lensTint` imply it.
+   * `lensTint` imply it. Use `"surface"` for a button drawn against the local surface
+   * that scrolls or slides with its container.
    */
-  lens?: boolean;
+  lens?: boolean | 'surface';
   /** An explicit colour for the native lens trigger (`#rrggbb`); wins over `lensTone`. */
   lensTint?: string;
 };
-export type DropdownMenuContentProps = MenuSurfaceProps;
+export type DropdownMenuContentProps = MenuSurfaceProps & {
+  /** Keep actions beside their trigger on mobile when a system menu is unavailable. */
+  nativeFallback?: 'sheet' | 'anchored';
+};
 
 // The row props are the SHARED menu-row shapes under this family's part names.
 // They are named here rather than only in `floating/` because that is the name

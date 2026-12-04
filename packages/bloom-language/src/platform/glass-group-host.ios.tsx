@@ -7,7 +7,7 @@
  * NOT VERIFIED: written without an iOS build (no Mac on this machine).
  */
 import { type ComponentType, createElement, type ReactNode, useId } from 'react';
-import type { ViewProps } from 'react-native';
+import { getAppleLens } from '@oxy.so/bloom/surface';
 import { useTheme } from '@oxy.so/bloom/theme';
 
 import { GLASS } from '../generated/spec.generated';
@@ -24,27 +24,9 @@ import type {
   SystemGlassGroupInput,
 } from './glass-group-host.types';
 
-interface GlassContainerModule {
-  GlassContainer: ComponentType<ViewProps & { spacing?: number }>;
-  isLiquidGlassAvailable: () => boolean;
-}
-
-let container: GlassContainerModule | null | undefined;
-
-function loadContainer(): GlassContainerModule | null {
-  if (container !== undefined) return container;
-  container = null;
-  try {
-    const module = require('expo-glass-effect') as GlassContainerModule;
-    container = module.isLiquidGlassAvailable() && module.GlassContainer ? module : null;
-  } catch {
-    container = null;
-  }
-  return container;
-}
-
 function LiquidGlassGroup({ blend, style, children }: GlassGroupHostProps) {
-  const { GlassContainer } = loadContainer() as GlassContainerModule;
+  const GlassContainer = getAppleLens?.()?.GlassContainer;
+  if (!GlassContainer) return <>{children}</>;
   return (
     <GlassContainer spacing={blend} style={style}>
       {children}
@@ -54,7 +36,7 @@ function LiquidGlassGroup({ blend, style, children }: GlassGroupHostProps) {
 LiquidGlassGroup.displayName = 'BloomLiquidGlassGroup';
 
 export function getPlatformGlassGroup(): PlatformGlassGroup {
-  return loadContainer() ? LiquidGlassGroup : null;
+  return getAppleLens?.()?.GlassContainer ? LiquidGlassGroup : null;
 }
 
 /**

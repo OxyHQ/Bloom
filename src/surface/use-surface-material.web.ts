@@ -1,5 +1,5 @@
 import { useContext, useMemo } from 'react';
-import { BloomThemeContext } from '../theme/BloomThemeProvider';
+import { BloomThemeContext } from '../theme/context';
 import { useInteractiveWebCss } from '../styles/interactive-web-css';
 import { useSurfaceFill } from '../styles/surface-levels';
 import type { WebCssStyle } from '../styles/web-view-style';

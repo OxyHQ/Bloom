@@ -9,9 +9,9 @@ function flatten(style: unknown): Record<string, unknown> {
 }
 
 describe('Surface paint logical corners', () => {
-  it('mirrors the clipping pane, which also carries the rim', () => {
+  it('mirrors the clipping pane and its opaque accessibility outline', () => {
     const tree = render(
-      <BloomThemeProvider mode="light" colorPreset="teal">
+      <BloomThemeProvider mode="light" colorPreset="teal" increaseContrast>
         <SurfacePaint
           fill="#336699"
           shape={{ radius: { topStart: 20, bottomEnd: 8 }, curve: 'smooth' }}
@@ -30,6 +30,11 @@ describe('Surface paint logical corners', () => {
     };
     // The pane clips and carries the rim itself: one view, one set of corners.
     expect(flatten(pane.props.style)).toMatchObject(expected);
-    expect(flatten(pane.props.style).boxShadow).toBeDefined();
+    expect(flatten(pane.props.style)).toMatchObject({
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: expect.any(String),
+    });
+    expect(pane.children).toHaveLength(0);
   });
 });

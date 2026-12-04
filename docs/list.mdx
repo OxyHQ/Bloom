@@ -287,7 +287,7 @@ elsewhere, so one call site type-checks on every platform:
 
 | prop | honoured by |
 | ---- | ----------- |
-| `scrollbar` | native, as `ScrollArea`: `never` hides the system indicator, `always` keeps it on Android, iOS's indicator follows the theme. Web: the list scrolls its Screen's scroller, which owns the bar. There is no `showsVerticalScrollIndicator` |
+| `scrollbar` | native, as `ScrollArea`: hidden by default, `scroll` opts into the system indicator, `always` keeps it on Android, iOS's indicator follows the theme. Web: the list scrolls its Screen's scroller, which owns the bar. There is no `showsVerticalScrollIndicator` |
 | `keyboardShouldPersistTaps`, `keyboardDismissMode` | native (both engines); web has no list scroller to configure |
 | `drawDistance`, `maxItemsInRecyclePool` | FlashList |
 | `getItemType` | FlashList: rows of one type recycle into each other, so give each row shape its own |

@@ -203,8 +203,9 @@ describe('ConnectionStatusToasts netinfo loading', () => {
     // An actionable warning has to carry all three: what broke, which package,
     // and how to fix it. A bare "netinfo missing" sends the reader to Bloom.
     expect(message).toContain(NETINFO);
-    expect(message).toContain('inert');
-    expect(message).toContain('expo install');
+    expect(message).toContain('Network status is unavailable');
+    expect(message).toContain('Rebuild the native app');
+    expect(message).toContain('provideNetInfo');
     // …and the underlying resolution error, so a shape/version failure is not
     // reported as if the package were simply not installed.
     expect(message).toContain('Cannot find module');

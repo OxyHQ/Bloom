@@ -611,7 +611,11 @@ fn a_binding_module_lowers_its_extern_module() {
     );
     let out = build(&root, "Bindings/Sentry/Sentry.bloom", &Options::default());
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
-    assert!(out.code.contains("import * as __extern0 from \"fake-sentry\";"), "{}", out.code);
+    assert!(
+        out.code.contains("import { SDK_VERSION as __extern0$SDK_VERSION, captureException as __extern0$captureException, init as __extern0$init } from \"fake-sentry\";"),
+        "{}",
+        out.code
+    );
     assert!(out.code.contains("export function initialize("), "{}", out.code);
     let app = build(&root, "Sources/Demo/Report.bloom", &Options::default());
     assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);

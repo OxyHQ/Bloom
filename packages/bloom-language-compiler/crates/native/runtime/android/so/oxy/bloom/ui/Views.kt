@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -62,7 +64,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
@@ -94,6 +95,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.platform.LocalDensity
 import so.oxy.bloom.std.Binding
 import so.oxy.bloom.std.Identifiable
 
@@ -361,16 +364,19 @@ fun ScrollView(
   val chrome = LocalChromeInsets.current
   val scrolled = rememberScrollState()
   // The screen's header reads the page's scroll (its `.scrollEdge`): the first scroll claims it.
-  SpeakForScreen(remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }, null)
-  Column(modifier.fillMaxSize().verticalScroll(scrolled)) {
-    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top - chrome.underlay))
-    Column(
-      Modifier.fillMaxWidth().then(contentModifier),
-      verticalArrangement = Arrangement.spacedBy(contentSpacing),
-      horizontalAlignment = across,
-      content = content,
-    )
-    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.bottom))
+  val offset = remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }
+  SpeakForScreen(offset, null)
+  androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
+    Column(modifier.fillMaxSize().verticalScroll(scrolled)) {
+      androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top - chrome.underlay))
+      Column(
+        Modifier.fillMaxWidth().then(contentModifier),
+        verticalArrangement = Arrangement.spacedBy(contentSpacing),
+        horizontalAlignment = across,
+        content = content,
+      )
+      androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.bottom))
+    }
   }
 }
 
@@ -632,6 +638,7 @@ class VirtualListRow<T>(val item: T, val index: Long)
  * the face's ascent and descent plus its padding), unless `.leading()` sets it. A set line
  * height is every line's whole height, as React Native draws it.
  */
+@Composable
 internal fun textStyleOf(
   font: androidx.compose.ui.text.TextStyle,
   leading: androidx.compose.ui.unit.TextUnit,
@@ -640,6 +647,13 @@ internal fun textStyleOf(
   var style = Font.body.merge(font)
   if (font.lineHeight == unspecified) style = style.copy(lineHeight = unspecified)
   if (leading != unspecified) style = style.copy(lineHeight = leading)
+  // Compose otherwise scales the sp ratio between line height and font size.
+  // Android scales them independently on its nonlinear accessibility curve.
+  if (style.lineHeight.isSp && style.fontSize.isSp && style.fontSize.value > 0f) {
+    val density = LocalDensity.current
+    val relative = with(density) { (style.lineHeight.toPx() / style.fontSize.toPx()).em }
+    style = style.copy(lineHeight = relative)
+  }
   style = if (style.lineHeight == unspecified) {
     @Suppress("DEPRECATION")
     style.copy(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true))
@@ -655,6 +669,149 @@ internal fun textStyleOf(
     )
   }
   return style
+}
+
+/**
+ * [style] at React Native's text size: a whole number of pixels, the font's size rounded UP
+ * (`TextAttributeProps.setFontSize`: `ceil(toPixelFromSP(size))`, the system's font scale applied
+ * first). A title-2 at font scale 1.15 on a 2.625 screen is 61 px there, not 60.375, so its line is
+ * 1% wider (the display banner measured 667 against React Native's 676 px). A letter spacing in em
+ * keeps its pixels; an unspecified line height is the face's own at the whole size, as React
+ * Native's is.
+ *
+ * A set line height is React Native's line box ([rnLineBox]), whatever the font's rounding: Compose
+ * keeps an sp line height in proportion to the scaled font once the font scale is on Android 14's
+ * curve (`resolveLineHeightInPx`, above 1.05), so the rounded-up font grew it too (the Profile
+ * stat labels' 18 sp line box was 54 px against React Native's 52 on the 8a at 1.15).
+ *
+ * A line box under the face's own height ([shrunkLines]) is that box on the first and last lines
+ * too, as React Native's `CustomLineHeightSpan` cuts them: Compose's fixed mode pads a shrunk first
+ * line's top and last line's bottom back to the face's (`getLineHeightPaddings`), so the stat
+ * labels' 52 px box at a 44 px Inter (54 px of ascent and descent) came out at 54.
+ *
+ * A style that names no face is set in Bloom's sans ([BloomFonts]), as every React Native text of
+ * Bloom's is: the runtime's own labels (a button's, a tab's, a row's) were drawn in the platform's
+ * Roboto, narrower than Inter ("Create account" 324 px against React Native's 347 on the 8a).
+ */
+@Composable
+internal fun wholePx(text: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.TextStyle {
+  val sans = if (text.fontFamily == null) BloomFonts.sans() else null
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val fonts = androidx.compose.ui.platform.LocalFontFamilyResolver.current
+  // Worked out once per text and style, not on every recomposition: a fling composes many rows.
+  return androidx.compose.runtime.remember(text, sans, density, fonts) { wholePxOf(text, sans, density, fonts) }
+}
+
+private fun wholePxOf(
+  text: androidx.compose.ui.text.TextStyle,
+  sans: androidx.compose.ui.text.font.FontFamily?,
+  density: androidx.compose.ui.unit.Density,
+  fonts: androidx.compose.ui.text.font.FontFamily.Resolver,
+): androidx.compose.ui.text.TextStyle {
+  val style = if (sans != null) text.copy(fontFamily = sans) else text
+  val size = style.fontSize
+  if (!size.isSp) return style
+  val px = with(density) { size.toPx() }
+  val whole = kotlin.math.ceil(px)
+  if (whole <= 0f) return style
+  val box = rnLineBox(style.lineHeight, size, density)
+  val lineHeight = if (box > 0f) {
+    // Compose ceils the line height too (`LineHeightStyleSpan`): a hundredth under the box keeps
+    // the float product of the em and the font's pixels from rounding up past it.
+    androidx.compose.ui.unit.TextUnit((box - .01f) / whole, androidx.compose.ui.unit.TextUnitType.Em)
+  } else {
+    style.lineHeight
+  }
+  val sized = if (whole == px) {
+    if (lineHeight == style.lineHeight) style else style.copy(lineHeight = lineHeight)
+  } else {
+    // An em letter spacing keeps its pixels: React Native's tracking is points worked out from the
+    // size before rounding (`resolveFont`'s `ofSize`), so it does not grow with the whole size.
+    val spacing = style.letterSpacing
+    style.copy(
+      fontSize = with(density) { whole.toSp() },
+      letterSpacing = if (spacing.isEm) androidx.compose.ui.unit.TextUnit(spacing.value * px / whole, androidx.compose.ui.unit.TextUnitType.Em) else spacing,
+      lineHeight = lineHeight,
+    )
+  }
+  return if (box > 0f) shrunkLines(sized, box, whole, fonts) else sized
+}
+
+/**
+ * [style] with its every line [box] pixels tall when that is under the face's own line at [px]
+ * (its ascent and descent, `Paint.getFontMetricsInt`), as React Native's `CustomLineHeightSpan`
+ * draws a line height smaller than the font: the first line's top and the last line's bottom are
+ * cut too. Compose's fixed mode pads them back to the face's (`LineHeightStyleSpan`'s
+ * `firstAscentDiff`, `TextLayout.getLineHeightPaddings`); its tight mode, trimmed at both ends,
+ * keeps them at the box. A box at or over the face's line keeps [textStyleOf]'s untrimmed style,
+ * its extra split above and below every line.
+ */
+private fun shrunkLines(
+  style: androidx.compose.ui.text.TextStyle,
+  box: Float,
+  px: Float,
+  fonts: androidx.compose.ui.text.font.FontFamily.Resolver,
+): androidx.compose.ui.text.TextStyle {
+  val lines = style.lineHeightStyle ?: return style
+  if (lines.trim != androidx.compose.ui.text.style.LineHeightStyle.Trim.None) return style
+  if (box >= faceLine(style, px, fonts)) return style
+  return style.copy(
+    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+      lines.alignment,
+      androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+      androidx.compose.ui.text.style.LineHeightStyle.Mode.Tight,
+    ),
+  )
+}
+
+private data class FaceKey(
+  val family: androidx.compose.ui.text.font.FontFamily?,
+  val weight: androidx.compose.ui.text.font.FontWeight?,
+  val style: androidx.compose.ui.text.font.FontStyle?,
+  val px: Float,
+)
+
+/**
+ * The faces' lines, a few dozen at most (a face and a size each). Keyed by the style's font, never
+ * by the resolved Typeface: a key holding a Typeface would keep every face the resolver reloads
+ * (and its font file's native memory) alive.
+ */
+private val faceLines = android.util.LruCache<FaceKey, Int>(64)
+
+/** The face's own line at [px], in whole pixels: its descent less its ascent, as a line measures it. */
+private fun faceLine(style: androidx.compose.ui.text.TextStyle, px: Float, fonts: androidx.compose.ui.text.font.FontFamily.Resolver): Int {
+  val key = FaceKey(style.fontFamily, style.fontWeight, style.fontStyle, px)
+  faceLines.get(key)?.let { return it }
+  val face = runCatching {
+    fonts.resolve(
+      style.fontFamily,
+      style.fontWeight ?: androidx.compose.ui.text.font.FontWeight.Normal,
+      style.fontStyle ?: androidx.compose.ui.text.font.FontStyle.Normal,
+      style.fontSynthesis ?: androidx.compose.ui.text.font.FontSynthesis.All,
+    ).value as? android.graphics.Typeface
+  }.getOrNull()
+  val metrics = android.graphics.Paint().apply { typeface = face; textSize = px }.fontMetricsInt
+  return (metrics.descent - metrics.ascent).also { faceLines.put(key, it) }
+}
+
+/**
+ * React Native's line box for a set line height, in whole pixels (0 when none is set): the line
+ * height in sp put through the device's font scale on its own (`PixelUtil.toPixelFromSP`, Android
+ * 14's curve included) and rounded up (`CustomLineHeightSpan`: `ceil(height)`). An em line height
+ * (`.leading(.snug)`) is the points React Native is given for it, the em of the size in sp.
+ */
+internal fun rnLineBox(
+  line: androidx.compose.ui.unit.TextUnit,
+  size: androidx.compose.ui.unit.TextUnit,
+  density: androidx.compose.ui.unit.Density,
+): Float {
+  val sp = when {
+    line.isSp -> line.value
+    line.isEm && size.isSp -> line.value * size.value
+    else -> return 0f
+  }
+  if (sp <= 0f) return 0f
+  return kotlin.math.ceil(with(density) { androidx.compose.ui.unit.TextUnit(sp, androidx.compose.ui.unit.TextUnitType.Sp).toPx() })
 }
 
 /**
@@ -699,7 +856,7 @@ fun Text(
   BasicText(
     textCase?.apply(text) ?: text,
     modifier.then(TextAtOwnHeight),
-    style = style,
+    style = wholePx(style),
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
   )
@@ -793,7 +950,7 @@ fun Text(
   BasicText(
     text,
     modifier.then(TextAtOwnHeight),
-    style = style,
+    style = wholePx(style),
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
   )
@@ -817,6 +974,7 @@ object BloomFonts {
     androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("bloom-display", android.graphics.Typeface.NORMAL))
 
   @Composable
+  @androidx.compose.runtime.ReadOnlyComposable
   fun sans(): androidx.compose.ui.text.font.FontFamily {
     loaded?.let { return it }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -957,7 +1115,7 @@ fun Avatar(
         modifier.size(size).clip(clip).background(tint.first),
         contentAlignment = Alignment.Center,
       ) {
-        BasicText(text, style = avatarInitialsType(maxWidth.value).copy(color = tint.second, fontFamily = BloomFonts.sans()))
+        BasicText(text, style = wholePx(avatarInitialsType(maxWidth.value).copy(color = tint.second, fontFamily = BloomFonts.sans())))
       }
       return
     }
@@ -1124,11 +1282,11 @@ fun BloomSpinner(diameter: androidx.compose.ui.unit.Dp, color: Color, modifier: 
 fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary, modifier: Modifier = Modifier) {
   val on = isOn.get()
   val track by animateColorAsState(if (on) tint.color else Colors.mutedFill, label = "track")
-  val thumb by animateDpAsState(if (on) 22.dp else 2.dp, label = "thumb")
+  val thumb by animateDpAsState(if (on) 20.dp else 2.dp, label = "thumb")
   Box(
     modifier
-      .size(width = 48.dp, height = 28.dp)
-      .clip(RoundedCornerShape(14.dp))
+      .size(width = 44.dp, height = 26.dp)
+      .clip(RoundedCornerShape(13.dp))
       .background(track)
       .toggleable(
         value = on,
@@ -1139,7 +1297,7 @@ fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary
       )
       .semantics { contentDescription = label },
   ) {
-    Box(Modifier.offset(x = thumb, y = 2.dp).size(24.dp).clip(CircleShape).background(Colors.white))
+    Box(Modifier.offset(x = thumb, y = 2.dp).size(22.dp).clip(CircleShape).background(Colors.white))
   }
 }
 
@@ -1158,11 +1316,12 @@ fun Button(
   // `.linkTone(…)`: a plain button drawn as a link.
   linkTone: LinkTone? = null,
   modifier: Modifier = Modifier,
+  shape: ButtonShape = ButtonShape.pill,
 ) {
   val (font, weight) = buttonType(size)
   Button(
-    content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) },
-    onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, linkTone = linkTone, modifier = modifier,
+    content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight))) },
+    onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, linkTone = linkTone, modifier = modifier, shape = shape,
   )
 }
 
@@ -1213,7 +1372,11 @@ fun Button(
   // underline: Bloom's link underlines on hover alone, which a phone never sends. The emitter
   // drops it beside a `.tint(…)`, which wins on React Native.
   linkTone: LinkTone? = null,
+  // `Button(Icon(.more))`: the content is one icon. Bloom's square (`isSquare`): as wide as it is
+  // high, no side padding (a circle at the pill's radius), the glyph at the icon button's size.
+  iconOnly: Boolean = false,
   modifier: Modifier = Modifier,
+  shape: ButtonShape = ButtonShape.pill,
 ) {
   val named = if (label == null) modifier else modifier.semantics { contentDescription = label }
   // In a floating header or a button group: Bloom's floating control (its island of glass, or
@@ -1262,33 +1425,50 @@ fun Button(
   // Every style but plain paints through the material, as Button's SurfacePaint does: the body and
   // the native edge; the glass styles are glass (regular, or tinted by the button's tone), pressed
   // with the lens engine's jelly.
-  val shape = RoundedCornerShape(h / 2)
+  val outline = RoundedCornerShape(h / 2)
+  val square = iconOnly || shape == ButtonShape.circle
+  val geometry = when {
+    square -> Modifier.size(h)
+    shape == ButtonShape.fit -> Modifier.height(h).widthIn(min = h)
+    else -> Modifier.height(h)
+  }
   val material = when (style) {
     // A plain button has no surface: on, its fill is the tone's wash alone.
-    ButtonStyle.plain -> if (on) Modifier.background(bg, shape) else Modifier
+    ButtonStyle.plain -> if (on) Modifier.background(bg, outline) else Modifier
     ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive(), h / 2)
     ButtonStyle.glassProminent -> Modifier.bloomGlass(GlassValue.regular.tint(tint.color).interactive(), h / 2)
-    ButtonStyle.outline -> Modifier.bloomMaterial(shape, fill = null).border(1.dp, Colors.border, shape)
-    else -> Modifier.bloomMaterial(shape, bg)
+    ButtonStyle.outline -> Modifier.bloomMaterial(outline, fill = null).border(1.dp, Colors.border, outline)
+    else -> Modifier.bloomMaterial(outline, bg)
   }
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
-    named.height(h).then(material).then(if (on && glassy(style)) Modifier.background(bg, shape) else Modifier)
-      .clip(shape).clickable(enabled = !loading, interactionSource = null, indication = null) {
+    named.then(geometry).then(material).then(if (on && glassy(style)) Modifier.background(bg, outline) else Modifier)
+      .clip(outline).clickable(enabled = !loading, interactionSource = null, indication = null) {
         onPress()
         trigger?.invoke()
       }
       .semantics { if (loading) stateDescription = "busy" }
       .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier)
-      .padding(horizontal = padX),
+      .padding(horizontal = if (square) 0.dp else padX),
     contentAlignment = Alignment.Center,
   ) {
     val color = foreground ?: fg
     Box(if (loading) Modifier.alpha(0f) else Modifier, contentAlignment = Alignment.Center) {
-      CompositionLocalProvider(LocalForeground provides color) { content() }
+      if (iconOnly) {
+        CompositionLocalProvider(LocalForeground provides color, LocalIconSize provides iconButtonGlyph(size)) { content() }
+      } else {
+        CompositionLocalProvider(LocalForeground provides color) { content() }
+      }
     }
     if (loading) BloomSpinner(20.dp, color)
   }
+}
+
+/** An icon button's glyph, Bloom's `ICON_BUTTON_ICON_SIZE` (`src/button/shared.ts`): 14, 16, 20, 20. */
+private fun iconButtonGlyph(size: ControlSize) = when (size) {
+  ControlSize.xs -> 14.dp
+  ControlSize.sm -> 16.dp
+  ControlSize.md, ControlSize.lg -> 20.dp
 }
 
 private fun glassy(style: ButtonStyle) = style == ButtonStyle.glass || style == ButtonStyle.glassProminent
@@ -1367,8 +1547,10 @@ fun GroupedSection(
       BasicText(
         title.uppercase(),
         Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 6.dp),
-        style = textStyleOf(Font.caption2Semibold.copy(letterSpacing = 0.6.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
-          .copy(color = Colors.muted, fontFamily = BloomFonts.sans()),
+        style = wholePx(
+          textStyleOf(Font.caption2Semibold.copy(letterSpacing = 0.6.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
+            .copy(color = Colors.muted, fontFamily = BloomFonts.sans()),
+        ),
       )
     }
     val gapYs = remember { IntArrayHolder() }
@@ -1415,8 +1597,10 @@ fun GroupedSection(
       BasicText(
         caption,
         Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
-        style = textStyleOf(Font.caption1Regular, androidx.compose.ui.unit.TextUnit.Unspecified)
-          .copy(color = Colors.textTertiary, fontFamily = BloomFonts.sans()),
+        style = wholePx(
+          textStyleOf(Font.caption1Regular, androidx.compose.ui.unit.TextUnit.Unspecified)
+            .copy(color = Colors.textTertiary, fontFamily = BloomFonts.sans()),
+        ),
       )
     }
   }
@@ -1461,13 +1645,14 @@ fun GroupedSectionItem(
   destructive: Boolean = false,
   onPress: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
+  disabled: Boolean = false,
 ) {
   val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
   val press = if (onPress != null) {
     Modifier
       .graphicsLayer { alpha = if (pressed) 0.6f else 1f }
-      .clickable(interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onPress)
+      .clickable(enabled = !disabled, interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onPress)
   } else Modifier
   val titleStyle = textStyleOf(Font.bodyMedium.copy(fontSize = 15.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
     .copy(color = if (destructive) Colors.error else Colors.foreground, fontFamily = BloomFonts.sans())
@@ -1475,11 +1660,11 @@ fun GroupedSectionItem(
     .copy(color = Colors.muted, fontFamily = BloomFonts.sans())
   val text: @Composable (Modifier) -> Unit = { m ->
     Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      BasicText(title, style = titleStyle, maxLines = if (lines <= 0L) Int.MAX_VALUE else lines.toInt(), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+      BasicText(title, style = wholePx(titleStyle), maxLines = if (lines <= 0L) Int.MAX_VALUE else lines.toInt(), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
       if (!description.isNullOrEmpty()) {
         BasicText(
           description,
-          style = quiet,
+          style = wholePx(quiet),
           maxLines = if (descriptionLines <= 0L) Int.MAX_VALUE else descriptionLines.toInt(),
           overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
@@ -1488,7 +1673,7 @@ fun GroupedSectionItem(
   }
   val hasChevron = chevron ?: (onPress != null)
   val tail: @Composable () -> Unit = {
-    if (!value.isNullOrEmpty()) BasicText(value, style = quiet, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    if (!value.isNullOrEmpty()) BasicText(value, style = wholePx(quiet), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     if (trailing != null) trailing()
     if (hasChevron) Icon(Icons.arrowRightS, IconSize.sm, Colors.textTertiary)
   }
@@ -1498,24 +1683,38 @@ fun GroupedSectionItem(
     }
   }
   val box = modifier.fillMaxWidth().then(press).sizeIn(minHeight = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp)
-  if (wrapControl) {
-    // `flexWrap: wrap`, `rowGap: 8`: the control stays beside the text while the text keeps at
-    // least 140, else it wraps under it.
-    androidx.compose.foundation.layout.FlowRow(
-      box,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
-      itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-      lead()
-      text(Modifier.weight(1f).sizeIn(minWidth = 140.dp))
-      tail()
-    }
-  } else {
-    Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      lead()
-      text(Modifier.weight(1f))
-      tail()
+  val hasControl = !value.isNullOrEmpty() || trailing != null || hasChevron
+  Layout(modifier = box, content = {
+    text(Modifier)
+    lead()
+    if (hasControl) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { tail() }
+  }) { children, constraints ->
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val gap = 12.dp.roundToPx()
+    val leading = if (leadingView != null) children[1].measure(loose) else null
+    val inset = if (leading == null) 0 else leading.width + gap
+    val control = if (hasControl) children.last().measure(loose) else null
+    val end = if (control == null) 0 else control.width + gap
+    val wraps = wrapControl && control != null && constraints.hasBoundedWidth &&
+      constraints.maxWidth - inset - end < 140.dp.roundToPx()
+    val textWidth = if (constraints.hasBoundedWidth)
+      (constraints.maxWidth - inset - if (wraps) 0 else end).coerceAtLeast(0) else constraints.maxWidth
+    val text = children.first().measure(loose.copy(
+      minWidth = if (constraints.hasBoundedWidth) textWidth else 0, maxWidth = textWidth,
+    ))
+    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(constraints.minWidth, inset + text.width + end)
+    val labelHeight = maxOf(leading?.height ?: 0, text.height)
+    val rowGap = if (wraps) Space.sm.roundToPx() else 0
+    val contentHeight = if (wraps) labelHeight + rowGap + control!!.height else maxOf(labelHeight, control?.height ?: 0)
+    val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(width, height) {
+      val firstHeight = if (wraps) labelHeight else height
+      if (leading != null) leading.placeRelative(0, (firstHeight - leading.height) / 2)
+      text.placeRelative(inset, (firstHeight - text.height) / 2)
+      if (control != null) {
+        if (wraps) control.placeRelative(0, labelHeight + rowGap)
+        else control.placeRelative(width - control.width, (height - control.height) / 2)
+      }
     }
   }
 }
@@ -1773,9 +1972,9 @@ private fun RollingCount(
   Box(Modifier.clipToBounds()) {
     val old = shownOld
     if (old != null && t < 1f) {
-      BasicText(old, Modifier.graphicsLayer { translationY = -d * t * density; alpha = 1f - t }, style = style)
+      BasicText(old, Modifier.graphicsLayer { translationY = -d * t * density; alpha = 1f - t }, style = wholePx(style))
     }
-    BasicText(text, Modifier.graphicsLayer { translationY = if (t < 1f) d * (1f - t) * density else 0f; alpha = if (t < 1f) t else 1f }, style = style)
+    BasicText(text, Modifier.graphicsLayer { translationY = if (t < 1f) d * (1f - t) * density else 0f; alpha = if (t < 1f) t else 1f }, style = wholePx(style))
   }
 }
 
@@ -1997,7 +2196,7 @@ fun FollowButton(
     Box(Modifier.height(24.dp).clipToBounds(), contentAlignment = Alignment.Center) {
       BasicText(
         label,
-        style = text,
+        style = wholePx(text),
         maxLines = 1,
         modifier = Modifier.graphicsLayer {
           alpha = 1f - progress
@@ -2006,7 +2205,7 @@ fun FollowButton(
       )
       BasicText(
         followingLabel,
-        style = text,
+        style = wholePx(text),
         maxLines = 1,
         modifier = Modifier.graphicsLayer {
           alpha = progress

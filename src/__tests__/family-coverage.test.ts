@@ -377,6 +377,8 @@ interface Row {
 const NO_COMPONENT: readonly string[] = [
   // Resolved token data plus the pure functions over it: nothing renders.
   'design-tokens',
+  // Shared colour and geometry recipes used by the standalone DOM renderer.
+  'dom-paints',
   // Two module-scope `Map`s keyed by URI, and the getters over them.
   'image-aspect-ratio-cache',
   // A resolver function type, a raw context Provider and a hook — no `.tsx`.

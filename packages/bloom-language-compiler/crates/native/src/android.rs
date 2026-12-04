@@ -46,6 +46,7 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/Controls.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Controls.kt")),
     ("so/oxy/bloom/ui/ItemRow.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ItemRow.kt")),
     ("so/oxy/bloom/ui/Card.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Card.kt")),
+    ("so/oxy/bloom/ui/ListItem.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ListItem.kt")),
     ("so/oxy/bloom/ui/Inputs.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Inputs.kt")),
     ("so/oxy/bloom/ui/DatePicker.kt", include_str!("../runtime/android/so/oxy/bloom/ui/DatePicker.kt")),
     ("so/oxy/bloom/ui/Sheets.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Sheets.kt")),
@@ -58,6 +59,7 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../runtime/android/so/oxy/bloom/ui/ResponsiveGrid.kt"),
     ),
     ("so/oxy/bloom/ui/GridColumns.kt", include_str!("../runtime/android/so/oxy/bloom/ui/GridColumns.kt")),
+    ("so/oxy/bloom/ui/TabsReveal.kt", include_str!("../runtime/android/so/oxy/bloom/ui/TabsReveal.kt")),
     ("so/oxy/bloom/ui/Tabs.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Tabs.kt")),
     ("so/oxy/bloom/ui/Refresh.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Refresh.kt")),
     ("so/oxy/bloom/ui/Video.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Video.kt")),
@@ -132,6 +134,18 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/StorageExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/StorageExterns.kt"),
     ),
+    // Illustration.bloom's `IllustrationView`: the tree drawn on a Compose Canvas, its colours
+    // blended towards the theme's roles (IllustrationBlend.kt, Compose-free for the JVM programs).
+    (
+        "Illustration",
+        "so/oxy/bloom/std/IllustrationExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/IllustrationExterns.kt"),
+    ),
+    (
+        "Illustration",
+        "so/oxy/bloom/std/IllustrationBlend.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/IllustrationBlend.kt"),
+    ),
     // Pasteboard.bloom's `Pasteboard.general`: the system's ClipboardManager, as text.
     (
         "Pasteboard",
@@ -172,130 +186,130 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// The lens engine the runtime's material draws through (bloom-lens's `android-engine`, free of
+/// The lens engine the runtime's material draws through (Bloom's `android/lens-engine`, free of
 /// React Native): written beside the runtime, and replaced by the engine's own Gradle project
-/// (`:oxy.so-bloom-lens-engine`) in an app that links `@oxy.so/bloom-lens` (`bloom build`'s
+/// (`:oxy.so-bloom-lens-engine`) when an app links Bloom's Android library (`bloom build`'s
 /// `:bloom-islands`), so its classes are in the app once.
 pub const ENGINE_PACKAGE: &str = "so/oxy/bloom/glassmenu";
 const ENGINE: &[(&str, &str)] = &[
     (
         "so/oxy/bloom/glassmenu/backdrop/GlassBackdrop.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/backdrop/GlassBackdrop.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/backdrop/GlassBackdrop.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/backdrop/GlassLens.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/backdrop/GlassLens.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/backdrop/GlassLens.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/chrome/StaticGlassCache.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/chrome/StaticGlassCache.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/chrome/StaticGlassCache.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/field/GlassFieldTexture.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/field/GlassFieldTexture.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/field/GlassFieldTexture.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/field/GlassGaussianField.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/field/GlassGaussianField.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/field/GlassGaussianField.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/field/GlassShapes.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/field/GlassShapes.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/field/GlassShapes.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/field/RoundedField.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/field/RoundedField.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/field/RoundedField.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/field/RoundedUnion.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/field/RoundedUnion.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/field/RoundedUnion.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/motion/GlassJelly.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/motion/GlassJelly.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/motion/GlassJelly.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/motion/GlassSpring.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/motion/GlassSpring.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/motion/GlassSpring.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/overlay/GlassFeedback.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/overlay/GlassFeedback.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/overlay/GlassFeedback.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/records/GlassAbsorbRecord.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/records/GlassAbsorbRecord.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/records/GlassAbsorbRecord.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/records/GlassMenuConfigRecord.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/records/GlassMenuConfigRecord.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/records/GlassMenuConfigRecord.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/records/GlassShrinkRecord.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/records/GlassShrinkRecord.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/records/GlassShrinkRecord.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/records/GlassTriggerConfigRecord.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/records/GlassTriggerConfigRecord.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/records/GlassTriggerConfigRecord.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/render/GlassRecipe.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/render/GlassRecipe.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/render/GlassRecipe.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/render/GlassRenderer.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/render/GlassRenderer.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/render/GlassRenderer.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/render/GlassShaders.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/render/GlassShaders.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/render/GlassShaders.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/render/GlassStill.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/render/GlassStill.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/render/GlassStill.kt"
         ),
     ),
     (
         "so/oxy/bloom/glassmenu/render/GlassSurfaceState.kt",
         include_str!(
-            "../../../../bloom-lens/android-engine/src/main/java/so/oxy/bloom/glassmenu/render/GlassSurfaceState.kt"
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/render/GlassSurfaceState.kt"
         ),
     ),
 ];
@@ -516,6 +530,57 @@ pub fn namespace_of(id: &str) -> String {
 }
 
 pub fn write_project(dir: &Path, program: &Program, id: &str) -> Result<(), String> {
+    project(dir, program, id, 26, true)
+}
+
+/// A distributable app uses the package's minimum SDK and the developer's release signing identity.
+pub fn write_app_project(dir: &Path, program: &Program, id: &str, minimum_sdk: u32) -> Result<(), String> {
+    project(dir, program, id, minimum_sdk.max(26), false)
+}
+
+fn project(dir: &Path, program: &Program, id: &str, minimum_sdk: u32, benchmark: bool) -> Result<(), String> {
+    let release_signing = if benchmark {
+        "signingConfig = signingConfigs.getByName(\"debug\")"
+    } else {
+        "signingConfig = signingConfigs.findByName(\"bloomRelease\")"
+    };
+    let signing_configs = if benchmark {
+        ""
+    } else {
+        r#"  signingConfigs {
+    System.getenv("BLOOM_ANDROID_KEYSTORE")?.let { store ->
+      create("bloomRelease") {
+        storeFile = file(store)
+        storePassword = requireNotNull(System.getenv("BLOOM_ANDROID_KEYSTORE_PASSWORD"))
+        keyAlias = System.getenv("BLOOM_ANDROID_KEY_ALIAS") ?: "upload"
+        keyPassword = System.getenv("BLOOM_ANDROID_KEY_PASSWORD") ?: storePassword
+      }
+    }
+  }
+"#
+    };
+
+    let (abi_properties, bundle_abis, split_apks) = if benchmark {
+        ("", "", "")
+    } else {
+        (
+            r#"val bloomAbis = providers.gradleProperty("bloomArchitectures").orNull?.split(",").orEmpty()
+val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
+
+"#,
+            r#"    if (!bloomSplitApks && bloomAbis.isNotEmpty()) { ndk { abiFilters += bloomAbis } }
+"#,
+            r#"  splits {
+    abi {
+      isEnable = bloomSplitApks
+      reset()
+      if (bloomAbis.isNotEmpty()) include(*bloomAbis.toTypedArray())
+      isUniversalApk = false
+    }
+  }
+"#,
+        )
+    };
     let namespace = namespace_of(id);
     // `Package.bloom`'s `app: App(…)`: the name under the icon, the version, the icon.
     let app = &program.app;
@@ -553,23 +618,22 @@ pub fn write_project(dir: &Path, program: &Program, id: &str) -> Result<(), Stri
   id("org.jetbrains.kotlin.plugin.compose")
 }}
 
-android {{
+{abi_properties}android {{
   namespace = "{namespace}"
   compileSdk = 37
   defaultConfig {{
     applicationId = "{id}"
-    minSdk = 26
+    minSdk = {minimum_sdk}
     targetSdk = 36
     versionCode = {version_code}
     versionName = "{version_name}"
-  }}
-  buildTypes {{
+{bundle_abis}  }}
+{split_apks}{signing_configs}  buildTypes {{
     release {{
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-      // The bench signs with the debug key; `bloom build` would use the app's keystore.
-      signingConfig = signingConfigs.getByName("debug")
+      {release_signing}
     }}
   }}
   compileOptions {{
@@ -628,6 +692,7 @@ dependencies {{
 <!-- Generated by bloom-native (target kotlin-compose). Do not edit. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false" android:supportsRtl="true" android:theme="@style/AppTheme" android:enableOnBackInvokedCallback="true">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize" android:windowSoftInputMode="adjustResize">
       <intent-filter>
@@ -681,6 +746,15 @@ dependencies {{
             register_catalogs = "    so.oxy.bloom.std.registerBundledCatalogs(assets)\n";
         }
     }
+    // Application-owned. A --runtime/--library island inherits this from its host.
+    write(
+        &dir.join("app/src/main/res/raw/bloom_connection_messages.json"),
+        include_str!("../runtime/connection-messages.json"),
+    )?;
+    write(
+        &dir.join("app/src/main/kotlin/so/oxy/bloom/ui/ConnectionFrame.kt"),
+        include_str!("../runtime/android/so/oxy/bloom/ui/ConnectionFrame.kt"),
+    )?;
     let app_package = crate::kotlin::package_of(&program.name, &app_module(program));
     // A program that awaits `confirm`/`alert` has the host's dialogs at its root.
     let root = if compiles_std(program, "Dialogs") { "App(); so.oxy.bloom.ui.DialogHost()" } else { "App()" };
@@ -688,7 +762,7 @@ dependencies {{
     write(
         &dir.join("app/src/main/kotlin").join(id_dir).join("MainActivity.kt"),
         &format!(
-            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) intent?.data?.let {{ Navigation.open(it) }}\n    setContent {{ BloomThemeProvider {{ {root} }} }}\n  }}\n\n  // A deep link while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    intent.data?.let {{ Navigation.open(it) }}\n  }}\n}}\n"
+            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.ConnectionFrame\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) intent?.data?.let {{ Navigation.open(it) }}\n    setContent {{ BloomThemeProvider {{ ConnectionFrame(R.raw.bloom_connection_messages) {{ {root}; so.oxy.bloom.ui.BloomToastStack() }} }} }}\n  }}\n\n  // A deep link while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    intent.data?.let {{ Navigation.open(it) }}\n  }}\n}}\n"
         ),
     )?;
     for (path, text) in RUNTIME.iter().chain(ENGINE).chain(THEME_ENGINE).copied().chain(std_runtime(program))

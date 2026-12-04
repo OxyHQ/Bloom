@@ -1,6 +1,6 @@
 import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
 import { resolveButtonPalette } from '../button/shared';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import type { ReactTestInstance } from 'react-test-renderer';
 import { Surface } from '../surface';
 import {
@@ -804,12 +804,17 @@ describe('ComposerPill', () => {
     const field = getByLabelText('Message');
 
     const heightAtRest = Number(pillRow(getByTestId('pill')).height);
+    act(() => {
+      fireEvent(field, 'contentSizeChange', { nativeEvent: { contentSize: { height: 20.2 } } });
+    });
+    expect(pillRow(getByTestId('pill')).height).toBe(heightAtRest);
+    expect(StyleSheet.flatten(field.props.style).height).toBe(20.2);
 
     act(() => {
       fireEvent(field, 'contentSizeChange', { nativeEvent: { contentSize: { height: 40 } } });
     });
     const heightAtTwo = Number(pillRow(getByTestId('pill')).height);
-    expect(heightAtTwo).toBeGreaterThan(heightAtRest);
+    expect(heightAtTwo).toBe(40 + 2 * 8);
 
     // Past the cap the box stops and the field scrolls instead.
     act(() => {

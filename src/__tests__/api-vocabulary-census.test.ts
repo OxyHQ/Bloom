@@ -12,8 +12,8 @@
  *    sat in one prop (`BadgeSize` accepted both and kept two identical geometry
  *    tables). A control size is `BloomSize`; `small | medium | large` survives
  *    only where it names content or a load, which is an EQUALITY below.
- *  - THE MATERIAL'S NAME. The surface material is blur and tint. A `glass*`
- *    identifier in source says it is something it no longer is.
+ *  - MATERIAL NAMES. Bloom controls expose Lens or Surface. The engine adapter
+ *    and UIKit use their upstream names so the native view contracts match.
  */
 
 import { readFileSync } from 'node:fs';
@@ -101,20 +101,60 @@ describe('control sizes are one vocabulary', () => {
   });
 });
 
-describe('the material has no glass in its names', () => {
-  // Attribution to the upstream tab bar, and the word in unrelated senses.
-  const ALLOWED = /expo-glass-tabs|MagnifyingGlass|sunglass|glasses/i;
+/** The names used by the vendored native node protocol and the UIKit adapter. */
+const upstreamMaterialNames: Record<string, string[]> = {
+  'src/lens/chrome/glass-header.tsx': ['GlassHeader', 'TGlassHeaderProps', 'glass'],
+  'src/lens/chrome/glass-search-fab.tsx': ['GlassSearchFab', 'TGlassSearchFabProps', 'glass'],
+  'src/lens/chrome/glass-size-class.tsx': ['GlassSizeChrome', 'TGlassSizeChromeProps', 'glass'],
+  'src/lens/chrome/glass-toolbar.tsx': ['GlassToolbar', 'TGlassToolbarProps', 'glass'],
+  'src/lens/chrome/ios-tab-bar.tsx': ['GlassChrome'],
+  'src/lens/chrome/surface-layer.ts': ['glass'],
+  'src/lens/chrome/surface-nodes.tsx': ['GlassSurfaceNodes', 'glass-surface-icons'],
+  'src/surface/apple-lens.ts': [
+    'GlassContainer',
+    'GlassView',
+    'expo-glass-effect',
+    'glassEffectStyle',
+    'isLiquidGlassAvailable',
+  ],
+  'src/surface/native-lens-paint.tsx': ['GlassView', 'glassEffectStyle'],
+};
 
-  it('no source line outside stories and tests says glass', () => {
-    const offenders: string[] = [];
-    for (const file of files) {
-      readFileSync(join(SRC, '..', file), 'utf8')
-        .split('\n')
-        .forEach((line, i) => {
-          if (/glass/i.test(line) && !ALLOWED.test(line)) offenders.push(`${file}:${i + 1}`);
-        });
+function materialNames(file: string, source: string): string[] {
+  if (!/glass/i.test(source)) return [];
+  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const names = new Set<string>();
+  function visit(node: ts.Node): void {
+    if (
+      (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
+      /glass/i.test(node.text) &&
+      !/expo-glass-tabs|MagnifyingGlass|sunglass|glasses/i.test(node.text)
+    ) {
+      names.add(node.text);
     }
-    expect(offenders).toEqual([]);
+    ts.forEachChild(node, visit);
+  }
+  visit(parsed);
+  return [...names].sort();
+}
+
+describe('Bloom controls keep native material names inside the adapters', () => {
+  it('uses only the actual upstream names, at their owning declarations', () => {
+    const found: Record<string, string[]> = {};
+    for (const file of files) {
+      const names = materialNames(file, readFileSync(join(SRC, '..', file), 'utf8'));
+      if (names.length) found[file] = names;
+    }
+    expect(found).toEqual(upstreamMaterialNames);
+  });
+
+  it('detects renamed props and values while allowing prose to describe the material', () => {
+    expect(
+      materialNames(
+        'Control.tsx',
+        "/** Translucent glass. */ type Control = { glassFill?: 'glass' }",
+      ),
+    ).toEqual(['glass', 'glassFill']);
   });
 });
 

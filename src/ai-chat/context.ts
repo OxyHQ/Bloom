@@ -50,6 +50,8 @@ export function useAiChatPlatform(): AiChatPlatform {
  * know about the frame around its own nav.
  */
 export interface AiChatShellState {
+  /** The chat surface extends behind system chrome and its header owns the device inset. */
+  headerSafeArea?: boolean;
   /** The context panel is currently hidden by the shared responsive layout. */
   compact: boolean;
   /** The navigation panel is currently hidden by the shared responsive layout. */

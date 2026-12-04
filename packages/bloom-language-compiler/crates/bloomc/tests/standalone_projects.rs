@@ -1,0 +1,126 @@
+//! Normal CLI entry points for a newly scaffolded package. Generating either
+//! project must be possible on a build machine without npm, an SDK or a device.
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+fn command(cwd: &Path, args: &[&str]) -> String {
+    let output = Command::new(env!("CARGO_BIN_EXE_bloom")).current_dir(cwd).args(args).output().unwrap();
+    assert!(output.status.success(), "{args:?}: {}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn new_package_emits_real_application_projects_and_prunes_a_removed_source() {
+    let dir = std::env::temp_dir().join(format!("bloom-new-native-targets-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    command(&dir, &["new", "Travel"]);
+    let app = dir.join("Travel");
+    let helper = app.join("Sources/TravelKit/Extra.bloom");
+    fs::write(&helper, "public func extra() -> String { \"extra\" }\n").unwrap();
+    for target in ["android", "ios"] {
+        command(&app, &["build", target, "--generate"]);
+    }
+    let android = app.join(".bloom/native/android");
+    let ios = app.join(".bloom/native/ios");
+    let gradle = fs::read_to_string(android.join("app/build.gradle.kts")).unwrap();
+    assert!(gradle.contains("buildFeatures { compose = true }"));
+    assert!(gradle.contains("isEnable = bloomSplitApks") && gradle.contains("isUniversalApk = false"));
+    let main =
+        fs::read_to_string(android.join("app/src/main/kotlin/so/bloom/travel/MainActivity.kt")).unwrap();
+    assert!(main.contains("setContent") && main.contains("App()"));
+    assert_eq!(main.matches("ConnectionFrame(R.raw.bloom_connection_messages)").count(), 1);
+    let catalog = fs::read(android.join("app/src/main/res/raw/bloom_connection_messages.json")).unwrap();
+    let spec = fs::read_to_string(ios.join("project.yml")).unwrap();
+    assert!(
+        spec.contains("type: application")
+            && spec.contains("iOS: \"17.0\"")
+            && !spec.contains("bundle.ui-testing")
+    );
+    let entry = fs::read_to_string(ios.join("App/TravelApp.swift")).unwrap();
+    assert!(entry.contains("Travel.App()") && entry.contains("BloomConnectionFrame(connection: connection)"));
+    assert!(ios.join("App/BloomConnectionFrame.swift").is_file());
+    assert_eq!(fs::read(ios.join("App/bloom-connection-messages.json")).unwrap(), catalog);
+    assert!(spec.contains("PRODUCT_MODULE_NAME: TravelAppHost"));
+    // XcodeGen copies resources to the bundle root even though sources are under App/Fonts.
+    for name in [
+        "InterVariable.ttf",
+        "BlomusModernus-Regular.ttf",
+        "BlomusModernus-Bold.ttf",
+        "JetBrainsMono-Variable.ttf",
+    ] {
+        assert!(spec.lines().any(|line| line.trim() == format!("- {name}")));
+        assert!(ios.join("App/Fonts").join(name).is_file());
+    }
+    let kotlin = android.join("app/src/main/kotlin/bloom/travel/travelkit/Extra.kt");
+    assert!(kotlin.is_file());
+    assert!(android.join("app/src/main/kotlin/so/oxy/bloom/std/JSON.kt").is_file());
+    assert!(ios.join("Sources/TravelKit/Extra.swift").is_file());
+    assert!(!app.join("node_modules").exists());
+    assert!(!app.join(".bloom/build/package.json").exists());
+    fs::remove_file(helper).unwrap();
+    for target in ["android", "ios"] {
+        command(&app, &["build", target, "--generate"]);
+    }
+    assert!(!kotlin.exists());
+    assert!(!ios.join("Sources/TravelKit/Extra.swift").exists());
+    // Failing credential validation must happen before Gradle or a replacement of artifacts.
+    let release_dir = app.join(".bloom/dist/android");
+    fs::create_dir_all(&release_dir).unwrap();
+    let existing = release_dir.join("Travel.aab");
+    fs::write(&existing, b"previous release").unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_bloom"))
+        .current_dir(&app)
+        .env("BLOOM_ANDROID_KEYSTORE", app.join("test-upload-key"))
+        .env_remove("BLOOM_ANDROID_KEYSTORE_PASSWORD")
+        .args(["build", "android", "--store"])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("needs BLOOM_ANDROID_KEYSTORE_PASSWORD"));
+    assert_eq!(fs::read(existing).unwrap(), b"previous release");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+#[ignore = "requires the Android SDK, Gradle 9.4.1 and JDK 17+; creates an isolated upload key"]
+fn store_build_signs_the_requested_splits_and_keeps_the_previous_release_on_a_bad_pin() {
+    let dir = std::env::temp_dir().join(format!("bloom-compose-store-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    command(&dir, &["new", "Travel"]);
+    let app = dir.join("Travel");
+    let build = |pin: Option<&str>| {
+        let mut process = Command::new(env!("CARGO_BIN_EXE_bloom"));
+        process.current_dir(&app).args(["build", "android", "--store"]);
+        for name in [
+            "BLOOM_ANDROID_KEYSTORE",
+            "BLOOM_ANDROID_KEYSTORE_PASSWORD",
+            "BLOOM_ANDROID_KEY_ALIAS",
+            "BLOOM_ANDROID_KEY_PASSWORD",
+            "BLOOM_ANDROID_CERT_SHA256",
+        ] {
+            process.env_remove(name);
+        }
+        if let Some(value) = pin {
+            process.env("BLOOM_ANDROID_CERT_SHA256", value);
+        }
+        process
+            .env("BLOOM_KEYSTORES", dir.join("keys"))
+            .env("BLOOM_ANDROID_ABIS", "arm64-v8a,x86_64")
+            .output()
+            .unwrap()
+    };
+    let release = build(None);
+    assert!(release.status.success(), "{}", String::from_utf8_lossy(&release.stderr));
+    let dist = app.join(".bloom/dist/android");
+    let artifacts = ["Travel.aab", "Travel-arm64-v8a.apk", "Travel-x86_64.apk"];
+    let published = artifacts.map(|name| fs::read(dist.join(name)).unwrap());
+    assert_eq!(fs::read_dir(&dist).unwrap().count(), artifacts.len());
+    let rejected = build(Some(&"00".repeat(32)));
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("signing certificate does not match"));
+    for (name, original) in artifacts.iter().zip(published) {
+        assert_eq!(fs::read(dist.join(name)).unwrap(), original, "{name}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

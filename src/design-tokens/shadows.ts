@@ -31,15 +31,7 @@ export type ShadowRole = 's' | 'm' | 'floating';
  * different weight from either: a near-contact `0 0 1px` seat plus a soft
  * `0 4px 8px` lift, which lands between them.
  *
- * It carries the DROP half only. The lit rim along the top edge — the inset
- * highlight that separates a translucent pane from a tinted card — is
- * `SURFACE_RIM` in `surface/shared.ts` instead, and the split is
- * forced rather than tidy: an inset shadow paints above the element's own
- * background but BELOW its children, so on a surface whose layers are
- * absolutely-positioned children (every material surface, by construction) an inset
- * on the outer box is covered by the first layer that lands on it. It has to be
- * the TOP layer of the stack, which is a place a caller-applied shadow role
- * cannot reach.
+ * Lens paints its own rim; this token describes only elevation.
  *
  * White and black at an alpha are not palette colours and are not derived from
  * one — the two existing rungs hardcode the same black, for the same reason: a

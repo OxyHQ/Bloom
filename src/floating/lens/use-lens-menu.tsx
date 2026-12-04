@@ -20,6 +20,7 @@ import {
   useState,
 } from 'react';
 import { useTheme } from '../../theme/use-theme';
+import { tintedMenuSurface } from '../menu-surface-tint';
 import { useMenuPalette } from '../menu-palette';
 import { MENU_FONT_FAMILY } from '../menu-type';
 import {
@@ -29,13 +30,15 @@ import {
   useInLensBase,
   useLensBaseMenu,
 } from './native-lens';
+import { LensButtonHost } from './lens-frame';
 import { LENS_FROST } from './lens-frost';
 import { LENS_FILL_TINT } from './lens-tint';
 import type { ParsedLensMenu } from './parse-lens-menu';
-import { useLensTint } from './use-lens-tint';
+import { useLensTriggerTint } from './use-lens-tint';
 
 /** A menu's rows, read as data for the native lens menu. */
 export interface MenuLens extends ParsedLensMenu {
+  anchorClearance?: { above: number; below: number };
   /** The menu in its lens base: what opens and closes it. */
   nativeRef: RefObject<LensHandle | null>;
   /** The native menu opened or closed itself. */
@@ -128,6 +131,8 @@ export function useLensMenu({
   const props = element ? (element.props as Record<string, unknown>) : provided;
   const parsed = props ? parse(props) : null;
 
+  const anchorClearance = props?.anchorClearance as MenuLens['anchorClearance'];
+
   const parseRef = useRef(parse);
   parseRef.current = parse;
   // The native menu is open or still closing; a `Content` that unmounts meanwhile is withdrawn
@@ -184,8 +189,11 @@ export function useLensMenu({
   // base's all the same, waiting for them.
   const deferred = available && !element;
   const host = useMemo(
-    () => (rows || deferred ? { rows: rows ?? NO_ROWS, nativeRef, openChange, closed } : undefined),
-    [rows, deferred, openChange, closed],
+    () =>
+      rows || deferred
+        ? { rows: rows ?? NO_ROWS, nativeRef, openChange, closed, anchorClearance }
+        : undefined,
+    [rows, deferred, openChange, closed, anchorClearance],
   );
   return {
     lens: rows ? host : undefined,
@@ -215,29 +223,36 @@ export function useLensContent(provider: LensContentProvider | undefined, props:
 /** What a trigger's own surface looks like, so the menu can morph out of it. */
 export interface LensOrigin {
   /** The trigger's fill (`#rrggbb` or `rgb(...)`). */
-  tint: string;
+  tint?: string;
+  /** The button's semantic colour, carried into the open menu. */
+  menuTint?: string;
   /** The trigger's corner radius in dp. */
   radius: number;
 }
 
-const LensOriginContext = createContext<((origin: LensOrigin | null) => void) | null>(null);
-LensOriginContext.displayName = 'BloomLensOriginContext';
+interface LensTriggerSurface {
+  report: (origin: LensOrigin | null) => void;
+  /** This button's local material is already drawn by its native menu host. */
+  ownsButtonPaint: boolean;
+}
+// A grouped control can share its glass, but two nested menu triggers each own their
+// animation. An overflow button inside a long-press area must never absorb that area.
+const InsideMenuTrigger = createContext(false);
 
-/**
- * Where a control inside a lens trigger reports its own surface. A `Button` that is the trigger
- * of a menu publishes its fill and radius here, and the menu morphs out of that shape. Null
- * outside a lens trigger.
- */
-export function useLensOriginReporter(): ((origin: LensOrigin | null) => void) | null {
+const LensOriginContext = createContext<LensTriggerSurface | null>(null);
+
+export function useLensTriggerSurface(): LensTriggerSurface | null {
   return useContext(LensOriginContext);
 }
 
 interface LensTriggerProps {
+  /** The trigger owns a measured anchor and the lens fills it. */
+  fillAnchor?: boolean;
   lens: MenuLens;
   /** A tap on the trigger opens the menu (natively, with no round trip to JS); not for a long press's menu. */
   opensOnTap: boolean;
   /** Draw the trigger itself as lens (a fixed-layer control), not only the menu. */
-  triggerLens: boolean;
+  triggerLens: boolean | 'surface';
   tone: 'neutral' | 'primary';
   tint?: string;
   children: ReactNode;
@@ -249,6 +264,7 @@ interface LensTriggerProps {
  * reads the theme, so it is a component of its own: only a menu the lens presents mounts it.
  */
 export function LensTrigger({
+  fillAnchor = false,
   lens,
   opensOnTap,
   triggerLens,
@@ -258,12 +274,13 @@ export function LensTrigger({
 }: LensTriggerProps) {
   const native = getNativeLens();
   const inBase = useInLensBase();
+  const insideMenu = useContext(InsideMenuTrigger);
   const dark = useTheme().isDark;
-  const primary = useLensTint().color;
+  const triggerTint = useLensTriggerTint(tone, tint);
   const [origin, setOrigin] = useState<LensOrigin | null>(null);
   // A coloured trigger (a tint, the primary tone, a filled Button) morphs out of its own colour;
   // any other out of the untinted lens, as the engine's upstream app does.
-  const fill = tint ?? (tone === 'primary' ? primary : origin?.tint);
+  const fill = triggerTint ?? origin?.tint;
   const triggerConfig = useMemo(
     () => ({
       blur: LENS_FROST.control,
@@ -271,9 +288,28 @@ export function LensTrigger({
     }),
     [fill],
   );
+  const sharedBase = inBase && !insideMenu;
+  const ownsButtonPaint = triggerLens === 'surface' && !sharedBase;
+  const menuTint = triggerTint ?? origin?.menuTint;
+  const surface = useMemo(() => ({ report: setOrigin, ownsButtonPaint }), [ownsButtonPaint]);
   if (!native) return <>{children}</>;
-  const opener = <LensOpener lens={lens}>{children}</LensOpener>;
-  if (inBase) return opener;
+  const opener = (
+    <InsideMenuTrigger.Provider value>
+      <LensOpener lens={lens} tint={menuTint}>
+        {children}
+      </LensOpener>
+    </InsideMenuTrigger.Provider>
+  );
+  const content = <LensOriginContext.Provider value={surface}>{opener}</LensOriginContext.Provider>;
+  if (sharedBase) return content;
+  const style = fillAnchor ? ANCHORED_TRIGGER_STYLE : TRIGGER_STYLE;
+  if (triggerLens === 'surface') {
+    return (
+      <LensButtonHost tint={fill} radius={origin?.radius} openOnTap={opensOnTap} style={style}>
+        {content}
+      </LensButtonHost>
+    );
+  }
   const { LensBase } = native;
   return (
     <LensBase
@@ -282,25 +318,34 @@ export function LensTrigger({
       cornerRadius={origin?.radius}
       config={triggerConfig}
       openOnTap={opensOnTap}
-      style={TRIGGER_STYLE}
+      style={style}
     >
-      <LensOriginContext.Provider value={setOrigin}>{opener}</LensOriginContext.Provider>
+      {content}
     </LensBase>
   );
 }
 
 /** The menu in the nearest base: Bloom's menu palette colours the panel and inks the rows. */
-function LensOpener({ lens, children }: { lens: MenuLens; children: ReactNode }) {
+function LensOpener({
+  lens,
+  tint,
+  children,
+}: {
+  lens: MenuLens;
+  tint?: string;
+  children: ReactNode;
+}) {
   const { surface, border, text, textSecondary, destructive } = useMenuPalette();
-  const { rows, openChange, closed } = lens;
+  const { rows, openChange, closed, anchorClearance } = lens;
   const menu = useMemo(
     () =>
       rows.length > 0
         ? {
             rows,
+            anchorClearance,
             config: {
               blur: LENS_FROST.panel,
-              tintColor: surface,
+              tintColor: tintedMenuSurface(surface, tint),
               textColor: text,
               mutedColor: textSecondary,
               destructiveColor: destructive,
@@ -311,7 +356,18 @@ function LensOpener({ lens, children }: { lens: MenuLens; children: ReactNode })
             onClosed: closed,
           }
         : null,
-    [rows, surface, border, text, textSecondary, destructive, openChange, closed],
+    [
+      rows,
+      tint,
+      surface,
+      border,
+      text,
+      textSecondary,
+      destructive,
+      openChange,
+      closed,
+      anchorClearance,
+    ],
   );
   const handle = useLensBaseMenu(menu);
   useLayoutEffect(() => {
@@ -320,4 +376,5 @@ function LensOpener({ lens, children }: { lens: MenuLens; children: ReactNode })
   return <>{children}</>;
 }
 
+const ANCHORED_TRIGGER_STYLE = { alignSelf: 'stretch' } as const;
 const TRIGGER_STYLE = { alignSelf: 'flex-start' } as const;

@@ -251,7 +251,7 @@ radios. See [Compose application layouts](/docs/bloom/main/compose-layouts).
 />
 ```
 
-- One viewport scrolls the entire sidebar. Header controls and footer actions are sticky sections inside it (the shared overlay scrollbar on web, system indicator on native). With a `tree`: the primary rows, then 24 below them the tree — its label (body-medium text-secondary, inset 8 so it starts where its rows' glyph, avatar or label does; its `actions` end 4 in, as the rows' do) and, 10 below, the folders 4 apart. The footer gains 12 on top.
+- One viewport scrolls the entire sidebar. Header controls and footer actions are sticky sections inside it (a shared overlay scrollbar on web, touch scrolling without a visible bar on Android and iOS). With a `tree`: the primary rows, then 24 below them the tree — its label (body-medium text-secondary, inset 8 so it starts where its rows' glyph, avatar or label does; its `actions` end 4 in, as the rows' do) and, 10 below, the folders 4 apart. The footer gains 12 on top.
 - A folder row is p 8 with a 20px folder glyph (open while expanded) and the label; its rows are py 5 / pr 8 / pl 36 with the label and a `meta` chip (radius 4, background-tertiary, px 4 / py 1, caption-1-medium), background-secondary-hover while selected or hovered. A curved 1px icon-quaternary connector drops from the folder glyph into each row. The rows' height and opacity ease open and shut together over 300ms; collapsed rows leave the tab order.
 - Quick search filters the tree too: a folder whose label matches keeps every row, otherwise only its matching rows, held open while the query is set. "No results" counts every section.
 - The tree hides while collapsed.
@@ -559,12 +559,8 @@ height.
 ### Scroll overflow cues
 
 Panel and rail use one full-size `ScrollSurface` and its isolated metrics. Header, navigation, primary action and footer all belong to that same scroll content.
-Each region paints a fade up to 40px deep in its own painted surface color at an
-edge only when more content exists beyond it. The initial content and viewport
-measurements reveal the bottom cue before the first scroll. At the top there is
-no top fade; at the bottom there is no bottom fade. Content that fits has neither.
-Resizing or filtering updates these cues without changing content padding.
-The decorative overlays ignore pointer input and are excluded from accessibility. With sticky chrome, each fade is capped at one quarter of the remaining body height, leaving at least half clear. The decorative layer clips to the panel corners, while the outer material keeps its shadow.
+As content moves underneath the sticky controls, a gradient in the sidebar surface colour fades the rows behind them. The gradient sits behind the buttons, at both ends. Its inner tip extends a short distance into the list and the visible middle stays clear even in a short viewport.
+The top fade appears after scrolling down. The bottom fade appears when more rows remain below, including at first layout. Resizing or filtering updates both cues. Decorative layers pass through pointer input and stay outside the accessibility tree.
 
 ### Collapse motion
 

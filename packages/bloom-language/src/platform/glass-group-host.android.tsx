@@ -1,5 +1,5 @@
 /**
- * Android and OxyOS: a glass group is one lens base (`@oxy.so/bloom-lens`) drawn as the glasses
+ * Android and OxyOS: a glass group is one lens base (`@oxy.so/bloom/lens`) drawn as the glasses
  * inside it, each its own shape where its view is (`LensBase members`, see `lens-group.tsx`):
  * glasses closer than `blend` flow into one another, the glasses of one `.glassUnion()` are one
  * shape, and a `.glassID()` that another glass takes over takes its shape there. Nothing inside

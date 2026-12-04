@@ -1,3 +1,4 @@
+import { compositeOnto } from '../surface/shared';
 import React from 'react';
 import { Text } from 'react-native';
 import { render } from '@testing-library/react-native';
@@ -36,7 +37,9 @@ describe.each(['light', 'dark'] as const)('Admonition in %s mode', (mode) => {
       expect(resolvedStyle(surface!.props.style).opacity).toBeUndefined();
       // The tint is the surface material's: the host's first layer.
       const material = surface!.children?.find(isHostNode);
-      expect(resolvedStyle(material!.props.style).backgroundColor).toBe(colors![`${tone}Subtle`]);
+      expect(resolvedStyle(material!.props.style).backgroundColor).toBe(
+        compositeOnto(colors![`${tone}Subtle`], colors!.background),
+      );
       const border = nodes.find(
         (node) => resolvedStyle(node.props.style).borderColor === colors[tone],
       );

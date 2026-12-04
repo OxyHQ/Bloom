@@ -294,6 +294,8 @@ export interface OverlaySurfaceProps extends FloatingPositionProps {
 
 /** The anchored surface of the three MENU families (not the popover). */
 export interface MenuSurfaceProps extends OverlaySurfaceProps {
+  /** Extra space above and below the trigger occupied by content the open menu should leave visible, in points. */
+  anchorClearance?: { above: number; below: number };
   /**
    * Line rows up the way a desktop menu does: when any row draws a check /
    * radio indicator, every row takes the indicator gutter; when any row has a

@@ -8,6 +8,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { Search } from '../search';
+import { sidebarToolbarButton } from './toolbar-button';
 import { useDirectionProps, useIsRtl } from '../hooks/use-is-rtl';
 import { useCommonMessages } from '../locale/common-messages';
 import { View } from 'react-native';
@@ -54,6 +55,7 @@ const SLOT_GAP = 8;
 export function SidebarToolbar({ actions = [], search, style, testID }: SidebarToolbarProps) {
   const common = useCommonMessages();
   const touch = useTouchInput();
+  const toolButton = sidebarToolbarButton(touch);
   const height = Math.max(BUTTON_GEOMETRY.md.height, touch ? BUTTON_TOUCH_TARGET : 0);
   const direction = useDirectionProps();
   const rtl = useIsRtl();
@@ -156,7 +158,7 @@ export function SidebarToolbar({ actions = [], search, style, testID }: SidebarT
           label={label}
           placeholder={search.placeholder ?? label}
           closeLabel={search.closeLabel ?? common.close}
-          triggerProps={{ style: { width: '100%' } }}
+          triggerProps={toolButton}
         />
       </AnimatedView>
     </View>

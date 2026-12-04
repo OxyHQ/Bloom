@@ -1,0 +1,38 @@
+// Text fields on the DOM (ADR 0004): Bloom's `TextField` and `SecureField` as an app writes them.
+// Empty (the label is the placeholder), filled, with its own placeholder, a revealable password,
+// invalid, disabled, a prefix and a suffix, a leading and a trailing glyph, each size, and a
+// field whose return key submits. What is typed and submitted is written to a line, so a gate
+// reads it.
+
+let mailGlyph: Glyph = .mail
+let lockGlyph: Glyph = .lock
+
+public struct TextFields: View {
+  @State private var name = ""
+  @State private var email = "ada@oxy.so"
+  @State private var code = ""
+  @State private var password = "hunter2"
+  @State private var amount = "12"
+  @State private var submitted = 0
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        TextField($name, "Name").testID("name")
+        TextField($email, "Email").keyboard(.emailAddress).contentType(.email)
+        TextField($code, "Code").placeholder("6 digits").maxLength(6).testID("code")
+        SecureField($password, "Password").revealable().contentType(.currentPassword).testID("password")
+        TextField($code, "Invalid").invalid()
+        TextField($email, "Disabled").disabled()
+        TextField($amount, "Amount").prefix("€").suffix("EUR")
+        TextField($name, "With glyphs").icon(mailGlyph).trailingIcon(lockGlyph)
+        TextField($name, "Extra small").size(.xs)
+        TextField($name, "Small").size(.sm)
+        TextField($name, "Large").size(.lg)
+        TextField($name, "Submit").submitLabel(.go).onSubmit { submitted += 1 }.testID("submit")
+        Text("name=\(name) code=\(code) submitted=\(submitted)").testID("out")
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

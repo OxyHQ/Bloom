@@ -6,6 +6,7 @@
 import { useEffect, useImperativeHandle, useState } from 'react';
 import type React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { tintedMenuSurface } from '../floating/menu-surface-tint';
 import { SurfacePaint } from '../surface/SurfacePaint';
 import { Button } from '../button/Button';
 import { PageHeader } from '../page-header/PageHeader';
@@ -14,11 +15,20 @@ import { TabBar, TabBarButton } from '../tab-bar';
 import { RiSearchLine } from '../icons/remix/RiSearchLine';
 import { RiFilterLine } from '../icons/remix/RiFilterLine';
 import { Surface } from '../surface/Surface';
+import { PermissionMenu } from '../composer-panel/PermissionMenu';
+import { AddMenu } from '../composer-panel/AddMenu';
+import { ComposerDropdownContext } from '../composer-panel/context';
+import { resolveComposerPalette } from '../composer-panel/shared';
+import { useTheme } from '../theme/use-theme';
+import * as Dropdown from '../dropdown-menu';
+import { lensRows } from '../lens/rows';
+import { parseMenuContent } from '../lens/menu/utils/parse-menu-content.util';
 import { ComposerPopover } from '../composer-panel/ComposerPopover';
 import { BlurWindow } from '../blur';
 import { act, fireEvent, render } from '@testing-library/react-native';
 
 import { BloomThemeProvider } from '../theme';
+import { MessageContextMenu } from '../chat-composer/MessageContextMenu';
 import { lens } from './lens-stub';
 import { ConversationSidebar } from '../conversation-sidebar';
 import { LENS_FROST } from '../floating/lens/lens-frost';
@@ -76,6 +86,52 @@ beforeEach(() => {
 });
 
 describe('DropdownMenu as the native lens menu', () => {
+  it('gives the overflow button its own morph inside a message long-press trigger', () => {
+    const screen = wrap(
+      <ContextMenu>
+        <ContextMenuTrigger>
+          <Text>Message body</Text>
+          <MessageContextMenu items={[{ id: 'copy', label: 'Copy text' }]}>
+            <Text>More actions</Text>
+          </MessageContextMenu>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem>Long press</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>,
+    );
+    const bases = screen.getAllByTestId('native-lens');
+    expect(bases).toHaveLength(2);
+    expect(bases[1]).toHaveTextContent('More actions');
+    expect(bases[1]).not.toHaveTextContent('Message body');
+  });
+
+  it('keeps message reactions, shortcuts and actions in the same anchored native menu', () => {
+    const select = jest.fn();
+    const react = jest.fn();
+    wrap(
+      <MessageContextMenu
+        items={[{ id: 'copy', label: 'Copy', shortcut: '⌘C' }]}
+        reactions={['👍', '❤️']}
+        selectedReaction="❤️"
+        onSelect={select}
+        onSelectReaction={react}
+      >
+        <Text>More actions</Text>
+      </MessageContextMenu>,
+    );
+    const items = props()?.items ?? [];
+    expect(items.map((row) => row.title)).toEqual(['Quick reactions', 'Copy']);
+    expect(items[0]?.items?.map((row) => [row.title, row.checked])).toEqual([
+      ['👍', false],
+      ['❤️', true],
+    ]);
+    act(() => props()?.onItemSelect({ nativeEvent: { id: items[0]?.items?.[0]?.id ?? '' } }));
+    expect(react).toHaveBeenCalledWith('👍');
+    act(() => props()?.onItemSelect({ nativeEvent: { id: items[1]?.id ?? '' } }));
+    expect(select).toHaveBeenCalledWith('copy', expect.objectContaining({ label: 'Copy' }));
+  });
+
   it('hands its rows to the native view, sub-menu included', () => {
     const onShare = jest.fn();
     const screen = wrap(
@@ -208,6 +264,119 @@ describe('a lens trigger', () => {
   });
 });
 
+describe.each([false, true])('the composer add trigger (attachment disc %s)', (disc) => {
+  it('gives the native menu its actual artwork, grouped actions and selectable submenus', () => {
+    const choose = jest.fn();
+    const groups = [
+      {
+        label: 'Attach',
+        rows: [
+          { id: 'photo', label: 'Photos', icon: RiSearchLine },
+          { id: 'file', label: 'Files', disabled: true },
+        ],
+      },
+      {
+        label: 'Tools',
+        rows: [{ id: 'search', label: 'Research', description: 'Search the web', checked: false }],
+      },
+      {
+        label: 'Apps',
+        submenu: true,
+        icon: RiFilterLine,
+        rows: [
+          {
+            id: 'calendar',
+            label: 'Calendar',
+            checked: true,
+            image: <View testID="connector-image" />,
+          },
+        ],
+      },
+    ];
+    function ComposerMenu() {
+      const palette = resolveComposerPalette(useTheme());
+      return (
+        <ComposerDropdownContext.Provider value={Dropdown}>
+          <AddMenu
+            attachmentDisc={disc}
+            groups={groups}
+            onSelect={choose}
+            palette={palette}
+            labels={{ add: 'Add', addMenu: 'Add to the message' }}
+            testID="attachments"
+          />
+        </ComposerDropdownContext.Provider>
+      );
+    }
+    const screen = wrap(<ComposerMenu />);
+    expect(screen.getByTestId('native-lens')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Add'));
+    expect(lens.handle.open).toHaveBeenCalledTimes(1);
+    const { items, icons, handlers } = parseMenuContent({ children: lensRows(lens.rows) }, 'light');
+    expect(items.map((item) => item.title)).toEqual([
+      'Attach',
+      'Photos',
+      'Files',
+      '',
+      'Tools',
+      'Research',
+      '',
+      'Apps',
+    ]);
+    expect(items[2]).toMatchObject({ disabled: true });
+    expect(items[5]).toMatchObject({ subtitle: 'Search the web', checked: false });
+    const app = items[7]?.items?.[0];
+    expect(app).toMatchObject({ title: 'Calendar', checked: true });
+    expect(icons).toHaveLength(3);
+    expect(icons[items[1]?.iconSlot ?? -1]).toMatchObject({ type: RiSearchLine });
+    expect(icons[items[7]?.iconSlot ?? -1]).toMatchObject({ type: RiFilterLine });
+    expect(icons[app?.iconSlot ?? -1]).toMatchObject({
+      props: { children: { props: { testID: 'connector-image' } } },
+    });
+    act(() => {
+      handlers[items[1]?.id ?? '']?.();
+      handlers[items[5]?.id ?? '']?.();
+      handlers[app?.id ?? '']?.();
+    });
+    expect(choose.mock.calls).toEqual([['photo'], ['search'], ['calendar']]);
+    expect(screen.queryByTestId('attachments-panel')).toBeNull();
+  });
+});
+
+it('opens the composer permission modes in the same native menu and delivers radio actions', () => {
+  const choose = jest.fn();
+  const learnMore = jest.fn();
+  function Modes() {
+    const palette = resolveComposerPalette(useTheme());
+    return (
+      <ComposerDropdownContext.Provider value={Dropdown}>
+        <PermissionMenu
+          permissions={[
+            { id: 'ask', label: 'Ask', description: 'Ask first', icon: RiSearchLine },
+            { id: 'allow', label: 'Allow', description: 'Allow tools', icon: RiFilterLine },
+          ]}
+          labels={{ permissions: 'Permissions', permissionMode: 'Mode', learnMore: 'Learn more' }}
+          onChange={choose}
+          onLearnMore={learnMore}
+          palette={palette}
+          testID="modes"
+        />
+      </ComposerDropdownContext.Provider>
+    );
+  }
+  const screen = wrap(<Modes />);
+  fireEvent.press(screen.getByTestId('modes'));
+  expect(lens.handle.open).toHaveBeenCalledTimes(1);
+  const { items, handlers } = parseMenuContent({ children: lensRows(lens.rows) }, 'light');
+  expect(items.map((item) => item.title)).toEqual(['Mode', 'Ask', 'Allow', '', 'Learn more']);
+  expect(items[1]).toMatchObject({ checked: true, subtitle: 'Ask first' });
+  expect(items[4]).toMatchObject({ keepOpen: true });
+  act(() => handlers[items[2]!.id]?.());
+  act(() => handlers[items[4]!.id]?.());
+  expect(choose).toHaveBeenCalledWith('allow');
+  expect(learnMore).toHaveBeenCalledTimes(1);
+});
+
 describe('a DropdownMenu whose rows a component of its own renders, only while it is open', () => {
   it('mounts the native view with its trigger, with no rows; the rows open it as they arrive', () => {
     const onDelete = jest.fn();
@@ -291,6 +460,35 @@ function OwnContent({ children }: { children: React.ReactNode }) {
 }
 
 describe('a Button as the trigger of a lens menu', () => {
+  it('carries a button’s custom tint into the expanded native glass', () => {
+    function menu(fill?: string, override?: string) {
+      return (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild lens="surface" lensTint={override}>
+            <Button appearance="solid" tone="neutral" fill={fill}>
+              Create
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem>New chat</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      );
+    }
+    const neutral = wrap(menu());
+    const base = props()?.config?.tintColor;
+    if (typeof base !== 'string') throw new Error('Expected the native menu to receive a tint');
+    neutral.unmount();
+
+    const colored = wrap(menu('#e12475'));
+    expect(props()?.config?.tintColor).toBe(tintedMenuSurface(base, '#e12475'));
+    expect(props()?.config?.tintColor).not.toBe(base);
+    colored.unmount();
+
+    wrap(menu('#e12475', '#419af0'));
+    expect(props()?.config?.tintColor).toBe(tintedMenuSurface(base, '#419af0'));
+  });
+
   it('tells the menu its fill and radius, so the menu morphs out of that shape', () => {
     wrap(
       <DropdownMenu>
@@ -474,9 +672,11 @@ describe('a Surface with the lens material', () => {
     expect(selection.backgroundColor).toBe('#ff0000');
     expect(selection.boxShadow).toBeUndefined();
     screen.unmount();
-    // Off the lens the same paint keeps its edge.
+    // Off the lens the paint keeps the fill without adding a simulated shadow.
     const off = wrap(<SurfacePaint fill="#ff0000" testID="selection" />);
-    expect(StyleSheet.flatten(off.getByTestId('selection').props.style).boxShadow).toBeTruthy();
+    const offStyle = StyleSheet.flatten(off.getByTestId('selection').props.style);
+    expect(offStyle.backgroundColor).toBe('#ff0000');
+    expect(offStyle.boxShadow).toBeUndefined();
     off.unmount();
     // A lens button: the engine draws its shadow, the button none of its own.
     const alone = wrap(

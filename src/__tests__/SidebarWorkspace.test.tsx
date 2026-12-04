@@ -357,7 +357,7 @@ describe('Sidebar tree moves', () => {
         sections={MOVABLE}
         onDrop={(drop) => drops.push(drop)}
         movedLabel={(label) => `${label} moved`}
-        scroll={{ ref: { current: null }, offset: () => 0 }}
+        scrollRef={{ current: null }}
       >
         <Harness />
       </TreeDragProvider>,

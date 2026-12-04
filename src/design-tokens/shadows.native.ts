@@ -34,11 +34,7 @@ export type ShadowRole = 's' | 'm' | 'floating';
  *
  * The FLOATING rung is the DROP shadow of a translucent surface that floats over
  * content — a near-contact `0 0 1px` seat plus a soft `0 4px 8px` lift, a weight
- * that lands between `s` and `m` rather than matching either. The lit rim along
- * its top edge is `SURFACE_RIM` in `surface/shared.ts`, because an
- * inset shadow paints below an element's CHILDREN and every material surface is
- * built out of absolutely-positioned children — see the web file for the full
- * note.
+ * that lands between `s` and `m` rather than matching either. Lens paints its own rim.
  *
  * White and black at an alpha are not palette colours and are not derived from
  * one — the two existing rungs hardcode the same black, for the same reason: a

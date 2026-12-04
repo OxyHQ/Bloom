@@ -98,10 +98,14 @@ done
 bash "$HERE/scripts/data-conformance.sh" || status=1
 # The runtime's image sources (an id through the app's resolver) against Bloom's isImageUrl.
 bash "$HERE/scripts/image-sources-conformance.sh" || status=1
+# An illustration's colours (blended towards the theme's roles) against illustration-canvas.ts's paintColor.
+bash "$HERE/scripts/illustration-blend-conformance.sh" || status=1
 # A grid's column count (ResponsiveGrid's rule).
 bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
 # The runtime's character kinds (isLetter, isWhitespace, … on code points) against their regexes.
 bash "$HERE/scripts/character-kinds-conformance.sh" || status=1
+# Where a scrolling tab strip scrolls to show its chosen tab (Tabs.tsx's revealTrigger).
+bash "$HERE/scripts/tabs-reveal-conformance.sh" || status=1
 # Atrium's loader (ADR 0005) against a local dev server: manifest, hashes, ETags, long poll, token.
 bash "$HERE/scripts/atrium-loader-conformance.sh" || status=1
 exit $status

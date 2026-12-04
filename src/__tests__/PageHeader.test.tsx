@@ -460,6 +460,7 @@ describe('PageHeader', () => {
         title: 'Library',
         subtitle: 'Saved items',
         presentation: 'floating',
+        scrim: 'always',
         titleReveal: 'onScroll',
         titleRevealOffset: 100,
         scrollThreshold: 20,
@@ -479,7 +480,7 @@ describe('PageHeader', () => {
     const tree = (fill: string) => (
       <BloomThemeProvider mode="light" colorPreset="teal">
         <SurfaceLevelProvider level={1} fill={fill}>
-          <PageHeader testID="floating" title="Feed" />
+          <PageHeader testID="floating" title="Feed" scrim="always" />
           <PageHeader testID="bar" title="Feed" presentation="bar" />
         </SurfaceLevelProvider>
       </BloomThemeProvider>
@@ -605,6 +606,7 @@ describe('measured title reveal', () => {
   it('takes UI-thread measurements without tying the title fade to the scrim', () => {
     const screen = renderHeader({
       title: 'Account',
+      scrim: 'always',
       titleReveal: 'onScroll',
       titleRevealOffset: { value: 10 } as never,
       titleRevealDistance: { value: 20 } as never,

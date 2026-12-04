@@ -1,5 +1,5 @@
 /**
- * A stand-in for `@oxy.so/bloom-lens`, for the lens tests: a `LensBase` that hands what the real
+ * A stand-in for `@oxy.so/bloom/lens`, for the lens tests: a `LensBase` that hands what the real
  * base would hand its native view to `lens.last` (the held menu's rows as the engine's items, the
  * base's and the panel's config, the events), the base's context, and a menu handle whose opens and
  * closes are recorded. The real base and menu are exercised by the language's Android tests.
@@ -81,11 +81,13 @@ function find(rows: readonly LensRow[], id: string): LensRow | undefined {
 }
 
 export const lens = {
+  rows: [] as readonly LensRow[],
   last: undefined as StubNative | undefined,
   mounts: 0,
   handle: { open: jest.fn(), close: jest.fn() },
   reset() {
     lens.last = undefined;
+    lens.rows = [];
     lens.mounts = 0;
     lens.handle.open.mockClear();
     lens.handle.close.mockClear();
@@ -105,6 +107,7 @@ function LensBase(props: {
   const [menu, setMenu] = useState<LensMenu | null>(null);
   const base = useMemo(() => ({ hold: setMenu }), []);
   const rows = menu?.rows ?? [];
+  lens.rows = rows;
   lens.last = {
     items: rows.map(toItem),
     lens: props.lens ?? true,

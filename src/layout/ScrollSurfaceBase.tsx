@@ -10,19 +10,10 @@ import {
 } from './scroll-surface-sticky';
 import Animated, { useAnimatedStyle, useAnimatedScrollHandler } from 'react-native-reanimated';
 import { EdgeScrim } from '../page-header/EdgeScrim';
-import { useInteractiveWebCss } from '../styles/interactive-web-css';
-import { webDataSet } from '../styles/web-data';
 import { useTheme } from '../theme/use-theme';
 import { parseRgba } from '../theme/color-utils';
 import { ScrollMetricsProvider, useScrollMetricsValue } from './scroll-metrics';
 import type { ScrollAreaProps, ScrollSurfaceProps } from './types';
-
-/**
- * The web viewport: its overscroll stays inside, and keyboard focus draws an
- * inset ring instead of the browser's outline.
- */
-const SCROLL_SURFACE_CSS = `[data-bloom-scroll-surface] { overscroll-behavior: contain; outline-style: none; }
-[data-bloom-scroll-surface]:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }`;
 
 /** A nested scroll surface owns its metrics; it never drives an enclosing screen's chrome. */
 export function createScrollSurface(ScrollArea: ComponentType<ScrollAreaProps>) {
@@ -46,7 +37,6 @@ export function createScrollSurface(ScrollArea: ComponentType<ScrollAreaProps>) 
     scrollIndicatorInsets,
     ...props
   }: ScrollSurfaceProps) {
-    useInteractiveWebCss('bloom-scroll-surface', SCROLL_SURFACE_CSS);
     const { colors } = useTheme();
     const host = useRef<ComponentRef<typeof View>>(null);
     const [viewport, setViewport] = useState(0);
@@ -68,39 +58,38 @@ export function createScrollSurface(ScrollArea: ComponentType<ScrollAreaProps>) 
     const radius = StyleSheet.flatten(hostStyle)?.borderRadius;
     // Select the UI-thread metrics binding on native, without a JS observer.
     const handler = useAnimatedScrollHandler({}, []);
-    const viewportOverlay = (
-      <View
-        pointerEvents="none"
-        aria-hidden
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          top: 0,
-          bottom: 0,
-          overflow: 'hidden',
-          borderRadius: radius,
-        }}
-      >
-        <ScrollSurfaceEdge
-          inset={sticky ? headerHeight : 0}
-          color={paintedColor}
-          height={edgeDepth}
-          testID={testID ? `${testID}-fade-top` : undefined}
-        />
-        {fadeBottom ? (
-          <ScrollSurfaceEdge
-            inset={sticky ? footerHeight : 0}
-            color={paintedColor}
-            height={edgeDepth}
-            testID={testID ? `${testID}-fade-bottom` : undefined}
-            bottom
-          />
-        ) : null}
-      </View>
+    const pinTopEdge = sticky && headerHeight > 0;
+    const pinBottomEdge = sticky && footerHeight > 0;
+    const topEdge = (
+      <ScrollSurfaceEdge
+        color={paintedColor}
+        depth={edgeDepth}
+        chromeHeight={pinTopEdge ? headerHeight : 0}
+        testID={testID ? `${testID}-fade-top` : undefined}
+      />
     );
+    const bottomEdge = fadeBottom ? (
+      <ScrollSurfaceEdge
+        color={paintedColor}
+        depth={edgeDepth}
+        chromeHeight={pinBottomEdge ? footerHeight : 0}
+        testID={testID ? `${testID}-fade-bottom` : undefined}
+        bottom
+      />
+    ) : null;
+    const viewportOverlay =
+      !pinTopEdge || (fadeBottom && !pinBottomEdge) ? (
+        <View
+          pointerEvents="none"
+          aria-hidden
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[StyleSheet.absoluteFill, { overflow: 'hidden', borderRadius: radius }]}
+        >
+          {pinTopEdge ? null : topEdge}
+          {pinBottomEdge ? null : bottomEdge}
+        </View>
+      ) : null;
     return (
       <View
         ref={host}
@@ -111,11 +100,17 @@ export function createScrollSurface(ScrollArea: ComponentType<ScrollAreaProps>) 
           ref={scrollRef}
           testID={testID}
           accessibilityLabel={label}
-          {...webDataSet({ bloomScrollSurface: '' })}
           style={{ height: '100%' }}
           {...props}
           scrollIndicatorInsets={
-            insetScrollbarForStickyHeader && sticky && !props.horizontal && headerHeight > 0
+            insetScrollbarForStickyHeader &&
+            sticky &&
+            !props.horizontal &&
+            headerHeight > 0 &&
+            (Platform.OS === 'web'
+              ? props.scrollbar !== 'never'
+              : (props.showsVerticalScrollIndicator ??
+                (props.scrollbar === 'scroll' || props.scrollbar === 'always')))
               ? {
                   ...scrollIndicatorInsets,
                   top: Math.max(scrollIndicatorInsets?.top ?? 0, headerHeight),
@@ -145,10 +140,10 @@ export function createScrollSurface(ScrollArea: ComponentType<ScrollAreaProps>) 
                   key="header"
                   edge="top"
                   enabled={sticky}
-                  color={paintedColor}
                   testID={testID ? `${testID}-sticky-header` : undefined}
                   onHeight={setHeaderHeight}
                 >
+                  {pinTopEdge ? topEdge : null}
                   {stickyHeader}
                 </ScrollChrome>,
                 <View key="body" style={{ flexGrow: 1, flexShrink: 0 }}>
@@ -157,11 +152,12 @@ export function createScrollSurface(ScrollArea: ComponentType<ScrollAreaProps>) 
                 <ScrollChrome
                   key="footer"
                   edge="bottom"
+                  fill={fadeBottom ? undefined : paintedColor}
                   enabled={sticky}
-                  color={paintedColor}
                   testID={testID ? `${testID}-sticky-footer` : undefined}
                   onHeight={setFooterHeight}
                 >
+                  {pinBottomEdge ? bottomEdge : null}
                   {stickyFooter}
                 </ScrollChrome>,
               ]
@@ -184,14 +180,14 @@ function ScrollChrome({
   children,
   edge,
   enabled,
-  color,
+  fill,
   testID,
   onHeight,
 }: {
   children: React.ReactNode;
   edge: 'top' | 'bottom';
   enabled: boolean;
-  color: string;
+  fill?: string;
   testID?: string;
   onHeight: (height: number) => void;
 }) {
@@ -217,7 +213,7 @@ function ScrollChrome({
   const baseStyle = {
     flexShrink: 0,
     zIndex: enabled ? Z_INDEX.raised : 0,
-    backgroundColor: enabled ? color : 'transparent',
+    backgroundColor: enabled ? fill : undefined,
   };
   const layout = (event: import('react-native').LayoutChangeEvent) =>
     onHeight(event.nativeEvent.layout.height);
@@ -238,17 +234,21 @@ function ScrollChrome({
 
 function ScrollSurfaceEdge({
   color,
-  height,
+  depth,
+  chromeHeight,
   testID,
   bottom = false,
-  inset = 0,
 }: {
   color: string;
-  height: number;
+  depth: number;
+  chromeHeight: number;
   testID?: string;
   bottom?: boolean;
-  inset?: number;
 }) {
+  // The last row of controls straddles the ramp. The short tail reaches just
+  // into the list, while the solid end protects any additional rows of chrome.
+  const height = chromeHeight ? chromeHeight + Math.min(depth, chromeHeight) / 4 : depth;
+  const solid = Math.max(0, chromeHeight - 2 * depth);
   const metrics = useScrollMetricsValue();
   const viewportHeight = metrics?.viewportHeight;
   const contentHeight = metrics?.contentHeight;
@@ -266,10 +266,10 @@ function ScrollSurfaceEdge({
     return {
       opacity:
         viewport > 0 && content >= 0 && range > 1 && distance > 1
-          ? Math.min(1, distance / Math.max(1, height)) * alpha
+          ? Math.min(1, distance / Math.max(1, depth)) * alpha
           : 0,
     };
-  }, [viewportHeight, contentHeight, scrollY, bottom, height, alpha]);
+  }, [viewportHeight, contentHeight, scrollY, bottom, depth, alpha]);
   return (
     <Animated.View
       testID={testID}
@@ -278,11 +278,15 @@ function ScrollSurfaceEdge({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={[
-        { position: 'absolute', left: 0, right: 0, [bottom ? 'bottom' : 'top']: inset, height },
+        { position: 'absolute', left: 0, right: 0, [bottom ? 'bottom' : 'top']: 0, height },
         style,
       ]}
     >
-      <EdgeScrim color={opaqueColor} edge={bottom ? 'bottom' : 'top'} />
+      <EdgeScrim
+        color={opaqueColor}
+        edge={bottom ? 'bottom' : 'top'}
+        opaqueFraction={height > 0 ? solid / height : 0}
+      />
     </Animated.View>
   );
 }

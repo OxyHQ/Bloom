@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useMemo } from 'react';
-import { View } from 'react-native';
-import { openExternal } from '../hooks/link-activation';
+import { View, type GestureResponderEvent } from 'react-native';
+import { isPlainLinkActivation, openExternal } from '../hooks/link-activation';
+import { IS_WEB } from '../styles/platform';
 
 import { fontSize, space } from '../styles/tokens';
 import type { WebCssStyle } from '../styles/web-view-style';
@@ -44,7 +45,7 @@ function hostnameOf(url: string): string | undefined {
  * (one line of colour, which is legible on both tones and does not read as a
  * nested card), and every colour from `resolveMessageMediaPaint`.
  *
- * `large` puts the cover above the text, `inline` keeps a 56px thumb beside it —
+ * `large` puts the cover below the text, `inline` keeps a 56px thumb beside it —
  * the second is for a link in a busy thread where a 160px cover is most of the
  * message.
  */
@@ -59,6 +60,7 @@ function LinkPreviewMessageComponent({
   width = MESSAGE_MEDIA_WIDTH,
   radius = MESSAGE_MEDIA_RADIUS,
   onPress,
+  renderContent,
   accessibilityLabel,
   tone = 'incoming',
   onColor,
@@ -76,13 +78,21 @@ function LinkPreviewMessageComponent({
   const site = siteName ?? host;
   const heading = title ?? host ?? url;
 
-  const handlePress = useCallback(() => {
-    if (onPress) {
-      onPress();
-      return;
-    }
-    openExternal(url);
-  }, [onPress, url]);
+  const handlePress = useCallback(
+    (event: GestureResponderEvent) => {
+      if (IS_WEB) {
+        // The real anchor owns Enter, modified clicks and the system's link menu.
+        if (onPress && isPlainLinkActivation(event)) {
+          event.preventDefault();
+          onPress();
+        }
+        return;
+      }
+      if (onPress) onPress();
+      else openExternal(url);
+    },
+    [onPress, url],
+  );
 
   const root: WebCssStyle = {
     width,
@@ -96,61 +106,78 @@ function LinkPreviewMessageComponent({
     borderBottomLeftRadius: 2,
   };
 
-  const text = (
-    <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
-      {site ? (
-        <Text
-          variant="caption-2-medium"
-          numberOfLines={1}
-          style={{ color: paint.accent, textTransform: 'uppercase', letterSpacing: SITE_TRACKING }}
-          testID={testID ? `${testID}-site` : undefined}
-        >
-          {site}
+  const inline = layout === 'inline';
+  const coverRadius = Math.min(radius, inline ? 10 : 12);
+  const cover = image ? (
+    <MediaImage
+      source={image}
+      sourceVariant={imageVariant}
+      width={inline ? THUMB : undefined}
+      height={inline ? THUMB : undefined}
+      radius={coverRadius}
+      placeholder={paint.placeholder}
+      testID={testID ? `${testID}-cover` : undefined}
+    />
+  ) : null;
+  const content = renderContent ? (
+    renderContent({
+      site,
+      heading,
+      description,
+      inline,
+      image,
+      imageVariant,
+      coverRadius,
+      cover,
+      accent: paint.accent,
+      textColor: paint.text,
+      mutedColor: paint.textMuted,
+      placeholderColor: paint.placeholder,
+    })
+  ) : (
+    <>
+      <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
+        {site ? (
+          <Text
+            variant="caption-2-medium"
+            numberOfLines={1}
+            style={{
+              color: paint.accent,
+              textTransform: 'uppercase',
+              letterSpacing: SITE_TRACKING,
+            }}
+            testID={testID ? `${testID}-site` : undefined}
+          >
+            {site}
+          </Text>
+        ) : null}
+        <Text variant="body-2-medium" numberOfLines={2} style={{ color: paint.text }}>
+          {heading}
         </Text>
-      ) : null}
-      <Text variant="body-2-medium" numberOfLines={2} style={{ color: paint.text }}>
-        {heading}
-      </Text>
-      {description ? (
-        <Text variant="caption-1-regular" numberOfLines={2} style={{ color: paint.textMuted }}>
-          {description}
-        </Text>
-      ) : null}
-      {layout === 'large' && image ? (
-        <View style={{ marginTop: space.sm, width: '100%', aspectRatio: 1 / 0.52 }}>
-          <MediaImage
-            source={image}
-            sourceVariant={imageVariant}
-            radius={Math.min(radius, 12)}
-            placeholder={paint.placeholder}
-            testID={testID ? `${testID}-cover` : undefined}
-          />
-        </View>
-      ) : null}
-    </View>
+        {description ? (
+          <Text variant="caption-1-regular" numberOfLines={2} style={{ color: paint.textMuted }}>
+            {description}
+          </Text>
+        ) : null}
+        {!inline && cover ? (
+          <View style={{ marginTop: space.sm, width: '100%', aspectRatio: 1 / 0.52 }}>{cover}</View>
+        ) : null}
+      </View>
+      {inline ? cover : null}
+    </>
   );
 
   return (
     <MediaPressable
       accessibilityLabel={accessibilityLabel ?? heading}
       role="link"
+      href={IS_WEB ? url : undefined}
       onPress={handlePress}
       ring={paint.ring}
       style={[root, style ?? null]}
       testID={testID}
     >
-      {text}
-      {layout === 'inline' && image ? (
-        <MediaImage
-          source={image}
-          sourceVariant={imageVariant}
-          width={THUMB}
-          height={THUMB}
-          radius={Math.min(radius, 10)}
-          placeholder={paint.placeholder}
-          testID={testID ? `${testID}-cover` : undefined}
-        />
-      ) : null}
+      {content}
     </MediaPressable>
   );
 }

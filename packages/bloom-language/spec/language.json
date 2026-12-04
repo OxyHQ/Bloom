@@ -57,6 +57,7 @@
       "384": 384,
       "400": 400,
       "420": 420,
+      "422": 422,
       "440": 440,
       "448": 448,
       "480": 480,
@@ -177,6 +178,7 @@
       "18": 18,
       "21": 21,
       "22": 22,
+      "31": 31,
       "40": 40,
       "44": 44,
       "64": 64,
@@ -368,6 +370,7 @@
       "none": 0,
       "45": 45,
       "quarter": 90,
+      "135": 135,
       "half": 180
     }
   },
@@ -448,6 +451,7 @@
     "warning": ["warning", "warning"],
     "warningText": ["warningSubtleForeground", "warning-text"],
     "error": ["error", "error"],
+    "onError": ["errorForeground", "error-foreground"],
     "info": ["info", "info"],
     "mutedFill": ["contrast50", "muted"],
     "card": ["card", "card"],
@@ -985,6 +989,11 @@
     "shellBreakpoint": ["sm", "md", "lg", "xl"],
     "shellPresentation": ["continuous", "framed", "floating"],
     "panelRole": ["main", "collection", "detail", "inspector", "context", "canvas"],
+    "panelId": ["main", "collection", "detail", "inspector", "context", "canvas"],
+    "shellDrawer": ["overlay", "reveal"],
+    "breakpoint": ["sm", "md", "lg", "xl", "2xl"],
+    "panelSurface": ["solid", "plain"],
+    "panelChrome": ["elevated", "border", "none"],
     "colorScopeMode": ["light", "dark"],
     "colorPreset": [
       "teal",
@@ -1209,7 +1218,7 @@
       "lensMenuBlur": 24,
       "webBlur": 3,
       "iosStyle": "regular",
-      "iosFallback": "systemThinMaterial"
+      "iosFallback": "solid"
     },
     "clear": {
       "sheen": false,
@@ -1218,7 +1227,7 @@
       "lensBlur": 2,
       "webBlur": 1.5,
       "iosStyle": "clear",
-      "iosFallback": "systemUltraThinMaterial"
+      "iosFallback": "solid"
     }
   },
   "glassValue": {
@@ -1311,7 +1320,16 @@
   },
   "points": {
     "$comment": "The parameters that take points besides their tokens: a number the view computes as it renders (a size from a prop, a column's width from its container, an inset), as SwiftUI's .frame, .position and .zIndex take any CGFloat and Double. Geometry: a frame's lengths, a pinned view's edges, its stacking order, its offset from where it is laid out (a glyph nudged by a size's own amount), its turn in degrees (SwiftUI's .rotationEffect(.degrees(angle)), an angle the view computes); and a padding the view computes (a thread's indent times its depth, a bar's measured height plus a gap), the same rule. An aspect ratio is a number already (a literal 16 / 9 or a media's own ratio), not a token. Spacing between views, type and colour stay tokens, and a number written out is a token ('44'), never a literal (the compiler rejects one).",
-    "params": ["frame", "edges", "zIndex", "padding", "offset", "rotation"]
+    "params": [
+      "frame",
+      "edges",
+      "zIndex",
+      "padding",
+      "offset",
+      "rotation",
+      "breakpoint",
+      "panelWidth"
+    ]
   },
   "numbers": {
     "$comment": "The parameters that take a whole number written out besides their tokens: a count the component takes as a number (a list row's supporting lines, 1 to 3, or adaptive to the row's width). The number is the runtime's own type, never a token ('2'), and its range is TypeScript's to check.",
@@ -1922,6 +1940,12 @@
     "panels": ["children"],
     "destinations": ["children"],
     "panelRole": ["panelRole"],
+    "drawer": ["shellDrawer"],
+    "gutter": ["space"],
+    "panelGap": ["space"],
+    "hideBelow": ["breakpoint"],
+    "panelChrome": ["panelChrome"],
+    "expandedPanel": ["panelId"],
     "minWidth": ["space"],
     "maxWidth": ["space"],
     "resizable": ["value?"],
@@ -2357,6 +2381,7 @@
     "screenActive",
     "replacesBottomBar",
     "screenBackground",
+    "expandedPanel",
     "reselectTop",
     "initialHeaderHeight",
     "initialFooterHeight",
@@ -2531,6 +2556,7 @@
         "screenActive",
         "replacesBottomBar",
         "screenBackground",
+        "expandedPanel",
         "reselectTop",
         "initialHeaderHeight",
         "initialFooterHeight",
@@ -3114,6 +3140,7 @@
         "screenActive",
         "replacesBottomBar",
         "screenBackground",
+        "expandedPanel",
         "reselectTop",
         "initialHeaderHeight",
         "initialFooterHeight",
@@ -3146,9 +3173,13 @@
         "panelAppearance",
         "navFrom",
         "contentMaxWidth",
-        "reserveBottomBarSpace"
+        "reserveBottomBarSpace",
+        "drawer",
+        "gutter",
+        "panelGap",
+        "onBack"
       ],
-      "params": { "sidebar": ["value"] }
+      "params": { "sidebar": ["value"], "gutter": ["space"], "panelGap": ["space"] }
     },
     "navStack": {
       "constructors": ["Stack"],
@@ -3409,9 +3440,11 @@
         "onboarding",
         "query",
         "onDrop",
+        "contentAlignment",
         "id"
       ],
-      "size": "sidebarSize"
+      "size": "sidebarSize",
+      "params": { "footer": ["view"] }
     },
     "navItem": {
       "constructors": ["NavItem"],
@@ -3525,9 +3558,20 @@
         "keepMounted",
         "presented",
         "testID",
+        "sticky",
+        "hideBelow",
+        "panelAppearance",
+        "panelChrome",
+        "footer",
         "id"
       ],
-      "params": { "width": ["space"] }
+      "params": {
+        "width": ["panelWidth"],
+        "minWidth": ["panelWidth"],
+        "maxWidth": ["panelWidth"],
+        "panelAppearance": ["panelSurface"],
+        "footer": ["view"]
+      }
     },
     "destination": {
       "constructors": ["Destination"],
@@ -5378,7 +5422,7 @@
     "ErrorBoundary": ["...children"],
     "Embed": ["value"],
     "Group": ["...children"],
-    "AppLayout": ["value"],
+    "AppLayout": ["view"],
     "Stack": ["...children"],
     "Sheet": ["string"],
     "TabView": [],
@@ -5417,7 +5461,7 @@
     "SettingsModal": ["...children"],
     "SettingsGroup": ["string", "...children"],
     "SettingsItem": ["string", "icon"],
-    "Panel": ["string", "view?"],
+    "Panel": ["panelId", "view?"],
     "Destination": ["string", "value"],
     "Toolbar": ["...children"],
     "StickySection": ["...children"],

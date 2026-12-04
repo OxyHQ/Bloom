@@ -138,6 +138,7 @@ ${host}::after {
   // keeps the specificity of the live rules, so the reduced and contrast rules
   // below still win.
   const baked = `${selector}:where([${BAKED_MATERIAL_ATTRIBUTE}="baked"])`;
+  const local = `${selector}:where([data-bloom-surface-backing="local"])`;
   const bakedLayers = `  backdrop-filter: none;
   -webkit-backdrop-filter: none;
   background-color: var(${BAKED_BODY_VAR});`;
@@ -186,9 +187,11 @@ ${selector}::after {
   mask-origin: border-box;
   mask-composite: add, intersect, exclude;
 }
+${local}::before,
 ${baked}::before {
 ${bakedLayers}
 }
+${local}::after,
 ${baked}::after {
 ${bakedLayers}
   filter: var(--bloom-surface-highlight-filter, ${SURFACE_HIGHLIGHT_FILTER});

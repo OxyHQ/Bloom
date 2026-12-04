@@ -19,7 +19,7 @@ import { RiHomeLine } from '../icons/remix';
 import { ScreenNavigationContext } from '../screen/context';
 import { useTabBarMinimized } from '../tab-bar/context';
 import type { NotificationCenterItem } from '../notification-center';
-import { resolvedStyle, sheenGlow, sheenStops, surfaceSheens } from './support/rendered-style';
+import { resolvedStyle } from './support/rendered-style';
 import { mockWindowSize } from './support/window-size';
 
 const NAV = [{ key: 'home', label: 'Home', icon: RiHomeLine, href: '/' }];
@@ -233,26 +233,23 @@ it('keeps Pro Offer copy readable across its painted dark gradient', () => {
     .getByTestId('tonal-offer')
     .findAll((node) => node.props.radius === 16 && typeof node.props.fill === 'string')[0];
   expect(paint).toBeDefined();
-  const base = paint!.props.fill as string;
-  const sheenPane = surfaceSheens(screen.toJSON()).find(
-    (node) => resolvedStyle(node.props.style).backgroundColor !== undefined,
+  const base = paint!.find(
+    (node) =>
+      typeof node.type === 'string' &&
+      typeof resolvedStyle(node.props.style).backgroundColor === 'string',
   );
-  const sheen = sheenStops(sheenGlow(sheenPane?.props.style));
+  const background = resolvedStyle(base.props.style).backgroundColor as string;
   const stops = screen
     .UNSAFE_getAllByType(Stop)
     .filter((stop) => /^bloom-pro-offer-\d+-fill$/.test(String(stop.parent?.props.id)));
   expect(stops).toHaveLength(3);
-  expect(sheen.length).toBeGreaterThan(0);
-  // Include both shared sheen and decorative artwork, not the transparent host.
-  for (const light of sheen)
-    for (const stop of stops) {
-      const underArt = mixColors(base, light.color, light.opacity);
-      const painted = mixColors(underArt, stop.props.stopColor, stop.props.stopOpacity);
-      for (const label of ['Upgrade', 'More room for your work']) {
-        const ink = resolvedStyle(screen.getByText(label).props.style).color as string;
-        expect(contrastRatio(ink, painted)).toBeGreaterThanOrEqual(4.5);
-      }
+  for (const stop of stops) {
+    const painted = mixColors(background, stop.props.stopColor, stop.props.stopOpacity);
+    for (const label of ['Upgrade', 'More room for your work']) {
+      const ink = resolvedStyle(screen.getByText(label).props.style).color as string;
+      expect(contrastRatio(ink, painted)).toBeGreaterThanOrEqual(4.5);
     }
+  }
 });
 
 describe('navigation convenience with document layout on web', () => {

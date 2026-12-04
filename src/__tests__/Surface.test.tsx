@@ -10,8 +10,7 @@ jest.mock('../theme/use-theme', () => ({
 import { Surface } from '../surface/Surface';
 import Svg from 'react-native-svg';
 import { SurfacePaint } from '../surface/SurfacePaint';
-import { SURFACE_RIM, SURFACE_SHEEN_SHADOW } from '../surface/shared';
-import { resolvedStyle, surfaceSheens } from './support/rendered-style';
+import { hostNodes, resolvedStyle } from './support/rendered-style';
 
 beforeAll(() => {
   jest.spyOn(StyleSheet, 'flatten').mockImplementation((style) => resolvedStyle(style));
@@ -33,40 +32,42 @@ it('keeps caller layout and clipped paint radius on the same native root', () =>
   expect(resolvedStyle(root.props.style).overflow).toBeUndefined();
 });
 
-it('native material keeps the shared sheen and rim on an opaque base', () => {
+it('keeps a single opaque body on the decorative layer when a native material is unavailable', () => {
   const { UNSAFE_queryAllByType, getByTestId, toJSON } = render(
     <Surface fill="#123456" testID="surface" />,
   );
   expect(UNSAFE_queryAllByType(Svg)).toHaveLength(0);
-  expect(surfaceSheens(toJSON())).toHaveLength(1);
-  expect(
-    getByTestId('surface').findAll(
-      (node) => resolvedStyle(node.props.style).backgroundColor === '#123456',
-    ).length,
-  ).toBeGreaterThan(0);
-  expect(
-    getByTestId('surface').findAll((node) =>
-      String(resolvedStyle(node.props.style).boxShadow).includes(SURFACE_RIM),
-    ).length,
-  ).toBeGreaterThan(0);
+  const paint = hostNodes(toJSON()).filter(
+    (node) => resolvedStyle(node.props.style).backgroundColor === '#123456',
+  );
+  expect(paint).toHaveLength(1);
+  expect(resolvedStyle(paint[0]!.props.style)).toMatchObject({
+    pointerEvents: 'none',
+    overflow: 'hidden',
+  });
+  expect(resolvedStyle(paint[0]!.props.style).boxShadow).toBeUndefined();
   expect(resolvedStyle(getByTestId('surface').props.style).backgroundColor).toBe('transparent');
 });
 
-it('paints one view with the tint alpha, the sheen and the rim', () => {
-  const { toJSON } = render(
-    <SurfacePaint testID="paint" fill="rgba(18, 52, 86, 0.5)" radius={12} />,
+it('composites a translucent body onto its backing once in the opaque fallback', () => {
+  const { getByTestId } = render(
+    <SurfacePaint testID="paint" fill="rgba(18, 52, 86, 0.5)" backing="#ffffff" radius={12} />,
   );
-  const style = resolvedStyle((toJSON() as unknown as { props: { style: unknown } }).props.style);
-  expect(style.backgroundColor).toBe('rgba(18, 52, 86, 0.5)');
+  const pane = getByTestId('paint');
+  const style = resolvedStyle(pane.props.style);
+  expect(style.backgroundColor).toBe('rgb(137, 154, 171)');
+  expect(style.borderRadius).toBe(12);
   expect(style.experimental_backgroundImage).toBeUndefined();
-  expect(style.boxShadow).toBe(`${SURFACE_RIM}, ${SURFACE_SHEEN_SHADOW}`);
+  expect(style.boxShadow).toBeUndefined();
+  expect(pane.children).toHaveLength(0);
 });
 
-it('decorates a host-owned background without adding another fill', () => {
-  const { toJSON } = render(<SurfacePaint radius={12} />);
-  const style = resolvedStyle((toJSON() as unknown as { props: { style: unknown } }).props.style);
-  expect(style.backgroundColor).toBe('transparent');
-  expect(String(style.boxShadow)).toContain(SURFACE_SHEEN_SHADOW);
+it('leaves a host-owned background visible in a decoration-only fallback', () => {
+  const { getByTestId } = render(<SurfacePaint testID="paint" radius={12} />);
+  const pane = getByTestId('paint');
+  expect(resolvedStyle(pane.props.style).backgroundColor).toBe('transparent');
+  expect(resolvedStyle(pane.props.style).boxShadow).toBeUndefined();
+  expect(pane.children).toHaveLength(0);
 });
 
 it('keeps explicit radius authoritative on both native host and paint', () => {

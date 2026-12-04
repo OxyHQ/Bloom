@@ -97,12 +97,13 @@
  */
 import { useThemeRecipe } from '../theme/use-theme-paint';
 import { resolvePaintMode, type ThemePaintModes } from '../theme/paint';
+import type { AppColorName } from '../theme/color-presets';
 import { createContext, createElement, useContext, useMemo, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 
 import type { Theme } from '../theme/types';
 import { useTheme } from '../theme/use-theme';
-import { BloomThemeContext } from '../theme/BloomThemeProvider';
+import { BloomThemeContext } from '../theme/context';
 import { mixColors, quietText } from './color-contrast';
 import { RING_OFFSET_VAR } from './interactive-web-css';
 import type { WebCssStyle } from './web-view-style';
@@ -423,14 +424,26 @@ export function useRingOffsetStyle(): Record<string, string> {
   return useMemo(() => ({ [RING_OFFSET_VAR]: surface }), [surface]);
 }
 
+/** The exact fill a surface publishes for this document palette (including prepaint). */
+export function resolveAmbientSurfaceFill(
+  theme: Theme,
+  surface: AmbientSurface,
+  mode: 'light' | 'dark',
+  preset?: AppColorName,
+): string {
+  return (
+    (surface.fillModes ? resolvePaintMode(surface.fillModes, mode, preset) : undefined) ??
+    surface.fill ??
+    levelBackground(theme, surface.level)
+  );
+}
+
 /** Resolve the actual backing in each palette, retaining explicit custom fills. */
 export function useSurfaceFillRecipe() {
-  const { level, fill, fillModes } = useContext(SurfaceLevelContext);
+  const surface = useSurfaceSnapshot();
   return useThemeRecipe(
     (theme, documentMode, documentPreset) =>
-      (fillModes ? resolvePaintMode(fillModes, documentMode, documentPreset) : undefined) ??
-      fill ??
-      levelBackground(theme, level),
-    [level, fillModes, fill],
+      resolveAmbientSurfaceFill(theme, surface, documentMode, documentPreset),
+    [surface],
   );
 }

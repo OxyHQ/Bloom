@@ -1,20 +1,24 @@
-/**
- * iOS draws the system's material under floating surfaces only (Surface study,
- * phase 3, decision 2): a `UIVisualEffectView` (expo-blur's `BlurView`) under a
- * tint at the web's `SURFACE_TINT_OPACITY`. Android, in-flow surfaces, `composite`
- * fills and reduced transparency keep the one opaque view every native surface
- * paints. The floating callers are an equality: a new one is a decision.
- */
+/** Floating callers opt in to platform material; opaque paint remains available with no adapter. */
 import React from 'react';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
+import { PlatformSurfaceProvider } from '../platform-surface/context';
+import type { PlatformSurfaceAdapter, PlatformMaterialProps } from '../platform-surface/types';
 import { render } from '@testing-library/react-native';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { SurfacePaint } from '../surface/SurfacePaint';
 import { SURFACE_TINT_OPACITY } from '../surface/shared';
 import { parseRgba } from '../theme/color-utils';
 import { resolvedStyle } from './support/rendered-style';
+
+const adapter: PlatformSurfaceAdapter = {
+  platform: 'test-ios',
+  capabilities: new Set(['material']),
+  Material: ({ testID, style, appearance }: PlatformMaterialProps) => (
+    <View testID={testID} style={style} accessibilityLabel={appearance} />
+  ),
+};
 
 const originalOS = Platform.OS;
 afterEach(() => {
@@ -27,9 +31,17 @@ type Options = {
   mode?: 'light' | 'dark';
   reduce?: boolean;
   contrast?: boolean;
+  material?: boolean;
 };
 
-function paint({ floating = true, composite, mode = 'light', reduce, contrast }: Options = {}) {
+function paint({
+  floating = true,
+  composite,
+  mode = 'light',
+  reduce,
+  contrast,
+  material = true,
+}: Options = {}) {
   return render(
     <BloomThemeProvider
       fonts={false}
@@ -37,13 +49,15 @@ function paint({ floating = true, composite, mode = 'light', reduce, contrast }:
       reduceTransparency={reduce}
       increaseContrast={contrast}
     >
-      <SurfacePaint
-        testID="paint"
-        fill="#f4f4f6"
-        radius={20}
-        floating={floating}
-        composite={composite}
-      />
+      <PlatformSurfaceProvider value={material ? adapter : null}>
+        <SurfacePaint
+          testID="paint"
+          fill="#f4f4f6"
+          radius={20}
+          floating={floating}
+          composite={composite}
+        />
+      </PlatformSurfaceProvider>
     </BloomThemeProvider>,
   );
 }
@@ -55,26 +69,32 @@ describe('on iOS', () => {
     Platform.OS = 'ios';
   });
 
-  it('a floating surface draws the system material under a translucent tint, the edge on top', () => {
-    const tree = paint();
-    const [blur] = blurs(tree);
-    expect(blur?.props.tint).toBe('systemUltraThinMaterialLight');
-    expect(blur?.props.intensity).toBe(100);
-    const tint = resolvedStyle(tree.getByTestId('paint-tint').props.style);
-    expect(parseRgba(String(tint.backgroundColor))?.a).toBeCloseTo(SURFACE_TINT_OPACITY, 2);
-    expect(tint.boxShadow).toEqual(expect.any(String));
-    const host = resolvedStyle(tree.getByTestId('paint').props.style);
-    expect(host.overflow).toBe('hidden');
-    expect(host.backgroundColor).toBeUndefined();
-  });
+  it.each(['light', 'dark'] as const)(
+    'paints one system material from the host in %s with the Bloom tint',
+    (mode) => {
+      const tree = paint({ mode });
+      expect(tree.getAllByTestId('paint-material')).toHaveLength(1);
+      expect(tree.getByTestId('paint-material').props.accessibilityLabel).toBe(mode);
+      const tint = resolvedStyle(tree.getByTestId('paint-tint').props.style);
+      expect(parseRgba(String(tint.backgroundColor))?.a).toBeCloseTo(SURFACE_TINT_OPACITY, 2);
+      expect(tint.boxShadow).toBeUndefined();
+      const host = resolvedStyle(tree.getByTestId('paint').props.style);
+      expect(host.overflow).toBe('hidden');
+      expect(host.backgroundColor).toBeUndefined();
+    },
+  );
 
-  it('takes the dark material in the dark theme', () => {
-    expect(blurs(paint({ mode: 'dark' }))[0]?.props.tint).toBe('systemUltraThinMaterialDark');
+  it('uses an opaque floating surface on a binary with no platform material or Liquid Glass host', () => {
+    const tree = paint({ material: false });
+    expect(tree.queryByTestId('paint-material')).toBeNull();
+    expect(blurs(tree)).toHaveLength(0);
+    expect(resolvedStyle(tree.getByTestId('paint').props.style).backgroundColor).toBe('#f4f4f6');
   });
 
   it('draws no blur and an opaque body with transparency reduced or contrast increased', () => {
     for (const options of [{ reduce: true }, { contrast: true }]) {
       const tree = paint(options);
+      expect(tree.queryByTestId('paint-material')).toBeNull();
       expect(blurs(tree)).toHaveLength(0);
       const style = resolvedStyle(tree.getByTestId('paint').props.style);
       expect(style.backgroundColor).toBe('#f4f4f6');
@@ -85,6 +105,7 @@ describe('on iOS', () => {
   it('an in-flow surface, or a composite fill, keeps the one opaque view', () => {
     for (const options of [{ floating: false }, { composite: true }]) {
       const tree = paint(options);
+      expect(tree.queryByTestId('paint-material')).toBeNull();
       expect(blurs(tree)).toHaveLength(0);
       expect(resolvedStyle(tree.getByTestId('paint').props.style).backgroundColor).toBe('#f4f4f6');
     }
@@ -93,7 +114,7 @@ describe('on iOS', () => {
 
 it('Android never mounts a blur under a surface, floating or not', () => {
   Platform.OS = 'android';
-  const tree = paint();
+  const tree = paint({ material: false });
   expect(blurs(tree)).toHaveLength(0);
   expect(resolvedStyle(tree.getByTestId('paint').props.style).backgroundColor).toBe('#f4f4f6');
 });

@@ -45,7 +45,9 @@ fn an_app_that_asks_has_the_hosts_dialogs_at_its_root() {
     );
     let (activity, paths) = project(&root, &["Core", "Dialogs"]);
     assert!(
-        activity.contains("setContent { BloomThemeProvider { App(); so.oxy.bloom.ui.DialogHost() } }"),
+        activity.contains(
+            "ConnectionFrame(R.raw.bloom_connection_messages) { App(); so.oxy.bloom.ui.DialogHost(); so.oxy.bloom.ui.BloomToastStack() }"
+        ),
         "{activity}"
     );
     for file in [
@@ -62,7 +64,12 @@ fn an_app_that_never_asks_ships_no_dialogs() {
     let root =
         package("never", "public struct App: View {\n  var body: some View {\n    Text(\"Hi\")\n  }\n}\n");
     let (activity, paths) = project(&root, &["Core"]);
-    assert!(activity.contains("setContent { BloomThemeProvider { App() } }"), "{activity}");
+    assert!(
+        activity.contains(
+            "ConnectionFrame(R.raw.bloom_connection_messages) { App(); so.oxy.bloom.ui.BloomToastStack() }"
+        ),
+        "{activity}"
+    );
     assert!(!paths.iter().any(|p| p.contains("Dialog")), "{paths:?}");
 }
 

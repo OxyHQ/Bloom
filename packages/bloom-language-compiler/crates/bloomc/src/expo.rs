@@ -6,15 +6,25 @@
 //! for the web, `expo prebuild` and Gradle for Android. It is regenerated on
 //! every build, never edited, and git-ignored. iOS is phase F.
 
+use crate::platform::{self, Mode, application_id, device, entry, run_in, shown_rel};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use bloom_lang::package::{Platform, TargetKind};
 
 use crate::project::{CheckOptions, Package, check_modules, write};
 
-/// The Bloom release this toolchain builds against (`bloom new` writes it).
-pub const BLOOM_VERSION: &str = "24.5.0";
+/// Expo's CLI and its Gradle project use this environment only when a host was requested.
+fn expo_tool(dir: &Path, program: &str, args: &[&str]) -> std::process::Command {
+    let mut command = platform::tool(dir, program, args);
+    command.env("EXPO_NO_TELEMETRY", "1");
+    command
+}
+
+fn run_expo(dir: &Path, program: &str, args: &[&str]) -> Result<(), String> {
+    platform::execute(expo_tool(dir, program, args))
+}
+
+use crate::scaffold::BLOOM_VERSION;
 
 /// The runtime under a Bloom app, pinned as Bloom's own repository pins it
 /// (a test keeps this table equal to Bloom's `package.json` files).
@@ -22,7 +32,7 @@ pub const RUNTIME: &[(&str, &str)] = &[
     ("@oxy.so/bloom", BLOOM_VERSION),
     // The release the DOM renderer's output imports its runtime from (`/dom`): one constant.
     ("@oxy.so/bloom-language", bloom_lang::dom_runtime::LANGUAGE_VERSION),
-    ("@oxy.so/bloom-language-compiler", "1.22.0"),
+    ("@oxy.so/bloom-language-compiler", "1.23.0"),
     ("expo", "~58.0.23"),
     ("expo-blur", "~58.0.5"),
     ("expo-font", "~58.0.11"),
@@ -51,7 +61,7 @@ pub const STDLIB_NATIVE: &[(&str, &str)] =
 
 /// The data layer under the standard library's `@Model`, `@Query`, `Source` and `Action`
 /// (`stdlib/Bloom/models.ts`), its SQLite copy on `expo-sqlite` above. Bloom's own package.
-pub const STDLIB_DATA: &[(&str, &str)] = &[("@oxy.so/bloom-data", "0.5.0")];
+pub const STDLIB_DATA: &[(&str, &str)] = &[("@oxy.so/bloom-data", "0.6.0")];
 
 /// The native modules of today's router under `NavigationStack`: Bloom's tab pager swipes
 /// and selects its pages on `react-native-pager-view` (Bloom's optional peer, which an app
@@ -80,52 +90,13 @@ const FIRST_PARTY: &[&str] = &[
     "@oxy.so/bloom-language-compiler-win32-x64-msvc",
 ];
 
-/// How a build runs.
-pub struct Mode {
-    pub release: bool,
-    /// Android through Expo's prebuild and modules (`--with-expo`), not Bloom's own project.
-    pub with_expo: bool,
-    /// Write the native project and stop, without building it (`--generate`).
-    pub generate: bool,
-    /// A store release (`--store`): the AAB and one APK per ABI (`android::build`).
-    pub store: bool,
-    pub device: Option<String>,
-    pub jobs: usize,
-    pub allow_ts_imports: bool,
-}
-
-impl Mode {
-    pub(crate) fn new(args: &crate::Args, check: &CheckOptions) -> Mode {
-        Mode {
-            release: args.release,
-            with_expo: args.with_expo,
-            generate: args.generate,
-            store: args.store,
-            device: args.device.clone(),
-            jobs: check.jobs,
-            allow_ts_imports: check.allow_ts_imports,
-        }
-    }
-}
-
 const IOS: &str = "iOS builds come with phase F (ADR 0002, section 7: the Bloom platform without Expo); for now build web or android";
 
 fn platform_check(package: &Package, platform: &str) -> Result<(), String> {
-    let wanted = match platform {
-        "web" => Platform::Web,
-        "android" => Platform::Android(0),
-        "ios" => return Err(IOS.into()),
-        other => return Err(format!("no platform `{other}`: use web or android")),
-    };
-    let listed = package
-        .manifest
-        .platforms
-        .iter()
-        .any(|p| std::mem::discriminant(p) == std::mem::discriminant(&wanted));
-    if !listed {
-        return Err(format!("Package.bloom does not list `.{platform}` in `platforms:`"));
+    if platform == "ios" {
+        return Err(IOS.into());
     }
-    Ok(())
+    package.require_platform(platform)
 }
 
 /// `bloom build <platform>`: check, generate, install, build.
@@ -144,7 +115,7 @@ pub fn build(package: &Package, platform: &str, mode: &Mode) -> Result<bool, Str
     let dist = package.dot().join("dist").join(platform);
     match platform {
         "web" => {
-            run_in(
+            run_expo(
                 &build,
                 "bun",
                 &["x", "expo", "export", "--platform", "web", "--output-dir", &dist.to_string_lossy()],
@@ -177,11 +148,11 @@ pub fn run(package: &Package, platform: &str, mode: &Mode) -> Result<bool, Strin
             crate::deps::install(package)?;
             if platform == "web" {
                 // Metro's dev server, with fast refresh.
-                run_in(&build, "bun", &["x", "expo", "start", "--web"])?;
+                run_expo(&build, "bun", &["x", "expo", "start", "--web"])?;
             } else {
                 let serial = device(mode)?;
                 prebuild(package)?;
-                run_in(&build, "bun", &["x", "expo", "run:android", "--device", &serial])?;
+                run_expo(&build, "bun", &["x", "expo", "run:android", "--device", &serial])?;
             }
             Ok(true)
         }
@@ -189,7 +160,7 @@ pub fn run(package: &Package, platform: &str, mode: &Mode) -> Result<bool, Strin
             if !self::build(package, "web", mode)? {
                 return Ok(false);
             }
-            run_in(&build, "bun", &["x", "expo", "serve", "--port", "8081"])?;
+            run_expo(&build, "bun", &["x", "expo", "serve", "--port", "8081"])?;
             Ok(true)
         }
         _ => {
@@ -211,34 +182,12 @@ pub fn run(package: &Package, platform: &str, mode: &Mode) -> Result<bool, Strin
     }
 }
 
-/// The device to run on: `--device`, `$ANDROID_SERIAL`, else the one running emulator.
-/// A phone is used only when named: `bloom run` never picks one by itself.
-pub(crate) fn device(mode: &Mode) -> Result<String, String> {
-    if let Some(serial) = mode.device.clone().or_else(|| std::env::var("ANDROID_SERIAL").ok()) {
-        return Ok(serial);
-    }
-    let out = Command::new("adb").arg("devices").output().map_err(|e| format!("adb: {e}"))?;
-    let listed = String::from_utf8_lossy(&out.stdout);
-    let emulators: Vec<&str> = listed
-        .lines()
-        .skip(1)
-        .filter_map(|l| l.split_once('\t'))
-        .filter(|(serial, state)| serial.starts_with("emulator-") && *state == "device")
-        .map(|(serial, _)| serial)
-        .collect();
-    match emulators.as_slice() {
-        [one] => Ok(one.to_string()),
-        [] => Err("no Android emulator is running: start one (`emulator -avd <name>`), or name a device with --device".into()),
-        _ => Err(format!("{} emulators are running: name one with --device", emulators.len())),
-    }
-}
-
 fn android_build(package: &Package, release: bool) -> Result<PathBuf, String> {
     prebuild(package)?;
     let android = package.build_dir().join("android");
     let variant = if release { "Release" } else { "Debug" };
     let abis = std::env::var("BLOOM_ANDROID_ABIS").unwrap_or_else(|_| "x86_64".into());
-    run_in(
+    run_expo(
         &android,
         "./gradlew",
         &[&format!("assemble{variant}"), &format!("-PreactNativeArchitectures={abis}"), "--no-daemon"],
@@ -261,7 +210,7 @@ fn prebuild(package: &Package) -> Result<(), String> {
     if prebuilt(&build, &key) {
         return Ok(());
     }
-    run_in(&build, "bun", &["x", "expo", "prebuild", "--platform", "android", "--no-install", "--clean"])?;
+    run_expo(&build, "bun", &["x", "expo", "prebuild", "--platform", "android", "--no-install", "--clean"])?;
     write(&stamp, &key)
 }
 
@@ -280,59 +229,6 @@ fn prebuilt(build: &Path, key: &str) -> bool {
 pub(crate) fn bloom_owns(android: &Path) -> bool {
     std::fs::read_to_string(android.join("settings.gradle"))
         .is_ok_and(|text| text.starts_with("// Generated by bloom"))
-}
-
-/// The app's id: `App(id:)`, else `so.bloom.<name>` from the package name. The Expo build
-/// and Bloom's own take the same one, so either installs over the other as the same app.
-pub fn application_id(package: &Package) -> String {
-    if let Some(id) = &package.manifest.app.id {
-        return id.clone();
-    }
-    let name: String = package.manifest.name.chars().filter(char::is_ascii_alphanumeric).collect();
-    format!("so.bloom.{}", name.to_lowercase())
-}
-
-pub fn run_in(dir: &Path, program: &str, args: &[&str]) -> Result<(), String> {
-    let program = if program == "bun" {
-        std::env::var("BLOOM_BUN").unwrap_or_else(|_| "bun".into())
-    } else {
-        program.into()
-    };
-    let status = Command::new(&program)
-        .args(args)
-        .current_dir(dir)
-        .env("BUN_INSTALL_CACHE_DIR", crate::deps::store())
-        .env("EXPO_NO_TELEMETRY", "1")
-        .status()
-        .map_err(|e| format!("{program}: {e}"))?;
-    if status.success() { Ok(()) } else { Err(format!("`{program} {}` failed ({status})", args.join(" "))) }
-}
-
-pub(crate) fn shown_rel(package: &Package, path: &Path) -> String {
-    path.strip_prefix(&package.root).unwrap_or(path).display().to_string()
-}
-
-/// The app target's root view: a `public struct App: View` (or 0.x `public view App`) in the app target's files.
-pub(crate) fn entry(package: &Package) -> Result<(PathBuf, String), String> {
-    let app = package
-        .targets_of(|k| matches!(k, TargetKind::App))
-        .first()
-        .copied()
-        .ok_or("Package.bloom has no `.app` target to build")?;
-    let name = &package.manifest.targets[app].name;
-    for file in package.files(app) {
-        let source = std::fs::read_to_string(&file).unwrap_or_default();
-        let (ast, _, _) = bloom_lang::parse(&source, "");
-        for item in &ast.items {
-            let item_name = &item.kind.name().name;
-            if item_name == "App" || item_name == &format!("{name}App") {
-                return Ok((file, item_name.clone()));
-            }
-        }
-    }
-    Err(format!(
-        "the app target `{name}` has no root view: declare `public struct App: View` in Sources/{name}/"
-    ))
 }
 
 /// Writes `.bloom/build/`: everything the platform tools read (Expo's, for the web, tests
@@ -627,6 +523,20 @@ mod tests {
 
     /// The stores' native backends are the generated app's dependencies (not Bloom's),
     /// and its Metro config keeps them out of the web bundle.
+    #[test]
+    fn tool_environments_are_specific_to_the_selected_host() {
+        let dir = Path::new(".");
+        for name in ["gradle", "xcrun", "adb"] {
+            assert_eq!(platform::tool(dir, name, &[]).get_envs().count(), 0, "{name}");
+        }
+        let bun = platform::tool(dir, "bun", &["test"]);
+        let overrides: Vec<_> = bun.get_envs().map(|(k, _)| k).collect();
+        assert_eq!(overrides, ["BUN_INSTALL_CACHE_DIR"]);
+        let expo = expo_tool(dir, "bun", &["x", "expo"]);
+        let overrides: Vec<_> = expo.get_envs().map(|(k, _)| k).collect();
+        assert_eq!(overrides, ["BUN_INSTALL_CACHE_DIR", "EXPO_NO_TELEMETRY"]);
+    }
+
     #[test]
     fn the_generated_app_ships_the_stores_native_backends() {
         let root = std::env::temp_dir().join(format!("bloom-native-stores-{}", std::process::id()));

@@ -16,6 +16,7 @@ export {
   AiChatMessageLine,
   AiChatStrong,
 } from './AiChatMessages';
+export { AiChatHeaderInset } from './AiChatHeaderInset';
 export { AiChatHeader, AiChatMobileHeader } from './AiChatShell';
 export { useAiChatChromeInsets, useAiChatShell } from './context';
 export type { AiChatChromeInsets, AiChatShellState } from './context';

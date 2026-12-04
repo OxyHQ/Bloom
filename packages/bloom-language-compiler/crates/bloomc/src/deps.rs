@@ -180,7 +180,7 @@ pub(crate) fn pack_link(name: &str, dir: &Path, out: &Path) -> Result<PathBuf, S
     } else {
         ("bun", vec!["pm", "pack", "--destination", &stage_arg, "--quiet"])
     };
-    crate::expo::run_in(dir, program, &args).map_err(|e| format!("BLOOM_LINK {name}: {e}"))?;
+    crate::platform::run_in(dir, program, &args).map_err(|e| format!("BLOOM_LINK {name}: {e}"))?;
     let packed = std::fs::read_dir(&stage)
         .map_err(|e| format!("{}: {e}", stage.display()))?
         .flatten()
@@ -311,7 +311,7 @@ pub fn install(package: &Package) -> Result<(), String> {
     {
         return Ok(());
     }
-    crate::expo::run_in(&build, "bun", &["install"])?;
+    crate::platform::run_in(&build, "bun", &["install"])?;
     lock(package)?;
     write(&stamp, &key)
 }

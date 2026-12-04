@@ -37,10 +37,10 @@ describe('PageHeader bar', () => {
     expect(hasBar({ search: <Search presentation="auto" label="Search notes" /> })).toBe(true);
   });
 
-  it('still owns the top safe area and its scrim when it has no bar', () => {
+  it('can paint the top safe area when an empty header requests a scrim', () => {
     const screen = render(
       <BloomThemeProvider mode="light">
-        <PageHeader presentation="floating" testID="header" />
+        <PageHeader presentation="floating" scrim="always" testID="header" />
       </BloomThemeProvider>,
     );
     expect(screen.queryByTestId('header-scrim', { includeHiddenElements: true })).not.toBeNull();

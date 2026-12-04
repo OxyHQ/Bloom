@@ -45,7 +45,7 @@ import '../platform/confirmation-feature';
 import '../motion/feature';
 
 /**
- * The lens is the upstream app's menu component itself (`@oxy.so/bloom-lens`, its Android files);
+ * The lens is the upstream app's menu component itself (`@oxy.so/bloom/lens`, its Android files);
  * only its native view is a stand-in, whose props are the contract with the engine.
  */
 const mockLensHandle = { open: jest.fn(async () => {}), close: jest.fn(async () => {}) };
@@ -61,13 +61,13 @@ jest.mock(
   },
   { virtual: true },
 );
-const LENS_MENU = '../../../bloom-lens/src/menu/components';
-jest.mock('../../../bloom-lens/src/menu/components/menu-trigger/menu-trigger', () =>
+const LENS_MENU = '../../../../src/lens/menu/components';
+jest.mock('../../../../src/lens/menu/components/menu-trigger/menu-trigger', () =>
   jest.requireActual(`${LENS_MENU}/menu-trigger/menu-trigger.android`),
 );
 jest.mock('../platform/lens', () => ({
   ...jest.requireActual('../platform/lens'),
-  getLens: () => jest.requireActual('@oxy.so/bloom-lens'),
+  getLens: () => jest.requireActual('@oxy.so/bloom/lens'),
 }));
 beforeEach(() => {
   mockLensHandle.open.mockClear();

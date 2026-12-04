@@ -23,6 +23,13 @@ import {
 } from '../floating/menu-keyboard';
 import { createMenuRows } from '../floating/menu-rows';
 import { createFlyoutMenuSub } from '../floating/menu-sub-flyout';
+import {
+  MenuSurfaceTintContext,
+  MenuTriggerTintProvider,
+  useMenuTriggerTint,
+  useMenuTriggerTintPublisher,
+} from '../floating/menu-trigger-tint';
+import { useLensTriggerTint } from '../floating/lens/use-lens-tint';
 import { TriggerSlot } from '../floating/TriggerSlot';
 import { useAnchorRect } from '../floating/use-anchor-rect';
 import { useControllableState } from '../hooks/use-controllable-state';
@@ -59,6 +66,7 @@ export function DropdownMenu({
   const intent = useHoverIntent(isOpen, setOpen, openDelay, closeDelay);
   const suppressed = useRef(false);
   const primaryOpen = useRef(false);
+  const { tint: triggerTint, publishTint: publishTriggerTint } = useMenuTriggerTint();
   const setMenuOpen = useCallback(
     (next: boolean) => {
       if (next && primaryOpen.current) return;
@@ -99,10 +107,21 @@ export function DropdownMenu({
       panelRef,
       focusIntent,
       activation,
+      triggerTint,
+      publishTriggerTint,
       hover,
       onPrimaryOpenChange,
     }),
-    [isOpen, setMenuOpen, focusIntent, activation, hover, onPrimaryOpenChange],
+    [
+      isOpen,
+      setMenuOpen,
+      focusIntent,
+      activation,
+      triggerTint,
+      publishTriggerTint,
+      hover,
+      onPrimaryOpenChange,
+    ],
   );
 
   return <DropdownMenuProvider value={value}>{children}</DropdownMenuProvider>;
@@ -117,8 +136,12 @@ export function DropdownMenuTrigger({
   testID,
   pressTrigger,
   restoreFocus,
+  lensTint,
+  lensTone,
 }: DropdownMenuTriggerProps) {
   const menu = useDropdownMenu();
+  const explicitTint = useLensTriggerTint(lensTone, lensTint);
+  const publishTint = useMenuTriggerTintPublisher(menu.publishTriggerTint, explicitTint);
   const blocked =
     disabled === true ||
     (React.isValidElement<{ disabled?: boolean }>(children) && children.props.disabled === true);
@@ -137,30 +160,32 @@ export function DropdownMenuTrigger({
   });
 
   return (
-    <TriggerSlot
-      asChild={asChild}
-      pressTrigger={pressTrigger}
-      onPrimaryOpenChange={menu.onPrimaryOpenChange}
-      anchorRef={menu.anchorRef}
-      restoreFocus={restoreFocus}
-      style={style}
-      testID={testID}
-      handle={{
-        // A dropdown trigger TOGGLES: pressing an open menu's trigger closes it
-        // rather than reopening it, which is what a pointer user expects and
-        // what the native sheet gets for free from its backdrop.
-        onPress: () =>
-          menu.setOpen(menu.activation === 'hover' && primaryAction ? false : !menu.open),
-        onLongPress: menu.activation === 'hover' ? () => menu.setOpen(true) : undefined,
-        disabled: blocked,
-        accessibilityLabel: label,
-        accessibilityRole: menu.activation === 'hover' && asChild ? undefined : 'button',
-        'aria-haspopup': MENU_TRIGGER_POPUP,
-        'aria-expanded': menu.open,
-      }}
-    >
-      {children}
-    </TriggerSlot>
+    <MenuTriggerTintProvider value={publishTint}>
+      <TriggerSlot
+        asChild={asChild}
+        pressTrigger={pressTrigger}
+        onPrimaryOpenChange={menu.onPrimaryOpenChange}
+        anchorRef={menu.anchorRef}
+        restoreFocus={restoreFocus}
+        style={style}
+        testID={testID}
+        handle={{
+          // A dropdown trigger TOGGLES: pressing an open menu's trigger closes it
+          // rather than reopening it, which is what a pointer user expects and
+          // what the native sheet gets for free from its backdrop.
+          onPress: () =>
+            menu.setOpen(menu.activation === 'hover' && primaryAction ? false : !menu.open),
+          onLongPress: menu.activation === 'hover' ? () => menu.setOpen(true) : undefined,
+          disabled: blocked,
+          accessibilityLabel: label,
+          accessibilityRole: menu.activation === 'hover' && asChild ? undefined : 'button',
+          'aria-haspopup': MENU_TRIGGER_POPUP,
+          'aria-expanded': menu.open,
+        }}
+      >
+        {children}
+      </TriggerSlot>
+    </MenuTriggerTintProvider>
   );
 }
 
@@ -203,42 +228,44 @@ export function DropdownMenuContent({
   useMenuPanelKeys(hostElement(panel), { open: menu.open, onTab: close, intent: menu.focusIntent });
 
   return (
-    <BloomScope size={size}>
-      <FloatingPanel
-        maxHeight={maxHeight}
-        modal={menu.activation === 'hover' ? false : undefined}
-        onPointerEnter={menu.activation === 'hover' ? menu.hover?.hold : undefined}
-        onPointerLeave={
-          menu.activation === 'hover'
-            ? () => {
-                if (!hostElement(panel)?.contains(document.activeElement)) menu.hover?.hide();
-              }
-            : undefined
-        }
-        panelRef={attachPanel}
-        open={menu.open}
-        anchor={anchor}
-        role="menu"
-        surface="menu"
-        label={label}
-        side={side}
-        align={align}
-        sideOffset={sideOffset}
-        alignOffset={alignOffset}
-        dismissible={dismissible}
-        minWidth={minWidth}
-        maxWidth={maxWidth}
-        onDismiss={close}
-        // The menu's 266px floor, under `minWidth` and the caller's `style`.
-        defaultMinWidth={MENU_WIDTH}
-        style={style}
-        testID={testID}
-      >
-        <MenuSurfaceProvider value={surface}>
-          <MenuRowAlignmentScope enabled={alignRows}>{children}</MenuRowAlignmentScope>
-        </MenuSurfaceProvider>
-      </FloatingPanel>
-    </BloomScope>
+    <MenuSurfaceTintContext.Provider value={menu.triggerTint}>
+      <BloomScope size={size}>
+        <FloatingPanel
+          maxHeight={maxHeight}
+          modal={menu.activation === 'hover' ? false : undefined}
+          onPointerEnter={menu.activation === 'hover' ? menu.hover?.hold : undefined}
+          onPointerLeave={
+            menu.activation === 'hover'
+              ? () => {
+                  if (!hostElement(panel)?.contains(document.activeElement)) menu.hover?.hide();
+                }
+              : undefined
+          }
+          panelRef={attachPanel}
+          open={menu.open}
+          anchor={anchor}
+          role="menu"
+          surface="menu"
+          label={label}
+          side={side}
+          align={align}
+          sideOffset={sideOffset}
+          alignOffset={alignOffset}
+          dismissible={dismissible}
+          minWidth={minWidth}
+          maxWidth={maxWidth}
+          onDismiss={close}
+          // The menu's 266px floor, under `minWidth` and the caller's `style`.
+          defaultMinWidth={MENU_WIDTH}
+          style={style}
+          testID={testID}
+        >
+          <MenuSurfaceProvider value={surface}>
+            <MenuRowAlignmentScope enabled={alignRows}>{children}</MenuRowAlignmentScope>
+          </MenuSurfaceProvider>
+        </FloatingPanel>
+      </BloomScope>
+    </MenuSurfaceTintContext.Provider>
   );
 }
 

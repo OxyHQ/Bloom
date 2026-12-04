@@ -4,7 +4,7 @@ import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { ScrollArea } from '../layout/ScrollArea';
 import { resolvedStyle } from './support/rendered-style';
 it.each(['ios', 'android'])(
-  'keeps %s decoration inside scroll content beneath the native indicator',
+  'keeps %s decoration inside scroll content without adding a scrollbar',
   (platform) => {
     const previous = Platform.OS;
     Object.defineProperty(Platform, 'OS', { configurable: true, value: platform });
@@ -28,7 +28,7 @@ it.each(['ios', 'android'])(
       expect(decoration.props.pointerEvents).toBe('none');
       expect(decoration.props.importantForAccessibility).toBe('no-hide-descendants');
       expect(view.getByTestId('owner').props.stickyHeaderIndices).toEqual([0]);
-      expect(view.getByTestId('owner').props.showsVerticalScrollIndicator).toBe(true);
+      expect(view.getByTestId('owner').props.showsVerticalScrollIndicator).toBe(false);
       expect(view.getByTestId('owner').props.removeClippedSubviews).toBe(false);
     } finally {
       Object.defineProperty(Platform, 'OS', { configurable: true, value: previous });

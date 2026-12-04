@@ -43,12 +43,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.draw.innerShadow
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -88,13 +93,8 @@ data class GlassValue(
  * button's glass styles, a grouped section's card) draws through it, and no other file of the
  * runtime blurs, stretches or vibrates (`tests/material_gate.rs`).
  *
- * In the page it is Bloom's Surface as Android draws it today (ADR 0003; the surface material
- * study's `tint` rendition): an opaque body, then the native edge, a 1px rim line at the top and
- * the bottom and the sheen's two inset glows, the numbers Surface writes as React Native
- * `boxShadow`s (`MaterialEdges`, generated from `src/surface/native-edge.ts`). A pressable surface
- * answers with the lens engine's jelly (bloom-lens `GlassJelly`: the swell, and the stretch and
- * lean toward the finger) and its haptic tick (`GlassFeedback`), the motion of Bloom's lens
- * controls.
+ * Rectangular and rounded surfaces use the same resting Lens as a control. The shape is
+ * resolved for this size and layout direction; software canvases draw its semantic body.
  */
 fun Modifier.bloomMaterial(
   shape: Shape,
@@ -103,29 +103,44 @@ fun Modifier.bloomMaterial(
   rim: Boolean = true,
   pressable: Boolean = false,
 ): Modifier = composed {
-  val edge = if (LocalDark.current) MaterialEdges.dark else MaterialEdges.light
-  val jelly = if (pressable) rememberMaterialPress() else null
-  var m: Modifier = this
-  if (jelly != null) m = m.then(jelly.modifier)
-  if (fill != null) m = m.background(fill, shape)
-  if (rim) {
-    val line = Color.White.copy(alpha = edge.rimLine)
-    m = m
-      .innerShadow(shape, Shadow(radius = 0.dp, color = line, offset = DpOffset(0.dp, 1.dp)))
-      .innerShadow(shape, Shadow(radius = 0.dp, color = line, offset = DpOffset(0.dp, (-1).dp)))
+  val backing = LocalBacking.current ?: Colors.page
+  val body = (fill ?: Colors.surface).compositeOver(backing)
+  val press = if (pressable) rememberMaterialPress().modifier else Modifier
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || (!sheen && !rim)) {
+    return@composed this.then(press).background(body, shape)
   }
-  if (sheen) {
-    val glow = Color.White.copy(alpha = edge.sheenGain)
-    val blur = edge.sheenBlur.dp
-    // `inset 0 ±reach blur -blur`: the glow along the top and the bottom edges.
-    for (sign in intArrayOf(1, -1)) {
-      m = m.innerShadow(
-        shape,
-        Shadow(radius = blur, color = glow, spread = -blur, offset = DpOffset(0.dp, (edge.sheenReach * sign).dp)),
-      )
+  val density = LocalDensity.current.density
+  val view = LocalView.current
+  val dark = LocalDark.current
+  var frame by remember { mutableIntStateOf(0) }
+  val lens = remember(view, density) { PageLens(density, view.context) { frame++ } }
+  DisposableEffect(lens) { onDispose { lens.release() } }
+  val trigger = remember(fill, rim, sheen) {
+    GlassTriggerConfigRecord(
+      blur = GlassMaterial.regular.lensBlur,
+      tintColor = fill?.let { android.graphics.Color.valueOf(it.toArgb()) },
+      tintOpacity = fill?.let { if (it.alpha < 1f) it.alpha else LENS_FILL_TINT },
+      rim = if (rim) 1f else 0f, shine = if (sheen) 1f else 0f,
+    )
+  }
+  this.then(press).drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val rounded = (outline as? Outline.Rounded)?.roundRect
+    val corners = rounded?.let { listOf(it.topLeftCornerRadius.x, it.topRightCornerRadius.x,
+      it.bottomLeftCornerRadius.x, it.bottomRightCornerRadius.x) }
+    val corner = corners?.firstOrNull() ?: 0f
+    val custom = corners?.takeIf { it.any { radius -> radius != corner } }
+    val bounds = RectF()
+    onDrawBehind {
+      frame.let { }
+      val canvas = drawContext.canvas.nativeCanvas
+      if (canvas.isHardwareAccelerated && outline !is Outline.Generic) {
+        lens.draw(canvas, size.width, size.height, corner, backing.toArgb(), dark, trigger, bounds, custom)
+      } else {
+        drawOutline(outline, body)
+      }
     }
   }
-  m
 }
 
 /**
@@ -218,7 +233,8 @@ private fun Modifier.bloomLens(value: GlassValue, corner: Dp): Modifier = compos
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class PageLens(private val density: Float, context: android.content.Context, wake: () -> Unit) {
   val jelly = GlassJelly()
-  private val renderer = GlassRenderer(density, density * FIELD_STEP)
+  private val lazyRenderer = lazy(LazyThreadSafetyMode.NONE) { GlassRenderer(density, density * FIELD_STEP) }
+  private val renderer by lazyRenderer
   private val state = GlassSurfaceState()
   private val backdrop = RenderNode("BloomMaterial.backing")
   private val live = RenderNode("BloomMaterial.lens").apply { setUseCompositingLayer(true, null) }
@@ -240,10 +256,12 @@ private class PageLens(private val density: Float, context: android.content.Cont
     dark: Boolean,
     trigger: GlassTriggerConfigRecord,
     shape: RectF,
+    corners: List<Float>? = null,
   ) {
     val w = width.toInt()
     val h = height.toInt()
     if (w <= 0 || h <= 0) return
+    state.physicalCorners = corners
     prepare(w, h, corner, backing, dark, trigger)
     shape.set(state.incoming)
     if (jelly.isSettled && drawStill(canvas, w, h, backing, dark, trigger)) return
@@ -262,7 +280,7 @@ private class PageLens(private val density: Float, context: android.content.Cont
   private fun drawStill(canvas: Canvas, w: Int, h: Int, backing: Int, dark: Boolean, trigger: GlassTriggerConfigRecord): Boolean {
     val next = LensLook(
       limits.width(), limits.height(), state.radiusX, backing, dark, density,
-      trigger.blur, trigger.tintColor?.toArgb(), trigger.tintOpacity, w, h,
+      trigger.blur, trigger.tintColor?.toArgb(), trigger.tintOpacity, trigger.rim, trigger.shine, state.physicalCorners, w, h,
     )
     if (next != look) {
       look?.let { SharedStills.release(it) }
@@ -277,7 +295,7 @@ private class PageLens(private val density: Float, context: android.content.Cont
     }
     val still = SharedStills.bitmap(next, waker) ?: return false
     canvas.drawBitmap(still, limits.left.toFloat(), limits.top.toFloat(), null)
-    if (renderer.warmPipelines(canvas)) waker.postOnAnimation(wakeOnFrame)
+    if (lazyRenderer.isInitialized() && renderer.warmPipelines(canvas)) waker.postOnAnimation(wakeOnFrame)
     return true
   }
 
@@ -295,7 +313,7 @@ private class PageLens(private val density: Float, context: android.content.Cont
   fun release() {
     look?.let { SharedStills.release(it) }
     look = null
-    renderer.release()
+    if (lazyRenderer.isInitialized()) renderer.release()
     live.discardDisplayList()
     backdrop.discardDisplayList()
     waker.removeCallbacks(wakeOnFrame)
@@ -304,7 +322,8 @@ private class PageLens(private val density: Float, context: android.content.Cont
   // What a lens at rest looks like: lenses that agree on all of it draw the same pixels.
   private data class LensLook(
     val width: Int, val height: Int, val radius: Float, val fill: Int, val dark: Boolean, val density: Float,
-    val blur: Float, val tint: Int?, val tintOpacity: Float?, val viewWidth: Int, val viewHeight: Int,
+    val blur: Float, val tint: Int?, val tintOpacity: Float?, val rim: Float, val shine: Float,
+    val corners: List<Float>?, val viewWidth: Int, val viewHeight: Int,
   )
 
   private companion object {
@@ -314,6 +333,7 @@ private class PageLens(private val density: Float, context: android.content.Cont
       to.lockedFieldStep = from.lockedFieldStep
       to.radiusX = from.radiusX
       to.radiusY = from.radiusY
+      to.physicalCorners = from.physicalCorners
       to.hasSource = false
       to.smoothing = from.smoothing
       to.lensHeight = from.lensHeight
@@ -1045,4 +1065,19 @@ private object OpWarm {
     c.drawText("\uD83D\uDE00", 60f, 94f, p)
     c.restoreToCount(save)
   }
+}
+
+/** One shadow layer under a floating card: its offset and blur in points, and its colour. */
+class ElevationLayer(val x: Float, val y: Float, val blur: Float, val color: Color)
+
+/**
+ * A floating card's elevation (a toast's `NOTIFICATION_SHADOW`), drawn here because shadows are the
+ * material's: each layer as React Native draws a `boxShadow` (an offset, a blur, no spread).
+ */
+fun Modifier.bloomElevation(shape: Shape, layers: List<ElevationLayer>): Modifier {
+  var m: Modifier = this
+  for (layer in layers) {
+    m = m.dropShadow(shape, Shadow(radius = layer.blur.dp, color = layer.color, offset = DpOffset(layer.x.dp, layer.y.dp)))
+  }
+  return m
 }
