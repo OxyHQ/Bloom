@@ -3,6 +3,7 @@ package so.oxy.bloom.glassmenu.overlay
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.RenderNode
@@ -12,11 +13,13 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Choreographer
 import android.view.HapticFeedbackConstants
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.view.WindowManager
 import android.window.BackEvent
 import android.window.OnBackAnimationCallback
 import android.window.OnBackInvokedCallback
@@ -33,6 +36,7 @@ import kotlin.math.min
 internal class GlassMenuOverlay private constructor(
   context: Context,
   private val root: ViewGroup,
+  private val owner: GlassMenuOverlay? = null,
 ) : View(context), ViewTreeObserver.OnPreDrawListener, Choreographer.FrameCallback {
   private val anchors = ArrayList<GlassMenuAndroidView>()
   private val density = resources.displayMetrics.density
@@ -68,7 +72,12 @@ internal class GlassMenuOverlay private constructor(
     ViewCompat.setAccessibilityDelegate(this, accessibility)
   }
 
-  val menuSession get() = session
+  // Only a live menu needs its own application window above an open system keyboard.
+  // Resting controls and the backdrop stay with the activity and keep their drawing order.
+  private var panel: GlassMenuOverlay? = null
+  private var pendingAnchor: GlassMenuAndroidView? = null
+  private val windowManager get() = context.getSystemService(WindowManager::class.java)
+  val menuSession: GlassMenuSession? get() = panel?.session ?: session
 
   fun register(anchor: GlassMenuAndroidView) {
     if (anchor !in anchors) anchors.add(anchor)
@@ -76,6 +85,10 @@ internal class GlassMenuOverlay private constructor(
   }
 
   fun unregister(anchor: GlassMenuAndroidView) {
+    panel?.takeIf { it.session?.anchor === anchor || it.pendingAnchor === anchor }?.let { popup ->
+      popup.finishSession(notify = false)
+      removePanel(popup)
+    }
     if (session?.anchor === anchor) finishSession(notify = false)
     anchors.remove(anchor)
     if (anchors.isEmpty()) {
@@ -93,11 +106,14 @@ internal class GlassMenuOverlay private constructor(
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     viewTreeObserver.addOnPreDrawListener(this)
-    backdropProvider?.register(this) { if (anchors.firstOrNull()?.isDark() != false) Color.BLACK else Color.WHITE }
+    if (owner == null) backdropProvider?.register(this) { if (anchors.firstOrNull()?.isDark() != false) Color.BLACK else Color.WHITE }
   }
 
   override fun onDetachedFromWindow() {
-    backdropProvider?.unregister(this)
+    if (owner == null) {
+      panel?.let { popup -> popup.finishSession(notify = false); removePanel(popup) }
+      backdropProvider?.unregister(this)
+    }
     viewTreeObserver.removeOnPreDrawListener(this)
     Choreographer.getInstance().removeFrameCallback(this)
     framePending = false
@@ -132,13 +148,17 @@ internal class GlassMenuOverlay private constructor(
   // False when it is not drawn here, or this overlay draws nothing yet: the change goes up the page as usual.
   fun takeContent(anchor: GlassMenuAndroidView, target: View): Boolean {
     if (!supportsGlass || !isAttachedToWindow || !isHardwareAccelerated || !drawnHere(anchor)) return false
+    if (panel?.session?.anchor === anchor) {
+      panel?.invalidate()
+      return true
+    }
     val window = root.parent ?: return false
     window.onDescendantInvalidated(root, target)
     return true
   }
 
   private fun drawnHere(anchor: GlassMenuAndroidView): Boolean =
-    (anchor.drawsGlass && !anchor.inPlace) || session?.anchor === anchor
+    (anchor.drawsGlass && !anchor.inPlace) || menuSession?.anchor === anchor
 
   private fun anchorsMoved(): Boolean {
     var moved = false
@@ -189,7 +209,7 @@ internal class GlassMenuOverlay private constructor(
 
     for (anchor in anchors) {
       // A trigger that draws its lens in place (restBackdrop) is drawn here only while its menu is open.
-      if (anchor !== active?.anchor && anchor.drawsGlass && !anchor.inPlace) drawRestingAnchor(canvas, page, anchor)
+      if (anchor !== active?.anchor && anchor !== panel?.session?.anchor && anchor.drawsGlass && !anchor.inPlace) drawRestingAnchor(canvas, page, anchor)
     }
     if (active != null) canvas.drawRenderNode(recordSession(active, page))
   }
@@ -219,6 +239,10 @@ internal class GlassMenuOverlay private constructor(
   // overlay marked (the overlay's node draws the menu's node, and only that changed). An overlay already marked, or
   // not drawn yet, is drawn again as a whole.
   private fun redrawSession(active: GlassMenuSession) {
+    if (owner != null) {
+      invalidate()
+      return
+    }
     val page = backdropProvider
     val window = root.parent
     if (!supportsGlass || !isHardwareAccelerated || page == null || window == null || drawing == null || isDirty ||
@@ -274,17 +298,28 @@ internal class GlassMenuOverlay private constructor(
   }
 
   fun anchorRect(anchor: View, out: RectF) {
-    anchor.getLocationInWindow(location)
+    anchor.getLocationOnScreen(location)
     val x = location[0].toFloat()
     val y = location[1].toFloat()
-    getLocationInWindow(location)
+    getLocationOnScreen(location)
     out.set(x - location[0], y - location[1], x - location[0] + anchor.width, y - location[1] + anchor.height)
   }
 
   fun open(anchor: GlassMenuAndroidView, through: RectF?) {
+    val window = ViewCompat.getRootWindowInsets(this)
+    if (owner == null && window?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+      val existing = panel
+      if (existing?.pendingAnchor === anchor) return
+      if (existing?.session?.anchor === anchor) {
+        existing.open(anchor, through)
+        return
+      }
+      existing?.let { it.finishSession(notify = true); removePanel(it) }
+      if (session != null) finishSession(notify = true)
+      if (openPanel(anchor, through)) return
+    }
     if (session?.anchor !== anchor) finishSession(notify = true)
     val current = session
-    val window = ViewCompat.getRootWindowInsets(this)
     if (current != null) {
       current.reopen()
     } else {
@@ -293,7 +328,7 @@ internal class GlassMenuOverlay private constructor(
     startupFrames = StartupFrames
     // A menu opened from a composer is a transient touch/accessibility surface. Keep
     // the served editor focused so Gboard can keep its selection and composing text.
-    val editing = root.findFocus()?.onCheckIsTextEditor() == true &&
+    val editing = owner == null && root.findFocus()?.onCheckIsTextEditor() == true &&
       window?.isVisible(WindowInsetsCompat.Type.ime()) == true
     if (!editing) {
       isFocusable = true
@@ -308,9 +343,68 @@ internal class GlassMenuOverlay private constructor(
     invalidate()
   }
 
+  private fun openPanel(anchor: GlassMenuAndroidView, through: RectF?): Boolean {
+    val token = root.windowToken ?: return false
+    val popup = GlassMenuOverlay(context, root, this)
+    val source = through?.let { rect ->
+      getLocationOnScreen(location)
+      RectF(rect).apply { offset(location[0].toFloat(), location[1].toFloat()) }
+    }
+    popup.pendingAnchor = anchor
+    // This child belongs to the editor's own window token. ALT_FOCUSABLE_IM puts its controls
+    // above the IME without making it the IME client or asking Gboard to close.
+    val params = WindowManager.LayoutParams(
+      WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+      WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
+      WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+        WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+      PixelFormat.TRANSLUCENT,
+    ).apply {
+      this.token = token
+      flags = flags or ((root.layoutParams as? WindowManager.LayoutParams)?.flags?.and(WindowManager.LayoutParams.FLAG_SECURE) ?: 0)
+      title = "Bloom Lens menu"
+      gravity = Gravity.TOP or Gravity.LEFT
+      softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING or
+        WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
+      if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode =
+        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+      if (Build.VERSION.SDK_INT >= 30) setFitInsetsTypes(0)
+    }
+    panel = popup
+    popup.addOnLayoutChangeListener(object : OnLayoutChangeListener {
+      override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+        if (r == l || b == t) return
+        popup.removeOnLayoutChangeListener(this)
+        if (panel !== popup || popup.pendingAnchor !== anchor) return
+        popup.pendingAnchor = null
+        popup.getLocationOnScreen(location)
+        source?.offset(-location[0].toFloat(), -location[1].toFloat())
+        popup.open(anchor, source)
+        invalidate()
+      }
+    })
+    return try {
+      windowManager.addView(popup, params)
+      true
+    } catch (_: WindowManager.BadTokenException) {
+      panel = null
+      false
+    }
+  }
+
+  private fun removePanel(popup: GlassMenuOverlay) {
+    if (panel !== popup) return
+    panel = null
+    popup.pendingAnchor?.onSessionFinished()
+    popup.pendingAnchor = null
+    if (popup.parent != null) windowManager.removeViewImmediate(popup)
+    invalidate()
+  }
+
   private fun insets(window: WindowInsetsCompat?): Rect {
     val blocked = window?.getInsets(WindowInsetsCompat.Type.systemBars() or
-      WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()) ?: return Rect()
+      WindowInsetsCompat.Type.displayCutout()) ?: return Rect()
+    if (owner != null) return Rect(blocked.left, blocked.top, blocked.right, blocked.bottom)
     // Insets are relative to the window. Subtract space already outside this overlay
     // (e.g. adjustResize or a decor view which already fits a system bar).
     root.getLocationInWindow(location)
@@ -325,6 +419,10 @@ internal class GlassMenuOverlay private constructor(
   }
 
   fun requestClose() {
+    panel?.let { popup ->
+      if (popup.session == null) removePanel(popup) else popup.requestClose()
+      return
+    }
     val active = session ?: return
     if (!active.expanded) return
     active.close()
@@ -352,6 +450,7 @@ internal class GlassMenuOverlay private constructor(
     releaseInput()
     if (notify && active.expanded) active.anchor.notifyOpenChange(false)
     active.anchor.onSessionFinished()
+    owner?.removePanel(this)
     invalidate()
   }
 
