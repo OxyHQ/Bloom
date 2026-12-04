@@ -59,12 +59,26 @@ private struct NestedSheets: PreferenceKey {
     value.sources.merge(next.sources) { _, rhs in rhs }
   }
 }
+// The scene claims only the sources of its presented sheets. Stable identities leave the
+// original control, its layout and its state in place while its actual paint crosses into the card.
+private struct PresentedSheetSources: PreferenceKey, EnvironmentKey {
+  static var defaultValue: Set<BloomSheetGlassIdentity> { [] }
+  static func reduce(value: inout Set<BloomSheetGlassIdentity>, nextValue: () -> Set<BloomSheetGlassIdentity>) {
+    value.formUnion(nextValue())
+  }
+}
+private struct SourcePaintID: Hashable { let id: String }
+
 private struct SheetSourceAnchor: EnvironmentKey { static let defaultValue: Anchor<CGRect>? = nil }
 
 private struct SheetSceneInsets: EnvironmentKey { static let defaultValue: EdgeInsets? = nil }
 
 private struct InDetachedSheet: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
+  fileprivate var presentedSheetSources: Set<BloomSheetGlassIdentity> {
+    get { self[PresentedSheetSources.self] }
+    set { self[PresentedSheetSources.self] = newValue }
+  }
   var sheetSourceAnchor: Anchor<CGRect>? {
     get { self[SheetSourceAnchor.self] }
     set { self[SheetSourceAnchor.self] = newValue }
@@ -80,15 +94,22 @@ extension EnvironmentValues {
 }
 
 private struct SheetPresentations: ViewModifier {
+  @Environment(\.presentedSheetSources) private var inherited
+  @State private var active: Set<BloomSheetGlassIdentity> = []
+
   func body(content: Content) -> some View {
-    content.overlayPreferenceValue(NestedSheets.self) { requests in
-      SwiftUI.ZStack {
-        ForEach(requests.layers) { layer in
-          layer.view.environment(\.sheetSourceAnchor, layer.glassIdentity.flatMap { requests.sources[$0] })
+    content
+      .environment(\.presentedSheetSources, inherited.union(active))
+      .onPreferenceChange(PresentedSheetSources.self) { active = $0 }
+      .transformPreference(PresentedSheetSources.self) { $0 = [] }
+      .overlayPreferenceValue(NestedSheets.self) { requests in
+        SwiftUI.ZStack {
+          ForEach(requests.layers) { layer in
+            layer.view.environment(\.sheetSourceAnchor, layer.glassIdentity.flatMap { requests.sources[$0] })
+          }
         }
       }
-    }
-    .transformPreference(NestedSheets.self) { $0 = SheetRequests() }
+      .transformPreference(NestedSheets.self) { $0 = SheetRequests() }
   }
 }
 
@@ -133,18 +154,26 @@ private struct DetachedSheet<Body: View>: ViewModifier {
     }
   }
 
+  private var pair: BloomSheetGlassIdentity? {
+    glassIdentity ?? (glassTransition == .matchedGeometry ? BloomSheetGlassIdentity("sheet", in: identity) : nil)
+  }
+
   private func register<V: View>(_ view: V) -> some View {
-    view.transformAnchorPreference(key: NestedSheets.self, value: .bounds) { requests, anchor in
-      // .matchedGeometry without an explicit pair uses the presenter itself.
-      let key = glassIdentity ?? (glassTransition == .matchedGeometry ? BloomSheetGlassIdentity("sheet", in: identity) : nil)
-      if glassIdentity == nil, let key { requests.sources[key] = anchor }
-      requests.layers.append(NestedSheet(id: identity, glassIdentity: key, view: AnyView(presentation)))
-    }
+    let key = pair
+    return view
+      .modifier(SheetSourcePaint(identity: glassIdentity == nil ? key : nil))
+      .transformAnchorPreference(key: NestedSheets.self, value: .bounds) { requests, anchor in
+        if glassIdentity == nil, let key { requests.sources[key] = anchor }
+        requests.layers.append(NestedSheet(id: identity, glassIdentity: key, view: AnyView(presentation)))
+      }
+      .transformPreference(PresentedSheetSources.self) { active in
+        if isPresented, glassTransition != .materialize, let key { active.insert(key) }
+      }
   }
 
   private var presentation: some View {
     SheetLayer(isPresented: $isPresented, radius: radius, maxWidth: maxWidth, material: material, detached: detached,
-      showDragIndicator: showDragIndicator, label: label, glassTransition: glassTransition, sheet: sheet)
+      showDragIndicator: showDragIndicator, label: label, glassTransition: glassTransition, glassIdentity: pair, sheet: sheet)
   }
 }
 
@@ -157,6 +186,7 @@ private struct SheetLayer<Body: View>: View {
   let showDragIndicator: Bool
   let label: String?
   let glassTransition: Tokens.GlassTransition?
+  let glassIdentity: BloomSheetGlassIdentity?
   @Namespace private var movement
   @Environment(\.sheetSourceAnchor) private var sourceAnchor
   @Environment(\.sheetSceneInsets) private var sceneInsets
@@ -202,8 +232,8 @@ private struct SheetLayer<Body: View>: View {
           card(proxy, safeArea: safeArea, matched: source != nil)
             .transition(source != nil || glassTransition == .materialize || reduceMotion ? .opacity : .move(edge: .bottom))
         } else if let source, !source.isEmpty {
-          // Native matched geometry needs a counterpart for the disappearing sheet. The
-          // authored button continues to paint and receive focus in its original hierarchy.
+          // Retain the source layout as the card’s return destination, without drawing or
+          // announcing another control.
           SwiftUI.Color.clear
             .matchedGeometryEffect(id: "card", in: movement)
             .frame(width: source.width, height: source.height)
@@ -213,7 +243,7 @@ private struct SheetLayer<Body: View>: View {
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-      .animation(reduceMotion ? nil : (isPresented ? BloomMotion.sheet() : BloomMotion.sheetLeave), value: isPresented)
+      .animation(reduceMotion ? nil : (isPresented ? BloomMotion.sheetEnter : BloomMotion.sheetLeave), value: isPresented)
     }
     .modifier(SheetPresentations())
     .onChange(of: proxy.size) { _ in panEnd.last = SheetPan() }
@@ -253,7 +283,7 @@ private struct SheetLayer<Body: View>: View {
     .frame(maxWidth: .infinity)
     .bloomMaterial(material, in: shape)
     .clipShape(shape)
-    .modifier(SheetMatchedCard(enabled: matched, namespace: movement))
+    .modifier(SheetMatchedCard(enabled: matched, namespace: movement, identity: glassIdentity))
     .background {
       GeometryReader { sheet in
         SwiftUI.Color.clear
@@ -387,17 +417,42 @@ private struct SheetBodyViewport<Content: View>: View {
 private struct SheetMatchedCard: ViewModifier {
   let enabled: Bool
   let namespace: Namespace.ID
+  let identity: BloomSheetGlassIdentity?
   @ViewBuilder func body(content: Content) -> some View {
-    if enabled { content.matchedGeometryEffect(id: "card", in: namespace) } else { content }
+    if enabled, let identity {
+      content
+        .matchedGeometryEffect(id: SourcePaintID(id: identity.id), in: identity.namespace, properties: .position)
+        .matchedGeometryEffect(id: "card", in: namespace)
+    } else { content }
+  }
+}
+
+private struct SheetSourcePaint: ViewModifier {
+  let identity: BloomSheetGlassIdentity?
+  @Environment(\.presentedSheetSources) private var active
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @ViewBuilder func body(content: Content) -> some View {
+    if let identity {
+      let handedOff = active.contains(identity)
+      content
+        .opacity(handedOff ? 0 : 1)
+        .matchedGeometryEffect(id: SourcePaintID(id: identity.id), in: identity.namespace,
+          properties: handedOff && !reduceMotion ? .position : [], isSource: false)
+        .animation(reduceMotion ? nil : BloomMotion.sheetFade, value: handedOff)
+        .allowsHitTesting(!handedOff)
+        .accessibilityHidden(handedOff)
+    } else { content }
   }
 }
 
 extension View {
   /// Publishes the bounds of the authored control without adding a hit target or a second copy.
   public func bloomGlassID(_ id: String, _ namespace: Namespace.ID) -> some View {
-    transformAnchorPreference(key: NestedSheets.self, value: .bounds) { requests, anchor in
-      requests.sources[BloomSheetGlassIdentity(id, in: namespace)] = anchor
-    }
+    let identity = BloomSheetGlassIdentity(id, in: namespace)
+    return modifier(SheetSourcePaint(identity: identity))
+      .transformAnchorPreference(key: NestedSheets.self, value: .bounds) { requests, anchor in
+        requests.sources[identity] = anchor
+      }
   }
 }
 

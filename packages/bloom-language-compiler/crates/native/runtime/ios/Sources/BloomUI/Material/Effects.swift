@@ -21,12 +21,13 @@ public enum BloomMotion {
   public static let expand = Animation.spring(response: 0.38, dampingFraction: 1)
   /// `SELECTION_FADE`: 160 ms, Reanimated's default in-out quad.
   public static let selectionFade = Animation.timingCurve(0.455, 0.03, 0.515, 0.955, duration: 0.16)
-  /// A sheet's present, return and pan dismiss: mass 0.8, stiffness 300, damping 25.
+  /// The sheet's spring when a drag returns to its resting position.
   public static func sheet(velocity: Double = 0) -> Animation {
     .interpolatingSpring(mass: 0.8, stiffness: 300, damping: 25, initialVelocity: velocity)
   }
-  /// A sheet's programmatic leave: stiffness 250.
-  public static let sheetLeave = Animation.interpolatingSpring(mass: 0.8, stiffness: 250, damping: 25)
+  /// A presented sheet travels once between its endpoints, including over long matched distances.
+  public static let sheetEnter = Animation.timingCurve(0.20, 0.80, 0.20, 1, duration: 0.28)
+  public static let sheetLeave = Animation.timingCurve(0.35, 0, 0.65, 1, duration: 0.20)
   /// A sheet's and its backdrop's fade: 250 ms in-out quad.
   public static let sheetFade = Animation.timingCurve(0.455, 0.03, 0.515, 0.955, duration: 0.25)
 }

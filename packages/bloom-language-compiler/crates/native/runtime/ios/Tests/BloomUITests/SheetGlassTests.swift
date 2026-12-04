@@ -109,4 +109,108 @@ private struct GlassFixture: View {
     wait("Send", present: false)
   }
 }
+@MainActor private final class LitSources: ObservableObject {
+  @Published var first = false
+  @Published var second = false
+}
+
+private struct LitButtons: View {
+  @Namespace private var scope
+  @ObservedObject var state: LitSources
+
+  func source(_ id: String, color: SwiftUI.Color, open: Binding<Bool>) -> some View {
+    BloomUI.Button(id)
+      .style(.glass)
+      .decoration(color.frame(width: 76, height: 10).offset(y: -22))
+      .bloomOnPress { open.wrappedValue = true }
+      .bloomGlassID(id, scope)
+      .bloomDetachedSheet(isPresented: open, detached: false,
+        glassIdentity: .init(id, in: scope), glassTransition: .matchedGeometry) {
+        SwiftUI.Text(verbatim: id)
+      }
+  }
+
+  var body: some View {
+    SwiftUI.HStack(spacing: 35) {
+      source("First", color: SwiftUI.Color(red: 1, green: 0, blue: 1), open: $state.first)
+      source("Second", color: SwiftUI.Color(red: 0, green: 1, blue: 1), open: $state.second)
+    }
+    .padding(40)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .background(SwiftUI.Color.black)
+    .bloomSheetHost()
+  }
+}
+
+@Test @MainActor func matchedSheetHandsOffOnlyItsOwnPaint() throws {
+  _ = NSApplication.shared
+  let state = LitSources()
+  let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 450),
+    styleMask: [.borderless], backing: .buffered, defer: false)
+  window.isReleasedWhenClosed = false
+  let host = NSHostingView(rootView: LitButtons(state: state))
+  window.contentView = host
+  window.orderBack(nil)
+  defer { window.close() }
+
+  func snapshot() throws -> NSBitmapImageRep {
+    host.layoutSubtreeIfNeeded()
+    let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+    host.cacheDisplay(in: host.bounds, to: bitmap)
+    return bitmap
+  }
+  // Locate actual decoration pixels, independent of the host's display scale or fonts.
+  // The painted text of the neighbouring controls stays outside these samples.
+  func pixel(_ bitmap: NSBitmapImageRep, _ x: Int, _ y: Int) -> NSColor {
+    bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) ?? .black
+  }
+  func marker(in bitmap: NSBitmapImageRep, magenta: Bool) -> (Int, Int)? {
+    for y in stride(from: 2, to: bitmap.pixelsHigh / 4, by: 4) {
+      for x in stride(from: 2, to: bitmap.pixelsWide, by: 4) {
+        let c = pixel(bitmap, x, y)
+        let on = magenta ? c.redComponent : c.greenComponent
+        let off = magenta ? c.greenComponent : c.redComponent
+        if min(on, c.blueComponent) - off > 0.36 { return (x, y) }
+      }
+    }
+    return nil
+  }
+  var points: [(Int, Int)] = []
+  let limit = Date().addingTimeInterval(2)
+  repeat {
+    RunLoop.main.run(until: Date().addingTimeInterval(0.018))
+    let bitmap = try snapshot()
+    if let first = marker(in: bitmap, magenta: true), let second = marker(in: bitmap, magenta: false) {
+      points = [first, second]
+    }
+  } while points.isEmpty && Date() < limit
+  try #require(points.count == 2)
+
+  func lights() throws -> [Bool] {
+    let bitmap = try snapshot()
+    return points.enumerated().map { index, point in
+      let c = pixel(bitmap, point.0, point.1)
+      let on = index == 0 ? c.redComponent : c.greenComponent
+      let off = index == 0 ? c.greenComponent : c.redComponent
+      return min(on, c.blueComponent) - off > 0.035
+    }
+  }
+  func awaitLights(_ expected: [Bool]) throws {
+    let limit = Date().addingTimeInterval(2)
+    repeat {
+      RunLoop.main.run(until: Date().addingTimeInterval(0.018))
+      if try lights() == expected { return }
+    } while Date() < limit
+    let observed = try lights()
+    #expect(observed == expected)
+  }
+  state.first = true
+  try awaitLights([false, true])
+  state.second = true
+  try awaitLights([false, false])
+  state.first = false
+  try awaitLights([true, false])
+  state.second = false
+  try awaitLights([true, true])
+}
 #endif
