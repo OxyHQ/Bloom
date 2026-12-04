@@ -1,10 +1,10 @@
-// The app's chrome on Compose (ADR 0004's native host): Bloom's floating header (`PageHeader`'s
+// The app's chrome on Compose (ADR 0004's native host): Bloom's floating top toolbar (`TopToolbar`'s
 // `floating` presentation: its controls as glass islands over the page), its button groups, and
 // the floating bottom bar (`BottomBar` over `TabBar`: the glass capsule of the tabs with the
 // selected tab's pill, and the primary action beside it), with the geometry of Bloom's React
 // Native components, so the two draw the same app. The content scrolls under all of it: the
 // chrome publishes the room it covers ([LocalChromeInsets]) and the runtime's scrolls keep their
-// ends clear of it, as Bloom's `Screen` pads a scroll under its floating header and bar.
+// ends clear of it, as Bloom's `Screen` pads a scroll under its floating top toolbar and bar.
 package so.oxy.bloom.ui
 
 import androidx.compose.foundation.Canvas
@@ -90,39 +90,39 @@ import kotlin.math.sin
 
 /**
  * The room the floating chrome covers at the ends of a screen's scroll. `underlay`: of `top`, the
- * part the scroll's first content runs under (`.headerPlacement(.overlay)`: a profile's banner from
- * the screen's top, behind the header), while its sticky rows still pin below all of `top`.
+ * part the scroll's first content runs under (`.topToolbarPlacement(.overlay)`: a profile's banner from
+ * the screen's top, behind the top toolbar), while its sticky rows still pin below all of `top`.
  */
 @Immutable
-data class ChromeInsets(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val underlay: Dp = 0.dp, val followFooter: Boolean = false)
+data class ChromeInsets(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val underlay: Dp = 0.dp, val followBottomToolbar: Boolean = false)
 
-/** `.headerPlacement(…)`: the header keeps its room above the content, or paints over it. */
+/** `.topToolbarPlacement(…)`: the top toolbar keeps its room above the content, or paints over it. */
 enum class ChromePlacement { inset, overlay }
 
-/** A screen footer hides, stays at its resting edge, or rides the IME. */
-enum class FooterKeyboard { hide, visible, follow }
+/** A screen bottom toolbar hides, stays at its resting edge, or rides the IME. */
+enum class BottomToolbarKeyboard { hide, visible, follow }
 
 /** The floating islands or a full-width navigation bar. */
-enum class HeaderPresentation { floating, bar, navigation }
+enum class TopToolbarPresentation { floating, bar, navigation }
 
 /**
- * `Header(…).titleReveal(…)`: when the header's title shows. `always` and `auto` (a header with no
+ * `TopToolbar(…).titleReveal(…)`: when the top toolbar's title shows. `always` and `auto` (a top toolbar with no
  * docking row keeps its title): from the start. `onDock`: as the screen's first sticky row docks
- * under the header, with the header's opaque fill ([ScreenScroll.docked]). `onScroll`: as the page
+ * under the top toolbar, with the top toolbar's opaque fill ([ScreenScroll.docked]). `onScroll`: as the page
  * scrolls under it.
  */
 enum class TitleReveal { auto, always, onScroll, onDock }
 
 /**
- * `.scrollEdge(…)`: the floating header's scrim over the content scrolled under it, the page's
- * colour solid over the status bar and fading across the header's row (Bloom's `EdgeScrim`).
+ * `.scrollEdge(…)`: the floating top toolbar's scrim over the content scrolled under it, the page's
+ * colour solid over the status bar and fading across the top toolbar's row (Bloom's `EdgeScrim`).
  * `auto` fades it in over the first 20 of scroll, `always` keeps it, `none` draws none.
  */
 enum class ScrollEdge { auto, always, none }
 
 /**
- * The screen's scroll as its header reads it (Bloom's `HeaderDockProvider`): the page's offset and
- * how far its first sticky row has docked under the header, 0 to 1 over the last 12 before it
+ * The screen's scroll as its top toolbar reads it (Bloom's `ToolbarDockProvider`): the page's offset and
+ * how far its first sticky row has docked under the top toolbar, 0 to 1 over the last 12 before it
  * pins. The screen's first vertical list (or scroll) speaks for it; both are read in a draw layer.
  */
 class ScreenScroll {
@@ -132,27 +132,27 @@ class ScreenScroll {
   /** The page's scroll from its top, in px (0 at rest or with nothing registered). */
   fun offsetPx(): Float = offset?.px() ?: 0f
 
-  /** The first sticky row's docking, 0 (below the header) to 1 (pinned under it). */
+  /** The first sticky row's docking, 0 (below the top toolbar) to 1 (pinned under it). */
   fun docked(): Float = dock?.invoke() ?: 0f
 }
 
-/** The screen's [ScreenScroll], provided by [ScreenChrome] to its content and its header. */
+/** The screen's [ScreenScroll], provided by [ScreenChrome] to its content and its top toolbar. */
 val LocalScreenScroll = staticCompositionLocalOf<ScreenScroll?> { null }
 
 /** Bloom's `DEFAULT_THRESHOLD`: the scroll over which `ScrollEdge.auto` fades its scrim in. */
 private const val SCRIM_THRESHOLD = 20f
 
-/** Bloom's `OUTER_INSET`: the scrim runs this far past the header's row. */
+/** Bloom's `OUTER_INSET`: the scrim runs this far past the top toolbar's row. */
 private val SCRIM_TAIL = 12.dp
 
 /**
- * The chrome over the content in scope: a header at the top, the bar at the bottom. The runtime's
+ * The chrome over the content in scope: a top toolbar at the top, the bar at the bottom. The runtime's
  * scrolls (`VirtualList`, `ScrollView`) pad their ends by it, so their first and last rows rest
  * clear of the chrome while the rows between scroll under it.
  */
 val LocalChromeInsets = staticCompositionLocalOf { ChromeInsets() }
 
-/** Bloom's floating chrome numbers (`src/tab-bar/shared.ts`, `src/page-header`, `src/fab`). */
+/** Bloom's floating chrome numbers (`src/tab-bar/shared.ts`, `src/top-toolbar`, `src/fab`). */
 object ChromeMetrics {
   /** `EXPANDED_HEIGHT`: the bar's height, and the action's beside it. */
   val barHeight = 62.dp
@@ -182,24 +182,24 @@ object ChromeMetrics {
   val edgeGap = 16.dp
   /** A FAB's corner: 28% of its side (`FAB_SHAPES.squircle`). */
   const val fabCorner = 0.28f
-  /** The floating header's controls: Apple's bar buttons, 44 under a finger. */
+  /** The floating top toolbar's controls: Apple's bar buttons, 44 under a finger. */
   val control = 44.dp
-  /** The header's row: below the status bar, and in from the sides. */
-  val headerTop = 6.dp
-  /** A pushed screen's header sits this much lower than a tab page's (React Native's stack header on
+  /** The top toolbar's row: below the status bar, and in from the sides. */
+  val topToolbarTop = 6.dp
+  /** A pushed screen's top toolbar sits this much lower than a tab page's (React Native's stack top toolbar on
    * the 8a: Profile's and Explore's controls 16 px below Home's). */
   val pushedLift = 6.dp
   /** A pushed screen's band also ends this much further below its controls: React Native's stack
-   * header ends 68 below the status bar on the 8a (lift 6 + band 58 + 4), where a sticky row docks. */
+   * top toolbar ends 68 below the status bar on the 8a (lift 6 + band 58 + 4), where a sticky row docks. */
   val pushedFoot = 4.dp
-  val headerStart = 12.dp
-  val headerEnd = 20.dp
-  /** Between the header's islands. */
-  val headerGap = 8.dp
+  val topToolbarStart = 12.dp
+  val topToolbarEnd = 20.dp
+  /** Between the top toolbar's islands. */
+  val topToolbarGap = 8.dp
   /** A start-aligned title's inset after the leading controls' gap (`TITLE_PADDING`). */
   val titleInset = 4.dp
-  /** What the header covers below the status bar: its row and the room under it. */
-  val headerBand = 58.dp
+  /** What the top toolbar covers below the status bar: its row and the room under it. */
+  val topToolbarBand = 58.dp
 }
 
 /** A tab of the bar: its title, its glyph and its selected glyph, or a view in the glyph's place. */
@@ -424,16 +424,16 @@ internal fun GlyphOf(icon: IconData, size: Dp, color: Color) {
   }
 }
 
-/** Whether the views drawn are a header's controls (Bloom's floating size, glass islands). */
-internal val LocalHeaderControls = staticCompositionLocalOf { false }
-internal val LocalFloatingFooterInput = staticCompositionLocalOf { false }
-internal val LocalFooterSearchControls = staticCompositionLocalOf { false }
+/** Whether the views drawn are a top toolbar's controls (Bloom's floating size, glass islands). */
+internal val LocalTopToolbarControls = staticCompositionLocalOf { false }
+internal val LocalFloatingBottomToolbarInput = staticCompositionLocalOf { false }
+internal val LocalBottomToolbarSearchControls = staticCompositionLocalOf { false }
 
 /** Whether the views drawn are in a button group (one capsule: each button its segment). */
 internal val LocalButtonGroup = staticCompositionLocalOf { false }
 
 /**
- * Bloom's `PageHeader`, its `floating` presentation: one row 6 below the screen's top (the status
+ * Bloom's `TopToolbar`, its `floating` presentation: one row 6 below the screen's top (the status
  * bar's edge), the leading
  * controls from the start (12 in), the actions at the end (20 in), each an island of glass 44
  * high, 8 apart, and the title between them (centred in the room left, or at the start). Over the
@@ -441,7 +441,7 @@ internal val LocalButtonGroup = staticCompositionLocalOf { false }
  * back button's accessible name (`.backLabel(…)`).
  */
 @Composable
-fun PageHeader(
+fun TopToolbar(
   title: String? = null,
   titleView: (@Composable () -> Unit)? = null,
   titleAlign: TextAlignment = TextAlignment.start,
@@ -451,7 +451,7 @@ fun PageHeader(
   backLabel: String = "Back",
   titleReveal: TitleReveal = TitleReveal.always,
   scrollEdge: ScrollEdge? = null,
-  presentation: HeaderPresentation = HeaderPresentation.floating,
+  presentation: TopToolbarPresentation = TopToolbarPresentation.floating,
   modifier: Modifier = Modifier,
   search: (@Composable () -> Unit)? = null,
 ) {
@@ -462,13 +462,13 @@ fun PageHeader(
   val lift = if (pushed) m.pushedLift else 0.dp
   val foot = if (pushed) m.pushedFoot else 0.dp
   val scroll = LocalScreenScroll.current
-  // The screen's first sticky row docks under the header (Bloom's `HeaderDockProvider`): the
-  // header's opaque fill follows it whatever `titleReveal` says, as `PageHeader.tsx` draws its
+  // The screen's first sticky row docks under the top toolbar (Bloom's `ToolbarDockProvider`): the
+  // top toolbar's opaque fill follows it whatever `titleReveal` says, as `TopToolbar.tsx` draws its
   // dock fill; `titleReveal` drives the title alone.
   val docking = scroll?.dock != null
-  // Behind the islands, from the window's top (over the status bar) to the header's foot: the
-  // scrim (`.scrollEdge`), fading out as the header docks, and the docked header's opaque fill.
-  val floating = presentation == HeaderPresentation.floating
+  // Behind the islands, from the window's top (over the status bar) to the top toolbar's foot: the
+  // scrim (`.scrollEdge`), fading out as the top toolbar docks, and the docked top toolbar's opaque fill.
+  val floating = presentation == TopToolbarPresentation.floating
   val progressive = floating && (scrollEdge == null || scrollEdge == ScrollEdge.auto)
   if (scroll != null && (docking || !floating || scrollEdge != ScrollEdge.none)) {
     val status = WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding()
@@ -477,13 +477,13 @@ fun PageHeader(
       Modifier.fillMaxWidth().layout { measurable, constraints ->
         val up = status.roundToPx()
         val tail = if (progressive) ProgressiveEdgeRamp.lengthDp.dp else SCRIM_TAIL
-        val tall = up + (lift + m.headerTop + m.control + tail).roundToPx()
+        val tall = up + (lift + m.topToolbarTop + m.control + tail).roundToPx()
         val placeable = measurable.measure(constraints.copy(minHeight = tall, maxHeight = tall))
         layout(placeable.width, 0) { placeable.place(0, -up) }
       },
     ) {
       if (!floating) {
-        Box(Modifier.fillMaxWidth().height(status + lift + m.headerBand + foot).background(fill))
+        Box(Modifier.fillMaxWidth().height(status + lift + m.topToolbarBand + foot).background(fill))
       } else if (progressive) {
         ProgressiveScreenEdge(
           LocalScreenBackdrop.current, false,
@@ -497,15 +497,15 @@ fun PageHeader(
           },
         ) {
           Box(Modifier.fillMaxWidth().height(status).background(fill))
-          EdgeScrim(color = fill, modifier = Modifier.height(lift + m.headerTop + m.control + SCRIM_TAIL))
+          EdgeScrim(color = fill, modifier = Modifier.height(lift + m.topToolbarTop + m.control + SCRIM_TAIL))
         }
       }
       if (docking) {
-        // Bloom's docked fill: the header's own band, opaque once the row has docked.
+        // Bloom's docked fill: the top toolbar's own band, opaque once the row has docked.
         Box(
           Modifier
             .fillMaxWidth()
-            .height(status + lift + m.headerBand + foot)
+            .height(status + lift + m.topToolbarBand + foot)
             .graphicsLayer { alpha = scroll.docked() }
             .background(fill),
         )
@@ -513,13 +513,13 @@ fun PageHeader(
     }
   }
   FloatingRegion {
-    CompositionLocalProvider(LocalHeaderControls provides true) {
+    CompositionLocalProvider(LocalTopToolbarControls provides true) {
       Layout(
-        modifier = modifier.fillMaxWidth().padding(top = lift + m.headerTop, start = m.headerStart, end = m.headerEnd).height(m.control),
+        modifier = modifier.fillMaxWidth().padding(top = lift + m.topToolbarTop, start = m.topToolbarStart, end = m.topToolbarEnd).height(m.control),
         content = {
-          Row(horizontalArrangement = Arrangement.spacedBy(m.headerGap), verticalAlignment = Alignment.CenterVertically) {
+          Row(horizontalArrangement = Arrangement.spacedBy(m.topToolbarGap), verticalAlignment = Alignment.CenterVertically) {
             if (!searching) {
-              if (onBack != null) HeaderIconButton(Icons.arrowLeft, backLabel, onBack)
+              if (onBack != null) TopToolbarIconButton(Icons.arrowLeft, backLabel, onBack)
               leading?.invoke()
             }
           }
@@ -534,9 +534,9 @@ fun PageHeader(
           ) {
             when {
               searching -> Unit
-              // A view in the title's place (an app's mark): drawn at the header's 28.
+              // A view in the title's place (an app's mark): drawn at the top toolbar's 28.
               titleView != null -> CompositionLocalProvider(LocalIconSize provides 28.dp) { titleView() }
-              // React Native's PageHeader title: a heading, `headline-medium` (16/22, 500) in
+              // React Native's TopToolbar title: a heading, `headline-medium` (16/22, 500) in
               // Bloom's display face, as React Native's `Text` draws a heading on a phone.
               title != null -> BasicText(
                 title,
@@ -546,16 +546,16 @@ fun PageHeader(
               )
             }
           }
-          Row(horizontalArrangement = Arrangement.spacedBy(m.headerGap), verticalAlignment = Alignment.CenterVertically) {
+          Row(horizontalArrangement = Arrangement.spacedBy(m.topToolbarGap), verticalAlignment = Alignment.CenterVertically) {
             if (!searching) toolbar?.invoke()
-            if (search != null) CompositionLocalProvider(LocalHeaderSearch provides expanded) { search() }
+            if (search != null) CompositionLocalProvider(LocalTopToolbarSearch provides expanded) { search() }
           }
         },
       ) { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val lead = measurables[0].measure(loose)
         val trail = measurables[2].measure(loose)
-        val gap = m.headerGap.roundToPx()
+        val gap = m.topToolbarGap.roundToPx()
         val centred = titleAlign == TextAlignment.center
         // A start-aligned title follows the leading controls by the row's gap and its own inset
         // (Bloom's `START_GAP` + `TITLE_PADDING`: 12, at React Native's x on the 8a).
@@ -578,17 +578,17 @@ fun PageHeader(
   }
 }
 
-/** A header's icon control: a 44 circle of glass with its glyph (Bloom's `Button iconOnly`). */
+/** A top toolbar's icon control: a 44 circle of glass with its glyph (Bloom's `Button iconOnly`). */
 @Composable
-fun HeaderIconButton(icon: IconData, label: String, onPress: () -> Unit) =
-  HeaderIconButton(icon, label, true, onPress)
+fun TopToolbarIconButton(icon: IconData, label: String, onPress: () -> Unit) =
+  TopToolbarIconButton(icon, label, true, onPress)
 
 @Composable
-internal fun HeaderIconButton(icon: IconData, label: String, enabled: Boolean, onPress: () -> Unit) {
+internal fun TopToolbarIconButton(icon: IconData, label: String, enabled: Boolean, onPress: () -> Unit) {
   val m = ChromeMetrics
   Box(
     Modifier
-      .size(if (LocalFooterSearchControls.current) Space._36 else m.control)
+      .size(if (LocalBottomToolbarSearchControls.current) Space._36 else m.control)
       .then(if (LocalButtonGroup.current) Modifier else Modifier.bloomGlass(GlassValue.regular.interactive()))
       .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPress)
       .semantics {
@@ -601,16 +601,16 @@ internal fun HeaderIconButton(icon: IconData, label: String, enabled: Boolean, o
   }
 }
 
-/** The footer arranges controls while ScreenChrome owns keyboard and safe-area placement. */
+/** The bottom toolbar arranges controls while ScreenChrome owns keyboard and safe-area placement. */
 @Composable
-fun PageFooter(
-  presentation: HeaderPresentation = HeaderPresentation.bar,
+fun BottomToolbar(
+  presentation: TopToolbarPresentation = TopToolbarPresentation.bar,
   actions: (@Composable () -> Unit)? = null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit = {},
 ) {
-  val floating = presentation == HeaderPresentation.floating
-  CompositionLocalProvider(LocalHeaderControls provides floating, LocalFloatingFooterInput provides floating) {
+  val floating = presentation == TopToolbarPresentation.floating
+  CompositionLocalProvider(LocalTopToolbarControls provides floating, LocalFloatingBottomToolbarInput provides floating) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
       content()
       if (actions != null) { Spacer(Modifier.weight(1f)); actions() }
@@ -619,14 +619,14 @@ fun PageFooter(
 }
 
 /**
- * `ButtonGroup { … }`: Bloom's `Button.Group`, its buttons in one capsule: in a floating header one
+ * `ButtonGroup { … }`: Bloom's `Button.Group`, its buttons in one capsule: in a floating top toolbar one
  * island of glass 44 high, each button a segment of it (its label at the body's medium weight, an
  * icon alone a 44 square), a hairline between them.
  */
 @Composable
 fun ButtonGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  val header = LocalHeaderControls.current
-  val h = if (header) ChromeMetrics.control else 36.dp
+  val topToolbar = LocalTopToolbarControls.current
+  val h = if (topToolbar) ChromeMetrics.control else 36.dp
   Row(
     modifier.height(h).bloomGlass(GlassValue.regular),
     verticalAlignment = Alignment.CenterVertically,
@@ -671,7 +671,7 @@ private fun GroupSegments(content: @Composable () -> Unit) {
 }
 
 /**
- * A button in a header or a group: its segment's look, no body of its own in a group (the island's
+ * A button in a top toolbar or a group: its segment's look, no body of its own in a group (the island's
  * glass is its body), its own island of glass alone. A glyph alone is a 44 square; with a label,
  * 12 in from each side.
  */
@@ -712,33 +712,33 @@ internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)
 }
 
 /**
- * The type a control's label takes when its text names none (a header button's label: the size
+ * The type a control's label takes when its text names none (a top toolbar button's label: the size
  * rung `lg` at the medium weight, Bloom's floating `Button`, measured against React Native on the 8a).
  */
 val LocalLabelType = staticCompositionLocalOf<Pair<androidx.compose.ui.text.TextStyle, FontWeight>?> { null }
 
-/** The size a header's glyph is drawn at (an `Icon` in a header control). */
+/** The size a top toolbar's glyph is drawn at (an `Icon` in a top toolbar control). */
 internal val LocalIconSize = staticCompositionLocalOf<Dp?> { null }
 
 /**
- * A screen's floating chrome: its content edge to edge, the header over its top, and the room the
- * header covers added to the insets in scope, so the content's scroll starts below it. `footer`:
+ * A screen's floating chrome: its content edge to edge, the top toolbar over its top, and the room the
+ * top toolbar covers added to the insets in scope, so the content's scroll starts below it. `bottomToolbar`:
  * the screen's own bar at its foot, over the content, its measured height added to the bottom
  * inset; with `replacesBottomBar`, the app's bottom bar steps aside while the screen is in front.
- * `headerPlacement = overlay`: the content's first view starts under the header ([ChromeInsets.underlay]).
+ * `topToolbarPlacement = overlay`: the content's first view starts under the top toolbar ([ChromeInsets.underlay]).
  */
 @Composable
 fun ScreenChrome(
-  header: (@Composable () -> Unit)?,
+  topToolbar: (@Composable () -> Unit)?,
   ownScreen: Boolean = false,
   background: Color? = null,
-  footer: (@Composable () -> Unit)? = null,
+  bottomToolbar: (@Composable () -> Unit)? = null,
   replacesBottomBar: Boolean = false,
-  headerPlacement: ChromePlacement = ChromePlacement.inset,
-  footerPlacement: ChromePlacement = ChromePlacement.inset,
-  footerKeyboard: FooterKeyboard = FooterKeyboard.hide,
-  footerScrollEdge: ScrollEdge = ScrollEdge.auto,
-  progressiveHeader: Boolean = header != null,
+  topToolbarPlacement: ChromePlacement = ChromePlacement.inset,
+  bottomToolbarPlacement: ChromePlacement = ChromePlacement.inset,
+  bottomToolbarKeyboard: BottomToolbarKeyboard = BottomToolbarKeyboard.hide,
+  bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
+  progressiveTopToolbar: Boolean = topToolbar != null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -753,46 +753,46 @@ fun ScreenChrome(
   // `.replacesBottomBar()`: the tab page's bar steps aside from the screen's first frame (the
   // state is the page's, read by the bar as it draws).
   val replaced = LocalBarReplaced.current
-  val replacing = footer != null && replacesBottomBar
+  val replacing = bottomToolbar != null && replacesBottomBar
   if (replaced != null) {
     if (replaced.value != replacing) replaced.value = replacing
     androidx.compose.runtime.DisposableEffect(replaced) { onDispose { replaced.value = false } }
   }
-  // `.screenBackground(…)`: the screen's own fill, behind its header and content (a reel's black).
+  // `.screenBackground(…)`: the screen's own fill, behind its top toolbar and content (a reel's black).
   val filled = if (background != null) modifier.background(background) else modifier
   val safeTop = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
   val screen = if (ownScreen) filled else filled.windowInsetsPadding(safeTop)
-  if ((header == null && footer == null) || ownScreen) {
+  if ((topToolbar == null && bottomToolbar == null) || ownScreen) {
     Box(screen.fillMaxSize()) { content() }
     return
   }
   val outer = LocalChromeInsets.current
   val density = androidx.compose.ui.platform.LocalDensity.current
-  // The footer's room from its top to the screen's foot (the app's bar under it, the navigation bar).
-  var footerRoom by remember { mutableStateOf(0.dp) }
-  // Bloom's Screen hides its footer while the software keyboard is up (`bottomBarKeyboardBehavior`
+  // The bottom toolbar's room from its top to the screen's foot (the app's bar under it, the navigation bar).
+  var bottomToolbarRoom by remember { mutableStateOf(0.dp) }
+  // Bloom's Screen hides its bottom toolbar while the software keyboard is up (`bottomBarKeyboardBehavior`
   // 'hide', its default): a signed-out banner never rides above the keyboard, and the room it kept
   // is the content's again.
   val ime = WindowInsets.ime
   val keyboardUp by remember(ime, density) { androidx.compose.runtime.derivedStateOf { ime.getBottom(density) > 0 } }
-  val showsFooter = footer != null && (footerKeyboard != FooterKeyboard.hide || !keyboardUp)
-  val overlaysFooter = showsFooter && footerPlacement == ChromePlacement.overlay
+  val showsBottomToolbar = bottomToolbar != null && (bottomToolbarKeyboard != BottomToolbarKeyboard.hide || !keyboardUp)
+  val overlaysBottomToolbar = showsBottomToolbar && bottomToolbarPlacement == ChromePlacement.overlay
   val bottomSystem = WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
-  val footerInsets = if (footerKeyboard == FooterKeyboard.follow) bottomSystem.union(ime) else bottomSystem
-  // What the header reads of the page: its scroll and its first sticky row's docking.
+  val bottomToolbarInsets = if (bottomToolbarKeyboard == BottomToolbarKeyboard.follow) bottomSystem.union(ime) else bottomSystem
+  // What the top toolbar reads of the page: its scroll and its first sticky row's docking.
   val scroll = remember { ScreenScroll() }
-  // The screen's room starts below the status bar (the stack's `Screen`): the header's band.
-  // A pushed screen's band is lower and deeper (React Native's stack header): its sticky row docks there.
+  // The screen's room starts below the status bar (the stack's `Screen`): the top toolbar's band.
+  // A pushed screen's band is lower and deeper (React Native's stack top toolbar): its sticky row docks there.
   val pushed = LocalPushedScreen.current
-  val band = if (pushed) ChromeMetrics.pushedLift + ChromeMetrics.headerBand + ChromeMetrics.pushedFoot else ChromeMetrics.headerBand
-  val top = if (header != null) outer.top + band else outer.top
+  val band = if (pushed) ChromeMetrics.pushedLift + ChromeMetrics.topToolbarBand + ChromeMetrics.pushedFoot else ChromeMetrics.topToolbarBand
+  val top = if (topToolbar != null) outer.top + band else outer.top
   // The edge veil and all optical chrome sample the same content layer. The content
   // itself never receives this reference, so glass cannot record itself recursively.
   val api = android.os.Build.VERSION.SDK_INT
-  val opticalFooter = overlaysFooter && footerScrollEdge != ScrollEdge.none
-  val followsIme = overlaysFooter && footerKeyboard == FooterKeyboard.follow
-  val needsSource = (api >= 31 && ((progressiveHeader && header != null) || opticalFooter)) ||
-    (api >= 33 && (header != null || showsFooter))
+  val opticalBottomToolbar = overlaysBottomToolbar && bottomToolbarScrollEdge != ScrollEdge.none
+  val followsIme = overlaysBottomToolbar && bottomToolbarKeyboard == BottomToolbarKeyboard.follow
+  val needsSource = (api >= 31 && ((progressiveTopToolbar && topToolbar != null) || opticalBottomToolbar)) ||
+    (api >= 33 && (topToolbar != null || showsBottomToolbar))
   val backdrop = if (needsSource) {
     val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val base = background ?: LocalBacking.current ?: Colors.page
@@ -802,26 +802,26 @@ fun ScreenChrome(
     CompositionLocalProvider(
       LocalChromeInsets provides outer.copy(
         top = top,
-        // The inset footer shortens the viewport. Overlay keeps it full height and reserves
-        // enough at the scroll's end for the final message to clear the footer.
-        followFooter = followsIme,
-        bottom = if (overlaysFooter) footerRoom + FOOTER_CLEARANCE else if (showsFooter) 0.dp else outer.bottom,
-        underlay = if (header != null && headerPlacement == ChromePlacement.overlay) top - outer.top else 0.dp,
+        // The inset bottom toolbar shortens the viewport. Overlay keeps it full height and reserves
+        // enough at the scroll's end for the final message to clear the bottom toolbar.
+        followBottomToolbar = followsIme,
+        bottom = if (overlaysBottomToolbar) bottomToolbarRoom + BOTTOM_TOOLBAR_CLEARANCE else if (showsBottomToolbar) 0.dp else outer.bottom,
+        underlay = if (topToolbar != null && topToolbarPlacement == ChromePlacement.overlay) top - outer.top else 0.dp,
       ),
       // A screen within this one does not speak for the page's bar.
       LocalBarReplaced provides null,
       LocalScreenBackdrop provides null,
       LocalScreenScroll provides scroll,
     ) {
-      if (showsFooter || backdrop != null) {
-        val viewport = if (showsFooter && !overlaysFooter) Modifier.padding(bottom = footerRoom + FOOTER_CLEARANCE) else Modifier
+      if (showsBottomToolbar || backdrop != null) {
+        val viewport = if (showsBottomToolbar && !overlaysBottomToolbar) Modifier.padding(bottom = bottomToolbarRoom + BOTTOM_TOOLBAR_CLEARANCE) else Modifier
         Box(Modifier.fillMaxSize().recordScreenBackdrop(backdrop).then(viewport)) { content() }
       } else {
         content()
       }
     }
-    CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop) { header?.invoke() }
-    if (showsFooter) {
+    CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop) { topToolbar?.invoke() }
+    if (showsBottomToolbar) {
       // At the foot of the room in scope: above the app's bar, or in its place.
       // Above the navigation bar where nothing below has kept it clear (a tab page; a pushed screen's
       // layer already has): React Native's main panel ends above it, and the banner pads its own foot.
@@ -829,15 +829,15 @@ fun ScreenChrome(
         Modifier
           .align(Alignment.BottomCenter)
           .fillMaxWidth()
-          .onSizeChanged { footerRoom = with(density) { it.height.toDp() } },
+          .onSizeChanged { bottomToolbarRoom = with(density) { it.height.toDp() } },
       ) {
-        if (opticalFooter && backdrop != null) {
+        if (opticalBottomToolbar && backdrop != null) {
           Box(Modifier.matchParentSize().then(if (followsIme) Modifier.windowInsetsPadding(ime) else Modifier)) {
             // The bottom system inset remains part of the optical band only while
             // uncovered by the IME. The buttons use their original inset and hit boxes.
             val keyboard = if (followsIme) ime.asPaddingValues().calculateBottomPadding() else 0.dp
-            val occupied = (footerRoom - keyboard).coerceAtLeast(0.dp)
-            // The reader's transition begins above the whole measured footer. The optical
+            val occupied = (bottomToolbarRoom - keyboard).coerceAtLeast(0.dp)
+            // The reader's transition begins above the whole measured bottom toolbar. The optical
             // paint extends beyond its slot, without increasing the keyboard or scroll inset.
             ProgressiveScreenEdge(backdrop, true, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
               .wrapContentHeight(Alignment.Bottom, unbounded = true)
@@ -845,16 +845,16 @@ fun ScreenChrome(
 
           }
         }
-        Box(Modifier.fillMaxWidth().windowInsetsPadding(footerInsets.union(WindowInsets(bottom = if (keyboardUp && footerKeyboard == FooterKeyboard.follow) 0.dp else outer.bottom)))) {
-          CompositionLocalProvider(LocalScreenBackdrop provides backdrop) { footer() }
+        Box(Modifier.fillMaxWidth().windowInsetsPadding(bottomToolbarInsets.union(WindowInsets(bottom = if (keyboardUp && bottomToolbarKeyboard == BottomToolbarKeyboard.follow) 0.dp else outer.bottom)))) {
+          CompositionLocalProvider(LocalScreenBackdrop provides backdrop) { bottomToolbar() }
         }
       }
     }
   }
 }
 
-/** Bloom's Screen `contentClearance`: the room between an inset footer and the content above it. */
-private val FOOTER_CLEARANCE = 16.dp
+/** Bloom's Screen `contentClearance`: the room between an inset bottom toolbar and the content above it. */
+private val BOTTOM_TOOLBAR_CLEARANCE = 16.dp
 
 /** A glyph painted in its own colours (an agent's likeness), drawn where an `Icon` is. */
 class PaintedIcon(private val paint: @Composable (Dp, Modifier) -> Unit) : IconData(emptyList(), 24f, 24f, null) {
@@ -865,7 +865,7 @@ class PaintedIcon(private val paint: @Composable (Dp, Modifier) -> Unit) : IconD
 /**
  * The glyphs an `Icon("name")` draws by name: an app's own marks (its logo, registered by its host
  * at start) and the painted ones Bloom's icon set has no path for (`"agentAvatar"`: Bloom's agent
- * avatar at icon size, the default agent's likeness, as a header's "Ask" button carries it).
+ * avatar at icon size, the default agent's likeness, as a top toolbar's "Ask" button carries it).
  */
 object AppGlyphs {
   private val byName = java.util.concurrent.ConcurrentHashMap<String, IconData>()

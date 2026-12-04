@@ -543,6 +543,17 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .glass }
   }
 
+  /// `bottomToolbarPinning`: 4 token(s).
+  public enum BottomToolbarPinning: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case absolute = "absolute"
+    case document = "document"
+    case inline = "inline"
+    case sticky = "sticky"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .absolute }
+  }
+
   /// `buttonMaterial`: 4 token(s).
   public enum ButtonMaterial: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case surface = "surface"
@@ -1584,17 +1595,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .mono }
   }
 
-  /// `footerPinning`: 4 token(s).
-  public enum FooterPinning: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case absolute = "absolute"
-    case document = "document"
-    case inline = "inline"
-    case sticky = "sticky"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .absolute }
-  }
-
   /// `galleryIndicator`: 2 token(s).
   public enum GalleryIndicator: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case dots = "dots"
@@ -1696,25 +1696,6 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
-  }
-
-  /// `headerPresentation`: 3 token(s).
-  public enum HeaderPresentation: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case floating = "floating"
-    case bar = "bar"
-    case navigation = "navigation"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .floating }
-  }
-
-  /// `headerTone`: 2 token(s).
-  public enum HeaderTone: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case `default` = "default"
-    case onImage = "onImage"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .`default` }
   }
 
   /// `hitSlop`: 4 token(s).
@@ -3318,11 +3299,11 @@ public enum Tokens {
 
   /// `teamPlacement`: 2 token(s).
   public enum TeamPlacement: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case footer = "footer"
-    case header = "header"
+    case bottomToolbar = "bottomToolbar"
+    case topToolbar = "topToolbar"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .footer }
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .bottomToolbar }
   }
 
   /// `tenancyLayout`: 3 token(s).
@@ -3576,6 +3557,25 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
+  }
+
+  /// `topToolbarPresentation`: 3 token(s).
+  public enum TopToolbarPresentation: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case floating = "floating"
+    case bar = "bar"
+    case navigation = "navigation"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .floating }
+  }
+
+  /// `topToolbarTone`: 2 token(s).
+  public enum TopToolbarTone: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case `default` = "default"
+    case onImage = "onImage"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .`default` }
   }
 
   /// `tracking`: 4 token(s).

@@ -9,7 +9,7 @@
 // - `BloomProgressiveBlur`: the band under the tab bar (src/progressive-blur/ProgressiveBlur.tsx:
 //   ten stacked blurs anchored to the edge, at 100…16% of the band, and the tail gradient in the
 //   surface fill).
-// - `BloomHeaderScrim`: the header's flat smoothstep scrim (src/page-header/EdgeScrim.tsx).
+// - `BloomTopToolbarScrim`: the top toolbar's flat smoothstep scrim (src/top-toolbar/EdgeScrim.tsx).
 #if canImport(SwiftUI)
 import SwiftUI
 
@@ -108,13 +108,13 @@ public struct BloomProgressiveBlur: View {
   }
 }
 
-/// The header's scrim: the page's fill, opaque behind the status bar, then fading by smoothstep
-/// across the header row and 12 more, shown as the content scrolls under it (`progress`:
+/// The top toolbar's scrim: the page's fill, opaque behind the status bar, then fading by smoothstep
+/// across the top toolbar row and 12 more, shown as the content scrolls under it (`progress`:
 /// `clamp(scrollY / 20)`).
-public struct BloomHeaderScrim: View {
-  /// The header row under the status bar (Bloom's 56).
+public struct BloomTopToolbarScrim: View {
+  /// The top toolbar row under the status bar (Bloom's 56).
   public static let rowHeight = 56.0
-  /// How far past the header the scrim runs (`OUTER_INSET`).
+  /// How far past the top toolbar the scrim runs (`OUTER_INSET`).
   public static let outerInset = 12.0
   /// How far the content scrolls before the scrim is whole (`scrollThreshold`).
   public static let threshold = 20.0
@@ -164,7 +164,7 @@ public struct BloomHeaderScrim: View {
   }
 }
 
-/// The scroll offset of the screen's scroll view, for the chrome over it (the header's scrim, the
+/// The scroll offset of the screen's scroll view, for the chrome over it (the top toolbar's scrim, the
 /// tab bar's minimize): BloomUI's `ScrollView` and `VirtualList` set it.
 public struct BloomScrollOffsetKey: PreferenceKey {
   public static let defaultValue = 0.0
@@ -189,10 +189,10 @@ extension View {
     .preference(key: BloomScrollOffsetKey.self, value: offset.wrappedValue)
   }
 
-  /// The header's scrim over the view, driven by its scroll view's offset.
-  public func bloomHeaderScrim(fill: BloomColor = BloomColor(.background)) -> some View {
+  /// The top toolbar's scrim over the view, driven by its scroll view's offset.
+  public func bloomTopToolbarScrim(fill: BloomColor = BloomColor(.background)) -> some View {
     overlayPreferenceValue(BloomScrollOffsetKey.self, alignment: .top) { y in
-      BloomHeaderScrim(progress: BloomHeaderScrim.progress(scrollY: y), fill: fill)
+      BloomTopToolbarScrim(progress: BloomTopToolbarScrim.progress(scrollY: y), fill: fill)
     }
   }
 }

@@ -92,8 +92,8 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/Material.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Material.kt")),
     ("so/oxy/bloom/ui/AvatarGroup.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AvatarGroup.kt")),
     (
-        "so/oxy/bloom/ui/ProgressiveHeader.kt",
-        include_str!("../runtime/android/so/oxy/bloom/ui/ProgressiveHeader.kt"),
+        "so/oxy/bloom/ui/ProgressiveTopToolbar.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/ProgressiveTopToolbar.kt"),
     ),
     (
         "so/oxy/bloom/ui/ProgressiveEdgeRamp.kt",

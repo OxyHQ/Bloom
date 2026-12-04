@@ -568,7 +568,7 @@ object Environment {
 
   /**
    * `@Environment(\.contentInsets)`: the room a full-bleed view keeps clear, in points: the
-   * window's safe area plus the resting chrome the screen draws over its content (its header's band,
+   * window's safe area plus the resting chrome the screen draws over its content (its top toolbar's band,
    * the stack's bottom bar with its gap, [LocalChromeInsets]). Outside a screen, the safe area.
    * The keyboard is not in it.
    */
@@ -645,7 +645,7 @@ val LocalScrollOffset = androidx.compose.runtime.staticCompositionLocalOf<Scroll
 
 /**
  * A lazy list's offset from its top: exact while its first item is in view, and past any range a
- * header's transition spans once it is not (its rows' heights above are not known).
+ * top toolbar's transition spans once it is not (its rows' heights above are not known).
  */
 fun listScrollOffset(state: androidx.compose.foundation.lazy.LazyListState): Float =
   if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE

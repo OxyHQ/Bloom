@@ -56,7 +56,7 @@ import so.oxy.bloom.std.Binding
  * `SettingsSection(label) { … }`: a labelled block, Bloom's `SettingsSection`. The heading (the
  * label in `body-2-medium`, the secondary text; `.description` under it, 2 apart, in
  * `body-2-regular`, the tertiary text; both `inset` from the sides, 12 by default) sits 8 above
- * the rows, which are 8 apart. `.trailing { … }` is an action at the header's end, bottom-aligned
+ * the rows, which are 8 apart. `.trailing { … }` is an action at the top toolbar's end, bottom-aligned
  * with the heading, 12 from it. An empty label or description draws nothing, as React's falsy one.
  */
 @Composable

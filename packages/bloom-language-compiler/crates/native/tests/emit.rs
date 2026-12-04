@@ -137,9 +137,9 @@ fn a_text_of_runs_is_one_annotated_text_and_a_row_shrinks_by_factor() {
     assert!(kt.contains(".flexShrink(1f)") && kt.contains(".flexShrink(10f)"), "{kt}");
 }
 
-/// The screen's chrome (`.title`, `.header`, `.toolbar`) is the host's in an island, so an island's
+/// The screen's chrome (`.title`, `.topToolbar`, `.toolbar`) is the host's in an island, so an island's
 /// view ignores it; in a module of the native host (ADR 0004) it is the runtime's `ScreenChrome`
-/// with Bloom's floating `PageHeader`, and `.header(false)` draws none.
+/// with Bloom's floating `TopToolbar`, and `.topToolbar(false)` draws none.
 #[test]
 fn screen_modifiers_are_ignored_in_an_island_and_drawn_by_the_native_host() {
     let root = std::env::temp_dir().join(format!("bloom-native-screen-{}", std::process::id()));
@@ -152,7 +152,7 @@ fn screen_modifiers_are_ignored_in_an_island_and_drawn_by_the_native_host() {
     .expect("manifest");
     std::fs::write(
         module.join("FeedIsland.bloom"),
-        "public struct FeedIsland: View {\n  var body: some View {\n    Text(\"Feed\").title(\"Feed\").toolbar { Button(Icon(.search)).label(\"Search\").onPress { } }\n  }\n}\npublic struct Bare: View {\n  var body: some View {\n    Text(\"Bare\").header(false)\n  }\n}\n",
+        "public struct FeedIsland: View {\n  var body: some View {\n    Text(\"Feed\").title(\"Feed\").toolbar { Button(Icon(.search)).label(\"Search\").onPress { } }\n  }\n}\npublic struct Bare: View {\n  var body: some View {\n    Text(\"Bare\").topToolbar(false)\n  }\n}\n",
     )
     .expect("source");
     let only = vec!["FeedIsland".to_string()];
@@ -161,18 +161,18 @@ fn screen_modifiers_are_ignored_in_an_island_and_drawn_by_the_native_host() {
     let (files, problems) = bloom_native::kotlin::emit_all(&island);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let text: String = files.iter().map(|f| f.text.clone()).collect();
-    assert!(!text.contains("ScreenChrome") && !text.contains("PageHeader"), "{text}");
+    assert!(!text.contains("ScreenChrome") && !text.contains("TopToolbar"), "{text}");
     let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     let _ = std::fs::remove_dir_all(&root);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let text: String = files.iter().map(|f| f.text.clone()).collect();
     assert!(
-        text.contains("ScreenChrome(header = {") && text.contains("PageHeader(title = \"Feed\", toolbar = {"),
+        text.contains("ScreenChrome(topToolbar = {") && text.contains("TopToolbar(title = \"Feed\", toolbar = {"),
         "{text}"
     );
     assert!(text.contains("Button({") && text.contains(".bloomLabel(\"Search\")"), "{text}");
-    assert!(text.contains("ScreenChrome(header = null)"), "{text}");
+    assert!(text.contains("ScreenChrome(topToolbar = null)"), "{text}");
 }
 
 /// An app target at the package's root (`.app("Mention", path: ".")`, the React Native app's own)

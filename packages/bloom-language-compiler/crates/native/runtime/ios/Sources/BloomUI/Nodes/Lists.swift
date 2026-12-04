@@ -14,7 +14,7 @@ public struct ScrollView<Content: View>: View {
   public var body: some View {
     SwiftUI.ScrollView(.vertical, showsIndicators: indicators) {
       BloomFlexLayout(axis: .vertical) { content }
-        // The offset for the chrome over it (the header's scrim), on every iOS: the content's
+        // The offset for the chrome over it (the top toolbar's scrim), on every iOS: the content's
         // top in the scroll view's own space.
         .background {
           GeometryReader { proxy in

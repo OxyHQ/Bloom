@@ -3780,7 +3780,7 @@ impl<'o> Checker<'o> {
             // The device's safe-area insets as the view is drawn (`top`, `leading`, `bottom`,
             // `trailing`), the standard library's `EdgeInsets`: drawn again when they change.
             // `\.contentInsets`: the room a full-bleed view keeps clear, the safe area plus the
-            // chrome the screen draws over its content (its header, the bottom bar): the same type.
+            // chrome the screen draws over its content (its top toolbar, the bottom bar): the same type.
             "safeAreaInsets" | "contentInsets" => Some(match self.type_names.get("EdgeInsets").cloned() {
                 Some(TypeName::Def(def)) => Ty::Adt(def, Vec::new()),
                 _ => Ty::Foreign(

@@ -10735,7 +10735,7 @@ impl<'a> Emitter<'a> {
     /// where it is applied (`Gate({ … })(view)`); a stateful one once per render at the top of the
     /// view applying it, so its members' hooks are that view's. Either way its result is the
     /// view's place in the tree: a screen's root keeps the chrome `content` declares, or the one
-    /// the body's other view declares (`.header(false)` hides the header and its toolbar).
+    /// the body's other view declares (`.topToolbar(false)` hides the top toolbar and its toolbar).
     fn modifier_decl(
         &mut self,
         item: &Item,
@@ -11708,7 +11708,7 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             match &item.kind {
-                // A record TS builds: a view field takes a React element too (`headerActions:
+                // A record TS builds: a view field takes a React element too (`toolbarActions:
                 // <Button />`), as a view's slot does; the runtime draws either.
                 ItemKind::Struct(s) => {
                     let slots = std::mem::replace(&mut self.slot_inputs, true);

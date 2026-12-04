@@ -4,7 +4,7 @@ public struct Probe: View {
   let compact: Bool
   let search: () -> Void
   var body: some View {
-    Header(Text("title"))
+    TopToolbar(Text("title"))
       .toolbar(Text("a"), Text("b"))
       .toolbarLeading(compact ? Button(Text("menu")) : none, Button(Text("search")).label("Search").onPress { search() })
   }

@@ -1,6 +1,6 @@
 // `NavigationStack(root:tabs:sheets:) { route in … }`: the app's navigation over its typed
 // `Routable` enum (stdlib/Bloom/Navigation.bloom). On iOS a stack is SwiftUI's
-// `NavigationStack(path:)` (the system's header, Liquid Glass on iOS 26) with Bloom's scrim
+// `NavigationStack(path:)` (the system's top toolbar, Liquid Glass on iOS 26) with Bloom's scrim
 // under it; the tab bar is Bloom's (Material/TabBar.swift: scrubbable, a haptic per tab, on the
 // one material, over the progressive blur band), or the system's `TabView` with
 // `.bloomTabBarStyle(.system)` (for the side-by-side recordings); `push`, `replace` and

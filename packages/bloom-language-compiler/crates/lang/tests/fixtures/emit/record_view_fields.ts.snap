@@ -3,7 +3,7 @@ import type { Child } from "@oxy.so/bloom-language";
 
 export interface Chrome {
   readonly title: string;
-  readonly headerActions: Child | undefined;
+  readonly toolbarActions: Child | undefined;
   readonly summary: Child;
   readonly renderTab: (p0: string) => Child;
 }

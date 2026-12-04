@@ -67,7 +67,7 @@ struct BoundSearchField: View {
   let field: Search
   let focusOnOpen: Bool
   let dismiss: (() -> Void)?
-  @Environment(\.bloomFloatingFooterInput) private var floatingFooter
+  @Environment(\.bloomFloatingBottomToolbarInput) private var floatingBottomToolbar
   @FocusState private var focused: Bool
 
   @ViewBuilder var body: some View {
@@ -80,7 +80,7 @@ struct BoundSearchField: View {
         .focused($focused)
         .accessibilityLabel(field.accessiblePrompt)
         .layoutPriority(1)
-      if !floatingFooter && !field.query.wrappedValue.isEmpty {
+      if !floatingBottomToolbar && !field.query.wrappedValue.isEmpty {
         SwiftUI.Button {
           if let clearAction = field.clearAction { clearAction() }
           else { field.query.wrappedValue = "" }
@@ -88,7 +88,7 @@ struct BoundSearchField: View {
         } label: { SwiftUI.Image(systemName: "xmark.circle.fill") }
           .accessibilityLabel(SwiftUI.Text("Clear search"))
       }
-      if let dismiss, !floatingFooter {
+      if let dismiss, !floatingBottomToolbar {
         SwiftUI.Button {
           focused = false
           dismiss()
@@ -105,7 +105,7 @@ struct BoundSearchField: View {
       if let value, value != focused { focused = value }
     }
     let plate = Group {
-      if floatingFooter {
+      if floatingBottomToolbar {
         SwiftUI.HStack(spacing: Tokens.Space.sm.value) {
           control.padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: Button<EmptyView>.metrics(for: .lg).height)
@@ -120,7 +120,7 @@ struct BoundSearchField: View {
         }
       } else { control }
     }
-    if floatingFooter {
+    if floatingBottomToolbar {
       plate.accessibilityAction(.escape) { if focused { cancelEditing() } }
     } else if let dismiss {
       plate.accessibilityAction(.escape) { focused = false; dismiss() }

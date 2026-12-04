@@ -331,7 +331,7 @@ fun <T : Any> NavigationStack(
   Box(modifier.fillMaxSize().background(Colors.page)) {
     // The base: the root, or the tab bar's pages.
     Layer(shown = { cover < 0 }) {
-      // The window's glass of the base (its header, the bar) is out of sight once a screen is
+      // The window's glass of the base (its top toolbar, the bar) is out of sight once a screen is
       // pushed over it, and back once none is.
       val baseVisible = remember(nav) { { nav.entries.isEmpty() } }
       CompositionLocalProvider(LocalRouteInFront provides (nav.entries.isEmpty()), LocalLayerVisible provides baseVisible) {
@@ -415,7 +415,7 @@ private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit) {
   ) { CompositionLocalProvider(LocalPushedScreen provides true) { Screen { draw(entry.route) } } }
 }
 
-/** Whether the screen in scope was pushed over the stack's root (its header sits lower, [ChromeMetrics.pushedLift]). */
+/** Whether the screen in scope was pushed over the stack's root (its top toolbar sits lower, [ChromeMetrics.pushedLift]). */
 internal val LocalPushedScreen = staticCompositionLocalOf { false }
 
 /** A sheet: risen from the bottom over a scrim, below the status bar; a tap on the scrim closes it. */

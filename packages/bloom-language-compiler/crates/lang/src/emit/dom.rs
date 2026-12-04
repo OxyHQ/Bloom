@@ -40,7 +40,7 @@ pub(crate) const NODES: &[&str] = &[
     "Button",
     "Toggle",
     "ScrollView",
-    "Header",
+    "TopToolbar",
     "BottomBar",
     "FAB",
     "Loading",
@@ -53,7 +53,7 @@ pub(crate) const NODES: &[&str] = &[
     "KeyboardOverlay",
     "AiChatShell",
     "PowerSelector",
-    "PageFooter",
+    "BottomToolbar",
     "ToolbarGroup",
     "Admonition",
     "Checkbox",
@@ -102,7 +102,7 @@ pub(crate) fn react_std_views(file: &File) -> HashSet<String> {
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
 pub(crate) const MODIFIERS: &[&str] = &[
     "navOpen",
-    "footer",
+    "bottomToolbar",
     // Layout.
     "padding",
     "margin",
@@ -183,8 +183,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "sizing",
     "interactiveDismissDisabled",
     "onDismissAttempt",
-    "header",
-    "headerPlacement",
+    "topToolbar",
+    "topToolbarPlacement",
     "titleDisplay",
     "inPage",
     "onBack",
@@ -1799,8 +1799,8 @@ impl Emitter<'_> {
         }
         let base = at;
         let toolbar_group = matches!(self.ck.calls.get(&base.id), Some(CallRes::Node("ToolbarGroup")));
-        let page_footer = matches!(self.ck.calls.get(&base.id), Some(CallRes::Node("PageFooter")));
-        setters.retain(|(name, _)| *name != "presentation" || page_footer);
+        let bottom_toolbar = matches!(self.ck.calls.get(&base.id), Some(CallRes::Node("BottomToolbar")));
+        setters.retain(|(name, _)| *name != "presentation" || bottom_toolbar);
         if setters.is_empty() && !toolbar_group {
             return;
         }
@@ -1839,7 +1839,7 @@ impl Emitter<'_> {
             let (key, value) = match name {
                 "presentation" => {
                     if let Some(arg) = positional.first() {
-                        let environment = self.dom_import("footerControlEnvironment");
+                        let environment = self.dom_import("bottomToolbarControlEnvironment");
                         entries.push(self.dom_placed(&arg.value).wrap(&format!("...{environment}("), ")"));
                     }
                     continue;

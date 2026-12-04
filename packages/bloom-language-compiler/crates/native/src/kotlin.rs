@@ -283,7 +283,7 @@ struct Emitter<'a> {
     /// host's screen, which draws the screen's chrome.
     island_target: bool,
     /// The spans of the view being emitted's root views (its body's own, through `if` and
-    /// ternaries): the screen's root view. `.onBack` puts the header's back arrow only there; on an
+    /// ternaries): the screen's root view. `.onBack` puts the top toolbar's back arrow only there; on an
     /// inner view (a confirmation box) it is only the platform's BACK.
     root_views: Vec<Span>,
     /// Copy-on-write (the checker's `copy_on_write`): the `var`s that own their array or
@@ -615,7 +615,7 @@ const NODES: &[&str] = &[
     "TrustBadge",
     "ButtonGroup",
     "FAB",
-    "PageFooter",
+    "BottomToolbar",
     "ToolbarGroup",
 ];
 
@@ -721,8 +721,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "icon") => "Icons",
         (_, "edge") => "Edge",
         ("BottomBar", "style") => "BottomBarStyle",
-        ("Header" | "PageFooter", "presentation") => "HeaderPresentation",
-        (_, "headerPlacement") => "ChromePlacement",
+        ("TopToolbar" | "BottomToolbar", "presentation") => "TopToolbarPresentation",
+        (_, "topToolbarPlacement") => "ChromePlacement",
         (_, "titleReveal") => "TitleReveal",
         (_, "scrollEdge") => "ScrollEdge",
         (_, "length") => "Length",
@@ -5551,15 +5551,15 @@ impl<'a> Emitter<'a> {
             }
             _ => match self.view_expr(e, indent, modifier) {
                 Some(text) => text,
-                // A node of Bloom's the runtime does not draw yet (`Header`): reported.
+                // A node of Bloom's the runtime does not draw yet (`TopToolbar`): reported.
                 None if let Some(root) = root_call(e)
                     && let Some(bloom_lang::backend::CallRes::Node(n)) =
                         self.file.checked.calls.get(&root.id)
                     && !NODES.contains(n)
                     && !self.decls.views.contains_key(*n) =>
                 {
-                    let what = if *n == "Header" {
-                        "`Header` (the screen's chrome) outside an island, until the native host (ADR 0004)"
+                    let what = if *n == "TopToolbar" {
+                        "`TopToolbar` (the screen's chrome) outside an island, until the native host (ADR 0004)"
                             .to_string()
                     } else {
                         format!("the `{n}` node")
@@ -5929,8 +5929,8 @@ impl<'a> Emitter<'a> {
                 "cursor" => {}
                 // `.id(v)`: the view's identity, Compose's `key(v) { … }` (a new `v` is a new view).
                 "id" if call.args.len() == 1 => identity = Some(self.expr(&call.args[0].value)),
-                // ADR 0004 (the fully native host): the screen's chrome (`.title`, `.header(false)`,
-                // `.toolbar`) becomes a native title, header and toolbar there. On the island target
+                // ADR 0004 (the fully native host): the screen's chrome (`.title`, `.topToolbar(false)`,
+                // `.toolbar`) becomes a native title, top toolbar and toolbar there. On the island target
                 // the host's screen (React Native's) draws it, so an island's view ignores it; on any
                 // other target it is reported until that host exists.
                 // (A node that gives one its own meaning keeps it: `GroupedSection`'s `title`.)
@@ -5938,7 +5938,7 @@ impl<'a> Emitter<'a> {
                 n if category(n) == "screen" && !node_owns(chain.name, n) => {
                     // In an island the host's screen (React Native's) draws it; in a module of the
                     // native host (one that is not an island) the runtime's `ScreenChrome` does
-                    // (below). `.onBack` gives the header its back arrow only on the screen's root
+                    // (below). `.onBack` gives the top toolbar its back arrow only on the screen's root
                     // view; on an inner view it is only the platform's BACK (`on_back`).
                     let inner_back = n == "onBack" && !self.root_views.contains(&e.span);
                     if self.island.is_none() && !inner_back {
@@ -6115,7 +6115,7 @@ impl<'a> Emitter<'a> {
         } else {
             return None;
         };
-        // The screen's chrome (ADR 0004's native host): its header floating over it.
+        // The screen's chrome (ADR 0004's native host): its top toolbar floating over it.
         let drawn = if screen_mods.is_empty() {
             drawn
         } else {
@@ -6214,20 +6214,20 @@ impl<'a> Emitter<'a> {
     }
 
     /// The screen's chrome around `drawn`, the screen's root view (ADR 0004's native host):
-    /// `ScreenChrome` with Bloom's floating `PageHeader`, from the screen's `.title`, `.toolbar`,
-    /// `.toolbarLeading` and `.onBack`, or from `.header(Header(…))` (its title, a text or a
-    /// view, and its own toolbars and `.titleAlign`); `.header(false)` draws none.
+    /// `ScreenChrome` with Bloom's floating `TopToolbar`, from the screen's `.title`, `.toolbar`,
+    /// `.toolbarLeading` and `.onBack`, or from `.topToolbar(TopToolbar(…))` (its title, a text or a
+    /// view, and its own toolbars and `.titleAlign`); `.topToolbar(false)` draws none.
     fn screen_chrome(&mut self, root: &str, mods: &[(&str, &Call)], drawn: String, indent: usize) -> String {
         let p = pad(indent);
         let mut args: Vec<String> = Vec::new();
         let mut none = false;
         let mut edge_mode = None;
-        let mut header_style = None;
+        let mut top_toolbar_style = None;
         // `.screenScroll(…)`: who scrolls the screen. `auto` (the default) is the screen's own
         // viewport: a stack at its root scrolls in a `ScrollView`, which keeps the chrome's room at
         // either end (a list at the root scrolls itself). `content` and `none` leave it as it is.
         let mut scrolls = root == "VStack";
-        // The screen's own arguments (not its header's): `.ownScreen()` and `.screenBackground(…)`.
+        // The screen's own arguments (not its top toolbar's): `.ownScreen()` and `.screenBackground(…)`.
         let mut own: Vec<String> = Vec::new();
         for (name, call) in mods {
             match *name {
@@ -6243,28 +6243,28 @@ impl<'a> Emitter<'a> {
                         own.push(format!("background = {v}"));
                     }
                 }
-                // `.footer { … }`: the screen's own bar at its foot (a sign-in banner, a reply
+                // `.bottomToolbar { … }`: the screen's own bar at its foot (a sign-in banner, a reply
                 // prompt), over the content, which keeps its room clear. Its options (placement,
                 // keyboard) are the web's and React Native's.
-                "footer" => {
+                "bottomToolbar" => {
                     if let Some(options) = call.args.get(1) {
                         if let ExprKind::Record(entries) = &options.value.kind {
                             for entry in entries {
                                 if let RecordEntry::Field { key, value } = entry {
                                     let (field, ty, choices): (_, _, &[&str]) = match key.name.as_str() {
                                         "placement" => {
-                                            ("footerPlacement", "ChromePlacement", &["overlay", "inset"])
+                                            ("bottomToolbarPlacement", "ChromePlacement", &["overlay", "inset"])
                                         }
-                                        "scrollEdge" => ("footerScrollEdge", "ScrollEdge", &["auto", "none"]),
+                                        "scrollEdge" => ("bottomToolbarScrollEdge", "ScrollEdge", &["auto", "none"]),
                                         "keyboard" => (
-                                            "footerKeyboard",
-                                            "FooterKeyboard",
+                                            "bottomToolbarKeyboard",
+                                            "BottomToolbarKeyboard",
                                             &["hide", "visible", "follow"],
                                         ),
                                         _ => {
                                             self.unsupported(
                                                 value.span,
-                                                format!("footer option `{}`", key.name),
+                                                format!("bottom toolbar option `{}`", key.name),
                                             );
                                             continue;
                                         }
@@ -6291,26 +6291,26 @@ impl<'a> Emitter<'a> {
                                         }
                                     }
                                 } else {
-                                    self.unsupported(entry.value().span, "spread screen footer options");
+                                    self.unsupported(entry.value().span, "spread screen bottom toolbar options");
                                 }
                             }
                         } else {
                             self.unsupported(
                                 options.value.span,
-                                "screen footer options outside a record literal",
+                                "screen bottom toolbar options outside a record literal",
                             );
                         }
                     }
-                    let view = self.footer_view(call, indent + 1);
-                    own.push(format!("footer = {view}"));
+                    let view = self.bottom_toolbar_view(call, indent + 1);
+                    own.push(format!("bottomToolbar = {view}"));
                 }
-                // `.headerPlacement(.overlay)`: the header paints over the content, which starts at
+                // `.topToolbarPlacement(.overlay)`: the top toolbar paints over the content, which starts at
                 // the screen's top (a profile's banner under it); a list's sticky rows still pin
                 // below it.
-                "headerPlacement" => {
+                "topToolbarPlacement" => {
                     if let Some(a) = call.args.first() {
-                        let v = self.token_or_expr("Screen", "headerPlacement", &a.value);
-                        own.push(format!("headerPlacement = {v}"));
+                        let v = self.token_or_expr("Screen", "topToolbarPlacement", &a.value);
+                        own.push(format!("topToolbarPlacement = {v}"));
                     }
                 }
                 "screenScroll" => {
@@ -6320,7 +6320,7 @@ impl<'a> Emitter<'a> {
                             _ => true,
                         };
                 }
-                // `.replacesBottomBar()`: while the screen is in front, its footer takes the place
+                // `.replacesBottomBar()`: while the screen is in front, its bottom toolbar takes the place
                 // of the app's bottom bar.
                 "replacesBottomBar" => {
                     let v = call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
@@ -6344,7 +6344,7 @@ impl<'a> Emitter<'a> {
                     };
                     args.push(format!("onBack = {action}"));
                 }
-                // `.scrollEdge(…)`: the floating header's scrim over the content scrolled under it.
+                // `.scrollEdge(…)`: the floating top toolbar's scrim over the content scrolled under it.
                 "scrollEdge" => {
                     if let Some(a) = call.args.first() {
                         let v = self.token_or_expr("Screen", "scrollEdge", &a.value);
@@ -6359,11 +6359,11 @@ impl<'a> Emitter<'a> {
                         args.push(format!("backLabel = {v}"));
                     }
                 }
-                "header" => match call.args.first().map(|a| &a.value) {
+                "topToolbar" => match call.args.first().map(|a| &a.value) {
                     Some(v) if matches!(&v.kind, ExprKind::Bool(false)) => none = true,
                     Some(v) if matches!(&v.kind, ExprKind::Bool(true)) => {}
                     Some(v) => match unwind(v) {
-                        Some(h) if h.name == "Header" => {
+                        Some(h) if h.name == "TopToolbar" => {
                             if let Some(t) = h.call.args.first() {
                                 if matches!(self.ty_of(&t.value), Some(Ty::View(_))) {
                                     let view = self.view_arg(&t.value, indent + 2);
@@ -6386,7 +6386,7 @@ impl<'a> Emitter<'a> {
                                     }
                                     "titleAlign" => {
                                         if let Some(a) = c.args.first() {
-                                            let v = self.token_or_expr("Header", "textAlign", &a.value);
+                                            let v = self.token_or_expr("TopToolbar", "textAlign", &a.value);
                                             args.push(format!("titleAlign = {v}"));
                                         }
                                     }
@@ -6402,10 +6402,10 @@ impl<'a> Emitter<'a> {
                                         args.push(format!("onBack = {action}"));
                                     }
                                     // When the title shows (`.onDock`: as the first sticky row
-                                    // docks under the header, which turns opaque), and the scrim.
+                                    // docks under the top toolbar, which turns opaque), and the scrim.
                                     "titleReveal" | "scrollEdge" => {
                                         if let Some(a) = c.args.first() {
-                                            let v = self.token_or_expr("Header", m, &a.value);
+                                            let v = self.token_or_expr("TopToolbar", m, &a.value);
                                             if *m == "scrollEdge" {
                                                 edge_mode = Some(v.clone());
                                             }
@@ -6425,19 +6425,19 @@ impl<'a> Emitter<'a> {
                                     ) => {}
                                     "presentation" => {
                                         if let Some(a) = c.args.first() {
-                                            let v = self.token_or_expr("Header", "presentation", &a.value);
-                                            if v != "HeaderPresentation.floating" {
+                                            let v = self.token_or_expr("TopToolbar", "presentation", &a.value);
+                                            if v != "TopToolbarPresentation.floating" {
                                                 args.push(format!("presentation = {v}"));
-                                                header_style = Some(v);
+                                                top_toolbar_style = Some(v);
                                             }
                                         }
                                     }
-                                    // Android draws the header inside its screen.
+                                    // Android draws the top toolbar inside its screen.
                                     "inPage" => {}
                                     other => {
                                         self.unsupported(
                                             c.callee.span,
-                                            format!("the header's `.{other}` on the native host"),
+                                            format!("the top toolbar's `.{other}` on the native host"),
                                         );
                                     }
                                 }
@@ -6446,7 +6446,7 @@ impl<'a> Emitter<'a> {
                         _ => {
                             self.unsupported(
                                 v.span,
-                                "a `.header` other than `false` or a `Header(…)` on the native host",
+                                "a `.topToolbar` other than `false` or a `TopToolbar(…)` on the native host",
                             );
                         }
                     },
@@ -6461,15 +6461,15 @@ impl<'a> Emitter<'a> {
             }
         }
         // A screen whose only chrome modifiers are its own (`.ownScreen()`, `.screenBackground`,
-        // `.footer`, `.replacesBottomBar`) draws no header.
+        // `.bottomToolbar`, `.replacesBottomBar`) draws no top toolbar.
         let chromed = mods.iter().any(|(n, _)| {
             !matches!(
                 *n,
                 "ownScreen"
                     | "screenBackground"
-                    | "footer"
+                    | "bottomToolbar"
                     | "replacesBottomBar"
-                    | "headerPlacement"
+                    | "topToolbarPlacement"
                     | "screenScroll"
                     | "scrollEdge"
             )
@@ -6478,9 +6478,9 @@ impl<'a> Emitter<'a> {
             let mut conditions = Vec::new();
             for (value, expected, unconditional) in [
                 (
-                    header_style,
-                    "HeaderPresentation.floating",
-                    &["HeaderPresentation.bar", "HeaderPresentation.navigation"][..],
+                    top_toolbar_style,
+                    "TopToolbarPresentation.floating",
+                    &["TopToolbarPresentation.bar", "TopToolbarPresentation.navigation"][..],
                 ),
                 (edge_mode, "ScrollEdge.auto", &["ScrollEdge.none", "ScrollEdge.always"][..]),
             ] {
@@ -6496,15 +6496,15 @@ impl<'a> Emitter<'a> {
                 }
             }
             if !conditions.is_empty() {
-                own.push(format!("progressiveHeader = {}", conditions.join(" && ")));
+                own.push(format!("progressiveTopToolbar = {}", conditions.join(" && ")));
             }
         }
-        let header = if none || !chromed {
+        let top_toolbar = if none || !chromed {
             "null".to_string()
         } else {
             format!(
                 "{{
-{p}  PageHeader({})
+{p}  TopToolbar({})
 {p}}}",
                 args.join(", ")
             )
@@ -6517,12 +6517,12 @@ impl<'a> Emitter<'a> {
         };
         let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
         let own: String = own.iter().map(|a| format!(", {a}")).collect();
-        format!("{p}ScreenChrome(header = {header}{own}) {{\n{inner}{p}}}\n")
+        format!("{p}ScreenChrome(topToolbar = {top_toolbar}{own}) {{\n{inner}{p}}}\n")
     }
 
     /// A toolbar's views (`.toolbar { … }` or `.toolbar(a, b)`), as a composable lambda.
-    /// `.footer`'s view, its trailing closure or its first argument, as a composable lambda.
-    fn footer_view(&mut self, call: &Call, indent: usize) -> String {
+    /// `.bottomToolbar`'s view, its trailing closure or its first argument, as a composable lambda.
+    fn bottom_toolbar_view(&mut self, call: &Call, indent: usize) -> String {
         let p = pad(indent);
         let mut inner = String::new();
         if let Some(c) = call.trailing.as_deref() {
@@ -6533,7 +6533,7 @@ impl<'a> Emitter<'a> {
             match self.view_expr(&a.value, indent + 1, None) {
                 Some(text) => inner.push_str(&text),
                 None => {
-                    let what = self.unsupported(a.value.span, "this footer");
+                    let what = self.unsupported(a.value.span, "this bottom toolbar");
                     inner.push_str(&format!("{}{what}\n", pad(indent + 1)));
                 }
             }
@@ -7308,7 +7308,7 @@ impl<'a> Emitter<'a> {
                     continue;
                 }
                 // `Grid(cells…)`, `Grid(xs.map { … })`: its cells are its content.
-                ("Grid" | "PageFooter" | "ButtonGroup" | "FAB", None) => {
+                ("Grid" | "BottomToolbar" | "ButtonGroup" | "FAB", None) => {
                     positional += 1;
                     children.push(&a.value);
                     continue;
@@ -7474,7 +7474,7 @@ impl<'a> Emitter<'a> {
         // The node's own modifiers, as its parameters.
         for (name, m) in mods {
             let arg = m.args.first();
-            if node == "PageFooter" && *name == "toolbar" {
+            if node == "BottomToolbar" && *name == "toolbar" {
                 let mut content = String::new();
                 for item in &m.args {
                     content.push_str(&self.view_expr(&item.value, indent + 1, None).unwrap_or_default());
@@ -10346,7 +10346,7 @@ fn with_type_params(text: String, generics: &[String]) -> String {
     }
 }
 
-/// The call a modifier chain starts from (`Header(…)` of `Header(…).toolbar(…)`).
+/// The call a modifier chain starts from (`TopToolbar(…)` of `TopToolbar(…).toolbar(…)`).
 fn root_call(e: &Expr) -> Option<&Expr> {
     let ExprKind::Call(call) = &e.kind else { return None };
     match &call.callee.kind {

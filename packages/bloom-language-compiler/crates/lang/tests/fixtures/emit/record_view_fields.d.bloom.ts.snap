@@ -2,7 +2,7 @@ import type { Child, ComposedView } from "@oxy.so/bloom-language";
 import type { ReactElement } from "react";
 export interface Chrome {
   readonly title: string;
-  readonly headerActions: (Child | ReactElement) | undefined | null;
+  readonly toolbarActions: (Child | ReactElement) | undefined | null;
   readonly summary: Child | ReactElement;
   readonly renderTab: (p0: string) => Child | ReactElement;
 }

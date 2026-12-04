@@ -498,45 +498,45 @@ impl Emitter<'_> {
     }
 
     fn modifier(&mut self, name: &Ident, call: &Call, span: Span, indent: usize, own: bool) -> String {
-        if name.name == "footer" && !own && call.args.len() < 2 {
+        if name.name == "bottomToolbar" && !own && call.args.len() < 2 {
             let bar = if let Some(content) = &call.trailing {
                 self.view_closure(content, indent)
             } else if let Some(content) = call.args.first() {
                 format!("{{ {} }}", self.view_arg(&content.value, indent))
             } else {
-                return self.unsupported(span, "a screen footer without content");
+                return self.unsupported(span, "a screen bottom toolbar without content");
             };
-            return format!("\n{}.bloomScreenFooter(placement: .inset, keyboard: .hide) {bar}", pad(indent));
+            return format!("\n{}.bloomScreenBottomToolbar(placement: .inset, keyboard: .hide) {bar}", pad(indent));
         }
-        if name.name == "footer" && !own && call.args.len() == 2 {
+        if name.name == "bottomToolbar" && !own && call.args.len() == 2 {
             let ExprKind::Record(options) = &call.args[1].value.kind else {
-                return self.unsupported(span, "computed screen footer options");
+                return self.unsupported(span, "computed screen bottom toolbar options");
             };
             let mut placement = "inset";
             let mut keyboard = "hide";
             let mut scroll_edge = "";
             for option in options {
                 let RecordEntry::Field { key, value } = option else {
-                    return self.unsupported(span, "spread screen footer options");
+                    return self.unsupported(span, "spread screen bottom toolbar options");
                 };
                 let choice = match &value.kind {
                     ExprKind::Str { parts, .. } => match parts.as_slice() {
                         [StrPart::Text(text)] => text.as_str(),
-                        _ => return self.unsupported(value.span, "interpolated screen footer options"),
+                        _ => return self.unsupported(value.span, "interpolated screen bottom toolbar options"),
                     },
                     ExprKind::ImplicitMember(member) => &member.name,
-                    _ => return self.unsupported(value.span, "computed screen footer options"),
+                    _ => return self.unsupported(value.span, "computed screen bottom toolbar options"),
                 };
                 match (key.name.as_str(), choice) {
                     ("placement", "inset" | "overlay") => placement = choice,
                     ("scrollEdge", "auto") => scroll_edge = ", scrollEdge: .auto",
                     ("scrollEdge", "none") => scroll_edge = ", scrollEdge: .none",
                     ("keyboard", "hide" | "visible" | "follow") => keyboard = choice,
-                    _ => return self.unsupported(value.span, format!("screen footer option `{}: {choice}`", key.name)),
+                    _ => return self.unsupported(value.span, format!("screen bottom toolbar option `{}: {choice}`", key.name)),
                 }
             }
-            let footer = self.view_arg(&call.args[0].value, indent + 1);
-            return format!("\n{}.bloomScreenFooter(placement: .{placement}, keyboard: .{keyboard}{scroll_edge}) {{\n{}{footer}\n{}}}", pad(indent), pad(indent + 1), pad(indent));
+            let bottom_toolbar = self.view_arg(&call.args[0].value, indent + 1);
+            return format!("\n{}.bloomScreenBottomToolbar(placement: .{placement}, keyboard: .{keyboard}{scroll_edge}) {{\n{}{bottom_toolbar}\n{}}}", pad(indent), pad(indent + 1), pad(indent));
         }
         if name.name == "sheet" && call.args.first().is_some_and(|arg| arg.label.is_none()) {
             return self.sheet_presentation(call, span, indent);
@@ -763,7 +763,7 @@ impl Emitter<'_> {
             }
             return format!("BloomUI.FAB({leading}) {{\n{contents}{}}}", pad(indent));
         }
-        if matches!(name, "PageFooter" | "ToolbarGroup") {
+        if matches!(name, "BottomToolbar" | "ToolbarGroup") {
             let mut contents = String::new();
             for child in &call.args {
                 let _ = writeln!(contents, "{}{}", pad(indent + 1), self.view_arg(&child.value, indent + 1));

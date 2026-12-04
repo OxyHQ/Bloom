@@ -519,7 +519,7 @@ private fun Modifier.lensPress(jelly: GlassJelly, interactive: Boolean, onFrame:
 }
 
 /**
- * Whether the content is a floating region (a floating header, a toolbar, a bar, a FAB): its glass
+ * Whether the content is a floating region (a floating top toolbar, a toolbar, a bar, a FAB): its glass
  * is drawn by the window over what moves behind it ([bloomWindowLens]), as Bloom's React Native
  * `LensMaterialProvider` makes a region's controls float. In the page, glass is drawn in its place.
  */

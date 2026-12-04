@@ -164,11 +164,11 @@ fn an_own_screen_runs_under_the_status_bar_on_its_own_background() {
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let text: String = files.iter().map(|f| f.text.clone()).collect();
     assert!(
-        text.contains("ScreenChrome(header = null, ownScreen = true, background = Colors.black)"),
+        text.contains("ScreenChrome(topToolbar = null, ownScreen = true, background = Colors.black)"),
         "{text}"
     );
     assert!(
-        text.contains("PageHeader(title = \"Feed\")") && text.contains(", background = Colors.card)"),
+        text.contains("TopToolbar(title = \"Feed\")") && text.contains(", background = Colors.card)"),
         "{text}"
     );
 }

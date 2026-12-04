@@ -40,9 +40,9 @@ fn a_route_drawing_the_ts_screen_element_owns_its_screen() {
     let bloom = route(
         "lanes",
         "import { Screen } from '@oxy.so/bloom/screen';\n\
-         import { Header, Text, VStack, toElement } from '@oxy.so/bloom-language';\n\n\
-         export default function ProbeScreen() {\n  const header = toElement(Header('Probe').inPage());\n  \
-         return <Screen header={header}>{toElement(VStack(Text('body')))}</Screen>;\n}\n",
+         import { TopToolbar, Text, VStack, toElement } from '@oxy.so/bloom-language';\n\n\
+         export default function ProbeScreen() {\n  const header = toElement(TopToolbar('Probe').inPage());\n  \
+         return <Screen topToolbar={header}>{toElement(VStack(Text('body')))}</Screen>;\n}\n",
     );
     assert!(bloom.contains(".ownScreen()"), "{bloom}");
 }

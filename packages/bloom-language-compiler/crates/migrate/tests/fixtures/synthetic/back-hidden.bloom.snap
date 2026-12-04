@@ -6,9 +6,9 @@ public struct Titled: View {
   let close: () -> Unit
   var body: some View {
     VStack {
-      Header(Text("Root")).navigationBarBackButtonHidden(!(showBack))
-      Header(Text("Sheet")).navigationBarBackButtonHidden()
-      Header(Text("Closable")).onBack(close).navigationBarBackButtonHidden(!(showBack))
+      TopToolbar(Text("Root")).navigationBarBackButtonHidden(!(showBack))
+      TopToolbar(Text("Sheet")).navigationBarBackButtonHidden()
+      TopToolbar(Text("Closable")).onBack(close).navigationBarBackButtonHidden(!(showBack))
     }
   }
 }

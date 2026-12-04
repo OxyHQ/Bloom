@@ -1,0 +1,13 @@
+public struct Directory: View {
+  @State var query: String = ""
+  @State var showMenu: Bool = true
+
+  var body: some View {
+    ScrollView { Text(query) }
+      .topToolbar(
+        TopToolbar("Agents")
+          .toolbarLeading(if showMenu { Button("Menu").onPress { showMenu = false } })
+          .search(Search($query).collapsible().placeholder("Find agents"))
+      )
+  }
+}

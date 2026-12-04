@@ -18,7 +18,7 @@ fun Card(padded: Boolean = true, modifier: Modifier = Modifier, content: @Compos
 fun Gate(allow: Boolean = false, modifier: Modifier = Modifier, content: @Composable (Modifier) -> Unit) {
   var ready by remember { mutableStateOf(false) }
   if (!ready) {
-    ScreenChrome(header = null) {
+    ScreenChrome(topToolbar = null) {
       Button({
         Text("Loading")
       }, onPress = { 
@@ -26,7 +26,7 @@ fun Gate(allow: Boolean = false, modifier: Modifier = Modifier, content: @Compos
   }, modifier = modifier)
     }
   } else if (!allow) {
-    ScreenChrome(header = null) {
+    ScreenChrome(topToolbar = null) {
       Text("Unavailable", modifier = modifier)
     }
   } else {
@@ -37,8 +37,8 @@ fun Gate(allow: Boolean = false, modifier: Modifier = Modifier, content: @Compos
 @Composable
 fun Feeds(names: List<String>, modifier: Modifier = Modifier) {
   Gate((names.count < 3L), modifier = modifier) { contentModifier ->
-    ScreenChrome(header = {
-      PageHeader(title = "Feeds")
+    ScreenChrome(topToolbar = {
+      TopToolbar(title = "Feeds")
     }) {
       ScrollView {
         VStack(modifier = contentModifier) {

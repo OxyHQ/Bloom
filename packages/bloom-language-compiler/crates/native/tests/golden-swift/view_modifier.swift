@@ -44,10 +44,10 @@ public struct Gate: ViewModifier {
       .bloomOnPress {
         ready = true
       }
-      .bloomHeader(false)
+      .bloomTopToolbar(false)
     } else if !allow {
       Text("Unavailable")
-      .bloomHeader(false)
+      .bloomTopToolbar(false)
     } else {
       content
     }

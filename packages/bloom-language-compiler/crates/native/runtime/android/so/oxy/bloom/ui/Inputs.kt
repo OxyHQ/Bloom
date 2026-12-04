@@ -81,8 +81,8 @@ import kotlin.math.roundToInt
 /** `.keyboard()`: the keyboard a text input asks for (React Native's `keyboardType`). */
 enum class Keyboard { default, emailAddress, numeric, numberPad, decimalPad, phonePad, url, webSearch }
 
-/** The header and its search share presentation while the text remains the caller's binding. */
-internal val LocalHeaderSearch = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+/** The top toolbar and its search share presentation while the text remains the caller's binding. */
+internal val LocalTopToolbarSearch = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
 
 @Composable
 fun Search(
@@ -98,10 +98,10 @@ fun Search(
   submitLabel: SubmitLabel = SubmitLabel.search,
   focused: Binding<Boolean>? = null,
 ) {
-  val header = LocalHeaderSearch.current
-  val local = header ?: androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+  val topToolbar = LocalTopToolbarSearch.current
+  val local = topToolbar ?: androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
   val open = collapsible && (presented?.value ?: local.value)
-  if (header != null && presented != null) androidx.compose.runtime.SideEffect { header.value = open }
+  if (topToolbar != null && presented != null) androidx.compose.runtime.SideEffect { topToolbar.value = open }
   val change: (Boolean) -> Unit = { value -> if (presented != null) presented.set(value) else local.value = value }
   val searchName = label ?: androidx.compose.ui.res.stringResource(android.R.string.search_go)
   val cancel = androidx.compose.ui.res.stringResource(android.R.string.cancel)
@@ -110,13 +110,13 @@ fun Search(
   val dismiss = { restore = true; change(false) }
   androidx.activity.compose.BackHandler(open) { dismiss() }
   if (collapsible && !open) {
-    Box(modifier.focusRequester(trigger)) { HeaderIconButton(Icons.search, searchName, !disabled) { change(true) } }
+    Box(modifier.focusRequester(trigger)) { TopToolbarIconButton(Icons.search, searchName, !disabled) { change(true) } }
     if (restore) LaunchedEffect(Unit) { trigger.requestFocus(); restore = false }
     return
   }
-  val inFooter = LocalFloatingFooterInput.current
+  val inBottomToolbar = LocalFloatingBottomToolbarInput.current
   val inGroup = LocalButtonGroup.current
-  val ownsPlate = inFooter && !inGroup
+  val ownsPlate = inBottomToolbar && !inGroup
   var editing by remember { mutableStateOf(false) }
   val focusManager = LocalFocusManager.current
   val focusBinding = if (ownsPlate) Binding({ focused?.get() ?: editing }, { value ->
@@ -126,23 +126,23 @@ fun Search(
   Row(modifier, verticalAlignment = Alignment.CenterVertically) {
     val plate = if (ownsPlate) Modifier.weight(1f).bloomGlass(GlassValue.regular).padding(vertical = Space.xs)
       else Modifier.weight(1f)
-    CompositionLocalProvider(LocalButtonGroup provides (inGroup || ownsPlate), LocalFooterSearchControls provides ownsPlate) {
+    CompositionLocalProvider(LocalButtonGroup provides (inGroup || ownsPlate), LocalBottomToolbarSearchControls provides ownsPlate) {
       Row(plate, verticalAlignment = Alignment.CenterVertically) {
-        if (open && !ownsPlate) HeaderIconButton(Icons.close, cancel, dismiss)
+        if (open && !ownsPlate) TopToolbarIconButton(Icons.close, cancel, dismiss)
         TextField(
           text, label = searchName, placeholder = placeholder ?: searchName,
           disabled = disabled, submitLabel = submitLabel, onSubmit = onSubmit,
           autoFocus = open, focused = focusBinding, modifier = Modifier.weight(1f),
-          icon = if (inFooter) Icons.search else null, bare = inFooter || inGroup,
+          icon = if (inBottomToolbar) Icons.search else null, bare = inBottomToolbar || inGroup,
         )
         if (!ownsPlate && text.value.isNotEmpty() && onClearText != null) {
-          HeaderIconButton(Icons.close, "Clear search query", !disabled, onClearText)
+          TopToolbarIconButton(Icons.close, "Clear search query", !disabled, onClearText)
         }
       }
     }
     if (ownsPlate && editing) {
       Spacer(Modifier.width(Space.sm))
-      HeaderIconButton(Icons.close, cancel, !disabled) {
+      TopToolbarIconButton(Icons.close, cancel, !disabled) {
         if (onClearText != null) onClearText() else text.set("")
         focusManager.clearFocus()
         if (open) dismiss()
@@ -532,7 +532,7 @@ fun TextField(
     isDisabled -> palette.iconDisabled
     else -> palette.icon
   }
-  val inPlate = bare && LocalFooterSearchControls.current
+  val inPlate = bare && LocalBottomToolbarSearchControls.current
   val valueStyle = if (inPlate) {
     textStyleOf(Font.body, TextUnit.Unspecified).copy(color = textColor, fontFamily = BloomFonts.sans())
   } else inputStyle(if (size == ControlSize.xs) Font.caption1Regular else Font.bodyRegular, textColor)

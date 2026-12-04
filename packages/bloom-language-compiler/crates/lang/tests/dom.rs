@@ -498,7 +498,7 @@ public struct AddPanel: View {
           .spacing(.xl),
       )
       .label("Add panel")
-      .header({ title: "Add panel" })
+      .topToolbar({ title: "Add panel" })
       .frame(maxWidth: "480")
       .dismissOnBackdrop(true)
       .presented(Binding(get: open, set: { _ in open = false }))
@@ -512,7 +512,7 @@ public struct AddPanel: View {
     let out = build(&root, "Sources/Settings/AddPanel.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
-    assert!(js.contains("m$presented(m$dismissOnBackdrop(m$frame(m$header(m$label(Dialog("), "{js}");
+    assert!(js.contains("m$presented(m$dismissOnBackdrop(m$frame(m$topToolbar(m$label(Dialog("), "{js}");
     assert!(js.contains("{ title: \"Add panel\" }"), "{js}");
     assert!(js.contains("[$r(() => open()), (_: boolean) => {"), "{js}");
     assert!(!js.contains("\"react"), "{js}");
@@ -1299,15 +1299,15 @@ fn static_chat_shell_navigation_is_built_only_when_its_presentation_reads_it() {
 }
 
 #[test]
-fn a_floating_footer_shares_its_button_material_and_preserves_the_group() {
+fn a_floating_bottom_toolbar_shares_its_button_material_and_preserves_the_group() {
     let source = r#"public struct Actions: View {
         var body: some View {
-            PageFooter(Button("New"), ToolbarGroup(Button("Search"), Button("Account"))).presentation(.floating)
+            BottomToolbar(Button("New"), ToolbarGroup(Button("Search"), Button("Account"))).presentation(.floating)
         }
     }"#;
     let output = compile(source, "Actions.bloom", &dom());
     assert!(output.diagnostics.is_empty(), "{:#?}", output.diagnostics);
-    for symbol in ["footerControlEnvironment(\"floating\")", "ToolbarGroup($provide", "buttonStyle, \"plain\""] {
+    for symbol in ["bottomToolbarControlEnvironment(\"floating\")", "ToolbarGroup($provide", "buttonStyle, \"plain\""] {
         assert!(output.code.contains(symbol), "expected {symbol} in {}", output.code);
     }
 }

@@ -364,14 +364,14 @@ fun ScrollView(
     HAlign.trailing, HAlign.end -> Alignment.End
     else -> Alignment.Start
   }
-  // The screen's chrome (the floating header and bar) keeps its room at either end of the scroll.
+  // The screen's chrome (the floating top toolbar and bar) keeps its room at either end of the scroll.
   val chrome = LocalChromeInsets.current
   val scrolled = rememberScrollState()
-  // The screen's header reads the page's scroll (its `.scrollEdge`): the first scroll claims it.
+  // The screen's top toolbar reads the page's scroll (its `.scrollEdge`): the first scroll claims it.
   val offset = remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }
   SpeakForScreen(offset, null)
   val previousInset = remember(scrolled) { intArrayOf(-1) }
-  val followEnd = if (chrome.followFooter && LocalScreenScroll.current?.offset === offset) Modifier.layout { measurable, constraints ->
+  val followEnd = if (chrome.followBottomToolbar && LocalScreenScroll.current?.offset === offset) Modifier.layout { measurable, constraints ->
     val inset = chrome.bottom.roundToPx()
     val changed = previousInset[0] >= 0 && previousInset[0] != inset
     val wasAtEnd = scrolled.maxValue != Int.MAX_VALUE && scrolled.value >= scrolled.maxValue - 1
@@ -463,10 +463,10 @@ fun <T : Identifiable> VirtualList(
   }
   // The list's scroll for `.scrollLinked` inside it, read in a draw layer only (no recomposition).
   val offset = remember(state) { ScrollOffset { listScrollOffset(state) } }
-  // The screen's header reads the page's scroll, and how far the first sticky row has docked under
-  // it (`.titleReveal(.onDock)`): 0 until the row is 12 from the header's foot, 1 once it is there
-  // (Bloom's `HeaderDockProvider`). The lazy list's offsets start at its content's start, the
-  // header's foot.
+  // The screen's top toolbar reads the page's scroll, and how far the first sticky row has docked under
+  // it (`.titleReveal(.onDock)`): 0 until the row is 12 from the top toolbar's foot, 1 once it is there
+  // (Bloom's `ToolbarDockProvider`). The lazy list's offsets start at its content's start, the
+  // top toolbar's foot.
   val firstSticky = sticky.firstOrNull()?.let { items[it].id }
   val ramp = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
   val dock = remember(state, firstSticky, ramp) {
@@ -479,14 +479,14 @@ fun <T : Identifiable> VirtualList(
   }
   SpeakForScreen(offset, dock)
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
-  // The chrome floating over the list (a header, the bar): its first and last rows rest clear of it.
+  // The chrome floating over the list (a top toolbar, the bar): its first and last rows rest clear of it.
   val chrome = LocalChromeInsets.current
   LazyColumn(
     modifier.fillMaxSize().then(prefetch?.viewportModifier() ?: Modifier),
     state = state,
-    // Under an overlaid header the first content starts at the screen's top: the header item is
+    // Under an overlaid top toolbar the first content starts at the screen's top: the list's header item is
     // drawn risen by the underlay (and takes that much less room), so the padding, where a sticky
-    // row pins, stays below the whole header; without a header item, the padding is the rest.
+    // row pins, stays below the whole top toolbar; without a header item, the padding is the rest.
     contentPadding = androidx.compose.foundation.layout.PaddingValues(
       top = if (headerContent == null) chrome.top - chrome.underlay else chrome.top,
       bottom = chrome.bottom,
@@ -923,7 +923,7 @@ fun Icon(icon: IconData, size: IconSize = IconSize.sm, foreground: Color? = null
   val color = foreground ?: currentForeground
   @Suppress("NAME_SHADOWING")
   val modifier = if (label == null) modifier else modifier.semantics { contentDescription = label }
-  // In a header's control, the control's glyph size (Bloom's floating controls).
+  // In a top toolbar's control, the control's glyph size (Bloom's floating controls).
   if (icon is PaintedIcon) {
     icon.Draw(LocalIconSize.current ?: size.dp, modifier)
     return
@@ -1262,9 +1262,9 @@ fun Button(
     }
   }
   val named = if (label == null) modifier else modifier.semantics { contentDescription = label }
-  // In a floating header or a button group: Bloom's floating control (its island of glass, or
+  // In a floating top toolbar or a button group: Bloom's floating control (its island of glass, or
   // its segment of the group's).
-  if (LocalHeaderControls.current || LocalButtonGroup.current) {
+  if (LocalTopToolbarControls.current || LocalButtonGroup.current) {
     ChromeButton(content, press, named, pressed = pressed, decoration = decoration)
     return
   }
@@ -1933,7 +1933,7 @@ fun LinearGradient(
 }
 
 /**
- * The screen's page: the first vertical scroll of a screen ([ScreenChrome]) gives its header the
+ * The screen's page: the first vertical scroll of a screen ([ScreenChrome]) gives its top toolbar the
  * page's offset and its docking row, while it is composed; a scroll inside it does not.
  */
 @Composable

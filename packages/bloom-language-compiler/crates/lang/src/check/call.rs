@@ -2693,7 +2693,7 @@ impl Checker<'_> {
         ty
     }
 
-    /// A modifier's object literal (`.header({ right: saveAction })`), a list of them or either
+    /// A modifier's object literal (`.topToolbar({ right: saveAction })`), a list of them or either
     /// branch of a ternary: the views in its `fields` (those TS types `ReactNode`) cross as
     /// React elements, as a view given to a TS prop does.
     fn element_fields(&mut self, value: &Expr, fields: &[&str]) {
@@ -3882,7 +3882,7 @@ impl Checker<'_> {
             self.boundary(&arg.value, ty.as_ref());
             self.ref_object = false;
             // Props Bloom cannot read (`ScreenProps extends ViewProps`) are a React component's:
-            // a Bloom view given to one is an element there (`header: toElement(Header(…))`).
+            // a Bloom view given to one is an element there (`topToolbar: toElement(TopToolbar(…))`).
             if fields.is_none() {
                 self.element(&arg.value);
                 // A callback prop of one (`FlatList`'s `renderItem`): the view it gives, too,
