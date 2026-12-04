@@ -20,6 +20,7 @@ import {
   $hooked,
   $optionalSlot,
   environmentValues,
+  GroupedSection,
   GroupedSectionItem,
   HStack,
   Item,
@@ -51,11 +52,13 @@ import {
   m$descriptionLines,
   m$value,
   m$chevron,
+  m$weight,
   m$textAlign,
   m$monospacedDigit,
   m$dismissOnBackdrop,
   m$header,
   m$label,
+  m$accessibilityHidden,
   m$onDismissed,
   m$message,
   m$buttons,
@@ -66,6 +69,7 @@ import {
   m$size,
   m$trailing,
   m$wrapControl,
+  m$separator,
   mount,
   $observe,
   $observed,
@@ -286,6 +290,20 @@ describe('branches and lists', () => {
 });
 
 describe('nodes and modifiers', () => {
+  test('hides decorative text from assistive technology without hiding it from sight', async () => {
+    const [hidden, setHidden] = $signal(true);
+    const root = host();
+    const dispose = mount(() => m$accessibilityHidden(Text('Decorative emoji'), hidden), root);
+    const text = root.firstElementChild!;
+    expect(text.getAttribute('aria-hidden')).toBe('true');
+    expect(text.hasAttribute('hidden')).toBe(false);
+    setHidden(false);
+    await flush();
+    expect(root.firstElementChild).toBe(text);
+    expect(text.hasAttribute('aria-hidden')).toBe(false);
+    dispose();
+  });
+
   test('a toggle reads its binding where it is drawn and writes through its setter', async () => {
     const [on, setOn] = $signal(false);
     const root = host();
@@ -296,6 +314,25 @@ describe('nodes and modifiers', () => {
     await flush();
     expect(on()).toBe(true);
     expect(button.getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('changing the group separator keeps its rows mounted', async () => {
+    const [mode, setMode] = $signal<'line' | 'space' | 'none'>('line');
+    const root = host();
+    const dispose = mount(
+      () =>
+        m$separator(GroupedSection(GroupedSectionItem('First'), GroupedSectionItem('Last')), mode),
+      root,
+    );
+    const group = root.querySelector('.bl-grouped')!;
+    const last = group.lastElementChild;
+    for (const value of ['line', 'none', 'space'] as const) {
+      setMode(value);
+      await flush();
+      expect(group.getAttribute('data-bl-separator')).toBe(value);
+      expect(group.lastElementChild).toBe(last);
+    }
+    dispose();
   });
 
   test('wrapping the control changes its layout and preserves its own hit target', async () => {
@@ -796,6 +833,30 @@ describe('@Observable on the DOM: $observed', () => {
 });
 
 describe("a stack's text traits", () => {
+  test('semantic type and weight update independently of an explicit leading', async () => {
+    const [role, setRole] = $signal<string>('title-3');
+    const [weight, setWeight] = $signal<string>('medium');
+    const root = host();
+    const dispose = mount(
+      () => m$font(m$leading(m$weight(VStack(Text('A')), weight), '30px'), role),
+      root,
+    );
+    const stack = root.firstElementChild as HTMLElement;
+    expect(stack.dataset.blFont).toBe('title-3');
+    expect(stack.dataset.blWeight).toBe('medium');
+    expect(stack.style.lineHeight).toBe('30px');
+    setRole('caption-1');
+    setWeight('regular');
+    await flush();
+    expect(stack.dataset.blFont).toBe('caption-1');
+    expect(stack.style.getPropertyValue('--bl-text-weight')).toBe('400');
+    setRole('sm');
+    await flush();
+    expect(stack.dataset.blFont).toBeUndefined();
+    expect(stack.style.fontSize).toBe('13px');
+    dispose();
+  });
+
   test('a reactive named type step can yield to a numeric size without losing explicit leading', async () => {
     const [step, setStep] = $signal<string | number>('title-1');
     const root = host();
@@ -1115,6 +1176,15 @@ describe('a view exported to React ($reactView)', () => {
       expect(palettes).toHaveLength(1);
       expect(palettes[0]?.cssText).toContain('prefers-color-scheme');
       expect(adopted[0]?.cssText).not.toMatch(/(?:^|\n)(?:html,body|button|:root)\{/);
+      expect(adopted[0]?.cssText).toContain(
+        '.bl-text{font-family:var(--bl-text-face,var(--bloom-font-sans,',
+      );
+      expect(adopted[0]?.cssText).toContain(
+        '[data-bl-font="title-1"]{--bl-text-face:var(--bloom-font-display,',
+      );
+      expect(adopted[0]?.cssText).toContain(
+        '[data-bl-font="body"]{--bl-text-face:var(--bloom-font-sans,',
+      );
       expect(adopted[0]?.replaceSyncCalls).toBe(1);
       expect(document.querySelector('style#bloom-dom-oxy')).toBeNull();
       await act(async () => root.unmount());

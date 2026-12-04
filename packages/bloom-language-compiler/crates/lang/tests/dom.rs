@@ -36,6 +36,42 @@ fn build(root: &Path, file: &str, options: &Options) -> bloom_lang::Output {
 }
 
 #[test]
+fn a_supplied_view_tracks_its_prop_inside_a_row() {
+    let source = r#"public struct Preferences: View {
+      let control: View
+      var body: some View { GroupedSectionItem("Haptics").trailing(control) }
+    }"#;
+    let out = compile(source, "Preferences.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("$r(() => props.control)"), "{}", out.code);
+}
+
+#[test]
+fn an_optional_control_tracks_updates_while_the_same_branch_is_visible() {
+    let source = r#"public struct Preferences: View {
+      let control: View?
+      var body: some View {
+        if let visible = control {
+          GroupedSectionItem("Account").trailing(visible)
+        }
+      }
+    }"#;
+    let out = compile(source, "Preferences.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("$r(() => $t0()!)"), "{}", out.code);
+}
+
+#[test]
+fn grouped_separator_is_emitted_on_the_section() {
+    let source = r#"view Rows {
+      body { GroupedSection { GroupedSectionItem("Language") }.separator(.line) }
+    }"#;
+    let out = compile(source, "Rows.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$separator(GroupedSection("), "{}", out.code);
+}
+
+#[test]
 fn grouped_row_parts_are_emitted_as_dom_modifiers() {
     let source = r#"view Row {
       body {
@@ -379,6 +415,29 @@ public struct Tabs: View {
         "{js}"
     );
     assert!(!js.contains("$slot"), "{js}");
+}
+
+#[test]
+fn decorative_text_can_be_hidden_from_assistive_technology() {
+    let root = package(
+        "decorative_text",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Ornament.bloom",
+                r#"public struct Ornament: View {
+  let decorative: Bool
+  var body: some View {
+    Text("Welcome").accessibilityHidden(decorative)
+  }
+}"#,
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/Ornament.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$accessibilityHidden(Text("), "{}", out.code);
+    assert!(out.code.contains("props.decorative"), "{}", out.code);
 }
 
 #[test]

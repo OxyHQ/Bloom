@@ -126,6 +126,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "label",
     "hint",
     "liveRegion",
+    "accessibilityHidden",
     "testID",
     "id",
     // A node's own.
@@ -137,6 +138,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "chevron",
     "trailing",
     "wrapControl",
+    "separator",
     "size",
     "controlSize",
     "style",
@@ -187,6 +189,8 @@ pub(super) struct DomView {
     regions: HashSet<ExprId>,
     /// Locals read through a getter, `x()`: states, derived members, body `let`s, row items.
     getters: HashSet<LocalId>,
+    /// View-valued `let` bindings build under the environment at each placement.
+    view_factories: HashSet<LocalId>,
     /// Props, read where they are used: `$props.title`, with its default when absent.
     props: HashMap<LocalId, String>,
     /// What the view's TS hooks gave, read from the host that runs them (`props.$hooks().x`).
@@ -699,7 +703,9 @@ impl Emitter<'_> {
             let mut line = Frag::at(l.span, format!("const {name} = "));
             line.f(Self::dom_thunk(prelude, value)).s(";");
             self.push_stmt(line);
-            self.dom.as_mut().expect("the view").getters.insert(local);
+            let dom = self.dom.as_mut().expect("the view");
+            dom.getters.insert(local);
+            dom.view_factories.insert(local);
             return;
         }
         if !self.dom_reactive(&l.value) {
@@ -1104,6 +1110,25 @@ impl Emitter<'_> {
                 let (prelude, value) = self.dom_with_prelude(|this| this.expr(expr));
                 let r = self.dom_import("$r");
                 Self::dom_thunk(prelude, value).wrap(&format!("{r}("), ")")
+            }
+            // Reading a supplied view is distinct from constructing a control. Its host can
+            // replace the child while the surrounding DOM row stays mounted.
+            ExprKind::Name(_)
+                if let Some(NameRes::Local(local)) = self.ck.names.get(&expr.id)
+                    && self.dom.as_ref().is_some_and(|dom| dom.view_factories.contains(local)) =>
+            {
+                self.expr(expr)
+            }
+            ExprKind::Name(_)
+            | ExprKind::Field(..)
+            | ExprKind::OptField(..)
+            | ExprKind::Index(..)
+            | ExprKind::OptIndex(..)
+            | ExprKind::KeyPathIndex(..)
+            | ExprKind::Force(_)
+                if holds_views(self.ck.types.get(&expr.id)) =>
+            {
+                self.dom_placed_value(expr)
             }
             _ => self.expr(expr),
         }

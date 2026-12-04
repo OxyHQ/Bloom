@@ -394,7 +394,8 @@ export function m$hidden(node: Node, v: Value<boolean> = true): BloomElement {
 // ---- type --------------------------------------------------------------------------
 
 /**
- * `.font(.md)` (a size), `.font("14")`. Its own size, and the size a text inside it takes
+ * `.font(.md)` (a size), `.font("14")`, or a semantic type ramp such as `.font(.body)`.
+ * A size applies here and flows to a text inside it
  * (`--bl-text-size`, which `.bl-text` reads): a stack's size reaches its texts, as the React
  * path's environment hands it down, and a text's own wins.
  */
@@ -405,7 +406,7 @@ export function m$font(node: Node, v: Value<string | number>): BloomElement {
       typeof f === 'number'
         ? f
         : (tokens.fontSize[f] ?? (/^\d+(\.\d+)?$/.test(f) ? Number(f) : undefined));
-    if (typeof f === 'string' && t === undefined) e.dataset.blFont = f;
+    if (typeof f === 'string' && tokens.fontRoles.has(f)) e.dataset.blFont = f;
     else delete e.dataset.blFont;
     const size = t === undefined ? undefined : px(t);
     return { 'font-size': size, '--bl-text-size': size };
@@ -417,7 +418,8 @@ export function m$weight(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (w) => {
     e.dataset.blWeight = w;
-    return { 'font-weight': String(tokens.weight[w] ?? w) };
+    const weight = String(tokens.weight[w] ?? w);
+    return { 'font-weight': weight, '--bl-text-weight': weight };
   });
   return e;
 }
@@ -623,6 +625,15 @@ export function m$liveRegion(node: Node, v: Value<string> = 'polite'): BloomElem
   return e;
 }
 
+export function m$accessibilityHidden(node: Node, value: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bind(value, (hidden) => {
+    if (hidden) e.setAttribute('aria-hidden', 'true');
+    else e.removeAttribute('aria-hidden');
+  });
+  return e;
+}
+
 export function m$testID(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
   if (ownCall(e, 'testID', [v])) return e;
@@ -661,6 +672,7 @@ export const m$value = /* @__PURE__ */ ownModifier('value');
 export const m$chevron = /* @__PURE__ */ ownModifier('chevron');
 export const m$trailing = /* @__PURE__ */ ownModifier('trailing');
 export const m$wrapControl = /* @__PURE__ */ ownModifier('wrapControl');
+export const m$separator = /* @__PURE__ */ ownModifier('separator');
 export const m$size = /* @__PURE__ */ ownModifier('size');
 /**
  * `.controlSize()` sets the size every control inside takes when it names none: the compiler

@@ -239,6 +239,8 @@ export function GroupedSection(...children: Child[]): BloomElement {
   insert(group, children);
   e.appendChild(group);
   return own(e, {
+    separator: (mode: Value<'line' | 'space' | 'none'>) =>
+      bind(mode, (value) => group.setAttribute('data-bl-separator', value)),
     title: (title: Value<string | null | undefined>) => {
       const h = el('h2', 'bl-section-title');
       bind(title, (t) => {

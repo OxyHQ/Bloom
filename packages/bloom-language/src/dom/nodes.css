@@ -78,6 +78,16 @@
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
+/* Like react-native-web Text, the outer run starts at the logical leading edge even in a
+   centered button. A span inside another run follows that run's alignment. */
+.bl-text,
+.bl-raw {
+  text-align: start;
+}
+:is(.bl-text, .bl-raw) .bl-text,
+:is(.bl-text, .bl-raw) .bl-raw {
+  text-align: inherit;
+}
 /* A stack's `.font` and `.leading` reach the texts inside it (`m$font`, `m$leading`). */
 .bl-text {
   font-size: var(--bl-text-size, 13px);
@@ -138,6 +148,7 @@
   color: var(--muted-foreground);
 }
 .bl-grouped {
+  --bl-grouped-gap: 2px;
   display: flex;
   flex-direction: column;
   border-radius: 28px;
@@ -145,8 +156,28 @@
   overflow-clip-margin: 1px;
 }
 .bl-grouped > .bl-item + .bl-item {
-  --bl-item-separator: 2px;
+  --bl-item-separator: var(--bl-grouped-gap);
   border-top: var(--bl-item-separator) solid var(--bl-under);
+}
+.bl-grouped[data-bl-separator='none'],
+.bl-grouped[data-bl-separator='line'] {
+  --bl-grouped-gap: 0px;
+}
+.bl-grouped[data-bl-separator='line'] {
+  row-gap: 1px;
+}
+.bl-grouped[data-bl-separator='line'] > * + * {
+  position: relative;
+}
+.bl-grouped[data-bl-separator='line'] > * + *::before {
+  content: '';
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline: 16px 0;
+  height: 1px;
+  background: var(--input);
+  opacity: 0.3;
+  pointer-events: none;
 }
 .bl-item {
   --bl-item-separator: 0px;
@@ -340,6 +371,35 @@
 .bl-button.bl-loading {
   opacity: 0.7;
   pointer-events: none;
+}
+/* The finger targets the whole button. Its material layers keep the authored
+   height, centered in the target, as in button/Button.web.tsx. */
+@media (pointer: coarse) {
+  .bl-button {
+    min-width: 44px;
+    min-height: 44px;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .bl-button::before,
+  .bl-button::after {
+    height: inherit;
+    margin-block: auto;
+    box-sizing: border-box;
+  }
+  .bl-button::before {
+    border: var(--bl-btn-bw, 0px) solid var(--bl-btn-bd, transparent);
+    box-shadow: var(--bl-btn-sh, none);
+  }
+  .bl-button.bl-shape-circle::before,
+  .bl-button.bl-shape-circle::after {
+    aspect-ratio: 1;
+    margin-inline: auto;
+  }
+  .bl-button.bl-button-glass,
+  .bl-button.bl-button-glassProminent {
+    height: 44px;
+  }
 }
 .bl-progress {
   align-self: center;
