@@ -76,16 +76,12 @@ import type { BottomSheetRef, BottomSheetBaseProps } from './types';
 import { useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
 import { UNSET } from '../styles/animated-style';
 
-/**
- * The sheet's spring, written as physics (mass 0.8, stiffness 300, damping
- * 25): it presents, follows a release and settles a refused dismissal. It
- * leaves on a softer one (stiffness 250). The same oscillators as specs, so
- * they play on the gesture layer exactly as they did.
- */
-const SHEET_SPRING = springSpecOf({ mass: 0.8, stiffness: 300, damping: 25 });
+// Critical damping lets a released sheet settle without crossing its destination.
+const SHEET_SPRING = springSpecOf({ mass: 0.8, stiffness: 300, damping: 31 });
+const SHEET_LEAVE_SPRING = springSpecOf({ mass: 0.8, stiffness: 250, damping: 28.3 });
 const ORIGIN_TRANSITION = { duration: 330, easing: [0.34, 0.04, 0.18, 1] as const };
-const OUTLINED_ORIGIN_TRANSITION = { duration: 440, easing: [0.3, 0.06, 0.25, 1] as const };
-const SHEET_LEAVE_SPRING = springSpecOf({ mass: 0.8, stiffness: 250, damping: 25 });
+const MATCHED_ENTER = { duration: 280, easing: [0.2, 0, 0, 1] as const };
+const MATCHED_EXIT = { ...MATCHED_ENTER, duration: 220 };
 
 function isValidOrigin(rect?: LayoutRectangle): rect is LayoutRectangle {
   return (
@@ -161,6 +157,10 @@ export const BottomSheetBase = forwardRef(
       onLayout,
     } = props;
 
+    // Seed from the controlled `open` prop so a sheet that should be open is
+    // visible on its FIRST commit (no present()-in-effect race) — this is what
+    // lets a responsive Dialog survive a resize placement swap without going blank.
+    const [visible, setVisible] = useState(() => open ?? false);
     const openingOrigin =
       presentationTransition !== 'materialize' && isValidOrigin(presentationOrigin)
         ? presentationOrigin
@@ -170,7 +170,13 @@ export const BottomSheetBase = forwardRef(
       anchored && (!!renderPresentationOutline || presentationTransition === 'matchedGeometry');
     const transition =
       customTransition ??
-      (outlined ? OUTLINED_ORIGIN_TRANSITION : anchored ? ORIGIN_TRANSITION : undefined);
+      (outlined
+        ? visible
+          ? MATCHED_ENTER
+          : MATCHED_EXIT
+        : anchored
+          ? ORIGIN_TRANSITION
+          : undefined);
     const motion = useSurfaceTransition(transition);
     const [nativeUnavailable, setNativeUnavailable] = useState(false);
     const [nativeSurfaceOpen, setNativeSurfaceOpen] = useState(false);
@@ -207,10 +213,6 @@ export const BottomSheetBase = forwardRef(
     // iOS 27 window and an Android desktop window all change it without a
     // rotation.
     const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-    // Seed from the controlled `open` prop so a sheet that should be open is
-    // visible on its FIRST commit (no present()-in-effect race) — this is what
-    // lets a responsive Dialog survive a resize placement swap without going blank.
-    const [visible, setVisible] = useState(() => open ?? false);
     const [rendered, setRendered] = useState(() => open ?? false); // keep mounted for exit animation
     const [closingOrigin, setClosingOrigin] = useState<LayoutRectangle>();
     const origin = !visible && anchored ? (closingOrigin ?? openingOrigin) : openingOrigin;

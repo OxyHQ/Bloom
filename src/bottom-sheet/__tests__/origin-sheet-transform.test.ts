@@ -108,3 +108,13 @@ it('keeps the source tint until its destination material reaches full presence',
   expect(outlinedSheetExposure(0.74).tint).toBeGreaterThan(0);
   expect(outlinedSheetExposure(0.74).tint).toBeLessThan(1);
 });
+
+it('keeps every edge between its endpoints as an offset launcher expands or contracts', () => {
+  const launcher = { x: 256, y: 12, width: 78, height: 36 };
+  const panel = { x: 0, y: 144, width: 390, height: 700 };
+  for (const progress of [0, 0.1, 0.3, 0.5, 0.85, 1]) {
+    const frame = outlinedSheetFrame(launcher, panel, progress);
+    const right = panel.x + panel.width / 2 + frame.translateX + frame.width / 2;
+    expect(right).toBeCloseTo(334 + (390 - 334) * progress);
+  }
+});

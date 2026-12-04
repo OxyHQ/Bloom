@@ -29,8 +29,8 @@ function smoothStep(value: number) {
   return t * t * (3 - 2 * t);
 }
 
-/** The physical panel travels as one object. Resolve the control's aspect
- * ratio early, then expand the whole scene at one scale about its moving center. */
+/** Every edge follows the same eased progress between the two rectangles. The
+ * content scales uniformly inside them, even when an edge is nearly stationary. */
 export function outlinedSheetFrame(
   origin: LayoutRectangle,
   card: LayoutRectangle,
@@ -41,19 +41,11 @@ export function outlinedSheetFrame(
   const p = Math.min(1, Math.max(0, progress));
   const initialScale = Math.min(origin.width / card.width, origin.height / card.height, 1);
   const scale = initialScale + (1 - initialScale) * p;
-  const extraWidth = origin.width - card.width * initialScale;
-  const extraHeight = origin.height - card.height * initialScale;
-  // A launcher almost as wide or tall as the panel takes longer to adopt its
-  // aspect ratio. This bound keeps both growing dimensions monotonic.
-  const aspect = Math.max(extraWidth / card.width, extraHeight / card.height);
-  const fitBy = Math.max(0.42, (1.5 * aspect) / (1 - initialScale || 1));
-  const excess = fitBy < 1 ? 1 - smoothStep(p / fitBy) : 1 - p;
   return {
-    width: card.width * scale + extraWidth * excess,
-    height: card.height * scale + extraHeight * excess,
+    width: origin.width + (card.width - origin.width) * p,
+    height: origin.height + (card.height - origin.height) * p,
     translateX: (origin.x + origin.width / 2 - card.x - card.width / 2) * (1 - p),
-    translateY:
-      (origin.y + origin.height / 2 - card.y - card.height / 2) * (1 - p) + drag * p,
+    translateY: (origin.y + origin.height / 2 - card.y - card.height / 2) * (1 - p) + drag * p,
     scale,
   };
 }

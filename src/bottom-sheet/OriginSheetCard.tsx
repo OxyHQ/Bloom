@@ -194,9 +194,7 @@ const OriginSheetCard = forwardRef<ComponentRef<typeof View>, CardProps>(functio
   const measured = bounds !== null;
   useEffect(() => {
     if (!measured) return;
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(onReady);
-    });
+    const frame = requestAnimationFrame(onReady);
     return () => cancelAnimationFrame(frame);
   }, [measured, onReady]);
   const measure = useCallback(
@@ -224,12 +222,7 @@ const OriginSheetCard = forwardRef<ComponentRef<typeof View>, CardProps>(functio
     if (!bounds) return outlined ? { transform: [] } : { opacity: 0, transform: [] };
     const p = progress.value;
     if (outlined) {
-      const { translateX, translateY } = outlinedSheetFrame(
-        origin,
-        bounds,
-        p,
-        drag.value,
-      );
+      const { translateX, translateY } = outlinedSheetFrame(origin, bounds, p, drag.value);
       return { transform: [{ translateX }, { translateY }] };
     }
     return {
@@ -383,22 +376,21 @@ function OutlinedFace({
   );
   // Keep the resting layout in flow. Opposing margins reserve its intrinsic
   // size exactly once while only the physical viewport shrinks and clips.
+  const web = Platform.OS === 'web';
   const clip = useAnimatedStyle(() => {
     const g = geometry.value;
     const x = bounds ? (bounds.width - g.width) / 2 : 0,
       y = bounds ? (bounds.height - g.height) / 2 : 0;
     return {
-      marginLeft: x,
-      marginRight: x,
-      marginTop: y,
-      marginBottom: y,
+      ...(web
+        ? { left: x, right: x, top: y, bottom: y }
+        : { marginLeft: x, marginRight: x, marginTop: y, marginBottom: y }),
       borderTopLeftRadius: g.radius,
       borderTopRightRadius: g.topRightRadius,
       borderBottomLeftRadius: g.bottomRadius,
       borderBottomRightRadius: g.bottomRightRadius,
     };
-  }, [bounds, geometry]);
-  const web = Platform.OS === 'web';
+  }, [bounds, geometry, web]);
   const bodyRef = useRef<ComponentRef<typeof View>>(null);
   const materialRef = useRef<ComponentRef<typeof View>>(null);
   const contentPresence = useDerivedValue(
@@ -417,10 +409,14 @@ function OutlinedFace({
       y = bounds ? (bounds.height - g.height) / 2 : 0;
     const scale = bounds ? Math.min(1, g.width / bounds.width, g.height / bounds.height) : 1;
     return {
-      marginLeft: -x,
-      marginRight: -x,
-      marginTop: -y,
-      marginBottom: -y,
+      ...(web
+        ? {
+            borderTopLeftRadius: g.radius / (scale || 1),
+            borderTopRightRadius: g.topRightRadius / (scale || 1),
+            borderBottomLeftRadius: g.bottomRadius / (scale || 1),
+            borderBottomRightRadius: g.bottomRightRadius / (scale || 1),
+          }
+        : { marginLeft: -x, marginRight: -x, marginTop: -y, marginBottom: -y }),
       transform: [{ scale }],
       ...(web
         ? { visibility: contentPresence.value > 0 ? ('visible' as const) : ('hidden' as const) }
@@ -447,9 +443,20 @@ function OutlinedFace({
     const t = Math.max(0, Math.min(1, (1 - progress.value) / 0.55));
     return { opacity: t * t * (3 - 2 * t) };
   }, [progress]);
+  // On the web the chat alone determines the resting size. The clipped material
+  // travels independently, so resizing its glass never lays out the conversation again.
+  const content = (
+    <Animated.View ref={bodyRef} style={[styles.content, web && styles.clip, body]}>
+      {children}
+    </Animated.View>
+  );
   return (
     <>
-      <Animated.View {...dataHook('bloomSheetFace')} style={[styles.content, styles.clip, clip]}>
+      <Animated.View
+        {...dataHook('bloomSheetFace')}
+        pointerEvents={web ? 'none' : 'auto'}
+        style={[web ? StyleSheet.absoluteFill : styles.content, styles.clip, clip]}
+      >
         <Animated.View
           pointerEvents="none"
           style={[StyleSheet.absoluteFill, { backgroundColor }, materialStyle]}
@@ -465,10 +472,9 @@ function OutlinedFace({
           pointerEvents="none"
           style={[StyleSheet.absoluteFill, { backgroundColor: originFill }, tintStyle]}
         />
-        <Animated.View ref={bodyRef} style={[styles.content, body]}>
-          {children}
-        </Animated.View>
+        {!web && content}
       </Animated.View>
+      {web && content}
       {bounds && (
         <Animated.View
           pointerEvents="none"
