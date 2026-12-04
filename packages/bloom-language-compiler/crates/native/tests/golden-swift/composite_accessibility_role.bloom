@@ -1,0 +1,15 @@
+public struct CompositeAccessibilityRole: View {
+  let label: String
+  let map: () -> View
+  let onOpen: () -> Void
+  let onHold: (() -> Void)?
+
+  var body: some View {
+    ZStack {
+      map()
+      Icon(.mapPin2Fill)
+    }
+    .role(.button).label(label).testID("map-button")
+    .onPress { onOpen() }.onLongPress(onHold)
+  }
+}

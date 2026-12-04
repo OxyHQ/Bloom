@@ -39,7 +39,7 @@ public struct IslandKeyedSuggestions: View {
         Text(choice.title)
         .bloomFrame(minHeight: 30.0)
         .bloomFrame(width: .full)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
         .bloomOnPress { onPick(choice.id) }
         .id(choice.id)
       }
