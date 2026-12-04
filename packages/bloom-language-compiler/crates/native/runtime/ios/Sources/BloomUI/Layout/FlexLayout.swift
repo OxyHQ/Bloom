@@ -130,11 +130,8 @@ public struct BloomFlexLayout: Layout {
     let gaps = gap * CGFloat(max(0, children.count - 1))
     // 1. Each child's basis: its content's main size at its cross size (0 under `flex: 1`).
     var basis: [CGFloat] = []
-    var crosses: [CGFloat?] = []
     for child in children {
       let flex = child.bloomFlex
-      let c = crossProposal(child, room: crossRoom, main: nil)
-      crosses.append(c)
       // `flex: 1` with no room to grow into (a scroll's content): the content's size, where Yoga
       // would collapse the child to 0 and let it overflow.
       if flex.zeroBasis && mainRoom != nil {
@@ -142,7 +139,8 @@ public struct BloomFlexLayout: Layout {
       } else if isFullMain(flex), let mainRoom {
         basis.append(mainRoom)
       } else {
-        basis.append(mainOf(child.sizeThatFits(propose(main: nil, cross: c))))
+        let cross = crossProposal(child, room: crossRoom, main: nil)
+        basis.append(mainOf(child.sizeThatFits(propose(main: nil, cross: cross))))
       }
     }
     // 2. The free room, grown into or shrunk out of.
@@ -168,7 +166,9 @@ public struct BloomFlexLayout: Layout {
     var lines: [Line] = []
     for (i, child) in children.enumerated() {
       let flex = child.bloomFlex
-      let measured = child.sizeThatFits(propose(main: mains[i], cross: crosses[i]))
+      // Wrapping text and native editors need their resolved width to measure their height.
+      let cross = crossProposal(child, room: crossRoom, main: mains[i])
+      let measured = child.sizeThatFits(propose(main: mains[i], cross: cross))
       var c = crossOf(measured)
       if let room = crossRoom, alignment(of: child) == .stretch || isFullCross(flex) { c = room }
       // A child that did not grow or shrink keeps the main size it measured at its cross.

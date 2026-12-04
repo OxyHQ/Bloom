@@ -718,6 +718,7 @@ extension View {
   public func font(_ font: Font?) -> some View { self }
   public func fontWeight(_ weight: Font.Weight?) -> some View { self }
   public func lineLimit(_ number: Int?) -> some View { self }
+  public func lineLimit(_ limits: ClosedRange<Int>) -> some View { self }
   public func lineSpacing(_ lineSpacing: CGFloat) -> some View { self }
   public func multilineTextAlignment(_ alignment: TextAlignment) -> some View { self }
   public func truncationMode(_ mode: Text.TruncationMode) -> some View { self }
@@ -849,9 +850,18 @@ public struct WindowGroup<Content: View>: Scene {
   public init(@ViewBuilder content: () -> Content) {}
 }
 
+public protocol TextFieldStyle {}
+public struct PlainTextFieldStyle: TextFieldStyle { public init() {} }
+extension TextFieldStyle where Self == PlainTextFieldStyle {
+  public static var plain: PlainTextFieldStyle { PlainTextFieldStyle() }
+}
+extension View {
+  public func textFieldStyle<S: TextFieldStyle>(_ style: S) -> some View { self }
+}
 public struct TextField<Label: View>: _PrimitiveView {}
 extension TextField where Label == Text {
   public init<S: StringProtocol>(_ title: S, text: Binding<String>) {}
+  public init<S: StringProtocol>(_ title: S, text: Binding<String>, prompt: Text? = nil, axis: Axis) {}
 }
 
 // ---- preferences, scroll geometry, masks, animation completion (the material's effects) ----
