@@ -127,3 +127,35 @@ fn the_dom_build_gives_the_app_its_version_and_build() {
         .is_file());
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// An app's `NavigationStack` on the DOM: the build gives the entry the route table of its `Routable`
+/// enum and bundles the runtime's navigator in place of the standard library's React one.
+#[test]
+fn the_dom_build_draws_a_navigation_stack_over_the_browsers_history() {
+    let dir = std::env::temp_dir().join(format!("bloom-dom-stack-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let new = bloom(&dir, &["new", "Stacked"]);
+    assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
+    let app = dir.join("Stacked");
+    fs::remove_dir_all(app.join("Tests")).ok();
+    let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
+    let kept: Vec<&str> = manifest.lines().filter(|l| !l.contains(".tests(")).collect();
+    fs::write(app.join("Package.bloom"), kept.join("\n") + "\n").unwrap();
+    fs::write(
+        app.join("Sources/Stacked/App.bloom"),
+        "public enum Route: Routable {\n  case home\n  case detail(id: String)\n}\n\npublic struct App: View {\n  public var body: some View {\n    NavigationStack(root: Route.home) { route in\n      switch route {\n      case .home: Home()\n      case let .detail(id): Text(\"detail \\(id)\").title(\"Detail\")\n      }\n    }\n  }\n}\n\nstruct Home: View {\n  var body: some View {\n    Button(\"Open\").onPress { push(Route.detail(id: \"7\")) }.title(\"Home\")\n  }\n}\n",
+    )
+    .unwrap();
+    let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let entry = fs::read_to_string(app.join(".bloom/build-dom/entry.ts")).unwrap();
+    assert!(
+        entry.contains("installRoutes({\"root\":\"home\",\"routes\":{\"detail\":[{\"label\":\"id\",\"type\":\"String\"}],\"home\":[]},\"tabs\":[]})"),
+        "{entry}"
+    );
+    let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
+    assert!(js.contains("bl-navigation-stack") && js.contains("popstate"), "the DOM's navigator was not bundled");
+    assert!(!js.contains("expo-router"), "the React navigator was bundled");
+    fs::remove_dir_all(dir).unwrap();
+}

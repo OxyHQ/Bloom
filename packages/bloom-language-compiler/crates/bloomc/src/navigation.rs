@@ -301,6 +301,35 @@ pub fn table(package: &Package) -> Result<Option<Table>, String> {
     Ok(Some(Table { enum_name, cases, root, sheets, tabs }))
 }
 
+/// The table as the DOM runtime's `installRoutes` takes it (`src/dom/navigator.ts`): the root case, each
+/// case's associated values (label and type, in order) and the tab bar's pages.
+pub fn dom_table(table: &Table) -> String {
+    use crate::json::{Value, object};
+    let text = |s: &str| Value::String(s.to_string());
+    let routes = table
+        .cases
+        .iter()
+        .map(|c| {
+            let params = c
+                .params
+                .iter()
+                .map(|(label, ty)| object([("label", text(label)), ("type", text(ty))]))
+                .collect();
+            (c.name.clone(), Value::Array(params))
+        })
+        .collect();
+    let tabs = table
+        .tabs
+        .iter()
+        .map(|t| object([("case", text(&t.case)), ("title", text(&t.title)), ("icon", text(&t.icon))]))
+        .collect();
+    crate::json::write(&object([
+        ("root", text(&table.root)),
+        ("routes", Value::Object(routes)),
+        ("tabs", Value::Array(tabs)),
+    ]))
+}
+
 fn quote(s: &str) -> String {
     crate::json::write(&crate::json::Value::String(s.to_string()))
 }
