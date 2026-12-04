@@ -28,8 +28,8 @@ public struct SheetActions: View {
     .bloomOnPress {
       `open` = true
     }
-    .bloomDetachedSheet(isPresented: Binding(get: { `open` }, set: { presented in
-      guard !presented else { return }
+    .bloomDetachedSheet(isPresented: Binding(get: { `open` }, set: {
+      guard !$0 else { return }
       `open` = false
     }), material: .surface, detached: false, showDragIndicator: true, label: "Options") {
       VStack {
@@ -37,8 +37,8 @@ public struct SheetActions: View {
         .bloomOnPress {
           nested = true
         }
-        .bloomDetachedSheet(isPresented: Binding(get: { nested }, set: { presented in
-          guard !presented else { return }
+        .bloomDetachedSheet(isPresented: Binding(get: { nested }, set: {
+          guard !$0 else { return }
           nested = false
         }), material: .flat, detached: true, showDragIndicator: false, label: "Commands") {
           Button("Close")

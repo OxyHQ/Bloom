@@ -49,6 +49,9 @@ impl Emitter<'_> {
                             let _ =
                                 writeln!(out, "  @State {mvis}var {}{annotated} = {value}", kw(&name.name));
                         }
+                        Some("Namespace") => {
+                            let _ = writeln!(out, "  @SwiftUI.Namespace {mvis}var {}", kw(&name.name));
+                        }
                         Some("Binding") => {
                             let _ = writeln!(out, "  @Binding {mvis}var {}{annotated}", kw(&name.name));
                             if let Some(t) = ty {
@@ -318,6 +321,9 @@ impl Emitter<'_> {
         let mut effects = Vec::new();
         for m in &v.members {
             match m {
+                Member::State(s) if s.attr == StateAttr::Namespace => {
+                    let _ = writeln!(out, "  @SwiftUI.Namespace private var {}", kw(&s.name.name));
+                }
                 Member::State(s) if s.attr == StateAttr::State => {
                     let ty = s.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
                     let value = self.expr_value(&s.value, 1);
@@ -593,14 +599,24 @@ impl Emitter<'_> {
         let level = pad(indent);
         let inner = pad(indent + 1);
         let is_open = self.expr(sheet.open);
-        let setter = if let Some(handler) = sheet.on_dismiss {
+        let binding = if let Some(handler) = sheet.on_dismiss {
             let body = match &handler.kind {
                 ExprKind::Closure(c) => self.block(&c.body, indent + 1, Mode::Unit),
                 _ => format!("{inner}({})()\n", self.expr(handler)),
             };
-            format!("{{ presented in\n{inner}guard !presented else {{ return }}\n{body}{level}}}")
+            format!(
+                "Binding(get: {{ {is_open} }}, set: {{\n{inner}guard !$0 else {{ return }}\n{body}{level}}})"
+            )
+        } else if let ExprKind::Name(name) = &sheet.open.kind
+            && let Some(bloom_lang::backend::NameRes::Local(id)) = self.file.checked.names.get(&sheet.open.id)
+            && matches!(
+                self.file.checked.locals[*id].kind,
+                bloom_lang::backend::LocalKind::State | bloom_lang::backend::LocalKind::Bound
+            )
+        {
+            format!("${name}")
         } else {
-            "{ _ in }".into()
+            format!("Binding(get: {{ {is_open} }}, set: {{ _ in }})")
         };
         let detached = match sheet.detached {
             None => "false".into(),
@@ -609,6 +625,18 @@ impl Emitter<'_> {
         };
         let material = sheet.material.unwrap_or("surface");
         let label = sheet.label.map(|value| self.expr(value)).unwrap_or_else(|| "nil".into());
+        let mut glass = String::new();
+        if let Some((id, namespace)) = sheet.glass_id {
+            let _ = write!(
+                glass,
+                ", glassIdentity: BloomSheetGlassIdentity({}, in: {})",
+                self.expr(id),
+                self.expr(namespace)
+            );
+        }
+        if let Some(transition) = sheet.glass_transition {
+            let _ = write!(glass, ", glassTransition: .{transition}");
+        }
         let mut body = String::new();
         for child in &sheet.body.args {
             let _ = writeln!(body, "{inner}{}", self.view_arg(&child.value, indent + 1));
@@ -617,7 +645,7 @@ impl Emitter<'_> {
             body.push_str(&self.view_block(&children.body, indent + 1));
         }
         format!(
-            "\n{level}.bloomDetachedSheet(isPresented: Binding(get: {{ {is_open} }}, set: {setter}), material: .{material}, detached: {detached}, showDragIndicator: {}, label: {label}) {{\n{body}{level}}}",
+            "\n{level}.bloomDetachedSheet(isPresented: {binding}, material: .{material}, detached: {detached}, showDragIndicator: {}, label: {label}{glass}) {{\n{body}{level}}}",
             sheet.show_drag_indicator,
         )
     }

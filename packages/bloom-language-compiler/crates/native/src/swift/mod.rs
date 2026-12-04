@@ -369,6 +369,9 @@ impl<'a> Emitter<'a> {
             for decl in SWIFTUI_IMPORTS {
                 let _ = writeln!(out, "import {decl}");
             }
+            if body.contains("@SwiftUI.Namespace ") {
+                out.push_str("import struct SwiftUI.Namespace\n");
+            }
         }
         if self.uses_observation {
             out.push_str("import Observation\n");
@@ -396,6 +399,7 @@ impl<'a> Emitter<'a> {
     fn uses_swiftui(&self) -> bool {
         self.file.ast.items.iter().any(|i| match &i.kind {
             ItemKind::View(_) => true,
+            ItemKind::Fn(function) => function.ret.as_ref().is_some_and(stores_view),
             ItemKind::Struct(record) => record.fields.iter().any(|field| stores_view(&field.ty)),
             _ => false,
         }) || self.file.source.contains("Binding")
