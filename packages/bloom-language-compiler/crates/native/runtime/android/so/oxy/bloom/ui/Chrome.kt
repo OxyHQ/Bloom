@@ -552,7 +552,7 @@ private fun GroupSegments(content: @Composable () -> Unit) {
  * 12 in from each side.
  */
 @Composable
-internal fun ChromeButton(content: @Composable () -> Unit, onPress: () -> Unit, modifier: Modifier = Modifier, pressed: Boolean? = null) {
+internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)?, modifier: Modifier = Modifier, pressed: Boolean? = null) {
   val m = ChromeMetrics
   val grouped = LocalButtonGroup.current
   // Pressed (`.pressed(on)`): the segment's selected paint, the muted fill under the group's glass
@@ -571,7 +571,7 @@ internal fun ChromeButton(content: @Composable () -> Unit, onPress: () -> Unit, 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { content() }
       }
     },
-    modifier = body.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPress),
+    modifier = if (onPress == null) body else body.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPress),
   ) { measurables, constraints ->
     val inner = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
     val side = m.control.roundToPx()

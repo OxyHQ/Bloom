@@ -1161,7 +1161,7 @@ fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary
 @Composable
 fun Button(
   label: String,
-  onPress: () -> Unit,
+  onPress: (() -> Unit)? = null,
   size: ControlSize = ControlSize.md,
   style: ButtonStyle = ButtonStyle.solid,
   tint: Tone = Tone.primary,
@@ -1205,7 +1205,7 @@ fun ButtonRow(content: @Composable RowScope.() -> Unit) {
 @Composable
 fun Button(
   content: @Composable () -> Unit,
-  onPress: () -> Unit = {},
+  onPress: (() -> Unit)? = null,
   size: ControlSize = ControlSize.md,
   style: ButtonStyle = ButtonStyle.solid,
   tint: Tone = Tone.primary,
@@ -1231,11 +1231,19 @@ fun Button(
   modifier: Modifier = Modifier,
   shape: ButtonShape = ButtonShape.pill,
 ) {
+  // A label-only button lets the menu own the hit target and its accessibility action.
+  val trigger = LocalTriggerPress.current
+  val press: (() -> Unit)? = if (onPress == null && trigger != null) null else {
+    {
+      if (onPress != null) onPress()
+      trigger?.invoke()
+    }
+  }
   val named = if (label == null) modifier else modifier.semantics { contentDescription = label }
   // In a floating header or a button group: Bloom's floating control (its island of glass, or
   // its segment of the group's).
   if (LocalHeaderControls.current || LocalButtonGroup.current) {
-    ChromeButton(content, onPress, named, pressed = pressed)
+    ChromeButton(content, press, named, pressed = pressed)
     return
   }
   val link = if (style == ButtonStyle.plain) linkTone else null
@@ -1256,8 +1264,6 @@ fun Button(
     }
   }
   val on = pressed == true
-  // A menu's trigger: the press opens it too, after the button's own (LocalTriggerPress).
-  val trigger = LocalTriggerPress.current
   val bg = if (on && link == null) pressedFill(style, tint, rest) else rest
   // A neutral plain button's label leaves the secondary text once it is on (`paint(2)`); a text
   // link's turns to it.
@@ -1295,10 +1301,9 @@ fun Button(
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
     named.then(geometry).then(material).then(if (on && glassy(style)) Modifier.background(bg, outline) else Modifier)
-      .clip(outline).clickable(enabled = !loading, interactionSource = null, indication = null) {
-        onPress()
-        trigger?.invoke()
-      }
+      .clip(outline).then(
+        if (press == null) Modifier else Modifier.clickable(enabled = !loading, interactionSource = null, indication = null, onClick = press),
+      )
       .semantics { if (loading) stateDescription = "busy" }
       .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier)
       .padding(horizontal = if (shape == ButtonShape.circle) 0.dp else padX),
