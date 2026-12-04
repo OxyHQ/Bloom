@@ -1,4 +1,4 @@
-import { PageHeader } from '../../src/page-header';
+import { TopToolbar } from '../../src/top-toolbar';
 import { AvatarGroup } from '../../src/avatar-group';
 import { ListItem, ListSelectionBar } from '../../src/list';
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -487,8 +487,8 @@ function ListPanel({ app, state }: { app: DemoApp; state: DemoOptions['state'] }
   return (
     <Screen
       testID={`unified-panel-${app.name}`}
-      header={
-        <PageHeader
+      topToolbar={
+        <TopToolbar
           title={app.title}
           subtitle={app.subtitle}
           onBack={null}
@@ -1032,7 +1032,7 @@ function UnifiedListsDemo({ state, app = 'Gemies' }: DemoOptions) {
   }, []);
   const selected = APPS.find((item) => item.name === app) ?? APPS[0]!;
   return (
-    <AppShell header={null} scroll="fixed" contentMaxWidth="none">
+    <AppShell topToolbar={null} scroll="fixed" contentMaxWidth="none">
       <ListPanel key={`${selected.name}-${state}`} app={selected} state={state} />
     </AppShell>
   );

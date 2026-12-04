@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { HomeDashboardTemplate } from './HomeDashboardTemplate';
 
 /**
- * The Home Dashboard template: the floating sidebar, the breadcrumb header with
+ * The Home Dashboard template: the floating sidebar, the breadcrumb top toolbar with
  * notifications, the earnings chart, the revenue line chart beside the
  * contributions grid, the KPI cards and the customers data table. Below 1024
  * the second row stacks and the navigation adapts to the available width.

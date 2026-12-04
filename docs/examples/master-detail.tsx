@@ -14,7 +14,7 @@ export function MasterDetail({
 }) {
   return (
     <AppShell
-      header={null}
+      topToolbar={null}
       scroll="fixed"
       contentMaxWidth="none"
       panelLayout={{

@@ -144,7 +144,7 @@ internal class GlassMenuOverlay private constructor(
   // again only for a trigger that moved or faded, and from here, into the node onDraw draws, unless the overlay is
   // already invalidated for this frame. An invalidation from a pre-draw would schedule another frame. A trigger whose
   // content redrew records only that content, into the node this overlay already draws (an animated avatar in a
-  // header trigger records no glass).
+  // top toolbar trigger records no glass).
   override fun onPreDraw(): Boolean {
     // A sheet may slide out, become invisible or be clipped before Fabric removes its children.
     // Retire its promoted menu in the same frame, including a submenu or a panel above the IME.

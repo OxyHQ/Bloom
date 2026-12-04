@@ -13,7 +13,7 @@ function App() {
   return (
     <BloomProvider mode="light" locale="en">
       <View style={{ flex: 1, minHeight: 0 }}>
-        <AppShell header={null} scroll="fixed">
+        <AppShell topToolbar={null} scroll="fixed">
           {/* 17.23.0: non-panel fixed shells need the explicit Screen override.
               Remove when the shared host-inference correction is published. */}
           <Screen documentScroll={false}>

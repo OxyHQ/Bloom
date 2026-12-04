@@ -4,7 +4,7 @@ import { Platform, View, useWindowDimensions, type ViewStyle } from 'react-nativ
 
 import { AppShell, AppShellPanel, useAppShell } from '../../src/app-shell';
 import { Screen, ScreenScrollView } from '../../src/screen';
-import { PageHeader } from '../../src/page-header';
+import { TopToolbar } from '../../src/top-toolbar';
 import { BottomBar } from '../../src/bottom-bar';
 import { useContainerWidth } from '../../src/hooks/use-container-width';
 import { Avatar } from '../../src/avatar';
@@ -76,7 +76,7 @@ export const IS_WEB = Platform.OS === 'web';
 
 /**
  * What the header's nav control does to the rail. The rail's collapsed state
- * lives in the frame, the control lives in the page's own header, and above
+ * lives in the frame, the control lives in the page's own top toolbar, and above
  * `lg` there is no drawer to open — so the two meet here rather than through a
  * prop threaded down every page.
  */
@@ -143,7 +143,7 @@ export function HousingShell({ children }: { children: React.ReactNode }) {
         gutter={8}
         // The pages draw their own top bar (search, tabs, actions), so the
         // shell's header slot stays empty rather than stacking a second one.
-        header={null}
+        topToolbar={null}
         sidebar={{
           logo: {
             icon: <HousingMark size={28} />,
@@ -308,7 +308,7 @@ export function NavToggle() {
   );
 }
 
-function HeaderActions({ listHome = true }: { listHome?: boolean }) {
+function ToolbarActions({ listHome = true }: { listHome?: boolean }) {
   const go = useHousingNav();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -352,7 +352,7 @@ export interface HousingHeaderProps {
  * From `lg`: the nav pill left, in the corner the mark used to hold, `tabs`
  * centred, "List your home" and the globe right, and `search` on a second row.
  * Below `lg`: the nav pill, `compact` in the middle, the page actions;
- * `compactBelow` under it. PageHeader owns spacing, actions and the surface edge.
+ * `compactBelow` under it. TopToolbar owns spacing, actions and the surface edge.
  */
 export function HousingHeader({
   tabs,
@@ -369,14 +369,14 @@ export function HousingHeader({
 
   return (
     <View onLayout={measured.onLayout} style={{ width: '100%', maxWidth, alignSelf: 'center' }}>
-      <PageHeader
+      <TopToolbar
         testID="housing-header"
         onBack={null}
         safeArea={false}
         leading={<NavToggle />}
         title={lg ? tabs : compact}
         titleAlign={lg ? 'center' : 'start'}
-        actions={lg || !compact ? <HeaderActions listHome={md} /> : undefined}
+        actions={lg || !compact ? <ToolbarActions listHome={md} /> : undefined}
         accessory={
           lg ? (
             search ? (

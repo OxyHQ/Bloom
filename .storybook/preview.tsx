@@ -142,7 +142,7 @@ const preview: Preview = {
             'Scope',
             'Fields',
             'Layout',
-            ['App Shell', 'Screen', 'Content Panel', 'Page Header', 'Page Footer'],
+            ['App Shell', 'Screen', 'Content Panel', 'Top Toolbar', 'Bottom Toolbar'],
             'Navigation',
             'Scrolling',
             'Overlays',

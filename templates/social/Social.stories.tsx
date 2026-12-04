@@ -17,7 +17,7 @@ const meta = {
     gutter: 8,
   },
   argTypes: {
-    headerActions: { control: false },
+    toolbarActions: { control: false },
     authenticated: {
       control: 'boolean',
       description: 'Signed-in composer or public sign-in view.',
@@ -28,7 +28,7 @@ const meta = {
     },
     gutter: {
       control: { type: 'range', min: 8, max: 40, step: 4 },
-      description: 'Shared gutter for the panel frame, mask and sticky header.',
+      description: 'Shared gutter for the panel frame, mask and sticky topToolbar.',
     },
     framedContent: {
       control: 'boolean',

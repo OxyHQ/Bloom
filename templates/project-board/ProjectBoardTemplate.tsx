@@ -27,15 +27,15 @@ export const PROJECT_BOARD_DEMO_COLUMNS = PROJECT_COLUMNS.map((column) => ({
 
 export function ProjectBoardTemplate({
   onMenuClick,
-  headerActions,
+  toolbarActions,
 }: {
   onMenuClick?: () => void;
-  headerActions?: ReactNode;
+  toolbarActions?: ReactNode;
 } = {}) {
   return (
     <ProjectBoard
       onMenuClick={onMenuClick}
-      headerActions={headerActions}
+      toolbarActions={toolbarActions}
       initialColumns={PROJECT_BOARD_DEMO_COLUMNS}
       members={PROJECT_MEMBERS}
       projects={['vibl', 'firstview', 'Bloom']}

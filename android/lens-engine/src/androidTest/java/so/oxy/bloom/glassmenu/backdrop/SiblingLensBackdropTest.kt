@@ -93,7 +93,7 @@ class SiblingLensBackdropTest {
         tile.setBackgroundColor(Color.GREEN)
       }
       waitForColor(false)
-      // The scene moves under fixed chrome (a collapsing header or horizontally scrolled pane).
+      // The scene moves under fixed chrome (a collapsing top toolbar or horizontally scrolled pane).
       // The same local sample now falls within the second red tile.
       scene.onActivity { changing.translationX = -115f }
       waitForColor(true)

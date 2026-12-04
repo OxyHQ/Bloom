@@ -10,7 +10,7 @@ import { useScreen } from '../../src/screen';
 import type { BottomBarProps } from '../../src/bottom-bar/types';
 import { Fab } from '../../src/fab/index.web';
 import { AppShell, AppShellMenuButton, AppShellPanel } from '../../src/app-shell/index.web';
-import { PageHeader } from '../../src/page-header';
+import { TopToolbar } from '../../src/top-toolbar';
 import { Text } from '../../src/typography';
 import { useTheme } from '../../src/theme/use-theme';
 import { RiHome5Line } from '../../src/icons/remix/RiHome5Line';
@@ -69,7 +69,7 @@ export function SocialTemplate({
   tallContext = false,
   gutter = 8,
   authenticated = true,
-  headerActions,
+  toolbarActions,
   onNewPost,
 }: {
   showRightColumn?: boolean;
@@ -79,7 +79,7 @@ export function SocialTemplate({
   tallContext?: boolean;
   gutter?: number;
   authenticated?: boolean;
-  headerActions?: ReactNode;
+  toolbarActions?: ReactNode;
   onNewPost?: () => void;
 }) {
   const { colors } = useTheme();
@@ -107,16 +107,16 @@ export function SocialTemplate({
       <Text style={{ color: colors.textSecondary, padding: 24 }}>End of feed.</Text>
     </View>
   );
-  const socialHeader = (
-    <PageHeader
-      testID="social-header"
+  const socialTopToolbar = (
+    <TopToolbar
+      testID="social-top-toolbar"
       leading={<AppShellMenuButton testID="social-menu" />}
       title={<SocialLogo size={28} />}
       titleAlign="center"
       presentation="floating"
       actions={
         <Button.Group accessibilityLabel="Page actions">
-          {headerActions}
+          {toolbarActions}
           <Button
             iconOnly
             leadingIcon={RiSearchLine}
@@ -178,7 +178,7 @@ export function SocialTemplate({
         contentWidth={centerWidth}
         gutter={gutter}
         panels={framedContent}
-        header={framedContent ? null : socialHeader}
+        topToolbar={framedContent ? null : socialTopToolbar}
         asideFrom={1180}
         asideWidth={rightColumnWidth}
         asideCollapse="hidden"
@@ -203,7 +203,7 @@ export function SocialTemplate({
           ) : undefined
         }
       >
-        {framedContent ? <AppShellPanel header={socialHeader}>{main}</AppShellPanel> : main}
+        {framedContent ? <AppShellPanel topToolbar={socialTopToolbar}>{main}</AppShellPanel> : main}
       </AppShell>
       <Dialog
         control={compose}

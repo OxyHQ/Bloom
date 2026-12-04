@@ -10,7 +10,7 @@ import com.facebook.react.uimanager.annotations.ReactProp
 import com.facebook.react.views.view.ReactViewGroup
 import com.facebook.react.views.view.ReactViewManager
 
-/** The child draws the sibling BlurTarget's RenderNode; only this header-sized layer is masked. */
+/** The child draws the sibling BlurTarget's RenderNode; only this top-toolbar-sized layer is masked. */
 internal open class ProgressiveBlurMask(context: ThemedReactContext) : ReactViewGroup(context) {
   private val mask = Paint().apply { blendMode = BlendMode.DST_IN }
   var fromBottom = false

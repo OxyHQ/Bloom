@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { MedicalProfileTemplate } from './MedicalProfileTemplate';
 
 /**
- * The medical profile template: the floating sidebar, the breadcrumb header
+ * The medical profile template: the floating sidebar, the breadcrumb top toolbar
  * with notifications, six medical cards (patient, steps, sleep score, most
  * active days, activity rings, important alerts) and the patients table.
  * Cards flow one per row, two from 768, three from 1280; below 1024 the

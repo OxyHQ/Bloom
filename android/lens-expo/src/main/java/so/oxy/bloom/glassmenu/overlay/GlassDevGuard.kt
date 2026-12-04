@@ -20,7 +20,7 @@ internal object GlassDevGuard {
           Log.w(
             TAG,
             "A glass control (${view.javaClass.simpleName}) is inside a scroll view with overScrollMode != never. " +
-              "It will not follow the overscroll stretch. Move it to a fixed header outside the scroll view.",
+              "It will not follow the overscroll stretch. Move it to a fixed top toolbar outside the scroll view.",
           )
         }
         return

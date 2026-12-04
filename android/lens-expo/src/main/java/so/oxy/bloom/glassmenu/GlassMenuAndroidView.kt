@@ -453,7 +453,7 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
   // before the next frame (refreshContent).
   internal var contentStale = false
 
-  // Content the overlay draws is not in the page, so a view inside that redraws (an animated avatar in a header
+  // Content the overlay draws is not in the page, so a view inside that redraws (an animated avatar in a top toolbar
   // trigger) marks nothing in the page: the overlay records the content again and the window draws a frame. Marked up
   // the page, every view above it took the change as its own, and a parent that redraws itself for a child that did
   // (Compose's interop holder: the pager's page) drew its whole page again, a damage of the whole window, on every
