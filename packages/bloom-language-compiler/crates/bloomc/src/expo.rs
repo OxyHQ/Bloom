@@ -22,7 +22,7 @@ pub const RUNTIME: &[(&str, &str)] = &[
     ("@oxy.so/bloom", BLOOM_VERSION),
     // The release the DOM renderer's output imports its runtime from (`/dom`): one constant.
     ("@oxy.so/bloom-language", bloom_lang::dom_runtime::LANGUAGE_VERSION),
-    ("@oxy.so/bloom-language-compiler", "1.22.0"),
+    ("@oxy.so/bloom-language-compiler", "1.23.0"),
     ("expo", "~58.0.23"),
     ("expo-blur", "~58.0.5"),
     ("expo-font", "~58.0.11"),
@@ -51,7 +51,7 @@ pub const STDLIB_NATIVE: &[(&str, &str)] =
 
 /// The data layer under the standard library's `@Model`, `@Query`, `Source` and `Action`
 /// (`stdlib/Bloom/models.ts`), its SQLite copy on `expo-sqlite` above. Bloom's own package.
-pub const STDLIB_DATA: &[(&str, &str)] = &[("@oxy.so/bloom-data", "0.5.0")];
+pub const STDLIB_DATA: &[(&str, &str)] = &[("@oxy.so/bloom-data", "0.6.0")];
 
 /// The native modules of today's router under `NavigationStack`: Bloom's tab pager swipes
 /// and selects its pages on `react-native-pager-view` (Bloom's optional peer, which an app
