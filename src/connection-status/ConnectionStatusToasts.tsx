@@ -1,18 +1,4 @@
-/**
- * Connection loss as a toast, not a layout-shifting banner.
- *
- * Every Oxy app needs this and none of them should hand-roll it: a coloured bar
- * sliding in above the header pushes the whole screen down, has to be themed
- * again in each app, and competes with the app's own chrome. The toast host is
- * already mounted, already themed, already stacks.
- *
- * NATIVE variant: `@react-native-community/netinfo` reports both link state and
- * reachability, read through `useNetworkStatus`. It is an OPTIONAL peer loaded
- * through `./netinfo` — see that file for why it is not a static import, and
- * why an app that omits it gets an inert component rather than a broken bundle. The web fork uses
- * `navigator.onLine` instead so Vite/SPA consumers need no extra dependency at
- * all.
- */
+/** Standalone connection reporter for roots without a BloomProvider. */
 import { useEffect } from 'react';
 
 import { loadNetInfo, warnNetInfoUnavailable } from './netinfo';

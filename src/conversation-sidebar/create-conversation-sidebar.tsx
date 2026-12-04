@@ -1,6 +1,5 @@
 import { AvatarGroup } from '../avatar-group';
 import type React from 'react';
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button } from '../button';
@@ -12,9 +11,11 @@ import { RiStore2Line } from '../icons/remix/RiStore2Line';
 import { useMessages } from '../locale/messages';
 import { MULTI_AGENT_CHAT_MESSAGES } from '../multi-agent-chat/messages';
 import { Sidebar, SidebarToolbar } from '../sidebar';
-import { IS_WEB } from '../styles/platform';
-import { createTokenStyles, useColorTokens } from '../theme/color-tokens';
-import { TYPE_SCALE, Text } from '../typography';
+import { sidebarToolbarButton } from '../sidebar/toolbar-button';
+import { useTouchInput } from '../styles/pointer';
+import { createTokenStyles } from '../theme/color-tokens';
+import { Text } from '../typography';
+import { MenuRowCopy } from '../floating/menu-row-copy';
 import type { ConversationSidebarProps } from './types';
 
 interface ConversationSidebarComponents {
@@ -22,31 +23,13 @@ interface ConversationSidebarComponents {
   List: typeof import('../list/List')['List'];
 }
 
-/** `text-text-white`: white whatever the theme. */
-const WHITE = '#fff';
-
 const styles = StyleSheet.create({
-  toolButton: { borderWidth: 0, borderRadius: 999, width: '100%', minWidth: 0 },
-  createButton: { height: 36, width: '100%', minWidth: 0, borderRadius: 999 },
   createMenu: { width: 323, borderRadius: 20, padding: 6 },
   // Longhands: a desktop row's own geometry is longhand, and a shorthand loses to it.
   createRow: { borderRadius: 14, paddingTop: 8, paddingRight: 8, paddingBottom: 8, paddingLeft: 8 },
-  createCopy: { flex: 1, minWidth: 0, flexDirection: 'column' },
-  noShadow: { boxShadow: 'none' },
 });
 
 const useStyles = createTokenStyles((t) => ({
-  // Native: what the tool buttons' classes put on the Button's host.
-  toolHost: {
-    backgroundColor: t.popover,
-    borderStyle: 'solid',
-    boxShadow: [],
-    color: t.mutedForeground,
-  },
-  toolHostPressed: { backgroundColor: t.accent },
-  createHost: { backgroundColor: t.primary, color: WHITE },
-  createLabel: { ...TYPE_SCALE['body-medium'], color: t.foreground },
-  createDescription: { ...TYPE_SCALE['body-2-medium'], color: t.mutedForeground },
   // The class's 14px size lost to Text's own; its line height and weight held.
   empty: {
     paddingInline: 8,
@@ -81,34 +64,8 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
     ...sidebar
   }: ConversationSidebarProps) {
     const { messages } = useMessages(MULTI_AGENT_CHAT_MESSAGES);
-    const t = useColorTokens();
     const themed = useStyles();
-    const [toolPressed, setToolPressed] = useState(false);
-    // The buttons' old classes painted the Button's host on native (its own paint still inside)
-    // and the button itself on the web, so each platform keeps what it drew.
-    const toolPaint = IS_WEB
-      ? {
-          fill: t.popover,
-          hoverFill: t.accent,
-          color: t.mutedForeground,
-          hoverColor: t.mutedForeground,
-          style: [styles.toolButton, styles.noShadow],
-        }
-      : {
-          style: [styles.toolButton, themed.toolHost, toolPressed && themed.toolHostPressed],
-          onPressIn: () => setToolPressed(true),
-          onPressOut: () => setToolPressed(false),
-        };
-    // The "+" keeps its fill and white glyph in every state.
-    const createPaint = IS_WEB
-      ? {
-          fill: t.primary,
-          hoverFill: t.primary,
-          color: WHITE,
-          hoverColor: WHITE,
-          style: styles.createButton,
-        }
-      : { style: [styles.createButton, themed.createHost] };
+    const toolButton = sidebarToolbarButton(useTouchInput());
     const l = {
       conversations: messages.conversations,
       search: messages.searchConversations,
@@ -138,24 +95,16 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
       onMarketplace ? (
         <Button
           key="marketplace"
-          appearance="subtle"
-          tone="neutral"
-          iconOnly
-          leadingIcon={RiStore2Line}
+          {...toolButton}
+          icon={RiStore2Line}
           accessibilityLabel={l.marketplace}
-          {...toolPaint}
           onPress={onMarketplace}
         />
       ) : null,
       createOptions?.length ? (
         <D.DropdownMenu key="create">
-          <D.DropdownMenuTrigger asChild style={{ width: '100%' }}>
-            <Button
-              iconOnly
-              leadingIcon={RiAddLine}
-              accessibilityLabel={l.create}
-              {...createPaint}
-            />
+          <D.DropdownMenuTrigger asChild lens="surface" style={{ width: '100%' }}>
+            <Button {...toolButton} icon={RiAddLine} accessibilityLabel={l.create} />
           </D.DropdownMenuTrigger>
           <D.DropdownMenuContent label={l.createMenu} align="start" style={styles.createMenu}>
             {createOptions.map((option) => (
@@ -166,12 +115,7 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
                 style={styles.createRow}
                 leading={option.leading}
               >
-                <View style={styles.createCopy}>
-                  <Text style={themed.createLabel}>{option.label}</Text>
-                  {option.description ? (
-                    <Text style={themed.createDescription}>{option.description}</Text>
-                  ) : null}
-                </View>
+                <MenuRowCopy title={option.label} subtitle={option.description} />
               </D.DropdownMenuItem>
             ))}
           </D.DropdownMenuContent>
@@ -179,10 +123,9 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
       ) : onCreate ? (
         <Button
           key="create"
-          iconOnly
-          leadingIcon={RiAddLine}
+          {...toolButton}
+          icon={RiAddLine}
           accessibilityLabel={l.create}
-          {...createPaint}
           onPress={onCreate}
         />
       ) : null,

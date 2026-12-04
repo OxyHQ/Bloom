@@ -606,13 +606,21 @@ export function createAppShellEngine() {
     // side: the frame's exact width, kept where the gesture reads it, and only
     // then (it changes nothing that renders).
     const frameWidth = useSharedValue(Dimensions.get('window').width);
+    const compositeWorkspace =
+      Platform.OS === 'android' &&
+      variant === 'dashboard' &&
+      panelHost &&
+      mode === 'fixed' &&
+      nativeReveal;
+    const frameHeight = useSharedValue(Dimensions.get('window').height);
     const measureShell = shellSize.onLayout;
     const onShellLayout = useCallback(
       (event: LayoutChangeEvent) => {
         measureShell(event);
+        if (compositeWorkspace) frameHeight.value = event.nativeEvent.layout.height;
         if (swipeEnabled && rtl) frameWidth.value = event.nativeEvent.layout.width;
       },
-      [measureShell, swipeEnabled, rtl, frameWidth],
+      [measureShell, swipeEnabled, rtl, frameWidth, compositeWorkspace, frameHeight],
     );
 
     const revealInteractionOpen = isOpen && drawerStyle === 'reveal';
@@ -1518,17 +1526,23 @@ export function createAppShellEngine() {
       }),
       [revealAmount],
     );
-    const pageStyle = useAnimatedStyle(
-      () => ({
-        transform:
-          revealAmount.value === 0 ? [] : [{ translateX: dir * revealOffset * revealAmount.value }],
-        borderRadius: 32 * revealAmount.value,
-      }),
-      [revealAmount, dir, revealOffset],
-    );
-    // The revealed workspace is a rounded card inside the shell's safe frame.
-    // The rail already clears the same gutter; shrink the page rather than padding its content.
     const workspaceRevealGutter = variant === 'dashboard' && panelHost ? revealGutter : 0;
+    const pageStyle = useAnimatedStyle(() => {
+      const amount = revealAmount.value;
+      const dx = dir * revealOffset * amount;
+      // On Android the nested native stack and chat keep their measured bounds while
+      // the drawer moves. Resizing their margins here relayouts every visible row and
+      // the composer on every frame. Scale around the start edge to preserve the gutter.
+      if (compositeWorkspace) {
+        const scale =
+          1 - Math.min(1, (2 * workspaceRevealGutter) / Math.max(1, frameHeight.value)) * amount;
+        return {
+          transform: [{ translateX: dx }, { scale }],
+          borderRadius: (32 * amount) / Math.max(scale, 0.01),
+        };
+      }
+      return { transform: amount === 0 ? [] : [{ translateX: dx }], borderRadius: 32 * amount };
+    }, [revealAmount, dir, revealOffset, compositeWorkspace, workspaceRevealGutter, frameHeight]);
     const workspacePageInsets = useAnimatedStyle(
       () => ({
         marginTop: workspaceRevealGutter * revealAmount.value,
@@ -2082,7 +2096,8 @@ export function createAppShellEngine() {
                   revealTransition,
                   feedChromeTransition,
                   variant === 'feed' ? feedPageStyle : pageStyle,
-                  variant === 'feed' ? feedInsetsStyle : workspacePageInsets,
+                  compositeWorkspace ? { transformOrigin: railOrigin } : null,
+                  variant === 'feed' ? feedInsetsStyle : !compositeWorkspace && workspacePageInsets,
                 ]}
               >
                 <View
@@ -2157,7 +2172,13 @@ export function createAppShellEngine() {
                   },
                   revealTransition,
                   variant === 'feed' ? feedPageStyle : pageStyle,
-                  variant === 'feed' ? (flowBottomBar ? null : feedBarsStyle) : workspaceBarsInsets,
+                  compositeWorkspace
+                    ? { transformOrigin: railOrigin, top: 0, bottom: 0 }
+                    : variant === 'feed'
+                      ? flowBottomBar
+                        ? null
+                        : feedBarsStyle
+                      : workspaceBarsInsets,
                 ]}
               >
                 {bars}

@@ -75,6 +75,7 @@ function CallScreenComponent({
   encryption,
   backdrop,
   header,
+  voiceBody,
   remoteVideo,
   localVideo,
   localVideoCorner = 'top-right',
@@ -110,6 +111,7 @@ function CallScreenComponent({
   const live = callIsLive(status);
   const onStage = mode === 'video' && remoteVideo !== undefined;
   const immersive = presentation === 'immersive' && mode === 'voice';
+  const customBody = immersive ? voiceBody : undefined;
   // A decorative backdrop composes over the panel that already paints the page.
   const hostedBackdrop = surface === 'app' && surfaceLevel > 0 && backdrop != null;
   const { height } = useWindowDimensions();
@@ -312,23 +314,27 @@ function CallScreenComponent({
         />
       )}
 
-      {/* Identity can scroll within the stage; controls retain their own space. */}
-      <ScrollArea
-        style={{ flex: 1, minHeight: 0 }}
-        contentContainerStyle={{
-          flexGrow: 1,
-          alignItems: 'center',
-          justifyContent: onStage || immersive ? 'flex-start' : 'center',
-          paddingTop: immersive ? (short ? 12 : 32) : 0,
-          gap: 24,
-          paddingRight: onStage ? 16 : 24,
-          paddingLeft: onStage ? 16 : 24,
-        }}
-        testID={testID ? `${testID}-identity-scroll` : undefined}
-      >
-        {onStage || immersive ? null : visual}
-        {identity}
-      </ScrollArea>
+      {/* An immersive voice body can own a single native viewport for both status and actions. */}
+      {customBody != null ? (
+        <View style={styles.voiceBody}>{customBody}</View>
+      ) : (
+        <ScrollArea
+          style={{ flex: 1, minHeight: 0 }}
+          contentContainerStyle={{
+            flexGrow: 1,
+            alignItems: 'center',
+            justifyContent: onStage || immersive ? 'flex-start' : 'center',
+            paddingTop: immersive ? (short ? 12 : 32) : 0,
+            gap: 24,
+            paddingRight: onStage ? 16 : 24,
+            paddingLeft: onStage ? 16 : 24,
+          }}
+          testID={testID ? `${testID}-identity-scroll` : undefined}
+        >
+          {onStage || immersive ? null : visual}
+          {identity}
+        </ScrollArea>
+      )}
 
       {/* Local picture-in-picture */}
       {localVideo === undefined ? null : (
@@ -356,34 +362,37 @@ function CallScreenComponent({
       {children}
 
       {/* Controls */}
-      <ScrollArea
-        style={{ flexGrow: 0, flexShrink: 1, minHeight: 0 }}
-        contentContainerStyle={{
-          paddingRight: 16,
-          paddingBottom: immersive ? 0 : 24,
-          ...(immersive ? styles.immersiveControls : {}),
-          paddingLeft: 16,
-          paddingTop: 8,
-        }}
-        testID={testID ? `${testID}-controls-scroll` : undefined}
-      >
-        {controlsSlot !== undefined ? (
-          controlsSlot
-        ) : controls !== undefined && live ? (
-          <CallControls
-            surface={surface}
-            {...controls}
-            size={controls.size ?? (immersive ? 'xl' : undefined)}
-            accentColor={controls.accentColor ?? accentColor}
-            testID={testID ? `${testID}-controls` : undefined}
-          />
-        ) : null}
-      </ScrollArea>
+      {customBody == null && (
+        <ScrollArea
+          style={{ flexGrow: 0, flexShrink: 1, minHeight: 0 }}
+          contentContainerStyle={{
+            paddingRight: 16,
+            paddingBottom: immersive ? 0 : 24,
+            ...(immersive ? styles.immersiveControls : {}),
+            paddingLeft: 16,
+            paddingTop: 8,
+          }}
+          testID={testID ? `${testID}-controls-scroll` : undefined}
+        >
+          {controlsSlot !== undefined ? (
+            controlsSlot
+          ) : controls !== undefined && live ? (
+            <CallControls
+              surface={surface}
+              {...controls}
+              size={controls.size ?? (immersive ? 'xl' : undefined)}
+              accentColor={controls.accentColor ?? accentColor}
+              testID={testID ? `${testID}-controls` : undefined}
+            />
+          ) : null}
+        </ScrollArea>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  voiceBody: { flex: 1, minHeight: 0, width: '100%' },
   immersiveHeader: { width: '100%', maxWidth: 640, alignSelf: 'center' },
   immersiveControls: { width: '100%', maxWidth: 422, alignSelf: 'center' },
 });
