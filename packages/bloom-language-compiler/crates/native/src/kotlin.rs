@@ -5551,6 +5551,10 @@ impl<'a> Emitter<'a> {
         {
             return self.view_stmt(&inlined, indent, modifier);
         }
+        // `(c ? A : B).style(.compact)`: the modifiers are each branch's own, as the chain reads.
+        if let Some(pushed) = ternary_chain(e) {
+            return self.view_stmt(&pushed, indent, modifier);
+        }
         // `dot.padding(.all, .xs)` on a view held as a value (a `View` prop, or one unwrapped by
         // `if let`), a composable lambda: drawn in a box that wears the modifiers.
         if let Some(text) = self.modified_view_value(e, indent, modifier) {
@@ -10787,6 +10791,49 @@ fn token_name(name: &str) -> String {
         Some(c) if c.is_ascii_digit() => format!("_{name}"),
         _ => kw(&name),
     }
+}
+
+/// `(c ? A : B).m1(x).m2(y)` as `c ? A.m1(x).m2(y) : B.m1(x).m2(y)`: a modifier chain on a conditional
+/// view belongs to whichever view is drawn (a branch that draws nothing, `none`, has none).
+fn ternary_chain(e: &Expr) -> Option<Expr> {
+    let mut mods: Vec<(&Call, &Expr)> = Vec::new();
+    let mut at = e;
+    while let ExprKind::Call(call) = &at.kind
+        && let ExprKind::Field(object, _) = &call.callee.kind
+    {
+        mods.push((call, at));
+        at = object;
+    }
+    if mods.is_empty() {
+        return None;
+    }
+    let mut inner = at;
+    while let ExprKind::Paren(next) = &inner.kind {
+        inner = next;
+    }
+    let ExprKind::Ternary(cond, then, otherwise) = &inner.kind else { return None };
+    let apply = |branch: &Expr| {
+        if matches!(branch.kind, ExprKind::None) {
+            return branch.clone();
+        }
+        let mut current = branch.clone();
+        for (call, written) in mods.iter().rev() {
+            let ExprKind::Field(_, name) = &call.callee.kind else { continue };
+            let mut next = (*call).clone();
+            next.callee = Box::new(Expr {
+                id: call.callee.id,
+                span: call.callee.span,
+                kind: ExprKind::Field(Box::new(current), name.clone()),
+            });
+            current = Expr { id: written.id, span: written.span, kind: ExprKind::Call(next) };
+        }
+        current
+    };
+    Some(Expr {
+        id: inner.id,
+        span: inner.span,
+        kind: ExprKind::Ternary(cond.clone(), Box::new(apply(then)), Box::new(apply(otherwise))),
+    })
 }
 
 fn pad(indent: usize) -> String {
