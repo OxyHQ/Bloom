@@ -30,6 +30,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
 import so.oxy.bloom.glassmenu.GlassMenuAndroidView
+import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.min
 
@@ -44,6 +45,8 @@ internal class GlassMenuOverlay private constructor(
   private val location = IntArray(2)
   private val restRect = RectF()
   private val probe = RectF()
+  private val anchorClip = WindowAnchorBounds(root, this)
+  private val restMargin = (RestCaptureMargin * density).toInt()
   private val supportsGlass = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
   // The window backdrop (page behind the glass), shared with the tab bar and the other chrome surfaces.
   private val backdropProvider: GlassBackdrop? by lazy { if (supportsGlass) GlassBackdrop.forRoot(root) else null }
@@ -52,6 +55,7 @@ internal class GlassMenuOverlay private constructor(
   private var lastFrameNanos = 0L
   private val accessibility = MenuAccessibility()
   private var backCallback: Any? = null
+  private var backDispatcher: Any? = null
   private var animationScale = 1f
   private var startupFrames = 0
   // What the overlay draws (the resting lenses and the open menu), in a node of its own: a frame of the page that moves
@@ -91,15 +95,15 @@ internal class GlassMenuOverlay private constructor(
     }
     if (session?.anchor === anchor) finishSession(notify = false)
     anchors.remove(anchor)
+    invalidate()
     if (anchors.isEmpty()) {
+      if (supportsGlass) (drawing as? RenderNode)?.discardDisplayList()
       root.post {
         if (anchors.isEmpty()) {
-          overlays.remove(root)
+          if (overlays[root]?.get() === this) overlays.remove(root)
           root.removeView(this)
         }
       }
-    } else {
-      invalidate()
     }
   }
 
@@ -110,6 +114,14 @@ internal class GlassMenuOverlay private constructor(
   }
 
   override fun onDetachedFromWindow() {
+    if (owner?.panel === this) {
+      // The window manager can remove its child window before the React anchor detaches.
+      owner.panel = null
+      pendingAnchor?.onSessionFinished()
+      pendingAnchor = null
+      owner.invalidate()
+    }
+    finishSession(notify = true)
     if (owner == null) {
       panel?.let { popup -> popup.finishSession(notify = false); removePanel(popup) }
       backdropProvider?.unregister(this)
@@ -134,6 +146,17 @@ internal class GlassMenuOverlay private constructor(
   // content redrew records only that content, into the node this overlay already draws (an animated avatar in a
   // header trigger records no glass).
   override fun onPreDraw(): Boolean {
+    // A sheet may slide out, become invisible or be clipped before Fabric removes its children.
+    // Retire its promoted menu in the same frame, including a submenu or a panel above the IME.
+    if (owner == null) {
+      val popup = panel
+      val active = popup?.session ?: session
+      val anchor = active?.anchor ?: popup?.pendingAnchor
+      if (anchor != null && !visibleAnchor(anchor)) {
+        if (popup != null) { popup.finishSession(notify = true); removePanel(popup) }
+        else finishSession(notify = true)
+      }
+    }
     if (!supportsGlass || !isHardwareAccelerated) return true
     if (anchorsMoved()) {
       if (!isDirty) recordGlass()
@@ -163,18 +186,19 @@ internal class GlassMenuOverlay private constructor(
   private fun anchorsMoved(): Boolean {
     var moved = false
     for (anchor in anchors) {
-      if (!drawnHere(anchor)) continue
+      val drawsInWindow = drawnHere(anchor)
+      if (anchor.group.measure(anchor)) {
+        if (drawsInWindow) moved = true else anchor.redrawInPlace()
+        if (!anchor.group.isSettled) requestFrame()
+      }
+      if (!drawsInWindow) continue
       anchorRect(anchor, probe)
-      val alpha = if (anchor.isShown) anchor.effectiveAlpha() else 0f
-      if (probe != anchor.placement || alpha != anchor.placementAlpha) {
+      val alpha = if (anchorClip.measure(anchor, restMargin)) anchor.effectiveAlpha() else 0f
+      if (probe != anchor.placement || anchorClip.rect != anchor.placementClip || alpha != anchor.placementAlpha) {
+        anchor.placementClip.set(anchorClip.rect)
         anchor.placement.set(probe)
         anchor.placementAlpha = alpha
         moved = true
-      }
-      // A group's glasses follow their views: one that moved, arrived or left is drawn again now, and springs on.
-      if (anchor.group.measure(anchor)) {
-        moved = true
-        if (!anchor.group.isSettled) requestFrame()
       }
     }
     return moved
@@ -257,9 +281,11 @@ internal class GlassMenuOverlay private constructor(
 
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private fun drawRestingAnchor(canvas: Canvas, page: GlassBackdrop, anchor: GlassMenuAndroidView) {
-    if (!anchor.isShown || anchor.width == 0 || anchor.height == 0) return
+    if (!anchorClip.measure(anchor, restMargin)) return
     val opacity = anchor.effectiveAlpha()
     if (opacity <= 0f) return
+    val clipped = canvas.save()
+    canvas.clipRect(anchorClip.rect)
     val state = anchor.surfaceState
     anchorRect(anchor, restRect)
     state.incoming.set(restRect)
@@ -291,10 +317,9 @@ internal class GlassMenuOverlay private constructor(
     content.alpha = opacity
     content.setScaleX(state.incoming.width() / anchor.width)
     content.setScaleY(state.incoming.height() / anchor.height)
-    val save = canvas.save()
     canvas.translate(state.incoming.left, state.incoming.top)
     canvas.drawRenderNode(content)
-    canvas.restoreToCount(save)
+    canvas.restoreToCount(clipped)
   }
 
   fun anchorRect(anchor: View, out: RectF) {
@@ -305,7 +330,11 @@ internal class GlassMenuOverlay private constructor(
     out.set(x - location[0], y - location[1], x - location[0] + anchor.width, y - location[1] + anchor.height)
   }
 
+  private fun visibleAnchor(anchor: GlassMenuAndroidView) =
+    anchorClip.measure(anchor, 0) && anchor.effectiveAlpha() > 0f
+
   fun open(anchor: GlassMenuAndroidView, through: RectF?) {
+    if (!visibleAnchor(anchor)) { anchor.onSessionFinished(); return }
     val window = ViewCompat.getRootWindowInsets(this)
     if (owner == null && window?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
       val existing = panel
@@ -479,12 +508,13 @@ internal class GlassMenuOverlay private constructor(
       val wasSettled = anchor.jelly.isSettled
       anchor.jelly.advance(seconds * anchor.config.speed)
       if (!anchor.jelly.isSettled) running = true
-      if (!wasSettled || !anchor.jelly.isSettled) anchor.jellyFrame()
       val groupWasSettled = anchor.group.isSettled
       anchor.group.advance(seconds)
       if (!anchor.group.isSettled) running = true
       val moved = !wasSettled || !anchor.jelly.isSettled || !groupWasSettled || !anchor.group.isSettled
-      if (moved && anchor !== active?.anchor && drawnHere(anchor)) restingMoved = true
+      if (moved && anchor !== active?.anchor) {
+        if (drawnHere(anchor)) restingMoved = true else anchor.redrawInPlace()
+      }
     }
     var drawn = false
     if (active != null) {
@@ -537,6 +567,7 @@ internal class GlassMenuOverlay private constructor(
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) PredictiveBack() else OnBackInvokedCallback { requestClose() }
     dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
     backCallback = callback
+    backDispatcher = dispatcher
   }
 
   // Predictive back (Android 14+). With a submenu open the gesture drives it back into its row, frame by frame;
@@ -565,23 +596,28 @@ internal class GlassMenuOverlay private constructor(
   private fun unregisterBack() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val callback = backCallback as? OnBackInvokedCallback ?: return
-    findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(callback)
+    (backDispatcher as? OnBackInvokedDispatcher)?.unregisterOnBackInvokedCallback(callback)
+    backDispatcher = null
     backCallback = null
   }
 
   override fun dispatchHoverEvent(event: MotionEvent): Boolean =
     accessibility.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
 
+  fun rowsChanged() = accessibility.invalidateRoot()
+
   private inner class MenuAccessibility : ExploreByTouchHelper(this) {
     override fun getVirtualViewAt(x: Float, y: Float): Int =
-      session?.rowIndexAt(x, y)?.takeIf { it >= 0 } ?: INVALID_ID
+      session?.rowIdAt(x, y) ?: INVALID_ID
 
     override fun getVisibleVirtualViews(ids: MutableList<Int>) {
-      session?.accessibleRows()?.forEach { ids.add(it.index) }
+      val active = session ?: return
+      active.accessibleRows().forEach { ids.add(active.virtualId(it)) }
     }
 
     override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
-      val row = session?.accessibleRows()?.firstOrNull { it.index == id }
+      val active = session
+      val row = active?.accessibleRows()?.firstOrNull { active.virtualId(it) == id }
       node.text = row?.item?.title ?: ""
       node.className = "android.widget.Button"
       node.isCheckable = row?.item?.checked != null
@@ -596,8 +632,7 @@ internal class GlassMenuOverlay private constructor(
 
     override fun onPerformActionForVirtualView(id: Int, action: Int, arguments: Bundle?): Boolean {
       if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
-      session?.select(id) ?: return false
-      return true
+      return session?.activateRow(id) == true
     }
   }
 
@@ -608,16 +643,16 @@ internal class GlassMenuOverlay private constructor(
     private const val MaxSkippedFrames = 2.5f
     private const val StartupFrames = 4
 
-    private val overlays = WeakHashMap<ViewGroup, GlassMenuOverlay>()
+    private val overlays = WeakHashMap<ViewGroup, WeakReference<GlassMenuOverlay>>()
 
-    fun obtain(root: ViewGroup): GlassMenuOverlay = overlays.getOrPut(root) {
-      GlassMenuOverlay(root.context, root).also { overlay ->
+    fun obtain(root: ViewGroup): GlassMenuOverlay =
+      overlays[root]?.get() ?: GlassMenuOverlay(root.context, root).also { overlay ->
+        overlays[root] = WeakReference(overlay)
         root.post {
           if (overlay.parent == null && overlay.anchors.isNotEmpty()) {
             root.addView(overlay, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
           }
         }
       }
-    }
   }
 }

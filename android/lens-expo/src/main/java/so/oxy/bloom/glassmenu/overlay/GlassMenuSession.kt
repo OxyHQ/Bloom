@@ -175,6 +175,7 @@ internal class GlassMenuSession(
       motion.updateTarget(target, CornerRadius * density)
       animating = true
     }
+    overlay.rowsChanged()
     overlay.requestFrame()
     overlay.invalidate()
   }
@@ -278,6 +279,7 @@ internal class GlassMenuSession(
     current?.let { layer ->
       if (layer.tick(seconds) && !gesturing) {
         child = null
+        overlay.rowsChanged()
         openedRow = null
         rowsDirty = true
       }
@@ -622,6 +624,7 @@ internal class GlassMenuSession(
       canvas.restore()
     }
     child = layer
+    overlay.rowsChanged()
     openedRow = row
     rowsDirty = true
     // The row that opens the submenu leaves its press/hover state at once: the tap's highlight must not fade
@@ -745,15 +748,39 @@ internal class GlassMenuSession(
     }
   }
 
-  fun rowIndexAt(x: Float, y: Float): Int = content.rowAt(x - target.left, y - target.top + scroll)?.index ?: -1
+  // The overlay's virtual nodes belong to the visible panel. Root row 0 and child row 0
+  // have different ids so TalkBack does not retain a stale row across the morph.
+  fun virtualId(row: GlassRow): Int = row.index * 2 + if (child != null || levelItems != null) 1 else 0
 
-  fun accessibleRows(): List<GlassRow> = if (expanded) content.rows.filter { !it.isSeparator } else emptyList()
+  fun rowIdAt(x: Float, y: Float): Int? {
+    val layer = child
+    val row = if (layer != null) layer.rowAt(x, y) else content.rowAt(x - target.left, y - target.top + scroll)
+    return row?.takeUnless { it.isSeparator }?.let(::virtualId)
+  }
+
+  fun accessibleRows(): List<GlassRow> =
+    if (expanded) (child?.content ?: content).rows.filterNot { it.isSeparator } else emptyList()
+
+  fun activateRow(id: Int): Boolean {
+    val row = accessibleRows().firstOrNull { virtualId(it) == id && it.selectable } ?: return false
+    val layer = child
+    when {
+      layer != null -> if (row.back) closeChild() else selectChild(layer, row)
+      row.back -> leaveLevel()
+      row.submenu -> if (GLASS_SUBMENU_LAYERS) enterLayer(row) else enterLevel(row.item)
+      else -> select(row.index)
+    }
+    return true
+  }
 
   fun screenRect(row: GlassRow?): Rect {
     val rect = row?.rect ?: return Rect(0, 0, 1, 1)
+    val layer = child
+    val panel = layer?.target ?: target
+    val y = panel.top - if (layer == null) scroll else 0f
     return Rect(
-      (target.left + rect.left).toInt(), (target.top + rect.top - scroll).toInt(),
-      (target.left + rect.right).toInt(), (target.top + rect.bottom - scroll).toInt(),
+      (panel.left + rect.left).toInt(), (y + rect.top).toInt(),
+      (panel.left + rect.right).toInt(), (y + rect.bottom).toInt(),
     )
   }
 

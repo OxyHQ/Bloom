@@ -51,6 +51,7 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
   private var pressY = 0f
   private var pressTime = 0L
   internal val placement = RectF()
+  internal val placementClip = Rect()
   internal var placementAlpha = -1f
   internal var triggerConfig = GlassTriggerConfigRecord()
     set(value) {
@@ -76,10 +77,14 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
   internal var openWithItems = false
     set(value) {
       field = value
-      if (!value) openedWithItems = false
+      if (!value) {
+        removeCallbacks(deferredOpen)
+        openedWithItems = false
+      }
       openWhenReady()
     }
   private var openedWithItems = false
+  private val deferredOpen = Runnable { if (openWithItems) open(null, null, null, null) }
   internal var glass = true
     set(value) {
       field = value
@@ -138,20 +143,23 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
   private var tapping = false
   private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
   // A group of glasses on this base (GlassGroup): the base draws each member's glass, not its own rect. Null: one glass.
-  // Drawn by the overlay only: a base drawn in its place (restBackdrop) is its own rect.
   internal val group = GlassGroup()
   internal var members: List<GlassMemberRecord>? = null
     set(value) {
       field = value
       group.setRecords(value)
-      overlay?.invalidate()
+      if (value != null) {
+        restLook?.let { SharedStills.release(it) }
+        restLook = null
+      }
+      refreshDrawing()
     }
   // The distance in points within which a group's glasses blend into one another.
   internal var blend = 0f
     set(value) {
       field = value
       group.blend = value
-      overlay?.invalidate()
+      refreshDrawing()
     }
   internal var menuWidth: Float? = null
   internal var fontFamily: String? = null
@@ -197,12 +205,14 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
     if (!openWithItems || openedWithItems || overlay == null || items.isEmpty() || width == 0 || height == 0) return
     openedWithItems = true
     // After the rest of this layout pass, so the anchor is measured where it ends up.
-    post { open(null, null, null, null) }
+    post(deferredOpen)
   }
 
   override fun onDetachedFromWindow() {
+    removeCallbacks(deferredOpen)
     overlay?.unregister(this)
     overlay = null
+    openedWithItems = false
     menuActive = false
     if (supportsGlass) releaseGraphics()
     super.onDetachedFromWindow()
@@ -231,8 +241,8 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
     overlay?.invalidate()
   }
 
-  // A frame of the press jelly (the overlay runs the frame loop): a lens drawn in place records its new shape.
-  internal fun jellyFrame() {
+  // The window measures members and advances their springs and the press animation on the same frame.
+  internal fun redrawInPlace() {
     if (!drawsRestInPlace) return
     restRecorded = false
     invalidate()
@@ -249,7 +259,8 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private fun drawRestInPlace(canvas: Canvas) {
     if (width == 0 || height == 0) return
-    if (jelly.isSettled && drawRestStill(canvas)) return
+    // A shared still is keyed by one shape. A group records its measured member shapes locally.
+    if (!group.isGroup && jelly.isSettled && drawRestStill(canvas)) return
     val renderer = restingRenderer()
     val node = restNode as? RenderNode ?: RenderNode("GlassMenu.restInPlace").also {
       it.setUseCompositingLayer(true, null)
@@ -261,8 +272,10 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
       node.setPosition(restLimits)
       val recording = node.beginRecording(restLimits.width(), restLimits.height())
       recording.translate(-restLimits.left.toFloat(), -restLimits.top.toFloat())
-      renderer.prepare(surfaceState)
-      renderer.drawGlass(recording, backdrop, surfaceState, restLimits)
+      if (group.place(surfaceState.members, surfaceState.incoming, width, height, density)) {
+        renderer.prepare(surfaceState)
+        renderer.drawGlass(recording, backdrop, surfaceState, restLimits)
+      }
       node.endRecording()
       restRecorded = !renderer.warmPipelines(canvas)
       if (!restRecorded) postInvalidateOnAnimation()
