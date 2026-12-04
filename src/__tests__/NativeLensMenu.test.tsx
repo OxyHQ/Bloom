@@ -331,6 +331,26 @@ describe('a Button as the trigger of a lens menu', () => {
 });
 
 describe('ContextMenu as the native lens menu', () => {
+  it('measures the trigger before fitting its lens around percentage-width message content', () => {
+    const view = wrap(
+      <ContextMenu>
+        <ContextMenuTrigger testID="message-anchor" style={{ alignSelf: 'stretch' }}>
+          <View testID="message" style={{ width: '100%' }}>
+            <Text>On the way to the park I saw three yellow birds.</Text>
+          </View>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem>Copy</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>,
+    );
+    const anchor = view.getByTestId('message-anchor');
+    const surface = within(anchor).getByTestId('native-lens');
+    expect(within(surface).getByTestId('message')).toBeTruthy();
+    expect(StyleSheet.flatten(anchor.props.style)).toMatchObject({ alignSelf: 'stretch' });
+    expect(StyleSheet.flatten(surface.props.style)).toMatchObject({ alignSelf: 'stretch' });
+  });
+
   it('hands its rows to the native view', () => {
     wrap(
       <ContextMenu>
