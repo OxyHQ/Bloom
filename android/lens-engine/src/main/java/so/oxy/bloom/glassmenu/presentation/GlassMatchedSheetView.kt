@@ -169,7 +169,7 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     val root = rootView as? ViewGroup ?: return@Runnable fail()
     val button = sourceView
     val sheet = destinationView
-    if (button == null || sheet == null || button.width <= 0 || sheet.width <= 0 || sheet.height <= 0 || width <= 0 || !isHardwareAccelerated) {
+    if (button == null || sheet == null || button.width <= 0 || button.height <= 0 || sheet.width <= 0 || sheet.height <= 0 || width <= 0 || !isHardwareAccelerated) {
       val now = android.os.SystemClock.uptimeMillis()
       if (preparingSince == 0L) preparingSince = now
       if (now - preparingSince < 250L) prepare() else fail()
@@ -302,7 +302,7 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     }
     val position = motion.progress
     val contour = motion.bounds
-    val sourceOpacity = (1f - position / .24f).coerceIn(0f, 1f)
+    val sourceOpacity = (1f - position / MatchedSheetMotion.SourceHandoff).coerceIn(0f, 1f)
     val sheetOpacity = (position / .65f).coerceIn(0f, 1f)
     val save = canvas.save()
     paintLayer.getLocationOnScreen(offset)
@@ -338,10 +338,12 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
   }
 
   private fun place(node: RenderNode, rect: RectF, alpha: Float) {
-    node.scaleX = rect.width() / node.width.coerceAtLeast(1)
-    node.scaleY = rect.height() / node.height.coerceAtLeast(1)
-    node.translationX = rect.left
-    node.translationY = rect.top
+    // The shell supplies the clip; its text and artwork always retain their proportions.
+    val scale = max(rect.width() / node.width.coerceAtLeast(1), rect.height() / node.height.coerceAtLeast(1))
+    node.scaleX = scale
+    node.scaleY = scale
+    node.translationX = rect.centerX() - node.width * scale * .5f
+    node.translationY = rect.centerY() - node.height * scale * .5f
     node.alpha = alpha
   }
 

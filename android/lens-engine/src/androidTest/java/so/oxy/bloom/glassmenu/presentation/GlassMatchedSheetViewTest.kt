@@ -51,6 +51,9 @@ class GlassMatchedSheetViewTest {
         source.addView(View(activity).apply { setBackgroundColor(Color.MAGENTA) },
           FrameLayout.LayoutParams(144, 88).apply { leftMargin = -12; topMargin = -12 })
         source.addView(View(activity).apply { setBackgroundColor(Color.RED) }, FrameLayout.LayoutParams(120, 64))
+        // A square of ink has the same raster bounds as a square letter/counter.
+        source.addView(View(activity).apply { setBackgroundColor(Color.GREEN) },
+          FrameLayout.LayoutParams(26, 26).apply { leftMargin = 47; topMargin = 19 })
         root.addView(source, FrameLayout.LayoutParams(120, 64).apply { leftMargin = 70; topMargin = 130 })
         sheet = View(activity).apply { setBackgroundColor(Color.BLUE); alpha = 0f }
         root.addView(sheet, FrameLayout.LayoutParams(250, 320).apply { leftMargin = 130; topMargin = 330 })
@@ -126,6 +129,39 @@ class GlassMatchedSheetViewTest {
         Color.green(it) < 30 && Color.red(it) in 120..238 && Color.blue(it) in 120..238
       }
       awaitColor("No copy of the halo remains above the original button") { !isLight(it) }
+      val glyphFrame = CountDownLatch(1)
+      scenario.onActivity {
+        source.rootView.viewTreeObserver.registerFrameCommitCallback { glyphFrame.countDown() }
+        overlay.updateBackProgress(.93f)
+      }
+      assertTrue(glyphFrame.await(3, TimeUnit.SECONDS))
+      val painted = CountDownLatch(1)
+      val ink = Bitmap.createBitmap(220, 190, Bitmap.Config.ARGB_8888)
+      var status = -1
+      // Sample the delivered buffer: separate x/y scaling elongates even a square glyph.
+      scenario.onActivity { activity ->
+        source.getLocationInWindow(point)
+        PixelCopy.request(activity.window, Rect(point[0] - 20, point[1] - 10, point[0] + 200, point[1] + 180),
+          ink, { result -> status = result; painted.countDown() }, Handler(Looper.getMainLooper()))
+      }
+      assertTrue(painted.await(3, TimeUnit.SECONDS))
+      assertEquals(PixelCopy.SUCCESS, status)
+      var left = ink.width
+      var right = -1
+      var top = ink.height
+      var bottom = -1
+      for (y in 0 until ink.height) for (x in 0 until ink.width) {
+        val pixel = ink.getPixel(x, y)
+        if (Color.green(pixel) > Color.red(pixel) + 55 && Color.green(pixel) > Color.blue(pixel) + 55) {
+          left = minOf(left, x); right = maxOf(right, x)
+          top = minOf(top, y); bottom = maxOf(bottom, y)
+        }
+      }
+      ink.recycle()
+      val width = right - left + 1
+      val height = bottom - top + 1
+      assertTrue("Outgoing letter survives at a legible scale ($width x $height)", width in 25..32)
+      assertTrue("The outgoing letter retains its aspect ratio ($width x $height)", kotlin.math.abs(width - height) <= 1)
       scenario.onActivity { overlay.updateBackProgress(0f) }
       awaitColor("The light fades with the source instead of remaining painted separately") { !isLight(it) }
       scenario.onActivity { overlay.cancelBackProgress() }
