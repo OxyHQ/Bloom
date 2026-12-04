@@ -634,10 +634,13 @@ fn universal(name: &str) -> bool {
 /// Whether `node`'s runtime takes `.label(…)` as its own parameter (the text it draws or announces
 /// itself) rather than as the view's content description. `Toggle`'s is the switch's own
 /// accessibility label (`Toggle(…).label("Sync")`, as SettingsSection's rows write it), and a
-/// `TrustBadge`'s names its button. A `Button` of content (`Button(Icon(.search)).label("Search")`)
-/// takes its own too; a `Button("Send")`'s is the view's (the arm reads the call).
+/// `TrustBadge`'s names its button. An `Icon`'s is its own content description
+/// (`Icon(.moreFill).label("More")`, the menu trigger's). A `Button` of content
+/// (`Button(Icon(.search)).label("Search")`) takes its own too; a `Button("Send")`'s is the view's
+/// (the arm reads the call).
 fn owns_label(node: &str, name: &str) -> bool {
-    name == "label" && matches!(node, "EmptyState" | "Sparkline" | "SkeletonGroup" | "Toggle" | "TrustBadge")
+    name == "label"
+        && matches!(node, "EmptyState" | "Icon" | "Sparkline" | "SkeletonGroup" | "Toggle" | "TrustBadge")
 }
 
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
