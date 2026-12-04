@@ -21,3 +21,24 @@ export function restingTop(index: number, plateOffset: number) {
   'worklet';
   return Math.min(index, 2) * plateOffset;
 }
+
+/** Preserve the resting composition, then center the collapsed deck between the
+ * header and the moving footer. Its scroll destination stays in document space. */
+export function keyboardDeckOffset(
+  top: number,
+  viewport: number,
+  header: number,
+  footer: number,
+  deck: number,
+  restingInset: number,
+  keyboardHeight: number,
+  keyboardProgress: number,
+  unfolded: number,
+) {
+  'worklet';
+  if (viewport <= 0 || keyboardProgress <= 0 || unfolded >= 1) return 0;
+  const closedCenter = (header + viewport - restingInset - footer - deck) / 2;
+  const occluded = Math.max(0, keyboardHeight - restingInset * keyboardProgress);
+  const centered = top + (closedCenter - top) * keyboardProgress - occluded / 2;
+  return (Math.max(header, Math.min(top, centered)) - top) * (1 - unfolded);
+}

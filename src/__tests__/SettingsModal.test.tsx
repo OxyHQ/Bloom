@@ -7,6 +7,7 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 import type { ReactTestInstance } from 'react-test-renderer';
 
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
+import { Backdrop } from '../overlay';
 import { buildTheme } from '../theme/build-theme';
 import { RiSchoolLine, RiSettings6Line, RiToolsFill } from '../icons/remix';
 import {
@@ -204,6 +205,22 @@ describe('SettingsModal shell', () => {
     expect(resolvedStyle(getByTestId('settings-nav-profile').props.style).backgroundColor).toBe(
       'transparent',
     );
+  });
+
+  it('starts the native settings transition in the opening commit', () => {
+    let control!: DialogControlProps;
+    function Imperative() {
+      control = useDialogControl();
+      return <SettingsModal control={control} groups={GROUPS} pages={PAGES} testID="settings" />;
+    }
+    const { UNSAFE_getByType } = renderWithTheme(<Imperative />);
+    act(() => control.open());
+    const backdrop = UNSAFE_getByType((Backdrop as unknown as { type: typeof Backdrop }).type);
+    // The Reanimated mock reaches the supplied target synchronously. Do not
+    // advance JS frame timers: the native animation owns its first visible frame.
+    expect(backdrop.props.progress.value).toBe(1);
+    act(() => control.close());
+    expect(backdrop.props.progress.value).toBe(0);
   });
 
   it('requests close from the close button and unmounts once closed', () => {

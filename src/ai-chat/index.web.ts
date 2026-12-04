@@ -23,7 +23,7 @@ export {
 } from './AiChatMessages';
 export { AiChatHeaderInset } from './AiChatHeaderInset';
 export { AiChatHeader, AiChatMobileHeader } from './AiChatShell';
-export { useAiChatChromeInsets, useAiChatShell } from './context';
+export { useAiChatChromeInsets, useAiChatShell, useAiChatShellActions } from './context';
 export type { AiChatChromeInsets, AiChatShellState } from './context';
 export type {
   AiChatAssistantMessageProps,

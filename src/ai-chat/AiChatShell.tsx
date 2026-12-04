@@ -27,6 +27,7 @@ import { SafeAreaConsumedContext, useContentSafeAreaInsets } from '../layout/saf
 import { BottomBarSlotContext } from '../layout/bottom-bar-slot';
 import { AI_CHAT_MESSAGES } from './messages';
 import {
+  AiChatShellActionsContext,
   AiChatShellContext,
   useAiChatPlatform,
   useAiChatShell,
@@ -109,6 +110,7 @@ export function AiChatShellBase({
   sidebarSurface = 'plain',
   sidebarScrollbarSide,
   mobileSidebar,
+  bottomBar,
   children,
   panel,
   panelLabel: panelLabelProp,
@@ -195,6 +197,7 @@ export function AiChatShellBase({
     requestNavigation(false);
     setPanelOpen(true);
   }, [requestNavigation, setPanelOpen]);
+  const actions = useMemo(() => ({ openNav, closeNav, openPanel }), [openNav, closeNav, openPanel]);
   const navPresented = hasNav && (!!visible.navigation || navOpen);
   const value = useMemo<AiChatShellState>(
     () => ({
@@ -306,7 +309,7 @@ export function AiChatShellBase({
           resizeLabel: l.resize,
           content: (
             <PanelPresence id="context" onVisibility={reportVisibility}>
-              {panel?.('100%')}
+              {panel ? <ChatPanelContent render={panel} /> : null}
             </PanelPresence>
           ),
         },
@@ -332,51 +335,56 @@ export function AiChatShellBase({
   );
   const shell = (
     <BottomBarSlotContext.Provider value={ownsAll ? insets.bottom : inheritedBottomInset}>
-      <AiChatShellContext.Provider value={value}>
-        <View
-          style={[
-            {
-              flex: 1,
-              minHeight: 0,
-              width: '100%',
-              position: 'relative',
-              ...(ownsTop ? { paddingTop: remainingInsets.top } : {}),
-              ...(ownsAll
-                ? {
-                    paddingBottom: remainingInsets.bottom,
-                    paddingLeft: remainingInsets.left,
-                    paddingRight: remainingInsets.right,
-                  }
-                : {}),
-            },
-            style,
-          ]}
-        >
-          {background ? (
-            <View pointerEvents="none" style={{ position: 'absolute', inset: 0 }}>
-              {background}
-            </View>
-          ) : null}
-          <AppShell
-            testID={testID}
-            variant="dashboard"
-            frameInset={frameInset}
-            header={null}
-            contentMaxWidth="none"
-            panels
-            navFrom="lg"
-            sidebar={shellSidebar}
-            // Compact navigation waits beneath the conversation, which stays
-            // mounted with its draft rather than being covered by a portal.
-            drawer="reveal"
-            drawerOpen={navOpen}
-            onDrawerOpenChange={setNavOpen}
-            scroll={documentScroll ? 'document' : 'fixed'}
-            style={surface ? undefined : { backgroundColor: 'transparent' }}
-            panelLayout={panelLayout}
-          />
-        </View>
-      </AiChatShellContext.Provider>
+      <AiChatShellActionsContext.Provider value={actions}>
+        <AiChatShellContext.Provider value={value}>
+          <View
+            style={[
+              {
+                flex: 1,
+                minHeight: 0,
+                width: '100%',
+                position: 'relative',
+                ...(ownsTop ? { paddingTop: remainingInsets.top } : {}),
+                ...(ownsAll
+                  ? {
+                      paddingBottom: remainingInsets.bottom,
+                      paddingLeft: remainingInsets.left,
+                      paddingRight: remainingInsets.right,
+                    }
+                  : {}),
+              },
+              style,
+            ]}
+          >
+            {background ? (
+              <View pointerEvents="none" style={{ position: 'absolute', inset: 0 }}>
+                {background}
+              </View>
+            ) : null}
+            <AppShell
+              testID={testID}
+              variant="dashboard"
+              frameInset={frameInset}
+              header={null}
+              contentMaxWidth="none"
+              panels
+              navFrom="lg"
+              sidebar={shellSidebar}
+              // Compact navigation waits beneath the conversation, which stays
+              // mounted with its draft rather than being covered by a portal.
+              drawer="reveal"
+              drawerOpen={navOpen}
+              onDrawerOpenChange={setNavOpen}
+              scroll={documentScroll ? 'document' : 'fixed'}
+              style={surface ? undefined : { backgroundColor: 'transparent' }}
+              bottomBar={bottomBar}
+              bottomBarVisibility="always"
+              reserveBottomBarSpace={bottomBar == null}
+              panelLayout={panelLayout}
+            />
+          </View>
+        </AiChatShellContext.Provider>
+      </AiChatShellActionsContext.Provider>
     </BottomBarSlotContext.Provider>
   );
   return (
@@ -402,6 +410,11 @@ function ShellNavigationPresence({
   const visible = hasNav && !shell.drawerAvailable;
   useEffect(() => onVisibility('navigation', visible), [visible, onVisibility]);
   return null;
+}
+// The inspector factory may prepare its model. Invoke it only when the adaptive
+// panel actually mounts inline or the reader opens its compact presentation.
+function ChatPanelContent({ render }: { render: NonNullable<AiChatShellProps['panel']> }) {
+  return render('100%');
 }
 function PanelPresence({
   id,

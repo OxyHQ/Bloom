@@ -37,6 +37,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Regex.bloom", include_str!("../../../stdlib/Bloom/Regex.bloom")),
     ("Logger.bloom", include_str!("../../../stdlib/Bloom/Logger.bloom")),
     ("Localization.bloom", include_str!("../../../stdlib/Bloom/Localization.bloom")),
+    ("LocaleObservation.bloom", include_str!("../../../stdlib/Bloom/LocaleObservation.bloom")),
     ("LocalizationHook.bloom", include_str!("../../../stdlib/Bloom/LocalizationHook.bloom")),
     ("Navigation.bloom", include_str!("../../../stdlib/Bloom/Navigation.bloom")),
     ("Dialogs.bloom", include_str!("../../../stdlib/Bloom/Dialogs.bloom")),

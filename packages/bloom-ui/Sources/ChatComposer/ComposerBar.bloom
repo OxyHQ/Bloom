@@ -1,4 +1,8 @@
 public let controlSize = 36
+public let compactInputHeight = 52
+public let inlineInputLineHeight = 20
+public let inlineInputInset = 8
+public let inlineInputGap = 10
 public let outerDiscSize = 44
 public let innerGap = 2
 public let outerGap = 6

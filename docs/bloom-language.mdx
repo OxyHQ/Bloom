@@ -3785,7 +3785,7 @@ public struct ReplyBar: View {
 }
 ```
 
-The default `"chat"` layout separates the controls. The `"pill"` layout groups the editor and action inside one capsule. With `.autoGrow(false)` the field scrolls within a single visible line and keeps multiline text. The default growing field stops expanding at eight lines. These controls work on standalone DOM, Jetpack Compose, SwiftUI and the hosted kit. For existing hosted integrations the constructor still accepts an options record. Standalone builds support layout, growth, placeholder, disabled sending, busy state and submit/stop callbacks. They diagnose advanced host integrations such as attachment menus and model pickers when used in that record.
+The default `"chat"` layout separates the controls. The `"pill"` layout groups the editor and action inside one capsule. With `.autoGrow(false)` the field scrolls within a single visible line and keeps multiline text. The default growing field stops expanding at eight lines. Add `.expandOnFocus(true)` to a pill to reveal a second row while the editor or its controls have focus. This preserves the draft and selection and follows the system’s reduced-motion preference. These controls work on standalone DOM, Jetpack Compose, SwiftUI and the hosted kit. For existing hosted integrations the constructor still accepts an options record. Standalone builds support layout, growth, placeholder, disabled sending, busy state and submit/stop callbacks. They diagnose advanced host integrations such as attachment menus and model pickers when used in that record.
 
 Bloom's `composer-panel` family: the agent composer writes the prompt its
 binding holds (`value`/`onValueChange`). The options are its data as Bloom

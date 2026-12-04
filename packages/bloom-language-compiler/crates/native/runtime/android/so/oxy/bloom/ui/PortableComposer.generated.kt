@@ -40,18 +40,49 @@ fun PortableMessageAction(message: String, sendLabel: String, stopLabel: String,
 }
 
 @Composable
-fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, maxLines: Long, placeholder: String, sendLabel: String, stopLabel: String, disabled: Boolean, busy: Boolean, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, modifier: Modifier = Modifier) {
-  if (layout == "pill") {
-    HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.full).bloomCorner(Corner.full).bloomPadding(Edge.all, Space.xs)) {
-      PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.weight(1f))
-      PortableMessageAction(draft.value, sendLabel, stopLabel, disabled, busy, onSubmit, onStop)
-    }
-  } else {
-    HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full)) {
-      HStack(modifier = Modifier.weight(1f).bloomGlass(corner = Corner.full).bloomCorner(Corner.full).bloomPadding(Edge.all, Space.xs)) {
-        PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.weight(1f))
+fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, expandOnFocus: Boolean, maxLines: Long, placeholder: String, sendLabel: String, stopLabel: String, disabled: Boolean, busy: Boolean, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, accessoryLabel: String, onAccessory: (() -> Unit)?, modifier: Modifier = Modifier) {
+  if (layout == "pill" && expandOnFocus) {
+    ComposerFocusLayout({
+      PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L))
+    }, {
+      HStack() {
+        run {
+          val accessory = onAccessory
+          if (accessory != null) {
+            Button(accessoryLabel, style = ButtonStyle.plain, onPress = { accessory() })
+          }
+        }
       }
+    }, {
       PortableMessageAction(draft.value, sendLabel, stopLabel, disabled, busy, onSubmit, onStop)
+    }, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.xl).bloomCorner(Corner.xl).bloomPadding(Edge.all, Space.xs))
+  } else run if2@{
+    if (layout == "pill") {
+      val accessory = onAccessory
+      if (accessory != null) {
+        VStack(alignment = HAlign.start, spacing = Space.none, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.xl).bloomCorner(Corner.xl).bloomPadding(Edge.all, Space.xs)) {
+          PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.bloomFrame(width = Length.full))
+          HStack(alignment = VAlign.center, spacing = Space.xs, modifier = Modifier.bloomFrame(width = Length.full)) {
+            Button(accessoryLabel, style = ButtonStyle.plain, onPress = { accessory() })
+            Spacer()
+            PortableMessageAction(draft.value, sendLabel, stopLabel, disabled, busy, onSubmit, onStop)
+          }
+        }
+        return@if2
+      }
+    }
+    if (layout == "pill") {
+      HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full).bloomGlass(corner = Corner.full).bloomCorner(Corner.full).bloomPadding(Edge.all, Space.xs)) {
+        PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.weight(1f))
+        PortableMessageAction(draft.value, sendLabel, stopLabel, disabled, busy, onSubmit, onStop)
+      }
+    } else {
+      HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full)) {
+        HStack(modifier = Modifier.weight(1f).bloomGlass(corner = Corner.full).bloomCorner(Corner.full).bloomPadding(Edge.all, Space.xs)) {
+          PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.weight(1f))
+        }
+        PortableMessageAction(draft.value, sendLabel, stopLabel, disabled, busy, onSubmit, onStop)
+      }
     }
   }
 }

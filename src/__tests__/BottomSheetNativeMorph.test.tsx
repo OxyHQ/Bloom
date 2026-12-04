@@ -3,7 +3,11 @@ import { act, render } from '@testing-library/react-native';
 import { Platform, Text } from 'react-native';
 import BottomSheet, { type BottomSheetRef } from '../bottom-sheet';
 import { SheetCard } from '../bottom-sheet/OriginSheetCard';
-import { NativeGlassMorph } from '../bottom-sheet/native-glass-morph';
+import { NativeGlassMorph } from '../bottom-sheet/native-glass-morph.native';
+
+jest.mock('../bottom-sheet/native-glass-morph', () =>
+  jest.requireActual('../bottom-sheet/native-glass-morph.native'),
+);
 import { BloomThemeProvider } from '../theme';
 import { resolvedStyle } from './support/rendered-style';
 

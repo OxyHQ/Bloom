@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 
 export interface PageFooterProps {
+  /** Floating actions inherit the same material and pointer-aware control size as PageHeader. */
+  variant?: 'standard' | 'floating';
   /** Absolute inside a bounded frame (default), document-anchored on web,
    * in normal flow (`inline`), or in flow pinned to the scroll container's
    * bottom on web (`sticky`). Native sticky falls back to inline placement.
@@ -30,6 +32,8 @@ export interface PageFooterProps {
   scrim?: 'auto' | 'always' | 'none';
   /** Fade within the bottom edge only, or protect the full measured toolbar (default). */
   scrimExtent?: 'edge' | 'toolbar';
+  /** Fade the actual backdrop behind this footer instead of painting a colour ramp. */
+  edgeEffect?: 'blur' | 'scrim';
   /** Distance from the bottom over which the automatic scrim fades. Default 20. */
   scrollThreshold?: number;
   /** Opaque gradient color; defaults to the containing surface's fill. */

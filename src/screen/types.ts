@@ -30,6 +30,8 @@ export interface ScreenProps extends ViewProps {
    * content above it (a chat composer the thread is anchored to).
    */
   bottomBarPlacement?: 'inset' | 'overlay';
+  /** Per-screen footer paint. The root's transparent policy also covers this slot. */
+  bottomBarScrollEdge?: 'auto' | 'none';
   /** Disable all descendant scroll writers when a navigator retains this screen. */
   active?: boolean;
   /** inherit shell navigation motion; shared establishes a shell; isolated resets it for a modal. */
@@ -51,7 +53,9 @@ export interface ScreenProps extends ViewProps {
    * keep the focused input above it. Requires react-native-keyboard-controller and
    * its root KeyboardProvider. Web retains the ordinary Screen viewport.
    */
-  bottomBarKeyboardBehavior?: 'hide' | 'visible' | 'follow';
+  bottomBarKeyboardBehavior?: 'hide' | 'visible' | 'follow' | 'chat';
+  /** Resting inset for a chat footer. Defaults to the safe area the host has not consumed. */
+  keyboardBottomInset?: number;
   /**
    * This screen's own bar takes the place of the app's bottom navigation (an
    * `AppShell` bottom bar): a post's reply prompt with the tabs docked beside it.

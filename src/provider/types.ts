@@ -1,3 +1,4 @@
+import type { ScreenScrollEdge } from '../screen/scroll-edge';
 import type { ServerStylePolicy } from '../styles/context';
 import type { ReactNode } from 'react';
 import type { ScrollRouterAdapter } from '../scroll/types';
@@ -8,6 +9,8 @@ import type { VectorAssetLoader } from '../agent-avatar/vector-types';
 
 export interface BloomProviderProps extends Omit<BloomThemeProviderProps, 'children'> {
   children: ReactNode;
+  /** Screen-wide paint behind floating headers, footers and tab bars. Nested roots inherit the surrounding policy. */
+  scrollEdge?: ScreenScrollEdge;
   /** Emit compositor CSS in server HTML. Opt in only when the host CSP permits
    * inline styles, or supply the matching style nonce on server and hydration. */
   ssrStyles?: ServerStylePolicy;

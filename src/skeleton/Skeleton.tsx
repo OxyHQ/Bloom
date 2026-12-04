@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
+import { useScreenVisible } from '../screen/use-screen-visible';
 import { useCommonMessages } from '../locale/common-messages';
 import type { SkeletonRegionProps } from './types';
 
@@ -53,6 +54,7 @@ const decorative = {
 function useShimmer() {
   const inherited = useContext(ShimmerContext);
   const reducedMotion = usePrefersReducedMotion();
+  const visible = useScreenVisible();
   const [ownDriver] = useState<ShimmerDriver>(() =>
     Platform.OS === 'web' ? { startedAt: Date.now() } : new Animated.Value(SHIMMER_MAX_OPACITY),
   );
@@ -63,7 +65,7 @@ function useShimmer() {
   useEffect(() => {
     if (inherited || !(ownDriver instanceof Animated.Value)) return;
     const opacity = ownDriver;
-    if (reducedMotion) {
+    if (reducedMotion || !visible) {
       opacity.setValue(SHIMMER_MAX_OPACITY);
       return;
     }
@@ -85,7 +87,7 @@ function useShimmer() {
     );
     loop.start();
     return () => loop.stop();
-  }, [ownDriver, inherited, reducedMotion]);
+  }, [ownDriver, inherited, reducedMotion, visible]);
 
   return inherited ?? ownDriver;
 }
@@ -102,8 +104,12 @@ function useShapeMotion(blend: boolean | undefined, style?: ViewStyle | ViewStyl
     [driver],
   );
   const opacity = blend ? 0.6 : 1;
-  if (driver instanceof Animated.Value) {
-    return { kind: 'native' as const, style: { opacity: Animated.multiply(driver, opacity) } };
+  const nativeOpacity = useMemo(() => {
+    if (!(driver instanceof Animated.Value)) return undefined;
+    return blend ? Animated.multiply(driver, 0.6) : driver;
+  }, [driver, blend]);
+  if (nativeOpacity) {
+    return { kind: 'native' as const, style: { opacity: nativeOpacity } };
   }
   const motionStyle: WebCssStyle = {
     opacity,

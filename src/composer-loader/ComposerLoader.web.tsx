@@ -1,4 +1,4 @@
-import { ComposerPlate } from './ComposerPlate';
+import { InputPlate } from '../text-field/InputPlate';
 import { ComposerLoaderPaintContext, ComposerLoaderRadiusContext } from './context';
 /**
  * `ComposerLoader` — WEB: the light band laps on CSS keyframes over a DOM
@@ -150,7 +150,7 @@ function ComposerLoaderComponent({
   return (
     <View ref={targetProps.ref} style={[styles.root, style]} testID={testID}>
       {surface ? (
-        <ComposerPlate
+        <InputPlate
           surface={Surface}
           radius={cornerRadius}
           style={surfaceStyle}

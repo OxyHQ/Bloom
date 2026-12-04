@@ -154,7 +154,7 @@ export const TAB_RADIUS = 16;
 export const PROMPT_LINE = 20;
 export const PROMPT_MAX_HEIGHT = 200;
 /** 36px round controls: add, mic, send. */
-export const CONTROL_SIZE = 36;
+export { controlSize as CONTROL_SIZE } from '../chat-composer/composer-bar.generated';
 /** Attachment tile. */
 export const TILE = 56;
 export const TILE_RADIUS = 12;

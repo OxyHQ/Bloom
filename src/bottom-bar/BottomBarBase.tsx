@@ -1,3 +1,4 @@
+import { useScrollEdge } from '../screen/scroll-edge';
 import { ScrollArea } from '../layout/ScrollArea';
 import {
   type ComponentRef,
@@ -25,7 +26,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDirectionProps, useIsRtl } from '../hooks/use-is-rtl';
-import { BottomBarSlotContext } from '../layout/bottom-bar-slot';
+import { BottomBarBackdropContext, BottomBarSlotContext } from '../layout/bottom-bar-slot';
 import { ScreenFooterContext } from '../screen/context';
 import { adoptStyleSheet } from '../styles/adopt-style-sheet';
 import { IS_WEB } from '../styles/platform';
@@ -45,6 +46,7 @@ import {
   DOCK_NAVIGATION_PHASE,
   BLUR_BLEED,
   MAX_EXPANDED_ITEM_WIDTH,
+  BARE_TAB,
   ROW_PAD_H,
 } from '../tab-bar/shared';
 import type { TabBarProps, TabBarButtonProps } from '../tab-bar/types';
@@ -76,6 +78,7 @@ export function BottomBarBase({
   Item,
   Blur,
   items,
+  appearance,
   value,
   onValueChange,
   activeProgress,
@@ -94,6 +97,7 @@ export function BottomBarBase({
   style,
   testID,
 }: Props) {
+  const transparentEdge = useScrollEdge() === 'none';
   const inset = Math.max(0, Number.isFinite(horizontalInset) ? horizontalInset : 12);
   const insets = useCssSafeAreaInsets(useSafeAreaInsets());
   // Logical insets below; react-native-web needs the direction handed to it.
@@ -102,6 +106,9 @@ export function BottomBarBase({
   const minimize = useMinimizeState();
   const progress = minimizeProgress ?? minimize.progress;
   const reducedMotion = usePrefersReducedMotion();
+  const bare = appearance === 'bare';
+  const railHeight = bare ? BARE_TAB.railHeight : EXPANDED_HEIGHT;
+  const maxItemWidth = bare ? BARE_TAB.cellWidth : MAX_EXPANDED_ITEM_WIDTH;
   const dock = actionBehavior === 'dock' && action != null;
   const adaptiveAction = actionSizing === 'adaptive' && !dock;
   const [searchActive, setSearchActive] = useState(false);
@@ -189,13 +196,12 @@ export function BottomBarBase({
             rowWidth - inset * 2 - actionSpace < items.length * 56 + ROW_PAD_H * 2)),
   );
   const footprint =
-    EXPANDED_HEIGHT +
-    (above ? actionHeight + 10 : Math.max(0, action ? actionHeight - EXPANDED_HEIGHT : 0));
+    railHeight + (above ? actionHeight + 10 : Math.max(0, action ? actionHeight - railHeight : 0));
   const navigationWidth = Math.max(
     0,
     Math.min(
       rowWidth - inset * 2 - (above ? 0 : actionSpace),
-      items.length * MAX_EXPANDED_ITEM_WIDTH + ROW_PAD_H * 2,
+      items.length * maxItemWidth + ROW_PAD_H * 2,
     ),
   );
   // The browser can distribute the row before JavaScript measures it. Keep
@@ -204,7 +210,7 @@ export function BottomBarBase({
   const navigationStyle =
     Platform.OS === 'web'
       ? {
-          width: items.length * MAX_EXPANDED_ITEM_WIDTH + ROW_PAD_H * 2,
+          width: items.length * maxItemWidth + ROW_PAD_H * 2,
           flexShrink: 1,
           minWidth: 0,
         }
@@ -256,9 +262,11 @@ export function BottomBarBase({
     node.inert = barHidden;
   }, [barHidden]);
   const suppliedBottomInset = useContext(BottomBarSlotContext);
+  const backdrop = useContext(BottomBarBackdropContext);
   const bottom = keyboardVisible
     ? 0
-    : Math.max(0, windowEdgeGap(insets.bottom) - (suppliedBottomInset ?? 0));
+    : Math.max(0, windowEdgeGap(insets.bottom) - (suppliedBottomInset ?? 0)) +
+      (bare && !dock ? BARE_TAB.bottomGap : 0);
   // Screen measures its footer itself. Publishing that same footprint would
   // make the owner mistake its own bar for outer navigation and lift it twice.
   useClaimBottomEdge(
@@ -298,11 +306,11 @@ export function BottomBarBase({
         : interpolate(
             reducedMotion ? Number(progress.value > 0.01) : progress.value,
             [0, 1],
-            [EXPANDED_HEIGHT, MINIMIZED_HEIGHT],
+            [railHeight, MINIMIZED_HEIGHT],
             'clamp',
           ),
     }),
-    [progress, reducedMotion, dock, footprint, navigationPresence],
+    [progress, reducedMotion, dock, footprint, navigationPresence, railHeight],
   );
   // Not `items.length` in the mapper: a worklet copies `items` whole to the UI
   // runtime, icon elements and all (`worklet-captures.test.ts`).
@@ -436,6 +444,55 @@ export function BottomBarBase({
   // intrinsic actions retain their previous keyboard dismissal behavior.
   const retainsEditor = dock || (action != null && actionSizing !== 'intrinsic');
   if ((keyboardVisible && !retainsEditor) || !present) return null;
+  const navigation = (
+    <Animated.View
+      style={[
+        dock
+          ? { width: '100%' }
+          : Platform.OS === 'web'
+            ? { width: '100%', minWidth: items.length * 44 + 8 }
+            : { width: Math.max(navigationWidth, items.length * 44 + 8) },
+        navigationMinimumStyle,
+      ]}
+    >
+      <Navigation
+        appearance={appearance}
+        minimizeBehavior={dock ? 'active' : 'compact'}
+        scrollable={!dock && navigationWidth > 0 && navigationWidth < items.length * 44 + 8}
+        embedded
+        blur={false}
+        minimizeProgress={dock && !selected ? shown : progress}
+        activeProgress={activeProgress}
+        onIndexLongPress={
+          onValueLongPress
+            ? (index) => {
+                if (items[index]) onValueLongPress(items[index].name);
+              }
+            : undefined
+        }
+        onIndexPressIn={
+          onValuePressIn
+            ? (index) => {
+                if (items[index]) onValuePressIn(items[index].name);
+              }
+            : undefined
+        }
+        activeIndex={items.findIndex((item) => item.name === value)}
+        onIndexChange={(index) => {
+          if (items[index]) onValueChange(items[index].name);
+        }}
+      >
+        {items.map((item, index) => (
+          <Item
+            key={item.name}
+            item={item}
+            index={index}
+            testID={testID ? `${testID}-tab-${item.name}` : undefined}
+          />
+        ))}
+      </Navigation>
+    </Animated.View>
+  );
   return (
     <Animated.View
       {...dirProps}
@@ -453,7 +510,25 @@ export function BottomBarBase({
         presenceStyle,
       ]}
     >
-      {blur && (
+      {backdrop != null && showNavigation && items.length > 0 && !keyboardVisible && (
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          aria-hidden
+          testID={testID ? `${testID}-backdrop` : undefined}
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            top: bare ? -BARE_TAB.highlightHeight / 2 : 0,
+            bottom: suppliedBottomInset ? -suppliedBottomInset : 0,
+          }}
+        >
+          {backdrop}
+        </View>
+      )}
+      {!transparentEdge && blur && (
         <Blur
           direction="bottom"
           style={{
@@ -505,56 +580,19 @@ export function BottomBarBase({
               dockNavigationStyle,
             ]}
           >
-            <ScrollArea
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={dock ? { width: '100%', minWidth: 0 } : { minWidth: '100%' }}
-              scrollbar="never"
-            >
-              <Animated.View
-                style={[
-                  dock
-                    ? { width: '100%' }
-                    : Platform.OS === 'web'
-                      ? { width: '100%', minWidth: items.length * 44 + 8 }
-                      : { width: Math.max(navigationWidth, items.length * 44 + 8) },
-                  navigationMinimumStyle,
-                ]}
+            {appearance === 'bare' &&
+            (navigationWidth === 0 || navigationWidth >= minimumNavigationWidth) ? (
+              navigation
+            ) : (
+              <ScrollArea
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                scrollbar="never"
+                contentContainerStyle={dock ? { width: '100%', minWidth: 0 } : { minWidth: '100%' }}
               >
-                <Navigation
-                  minimizeBehavior={dock ? 'active' : 'compact'}
-                  scrollable={
-                    !dock && navigationWidth > 0 && navigationWidth < items.length * 44 + 8
-                  }
-                  embedded
-                  blur={false}
-                  minimizeProgress={dock && !selected ? shown : progress}
-                  activeProgress={activeProgress}
-                  onIndexLongPress={
-                    onValueLongPress
-                      ? (index) => {
-                          if (items[index]) onValueLongPress(items[index].name);
-                        }
-                      : undefined
-                  }
-                  onIndexPressIn={
-                    onValuePressIn
-                      ? (index) => {
-                          if (items[index]) onValuePressIn(items[index].name);
-                        }
-                      : undefined
-                  }
-                  activeIndex={items.findIndex((item) => item.name === value)}
-                  onIndexChange={(index) => {
-                    if (items[index]) onValueChange(items[index].name);
-                  }}
-                >
-                  {items.map((item, index) => (
-                    <Item key={item.name} item={item} index={index} />
-                  ))}
-                </Navigation>
-              </Animated.View>
-            </ScrollArea>
+                {navigation}
+              </ScrollArea>
+            )}
           </Animated.View>
         )}
         {action && (

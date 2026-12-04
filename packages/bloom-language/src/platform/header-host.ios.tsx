@@ -107,7 +107,8 @@ export function HeaderHost(props: NodeHostProps) {
   const loaded = loadRouter();
   // Undecided until the layout effect reads the navigator: nothing, rather than a PageHeader to take down.
   if (system === undefined) return null;
-  if (!system || !loaded || valuesOf(props.node).inPage === true) {
+  const values = valuesOf(props.node);
+  if (!system || !loaded || values.inPage === true || values.search != null) {
     return <PageHeaderHost {...props} />;
   }
   return <SystemBar {...props} Stack={loaded.Stack} />;

@@ -20,11 +20,11 @@ import type { NodeHostProps } from './host.types';
 /** A tab's glyph: Bloom's 24pt rung, which the bar tints. */
 const GLYPH = resolveIconSize('lg');
 
-function glyphOf(icon: IconComponent) {
-  return createElement(icon, { width: GLYPH, height: GLYPH });
+function glyphOf(icon: IconComponent, size: number) {
+  return createElement(icon, { width: size, height: size });
 }
 
-function itemsOf(node: Node) {
+function itemsOf(node: Node, size: number) {
   return nodesOf(node.children)
     .filter((tab) => tab.kind === 'tab')
     .map((tab) => {
@@ -34,8 +34,8 @@ function itemsOf(node: Node) {
       return {
         name: String(values.id ?? label),
         label,
-        icon: glyphOf(icon),
-        activeIcon: activeIcon ? glyphOf(activeIcon) : undefined,
+        icon: glyphOf(icon, size),
+        activeIcon: activeIcon ? glyphOf(activeIcon, size) : undefined,
         badge: values.badge as number | undefined,
       };
     });
@@ -55,13 +55,14 @@ export const BottomBarPressInContext = createContext<((value: string) => void) |
 
 export function BottomBarHost({ node, render }: NodeHostProps) {
   const values = valuesOf(node);
-  const items = itemsOf(node);
+  const items = itemsOf(node, values.style === 'bare' ? resolveIconSize('21') : GLYPH);
   const selection = values.selection as Binding<string> | undefined;
   const action = useScreenActionClaimed() ? undefined : values.action;
   const onValuePressIn = useContext(BottomBarPressInContext);
   return (
     <BottomBar
       items={items}
+      appearance={values.style as 'bare' | 'glass' | undefined}
       value={selection?.[0] ?? ''}
       onValueChange={selection?.[1] ?? NOOP}
       onValuePressIn={onValuePressIn}

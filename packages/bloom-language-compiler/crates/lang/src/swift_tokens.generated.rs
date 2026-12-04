@@ -36,6 +36,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("borderEdge", &[("all", "all"), ("top", "top"), ("bottom", "bottom"), ("leading", "leading"), ("trailing", "trailing"), ("left", "left"), ("right", "right")]),
     ("borderStyle", &[("solid", "solid"), ("dashed", "dashed"), ("dotted", "dotted")]),
     ("borderWidth", &[("hairline", "hairline"), ("thin", "thin"), ("thick", "thick")]),
+    ("bottomBarStyle", &[("glass", "glass"), ("bare", "bare")]),
     ("buttonMaterial", &[("surface", "surface"), ("flat", "flat"), ("shared", "shared"), ("lens", "lens")]),
     ("buttonShape", &[("circle", "circle"), ("pill", "pill"), ("fit", "fit")]),
     ("buttonStyle", &[("solid", "solid"), ("subtle", "subtle"), ("outline", "outline"), ("plain", "plain"), ("glass", "glass"), ("glassProminent", "glassProminent")]),

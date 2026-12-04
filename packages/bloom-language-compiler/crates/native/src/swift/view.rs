@@ -465,7 +465,8 @@ impl Emitter<'_> {
     pub(crate) fn view_expr(&mut self, e: &Expr, indent: usize) -> String {
         let chain = unwind(e);
         let ctor = constructor(chain.base).map(str::to_string);
-        if ctor.as_deref() == Some("Composer") && !self.decls.views.contains_key("Composer")
+        if ctor.as_deref() == Some("Composer")
+            && !self.decls.views.contains_key("Composer")
             && !self.program_witnesses.is_some_and(|w| w.public_types.contains("Composer"))
         {
             return match bloom_lang::portable_composer::native_call(e) {
@@ -497,6 +498,46 @@ impl Emitter<'_> {
     }
 
     fn modifier(&mut self, name: &Ident, call: &Call, span: Span, indent: usize, own: bool) -> String {
+        if name.name == "footer" && !own && call.args.len() < 2 {
+            let bar = if let Some(content) = &call.trailing {
+                self.view_closure(content, indent)
+            } else if let Some(content) = call.args.first() {
+                format!("{{ {} }}", self.view_arg(&content.value, indent))
+            } else {
+                return self.unsupported(span, "a screen footer without content");
+            };
+            return format!("\n{}.bloomScreenFooter(placement: .inset, keyboard: .hide) {bar}", pad(indent));
+        }
+        if name.name == "footer" && !own && call.args.len() == 2 {
+            let ExprKind::Record(options) = &call.args[1].value.kind else {
+                return self.unsupported(span, "computed screen footer options");
+            };
+            let mut placement = "inset";
+            let mut keyboard = "hide";
+            let mut scroll_edge = "";
+            for option in options {
+                let RecordEntry::Field { key, value } = option else {
+                    return self.unsupported(span, "spread screen footer options");
+                };
+                let choice = match &value.kind {
+                    ExprKind::Str { parts, .. } => match parts.as_slice() {
+                        [StrPart::Text(text)] => text.as_str(),
+                        _ => return self.unsupported(value.span, "interpolated screen footer options"),
+                    },
+                    ExprKind::ImplicitMember(member) => &member.name,
+                    _ => return self.unsupported(value.span, "computed screen footer options"),
+                };
+                match (key.name.as_str(), choice) {
+                    ("placement", "inset" | "overlay") => placement = choice,
+                    ("scrollEdge", "auto") => scroll_edge = ", scrollEdge: .auto",
+                    ("scrollEdge", "none") => scroll_edge = ", scrollEdge: .none",
+                    ("keyboard", "hide" | "visible" | "follow") => keyboard = choice,
+                    _ => return self.unsupported(value.span, format!("screen footer option `{}: {choice}`", key.name)),
+                }
+            }
+            let footer = self.view_arg(&call.args[0].value, indent + 1);
+            return format!("\n{}.bloomScreenFooter(placement: .{placement}, keyboard: .{keyboard}{scroll_edge}) {{\n{}{footer}\n{}}}", pad(indent), pad(indent + 1), pad(indent));
+        }
         if name.name == "sheet" && call.args.first().is_some_and(|arg| arg.label.is_none()) {
             return self.sheet_presentation(call, span, indent);
         }
@@ -506,8 +547,15 @@ impl Emitter<'_> {
             .enumerate()
             .map(|(index, a)| {
                 let length = if name.name == "border" && index == 1 { "borderWidth" } else { &name.name };
-                let value =
-                    numeric_modifier_arg(length, &a.value).unwrap_or_else(|| self.view_arg(&a.value, indent));
+                // A conditional toolbar slot is a ViewBuilder: a missing branch draws no control.
+                let value = if matches!(name.name.as_str(), "toolbarLeading" | "toolbar" | "action")
+                    && matches!(a.value.kind, ExprKind::If(_) | ExprKind::Match(_))
+                {
+                    let body = self.view_stmt(&a.value, indent + 1);
+                    format!("Group {{\n{body}{}}}", pad(indent))
+                } else {
+                    numeric_modifier_arg(length, &a.value).unwrap_or_else(|| self.view_arg(&a.value, indent))
+                };
                 match &a.label {
                     Some(l) => format!("{}: {value}", label(&l.name)),
                     None => value,
@@ -681,6 +729,9 @@ impl Emitter<'_> {
         {
             return self.unsupported(base.span, format!("the `{name}` node"));
         }
+        if name == "AiChatShell" && !self.decls.views.contains_key(name) {
+            return self.chat_shell(call, base.span, indent);
+        }
         if name == "Menu" {
             let Some((trigger, rows)) = call.args.split_first() else {
                 return self.unsupported(base.span, "a menu without its trigger");
@@ -694,6 +745,38 @@ impl Emitter<'_> {
                 contents.push_str(&self.view_block(&rows.body, indent + 1));
             }
             return format!("BloomPlatformMenu({trigger}) {{\n{contents}{}}}", pad(indent));
+        }
+        if name == "FAB" {
+            // The leading glyph stays when an extended FAB collapses; the rest is its label.
+            let mut arguments = call.args.iter();
+            let leading = arguments.next().map(|a| self.view_arg(&a.value, indent + 1))
+                .unwrap_or_else(|| "EmptyView()".to_string());
+            let mut contents = String::new();
+            for child in arguments {
+                let _ = writeln!(contents, "{}{}", pad(indent + 1), self.view_arg(&child.value, indent + 1));
+            }
+            if let Some(children) = &call.trailing {
+                contents.push_str(&self.view_block(&children.body, indent + 1));
+            }
+            if contents.is_empty() {
+                return format!("BloomUI.FAB({leading})");
+            }
+            return format!("BloomUI.FAB({leading}) {{\n{contents}{}}}", pad(indent));
+        }
+        if matches!(name, "PageFooter" | "ToolbarGroup") {
+            let mut contents = String::new();
+            for child in &call.args {
+                let _ = writeln!(contents, "{}{}", pad(indent + 1), self.view_arg(&child.value, indent + 1));
+            }
+            if let Some(children) = &call.trailing {
+                contents.push_str(&self.view_block(&children.body, indent + 1));
+            }
+            return format!("BloomUI.{name} {{\n{contents}{}}}", pad(indent));
+        }
+        if name == "PowerSelector" {
+            let labels = ["level", "labels", "title", "onCommit"];
+            let args = call.args.iter().zip(labels).map(|(arg, label)| format!("{label}: {}", self.expr(&arg.value))).collect::<Vec<_>>();
+            return format!("PortablePowerSelector({})", args.join(", "));
         }
         if name == "Item" {
             return format!("BloomMenuItem({})", self.args(call));
@@ -765,6 +848,58 @@ impl Emitter<'_> {
     }
 
     /// Whether a view of the program takes children (a `content` prop of a builder type).
+    /// A chat shell owns views in its options. Lower those slots as views rather than
+    /// materializing a dictionary that erases their modifiers and their binding.
+    fn chat_shell(&mut self, call: &Call, span: Span, indent: usize) -> String {
+        let [content, options] = call.args.as_slice() else {
+            return self.unsupported(span, "AiChatShell needs content and named sidebar options");
+        };
+        let ExprKind::Record(fields) = &options.value.kind else {
+            return self.unsupported(options.value.span, "computed native AiChatShell options");
+        };
+        let mut args = vec![self.view_arg(&content.value, indent)];
+        let mut options = std::collections::BTreeMap::new();
+        for field in fields {
+            let RecordEntry::Field { key, value } = field else {
+                return self.unsupported(span, "spread options on AiChatShell");
+            };
+            let argument = match key.name.as_str() {
+                "sidebar" | "mobileSidebar" => format!("{{ AnyView({}) }}", self.view_arg(value, indent)),
+                "sidebarWidth" | "sidebarCollapsed" | "collapsedSidebarWidth" => self.expr(value),
+                "labels" => {
+                    let ExprKind::Record(labels) = &value.kind else {
+                        return self.unsupported(value.span, "computed native AiChatShell labels");
+                    };
+                    for field in labels {
+                        if let RecordEntry::Field { key, value } = field
+                            && key.name == "closeNavigation"
+                        {
+                            options.insert("closeLabel", self.expr(value));
+                        }
+                    }
+                    continue;
+                }
+                name => {
+                    return self.unsupported(value.span, format!("the native AiChatShell option `{name}`"));
+                }
+            };
+            options.insert(key.name.as_str(), argument);
+        }
+        for key in [
+            "sidebar",
+            "mobileSidebar",
+            "sidebarWidth",
+            "sidebarCollapsed",
+            "collapsedSidebarWidth",
+            "closeLabel",
+        ] {
+            if let Some(value) = options.get(key) {
+                args.push(format!("{key}: {value}"));
+            }
+        }
+        format!("BloomUI.AiChatShell({})", args.join(", "))
+    }
+
     fn view_has_children(&self, name: &str) -> bool {
         self.decls
             .views

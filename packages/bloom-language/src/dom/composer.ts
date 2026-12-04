@@ -1,7 +1,7 @@
-import { el, insert } from './core';
+import { el, insert, type Child } from './core';
 import type { BloomElement } from './nodes';
 import { PortableComposer, type PortableComposerProps } from './portable-composer.generated';
-import { $signal, $v, type Value } from './reactive';
+import { $signal, $v, onCleanup, type Value } from './reactive';
 
 type Options = Partial<Omit<PortableComposerProps, 'draft' | 'sendLabel' | 'stopLabel'>>;
 
@@ -12,6 +12,10 @@ export function Composer(
   options?: Value<Options>,
 ): BloomElement {
   const root: BloomElement = el('div', 'bl-composer');
+  root.addEventListener('mousedown', event => {
+    if (event.target instanceof Element && event.target.closest('button') &&
+        root.querySelector('textarea:focus')) event.preventDefault();
+  });
   type Overrides = { [K in keyof Options]: Value<Options[K]> };
   const [overrides, setOverrides] = $signal<Overrides>({});
   function read<K extends keyof Options>(key: K): Options[K] {
@@ -23,6 +27,7 @@ export function Composer(
   };
   root.$own = {
     layout: (v: Value<string>) => override('layout', v),
+    expandOnFocus: (v: Value<boolean>) => override('expandOnFocus', v),
     maxLines: (v: Value<number>) => override('maxLines', v),
     autoGrow: (v: Value<boolean>) => override('autoGrow', v),
     disabled: (v: Value<boolean> = true) => override('disabled', v),
@@ -36,6 +41,7 @@ export function Composer(
       get layout() {
         return read('layout') ?? 'chat';
       },
+      get expandOnFocus() { return read('expandOnFocus') ?? false; },
       get maxLines() {
         return read('maxLines') ?? 8;
       },
@@ -47,6 +53,8 @@ export function Composer(
       },
       sendLabel: 'Send message',
       stopLabel: 'Stop generating',
+      get accessoryLabel() { return read('accessoryLabel') ?? ''; },
+      get onAccessory() { return read('onAccessory'); },
       get disabled() {
         return read('disabled') ?? false;
       },
@@ -62,4 +70,40 @@ export function Composer(
     }),
   );
   return root;
+}
+
+/** A single editor, accessory and submit slot. CSS owns the interruptible layout animation.
+ * Only the intrinsic action geometry is observed, which also covers font scaling and Stop. */
+export function ComposerFocusLayout(editor: Child, accessory: Child, action: Child): BloomElement {
+  // Padding belongs outside the positioning box, including beside the anchored action.
+  const surface = el('div', 'bl-focus-composer-surface');
+  const root = el('div', 'bl-focus-composer');
+  surface.append(root);
+  const field = el('div', 'bl-focus-composer-field');
+  const reveal = el('div', 'bl-focus-composer-reveal');
+  const clip = el('div', 'bl-focus-composer-clip');
+  const toolbar = el('div', 'bl-focus-composer-toolbar');
+  const submit = el('div', 'bl-focus-composer-submit');
+  insert(field, editor);
+  insert(toolbar, accessory);
+  insert(submit, action);
+  // The fading row stops accepting keyboard or accessibility focus as soon as focus leaves.
+  reveal.inert = true;
+  root.addEventListener('focusin', () => { reveal.inert = false; });
+  root.addEventListener('focusout', event => {
+    if (!(event.relatedTarget instanceof globalThis.Node) || !root.contains(event.relatedTarget)) reveal.inert = true;
+  });
+  clip.append(toolbar);
+  reveal.append(clip);
+  root.append(field, reveal, submit);
+  if (typeof ResizeObserver !== 'undefined') {
+    const size = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      root.style.setProperty('--bl-composer-action-width', entry.contentRect.width + 'px');
+      root.style.setProperty('--bl-composer-action-height', entry.contentRect.height + 'px');
+    });
+    size.observe(submit);
+    onCleanup(() => size.disconnect());
+  }
+  return surface;
 }

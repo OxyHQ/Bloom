@@ -172,13 +172,61 @@ class BloomIslandPackage : BaseReactPackage(), ViewManagerOnDemandReactPackage {
   }
 
   override fun getViewManagerNames(reactContext: ReactApplicationContext): Collection<String> =
-    listOf(BloomIslandViewManager.NAME)
+    if (android.os.Build.VERSION.SDK_INT >= 34) listOf(BloomIslandViewManager.NAME, ComposerBackManager.NAME)
+    else listOf(BloomIslandViewManager.NAME)
 
   override fun createViewManager(reactContext: ReactApplicationContext, viewManagerName: String): ViewManager<in Nothing, in Nothing>? =
-    if (viewManagerName == BloomIslandViewManager.NAME) BloomIslandViewManager() else null
+    when {
+      viewManagerName == BloomIslandViewManager.NAME -> BloomIslandViewManager()
+      android.os.Build.VERSION.SDK_INT >= 34 && viewManagerName == ComposerBackManager.NAME -> ComposerBackManager()
+      else -> null
+    }
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<in Nothing, in Nothing>> =
-    listOf(BloomIslandViewManager())
+    if (android.os.Build.VERSION.SDK_INT >= 34) listOf(BloomIslandViewManager(), ComposerBackManager())
+    else listOf(BloomIslandViewManager())
+}
+
+/** An embedded composer uses the same Android IME gesture as a compiled Composer.
+ * Its existing Yoga frame hosts the editor. Insets drive layout on the UI thread. */
+@androidx.annotation.RequiresApi(34)
+private class ComposerBackFrame(context: ThemedReactContext) :
+    com.facebook.react.views.view.ReactViewGroup(context) {
+  var editing = false
+    set(value) { field = value; syncOwner() }
+  private val owner = so.oxy.bloom.ui.ComposerImeBackController(this, onFinished = { committed ->
+    if (committed && editing) findFocus()?.clearFocus()
+  })
+  init {
+    setOnApplyWindowInsetsListener { _, insets -> syncOwner(); insets }
+    setWindowInsetsAnimationCallback(object : android.view.WindowInsetsAnimation.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+      override fun onProgress(insets: android.view.WindowInsets, running: MutableList<android.view.WindowInsetsAnimation>) = insets
+      override fun onEnd(animation: android.view.WindowInsetsAnimation) {
+        if (animation.typeMask and android.view.WindowInsets.Type.ime() != 0) syncOwner(settled = true)
+      }
+    })
+  }
+  private fun syncOwner(settled: Boolean = false) {
+    if (!editing || !isAttachedToWindow || !hasWindowFocus() || findFocus()?.onCheckIsTextEditor() != true) {
+      owner.disconnect()
+      return
+    }
+    // Target insets may already be hidden while the user still holds the gesture.
+    // A focus change or the settled IME endpoint releases the owner.
+    if ((rootWindowInsets?.getInsets(android.view.WindowInsets.Type.ime())?.bottom ?: 0) > 0) owner.connect()
+    else if (settled) owner.disconnect()
+  }
+  override fun onAttachedToWindow() { super.onAttachedToWindow(); syncOwner() }
+  override fun onDetachedFromWindow() { owner.disconnect(); super.onDetachedFromWindow() }
+  override fun onWindowFocusChanged(focus: Boolean) { super.onWindowFocusChanged(focus); syncOwner() }
+}
+
+@androidx.annotation.RequiresApi(34)
+private class ComposerBackManager : ViewGroupManager<ComposerBackFrame>() {
+  override fun getName() = NAME
+  override fun createViewInstance(context: ThemedReactContext) = ComposerBackFrame(context)
+  @ReactProp(name = "editing") fun setEditing(view: ComposerBackFrame, value: Boolean) { view.editing = value }
+  companion object { const val NAME = "BloomComposerBackFrame" }
 }
 
 /**

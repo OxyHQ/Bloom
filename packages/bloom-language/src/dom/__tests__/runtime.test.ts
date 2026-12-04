@@ -237,6 +237,24 @@ describe('signals', () => {
 });
 
 describe('branches and lists', () => {
+  test('unmounts the active arm before children read a cleared selection', async () => {
+    const [selection, select] = $signal<{ id: string } | undefined>({ id: 'first' });
+    const parent = host();
+    mount(() => {
+      const item = $derive(selection);
+      return $switch(() => item() ? 0 : 1, [
+        () => Text($r(() => item()!.id)),
+        () => Text('empty'),
+      ]);
+    }, parent);
+    select({ id: 'second' });
+    await flush();
+    expect(parent.textContent).toBe('second');
+    select(undefined);
+    await flush();
+    expect(parent.textContent).toBe('empty');
+  });
+
   test('a branch is built again only when its arm changes, and its effects go with it', async () => {
     const [n, setN] = $signal(1);
     const built: string[] = [];

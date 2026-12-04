@@ -2,29 +2,55 @@
 //! standalone runtimes. Unsupported host integrations are diagnosed at their source.
 use crate::ast::*;
 
-pub const OPTIONS: &[&str] =
-    &["layout", "autoGrow", "maxLines", "placeholder", "disabled", "busy", "onSubmit", "onStop"];
+pub const OPTIONS: &[&str] = &[
+    "layout",
+    "expandOnFocus",
+    "autoGrow",
+    "maxLines",
+    "placeholder",
+    "disabled",
+    "busy",
+    "onSubmit",
+    "onStop",
+    "accessoryLabel",
+    "onAccessory",
+];
 
-pub fn option_fields(call: &Call) -> Result<&[Arg], String> {
-    let Some(first) = call.args.first() else {
-        return Err("a draft binding is required".into());
-    };
+pub fn option_fields(call: &Call) -> Result<Vec<(&str, &Expr)>, String> {
+    let Some(first) = call.args.first() else { return Err("a draft binding is required".into()) };
     if first.label.is_some() || call.args.len() > 2 {
         return Err("expected a draft binding and an optional options record".into());
     }
-    let Some(options) = call.args.get(1) else {
-        return Ok(&[]);
+    let Some(options) = call.args.get(1) else { return Ok(Vec::new()) };
+    let fields = match &options.value.kind {
+        ExprKind::Record(record) => record
+            .iter()
+            .map(|entry| match entry {
+                RecordEntry::Field { key, value } => Ok((key.name.as_str(), value)),
+                _ => Err("spread options in a standalone composer".to_string()),
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        ExprKind::Call(record) => record
+            .args
+            .iter()
+            .map(|field| {
+                field
+                    .label
+                    .as_ref()
+                    .map(|key| (key.name.as_str(), &field.value))
+                    .ok_or_else(|| "expected named composer options".to_string())
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        _ => {
+            return Err("use the field modifiers or an inline options record in a standalone composer".into());
+        }
     };
-    let ExprKind::Call(record) = &options.value.kind else {
-        return Err("use the field modifiers or an inline options record in a standalone composer".into());
-    };
-    for field in &record.args {
-        let name = field.label.as_ref().map(|x| x.name.as_str()).unwrap_or("");
-        if !OPTIONS.contains(&name) {
+    for (name, _) in &fields {
+        if !OPTIONS.contains(name) {
             return Err(format!("the standalone Composer option `{name}`"));
         }
     }
-    Ok(&record.args)
+    Ok(fields)
 }
 
 fn argument(name: &str, value: Expr) -> Arg {
@@ -52,6 +78,7 @@ pub fn native_call(original: &Expr) -> Result<Expr, String> {
     let defaults = [
         ("layout", string("chat")),
         ("autoGrow", ExprKind::Bool(true)),
+        ("expandOnFocus", ExprKind::Bool(false)),
         ("maxLines", ExprKind::Int(8)),
         ("placeholder", string("Message")),
         ("sendLabel", string("Send message")),
@@ -60,17 +87,19 @@ pub fn native_call(original: &Expr) -> Result<Expr, String> {
         ("busy", ExprKind::Bool(false)),
         ("onSubmit", ExprKind::None),
         ("onStop", ExprKind::None),
+        ("accessoryLabel", string("")),
+        ("onAccessory", ExprKind::None),
     ];
     let fields = option_fields(base)?;
     let mut args = vec![argument("draft", base.args[0].value.clone())];
     args.extend(defaults.into_iter().map(|(name, kind)| {
         argument(
             name,
-            fields
-                .iter()
-                .find(|a| a.label.as_ref().is_some_and(|l| l.name == name))
-                .map(|a| a.value.clone())
-                .unwrap_or(Expr { id: ExprId(u32::MAX), kind, span }),
+            fields.iter().find_map(|(key, value)| (*key == name).then(|| (*value).clone())).unwrap_or(Expr {
+                id: ExprId(u32::MAX),
+                kind,
+                span,
+            }),
         )
     }));
     let mut outside = Vec::new();

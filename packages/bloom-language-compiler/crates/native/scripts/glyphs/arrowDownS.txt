@@ -1,0 +1,1 @@
+The chevron of a disclosure control that opens below its label.

@@ -398,10 +398,7 @@ pub fn write_routes(build: &Path, std_routing: &str, table: &Table) -> Result<St
 /// The tab bar's glyph for a tab, and its filled shape when Bloom's set has one.
 fn tab_icons(tab: &Tab) -> (String, Option<String>) {
     let icon = bloom_lang::bloomui::icon_component(&tab.icon);
-    let fill = icon
-        .strip_suffix("Line")
-        .map(|base| format!("{base}Fill"))
-        .filter(|f| bloom_lang::bloomui::icon_exists(f));
+    let fill = bloom_lang::bloomui::selected_tab_glyph(&icon);
     (icon, fill)
 }
 

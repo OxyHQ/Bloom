@@ -11,7 +11,7 @@ import com.facebook.react.views.view.ReactViewGroup
 import com.facebook.react.views.view.ReactViewManager
 
 /** The child draws the sibling BlurTarget's RenderNode; only this header-sized layer is masked. */
-internal class ProgressiveBlurMask(context: ThemedReactContext) : ReactViewGroup(context) {
+internal open class ProgressiveBlurMask(context: ThemedReactContext) : ReactViewGroup(context) {
   private val mask = Paint().apply { blendMode = BlendMode.DST_IN }
   var fromBottom = false
     set(value) {
@@ -34,16 +34,18 @@ internal class ProgressiveBlurMask(context: ThemedReactContext) : ReactViewGroup
     if (h != oldh) updateMask()
   }
 
+  protected open fun drawBand(canvas: Canvas) { super.dispatchDraw(canvas) }
+
   override fun dispatchDraw(canvas: Canvas) {
     if (width == 0 || height == 0) return
     val layer = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
-    super.dispatchDraw(canvas)
+    drawBand(canvas)
     canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), mask)
     canvas.restoreToCount(layer)
   }
 }
 
-internal class ProgressiveBlurMaskManager : ReactViewManager() {
+internal open class ProgressiveBlurMaskManager : ReactViewManager() {
   override fun getName() = "BloomProgressiveBlurMaskV1"
   override fun createViewInstance(context: ThemedReactContext): ReactViewGroup = ProgressiveBlurMask(context)
 
@@ -51,4 +53,16 @@ internal class ProgressiveBlurMaskManager : ReactViewManager() {
   fun setFromBottom(view: ReactViewGroup, value: Boolean) {
     (view as ProgressiveBlurMask).fromBottom = value
   }
+}
+
+internal class ProgressiveSiblingBlurManager : com.facebook.react.uimanager.SimpleViewManager<ProgressiveSiblingBlur>() {
+  override fun getName() = "BloomProgressiveSiblingBlurV2"
+  override fun createViewInstance(context: ThemedReactContext) = ProgressiveSiblingBlur(context)
+  @ReactProp(name = "fromBottom") fun setEdge(view: ProgressiveSiblingBlur, value: Boolean) { view.fromBottom = value }
+  @ReactProp(name = "sourceId", defaultInt = android.view.View.NO_ID)
+  fun setSource(view: ProgressiveSiblingBlur, id: Int) { view.sourceId = id }
+  @ReactProp(name = "underlayId", defaultInt = android.view.View.NO_ID)
+  fun setUnderlay(view: ProgressiveSiblingBlur, id: Int) { view.underlayId = id }
+  @ReactProp(name = "radiusPx")
+  fun setRadius(view: ProgressiveSiblingBlur, value: Float) { view.radius = value }
 }

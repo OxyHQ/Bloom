@@ -1,0 +1,20 @@
+/// A quick choice above the composer. The owner decides when the selector appears.
+public struct PortablePowerSelector: View {
+  @Binding var level: Int
+  let labels: [String]
+  let title: String
+  let onCommit: () -> Void
+
+  var body: some View {
+    VStack(alignment: .center, spacing: "30") {
+      if !labels.isEmpty {
+        HStack(alignment: .center, spacing: .xs) {
+          if !title.isEmpty { Text(title).font(.title1).weight(.semibold).foreground(.foreground) }
+          Text(labels[min(max(level, 0), labels.count - 1)]).font(.title1).weight(.semibold).foreground(.muted)
+        }
+      }
+      DetentTrack($level, labels, onCommit)
+        .foreground(.primary).label(title)
+    }.padding(.horizontal, "28").frame(width: .full)
+  }
+}

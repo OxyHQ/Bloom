@@ -27,6 +27,8 @@ fn compiled_library_preserves_composer_options_and_honors_the_requested_renderer
         "Composer([draft, setDraft]",
         ".autoGrow(grow)",
         ".autoGrow(false)",
+        ".expandOnFocus(grow)",
+        "expandOnFocus: true",
         "layout: \"pill\"",
         "layout: \"chat\"",
         "onSubmit: send",
@@ -39,7 +41,14 @@ fn compiled_library_preserves_composer_options_and_honors_the_requested_renderer
     assert!(dom.status.success(), "{}", String::from_utf8_lossy(&dom.stderr));
     let js = std::fs::read_to_string(target.join("dom/Sources/Screen/Screen.ts")).unwrap();
     assert!(js.contains("@oxy.so/bloom-language/dom") && !js.contains("from \"react\""));
-    for text in ["m$maxLines", "m$onSubmit", "m$layout", "m$autoGrow", "Composer([draft, setDraft]"] {
+    for text in [
+        "m$expandOnFocus",
+        "m$maxLines",
+        "m$onSubmit",
+        "m$layout",
+        "m$autoGrow",
+        "Composer([draft, setDraft]",
+    ] {
         assert!(js.contains(text), "{text} missing from {js}");
     }
 

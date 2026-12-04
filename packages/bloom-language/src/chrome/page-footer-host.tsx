@@ -22,6 +22,7 @@ export function PageFooterHost({
   const toolbar = values.toolbar as readonly Child[] | undefined;
   const ignores = values.ignoresSafeArea as boolean | undefined;
   const props: PageFooterProps = defined({
+    variant: values.presentation === 'floating' ? 'floating' : undefined,
     actions: toolbar && toolbar.length > 0 ? render(toolbar) : undefined,
     position: values.pinning as FooterPinning | undefined,
     scrim: values.scrollEdge as ScrollEdge | undefined,

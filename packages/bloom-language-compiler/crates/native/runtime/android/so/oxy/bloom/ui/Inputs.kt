@@ -81,6 +81,76 @@ import kotlin.math.roundToInt
 /** `.keyboard()`: the keyboard a text input asks for (React Native's `keyboardType`). */
 enum class Keyboard { default, emailAddress, numeric, numberPad, decimalPad, phonePad, url, webSearch }
 
+/** The header and its search share presentation while the text remains the caller's binding. */
+internal val LocalHeaderSearch = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+@Composable
+fun Search(
+  text: Binding<String>,
+  modifier: Modifier = Modifier,
+  placeholder: String? = null,
+  label: String? = null,
+  collapsible: Boolean = false,
+  presented: Binding<Boolean>? = null,
+  disabled: Boolean = false,
+  onSubmit: (() -> Unit)? = null,
+  onClearText: (() -> Unit)? = null,
+  submitLabel: SubmitLabel = SubmitLabel.search,
+  focused: Binding<Boolean>? = null,
+) {
+  val header = LocalHeaderSearch.current
+  val local = header ?: androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+  val open = collapsible && (presented?.value ?: local.value)
+  if (header != null && presented != null) androidx.compose.runtime.SideEffect { header.value = open }
+  val change: (Boolean) -> Unit = { value -> if (presented != null) presented.set(value) else local.value = value }
+  val searchName = label ?: androidx.compose.ui.res.stringResource(android.R.string.search_go)
+  val cancel = androidx.compose.ui.res.stringResource(android.R.string.cancel)
+  val trigger = remember { FocusRequester() }
+  var restore by remember { mutableStateOf(false) }
+  val dismiss = { restore = true; change(false) }
+  androidx.activity.compose.BackHandler(open) { dismiss() }
+  if (collapsible && !open) {
+    Box(modifier.focusRequester(trigger)) { HeaderIconButton(Icons.search, searchName, !disabled) { change(true) } }
+    if (restore) LaunchedEffect(Unit) { trigger.requestFocus(); restore = false }
+    return
+  }
+  val inFooter = LocalFloatingFooterInput.current
+  val inGroup = LocalButtonGroup.current
+  val ownsPlate = inFooter && !inGroup
+  var editing by remember { mutableStateOf(false) }
+  val focusManager = LocalFocusManager.current
+  val focusBinding = if (ownsPlate) Binding({ focused?.get() ?: editing }, { value ->
+    editing = value
+    if (focused != null && focused.get() != value) focused.set(value)
+  }) else focused
+  Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    val plate = if (ownsPlate) Modifier.weight(1f).bloomGlass(GlassValue.regular).padding(vertical = Space.xs)
+      else Modifier.weight(1f)
+    CompositionLocalProvider(LocalButtonGroup provides (inGroup || ownsPlate), LocalFooterSearchControls provides ownsPlate) {
+      Row(plate, verticalAlignment = Alignment.CenterVertically) {
+        if (open && !ownsPlate) HeaderIconButton(Icons.close, cancel, dismiss)
+        TextField(
+          text, label = searchName, placeholder = placeholder ?: searchName,
+          disabled = disabled, submitLabel = submitLabel, onSubmit = onSubmit,
+          autoFocus = open, focused = focusBinding, modifier = Modifier.weight(1f),
+          icon = if (inFooter) Icons.search else null, bare = inFooter || inGroup,
+        )
+        if (!ownsPlate && text.value.isNotEmpty() && onClearText != null) {
+          HeaderIconButton(Icons.close, "Clear search query", !disabled, onClearText)
+        }
+      }
+    }
+    if (ownsPlate && editing) {
+      Spacer(Modifier.width(Space.sm))
+      HeaderIconButton(Icons.close, cancel, !disabled) {
+        if (onClearText != null) onClearText() else text.set("")
+        focusManager.clearFocus()
+        if (open) dismiss()
+      }
+    }
+  }
+}
+
 /** `.inputMode()`: the kind of text it takes; it wins over `.keyboard()`, as in React Native. */
 enum class InputMode { none, text, decimal, numeric, tel, search, email, url }
 
@@ -412,6 +482,7 @@ fun TextField(
   revealable: Boolean = false,
   secure: Boolean = false,
   modifier: Modifier = Modifier,
+  bare: Boolean = false,
 ) {
   val field = LocalFieldControl.current
   val isInvalid = invalid || field?.invalid == true
@@ -461,13 +532,21 @@ fun TextField(
     isDisabled -> palette.iconDisabled
     else -> palette.icon
   }
-  val valueStyle = inputStyle(if (size == ControlSize.xs) Font.caption1Regular else Font.bodyRegular, textColor)
+  val inPlate = bare && LocalFooterSearchControls.current
+  val valueStyle = if (inPlate) {
+    textStyleOf(Font.body, TextUnit.Unspecified).copy(color = textColor, fontFamily = BloomFonts.sans())
+  } else inputStyle(if (size == ControlSize.xs) Font.caption1Regular else Font.bodyRegular, textColor)
   val name = field?.label ?: label
   val autofill = contentType?.autofill()
     ?: if (secure && contentType == null) androidx.compose.ui.autofill.ContentType.Password else null
-  var shell = modifier.fillMaxWidth().height(h).bloomMaterial(shape, fill)
-  if (!isInvalid) shell = shell.border(1.dp, palette.restBorder, shape)
-  shell = shell.border(2.dp, ring, shape)
+  var shell = modifier.fillMaxWidth()
+  if (bare) {
+    shell = shell.heightIn(min = h)
+  } else {
+    shell = shell.height(h).bloomMaterial(shape, fill)
+    if (!isInvalid) shell = shell.border(1.dp, palette.restBorder, shape)
+    shell = shell.border(2.dp, ring, shape)
+  }
   Row(
     shell.padding(horizontal = fieldPadding(size)),
     verticalAlignment = Alignment.CenterVertically,
@@ -475,7 +554,12 @@ fun TextField(
     if (icon != null) {
       Icon(icon, IconSize.md, iconColor, Modifier.padding(end = 2.dp))
     }
-    Box(Modifier.weight(1f).fillMaxHeight().padding(start = 4.dp), contentAlignment = Alignment.CenterStart) {
+    val contentHeight = when {
+      inPlate -> Modifier.padding(vertical = Space.sm)
+      bare -> Modifier
+      else -> Modifier.fillMaxHeight()
+    }
+    Box(Modifier.weight(1f).then(contentHeight).padding(start = 4.dp), contentAlignment = Alignment.CenterStart) {
       val value = text.get()
       if (value.isEmpty() && placeholder != null) {
         BasicText(placeholder, style = valueStyle.copy(color = placeholderColor), maxLines = 1)

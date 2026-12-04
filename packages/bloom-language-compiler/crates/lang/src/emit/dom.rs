@@ -41,11 +41,20 @@ pub(crate) const NODES: &[&str] = &[
     "Toggle",
     "ScrollView",
     "Header",
+    "BottomBar",
+    "FAB",
     "Loading",
     "GroupedSection",
     "GroupedSectionItem",
     "SettingsSection",
     "SettingsSelect",
+    "DetentTrack",
+    "ComposerFocusLayout",
+    "KeyboardOverlay",
+    "AiChatShell",
+    "PowerSelector",
+    "PageFooter",
+    "ToolbarGroup",
     "Admonition",
     "Checkbox",
     "Icon",
@@ -92,6 +101,8 @@ pub(crate) fn react_std_views(file: &File) -> HashSet<String> {
 
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
 pub(crate) const MODIFIERS: &[&str] = &[
+    "navOpen",
+    "footer",
     // Layout.
     "padding",
     "margin",
@@ -179,6 +190,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onBack",
     "toolbar",
     "toolbarLeading",
+    "action",
+    "search",
+    "collapsible",
     "backLabel",
     "scrollEdge",
     "presentation",
@@ -212,6 +226,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "layout",
     "maxLines",
     "autoGrow",
+    "expandOnFocus",
     "rows",
     "autoResize",
     "multiline",
@@ -860,7 +875,11 @@ impl Emitter<'_> {
     fn dom_query(&self, l: &LetStmt) -> Option<&'static str> {
         let ExprKind::Call(call) = &l.value.kind else { return None };
         let ExprKind::Name(name) = &call.callee.kind else { return None };
-        let observe = crate::model::query_observer(name)?;
+        let observe = if name == crate::i18n::LOCALE_HOOK && !self.options.react_exports {
+            "observeLocalization"
+        } else {
+            crate::model::query_observer(name)?
+        };
         matches!(self.ck.calls.get(&l.value.id), Some(CallRes::Bloom { .. })).then_some(observe)
     }
 
@@ -1416,7 +1435,7 @@ impl Emitter<'_> {
                 ),
             );
         }
-        if matches!(res, CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_)) {
+        if matches!(res, CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_) | CallRes::Node("ToolbarGroup")) {
             self.dom_provide_chain(expr);
         }
         Some(match res {
@@ -1426,7 +1445,9 @@ impl Emitter<'_> {
                 return Some(self.dom_unsupported(call.callee.span, format!("{what} (a lazy view's)")));
             }
             CallRes::Node(ctor) => {
-                if ctor == "Composer" && let Err(reason) = crate::portable_composer::option_fields(call) {
+                if ctor == "Composer"
+                    && let Err(reason) = crate::portable_composer::option_fields(call)
+                {
                     return Some(self.dom_unsupported(call.callee.span, reason));
                 }
                 if !NODES.contains(&ctor) {
@@ -1448,11 +1469,39 @@ impl Emitter<'_> {
                 let provided = self.dom.as_ref().and_then(|d| d.provided.get(&expr.id).cloned());
                 let mut values = Vec::new();
                 for (index, arg) in call.args.iter().enumerate() {
+                    if ctor == "BottomBar" && let Some((title, route, glyph, span)) = bottom_tab(&arg.value) {
+                        self.import_name(crate::dom_runtime::GLYPHS, &glyph);
+                        let name = self.dom_import("barTab");
+                        let mut tab = Frag::at(span, format!("{name}("));
+                        tab.f(self.dom_placed(title)).s(", ").f(self.dom_placed(route)).s(", ").s(&glyph);
+                        if let Some(filled) = crate::bloomui::selected_tab_glyph(&glyph) {
+                            self.import_name(crate::dom_runtime::GLYPHS, &filled);
+                            tab.s(", ").s(&filled);
+                        }
+                        tab.s(")");
+                        values.push(tab);
+                        continue;
+                    }
                     // The glyph of a node whose first parameter is an icon (`Icon`): a value.
                     let glyph =
                         index == 0 && arg.label.is_none() && crate::bloomui::ICON_NODES.contains(&ctor);
                     let view = !glyph && holds_views(self.ck.types.get(&arg.value.id));
                     let value = match &provided {
+                        _ if ctor == "AiChatShell"
+                            && index == 1
+                            && let ExprKind::Record(fields) = &arg.value.kind =>
+                        {
+                            // Responsive slots are read independently: building both views here
+                            // would start the desktop sidebar's effects on every mobile mount.
+                            let entries = fields
+                                .iter()
+                                .map(|field| match field {
+                                    RecordEntry::Field { key, value } => self.dom_view_prop(&key.name, value),
+                                    RecordEntry::Spread(value) => self.operand(value).wrap("...", ""),
+                                })
+                                .collect::<Vec<_>>();
+                            Frag::join(entries, ", ").wrap("{ ", " }")
+                        }
                         Some(entries) if view => {
                             let (prelude, value) = self.dom_with_prelude(|this| this.dom_placed(&arg.value));
                             let provide = self.dom_import("$provide");
@@ -1630,31 +1679,32 @@ impl Emitter<'_> {
 
     /// A Bloom view's props as an object: a prop that reads something reactive, or that is a
     /// view, is a getter (`get title() { return … }`), read by the view where it uses it.
+    fn dom_view_prop(&mut self, name: &str, value: &Expr) -> Frag {
+        let lazy = !matches!(value.kind, ExprKind::Closure(_))
+            && (matches!(self.ck.types.get(&value.id), Some(Ty::View(_))) || self.dom_reactive(value));
+        if !lazy {
+            let mut out = Frag::of(format!("{}: ", prop_key(name)));
+            out.f(self.expr(value));
+            return out;
+        }
+        let (prelude, value) = self.dom_with_prelude(|this| {
+            if matches!(this.ck.types.get(&value.id), Some(Ty::View(_))) {
+                this.dom_child(value)
+            } else {
+                this.expr(value)
+            }
+        });
+        let mut out = Frag::of(format!("get {}() {{\n", prop_key(name)));
+        for line in prelude {
+            out.f(line).s("\n");
+        }
+        out.s("return ").f(value).s(";\n}");
+        out
+    }
+
     fn dom_view_props(&mut self, call: &Call, params: &[String], trailing: Option<&str>) -> Vec<Frag> {
         let mut given: Vec<(String, Frag)> = Vec::new();
         let mut next = 0;
-        let entry = |this: &mut Self, name: &str, value: &Expr| -> Frag {
-            let lazy = !matches!(value.kind, ExprKind::Closure(_))
-                && (matches!(this.ck.types.get(&value.id), Some(Ty::View(_))) || this.dom_reactive(value));
-            if !lazy {
-                let mut out = Frag::of(format!("{}: ", prop_key(name)));
-                out.f(this.expr(value));
-                return out;
-            }
-            let (prelude, value) = this.dom_with_prelude(|this| {
-                if matches!(this.ck.types.get(&value.id), Some(Ty::View(_))) {
-                    this.dom_child(value)
-                } else {
-                    this.expr(value)
-                }
-            });
-            let mut out = Frag::of(format!("get {}() {{\n", prop_key(name)));
-            for line in prelude {
-                out.f(line).s("\n");
-            }
-            out.s("return ").f(value).s(";\n}");
-            out
-        };
         for arg in &call.args {
             if arg.spread {
                 given.push((String::new(), self.dom_unsupported(arg.span, "a spread of props into a view")));
@@ -1669,7 +1719,7 @@ impl Emitter<'_> {
                     params.get(next).cloned().unwrap_or_default()
                 }
             };
-            let value = entry(self, &name, &arg.value);
+            let value = self.dom_view_prop(&name, &arg.value);
             given.push((name, value));
         }
         if let Some(closure) = &call.trailing
@@ -1739,7 +1789,7 @@ impl Emitter<'_> {
                 break;
             }
             calls.push(at.id);
-            if ENVIRONMENT_SETTERS.contains(&name.name.as_str())
+            if (ENVIRONMENT_SETTERS.contains(&name.name.as_str()) || name.name == "presentation")
                 && !self.ck.view_modifiers.contains_key(&at.id)
             {
                 setters.push((name.name.as_str(), call));
@@ -1747,10 +1797,13 @@ impl Emitter<'_> {
             // Parentheses are transparent, as they are to the checker and `dom_child`.
             at = unparen(receiver);
         }
-        if setters.is_empty() {
+        let base = at;
+        let toolbar_group = matches!(self.ck.calls.get(&base.id), Some(CallRes::Node("ToolbarGroup")));
+        let page_footer = matches!(self.ck.calls.get(&base.id), Some(CallRes::Node("PageFooter")));
+        setters.retain(|(name, _)| *name != "presentation" || page_footer);
+        if setters.is_empty() && !toolbar_group {
             return;
         }
-        let base = at;
         // Nothing is built inside a node that holds no view (`Loading().controlSize(.sm)`).
         let holds_view = |this: &Self, call: &Call| {
             call.args.iter().any(|a| holds_views(this.ck.types.get(&a.value.id)))
@@ -1776,9 +1829,21 @@ impl Emitter<'_> {
         };
         let hands_down = node_kind.is_none_or(|kind| !DISABLED_KEEPERS.contains(&kind));
         let mut entries = Vec::new();
+        if toolbar_group {
+            let env = self.dom_import("environmentValues");
+            entries.push(Frag::of(format!("[{env}.buttonStyle, \"plain\"]")));
+            entries.push(Frag::of(format!("[{env}.inputPlate, \"group\"]")));
+        }
         for (name, call) in setters.into_iter().rev() {
             let positional: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_none()).collect();
             let (key, value) = match name {
+                "presentation" => {
+                    if let Some(arg) = positional.first() {
+                        let environment = self.dom_import("footerControlEnvironment");
+                        entries.push(self.dom_placed(&arg.value).wrap(&format!("...{environment}("), ")"));
+                    }
+                    continue;
+                }
                 "environment" => {
                     let (Some(key), Some(value)) = (positional.first(), positional.get(1)) else { continue };
                     (self.expr(&key.value), self.dom_placed(&value.value))

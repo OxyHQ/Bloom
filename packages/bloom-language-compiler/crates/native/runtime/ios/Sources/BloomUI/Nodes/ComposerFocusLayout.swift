@@ -1,0 +1,74 @@
+#if canImport(SwiftUI)
+import SwiftUI
+
+private struct ComposerScope: FocusedValueKey { typealias Value = Namespace.ID }
+extension FocusedValues {
+  fileprivate var bloomComposerScope: Namespace.ID? {
+    get { self[ComposerScope.self] }
+    set { self[ComposerScope.self] = newValue }
+  }
+}
+
+/// Only the placement changes. The field, keyboard selection and submit remain in the same
+/// SwiftUI subtree when the focused item moves between the field and its toolbar.
+public struct ComposerFocusLayout<Editor: View, Accessory: View, Action: View>: View {
+  private let editor: Editor
+  private let accessory: Accessory
+  private let action: Action
+  @Namespace private var scope
+  @FocusedValue(\.bloomComposerScope) private var current
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  public init(_ editor: Editor, _ accessory: Accessory, _ action: Action) {
+    self.editor = editor
+    self.accessory = accessory
+    self.action = action
+  }
+
+  public var body: some View {
+    let active = current == scope
+    ComposerPlacement(progress: active ? 1 : 0) {
+      editor
+      accessory.opacity(active ? 1 : 0).disabled(!active)
+        .allowsHitTesting(active).accessibilityHidden(!active)
+      action
+    }
+    .clipped()
+    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: active)
+    .focusedValue(\.bloomComposerScope, scope)
+  }
+}
+
+private struct ComposerPlacement: Layout {
+  var progress: CGFloat
+  var animatableData: CGFloat {
+    get { progress }
+    set { progress = newValue }
+  }
+
+  private func measure(_ width: CGFloat?, _ children: Subviews) ->
+    (width: CGFloat, height: CGFloat, field: CGSize, accessory: CGSize, action: CGSize) {
+    let action = children[2].sizeThatFits(.unspecified)
+    let available = width ?? (children[0].sizeThatFits(.unspecified).width + action.width)
+    let fieldWidth = max(0, available - action.width * (1 - progress))
+    let field = children[0].sizeThatFits(.init(width: fieldWidth, height: nil))
+    let accessory = children[1].sizeThatFits(.init(width: max(0, available - action.width), height: nil))
+    let compact = max(field.height, action.height)
+    let expanded = field.height + max(action.height, accessory.height)
+    return (available, compact + (expanded - compact) * progress,
+            CGSize(width: fieldWidth, height: field.height), accessory, action)
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let size = measure(proposal.width, subviews)
+    return CGSize(width: size.width, height: size.height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let size = measure(bounds.width, subviews)
+    subviews[0].place(at: bounds.origin, proposal: .init(size.field))
+    subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + size.field.height), proposal: .init(size.accessory))
+    subviews[2].place(at: CGPoint(x: bounds.maxX - size.action.width, y: bounds.maxY - size.action.height), proposal: .init(size.action))
+  }
+}
+#endif

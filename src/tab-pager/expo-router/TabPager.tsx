@@ -386,7 +386,10 @@ export function TabPager({
     const focused = index === focusedPage;
     // A page the finger can bring into view: the one in front, the predictive-back
     // destination and the resting page's neighbours.
-    const reachable = focused || index === previewPage || Math.abs(index - settledPage) <= 1;
+    const reachable =
+      focused ||
+      (PagerView !== null && (index === previewPage || Math.abs(index - settledPage) <= 1));
+    const keepPainted = reachable || (PagerView !== null && page.bar && page.preload);
     return (
       <View
         key={page.name}
@@ -394,7 +397,7 @@ export function TabPager({
         collapsable={false}
         style={[styles.page, !PagerView && !focused && styles.hidden]}
       >
-        {route && descriptor && loaded.has(route.key) ? (
+        {route && descriptor && (focused || loaded.has(route.key)) ? (
           // 2 drives the page in front; 1 keeps a page laid out and painted so
           // it is real under the finger or one tap away (every preloading bar
           // page, and the reachable ones); 0 parks the rest.
@@ -404,7 +407,10 @@ export function TabPager({
           // live, so a swipe never reveals one that stopped updating.
           <Screen
             enabled
-            activityState={focused ? 2 : reachable || (page.bar && page.preload) ? 1 : 0}
+            activityState={focused ? 2 : keepPainted ? 1 : 0}
+            // With tap navigation only the focused page is drawable. Keep its peers' state
+            // without laying them out or rerendering their timelines in the background.
+            freezeOnBlur={PagerView ? undefined : true}
             shouldFreeze={!reachable}
             style={styles.page}
           >

@@ -69,6 +69,8 @@ export type TabBarTheme = {
 };
 
 export type TabBarProps = ViewProps & {
+  /** An unpainted, icon-only rail. Its labels appear above the destinations while scrubbing. */
+  appearance?: 'glass' | 'bare';
   /** Inline layout for coordinated navigation compositions. */
   embedded?: boolean;
   /** Prefer horizontal scrolling over scrub gestures when targets overflow. */

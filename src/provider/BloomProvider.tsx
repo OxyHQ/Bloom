@@ -19,6 +19,7 @@ import { BloomThemeProvider, type BloomThemeProviderProps } from '../theme';
 import { SystemStatusBar } from '../theme/SystemStatusBar';
 import { ScrollRestorationProvider } from '../scroll/context';
 import { ScreenHostContext } from '../screen/context';
+import { ScrollEdgeContext, useScrollEdge } from '../screen/scroll-edge';
 import { useEffect, useMemo } from 'react';
 import type { ScrollRouterAdapter } from '../scroll/types';
 
@@ -34,6 +35,7 @@ export function BloomProvider({
   imageResolver,
   platform,
   haptics = true,
+  scrollEdge,
   scrollAdapter = noRouterAdapter,
   back,
   locale,
@@ -49,6 +51,7 @@ export function BloomProvider({
   // around it; the application's own provider, with no `platform` of its own,
   // keeps that one rather than hiding it.
   const surroundingPlatform = usePlatformSurfaces();
+  const surroundingEdge = useScrollEdge();
   return (
     // `value` is passed unconditionally (null when unset) so toggling a resolver
     // never changes the tree shape and remounts everything below it.
@@ -119,7 +122,9 @@ export function BloomProvider({
                                   catalog={avatarCatalog}
                                 >
                                   <ScreenHostContext.Provider value={host}>
-                                    <ConnectionNoticeRoot>{children}</ConnectionNoticeRoot>
+                                    <ScrollEdgeContext.Provider value={scrollEdge ?? surroundingEdge}>
+                                      <ConnectionNoticeRoot>{children}</ConnectionNoticeRoot>
+                                    </ScrollEdgeContext.Provider>
                                   </ScreenHostContext.Provider>
                                 </AgentAvatarProvider>
                               </TabBarMinimizeProvider>

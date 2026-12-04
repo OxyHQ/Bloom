@@ -5,7 +5,7 @@ import { resolveButtonRamps } from '../button/shared';
 import { ComposerActionSlot } from './ComposerActionSlot';
 import { innerGap, outerGap } from './composer-bar.generated';
 import { dataHook } from '../styles/data-hook';
-import { ComposerPlate } from '../composer-loader/ComposerPlate';
+import { InputPlate } from '../text-field/InputPlate';
 import { Surface } from '../surface/Surface';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { useTheme } from '../theme/use-theme';
@@ -86,7 +86,7 @@ export function ChatComposerBar({
       style={[bar, style, surface && { backgroundColor: 'transparent' }]}
     >
       {surface && !renderSurface ? (
-        <ComposerPlate
+        <InputPlate
           surface={plateSurface}
           radius={typeof custom?.borderRadius === 'number' ? custom.borderRadius : radius}
           fill={fill}

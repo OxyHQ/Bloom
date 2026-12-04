@@ -7,14 +7,7 @@ import { SurfaceLevelProvider } from '../styles/surface-levels';
 import { BottomEdgeProvider } from '../layout/bottom-edge';
 import type React from 'react';
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Dimensions,
-  Platform,
-  Pressable,
-  View,
-  type LayoutChangeEvent,
-  type ViewStyle,
-} from 'react-native';
+import { Dimensions, Platform, View, type LayoutChangeEvent, type ViewStyle } from 'react-native';
 import Animated, {
   executeOnUIRuntimeSync,
   runOnJS,
@@ -88,6 +81,7 @@ import { useRoomChanged } from './use-room-changed';
 import { PanelCssContext, PanelCssLayoutContext } from './panel-layout-css';
 import { useCssShellLayout } from './shell-layout-css';
 import { usePanelInteraction } from './use-panel-interaction';
+import { DrawerBack } from './DrawerBack';
 import { Z_INDEX } from '../styles/z-index';
 import { useWindow } from '../window/use-window';
 import {
@@ -1424,6 +1418,13 @@ export function createAppShellEngine() {
       },
       [isOpen, setOpen],
     );
+    const commitBack = useCallback(() => {
+      // Android has already started the UI-thread close. Sync hit testing and
+      // the controlled state now; the completed motion releases retention.
+      revealRequested.current = 0;
+      settleSwipe(false);
+    }, [settleSwipe]);
+    const releaseClosedDrawer = useCallback(() => setDrawerHeld(false), []);
     const holdDrawer = useCallback(() => {
       if (holdDrawerWhileMoving) setDrawerHeld(true);
     }, [holdDrawerWhileMoving]);
@@ -2170,7 +2171,12 @@ export function createAppShellEngine() {
                     webReveal ? { opacity: webAmount } : veilStyle,
                   ]}
                 >
-                  <Pressable
+                  <DrawerBack
+                    open={isOpen}
+                    reveal={reveal}
+                    reducedMotion={reducedMotion}
+                    onCommit={commitBack}
+                    onClosed={releaseClosedDrawer}
                     role="button"
                     accessibilityLabel={drawerCloseLabel}
                     focusable={isOpen}

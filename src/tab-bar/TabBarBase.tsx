@@ -1,3 +1,4 @@
+import { useScrollEdge } from '../screen/scroll-edge';
 import { resolvePaintMode } from '../theme/paint';
 import { useThemeRecipe, useThemePaint } from '../theme/use-theme-paint';
 import { useSurfaceFillRecipe } from '../styles/surface-levels';
@@ -41,6 +42,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  Text,
   View,
   type GestureResponderEvent,
   type PressableStateCallbackType,
@@ -72,6 +74,7 @@ import { SurfaceLevelProvider, surfaceFillVars } from '../styles/surface-levels'
 import { setMinimized, useMinimizeState } from './context';
 import {
   BAR_MARGIN,
+  BARE_TAB,
   BLUR_BLEED,
   EXPANDED_HEIGHT,
   HIGHLIGHT_EXPANDED,
@@ -102,6 +105,7 @@ import { useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
  * its own `isFocused` for tinting and has no highlight to drive).
  */
 type BarContextValue = {
+  bare: boolean;
   scrollable: boolean;
   collapseActive: boolean;
   expand: () => void;
@@ -208,6 +212,7 @@ function TabBarBody({
   onIndexLongPress,
   onIndexPressIn,
   theme: themeOverrides,
+  appearance = 'glass',
   haptics = true,
   blur = true,
   maxWidth,
@@ -220,6 +225,9 @@ function TabBarBody({
   ...viewProps
 }: TabBarBodyProps) {
   const insets = useCssSafeAreaInsets(useSafeAreaInsets());
+  const bare = appearance === 'bare';
+  const railHeight = bare ? BARE_TAB.railHeight : EXPANDED_HEIGHT;
+  const highlightHeight = bare ? BARE_TAB.highlightHeight : HIGHLIGHT_EXPANDED;
   const [containerWidth, setContainerWidth] = useState(0);
   const minimized = useMinimizeState();
   const sourceProgress = minimizeProgress ?? minimized.progress;
@@ -232,6 +240,7 @@ function TabBarBody({
     activeIndex != null &&
     activeIndex >= 0 &&
     activeIndex < tabCount;
+  const transparentEdge = useScrollEdge() === 'none';
   const reducedMotion = usePrefersReducedMotion();
   const foldedProgress = useDerivedValue(() => {
     const amount = reducedMotion ? Number(sourceProgress.value > 0.01) : sourceProgress.value;
@@ -294,11 +303,15 @@ function TabBarBody({
   // mirrors to; react-native-web reads that from a `dir` prop, not `<html>`.
   const dirProps = useDirectionProps();
   const layer = useSurfaceLayer();
-  const theme = useTabBarTheme(themeOverrides);
+  const theme = useTabBarTheme(themeOverrides, bare);
   const parentRecipe = useSurfaceFillRecipe();
   const recipe = useThemeRecipe(
     (palette, documentMode, documentPreset) => {
-      const modeTheme = resolveTabBarTheme(palette.colors, themeOverrides);
+      const modeTheme = resolveTabBarTheme(
+        palette.colors,
+        themeOverrides,
+        bare ? (palette.isDark ? 'dark' : 'light') : undefined,
+      );
       return {
         theme: modeTheme,
         material: resolveSurfaceMaterial({
@@ -307,12 +320,14 @@ function TabBarBody({
         }),
       };
     },
-    [themeOverrides, parentRecipe],
+    [themeOverrides, parentRecipe, bare],
   );
-  const publishedFill = resolveSurfaceMaterial({
-    fill: theme.blurTint,
-    parentFill: layer.parentFill,
-  }).publishedFill;
+  const publishedFill = bare
+    ? layer.parentFill
+    : resolveSurfaceMaterial({
+        fill: theme.blurTint,
+        parentFill: layer.parentFill,
+      }).publishedFill;
   const impact = useHaptics();
 
   // The pill's OUTER width (the box the animated minimize inset is applied
@@ -330,7 +345,8 @@ function TabBarBody({
   const minimizeInset = embedded
     ? 0
     : Math.min(MINIMIZED_INSET, Math.max(0, (availableWidth - tabCount * 44 - ROW_PAD_H * 2) / 2));
-  const contentWidth = tabCount * MAX_EXPANDED_ITEM_WIDTH + ROW_PAD_H * 2;
+  const contentWidth =
+    tabCount * (bare ? BARE_TAB.cellWidth : MAX_EXPANDED_ITEM_WIDTH) + ROW_PAD_H * 2;
   const barOuterWidth = Math.min(availableWidth, contentWidth, maxWidth ?? Infinity);
 
   // Picker-style tick while the highlight crosses tab boundaries mid-drag.
@@ -577,12 +593,12 @@ function TabBarBody({
   // `ZoomableMediaGallery`. Do NOT strip these.
   // The bar's material: the native lens behind the items where the device has it, else the shared
   // surface. The bar floats over the content, so the window draws its lens.
-  const lensFrame = useLensFrame(true, BAR_LENS_HOST);
+  const lensFrame = useLensFrame(!bare, BAR_LENS_HOST);
   const barStyle = useAnimatedStyle(() => {
     const height = interpolate(
       progress.value,
       [0, 1],
-      [EXPANDED_HEIGHT, MINIMIZED_HEIGHT],
+      [railHeight, MINIMIZED_HEIGHT],
       Extrapolation.CLAMP,
     );
     // Revolut-style: the pill shrinks in both dimensions.
@@ -600,7 +616,7 @@ function TabBarBody({
     // the shorthand — so this only bites inside a mapper.
     const inset = interpolate(progress.value, [0, 1], [0, minimizeInset], Extrapolation.CLAMP);
     return { height, marginLeft: inset, marginRight: inset };
-  }, [progress, minimizeInset]);
+  }, [progress, minimizeInset, railHeight]);
 
   // The capsule shape lives on the surface itself; clipping it with a parent
   // mask would also clip its shadow and rim.
@@ -608,11 +624,11 @@ function TabBarBody({
     const height = interpolate(
       progress.value,
       [0, 1],
-      [EXPANDED_HEIGHT, MINIMIZED_HEIGHT],
+      [railHeight, MINIMIZED_HEIGHT],
       Extrapolation.CLAMP,
     );
     return { borderRadius: height / 2 };
-  }, [progress, minimizeInset]);
+  }, [progress, minimizeInset, railHeight]);
 
   // One shared highlight that slides between tabs (transform-only → GPU). All
   // geometry derives from shared values, never from layout callbacks.
@@ -620,13 +636,13 @@ function TabBarBody({
     const barHeight = interpolate(
       progress.value,
       [0, 1],
-      [EXPANDED_HEIGHT, MINIMIZED_HEIGHT],
+      [railHeight, MINIMIZED_HEIGHT],
       Extrapolation.CLAMP,
     );
     const height = interpolate(
       progress.value,
       [0, 1],
-      [HIGHLIGHT_EXPANDED, HIGHLIGHT_MINIMIZED],
+      [highlightHeight, HIGHLIGHT_MINIMIZED],
       Extrapolation.CLAMP,
     );
     const sideInset = interpolate(progress.value, [0, 1], [0, minimizeInset], Extrapolation.CLAMP);
@@ -634,9 +650,10 @@ function TabBarBody({
     // note where it is computed.
     const barWidth = barOuterWidth - sideInset * 2;
     const itemWidth = (barWidth - ROW_PAD_H * 2) / tabCount;
+    const width = bare ? Math.min(itemWidth, BARE_TAB.highlightWidth) : itemWidth;
     return {
       height,
-      width: itemWidth,
+      width,
       borderRadius: height / 2,
       top: (barHeight - height) / 2,
       // With no selection there is nothing to highlight, and the capsule has to
@@ -644,9 +661,22 @@ function TabBarBody({
       // out-of-range one is a real place — one item-width to the LEFT of the
       // first tab, i.e. half outside the pill — not an absence.
       opacity: IS_WEB ? 1 : highlightOpacity.value,
-      transform: [{ translateX: dir * (ROW_PAD_H + itemWidth * slideIndex.value) }],
+      transform: [
+        { translateX: dir * (ROW_PAD_H + itemWidth * slideIndex.value + (itemWidth - width) / 2) },
+      ],
     };
-  }, [progress, slideIndex, highlightOpacity, barOuterWidth, tabCount, minimizeInset, dir]);
+  }, [
+    progress,
+    slideIndex,
+    highlightOpacity,
+    barOuterWidth,
+    tabCount,
+    minimizeInset,
+    dir,
+    bare,
+    railHeight,
+    highlightHeight,
+  ]);
 
   // Flex owns the folding highlight just as it owns the destination cells.
   // No measured positions or React render is needed during the motion.
@@ -676,16 +706,18 @@ function TabBarBody({
       height: interpolate(
         progress.value,
         [0, 1],
-        [HIGHLIGHT_EXPANDED, HIGHLIGHT_MINIMIZED],
+        [highlightHeight, HIGHLIGHT_MINIMIZED],
         Extrapolation.CLAMP,
       ),
     }),
-    [progress],
+    [progress, highlightHeight],
   );
 
   // Shared with `useTabBarFootprint`, so a consumer accounting for the bar in
   // its own layout can never drift from where the bar actually sits.
-  const bottomOffset = embedded ? 0 : windowEdgeGap(insets.bottom);
+  const bottomOffset = embedded
+    ? 0
+    : windowEdgeGap(insets.bottom) + (bare ? BARE_TAB.bottomGap : 0);
 
   // Publish what the bar occupies so anything else at this edge stacks above it
   // rather than behind it. Same number `useTabBarFootprint` reports, derived from
@@ -693,7 +725,7 @@ function TabBarBody({
   // where the bar actually sits. The EXPANDED height on purpose: the bar
   // minimizes on scroll and re-expands, so claiming the minimized height would
   // drop a FAB onto the pill the moment the user scrolled back up.
-  useClaimBottomEdge(embedded ? 0 : bottomOffset + EXPANDED_HEIGHT);
+  useClaimBottomEdge(embedded ? 0 : bottomOffset + railHeight);
 
   // How centring and the animated inset compose: centring is STATIC and belongs
   // to the wrap, the inset stays ANIMATED on the pill inside it. The wrap is
@@ -713,6 +745,7 @@ function TabBarBody({
       : { width: barOuterWidth, alignSelf: 'center' };
   const barContext = useMemo(
     () => ({
+      bare,
       scrollable: scrollable || collapseActive,
       collapseActive,
       expand,
@@ -729,6 +762,7 @@ function TabBarBody({
       pressInIndex: onIndexPressIn ? pressInIndex : undefined,
     }),
     [
+      bare,
       scrollable,
       collapseActive,
       expand,
@@ -765,12 +799,14 @@ function TabBarBody({
               foldingHighlightStyle,
             ]}
           >
-            <SurfacePaint
-              fill={recipe.paint.theme.highlight}
-              radius={borderRadius.full}
-              composite
-              backing={publishedFill}
-            />
+            <View style={bare ? styles.bareFoldHighlight : StyleSheet.absoluteFill}>
+              <SurfacePaint
+                fill={recipe.paint.theme.highlight}
+                radius={borderRadius.full}
+                composite
+                backing={publishedFill}
+              />
+            </View>
           </Animated.View>
           <Animated.View style={[{ flexBasis: 0 }, trailingFoldStyle]} />
         </View>
@@ -794,18 +830,22 @@ function TabBarBody({
           collapseActive ? [{ alignItems: 'stretch' }, foldingRowStyle] : undefined,
         ]}
       >
-        <SurfaceLevelProvider
-          level={layer.level}
-          fill={publishedFill}
-          fillModes={{
-            light: recipe.light.material.publishedFill,
-            dark: recipe.dark.material.publishedFill,
-            resolvePreset: (preset, mode) =>
-              recipe.resolvePreset(preset, mode).material.publishedFill,
-          }}
-        >
+        {bare ? (
           <BarContext.Provider value={barContext}>{children}</BarContext.Provider>
-        </SurfaceLevelProvider>
+        ) : (
+          <SurfaceLevelProvider
+            level={layer.level}
+            fill={publishedFill}
+            fillModes={{
+              light: recipe.light.material.publishedFill,
+              dark: recipe.dark.material.publishedFill,
+              resolvePreset: (preset, mode) =>
+                recipe.resolvePreset(preset, mode).material.publishedFill,
+            }}
+          >
+            <BarContext.Provider value={barContext}>{children}</BarContext.Provider>
+          </SurfaceLevelProvider>
+        )}
       </Animated.View>
     </>
   );
@@ -828,7 +868,7 @@ function TabBarBody({
           rect — that exists to do nothing. Stays full-bleed under `maxWidth`:
           it is the screen-edge scrim content dissolves into, not part of the
           pill. */}
-      {!embedded && blur !== false && (
+      {!transparentEdge && !embedded && blur !== false && (
         <Blur
           direction="bottom"
           intensity={typeof blur === 'object' ? blur.intensity : undefined}
@@ -837,7 +877,7 @@ function TabBarBody({
             left: 0,
             right: 0,
             bottom: 0,
-            height: bottomOffset + EXPANDED_HEIGHT + BLUR_BLEED,
+            height: bottomOffset + railHeight + BLUR_BLEED,
           }}
         />
       )}
@@ -852,8 +892,15 @@ function TabBarBody({
         ]}
       >
         <OptionalGesture enabled={!scrollable && !collapseActive} gesture={gesture}>
-          <Animated.View style={[barStyle, surfaceFillVars(recipe.paint.material.publishedFill)]}>
-            {lensFrame.lens ? (
+          <Animated.View
+            style={[
+              barStyle,
+              bare ? undefined : surfaceFillVars(recipe.paint.material.publishedFill),
+            ]}
+          >
+            {bare ? (
+              barContent
+            ) : lensFrame.lens ? (
               withLens(lensFrame, <View style={styles.lensContent}>{barContent}</View>, {
                 jelly: BAR_JELLY,
                 floating: true,
@@ -882,6 +929,34 @@ interface TabBarButtonBodyProps extends TabBarButtonProps {
 /** One tab trigger: icon + label that fades out when the bar minimizes. */
 /** Stable identity: a new array each render would re-send the actions to the OS. */
 const ACTIVATE_ACTIONS = [{ name: 'activate' as const }];
+
+function ScrubTitle({ label, index, bar }: { label: string; index: number; bar: BarContextValue }) {
+  const { isDragging, slideIndex } = bar;
+  const colors = useThemePaint();
+  const visible = useAnimatedStyle(
+    () => ({
+      opacity: isDragging.value && Math.round(slideIndex.value) === index ? 1 : 0,
+    }),
+    [isDragging, slideIndex, index],
+  );
+  return (
+    <Animated.View
+      pointerEvents="none"
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+      style={[styles.scrubTitle, visible]}
+    >
+      <Text
+        numberOfLines={1}
+        style={[styles.scrubTitleText, { backgroundColor: colors.text, color: colors.background }]}
+      >
+        {label}
+      </Text>
+    </Animated.View>
+  );
+}
 
 function TabBarButtonBody({
   Glyph,
@@ -986,12 +1061,13 @@ function TabBarButtonBody({
   // Height is animated EXPLICITLY (not derived from children) so the icon stays
   // perfectly centered every frame — layout-driven sizing lags a frame behind
   // UI-thread animation.
+  const bareButton = bar?.bare === true;
   const boxStyle = useAnimatedStyle(
     () => ({
       height: interpolate(
         progress.value,
         [0, 1],
-        [HIGHLIGHT_EXPANDED, HIGHLIGHT_MINIMIZED],
+        [bareButton ? BARE_TAB.highlightHeight : HIGHLIGHT_EXPANDED, HIGHLIGHT_MINIMIZED],
         Extrapolation.CLAMP,
       ),
       // The icon and label centred in the expanded pill, the icon alone in the minimized one.
@@ -1002,7 +1078,7 @@ function TabBarButtonBody({
         Extrapolation.CLAMP,
       ),
     }),
-    [progress],
+    [progress, bareButton],
   );
 
   return (
@@ -1087,13 +1163,20 @@ function TabBarButtonBody({
         typeof style === 'function'
           ? (state: PressableStateCallbackType) => [
               styles.button,
+              bar?.bare && styles.bareButton,
               style(state),
               collapseActive ? foldStyle : undefined,
             ]
-          : [styles.button, style, collapseActive ? foldStyle : undefined]
+          : [
+              styles.button,
+              bar?.bare && styles.bareButton,
+              style,
+              collapseActive ? foldStyle : undefined,
+            ]
       }
     >
-      <Animated.View style={[styles.itemBox, boxStyle]}>
+      {bar?.bare && <ScrubTitle bar={bar} label={item.label} index={index} />}
+      <Animated.View style={[styles.itemBox, boxStyle, bar?.bare && styles.iconOnly]}>
         {/* Inactive glyph underneath, active glyph crossfading on top. `active`
             tells each layer which one it is, so an item with an `activeIcon`
             crossfades between two different nodes and not just two tints. */}
@@ -1104,18 +1187,20 @@ function TabBarButtonBody({
           </Animated.View>
         </View>
         {/* Fades out and is clipped by the shrinking box — no layout anim. */}
-        <Animated.Text
-          numberOfLines={1}
-          style={[
-            styles.label,
-            labelStyle,
-            Platform.OS === 'web' && !hydrated
-              ? { color: focused ? paintTheme.activeTint : paintTheme.inactiveTint }
-              : undefined,
-          ]}
-        >
-          {item.label}
-        </Animated.Text>
+        {!bar?.bare && (
+          <Animated.Text
+            numberOfLines={1}
+            style={[
+              styles.label,
+              labelStyle,
+              Platform.OS === 'web' && !hydrated
+                ? { color: focused ? paintTheme.activeTint : paintTheme.inactiveTint }
+                : undefined,
+            ]}
+          >
+            {item.label}
+          </Animated.Text>
+        )}
       </Animated.View>
     </AnimatedPressable>
   );
@@ -1171,6 +1256,29 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  bareFoldHighlight: {
+    width: '100%',
+    maxWidth: BARE_TAB.highlightWidth,
+    alignSelf: 'center',
+    height: '100%',
+  },
+  bareButton: { overflow: 'visible', alignSelf: 'stretch' },
+  iconOnly: { paddingTop: 0, justifyContent: 'center' },
+  scrubTitle: {
+    position: 'absolute',
+    bottom: '100%',
+    marginBottom: 8,
+    width: 160,
+    alignItems: 'center',
+  },
+  scrubTitleText: {
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 16,
+    overflow: 'hidden',
+    fontSize: 13,
+    fontWeight: '600',
   },
   itemBox: {
     alignSelf: 'stretch',

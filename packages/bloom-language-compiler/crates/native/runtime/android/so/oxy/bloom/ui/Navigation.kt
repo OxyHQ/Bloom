@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -523,4 +524,27 @@ private fun barItem(title: String, icon: String): BarItem {
   }
   val (line, fill) = Icons.named(icon)
   return BarItem(title, line, fill)
+}
+
+/** An embedded navigation bar sharing the capsule, gesture and tab descriptors of NavigationStack. */
+@Composable
+fun BottomBar(tabs: List<Tab<String>>, selection: so.oxy.bloom.std.Binding<String>?, appearance: BottomBarStyle, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+  val items = remember(tabs) { tabs.map { barItem(it.title, it.icon) } }
+  if (items.isEmpty() && action == null) return
+  val selected = tabs.indexOfFirst { it.route == selection?.value }
+  val bare = appearance == BottomBarStyle.bare
+  val cellWidth = if (bare) ChromeMetrics.bareCellWidth else ChromeMetrics.maxItem
+  val width = cellWidth * tabs.size + ChromeMetrics.rowPad * 2
+  Row(
+    modifier.fillMaxWidth().padding(bottom = if (bare) ChromeMetrics.bareBottomGap else 0.dp),
+    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(ChromeMetrics.actionGap, Alignment.CenterHorizontally),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    if (items.isNotEmpty()) {
+      Box(Modifier.weight(1f, fill = false)) {
+        TabCapsule(items, selected, { selection?.set(tabs[it].route) }, Modifier.widthIn(max = width).fillMaxWidth(), appearance)
+      }
+    }
+    action?.invoke()
+  }
 }

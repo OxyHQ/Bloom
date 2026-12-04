@@ -101,8 +101,24 @@ describe('control sizes are one vocabulary', () => {
   });
 });
 
-/** The names used by the vendored native node protocol and the UIKit adapter. */
+/** Registered names from the native material protocol and the controls that expose its appearance. */
 const upstreamMaterialNames: Record<string, string[]> = {
+  'src/bottom-sheet/BottomSheetBase.tsx': [
+    './native-glass-morph',
+    'NativeGlassMorph',
+    'getNativeGlassMorph',
+  ],
+  'src/bottom-sheet/native-glass-morph.native.tsx': [
+    'BloomGlassSheetMorph',
+    'NativeGlassMorph',
+    'getNativeGlassMorph',
+  ],
+  'src/bottom-sheet/native-glass-morph.tsx': [
+    './native-glass-morph.native',
+    'NativeGlassMorph',
+    'getNativeGlassMorph',
+  ],
+  'src/button/Button.web.tsx': ['var(--bloom-glass-press-scale, 1)'],
   'src/lens/chrome/glass-header.tsx': ['GlassHeader', 'TGlassHeaderProps', 'glass'],
   'src/lens/chrome/glass-search-fab.tsx': ['GlassSearchFab', 'TGlassSearchFabProps', 'glass'],
   'src/lens/chrome/glass-size-class.tsx': ['GlassSizeChrome', 'TGlassSizeChromeProps', 'glass'],
@@ -117,7 +133,9 @@ const upstreamMaterialNames: Record<string, string[]> = {
     'glassEffectStyle',
     'isLiquidGlassAvailable',
   ],
-  'src/surface/native-lens-paint.tsx': ['GlassView', 'glassEffectStyle'],
+  'src/surface/native-lens-paint.native.tsx': ['GlassView', 'glassEffectStyle'],
+  'src/tab-bar/TabBarBase.tsx': ['glass'],
+  'src/tab-bar/types.ts': ['glass'],
 };
 
 function materialNames(file: string, source: string): string[] {

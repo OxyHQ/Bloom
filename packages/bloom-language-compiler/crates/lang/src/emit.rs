@@ -450,9 +450,19 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
                     .iter()
                     .zip(&info.members)
                     .any(|(member, locals)| {
-                        matches!(member, Member::Let(l)
-                            if locals.first().is_some_and(|l| ck.locals[*l].kind == LocalKind::Hook)
-                                || ck.hook_lets.contains(&l.span))
+                        let Member::Let(l) = member else { return false };
+                        if options.renderer == crate::Renderer::Dom {
+                            if let ExprKind::Call(call) = &l.value.kind
+                                && let ExprKind::Name(name) = &call.callee.kind
+                                && (crate::model::query_observer(name).is_some() ||
+                                    (!options.react_exports && name == crate::i18n::LOCALE_HOOK && crate::codable::is_synthetic(l.value.span)))
+                                && matches!(ck.calls.get(&l.value.id), Some(CallRes::Bloom { .. }))
+                            {
+                                return false;
+                            }
+                        }
+                        locals.first().is_some_and(|l| ck.locals[*l].kind == LocalKind::Hook)
+                            || ck.hook_lets.contains(&l.span)
                     })
                     .then(|| v.name.name.clone())
             })
@@ -977,6 +987,17 @@ fn helper_text(name: &str) -> &'static str {
 
 /// The module of the icon set's glyph `name` (`@oxy.so/bloom/icons/RiTeamLine`), interned: the
 /// set is finite, so each path is made once per process.
+fn bottom_tab(expr: &Expr) -> Option<(&Expr, &Expr, String, Span)> {
+    let ExprKind::Call(tab) = &expr.kind else { return None };
+    if !matches!(&tab.callee.kind, ExprKind::Name(name) if name == "Tab") { return None; }
+    let field = |key: &str| tab.args.iter().find(|a| a.label.as_ref().is_some_and(|label| label.name == key)).map(|a| &a.value);
+    let icon = field("icon")?;
+    let ExprKind::Str { parts, .. } = &icon.kind else { return None };
+    let [StrPart::Text(name)] = parts.as_slice() else { return None };
+    let glyph = crate::bloomui::icon_component(name);
+    crate::bloomui::icon_exists(&glyph).then_some((field("title")?, field("route")?, glyph, icon.span))
+}
+
 fn icon_module(name: &str) -> &'static str {
     use std::sync::{Mutex, OnceLock};
     static MODULES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
@@ -7427,6 +7448,20 @@ impl<'a> Emitter<'a> {
                 // reads the index from FlashList's `{ item, index }`.
                 let row = call.trailing.as_ref().and_then(|t| self.ck.row_closures.get(&t.span).copied());
                 for (index, arg) in call.args.iter().enumerate() {
+                    // Navigation's named Tab describes its destination. Compile its glyph to a
+                    // direct import and reuse the standard BottomBar's Tab node on adopted hosts.
+                    if ctor == "BottomBar" && let Some((title, route, glyph, span)) = bottom_tab(&arg.value) {
+                        self.import_name(icon_module(&glyph), &glyph);
+                        self.import_name(LANGUAGE, "Tab as $barTab");
+                        let mut tab = Frag::at(span, "$barTab(");
+                        tab.f(self.expr(title)).s(", ").s(&glyph).s(").id(").f(self.expr(route)).s(")");
+                        if let Some(filled) = crate::bloomui::selected_tab_glyph(&glyph) {
+                            self.import_name(icon_module(&filled), &filled);
+                            tab.s(".activeIcon(").s(&filled).s(")");
+                        }
+                        values.push(tab);
+                        continue;
+                    }
                     if row == Some(true)
                         && let ExprKind::Call(inner) = &arg.value.kind
                         && let ExprKind::Field(list, _) = &inner.callee.kind

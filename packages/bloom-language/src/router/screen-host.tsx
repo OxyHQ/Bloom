@@ -209,7 +209,7 @@ function chromeOf(
     chrome.header =
       own !== undefined && own.onBack === undefined && back ? node.onBack(back) : node;
     // A Header is the system bar on iOS in a native stack; `.inPage()` keeps it the Screen's own.
-    chrome.custom = own === undefined || own.inPage === true;
+    chrome.custom = own === undefined || own.inPage === true || own.search != null;
     return chrome;
   }
   let composed = Header(values.title as string | undefined).presentation(header ?? 'floating');
@@ -409,6 +409,7 @@ export function ScreenHost({ root, back }: { root: Child } & ScreenHostOptions) 
     reselect,
     bottomBar: footer ? toElement(footer.content) : undefined,
     bottomBarPlacement: footerOptions?.placement,
+    bottomBarScrollEdge: footerOptions?.scrollEdge,
     bottomBarKeyboardBehavior: footerOptions?.keyboard,
     children: createElement(RisingContext.Provider, { value: store }, toElement(chrome.content)),
   };

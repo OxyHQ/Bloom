@@ -1,5 +1,6 @@
+import { useScrollEdge } from '../screen/scroll-edge';
 import { SearchPresentationContext } from '../search/context';
-import { useTouchInput } from '../styles/pointer';
+import { FloatingControlScope, useFloatingControlMetrics } from '../layout/FloatingControlScope';
 import { SafeAreaConsumedContext } from '../layout/safe-area-ownership';
 import { resolvePaintMode } from '../theme/paint';
 import {
@@ -42,7 +43,6 @@ import {
   BUTTON_SHADOW,
   BUTTON_GEOMETRY,
   BUTTON_TOUCH_TARGET,
-  floatingControlSize,
   buttonTouchVisualInset,
 } from '../button/shared';
 import { BloomScope } from '../appearance';
@@ -64,7 +64,8 @@ import { fontFamilyStyle, Title, Subtitle } from '../typography';
 import type { Surface } from '../surface/Surface';
 import { PageHeaderIdentity } from './PageHeaderIdentity';
 import { useScreenChromeBackdrop } from '../blur/blur-target';
-import type { ProgressiveBlur } from '../progressive-blur/ProgressiveBlur';
+import type { ProgressiveBlurProps } from '../progressive-blur/types';
+import { PROGRESSIVE_EDGE_LENGTH } from '../design-tokens/progressive-edge';
 import { EdgeScrim, SCRIM_TAIL_RATIO } from './EdgeScrim';
 import type { PageHeaderProps } from './types';
 import { useCommonMessages } from '../locale/common-messages';
@@ -196,7 +197,7 @@ const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 interface HeaderParts {
   Button: typeof Button;
   Surface: typeof Surface;
-  ProgressiveBlur: typeof ProgressiveBlur;
+  ProgressiveBlur: React.ComponentType<ProgressiveBlurProps>;
 }
 
 export function createPageHeader(parts: HeaderParts) {
@@ -247,6 +248,7 @@ function usePageHeader(
   }: PageHeaderProps,
   { Button, Surface, ProgressiveBlur }: HeaderParts,
 ) {
+  const transparentEdge = useScrollEdge() === 'none';
   const embedded = useContext(EmbeddedPageHeaderLayout);
   // Animated styles only arrive from an embedded panel and are only used by the animated host.
   const HeaderView = (embedded ? Animated.View : View) as typeof Animated.View;
@@ -280,11 +282,10 @@ function usePageHeader(
   const [measuredHeight, setMeasuredHeight] = useState(0);
   const lastHeight = useRef(0);
   const width = measured.width;
-  const touch = useTouchInput();
+  const { touch, size: floatingSize } = useFloatingControlMetrics();
   // A floating header's controls float: Apple's bar buttons, 44pt under a finger; under a fine
   // pointer 36, the pointer taken on the control itself, never a target past the bar's edge
   // (`floatingControlSize`).
-  const floatingSize = floatingControlSize(touch);
   const controlSize = floating ? floatingSize : 'md';
   const controlInset = buttonTouchVisualInset(BUTTON_GEOMETRY[controlSize].height, touch);
   const [searchActive, setSearchActive] = useState(false);
@@ -1017,7 +1018,7 @@ function usePageHeader(
       {floating && backButton ? (
         // The back control floats with the header's other controls: the window draws its lens, and it
         // is Bloom's floating size, as they are.
-        <LensMaterialProvider value="lens">{backButton}</LensMaterialProvider>
+        <FloatingControlScope size={floatingSize}>{backButton}</FloatingControlScope>
       ) : (
         backButton
       )}
@@ -1034,9 +1035,7 @@ function usePageHeader(
         </LensMaterialProvider>
       ) : null}
       {floating && leading ? (
-        <LensMaterialProvider value="lens">
-          <BloomScope size={floatingSize}>{leading}</BloomScope>
-        </LensMaterialProvider>
+        <FloatingControlScope size={floatingSize}>{leading}</FloatingControlScope>
       ) : (
         leading
       )}
@@ -1059,18 +1058,20 @@ function usePageHeader(
     () => ({ opacity: dockProgress?.value ?? 0 }),
     [dockProgress],
   );
-  // The scroll edge, Apple's: the page colour solid over the status bar, then one
-  // eased fade (`SCRIM_STOPS`) across the header's row to nothing, ending the
-  // inset its row keeps below its islands past the header's foot. The islands
-  // carry their own material. A solid band over the whole header with only that
-  // inset to fade in read as a hard cut through the text passing under it
-  // (Mention's Home, Pixel 8a). A photo's ramp, or a linear one, fades across
-  // its whole box instead, so it keeps the longer tail its legibility needs.
+  // Keep the controls and system inset over the wallpaper. The optical transition begins
+  // outside the measured header, where the first readable line scrolls past its islands.
   const fullBoxScrim = tone === 'onImage' || scrimFalloff !== 'smooth';
-  const scrimHeight = height + (fullBoxScrim ? height * SCRIM_TAIL_RATIO : OUTER_INSET);
+  const scrimHeight =
+    height +
+    (progressiveEdge
+      ? PROGRESSIVE_EDGE_LENGTH
+      : fullBoxScrim
+        ? height * SCRIM_TAIL_RATIO
+        : OUTER_INSET);
   const scrimHold = fullBoxScrim || scrimHeight <= 0 ? 0 : Math.min(padTop, height) / scrimHeight;
   // Keep the native edge-to-edge viewport visible between the floating controls.
   const showScrim =
+    !transparentEdge &&
     scrim !== 'none' &&
     (progressiveEdge || isWeb || tone === 'onImage' || scrim === 'always' || scrimColor != null);
   const chrome =
@@ -1160,18 +1161,14 @@ function usePageHeader(
               }}
             >
               {floating ? (
-                <LensMaterialProvider value="lens">
-                  <BloomScope size={floatingSize}>{actions}</BloomScope>
-                </LensMaterialProvider>
+                <FloatingControlScope size={floatingSize}>{actions}</FloatingControlScope>
               ) : (
                 actions
               )}
             </View>
           ) : floating ? (
             // A floating header's controls float over the content: the native lens where there is one.
-            <LensMaterialProvider value="lens">
-              <BloomScope size={floatingSize}>{actions}</BloomScope>
-            </LensMaterialProvider>
+            <FloatingControlScope size={floatingSize}>{actions}</FloatingControlScope>
           ) : (
             actions
           )}

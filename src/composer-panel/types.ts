@@ -439,6 +439,10 @@ export interface ComposerProps
   extends KeyboardImageProps,
     ComposerPermissionProps,
     ComposerDockProps {
+  /** In pill layout, give the focused editor its own line and group the actions below it. */
+  expandOnFocus?: boolean;
+  /** A host-supplied mode control in the same slot as the permission picker. */
+  modeControl?: ReactNode;
   /** Use the messaging bar of ChatComposer with the same field, menus and actions. Defaults to 'chat' for Composer and 'pill' for ComposerPill. */
   layout?: 'pill' | 'chat';
   /** With chat layout, the draft’s quote inside the messaging surface. */

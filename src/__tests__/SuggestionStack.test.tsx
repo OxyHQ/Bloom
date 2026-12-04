@@ -2,7 +2,7 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { Screen } from '../screen/Screen';
 import { ScreenScrollView } from '../screen/ScreenScrollView';
-import { restingTop, stackMotion, unfoldAt } from '../suggestion-stack/motion';
+import { keyboardDeckOffset, restingTop, stackMotion, unfoldAt } from '../suggestion-stack/motion';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { SuggestionStack, type SuggestionStackItem } from '../suggestion-stack';
 
@@ -48,6 +48,16 @@ function mount(
 }
 
 describe('SuggestionStack', () => {
+  it('centers the collapsed stack in the space above the keyboard and preserves the opened card', () => {
+    const offset = (height: number, progress: number, unfolded = 0) =>
+      keyboardDeckOffset(320, 840, 80, 84, 152, 24, height, progress, unfolded);
+    expect(offset(0, 0)).toBe(0);
+    const target = (80 + 840 - 300 - 84 - 152) / 2;
+    expect(320 + offset(300, 1)).toBe(target);
+    expect(offset(150, 0.5)).toBe(offset(300, 1) / 2);
+    expect(offset(300, 1, 1)).toBe(0);
+    expect(320 + offset(800, 1)).toBe(80);
+  });
   it('offers one cover before expanding and reserves the first tap while the keyboard is open', () => {
     const ui = mount(suggestions);
     expect(ui.getAllByRole('button')).toHaveLength(1);

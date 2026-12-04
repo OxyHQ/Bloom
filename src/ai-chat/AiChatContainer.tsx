@@ -45,11 +45,15 @@ export function AiChatContainerBase({
   header,
   children,
   composer,
+  composerKeyboard = 'host',
+  composerBottomInset,
   working = false,
   workingLabel,
   background,
   surface = true,
   floatingChrome = false,
+  headerPlacement = floatingChrome ? 'overlay' : 'inset',
+  composerPlacement = floatingChrome ? 'overlay' : 'inset',
   scroll = 'auto',
   composerScrimExtent,
   labels,
@@ -63,8 +67,8 @@ export function AiChatContainerBase({
   const backing = useSurfaceBacking(surface ? ambientFill : undefined, style, !background);
   const common = useCommonMessages();
   const l = { ...messages.container, more: common.moreOptions, ...labels };
-  const documentScroll = useAiChatShell()?.documentScroll;
   const shell = useAiChatShell();
+  const documentScroll = shell?.documentScroll;
   const { active = true } = useAppShellPanel();
   const hasCrumbs = project != null || title != null;
   const crumbs = hasCrumbs ? (
@@ -100,10 +104,11 @@ export function AiChatContainerBase({
         testID={testID}
         active={active}
         scroll={scroll}
-        bottomBarKeyboardBehavior="visible"
+        bottomBarKeyboardBehavior={composer && composerKeyboard === 'follow' ? 'chat' : 'visible'}
+        keyboardBottomInset={composerBottomInset}
         documentScroll={documentScroll}
-        headerPlacement={floatingChrome ? 'overlay' : 'inset'}
-        bottomBarPlacement={floatingChrome ? 'overlay' : 'inset'}
+        headerPlacement={headerPlacement}
+        bottomBarPlacement={composerPlacement}
         contentClearance={0}
         // The field fills the whole container, under the composer too: a child of the content area
         // would stop where the composer's bar begins.
@@ -149,9 +154,11 @@ export function AiChatContainerBase({
         bottomBar={
           working || composer ? (
             <PageFooter
+              variant="floating"
+              edgeEffect="blur"
               safeArea={false}
               scrim="auto"
-              scrimExtent={composerScrimExtent ?? (floatingChrome ? 'edge' : undefined)}
+              scrimExtent={composerScrimExtent ?? (composerPlacement === 'overlay' ? 'edge' : undefined)}
             >
               <View style={[CHAT_CONTENT_STYLE, { gap: 10 }]}>
                 {working ? <AgentThinking variant="infinity" label={workingLabel} /> : null}

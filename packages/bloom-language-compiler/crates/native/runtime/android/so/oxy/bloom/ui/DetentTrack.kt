@@ -1,5 +1,7 @@
 package so.oxy.bloom.ui
 
+import android.app.UiModeManager
+import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -7,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,6 +20,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -24,7 +28,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -38,13 +45,34 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import so.oxy.bloom.std.Binding
 
+/** Read the system contrast while these controls are visible and release the listener with them. */
+@Composable
+internal fun increasedControlContrast(): Boolean {
+  if (Build.VERSION.SDK_INT < 34) return false
+  val context = LocalContext.current
+  val manager = remember(context) { context.getSystemService(UiModeManager::class.java) } ?: return false
+  var increased by remember(manager) { mutableStateOf(manager.contrast > 0f) }
+  DisposableEffect(manager) {
+    val listener = UiModeManager.ContrastChangeListener { increased = it > 0f }
+    manager.addContrastChangeListener(context.mainExecutor, listener)
+    increased = manager.contrast > 0f
+    onDispose { manager.removeContrastChangeListener(listener) }
+  }
+  return increased
+}
+
 /** A discrete adjustable range. Its selection, label and feedback change together for every input. */
 @Composable
-fun DetentTrack(value: Binding<Long>, labels: List<String>, modifier: Modifier = Modifier) {
+fun DetentTrack(
+  value: Binding<Long>, labels: List<String>, onCommit: (() -> Unit)? = null,
+  modifier: Modifier = Modifier, foreground: Color? = null, label: String? = null,
+) {
   val last = labels.lastIndex.coerceAtLeast(0)
   val index = value.get().coerceIn(0L, last.toLong()).toInt()
   val enabled = labels.size >= 2 && !LocalDisabled.current
   val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val commit by rememberUpdatedState(onCommit)
+  var draggingFraction by remember { mutableStateOf<Float?>(null) }
   val tick = rememberSelectionTick()
   var focused by remember { mutableStateOf(false) }
   val setIndex by rememberUpdatedState<(Int) -> Boolean> { requested ->
@@ -55,24 +83,31 @@ fun DetentTrack(value: Binding<Long>, labels: List<String>, modifier: Modifier =
       true
     } else false
   }
-  val rail = Colors.mutedFill
-  val fill = Colors.foreground
-  val center = Colors.background
-  val dot = Colors.muted
-  val focus = Colors.primary
+  val fill = foreground ?: LocalForeground.current ?: Colors.primary
+  val thumb = Colors.onPrimary
+  val railColor = Colors.surface
+  val increased = increasedControlContrast()
+  val markColor = if (increased) Colors.foreground else Colors.muted
+  val borderColor = if (increased) Colors.foreground else Colors.border
   Canvas(modifier
     .fillMaxWidth()
-    .height(44.dp)
+    .height(72.dp)
     .semantics {
       progressBarRangeInfo = ProgressBarRangeInfo(index.toFloat(), 0f..last.toFloat(), (last - 1).coerceAtLeast(0))
+      if (!label.isNullOrBlank()) contentDescription = label
       stateDescription = labels.getOrNull(index).orEmpty()
       if (enabled) setProgress { if (it.isFinite()) setIndex(it.coerceIn(0f, last.toFloat()).roundToInt()) else false }
       else disabled()
+      if (enabled && onCommit != null) onClick { commit?.invoke(); true }
     }
     .onFocusChanged { focused = it.isFocused }
     .onKeyEvent { event ->
       if (!enabled || event.type != KeyEventType.KeyDown) return@onKeyEvent false
       val next = when (event.key) {
+        Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> {
+          if (event.nativeKeyEvent.repeatCount == 0) commit?.invoke()
+          return@onKeyEvent commit != null
+        }
         Key.DirectionLeft -> index + if (rtl) 1 else -1
         Key.DirectionRight -> index + if (rtl) -1 else 1
         Key.DirectionDown -> index - 1
@@ -87,54 +122,62 @@ fun DetentTrack(value: Binding<Long>, labels: List<String>, modifier: Modifier =
     .focusable(enabled)
     .pointerInput(last, enabled, rtl) {
       if (!enabled) return@pointerInput
-      awaitEachGesture {
-        val down = awaitFirstDown()
-        val inset = min(22.dp.toPx(), size.width / 2f)
-        val travel = size.width - 2f * inset
-        if (travel <= 0f) return@awaitEachGesture
-        fun choose(x: Float) {
-          val fraction = ((x - inset) / travel).coerceIn(0f, 1f)
-          setIndex(((if (rtl) 1f - fraction else fraction) * last).roundToInt())
+      try {
+        awaitEachGesture {
+          val down = awaitFirstDown()
+          val inset = min(36.dp.toPx(), size.width / 2f)
+          val travel = size.width - 2f * inset
+          if (travel <= 0f) return@awaitEachGesture
+          var dragging = false
+          do {
+            val event = awaitPointerEvent()
+            val point = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (point.isConsumed) break
+            val delta = point.position - down.position
+            if (!dragging && abs(delta.y) > viewConfiguration.touchSlop && abs(delta.y) >= abs(delta.x)) break
+            if (abs(delta.x) > viewConfiguration.touchSlop) dragging = true
+            if (dragging || !point.pressed) {
+              val physical = ((point.position.x - inset) / travel).coerceIn(0f, 1f)
+              val logical = if (rtl) 1f - physical else physical
+              draggingFraction = logical
+              setIndex((logical * last).roundToInt())
+              point.consume()
+              if (!point.pressed) commit?.invoke()
+            }
+          } while (point.pressed)
+          draggingFraction = null
         }
-        var dragging = false
-        do {
-          val event = awaitPointerEvent()
-          val point = event.changes.firstOrNull { it.id == down.id } ?: break
-          if (point.isConsumed) break
-          val delta = point.position - down.position
-          if (!dragging && abs(delta.y) > viewConfiguration.touchSlop && abs(delta.y) >= abs(delta.x)) break
-          if (abs(delta.x) > viewConfiguration.touchSlop) dragging = true
-          if (dragging || !point.pressed) {
-            choose(point.position.x)
-            point.consume()
-          }
-        } while (point.pressed)
+      } finally {
+        draggingFraction = null
       }
     },
   ) {
-    val radius = min(min(size.width, size.height) / 2f, 22.dp.toPx())
-    if (radius <= 0) return@Canvas
     val width = size.width
     val y = size.height / 2f
-    val thumb = min(18.dp.toPx(), radius)
-    fun stopX(stop: Int): Float {
-      val fraction = if (last == 0) 0f else stop.toFloat() / last
-      return radius + (width - 2f * radius) * if (rtl) 1f - fraction else fraction
+    val radius = min(width / 2f, y)
+    if (radius <= 0f) return@Canvas
+    val edge = min(1.dp.toPx(), radius)
+    val rail = CornerRadius(radius)
+    drawRoundRect(railColor, cornerRadius = rail)
+    drawRoundRect(borderColor, Offset(edge / 2f, edge / 2f),
+      Size(width - edge, size.height - edge), CornerRadius(radius - edge / 2f), style = Stroke(edge))
+    if (labels.isEmpty()) return@Canvas
+    val inset = min(36.dp.toPx(), width / 2f)
+    val travel = width - 2f * inset
+    fun at(fraction: Float) = inset + (if (rtl) 1f - fraction else fraction) * travel
+    val progress = draggingFraction ?: if (last > 0) index.toFloat() / last else 0f
+    val center = at(progress)
+    val innerRadius = min(24.dp.toPx(), inset)
+    val first = at(0f)
+    drawRoundRect(fill, Offset(min(first, center) - innerRadius, y - innerRadius),
+      Size(abs(center - first) + 2f * innerRadius, 2f * innerRadius), CornerRadius(innerRadius))
+    labels.indices.forEach { i ->
+      val fraction = if (last > 0) i.toFloat() / last else 0f
+      drawCircle(if (fraction <= progress) thumb else markColor,
+        min(6.dp.toPx(), radius), Offset(at(fraction), y))
     }
-    val x = stopX(index)
-    val round = CornerRadius(radius)
-    drawRoundRect(rail, Offset(0f, y - radius), Size(width, radius * 2f), round)
-    val fillWidth = if (rtl) width - x + thumb else x + thumb
-    drawRoundRect(fill, Offset(if (rtl) width - fillWidth else 0f, y - radius), Size(fillWidth, radius * 2f), round)
-    for (stop in labels.indices) {
-      drawCircle(dot, min(2.5.dp.toPx(), radius), Offset(stopX(stop), y))
-    }
-    drawCircle(fill, thumb, Offset(x, y))
-    drawCircle(center, (thumb - 4.dp.toPx()).coerceAtLeast(0f), Offset(x, y))
-    if (focused) {
-      val edge = 2.dp.toPx().coerceAtMost(radius)
-      drawRoundRect(focus, Offset(edge / 2f, y - radius + edge / 2f), Size(width - edge, 2f * radius - edge),
-        CornerRadius(radius - edge / 2f), style = Stroke(edge))
-    }
+    drawCircle(thumb, min(20.dp.toPx(), innerRadius), Offset(center, y))
+    if (focused) drawRoundRect(fill, Offset(edge, edge), Size(width - 2f * edge, size.height - 2f * edge),
+      CornerRadius(radius - edge), style = Stroke(2f * edge))
   }
 }

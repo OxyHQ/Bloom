@@ -5,9 +5,9 @@
 // colour role is its theme variable. A node's own modifier (`.size` on a button, `.title` on a
 // section) is that element's `$own` handler.
 
-import { attachHeader, Header } from './header';
+import { attachHeader, Header, measureReadingEdge } from './header';
 import { registerGlassSource } from './glass-presentation';
-import { bind, el, insert, type Node } from './core';
+import { bind, el, insert, type Child, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { disable, ownCall, stopInherited } from './environment';
 import { $v, isGetter, onCleanup, type Value } from './reactive';
@@ -775,6 +775,8 @@ function headerModifier(name: string) {
 export const m$onBack = /* @__PURE__ */ headerModifier('onBack');
 export const m$toolbar = /* @__PURE__ */ headerModifier('toolbar');
 export const m$toolbarLeading = /* @__PURE__ */ headerModifier('toolbarLeading');
+export const m$search = /* @__PURE__ */ ownModifier('search');
+export const m$collapsible = /* @__PURE__ */ ownModifier('collapsible');
 export const m$backLabel = /* @__PURE__ */ headerModifier('backLabel');
 export const m$scrollEdge = /* @__PURE__ */ headerModifier('scrollEdge');
 export const m$presentation = /* @__PURE__ */ ownModifier('presentation');
@@ -793,6 +795,7 @@ export const m$destructive = /* @__PURE__ */ ownModifier('destructive');
 export const m$checked = /* @__PURE__ */ ownModifier('checked');
 export const m$keepOpen = /* @__PURE__ */ ownModifier('keepOpen');
 export const m$tag = /* @__PURE__ */ ownModifier('tag');
+export const m$action = /* @__PURE__ */ ownModifier('action');
 export const m$selection = /* @__PURE__ */ ownModifier('selection');
 export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
 export const m$message = /* @__PURE__ */ ownModifier('message');
@@ -800,6 +803,7 @@ export const m$buttons = /* @__PURE__ */ ownModifier('buttons');
 
 // A text field's and a search's own (`TextField`, `SecureField`, `Search`).
 export const m$layout = /* @__PURE__ */ ownModifier('layout');
+export const m$expandOnFocus = /* @__PURE__ */ ownModifier('expandOnFocus');
 export const m$autoGrow = /* @__PURE__ */ ownModifier('autoGrow');
 export const m$maxLines = /* @__PURE__ */ ownModifier('maxLines');
 export const m$rows = /* @__PURE__ */ ownModifier('rows');
@@ -824,3 +828,29 @@ export const m$maxLength = /* @__PURE__ */ ownModifier('maxLength');
 export const m$focused = /* @__PURE__ */ ownModifier('focused');
 export const m$editable = /* @__PURE__ */ ownModifier('editable');
 export const m$onClearText = /* @__PURE__ */ ownModifier('onClearText');
+
+export const m$navOpen = /* @__PURE__ */ ownModifier('navOpen');
+
+/** Attach the footer to the panel containing the scrolling viewport. */
+export function m$footer(
+  node: Node,
+  content: Child | (() => Child),
+  options?: Value<{ placement?: string; keyboard?: string; scrollEdge?: string }>,
+): BloomElement {
+  const host = el('div', 'bl-footer-screen');
+  const viewport = el('div', 'bl-footer-viewport');
+  const footer = el('div', 'bl-screen-footer');
+  insert(viewport, node);
+  // A footer written as a trailing view builder mounts once, with live children inside.
+  insert(
+    footer,
+    typeof content === 'function' && !isGetter<Child | (() => Child)>(content) ? content() : (content as Child),
+  );
+  host.append(viewport, footer);
+  measureReadingEdge(footer, 'bottom');
+  bind(options, (value) => {
+    host.dataset.footerPlacement = value?.placement ?? 'inset';
+    host.dataset.footerScrollEdge = value?.scrollEdge ?? 'auto';
+  });
+  return host;
+}

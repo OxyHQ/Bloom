@@ -1,4 +1,4 @@
-import { ComposerPlate } from './ComposerPlate';
+import { InputPlate } from '../text-field/InputPlate';
 import { ComposerLoaderPaintContext, ComposerLoaderRadiusContext } from './context';
 import { Surface } from '../surface';
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
@@ -222,7 +222,7 @@ function ComposerLoaderComponent({
   return (
     <View style={[styles.root, style]} testID={testID}>
       {surface ? (
-        <ComposerPlate
+        <InputPlate
           surface={Surface}
           radius={cornerRadius}
           style={surfaceStyle}

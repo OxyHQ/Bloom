@@ -3,7 +3,7 @@ import { LensMaterialProvider } from '../floating/lens/lens-material';
 import type { Surface } from '../surface/Surface';
 
 /** The field and its menu triggers remain above this optical layer. */
-export function ComposerPlate({
+export function InputPlate({
   surface: Paint,
   radius,
   fill,

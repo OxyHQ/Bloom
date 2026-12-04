@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (438), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (442), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 The root, `@oxy.so/bloom-language`, holds the language's views, modifiers and values; each family of nodes is an entry of its own (`@oxy.so/bloom-language/<family>`), so an app's bundle carries only the families it imports. Each node names the module it is imported from.
 
@@ -252,6 +252,10 @@ This page is generated from `packages/bloom-language/spec/language.json` and the
 | [stageBarsCard](#stagebarscard) | `StageBarsCard` | `@oxy.so/bloom-language/chart-cards` |
 | [stepsCard](#stepscard) | `StepsCard` | `@oxy.so/bloom-language/chart-cards` |
 | [tokensChartCard](#tokenschartcard) | `TokensChartCard` | `@oxy.so/bloom-language/chart-cards` |
+| [powerSelector](#powerselector) | `PowerSelector` |  |
+| [keyboardOverlay](#keyboardoverlay) | `KeyboardOverlay` |  |
+| [detentTrack](#detenttrack) | `DetentTrack` |  |
+| [composerFocusLayout](#composerfocuslayout) | `ComposerFocusLayout` |  |
 | [composerPanel](#composerpanel) | `ComposerPanel` | `@oxy.so/bloom-language/composer-panel` |
 | [composer](#composer) | `Composer` | `@oxy.so/bloom-language/composer-panel` |
 | [composerPill](#composerpill) | `ComposerPill` | `@oxy.so/bloom-language/composer-panel` |
@@ -1051,7 +1055,8 @@ Modifiers:
 - [`.inPage()`](bloom-language-modifiers.mdx#inpage) `(value?: boolean)`: Bloom's `PageHeader` on iOS too, even in a native stack (no system bar).
 - [`.safeArea()`](bloom-language-modifiers.mdx#safearea) `(value?: boolean)`: Pads its top by the safe-area inset (Bloom's default: on native, not on the web).
 - [`.titleAlign()`](bloom-language-modifiers.mdx#titlealign) `(value: TitleAlign)`: The title after the back button (`start`, the default) or centred on the bar.
-- [`.accessory()`](bloom-language-modifiers.mdx#accessory) `(value: Child)`: Full-width chrome under the title row (tabs, a toolbar).
+- [`.search()`](bloom-language-modifiers.mdx#search) `(value: Child)`: The header allocates the row when a collapsible search opens.
+- [`.accessory()`](bloom-language-modifiers.mdx#accessory) `(value: Child)`
 - [`.tone()`](bloom-language-modifiers.mdx#tone) `(value: HeaderTone)`: `onImage`: light title and text over media.
 - [`.scrimColor()`](bloom-language-modifiers.mdx#scrimcolor) `(value: ColorToken | AppToken<'color'>)`: A colour role (painted from the theme, at an opacity too), or an app's own colour as written.
 - [`.scrimFalloff()`](bloom-language-modifiers.mdx#scrimfalloff) `(value: ScrimFalloff)`
@@ -1066,9 +1071,14 @@ Takes only the modifiers above (no universal modifiers).
 
 Imported from `@oxy.so/bloom-language`.
 
+Token sets:
+
+- `.style()`: [bottomBarStyle](bloom-language-tokens.mdx#bottombarstyle), `'glass'`, `'bare'`
+
 Modifiers:
 
 - [`.selection()`](bloom-language-modifiers.mdx#selection) `(value: Binding<string>)`: The `id` of the selected tab: a binding, a tab's press writing it.
+- [`.style()`](bloom-language-modifiers.mdx#style) `(value: 'glass' | 'bare')`: Retain the selection pill and show the destination title while dragging on a bare rail.
 - [`.action()`](bloom-language-modifiers.mdx#action) `(value: Child)`: The action beside the tabs: a `FAB`.
 - [`.minimize()`](bloom-language-modifiers.mdx#minimize) `(value: Progress | undefined)`: Folds the bar as the page scrolls (Bloom `Screen`'s collapse progress).
 - [`.progress()`](bloom-language-modifiers.mdx#progress) `(value: Progress | undefined)`: A swipe pager's continuous selection, in tab-index space.
@@ -4648,6 +4658,30 @@ Modifiers:
 
 And every universal modifier.
 
+### `powerSelector`
+
+- `PowerSelector(…)`
+
+Takes the universal modifiers.
+
+### `keyboardOverlay`
+
+- `KeyboardOverlay(…)`
+
+Takes the universal modifiers.
+
+### `detentTrack`
+
+- `DetentTrack(…)`
+
+Takes the universal modifiers.
+
+### `composerFocusLayout`
+
+- `ComposerFocusLayout(…)`
+
+Takes the universal modifiers.
+
 ### `composerPanel`
 
 - `ComposerPanel(prompt: Binding<string>, options: ComposerPanelOptions = {})`: Bloom `ComposerPanel`, writing the prompt the binding holds.
@@ -4674,6 +4708,7 @@ Modifiers:
 - [`.surface()`](bloom-language-modifiers.mdx#surface) `(value?: boolean)` (here: a boolean, no token (optional)): `false` draws it without its own surface (on a surface of yours).
 - [`.frosted()`](bloom-language-modifiers.mdx#frosted) `(value?: boolean)`: A frosted pill over what is behind it.
 - [`.autoGrow()`](bloom-language-modifiers.mdx#autogrow) `(value: boolean)` (here: a boolean, no token)
+- [`.expandOnFocus()`](bloom-language-modifiers.mdx#expandonfocus) `(value: boolean)` (here: a boolean, no token)
 - [`.maxLines()`](bloom-language-modifiers.mdx#maxlines) `(value: number)` (here: `number`)
 - [`.layout()`](bloom-language-modifiers.mdx#layout) `(value: 'chat' | 'pill')` (here: [composerLayout](bloom-language-tokens.mdx#composerlayout))
 - [`.placeholder()`](bloom-language-modifiers.mdx#placeholder) `(value: string)`
@@ -4696,6 +4731,7 @@ Modifiers:
 - [`.surface()`](bloom-language-modifiers.mdx#surface) `(value?: boolean)` (here: a boolean, no token (optional)): `false` draws it without its own surface (on a surface of yours).
 - [`.frosted()`](bloom-language-modifiers.mdx#frosted) `(value?: boolean)`: A frosted pill over what is behind it.
 - [`.autoGrow()`](bloom-language-modifiers.mdx#autogrow) `(value: boolean)` (here: a boolean, no token)
+- [`.expandOnFocus()`](bloom-language-modifiers.mdx#expandonfocus) `(value: boolean)` (here: a boolean, no token)
 - [`.maxLines()`](bloom-language-modifiers.mdx#maxlines) `(value: number)` (here: `number`)
 - [`.layout()`](bloom-language-modifiers.mdx#layout) `(value: 'chat' | 'pill')` (here: [composerLayout](bloom-language-tokens.mdx#composerlayout))
 - [`.placeholder()`](bloom-language-modifiers.mdx#placeholder) `(value: string)`

@@ -20,7 +20,7 @@
 //   from the side it opens on; closing, it takes no presses.
 
 import { doc, el } from './core';
-import { acquireRank, containingLayer, mountSurface, rankZ, releaseRank } from './overlay';
+import { acquireRank, containingLayer, followPortalPalette, mountSurface, rankZ, releaseRank } from './overlay';
 
 /** What opening a panel needs. */
 export interface FloatingOptions {
@@ -93,29 +93,14 @@ export function openFloating(o: FloatingOptions): Floating {
   const rank = modal ? undefined : acquireRank();
   const z = String(rank === undefined ? 2 : rankZ(rank));
   const backdrop = el('div', 'bl-floating-backdrop');
-  const scope = anchor.closest<HTMLElement>('[data-bloom-dom-palette]');
-  let paletteChanges: MutationObserver | undefined;
+  let releasePalette: (() => void) | undefined;
   backdrop.setAttribute('aria-hidden', 'true');
   backdrop.style.zIndex = z;
   panel.style.zIndex = z;
   backdrop.addEventListener('click', () => o.dismiss());
   if (modal) modal.append(backdrop, panel);
   else {
-    const sync = () => {
-      const palette = scope?.dataset.bloomDomPalette;
-      for (const layer of [backdrop, panel]) {
-        if (palette) layer.dataset.bloomDomPalette = palette;
-        else delete layer.dataset.bloomDomPalette;
-      }
-    };
-    sync();
-    if (scope) {
-      paletteChanges = new MutationObserver(sync);
-      paletteChanges.observe(scope, {
-        attributes: true,
-        attributeFilter: ['data-bloom-dom-palette'],
-      });
-    }
+    releasePalette = followPortalPalette(anchor, backdrop, panel);
     mountSurface(backdrop);
     mountSurface(panel);
   }
@@ -176,7 +161,7 @@ export function openFloating(o: FloatingOptions): Floating {
     if (closed) return;
     closed = true;
     owner?.children.delete(closeWithOwner);
-    paletteChanges?.disconnect();
+    releasePalette?.();
     if (rank !== undefined) releaseRank(rank);
     doc().removeEventListener('keydown', onKey);
     open.splice(open.indexOf(panel), 1);

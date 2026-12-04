@@ -238,6 +238,13 @@ pub fn icon_exists(component: &str) -> bool {
     crate::icons::ICONS.binary_search(&component).is_ok()
 }
 
+/// The selected glyph of a navigation tab, when its outline has a filled counterpart.
+pub fn selected_tab_glyph(icon: &str) -> Option<String> {
+    icon.strip_suffix("Line")
+        .map(|base| format!("{base}Fill"))
+        .filter(|glyph| icon_exists(glyph))
+}
+
 /// `.heart` → `RiHeartLine`, `.heartFill` → `RiHeartFill`, `.like` → `LikeIcon`, `.hand` →
 /// `RiHand` (a glyph with no Line/Fill pair is its bare name): the
 /// glyph component of Bloom's icon set (`@oxy.so/bloom/icons/<Name>`). Whether it is in

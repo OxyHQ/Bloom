@@ -505,6 +505,7 @@
     "buttonShape": ["circle", "pill", "fit"],
     "fabShape": ["circle", "rounded", "squircle"],
     "linkTone": ["primary", "secondary", "text"],
+    "bottomBarStyle": ["glass", "bare"],
     "appearance": ["solid", "subtle", "outline", "plain"],
     "tone": [
       "neutral",
@@ -1942,6 +1943,7 @@
     "contentMaxWidth": ["space"],
     "reserveBottomBarSpace": ["value?"],
     "sidebarAfter": ["value"],
+    "search": ["value"],
     "accessory": ["value"],
     "colorPreset": ["colorPreset"],
     "seed": ["value"],
@@ -2214,6 +2216,7 @@
     "mono": ["value?"],
     "frosted": ["value?"],
     "autoGrow": ["value"],
+    "expandOnFocus": ["value"],
     "maxLines": ["number"],
     "methodTitleAlign": ["methodTitleAlign"],
     "methodTitleVariant": ["typeRamp"],
@@ -2879,6 +2882,7 @@
         "inPage",
         "safeArea",
         "titleAlign",
+        "search",
         "accessory",
         "tone",
         "scrimColor",
@@ -2890,7 +2894,8 @@
     "bottomBar": {
       "constructors": ["BottomBar"],
       "universal": false,
-      "modifiers": ["selection", "action", "minimize", "progress", "hide", "testID", "id"]
+      "modifiers": ["selection", "style", "action", "minimize", "progress", "hide", "testID", "id"],
+      "style": "bottomBarStyle"
     },
     "tab": {
       "constructors": ["Tab"],
@@ -3574,6 +3579,7 @@
       "constructors": ["PageFooter"],
       "universal": false,
       "modifiers": [
+        "presentation",
         "toolbar",
         "pinning",
         "scrollEdge",
@@ -3581,7 +3587,8 @@
         "contentMargins",
         "testID",
         "id"
-      ]
+      ],
+      "params": { "presentation": ["settingsPresentation"] }
     },
     "scrollArea": {
       "constructors": ["ScrollArea"],
@@ -4567,6 +4574,26 @@
       "modifiers": ["tint", "activeTint", "activeIndex"],
       "tint": "color"
     },
+    "powerSelector": {
+      "constructors": ["PowerSelector"],
+      "signature": ["binding", "value", "string", "action"],
+      "modifiers": []
+    },
+    "keyboardOverlay": {
+      "constructors": ["KeyboardOverlay"],
+      "signature": ["binding", "...children"],
+      "modifiers": []
+    },
+    "detentTrack": {
+      "constructors": ["DetentTrack"],
+      "signature": ["binding", "value", "action?"],
+      "modifiers": []
+    },
+    "composerFocusLayout": {
+      "constructors": ["ComposerFocusLayout"],
+      "signature": ["view", "view", "view"],
+      "modifiers": []
+    },
     "composerPanel": {
       "constructors": ["ComposerPanel"],
       "modifiers": ["disabled", "model", "effort", "voiceState", "permission"]
@@ -4578,6 +4605,7 @@
         "surface",
         "frosted",
         "autoGrow",
+        "expandOnFocus",
         "maxLines",
         "layout",
         "placeholder",
@@ -4587,7 +4615,7 @@
         "voiceState",
         "permission"
       ],
-      "params": { "surface": ["boolean?"], "autoGrow": ["boolean"], "layout": ["composerLayout"], "maxLines": ["number"] }
+      "params": { "surface": ["boolean?"], "autoGrow": ["boolean"], "expandOnFocus": ["boolean"], "layout": ["composerLayout"], "maxLines": ["number"] }
     },
     "composerPill": {
       "constructors": ["ComposerPill"],
@@ -4596,6 +4624,7 @@
         "surface",
         "frosted",
         "autoGrow",
+        "expandOnFocus",
         "maxLines",
         "layout",
         "placeholder",
@@ -4605,7 +4634,7 @@
         "voiceState",
         "permission"
       ],
-      "params": { "surface": ["boolean?"], "autoGrow": ["boolean"], "layout": ["composerLayout"], "maxLines": ["number"] }
+      "params": { "surface": ["boolean?"], "autoGrow": ["boolean"], "expandOnFocus": ["boolean"], "layout": ["composerLayout"], "maxLines": ["number"] }
     },
     "composerPanelStatusTab": { "constructors": ["ComposerPanelStatusTab"], "modifiers": [] },
     "aiChatShell": {
@@ -5601,6 +5630,10 @@
     "StageBarsCard": ["value?"],
     "StepsCard": ["value", "value?"],
     "TokensChartCard": ["value", "value?"],
+    "PowerSelector": ["binding", "value", "string", "action"],
+    "KeyboardOverlay": ["binding", "...children"],
+    "DetentTrack": ["binding", "value", "action?"],
+    "ComposerFocusLayout": ["view", "view", "view"],
     "ComposerPanel": ["binding", "value?"],
     "Composer": ["binding", "value?"],
     "ComposerPill": ["binding", "value?"],

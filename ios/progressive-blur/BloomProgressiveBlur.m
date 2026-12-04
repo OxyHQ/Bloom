@@ -1,10 +1,12 @@
 #import "BloomProgressiveEdgeRamp.h"
 #import "BloomProgressiveBlur.h"
+#import "BloomReadingContent.h"
 
 @implementation BloomProgressiveBlur {
   UIVisualEffectView *_effect;
   UIViewPropertyAnimator *_animator;
   CGRect _maskBounds;
+  BOOL _hasExplicitAppearance;
   UIImageView *_ramp;
 }
 
@@ -17,7 +19,7 @@
     [self addSubview:_effect];
     _ramp = [[UIImageView alloc] init];
     _ramp.contentMode = UIViewContentModeScaleToFill;
-    _ramp.image = [self.class rampFromBottom:NO];
+    _maskBounds = CGRectNull;
   }
   return self;
 }
@@ -46,15 +48,38 @@
 - (void)setFromBottom:(BOOL)fromBottom {
   if (_fromBottom == fromBottom) return;
   _fromBottom = fromBottom;
-  _ramp.image = [self.class rampFromBottom:fromBottom];
   _maskBounds = CGRectNull;
   [self setNeedsLayout];
 }
 
++ (UIImage *)maskForHeight:(CGFloat)height fromBottom:(BOOL)fromBottom {
+  UIImage *ramp = [self rampFromBottom:fromBottom];
+  if (height <= BloomProgressiveEdgeLength) return ramp;
+  // UIKit samples only alpha here. One pixel per point along the edge is sufficient.
+  CGFloat rasterHeight = ceil(height);
+  UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+  format.scale = 1;
+  UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc]
+    initWithSize:CGSizeMake(1, rasterHeight) format:format];
+  return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+    CGFloat solidHeight = rasterHeight - BloomProgressiveEdgeLength;
+    [UIColor.blackColor setFill];
+    UIRectFill(CGRectMake(0, fromBottom ? BloomProgressiveEdgeLength : 0, 1, solidHeight));
+    [ramp drawInRect:CGRectMake(0, fromBottom ? 0 : solidHeight, 1, BloomProgressiveEdgeLength)];
+  }];
+}
+
 - (void)layoutSubviews {
   [super layoutSubviews];
+  if (self.readingKey.length) {
+    [BloomReadingContent edgeDidChange:self];
+    return;
+  }
   _effect.frame = self.bounds;
-  if (!CGRectEqualToRect(_maskBounds, _effect.bounds)) {
+  if (!CGRectEqualToRect(_maskBounds, _effect.bounds) && !CGRectIsEmpty(_effect.bounds)) {
+    if (CGRectIsNull(_maskBounds) || _maskBounds.size.height != _effect.bounds.size.height) {
+      _ramp.image = [self.class maskForHeight:_effect.bounds.size.height fromBottom:_fromBottom];
+    }
     _maskBounds = _effect.bounds;
     _ramp.frame = _maskBounds;
     // UIKit copies the mask; reassign it after changing its image or frame.
@@ -66,8 +91,12 @@
   [_animator stopAnimation:YES];
   _animator = nil;
   _effect.effect = nil;
-  if (!self.window || _strength <= 0) return;
-  UIBlurEffect *blur = [UIBlurEffect effectWithStyle:_dark ? UIBlurEffectStyleDark : UIBlurEffectStyleLight];
+  _effect.hidden = self.readingKey.length > 0;
+  [BloomReadingContent edgeDidChange:self];
+  if (!self.window || _strength <= 0 || _effect.hidden) return;
+  UIBlurEffectStyle style = UIBlurEffectStyleRegular;
+  if (_hasExplicitAppearance) style = _dark ? UIBlurEffectStyleDark : UIBlurEffectStyleLight;
+  UIBlurEffect *blur = [UIBlurEffect effectWithStyle:style];
   __weak UIVisualEffectView *target = _effect;
   _animator = [[UIViewPropertyAnimator alloc] initWithDuration:1 curve:UIViewAnimationCurveLinear animations:^{
     target.effect = blur;
@@ -75,9 +104,16 @@
   _animator.fractionComplete = MIN(1, _strength / 100);
 }
 
+- (void)setReadingKey:(NSString *)readingKey {
+  if ([_readingKey isEqualToString:readingKey]) return;
+  _readingKey = [readingKey copy];
+  [self updateEffect];
+  [self setNeedsLayout];
+}
 - (void)didMoveToWindow { [super didMoveToWindow]; [self updateEffect]; }
 - (void)setDark:(BOOL)dark {
-  if (_dark == dark) return;
+  if (_hasExplicitAppearance && _dark == dark) return;
+  _hasExplicitAppearance = YES;
   _dark = dark;
   [self updateEffect];
 }

@@ -65,6 +65,7 @@ type S = {
   "buttonShape": "circle" | "pill" | "fit";
   "fabShape": "circle" | "rounded" | "squircle";
   "linkTone": "primary" | "secondary" | "text";
+  "bottomBarStyle": "glass" | "bare";
   "appearance": "solid" | "subtle" | "outline" | "plain";
   "tone": "neutral" | "accent" | "vivid" | "support" | "action" | "success" | "warning" | "danger" | "info";
   "engagementTone": "primary" | "vivid" | "secondary" | "tertiary" | "success" | "warning" | "error" | "info";
@@ -690,6 +691,10 @@ type headerChecks = [
   Expect<"header.titleReveal(titleReveal)", Ok<At<View<'Header'>['titleReveal'], '0'>, S['titleReveal']>>,
 ];
 
+type bottomBarChecks = [
+  Expect<"bottomBar.style(style: bottomBarStyle)", Ok<At<View<'BottomBar'>['style'], '0'>, S['bottomBarStyle']>>,
+];
+
 type actionChecks = [
   Expect<'action: the universal modifiers', Universal<View<'Action'>>>,
   Expect<"action.tint(tint: engagementTone)", Ok<At<View<'Action'>['tint'], '0'>, S['engagementTone']>>,
@@ -1049,6 +1054,8 @@ type toolbarViewChecks = [
 ];
 
 type pageFooterChecks = [
+  Expect<"pageFooter.presentation arity", Same<Lengths<View<'PageFooter'>['presentation']>, 1>>,
+  Expect<"pageFooter.presentation(settingsPresentation)", Ok<At<View<'PageFooter'>['presentation'], '0'>, S['settingsPresentation']>>,
   Expect<"pageFooter.pinning(footerPinning)", Ok<At<View<'PageFooter'>['pinning'], '0'>, S['footerPinning']>>,
   Expect<"pageFooter.scrollEdge(scrollEdge)", Ok<At<View<'PageFooter'>['scrollEdge'], '0'>, S['scrollEdge']>>,
   Expect<"pageFooter.contentMargins(edge)", Ok<Lead<View<'PageFooter'>['contentMargins']>, S['edge']>>,
@@ -1843,6 +1850,22 @@ type tokensChartCardChecks = [
   Expect<"tokensChartCard.activeTint(color)", Ok<At<View<'TokensChartCard'>['activeTint'], '0'>, S['color'] | AtOpacity>>,
 ];
 
+type powerSelectorChecks = [
+  Expect<'powerSelector: the universal modifiers', Universal<View<'PowerSelector'>>>,
+];
+
+type keyboardOverlayChecks = [
+  Expect<'keyboardOverlay: the universal modifiers', Universal<View<'KeyboardOverlay'>>>,
+];
+
+type detentTrackChecks = [
+  Expect<'detentTrack: the universal modifiers', Universal<View<'DetentTrack'>>>,
+];
+
+type composerFocusLayoutChecks = [
+  Expect<'composerFocusLayout: the universal modifiers', Universal<View<'ComposerFocusLayout'>>>,
+];
+
 type composerPanelChecks = [
   Expect<'composerPanel: the universal modifiers', Universal<View<'ComposerPanel'>, "disabled">>,
 ];
@@ -1853,6 +1876,8 @@ type composerChecks = [
   Expect<"composer.surface(boolean)", Ok<At<View<'Composer'>['surface'], '0'>, never>>,
   Expect<"composer.autoGrow arity", Same<Lengths<View<'Composer'>['autoGrow']>, 1>>,
   Expect<"composer.autoGrow(boolean)", Ok<At<View<'Composer'>['autoGrow'], '0'>, never>>,
+  Expect<"composer.expandOnFocus arity", Same<Lengths<View<'Composer'>['expandOnFocus']>, 1>>,
+  Expect<"composer.expandOnFocus(boolean)", Ok<At<View<'Composer'>['expandOnFocus'], '0'>, never>>,
   Expect<"composer.maxLines arity", Same<Lengths<View<'Composer'>['maxLines']>, 1>>,
   Expect<"composer.layout arity", Same<Lengths<View<'Composer'>['layout']>, 1>>,
   Expect<"composer.layout(composerLayout)", Ok<At<View<'Composer'>['layout'], '0'>, S['composerLayout']>>,
@@ -1864,6 +1889,8 @@ type composerPillChecks = [
   Expect<"composerPill.surface(boolean)", Ok<At<View<'ComposerPill'>['surface'], '0'>, never>>,
   Expect<"composerPill.autoGrow arity", Same<Lengths<View<'ComposerPill'>['autoGrow']>, 1>>,
   Expect<"composerPill.autoGrow(boolean)", Ok<At<View<'ComposerPill'>['autoGrow'], '0'>, never>>,
+  Expect<"composerPill.expandOnFocus arity", Same<Lengths<View<'ComposerPill'>['expandOnFocus']>, 1>>,
+  Expect<"composerPill.expandOnFocus(boolean)", Ok<At<View<'ComposerPill'>['expandOnFocus'], '0'>, never>>,
   Expect<"composerPill.maxLines arity", Same<Lengths<View<'ComposerPill'>['maxLines']>, 1>>,
   Expect<"composerPill.layout arity", Same<Lengths<View<'ComposerPill'>['layout']>, 1>>,
   Expect<"composerPill.layout(composerLayout)", Ok<At<View<'ComposerPill'>['layout'], '0'>, S['composerLayout']>>,

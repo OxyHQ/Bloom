@@ -21,9 +21,9 @@ export const LensMaterialProvider = LensMaterialContext.Provider;
  * Inside a lens base (a lens group, a bar, a Surface on the lens) it is the surface: a lens is
  * never drawn inside a lens.
  */
-export function useControlMaterial(): ControlMaterial {
+export function useControlMaterial(material?: ControlMaterial): ControlMaterial {
   const region = useContext(LensMaterialContext);
-  return useInLensBase() ? 'surface' : region;
+  return useInLensBase() ? 'surface' : (material ?? region);
 }
 
 /**

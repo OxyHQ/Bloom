@@ -1067,3 +1067,109 @@ export function dialogSurface(
     },
   });
 }
+
+/** Continuous thumb travel with discrete labelled values. The range input owns keyboard and AT. */
+export function DetentTrack(
+  binding: readonly [Value<number>, (value: number) => unknown],
+  labels: Value<readonly string[]>,
+  onCommit?: (() => unknown) | null,
+): BloomElement {
+  const track = el('label', 'bl-detent-track');
+  const fill = el('span', 'bl-detent-fill');
+  const dots = el('span', 'bl-detent-dots');
+  const thumb = el('span', 'bl-detent-thumb');
+  const input = doc().createElement('input');
+  input.type = 'range';
+  input.min = '0';
+  input.step = '1';
+  for (const part of [fill, dots, thumb]) part.setAttribute('aria-hidden', 'true');
+  track.append(fill, dots, thumb, input);
+  let choices: readonly string[] = [];
+  let current = 0;
+  let drag: { id: number; left: number; width: number; rtl: boolean; originX: number; originY: number; moved: boolean } | undefined;
+  const paint = (fraction: number) => {
+    track.style.setProperty('--bl-detent-progress', String(fraction));
+    for (let i = 0; i < dots.children.length; i++) {
+      dots.children.item(i)?.classList.toggle('bl-detent-passed', i <= fraction * (choices.length - 1));
+    }
+  };
+  const update = () => {
+    const last = Math.max(0, choices.length - 1);
+    const index = Math.min(last, Math.max(0, Math.round(current)));
+    input.max = String(last);
+    input.disabled = choices.length < 2;
+    input.value = String(index);
+    input.setAttribute('aria-valuetext', choices[index] ?? '');
+    if (!drag) paint(last ? index / last : 0);
+  };
+  bind(labels, (next) => {
+    choices = next;
+    track.toggleAttribute('data-empty', !next.length);
+    dots.replaceChildren(...next.map(() => doc().createElement('i')));
+    update();
+  });
+  bind(binding[0], (next) => {
+    current = next;
+    update();
+  });
+  const select = (value: number) => {
+    const next = Math.max(0, Math.min(choices.length - 1, value));
+    if (input.disabled || next === current || !Number.isFinite(next)) return;
+    current = next;
+    binding[1](next);
+    update();
+  };
+  input.addEventListener('input', () => select(input.valueAsNumber));
+  const moveTo = (x: number) => {
+    if (!drag) return;
+    const inset = Math.min(36, drag.width / 2);
+    const span = drag.width - 2 * inset;
+    if (span <= 0) return;
+    const position = Math.min(1, Math.max(0, (x - drag.left - inset) / span));
+    const fraction = drag.rtl ? 1 - position : position;
+    const index = Math.round(fraction * (choices.length - 1));
+    paint(fraction);
+    select(index);
+  };
+  input.addEventListener('pointerdown', (event) => {
+    if (drag || input.disabled || !event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    const r = track.getBoundingClientRect();
+    drag = { id: event.pointerId, left: r.left, width: r.width, rtl: getComputedStyle(track).direction === 'rtl', originX: event.clientX, originY: event.clientY, moved: false };
+    input.setPointerCapture(event.pointerId);
+    // A touch on a composer accessory leaves the editor and its keyboard in place.
+    if (!doc().activeElement?.matches('textarea,input:not([type=range]),[contenteditable=true]')) input.focus({ preventScroll: true });
+  });
+  input.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== drag?.id || !drag) return;
+    const dx = Math.abs(event.clientX - drag.originX), dy = Math.abs(event.clientY - drag.originY);
+    if (!drag.moved && (dx < 3 || dy > dx)) return;
+    drag.moved = true;
+    moveTo(event.clientX);
+  });
+  input.addEventListener('pointerup', (event) => {
+    if (drag?.id !== event.pointerId || !drag) return;
+    const accepted = drag.moved || Math.abs(event.clientY - drag.originY) < 8;
+    if (accepted) moveTo(event.clientX);
+    drag = undefined;
+    update();
+    if (accepted) onCommit?.();
+  });
+  input.addEventListener('lostpointercapture', () => { drag = undefined; update(); });
+  input.addEventListener('keydown', (event) => {
+    if (input.disabled) return;
+    if (event.key === 'Enter' && onCommit) {
+      event.preventDefault();
+      if (!event.repeat) onCommit();
+      return;
+    }
+    // The native range in WebKit treats horizontal arrows as LTR even in an RTL tree.
+    // Apply the same visual direction as the thumb and the other two Bloom runtimes.
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      const rtl = getComputedStyle(track).direction === 'rtl';
+      select(current + ((event.key === 'ArrowLeft') === rtl ? 1 : -1));
+    }
+  });
+  return own(track, { label: (value: Value<string>) => bind(value, (text) => input.setAttribute('aria-label', text)) });
+}

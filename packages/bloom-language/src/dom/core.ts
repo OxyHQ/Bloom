@@ -157,17 +157,24 @@ export function $switch(index: number | (() => number), arms: readonly (() => No
   if (typeof index === 'number') return untrack(() => arms[index]?.() ?? null);
   return {
     $region(parent, before) {
-      const [current, setCurrent] = $signal(untrack(index));
-      effect(() => setCurrent(index()));
       const start = doc().createTextNode('');
       const end = doc().createTextNode('');
       parent.insertBefore(start, before);
       parent.insertBefore(end, before);
+      let current: number | undefined;
+      let release: (() => void) | undefined;
+      onCleanup(() => release?.());
       effect(() => {
-        const at = current();
+        const next = index();
+        if (next === current) return;
+        current = next;
+        release?.();
         clear(start, end);
-        const p = end.parentNode;
-        if (p) untrack(() => insert(p, arms[at]?.() ?? null, end));
+        const target = end.parentNode;
+        if (!target) return;
+        // Dispose a departing arm in the same computation that changes the branch.
+        // Its bound children may also be queued and can no longer read a narrowed value.
+        release = root(dispose => { insert(target, arms[next]?.() ?? null, end); return dispose; }, true);
       });
     },
   };

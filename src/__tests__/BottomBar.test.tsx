@@ -4,7 +4,7 @@ import { act, render } from '@testing-library/react-native';
 import { BottomBarBase } from '../bottom-bar/BottomBarBase';
 import type { TabBarProps, TabBarButtonProps } from '../tab-bar/types';
 import * as SafeArea from 'react-native-safe-area-context';
-import { BottomBarSlotContext } from '../layout/bottom-bar-slot';
+import { BottomBarBackdropProvider, BottomBarSlotContext } from '../layout/bottom-bar-slot';
 import { useClaimBottomEdge } from '../layout/bottom-edge';
 jest.mock('../layout/bottom-edge', () => ({
   ...jest.requireActual('../layout/bottom-edge'),
@@ -513,4 +513,34 @@ it('preserves keyboard dismissal for an intrinsic visible action', () => {
   const show = [...calls].reverse().find((call: unknown[]) => call[0] === 'keyboardDidShow')?.[1];
   act(() => show({ endCoordinates: { screenX: 0, screenY: 500, width: 400, height: 300 } }));
   expect(view.queryByTestId('intrinsic-action-bar')).toBeNull();
+});
+
+it('lays one decorative backdrop behind native tabs through the inset supplied by the shell', () => {
+  const props = { Navigation, Item, Blur, items, value: 'home', onValueChange: jest.fn(), testID: 'bar' };
+  const background = <View testID="gradient" />;
+  function bar(inset?: number, content: React.ReactNode = background, appearance: 'bare' | 'glass' = 'glass') {
+    return (
+      <BottomBarBackdropProvider value={content}>
+        <BottomBarSlotContext.Provider value={inset}>
+          <BottomBarBase {...props} appearance={appearance} />
+        </BottomBarSlotContext.Provider>
+      </BottomBarBackdropProvider>
+    );
+  }
+  const tree = render(bar(34, null));
+  expect(tree.queryByTestId('bar-backdrop', { includeHiddenElements: true })).toBeNull();
+  tree.rerender(bar(34));
+  const backdrop = tree.getByTestId('bar-backdrop', { includeHiddenElements: true });
+  expect(resolvedStyle(backdrop.props.style)).toMatchObject({
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: -34,
+  });
+  expect(backdrop.props.pointerEvents).toBe('none');
+  expect(backdrop.props.accessibilityElementsHidden).toBe(true);
+  expect(tree.queryAllByTestId('gradient', { includeHiddenElements: true })).toHaveLength(1);
+  expect(tree.queryByTestId('blur')).toBeNull();
+  expect(tree.getByText('Home')).toBeTruthy();
+  tree.rerender(bar(34, background, 'bare'));
+  expect(resolvedStyle(tree.getByTestId('bar-backdrop', { includeHiddenElements: true }).props.style).top).toBeLessThan(0);
+  tree.rerender(bar());
+  expect(resolvedStyle(tree.getByTestId('bar-backdrop', { includeHiddenElements: true }).props.style).bottom).toBe(0);
 });

@@ -81,6 +81,14 @@ export interface AiChatShellState {
 
 export const AiChatShellContext = createContext<AiChatShellState | null>(null);
 
+/** Commands do not change when the drawer opens or its panels resize. */
+type ShellActions = Pick<AiChatShellState, 'openNav' | 'closeNav' | 'openPanel'>;
+export const AiChatShellActionsContext = createContext<ShellActions | null>(null);
+
+export function useAiChatShellActions(): ShellActions | null {
+  return useContext(AiChatShellActionsContext);
+}
+
 export function useAiChatShell(): AiChatShellState | null {
   return useContext(AiChatShellContext);
 }

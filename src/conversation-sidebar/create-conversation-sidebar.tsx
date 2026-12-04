@@ -1,8 +1,13 @@
 import { AvatarGroup } from '../avatar-group';
-import type React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button } from '../button';
+import { PageFooter } from '../page-footer';
+import { Search } from '../search';
+import { RiEditBoxLine } from '../icons/remix/RiEditBoxLine';
+import { RiSearchLine } from '../icons/remix/RiSearchLine';
+import { useCommonMessages } from '../locale/common-messages';
 import type * as DropdownMenuModule from '../dropdown-menu';
 import { useControllableState } from '../hooks/use-controllable-state';
 import { RiAddLine } from '../icons/remix/RiAddLine';
@@ -25,6 +30,7 @@ interface ConversationSidebarComponents {
 }
 
 const styles = StyleSheet.create({
+  footerRow: { paddingLeft: 0, paddingRight: 0, paddingTop: 4, paddingBottom: 4 },
   createMenu: { width: 323, borderRadius: 20, padding: 6 },
   // Longhands: a desktop row's own geometry is longhand, and a shorthand loses to it.
   createRow: { borderRadius: 14, paddingTop: 8, paddingRight: 8, paddingBottom: 8, paddingLeft: 8 },
@@ -57,6 +63,7 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
     onMarketplace,
     onCreate,
     createOptions,
+    renderFooterControls,
     actions,
     onAction,
     labels: labelOverrides,
@@ -66,6 +73,7 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
   }: ConversationSidebarProps) {
     const { messages } = useMessages(MULTI_AGENT_CHAT_MESSAGES);
     const themed = useStyles();
+    const common = useCommonMessages();
     const toolButton = sidebarToolbarButton(useTouchInput());
     const tokens = useColorTokens();
     const createInk = useIncreasedContrast() ? tokens.primaryForeground : '#fff';
@@ -103,49 +111,136 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
       onChange: onSearchOpenChange,
     });
 
-    const toolButtons = [
-      onMarketplace ? (
-        <Button
-          key="marketplace"
-          {...toolButton}
-          fill={tokens.popover}
-          hoverFill={tokens.accent}
-          color={tokens.mutedForeground}
-          hoverColor={tokens.mutedForeground}
-          icon={RiStore2Line}
-          accessibilityLabel={l.marketplace}
-          onPress={onMarketplace}
-        />
-      ) : null,
-      createOptions?.length ? (
-        <D.DropdownMenu key="create">
-          <D.DropdownMenuTrigger asChild lens="surface" style={{ width: '100%' }}>
-            <Button {...createButton} icon={RiAddLine} accessibilityLabel={l.create} />
-          </D.DropdownMenuTrigger>
-          <D.DropdownMenuContent label={l.createMenu} align="start" style={styles.createMenu}>
-            {createOptions.map((option) => (
-              <D.DropdownMenuItem
-                key={option.key}
-                onPress={option.onPress}
-                accessibilityLabel={option.label}
-                style={styles.createRow}
-                leading={option.leading}
-              >
-                <MenuRowCopy title={option.label} subtitle={option.description} />
-              </D.DropdownMenuItem>
-            ))}
-          </D.DropdownMenuContent>
-        </D.DropdownMenu>
-      ) : onCreate ? (
-        <Button
-          key="create"
-          {...createButton}
-          icon={RiAddLine}
-          accessibilityLabel={l.create}
-          onPress={onCreate}
-        />
-      ) : null,
-    ].filter((button): button is React.ReactElement => button !== null);
+    const [searchLocation, setSearchLocation] = useState<'toolbar' | 'footer'>('toolbar');
+    const footerOpen = Boolean(renderFooterControls && searchOpen && searchLocation === 'footer');
+    function openSearch(location: 'toolbar' | 'footer') {
+      setSearchLocation(location);
+      setSearchOpen(true);
+    }
+    const searchTrigger = useRef<React.ComponentRef<typeof Button>>(null);
+    const restoreFocus = useRef(false);
+    useEffect(() => {
+      if (searchOpen || !restoreFocus.current) return;
+      restoreFocus.current = false;
+      searchTrigger.current?.focus();
+    }, [searchOpen]);
+    function cancelFooterSearch() {
+      restoreFocus.current = true;
+      setQuery('');
+      setSearchOpen(false);
+    }
+    const plusButton = (onPress?: () => void) => (
+      <Button {...createButton} icon={RiAddLine} accessibilityLabel={l.create} onPress={onPress} />
+    );
+    const storeButton = onMarketplace ? (
+      <Button
+        key="marketplace"
+        {...toolButton}
+        fill={tokens.popover}
+        hoverFill={tokens.accent}
+        color={tokens.mutedForeground}
+        hoverColor={tokens.mutedForeground}
+        icon={RiStore2Line}
+        accessibilityLabel={l.marketplace}
+        onPress={onMarketplace}
+      />
+    ) : null;
+    const hasMenu = Boolean(createOptions?.length);
+    const createControl = hasMenu ? (
+      <D.DropdownMenu key="create">
+        <D.DropdownMenuTrigger asChild lens="surface" style={{ width: '100%' }}>
+          {plusButton()}
+        </D.DropdownMenuTrigger>
+        <D.DropdownMenuContent label={l.createMenu} align="start" style={styles.createMenu}>
+          {createOptions?.map((option) => (
+            <D.DropdownMenuItem
+              key={option.key}
+              onPress={option.onPress}
+              accessibilityLabel={option.label}
+              style={styles.createRow}
+              leading={option.leading}
+            >
+              <MenuRowCopy title={option.label} subtitle={option.description} />
+            </D.DropdownMenuItem>
+          ))}
+        </D.DropdownMenuContent>
+      </D.DropdownMenu>
+    ) : onCreate ? (
+      plusButton(onCreate)
+    ) : null;
+    const toolButtons = [storeButton, createControl].filter(
+      (button): button is React.ReactElement => button != null,
+    );
+    const footer = sidebar.footer;
+    const renderFooter = !renderFooterControls
+      ? footer
+      : ({ collapsed }: { collapsed: boolean }) => {
+          const account = typeof footer === 'function' ? footer({ collapsed: true }) : footer;
+          if (collapsed) return account;
+          return (
+            <PageFooter
+              position="inline"
+              variant="floating"
+              safeArea={false}
+              scrim="none"
+              bottomInset={0}
+              contentContainerStyle={styles.footerRow}
+              testID="conversation-sidebar-footer"
+              actions={
+                footerOpen ? (
+                  <Button appearance="plain" tone="neutral" onPress={cancelFooterSearch}>
+                    {common.cancel}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {footerOpen ? (
+                <Search
+                  presentation="field"
+                  open
+                  autoFocus
+                  value={query}
+                  onValueChange={setQuery}
+                  onClearText={() => setQuery('')}
+                  label={l.search}
+                  placeholder={l.searchPlaceholder}
+                  onKeyPress={(event) => {
+                    if (event.nativeEvent.key === 'Escape') cancelFooterSearch();
+                  }}
+                />
+              ) : (
+                renderFooterControls({
+                  create: onCreate ? (
+                    <Button
+                      tone="accent"
+                      appearance="solid"
+                      style={{ borderRadius: 999 }}
+                      fill={tokens.primary}
+                      color={tokens.primaryForeground}
+                      hoverColor={tokens.primaryForeground}
+                      leadingIcon={RiEditBoxLine}
+                      onPress={onCreate}
+                    >
+                      {l.newItem ?? l.createMenu}
+                    </Button>
+                  ) : null,
+                  search: (
+                    <Button
+                      ref={searchTrigger}
+                      appearance="plain"
+                      tone="neutral"
+                      iconOnly
+                      icon={RiSearchLine}
+                      accessibilityLabel={l.search}
+                      onPress={() => openSearch('footer')}
+                    />
+                  ),
+                  account,
+                })
+              )}
+            </PageFooter>
+          );
+        };
 
     return (
       <Sidebar
@@ -154,16 +249,22 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
         showSearch={false}
         showThemeToggle={false}
         {...sidebar}
+        footer={renderFooter}
         // Under the panel's own header (logo, account, collapse control), which stays; a rail has
         // no room for the tools (search, then the store and "+" buttons the app passes).
         toolbar={({ collapsed }) =>
           collapsed ? null : (
             <SidebarToolbar
+              testID="conversation-sidebar-toolbar"
               search={{
+                triggerOnly: footerOpen,
                 value: query,
                 onValueChange: setQuery,
-                open: searchOpen,
-                onOpenChange: setSearchOpen,
+                open: searchOpen && !footerOpen,
+                onOpenChange: (open) => {
+                  if (open) openSearch('toolbar');
+                  else if (!footerOpen) setSearchOpen(false);
+                },
                 accessibilityLabel: l.search,
                 placeholder: l.searchPlaceholder,
                 closeLabel: l.closeSearch,

@@ -370,8 +370,22 @@ fun ScrollView(
   // The screen's header reads the page's scroll (its `.scrollEdge`): the first scroll claims it.
   val offset = remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }
   SpeakForScreen(offset, null)
+  val previousInset = remember(scrolled) { intArrayOf(-1) }
+  val followEnd = if (chrome.followFooter && LocalScreenScroll.current?.offset === offset) Modifier.layout { measurable, constraints ->
+    val inset = chrome.bottom.roundToPx()
+    val changed = previousInset[0] >= 0 && previousInset[0] != inset
+    val wasAtEnd = scrolled.maxValue != Int.MAX_VALUE && scrolled.value >= scrolled.maxValue - 1
+    // verticalScroll updates maxValue in measure. Preserve the last message's distance from
+    // the keyboard in this layout pass, while leaving a mid-history reader in place.
+    val child = measurable.measure(constraints)
+    if (changed && wasAtEnd && !scrolled.isScrollInProgress) {
+      scrolled.dispatchRawDelta((scrolled.maxValue - scrolled.value).toFloat())
+    }
+    previousInset[0] = inset
+    layout(child.width, child.height) { child.place(0, 0) }
+  } else Modifier
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
-    Column(modifier.fillMaxSize().verticalScroll(scrolled)) {
+    Column(modifier.fillMaxSize().then(followEnd).verticalScroll(scrolled)) {
       androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top - chrome.underlay))
       Column(
         Modifier.fillMaxWidth().then(contentModifier),
@@ -428,7 +442,9 @@ fun <T : Identifiable> VirtualList(
     }
     return
   }
-  val state = rememberLazyListState()
+  val prepareSidebar = LocalSidebarPreparation.current
+  val prefetch = prepareSidebar?.let { remember(it) { SidebarListPrefetch(it) } }
+  val state = if (prefetch != null) rememberLazyListState(prefetchStrategy = prefetch) else rememberLazyListState()
   val sticky = remember(stickyIndices, items.size) {
     stickyIndices.orEmpty().map { it.toInt() }.filter { it in items.indices }.distinct().sorted()
   }
@@ -466,7 +482,7 @@ fun <T : Identifiable> VirtualList(
   // The chrome floating over the list (a header, the bar): its first and last rows rest clear of it.
   val chrome = LocalChromeInsets.current
   LazyColumn(
-    modifier.fillMaxSize(),
+    modifier.fillMaxSize().then(prefetch?.viewportModifier() ?: Modifier),
     state = state,
     // Under an overlaid header the first content starts at the screen's top: the header item is
     // drawn risen by the underlay (and takes that much less room), so the padding, where a sticky

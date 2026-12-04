@@ -1,0 +1,114 @@
+// Bloom (UI): vector art as a value, painted in the app's theme.
+//
+//     private let art = Illustration(width: 512, height: 440, nodes: [
+//       .group(IllustrationGroup(clip: ["M369.45 31.5c…"], children: [
+//         .path(IllustrationPath(d: "M0 0h10240v8800H0Z", fill: .solid(IllustrationColor(hex: "#6dbcef", role: .surface, strength: 55)))),
+//       ])),
+//     ])
+//
+//     public struct FeedIllustration: View {
+//       let size: Double
+//       var body: some View { IllustrationView(art, size: size) }
+//     }
+//
+// An illustration is a tree of groups (a transform matrix, a clip of path outlines) and paths
+// (filled and stroked, each with a solid colour or a linear gradient): the part of SVG that
+// app art compiled for theming uses. `bloom gen illustrations <dir>… --out <dir>` writes one
+// file like the one above per SVG, failing on anything outside that subset. Each is its own
+// module, so a web build loads an illustration's art only with the view that draws it. A colour
+// with a `role` is the theme's: drawn as `hex * (1 - w) + role * w` per RGB channel, `w` its
+// `strength` / 100, rounded (`surface` is the theme's `primaryLight`, `vivid` its `vivid` (its
+// `tint` on themes without one), `secondary` its `secondary`). On TS it draws with
+// react-native-svg (`illustration-canvas.ts`).
+
+extern module "./illustration-canvas" {
+  private func illustrationCanvas(_ art: Illustration, _ size: Double) -> View
+}
+
+/// A theme colour an illustration's colour blends towards.
+public enum IllustrationRole {
+  /// The theme's `primaryLight`.
+  case surface
+  /// The theme's `vivid` (its `tint` on themes without one).
+  case vivid
+  /// The theme's `secondary`.
+  case secondary
+}
+
+/// A colour of an illustration: `hex` (`"#rrggbb"`), blended `strength` percent (0 to 100)
+/// towards the theme's `role`, when it has one.
+public struct IllustrationColor: Equatable {
+  public let hex: String
+  public var role: IllustrationRole? = none
+  public var strength: Int = 0
+}
+
+/// A gradient's colour at `offset` (0 to 1) along it.
+public struct IllustrationStop: Equatable {
+  public let offset: Double
+  public let color: IllustrationColor
+}
+
+/// What a path is filled or stroked with.
+public enum IllustrationPaint: Equatable {
+  /// One colour.
+  case solid(IllustrationColor)
+  /// A linear gradient from (x1, y1) to (x2, y2), in the path's own coordinates (SVG's
+  /// `userSpaceOnUse`), padded past its ends.
+  case linear(x1: Double, y1: Double, x2: Double, y2: Double, stops: [IllustrationStop])
+}
+
+/// A path's outline: its paint and width (joins are round).
+public struct IllustrationStroke: Equatable {
+  public let paint: IllustrationPaint
+  public let width: Double
+}
+
+/// An affine transform, SVG's `matrix(a b c d e f)`: a point (x, y) is drawn at
+/// (a·x + c·y + e, b·x + d·y + f).
+public struct IllustrationTransform: Equatable {
+  public let a: Double
+  public let b: Double
+  public let c: Double
+  public let d: Double
+  public let e: Double
+  public let f: Double
+}
+
+/// A shape: SVG path data `d`, filled (non-zero; none, unfilled) and stroked, through its
+/// `transform`.
+public struct IllustrationPath: Equatable {
+  public let d: String
+  public var fill: IllustrationPaint? = none
+  public var stroke: IllustrationStroke? = none
+  public var transform: IllustrationTransform? = none
+}
+
+/// Shapes drawn together: through `transform`, inside the union of the `clip` outlines (path
+/// data in the group's own coordinates, after its `transform`, as SVG's `clip-path` on a `g`;
+/// none, unclipped).
+public struct IllustrationGroup: Equatable {
+  public var transform: IllustrationTransform? = none
+  public var clip: [String] = []
+  public let children: [IllustrationNode]
+}
+
+/// A shape or a group of them.
+public enum IllustrationNode: Equatable {
+  case path(IllustrationPath)
+  case group(IllustrationGroup)
+}
+
+/// Vector art: its nodes in a `width` × `height` box (SVG's `viewBox="0 0 width height"`),
+/// drawn in order.
+public struct Illustration: Equatable {
+  public let width: Double
+  public let height: Double
+  public let nodes: [IllustrationNode]
+}
+
+/// `art` in a `size` × `size` square, fitted whole and centred (SVG's `xMidYMid meet`), in the
+/// app's theme. It is decoration: hidden from assistive technology.
+public func IllustrationView(_ art: Illustration, size: Double) -> View {
+  illustrationCanvas(art, size)
+}

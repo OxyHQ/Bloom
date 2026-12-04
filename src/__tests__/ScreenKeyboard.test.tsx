@@ -2,6 +2,8 @@ import { createRef, type Ref, type ComponentRef } from 'react';
 import { Keyboard, Platform, View, type ScrollView } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { Screen, ScreenScrollView } from '../screen';
+import { SafeAreaConsumedContext } from '../layout/safe-area-ownership';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { resolvedStyle } from './support/rendered-style';
 import {
@@ -128,6 +130,36 @@ it.each([
   expect(scroll.props.extraKeyboardSpace).toBe(192);
   expect(resolvedStyle(scroll.props.contentContainerStyle).paddingBottom).toBe(120);
   expect(assureFocusedInputVisible).not.toHaveBeenCalled();
+});
+
+it('docks a chat footer at the remaining safe edge while leaving the conversation viewport fixed', () => {
+  Platform.OS = 'android';
+  const tree = render(
+    <BloomThemeProvider fonts={false}>
+      <SafeAreaInsetsContext.Provider value={{ top: 24, left: 0, right: 0, bottom: 32 }}>
+        <SafeAreaConsumedContext.Provider value={{ top: 0, left: 0, right: 0, bottom: 8 }}>
+          <Screen
+            testID="chat"
+            bottomBarKeyboardBehavior="chat"
+            bottomBarPlacement="overlay"
+            contentClearance={0}
+            bottomBar={<View />}
+          >
+            <ScreenScrollView testID="messages" />
+          </Screen>
+        </SafeAreaConsumedContext.Provider>
+      </SafeAreaInsetsContext.Provider>
+    </BloomThemeProvider>,
+  );
+  fireEvent(tree.getByTestId('chat-bottom'), 'layout', { nativeEvent: { layout: { height: 50 } } });
+  expect(tree.UNSAFE_getByType(KeyboardStickyView).props.offset).toEqual({
+    closed: -24,
+    opened: 0,
+  });
+  expect(resolvedStyle(tree.getByTestId('chat-content').props.style).paddingBottom).toBe(0);
+  expect(
+    resolvedStyle(tree.getByTestId('messages').props.contentContainerStyle).paddingBottom,
+  ).toBe(74);
 });
 
 it('does not mount native keyboard surfaces on web', () => {

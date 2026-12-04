@@ -141,7 +141,9 @@ public struct BloomIslandRoot: View {
       scheme: schemeName == "dark" ? .dark : schemeName == "light" ? .light : .system,
       overrides: colors, fillsBackground: false
     ) {
-      if let island = BloomIslands.view(name, props: keyed ?? props, emit: emit) { island } else { EmptyView() }
+      if let island = BloomIslands.view(name, props: keyed ?? props, emit: emit) {
+        island.bloomKeyboardOverlayHost()
+      } else { EmptyView() }
     }
   }
 }

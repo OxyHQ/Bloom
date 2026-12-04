@@ -80,6 +80,10 @@ export const ENUMS = {
     "secondary",
     "text"
   ],
+  "bottomBarStyle": [
+    "glass",
+    "bare"
+  ],
   "appearance": [
     "solid",
     "subtle",

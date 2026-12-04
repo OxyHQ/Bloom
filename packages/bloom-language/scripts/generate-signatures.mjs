@@ -71,7 +71,10 @@ function kindOf(parameter, file) {
   return 'value';
 }
 
-const signatures = new Map();
+// Standalone-only controls declare their positional contract alongside the node.
+const signatures = new Map(Object.values(spec.nodes).flatMap((node) =>
+  node.signature ? node.constructors.map((name) => [name, node.signature]) : [],
+));
 for (const path of sources(join(packageRoot, 'src')).sort()) {
   const file = ts.createSourceFile(
     path,

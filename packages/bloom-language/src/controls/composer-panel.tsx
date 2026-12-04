@@ -83,6 +83,7 @@ export interface ComposerPanelView extends ViewModifiers<ComposerPanelView> {
 /** Bloom `ComposerPill`: the composer in one pill, which grows as it is written in. */
 export interface ComposerPillView extends ViewModifiers<ComposerPillView> {
   autoGrow(value: boolean): ComposerPillView;
+  expandOnFocus(value: boolean): ComposerPillView;
   maxLines(value: number): ComposerPillView;
   layout(value: 'chat' | 'pill'): ComposerPillView;
   placeholder(value: string): ComposerPillView;
@@ -144,6 +145,7 @@ const messageComposer = {
       'surface',
       'frosted',
       'autoGrow',
+      'expandOnFocus',
       'layout',
       'maxLines',
       'placeholder',

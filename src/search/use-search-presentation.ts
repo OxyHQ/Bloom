@@ -10,6 +10,7 @@ import { useControllableState } from '../hooks/use-controllable-state';
 import type { SearchProps } from './types';
 
 interface SearchPresentationState {
+  editing: boolean;
   expanded: boolean;
   collapsible: boolean;
   onLayout: ((event: LayoutChangeEvent) => void) | undefined;
@@ -106,6 +107,7 @@ export function useSearchPresentation(
     });
   };
   return {
+    editing: focused,
     expanded,
     collapsible: presentation !== 'field' && !roomy,
     onLayout: presentation === 'auto' ? onLayout : undefined,
@@ -122,7 +124,10 @@ export function useSearchPresentation(
     },
     blur: () => {
       cancelBlur();
-      if (presentation === 'field') return;
+      if (presentation === 'field') {
+        setFocused(false);
+        return;
+      }
       timer.current = setTimeout(() => {
         timer.current = null;
         setFocused(false);

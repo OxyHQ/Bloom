@@ -1,81 +1,93 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// A horizontal series of labelled stops. The labels are supplied by the app in reading order.
+/// A continuous touch track with discrete, labelled values for keyboards and VoiceOver.
 public struct DetentTrack: View {
   @Binding private var value: Int
   private let labels: [String]
+  private let onCommit: (() -> Void)?
+  @Environment(\.bloomInk) private var style
   @Environment(\.bloomPalette) private var palette
+  @Environment(\.colorSchemeContrast) private var contrast
   @Environment(\.layoutDirection) private var direction
   @Environment(\.isEnabled) private var enabled
+  @GestureState private var draggingFraction: CGFloat?
   @State private var selectionEvents = 0
 
-  public init(_ value: Binding<Int>, _ labels: [String]) {
+  public init(_ value: Binding<Int>, _ labels: [String], _ onCommit: (() -> Void)? = nil) {
     _value = value
     self.labels = labels
+    self.onCommit = onCommit
   }
 
   private var selected: Int { min(max(value, 0), max(labels.count - 1, 0)) }
+  private var interactive: Bool { enabled && labels.count > 1 }
 
-  /// Programmatic changes and first layout are silent. An unchanged stop does not tick again.
   private func select(_ next: Int) {
-    guard enabled, labels.indices.contains(next), next != selected else { return }
+    guard interactive, labels.indices.contains(next), next != selected else { return }
     value = next
     selectionEvents &+= 1
   }
 
-  private func fromTouch(_ x: CGFloat, width: CGFloat) -> Int {
+  private static let inset: CGFloat = 36
+  private func fraction(_ x: CGFloat, width: CGFloat) -> CGFloat {
     let length = width - 2 * Self.inset
-    guard labels.count > 1, length > 0 else { return selected }
+    guard length > 0 else { return labels.count > 1 ? CGFloat(selected) / CGFloat(labels.count - 1) : 0 }
     let physical = min(max((x - Self.inset) / length, 0), 1)
-    let position = direction == .rightToLeft ? 1 - physical : physical
-    return Int((position * CGFloat(labels.count - 1)).rounded())
+    return direction == .rightToLeft ? 1 - physical : physical
   }
 
-  private static let height: CGFloat = 44
-  private static let inset: CGFloat = 22
-  private static let thumb: CGFloat = 36
-  private static let tick: CGFloat = 5
+  private func update(_ x: CGFloat, width: CGFloat) {
+    select(Int((fraction(x, width: width) * CGFloat(max(0, labels.count - 1))).rounded()))
+  }
 
   private var track: some View {
     GeometryReader { bounds in
       let count = labels.count
+      let rtl = direction == .rightToLeft
       SwiftUI.Canvas { context, size in
-        let width = size.width
-        let centerY = size.height / 2
-        let diameter = min(Self.thumb, min(size.width, size.height))
-        let inset = min(Self.inset, width / 2)
-        let distance = max(0, width - 2 * inset)
-        func x(_ index: Int) -> CGFloat {
-          guard count > 1 else { return width / 2 }
-          let fraction = CGFloat(index) / CGFloat(count - 1)
-          return inset + (direction == .rightToLeft ? 1 - fraction : fraction) * distance
+        let inset = min(Self.inset, size.width / 2)
+        let y = size.height / 2
+        let distance = size.width - 2 * inset
+        func x(_ fraction: CGFloat) -> CGFloat {
+          inset + (rtl ? 1 - fraction : fraction) * distance
         }
-        let capsule = SwiftUI.Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.height / 2)
-        context.fill(capsule, with: .color(palette.color(.mutedFill)))
+        let rail = CGRect(origin: .zero, size: size)
+        let capsule = SwiftUI.Path(roundedRect: rail, cornerRadius: y)
+        context.fill(capsule, with: .color(palette.color(.surface)))
+        context.stroke(SwiftUI.Path(roundedRect: rail.insetBy(dx: 0.5, dy: 0.5), cornerRadius: max(0, y - 0.5)),
+                       with: .color(palette.color(contrast == .increased ? .foreground : .border)), lineWidth: 1)
         guard count > 0 else { return }
-        let point = x(selected)
-        var fill = context
-        let leading = direction == .rightToLeft ? point : 0
-        let length = direction == .rightToLeft ? width - point : point
-        fill.clip(to: SwiftUI.Path(CGRect(x: leading, y: 0, width: length, height: size.height)))
-        fill.fill(capsule, with: .color(palette.color(.primary)))
-        // The thumb covers the selected tick, leaving one mark on each remaining stop.
-        for index in labels.indices where index != selected {
-          let dot = CGRect(x: x(index) - Self.tick / 2, y: centerY - Self.tick / 2, width: Self.tick, height: Self.tick)
-          let ink = index < selected ? palette.color(.onPrimary) : palette.color(.foreground).opacity(0.5)
-          context.fill(SwiftUI.Path(ellipseIn: dot), with: .color(ink))
+        let progress = draggingFraction ?? (count > 1 ? CGFloat(selected) / CGFloat(count - 1) : 0)
+        let origin = x(0), point = x(progress), radius = min(24, inset)
+        let fill = CGRect(x: min(origin, point) - radius, y: y - radius,
+                          width: abs(point - origin) + 2 * radius, height: 2 * radius)
+        let tint = style.foregroundSource == nil ? palette.color(.primary) : style.foregroundColor(in: palette)
+        context.fill(SwiftUI.Path(roundedRect: fill, cornerRadius: radius), with: .color(tint))
+        for index in labels.indices {
+          let fraction = count > 1 ? CGFloat(index) / CGFloat(count - 1) : 0
+          let r = min(6, inset)
+          let dot = CGRect(x: x(fraction) - r, y: y - r, width: 2 * r, height: 2 * r)
+          context.fill(SwiftUI.Path(ellipseIn: dot), with: .color(fraction <= progress ? palette.color(.onPrimary) : palette.color(contrast == .increased ? .foreground : .muted)))
         }
-        let thumb = CGRect(x: point - diameter / 2, y: centerY - diameter / 2, width: diameter, height: diameter)
-        context.fill(SwiftUI.Path(ellipseIn: thumb), with: .color(palette.color(.foreground)))
-        context.fill(SwiftUI.Path(ellipseIn: thumb.insetBy(dx: 2.5, dy: 2.5)), with: .color(palette.color(.background)))
+        let r = min(20, radius)
+        let thumb = CGRect(x: point - r, y: y - r, width: 2 * r, height: 2 * r)
+        context.fill(SwiftUI.Path(ellipseIn: thumb), with: .color(palette.color(.onPrimary)))
       }
       .contentShape(Rectangle())
-      .gesture(DragGesture(minimumDistance: 0).onChanged { event in
-        select(fromTouch(event.location.x, width: bounds.size.width))
-      })
+      .gesture(DragGesture(minimumDistance: 0)
+        .updating($draggingFraction) { event, state, _ in
+          guard interactive else { return }
+          state = fraction(event.location.x, width: bounds.size.width)
+        }
+        .onChanged { event in update(event.location.x, width: bounds.size.width) }
+        .onEnded { event in
+          guard interactive else { return }
+          update(event.location.x, width: bounds.size.width)
+          onCommit?()
+        })
     }
-    .frame(height: Self.height)
+    .frame(height: 72)
     .accessibilityElement(children: .ignore)
     .accessibilityValue(SwiftUI.Text(verbatim: labels.indices.contains(selected) ? labels[selected] : ""))
     .accessibilityAdjustableAction { adjustment in
@@ -85,23 +97,35 @@ public struct DetentTrack: View {
       @unknown default: break
       }
     }
-    .disabled(!enabled || labels.count < 2)
+    .disabled(!interactive)
     .bloomHaptic(.selection, trigger: selectionEvents)
+  }
+
+  @ViewBuilder private var accessibleTrack: some View {
+    if let onCommit, interactive { track.accessibilityAction(.default) { onCommit() } }
+    else { track }
   }
 
   public var body: some View {
     if #available(iOS 17, macOS 14, *) {
-      track.focusable()
+      accessibleTrack.focusable()
         .onKeyPress(.leftArrow) {
+          guard interactive else { return .ignored }
           select(selected + (direction == .rightToLeft ? 1 : -1))
           return .handled
         }
         .onKeyPress(.rightArrow) {
+          guard interactive else { return .ignored }
           select(selected + (direction == .rightToLeft ? -1 : 1))
           return .handled
         }
+        .onKeyPress(keys: [.return], phases: .down) { _ in
+          guard let onCommit, interactive else { return .ignored }
+          onCommit()
+          return .handled
+        }
     } else {
-      track
+      accessibleTrack
     }
   }
 }

@@ -1282,3 +1282,32 @@ fn a_collapsible_search_is_named_on_the_dom() {
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
     assert!(out.diagnostics[0].message.contains("`.collapsible`"), "{}", out.diagnostics[0].message);
 }
+
+#[test]
+fn static_chat_shell_navigation_is_built_only_when_its_presentation_reads_it() {
+    let source = r#"public struct Adaptive: View {
+  var body: some View {
+    AiChatShell(Text("Conversation"), { sidebar: Text("Desktop"), mobileSidebar: Text("Mobile") })
+  }
+}
+"#;
+    let file = "Sources/Settings/Adaptive.bloom";
+    let root = package("adaptive_navigation", &[("Package.bloom", MANIFEST), (file, source)]);
+    let out = build(&root, file, &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("get sidebar()") && out.code.contains("get mobileSidebar()"), "{}", out.code);
+}
+
+#[test]
+fn a_floating_footer_shares_its_button_material_and_preserves_the_group() {
+    let source = r#"public struct Actions: View {
+        var body: some View {
+            PageFooter(Button("New"), ToolbarGroup(Button("Search"), Button("Account"))).presentation(.floating)
+        }
+    }"#;
+    let output = compile(source, "Actions.bloom", &dom());
+    assert!(output.diagnostics.is_empty(), "{:#?}", output.diagnostics);
+    for symbol in ["footerControlEnvironment(\"floating\")", "ToolbarGroup($provide", "buttonStyle, \"plain\""] {
+        assert!(output.code.contains(symbol), "expected {symbol} in {}", output.code);
+    }
+}

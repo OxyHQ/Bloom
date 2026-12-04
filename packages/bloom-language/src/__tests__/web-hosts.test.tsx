@@ -1,7 +1,10 @@
 /** The web: no glass (Bloom's frosted Surface), Bloom's own menu, Bloom's PageHeader. */
+import { useState } from 'react';
 import { LIGHT, withAlpha } from './support/bloom-theme';
 import { act, Glyph, hosts, mount, only, quietRenderer } from './support/mount';
 import {
+  BottomBar,
+  Tab,
   Button,
   Divider,
   FAB,
@@ -13,6 +16,7 @@ import {
   Submenu,
   Text,
 } from '../primitives';
+import { Search } from '../controls/inputs';
 import { clear } from '../glass';
 import { toElement } from '../render';
 
@@ -145,6 +149,19 @@ describe('the header is Bloom’s PageHeader', () => {
     expect(header.props.actions).toHaveLength(1);
   });
 
+  it('passes an optional leading button and the Search control to the PageHeader search slot', () => {
+    const draft: [string, (text: string) => void] = ['', jest.fn()];
+    const screen = (show: boolean) => toElement(Header('Agents')
+      .toolbarLeading(show && Button(Text('Menu')))
+      .search(Search(draft).collapsible().placeholder('Find')));
+    const tree = mount(screen(true));
+    const header = only(tree, 'PageHeader');
+    expect(header.props.title).toBe('Agents');
+    expect(header.props.search).toBeTruthy();
+    expect(header.props.leading).toBeTruthy();
+    expect(header.props.actions).toBeUndefined();
+  });
+
   it('toolbar items keep their keys, a menu among them too', () => {
     const r = mount(
       toElement(
@@ -158,5 +175,33 @@ describe('the header is Bloom’s PageHeader', () => {
       (a) => a.key,
     );
     expect(keys).toEqual(['0', '1']);
+  });
+});
+
+describe('a contextual BottomBar action', () => {
+  it('switches the bar action and its callback when its destination changes', () => {
+    const create = jest.fn();
+    const markRead = jest.fn();
+    function ContextBar() {
+      const [selected, select] = useState('home');
+      return toElement(BottomBar(Tab('Home', Glyph).id('home'), Tab('Alerts', Glyph).id('alerts'))
+        .selection([selected, select])
+        .action(selected === 'alerts'
+          ? FAB(Icon(Glyph)).label('Mark read').onPress(markRead)
+          : FAB(Icon(Glyph)).label('Create').onPress(create)));
+    }
+    const tree = mount(<ContextBar />);
+    const bar = only(tree, 'BottomBar');
+    const current = () => only(mount(bar.props.action), 'BloomFab');
+    expect(current().props.accessibilityLabel).toBe('Create');
+    const createButton = current();
+    act(() => createButton.props.onPress());
+    act(() => bar.props.onValueChange('alerts'));
+    expect(only(tree, 'BottomBar')).toBe(bar);
+    expect(current().props.accessibilityLabel).toBe('Mark read');
+    const markReadButton = current();
+    act(() => markReadButton.props.onPress());
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(markRead).toHaveBeenCalledTimes(1);
   });
 });

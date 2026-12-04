@@ -85,6 +85,7 @@ public struct PortableComposer: View {
   @Binding var draft: String
   let layout: String
   let autoGrow: Bool
+  let expandOnFocus: Bool
   let maxLines: Int
   let placeholder: String
   let sendLabel: String
@@ -93,9 +94,40 @@ public struct PortableComposer: View {
   let busy: Bool
   let onSubmit: ((String) -> Void)?
   let onStop: (() -> Void)?
+  let accessoryLabel: String
+  let onAccessory: (() -> Void)?
 
   public var body: some View {
-    if layout == "pill" {
+    if layout == "pill" && expandOnFocus {
+      ComposerFocusLayout(PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1), HStack {
+          if let accessory = onAccessory {
+            Button(accessoryLabel)
+            .style(.plain)
+            .bloomOnPress { accessory() }
+          }
+        }, PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, disabled: disabled, busy: busy, onSubmit: onSubmit, onStop: onStop))
+      .bloomPadding(.all, .xs)
+      .bloomGlass()
+      .bloomCorner(.xl)
+      .bloomFrame(width: .full)
+    } else if layout == "pill", let accessory = onAccessory {
+      VStack(alignment: .leading, spacing: .none) {
+        PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1)
+        .bloomFrame(width: .full)
+        HStack(alignment: .center, spacing: .xs) {
+          Button(accessoryLabel)
+          .style(.plain)
+          .bloomOnPress { accessory() }
+          Spacer(minLength: 0).bloomGrow()
+          PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, disabled: disabled, busy: busy, onSubmit: onSubmit, onStop: onStop)
+        }
+        .bloomFrame(width: .full)
+      }
+      .bloomPadding(.all, .xs)
+      .bloomGlass()
+      .bloomCorner(.xl)
+      .bloomFrame(width: .full)
+    } else if layout == "pill" {
       HStack(alignment: .bottom, spacing: .xs) {
         PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1)
         .bloomGrow()
@@ -124,10 +156,11 @@ public struct PortableComposer: View {
     }
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?) {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?) {
     self._draft = draft
     self.layout = layout
     self.autoGrow = autoGrow
+    self.expandOnFocus = expandOnFocus
     self.maxLines = maxLines
     self.placeholder = placeholder
     self.sendLabel = sendLabel
@@ -136,5 +169,7 @@ public struct PortableComposer: View {
     self.busy = busy
     self.onSubmit = onSubmit
     self.onStop = onStop
+    self.accessoryLabel = accessoryLabel
+    self.onAccessory = onAccessory
   }
 }

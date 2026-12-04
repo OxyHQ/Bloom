@@ -3,6 +3,8 @@ import { View } from 'react-native';
 import { render, fireEvent } from '@testing-library/react-native';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { Search } from '../search';
+import { FloatingControlScope } from '../layout/FloatingControlScope';
+import { InputPlate } from '../text-field/InputPlate';
 import { resolvedStyle } from './support/rendered-style';
 const CHROME = {
   borderWidth: 1,
@@ -57,4 +59,49 @@ it('preserves focus, invalid and disabled state paint over the resting surface r
   api.rerender(field(false, true));
   expect(chrome().backgroundColor).not.toBe('#eef0f1');
   expect(api.getByLabelText('Find').props['aria-invalid']).toBe(true);
+});
+
+it('uses the composer plate by default and keeps its editable search and clear action', () => {
+  const change = jest.fn();
+  const clear = jest.fn();
+  const ui = render(
+    <BloomThemeProvider>
+      <Search label="Find" value="Mira" onValueChange={change} onClearText={clear} />
+    </BloomThemeProvider>,
+  );
+  expect(ui.UNSAFE_getAllByType(InputPlate)).toHaveLength(1);
+  expect(ui.queryByTestId('text-field-paint')).toBeNull();
+  fireEvent.changeText(ui.getByDisplayValue('Mira'), 'Pepe');
+  expect(change).toHaveBeenCalledWith('Pepe');
+  fireEvent.press(ui.getByTestId('searchTextInputClearBtn'));
+  expect(clear).toHaveBeenCalledTimes(1);
+});
+
+it('sizes a floating footer field to the same compact row as the composer', () => {
+  const api = render(
+    <BloomThemeProvider>
+      <FloatingControlScope footer size="lg">
+        <Search label="Find" />
+      </FloatingControlScope>
+    </BloomThemeProvider>,
+  );
+  const views = api.UNSAFE_getAllByType(View);
+  expect(views.some((view) => resolvedStyle(view.props.style).minHeight === 52)).toBe(true);
+  expect(api.UNSAFE_getAllByType(InputPlate)).toHaveLength(1);
+});
+
+
+it('keeps cancel separate from clearing a query and restores the resting footer', () => {
+  const clear = jest.fn();
+  const api = render(
+    <BloomThemeProvider><FloatingControlScope footer size="md">
+      <Search label="Find" value="foo" onClearText={clear} closeLabel="Exit search" />
+    </FloatingControlScope></BloomThemeProvider>,
+  );
+  expect(api.queryByLabelText('Exit search')).toBeNull();
+  fireEvent(api.getByLabelText('Find'), 'focus', { nativeEvent: {} });
+  expect(api.getByTestId('searchTextInputClearBtn')).toBeTruthy();
+  fireEvent.press(api.getByLabelText('Exit search'));
+  expect(clear).toHaveBeenCalledTimes(1);
+  expect(api.queryByLabelText('Exit search')).toBeNull();
 });

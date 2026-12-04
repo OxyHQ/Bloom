@@ -574,6 +574,8 @@ export interface ScreenFooter {
   readonly placement?: 'inset' | 'overlay';
   /** `follow` rides the keyboard and keeps the focused input above it; `hide` (default) gives way to it. */
   readonly keyboard?: 'hide' | 'visible' | 'follow';
+  /** Paint the reading edge behind an overlay, or keep the scrolling content fully visible. */
+  readonly scrollEdge?: 'auto' | 'none';
 }
 
 /** A bottom sheet's footer: `viewport` keeps it at the screen's edge while the sheet is dragged down. */
@@ -727,6 +729,7 @@ export interface ValueModifiers {
   navFrom: ShellBreakpoint;
   contentMaxWidth: SpaceToken;
   reserveBottomBarSpace: boolean;
+  search: Child;
   accessory: Child;
   scrollbar: ScrollbarVisibility;
   scrollbarSide: ScrollbarSide;
@@ -1260,6 +1263,7 @@ export interface ValueModifiers {
   frosted: boolean;
   maxLines: number;
   autoGrow: boolean;
+  expandOnFocus: boolean;
   methodTitleAlign: MethodTitleAlign;
   methodTitleVariant: TypeRampStep;
   // Agent creator (controls/agent-creator.tsx)
@@ -1564,6 +1568,7 @@ export type Modifier =
       readonly key: string;
       readonly value:
         | ButtonStyle
+        | 'bare'
         | ExpandableTextStyle
         | SocialButtonStyle
         | BadgeStyle
@@ -2451,6 +2456,7 @@ export class Node {
   style(
     value:
       | ButtonStyle
+      | 'bare'
       | ExpandableTextStyle
       | SocialButtonStyle
       | BadgeStyle
@@ -3121,6 +3127,9 @@ export class Node {
   }
   sidebarAfter(value: string): Node {
     return this.set('sidebarAfter', value);
+  }
+  search(value: Child): Node {
+    return this.set('search', value);
   }
   accessory(value: Child): Node {
     return this.set('accessory', value);
@@ -4615,6 +4624,10 @@ export class Node {
   maxLines(value: number): Node {
     return this.set('maxLines', value);
   }
+  expandOnFocus(value: boolean): Node {
+    return this.set('expandOnFocus', value);
+  }
+
   autoGrow(value: boolean): Node {
     return this.set('autoGrow', value);
   }
@@ -5768,6 +5781,8 @@ export interface HeaderView extends ViewNode {
   /** The title after the back button (`start`, the default) or centred on the bar. */
   titleAlign(value: TitleAlign): HeaderView;
   /** Full-width chrome under the title row (tabs, a toolbar). */
+  /** The header allocates the row when a collapsible search opens. */
+  search(value: Child): HeaderView;
   accessory(value: Child): HeaderView;
   /** `onImage`: light title and text over media. */
   tone(value: HeaderTone): HeaderView;
@@ -5780,6 +5795,8 @@ export interface HeaderView extends ViewNode {
 }
 /** The bottom bar: its tabs, the selected one, and its action (a `FAB`). */
 export interface BottomBarView extends ViewNode {
+  /** Retain the selection pill and show the destination title while dragging on a bare rail. */
+  style(value: 'glass' | 'bare'): BottomBarView;
   /** Keys the view among its siblings (a list's item, a branch): its identity. */
   id(value: string | number): BottomBarView;
   /** The `id` of the selected tab: a binding, a tab's press writing it. */
@@ -6154,6 +6171,8 @@ export interface RailItemView extends ViewNode {
 }
 /** Bloom `PageFooter`: a page's foot, its actions on a scrim over the content. */
 export interface PageFooterView extends ViewNode {
+  /** Floating controls share the page header's glass material and control scale. */
+  presentation(value: 'floating' | 'bar'): PageFooterView;
   /** Keys the view among its siblings (a list's item, a branch): its identity. */
   id(value: string | number): PageFooterView;
   /** The controls row. */

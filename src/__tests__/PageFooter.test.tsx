@@ -8,6 +8,10 @@ import { Button } from '../button';
 import { PageFooter, PageFooterProvider, usePageFooterInset } from '../page-footer';
 import { BottomEdgeProvider, useBottomEdgeInset, useClaimBottomEdge } from '../layout/bottom-edge';
 import { Screen } from '../screen';
+import { BloomProvider } from '../provider';
+import { PageHeader } from '../page-header';
+import { ScreenContext, ScreenFooterContext, type ScreenContextValue } from '../screen/context';
+import { makeMutable } from 'react-native-reanimated';
 import { SurfaceLevelProvider } from '../styles/surface-levels';
 import { SCRIM_CHROME_FRACTION, SCRIM_STOPS } from '../page-header/EdgeScrim';
 import { resolvedStyle } from './support/rendered-style';
@@ -44,6 +48,31 @@ function layout(node: Parameters<typeof fireEvent>[0], width: number, height: nu
 }
 
 describe('PageFooter', () => {
+  it('keeps the conversation and its chrome interactive when a root makes both edges transparent', () => {
+    const pressed = jest.fn();
+    const page = (edge: 'none' | 'auto') => (
+      <BloomProvider fonts={false} scrollEdge={edge}>
+        <BloomProvider fonts={false}>
+          <Screen scroll="auto" headerPlacement="overlay" bottomBarPlacement="overlay"
+            header={<PageHeader title="Conversation" testID="header" scrim="always" onBack={pressed} />}
+            bottomBar={<PageFooter testID="footer" scrim="always" edgeEffect="blur"><Button onPress={pressed}>Reply</Button></PageFooter>}>
+            <Text>Visible transcript</Text>
+          </Screen>
+        </BloomProvider>
+      </BloomProvider>
+    );
+    const tree = render(page('auto'));
+    expect(tree.getByTestId('header-scrim')).toBeTruthy();
+    expect(tree.getByTestId('footer-scrim')).toBeTruthy();
+    tree.rerender(page('none'));
+    expect(tree.queryByTestId('header-scrim')).toBeNull();
+    expect(tree.queryByTestId('footer-scrim')).toBeNull();
+    expect(tree.getByText('Visible transcript')).toBeTruthy();
+    fireEvent.press(tree.getByTestId('header-back'));
+    fireEvent.press(tree.getByText('Reply'));
+    expect(pressed).toHaveBeenCalledTimes(2);
+  });
+
   it('delegates positioning and clearance to its enclosing Screen footer slot', () => {
     const tree = render(
       <Providers>
@@ -300,6 +329,43 @@ describe('PageFooter', () => {
       ).toBe(0);
     }
   });
+
+  it.each([0, 0.25, 0.5, 0.75, 1])(
+    'carries the chat fade to the visible window edge at keyboard progress %s',
+    (progress) => {
+      (Platform as { OS: string }).OS = 'android';
+      const edge = 24;
+      const owner: ScreenContextValue = {
+        active: true,
+        keyboardChat: true,
+        keyboardChatOffset: edge,
+        keyboardMotion: { progress: makeMutable(progress), height: makeMutable(-280 * progress) },
+        scrollY: makeMutable(0),
+        collapseTarget: makeMutable(0),
+        collapseProgress: makeMutable(0),
+        activeScrollerId: makeMutable<string | null>(null),
+        topInset: 0,
+        bottomInset: 56 + edge,
+      };
+      const tree = render(
+        <Providers>
+          <ScreenContext.Provider value={owner}>
+            <ScreenFooterContext.Provider value={owner}>
+              <PageFooter testID="footer" safeArea={false} scrimExtent="edge" edgeEffect="blur" />
+            </ScreenFooterContext.Provider>
+          </ScreenContext.Provider>
+        </Providers>,
+      );
+      const paint = resolvedStyle(tree.getByTestId('footer-scrim').props.style);
+      expect(paint.transform).toBeUndefined();
+      const extension = edge * (1 - progress);
+      expect(Number(paint.height)).toBeCloseTo(56 + 48 + extension);
+      expect(Number(paint.bottom)).toBeCloseTo(-extension);
+      expect(resolvedStyle(tree.getByTestId('footer').props.style).paddingBottom).toBe(0);
+      expect(tree.getAllByTestId('footer-edge-blur')).toHaveLength(1);
+      expect(tree.queryByTestId('footer-scrim-gradient')).toBeNull();
+    },
+  );
 
   it('supports no scrim and stays usable without a measurement provider', () => {
     const screen = render(

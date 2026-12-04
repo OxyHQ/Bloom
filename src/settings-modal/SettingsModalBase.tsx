@@ -370,7 +370,7 @@ export function createSettings(
     // pressed the moment the panel appears) must cancel the pending enter, not be
     // overwritten by it.
     const [wanted, setWanted] = useState(controlledOpen === true);
-    const [visible, setVisible] = useState(false);
+    const [visible, setVisible] = useState(!IS_WEB && controlledOpen === true);
     // Bumped by every open, so reopening during an exit replays the enter.
     const [openCount, setOpenCount] = useState(0);
     // The modal's own size follows the WINDOW (full screen below `compact`,
@@ -400,6 +400,7 @@ export function createSettings(
       reset();
       setMounted(true);
       setWanted(true);
+      if (!IS_WEB) setVisible(true);
       setOpenCount((count) => count + 1);
     }, [reset]);
 
@@ -408,10 +409,10 @@ export function createSettings(
       setVisible(false);
     }, []);
 
-    // Enter: once mounted, the hidden frame commits, then the transition runs —
-    // unless a close arrived first, which cancels the pending frame.
+    // CSS needs the hidden state painted before changing its target. The native
+    // shared values already start at zero and animate on the UI thread at mount.
     useEffect(() => {
-      if (!mounted || !wanted) return;
+      if (!IS_WEB || !mounted || !wanted) return;
       return afterPaint(() => setVisible(true));
     }, [mounted, wanted, openCount]);
 

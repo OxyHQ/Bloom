@@ -1,7 +1,9 @@
-import type { ComponentRef, ComponentType, RefAttributes } from 'react';
+import type { ComponentRef, ComponentType, Context, RefAttributes } from 'react';
 import type { ScrollView, ScrollViewProps, ViewProps } from 'react-native';
+import type { ScreenKeyboardMotion } from './context';
 
 export interface ScreenKeyboardComponents {
+  KeyboardContext?: Context<{ reanimated?: ScreenKeyboardMotion }>;
   /** The controller's window coordinate space, including its native resize events. */
   useWindowDimensions?: () => { width: number; height: number };
   KeyboardAwareScrollView: ComponentType<
@@ -12,7 +14,18 @@ export interface ScreenKeyboardComponents {
         extraKeyboardSpace?: number;
       }
   >;
-  KeyboardStickyView: ComponentType<ViewProps & { enabled?: boolean }>;
+  // Older supported controller versions offer focused-input scrolling only.
+  KeyboardChatScrollView?: ComponentType<
+    ScrollViewProps &
+      RefAttributes<ComponentRef<typeof ScrollView>> & {
+        keyboardLiftBehavior?: 'whenAtEnd';
+        freeze?: boolean;
+        offset?: number;
+      }
+  >;
+  KeyboardStickyView: ComponentType<
+    ViewProps & { enabled?: boolean; offset?: { closed?: number; opened?: number } }
+  >;
 }
 
 let components: ScreenKeyboardComponents | undefined;

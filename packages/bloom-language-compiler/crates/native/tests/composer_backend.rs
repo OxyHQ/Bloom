@@ -16,6 +16,10 @@ fn standalone_composer_calls_the_shared_compiled_view_on_each_platform() {
         for value in ["\"pill\"", "\"chat\"", "maxLines", "onSubmit", "grow"] {
             assert!(src.contains(value), "{value} missing in {src}");
         }
+        let separator = if matches!(target, bloom_native::Target::KotlinCompose) { " = " } else { ": " };
+        for option in ["true", "false", "grow"] {
+            assert!(src.contains(&format!("expandOnFocus{separator}{option}")), "{src}");
+        }
         assert!(!src.contains("ComposerLayout."), "a string layout was emitted as a Kotlin enum");
     }
 }

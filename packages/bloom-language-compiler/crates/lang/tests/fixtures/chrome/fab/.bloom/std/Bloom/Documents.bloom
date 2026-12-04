@@ -1,0 +1,105 @@
+// Bloom (I/O): picking documents, as UIKit's `UIDocumentPickerViewController` does.
+//
+//     let picked = try await DocumentPicker.pick([.pdf, .image])
+//     if let file = picked.first { upload(file.url, name: file.name) }
+//
+// It is Bloom's own on every platform, with no Expo module: Android opens the system picker of
+// the Storage Access Framework (`ACTION_OPEN_DOCUMENT`) through Bloom's `BloomDocuments`
+// module, iOS presents `UIDocumentPickerViewController`, and the web (the DOM renderer and the
+// React path alike) a hidden `<input type="file">`. During a port to Bloom only, an app on React
+// Native without Bloom's native layer hands its own picker to `DocumentPicker.install(picker)`
+// from a TS module, and `pick` calls it there.
+
+// Bloom's native document picker is `extern native "BloomDocuments"` (DocumentPickerNative.bloom),
+// which only the native sidecar (`document-picker.ts`) reaches: a web build never imports its
+// TurboModule bridge (the DOM renderer's bundle has no React Native).
+
+extern module "./document-picker" {
+  private func documentsPick(_ types: [String], _ multiple: Bool) async throws -> [String]
+  private func documentsInstall(_ picker: JSONValue)
+  private func documentsRelease(_ url: String)
+}
+
+/// A kind of document, as Uniform Type Identifiers name them: what a picker offers.
+public struct UTType: Equatable {
+  /// The MIME type, or a family of them (`image/*`), every platform's picker takes.
+  public let preferredMIMEType: String
+}
+
+extension UTType {
+  /// Any document.
+  public static let item: UTType = UTType(preferredMIMEType: "*/*")
+  /// Any document's bytes (as `item`: a picker offers every file).
+  public static let data: UTType = UTType(preferredMIMEType: "*/*")
+  public static let image: UTType = UTType(preferredMIMEType: "image/*")
+  public static let movie: UTType = UTType(preferredMIMEType: "video/*")
+  public static let video: UTType = UTType(preferredMIMEType: "video/*")
+  public static let audio: UTType = UTType(preferredMIMEType: "audio/*")
+  public static let text: UTType = UTType(preferredMIMEType: "text/*")
+  public static let plainText: UTType = UTType(preferredMIMEType: "text/plain")
+  public static let pdf: UTType = UTType(preferredMIMEType: "application/pdf")
+  public static let json: UTType = UTType(preferredMIMEType: "application/json")
+  public static let commaSeparatedText: UTType = UTType(preferredMIMEType: "text/csv")
+  public static let zip: UTType = UTType(preferredMIMEType: "application/zip")
+
+  /// The type of a MIME type (`"application/epub+zip"`); `none` when it is not one.
+  public init?(mimeType: String) {
+    let parts = mimeType.components(separatedBy: "/")
+    if parts.count != 2 || parts[0].isEmpty || parts[1].isEmpty { return none }
+    self = UTType(preferredMIMEType: mimeType.lowercased())
+  }
+}
+
+/// A document the person picked.
+public struct PickedDocument: Equatable {
+  /// Where it is read from: a `content:` URL on Android, a `file:` URL of the app's copy on iOS,
+  /// a `blob:` URL on the web. An upload sends it as a file part.
+  public let url: URL
+  /// Its file name, as the person saw it.
+  public let name: String
+  /// Its size in bytes, when the provider says.
+  public let size: Int?
+  /// Its MIME type, when known.
+  public let mimeType: String?
+}
+
+extension PickedDocument {
+  /// Lets go of what the platform holds for the document once the app is done with it (it was
+  /// uploaded, replaced or discarded): on the web, its `blob:` URL, which keeps the file in the
+  /// page's memory until then. Call it only after every read of `url` (an upload, a preview) has
+  /// ended. Android's `content:` grant and iOS's temporary copy need nothing; the system clears
+  /// them.
+  public func release() { documentsRelease(self.url.absoluteString) }
+}
+
+/// The system's document picker.
+public enum DocumentPicker {
+  /// Shows the picker for `types` (one document, or several with `allowsMultiple`) and gives
+  /// what the person picked: none when they cancel. It throws when the platform has no picker
+  /// (a server, a test without one installed).
+  public static func pick(_ types: [UTType] = [.item], allowsMultiple: Bool = false) async throws -> [PickedDocument] {
+    let mimes = types.map { $0.preferredMIMEType }
+    return pickedDocuments(try await documentsPick(mimes, allowsMultiple))
+  }
+
+  /// During a port only: the app's own picker, a TS function `(types: string[], multiple:
+  /// boolean) => Promise<{ uri, name, size?, mimeType? }[]>`, which `pick` calls where Bloom's
+  /// native module is not in the build (React Native without Bloom's native layer).
+  public static func install(_ picker: JSONValue) { documentsInstall(picker) }
+}
+
+/// The native side's four strings per document, as `PickedDocument`s (one whose URL does not
+/// parse is left out).
+func pickedDocuments(_ flat: [String]) -> [PickedDocument] {
+  var out: [PickedDocument] = []
+  var i = 0
+  while i + 3 < flat.count {
+    if let url = URL.parse(flat[i]) {
+      let size = flat[i + 2].isEmpty ? none : Int(flat[i + 2])
+      let mime = flat[i + 3].isEmpty ? none : flat[i + 3]
+      out.append(PickedDocument(url: url, name: flat[i + 1], size: size, mimeType: mime))
+    }
+    i += 4
+  }
+  return out
+}

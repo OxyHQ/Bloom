@@ -75,7 +75,16 @@ extension View {
   public func bloomTabBarStyle(_ style: BloomTabBarStyle) -> some View { environment(\.bloomTabBarStyle, style) }
 }
 
-public struct NavigationStack<R: Hashable, Destination: View>: View {
+private struct InsideNavigationKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+  var bloomInsideNavigation: Bool {
+    get { self[InsideNavigationKey.self] }
+    set { self[InsideNavigationKey.self] = newValue }
+  }
+}
+protocol BloomNavigationRoot {}
+
+public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNavigationRoot {
   let root: R
   let tabs: [Bloom.Tab<R>]
   let sheets: [R]
@@ -130,6 +139,7 @@ public struct NavigationStack<R: Hashable, Destination: View>: View {
         }
       }
     }
+    .environment(\.bloomInsideNavigation, true)
     .onAppear {
       router.sheetRoutes = Set(sheets.map { AnyHashable($0) })
       BloomRouter.current = router
@@ -184,10 +194,45 @@ struct TabBarHost: View {
   }
 }
 
+/// A bar placed by a screen, using the same descriptors, selection and scrub as its tab navigator.
+public struct BottomBar: View {
+  let tabs: [Bloom.Tab<String>]
+  private var binding: Binding<String>?
+  private var accessory: AnyView?
+  private var appearance: Tokens.BottomBarStyle = .glass
+
+  public init(_ tabs: Bloom.Tab<String>...) { self.tabs = tabs }
+  public func selection(_ value: Binding<String>) -> Self { var copy = self; copy.binding = value; return copy }
+  public func style(_ value: Tokens.BottomBarStyle) -> Self { var copy = self; copy.appearance = value; return copy }
+  public func action<Accessory: View>(_ view: Accessory) -> Self {
+    var copy = self; copy.accessory = AnyView(view); return copy
+  }
+  @ViewBuilder private var rail: some View {
+    if !tabs.isEmpty {
+      BloomTabBar(tabs.map { BloomTabItem($0.title, glyph: TabGlyph.named($0.icon, selected: false), selected: TabGlyph.named($0.icon, selected: true)) },
+        selection: Binding(get: { tabs.firstIndex { $0.route == binding?.wrappedValue } ?? -1 },
+                           set: { index in if tabs.indices.contains(index) { binding?.wrappedValue = tabs[index].route } }), appearance: appearance)
+    }
+  }
+  @ViewBuilder public var body: some View {
+    if let accessory {
+      SwiftUI.HStack(spacing: 8) { rail; accessory.fixedSize() }
+    } else {
+      rail
+    }
+  }
+}
+
 /// A tab's glyph by its Bloom icon name (`"home"`), filled when selected.
 enum TabGlyph {
   static func named(_ name: String, selected: Bool) -> Glyph {
     switch (name, selected) {
+    case ("sparkling", false): .sparkling
+    case ("sparkling", true): .sparklingFill
+    case ("robot2", false): .robot2
+    case ("robot2", true): .robot2Fill
+    case ("notification3", false): .notification3
+    case ("notification3", true): .notification3Fill
     case ("home", false): .home
     case ("home", true): .homeFill
     case ("settings", false): .settings3

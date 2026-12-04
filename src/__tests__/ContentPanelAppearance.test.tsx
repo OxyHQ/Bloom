@@ -67,8 +67,7 @@ it.each([
     expect(view.UNSAFE_queryAllByType(PaintComponent)).toHaveLength(0);
     expect(view.getByTestId('surface-probe').props.children).toBe('2:#203040');
     const ramps = ['footer-scrim-gradient'];
-    if (platform === 'web') ramps.push('header-scrim-gradient');
-    else expect(view.queryByTestId('header-scrim-gradient')).toBeNull();
+    expect(view.queryByTestId('header-scrim-gradient')).toBeNull();
     for (const id of ramps) {
       const ramp = view.getByTestId(id).findByProps({ x1: '0', x2: '0' });
       expect(ramp.findAllByProps({ stopColor: '#203040' }).length).toBeGreaterThan(1);

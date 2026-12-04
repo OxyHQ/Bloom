@@ -1133,6 +1133,21 @@ export function createPanelLayoutView(
       </PanelScrollScope>
     );
   }
+  // The CSS layout owns initial visibility during SSR. Native already knows which
+  // tracks fit, so do not allocate the gestures, animations or navigation of a
+  // never-presented pane. Once visited it keeps its existing state and transitions.
+  function AdaptivePanelHost(props: React.ComponentProps<typeof PanelHost>) {
+    const { cssScope, panel, track } = props;
+    const needed =
+      !!cssScope ||
+      track.visible ||
+      panel.keepMounted ||
+      (track.floating && panel.floating?.open && panel.visible !== false);
+    const [visited, setVisited] = useState(!!needed);
+    if (needed && !visited) setVisited(true);
+    return needed || visited ? <PanelHost {...props} /> : null;
+  }
+
   function NestedPanelGroup({
     layout: declared,
     shellWidth,
@@ -1642,7 +1657,7 @@ export function createPanelLayoutView(
         ]}
       >
         {layout.panels.map((panel, index) => (
-          <PanelHost
+          <AdaptivePanelHost
             key={panel.id}
             panel={panel}
             registerReorder={reorder.register}

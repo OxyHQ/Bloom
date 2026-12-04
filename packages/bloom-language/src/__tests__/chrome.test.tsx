@@ -202,6 +202,7 @@ describe('Rail and PageFooter', () => {
     const r = mount(
       toElement(
         PageFooter(Text('2 selected'))
+          .presentation('floating')
           .toolbar(Text('Delete'))
           .pinning('sticky')
           .scrollEdge('auto')
@@ -209,7 +210,7 @@ describe('Rail and PageFooter', () => {
       ),
     );
     const footer = only(r, 'PageFooter');
-    expect(footer.props).toMatchObject({ position: 'sticky', scrim: 'auto', safeArea: false });
+    expect(footer.props).toMatchObject({ variant: 'floating', position: 'sticky', scrim: 'auto', safeArea: false });
     expect(hosts(r, 'Text').map((t) => t.props.children)).toEqual(['2 selected', 'Delete']);
   });
 });

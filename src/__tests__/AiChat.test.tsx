@@ -37,6 +37,7 @@ import {
   AiChatThread,
   AiChatUserMessage,
   useAiChatShell,
+  useAiChatShellActions,
 } from '../ai-chat';
 import type { AiChatGeneration } from '../ai-chat';
 import { distributeGenerations } from '../ai-chat/AiChatGalleryPanelBase';
@@ -694,6 +695,11 @@ describe('AiChatShell', () => {
     let openNav = () => {};
     let closeNav = () => {};
     const seen: boolean[] = [];
+    const commands = jest.fn();
+    function CommandReader() {
+      commands(useAiChatShellActions());
+      return null;
+    }
     function Probe() {
       const shell = useAiChatShell();
       seen.push(!!shell?.navPresented);
@@ -706,12 +712,15 @@ describe('AiChatShell', () => {
     renderIn(
       <AiChatShell sidebar={null} mobileSidebar={<AiChatMobileHeader title="nav" />}>
         <Probe />
+        <CommandReader />
       </AiChatShell>,
     );
     expect(seen[seen.length - 1]).toBe(false);
+    const initialCommands = commands.mock.calls.length;
     act(() => openNav());
     expect(seen[seen.length - 1]).toBe(true);
     act(() => closeNav());
+    expect(commands).toHaveBeenCalledTimes(initialCommands);
     expect(seen[seen.length - 1]).toBe(false);
   });
 

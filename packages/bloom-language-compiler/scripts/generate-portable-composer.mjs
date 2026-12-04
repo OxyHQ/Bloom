@@ -1,4 +1,4 @@
-// Compile the one shared composer view into the three standalone SDKs.
+// Compile shared Bloom controls into the three standalone SDKs.
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,12 +6,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
-const source = 'packages/bloom-ui/Sources/ChatComposer/PortableComposer.bloom';
 const runtime = 'packages/bloom-language-compiler/crates/native/runtime';
 const stage = await mkdtemp(join(tmpdir(), 'bloom-portable-composer-'));
 const output = join(stage, 'emit');
 const check = process.argv.includes('--check');
-const banner = `// Generated from ${source} by generate-portable-composer.mjs.\n`;
 async function install(file, contents) {
   contents = contents.trimEnd() + '\n';
   if (check) {
@@ -21,10 +19,11 @@ async function install(file, contents) {
     await writeFile(join(root, file), contents);
   }
 }
-try {
+async function generate(source, file, stem) {
+  const banner = `// Generated from ${source} by generate-portable-composer.mjs.\n`;
   const module = join(stage, 'Sources/Composer');
   await mkdir(module, { recursive: true });
-  await writeFile(join(module, 'PortableComposer.bloom'), await readFile(join(root, source)));
+  await writeFile(join(module, `${file}.bloom`), await readFile(join(root, source)));
   await writeFile(
     join(stage, 'Package.bloom'),
     'let package = Package(name: "Portable", platforms: [.iOS(17), .android(26), .web], targets: [.module("Composer")])\n',
@@ -42,9 +41,9 @@ try {
     '--out',
     output,
   ]);
-  const ts = await readFile(join(output, 'Sources/Composer/PortableComposer.ts'), 'utf8');
+  const ts = await readFile(join(output, `Sources/Composer/${file}.ts`), 'utf8');
   await install(
-    'packages/bloom-language/src/dom/portable-composer.generated.ts',
+    `packages/bloom-language/src/dom/${stem}.generated.ts`,
     banner +
       ts
         .replaceAll('"@oxy.so/bloom-language/dom"', '"./index"')
@@ -64,18 +63,23 @@ try {
     ]);
   }
   const kotlin = await readFile(
-    join(output, 'bloom/portable/composer/PortableComposer.kt'),
+    join(output, `bloom/portable/composer/${file}.kt`),
     'utf8',
   );
   await install(
-    `${runtime}/android/so/oxy/bloom/ui/PortableComposer.generated.kt`,
+    `${runtime}/android/so/oxy/bloom/ui/${file}.generated.kt`,
     banner + kotlin.replace('package bloom.portable.composer', 'package so.oxy.bloom.ui'),
   );
-  const swift = await readFile(join(output, 'Sources/Composer/PortableComposer.swift'), 'utf8');
+  const swift = await readFile(join(output, `Sources/Composer/${file}.swift`), 'utf8');
   await install(
-    `${runtime}/ios/Sources/BloomUI/Nodes/PortableComposer.generated.swift`,
+    `${runtime}/ios/Sources/BloomUI/Nodes/${file}.generated.swift`,
     banner + swift.replace('import BloomUI\n', ''),
   );
+  await rm(module, { recursive: true });
+}
+try {
+  await generate('packages/bloom-ui/Sources/ChatComposer/PortableComposer.bloom', 'PortableComposer', 'portable-composer');
+  await generate('packages/bloom-ui/Sources/PowerSelector/PowerSelector.bloom', 'PowerSelector', 'power-selector');
 } finally {
   await rm(stage, { recursive: true, force: true });
 }

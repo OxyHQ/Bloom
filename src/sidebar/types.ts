@@ -142,6 +142,8 @@ export interface SidebarItemProps {
 export interface SidebarToolbarProps {
   actions?: ReadonlyArray<ReactNode>;
   search: {
+    /** Another search location owns the shared editor; keep only the toolbar trigger. */
+    triggerOnly?: boolean;
     value: string;
     onValueChange: (value: string) => void;
     open: boolean;

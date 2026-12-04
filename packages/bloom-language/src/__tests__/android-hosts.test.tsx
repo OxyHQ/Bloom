@@ -415,6 +415,15 @@ describe('the menu is the lens menu', () => {
 });
 
 describe('the bottom bar', () => {
+  it('sizes both layers of an icon-only destination for its compact selection', () => {
+    const tree = mount(
+      toElement(BottomBar(Tab('Home', Glyph).id('home').activeIcon(Glyph)).style('bare')),
+    );
+    const [item] = only(tree, 'BottomBar').props.items;
+    expect(item.icon.props).toEqual({ width: 21, height: 21 });
+    expect(item.activeIcon.props).toEqual({ width: 21, height: 21 });
+  });
+
   it('is Bloom’s BottomBar with the tabs, the selection and the FAB as its action', () => {
     const onSelect = jest.fn();
     const r = mount(

@@ -3,6 +3,11 @@ import type { ProfileColor } from '../theme/color-presets';
 import type { ScrollMetrics } from '../layout/scroll-metrics';
 import type { SharedValue } from 'react-native-reanimated';
 
+export type ScreenKeyboardMotion = {
+  progress: SharedValue<number>;
+  height: SharedValue<number>;
+};
+
 export interface ScreenContextValue {
   active: boolean;
   /** A content-sized overlay keeps intrinsic block size until its host ceiling. */
@@ -24,6 +29,11 @@ export interface ScreenContextValue {
   claimTopInset?: () => () => void;
   /** Native focused-input scrolling follows the Screen's measured keyboard footer. */
   keyboardFollow?: boolean;
+  /** Lift the end of a conversation with the IME while preserving a reader's place in history. */
+  keyboardChat?: boolean;
+  /** The viewport and its controls follow the same native IME animation without layout events. */
+  keyboardMotion?: ScreenKeyboardMotion;
+  keyboardChatOffset?: number;
   keyboardFooterHeight?: number;
   /** Web `documentScroll`: the window is this screen's scroller, so content stays in document flow. */
   documentScroll?: boolean;
@@ -41,9 +51,9 @@ export type ScreenNavigationState = Pick<
 > & { bottomInset?: number };
 export const ScreenNavigationContext = createContext<ScreenNavigationState | null>(null);
 
-/** Only the Screen header slot owns chrome positioning; content headers remain independent. */
+/** Only the footer slot owns the bottom edge. */
 export const ScreenFooterContext = createContext<ScreenContextValue | null>(null);
-
+/** Only the Screen header slot owns chrome positioning; content headers remain independent. */
 export const ScreenHeaderContext = createContext<ScreenContextValue | null>(null);
 
 export const ScreenContext = createContext<ScreenContextValue | null>(null);

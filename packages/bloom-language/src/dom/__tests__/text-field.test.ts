@@ -30,6 +30,7 @@ import {
   m$testID,
 } from '../index';
 import { $signal } from '../reactive';
+import { $provide, environmentValues } from '../environment';
 import { STYLESHEET } from '../styles.generated';
 import { TEXT_FIELD_WORDS } from '../text-field.generated';
 
@@ -327,6 +328,8 @@ describe("what is generated from Bloom's sources", () => {
       hidePassword: TEXT_FIELD_MESSAGES.en.hidePassword,
       clearQuery: SEARCH_MESSAGES.en.clearQuery,
       search: COMMON_MESSAGES.en.search,
+      close: COMMON_MESSAGES.en.close,
+
     });
   });
 
@@ -339,4 +342,29 @@ describe("what is generated from Bloom's sources", () => {
       expect(STYLESHEET).toContain(`.bl-tf-${size}>.bl-tf-input{height:${g.height}px;`);
     }
   });
+});
+
+it('cancels a floating search once and keeps the grouped field free of extra controls', () => {
+  const query = text('fixture');
+  const clear = jest.fn(() => query[1](''));
+  const field = placed($provide([[environmentValues.inputPlate, 'floating']], () =>
+    m$onClearText(Search(query), clear)));
+  const input = inputOf(field);
+  const cancel = field.querySelector<HTMLButtonElement>('.bl-search-cancel')!;
+  expect(cancel.hidden).toBe(true);
+  input.focus();
+  expect(cancel.hidden).toBe(false);
+  cancel.click();
+  expect(clear).toHaveBeenCalledTimes(1);
+  expect(query[0]()).toBe('');
+  expect(document.activeElement).not.toBe(input);
+  expect(cancel.hidden).toBe(true);
+  input.focus();
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(clear).toHaveBeenCalledTimes(2);
+  expect(document.activeElement).not.toBe(input);
+  expect(Search(query).querySelector('.bl-search-input-plate')).toBeNull();
+  const grouped = $provide([[environmentValues.inputPlate, 'group']], () => Search(query));
+  expect(grouped.querySelector('.bl-search-cancel')).toBeNull();
+  expect(grouped.querySelector('.bl-search-input-plate')).toBeNull();
 });

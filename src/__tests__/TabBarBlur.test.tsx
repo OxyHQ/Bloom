@@ -5,6 +5,7 @@ import type { ReactTestRendererJSON, ReactTestRendererNode } from 'react-test-re
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { TabBar, TabBarButton } from '../tab-bar';
 import { windowEdgeGap } from '../layout/edge';
+import { DEFAULT_EDGE_INTENSITY } from '../progressive-blur/shared';
 import { BLUR_BLEED, EXPANDED_HEIGHT } from '../tab-bar/shared';
 import type { TabBarItem, TabBarProps } from '../tab-bar/types';
 
@@ -19,12 +20,24 @@ import type { TabBarItem, TabBarProps } from '../tab-bar/types';
  * inside an earlier sibling of the bar's host — so the prop is the only fix that
  * does not also change where that FAB paints relative to everything else.
  *
- * Asserted end to end through the REAL `TabBar` (jest has no platform-extension
- * resolution, so `../tab-bar` binds the neutral surface and the NATIVE
- * `ProgressiveBlur`, whose ten `BlurView`s are what the `expo-blur` mock
- * renders). That makes these assertions about the shipped composition rather
- * than about a stand-in wired up by the test.
+ * The platform fixture advertises the public Bloom iOS edge effect. The real
+ * ProgressiveBlur chooses and configures its one native material.
+
  */
+
+jest.mock('react-native', () => {
+  const native = jest.requireActual('react-native');
+  return {
+    ...native,
+    Platform: { ...native.Platform, OS: 'ios' },
+    UIManager: {
+      ...native.UIManager,
+      hasViewManagerConfig: (name: string) => name === 'BloomProgressiveBlurV1',
+    },
+    requireNativeComponent: (name: string) =>
+      name === 'BloomProgressiveBlurV1' ? name : native.requireNativeComponent(name),
+  };
+});
 
 const ITEMS: TabBarItem[] = [
   { name: 'home', label: 'Home', icon: null },
@@ -36,7 +49,7 @@ const ITEMS: TabBarItem[] = [
 const BAND_HEIGHT = windowEdgeGap(0) + EXPANDED_HEIGHT + BLUR_BLEED;
 
 /** The fork's own default, applied when nothing overrides it. */
-const DEFAULT_INTENSITY = 5;
+const appleStrength = (intensity: number) => 100 * (1 - (1 - intensity / 100) ** 10);
 
 function renderBar(blur?: TabBarProps['blur']) {
   return render(
@@ -96,20 +109,14 @@ function children(node: ReactTestRendererJSON): ReactTestRendererJSON[] {
   return (node.children ?? []).filter(isJsonNode);
 }
 
-/**
- * The band's layers. The capsule floats, so on iOS (the mock's platform) its
- * own material is a `BlurView` too (`surface/SurfaceBlur.tsx`, the system's
- * thinnest material): that one is the capsule's, not the band's.
- */
 function blurLayers(tree: RenderedTree): ReactTestRendererJSON[] {
   return hostNodes(tree).filter(
-    (node) =>
-      node.type === 'BlurView' && !String(node.props.tint ?? '').startsWith('systemUltraThin'),
+    (node) => node.type === 'BloomProgressiveBlurV1' && node.props.fromBottom,
   );
 }
 
-function intensities(tree: RenderedTree): unknown[] {
-  return [...new Set(blurLayers(tree).map((layer) => layer.props.intensity))];
+function strengths(tree: RenderedTree): unknown[] {
+  return blurLayers(tree).map((node) => node.props.strength);
 }
 
 describe('TabBar blur', () => {
@@ -156,13 +163,13 @@ describe('TabBar blur', () => {
   });
 
   it('tunes the strength with the object form', () => {
-    expect(intensities(renderBar({ intensity: 12 }))).toEqual([12]);
+    expect(strengths(renderBar({ intensity: 12 }))).toEqual([appleStrength(12)]);
   });
 
   it('keeps the fork default for an object with no intensity', () => {
     // `{}` says "blurred, default strength" — it must not resolve to 0, which
-    // would read as "off" while still paying for ten composited layers.
-    expect(intensities(renderBar({}))).toEqual([DEFAULT_INTENSITY]);
-    expect(intensities(renderBar())).toEqual([DEFAULT_INTENSITY]);
+    // would read as "off" while retaining an idle effect.
+    expect(strengths(renderBar({}))).toEqual([appleStrength(DEFAULT_EDGE_INTENSITY)]);
+    expect(strengths(renderBar())).toEqual([appleStrength(DEFAULT_EDGE_INTENSITY)]);
   });
 });

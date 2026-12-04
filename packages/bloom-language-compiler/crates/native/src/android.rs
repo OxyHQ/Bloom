@@ -43,6 +43,11 @@ const RUNTIME: &[(&str, &str)] = &[
     ),
     ("so/oxy/bloom/ui/Views.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Views.kt")),
     ("so/oxy/bloom/ui/Settings.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Settings.kt")),
+    ("so/oxy/bloom/ui/PowerSelector.generated.kt", include_str!("../runtime/android/so/oxy/bloom/ui/PowerSelector.generated.kt")),
+    ("so/oxy/bloom/ui/KeyboardOverlay.kt", include_str!("../runtime/android/so/oxy/bloom/ui/KeyboardOverlay.kt")),
+    ("so/oxy/bloom/ui/ComposerFocusLayout.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ComposerFocusLayout.kt")),
+    ("so/oxy/bloom/ui/ComposerImeBackController.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ComposerImeBackController.kt")),
+    ("so/oxy/bloom/ui/DetentTrack.kt", include_str!("../runtime/android/so/oxy/bloom/ui/DetentTrack.kt")),
     ("so/oxy/bloom/ui/PortableComposer.generated.kt", include_str!("../runtime/android/so/oxy/bloom/ui/PortableComposer.generated.kt")),
     ("so/oxy/bloom/ui/Controls.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Controls.kt")),
     ("so/oxy/bloom/ui/ItemRow.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ItemRow.kt")),
@@ -94,6 +99,7 @@ const RUNTIME: &[(&str, &str)] = &[
         "so/oxy/bloom/ui/ProgressiveEdgeRamp.kt",
         include_str!("../runtime/android/so/oxy/bloom/ui/ProgressiveEdgeRamp.kt"),
     ),
+    ("so/oxy/bloom/ui/AiChatShell.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AiChatShell.kt")),
     ("so/oxy/bloom/ui/Chrome.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Chrome.kt")),
     ("so/oxy/bloom/ui/DefaultAvatar.kt", include_str!("../runtime/android/so/oxy/bloom/ui/DefaultAvatar.kt")),
     ("so/oxy/bloom/ui/BloomRef.kt", include_str!("../runtime/android/so/oxy/bloom/ui/BloomRef.kt")),
@@ -319,6 +325,12 @@ const ENGINE: &[(&str, &str)] = &[
         "so/oxy/bloom/glassmenu/render/GlassRecipe.kt",
         include_str!(
             "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/render/GlassRecipe.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/backdrop/ReadingEdges.kt",
+        include_str!(
+            "../../../../../android/screen-backdrop/so/oxy/bloom/glassmenu/backdrop/ReadingEdges.kt"
         ),
     ),
     (

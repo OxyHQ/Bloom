@@ -487,9 +487,11 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let (names, forms) = crate::bloomui::lower(file, &mut out.diagnostics);
     derived.extend(names);
     out.ui_forms = forms;
-    derived.extend(
-        crate::i18n::lower(file, &absolute(&root), &mut out.diagnostics).into_iter().map(String::from),
-    );
+    let locale_names = crate::i18n::lower(file, &absolute(&root), &mut out.diagnostics);
+    if options.renderer == crate::Renderer::Dom && locale_names.contains(&crate::i18n::LOCALE_HOOK) {
+        derived.insert("observeLocalization".to_string());
+    }
+    derived.extend(locale_names.into_iter().map(String::from));
     let target = &graph.manifest.targets[index];
     let bindings = matches!(target.kind, TargetKind::Bindings { .. } | TargetKind::Native { .. });
     let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();

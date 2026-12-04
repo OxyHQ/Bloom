@@ -94,3 +94,45 @@ it('exposes only available actions and keeps the binding editable while a reques
     dispose();
   }
 });
+
+it('keeps the editor, selection and live actions when the pill opts into focus expansion', () => {
+  const [draft, write] = $signal('a draft');
+  const accessory = jest.fn();
+  const send = jest.fn();
+  const dispose = mount(() => Composer([draft, write], {
+    layout: 'pill', expandOnFocus: true, onSubmit: send,
+    accessoryLabel: 'Tools', onAccessory: accessory,
+  }), document.body);
+  try {
+    const capsule = document.querySelector('.bl-focus-composer')!;
+    const field = capsule.querySelector('textarea')!;
+    const submit = capsule.querySelector('.bl-focus-composer-submit button') as HTMLButtonElement;
+    const tools = capsule.querySelector('.bl-focus-composer-toolbar button') as HTMLButtonElement;
+    const toolbar = capsule.querySelector<HTMLElement>('.bl-focus-composer-reveal')!;
+    expect(toolbar.inert).toBe(true);
+    field.focus();
+    expect(toolbar.inert).toBe(false);
+    field.setSelectionRange(2, 5);
+    tools.focus();
+    tools.click();
+    submit.focus();
+    submit.click();
+    expect(accessory).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls).toEqual([['a draft']]);
+    submit.blur();
+    expect(toolbar.inert).toBe(true);
+    expect(capsule.querySelector('textarea')).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([2, 5]);
+    expect(capsule.querySelectorAll('button')).toHaveLength(2);
+  } finally { dispose(); }
+});
+
+it.each([['chat', true], ['pill', false]] as const)(
+  '%s keeps its original layout when expandOnFocus is %s',
+  (layout, expandOnFocus) => {
+    const [draft, write] = $signal('');
+    const dispose = mount(() => Composer([draft, write], {layout, expandOnFocus}), document.body);
+    try { expect(document.querySelector('.bl-focus-composer')).toBeNull(); }
+    finally { dispose(); }
+  },
+);

@@ -4,10 +4,23 @@ import { bind, el, insert, type Child, type Node } from './core';
 import { ownCall } from './environment';
 import { RiArrowLeftLine } from './glyphs.generated';
 import { Button, Icon, type BloomElement } from './nodes';
-import type { Value } from './reactive';
+import { onCleanup, type Value } from './reactive';
+
+// Chrome is outside the scroller. Publish its size only on layout changes; scrolling needs no JS.
+export function measureReadingEdge(chrome: HTMLElement, side: 'top' | 'bottom') {
+  if (typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(([entry]) => {
+    if (!entry) return;
+    const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.target.getBoundingClientRect().height;
+    chrome.parentElement?.style.setProperty(`--bl-reading-${side}`, `${height}px`);
+  });
+  observer.observe(chrome, { box: 'border-box' });
+  onCleanup(() => observer.disconnect());
+}
 
 export function Header(title?: Child): BloomElement {
   const header: BloomElement = el('header', 'bl-page-header');
+  measureReadingEdge(header, 'top');
   const row = el('div', 'bl-header-row');
   const leading = el('div', 'bl-header-leading');
   const trailing = el('div', 'bl-header-trailing');
@@ -47,6 +60,11 @@ export function Header(title?: Child): BloomElement {
       }),
     headingLevel: (v: Value<number>) =>
       bind(v, (value) => heading.setAttribute('aria-level', String(value))),
+    search: (value: Child) => {
+      const slot = el('div', 'bl-header-search');
+      insert(slot, value);
+      row.appendChild(slot);
+    },
     toolbarLeading: (...views: Child[]) => insert(leading, views),
     toolbar: (...views: Child[]) => insert(trailing, views),
     backLabel: (v: Value<string | undefined>) =>

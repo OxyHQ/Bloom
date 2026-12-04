@@ -36,12 +36,13 @@ afterEach(() => jest.restoreAllMocks());
 describe('PageHeader, floating', () => {
   beforeEach(() => setWidth(390));
 
-  it('is the DEFAULT, and draws no full-width strip', () => {
+  it('uses floating controls over the unpainted, filtered backdrop by default', () => {
     const screen = renderHeader({ title: 'Inbox', onBack: () => {} });
     expect(screen.queryByTestId('h-background')).toBeNull();
     expect(screen.queryByTestId('h-border')).toBeNull();
     expect(screen.queryByTestId('h-shadow')).toBeNull();
-    expect(screen.queryByTestId('h-scrim')).toBeNull();
+    expect(screen.getByTestId('h-edge-blur')).toBeTruthy();
+    expect(screen.queryByTestId('h-scrim-gradient')).toBeNull();
   });
 
   it('puts the back control in an island of its own, and names it', () => {
@@ -230,12 +231,12 @@ describe('PageHeader, floating', () => {
     expect(materialCount(screen)).toBe(2);
   });
 
-  it('leaves the native scroll edge open and honors explicit scrims', () => {
+  it('keeps the progressive blur attached to the native edge and honors explicit scrims', () => {
     const rest = renderHeader({ title: 'A', scrollY: { value: 0 } as never });
-    expect(rest.queryByTestId('h-scrim')).toBeNull();
+    expect(rest.getByTestId('h-edge-blur')).toBeTruthy();
     rest.unmount();
     const scrolled = renderHeader({ title: 'A', scrollY: { value: 20 } as never });
-    expect(scrolled.queryByTestId('h-scrim')).toBeNull();
+    expect(scrolled.getByTestId('h-edge-blur')).toBeTruthy();
     scrolled.unmount();
     const always = renderHeader({ title: 'A', scrim: 'always', scrollY: { value: 0 } as never });
     expect(opacity(always.getByTestId('h-scrim'))).toBe(1);

@@ -15,15 +15,16 @@
 //
 // The value is the binding's: typing writes it, and the input shows what it holds after the write
 // (a binding that refuses a change keeps its text, as a controlled input does). `.editable(false)`
-// is Bloom's disabled field, as `TextFieldInput` reports it up to its shell. A search's own
-// collapsing (`.collapsible`, `.presented`), its tokens and its trailing action are not drawn on
+// is Bloom's disabled field, as `TextFieldInput` reports it up to its shell. A search's tokens
+// and its trailing action are not drawn on
 // the DOM yet (B0960), nor a floating label or a completion.
 
 import { doc, el } from './core';
-import { taker } from './environment';
+import { $env, environmentValues, taker } from './environment';
+import { m$glass } from './modifiers';
 import { RiCloseLine, RiEyeLine, RiEyeOffLine, RiSearchLine } from './glyphs.generated';
 import type { BloomElement } from './nodes';
-import { $v, effect, type Value } from './reactive';
+import { $signal, $v, effect, type Value } from './reactive';
 import { TEXT_FIELD_WORDS } from './text-field.generated';
 
 /** A text binding `[get, set]`. */
@@ -152,6 +153,8 @@ function field(
   if (search) input.setAttribute('role', 'search');
   const paint = el('div', 'bl-tf-paint bl-material bl-live');
   const rest = el('div', 'bl-tf-rest');
+  let glass: HTMLElement | undefined;
+  let cancelSearch: HTMLButtonElement | null = null;
   const ring = el('div', 'bl-tf-ring');
 
   // The adornments, each in its place in the row (`arrange`).
@@ -161,9 +164,10 @@ function field(
   let trailing: Element | null = null;
   let reveal: HTMLElement | null = null;
   let clear: HTMLButtonElement | null = null;
+  let searchToggle: HTMLButtonElement | null = null;
   const arrange = () =>
     e.replaceChildren(
-      ...[icon, prefix, input, reveal, paint, rest, ring, suffix, trailing, clear].filter(
+      ...[searchToggle, icon, prefix, input, reveal, glass ?? paint, rest, ring, suffix, trailing, clear, cancelSearch].filter(
         (n): n is Element => n !== null,
       ),
     );
@@ -183,6 +187,7 @@ function field(
   const showName = () => {
     const text = name ?? (search ? TEXT_FIELD_WORDS.search : '');
     setAttr(input, 'aria-label', text || null);
+    if (searchToggle && !e.hasAttribute('data-search-open')) searchToggle.setAttribute('aria-label', text);
     setAttr(input, 'placeholder', placeholder === null ? null : placeholder || text || null);
   };
   const showType = () => {
@@ -201,6 +206,7 @@ function field(
     e.classList.toggle('bl-tf-invalid', invalid);
     if (reveal) (reveal.firstChild as HTMLButtonElement).disabled = off;
     if (clear) clear.disabled = off;
+    if (searchToggle) searchToggle.disabled = off;
   };
 
   // The value: the binding's, written by typing; what the binding holds after the write stays.
@@ -244,18 +250,38 @@ function field(
 
   // Listen on the shell so a change between single-line and multiline editing keeps one set of
   // handlers, and subsequent draft or presentation updates keep the same focused editing node.
+  const setFooterEditing = (editing: boolean) => {
+    if (!cancelSearch) return;
+    cancelSearch.hidden = !editing;
+    e.toggleAttribute('data-footer-editing', editing);
+  };
+  const finishFooterEditing = () => {
+    if (onClear) void onClear(); else void binding[1]('');
+    setFooterEditing(false);
+    input.blur();
+    cancelSearch?.blur();
+  };
   e.addEventListener('focusin', (event) => {
     if (event.target !== input) return;
     e.classList.add('bl-tf-focused');
+    setFooterEditing(true);
     if (focusBinding) void focusBinding[1](true);
   });
   e.addEventListener('focusout', (event) => {
-    if (event.target !== input) return;
+    if (event.target !== input && event.target !== cancelSearch) return;
+    if (event.relatedTarget && (event.relatedTarget === cancelSearch || event.relatedTarget === input)) return;
     e.classList.remove('bl-tf-focused');
+    setFooterEditing(false);
     if (focusBinding) void focusBinding[1](false);
   });
   e.addEventListener('click', () => input.focus());
   e.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && e.hasAttribute('data-footer-editing') && !composing && !event.isComposing) {
+      event.preventDefault();
+      event.stopPropagation();
+      finishFooterEditing();
+      return;
+    }
     if (event.target !== input) return;
     event.stopPropagation();
     if (input.tagName === 'TEXTAREA' || composing || event.isComposing || event.keyCode === 229)
@@ -316,6 +342,33 @@ function field(
     name = $v(label) ?? undefined;
     showName();
   });
+  if (search) {
+    const plate = $env(environmentValues.inputPlate);
+    effect(() => {
+      const mode = plate();
+      if (mode === 'floating' && !glass) {
+        glass = m$glass(el('div', 'bl-search-input-plate'));
+        paint.replaceWith(glass);
+        cancelSearch = actionButton('bl-search-cancel', RiCloseLine, 20);
+        m$glass(cancelSearch);
+        cancelSearch.setAttribute('aria-label', TEXT_FIELD_WORDS.close);
+        cancelSearch.hidden = true;
+        cancelSearch.addEventListener('pointerdown', (event) => event.preventDefault());
+        cancelSearch.addEventListener('click', (event) => {
+          event.stopPropagation();
+          finishFooterEditing();
+        });
+        e.appendChild(cancelSearch);
+      } else if (mode !== 'floating' && glass) {
+        cancelSearch?.remove();
+        cancelSearch = null;
+        e.removeAttribute('data-footer-editing');
+        glass.replaceWith(paint);
+        glass = undefined;
+      }
+      e.dataset.inputPlate = mode;
+    });
+  }
   showType();
   showState();
   arrange();
@@ -427,6 +480,51 @@ function field(
     },
   };
   if (search) {
+    const [collapsedMode, setCollapsedMode] = $signal(false);
+    const [localOpen, setLocalOpen] = $signal(false);
+    const [external, setExternal] = $signal<FocusBinding | undefined>(undefined);
+    const setOpen = (open: boolean) => {
+      const controlled = external();
+      if (controlled) controlled[1](open);
+      else setLocalOpen(open);
+    };
+    handlers.collapsible = (mode: Value<boolean | string> = true) => {
+      if (!searchToggle) {
+        searchToggle = actionButton('bl-search-toggle', RiSearchLine, 20);
+        searchToggle.addEventListener('click', (event) => {
+          event.stopPropagation();
+          const next = !e.hasAttribute('data-search-open');
+          setOpen(next);
+          queueMicrotask(() => {
+            if (e.hasAttribute('data-search-open')) input.focus();
+            else searchToggle?.focus();
+          });
+        });
+        e.addEventListener('keydown', (event) => {
+          if (event.key !== 'Escape' || event.isComposing || !e.hasAttribute('data-search-open')) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+          queueMicrotask(() => { if (!e.hasAttribute('data-search-open')) searchToggle?.focus(); });
+        });
+        arrange();
+        showState();
+      }
+      effect(() => setCollapsedMode(!!$v(mode)));
+    };
+    handlers.presented = (b: FocusBinding) => setExternal(b);
+    effect(() => {
+      const compact = collapsedMode();
+      const b = external();
+      const open = compact && (b ? $v(b[0]) : localOpen());
+      e.toggleAttribute('data-search-collapsible', compact);
+      e.toggleAttribute('data-search-open', open);
+      if (!searchToggle) return;
+      searchToggle.hidden = !compact;
+      searchToggle.setAttribute('aria-expanded', String(open));
+      searchToggle.setAttribute('aria-label', open ? TEXT_FIELD_WORDS.close : (name ?? TEXT_FIELD_WORDS.search));
+      setActionGlyph(searchToggle, open ? RiCloseLine : RiSearchLine);
+    });
     handlers.onClearText = (action: (() => unknown) | null | undefined) => {
       onClear = action;
     };

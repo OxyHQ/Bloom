@@ -76,6 +76,36 @@ function keyDown(element: HTMLElement, key: string, init: KeyboardEventInit = {}
   });
 }
 
+it('expands the opt-in pill around the same focused editor and keeps its toolbar usable with Tab', () => {
+  mount(
+    <ComposerPill
+      expandOnFocus
+      defaultValue="Draft text"
+      testID="composer"
+      modeControl={<button>Auto</button>}
+    />,
+  );
+  const editor = field();
+  const toolbar = () => container.querySelector('[data-testid="composer-toolbar"]');
+  expect(toolbar()).toBeNull();
+  act(() => {
+    editor.setSelectionRange(2, 5);
+    editor.focus();
+  });
+  expect(field()).toBe(editor);
+  expect(document.activeElement).toBe(editor);
+  expect([editor.selectionStart, editor.selectionEnd]).toEqual([2, 5]);
+  const power = Array.from(toolbar()!.querySelectorAll('button')).find(
+    (button) => button.textContent === 'Auto',
+  )!;
+  expect(power).toBeTruthy();
+  act(() => power.focus());
+  expect(toolbar()?.contains(power)).toBe(true);
+  act(() => power.blur());
+  expect(toolbar()).toBeNull();
+  expect(editor.value).toBe('Draft text');
+});
+
 describe.each(['pill', 'chat'] as const)('ComposerPill %s — Enter on web', (layout) => {
   it('keeps the current draft and selection when its add menu is touched', () => {
     mount(<ComposerPill layout={layout} defaultValue="Draft text" />);

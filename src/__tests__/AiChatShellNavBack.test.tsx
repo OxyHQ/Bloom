@@ -1,6 +1,7 @@
 import { Text } from 'react-native';
 import * as ReactNative from 'react-native';
-import { render } from '@testing-library/react-native';
+import { render, waitFor } from '@testing-library/react-native';
+import { PortalProvider, PortalOutlet } from '../portal';
 
 import { AiChatShell } from '../ai-chat';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
@@ -83,4 +84,25 @@ it('puts the keyboard away when the drawer opens, and leaves it alone otherwise'
   expect(dismiss).toHaveBeenCalledTimes(1);
   screen.rerender(<Shell navOpen={false} onNavOpenChange={onNavOpenChange} />);
   expect(dismiss).toHaveBeenCalledTimes(1);
+});
+
+it('constructs the compact inspector only when opened and preserves the conversation', async () => {
+  const panel = jest.fn(() => <Text>Inspector</Text>);
+  const shell = (panelOpen: boolean) => (
+    <BloomThemeProvider mode="light" colorPreset="teal">
+      <PortalProvider>
+        <AiChatShell sidebar={null} panel={panel} panelOpen={panelOpen}>
+          <Text>Conversation</Text>
+        </AiChatShell>
+        <PortalOutlet />
+      </PortalProvider>
+    </BloomThemeProvider>
+  );
+  const tree = render(shell(false));
+  expect(panel).not.toHaveBeenCalled();
+  expect(tree.getByText('Conversation')).toBeTruthy();
+  tree.rerender(shell(true));
+  await waitFor(() => expect(panel).toHaveBeenCalledWith('100%'));
+  tree.rerender(shell(false));
+  expect(tree.getByText('Conversation')).toBeTruthy();
 });

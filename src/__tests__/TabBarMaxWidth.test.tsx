@@ -1,3 +1,4 @@
+import { ProgressiveBlur } from '../progressive-blur';
 import type React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import type { ReactTestInstance } from 'react-test-renderer';
@@ -416,13 +417,9 @@ describe('TabBar maxWidth', () => {
     // The band is the screen-edge scrim content dissolves into, not part of the
     // pill — constraining it would leave a floating blurred rectangle.
     const { UNSAFE_root } = renderBar({ maxWidth: MAX_WIDTH });
-    // The band's own root, not one of the ten layers inside it: only the root
-    // is the `pointerEvents: 'none'` box that the bar sizes.
-    const band = styleOf(
-      UNSAFE_root,
-      (style) => style.pointerEvents === 'none' && typeof style.height === 'number',
-      'blur band',
-    );
+    // The bar passes full-bleed geometry to its progressive blur host.
+    const bandHost = UNSAFE_root.findByType(ProgressiveBlur);
+    const band = flattenStyle(bandHost.props.style);
     expect(band.left).toBe(0);
     expect(band.right).toBe(0);
     expect(band.width).toBeUndefined();

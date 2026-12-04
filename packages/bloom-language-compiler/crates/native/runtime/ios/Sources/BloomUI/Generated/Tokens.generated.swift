@@ -534,6 +534,15 @@ public enum Tokens {
     }
   }
 
+  /// `bottomBarStyle`: 2 token(s).
+  public enum BottomBarStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case glass = "glass"
+    case bare = "bare"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .glass }
+  }
+
   /// `buttonMaterial`: 4 token(s).
   public enum ButtonMaterial: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case surface = "surface"

@@ -1,3 +1,4 @@
+import type { ScreenProps } from '../screen/types';
 import type { PageFooterProps } from '../page-footer/types';
 import type { AppShellBreakpoint, AppShellProps } from '../app-shell/types';
 import type { SidebarProps, SidebarSurface } from '../sidebar/types';
@@ -339,8 +340,8 @@ export interface AiChatContainerLabels {
 }
 
 export interface AiChatContainerProps {
-  /** Use none when a child owns its own bounded scrolling viewport. */
-  scroll?: 'auto' | 'none';
+  /** A screen-bound list supplies content scrolling and receives the measured chrome insets. */
+  scroll?: ScreenProps['scroll'];
   /**
    * The project crumb, after its folder glyph. Omit it for a chat that belongs
    * to no project: the breadcrumb is then the title alone, with no empty crumb
@@ -362,6 +363,10 @@ export interface AiChatContainerProps {
   children: ReactNode;
   /** The composer and status bar under the thread. */
   composer?: ReactNode;
+  /** A full-screen conversation follows the IME; an embedded conversation may pass its host the keyboard. */
+  composerKeyboard?: 'follow' | 'host';
+  /** Override the resting gesture-bar inset when a host supplies its own safe area. */
+  composerBottomInset?: number;
   /** Shows `AgentThinking` (infinity) above the composer while the agent works. */
   working?: boolean;
   /** `AgentThinking`'s label. Default `'Thinking'`. */
@@ -398,6 +403,10 @@ export interface AiChatContainerProps {
    * known colour to fade to, so the chrome floats without them.
    */
   floatingChrome?: boolean;
+  /** Reserve the measured header inside the scrolling content or let the screen overlay it. */
+  headerPlacement?: ScreenProps['headerPlacement'];
+  /** Position the composer independently of the header. Defaults to the floatingChrome setting. */
+  composerPlacement?: ScreenProps['bottomBarPlacement'];
   /** Extent of the fade behind the composer, including when attachments or a reply expand it. */
   composerScrimExtent?: PageFooterProps['scrimExtent'];
   labels?: AiChatContainerLabels;
@@ -487,6 +496,9 @@ export interface AiChatShellLabels {
 }
 
 export interface AiChatShellProps {
+  /** App-wide navigation below the composer. AppShell measures it and owns the safe area. */
+  bottomBar?: AppShellProps['bottomBar'];
+
   /**
    * The floating sidebar shown from `lg` (1024).
    *

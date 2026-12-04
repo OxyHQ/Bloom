@@ -90,6 +90,23 @@ export function mountSurface(root: HTMLElement): void {
   if (root.parentNode !== container) container.appendChild(root);
 }
 
+/** A portalled control keeps the palette of its source, including live theme changes. */
+export function followPortalPalette(anchor: HTMLElement, ...layers: HTMLElement[]): (() => void) | undefined {
+  const scope = anchor.closest<HTMLElement>('[data-bloom-dom-palette]');
+  const sync = () => {
+    const palette = scope?.dataset.bloomDomPalette;
+    for (const layer of layers) {
+      if (palette) layer.dataset.bloomDomPalette = palette;
+      else delete layer.dataset.bloomDomPalette;
+    }
+  };
+  sync();
+  if (!scope) return;
+  const changes = new MutationObserver(sync);
+  changes.observe(scope, { attributes: true, attributeFilter: ['data-bloom-dom-palette'] });
+  return () => changes.disconnect();
+}
+
 const ranks = new WeakMap<Layer, number>();
 
 /**

@@ -568,6 +568,7 @@ const NODES: &[&str] = &[
     "ProgressView",
     "Toggle",
     "TextField",
+    "Search",
     "SecureField",
     "Field",
     "Label",
@@ -586,6 +587,10 @@ const NODES: &[&str] = &[
     "GroupedSectionItem",
     "SettingsSection",
     "SettingsSelect",
+    "DetentTrack",
+    "ComposerFocusLayout",
+    "KeyboardOverlay",
+    "PowerSelector",
     "Grid",
     "ActionBar",
     "Action",
@@ -599,6 +604,7 @@ const NODES: &[&str] = &[
     "FollowButton",
     "RawText",
     "TextEditor",
+    "AiChatShell",
     "PortableComposer",
     "Menu",
     "Row",
@@ -608,6 +614,9 @@ const NODES: &[&str] = &[
     "ErrorBoundary",
     "TrustBadge",
     "ButtonGroup",
+    "FAB",
+    "PageFooter",
+    "ToolbarGroup",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -642,7 +651,7 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem" | "Section", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control; a menu row's is its own (no press, the quiet text).
-            | ("TextField" | "SecureField" | "TextEditor" | "InputOtp" | "DatePicker" | "SettingsSelect" | "Field" | "Label" | "Item", "disabled")
+            | ("TextField" | "SecureField" | "TextEditor" | "Search" | "InputOtp" | "DatePicker" | "SettingsSelect" | "Field" | "Label" | "Item", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
             | ("GroupedSectionItem", "disabled")
@@ -711,7 +720,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "tint") => "Tone",
         (_, "icon") => "Icons",
         (_, "edge") => "Edge",
-        ("Header", "presentation") => "HeaderPresentation",
+        ("BottomBar", "style") => "BottomBarStyle",
+        ("Header" | "PageFooter", "presentation") => "HeaderPresentation",
         (_, "headerPlacement") => "ChromePlacement",
         (_, "titleReveal") => "TitleReveal",
         (_, "scrollEdge") => "ScrollEdge",
@@ -3656,7 +3666,9 @@ impl<'a> Emitter<'a> {
             .collect();
         let saved_methods = std::mem::replace(&mut self.view_methods, methods);
         let saved = std::mem::replace(&mut self.in_view, true);
+        let previous_bindings = std::mem::take(&mut self.binding_props);
         let text = self.view_text_in(vis, v);
+        self.binding_props = previous_bindings;
         self.in_view = saved;
         self.view_methods = saved_methods;
         text
@@ -5620,6 +5632,24 @@ impl<'a> Emitter<'a> {
                 Err(reason) => Some(self.unsupported(e.span, reason)),
             };
         }
+        if chain.name == "BottomBar" && !self.decls.views.contains_key(chain.name) {
+            let tabs = chain.call.args.iter().map(|arg| self.expr(&arg.value)).collect::<Vec<_>>().join(", ");
+            let mut selection = "null".to_string();
+            let mut style = "BottomBarStyle.glass".to_string();
+            let mut action = String::new();
+            let mut modifier = outer.unwrap_or("Modifier").to_string();
+            for (name, call) in &chain.mods {
+                let Some(arg) = call.args.first() else { return Some(self.unsupported(call.callee.span, format!("BottomBar.{name}"))); };
+                match *name {
+                    "selection" => selection = self.expr(&arg.value),
+                    "action" => action = format!(", action = {}", self.chrome_views(call, indent)),
+                    "style" => style = self.token_or_expr("BottomBar", "style", &arg.value),
+                    "testID" | "id" => modifier.push_str(&format!(".bloomTestID({})", self.expr(&arg.value))),
+                    other => return Some(self.unsupported(call.callee.span, format!("BottomBar.{other}"))),
+                }
+            }
+            return Some(format!("{}BottomBar(listOf({tabs}), {selection}, {style}, {modifier}{action})\n", pad(indent)));
+        }
         if chain.name == "BottomSheet" && !self.decls.views.contains_key(chain.name) {
             // A BottomSheet describes content for its presenting view's .sheet modifier.
             return Some(String::new());
@@ -5731,7 +5761,7 @@ impl<'a> Emitter<'a> {
         // grouped section's row (its chevron and pressed paint are the row's) is the node's own
         // `onPress`. A list row's press is its own (its pressed presence), not the view's.
         let pressable =
-            !matches!(chain.name, "Button" | "Action" | "TrustBadge" | "Item" | "GroupedSectionItem")
+            !matches!(chain.name, "Button" | "FAB" | "Action" | "TrustBadge" | "Item" | "GroupedSectionItem")
                 && !(chain.name == "Row" && !self.decls.views.contains_key("Row"));
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
@@ -6225,6 +6255,7 @@ impl<'a> Emitter<'a> {
                                         "placement" => {
                                             ("footerPlacement", "ChromePlacement", &["overlay", "inset"])
                                         }
+                                        "scrollEdge" => ("footerScrollEdge", "ScrollEdge", &["auto", "none"]),
                                         "keyboard" => (
                                             "footerKeyboard",
                                             "FooterKeyboard",
@@ -6348,6 +6379,10 @@ impl<'a> Emitter<'a> {
                                         let slot = if *m == "toolbar" { "toolbar" } else { "leading" };
                                         let views = self.chrome_views(c, indent + 2);
                                         args.push(format!("{slot} = {views}"));
+                                    }
+                                    "search" => {
+                                        let view = self.chrome_views(c, indent + 2);
+                                        args.push(format!("search = {view}"));
                                     }
                                     "titleAlign" => {
                                         if let Some(a) = c.args.first() {
@@ -6515,13 +6550,7 @@ impl<'a> Emitter<'a> {
             self.scopes.pop();
         }
         for a in &call.args {
-            match self.view_expr(&a.value, indent + 1, None) {
-                Some(text) => inner.push_str(&text),
-                None => {
-                    let what = self.unsupported(a.value.span, "this toolbar item");
-                    inner.push_str(&format!("{}{what}\n", pad(indent + 1)));
-                }
-            }
+            inner.push_str(&self.view_stmt(&a.value, indent + 1, None));
         }
         format!("{{\n{inner}{p}}}")
     }
@@ -7165,7 +7194,7 @@ impl<'a> Emitter<'a> {
     ) -> String {
         let p = pad(indent);
         // `RawText(…)` is `Text`'s other spelling (spec: one node).
-        let node = if chain.name == "RawText" { "Text" } else { chain.name };
+        let node = match chain.name { "RawText" => "Text", "ToolbarGroup" => "ButtonGroup", other => other };
         let call = chain.call;
         let mut args: Vec<String> = Vec::new();
         // `Text("a ", Text("b").foregroundStyle(.primary))`, `Text(..runs.map { … })`: one text
@@ -7182,6 +7211,51 @@ impl<'a> Emitter<'a> {
         for a in call.args.iter().filter(|_| !runs) {
             let label = a.label.as_ref().map(|l| l.name.as_str());
             let text = match (node, label) {
+                ("AiChatShell", None) if positional == 0 => self.view_arg(&a.value, indent),
+                ("AiChatShell", None) if positional == 1 => {
+                    positional += 1;
+                    let ExprKind::Record(options) = &a.value.kind else {
+                        self.unsupported(a.value.span, "AiChatShell options outside a record literal");
+                        continue;
+                    };
+                    for option in options {
+                        let RecordEntry::Field { key, value } = option else {
+                            self.unsupported(a.value.span, "spread options in AiChatShell");
+                            continue;
+                        };
+                        let name = key.name.as_str();
+                        let v = match name {
+                            "sidebar" | "mobileSidebar" => self.view_arg(value, indent),
+                            "sidebarWidth" | "collapsedSidebarWidth" => {
+                                self.token_or_expr("HStack", "spacing", value)
+                            }
+                            "sidebarCollapsed" => self.expr(value),
+                            "labels" => {
+                                if let ExprKind::Record(labels) = &value.kind {
+                                    for label in labels {
+                                        if let RecordEntry::Field { key, value } = label
+                                            && key.name == "closeNavigation"
+                                        {
+                                            args.push(format!("closeLabel = {}", self.expr(value)));
+                                        }
+                                    }
+                                } else {
+                                    self.unsupported(
+                                        value.span,
+                                        "AiChatShell labels outside a record literal",
+                                    );
+                                }
+                                continue;
+                            }
+                            _ => {
+                                self.unsupported(value.span, format!("AiChatShell option `{name}`"));
+                                continue;
+                            }
+                        };
+                        args.push(format!("{name} = {v}"));
+                    }
+                    continue;
+                }
                 ("Icon" | "IconCircle" | "Action", None) if positional == 0 => {
                     self.token_or_expr(node, "icon", &a.value)
                 }
@@ -7234,7 +7308,7 @@ impl<'a> Emitter<'a> {
                     continue;
                 }
                 // `Grid(cells…)`, `Grid(xs.map { … })`: its cells are its content.
-                ("Grid", None) => {
+                ("Grid" | "PageFooter" | "ButtonGroup" | "FAB", None) => {
                     positional += 1;
                     children.push(&a.value);
                     continue;
@@ -7400,6 +7474,17 @@ impl<'a> Emitter<'a> {
         // The node's own modifiers, as its parameters.
         for (name, m) in mods {
             let arg = m.args.first();
+            if node == "PageFooter" && *name == "toolbar" {
+                let mut content = String::new();
+                for item in &m.args {
+                    content.push_str(&self.view_expr(&item.value, indent + 1, None).unwrap_or_default());
+                }
+                if let Some(children) = &m.trailing {
+                    content.push_str(&self.view_block(&children.body, indent + 1, None));
+                }
+                args.push(format!("actions = {{\n{content}{p}}}"));
+                continue;
+            }
             if node == "Card" && *name == "padding" {
                 card_padding.push(self.layout_modifier(node, name, m));
                 continue;
@@ -7624,6 +7709,7 @@ impl<'a> Emitter<'a> {
                 ("SettingsSelect", "width", _) => continue,
                 // Without a cap an auto-growing editor measures all its lines.
                 ("TextEditor", "autoResize", None) => "Long.MAX_VALUE".to_string(),
+                ("Search", "collapsible", None) => "true".to_string(),
                 ("GroupedSectionItem", "wrapControl" | "chevron", None) => "true".to_string(),
                 // A group's diameter and gap: a token's length, a number of dp, or an app's own token.
                 ("AvatarGroup", "size" | "spacing", Some(a)) => self.dp_arg(node, name, &a.value),
@@ -7930,6 +8016,7 @@ impl<'a> Emitter<'a> {
             }
             // `Row` is Bloom's `Item`, the runtime's `ItemRow` (Compose's `Row` is a layout).
             ("Row", None) => format!("{p}ItemRow({})\n", args.join(", ")),
+            ("PowerSelector", None) => format!("{p}PortablePowerSelector({})\n", args.join(", ")),
             (_, None) => format!("{p}{node}({})\n", args.join(", ")),
         }
     }

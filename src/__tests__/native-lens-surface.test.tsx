@@ -4,6 +4,10 @@ import { Surface } from '../surface/Surface';
 import { SurfacePaint } from '../surface/SurfacePaint';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 
+// Jest resolves no `.native` files: the surface's native paint is its `.native` module.
+jest.mock('../surface/native-lens-paint', () =>
+  jest.requireActual('../surface/native-lens-paint.native'),
+);
 jest.mock('expo', () => ({
   requireNativeView: (name: string) => name,
   requireOptionalNativeModule: (name: string) => (name === 'BloomLensSurface' ? {} : null),

@@ -106,6 +106,46 @@ describe('root modular panels', () => {
     expect(mounts).toHaveBeenCalledTimes(2);
     expect(unmounts).not.toHaveBeenCalled();
   });
+  it('allocates only needed native tracks at 390 and retains a visited panel through resizing', () => {
+    jest.replaceProperty(Native.Platform, 'OS', 'android');
+    const mount = jest.fn();
+    const layout: AppShellPanelLayout = {
+      panels: [
+        { id: 'main', minWidth: 320, content: <Native.Text>Main</Native.Text> },
+        { id: 'inspector', minWidth: 350, content: <Inspector /> },
+      ],
+    };
+    function Inspector() {
+      const [draft, setDraft] = useState('');
+      useEffect(mount, []);
+      return <Native.TextInput testID="inspector-draft" value={draft} onChangeText={setDraft} />;
+    }
+    const width = (value: number) => mockWindowSize({ width: value, height: 844 });
+    width(390);
+    const tree = render(<AppShell testID="shell" panelLayout={layout} />, { wrapper });
+    const resize = (value: number) => {
+      width(value);
+      fireEvent(tree.getByTestId('shell-panels'), 'layout', {
+        nativeEvent: { layout: { width: value, height: 844, x: 0, y: 0 } },
+      });
+    };
+    expect(
+      tree.queryByTestId('shell-panels-inspector', { includeHiddenElements: true }),
+    ).toBeNull();
+    expect(mount).not.toHaveBeenCalled();
+    resize(1180);
+    fireEvent.changeText(tree.getByTestId('inspector-draft'), 'Editing');
+    resize(390);
+    expect(tree.queryByTestId('inspector-draft')).toBeNull();
+    expect(tree.getByTestId('inspector-draft', { includeHiddenElements: true }).props.value).toBe(
+      'Editing',
+    );
+    tree.rerender(
+      <AppShell testID="shell" panelLayout={{ ...layout, activePanel: 'inspector' }} />,
+    );
+    expect(tree.getByTestId('inspector-draft').props.value).toBe('Editing');
+    expect(mount).toHaveBeenCalledTimes(1);
+  });
   it('lazily mounts a panel once eligible and retains it when hidden again', () => {
     const mount = jest.fn();
     function Side() {

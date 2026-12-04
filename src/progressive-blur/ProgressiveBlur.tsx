@@ -1,6 +1,3 @@
-/** Adapted from expo-glass-tabs v0.1.1 (MIT © 2026 David Mokos). */
-import { BlurView } from 'expo-blur';
-import { useMemo } from 'react';
 import {
   PixelRatio,
   Platform,
@@ -10,101 +7,60 @@ import {
   View,
   type ViewProps,
 } from 'react-native';
-
-import { useSurfaceFill } from '../styles/surface-levels';
+import { useScreenChromeUnderlay } from '../blur/blur-target';
+import { clampBackdropNumber } from '../overlay/backdrop-paint';
+import { useSiblingLensTargetId } from '../surface/use-sibling-lens-target';
 import { useReducedTransparency } from '../theme/reduced-transparency';
 import { useTheme } from '../theme/use-theme';
-import { androidBlurTint, clampBackdropNumber } from '../overlay/backdrop-paint';
-import { buildTailGradient, LAYER_HEIGHTS } from './shared';
+import { appleReadingKey } from './apple-reading';
+import { AndroidSiblingBlur } from './android-sibling';
+import { DEFAULT_EDGE_INTENSITY, WEB_BLUR_PER_INTENSITY } from './shared';
 import type { ProgressiveBlurProps } from './types';
 
-type MaskProps = ViewProps & { fromBottom: boolean };
-type EffectProps = MaskProps & { dark: boolean; strength: number };
+type EffectProps = ViewProps & { strength: number; fromBottom: boolean; readingKey?: string };
+const appleName = 'BloomProgressiveBlurV1';
+const NativeAppleEffect =
+  Platform.OS === 'ios' && UIManager?.hasViewManagerConfig?.(appleName)
+    ? requireNativeComponent<EffectProps & { dark: boolean }>(appleName)
+    : undefined;
 
-function optionalView<Props extends ViewProps>(name: string) {
-  return UIManager?.hasViewManagerConfig?.(name) ? requireNativeComponent<Props>(name) : undefined;
+function AppleEffect(props: EffectProps) {
+  const { isDark } = useTheme();
+  return NativeAppleEffect ? <NativeAppleEffect {...props} dark={isDark} /> : null;
 }
 
-const AndroidMask =
-  Platform.OS === 'android' && Number(Platform.Version) >= 31
-    ? optionalView<MaskProps>('BloomProgressiveBlurMaskV1')
-    : undefined;
-const AppleEffect =
-  Platform.OS === 'ios' ? optionalView<EffectProps>('BloomProgressiveBlurV1') : undefined;
-
+/** One masked sample of the scene. An unavailable or disabled effect leaves its pixels alone. */
 export function ProgressiveBlur({
   style,
-  intensity = 5,
+  intensity = DEFAULT_EDGE_INTENSITY,
   direction = 'top',
   blurTarget,
   ...rest
 }: ProgressiveBlurProps) {
-  const { isDark } = useTheme();
-  const surfaceFill = useSurfaceFill();
   const reduced = useReducedTransparency();
-  const tint = isDark ? 'dark' : 'light';
   const fromBottom = direction === 'bottom';
-  const level = clampBackdropNumber(intensity, 5, 100);
-  // Accumulated opacity of the original layers at the anchored edge, applied to one effect.
-  const strength = 100 * (1 - (1 - level / 100) ** LAYER_HEIGHTS.length);
-  const tail = useMemo(
-    () => ({ experimental_backgroundImage: buildTailGradient(surfaceFill, direction) }),
-    [surfaceFill, direction],
-  );
-  const paint = !reduced && level > 0;
-  const fallback = useMemo(() => {
-    const stops = [];
-    for (let i = LAYER_HEIGHTS.length - 1; i >= 0; i--) {
-      const color = androidBlurTint(tint, level, i + 1);
-      stops.push(`${color} ${LAYER_HEIGHTS[i + 1] ?? '0%'}`, `${color} ${LAYER_HEIGHTS[i]}`);
-    }
-    return {
-      experimental_backgroundImage: `linear-gradient(to ${fromBottom ? 'top' : 'bottom'}, ${stops.join(', ')})`,
-    };
-  }, [fromBottom, level, tint]);
-
+  const level = clampBackdropNumber(intensity, DEFAULT_EDGE_INTENSITY, 100);
+  const sourceId = useSiblingLensTargetId(blurTarget);
+  const underlayId = useSiblingLensTargetId(useScreenChromeUnderlay());
   return (
-    <View {...rest} style={[styles.root, style]}>
-      {paint && AndroidMask && blurTarget ? (
-        <AndroidMask style={StyleSheet.absoluteFill} fromBottom={fromBottom}>
-          <BlurView
-            style={StyleSheet.absoluteFill}
-            blurTarget={blurTarget}
-            blurMethod="dimezisBlurViewSdk31Plus"
-            intensity={strength}
-            blurReductionFactor={2 / PixelRatio.get()}
-            tint={tint}
-          />
-        </AndroidMask>
-      ) : paint && AppleEffect ? (
-        <AppleEffect
+    <View {...rest} pointerEvents="none" style={style}>
+      {!reduced && level > 0 && AndroidSiblingBlur && (sourceId != null || underlayId != null) ? (
+        <AndroidSiblingBlur
           style={StyleSheet.absoluteFill}
-          strength={strength}
-          dark={isDark}
+          fromBottom={fromBottom}
+          sourceId={sourceId}
+          underlayId={underlayId}
+          radiusPx={level * WEB_BLUR_PER_INTENSITY * PixelRatio.get()}
+        />
+      ) : !reduced && level > 0 && NativeAppleEffect ? (
+        <AppleEffect
+          readingKey={appleReadingKey(blurTarget)}
+          style={StyleSheet.absoluteFill}
+          strength={100 * (1 - (1 - level / 100) ** 10)}
           fromBottom={fromBottom}
         />
-      ) : paint && Platform.OS === 'ios' ? (
-        // Older installed apps may not have the native masked effect yet.
-        LAYER_HEIGHTS.map((height) => (
-          <BlurView
-            key={height}
-            tint={tint}
-            intensity={level}
-            style={[styles.layer, fromBottom ? styles.bottom : styles.top, { height }]}
-          />
-        ))
-      ) : (
-        <View style={[StyleSheet.absoluteFill, fallback]} />
-      )}
-      <View style={[StyleSheet.absoluteFill, tail]} />
+      ) : null}
     </View>
   );
 }
-
 ProgressiveBlur.displayName = 'ProgressiveBlur';
-const styles = StyleSheet.create({
-  root: { pointerEvents: 'none' },
-  layer: { position: 'absolute', left: 0, right: 0 },
-  top: { top: 0 },
-  bottom: { bottom: 0 },
-});

@@ -10,6 +10,7 @@ public struct Header {
   private(set) var titleDisplay = Tokens.TitleDisplay.inline
   private(set) var leading: [AnyView] = []
   private(set) var trailing: [AnyView] = []
+  private(set) var searchField: Search?
 
   public init(_ title: String = "") { self.title = title }
 
@@ -23,6 +24,10 @@ public struct Header {
 
   public func bloomScrollEdge(_ edge: Tokens.ScrollEdge) -> Self {
     var copy = self; copy.edge = edge; return copy
+  }
+
+  public func search(_ field: Search) -> Self {
+    var copy = self; copy.searchField = field; return copy
   }
 
   @MainActor public func bloomToolbarLeading<each Item: View>(_ items: repeat each Item) -> Self {
@@ -40,6 +45,7 @@ public struct Header {
 
 private struct NavigationHeader: ViewModifier {
   let header: Header
+  @State private var searchOpen = false
   @Environment(\.bloomPalette) private var palette
 
   private var leading: ToolbarItemPlacement {
@@ -59,15 +65,28 @@ private struct NavigationHeader: ViewModifier {
   }
 
   @ViewBuilder func body(content: Content) -> some View {
-    let titled = content.navigationTitle(header.title).toolbar {
-      if !header.leading.isEmpty {
+    let field = header.searchField
+    let editing = field.map { !$0.canCollapse || searchOpen } ?? false
+    let titled = content.navigationTitle(editing ? "" : header.title).toolbar {
+      if editing, let field {
+        ToolbarItem(placement: .principal) {
+          BoundSearchField(field: field, focusOnOpen: field.canCollapse,
+            dismiss: field.canCollapse ? { searchOpen = false } : nil)
+        }
+      }
+      if !editing, !header.leading.isEmpty {
         ToolbarItemGroup(placement: leading) {
           ForEach(header.leading.indices, id: \.self) { header.leading[$0] }
         }
       }
-      if !header.trailing.isEmpty {
+      if !editing, !header.trailing.isEmpty {
         ToolbarItemGroup(placement: trailing) {
           ForEach(header.trailing.indices, id: \.self) { header.trailing[$0] }
+        }
+      }
+      if !editing, let field {
+        ToolbarItem(placement: trailing) {
+          SearchTrigger(field: field) { searchOpen = true }
         }
       }
     }
@@ -98,20 +117,17 @@ private struct NavigationHeader: ViewModifier {
 struct FloatingHeaderEdge: ViewModifier {
   let edge: Tokens.ScrollEdge
 
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
   @ViewBuilder func body(content: Content) -> some View {
     if #available(iOS 26.0, macOS 26.0, *) {
-      switch edge {
-      case .auto: content.scrollEdgeEffectStyle(.soft, for: .top)
-      case .none: content.scrollEdgeEffectHidden(true, for: .top)
-      case .always: content.scrollEdgeEffectHidden(true, for: .top)
-          .overlay(alignment: .top) { BloomHeaderScrim(progress: 1) }
-      }
+      // The navigation bar already owns the scroll-edge material. Installing a
+      // separate backdrop here would compound its blur and its compositing cost.
+      content
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .scrollEdgeEffectHidden(edge == .none || reduceTransparency, for: .top)
     } else {
-      switch edge {
-      case .auto: content.bloomHeaderScrim()
-      case .always: content.overlay(alignment: .top) { BloomHeaderScrim(progress: 1) }
-      case .none: content
-      }
+      content
     }
   }
 }
