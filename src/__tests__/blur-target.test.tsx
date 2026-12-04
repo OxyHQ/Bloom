@@ -1,9 +1,10 @@
-import React from 'react';
 import { Platform } from 'react-native';
 import { render } from '@testing-library/react-native';
 
 import { BlurTargetProvider, BlurWindow } from '../blur/blur-target';
 import { Backdrop } from '../overlay';
+import { blurTintColor } from '../overlay/backdrop-paint';
+import { hostNodes, resolvedStyle } from './support/rendered-style';
 
 /**
  * The blur target must be UNREACHABLE from a surface that shares a window with
@@ -65,11 +66,10 @@ describe('the Android blur target is unreachable outside a window boundary', () 
         <Backdrop onPress={() => {}} />
       </BlurTargetProvider>,
     );
-    const props = blurProps(tree);
-    // This is the crash. A target here would point at an ancestor of this very
-    // BlurView.
-    expect(props.blurTarget).toBeUndefined();
-    expect(props.blurMethod).toBeUndefined();
+    expect(tree.UNSAFE_queryAllByType('BlurView' as never)).toHaveLength(0);
+    expect(
+      hostNodes(tree.toJSON()).map((n) => resolvedStyle(n.props.style).backgroundColor),
+    ).toContain(blurTintColor('dark', 80));
   });
 
   it('does not reach a Backdrop when no provider is mounted, and the surface still paints', () => {
@@ -79,13 +79,10 @@ describe('the Android blur target is unreachable outside a window boundary', () 
         <Backdrop onPress={() => {}} />
       </BlurWindow>,
     );
-    const props = blurProps(tree);
-    expect(props.blurTarget).toBeUndefined();
-    expect(props.blurMethod).toBeUndefined();
-    // The degraded path is a real surface, not an empty one: the tint still has
-    // its intensity, so a consumer who never adopts the provider loses the blur
-    // and nothing else.
-    expect(props.intensity).toBeGreaterThan(0);
+    expect(tree.UNSAFE_queryAllByType('BlurView' as never)).toHaveLength(0);
+    expect(
+      hostNodes(tree.toJSON()).map((n) => resolvedStyle(n.props.style).backgroundColor),
+    ).toContain(blurTintColor('dark', 80));
   });
 
   it('never wires anything off Android, where no target exists to point at', () => {

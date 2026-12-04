@@ -7,6 +7,7 @@
  */
 import type React from 'react';
 import { render } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { ProgressiveBlur } from '../progressive-blur';
@@ -39,6 +40,27 @@ describe('ProgressiveBlur', () => {
       expect(gradients).toContain(buildTailGradient('#abc123', 'bottom'));
     },
   );
+  it('composites the target-free Android tint stack in one gradient in each direction', () => {
+    const os = Platform.OS;
+    try {
+      Platform.OS = 'android';
+      for (const direction of ['top', 'bottom'] as const) {
+        const tree = renderWithTheme(<ProgressiveBlur direction={direction} intensity={50} />);
+        expect(tree.UNSAFE_queryAllByType('BlurView' as never)).toHaveLength(0);
+        const gradients = hostNodes(tree.toJSON())
+          .map((node) => resolvedStyle(node.props.style).experimental_backgroundImage)
+          .filter(Boolean);
+        expect(gradients).toHaveLength(2);
+        const to = direction === 'top' ? 'bottom' : 'top';
+        // Android paints a single layer at the far edge and ten at the anchor.
+        expect(gradients[0]).toMatch(`linear-gradient(to ${to}, rgba(249, 249, 249, 0.993) 0%`);
+        expect(gradients[0]).toMatch('rgba(249, 249, 249, 0.388) 100%)');
+      }
+    } finally {
+      Platform.OS = os;
+    }
+  });
+
   it('stacks several layers rather than drawing one blur with a hard edge', () => {
     const { UNSAFE_root } = renderWithTheme(<ProgressiveBlur />);
     const layers = UNSAFE_root.findAllByType('BlurView' as never);

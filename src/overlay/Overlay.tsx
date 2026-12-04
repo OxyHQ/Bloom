@@ -255,10 +255,10 @@ interface BackdropLayerProps {
    */
   blurTarget?: ReturnType<typeof useWindowedBlurTarget>;
   /**
-   * Transparency is reduced: the blur layer is its tint alone, a plain view
-   * with nothing blurred under it (`blurTintColor`), under the same dim.
+   * The platform paints only the tint when transparency is reduced or when an
+   * Android backdrop shares its window with the content beneath it.
    */
-  reduced: boolean;
+  tintOnly: boolean;
   blurIntensity: number;
   blurTint: 'light' | 'dark' | 'default';
   dimStyle: ViewStyle;
@@ -275,7 +275,7 @@ interface BackdropLayerProps {
  */
 function AnimatedBackdropLayers({
   blurTarget,
-  reduced,
+  tintOnly,
   progress,
   blurIntensity,
   blurTint,
@@ -296,7 +296,7 @@ function AnimatedBackdropLayers({
 
   return (
     <>
-      {blurIntensity > 0 && reduced ? (
+      {blurIntensity > 0 && tintOnly ? (
         <Animated.View
           style={[
             [
@@ -349,7 +349,7 @@ function AnimatedBackdropLayers({
  */
 function StaticBackdropLayers({
   blurTarget,
-  reduced,
+  tintOnly,
   blurIntensity,
   blurTint,
   dimStyle,
@@ -359,7 +359,7 @@ function StaticBackdropLayers({
 }: BackdropLayerProps) {
   return (
     <>
-      {blurIntensity > 0 && reduced ? (
+      {blurIntensity > 0 && tintOnly ? (
         <View
           style={[
             [
@@ -451,7 +451,7 @@ export const Backdrop = memo(function Backdrop({
 
   const layerProps: BackdropLayerProps = {
     blurTarget,
-    reduced,
+    tintOnly: reduced || (Platform.OS === 'android' && !blurTarget),
     blurIntensity: clampBackdropNumber(blurIntensity, BACKDROP_BLUR_INTENSITY, 100),
     blurTint,
     dimStyle: backdropDimStyle(resolvedDimColor, dimGradient, rtl),

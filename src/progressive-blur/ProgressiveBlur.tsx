@@ -4,11 +4,12 @@ import { useSurfaceFill } from '../styles/surface-levels';
  * (MIT © 2026 David Mokos).
  */
 import { BlurView } from 'expo-blur';
-import { StyleSheet, View } from 'react-native';
+import { useMemo } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { useTheme } from '../theme/use-theme';
 import { useReducedTransparency } from '../theme/reduced-transparency';
-import { blurTintColor } from '../overlay/backdrop-paint';
+import { androidBlurTint, blurTintColor } from '../overlay/backdrop-paint';
 import { buildTailGradient, LAYER_HEIGHTS } from './shared';
 import type { ProgressiveBlurProps } from './types';
 
@@ -17,13 +18,16 @@ import type { ProgressiveBlurProps } from './types';
  * Drop it behind a floating tab bar or a transparent header so content
  * dissolves rather than meeting a hard blur line.
  *
- * NATIVE implementation. iOS has no public variable-blur API, so this stacks
+ * iOS has no public variable-blur API, so its implementation stacks
  * ten thin `BlurView`s with a tiny per-layer intensity — each layer's edge adds
  * only an imperceptible step, so the falloff reads as continuous (see
  * `LAYER_HEIGHTS`). A soft gradient in the theme's page color smooths the tail
  * and keeps overlaid content legible.
  *
- * With transparency reduced (`useReducedTransparency()`) each layer is its
+ * Android has no separate blur target here and paints the same tint falloff
+ * with one background gradient.
+ *
+ * On iOS with transparency reduced (`useReducedTransparency()`) each layer is its
  * tint alone, a plain view at the colour the blur view lays over what it
  * blurs, so the band and its tail look the same with nothing blurred.
  *
@@ -44,26 +48,43 @@ export function ProgressiveBlur({
   const anchor = direction === 'top' ? styles.anchorTop : styles.anchorBottom;
   const tint = isDark ? 'dark' : 'light';
 
+  // With no target in a separate window each Android BlurView paints a solid
+  // tint. Composite the same coverage steps in one native background shader.
+  const tintGradient = useMemo(() => {
+    if (Platform.OS !== 'android') return undefined;
+    const stops: string[] = [];
+    for (let i = LAYER_HEIGHTS.length - 1; i >= 0; i--) {
+      const color = androidBlurTint(tint, intensity, i + 1);
+      const start = LAYER_HEIGHTS[i + 1] ?? '0%';
+      stops.push(`${color} ${start}`, `${color} ${LAYER_HEIGHTS[i]}`);
+    }
+    return `linear-gradient(to ${direction === 'top' ? 'bottom' : 'top'}, ${stops.join(', ')})`;
+  }, [direction, intensity, tint]);
+
   return (
     <View {...rest} style={[styles.root, style]}>
-      {LAYER_HEIGHTS.map((height) =>
-        reduced ? (
-          <View
-            key={height}
-            style={[
-              styles.layer,
-              anchor,
-              { height, backgroundColor: blurTintColor(tint, intensity) },
-            ]}
-          />
-        ) : (
-          <BlurView
-            key={height}
-            tint={tint}
-            intensity={intensity}
-            style={[styles.layer, anchor, { height }]}
-          />
-        ),
+      {tintGradient ? (
+        <View style={[StyleSheet.absoluteFill, { experimental_backgroundImage: tintGradient }]} />
+      ) : (
+        LAYER_HEIGHTS.map((height) =>
+          reduced ? (
+            <View
+              key={height}
+              style={[
+                styles.layer,
+                anchor,
+                { height, backgroundColor: blurTintColor(tint, intensity) },
+              ]}
+            />
+          ) : (
+            <BlurView
+              key={height}
+              tint={tint}
+              intensity={intensity}
+              style={[styles.layer, anchor, { height }]}
+            />
+          ),
+        )
       )}
       <View
         style={[

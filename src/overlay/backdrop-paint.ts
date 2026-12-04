@@ -68,6 +68,15 @@ const KIT_TINTS: Record<BlurTint, readonly [grey: number, alpha: number]> = {
   default: [255, 0.3],
 };
 
+/** Android stores the per-layer tint alpha in an eight-bit channel. */
+export function androidBlurTint(tint: BlurTint, intensity: number, layers = 1): string {
+  const [grey, alpha] = ANDROID_TINTS[tint] ?? ANDROID_TINTS.dark;
+  const level = Math.max(0, Math.min(100, intensity)) / 100;
+  const a = Math.trunc(255 * level * alpha) / 255;
+  const coverage = layers === 1 ? a : 1 - (1 - a) ** layers;
+  return `rgba(${grey}, ${grey}, ${grey}, ${Math.round(coverage * 1000) / 1000})`;
+}
+
 /**
  * The colour a blur view lays over what it blurs, at `intensity` (0–100): what
  * a blur becomes when transparency is reduced, its tint with nothing blurred
@@ -75,9 +84,9 @@ const KIT_TINTS: Record<BlurTint, readonly [grey: number, alpha: number]> = {
  */
 export function blurTintColor(tint: BlurTint, intensity: number): string {
   const native = Platform.OS !== 'web' && Platform.OS !== 'ios';
-  const [grey, alpha] = (native ? ANDROID_TINTS : KIT_TINTS)[tint] ?? KIT_TINTS.dark;
+  if (native) return androidBlurTint(tint, intensity);
+  const [grey, alpha] = KIT_TINTS[tint] ?? KIT_TINTS.dark;
   const level = Math.max(0, Math.min(100, intensity)) / 100;
-  // Android packs the alpha into a byte, truncating; the kit's is a fraction.
-  const a = native ? Math.trunc(255 * level * alpha) / 255 : level * alpha;
+  const a = level * alpha;
   return `rgba(${grey}, ${grey}, ${grey}, ${Math.round(a * 1000) / 1000})`;
 }
