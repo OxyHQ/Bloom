@@ -15,7 +15,7 @@ inline fun ExploreScreen(noinline search: () -> Unit, modifier: Modifier = Modif
     PageHeader(title = "Explore", toolbar = {
         Button({
           Icon(Icons.search)
-        }, onPress = { search() }, label = "Search")
+        }, onPress = { search() }, modifier = Modifier.bloomLabel("Search"))
       })
   }) {
     ScrollView {
