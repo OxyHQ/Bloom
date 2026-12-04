@@ -1,0 +1,22 @@
+public struct Choice: Codable {
+  let id: String
+  let title: String
+}
+
+public struct IslandKeyedSuggestions: View {
+  let choices: [Choice]
+  let onPick: (String) -> Void
+
+  var body: some View {
+    VStack {
+      for choice in choices {
+        Text(choice.title)
+        .frame(width: .full, minHeight: "30")
+        .role(.button)
+        .onPress { onPick(choice.id) }
+        .id(choice.id)
+      }
+    }
+    .role(.list)
+  }
+}

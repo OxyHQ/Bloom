@@ -30,3 +30,4 @@ export type { SurfaceLevel } from '../styles/surface-levels';
 export type { BloomTone } from '../appearance/types';
 export type { AccentTone } from '../theme/accent-colors';
 export type { ButtonResolvedSize } from '../button/shared';
+export * as textField from './text-field';

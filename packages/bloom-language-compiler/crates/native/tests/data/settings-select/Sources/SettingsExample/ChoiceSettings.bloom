@@ -1,0 +1,39 @@
+public struct Choice {
+  let value: String
+  let label: String
+}
+
+public struct ChoiceSettings: View {
+  let value: String
+  let choices: [Choice]
+  let locked: Bool
+  let extra: View
+  let onChange: (String) -> Void
+
+  var body: some View {
+    GroupedSection {
+      GroupedSectionItem("Language")
+        .trailing(
+          SettingsSelect("Language", Binding(get: value, set: onChange), choices)
+            .size(.sm)
+            .disabled(locked)
+        )
+      GroupedSectionItem("Details").trailing(extra)
+    }.separator(.line)
+  }
+}
+
+public struct InlineChoices: View {
+  @State private var value = "old"
+
+  var body: some View {
+    VStack {
+      GroupedSection { Text("Borderless") }.separator("none")
+      GroupedSection { Text("Spaced") }.separator(.space)
+      SettingsSelect("Empty", $value, [])
+      SettingsSelect("Values", $value, ["a", "b"].map { option in
+        ({ label: option, value: option })
+      })
+    }
+  }
+}

@@ -17,7 +17,7 @@ import {
   openLayer,
   restoreFocus,
 } from './overlay';
-import { $v, onCleanup, type Value } from './reactive';
+import { $v, context, onCleanup, type Value } from './reactive';
 
 /** An element a node built, with its own modifiers. */
 export interface BloomElement extends HTMLElement {
@@ -156,17 +156,27 @@ export function Button(...content: Child[]): BloomElement {
   };
   const setSize = swap('bl-button-');
   const setStyleClass = swap('bl-button-');
-  const setTone = swap('bl-tone-');
+  const toneClass = swap('bl-tone-');
+  const needPaint = context()?.buttonPaint;
+  let style = 'solid';
+  let tone = 'accent';
+  const setTone = (value: string) => {
+    tone = value;
+    toneClass(value);
+    needPaint?.(style, tone);
+  };
   let toned = false;
   let glass = false;
   let size = 'md';
   const setStyle = (v: string) => {
+    style = v;
     setStyleClass(v);
     glass = v === 'glass' || v === 'glassProminent';
     e.classList.toggle('bl-surface', glass);
     // A button on glass is at the input's size, whatever its chain says (`render.tsx`).
     setSize(glass ? 'md' : size);
     if (!toned) setTone(v === 'glass' ? 'neutral' : 'accent');
+    else needPaint?.(style, tone);
   };
   const sized = (v: string) => {
     size = v;
@@ -229,6 +239,8 @@ export function GroupedSection(...children: Child[]): BloomElement {
   insert(group, children);
   e.appendChild(group);
   return own(e, {
+    separator: (mode: Value<'line' | 'space' | 'none'>) =>
+      bind(mode, (value) => group.setAttribute('data-bl-separator', value)),
     title: (title: Value<string | null | undefined>) => {
       const h = el('h2', 'bl-section-title');
       bind(title, (t) => {
@@ -757,6 +769,11 @@ export function Dialog(...content: Child[]): BloomElement {
   const anchor: BloomElement = el('div', 'bl-dialog-anchor');
   const id = `bl-dialog-${++dialogIds}`;
   const root = el('div', 'bl-dialog-root');
+  const palette = context()?.palette;
+  if (palette)
+    bind(palette, (name) => {
+      root.dataset.bloomDomPalette = name;
+    });
   // The backdrop is a button (Bloom's `Backdrop`): "Dismiss <the dialog's name>".
   const backdrop = el('button', 'bl-dialog-backdrop');
   (backdrop as HTMLButtonElement).type = 'button';

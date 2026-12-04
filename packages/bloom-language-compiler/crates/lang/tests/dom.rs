@@ -36,6 +36,42 @@ fn build(root: &Path, file: &str, options: &Options) -> bloom_lang::Output {
 }
 
 #[test]
+fn a_supplied_view_tracks_its_prop_inside_a_row() {
+    let source = r#"public struct Preferences: View {
+      let control: View
+      var body: some View { GroupedSectionItem("Haptics").trailing(control) }
+    }"#;
+    let out = compile(source, "Preferences.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("$r(() => props.control)"), "{}", out.code);
+}
+
+#[test]
+fn an_optional_control_tracks_updates_while_the_same_branch_is_visible() {
+    let source = r#"public struct Preferences: View {
+      let control: View?
+      var body: some View {
+        if let visible = control {
+          GroupedSectionItem("Account").trailing(visible)
+        }
+      }
+    }"#;
+    let out = compile(source, "Preferences.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("$r(() => $t0()!)"), "{}", out.code);
+}
+
+#[test]
+fn grouped_separator_is_emitted_on_the_section() {
+    let source = r#"view Rows {
+      body { GroupedSection { GroupedSectionItem("Language") }.separator(.line) }
+    }"#;
+    let out = compile(source, "Rows.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$separator(GroupedSection("), "{}", out.code);
+}
+
+#[test]
 fn grouped_row_parts_are_emitted_as_dom_modifiers() {
     let source = r#"view Row {
       body {
@@ -1122,4 +1158,59 @@ fn a_structs_var_fields_are_mutable_properties() {
     assert!(js.contains("  counts: Record<string, number>;\n  mentions?: string[] | undefined;\n"), "{js}");
     assert!(js.contains("  readonly frozen: readonly string[];\n"), "{js}");
     assert!(js.contains("tags: (tags as string[])"), "{js}");
+}
+
+/// Text fields and searches (the bench's TextFields and Searches screens): `TextField`,
+/// `SecureField` and `Search` are the runtime's nodes over their bindings, their own modifiers its
+/// handlers, an action a closure, and an enum the spec's spelling.
+#[test]
+fn text_fields_and_searches_are_the_runtimes_nodes() {
+    let fields = include_str!("../../../bench/noreact/app/Sources/Settings/TextFields.bloom");
+    let searches = include_str!("../../../bench/noreact/app/Sources/Settings/Searches.bloom");
+    let root = package(
+        "inputs",
+        &[
+            ("Package.bloom", MANIFEST),
+            ("Sources/Settings/TextFields.bloom", fields),
+            ("Sources/Settings/Searches.bloom", searches),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/TextFields.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("TextField([name, setName] as const, \"Name\")"), "{js}");
+    assert!(js.contains("m$revealable(SecureField([password, setPassword] as const, \"Password\"))"), "{js}");
+    assert!(
+        js.contains("m$keyboard(TextField([email, setEmail] as const, \"Email\"), \"email-address\")"),
+        "{js}"
+    );
+    assert!(js.contains("\"current-password\""), "{js}");
+    assert!(js.contains("m$onSubmit(m$submitLabel("), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+    let out = build(&root, "Sources/Settings/Searches.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$label(Search([query, setQuery] as const), \"Search Mention\")"), "{js}");
+    assert!(js.contains("m$onClearText("), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
+#[test]
+fn a_multiline_chat_draft_uses_the_dom_field_binding() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/ComposeMessage.bloom");
+    let root = package("composer", &[("Package.bloom", MANIFEST), ("Sources/Settings/ComposeMessage.bloom", source)]);
+    let out = build(&root, "Sources/Settings/ComposeMessage.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$multiline(TextField([draft, setDraft] as const"), "{}", out.code);
+}
+
+/// What a search does not draw on the DOM yet (its collapsing, its tokens) is an error naming it.
+#[test]
+fn a_collapsible_search_is_named_on_the_dom() {
+    let source = "public struct Find: View {\n  @State private var q = \"\"\n  var body: some View {\n    Search($q).collapsible()\n  }\n}\n";
+    let root = package("find", &[("Package.bloom", MANIFEST), ("Sources/Settings/Find.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Find.bloom", &dom());
+    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
+    assert!(out.diagnostics[0].message.contains("`.collapsible`"), "{}", out.diagnostics[0].message);
 }

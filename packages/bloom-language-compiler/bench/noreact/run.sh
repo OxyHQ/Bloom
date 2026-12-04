@@ -61,4 +61,25 @@ if [ "$view" = "Settings/Unwrapped" ]; then
     --expect '1:count=2 names' --expect '2:count=3 names' --expect '3:empty=An empty list of 0' \
     --expect '4:none=Nothing loaded' --expect '5:count=1 names' --kept count | tail -1
 fi
+# A screen of text fields: typing, a length cap, the reveal eye (pressed, and by Tab and Enter),
+# Shift+Enter, Enter submitting and leaving the field, and a press on a disabled one, on both paths.
+if [ "$view" = "Settings/TextFields" ]; then
+  node "$here/verify-inputs.mjs" --react "$out/react" --dom "$out/dom" \
+    --steps 'press:name;type:Ada;press:code;type:12345678;press:label:Show password;tab;key:Enter;press:submit;key:Shift+Enter;type:x;key:Enter;press:label:Disabled;press:name;key:Escape' \
+    --expect '2:out=name=Ada code= submitted=0' --expect '4:out=name=Ada code=123456 submitted=0' \
+    --expect '11:out=name=Adax code=123456 submitted=1' | tail -1
+fi
+# A screen of searches: typing, the clear button, Enter submitting, Tab to the clear button and Enter.
+if [ "$view" = "Settings/Searches" ]; then
+  node "$here/verify-inputs.mjs" --react "$out/react" --dom "$out/dom" \
+    --steps 'press:topics;type:news;press:searchTextInputClearBtn;type:abc;key:Enter;press:search;tab;key:Enter;press:label:Search;type:z' \
+    --expect '3:out=query= submitted=none cleared=1' --expect '5:out=query=abc submitted=abc cleared=1' | tail -1
+fi
+# A multiline message drafted with an IME while transcript updates arrive. Enter adds a line.
+if [ "$view" = "Settings/ComposeMessage" ]; then
+  node "$here/verify-inputs.mjs" --react "$out/react" --dom "$out/dom" \
+    --steps 'press:draft;type:Hola ;ime:にほ;invoke:receive;ime:日本;commit:日本;key:Enter;type:Otra;select:0,4;invoke:receive;press:send' \
+    --expect '4:received=Received: 1' --expect '10:received=Received: 2' --expect '11:sent=Hola 日本
+Otra' | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

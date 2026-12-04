@@ -90,9 +90,13 @@ typealias Island = @Composable (props: String, emit: (String, String) -> Unit) -
 
 /** The Compose islands of this app, by module name. */
 object IslandRegistry {{
-  val islands: Map<String, Island> =
+  @Volatile private var entries: Map<String, Island> =
     mapOf(
 {entries}    )
+  val islands: Map<String, Island> get() = entries
+
+  /** Install a typed adapter for a compiled layout that also accepts views from its host. */
+  @Synchronized fun register(name: String, island: Island) {{ entries = entries + (name to island) }}
 }}
 "#
     )
@@ -114,9 +118,16 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -129,7 +140,7 @@ import com.facebook.react.bridge.ReactContext
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
-import com.facebook.react.uimanager.SimpleViewManager
+import com.facebook.react.uimanager.ViewGroupManager
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.ViewManager
@@ -211,6 +222,31 @@ class BloomIslandsModule(context: ReactApplicationContext) : NativeBloomIslandsS
 /** A keyed island's composition is kept when its host leaves; the module disposes it. */
 private object KeepComposition : ViewCompositionStrategy {
   override fun installFor(view: AbstractComposeView): () -> Unit = {}
+}
+
+private val LocalHostChildren = staticCompositionLocalOf<List<View>> { emptyList() }
+
+/** Place an existing Fabric child at the position and size of this compiled layout slot. */
+@Composable
+fun BloomHostedSlot(index: Int, width: Float, height: Float) {
+  val child = LocalHostChildren.current.getOrNull(index)
+  AndroidView(
+    factory = { SlotContainer(it) },
+    modifier = Modifier.size(width.coerceAtLeast(0f).dp, height.coerceAtLeast(0f).dp),
+    update = { it.attach(child) },
+    onRelease = { it.attach(null) },
+  )
+}
+
+private class SlotContainer(context: android.content.Context) : FrameLayout(context) {
+  fun attach(child: View?) {
+    if (getChildAt(0) === child) return
+    removeAllViews()
+    if (child != null) {
+      (child.parent as? ViewGroup)?.removeView(child)
+      addView(child, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+  }
 }
 
 /** `"dark"`, `"light"`, or none for the system's scheme. */
@@ -362,6 +398,7 @@ class IslandSlot(val key: String?) {
 
   private val hosts = ArrayList<BloomIslandView>()
   private var view: ComposeView? = null
+  internal var contentHost by mutableStateOf<BloomIslandView?>(null)
 
   /** [host] was attached: the composition is drawn there (created on the first attach). */
   fun attach(host: BloomIslandView) {
@@ -388,6 +425,7 @@ class IslandSlot(val key: String?) {
   /** [host] left the window: a keyed island goes back to the host attached before it, if any. */
   fun detach(host: BloomIslandView) {
     hosts.remove(host)
+    if (contentHost === host) contentHost = null
     if (key == null) return
     // After the detach pass (a view tree is not changed while it dispatches one).
     Handler(Looper.getMainLooper()).post {
@@ -457,7 +495,12 @@ class IslandSlot(val key: String?) {
     val dark = themeDark ?: isSystemInDarkTheme()
     // The palette from Bloom's colour engine on the device; the host's colours for the rest.
     so.oxy.bloom.ui.BloomEngineThemeProvider(preset = themePreset ?: DEFAULT_PRESET, dark = dark, hostColors = themeColors) {
-      entry(json, ::send)
+      val host = contentHost
+      if (host != null && host.hostContentSlots) {
+        CompositionLocalProvider(LocalHostChildren provides host.hostChildren) { entry(json, ::send) }
+      } else {
+        entry(json, ::send)
+      }
     }
   }
 
@@ -478,6 +521,9 @@ class IslandSlot(val key: String?) {
  * as `BloomIslandEvent`s.
  */
 class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayout(reactContext) {
+  internal var hostContentSlots by mutableStateOf(false)
+  internal val hostChildren by lazy { mutableStateListOf<View>() }
+
   private var slot = IslandSlot(null)
   private var island: String? = null
   private var props: String? = null
@@ -485,6 +531,53 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
   private var themeScheme: String? = null
   private var themeColors: Map<String, Long>? = null
   private var themeSet = false
+  private var lastContentWidth = -1
+  private var lastContentHeight = -1
+
+  var measureContent: Boolean = false
+    set(value) {
+      if (field == value) return
+      field = value
+      lastContentWidth = -1
+      lastContentHeight = -1
+      requestLayout()
+    }
+
+  var focusFirstAccessibleChild: Boolean = false
+    set(value) {
+      if (field == value) return
+      field = value
+      removeCallbacks(focusFirst)
+      if (value) postOnAnimation(focusFirst)
+    }
+
+  private val focusFirst = Runnable {
+    if (!focusFirstAccessibleChild || !isAttachedToWindow) return@Runnable
+    val manager = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+    if (manager?.isTouchExplorationEnabled != true) return@Runnable
+    if (android.os.Build.VERSION.SDK_INT >= 34) {
+      // The public in-process query can follow both Android views and virtual Compose descendants.
+      val root = createAccessibilityNodeInfo()
+      root.setQueryFromAppProcessEnabled(this, true)
+      try {
+        fun visit(node: android.view.accessibility.AccessibilityNodeInfo): Boolean {
+          if (!node.isVisibleToUser || !node.isEnabled) return false
+          if ((node.isHeading || node.isClickable) &&
+              node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS))
+            return true
+          for (i in 0 until node.childCount) if (node.getChild(i)?.let(::visit) == true) return true
+          return false
+        }
+        visit(root)
+      } finally {
+        root.setQueryFromAppProcessEnabled(this, false)
+      }
+    } else {
+      // Older Android cannot query virtual children in-process. Give its accessibility service
+      // the visible content change so it can resume its native traversal.
+      sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+    }
+  }
 
   internal val reactApplicationContext: ReactContext get() = reactContext.reactApplicationContext
 
@@ -529,23 +622,37 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
   }
 
   override fun onDetachedFromWindow() {
+    removeCallbacks(measureAndLayout)
+    removeCallbacks(focusFirst)
+    layoutScheduled = false
+    lastContentWidth = -1
+    lastContentHeight = -1
     super.onDetachedFromWindow()
     slot.detach(this)
   }
 
   /** The island's ComposeView is drawn here (moved from the host that had it). */
   internal fun adopt(compose: ComposeView) {
+    slot.contentHost = this
     if (compose.parent !== this) {
       (compose.parent as? ViewGroup)?.removeView(compose)
       addView(compose, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
-    if (isAttachedToWindow) post(measureAndLayout)
+    scheduleLayout()
   }
 
   // React Native lays its views out itself and drops a child's `requestLayout`: the island's
   // content (set after attach, and on every size change it asks for) would never be measured.
   // The view measures and lays itself out at its current size instead, on the next frame.
+  private var layoutScheduled = false
+  private fun scheduleLayout() {
+    if (!isAttachedToWindow || layoutScheduled) return
+    layoutScheduled = true
+    post(measureAndLayout)
+  }
+
   private val measureAndLayout = Runnable {
+    layoutScheduled = false
     measure(
       MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
       MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
@@ -553,9 +660,34 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
     layout(left, top, right, bottom)
   }
 
+  // Yoga owns the outer box. Inline content measures its Compose subtree once at the
+  // available width with free height, even before Yoga has given that box a height.
+  override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+    val width = MeasureSpec.getSize(widthSpec)
+    val child = getChildAt(0)
+    if (!measureContent || !isAttachedToWindow || width == 0 || child == null ||
+        MeasureSpec.getMode(widthSpec) != MeasureSpec.EXACTLY) {
+      super.onMeasure(widthSpec, heightSpec)
+      return
+    }
+    child.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+    val intrinsicHeight = child.measuredHeight
+    setMeasuredDimension(width, resolveSize(intrinsicHeight, heightSpec))
+    if (width == lastContentWidth && intrinsicHeight == lastContentHeight) return
+    val dispatcher = UIManagerHelper.getEventDispatcherForReactTag(reactContext, id) ?: return
+    val density = resources.displayMetrics.density.toDouble()
+    lastContentWidth = width
+    lastContentHeight = intrinsicHeight
+    val data = Arguments.createMap().apply {
+      putDouble("width", width / density)
+      putDouble("height", intrinsicHeight / density)
+    }
+    dispatcher.dispatchEvent(IslandEvent(UIManagerHelper.getSurfaceId(this), id, data, CONTENT_SIZE))
+  }
+
   override fun requestLayout() {
     super.requestLayout()
-    if (isAttachedToWindow) post(measureAndLayout)
+    scheduleLayout()
   }
 
   /** React Native destroyed this host: its keyed island goes with it when no other host shows it. */
@@ -574,15 +706,16 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
     dispatcher.dispatchEvent(IslandEvent(UIManagerHelper.getSurfaceId(this), id, data))
   }
 
-  private class IslandEvent(surfaceId: Int, viewId: Int, private val data: WritableMap) :
+  private class IslandEvent(surfaceId: Int, viewId: Int, private val data: WritableMap, private val dispatchName: String = EVENT) :
     Event<IslandEvent>(surfaceId, viewId) {
-    override fun getEventName(): String = EVENT
+    override fun getEventName(): String = dispatchName
 
     override fun getEventData(): WritableMap = data
   }
 
   companion object {
     const val EVENT = "topIslandEvent"
+    const val CONTENT_SIZE = "topIslandContentSizeChange"
   }
 }
 
@@ -591,10 +724,23 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
  * (`themePreset`, `themeScheme`, `themeColors`: the app's resolved colours as JSON) and
  * `islandKey` (a shared, keyed island).
  */
-class BloomIslandViewManager : SimpleViewManager<BloomIslandView>() {
+class BloomIslandViewManager : ViewGroupManager<BloomIslandView>() {
   override fun getName(): String = NAME
 
   override fun createViewInstance(context: ThemedReactContext): BloomIslandView = BloomIslandView(context)
+
+  // Fabric owns this logical list. Compose hosts the actual child at its slot, so the
+  // internal ComposeView is never counted as a Fabric child or removed by a list edit.
+  override fun needsCustomLayoutForChildren(): Boolean = true
+  override fun addView(parent: BloomIslandView, child: View, index: Int) { parent.hostChildren.add(index, child) }
+  override fun getChildCount(parent: BloomIslandView): Int = parent.hostChildren.size
+  override fun getChildAt(parent: BloomIslandView, index: Int): View? = parent.hostChildren.getOrNull(index)
+  override fun removeViewAt(parent: BloomIslandView, index: Int) {
+    val child = parent.hostChildren.removeAt(index)
+    (child.parent as? SlotContainer)?.removeView(child)
+  }
+  @ReactProp(name = "hostContentSlots", defaultBoolean = false)
+  fun setHostContentSlots(view: BloomIslandView, enabled: Boolean) { view.hostContentSlots = enabled }
 
   /** React Native destroyed the host (its screen popped, its list unmounted), not only hid it. */
   override fun onDropViewInstance(view: BloomIslandView) {
@@ -633,8 +779,19 @@ class BloomIslandViewManager : SimpleViewManager<BloomIslandView>() {
     view.setThemeScheme(scheme)
   }
 
+  @ReactProp(name = "focusFirstAccessibleChild", defaultBoolean = false)
+  fun setFocusFirstAccessibleChild(view: BloomIslandView, enabled: Boolean) { view.focusFirstAccessibleChild = enabled }
+
+  @ReactProp(name = "measureContent", defaultBoolean = false)
+  fun setMeasureContent(view: BloomIslandView, enabled: Boolean) { view.measureContent = enabled }
+
+  override fun getExportedViewConstants(): Map<String, Any> = mapOf("islandContentSizeVersion" to 1, "hostContentSlotsVersion" to 1)
+
   override fun getExportedCustomDirectEventTypeConstants(): Map<String, Any> =
-    mapOf(BloomIslandView.EVENT to mapOf("registrationName" to "onIslandEvent"))
+    mapOf(
+      BloomIslandView.EVENT to mapOf("registrationName" to "onIslandEvent"),
+      BloomIslandView.CONTENT_SIZE to mapOf("registrationName" to "onIslandContentSizeChange"),
+    )
 
   companion object {
     const val NAME = "BloomIsland"
@@ -929,6 +1086,25 @@ mod tests {
         assert!(text.contains("apply plugin: \"com.facebook.react\""), "{text}");
         assert!(text.contains("libraryName = \"BloomIslands\""), "{text}");
         assert!(text.contains("codegenJavaPackageName = \"so.oxy.bloom.islands\""), "{text}");
+    }
+
+    #[test]
+    fn hosted_children_use_the_view_group_protocol_without_exposing_the_compose_view() {
+        let text = package_source();
+        assert!(text.contains("ViewGroupManager<BloomIslandView>"));
+        assert!(text.contains("override fun needsCustomLayoutForChildren(): Boolean = true"));
+        assert!(text.contains("getChildCount(parent: BloomIslandView): Int = parent.hostChildren.size"));
+        assert!(text.contains("onRelease = { it.attach(null) }"));
+        assert!(text.contains("\"hostContentSlotsVersion\" to 1"));
+    }
+
+    #[test]
+    fn inline_measurement_is_opt_in_and_has_its_own_direct_event() {
+        let text = package_source();
+        assert!(text.contains("@ReactProp(name = \"measureContent\", defaultBoolean = false)"));
+        assert!(text.contains("\"islandContentSizeVersion\" to 1"));
+        assert!(text.contains("const val CONTENT_SIZE = \"topIslandContentSizeChange\""));
+        assert!(text.contains("\"registrationName\" to \"onIslandContentSizeChange\""));
     }
 
     #[test]

@@ -3,7 +3,7 @@ import { useContext } from 'react';
 import { mixColors } from '../../../../../src/styles/color-contrast';
 import { PaintContext } from './bloom-theme';
 export * as tokens from '../../../../../src/styles/tokens';
-export { adoptStyleSheet } from '../../../../../src/styles/adopt-style-sheet';
+export { adoptStyleSheet, dropStyleSheet } from '../../../../../src/styles/adopt-style-sheet';
 export { ServerStyleSheet } from '../../../../../src/styles/ServerStyleSheet';
 export { PRESS_HOST_CLASS, PRESS_HOST_STYLE } from '../../../../../src/styles/press-host';
 /** Bloom's first surface level, as the stand-in theme paints it. */

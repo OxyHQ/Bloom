@@ -38,6 +38,7 @@ export const SPACE = {
   "384": 384,
   "400": 400,
   "420": 420,
+  "422": 422,
   "440": 440,
   "448": 448,
   "480": 480,
@@ -163,6 +164,7 @@ export const ICON_SIZE = {
   "18": 18,
   "21": 21,
   "22": 22,
+  "31": 31,
   "40": 40,
   "44": 44,
   "64": 64,
@@ -360,6 +362,7 @@ export const SCALE = {
 } as const;
 export const ROTATION = {
   "45": 45,
+  "135": 135,
   "none": 0,
   "quarter": 90,
   "half": 180
@@ -1132,6 +1135,10 @@ export const COLORS = {
   "error": {
     "paint": "error",
     "web": "var(--error)"
+  },
+  "onError": {
+    "paint": "errorForeground",
+    "web": "var(--error-foreground)"
   },
   "info": {
     "paint": "info",

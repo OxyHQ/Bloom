@@ -20,6 +20,7 @@ import {
   $hooked,
   $optionalSlot,
   environmentValues,
+  GroupedSection,
   GroupedSectionItem,
   HStack,
   Item,
@@ -30,6 +31,9 @@ import {
   m$checked,
   m$color,
   m$frame,
+  m$aspectRatio,
+  m$tracking,
+  m$textCase,
   m$destructive,
   m$keepOpen,
   m$selection,
@@ -51,6 +55,9 @@ import {
   m$descriptionLines,
   m$value,
   m$chevron,
+  m$weight,
+  m$textAlign,
+  m$monospacedDigit,
   m$dismissOnBackdrop,
   m$header,
   m$label,
@@ -65,6 +72,7 @@ import {
   m$size,
   m$trailing,
   m$wrapControl,
+  m$separator,
   mount,
   $observe,
   $observed,
@@ -87,6 +95,13 @@ import {
 } from '../index';
 import { installConstructedStyleSheets } from '../../../../../src/__tests__/support/constructed-style-sheets';
 import { $reactView, BloomDomHost } from '../react';
+import {
+  BloomThemeContext,
+  buildTheme,
+  resolveButtonPalette,
+  resolveSurfaceLayer,
+} from '@oxy.so/bloom/dom-paints';
+import { SurfaceLevelProvider } from '../../../../../src/styles/surface-levels';
 import type { Observation } from '../index';
 import type { BloomElement } from '../nodes';
 
@@ -302,6 +317,25 @@ describe('nodes and modifiers', () => {
     await flush();
     expect(on()).toBe(true);
     expect(button.getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('changing the group separator keeps its rows mounted', async () => {
+    const [mode, setMode] = $signal<'line' | 'space' | 'none'>('line');
+    const root = host();
+    const dispose = mount(
+      () =>
+        m$separator(GroupedSection(GroupedSectionItem('First'), GroupedSectionItem('Last')), mode),
+      root,
+    );
+    const group = root.querySelector('.bl-grouped')!;
+    const last = group.lastElementChild;
+    for (const value of ['line', 'none', 'space'] as const) {
+      setMode(value);
+      await flush();
+      expect(group.getAttribute('data-bl-separator')).toBe(value);
+      expect(group.lastElementChild).toBe(last);
+    }
+    dispose();
   });
 
   test('wrapping the control changes its layout and preserves its own hit target', async () => {
@@ -801,7 +835,76 @@ describe('@Observable on the DOM: $observed', () => {
   });
 });
 
+describe('message preview typography and cover geometry', () => {
+  test('the cover ratio and site label react to new traits and drop invalid constraints', async () => {
+    const [ratio, setRatio] = $signal(2);
+    const [tracking, setTracking] = $signal('wide');
+    const root = host();
+    const dispose = mount(
+      () => m$aspectRatio(m$textCase(m$tracking(Text('Site'), tracking), 'uppercase'), ratio),
+      root,
+    );
+    const label = root.firstElementChild as HTMLElement;
+    expect(label.style.aspectRatio).toBe('2');
+    expect(label.style.textTransform).toBe('uppercase');
+    expect(label.style.letterSpacing).toBe('0.025em');
+    setTracking('invalid');
+    setRatio(0);
+    await flush();
+    expect(label.style.letterSpacing).toBe('');
+    expect(label.style.aspectRatio).toBe('');
+    dispose();
+  });
+});
+
 describe("a stack's text traits", () => {
+  test('semantic type and weight update independently of an explicit leading', async () => {
+    const [role, setRole] = $signal<string>('title-3');
+    const [weight, setWeight] = $signal<string>('medium');
+    const root = host();
+    const dispose = mount(
+      () => m$font(m$leading(m$weight(VStack(Text('A')), weight), '30px'), role),
+      root,
+    );
+    const stack = root.firstElementChild as HTMLElement;
+    expect(stack.dataset.blFont).toBe('title-3');
+    expect(stack.dataset.blWeight).toBe('medium');
+    expect(stack.style.lineHeight).toBe('30px');
+    setRole('caption-1');
+    setWeight('regular');
+    await flush();
+    expect(stack.dataset.blFont).toBe('caption-1');
+    expect(stack.style.getPropertyValue('--bl-text-weight')).toBe('400');
+    setRole('sm');
+    await flush();
+    expect(stack.dataset.blFont).toBeUndefined();
+    expect(stack.style.fontSize).toBe('13px');
+    dispose();
+  });
+
+  test('a reactive named type step can yield to a numeric size without losing explicit leading', async () => {
+    const [step, setStep] = $signal<string | number>('title-1');
+    const root = host();
+    const dispose = mount(
+      () =>
+        m$textAlign(m$monospacedDigit(m$leading(m$font(Text('Calling'), step), '28px')), 'center'),
+      root,
+    );
+    const text = root.firstElementChild as HTMLElement;
+    expect(text.dataset.blFont).toBe('title-1');
+    setStep('body');
+    await flush();
+    expect(text.dataset.blFont).toBe('body');
+    setStep(17);
+    await flush();
+    expect(text.dataset.blFont).toBeUndefined();
+    expect(text.style.fontSize).toBe('17px');
+    expect(text.style.lineHeight).toBe('28px');
+    expect(text.style.textAlign).toBe('center');
+    expect(text.style.fontVariantNumeric).toBe('tabular-nums');
+    dispose();
+  });
+
   test('.font and .leading on a stack hand their texts the size and leading (--bl-text-*)', async () => {
     const [size, setSize] = $signal<string | number>(17);
     const root = host();
@@ -897,6 +1000,43 @@ describe("the React host runs a view's TS hooks and draws its TS components", ()
     expect(counterCalls).toBe(1);
     await act(async () => root.unmount());
     expect(container.textContent).toBe('');
+  });
+
+  test('a TSX view prop keeps its context, focus and typed value as its props change', async () => {
+    const account = createContext('missing');
+    function Field({ label }: { label: string }) {
+      return createElement('input', { 'aria-label': `${useContext(account)} ${label}` });
+    }
+    // A View parameter emitted by the compiler is read through a reactive expression.
+    const Form = $reactView((props: { field: ReturnType<typeof createElement> | null }) =>
+      VStack($r(() => props.field as unknown as import('../core').Node)),
+    );
+    const container = host();
+    const root = createRoot(container);
+    const draw = (label: string | null) =>
+      act(async () =>
+        root.render(
+          createElement(
+            account.Provider,
+            { value: 'Nilo' },
+            createElement(Form, { field: label === null ? null : createElement(Field, { label }) }),
+          ),
+        ),
+      );
+    await draw('first');
+    const input = container.querySelector('input')!;
+    input.focus();
+    input.value = 'draft';
+    expect(input.getAttribute('aria-label')).toBe('Nilo first');
+    await draw('second');
+    expect(container.querySelector('input')).toBe(input);
+    expect(input.getAttribute('aria-label')).toBe('Nilo second');
+    expect(input.value).toBe('draft');
+    expect(document.activeElement).toBe(input);
+    await draw(null);
+    expect(container.querySelector('input')).toBeNull();
+    expect(container.textContent).toBe('');
+    await act(async () => root.unmount());
   });
 
   test("a TS component's props that read a hook settle: a portal's update never renders the host", async () => {
@@ -1044,7 +1184,7 @@ describe('a view exported to React ($reactView)', () => {
 
   test("the runtime's stylesheet is adopted once (CSP-safe, no <style>), following the app's mode", async () => {
     // An earlier suite's host took jsdom's `<style>` fallback (no constructed sheets there).
-    document.getElementById('bloom-dom')?.remove();
+    document.getElementById('bloom-dom-oxy')?.remove();
     const sheets = installConstructedStyleSheets();
     try {
       const container = host();
@@ -1055,14 +1195,131 @@ describe('a view exported to React ($reactView)', () => {
       await act(async () => other.render(createElement(CardComponent, { title: 'C' })));
       const adopted = sheets.adopted().filter((sheet) => sheet.cssText.includes('.bl-material'));
       expect(adopted).toHaveLength(1);
-      expect(adopted[0]?.cssText).toContain(':root.dark{color-scheme:dark}');
+      const palettes = sheets
+        .adopted()
+        .filter((sheet) => sheet.cssText.includes('[data-bloom-dom-palette="oxy"]'));
+      expect(palettes).toHaveLength(1);
+      expect(palettes[0]?.cssText).toContain('prefers-color-scheme');
+      expect(adopted[0]?.cssText).not.toMatch(/(?:^|\n)(?:html,body|button|:root)\{/);
+      expect(adopted[0]?.cssText).toContain(
+        '.bl-text{font-family:var(--bl-text-face,var(--bloom-font-sans,',
+      );
+      expect(adopted[0]?.cssText).toContain(
+        '[data-bl-font="title-1"]{--bl-text-face:var(--bloom-font-display,',
+      );
+      expect(adopted[0]?.cssText).toContain(
+        '[data-bl-font="body"]{--bl-text-face:var(--bloom-font-sans,',
+      );
       expect(adopted[0]?.replaceSyncCalls).toBe(1);
-      expect(document.querySelector('style#bloom-dom')).toBeNull();
+      expect(document.querySelector('style#bloom-dom-oxy')).toBeNull();
       await act(async () => root.unmount());
       await act(async () => other.unmount());
     } finally {
       sheets.uninstall();
     }
+  });
+  test('two windows retain and release their own theme independently', async () => {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    const popup = frame.contentDocument!;
+    const first = createRoot(host());
+    const second = createRoot(popup.body.appendChild(popup.createElement('div')));
+    try {
+      await act(async () => {
+        first.render(createElement(CardComponent, { title: 'First' }));
+        second.render(createElement(CardComponent, { title: 'Second' }));
+      });
+      expect(popup.getElementById('bloom-dom-structure')).not.toBeNull();
+      expect(popup.getElementById('bloom-dom-oxy')).not.toBeNull();
+      await act(async () => first.unmount());
+      expect(document.getElementById('bloom-dom-oxy')).toBeNull();
+      expect(popup.getElementById('bloom-dom-oxy')).not.toBeNull();
+      await act(async () => second.unmount());
+      expect(popup.getElementById('bloom-dom-oxy')).toBeNull();
+    } finally {
+      frame.remove();
+    }
+  });
+  test('embedded controls use the same backing as a Bloom button in each host panel', async () => {
+    const theme = buildTheme('gemies', 'light');
+    const context = {
+      theme,
+      mode: 'light' as const,
+      colorPreset: 'gemies' as const,
+      setColorPreset() {},
+      setMode() {},
+      resetTheme() {},
+    };
+    const Control = $reactView(() => m$disabled(Button(Text('Import')), true));
+    const panelFill = '#b6cabb';
+    const root = createRoot(host());
+    const inPanel = createElement(SurfaceLevelProvider, {
+      level: 1,
+      fill: 'var(--panel-current)',
+      fillModes: { light: panelFill, dark: '#142718' },
+      children: createElement(Control, {}),
+    });
+    await act(async () =>
+      root.render(
+        createElement(
+          BloomThemeContext.Provider,
+          { value: context },
+          createElement('div', { id: 'paint-test-page' }, createElement(Control, {})),
+          createElement('div', { id: 'paint-test-panel' }, inPanel),
+        ),
+      ),
+    );
+    for (const [id, fill, level] of [
+      ['paint-test-page', theme.colors.background, 0],
+      ['paint-test-panel', panelFill, 1],
+    ] as const) {
+      const palette = document.querySelector<HTMLElement>(`#${id} [data-bloom-dom]`)?.dataset
+        .bloomDomPalette;
+      const css = document.getElementById(`bloom-dom-${palette}-solid-accent`)?.textContent;
+      const backing = resolveSurfaceLayer(theme, fill, level);
+      const button = resolveButtonPalette('solid', theme, 'accent', undefined, backing.fill);
+      expect(css).toContain(`--bl-b-solid-accent-d:${button.disabled.background};`);
+    }
+    await act(async () => root.unmount());
+  });
+  test('changing an embedded palette preserves the view and its controls', async () => {
+    const container = host();
+    const root = createRoot(container);
+    const renderPalette = (preset: 'gemies' | 'blue') =>
+      act(async () =>
+        root.render(
+          createElement(
+            BloomThemeContext.Provider,
+            {
+              value: {
+                theme: buildTheme(preset, 'light'),
+                colorPreset: preset,
+                mode: 'light',
+                setColorPreset() {},
+                setMode() {},
+                resetTheme() {},
+              },
+            },
+            createElement(CardComponent, { title: 'Device' }),
+          ),
+        ),
+      );
+    await renderPalette('gemies');
+    const hostNode = container.querySelector('[data-bloom-dom]') as HTMLElement;
+    const content = hostNode.firstElementChild;
+    const first = hostNode.dataset.bloomDomPalette;
+    const firstPaint = document.getElementById(`bloom-dom-${first}`)?.textContent;
+    expect(firstPaint).toContain('--bl-switch-off');
+    expect(firstPaint).not.toContain('--bl-b-solid-accent');
+    await renderPalette('blue');
+    expect(hostNode.dataset.bloomDomPalette).not.toBe(first);
+    expect(document.getElementById(`bloom-dom-${first}`)).toBeNull();
+    const secondPaint = document.getElementById(
+      `bloom-dom-${hostNode.dataset.bloomDomPalette}`,
+    )?.textContent;
+    expect(secondPaint).not.toBe(firstPaint);
+    expect(hostNode.firstElementChild).toBe(content);
+    await act(async () => root.unmount());
   });
 });
 

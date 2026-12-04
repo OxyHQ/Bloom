@@ -1,18 +1,7 @@
 /* The DOM runtime's nodes, after Bloom's own components on the web (each rule names its source).
    Paints are the generated variables: a surface's `--bl-fill` and what its children sit on
    (`--bl-surface`), a button's palette (`--bl-btn-*`), a switch's (`--bl-switch-*`). */
-html,
-body {
-  margin: 0;
-  min-height: 100%;
-  background: var(--background);
-  color: var(--foreground);
-  font-family:
-    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
-button {
+:where(.bl-button, .bl-switch, .bl-select, .bl-dialog-backdrop, .bl-dialog-close) {
   font: inherit;
   color: inherit;
   border: 0;
@@ -89,10 +78,20 @@ button {
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
+/* Like react-native-web Text, the outer run starts at the logical leading edge even in a
+   centered button. A span inside another run follows that run's alignment. */
+.bl-text,
+.bl-raw {
+  text-align: start;
+}
+:is(.bl-text, .bl-raw) .bl-text,
+:is(.bl-text, .bl-raw) .bl-raw {
+  text-align: inherit;
+}
 /* A stack's `.font` and `.leading` reach the texts inside it (`m$font`, `m$leading`). */
 .bl-text {
   font-size: var(--bl-text-size, 13px);
-  line-height: var(--bl-text-leading, normal);
+  line-height: var(--bl-text-leading, var(--bl-type-leading, normal));
 }
 /* `RawText`: React Native's own text, in react-native-web's face, with no Bloom family. */
 .bl-raw {
@@ -149,6 +148,7 @@ button {
   color: var(--muted-foreground);
 }
 .bl-grouped {
+  --bl-grouped-gap: 2px;
   display: flex;
   flex-direction: column;
   border-radius: 28px;
@@ -156,14 +156,37 @@ button {
   overflow-clip-margin: 1px;
 }
 .bl-grouped > .bl-item + .bl-item {
-  border-top: 2px solid var(--bl-under);
+  --bl-item-separator: var(--bl-grouped-gap);
+  border-top: var(--bl-item-separator) solid var(--bl-under);
+}
+.bl-grouped[data-bl-separator='none'],
+.bl-grouped[data-bl-separator='line'] {
+  --bl-grouped-gap: 0px;
+}
+.bl-grouped[data-bl-separator='line'] {
+  row-gap: 1px;
+}
+.bl-grouped[data-bl-separator='line'] > * + * {
+  position: relative;
+}
+.bl-grouped[data-bl-separator='line'] > * + *::before {
+  content: '';
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline: 16px 0;
+  height: 1px;
+  background: var(--input);
+  opacity: 0.3;
+  pointer-events: none;
 }
 .bl-item {
+  --bl-item-separator: 0px;
   display: flex;
   align-items: center;
   gap: 8px 12px;
   padding: 12px 16px;
-  min-height: 52px;
+  /* The separator sits between two full rows, including when both use the minimum height. */
+  min-height: calc(52px + var(--bl-item-separator));
   box-sizing: border-box;
 }
 .bl-item-wraps {
@@ -233,8 +256,19 @@ button {
 }
 .bl-item-trailing {
   flex: none;
-  display: flex;
-  align-items: center;
+  color: var(--faint-foreground);
+}
+.bl-item-description[hidden],
+.bl-item-value[hidden] {
+  display: none;
+}
+/* A grouped row lays out its trailing controls directly, like GroupedSectionItem's rightElement. */
+.bl-item-trailing {
+  display: contents;
+}
+/* The select's anchor sits at the start of its stretched trigger slot when the text wraps. */
+.bl-item-trailing > .bl-select {
+  align-self: flex-start;
 }
 /* Switch (`switch/Switch.tsx`, md): the pressable, then the track the material in the tone's fill
    or the off paint, the thumb a raised knob (`shadow-s`). The pressable is a box of the track's
@@ -337,6 +371,35 @@ button {
 .bl-button.bl-loading {
   opacity: 0.7;
   pointer-events: none;
+}
+/* The finger targets the whole button. Its material layers keep the authored
+   height, centered in the target, as in button/Button.web.tsx. */
+@media (pointer: coarse) {
+  .bl-button {
+    min-width: 44px;
+    min-height: 44px;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .bl-button::before,
+  .bl-button::after {
+    height: inherit;
+    margin-block: auto;
+    box-sizing: border-box;
+  }
+  .bl-button::before {
+    border: var(--bl-btn-bw, 0px) solid var(--bl-btn-bd, transparent);
+    box-shadow: var(--bl-btn-sh, none);
+  }
+  .bl-button.bl-shape-circle::before,
+  .bl-button.bl-shape-circle::after {
+    aspect-ratio: 1;
+    margin-inline: auto;
+  }
+  .bl-button.bl-button-glass,
+  .bl-button.bl-button-glassProminent {
+    height: 44px;
+  }
 }
 .bl-progress {
   align-self: center;
@@ -526,7 +589,9 @@ button {
 .bl-select {
   position: relative;
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   padding: 0;
   border: 0;
   background: none;
@@ -556,6 +621,12 @@ button {
     border-color 0.2s ease,
     box-shadow 0.2s ease;
 }
+@media (pointer: coarse) {
+  .bl-select-field {
+    box-sizing: border-box;
+    min-height: 44px;
+  }
+}
 .bl-select:hover:not(:disabled) .bl-select-field {
   --bl-fill: var(--bl-select-bg-hover);
   border-color: var(--bl-select-border-hover);
@@ -571,6 +642,10 @@ button {
   cursor: not-allowed;
 }
 .bl-select-value {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 14px;
   line-height: 20px;
   font-weight: 500;
@@ -603,3 +678,242 @@ button {
   width: 100%;
   height: 100%;
 }
+
+/*needs:bl-tf*/
+/* A text field (`text-field/TextField.tsx`) and a search (`search/Search.tsx`): the shell (Bloom's
+   `FieldBox`, a row at the size's padding), the input (react-native-web's `TextInput`, the shell's
+   height), and the chrome behind it: the fill on the material, the resting 1px outline (none once
+   invalid) and the 2px inset ring, transparent at rest, the border colour under a pointer and the
+   primary while the input holds focus, none at all on an invalid or disabled field. Then the
+   adornments: a glyph, a prefix or suffix, the reveal eye, a search's clear button. The paints and
+   each size's geometry are generated (`--bl-tf-*`, `.bl-tf-<size>`). */
+.bl-tf {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.bl-tf-pill {
+  --bl-tf-radius: 9999px;
+}
+.bl-tf-input {
+  -moz-appearance: textfield;
+  -webkit-appearance: none;
+  appearance: none;
+  background-color: transparent;
+  border: 0 solid black;
+  border-radius: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 0 0 var(--bl-tf-inset);
+  resize: none;
+  position: relative;
+  z-index: 20;
+  flex: 1 1 0%;
+  min-width: 0;
+  font-family: inherit;
+  color: var(--bl-tf-text);
+  outline: none;
+}
+.bl-tf:dir(rtl) > .bl-tf-input {
+  padding: 0 var(--bl-tf-inset) 0 0;
+}
+.bl-tf-input::placeholder {
+  color: var(--bl-tf-ph);
+  opacity: 1;
+}
+.bl-tf-focused > .bl-tf-input::placeholder {
+  color: var(--bl-tf-text);
+}
+.bl-tf-disabled > .bl-tf-input,
+.bl-tf-disabled > .bl-tf-input::placeholder {
+  color: var(--bl-tf-text-disabled);
+}
+.bl-tf-disabled > .bl-tf-input {
+  cursor: not-allowed;
+}
+.bl-tf-invalid > .bl-tf-input::placeholder {
+  color: var(--bl-tf-ph-invalid);
+}
+.bl-tf-paint,
+.bl-tf-rest,
+.bl-tf-ring {
+  /* react-native-web's view, as each layer is drawn on the React path: its box draws the same. */
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  position: absolute;
+  inset: 0;
+  border-radius: var(--bl-tf-radius);
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.bl-tf-paint {
+  z-index: 0;
+  overflow: clip;
+  overflow-clip-margin: 1px;
+  isolation: isolate;
+  --bl-fill: var(--bl-tf-bg);
+  /* The edge light's corner is the field's (`SurfacePaint radius`). */
+  --bloom-surface-corner-y: var(--bl-tf-radius);
+}
+.bl-tf-invalid > .bl-tf-paint {
+  --bl-fill: var(--bl-tf-bg-invalid);
+}
+.bl-tf-rest {
+  z-index: 10;
+  border: var(--bl-tf-rest-w) solid var(--bl-tf-rest);
+}
+.bl-tf-invalid > .bl-tf-rest {
+  display: none;
+}
+.bl-tf-ring {
+  z-index: 10;
+  border: var(--bl-tf-ring-w) solid transparent;
+  transition:
+    background-color var(--bl-tf-ms) ease,
+    border-color var(--bl-tf-ms) ease;
+}
+.bl-tf:hover > .bl-tf-ring {
+  border-color: var(--bl-tf-ring-hover);
+}
+.bl-tf-focused > .bl-tf-ring {
+  border-color: var(--bl-tf-ring-focus);
+}
+.bl-tf-invalid > .bl-tf-ring,
+.bl-tf-disabled > .bl-tf-ring {
+  border-color: transparent;
+}
+.bl-tf-glyph {
+  display: flex;
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 20;
+  margin-inline-end: var(--bl-tf-lead);
+  color: var(--bl-tf-icon);
+  pointer-events: none;
+}
+.bl-tf-glyph.bl-tf-end {
+  margin-inline: var(--bl-tf-trail) 0;
+}
+.bl-tf-glyph > svg {
+  width: var(--bl-tf-glyph, var(--bl-tf-icon-size));
+  height: var(--bl-tf-glyph, var(--bl-tf-icon-size));
+  flex: 0 0 auto;
+}
+.bl-tf-affix {
+  position: relative;
+  z-index: 20;
+  margin: 0 var(--bl-tf-lead) 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--bl-tf-hint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.bl-tf-affix.bl-tf-end {
+  margin: 0 0 0 var(--bl-tf-trail);
+}
+.bl-tf:hover > .bl-tf-affix,
+.bl-tf-focused > .bl-tf-affix {
+  color: var(--bl-tf-text);
+}
+.bl-tf-disabled > .bl-tf-glyph,
+.bl-tf-disabled > .bl-tf-affix {
+  color: var(--bl-tf-icon-disabled);
+}
+.bl-tf-disabled > .bl-tf-affix {
+  color: var(--bl-tf-text-disabled);
+}
+.bl-tf-invalid > .bl-tf-glyph {
+  color: var(--bl-tf-icon-invalid);
+}
+/* A plain neutral icon button (`Button`, `appearance="plain"`): the reveal eye and the clear ✕. */
+.bl-tf-action {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  position: relative;
+  padding: 1px 0;
+  appearance: none;
+  border: 0 solid transparent;
+  border-radius: 9999px;
+  box-sizing: border-box;
+  overflow: clip;
+  overflow-clip-margin: 1px;
+  isolation: isolate;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+  user-select: none;
+  color: var(--bl-tf-action-fg);
+  transition:
+    background-color var(--bl-tf-ms) ease,
+    border-color var(--bl-tf-ms) ease,
+    box-shadow var(--bl-tf-ms) ease,
+    color var(--bl-tf-ms) ease;
+}
+.bl-tf-action:hover:not(:disabled) {
+  background-color: var(--bl-tf-action-h);
+  color: var(--bl-tf-action-hfg);
+}
+.bl-tf-action:active:not(:disabled) {
+  background-color: var(--bl-tf-action-a);
+}
+.bl-tf-action:disabled {
+  color: var(--bl-tf-action-dfg);
+  cursor: default;
+}
+.bl-tf-action:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.bl-tf-action-row {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+}
+.bl-tf-action-icon {
+  display: flex;
+  flex: 0 0 auto;
+}
+.bl-tf-action-icon > svg {
+  width: var(--bl-tf-glyph);
+  height: var(--bl-tf-glyph);
+}
+.bl-tf-clear {
+  width: 28px;
+  height: 28px;
+  margin-inline-start: var(--bl-tf-trail);
+  --bl-tf-glyph: 16px;
+}
+.bl-tf-reveal {
+  display: flex;
+  flex: none;
+  position: relative;
+  z-index: 20;
+}
+.bl-tf-reveal > .bl-tf-action {
+  color: var(--bl-tf-icon);
+}
+.bl-tf-reveal > .bl-tf-action:hover:not(:disabled) {
+  color: var(--bl-tf-text);
+}
+.bl-tf-invalid > .bl-tf-reveal > .bl-tf-action {
+  color: var(--bl-tf-icon-invalid);
+}
+.bl-tf-disabled > .bl-tf-reveal > .bl-tf-action {
+  color: var(--bl-tf-icon-disabled);
+}
+/*end*/

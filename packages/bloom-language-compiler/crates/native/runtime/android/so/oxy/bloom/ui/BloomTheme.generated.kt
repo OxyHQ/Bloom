@@ -54,6 +54,7 @@ object Space {
   val _384: Dp = 384.dp
   val _400: Dp = 400.dp
   val _420: Dp = 420.dp
+  val _422: Dp = 422.dp
   val _440: Dp = 440.dp
   val _448: Dp = 448.dp
   val _480: Dp = 480.dp
@@ -103,7 +104,10 @@ object Corner {
 }
 
 /** An icon's size (`spec.scales.iconSize`). */
-enum class IconSize(val dp: Dp) { _10(10.dp), _11(11.dp), _13(13.dp), _14(14.dp), _15(15.dp), _17(17.dp), _18(18.dp), _21(21.dp), _22(22.dp), _40(40.dp), _44(44.dp), _64(64.dp), _96(96.dp), _2xs(8.dp), xs(12.dp), sm(16.dp), md(20.dp), lg(24.dp), xl(28.dp), _2xl(32.dp), _3xl(48.dp) }
+enum class IconSize(val dp: Dp) { _10(10.dp), _11(11.dp), _13(13.dp), _14(14.dp), _15(15.dp), _17(17.dp), _18(18.dp), _21(21.dp), _22(22.dp), _31(31.dp), _40(40.dp), _44(44.dp), _64(64.dp), _96(96.dp), _2xs(8.dp), xs(12.dp), sm(16.dp), md(20.dp), lg(24.dp), xl(28.dp), _2xl(32.dp), _3xl(48.dp) }
+
+/** A fixed turn in degrees about the visual centre (spec.scales.rotation). */
+enum class Rotation(val degrees: Float) { _45(45f), _135(135f), none(0f), quarter(90f), half(180f) }
 
 /** An avatar's size (`spec.scales.avatarSize`). */
 enum class AvatarSize(val dp: Dp) { xs(20.dp), sm(24.dp), md(32.dp), lg(36.dp), xl(40.dp) }
@@ -275,6 +279,7 @@ object Colors {
   val warning: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.warning
   val warningText: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.warningText
   val error: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.error
+  val onError: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.errorForeground
   val info: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.info
   val mutedFill: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.muted
   val card: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.card
