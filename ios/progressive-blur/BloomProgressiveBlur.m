@@ -1,11 +1,4 @@
-#import <UIKit/UIKit.h>
-#import <React/RCTViewManager.h>
-
-@interface BloomProgressiveBlur : UIView
-@property(nonatomic) BOOL dark;
-@property(nonatomic) BOOL fromBottom;
-@property(nonatomic) CGFloat strength;
-@end
+#import "BloomProgressiveBlur.h"
 
 @implementation BloomProgressiveBlur {
   UIVisualEffectView *_effect;
@@ -98,15 +91,4 @@
   [self updateEffect];
 }
 - (void)dealloc { [_animator stopAnimation:YES]; }
-@end
-
-@interface BloomProgressiveBlurManager : RCTViewManager
-@end
-
-@implementation BloomProgressiveBlurManager
-RCT_EXPORT_MODULE(BloomProgressiveBlurV1)
-- (UIView *)view { return [[BloomProgressiveBlur alloc] initWithFrame:CGRectZero]; }
-RCT_EXPORT_VIEW_PROPERTY(fromBottom, BOOL)
-RCT_EXPORT_VIEW_PROPERTY(dark, BOOL)
-RCT_EXPORT_VIEW_PROPERTY(strength, CGFloat)
 @end

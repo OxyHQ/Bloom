@@ -1,10 +1,4 @@
-/**
- * `ProgressiveBlur` is a platform fork whose native side stacks ten thin blur
- * layers because iOS has no variable-blur API. What a jest run can see is that
- * the stack IS the implementation (one `BlurView` would be a hard blur line,
- * which reads as "the gradient looks wrong" rather than as a missing feature)
- * and that `direction` moves the anchor rather than only the gradient.
- */
+/** The legacy native effect and target-free tint remain available on older installed binaries. */
 import type React from 'react';
 import { render } from '@testing-library/react-native';
 import { Platform } from 'react-native';
