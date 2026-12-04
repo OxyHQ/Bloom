@@ -19,6 +19,8 @@ import { tintedMenuSurface } from '../floating/menu-surface-tint';
 import { resolveSurfaceTint } from '../surface/shared';
 import { contrastRatio } from '../styles/color-contrast';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
+import { ThemeScopeContext } from '../theme/color-scope/context';
+import { useColorTokens } from '../theme/color-tokens';
 import { useTheme } from '../theme/use-theme';
 import { resetOverlayStack } from '../overlay/stack';
 
@@ -57,20 +59,28 @@ interface Trigger {
   mode?: 'light' | 'dark';
   appearance?: 'solid' | 'subtle' | 'outline' | 'plain';
   fill?: string;
+  token?: boolean;
   lensTint?: string;
   tone?: 'neutral' | 'accent';
   lensTone?: 'primary';
 }
 
-function Menu({ appearance, fill, lensTint, tone = 'neutral', lensTone }: Trigger) {
+function Menu({ appearance, fill, token, lensTint, tone = 'neutral', lensTone }: Trigger) {
   const palette = useMenuPalette();
+  const tokens = useColorTokens();
+  const primary = React.useContext(ThemeScopeContext)?.vars['--primary'];
   const { colors } = useTheme();
   return (
     <>
-      <output data-fill={palette.surface} data-ink={palette.text} data-vivid={colors.vivid} />
+      <output
+        data-primary={primary}
+        data-fill={palette.surface}
+        data-ink={palette.text}
+        data-vivid={colors.vivid}
+      />
       <DropdownMenu defaultOpen>
         <DropdownMenuTrigger asChild lensTint={lensTint} lensTone={lensTone}>
-          <Button appearance={appearance} tone={tone} fill={fill}>
+          <Button appearance={appearance} tone={tone} fill={token ? tokens.primary : fill}>
             Open menu
           </Button>
         </DropdownMenuTrigger>
@@ -98,7 +108,7 @@ function renderMenu({ mode = 'light', ...props }: Trigger = {}) {
   const menus = [...document.querySelectorAll<HTMLElement>('[role="menu"]')];
   expect(menus.map((el) => el.getAttribute('aria-label')).sort()).toEqual(['More tools', 'Tools']);
   const meta = host.querySelector('output')!.dataset;
-  return { menus, fill: meta.fill!, ink: meta.ink!, vivid: meta.vivid! };
+  return { menus, primary: meta.primary!, fill: meta.fill!, ink: meta.ink!, vivid: meta.vivid! };
 }
 
 it.each(['light', 'dark'] as const)(
@@ -174,3 +184,16 @@ it.each(['subtle', 'outline', 'plain'] as const)(
     }
   },
 );
+
+it('resolves a Button colour token for the root menu and its open flyout across theme changes', () => {
+  for (const mode of ['light', 'dark'] as const) {
+    const { menus, primary, fill } = renderMenu({ mode, token: true });
+    const expected = tintedMenuSurface(fill, primary);
+    expect(expected).not.toBe(fill);
+    for (const panel of menus) {
+      expect(panel.style.getPropertyValue('--bloom-surface-fill')).toBe(
+        resolveSurfaceTint(expected),
+      );
+    }
+  }
+});
