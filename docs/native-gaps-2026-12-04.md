@@ -15,6 +15,7 @@ smallest reproduction and the shape of the fix, so the next person starts from i
 | Gemies 4 and Oxy G1: the workflow calls `--target native`; no `<permission>`, `<queries>` or `App(permissions:)` in the native manifest; no release-key guard | `--target native\|react-native`; `App(permissions:, declaredPermissions:, queries:)` written by both manifests; a `--store` build of an app that declares permissions needs `BLOOM_ANDROID_CERT_SHA256`. The contract is in `docs/bloom-toolchain.mdx` ("The store release and the ecosystem key"). | `android_manifest.rs`, `package.rs`, `standalone_projects.rs`; a real `--store` build (R8, ABI splits, certificate pin) |
 | Oxy G4 (Android): a `.native` target's Kotlin is not wired | Its `.kt` and `.java` files are copied into the app's sources. | `standalone_projects::the_kotlin_of_a_native_target_is_copied_into_the_application`; Gradle compile |
 | Oxy G3: a package imports the modules of another by `path:` | `.package("OxyCore", path: …)` and `import OxyCore`: the checker reads the dependency's modules (`modules::path_modules`), `bloom-native` compiles the ones the app imports into the program and `bloom build android` copies the Kotlin of the dependencies' `.native` targets. | `tests/path_dependencies.rs` (5 tests); Gradle compile of a generated app over a library with a `.native`, and of an app over Oxy's `OxyCore` (see Open: `Concurrency`) |
+| Gemies (after G3): `bloom build android` does not link `Concurrency` (`Unresolved reference 'Task'`, 16 errors in OxyCore) | `Concurrency` is linked as `Storage` is (`android::links_std`): its `Task`, `TaskGroup`, `AsyncStream` and `sleep(for:cancellation:)` are Bloom over the base runtime's `ConcurrencyExterns.kt`. `AsyncStream<Int>.make()` (a static function of an applied generic type) is called as `AsyncStream__make<Long>()`, not `AsyncStream.make<Long>()`. | `standalone_projects::an_app_that_uses_task_links_concurrency`; Gradle compile of an app over Oxy's `OxyCore` and `OxyDeviceSession`, and of one that uses `Task`, `TaskGroup`, `AsyncStream`, `Regex`, `Logger`, `Date().formatted()`, `Pasteboard`, `KeyValueStore`, `URL` |
 | Oxy G5: two `?.` bindings in one `guard` break the TypeScript | The in-place clause closed one parenthesis too many (and the await form one too many). | `guard_optional_chain.rs` (fails without the fix) |
 | Oxy G6: a struct with no fields and an explicit `init() {}` | `self` is the `data object`. | `kotlin_empty_struct_init.rs`; Gradle compile |
 | Oxy G7: `error as? HTTPError` never matches on Kotlin | `as?` goes through the type's `cast`, as `catch let e as HTTPError` does. | `kotlin_error_cast.rs`; Gradle compile |
@@ -35,6 +36,15 @@ Shape of the fix: a built-in environment value like `controlSize` (`.haptics(fal
 React host (`BloomHapticsProvider enabled`), a no-op in the DOM (no haptics on the web), the Kotlin
 `ColorScope`-style wrapper providing `LocalHapticFeedback`, and Swift's `.sensoryFeedback` (or reported
 as unsupported). It crosses every backend and the spec, so it is its own change.
+
+### Standard library modules the Android build still does not link
+
+Checked by compiling a module that names each: `Splash.preventAutoHide()` and
+`DocumentPicker.pick([.pdf])` (`Splash.bloom`, `Documents.bloom`) fail with `Unresolved reference
+'Splash__preventAutoHide'` and `'DocumentPicker__pick'`: they have no Android Kotlin in `STD_RUNTIME`
+(the React Native build answers them with TurboModules). `Image` and `Video` were not exercised.
+Everything else a program is likely to use (`Task`, `TaskGroup`, `AsyncStream`, `sleep`, `Math`,
+`Regex`, `Logger`, `Date`, `Pasteboard`, `Storage`, `URL`, `JSON`, `HTTP`) compiles.
 
 ### The rest of Oxy G4
 

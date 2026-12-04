@@ -282,3 +282,43 @@ fn the_kotlin_of_a_native_target_is_copied_into_the_application() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("the native target `Ghost` has no Kotlin"));
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// The standard library's `Concurrency` is written in Bloom over the runtime's task classes, so an
+/// app that names `Task` links it as it links `Storage` (before, the project failed to compile with
+/// `Unresolved reference 'Task'`); a static function of a generic type is called by its lowered name.
+#[test]
+fn an_app_that_uses_task_links_concurrency() {
+    let dir = std::env::temp_dir().join(format!("bloom-links-concurrency-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    command(&dir, &["new", "Travel"]);
+    let app = dir.join("Travel");
+    fs::write(
+        app.join("Sources/TravelKit/Work.bloom"),
+        "public func work() async throws -> Int {
+  let upload = Task.run { signal in
+    try await sleep(for: .milliseconds(5), cancellation: signal)
+    return 3
+  }
+  let stream = AsyncStream<Int>.make()
+  stream.yield(1)
+  stream.finish()
+  return try await upload.value()
+}
+",
+    )
+    .unwrap();
+    command(&app, &["build", "android", "--generate"]);
+    let std = app.join(".bloom/native/android/app/src/main/kotlin/so/oxy/bloom/std");
+    let concurrency = fs::read_to_string(std.join("Concurrency.kt")).unwrap();
+    assert!(concurrency.contains("data class Task<Success>"), "{concurrency}");
+    let work =
+        fs::read_to_string(app.join(".bloom/native/android/app/src/main/kotlin/bloom/travel/travelkit/Work.kt"))
+            .unwrap();
+    assert!(work.contains("Task__run") && work.contains("AsyncStream__make<Long>()"), "{work}");
+    // An app that never names it does not carry it.
+    fs::remove_file(app.join("Sources/TravelKit/Work.bloom")).unwrap();
+    command(&app, &["build", "android", "--generate"]);
+    assert!(!std.join("Concurrency.kt").exists());
+    let _ = fs::remove_dir_all(&dir);
+}

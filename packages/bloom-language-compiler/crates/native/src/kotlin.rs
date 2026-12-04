@@ -9871,6 +9871,14 @@ impl<'a> Emitter<'a> {
             // type, or its enum's payload case, constructed with those arguments.
             ExprKind::Field(base, member) if let ExprKind::TypeApply { name, args: types } = &base.kind => {
                 let types: Vec<String> = types.iter().map(|t| self.ty(t)).collect();
+                // `AsyncStream<Int>.make()`: a static function of the applied type, lowered to
+                // `AsyncStream__make`, its type arguments the function's own.
+                let lowered = format!("{}$${}", name.name, member.name);
+                if self.decls.static_fns.contains(&lowered) {
+                    let params = self.decls.lowered_params.get(&lowered).cloned();
+                    let args = self.args_by(params.as_deref(), call);
+                    return format!("{}<{}>({})", static_name(&lowered), types.join(", "), args.join(", "));
+                }
                 let (callee, params) = match self.decls.enums.get(&name.name) {
                     Some(info) if info.has_payload() => {
                         (format!("{}.{}", name.name, case_class(&member.name)), None)
