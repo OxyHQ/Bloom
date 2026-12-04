@@ -485,9 +485,9 @@ mod tests {
             assert!(m[y0 + 3][x0 + 3]);
             assert!(!m[y0 + 1][x0 + 1]);
         }
-        for i in 8..code.size - 8 {
+        for (i, row) in m.iter().enumerate().take(code.size - 8).skip(8) {
             assert_eq!(m[6][i], i % 2 == 0);
-            assert_eq!(m[i][6], i % 2 == 0);
+            assert_eq!(row[6], i % 2 == 0);
         }
     }
 
