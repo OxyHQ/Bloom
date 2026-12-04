@@ -38,6 +38,7 @@ import {
   AiChatThread,
   type AiChatThreadHandle,
 } from '../ai-chat/index.web';
+import { SuggestionStack } from '../suggestion-stack/index.web';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -72,13 +73,11 @@ afterEach(() => {
 
 function mount({
   scroll,
-  screenScroll,
   children,
   threadRef,
   onScroll,
 }: {
   scroll?: 'container' | 'document';
-  screenScroll?: 'auto' | 'none';
   children?: React.ReactNode;
   threadRef?: React.Ref<AiChatThreadHandle>;
   onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
@@ -94,7 +93,6 @@ function mount({
         >
           <AiChatContainer
             testID="chat"
-            scroll={screenScroll}
             title="Chat"
             composer={<Text testID="composer">compose</Text>}
           >
@@ -204,22 +202,30 @@ describe('AiChatShell scroll="document"', () => {
 });
 
 describe('AiChatShell scroll="container"', () => {
-  it('keeps a custom welcome viewport bounded while it owns the scroll', () => {
-    mount({
-      screenScroll: 'none',
-      children: <div data-testid="welcome" style={{ overflowY: 'auto' }} />,
-    });
-    expect(container.querySelector('[data-testid="chat-viewport"]')).toBeNull();
-    expect(style(byTestId('chat-content')).minHeight).toMatch(/^0(px)?$/);
-    let node = byTestId('welcome').parentElement;
-    while (node && node !== byTestId('chat')) {
-      expect(['auto', 'scroll']).not.toContain(style(node).overflowY);
-      node = node.parentElement;
-    }
-    expect(byTestId('composer')).toBeTruthy();
-    mount({});
-    expect(style(byTestId('chat-viewport')).overflowY).toBe('auto');
-  });
+  it.each(['container', 'document'] as const)(
+    'keeps the welcome deck in the %s viewport',
+    (flow) => {
+      mount({
+        scroll: flow,
+        children: (
+          <SuggestionStack
+            testID="welcome"
+            greeting="Hello"
+            items={[
+              { id: 'one', title: 'Update', body: 'Details', icon: '📌', actionLabel: 'Open' },
+            ]}
+            onSelect={() => {}}
+          />
+        ),
+      });
+      const viewport = byTestId('chat-viewport');
+      const deck = byTestId('welcome');
+      expect(viewport.contains(deck)).toBe(true);
+      expect(deck.dataset.scrollOwner).toBe(flow === 'document' ? 'document' : 'element');
+      expect(['auto', 'scroll']).not.toContain(style(deck).overflowY);
+      expect(byTestId('composer')).toBeTruthy();
+    },
+  );
 
   it('reuses the Screen element viewport without adding a second thread scroller', () => {
     const ref = React.createRef<AiChatThreadHandle>();

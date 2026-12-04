@@ -49,7 +49,6 @@ export function AiChatContainerBase({
   background,
   surface = true,
   floatingChrome = false,
-  scroll = 'auto',
   composerScrimExtent,
   labels,
   style,
@@ -98,7 +97,7 @@ export function AiChatContainerBase({
       <Screen
         testID={testID}
         active={active}
-        scroll={scroll}
+        scroll="auto"
         bottomBarKeyboardBehavior="visible"
         documentScroll={documentScroll}
         headerPlacement={floatingChrome ? 'overlay' : 'inset'}
