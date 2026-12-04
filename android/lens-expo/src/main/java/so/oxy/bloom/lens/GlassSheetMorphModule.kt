@@ -8,8 +8,11 @@ import expo.modules.kotlin.modules.ModuleDefinition
 class GlassSheetMorphModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("BloomGlassSheetMorph")
+    Constant("interactiveBack") { android.os.Build.VERSION.SDK_INT >= 34 }
     View(GlassSheetMorphView::class) {
-      Events("onSheetCaptured", "onSheetProgress", "onSheetSettled", "onSheetUnavailable")
+      Events("onSheetBackRequest", "onSheetCaptured", "onSheetProgress", "onSheetSettled", "onSheetUnavailable")
+      Prop("backEnabled") { view: GlassSheetMorphView, enabled: Boolean -> view.backEnabled = enabled }
+      Prop("cancelBackToken") { view: GlassSheetMorphView, _: Int -> view.transition.cancelBackProgress() }
       Prop("sourceTag") { view: GlassSheetMorphView, tag: Int -> view.sourceTag = tag }
       Prop("targetTag") { view: GlassSheetMorphView, tag: Int -> view.targetTag = tag }
       Prop("expanded") { view: GlassSheetMorphView, expanded: Boolean -> view.transition.expanded = expanded }
