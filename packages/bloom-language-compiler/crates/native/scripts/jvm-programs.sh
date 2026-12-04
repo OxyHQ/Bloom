@@ -102,4 +102,6 @@ bash "$HERE/scripts/image-sources-conformance.sh" || status=1
 bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
 # The runtime's character kinds (isLetter, isWhitespace, … on code points) against their regexes.
 bash "$HERE/scripts/character-kinds-conformance.sh" || status=1
+# Atrium's loader (ADR 0005) against a local dev server: manifest, hashes, ETags, long poll, token.
+bash "$HERE/scripts/atrium-loader-conformance.sh" || status=1
 exit $status
