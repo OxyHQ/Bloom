@@ -63,12 +63,12 @@ fn a_render_time_condition_is_reported() {
     assert!(problems.iter().any(|p| p.contains("`.when(\"pressed\")`")), "{problems:?}");
 }
 
-/// The checker does not yet type a variant's `v`, so `v.frame(minHeight: "384")` keeps `"384"` a
-/// plain string, which the runtime would read as no length: reported until it does.
+/// The variant receives its view's type, so its length uses the same runtime token as the
+/// surrounding modifier chain.
 #[test]
-fn an_untyped_token_in_a_variant_is_reported() {
-    let (_, problems) = emit("untyped", "Text(\"a\").when(.native) { v in v.frame(minHeight: \"384\") }");
-    assert!(problems.iter().any(|p| p.contains("a token in a `.when(…)` variant")), "{problems:?}");
+fn a_variant_frame_uses_the_typed_length() {
+    let text = clean("frame", r#"Text("a").when(.native) { v in v.frame(minHeight: "384") }"#);
+    assert!(text.contains(".bloomFrame(minHeight = Space._384)"), "{text}");
 }
 
 /// `.aspectRatio(1)`: the runtime's ratio is a `Double`, so a whole number is written as one and
