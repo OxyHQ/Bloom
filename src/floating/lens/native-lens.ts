@@ -5,11 +5,12 @@
  * Bloom's colours, and it draws, presses and opens.
  *
  * The module exists only in a binary built with it, so it is resolved lazily and its absence is
- * not an error: the menu keeps its sheet and a control its shared paint.
+ * not an error: the menu keeps its sheet and a control its shared paint. It is resolved by
+ * `load-native-lens.native.ts`; web's loader has no lens, so a web bundle never carries it.
  */
-import { getLensExpo } from '../../lens/expo';
 import type { ComponentType, ReactNode } from 'react';
-import { Platform, type StyleProp, type ViewStyle } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
+import { loadNativeLens } from './load-native-lens';
 
 /** A row as the lens menu takes it (`lensRows` turns them into the menu's own parts). */
 export type LensRow =
@@ -86,22 +87,14 @@ export interface Lens {
   LensCover?: ComponentType<{ covered: boolean; fill: string; children?: ReactNode }>;
 }
 
-const MIN_ANDROID_API = 33;
-
 let resolved: Lens | null | undefined;
 
 /** The lens, or `null` where it cannot run. */
 export function getNativeLens(): Lens | null {
   if (resolved !== undefined) return resolved;
+  // Null while it loads: the lens module asking for itself gets none.
   resolved = null;
-  if (Platform.OS !== 'android' || Number(Platform.Version) < MIN_ANDROID_API) return resolved;
-  if (typeof require !== 'function') return resolved;
-  try {
-    if (!getLensExpo()?.requireOptionalNativeModule?.('BloomLensMenu')) return resolved;
-    resolved = require('../../lens') as Lens;
-  } catch {
-    resolved = null;
-  }
+  resolved = loadNativeLens();
   return resolved;
 }
 

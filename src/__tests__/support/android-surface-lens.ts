@@ -7,6 +7,10 @@ jest.mock('expo', () => ({
   requireNativeView: (name: string) => name,
   requireOptionalNativeModule: (name: string) => (name === 'BloomLensSurface' ? {} : null),
 }));
+// Jest resolves no `.native` files: the surface's native paint is its `.native` module.
+jest.mock('../../surface/native-lens-paint', () =>
+  jest.requireActual('../../surface/native-lens-paint.native'),
+);
 
 export function withAndroidSurfaceLens() {
   const original = { os: Platform.OS, version: Platform.Version };

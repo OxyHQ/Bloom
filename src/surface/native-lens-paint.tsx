@@ -1,43 +1,11 @@
-import { useMemo, type ComponentType } from 'react';
-import { Platform, StyleSheet, type ViewProps, type ViewStyle } from 'react-native';
-import { LENS_FROST } from '../floating/lens/lens-frost';
-import { parseRgba } from '../theme/color-utils';
-import { useSurfaceFill } from '../styles/surface-levels';
-import { getLensExpo } from '../lens/expo';
-import { getAppleLens } from './apple-lens';
-import { translucentTint } from './shared';
+import type { ViewStyle } from 'react-native';
 
-interface AndroidPaintProps extends ViewProps {
-  backdrop: string;
-  cornerRadius: number;
-  corners?: readonly number[];
-  colorScheme: 'light' | 'dark';
-  triggerConfig: {
-    tintColor?: string;
-    tintOpacity?: number;
-    blur: number;
-    shine: number;
-    rim: number;
-  };
-}
-
-let androidView: ComponentType<AndroidPaintProps> | null | undefined;
-function getAndroidPaint() {
-  if (Platform.OS !== 'android' || Number(Platform.Version) < 33) return null;
-  if (androidView !== undefined) return androidView;
-  try {
-    const expo = getLensExpo();
-    androidView = expo?.requireOptionalNativeModule?.('BloomLensSurface')
-      ? expo.requireNativeView<AndroidPaintProps>('BloomLensSurface')
-      : null;
-  } catch {
-    androidView = null;
-  }
-  return androidView;
-}
-
+/**
+ * Web draws no native lens: a surface keeps its CSS material. The Android lens and iOS glass
+ * paint live in `native-lens-paint.native.tsx`, so a web bundle never carries them.
+ */
 export function hasNativeLensPaint(): boolean {
-  return getAndroidPaint() !== null || (Platform.OS === 'ios' && getAppleLens() !== null);
+  return false;
 }
 
 interface PaintProps {
@@ -49,82 +17,6 @@ interface PaintProps {
   floating: boolean;
 }
 
-/** A decorative child of the existing Yoga surface. It owns neither input nor layout. */
-export function NativeLensPaint(props: PaintProps) {
-  const AppleView = Platform.OS === 'ios' ? getAppleLens()?.GlassView : null;
-  if (AppleView) {
-    return (
-      <AppleView
-        accessible={false}
-        accessibilityElementsHidden
-        pointerEvents="none"
-        glassEffectStyle="regular"
-        colorScheme={props.dark ? 'dark' : 'light'}
-        tintColor={props.body === 'transparent' ? undefined : translucentTint(props.body)}
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            borderRadius: props.geometry.borderRadius,
-            borderTopLeftRadius: props.geometry.borderTopLeftRadius,
-            borderTopRightRadius: props.geometry.borderTopRightRadius,
-            borderBottomLeftRadius: props.geometry.borderBottomLeftRadius,
-            borderBottomRightRadius: props.geometry.borderBottomRightRadius,
-            borderCurve: props.geometry.borderCurve,
-          },
-        ]}
-      />
-    );
-  }
-  const AndroidView = getAndroidPaint();
-  return AndroidView ? <AndroidLensPaint {...props} NativeView={AndroidView} /> : null;
-}
-
-function AndroidLensPaint({
-  geometry,
-  body,
-  dark,
-  rim,
-  sheen,
-  floating,
-  NativeView,
-}: PaintProps & { NativeView: ComponentType<AndroidPaintProps> }) {
-  const backdrop = useSurfaceFill();
-  const config = useMemo(() => {
-    const color = parseRgba(translucentTint(body));
-    return {
-      ...(color && color.a > 0
-        ? {
-            tintColor: `rgb(${color.r}, ${color.g}, ${color.b})`,
-            tintOpacity: color.a,
-          }
-        : {}),
-      blur: floating ? LENS_FROST.panel : LENS_FROST.control,
-      rim: rim ? 1 : 0,
-      shine: sheen ? 1 : 0,
-    };
-  }, [body, floating, rim, sheen]);
-  const radius = typeof geometry.borderRadius === 'number' ? geometry.borderRadius : 0;
-  const corners = [
-    geometry.borderTopLeftRadius,
-    geometry.borderTopRightRadius,
-    geometry.borderBottomLeftRadius,
-    geometry.borderBottomRightRadius,
-  ];
-  return (
-    <NativeView
-      accessible={false}
-      importantForAccessibility="no-hide-descendants"
-      pointerEvents="none"
-      backdrop={backdrop}
-      colorScheme={dark ? 'dark' : 'light'}
-      cornerRadius={radius}
-      corners={
-        corners.some((value) => typeof value === 'number' && value !== radius)
-          ? corners.map((value) => (typeof value === 'number' ? value : radius))
-          : undefined
-      }
-      triggerConfig={config}
-      style={StyleSheet.absoluteFill}
-    />
-  );
+export function NativeLensPaint(_props: PaintProps): null {
+  return null;
 }

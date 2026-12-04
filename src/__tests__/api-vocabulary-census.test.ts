@@ -117,7 +117,7 @@ const upstreamMaterialNames: Record<string, string[]> = {
     'glassEffectStyle',
     'isLiquidGlassAvailable',
   ],
-  'src/surface/native-lens-paint.tsx': ['GlassView', 'glassEffectStyle'],
+  'src/surface/native-lens-paint.native.tsx': ['GlassView', 'glassEffectStyle'],
 };
 
 function materialNames(file: string, source: string): string[] {
