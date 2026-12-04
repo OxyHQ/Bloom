@@ -964,7 +964,7 @@ public struct Settings: View {
 A view can follow the scroll it sits in. `.scrollLinked(over:)` moves, scales and fades it as the
 nearest enclosing scroll's offset runs through a range, from where it is at the range's start to
 the values given at its end, on the UI thread. A profile's avatar shrinks into its header this
-way.
+way. On Android this follows the nearest enclosing `ScrollView` or `VirtualList`.
 
 ```bloom
 public struct ProfileHeader: View {

@@ -361,16 +361,19 @@ fun ScrollView(
   val chrome = LocalChromeInsets.current
   val scrolled = rememberScrollState()
   // The screen's header reads the page's scroll (its `.scrollEdge`): the first scroll claims it.
-  SpeakForScreen(remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }, null)
-  Column(modifier.fillMaxSize().verticalScroll(scrolled)) {
-    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top - chrome.underlay))
-    Column(
-      Modifier.fillMaxWidth().then(contentModifier),
-      verticalArrangement = Arrangement.spacedBy(contentSpacing),
-      horizontalAlignment = across,
-      content = content,
-    )
-    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.bottom))
+  val offset = remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }
+  SpeakForScreen(offset, null)
+  androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
+    Column(modifier.fillMaxSize().verticalScroll(scrolled)) {
+      androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top - chrome.underlay))
+      Column(
+        Modifier.fillMaxWidth().then(contentModifier),
+        verticalArrangement = Arrangement.spacedBy(contentSpacing),
+        horizontalAlignment = across,
+        content = content,
+      )
+      androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.bottom))
+    }
   }
 }
 

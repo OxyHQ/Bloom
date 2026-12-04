@@ -6861,7 +6861,7 @@ impl<'a> Emitter<'a> {
     }
 
     /// `.scrollLinked(over: 0...120, scale: 0.45, y: 16)` (core18f's spec entry): the runtime's
-    /// `bloomScrollLinked`, which follows the enclosing VirtualList's offset in the draw layer.
+    /// `bloomScrollLinked`, which follows the enclosing vertical scroll's offset in the draw layer.
     /// `over` is a `ClosedRange` of the offset in points; the numbers are Doubles; `opacity` is a
     /// token of the opacity scale, as its fraction; `anchor` is the runtime's `Anchor`.
     fn scroll_linked(&mut self, call: &Call) -> String {
