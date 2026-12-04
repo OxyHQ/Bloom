@@ -382,6 +382,29 @@ public struct Tabs: View {
 }
 
 #[test]
+fn decorative_text_can_be_hidden_from_assistive_technology() {
+    let root = package(
+        "decorative_text",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Ornament.bloom",
+                r#"public struct Ornament: View {
+  let decorative: Bool
+  var body: some View {
+    Text("Welcome").accessibilityHidden(decorative)
+  }
+}"#,
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/Ornament.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$accessibilityHidden(Text("), "{}", out.code);
+    assert!(out.code.contains("props.decorative"), "{}", out.code);
+}
+
+#[test]
 fn mention_batch_ones_controls_draw() {
     let source = include_str!("../../../bench/noreact/app/Sources/Settings/DeckSettings.bloom");
     let root =

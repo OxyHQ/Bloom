@@ -124,6 +124,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "label",
     "hint",
     "liveRegion",
+    "accessibilityHidden",
     "testID",
     "id",
     // A node's own.

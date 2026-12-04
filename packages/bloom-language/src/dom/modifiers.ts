@@ -604,6 +604,15 @@ export function m$liveRegion(node: Node, v: Value<string> = 'polite'): BloomElem
   return e;
 }
 
+export function m$accessibilityHidden(node: Node, value: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bind(value, (hidden) => {
+    if (hidden) e.setAttribute('aria-hidden', 'true');
+    else e.removeAttribute('aria-hidden');
+  });
+  return e;
+}
+
 export function m$testID(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
   if (ownCall(e, 'testID', [v])) return e;

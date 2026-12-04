@@ -54,6 +54,7 @@ import {
   m$dismissOnBackdrop,
   m$header,
   m$label,
+  m$accessibilityHidden,
   m$onDismissed,
   m$message,
   m$buttons,
@@ -277,6 +278,20 @@ describe('branches and lists', () => {
 });
 
 describe('nodes and modifiers', () => {
+  test('hides decorative text from assistive technology without hiding it from sight', async () => {
+    const [hidden, setHidden] = $signal(true);
+    const root = host();
+    const dispose = mount(() => m$accessibilityHidden(Text('Decorative emoji'), hidden), root);
+    const text = root.firstElementChild!;
+    expect(text.getAttribute('aria-hidden')).toBe('true');
+    expect(text.hasAttribute('hidden')).toBe(false);
+    setHidden(false);
+    await flush();
+    expect(root.firstElementChild).toBe(text);
+    expect(text.hasAttribute('aria-hidden')).toBe(false);
+    dispose();
+  });
+
   test('a toggle reads its binding where it is drawn and writes through its setter', async () => {
     const [on, setOn] = $signal(false);
     const root = host();
