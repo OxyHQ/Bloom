@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.view.View
 import androidx.annotation.RequiresApi
+import com.facebook.react.uimanager.PointerEvents
+import com.facebook.react.uimanager.ReactPointerEventsView
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
@@ -11,7 +13,12 @@ import so.oxy.bloom.glassmenu.presentation.GlassMatchedSheetView
 
 /** Fabric transports the two host tags. Geometry, capture and motion belong to the shared engine. */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-class GlassSheetMorphView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+class GlassSheetMorphView(context: Context, appContext: AppContext) :
+  ExpoView(context, appContext), ReactPointerEventsView {
+  // Fabric hit-tests native Expo views independently of Android's onTouchEvent. The coating is
+  // optical only; the actual sheet, its composer and its gestures remain the responder.
+  override val pointerEvents: PointerEvents get() = PointerEvents.NONE
+
   var sourceTag = 0
   var targetTag = 0
   val transition = GlassMatchedSheetView(context)
