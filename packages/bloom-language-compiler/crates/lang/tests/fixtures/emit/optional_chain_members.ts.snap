@@ -1,7 +1,7 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
 import { Text, VStack, view } from "@oxy.so/bloom-language/core";
-import * as __extern0 from "@tanstack/react-query";
+import { useQuery as __extern0$useQuery } from "@tanstack/react-query";
 function $toInt(text: string): number | undefined {
   const value = Number(text.trim());
   return text.trim() !== "" && Number.isSafeInteger(value) ? value : undefined;
@@ -21,7 +21,7 @@ export interface QueryOptions<T> {
 }
 
 export function useQuery<T>(options: QueryOptions<T>): QueryResult<T> {
-return (__extern0.useQuery(options) satisfies QueryResult<T>);
+return (__extern0$useQuery(options) satisfies QueryResult<T>);
 }
 
 export interface Post {
