@@ -559,12 +559,8 @@ height.
 ### Scroll overflow cues
 
 Panel and rail use one full-size `ScrollSurface` and its isolated metrics. Header, navigation, primary action and footer all belong to that same scroll content.
-Each region paints a fade up to 40px deep in its own painted surface color at an
-edge only when more content exists beyond it. The initial content and viewport
-measurements reveal the bottom cue before the first scroll. At the top there is
-no top fade; at the bottom there is no bottom fade. Content that fits has neither.
-Resizing or filtering updates these cues without changing content padding.
-The decorative overlays ignore pointer input and are excluded from accessibility. With sticky chrome, each fade is capped at one quarter of the remaining body height, leaving at least half clear. The decorative layer clips to the panel corners, while the outer material keeps its shadow.
+As content moves underneath the sticky controls, a gradient in the sidebar surface colour fades the rows behind them. The gradient sits behind the buttons, at both ends. Its inner tip extends a short distance into the list and the visible middle stays clear even in a short viewport.
+The top fade appears after scrolling down. The bottom fade appears when more rows remain below, including at first layout. Resizing or filtering updates both cues. Decorative layers pass through pointer input and stay outside the accessibility tree.
 
 ### Collapse motion
 

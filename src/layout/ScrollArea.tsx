@@ -50,12 +50,10 @@ function NativeScrollArea({
       scrollEventThrottle={scrollEventThrottle}
       ref={ref}
     >
-      {viewportOverlay != null
-        ? [
-            children,
-            <NativeViewportOverlay key="viewport-overlay">{viewportOverlay}</NativeViewportOverlay>,
-          ]
-        : children}
+      {children}
+      {viewportOverlay != null ? (
+        <NativeViewportOverlay>{viewportOverlay}</NativeViewportOverlay>
+      ) : null}
     </ScrollViewport>
   );
 }
