@@ -32,10 +32,9 @@ it('masks a single GPU blur of the sibling and flips the mask without replacing 
     frame.rerender(band(direction, false, target));
     const mask = frame.UNSAFE_root.findByType('BloomProgressiveBlurMaskV1' as never);
     expect(mask.props.fromBottom).toBe(direction === 'bottom');
-    const effects = mask.findAllByType('BlurView' as never);
-    expect(effects).toHaveLength(1);
-    expect(effects[0].props.blurTarget).toBe(target);
-    expect(effects[0].props.blurMethod).toBe('dimezisBlurViewSdk31Plus');
+    const effect = mask.findByType('BlurView' as never);
+    expect(effect.props.blurTarget).toBe(target);
+    expect(effect.props.blurMethod).toBe('dimezisBlurViewSdk31Plus');
   }
   frame.rerender(band('top', true, target));
   expect(frame.UNSAFE_queryAllByType('BlurView' as never)).toHaveLength(0);
