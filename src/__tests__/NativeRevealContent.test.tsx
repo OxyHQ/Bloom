@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { AppState, Text, type AppStateStatus } from 'react-native';
 import { act, render } from '@testing-library/react-native';
-import { NativeRevealContent } from '../app-shell/NativeRevealContent';
+import { NativeRevealContent } from '../app-shell/NativeRevealContent.native';
 
 it('prepares closed content only while idle, disconnects its effects, and releases it in background', async () => {
   const originalState = AppState.currentState;
