@@ -141,7 +141,8 @@
       "screen",
       "useNavigator",
       "usePathname",
-      "useScreenFocus"
+      "useScreenFocus",
+      "useShellSidebar"
     ],
     "screen-host": [
       "ScreenHost",
