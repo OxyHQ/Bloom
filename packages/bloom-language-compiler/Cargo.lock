@@ -135,6 +135,7 @@ dependencies = [
  "bloom_lang",
  "bloom_language_compiler",
  "bloom_migrate",
+ "bloom_native",
  "oxc_allocator",
  "oxc_ast",
  "oxc_parser",

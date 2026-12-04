@@ -2,6 +2,7 @@ name: Native SwiftUI
 on:
   pull_request:
     paths:
+      - packages/bloom-language-compiler/crates/bloomc/src/standalone.rs
       - packages/bloom-language-compiler/crates/native/build.rs
       - packages/bloom-language-compiler/stdlib/Bloom/Native/BloomIsland/ios/**
       - packages/bloom-language-compiler/crates/native/src/swift/**
@@ -43,6 +44,16 @@ jobs:
           BLOOM_IOS_SIMULATOR: ${{ steps.island.outputs.simulator }}
           BLOOM_CONNECTION_XCRESULT: ${{ runner.temp }}/ConnectionTests.xcresult
         run: packages/bloom-language-compiler/crates/native/scripts/test-swiftui-connection.sh "$BLOOM_IOS_SIMULATOR"
+      - name: Build an application created by the Bloom CLI
+        run: |
+          cargo build --locked --manifest-path packages/bloom-language-compiler/Cargo.toml -p bloomc --bin bloom
+          cli="$PWD/packages/bloom-language-compiler/target/debug/bloom"
+          project_root=$(mktemp -d)
+          cd "$project_root"
+          "$cli" new Travel
+          cd Travel
+          "$cli" build ios
+          test -x .bloom/dist/ios/simulator/Travel.app/Travel
       - name: Test Foundation and theme conformance on macOS
         id: runtime
         working-directory: packages/bloom-language-compiler/crates/native/runtime/ios
