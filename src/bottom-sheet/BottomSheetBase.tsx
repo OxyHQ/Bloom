@@ -105,12 +105,6 @@ function sheetScaleAt(translate: number, screenHeight: number): number {
   return interpolate(translate, [0, screenHeight], [1, 0.95]);
 }
 
-/** The keyboard lifts the sheet by its height. */
-function keyboardLift(keyboardHeight: number): number {
-  'worklet';
-  return -keyboardHeight;
-}
-
 /** A footer that rides with the sheet does not move inside it. */
 function footerAtRest(): number {
   'worklet';
@@ -664,16 +658,14 @@ export const BottomSheetBase = forwardRef(
     const [footerInset, setFooterInset] = useState(0);
     const overlayFooter = footerBehavior === 'viewport' && scrollable && footer != null;
     // The sheet's transform follows its translate through the one mapper:
-    // lifted by the keyboard, and shrinking to 0.95 over a screen's travel.
+    // shrinking to 0.95 over a screen's travel.
     // A `viewport` footer holds the panel's bottom edge as the sheet moves
     // down, until it reaches the panel's top (`sheetFooterOffset`).
     const screenHeightValue = useMotionValueOf(screenHeightSV);
     const sheetHeightValue = useMotionValueOf(sheetHeightSV);
     const footerHeightValue = useMotionValueOf(footerHeight);
-    const keyboardValue = useMotionValueOf(keyboardHeight);
     const sheetScale = useDerivedMotionValue([offset, screenHeightValue], sheetScaleAt);
-    const lift = useDerivedMotionValue([keyboardValue], keyboardLift);
-    const sheetMotion = useMotionStyle({ translateY: [offset, lift], scale: sheetScale });
+    const sheetMotion = useMotionStyle({ translateY: offset, scale: sheetScale });
     const footerOffset = useDerivedMotionValue(
       [offset, sheetScale, sheetHeightValue, footerHeightValue],
       footerBehavior === 'viewport' ? sheetFooterOffset : footerAtRest,
@@ -713,6 +705,9 @@ export const BottomSheetBase = forwardRef(
         ),
       );
       return {
+        // Move the layout boundary above the keyboard. A translated sheet paints there
+        // but Fabric and the surrounding modal can still dispatch touches to the backdrop.
+        bottom: keyboardHeight.value,
         maxHeight: availableHeight,
         height: sizing === 'fill' ? availableHeight : UNSET,
       };
