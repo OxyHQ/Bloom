@@ -23,9 +23,6 @@ class LensSurfaceModule : Module() {
       Prop("backdrop") { view: LensSurfaceView, color: Color ->
         view.restBackdrop = color.toArgb()
       }
-      Prop("backdropUnderlayId") { view: LensSurfaceView, id: Int? ->
-        view.backdropUnderlayId = id
-      }
       Prop("backdropTargetId") { view: LensSurfaceView, id: Int? ->
         view.backdropTargetId = id
       }

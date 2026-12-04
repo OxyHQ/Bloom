@@ -1,6 +1,5 @@
 import { useMemo, type ComponentType } from 'react';
 import { Platform, StyleSheet, type ViewProps, type ViewStyle } from 'react-native';
-import { useScreenChromeUnderlay } from '../blur/blur-target';
 import { LENS_FROST } from '../floating/lens/lens-frost';
 import { parseRgba } from '../theme/color-utils';
 import { useSurfaceFill } from '../styles/surface-levels';
@@ -12,7 +11,6 @@ import { translucentTint } from './shared';
 interface AndroidPaintProps extends ViewProps {
   backdrop: string;
   backdropTargetId?: number;
-  backdropUnderlayId?: number;
   cornerRadius: number;
   corners?: readonly number[];
   colorScheme: 'light' | 'dark';
@@ -96,8 +94,6 @@ function AndroidLensPaint({
 }: PaintProps & { NativeView: ComponentType<AndroidPaintProps> }) {
   const backdrop = useSurfaceFill();
   const targetId = useSiblingLensTargetId(siblingTarget);
-  const underlay = useScreenChromeUnderlay();
-  const underlayId = useSiblingLensTargetId(siblingTarget ? underlay : undefined);
   const config = useMemo(() => {
     const color = parseRgba(translucentTint(body));
     return {
@@ -126,7 +122,6 @@ function AndroidLensPaint({
       pointerEvents="none"
       backdrop={backdrop}
       backdropTargetId={targetId}
-      backdropUnderlayId={underlayId}
       colorScheme={dark ? 'dark' : 'light'}
       cornerRadius={radius}
       corners={

@@ -133,12 +133,6 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
       field = value
       if (supportsGlass) updateBackdropTarget()
     }
-  internal var backdropUnderlayId: Int? = null
-    set(value) {
-      if (field == value) return
-      field = value
-      if (supportsGlass) updateBackdropTarget()
-    }
   private var siblingBackdrop: Any? = null
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private fun updateBackdropTarget() {
@@ -146,7 +140,7 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
     restLook?.let { SharedStills.release(it) }
     restLook = null
     siblingBackdrop = backdropTargetId?.takeIf { isAttachedToWindow }?.let { id ->
-      SiblingLensBackdrop(this, id, ::refreshDrawing, backdropUnderlayId)
+      SiblingLensBackdrop(this, id, ::refreshDrawing)
     }
     refreshDrawing()
   }

@@ -49,18 +49,13 @@ class SiblingLensBackdropTest {
       lateinit var plate: Plate
       lateinit var tile: View
       lateinit var root: FrameLayout
-      lateinit var sceneTile: View
       lateinit var changing: FrameLayout
       scene.onActivity { activity ->
         root = FrameLayout(activity).apply { id = View.generateViewId() }
         activity.setContentView(root)
-        val scene = FrameLayout(activity).apply { id = View.generateViewId() }
-        root.addView(scene, FrameLayout.LayoutParams(400, 200))
-        sceneTile = View(activity).apply { setBackgroundColor(Color.RED) }
-        scene.addView(sceneTile, FrameLayout.LayoutParams(400, 200))
         changing = FrameLayout(activity).apply { id = View.generateViewId() }
         root.addView(changing, FrameLayout.LayoutParams(400, 200))
-        tile = View(activity)
+        tile = View(activity).apply { setBackgroundColor(Color.RED) }
         changing.addView(tile, FrameLayout.LayoutParams(400, 200))
         val secondTile = View(activity).apply { setBackgroundColor(Color.RED) }
         changing.addView(secondTile, FrameLayout.LayoutParams(80, 200).apply { leftMargin = 220 })
@@ -68,7 +63,7 @@ class SiblingLensBackdropTest {
         root.addView(View(activity).apply { setBackgroundColor(Color.BLACK) }, FrameLayout.LayoutParams(400, 200))
         plate = Plate(activity)
         root.addView(plate, FrameLayout.LayoutParams(128, 84).apply { leftMargin = 80; topMargin = 40 })
-        plate.sample = SiblingLensBackdrop(plate, changing.id, plate::invalidate, scene.id)
+        plate.sample = SiblingLensBackdrop(plate, changing.id, plate::invalidate)
         val control = View(activity).apply { setBackgroundColor(Color.BLUE) }
         root.addView(control, FrameLayout.LayoutParams(18, 18).apply { leftMargin = 135; topMargin = 68 })
       }
@@ -95,12 +90,8 @@ class SiblingLensBackdropTest {
       SystemClock.sleep(330)
       scene.onActivity {
         assertEquals(drawsAtRest, plate.paints)
-        sceneTile.setBackgroundColor(Color.GREEN)
+        tile.setBackgroundColor(Color.GREEN)
       }
-      waitForColor(false)
-      scene.onActivity { tile.setBackgroundColor(Color.RED) }
-      waitForColor(true)
-      scene.onActivity { tile.setBackgroundColor(Color.GREEN) }
       waitForColor(false)
       // The scene moves under fixed chrome (a collapsing header or horizontally scrolled pane).
       // The same local sample now falls within the second red tile.

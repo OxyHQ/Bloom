@@ -1,12 +1,9 @@
 --- a/GlassMenuAndroidModule.kt
 +++ b/GlassMenuAndroidModule.kt
-@@ -50,6 +50,12 @@
+@@ -50,6 +50,9 @@
        Prop("openOnTap") { view: GlassMenuAndroidView, open: Boolean? ->
          view.openOnTap = open ?: false
        }
-+      Prop("backdropUnderlayId") { view: GlassMenuAndroidView, id: Int? ->
-+        view.backdropUnderlayId = id
-+      }
 +      Prop("backdropTargetId") { view: GlassMenuAndroidView, id: Int? ->
 +        view.backdropTargetId = id
 +      }
@@ -23,17 +20,11 @@
  import so.oxy.bloom.glassmenu.render.SharedStills
  import expo.modules.kotlin.AppContext
  import expo.modules.kotlin.viewevent.EventDispatcher
-@@ -126,6 +127,29 @@
+@@ -126,6 +127,23 @@
        restRecorded = false
        refreshDrawing()
      }
 +  internal var backdropTargetId: Int? = null
-+    set(value) {
-+      if (field == value) return
-+      field = value
-+      if (supportsGlass) updateBackdropTarget()
-+    }
-+  internal var backdropUnderlayId: Int? = null
 +    set(value) {
 +      if (field == value) return
 +      field = value
@@ -46,14 +37,14 @@
 +    restLook?.let { SharedStills.release(it) }
 +    restLook = null
 +    siblingBackdrop = backdropTargetId?.takeIf { isAttachedToWindow }?.let { id ->
-+      SiblingLensBackdrop(this, id, ::refreshDrawing, backdropUnderlayId)
++      SiblingLensBackdrop(this, id, ::refreshDrawing)
 +    }
 +    refreshDrawing()
 +  }
    internal val inPlace get() = restBackdrop != null
    private var restRenderer: Any? = null
    private var restNode: Any? = null
-@@ -186,6 +210,7 @@
+@@ -186,6 +204,7 @@
  
    override fun onAttachedToWindow() {
      super.onAttachedToWindow()
@@ -61,7 +52,7 @@
      if (paintOnly) return
      val root = rootView as? ViewGroup ?: return
      overlay = GlassMenuOverlay.obtain(root).also { it.register(this) }
-@@ -219,6 +244,8 @@
+@@ -219,6 +238,8 @@
  
    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
    private fun releaseGraphics() {
@@ -70,7 +61,7 @@
      (glassRenderer as? GlassRenderer)?.release()
      glassRenderer = null
      (restRenderer as? GlassRenderer)?.release()
-@@ -257,7 +284,7 @@
+@@ -257,7 +278,7 @@
    private fun drawRestInPlace(canvas: Canvas) {
      if (width == 0 || height == 0) return
      // A shared still is keyed by one shape. A group records its measured member shapes locally.
@@ -79,7 +70,7 @@
      val renderer = restingRenderer()
      val node = restNode as? RenderNode ?: RenderNode("GlassMenu.restInPlace").also {
        it.setUseCompositingLayer(true, null)
-@@ -271,7 +298,10 @@
+@@ -271,7 +292,10 @@
        recording.translate(-restLimits.left.toFloat(), -restLimits.top.toFloat())
        if (group.place(surfaceState.members, surfaceState.incoming, width, height, density)) {
          renderer.prepare(surfaceState)
@@ -93,7 +84,7 @@
        restRecorded = !renderer.warmPipelines(canvas)
 --- /dev/null
 +++ b/backdrop/SiblingLensBackdrop.kt
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,103 @@
 +package so.oxy.bloom.glassmenu.backdrop
 +
 +import android.graphics.Matrix
@@ -113,15 +104,18 @@
 +@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 +class SiblingLensBackdrop(
 +  private val plate: View,
-+  targetId: Int,
++  private val targetId: Int,
 +  private val changed: () -> Unit,
-+  underlayId: Int? = null,
 +) : ViewTreeObserver.OnPreDrawListener {
 +  private val node = RenderNode("BloomLens.sibling")
-+  private val content = Layer(targetId)
-+  private val underlay = underlayId?.takeIf { it != targetId }?.let(::Layer)
++  private var source: ViewGroup? = null
++  private var sourceContent: View? = null
++  private val matrix = Matrix()
++  private val next = Matrix()
 +  private val bounds = Rect()
 +  private var backing = 0
++  private var width = 0
++  private var height = 0
 +  private var dirty = true
 +
 +  init { plate.viewTreeObserver.addOnPreDrawListener(this) }
@@ -132,65 +126,35 @@
 +  }
 +
 +  private fun update(): Boolean {
-+    val sceneChanged = content.update()
-+    val underlayChanged = underlay?.update() == true
-+    if (sceneChanged || underlayChanged) dirty = true
-+    return sceneChanged || underlayChanged
-+  }
-+
-+  private inner class Layer(private val id: Int) {
-+    var source: ViewGroup? = null
-+    private var child: View? = null
-+    private val matrix = Matrix()
-+    private val next = Matrix()
-+    private var width = 0
-+    private var height = 0
-+
-+    fun update(): Boolean {
-+      val root = plate.rootView
-+      val previous = source
-+      val candidate = if (previous != null && previous.rootView === root && previous.id == id) previous
-+        else root.findViewById<View>(id) as? ViewGroup
-+      val view = candidate?.takeIf {
-+        it.isAttachedToWindow && it.windowToken == plate.windowToken && it.isShown &&
-+          !contains(it, plate) && !contains(plate, it) && it.childCount > 0
-+      }
-+      val first = view?.getChildAt(0)
-+      if (view != null) {
-+        next.reset()
-+        view.transformMatrixToGlobal(next)
-+        plate.transformMatrixToLocal(next)
-+      }
-+      if (view === previous && first === child &&
-+        (view == null || (next == matrix && width == view.width && height == view.height))) return false
-+      source = view
-+      child = first
-+      matrix.set(next)
-+      width = view?.width ?: 0
-+      height = view?.height ?: 0
-+      return true
++    val root = plate.rootView
++    val existing = source
++    val candidate = if (existing != null && existing.rootView === root && existing.id == targetId) existing
++      else root.findViewById<View>(targetId) as? ViewGroup
++    val view = candidate?.takeIf {
++      it.isAttachedToWindow && it.windowToken == plate.windowToken && it.isShown &&
++        !contains(it, plate) && !contains(plate, it) && it.childCount > 0
 +    }
-+
-+    fun draw(canvas: android.graphics.Canvas) {
-+      val view = source ?: return
-+      val restore = canvas.save()
-+      canvas.concat(matrix)
-+      canvas.clipRect(0, 0, width, height)
-+      view.draw(canvas)
-+      canvas.restoreToCount(restore)
++    val child = view?.getChildAt(0)
++    if (view != null) {
++      next.reset()
++      view.transformMatrixToGlobal(next)
++      plate.transformMatrixToLocal(next)
 +    }
-+
-+    fun clear() {
-+      source = null
-+      child = null
-+    }
++    if (view === source && child === sourceContent &&
++      (view == null || (next == matrix && width == view.width && height == view.height))) return false
++    source = view
++    sourceContent = child
++    matrix.set(next)
++    width = view?.width ?: 0
++    height = view?.height ?: 0
++    dirty = true
++    return true
 +  }
 +
 +  fun sample(area: Rect, fill: Int): RenderNode? {
 +    update()
-+    val foreground = content.source
-+    val behind = underlay?.source
-+    if (area.isEmpty || (foreground == null && behind == null)) return null
++    val view = source ?: return null
++    if (area.isEmpty || width == 0 || height == 0) return null
 +    if (dirty || !node.hasDisplayList() || area != bounds || fill != backing) {
 +      bounds.set(area)
 +      backing = fill
@@ -199,11 +163,9 @@
 +      try {
 +        canvas.drawColor(fill)
 +        canvas.translate(-area.left.toFloat(), -area.top.toFloat())
-+        // A screen may float over an animated scene outside its scrolling content. Reuse both
-+        // siblings' display lists in order, in the same bounded node and the same optical pass.
-+        if (behind != null && (foreground == null ||
-+            (!contains(behind, foreground) && !contains(foreground, behind)))) underlay?.draw(canvas)
-+        content.draw(canvas)
++        canvas.concat(matrix)
++        canvas.clipRect(0, 0, width, height)
++        view.draw(canvas)
 +      } finally { node.endRecording() }
 +      dirty = false
 +    }
@@ -213,8 +175,8 @@
 +  fun release() {
 +    if (plate.viewTreeObserver.isAlive) plate.viewTreeObserver.removeOnPreDrawListener(this)
 +    node.discardDisplayList()
-+    content.clear()
-+    underlay?.clear()
++    source = null
++    sourceContent = null
 +  }
 +
 +  private fun contains(parent: View, child: View): Boolean {

@@ -17,15 +17,18 @@ import androidx.annotation.RequiresApi
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class SiblingLensBackdrop(
   private val plate: View,
-  targetId: Int,
+  private val targetId: Int,
   private val changed: () -> Unit,
-  underlayId: Int? = null,
 ) : ViewTreeObserver.OnPreDrawListener {
   private val node = RenderNode("BloomLens.sibling")
-  private val content = Layer(targetId)
-  private val underlay = underlayId?.takeIf { it != targetId }?.let(::Layer)
+  private var source: ViewGroup? = null
+  private var sourceContent: View? = null
+  private val matrix = Matrix()
+  private val next = Matrix()
   private val bounds = Rect()
   private var backing = 0
+  private var width = 0
+  private var height = 0
   private var dirty = true
 
   init { plate.viewTreeObserver.addOnPreDrawListener(this) }
@@ -36,65 +39,35 @@ class SiblingLensBackdrop(
   }
 
   private fun update(): Boolean {
-    val sceneChanged = content.update()
-    val underlayChanged = underlay?.update() == true
-    if (sceneChanged || underlayChanged) dirty = true
-    return sceneChanged || underlayChanged
-  }
-
-  private inner class Layer(private val id: Int) {
-    var source: ViewGroup? = null
-    private var child: View? = null
-    private val matrix = Matrix()
-    private val next = Matrix()
-    private var width = 0
-    private var height = 0
-
-    fun update(): Boolean {
-      val root = plate.rootView
-      val previous = source
-      val candidate = if (previous != null && previous.rootView === root && previous.id == id) previous
-        else root.findViewById<View>(id) as? ViewGroup
-      val view = candidate?.takeIf {
-        it.isAttachedToWindow && it.windowToken == plate.windowToken && it.isShown &&
-          !contains(it, plate) && !contains(plate, it) && it.childCount > 0
-      }
-      val first = view?.getChildAt(0)
-      if (view != null) {
-        next.reset()
-        view.transformMatrixToGlobal(next)
-        plate.transformMatrixToLocal(next)
-      }
-      if (view === previous && first === child &&
-        (view == null || (next == matrix && width == view.width && height == view.height))) return false
-      source = view
-      child = first
-      matrix.set(next)
-      width = view?.width ?: 0
-      height = view?.height ?: 0
-      return true
+    val root = plate.rootView
+    val existing = source
+    val candidate = if (existing != null && existing.rootView === root && existing.id == targetId) existing
+      else root.findViewById<View>(targetId) as? ViewGroup
+    val view = candidate?.takeIf {
+      it.isAttachedToWindow && it.windowToken == plate.windowToken && it.isShown &&
+        !contains(it, plate) && !contains(plate, it) && it.childCount > 0
     }
-
-    fun draw(canvas: android.graphics.Canvas) {
-      val view = source ?: return
-      val restore = canvas.save()
-      canvas.concat(matrix)
-      canvas.clipRect(0, 0, width, height)
-      view.draw(canvas)
-      canvas.restoreToCount(restore)
+    val child = view?.getChildAt(0)
+    if (view != null) {
+      next.reset()
+      view.transformMatrixToGlobal(next)
+      plate.transformMatrixToLocal(next)
     }
-
-    fun clear() {
-      source = null
-      child = null
-    }
+    if (view === source && child === sourceContent &&
+      (view == null || (next == matrix && width == view.width && height == view.height))) return false
+    source = view
+    sourceContent = child
+    matrix.set(next)
+    width = view?.width ?: 0
+    height = view?.height ?: 0
+    dirty = true
+    return true
   }
 
   fun sample(area: Rect, fill: Int): RenderNode? {
     update()
-    val foreground = content.source
-    val behind = underlay?.source
-    if (area.isEmpty || (foreground == null && behind == null)) return null
+    val view = source ?: return null
+    if (area.isEmpty || width == 0 || height == 0) return null
     if (dirty || !node.hasDisplayList() || area != bounds || fill != backing) {
       bounds.set(area)
       backing = fill
@@ -103,11 +76,9 @@ class SiblingLensBackdrop(
       try {
         canvas.drawColor(fill)
         canvas.translate(-area.left.toFloat(), -area.top.toFloat())
-        // A screen may float over an animated scene outside its scrolling content. Reuse both
-        // siblings' display lists in order, in the same bounded node and the same optical pass.
-        if (behind != null && (foreground == null ||
-            (!contains(behind, foreground) && !contains(foreground, behind)))) underlay?.draw(canvas)
-        content.draw(canvas)
+        canvas.concat(matrix)
+        canvas.clipRect(0, 0, width, height)
+        view.draw(canvas)
       } finally { node.endRecording() }
       dirty = false
     }
@@ -117,8 +88,8 @@ class SiblingLensBackdrop(
   fun release() {
     if (plate.viewTreeObserver.isAlive) plate.viewTreeObserver.removeOnPreDrawListener(this)
     node.discardDisplayList()
-    content.clear()
-    underlay?.clear()
+    source = null
+    sourceContent = null
   }
 
   private fun contains(parent: View, child: View): Boolean {
