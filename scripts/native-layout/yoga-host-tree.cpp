@@ -21,6 +21,7 @@ void style(YGNodeRef node, const std::string& key, const std::string& value) {
   };
   if (key == "width") length(YGNodeStyleSetWidth,YGNodeStyleSetWidthPercent,YGNodeStyleSetWidthAuto);
   else if (key == "height") length(YGNodeStyleSetHeight,YGNodeStyleSetHeightPercent,YGNodeStyleSetHeightAuto);
+  else if (key == "aspectRatio") YGNodeStyleSetAspectRatio(node,number());
   // Bounds take percentages too (`maxWidth: '100%'`); read as points, `100%`
   // was a 100pt cap and every percent-bounded box measured wrong.
   else if (key == "minWidth" || key == "maxWidth" || key == "minHeight" || key == "maxHeight") {

@@ -1,3 +1,4 @@
+import { ScrollBar } from '../layout/ScrollBar.web';
 import { Tabs, TabsTrigger } from '../tabs';
 import { TextField, TextFieldInput } from '../text-field';
 import { Surface } from '../surface/index.web';
@@ -11,4 +12,5 @@ export const EmojiPicker = createEmojiPicker({
   TabsTrigger,
   TextField,
   TextFieldInput,
+  ScrollBar,
 });

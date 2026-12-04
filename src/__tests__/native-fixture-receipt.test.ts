@@ -1,12 +1,12 @@
 /** @jest-environment node */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 it('hashes the local native fixture when Bloom source comes from another checkout', () => {
-  const temporary = mkdtempSync(join(tmpdir(), 'bloom-fixture-receipt-'));
+  const temporary = realpathSync(mkdtempSync(join(tmpdir(), 'bloom-fixture-receipt-')));
   try {
     const fixture = join(temporary, 'fixture');
     const source = join(temporary, 'source');

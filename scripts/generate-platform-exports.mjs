@@ -54,6 +54,8 @@ const SUBPATHS = /** @type {const} */ ([
   ['./provider', 'provider/index.ts'],
   ['./surfaces', 'surfaces/index.ts'],
   ['./surface', 'surface/index.ts'],
+  ['./lens', 'lens/index.ts'],
+  ['./suggestion-stack', 'suggestion-stack/index.ts'],
   // The floating island of controls (`BlurIsland`) on the shared material, and the
   // Android blur target a surface in its own window reads (`BlurTargetProvider`).
   ['./blur', 'blur/index.ts'],
@@ -157,6 +159,10 @@ const SUBPATHS = /** @type {const} */ ([
   ['./notification-center', 'notification-center/index.ts'],
   ['./theme-toggle', 'theme-toggle/index.ts'],
   ['./settings-modal', 'settings-modal/index.ts'],
+  ['./settings-modal/pages', 'settings-modal/pages.ts'],
+  ['./settings-modal/page-actions', 'settings-modal/page-actions.tsx'],
+  ['./settings-modal/storage', 'settings-modal/storage.ts'],
+  ['./dom-paints', 'dom-paints/index.ts'],
   // Rows on a screen should not link the dialog, its pages or the calendar.
   ['./settings-modal/rows', 'settings-modal/rows.ts'],
   // The settings select alone, without the rows it usually sits in.
@@ -465,6 +471,7 @@ const WEB_FORKED_SUBPATHS = new Set([
   './media-flight',
   './surfaces',
   './surface',
+  './suggestion-stack',
   './sticker',
   './social-button',
   './zoomable-media-gallery',
@@ -715,6 +722,8 @@ function buildExportsField() {
   // codegens C++ SkColor tables from it). Generated from the colour engine by
   // scripts/generate-design-tokens-json.ts and verified in
   // src/__tests__/design-tokens-json.test.ts.
+  out['./message-media/MessageLinkContent.bloom'] =
+    './src/message-media/bloom/Sources/MessageMedia/MessageLinkContent.bloom';
   out['./design-tokens/tokens.json'] = './src/design-tokens/tokens.json';
 
   // Allow consumers / tooling to resolve the package.json itself.

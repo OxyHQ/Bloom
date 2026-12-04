@@ -1,0 +1,13 @@
+public struct Options: View {
+  let keys: [String]
+  let rail: Color
+
+  var body: some View {
+    VStack {
+      for key in keys {
+        Text(key).corner(.full).border(rail, "1.5").id(key)
+      }
+      Text("Hairline").border(rail, .hairline).corner(.full)
+    }
+  }
+}

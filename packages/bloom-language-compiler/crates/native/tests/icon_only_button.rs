@@ -26,8 +26,9 @@ fn the_runtime_draws_an_icon_only_button_square() {
     let views = read("runtime/android/so/oxy/bloom/ui/Views.kt");
     assert!(views.contains("iconOnly: Boolean = false,"));
     // As wide as it is high (the pill's radius makes it a circle), with no side padding.
-    assert!(views.contains("named.height(h).then(if (iconOnly) Modifier.width(h) else Modifier)"));
-    assert!(views.contains(".padding(horizontal = if (iconOnly) 0.dp else padX)"));
+    assert!(views.contains("val square = iconOnly || shape == ButtonShape.circle"));
+    assert!(views.contains("square -> Modifier.size(h)"));
+    assert!(views.contains(".padding(horizontal = if (square) 0.dp else padX)"));
     // The glyph at the icon button's size (Bloom's ICON_BUTTON_ICON_SIZE: 14, 16, 20, 20).
     assert!(views.contains("LocalIconSize provides iconButtonGlyph(size)"));
     assert!(views.contains(

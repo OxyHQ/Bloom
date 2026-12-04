@@ -14,7 +14,7 @@ import { useContext } from 'react';
 import { BloomAppearanceContext } from '../appearance/context';
 import { SURFACE_SHAPES } from '../design-tokens/shapes';
 
-import { BloomThemeContext } from '../theme/BloomThemeProvider';
+import { BloomThemeContext } from '../theme/context';
 import type { Theme } from '../theme/types';
 
 /**

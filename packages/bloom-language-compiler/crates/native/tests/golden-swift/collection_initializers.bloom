@@ -1,0 +1,12 @@
+public func groupedIndexes(_ keys: [String]) -> [[Int]] {
+  var rows = [[Int]]()
+  var byKey = [String: Int]()
+  for key in keys {
+    var row = [Int]()
+    let count = byKey[key] ?? 0
+    row.append(count)
+    rows.append(row)
+    byKey[key] = count + 1
+  }
+  return rows
+}

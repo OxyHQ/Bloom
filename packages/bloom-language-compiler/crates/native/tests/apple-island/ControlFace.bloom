@@ -1,0 +1,15 @@
+public struct ControlFace: View {
+  let active: Bool
+  let selected: Bool
+  let onToggle: () -> Void
+
+  var body: some View {
+    VStack {
+      Text("00:01").font(.title1).textAlign(.center).monospacedDigit()
+      Button(Icon(.phoneFill).size("31").rotation("135"))
+        .style(.plain).tint(.neutral).label("Toggle audio").pressed(selected)
+        .frame(width: "76", height: "76").background(.error).corner(.full).foreground(.onError)
+        .disabled(!active).onPress { onToggle() }
+    }
+  }
+}

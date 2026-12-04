@@ -56,7 +56,6 @@ minimumReleaseAgeExcludes = [
   "@oxy.so/bloom-language-compiler-linux-x64-gnu",
   "@oxy.so/bloom-language-compiler-wasm32-wasi",
   "@oxy.so/bloom-language-compiler-win32-x64-msvc",
-  "@oxy.so/bloom-lens",
   "@oxy.so/bloom-text",
   "@oxy.so/contracts",
   "@oxy.so/core",

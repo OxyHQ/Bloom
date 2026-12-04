@@ -9,7 +9,7 @@ import type {
 } from '../popover';
 import type { EmojiPicker as PlatformPicker } from './EmojiPicker';
 import { CHAT_COMPOSER_MESSAGES } from './messages';
-import type { ComposerEmojiButtonProps } from './types';
+import type { ComposerEmojiButtonProps, ComposerEmojiKeyboardTriggerProps } from './types';
 
 export function createComposerEmojiButton({
   Button,
@@ -24,33 +24,34 @@ export function createComposerEmojiButton({
   PopoverTrigger: typeof PlatformTrigger;
   EmojiPicker: typeof PlatformPicker;
 }) {
-  return function ComposerEmojiButton({
-    groups,
-    onSelectEmoji,
-    closeOnSelect = true,
-    label,
-    placeholder,
-    emptyText,
-    disabled,
-    testID,
-  }: ComposerEmojiButtonProps) {
+  return function ComposerEmojiButton(
+    props: ComposerEmojiButtonProps | ComposerEmojiKeyboardTriggerProps,
+  ) {
     const [open, setOpen] = useState(false);
     const { messages } = useMessages(CHAT_COMPOSER_MESSAGES);
-    const name = label ?? messages.emojiPicker;
+    const name = props.label ?? messages.emojiPicker;
+    const system = 'onRequestKeyboard' in props;
+    const trigger = (
+      <Button
+        accessibilityLabel={name}
+        accessibilityHint={system ? props.accessibilityHint : undefined}
+        onPress={system ? props.onRequestKeyboard : undefined}
+        testID={props.testID}
+        iconOnly
+        appearance="plain"
+        tone="neutral"
+        size="sm"
+        icon={RiEmotionLine}
+        iconSize={20}
+        disabled={props.disabled}
+      />
+    );
+    if (system) return trigger;
+    const { groups, onSelectEmoji, closeOnSelect = true, placeholder, emptyText, testID } = props;
     return (
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild label={name}>
-          <Button
-            accessibilityLabel={name}
-            testID={testID}
-            iconOnly
-            appearance="plain"
-            tone="neutral"
-            size="sm"
-            icon={RiEmotionLine}
-            iconSize={20}
-            disabled={disabled}
-          />
+          {trigger}
         </PopoverTrigger>
         {open ? (
           <PopoverContent align="end" side="top" label={name} minWidth={272} maxWidth={352}>

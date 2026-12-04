@@ -17,12 +17,7 @@ import {
 } from '../button/shared';
 import { TYPE_SCALE } from '../typography/scale';
 import { pressHost } from './support/press-host';
-import {
-  renderedChildren,
-  resolvedStyle,
-  sheenGlow,
-  surfaceSheens,
-} from './support/rendered-style';
+import { renderedChildren, resolvedStyle, hostNodes } from './support/rendered-style';
 
 function renderWithTheme(ui: React.ReactElement) {
   return render(
@@ -857,15 +852,19 @@ describe('button details', () => {
 
 describe('filled button material', () => {
   it.each(['accent', 'danger', 'success', 'warning', 'info'] as const)(
-    'paints the shared edge glow on one view for %s',
+    'paints exactly one passive, opaque native fallback for %s',
     (tone) => {
       const screen = renderWithTheme(<Button tone={tone}>Save</Button>);
-      const sheens = surfaceSheens(screen.toJSON());
-      expect(sheens).toHaveLength(1);
-      // One glow down from the top edge and one up from the bottom, never a gradient.
-      const glow = sheenGlow(sheens[0]!.props.style).split(', inset');
-      expect(glow).toHaveLength(2);
-      expect(resolvedStyle(sheens[0]!.props.style).experimental_backgroundImage).toBeUndefined();
+      const fill = resolveButtonPalette('solid', captureTheme(), tone).rest.background;
+      const layers = hostNodes(screen.toJSON()).filter((node) => {
+        const style = resolvedStyle(node.props.style);
+        return style.backgroundColor === fill && style.pointerEvents === 'none';
+      });
+      expect(layers).toHaveLength(1);
+      const material = layers[0]!;
+      expect(material.props.accessible).toBe(false);
+      expect(resolvedStyle(material.props.style).boxShadow).toBeUndefined();
+      expect(resolvedStyle(material.props.style).experimental_backgroundImage).toBeUndefined();
       expect(screen.UNSAFE_queryAllByType(Stop)).toHaveLength(0);
     },
   );

@@ -16,7 +16,7 @@ export {
   AA_LARGE_TEXT_CONTRAST,
   AAA_TEXT_CONTRAST,
 } from './color-contrast';
-export { adoptStyleSheet } from './adopt-style-sheet';
+export { adoptStyleSheet, dropStyleSheet } from './adopt-style-sheet';
 export { ServerStyleSheet } from './ServerStyleSheet';
 export { webDataSet } from './web-data';
 export { PRESS_HOST_CLASS, PRESS_HOST_STYLE } from './press-host';

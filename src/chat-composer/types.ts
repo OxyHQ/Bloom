@@ -2,6 +2,7 @@ import type { ComponentRef, ReactNode, RefObject } from 'react';
 import type { StyleProp, TextInput, TextStyle, ViewStyle } from 'react-native';
 
 import type { BloomIconComponent } from '../icons/icon-component';
+import type { DropdownMenuContentProps } from '../dropdown-menu/types';
 
 /**
  * Every glyph slot in this family takes a Bloom icon component.
@@ -429,6 +430,15 @@ export interface EmojiPickerLabels {
   emojiTab: string;
 }
 
+export interface ComposerEmojiKeyboardTriggerProps {
+  /** Focus the conversation editor and request its system keyboard. */
+  onRequestKeyboard: () => void;
+  accessibilityHint: string;
+  label: string;
+  disabled?: boolean;
+  testID?: string;
+}
+
 /** The composer control that opens a searchable picker. The host supplies its emoji catalogue. */
 export interface ComposerEmojiButtonProps {
   groups: ReadonlyArray<EmojiGroup>;
@@ -536,6 +546,8 @@ export interface MessageMenuItem {
 }
 
 export interface MessageContextMenuProps {
+  /** Space used by the message above and below its overflow button. */
+  anchorClearance?: DropdownMenuContentProps['anchorClearance'];
   /** The trigger. Rendered through `DropdownMenuTrigger asChild`. */
   children?: ReactNode;
   open?: boolean;

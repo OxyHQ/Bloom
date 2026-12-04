@@ -186,6 +186,8 @@ export function createScreenScrollView(
         // A control inside the page takes its tap while the keyboard is open
         // (`layout/ScrollViewport.tsx` has the measured case); a caller wins.
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={Platform.OS === 'web' ? undefined : false}
+        showsHorizontalScrollIndicator={Platform.OS === 'web' ? undefined : false}
         {...props}
         {...(screen.keyboardFollow
           ? {

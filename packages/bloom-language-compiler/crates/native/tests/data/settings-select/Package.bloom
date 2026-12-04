@@ -1,0 +1,5 @@
+let package = Package(
+  name: "SettingsExample",
+  platforms: [.android(26)],
+  targets: [.module("SettingsExample")],
+)

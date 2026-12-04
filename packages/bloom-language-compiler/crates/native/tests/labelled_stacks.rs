@@ -10,7 +10,7 @@ public struct Place: View {
   let name: String
   let open: () -> Void
   var body: some View {
-    VStack { HStack { ZStack { Icon(.mapPin2Fill).testID("pin") }.testID("map").label(name).role(.button).onPress { open() } }.label(name) }.label(name)
+    VStack { Text(name).testID("name"); HStack { ZStack { Icon(.mapPin2Fill).testID("pin") }.testID("map").label(name).role(.button).onPress { open() } }.label(name) }.label(name)
   }
 }
 "#).unwrap();
@@ -27,5 +27,6 @@ public struct Place: View {
     // The pressed stack with a role is one accessible element, its children merged into it.
     assert_eq!(text.matches(".bloomLabel(name, group = true)").count(), 1, "{text}");
     assert!(text.contains(".bloomTestID(\"map\")") && text.contains(".bloomTestID(\"pin\")"), "{text}");
+    assert!(text.contains(".bloomTestID(\"name\")"), "{text}");
     assert!(text.contains(".bloomOnPress(") && text.contains("Icons.mapPin2Fill"), "{text}");
 }

@@ -1,3 +1,4 @@
+import { NativeRevealContent } from './NativeRevealContent';
 import { SafeAreaConsumedContext } from '../layout/safe-area-ownership';
 import { ServerStyleSheet } from '../styles/ServerStyleSheet';
 import { useInteractiveWebCss } from '../styles/interactive-web-css';
@@ -99,6 +100,7 @@ import { WindowControls } from '../window/WindowControls';
 import { WindowDragRegion } from '../window/WindowDragRegion';
 import { closingOnChoice } from './drawer-choice';
 import {
+  DRAWER_CSS_EASE,
   DRAWER_EASE as REVEAL_EASE,
   DRAWER_MS as REVEAL_MS,
   useDrawerSwipe,
@@ -132,8 +134,7 @@ import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
  *              `useAppShell` / `AppShellMenuButton`). `overlay` opens the rail
  *              as a drawer (12 inset) over a 40% black backdrop; `reveal`
  *              slides the page 272 toward the end edge and rounds it to 32 while the rail,
- *              flat beneath it, scales up from 0.94 and fades in (325ms,
- *              cubic-bezier(0.42, 0, 0.58, 1)); pressing the page (a 10% black
+ *              flat beneath it, scales up from 0.94 and fades in (250ms ease-out); pressing the page (a 10% black
  *              / 5% white veil) closes it
  *
  * WHY THERE ARE NO TRICKS IN HERE, and none left for a consumer: every region
@@ -606,13 +607,21 @@ export function createAppShellEngine() {
     // side: the frame's exact width, kept where the gesture reads it, and only
     // then (it changes nothing that renders).
     const frameWidth = useSharedValue(Dimensions.get('window').width);
+    const compositeWorkspace =
+      Platform.OS === 'android' &&
+      variant === 'dashboard' &&
+      panelHost &&
+      mode === 'fixed' &&
+      nativeReveal;
+    const frameHeight = useSharedValue(Dimensions.get('window').height);
     const measureShell = shellSize.onLayout;
     const onShellLayout = useCallback(
       (event: LayoutChangeEvent) => {
         measureShell(event);
+        if (compositeWorkspace) frameHeight.value = event.nativeEvent.layout.height;
         if (swipeEnabled && rtl) frameWidth.value = event.nativeEvent.layout.width;
       },
-      [measureShell, swipeEnabled, rtl, frameWidth],
+      [measureShell, swipeEnabled, rtl, frameWidth, compositeWorkspace, frameHeight],
     );
 
     const revealInteractionOpen = isOpen && drawerStyle === 'reveal';
@@ -1377,17 +1386,14 @@ export function createAppShellEngine() {
     const holdDrawerWhileMoving = nativeReveal || swipeOverlay;
     useEffect(() => {
       const target = isOpen && (drawerStyle === 'reveal' || swipeOverlay) ? 1 : 0;
+      if (Platform.OS === 'web') return;
       if (target && holdDrawerWhileMoving) setDrawerHeld(true);
       // A request already moving the drawer there (`requestOpen`) is left to run.
       const requested = revealRequested.current;
       revealRequested.current = null;
       if (requested === target) return;
       // The browser interpolates web frames; native keeps its UI-thread timing.
-      if (
-        Platform.OS === 'web' ||
-        reducedMotion ||
-        (holdDrawerWhileMoving && reveal.value === target)
-      ) {
+      if (reducedMotion || (holdDrawerWhileMoving && reveal.value === target)) {
         reveal.value = target;
         if (target === 0) setDrawerHeld(false);
         return;
@@ -1474,7 +1480,7 @@ export function createAppShellEngine() {
               .join(
                 ',',
               )},${!revealAvailable || isOpen || reducedMotion ? '0ms' : `${REVEAL_MS}ms`}`,
-            transitionTimingFunction: `${revealProperties.map(() => 'cubic-bezier(0.42, 0, 0.58, 1)').join(',')},steps(1,end)`,
+            transitionTimingFunction: `${revealProperties.map(() => DRAWER_CSS_EASE).join(',')},steps(1,end)`,
             transitionBehavior: 'allow-discrete',
           }
         : null;
@@ -1518,17 +1524,23 @@ export function createAppShellEngine() {
       }),
       [revealAmount],
     );
-    const pageStyle = useAnimatedStyle(
-      () => ({
-        transform:
-          revealAmount.value === 0 ? [] : [{ translateX: dir * revealOffset * revealAmount.value }],
-        borderRadius: 32 * revealAmount.value,
-      }),
-      [revealAmount, dir, revealOffset],
-    );
-    // The revealed workspace is a rounded card inside the shell's safe frame.
-    // The rail already clears the same gutter; shrink the page rather than padding its content.
     const workspaceRevealGutter = variant === 'dashboard' && panelHost ? revealGutter : 0;
+    const pageStyle = useAnimatedStyle(() => {
+      const amount = revealAmount.value;
+      const dx = dir * revealOffset * amount;
+      // On Android the nested native stack and chat keep their measured bounds while
+      // the drawer moves. Resizing their margins here relayouts every visible row and
+      // the composer on every frame. Scale around the start edge to preserve the gutter.
+      if (compositeWorkspace) {
+        const scale =
+          1 - Math.min(1, (2 * workspaceRevealGutter) / Math.max(1, frameHeight.value)) * amount;
+        return {
+          transform: [{ translateX: dx }, { scale }],
+          borderRadius: (32 * amount) / Math.max(scale, 0.01),
+        };
+      }
+      return { transform: amount === 0 ? [] : [{ translateX: dx }], borderRadius: 32 * amount };
+    }, [revealAmount, dir, revealOffset, compositeWorkspace, workspaceRevealGutter, frameHeight]);
     const workspacePageInsets = useAnimatedStyle(
       () => ({
         marginTop: workspaceRevealGutter * revealAmount.value,
@@ -1540,6 +1552,27 @@ export function createAppShellEngine() {
       const inset = workspaceRevealGutter * revealAmount.value;
       return flowBottomBar ? { marginBottom: inset } : { top: inset, bottom: inset };
     }, [workspaceRevealGutter, revealAmount, flowBottomBar]);
+    const webReveal = Platform.OS === 'web' && revealAvailable;
+    const webAmount = isOpen ? 1 : 0;
+    const webWorkspaceInsets = webReveal
+      ? {
+          marginTop: workspaceRevealGutter * webAmount,
+          marginBottom: flowBottomBar ? 0 : workspaceRevealGutter * webAmount,
+        }
+      : null;
+    const webBarsInsets = webReveal
+      ? flowBottomBar
+        ? { marginBottom: workspaceRevealGutter * webAmount }
+        : { top: workspaceRevealGutter * webAmount, bottom: workspaceRevealGutter * webAmount }
+      : null;
+    const revealPageMotion = webReveal
+      ? {
+          transform: isOpen ? [{ translateX: dir * revealTravel }] : [],
+          ...(variant === 'feed' ? {} : { borderRadius: 32 * webAmount }),
+        }
+      : variant === 'feed'
+        ? feedPageStyle
+        : pageStyle;
     const veilStyle = useAnimatedStyle(() => ({ opacity: revealAmount.value }), [revealAmount]);
 
     const navHostWidth = navContentWidth + (canvasNavPad ? gutter : 0);
@@ -2004,8 +2037,7 @@ export function createAppShellEngine() {
               ]}
             >
               {drawerAvailable && drawerSidebar ? (
-                // The reveal frame retains its geometry while closed. Native
-                // mounts the sidebar itself for the reveal and releases it at rest.
+                // The closed frame keeps its geometry and stays out of the accessibility tree.
                 <View
                   ref={revealDrawerRef}
                   collapsable={false}
@@ -2051,15 +2083,26 @@ export function createAppShellEngine() {
                         transformOrigin: railOrigin,
                       },
                       revealTransition,
-                      railStyle,
+                      webReveal
+                        ? { opacity: webAmount, transform: [{ scale: isOpen ? 1 : 0.94 }] }
+                        : railStyle,
                     ]}
                   >
-                    {(!nativeReveal || isOpen || drawerHeld) && (
+                    {nativeReveal ? (
+                      <NativeRevealContent visible={isOpen || drawerHeld}>
+                        <SidebarSlot
+                          {...drawerSidebar}
+                          mobile
+                          surface="plain"
+                          onClose={shell.closeDrawer}
+                        />
+                      </NativeRevealContent>
+                    ) : (
                       <SidebarSlot
                         {...drawerSidebar}
                         mobile
                         surface="plain"
-                        onClose={() => requestOpen(false)}
+                        onClose={shell.closeDrawer}
                       />
                     )}
                   </Animated.View>
@@ -2081,8 +2124,13 @@ export function createAppShellEngine() {
                   },
                   revealTransition,
                   feedChromeTransition,
-                  variant === 'feed' ? feedPageStyle : pageStyle,
-                  variant === 'feed' ? feedInsetsStyle : workspacePageInsets,
+                  revealPageMotion,
+                  compositeWorkspace ? { transformOrigin: railOrigin } : null,
+                  variant === 'feed'
+                    ? webReveal
+                      ? { paddingTop: 12 * webAmount, paddingBottom: 12 * webAmount }
+                      : feedInsetsStyle
+                    : !compositeWorkspace && (webWorkspaceInsets ?? workspacePageInsets),
                 ]}
               >
                 <View
@@ -2119,7 +2167,7 @@ export function createAppShellEngine() {
                       bottom: 0,
                     },
                     revealTransition,
-                    veilStyle,
+                    webReveal ? { opacity: webAmount } : veilStyle,
                   ]}
                 >
                   <Pressable
@@ -2156,8 +2204,20 @@ export function createAppShellEngine() {
                     overflow: flowBottomBar ? 'visible' : 'hidden',
                   },
                   revealTransition,
-                  variant === 'feed' ? feedPageStyle : pageStyle,
-                  variant === 'feed' ? (flowBottomBar ? null : feedBarsStyle) : workspaceBarsInsets,
+                  revealPageMotion,
+                  compositeWorkspace
+                    ? { transformOrigin: railOrigin, top: 0, bottom: 0 }
+                    : variant === 'feed'
+                      ? flowBottomBar
+                        ? null
+                        : webReveal
+                          ? {
+                              top: 12 * webAmount,
+                              bottom: 12 * webAmount,
+                              borderRadius: 28 * webAmount,
+                            }
+                          : feedBarsStyle
+                      : (webBarsInsets ?? workspaceBarsInsets),
                 ]}
               >
                 {bars}

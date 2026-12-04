@@ -42,7 +42,7 @@ const GATED = new Set(['high', 'critical']);
 /** Where every entry below is reached from (bun.lock, 2026-12-01). */
 const TOOLING =
   'Dev, build and test tooling only: no published package of this repository ' +
-  '(@oxy.so/bloom, the language packages, bloom-text, bloom-editor, bloom-lens, bloom-data) ' +
+  '(@oxy.so/bloom, the language packages, bloom-text, bloom-editor, bloom-data) ' +
   'has it in its dependency closure, and its version floor is set upstream, not here.';
 
 /**

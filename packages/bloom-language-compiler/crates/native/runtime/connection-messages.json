@@ -1,0 +1,77 @@
+{
+  "en": {
+    "offline": "No internet connection",
+    "reconnecting": "Reconnecting…",
+    "restored": "Back online"
+  },
+  "es": {
+    "offline": "Sin conexión a internet",
+    "reconnecting": "Reconectando…",
+    "restored": "Conexión restablecida"
+  },
+  "ca": {
+    "offline": "No hi ha connexió a internet",
+    "reconnecting": "S’està tornant a connectar…",
+    "restored": "De nou en línia"
+  },
+  "de": {
+    "offline": "Keine Internetverbindung",
+    "reconnecting": "Verbindung wird wiederhergestellt…",
+    "restored": "Wieder online"
+  },
+  "fr": {
+    "offline": "Aucune connexion Internet",
+    "reconnecting": "Reconnexion…",
+    "restored": "De nouveau en ligne"
+  },
+  "it": {
+    "offline": "Nessuna connessione a Internet",
+    "reconnecting": "Riconnessione in corso…",
+    "restored": "Di nuovo online"
+  },
+  "pt": {
+    "offline": "Sem conexão com a internet",
+    "reconnecting": "Reconectando…",
+    "restored": "Conexão restabelecida"
+  },
+  "ru": {
+    "offline": "Нет подключения к интернету",
+    "reconnecting": "Переподключение…",
+    "restored": "Снова в сети"
+  },
+  "tr": {
+    "offline": "İnternet bağlantısı yok",
+    "reconnecting": "Yeniden bağlanılıyor…",
+    "restored": "Yeniden çevrimiçi"
+  },
+  "ja": {
+    "offline": "インターネットに接続されていません",
+    "reconnecting": "再接続しています…",
+    "restored": "オンラインに戻りました"
+  },
+  "zh": {
+    "offline": "无网络连接",
+    "reconnecting": "正在重新连接…",
+    "restored": "已恢复联网"
+  },
+  "ar": {
+    "offline": "لا يوجد اتصال بالإنترنت",
+    "reconnecting": "جارٍ إعادة الاتصال…",
+    "restored": "عاد الاتصال"
+  },
+  "hi": {
+    "offline": "इंटरनेट कनेक्शन नहीं है",
+    "reconnecting": "फिर से कनेक्ट हो रहा है…",
+    "restored": "फिर से ऑनलाइन"
+  },
+  "bn": {
+    "offline": "ইন্টারনেট সংযোগ নেই",
+    "reconnecting": "আবার সংযোগ করা হচ্ছে…",
+    "restored": "আবার অনলাইনে"
+  },
+  "id": {
+    "offline": "Tidak ada koneksi internet",
+    "reconnecting": "Menyambungkan ulang…",
+    "restored": "Kembali online"
+  }
+}

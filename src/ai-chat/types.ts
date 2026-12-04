@@ -339,6 +339,8 @@ export interface AiChatContainerLabels {
 }
 
 export interface AiChatContainerProps {
+  /** Use none when a child owns its own bounded scrolling viewport. */
+  scroll?: 'auto' | 'none';
   /**
    * The project crumb, after its folder glyph. Omit it for a chat that belongs
    * to no project: the breadcrumb is then the title alone, with no empty crumb
@@ -571,12 +573,14 @@ export interface AiChatShellProps {
    */
   surface?: boolean;
   /**
-   * Use true for all native safe-area edges, or "top" when bottom chrome owns the home indicator.
+   * Use true for all native safe-area edges, or "top" to inset the entire frame at the top.
+   * With "header" the surface and its underlay extend behind the camera and only header controls
+   * clear it. AiChatContainer handles its header; wrap standalone headers with AiChatHeaderInset.
    * Default false; web is unchanged. Use PageHeader safeArea={false} inside
    * this shell. BottomBar automatically excludes the bottom inset supplied
    * here; modal descendants retain the original device inset context.
    */
-  safeArea?: boolean | 'top';
+  safeArea?: boolean | 'top' | 'header';
   /**
    * What scrolls the page — `AppShell`'s contract.
    *

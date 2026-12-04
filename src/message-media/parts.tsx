@@ -1,5 +1,5 @@
 import type React from 'react';
-import { memo, useEffect } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { Pressable, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { BloomImage } from '../image';
 
@@ -24,8 +24,8 @@ import type { MessageMediaSource } from './types';
 import { useCommonMessages } from '../locale/common-messages';
 import { useMessages } from '../locale/messages';
 import { MESSAGE_MEDIA_MESSAGES } from './messages';
-import { IS_WEB } from '../styles/platform';
 import { useReducedTransparency } from '../theme/reduced-transparency';
+import { IS_WEB } from '../styles/platform';
 import { MeterRing } from '../stat-bar';
 import { useInteractionState } from '../hooks/use-interaction-state';
 
@@ -54,8 +54,30 @@ export function useMessageMediaCss(): void {
  * part of a media block opens the message menu, as holding its text does.
  */
 export function HoldPressable({ onLongPress, ...props }: PressableProps) {
-  const hold = useMessageMediaHold();
-  return <Pressable {...props} onLongPress={onLongPress ?? hold} />;
+  const inherited = useMessageMediaHold();
+  const hold = onLongPress ?? inherited;
+  const consumed = useRef(false);
+  if (!IS_WEB || !hold) return <Pressable {...props} onLongPress={hold} />;
+  return (
+    <Pressable
+      {...props}
+      onTouchStart={(event) => {
+        consumed.current = false;
+        props.onTouchStart?.(event);
+      }}
+      onLongPress={(event) => {
+        consumed.current = true;
+        hold(event);
+      }}
+      onTouchEnd={(event) => {
+        // The menu opens beneath the finger. Its backdrop must not inherit the
+        // browser's compatibility click when the original touch is released.
+        if (consumed.current) event.preventDefault();
+        consumed.current = false;
+        props.onTouchEnd?.(event);
+      }}
+    />
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -63,7 +85,9 @@ export function HoldPressable({ onLongPress, ...props }: PressableProps) {
 // ---------------------------------------------------------------------------
 
 export interface MediaPressableProps {
-  onPress?: () => void;
+  onPress?: PressableProps['onPress'];
+  /** The native browser anchor, when this pressable links to a URL on web. */
+  href?: string;
   disabled?: boolean;
   accessibilityLabel: string;
   accessibilityHint?: string;
@@ -90,6 +114,7 @@ export const MediaPressable = memo(function MediaPressable({
   accessibilityLabel,
   accessibilityHint,
   role = 'button',
+  href,
   ring,
   style,
   children,
@@ -115,6 +140,7 @@ export const MediaPressable = memo(function MediaPressable({
   return (
     <HoldPressable
       {...webDataSet({ bloomMessageMediaPressable: '' })}
+      {...(href ? { href, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } } : {})}
       role={role}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}

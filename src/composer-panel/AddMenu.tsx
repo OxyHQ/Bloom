@@ -1,3 +1,6 @@
+import { useDropdownMenu } from '../dropdown-menu/context';
+import { dismissTopFloatingSurface } from '../floating/escape-stack';
+import { IS_WEB } from '../styles/platform';
 import { useComposerButton, useComposerDropdown } from './context';
 import { COMPOSER_BUTTON_LAYOUT } from './button-layout';
 import React, { useEffect, useState } from 'react';
@@ -19,6 +22,7 @@ import type {
   ComposerPanelAddMenuRow,
   ComposerPanelLabels,
 } from './types';
+import { MenuRowCopy } from '../floating/menu-row-copy';
 import { InlineAside } from './InlineAside';
 import { usePrefersReducedMotion } from '../hooks/use-prefers-reduced-motion';
 
@@ -30,7 +34,7 @@ interface AddMenuProps {
   palette: ComposerPalette;
   groups: ReadonlyArray<ComposerPanelAddMenuGroup>;
   onSelect?: (rowId: string) => void;
-  labels: Required<ComposerPanelLabels>;
+  labels: Required<Pick<ComposerPanelLabels, 'add' | 'addMenu'>>;
   testID?: string;
 }
 
@@ -85,8 +89,9 @@ export function AddMenu({
     '--bloom-composer-ring': palette.focusRing,
   };
 
-  return (
+  const menu = (
     <D.DropdownMenu open={open} onOpenChange={setOpen}>
+      {IS_WEB && open ? <EditorMenuKeys /> : null}
       <D.DropdownMenuTrigger asChild label={labels.add}>
         <Button
           appearance={attachmentDisc ? 'solid' : 'subtle'}
@@ -116,14 +121,7 @@ export function AddMenu({
         style={{ width: ADD_PANEL_WIDTH }}
       >
         {groups.map((group, index) => {
-          const rows = group.rows.map((row) => (
-            <AddMenuRow
-              key={row.id}
-              row={row}
-              palette={palette}
-              onSelect={() => onSelect?.(row.id)}
-            />
-          ));
+          const rows = group.rows.map((row) => renderAddMenuRow(D, row, palette, onSelect));
           const Icon = group.icon;
           return (
             <React.Fragment key={group.label}>
@@ -138,9 +136,7 @@ export function AddMenu({
                     }
                     accessibilityLabel={group.label}
                   >
-                    <Text variant="body-medium" numberOfLines={1} style={{ color: palette.text }}>
-                      {group.label}
-                    </Text>
+                    {group.label}
                   </D.DropdownMenuSubTrigger>
                   <D.DropdownMenuSubContent label={group.label}>{rows}</D.DropdownMenuSubContent>
                 </D.DropdownMenuSub>
@@ -156,19 +152,25 @@ export function AddMenu({
       </D.DropdownMenuContent>
     </D.DropdownMenu>
   );
+
+  // A touch on the editor's own command should leave its selection and IME intact.
+  // React forwards events from the portaled menu to this scope as well as the trigger.
+  return IS_WEB ? (
+    <span style={{ display: 'contents' }} onPointerDownCapture={keepEditorFocus}>
+      {menu}
+    </span>
+  ) : (
+    menu
+  );
 }
 
-/** One row: its label with the description inline, after the icon (or artwork) that leads it. */
-function AddMenuRow({
-  row,
-  palette,
-  onSelect,
-}: {
-  row: ComposerPanelAddMenuRow;
-  palette: ComposerPalette;
-  onSelect: () => void;
-}) {
-  const D = useComposerDropdown();
+/** Build dropdown primitives here so Lens can read the rows before the native trigger opens. */
+function renderAddMenuRow(
+  D: ReturnType<typeof useComposerDropdown>,
+  row: ComposerPanelAddMenuRow,
+  palette: ComposerPalette,
+  onSelect: AddMenuProps['onSelect'],
+) {
   const Icon = row.icon;
   const iconSize = row.iconSize ?? 20;
   const leading = row.image ? (
@@ -184,17 +186,24 @@ function AddMenuRow({
       ) : null}
     </Text>
   );
+  const body = (
+    <MenuRowCopy title={row.label} subtitle={row.description}>
+      {text}
+    </MenuRowCopy>
+  );
+  const select = () => onSelect?.(row.id);
   const name = row.description ? `${row.label} ${row.description}` : row.label;
 
   if (row.checked === undefined) {
     return (
       <D.DropdownMenuItem
+        key={row.id}
         leading={leading}
         accessibilityLabel={name}
         disabled={row.disabled}
-        onPress={onSelect}
+        onPress={select}
       >
-        {text}
+        {body}
       </D.DropdownMenuItem>
     );
   }
@@ -202,15 +211,67 @@ function AddMenuRow({
   // label has taken its width (a long label truncates rather than pushing the state off the row).
   return (
     <D.DropdownMenuCheckboxItem
+      key={row.id}
       checked={row.checked}
-      onCheckedChange={onSelect}
+      onCheckedChange={select}
       indicatorPosition="trailing"
       leading={leading}
       accessibilityLabel={name}
       disabled={row.disabled}
       testID={`bloom-row-${row.id}`}
     >
-      {text}
+      {body}
     </D.DropdownMenuCheckboxItem>
   );
+}
+
+function keepEditorFocus(event: React.PointerEvent<HTMLSpanElement>) {
+  if (event.button !== 0 || !(event.target instanceof Element)) return;
+  const editor = event.currentTarget.ownerDocument.activeElement;
+  const dock = event.currentTarget.closest('[data-bloom-composer-dock],[data-bloom-composer-pill]');
+  if (
+    editor?.matches('textarea,input:not([type="button"]),[contenteditable="true"]') &&
+    dock?.contains(editor) &&
+    event.target.closest('button,[role^="menuitem"],[role="checkbox"],[role="radio"]')
+  )
+    event.preventDefault();
+}
+
+/** A touch leaves the IME in its editor. Route only menu keys before the editor handles them. */
+function EditorMenuKeys() {
+  const { anchorRef, focusIntent } = useDropdownMenu();
+  useEffect(() => {
+    const anchor = anchorRef.current as unknown as HTMLElement | null;
+    const dock = anchor?.closest<HTMLElement>(
+      '[data-bloom-composer-dock],[data-bloom-composer-pill]',
+    );
+    if (!dock) return;
+    const keyDown = (event: KeyboardEvent) => {
+      if (
+        event.isComposing ||
+        event.keyCode === 229 ||
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        !(event.target instanceof HTMLElement) ||
+        !event.target.matches('textarea,input,[contenteditable="true"]')
+      )
+        return;
+      if (event.key === 'Escape') {
+        if (!dismissTopFloatingSurface()) return;
+      } else if (
+        focusIntent &&
+        (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'Enter')
+      ) {
+        focusIntent.request(event.key === 'ArrowUp' ? 'last' : 'first');
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    dock.addEventListener('keydown', keyDown, true);
+    return () => dock.removeEventListener('keydown', keyDown, true);
+  }, [anchorRef, focusIntent]);
+  return null;
 }

@@ -3,6 +3,8 @@
 // emitter writes them in reverse order.
 package so.oxy.bloom.ui
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
@@ -30,14 +32,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.draw.alpha
@@ -351,6 +355,18 @@ fun Modifier.bloomClipped(clipped: Boolean = true): Modifier = if (clipped) clip
 
 fun Modifier.bloomOpacity(value: Double): Modifier = alpha(value.toFloat())
 
+enum class LiveRegion { none, polite, assertive }
+
+fun Modifier.bloomLiveRegion(value: LiveRegion): Modifier =
+  if (value == LiveRegion.none) this else semantics {
+    liveRegion = if (value == LiveRegion.polite) LiveRegionMode.Polite else LiveRegionMode.Assertive
+  }
+
+/** A fixed turn changes drawing only; the view keeps its original layout bounds. */
+fun Modifier.bloomRotation(value: Rotation): Modifier = rotate(value.degrees)
+fun Modifier.bloomRotation(value: String): Modifier =
+  bloomRotation(Rotation.valueOf(if (value.firstOrNull()?.isDigit() == true) "_$value" else value))
+
 /**
  * `.rotation(.quarter)`, `.rotationEffect(.degrees(angle), anchor: .top)`: the view turned in its
  * draw layer by `degrees` (clockwise, as SwiftUI and CSS turn), about `anchor`; its layout is the
@@ -435,6 +451,10 @@ enum class AccessibilityRole {
   button, link, header, image, text, none, checkbox, radio, tab, radiogroup, tablist, list, alert,
   progressbar, imagebutton, summary, option, listbox,
 }
+
+/** Keep decorative content visible while omitting it from the accessibility tree. */
+fun Modifier.bloomAccessibilityHidden(hidden: Boolean): Modifier =
+  if (hidden) clearAndSetSemantics { hideFromAccessibility() } else this
 
 /** The view's role, as Compose's semantics name it; a role Compose has no name for adds nothing. */
 fun Modifier.bloomRole(role: AccessibilityRole): Modifier = semantics {
@@ -552,6 +572,10 @@ object PressAnchor {
 /** Bloom's inherited `.disabled()`: a subtree's controls stop taking input. */
 val LocalDisabled = androidx.compose.runtime.compositionLocalOf { false }
 
+/** Window insets already consumed by a row outside the application content. The environment
+ * reads raw platform insets, while layout modifiers track consumption through the layout tree. */
+internal val LocalAppConsumedInsets = androidx.compose.runtime.compositionLocalOf { WindowInsets(0, 0, 0, 0) }
+
 /** The built-in environment values (`@Environment(\.disabled)`). */
 object Environment {
   val disabled: Boolean
@@ -595,7 +619,7 @@ object Environment {
     @androidx.compose.runtime.Composable get() {
       val density = androidx.compose.ui.platform.LocalDensity.current
       val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
-      val insets = androidx.compose.foundation.layout.WindowInsets.safeDrawing
+      val insets = WindowInsets.safeDrawing.exclude(LocalAppConsumedInsets.current)
       val left = insets.getLeft(density, direction) / density.density.toDouble()
       val right = insets.getRight(density, direction) / density.density.toDouble()
       val rtl = direction == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -642,7 +666,7 @@ fun interface ScrollOffset {
   fun px(): Float?
 }
 
-/** The nearest enclosing scroll's offset (a VirtualList's), for `.scrollLinked`. */
+/** The nearest enclosing ScrollView or VirtualList's vertical offset, for `.scrollLinked`. */
 val LocalScrollOffset = androidx.compose.runtime.staticCompositionLocalOf<ScrollOffset> { ScrollOffset { null } }
 
 /**

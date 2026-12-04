@@ -1,4 +1,4 @@
-import { View } from 'react-native';
+import { Surface } from '../surface/Surface';
 import { createTokenStyles } from '../theme/color-tokens';
 import { LineFitProvider } from '../typography/LineFitProvider';
 import type { AgentReplyBubbleProps } from './types';
@@ -27,8 +27,8 @@ export function AgentReplyBubble({
   const themed = useStyles();
   const vertical = Math.max(0, INSET - (text.lineHeight - text.fontSize) / 2);
   return (
-    <View style={[themed.bubble, { paddingVertical: vertical }, style]}>
+    <Surface backdrop="surface" style={[themed.bubble, { paddingVertical: vertical }, style]}>
       <LineFitProvider width={lineFitWidth}>{children}</LineFitProvider>
-    </View>
+    </Surface>
   );
 }

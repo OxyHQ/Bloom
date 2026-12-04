@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -62,7 +64,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
@@ -94,6 +95,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.platform.LocalDensity
 import so.oxy.bloom.std.Binding
 import so.oxy.bloom.std.Identifiable
 
@@ -361,16 +364,19 @@ fun ScrollView(
   val chrome = LocalChromeInsets.current
   val scrolled = rememberScrollState()
   // The screen's header reads the page's scroll (its `.scrollEdge`): the first scroll claims it.
-  SpeakForScreen(remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }, null)
-  Column(modifier.fillMaxSize().verticalScroll(scrolled)) {
-    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top - chrome.underlay))
-    Column(
-      Modifier.fillMaxWidth().then(contentModifier),
-      verticalArrangement = Arrangement.spacedBy(contentSpacing),
-      horizontalAlignment = across,
-      content = content,
-    )
-    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.bottom))
+  val offset = remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }
+  SpeakForScreen(offset, null)
+  androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
+    Column(modifier.fillMaxSize().verticalScroll(scrolled)) {
+      androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top - chrome.underlay))
+      Column(
+        Modifier.fillMaxWidth().then(contentModifier),
+        verticalArrangement = Arrangement.spacedBy(contentSpacing),
+        horizontalAlignment = across,
+        content = content,
+      )
+      androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.bottom))
+    }
   }
 }
 
@@ -632,6 +638,7 @@ class VirtualListRow<T>(val item: T, val index: Long)
  * the face's ascent and descent plus its padding), unless `.leading()` sets it. A set line
  * height is every line's whole height, as React Native draws it.
  */
+@Composable
 internal fun textStyleOf(
   font: androidx.compose.ui.text.TextStyle,
   leading: androidx.compose.ui.unit.TextUnit,
@@ -640,6 +647,13 @@ internal fun textStyleOf(
   var style = Font.body.merge(font)
   if (font.lineHeight == unspecified) style = style.copy(lineHeight = unspecified)
   if (leading != unspecified) style = style.copy(lineHeight = leading)
+  // Compose otherwise scales the sp ratio between line height and font size.
+  // Android scales them independently on its nonlinear accessibility curve.
+  if (style.lineHeight.isSp && style.fontSize.isSp && style.fontSize.value > 0f) {
+    val density = LocalDensity.current
+    val relative = with(density) { (style.lineHeight.toPx() / style.fontSize.toPx()).em }
+    style = style.copy(lineHeight = relative)
+  }
   style = if (style.lineHeight == unspecified) {
     @Suppress("DEPRECATION")
     style.copy(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true))
@@ -1268,11 +1282,11 @@ fun BloomSpinner(diameter: androidx.compose.ui.unit.Dp, color: Color, modifier: 
 fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary, modifier: Modifier = Modifier) {
   val on = isOn.get()
   val track by animateColorAsState(if (on) tint.color else Colors.mutedFill, label = "track")
-  val thumb by animateDpAsState(if (on) 22.dp else 2.dp, label = "thumb")
+  val thumb by animateDpAsState(if (on) 20.dp else 2.dp, label = "thumb")
   Box(
     modifier
-      .size(width = 48.dp, height = 28.dp)
-      .clip(RoundedCornerShape(14.dp))
+      .size(width = 44.dp, height = 26.dp)
+      .clip(RoundedCornerShape(13.dp))
       .background(track)
       .toggleable(
         value = on,
@@ -1283,7 +1297,7 @@ fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary
       )
       .semantics { contentDescription = label },
   ) {
-    Box(Modifier.offset(x = thumb, y = 2.dp).size(24.dp).clip(CircleShape).background(Colors.white))
+    Box(Modifier.offset(x = thumb, y = 2.dp).size(22.dp).clip(CircleShape).background(Colors.white))
   }
 }
 
@@ -1302,11 +1316,12 @@ fun Button(
   // `.linkTone(…)`: a plain button drawn as a link.
   linkTone: LinkTone? = null,
   modifier: Modifier = Modifier,
+  shape: ButtonShape = ButtonShape.pill,
 ) {
   val (font, weight) = buttonType(size)
   Button(
     content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight))) },
-    onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, linkTone = linkTone, modifier = modifier,
+    onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, linkTone = linkTone, modifier = modifier, shape = shape,
   )
 }
 
@@ -1361,6 +1376,7 @@ fun Button(
   // high, no side padding (a circle at the pill's radius), the glyph at the icon button's size.
   iconOnly: Boolean = false,
   modifier: Modifier = Modifier,
+  shape: ButtonShape = ButtonShape.pill,
 ) {
   val named = if (label == null) modifier else modifier.semantics { contentDescription = label }
   // In a floating header or a button group: Bloom's floating control (its island of glass, or
@@ -1409,25 +1425,31 @@ fun Button(
   // Every style but plain paints through the material, as Button's SurfacePaint does: the body and
   // the native edge; the glass styles are glass (regular, or tinted by the button's tone), pressed
   // with the lens engine's jelly.
-  val shape = RoundedCornerShape(h / 2)
+  val outline = RoundedCornerShape(h / 2)
+  val square = iconOnly || shape == ButtonShape.circle
+  val geometry = when {
+    square -> Modifier.size(h)
+    shape == ButtonShape.fit -> Modifier.height(h).widthIn(min = h)
+    else -> Modifier.height(h)
+  }
   val material = when (style) {
     // A plain button has no surface: on, its fill is the tone's wash alone.
-    ButtonStyle.plain -> if (on) Modifier.background(bg, shape) else Modifier
+    ButtonStyle.plain -> if (on) Modifier.background(bg, outline) else Modifier
     ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive(), h / 2)
     ButtonStyle.glassProminent -> Modifier.bloomGlass(GlassValue.regular.tint(tint.color).interactive(), h / 2)
-    ButtonStyle.outline -> Modifier.bloomMaterial(shape, fill = null).border(1.dp, Colors.border, shape)
-    else -> Modifier.bloomMaterial(shape, bg)
+    ButtonStyle.outline -> Modifier.bloomMaterial(outline, fill = null).border(1.dp, Colors.border, outline)
+    else -> Modifier.bloomMaterial(outline, bg)
   }
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
-    named.height(h).then(if (iconOnly) Modifier.width(h) else Modifier).then(material).then(if (on && glassy(style)) Modifier.background(bg, shape) else Modifier)
-      .clip(shape).clickable(enabled = !loading, interactionSource = null, indication = null) {
+    named.then(geometry).then(material).then(if (on && glassy(style)) Modifier.background(bg, outline) else Modifier)
+      .clip(outline).clickable(enabled = !loading, interactionSource = null, indication = null) {
         onPress()
         trigger?.invoke()
       }
       .semantics { if (loading) stateDescription = "busy" }
       .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier)
-      .padding(horizontal = if (iconOnly) 0.dp else padX),
+      .padding(horizontal = if (square) 0.dp else padX),
     contentAlignment = Alignment.Center,
   ) {
     val color = foreground ?: fg
@@ -1623,13 +1645,14 @@ fun GroupedSectionItem(
   destructive: Boolean = false,
   onPress: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
+  disabled: Boolean = false,
 ) {
   val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
   val press = if (onPress != null) {
     Modifier
       .graphicsLayer { alpha = if (pressed) 0.6f else 1f }
-      .clickable(interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onPress)
+      .clickable(enabled = !disabled, interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onPress)
   } else Modifier
   val titleStyle = textStyleOf(Font.bodyMedium.copy(fontSize = 15.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
     .copy(color = if (destructive) Colors.error else Colors.foreground, fontFamily = BloomFonts.sans())
@@ -1660,24 +1683,38 @@ fun GroupedSectionItem(
     }
   }
   val box = modifier.fillMaxWidth().then(press).sizeIn(minHeight = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp)
-  if (wrapControl) {
-    // `flexWrap: wrap`, `rowGap: 8`: the control stays beside the text while the text keeps at
-    // least 140, else it wraps under it.
-    androidx.compose.foundation.layout.FlowRow(
-      box,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
-      itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-      lead()
-      text(Modifier.weight(1f).sizeIn(minWidth = 140.dp))
-      tail()
-    }
-  } else {
-    Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      lead()
-      text(Modifier.weight(1f))
-      tail()
+  val hasControl = !value.isNullOrEmpty() || trailing != null || hasChevron
+  Layout(modifier = box, content = {
+    text(Modifier)
+    lead()
+    if (hasControl) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { tail() }
+  }) { children, constraints ->
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val gap = 12.dp.roundToPx()
+    val leading = if (leadingView != null) children[1].measure(loose) else null
+    val inset = if (leading == null) 0 else leading.width + gap
+    val control = if (hasControl) children.last().measure(loose) else null
+    val end = if (control == null) 0 else control.width + gap
+    val wraps = wrapControl && control != null && constraints.hasBoundedWidth &&
+      constraints.maxWidth - inset - end < 140.dp.roundToPx()
+    val textWidth = if (constraints.hasBoundedWidth)
+      (constraints.maxWidth - inset - if (wraps) 0 else end).coerceAtLeast(0) else constraints.maxWidth
+    val text = children.first().measure(loose.copy(
+      minWidth = if (constraints.hasBoundedWidth) textWidth else 0, maxWidth = textWidth,
+    ))
+    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(constraints.minWidth, inset + text.width + end)
+    val labelHeight = maxOf(leading?.height ?: 0, text.height)
+    val rowGap = if (wraps) Space.sm.roundToPx() else 0
+    val contentHeight = if (wraps) labelHeight + rowGap + control!!.height else maxOf(labelHeight, control?.height ?: 0)
+    val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(width, height) {
+      val firstHeight = if (wraps) labelHeight else height
+      if (leading != null) leading.placeRelative(0, (firstHeight - leading.height) / 2)
+      text.placeRelative(inset, (firstHeight - text.height) / 2)
+      if (control != null) {
+        if (wraps) control.placeRelative(0, labelHeight + rowGap)
+        else control.placeRelative(width - control.width, (height - control.height) / 2)
+      }
     }
   }
 }

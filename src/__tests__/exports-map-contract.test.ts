@@ -40,6 +40,7 @@ const exportsMap = pkg.exports;
 const STRING_ENTRIES = [
   './design-tokens/theme.css',
   './design-tokens/tokens.json',
+  './message-media/MessageLinkContent.bloom',
   './package.json',
   './app.plugin.js',
 ];

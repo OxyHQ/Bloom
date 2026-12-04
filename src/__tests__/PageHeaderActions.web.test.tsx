@@ -257,3 +257,42 @@ it('keeps search actions reachable while compact search replaces ordinary action
   act(() => cancelButton.click());
   expect(cancel).toHaveBeenCalledTimes(1);
 });
+
+it('measures leading controls in the browser resize delivery, outside a navigation render', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver');
+  const observed = new Map<Element, () => void>();
+  class Observer {
+    constructor(private callback: () => void) {}
+    observe(element: Element) {
+      observed.set(element, this.callback);
+    }
+    disconnect() {}
+    unobserve(element: Element) {
+      observed.delete(element);
+    }
+  }
+  Object.defineProperty(globalThis, 'ResizeObserver', { configurable: true, value: Observer });
+  const rect = jest.spyOn(Element.prototype, 'getBoundingClientRect');
+  try {
+    mount(
+      <PageHeader
+        scrim="none"
+        title="Conversations"
+        titleAlign="start"
+        leading={<button>Navigation</button>}
+      />,
+    );
+    const first = container.querySelector(
+      '[data-bloom-page-header-start] > :not([data-bloom-page-header-title-block])',
+    )!;
+    expect(first).toBeTruthy();
+    expect(observed.has(first)).toBe(true);
+    expect(rect.mock.contexts).not.toContain(first);
+    act(() => observed.get(first)!());
+    expect(rect.mock.contexts).toContain(first);
+  } finally {
+    rect.mockRestore();
+    if (descriptor) Object.defineProperty(globalThis, 'ResizeObserver', descriptor);
+    else Reflect.deleteProperty(globalThis, 'ResizeObserver');
+  }
+});

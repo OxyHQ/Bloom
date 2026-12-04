@@ -234,6 +234,15 @@ export function m$grow(node: Node, v: Value<number | string> = 1): BloomElement 
   return e;
 }
 
+/** Width divided by height, just as on React Native and Compose. */
+export function m$aspectRatio(node: Node, value: Value<number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (ratio) => ({
+    'aspect-ratio': Number.isFinite(ratio) && ratio > 0 ? String(ratio) : undefined,
+  }));
+  return e;
+}
+
 export function m$shrink(node: Node, v: Value<number | string> = 1): BloomElement {
   const e = element(node);
   bindStyle(e, v, (s) => ({
@@ -394,7 +403,8 @@ export function m$hidden(node: Node, v: Value<boolean> = true): BloomElement {
 // ---- type --------------------------------------------------------------------------
 
 /**
- * `.font(.md)` (a size), `.font("14")`. Its own size, and the size a text inside it takes
+ * `.font(.md)` (a size), `.font("14")`, or a semantic type ramp such as `.font(.body)`.
+ * A size applies here and flows to a text inside it
  * (`--bl-text-size`, which `.bl-text` reads): a stack's size reaches its texts, as the React
  * path's environment hands it down, and a text's own wins.
  */
@@ -405,15 +415,38 @@ export function m$font(node: Node, v: Value<string | number>): BloomElement {
       typeof f === 'number'
         ? f
         : (tokens.fontSize[f] ?? (/^\d+(\.\d+)?$/.test(f) ? Number(f) : undefined));
+    if (typeof f === 'string' && tokens.fontRoles.has(f)) e.dataset.blFont = f;
+    else delete e.dataset.blFont;
     const size = t === undefined ? undefined : px(t);
     return { 'font-size': size, '--bl-text-size': size };
   });
   return e;
 }
 
+/** Tailwind-style tracking tokens are fractions of the current font size. */
+export function m$tracking(node: Node, value: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (name) => {
+    const ratio = tokens.tracking[name];
+    const tracking = ratio === undefined ? undefined : `${ratio}em`;
+    return { 'letter-spacing': tracking, '--bl-text-tracking': tracking };
+  });
+  return e;
+}
+
+export function m$textCase(node: Node, value: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (textCase) => ({ 'text-transform': textCase }));
+  return e;
+}
+
 export function m$weight(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
-  bindStyle(e, v, (w) => ({ 'font-weight': String(tokens.weight[w] ?? w) }));
+  bindStyle(e, v, (w) => {
+    e.dataset.blWeight = w;
+    const weight = String(tokens.weight[w] ?? w);
+    return { 'font-weight': weight, '--bl-text-weight': weight };
+  });
   return e;
 }
 
@@ -424,6 +457,20 @@ export function m$leading(node: Node, v: Value<string | number>): BloomElement {
     const leading = String(typeof l === 'number' ? `${l}px` : (tokens.leading[l] ?? l));
     return { 'line-height': leading, '--bl-text-leading': leading };
   });
+  return e;
+}
+
+/** Alignment is logical for start/end so it follows the writing direction. */
+export function m$textAlign(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (align) => ({ 'text-align': align }));
+  return e;
+}
+
+/** Keep a timer or a counter stable as digits change in a proportional face. */
+export function m$monospacedDigit(node: Node): BloomElement {
+  const e = element(node);
+  e.style.fontVariantNumeric = 'tabular-nums';
   return e;
 }
 
@@ -604,6 +651,15 @@ export function m$liveRegion(node: Node, v: Value<string> = 'polite'): BloomElem
   return e;
 }
 
+export function m$accessibilityHidden(node: Node, value: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bind(value, (hidden) => {
+    if (hidden) e.setAttribute('aria-hidden', 'true');
+    else e.removeAttribute('aria-hidden');
+  });
+  return e;
+}
+
 export function m$testID(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
   if (ownCall(e, 'testID', [v])) return e;
@@ -642,6 +698,7 @@ export const m$value = /* @__PURE__ */ ownModifier('value');
 export const m$chevron = /* @__PURE__ */ ownModifier('chevron');
 export const m$trailing = /* @__PURE__ */ ownModifier('trailing');
 export const m$wrapControl = /* @__PURE__ */ ownModifier('wrapControl');
+export const m$separator = /* @__PURE__ */ ownModifier('separator');
 export const m$size = /* @__PURE__ */ ownModifier('size');
 /**
  * `.controlSize()` sets the size every control inside takes when it names none: the compiler
@@ -675,3 +732,25 @@ export const m$selection = /* @__PURE__ */ ownModifier('selection');
 export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
 export const m$message = /* @__PURE__ */ ownModifier('message');
 export const m$buttons = /* @__PURE__ */ ownModifier('buttons');
+
+// A text field's and a search's own (`TextField`, `SecureField`, `Search`).
+export const m$multiline = /* @__PURE__ */ ownModifier('multiline');
+export const m$placeholder = /* @__PURE__ */ ownModifier('placeholder');
+export const m$invalid = /* @__PURE__ */ ownModifier('invalid');
+export const m$revealable = /* @__PURE__ */ ownModifier('revealable');
+export const m$prefix = /* @__PURE__ */ ownModifier('prefix');
+export const m$suffix = /* @__PURE__ */ ownModifier('suffix');
+export const m$trailingIcon = /* @__PURE__ */ ownModifier('trailingIcon');
+export const m$keyboard = /* @__PURE__ */ ownModifier('keyboard');
+export const m$inputMode = /* @__PURE__ */ ownModifier('inputMode');
+export const m$autocapitalize = /* @__PURE__ */ ownModifier('autocapitalize');
+export const m$autocorrect = /* @__PURE__ */ ownModifier('autocorrect');
+export const m$contentType = /* @__PURE__ */ ownModifier('contentType');
+export const m$textContentType = /* @__PURE__ */ ownModifier('textContentType');
+export const m$submitLabel = /* @__PURE__ */ ownModifier('submitLabel');
+export const m$onSubmit = /* @__PURE__ */ ownModifier('onSubmit');
+export const m$autoFocus = /* @__PURE__ */ ownModifier('autoFocus');
+export const m$maxLength = /* @__PURE__ */ ownModifier('maxLength');
+export const m$focused = /* @__PURE__ */ ownModifier('focused');
+export const m$editable = /* @__PURE__ */ ownModifier('editable');
+export const m$onClearText = /* @__PURE__ */ ownModifier('onClearText');

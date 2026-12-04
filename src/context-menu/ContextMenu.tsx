@@ -221,6 +221,21 @@ export function ContextMenuTrigger({
   // trigger (a code block in a chat turn) from ever scrolling.
   const trigger = (
     <TriggerSlot
+      renderSurface={
+        lens && getNativeLens()
+          ? (control) => (
+              <LensTrigger
+                lens={lens}
+                opensOnTap={false}
+                triggerLens={false}
+                tone="neutral"
+                fillAnchor
+              >
+                {control}
+              </LensTrigger>
+            )
+          : undefined
+      }
       asChild
       anchorRef={menu.triggerRef}
       onPointerDown={onPointerDown}
@@ -259,13 +274,7 @@ export function ContextMenuTrigger({
   );
   return (
     <ContextMenuHold.Provider value={disabled ? undefined : openFromTrigger}>
-      {lens && getNativeLens() ? (
-        <LensTrigger lens={lens} opensOnTap={false} triggerLens={false} tone="neutral">
-          {trigger}
-        </LensTrigger>
-      ) : (
-        trigger
-      )}
+      {trigger}
     </ContextMenuHold.Provider>
   );
 }

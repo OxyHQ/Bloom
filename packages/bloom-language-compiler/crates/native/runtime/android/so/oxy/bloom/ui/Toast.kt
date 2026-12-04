@@ -291,7 +291,7 @@ private fun ToastCard(entry: ToastEntry, contentVisible: Boolean) {
     else -> null
   }
   val sans = BloomFonts.sans()
-  fun style(ramp: TextStyle, color: Color) =
+  @Composable fun style(ramp: TextStyle, color: Color) =
     textStyleOf(ramp, TextUnit.Unspecified).copy(color = color, fontFamily = sans)
   Row(
     Modifier

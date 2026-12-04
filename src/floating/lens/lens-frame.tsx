@@ -1,7 +1,7 @@
 /**
  * The one material decision for every Bloom control the lens can draw (a Button, a Button.Group, a
  * Surface, a BlurIsland, the tab bar). Where the device has the native lens (Android
- * 33+ with `@oxy.so/bloom-lens`), the control asks for it and it is not inside a lens base or a
+ * 33+ with `@oxy.so/bloom/lens`), the control asks for it and it is not inside a lens base or a
  * separate window (a Dialog, a BottomSheet), the lens base draws the material (the fill, tinted,
  * its shadow and light), springs under the finger and runs on the UI thread; the control only draws
  * its content and handles the press. Everywhere else (the web, iOS, Android without the lens or
@@ -155,12 +155,21 @@ export function withLens(frame: LensFrame, control: ReactElement, look: LensLook
 }
 
 interface LensButtonHostProps extends LensLook {
+  openOnTap?: boolean;
   style?: ViewStyle;
   children: ReactElement;
 }
 
 /** The lens base around a control its frame put on the lens (`withLens`). */
-function LensButtonHost({ tint, radius, jelly, floating, style, children }: LensButtonHostProps) {
+export function LensButtonHost({
+  tint,
+  radius,
+  jelly,
+  floating,
+  openOnTap,
+  style,
+  children,
+}: LensButtonHostProps) {
   const theme = useTheme();
   const inFloatingRegion = useInFloatingRegion();
   const backing = useSurfaceFillForSnapshot(theme, useSurfaceSnapshot());
@@ -184,6 +193,7 @@ function LensButtonHost({ tint, radius, jelly, floating, style, children }: Lens
       colorScheme={theme.isDark ? 'dark' : 'light'}
       cornerRadius={radius}
       config={config}
+      openOnTap={openOnTap}
       restBackdrop={floating || inFloatingRegion ? undefined : backing}
       style={[HOST, style]}
     >

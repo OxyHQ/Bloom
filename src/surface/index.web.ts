@@ -5,3 +5,4 @@
 
 export { Surface } from './Surface.web';
 export type { SurfaceProps } from './types';
+export { getAppleLens } from './apple-lens';

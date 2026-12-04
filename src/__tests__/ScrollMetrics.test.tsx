@@ -91,7 +91,13 @@ it('coordinates header and footer endpoints, while keeping default and explicit 
     // The Jest animation mock evaluates on render; this only drives the test clock.
     return (
       <>
-        <PageHeader testID={`header`} title={String(revision)} scrim="auto" safeArea={false} />
+        <PageHeader
+          testID="header"
+          scrimColor="#ffffff"
+          title={String(revision)}
+          scrim="auto"
+          safeArea={false}
+        />
         <PageFooter
           testID="footer"
           scrim="auto"

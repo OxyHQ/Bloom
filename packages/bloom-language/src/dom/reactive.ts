@@ -30,6 +30,10 @@ interface Computation {
 
 /** What a mount gives every node under it. */
 export interface Context {
+  /** The embedded view's active palette, also inherited by its detached controls. */
+  readonly palette?: Getter<string>;
+  /** Ask the app palette for the button variant this view actually displays. */
+  readonly buttonPaint?: (style: string, tone: string) => void;
   /** The React host that mounted the view (`react.ts`, `/dom/react`), which draws its TS components. */
   readonly react?: ReactHost;
   /** The environment values set above (`$provide`, `environment.ts`), by name. */
@@ -38,6 +42,10 @@ export interface Context {
 
 /** What a React host does for the DOM views it mounted: their TS components, through portals. */
 export interface ReactHost {
+  /** A TSX child supplied to a compiled View parameter. The standalone renderer has no React peer. */
+  readonly element?: (
+    child: unknown,
+  ) => { component: unknown; props: Record<string, unknown> } | undefined;
   /** Draws `component` with `props` into `target`; returns its update and its removal. */
   portal(
     target: Element,

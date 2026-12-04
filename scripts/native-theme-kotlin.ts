@@ -11,7 +11,6 @@ import spec from '../packages/bloom-language/spec/language.json';
 import { APP_COLOR_NAMES, APP_COLOR_PRESETS } from '../src/theme/color-presets';
 import { getResolvedTokens } from '../src/theme/token-registry';
 import { resolvedColorToHex } from '../src/design-tokens/tokens-json';
-import { NATIVE_SURFACE_EDGE } from '../src/surface/native-edge';
 
 /** Where the generated file lives, relative to the repository root. */
 export const KOTLIN_THEME_PATH =
@@ -237,14 +236,8 @@ function float(n: number): string {
   return `${Number.isInteger(n) ? `${n}.0` : `${n}`}f`;
 }
 
-/**
- * Bloom's material, from its two sources: the native edge Surface draws (`NATIVE_SURFACE_EDGE`,
- * src/surface/shared.ts) and the spec's glass materials (`spec.glass`) and tint opacities
- * (`spec.scales.glassOpacity`). The runtime's `BloomMaterial` draws through them.
- */
+/** The language's material and tint values from its shared specification. */
 function materialSpec(): string {
-  const edge = (e: { rimLine: number; sheen: { reach: number; blur: number; gain: number } }) =>
-    `MaterialEdge(rimLine = ${float(e.rimLine)}, sheenReach = ${float(e.sheen.reach)}, sheenBlur = ${float(e.sheen.blur)}, sheenGain = ${float(e.sheen.gain)})`;
   type Glass = {
     sheen: boolean;
     fill: string | null;
@@ -258,16 +251,6 @@ function materialSpec(): string {
   const opacity = spec.scales.glassOpacity as unknown as Record<string, number>;
   const opacities = Object.entries(opacity).filter(([k]) => !k.startsWith('$'));
   return [
-    "/** The native edge: the rim's 1px lines and the sheen's two inset shadows (Surface's `NATIVE_SURFACE_EDGE`), in dp. */",
-    '@Immutable',
-    'class MaterialEdge(val rimLine: Float, val sheenReach: Float, val sheenBlur: Float, val sheenGain: Float)',
-    '',
-    '/** The edge of each scheme. */',
-    'object MaterialEdges {',
-    `  val light = ${edge(NATIVE_SURFACE_EDGE.light)}`,
-    `  val dark = ${edge(NATIVE_SURFACE_EDGE.dark)}`,
-    '}',
-    '',
     "/** A glass tint's opacity (`spec.scales.glassOpacity`). */",
     `enum class GlassOpacity(val value: Float) { ${opacities.map(([k, v]) => `${tokenName(k)}(${float(v)})`).join(', ')} }`,
     '',
@@ -403,6 +386,12 @@ export function renderBloomThemeKotlin(): string {
       '  val infinite: Dp = full',
     ]),
     dpEnum('IconSize', "An icon's size (`spec.scales.iconSize`).", scales.iconSize ?? {}),
+    '/** A fixed turn in degrees about the visual centre (spec.scales.rotation). */',
+    `enum class Rotation(val degrees: Float) { ${Object.entries(scales.rotation ?? {})
+      .filter(([, degrees]) => typeof degrees === 'number')
+      .map(([name, degrees]) => `${tokenName(name)}(${degrees}f)`)
+      .join(', ')} }`,
+    '',
     dpEnum('AvatarSize', "An avatar's size (`spec.scales.avatarSize`).", scales.avatarSize ?? {}),
     fontObject(),
     textAndLineScales(spec.scales as unknown as Record<string, Record<string, unknown>>),

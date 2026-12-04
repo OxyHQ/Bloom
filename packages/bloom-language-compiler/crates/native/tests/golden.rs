@@ -81,8 +81,10 @@ fn emit(case: &Path) -> String {
             text
         }
     };
+    let canonical = root.canonicalize().expect("package root");
     let _ = std::fs::remove_dir_all(&root);
-    text.replace(&root.to_string_lossy().into_owned(), "<package>")
+    text.replace(canonical.to_string_lossy().as_ref(), "<package>")
+        .replace(root.to_string_lossy().as_ref(), "<package>")
         .replace(&format!("bloom-native-golden-{}-{call}-", std::process::id()), "")
 }
 

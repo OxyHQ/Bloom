@@ -212,6 +212,8 @@ export interface CallScreenProps extends CallSurfaceProps {
   backdrop?: ReactNode;
   /** The host conversation's header, including its identity and navigation actions. */
   header?: ReactNode;
+  /** The status and controls below the immersive voice header. Occupies its remaining safe area. */
+  voiceBody?: ReactNode;
   /** A live identity visual (e.g. an animated character) in place of the source avatar. */
   avatarSlot?: ReactNode;
   /** Additional information below the current call status, announced when it changes. */

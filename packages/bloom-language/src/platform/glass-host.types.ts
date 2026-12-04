@@ -38,7 +38,6 @@ export interface GlassMember {
 
 /**
  * The platform's own glass, or `null` where the platform has none here (the
- * web, an Android without the lens, an iOS without `expo-glass-effect` or
- * `expo-blur`): the view then draws Bloom's `Surface`, as it always has.
+ * web, an Android without the lens, an Apple OS without Liquid Glass): Bloom paints its ordinary solid surface.
  */
 export type PlatformGlass = ComponentType<GlassHostProps> | null;

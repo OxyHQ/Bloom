@@ -1,0 +1,16 @@
+<!-- Generated from RecordingMeter.bloom. Do not edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="17.5dp" android:height="15dp" android:viewportWidth="17.5" android:viewportHeight="15">
+  <group android:name="band0" android:pivotY="7.5" android:scaleY="0.7">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M0,4.75a1.25,1.25 0 0,1 2.5,0 V10.25a1.25,1.25 0 0,1 -2.5,0 Z" />
+  </group>
+  <group android:name="band1" android:pivotY="7.5" android:scaleY="0.7">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M5,1.25a1.25,1.25 0 0,1 2.5,0 V13.75a1.25,1.25 0 0,1 -2.5,0 Z" />
+  </group>
+  <group android:name="band2" android:pivotY="7.5" android:scaleY="0.7">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M10,3.25a1.25,1.25 0 0,1 2.5,0 V11.75a1.25,1.25 0 0,1 -2.5,0 Z" />
+  </group>
+  <group android:name="band3" android:pivotY="7.5" android:scaleY="0.7">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M15,1.75a1.25,1.25 0 0,1 2.5,0 V13.25a1.25,1.25 0 0,1 -2.5,0 Z" />
+  </group>
+</vector>

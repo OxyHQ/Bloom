@@ -804,6 +804,78 @@
     "verification": "Native-renderer and DOM web suites verify default md, nearest xs, nested lg over xs, explicit lg over xs, ordinary wrappers and an actual portal for both controls; physical geometry, assistive-technology behavior and device accessibility remain pending. These parts own no submenu",
     "parts": ["src/checkbox/Checkbox.tsx#Checkbox", "src/switch/Switch.tsx#Switch"]
   },
+  "geometry-contexts": {
+    "status": "context-only",
+    "reason": "These React contexts and providers publish data to their descendants. The theme and scope carry paint and control preferences, settings carries header state and actions, Lens carries a base handle or cover fill, and LineFit carries the available text width and paragraph renderer. None of these declarations draws or sizes a control.",
+    "evidence": [
+      "src/lens/base.tsx",
+      "src/settings-modal/page-actions.tsx",
+      "src/theme/color-scope/context.ts",
+      "src/theme/context.ts",
+      "src/typography/LineFitProvider.tsx"
+    ],
+    "verification": "Source inspection of every declaration and both public routes. Geometry belongs to the consuming component.",
+    "parts": [
+      "src/lens/base.tsx#LensBaseContext",
+      "src/lens/base.tsx#LensCover",
+      "src/settings-modal/page-actions.tsx#SettingsHeaderPresentationContext",
+      "src/settings-modal/page-actions.tsx#SettingsPageActionsContext",
+      "src/theme/color-scope/context.ts#ThemeScopeContext",
+      "src/theme/context.ts#BloomThemeContext",
+      "src/typography/LineFitProvider.tsx#LineFitProvider"
+    ]
+  },
+  "ai-chat-header-inset": {
+    "status": "independent-scale",
+    "reason": "The chat header adds the remaining top safe-area inset once and reports it as consumed to descendants. The device and its enclosing shell supply that geometry.",
+    "evidence": [
+      "src/ai-chat/AiChatHeaderInset.tsx",
+      "src/layout/safe-area-ownership.ts",
+      "src/__tests__/AppShellSafeAreaOwnership.test.tsx"
+    ],
+    "verification": "Verified the safe-area branch and pass-through on both public routes. The shell ownership suite covers nested inset consumption.",
+    "parts": ["src/ai-chat/AiChatHeaderInset.tsx#AiChatHeaderInset"]
+  },
+  "suggestion-deck-layout": {
+    "status": "independent-scale",
+    "reason": "The deck positions its cover and expanded cards using the viewport, measured text and scroll offset. A consumer may provide heading, summary and action content; the deck preserves those controls’ own sizing contracts.",
+    "evidence": [
+      "src/suggestion-stack/SuggestionStack.tsx",
+      "src/suggestion-stack/SuggestionStack.web.tsx",
+      "src/suggestion-stack/motion.ts",
+      "src/suggestion-stack/types.ts",
+      "src/__tests__/SuggestionStack.test.tsx",
+      "docs/suggestion-stack.mdx"
+    ],
+    "verification": "Reviewed the native and web declarations and the shared scroll geometry. The deck contract exposes a top inset and content renderers.",
+    "parts": ["src/suggestion-stack/SuggestionStack.tsx#SuggestionStack"]
+  },
+  "lens-controls": {
+    "status": "pending",
+    "reason": "The Lens host and compound menu declarations describe the anchor, rows, labels, icons and submenus. Android converts this model into its window and trigger geometry. These public parts still need individual tests for control-size inheritance and explicit overrides.",
+    "evidence": [
+      "src/lens/base.tsx",
+      "src/lens/menu/components/menu/index.ts",
+      "src/lens/menu/utils/parse-menu-item.util.ts",
+      "docs/lens.mdx"
+    ],
+    "verification": "Source identities, namespace aliases and platform routes checked. Native menu behavior does not establish size-contract coverage.",
+    "parts": [
+      "src/lens/base.tsx#LensBase",
+      "src/lens/menu/components/menu-action-row/menu-action-row.tsx#MenuActionRow",
+      "src/lens/menu/components/menu-content/menu-content.tsx#MenuContent",
+      "src/lens/menu/components/menu-item/index.ts#MenuItem",
+      "src/lens/menu/components/menu-item/menu-item-icon.tsx#MenuItemIcon",
+      "src/lens/menu/components/menu-item/menu-item-subtitle.tsx#MenuItemSubtitle",
+      "src/lens/menu/components/menu-item/menu-item-title.tsx#MenuItemTitle",
+      "src/lens/menu/components/menu-label/menu-label.tsx#MenuLabel",
+      "src/lens/menu/components/menu-separator/menu-separator.tsx#MenuSeparator",
+      "src/lens/menu/components/menu-submenu/menu-submenu.tsx#MenuSubmenu",
+      "src/lens/menu/components/menu-trigger-button/menu-trigger-button.tsx#MenuTriggerButton",
+      "src/lens/menu/components/menu-trigger/menu-trigger.tsx#MenuTrigger",
+      "src/lens/menu/components/menu/index.ts#Menu"
+    ]
+  },
   "pending": {
     "status": "pending",
     "reason": "Public React identity and prop vocabulary are enumerated, but per-part applicability/delegation and complete runtime matrix have not yet been audited. Family hook imports and transitive reachability grant no conformance.",

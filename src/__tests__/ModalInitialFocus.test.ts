@@ -1,5 +1,9 @@
 /** @jest-environment jsdom */
-import { initialFocusWithin, tabbablesWithin } from '../overlay/modal-keyboard';
+import {
+  firstTabbableWithin,
+  initialFocusWithin,
+  tabbablesWithin,
+} from '../overlay/modal-keyboard';
 function rect(top: number, height: number) {
   return {
     top,
@@ -39,4 +43,22 @@ it('uses the panel when all controls lie outside its viewport and leaves normal 
   expect(initialFocusWithin(panel)).toBe(panel);
   button.getBoundingClientRect = () => rect(300, 48);
   expect(initialFocusWithin(panel)).toBe(button);
+});
+
+it('stops reading styles after finding the first available drawer control', () => {
+  const panel = document.createElement('div');
+  const hidden = document.createElement('button');
+  hidden.hidden = true;
+  const opener = document.createElement('button');
+  const later = document.createElement('button');
+  panel.append(hidden, opener, later);
+  document.body.append(panel);
+  const styles = jest.spyOn(window, 'getComputedStyle');
+  try {
+    expect(firstTabbableWithin(panel)).toBe(opener);
+    expect(styles.mock.calls.some(([element]) => element === later)).toBe(false);
+    expect(tabbablesWithin(panel)).toEqual([opener, later]);
+  } finally {
+    styles.mockRestore();
+  }
 });

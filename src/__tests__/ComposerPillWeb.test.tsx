@@ -34,6 +34,7 @@ import { createRoot, type Root } from 'react-dom/client';
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
+import { ComposerPill as WebPill } from '../composer-panel/ComposerPill.web';
 import { ComposerPanel, ComposerPill } from '../composer-panel';
 
 let container: HTMLDivElement;
@@ -76,6 +77,63 @@ function keyDown(element: HTMLElement, key: string, init: KeyboardEventInit = {}
 }
 
 describe.each(['pill', 'chat'] as const)('ComposerPill %s — Enter on web', (layout) => {
+  it('keeps the current draft and selection when its add menu is touched', () => {
+    mount(<ComposerPill layout={layout} defaultValue="Draft text" />);
+    const editor = field();
+    const plus = container.querySelector<HTMLElement>('[aria-label="Add attachment"]');
+    if (!plus) throw new Error('missing attachment control');
+    act(() => {
+      editor.focus();
+      editor.setSelectionRange(1, 4);
+    });
+    const touch = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 });
+    act(() => {
+      plus.dispatchEvent(touch);
+    });
+    expect(touch.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(editor);
+    expect(editor.value).toBe('Draft text');
+    expect([editor.selectionStart, editor.selectionEnd]).toEqual([1, 4]);
+    act(() => {
+      plus.focus();
+    });
+    const fromButton = new MouseEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+    });
+    act(() => {
+      plus.dispatchEvent(fromButton);
+    });
+    expect(fromButton.defaultPrevented).toBe(false);
+  });
+
+  it('closes the add menu from the focused editor without consuming its draft', async () => {
+    const onSubmit = jest.fn();
+    mount(<WebPill layout={layout} defaultValue="Draft text" onSubmit={onSubmit} />);
+    const editor = field();
+    const plus = container.querySelector<HTMLElement>('[aria-label="Add attachment"]');
+    if (!plus) throw new Error('missing attachment control');
+    act(() => {
+      editor.focus();
+      plus.click();
+    });
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    keyDown(editor, 'Escape');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 270));
+    });
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(editor.value).toBe('Draft text');
+    expect(document.activeElement).toBe(editor);
+    act(() => {
+      plus.click();
+    });
+    keyDown(editor, 'Enter');
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(document.activeElement?.matches('[role^="menuitem"],[role="checkbox"]')).toBe(true);
+  });
+
   it('sends on Enter', () => {
     const onSubmit = jest.fn();
     mount(<ComposerPill layout={layout} defaultValue="hi" onSubmit={onSubmit} />);
@@ -441,3 +499,36 @@ describe('ComposerPanel — host keys', () => {
     expect(onSubmit).toHaveBeenCalledWith('hi');
   });
 });
+
+it.each(['chat', 'pill'] as const)(
+  'mounts the %s recording artwork only during the voice transition',
+  (layout) => {
+    jest.useFakeTimers();
+    try {
+      const render = (voiceState: 'idle' | 'recording') =>
+        mount(<ComposerPill layout={layout} value="" voiceState={voiceState} />);
+      render('idle');
+      const button = container.querySelector('[aria-label="Voice input"]');
+      if (!button) throw new Error('Missing voice control');
+      const nodes = () => button.querySelectorAll('*').length;
+      const idle = nodes();
+      const input = field();
+      act(() => input.focus());
+      render('recording');
+      expect(nodes()).toBeGreaterThan(idle);
+      expect(button.getAttribute('aria-pressed')).toBe('true');
+      render('idle');
+      act(() => jest.advanceTimersByTime(80));
+      render('recording');
+      act(() => jest.advanceTimersByTime(320));
+      expect(nodes()).toBeGreaterThan(idle);
+      render('idle');
+      act(() => jest.advanceTimersByTime(350));
+      expect(nodes()).toBe(idle);
+      expect(container.querySelector('[aria-label="Voice input"]')).toBe(button);
+      expect(document.activeElement).toBe(input);
+    } finally {
+      jest.useRealTimers();
+    }
+  },
+);

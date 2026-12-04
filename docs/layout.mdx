@@ -85,7 +85,7 @@ fade an ancestor containing material.
 
 Sidebar's panel and rail use this same surface with 40px edges for the whole panel,
 including header and footer. They preserve the actual ScrollView ref for tree drag
-auto-scroll. Web uses the shared overlay scrollbar; native keeps the system indicator.
+auto-scroll. Web uses the shared overlay scrollbar; native scrolls without a visible indicator by default.
 Native sticky hit testing still requires device verification; Jest only exercises the
 ownership, measurements and translation policy.
 
@@ -456,15 +456,13 @@ mirrors the position and can be dragged, and a click on the bare track jumps the
 
 | Prop | Type | Default | |
 | --- | --- | --- | --- |
-| `scrollbar` | `'scroll' \| 'hover' \| 'always' \| 'never'` | `'scroll'` | `scroll`: while it scrolls, for 0.9s after, and while the pointer is on the bar; `hover`: while the pointer is over the area; `always`: whenever there is something to scroll; `never`: not at all, the area still scrolls. |
+| `scrollbar` | `'scroll' \| 'hover' \| 'always' \| 'never'` | web: `'scroll'`, native: hidden | `scroll`: while it scrolls, for 0.9s after, and while the pointer is on the bar; `hover`: while the pointer is over the area; `always`: whenever there is something to scroll; `never`: not at all, the area still scrolls. |
 | `size` | `'sm' \| 'md'` | `'sm'` | The bar's thickness. |
 | `horizontal` | `boolean` | `false` | The bar lies along the bottom edge. |
 
 On web the outer `View` takes `style` and `testID` (give it the size: `flex: 1`, a height) and the scroller inside it takes `viewportStyle`; on native both style the one scroller. The content takes `contentContainerStyle`; `ref` is the actual `ScrollView`.
-On native the system's indicator already floats and hides itself, so `scrollbar` maps onto what
-the platform has (`never` hides it, `always` keeps it on Android), `indicatorStyle` follows the
-theme on iOS, and `size` does nothing. The thumb's size and place are written to its element on
-every scroll event, so scrolling renders nothing in React.
+Native areas scroll with touch and accessibility actions. Set `scrollbar="scroll"` to show the system indicator during scrolling, or `scrollbar="always"` to keep it visible on Android. The indicator follows the theme on iOS.
+On web, Bloom updates the thumb directly while scrolling.
 
 `ScrollBar` is the same bar for a scroller that is not a plain `ScrollView` — a reanimated one, the bottom sheet's. Give it a ref to the scroller and put it beside the scroller in a box that is not `static`:
 

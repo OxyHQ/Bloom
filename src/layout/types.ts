@@ -6,7 +6,7 @@ import type { ScrollView, ScrollViewProps, StyleProp, View, ViewStyle } from 're
 
 /**
  * When the scrollbar is drawn:
- * - `scroll` (default): while the content is scrolling and a moment after, and while the pointer
+ * - `scroll` (web default): while the content is scrolling and a moment after, and while the pointer
  *   is on the bar;
  * - `hover`: while the pointer is anywhere over the area;
  * - `always`: whenever there is something to scroll;
@@ -30,7 +30,7 @@ export interface ScrollAreaProps extends ScrollViewProps {
    * this the scroller inside it; on native they are one node.
    */
   viewportStyle?: StyleProp<ViewStyle>;
-  /** When the scrollbar shows. Default `'scroll'`. */
+  /** When the scrollbar shows. Web defaults to `'scroll'`; native scrolls without an indicator by default. */
   scrollbar?: ScrollAreaScrollbar;
   /** The bar's thickness: `sm` 4px (default) or `md` 6px, each growing 2px under the pointer. */
   size?: 'sm' | 'md';

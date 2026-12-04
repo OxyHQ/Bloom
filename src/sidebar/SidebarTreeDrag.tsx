@@ -14,6 +14,7 @@ import React, {
 import { AccessibilityInfo, type ScrollView, View } from 'react-native';
 
 import { Text } from '../typography';
+import { useScrollMetricsValue } from '../layout/scroll-metrics';
 import { IS_WEB } from '../styles/platform';
 import { canDrop, dropPositionAt, indexTree, sectionKey, type TreePlace } from './tree';
 import type { SidebarTree, SidebarTreeDrop } from './types';
@@ -143,29 +144,24 @@ export function useTreeDragging(): boolean {
 const EDGE = 48;
 const MAX_STEP = 12;
 
-export interface TreeScrollTarget {
-  ref: RefObject<ComponentRef<typeof ScrollView> | null>;
-  /** The viewport's current offset (the sidebar tracks it from its scroll events). */
-  offset: () => number;
-}
-
 export function TreeDragProvider({
   sections,
   onDrop,
   movedLabel,
-  scroll,
+  scrollRef,
   children,
 }: {
   sections: ReadonlyArray<SidebarTree>;
   onDrop: (drop: SidebarTreeDrop) => void;
   /** What a screen reader hears after a move ("Roadmap moved"). */
   movedLabel: (label: string) => string;
-  scroll: TreeScrollTarget;
+  scrollRef: RefObject<ComponentRef<typeof ScrollView> | null>;
   children: ReactNode;
 }) {
   // The latest props, read by callbacks that must stay stable for the rows.
-  const latest = useRef({ sections, onDrop, movedLabel, scroll });
-  latest.current = { sections, onDrop, movedLabel, scroll };
+  const scrollY = useScrollMetricsValue()?.scrollY;
+  const latest = useRef({ sections, onDrop, movedLabel, scrollRef, scrollY });
+  latest.current = { sections, onDrop, movedLabel, scrollRef, scrollY };
   const places = useMemo(() => indexTree(sections), [sections]);
   const placesRef = useRef(places);
   placesRef.current = places;
@@ -217,7 +213,7 @@ export function TreeDragProvider({
       const active = session.current;
       if (!active) return null;
       // Frames were read at the drag's start; what has scrolled since moves them up.
-      const scrolled = latest.current.scroll.offset() - active.offset0;
+      const scrolled = (latest.current.scrollY?.value ?? 0) - active.offset0;
       let best: { target: Target & Frame; distance: number } | null = null;
       for (const target of active.frames) {
         const top = target.y - scrolled;
@@ -261,8 +257,8 @@ export function TreeDragProvider({
         active.frame = null;
         return;
       }
-      const offset = Math.max(0, latest.current.scroll.offset() + step);
-      latest.current.scroll.ref.current?.scrollTo({ y: offset, animated: false });
+      const offset = Math.max(0, (latest.current.scrollY?.value ?? 0) + step);
+      latest.current.scrollRef.current?.scrollTo({ y: offset, animated: false });
       emit({ dragging: active.key, hover: hitTest(pointer) });
       active.frame = requestAnimationFrame(scrollStep);
     };
@@ -290,14 +286,14 @@ export function TreeDragProvider({
           key,
           frames: [] as Array<Target & Frame>,
           viewport: null as Frame | null,
-          offset0: latest.current.scroll.offset(),
+          offset0: latest.current.scrollY?.value ?? 0,
           pointer: 0,
           frame: null as number | null,
         };
         session.current = active;
         emit({ dragging: key, hover: null });
         const viewport = new Promise<Frame | null>((done) => {
-          const node = latest.current.scroll.ref.current as unknown as {
+          const node = latest.current.scrollRef.current as unknown as {
             measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
           } | null;
           if (!node?.measureInWindow) return done(null);

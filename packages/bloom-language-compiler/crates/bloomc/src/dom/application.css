@@ -1,0 +1,31 @@
+/* The standalone document owns the status line. Its content may grow into a scrolling page. */
+body:has(> #bloom-connection:not(:empty)) {
+  --bl-unconsumed-safe-top: 0px;
+  --bloom-connection-notice-height: calc(env(safe-area-inset-top, 0px) + 24px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 100dvh;
+}
+#root {
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+}
+#bloom-connection {
+  grid-row: 1;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+#bloom-connection:not(:empty) {
+  padding: calc(env(safe-area-inset-top, 0px) + 4px) max(8px, env(safe-area-inset-right, 0px)) 4px
+    max(8px, env(safe-area-inset-left, 0px));
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.15px;
+  text-align: center;
+}

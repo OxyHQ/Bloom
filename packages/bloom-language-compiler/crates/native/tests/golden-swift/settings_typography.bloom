@@ -1,0 +1,15 @@
+public struct SettingsSummary: View {
+  let title: String
+  let enabled: Bool
+  let onChange: (Bool) -> Void
+  var body: some View {
+    SettingsSection(title) {
+      GroupedSection {
+        GroupedSectionItem("007").description("12").descriptionLines(0).lines(0).value("35")
+        GroupedSectionItem("Alert").trailing(Toggle(Binding(get: enabled, set: onChange)).label("123"))
+        GroupedSectionItem("State").leadingView(Text("07")).trailing(Text("12").font("14").leading("20px"))
+      }
+    }
+    .margin(.vertical, .sm)
+  }
+}

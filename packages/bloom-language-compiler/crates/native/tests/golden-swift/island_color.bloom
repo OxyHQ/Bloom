@@ -1,0 +1,13 @@
+public struct IslandColor: View {
+  let title: String
+  let ink: Color
+  let height: Double
+
+  var body: some View {
+    VStack {
+      Text(title).foreground(ink)
+      Text(title).background(Color(hex: "#8b5cf680"))
+      Text(title).foreground(Color(red: 0.2, green: 0.4, blue: 0.6))
+    }.frame(width: .full, height: height)
+  }
+}

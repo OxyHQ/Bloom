@@ -36,6 +36,7 @@ enum class HAlign { leading, center, trailing, start, end, stretch }
 enum class VAlign { top, center, bottom, start, end, baseline }
 
 enum class ControlSize { xs, sm, md, lg }
+enum class ButtonShape { circle, pill, fit }
 
 enum class ButtonStyle { solid, subtle, outline, plain, glass, glassProminent }
 

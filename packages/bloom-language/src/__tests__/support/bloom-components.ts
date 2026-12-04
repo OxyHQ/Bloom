@@ -13,6 +13,7 @@ export const EngagementBar = 'EngagementBar';
 export const EngagementGroup = 'EngagementGroup';
 export const BlurIsland = 'BlurIsland';
 export const Surface = 'Surface';
+export { getAppleLens } from '../../../../../src/surface/apple-lens';
 export const Fab = 'BloomFab';
 export const PageHeader = 'PageHeader';
 export const EdgeScrim = 'EdgeScrim';

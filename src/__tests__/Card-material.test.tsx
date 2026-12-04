@@ -1,7 +1,8 @@
+import { surfaceLenses, withAndroidSurfaceLens } from './support/android-surface-lens';
 import React from 'react';
 import { render } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
-import { resolvedStyle, surfaceSheens } from './support/rendered-style';
+import { resolvedStyle } from './support/rendered-style';
 jest.mock('../theme/use-theme', () => ({
   useTheme: () => ({
     isDark: false,
@@ -15,6 +16,8 @@ jest.mock('../theme/use-theme', () => ({
 }));
 import { Card } from '../card/Card';
 import Svg from 'react-native-svg';
+
+withAndroidSurfaceLens();
 
 beforeAll(() => {
   jest.spyOn(StyleSheet, 'flatten').mockImplementation((style) => resolvedStyle(style));
@@ -40,22 +43,12 @@ it('preserves an explicit caller background on plain cards without adding materi
 it('keeps shared material on a filled card', () => {
   const { UNSAFE_queryAllByType, toJSON } = render(<Card appearance="solid" />);
   expect(UNSAFE_queryAllByType(Svg)).toHaveLength(0);
-  expect(surfaceSheens(toJSON())).toHaveLength(1);
+  expect(surfaceLenses(toJSON())).toHaveLength(1);
 });
 
 it('draws no inset rim inside a bordered card, so the outline appearance is one stroke', () => {
-  const rims = (node: unknown): string[] => {
-    const out: string[] = [];
-    const walk = (n: unknown) => {
-      if (!n || typeof n !== 'object') return;
-      const el = n as { props?: { style?: unknown }; children?: unknown[] };
-      const bs = resolvedStyle(el.props?.style as never).boxShadow;
-      if (typeof bs === 'string' && /inset 0 -?1px 0 /.test(bs)) out.push(bs);
-      for (const c of el.children ?? []) walk(c);
-    };
-    walk(node);
-    return out;
-  };
+  const rims = (tree: unknown) =>
+    surfaceLenses(tree).filter((node) => (node.props.triggerConfig as { rim: number }).rim === 1);
   expect(rims(render(<Card appearance="solid" />).toJSON())).toHaveLength(1);
   expect(rims(render(<Card appearance="outline" />).toJSON())).toHaveLength(0);
   expect(rims(render(<Card appearance="solid" border="thin" />).toJSON())).toHaveLength(0);

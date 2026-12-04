@@ -6,6 +6,7 @@ export { FileMessage } from './FileMessage';
 export { GifMessage } from './GifMessage';
 export { ImageMessage } from './ImageMessage';
 export { LinkPreviewMessage } from './LinkPreviewMessage';
+export { useMediaSource as useMessageMediaSource } from './use-media-source';
 export { LocationMessage } from './LocationMessage';
 export { MediaAlbum } from './MediaAlbum';
 export { PollMessage } from './PollMessage';
@@ -38,6 +39,7 @@ export type {
   GifMessageProps,
   ImageMessageProps,
   LinkPreviewMessageProps,
+  MessageLinkPresentation,
   LocationMessageProps,
   MediaAlbumItem,
   MediaAlbumProps,

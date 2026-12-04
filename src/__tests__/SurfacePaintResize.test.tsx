@@ -4,8 +4,7 @@ import { SurfacePaint } from '../surface/SurfacePaint';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { resolvedStyle } from './support/rendered-style';
 
-// Native paint is one View whose tint, sheen and rim are style, not geometry:
-// nothing in it measures the host, so a resize cannot leave stale dimensions.
+// Fallback paint follows the layout of its host without measuring the host.
 describe('native surface paint', () => {
   it('has no layout-dependent state: one view, no SVG, no onLayout', () => {
     const view = render(
@@ -19,14 +18,22 @@ describe('native surface paint', () => {
     expect(paint.children).toHaveLength(0);
   });
 
-  it('keeps explicit alpha and optional sheen independent of geometry', () => {
+  it('recomposites an explicit alpha against its backing when the backing changes', () => {
     const view = render(
       <BloomThemeProvider mode="light">
-        <SurfacePaint testID="paint" fill="rgba(10, 20, 30, 0.4)" sheen={false} />
+        <SurfacePaint testID="paint" fill="rgba(10, 20, 30, 0.4)" backing="#ffffff" sheen={false} />
       </BloomThemeProvider>,
     );
     const style = resolvedStyle(view.getByTestId('paint').props.style);
-    expect(style.backgroundColor).toBe('rgba(10, 20, 30, 0.4)');
+    expect(style.backgroundColor).toBe('rgb(157, 161, 165)');
+    view.rerender(
+      <BloomThemeProvider mode="light">
+        <SurfacePaint testID="paint" fill="rgba(10, 20, 30, 0.4)" backing="#000000" sheen={false} />
+      </BloomThemeProvider>,
+    );
+    expect(resolvedStyle(view.getByTestId('paint').props.style).backgroundColor).toBe(
+      'rgb(4, 8, 12)',
+    );
     expect(style.experimental_backgroundImage).toBeUndefined();
   });
 });
