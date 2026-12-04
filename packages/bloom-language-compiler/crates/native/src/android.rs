@@ -552,7 +552,7 @@ fn project(dir: &Path, program: &Program, id: &str, minimum_sdk: u32, benchmark:
       create("bloomRelease") {
         storeFile = file(store)
         storePassword = requireNotNull(System.getenv("BLOOM_ANDROID_KEYSTORE_PASSWORD"))
-        keyAlias = requireNotNull(System.getenv("BLOOM_ANDROID_KEY_ALIAS"))
+        keyAlias = System.getenv("BLOOM_ANDROID_KEY_ALIAS") ?: "upload"
         keyPassword = System.getenv("BLOOM_ANDROID_KEY_PASSWORD") ?: storePassword
       }
     }
@@ -560,6 +560,27 @@ fn project(dir: &Path, program: &Program, id: &str, minimum_sdk: u32, benchmark:
 "#
     };
 
+    let (abi_properties, bundle_abis, split_apks) = if benchmark {
+        ("", "", "")
+    } else {
+        (
+            r#"val bloomAbis = providers.gradleProperty("bloomArchitectures").orNull?.split(",").orEmpty()
+val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
+
+"#,
+            r#"    if (!bloomSplitApks && bloomAbis.isNotEmpty()) { ndk { abiFilters += bloomAbis } }
+"#,
+            r#"  splits {
+    abi {
+      isEnable = bloomSplitApks
+      reset()
+      if (bloomAbis.isNotEmpty()) include(*bloomAbis.toTypedArray())
+      isUniversalApk = false
+    }
+  }
+"#,
+        )
+    };
     let namespace = namespace_of(id);
     // `Package.bloom`'s `app: App(…)`: the name under the icon, the version, the icon.
     let app = &program.app;
@@ -597,7 +618,7 @@ fn project(dir: &Path, program: &Program, id: &str, minimum_sdk: u32, benchmark:
   id("org.jetbrains.kotlin.plugin.compose")
 }}
 
-android {{
+{abi_properties}android {{
   namespace = "{namespace}"
   compileSdk = 37
   defaultConfig {{
@@ -606,8 +627,8 @@ android {{
     targetSdk = 36
     versionCode = {version_code}
     versionName = "{version_name}"
-  }}
-{signing_configs}  buildTypes {{
+{bundle_abis}  }}
+{split_apks}{signing_configs}  buildTypes {{
     release {{
       isMinifyEnabled = true
       isShrinkResources = true
