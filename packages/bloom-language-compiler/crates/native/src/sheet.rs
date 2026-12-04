@@ -18,11 +18,18 @@ pub(crate) struct Presentation<'a> {
 
 impl<'a> Presentation<'a> {
     pub fn parse(call: &'a Call) -> Result<Self, String> {
-        let [open, content, options @ ..] = call.args.as_slice() else {
+        let Some((open, rest)) = call.args.split_first() else {
             return Err("a sheet needs its open state and content".into());
         };
-        let ExprKind::Closure(closure) = &content.value.kind else {
-            return Err("a native sheet needs a BottomSheet content closure".into());
+        let (closure, options) = match (rest, call.trailing.as_deref()) {
+            ([], Some(body)) => (body, rest),
+            ([content, options @ ..], None) => {
+                let ExprKind::Closure(closure) = &content.value.kind else {
+                    return Err("a native sheet needs a BottomSheet content closure".into());
+                };
+                (closure, options)
+            }
+            _ => return Err("a sheet needs one content closure".into()),
         };
         let [statement] = closure.body.as_slice() else {
             return Err("a native sheet needs one BottomSheet wrapping its content".into());
