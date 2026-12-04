@@ -1,9 +1,12 @@
 import type { ViewStyle } from 'react-native';
+import {
+  controlSize as CONTROL_SIZE,
+  outerDiscSize as CHAT_DISC_SIZE,
+} from './composer-bar.generated';
 
 export const BAR_RADIUS = 24;
 export const BAR_PADDING = 6;
-export const CONTROL_SIZE = 36;
-export const CHAT_DISC_SIZE = 44;
+export { CONTROL_SIZE, CHAT_DISC_SIZE };
 export const CHAT_FIELD_RADIUS = CHAT_DISC_SIZE / 2;
 export const CHAT_INSET = (CHAT_DISC_SIZE - CONTROL_SIZE) / 2;
 

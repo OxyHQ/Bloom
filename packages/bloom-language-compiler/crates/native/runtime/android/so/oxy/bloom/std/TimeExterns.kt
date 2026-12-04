@@ -205,6 +205,12 @@ internal fun dateParts(ms: Double, utc: Boolean): DateComponents {
   )
 }
 
+internal fun sameCalendarDay(a: Date, b: Date, utc: Boolean): Boolean {
+  val zone = if (utc) java.time.ZoneOffset.UTC else java.time.ZoneId.systemDefault()
+  return java.time.Instant.ofEpochMilli(a.milliseconds.toLong()).atZone(zone).toLocalDate() ==
+    java.time.Instant.ofEpochMilli(b.milliseconds.toLong()).atZone(zone).toLocalDate()
+}
+
 internal fun dateFromParts(year: Long, month: Long, day: Long, hour: Long, minute: Long, second: Long, utc: Boolean): Double {
   val zone = if (utc) java.time.ZoneOffset.UTC else java.time.ZoneId.systemDefault()
   // JavaScript's `Date` rolls over out-of-range fields (month 13 is next January).

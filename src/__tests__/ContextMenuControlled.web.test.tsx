@@ -23,8 +23,9 @@ import { createRoot, type Root } from 'react-dom/client';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 
-import { Pressable, Text } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
+import { useMessageMediaHold } from '../message-media/context';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import {
   ContextMenu,
@@ -136,6 +137,32 @@ describe('context menu input separation', () => {
       pointer(row, 'pointerup');
     });
     expect(calls.anchor).not.toHaveBeenCalled();
+  });
+
+  it('opens from a nested media control in an asChild trigger, unless disabled', () => {
+    function Attachment() {
+      const hold = useMessageMediaHold();
+      return (
+        <button type="button" data-testid="map" onClick={hold}>
+          Map
+        </button>
+      );
+    }
+    const tree = (disabled: boolean) => (
+      <ContextMenu anchor={null} onAnchorChange={calls.anchor}>
+        <ContextMenuTrigger asChild disabled={disabled}>
+          <View>
+            <Attachment />
+          </View>
+        </ContextMenuTrigger>
+      </ContextMenu>
+    );
+    render(tree(true));
+    act(() => document.querySelector<HTMLElement>('[data-testid="map"]')!.click());
+    expect(calls.anchor).not.toHaveBeenCalled();
+    render(tree(false));
+    act(() => document.querySelector<HTMLElement>('[data-testid="map"]')!.click());
+    expect(calls.anchor).toHaveBeenCalledTimes(1);
   });
 
   it('offers Shift+F10 without a visible menu button', () => {
