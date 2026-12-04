@@ -65,6 +65,10 @@ final class IslandInteraction: XCTestCase {
     XCTAssertEqual(app.staticTexts["receipts"].label, "0 opens, 1 holds")
     map.tap()
     XCTAssertEqual(app.staticTexts["receipts"].label, "1 opens, 1 holds")
+    let left = map.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+    let right = map.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+    left.press(forDuration: 0.05, thenDragTo: right)
+    XCTAssertEqual(app.staticTexts["receipts"].label, "1 opens, 1 holds")
   }
 
   func testIconButtonKeepsItsDrawnTargetStatesAndEvent() {
