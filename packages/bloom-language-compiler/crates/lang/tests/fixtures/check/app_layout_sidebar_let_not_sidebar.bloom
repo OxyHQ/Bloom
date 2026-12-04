@@ -1,0 +1,13 @@
+// A shell's sidebar bound to a name is checked by its type: a `let` holding another view is
+// refused as that view would be, and one holding a `Sidebar` is taken (`app_layout_sidebar`).
+
+let menu = Text("Menu")
+
+public struct Shell: View {
+  let content: View
+
+  var body: some View {
+    AppLayout { content }
+      .sidebar(menu)
+  }
+}
