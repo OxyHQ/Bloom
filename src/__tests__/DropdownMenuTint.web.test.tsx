@@ -55,13 +55,14 @@ afterEach(() => {
 
 interface Trigger {
   mode?: 'light' | 'dark';
+  appearance?: 'solid' | 'subtle' | 'outline' | 'plain';
   fill?: string;
   lensTint?: string;
   tone?: 'neutral' | 'accent';
   lensTone?: 'primary';
 }
 
-function Menu({ fill, lensTint, tone = 'neutral', lensTone }: Trigger) {
+function Menu({ appearance, fill, lensTint, tone = 'neutral', lensTone }: Trigger) {
   const palette = useMenuPalette();
   const { colors } = useTheme();
   return (
@@ -69,7 +70,7 @@ function Menu({ fill, lensTint, tone = 'neutral', lensTone }: Trigger) {
       <output data-fill={palette.surface} data-ink={palette.text} data-vivid={colors.vivid} />
       <DropdownMenu defaultOpen>
         <DropdownMenuTrigger asChild lensTint={lensTint} lensTone={lensTone}>
-          <Button tone={tone} fill={fill}>
+          <Button appearance={appearance} tone={tone} fill={fill}>
             Open menu
           </Button>
         </DropdownMenuTrigger>
@@ -158,3 +159,18 @@ it('follows the resting accent recipe and the current theme while the same menu 
     resolveSurfaceTint(tintedMenuSurface(dark.fill, fill())),
   );
 });
+
+it.each(['subtle', 'outline', 'plain'] as const)(
+  'follows the visible resting fill of a %s button',
+  (appearance) => {
+    const { menus, fill } = renderMenu({ appearance, tone: 'accent' });
+    const buttonFill = host.querySelector('button')!.style.getPropertyValue('--bloom-btn-bg');
+    const expected = appearance === 'plain' ? fill : tintedMenuSurface(fill, buttonFill);
+    if (appearance !== 'plain') expect(expected).not.toBe(fill);
+    for (const panel of menus) {
+      expect(panel.style.getPropertyValue('--bloom-surface-fill')).toBe(
+        resolveSurfaceTint(expected),
+      );
+    }
+  },
+);

@@ -14,7 +14,7 @@ export function buttonMenuTint(
   restBackground: string,
   customFill?: string,
 ) {
-  return customFill ?? (appearance === 'solid' && tone !== 'neutral' ? restBackground : undefined);
+  return customFill ?? (appearance !== 'plain' && tone !== 'neutral' ? restBackground : undefined);
 }
 
 export function useMenuTriggerTint() {
