@@ -129,7 +129,6 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
   internal val inPlace get() = restBackdrop != null
   private var restRenderer: Any? = null
   private var restNode: Any? = null
-  private var restBackdropNode: Any? = null
   private var restRecorded = false
   // The look of the resting lens, the key of its shared still.
   private var restLook: RestLook? = null
@@ -226,8 +225,6 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
     restRenderer = null
     (restNode as? RenderNode)?.discardDisplayList()
     restNode = null
-    (restBackdropNode as? RenderNode)?.discardDisplayList()
-    restBackdropNode = null
     restLook?.let { SharedStills.release(it) }
     restLook = null
     restRecorded = false
@@ -268,13 +265,13 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
     }
     // Recorded again when hwui dropped its display list (the window stopped while it was pressed).
     if (!restRecorded || !node.hasDisplayList()) {
-      val backdrop = prepareRest()
+      prepareRest()
       node.setPosition(restLimits)
       val recording = node.beginRecording(restLimits.width(), restLimits.height())
       recording.translate(-restLimits.left.toFloat(), -restLimits.top.toFloat())
       if (group.place(surfaceState.members, surfaceState.incoming, width, height, density)) {
         renderer.prepare(surfaceState)
-        renderer.drawGlass(recording, backdrop, surfaceState, restLimits)
+        renderer.drawOnColor(recording, restBackdrop ?: 0, surfaceState, restLimits)
       }
       node.endRecording()
       restRecorded = !renderer.warmPipelines(canvas)
@@ -287,7 +284,7 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
   // arrived (the view is invalidated then); the live lens is drawn meanwhile.
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private fun drawRestStill(canvas: Canvas): Boolean {
-    val backdrop = prepareRest()
+    prepareRest()
     val state = surfaceState
     val look = RestLook(
       restLimits.width(), restLimits.height(), state.radiusX, physicalCorners, restBackdrop ?: 0, state.dark, density,
@@ -303,7 +300,7 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
         recording.translate(-limits.left.toFloat(), -limits.top.toFloat())
         val renderer = restingRenderer()
         renderer.prepare(state)
-        renderer.drawGlass(recording, backdrop, state, limits)
+        renderer.drawOnColor(recording, look.fill, state, limits)
       }
     }
     val still = SharedStills.bitmap(look, this) ?: return false
@@ -327,15 +324,9 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
 
   // The resting lens's limits and state, in this view's coordinates, and the fill it samples.
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-  private fun prepareRest(): RenderNode {
+  private fun prepareRest() {
     val pad = (RestCaptureMargin + RestGuard) * density
     restLimits.set(-pad.toInt(), -pad.toInt(), width + pad.toInt(), height + pad.toInt())
-    val backdrop = restBackdropNode as? RenderNode ?: RenderNode("GlassMenu.restBackdrop").also { restBackdropNode = it }
-    backdrop.setPosition(restLimits)
-    val fill = backdrop.beginRecording(restLimits.width(), restLimits.height())
-    fill.drawColor(restBackdrop ?: 0)
-    backdrop.endRecording()
-
     val state = surfaceState
     restRect.set(0f, 0f, width.toFloat(), height.toFloat())
     state.incoming.set(restRect)
@@ -358,7 +349,6 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
     state.config = config
     state.trigger = triggerConfig
     applyLight(state, restRect, 1f)
-    return backdrop
   }
 
   // What the resting lens drawn in place looks like: its size, shape, fill, scheme and material. Triggers that agree

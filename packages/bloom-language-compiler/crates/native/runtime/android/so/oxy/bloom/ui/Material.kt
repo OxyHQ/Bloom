@@ -310,7 +310,6 @@ private class PageLens(private val density: Float, context: android.content.Cont
   private val lazyRenderer = lazy(LazyThreadSafetyMode.NONE) { GlassRenderer(density, density * FIELD_STEP) }
   private val renderer by lazyRenderer
   private val state = GlassSurfaceState()
-  private val backdrop = RenderNode("BloomMaterial.backing")
   private val live = RenderNode("BloomMaterial.lens").apply { setUseCompositingLayer(true, null) }
   private val limits = Rect()
   private var look: LensLook? = null
@@ -336,14 +335,14 @@ private class PageLens(private val density: Float, context: android.content.Cont
     val h = height.toInt()
     if (w <= 0 || h <= 0) return
     state.physicalCorners = corners
-    prepare(w, h, corner, backing, dark, trigger)
+    prepare(w, h, corner, dark, trigger)
     shape.set(state.incoming)
     if (jelly.isSettled && drawStill(canvas, w, h, backing, dark, trigger)) return
     live.setPosition(limits)
     val recording = live.beginRecording(limits.width(), limits.height())
     recording.translate(-limits.left.toFloat(), -limits.top.toFloat())
     renderer.prepare(state)
-    renderer.drawGlass(recording, backdrop, state, limits)
+    renderer.drawOnColor(recording, backing, state, limits)
     live.endRecording()
     if (renderer.warmPipelines(canvas)) waker.postOnAnimation(wakeOnFrame)
     canvas.drawRenderNode(live)
@@ -364,7 +363,7 @@ private class PageLens(private val density: Float, context: android.content.Cont
       SharedStills.acquire(next, at.width(), at.height()) { recording ->
         recording.translate(-at.left.toFloat(), -at.top.toFloat())
         renderer.prepare(shot)
-        renderer.drawGlass(recording, backdrop, shot, at)
+        renderer.drawOnColor(recording, backing, shot, at)
       }
     }
     val still = SharedStills.bitmap(next, waker) ?: return false
@@ -374,13 +373,9 @@ private class PageLens(private val density: Float, context: android.content.Cont
   }
 
   // The lens's limits and state in the view's coordinates, and the backing it samples.
-  private fun prepare(w: Int, h: Int, corner: Float?, backing: Int, dark: Boolean, trigger: GlassTriggerConfigRecord) {
+  private fun prepare(w: Int, h: Int, corner: Float?, dark: Boolean, trigger: GlassTriggerConfigRecord) {
     val pad = ((REST_CAPTURE_MARGIN + REST_GUARD) * density).toInt()
     limits.set(-pad, -pad, w + pad, h + pad)
-    backdrop.setPosition(limits)
-    val fill = backdrop.beginRecording(limits.width(), limits.height())
-    fill.drawColor(backing)
-    backdrop.endRecording()
     prepareLensState(state, jelly, 0f, 0f, w.toFloat(), h.toFloat(), corner, dark, trigger, menu, density)
   }
 
@@ -389,7 +384,6 @@ private class PageLens(private val density: Float, context: android.content.Cont
     look = null
     if (lazyRenderer.isInitialized()) renderer.release()
     live.discardDisplayList()
-    backdrop.discardDisplayList()
     waker.removeCallbacks(wakeOnFrame)
   }
 
