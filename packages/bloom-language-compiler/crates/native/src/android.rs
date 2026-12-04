@@ -172,6 +172,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         include_str!("../runtime/android/so/oxy/bloom/std/IllustrationBlend.kt"),
     ),
     // Pasteboard.bloom's `Pasteboard.general`: the system's ClipboardManager, as text.
+    // Bundle.bloom's: the version and build the manifest holds (`App(version:, build:)`).
+    (
+        "Bundle",
+        "so/oxy/bloom/std/BundleExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/BundleExterns.kt"),
+    ),
     (
         "Pasteboard",
         "so/oxy/bloom/std/PasteboardExterns.kt",

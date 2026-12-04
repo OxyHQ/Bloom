@@ -84,3 +84,46 @@ fn a_dom_build_resolves_the_text_helpers_the_stores_the_alternatives_and_the_cat
     assert!(app.join(".bloom/build-dom/.bloom/dom/text/text.ts").is_file());
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// `App(version:, build:)` of Package.bloom is what `Bundle.main` reads on the web too: the build's entry
+/// hands it to the runtime, so the app keeps no second copy of its version.
+#[test]
+fn the_dom_build_gives_the_app_its_version_and_build() {
+    let dir = std::env::temp_dir().join(format!("bloom-dom-version-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let new = bloom(&dir, &["new", "Versioned"]);
+    assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
+    let app = dir.join("Versioned");
+    fs::remove_dir_all(app.join("Tests")).ok();
+    let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
+    let kept: Vec<&str> = manifest.lines().filter(|l| !l.contains(".tests(")).collect();
+    let manifest = kept.join("\n").replace(
+        "  targets: [",
+        "  app: App(id: \"ai.test.versioned\", version: \"2.3.4\", build: 2304, displayName: \"Versioned\"),\n  targets: [",
+    );
+    fs::write(app.join("Package.bloom"), manifest + "\n").unwrap();
+    fs::write(
+        app.join("Sources/Versioned/App.bloom"),
+        "public struct App: View {\n  public var body: some View {\n    Text(\"v\\(Bundle.main.version) b\\(Bundle.main.build)\")\n  }\n}\n",
+    )
+    .unwrap();
+    let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
+    assert!(js.contains("2.3.4") && js.contains("2304"), "the entry does not hand the runtime the version");
+    // The Android manifest holds the same declaration (what `Bundle.main` reads there).
+    let android = bloom(&app, &["build", "android", "--generate"]);
+    assert!(android.status.success(), "{}", String::from_utf8_lossy(&android.stderr));
+    let gradle = fs::read_to_string(app.join(".bloom/native/android/app/build.gradle.kts")).unwrap();
+    assert!(gradle.contains("versionCode = 2304") && gradle.contains("versionName = \"2.3.4\""), "{gradle}");
+    let kotlin = fs::read_to_string(
+        app.join(".bloom/native/android/app/src/main/kotlin/bloom/versioned/versioned/App.kt"),
+    )
+    .unwrap();
+    assert!(kotlin.contains("Bundle__main.version") && kotlin.contains("Bundle__main.build"), "{kotlin}");
+    assert!(app
+        .join(".bloom/native/android/app/src/main/kotlin/so/oxy/bloom/std/BundleExterns.kt")
+        .is_file());
+    fs::remove_dir_all(dir).unwrap();
+}

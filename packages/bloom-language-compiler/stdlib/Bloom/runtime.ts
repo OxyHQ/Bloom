@@ -913,6 +913,23 @@ export function logLine(level: string, subsystem: string, category: string, mess
   }
 }
 
+/**
+ * The running app's own version (`App(version:, build:)` of Package.bloom): what the host that builds
+ * the app sets as `globalThis.__bloomApp` (the DOM build's entry does), and the version of an app that
+ * has none otherwise.
+ */
+function bundle(): { version?: string; build?: number } {
+  return (globalThis as { __bloomApp?: { version?: string; build?: number } }).__bloomApp ?? {};
+}
+
+export function bundleVersion(): string {
+  return bundle().version ?? '0.0.0';
+}
+
+export function bundleBuild(): number {
+  return bundle().build ?? 0;
+}
+
 export function isDevelopment(): boolean {
   return typeof __DEV__ !== 'undefined' ? __DEV__ : false;
 }
