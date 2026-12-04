@@ -60,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
@@ -779,10 +780,18 @@ fun ScreenChrome(
   // is the content's again.
   val ime = WindowInsets.ime
   val keyboardUp by remember(ime, density) { androidx.compose.runtime.derivedStateOf { ime.getBottom(density) > 0 } }
-  val showsBottomToolbar = bottomToolbar != null && (bottomToolbarKeyboard != BottomToolbarKeyboard.hide || !keyboardUp)
+  // A bottom toolbar that hides while the keyboard is up must not hide the field being typed in: the
+  // keyboard rises because a field of the toolbar took focus (a composer), and removing the toolbar
+  // would take the focus, and with it the keyboard, away on the same frame. While focus is inside it,
+  // it rides above the keyboard, as `follow` does.
+  var typingInBottomToolbar by remember { mutableStateOf(false) }
+  val keyboardPolicy =
+    if (typingInBottomToolbar && bottomToolbarKeyboard == BottomToolbarKeyboard.hide) BottomToolbarKeyboard.follow
+    else bottomToolbarKeyboard
+  val showsBottomToolbar = bottomToolbar != null && (keyboardPolicy != BottomToolbarKeyboard.hide || !keyboardUp)
   val overlaysBottomToolbar = showsBottomToolbar && bottomToolbarPlacement == ChromePlacement.overlay
   val bottomSystem = WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
-  val bottomToolbarInsets = if (bottomToolbarKeyboard == BottomToolbarKeyboard.follow) bottomSystem.union(ime) else bottomSystem
+  val bottomToolbarInsets = if (keyboardPolicy == BottomToolbarKeyboard.follow) bottomSystem.union(ime) else bottomSystem
   // What the top toolbar reads of the page: its scroll and its first sticky row's docking.
   val scroll = remember { ScreenScroll() }
   // The screen's room starts below the status bar (the stack's `Screen`): the top toolbar's band.
@@ -794,7 +803,7 @@ fun ScreenChrome(
   // itself never receives this reference, so glass cannot record itself recursively.
   val api = android.os.Build.VERSION.SDK_INT
   val opticalBottomToolbar = overlaysBottomToolbar && bottomToolbarScrollEdge != ScrollEdge.none
-  val followsIme = overlaysBottomToolbar && bottomToolbarKeyboard == BottomToolbarKeyboard.follow
+  val followsIme = overlaysBottomToolbar && keyboardPolicy == BottomToolbarKeyboard.follow
   val needsSource = (api >= 31 && ((progressiveTopToolbar && topToolbar != null) || opticalBottomToolbar)) ||
     (api >= 33 && (topToolbar != null || showsBottomToolbar))
   val backdrop = if (needsSource) {
@@ -849,7 +858,11 @@ fun ScreenChrome(
 
           }
         }
-        Box(Modifier.fillMaxWidth().windowInsetsPadding(bottomToolbarInsets.union(WindowInsets(bottom = if (keyboardUp && bottomToolbarKeyboard == BottomToolbarKeyboard.follow) 0.dp else outer.bottom)))) {
+        Box(
+          Modifier.fillMaxWidth()
+            .onFocusChanged { typingInBottomToolbar = it.hasFocus }
+            .windowInsetsPadding(bottomToolbarInsets.union(WindowInsets(bottom = if (keyboardUp && keyboardPolicy == BottomToolbarKeyboard.follow) 0.dp else outer.bottom))),
+        ) {
           CompositionLocalProvider(LocalScreenBackdrop provides backdrop) { bottomToolbar() }
         }
       }
