@@ -18,6 +18,18 @@ pub const OPTIONS: &[&str] = &[
     "onMicrophone",
 ];
 
+/// The options of a `ChatComposer` that are views and data around the bar, not the bar: a backend that
+/// stacks them over it (`ChatComposerStack` on Kotlin) takes them; the others report them.
+pub const CHAT_EXTRAS: &[&str] = &[
+    "banner",
+    "attachments",
+    "onRemoveAttachment",
+    "suggestions",
+    "suggestionKind",
+    "onSelectSuggestion",
+    "activeIndex",
+];
+
 /// What `ChatComposer`'s options are called here: its send and microphone handlers (`onSend`,
 /// `onMicPress`) are the standalone view's `onSubmit` and `onMicrophone`.
 fn canonical(key: &str, chat: bool) -> &str {
@@ -28,7 +40,7 @@ fn canonical(key: &str, chat: bool) -> &str {
     }
 }
 
-pub fn option_fields(call: &Call, chat: bool) -> Result<Vec<(&str, &Expr)>, String> {
+pub fn option_fields(call: &Call, chat: bool, extras: bool) -> Result<Vec<(&str, &Expr)>, String> {
     let Some(first) = call.args.first() else { return Err("a draft binding is required".into()) };
     if first.label.is_some() || call.args.len() > 2 {
         return Err("expected a draft binding and an optional options record".into());
@@ -58,7 +70,7 @@ pub fn option_fields(call: &Call, chat: bool) -> Result<Vec<(&str, &Expr)>, Stri
         }
     };
     for (name, _) in &fields {
-        if !OPTIONS.contains(name) {
+        if !OPTIONS.contains(name) && !(extras && chat && CHAT_EXTRAS.contains(name)) {
             return Err(format!("the standalone Composer option `{name}`"));
         }
     }
@@ -75,6 +87,11 @@ fn string(text: &str) -> ExprKind {
 /// Build the same ordinary view call on both native emitters. Layout and accessibility
 /// modifiers on the public control are retained in their original order.
 pub fn native_call(original: &Expr) -> Result<Expr, String> {
+    native_call_with(original, false)
+}
+
+/// [`native_call`] for a backend that draws a `ChatComposer`'s [`CHAT_EXTRAS`] itself.
+pub fn native_call_with(original: &Expr, extras: bool) -> Result<Expr, String> {
     let mut at = original;
     let mut modifiers = Vec::new();
     while let ExprKind::Call(c) = &at.kind
@@ -105,7 +122,7 @@ pub fn native_call(original: &Expr) -> Result<Expr, String> {
         ("onMicrophone", ExprKind::None),
     ];
     let chat = matches!(&base.callee.kind, ExprKind::Name(name) if name == "ChatComposer");
-    let fields = option_fields(base, chat)?;
+    let fields = option_fields(base, chat, extras)?;
     let mut args = vec![argument("draft", base.args[0].value.clone())];
     args.extend(defaults.into_iter().map(|(name, kind)| {
         argument(

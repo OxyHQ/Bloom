@@ -623,6 +623,9 @@ const NODES: &[&str] = &[
     "BottomToolbar",
     "ToolbarGroup",
     "AgentAvatar",
+    "ChatEmptyState",
+    "ComposerBanner",
+    "SuggestionList",
     "MessageBubble",
     "TypingBubble",
     "Markdown",
@@ -727,6 +730,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Item", "iconForeground") => "Colors",
         ("Icon" | "IconCircle", "size") => "IconSize",
         ("AgentAvatar", "size") => "AvatarSize",
+        ("ComposerBanner", "tint") => "Colors",
         ("MessageBubble", "groupPosition") => "MessagePosition",
         ("Markdown", "size") => "MarkdownSize",
         ("Badge", "size") => "BadgeSize",
@@ -5720,8 +5724,18 @@ impl<'a> Emitter<'a> {
         // `Composer($draft)` and `ChatComposer($draft, { onSend: send, onMicPress: dictate })`: the one
         // compiled composer, its options named as the public node names them.
         if matches!(chain.name, "Composer" | "ChatComposer") && !self.decls.views.contains_key(chain.name) {
-            return match bloom_lang::portable_composer::native_call(e) {
-                Ok(view) => self.view_expr(&view, indent, outer),
+            return match bloom_lang::portable_composer::native_call_with(e, true) {
+                Ok(view) => {
+                    let extras = if chain.name == "ChatComposer" { self.chat_composer_extras(chain.call, indent) } else { Vec::new() };
+                    if extras.is_empty() {
+                        self.view_expr(&view, indent, outer)
+                    } else {
+                        let bar = self.view_expr(&view, indent + 1, outer);
+                        // Suggestions, a banner and the attachments over the bar, as one stack.
+                        let p = pad(indent);
+                        Some(format!("{p}ChatComposerStack({}) {{\n{}{p}}}\n", extras.join(", "), bar.unwrap_or_default()))
+                    }
+                }
                 Err(reason) => Some(self.unsupported(e.span, reason)),
             };
         }
@@ -7514,6 +7528,105 @@ impl<'a> Emitter<'a> {
                     children.push(&a.value);
                     continue;
                 }
+                // `ComposerBanner("reply", "Ada", { preview, onClose, closeLabel })`.
+                ("ComposerBanner", None) if positional == 0 => {
+                    positional += 1;
+                    let kind = match &a.value.kind {
+                        ExprKind::Str { parts, .. } if let [StrPart::Text(k)] = parts.as_slice() => format!("BannerKind.{}", token_name(k)),
+                        ExprKind::ImplicitMember(k) => format!("BannerKind.{}", k.name),
+                        _ => format!("BannerKind.valueOf({})", self.expr(&a.value)),
+                    };
+                    args.push(format!("kind = {kind}"));
+                    continue;
+                }
+                ("ComposerBanner", None) if positional == 1 => {
+                    positional += 1;
+                    args.push(format!("title = {}", self.expr(&a.value)));
+                    continue;
+                }
+                ("ComposerBanner" | "SuggestionList", None) if positional == 2 => {
+                    positional += 1;
+                    let ExprKind::Record(fields) = &a.value.kind else {
+                        self.unsupported(a.value.span, format!("{node}'s options other than a record literal"));
+                        continue;
+                    };
+                    let list = call.args.get(1).map(|x| &x.value);
+                    for field in fields {
+                        match field {
+                            RecordEntry::Field { key, value } if node == "ComposerBanner" && matches!(key.name.as_str(), "preview" | "closeLabel") => {
+                                args.push(format!("{} = {}", key.name, self.expr(value)));
+                            }
+                            RecordEntry::Field { key, value } if node == "ComposerBanner" && key.name == "onClose" => {
+                                args.push(format!("onClose = {}", self.handler(value)));
+                            }
+                            RecordEntry::Field { key, value } if node == "SuggestionList" && key.name == "onSelectSuggestion" => {
+                                // The app's handler takes its own suggestion (its struct) and the row's index.
+                                let f = self.handler(value);
+                                let items = list.map(|l| self.expr(l)).unwrap_or_default();
+                                args.push(format!("onSelect = {{ id -> val at = {items}.indexOfFirst {{ it.id == id }}; if (at >= 0) ({f})({items}[at], at.toLong()) }}"));
+                            }
+                            RecordEntry::Field { key, value } if node == "SuggestionList" && key.name == "activeIndex" => {
+                                args.push(format!("activeIndex = {}", self.expr(value)));
+                            }
+                            RecordEntry::Field { key, .. } => {
+                                self.unsupported(key.span, format!("{node}'s option `{}`", key.name));
+                            }
+                            RecordEntry::Spread(value) => {
+                                self.unsupported(value.span, format!("a spread {node} option"));
+                            }
+                        }
+                    }
+                    continue;
+                }
+                // `SuggestionList("mention", people)`: what it lists, then the app's rows.
+                ("SuggestionList", None) if positional == 0 => {
+                    positional += 1;
+                    let kind = match &a.value.kind {
+                        ExprKind::Str { parts, .. } if let [StrPart::Text(k)] = parts.as_slice() => format!("SuggestionKind.{}", token_name(k)),
+                        ExprKind::ImplicitMember(k) => format!("SuggestionKind.{}", k.name),
+                        _ => format!("SuggestionKind.valueOf({})", self.expr(&a.value)),
+                    };
+                    args.push(format!("kind = {kind}"));
+                    continue;
+                }
+                ("SuggestionList", None) if positional == 1 => {
+                    positional += 1;
+                    let rows = self.struct_list(
+                        &a.value,
+                        "ComposerSuggestion",
+                        &["id", "label", "handle", "description", "emoji", "group", "disabled"],
+                        "a suggestion list",
+                    );
+                    args.push(format!("suggestions = {rows}"));
+                    continue;
+                }
+                // `ChatEmptyState({ title, description, notice, illustration, action })`: its options as the
+                // runtime's parameters, the views as composable lambdas.
+                ("ChatEmptyState", None) if positional == 0 => {
+                    positional += 1;
+                    let ExprKind::Record(fields) = &a.value.kind else {
+                        self.unsupported(a.value.span, "chat empty state options that are not a record literal");
+                        continue;
+                    };
+                    for field in fields {
+                        match field {
+                            RecordEntry::Field { key, value } if matches!(key.name.as_str(), "title" | "description" | "notice") => {
+                                args.push(format!("{} = {}", key.name, self.expr(value)));
+                            }
+                            RecordEntry::Field { key, value } if matches!(key.name.as_str(), "illustration" | "action") => {
+                                let view = self.view_arg(value, indent);
+                                args.push(format!("{} = {view}", key.name));
+                            }
+                            RecordEntry::Field { key, .. } => {
+                                self.unsupported(key.span, format!("the chat empty state's `{}`", key.name));
+                            }
+                            RecordEntry::Spread(value) => {
+                                self.unsupported(value.span, "a spread chat empty state option");
+                            }
+                        }
+                    }
+                    continue;
+                }
                 // `AgentAvatar({ preset: "blue_beret" })`: the preset's portrait. A character that paints a part
                 // of its own is not drawn: the portrait is the preset's look.
                 ("AgentAvatar", None) if positional == 0 => {
@@ -8424,6 +8537,82 @@ impl<'a> Emitter<'a> {
         format!("{list}.map {{ AvatarFace({}) }}", named.join(", "))
     }
 
+    /// A list of the app's own structs as the runtime's `class` of `fields` (`ComposerAttachment`,
+    /// `ComposerSuggestion`): each field the struct has under one of those names is taken by it, as
+    /// `avatar_faces` takes a member's. A list of anything else is reported.
+    fn struct_list(&mut self, e: &Expr, class: &str, fields: &[&str], what: &str) -> String {
+        let element = match self.ty_of(e) {
+            Some(Ty::List(inner)) => match inner.as_ref() {
+                Ty::Adt(id, _) => self.file.checked.defs.get(*id).map(|d| d.name.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(declared) = element.and_then(|n| self.decls.structs.get(&n).cloned()) else {
+            return self.unsupported(e.span, format!("{what} other than a list of the app's structs"));
+        };
+        let list = self.expr(e);
+        let named: Vec<String> = declared
+            .iter()
+            .filter(|f| fields.contains(&f.name.as_str()))
+            .map(|f| format!("{n} = it.{k}", n = f.name, k = kw(&f.name)))
+            .collect();
+        format!("{list}.map {{ {class}({}) }}", named.join(", "))
+    }
+
+    /// The arguments of a `ChatComposerStack` that a `ChatComposer`'s options ask for: `banner` (a view),
+    /// `attachments` and `onRemoveAttachment`, `suggestions` with its kind and `onSelectSuggestion`.
+    fn chat_composer_extras(&mut self, call: &Call, indent: usize) -> Vec<String> {
+        let Some(ExprKind::Record(fields)) = call.args.get(1).map(|a| &a.value.kind) else { return Vec::new() };
+        let find = |name: &str| {
+            fields.iter().find_map(|f| match f {
+                RecordEntry::Field { key, value } if key.name == name => Some(value),
+                _ => None,
+            })
+        };
+        let mut out = Vec::new();
+        if let Some(banner) = find("banner") {
+            let view = self.view_arg(banner, indent);
+            out.push(format!("banner = {view}"));
+        }
+        if let Some(files) = find("attachments") {
+            let rows = self.struct_list(files, "ComposerAttachment", &["id", "name", "caption", "progress"], "attachments");
+            let remove = find("onRemoveAttachment").map(|r| self.handler(r));
+            let remove = remove.map(|r| format!(", onRemove = {r}")).unwrap_or_default();
+            out.push(format!("attachments = {{ ComposerAttachments({rows}{remove}) }}"));
+        }
+        if let Some(rows) = find("suggestions") {
+            let kind = match find("suggestionKind").map(|k| &k.kind) {
+                Some(ExprKind::Str { parts, .. }) if let [StrPart::Text(k)] = parts.as_slice() => format!("SuggestionKind.{}", token_name(k)),
+                Some(ExprKind::ImplicitMember(k)) => format!("SuggestionKind.{}", k.name),
+                _ => "SuggestionKind.mention".to_string(),
+            };
+            let list = self.struct_list(
+                rows,
+                "ComposerSuggestion",
+                &["id", "label", "handle", "description", "emoji", "group", "disabled"],
+                "suggestions",
+            );
+            let items = self.expr(rows);
+            let select = find("onSelectSuggestion").map(|f| {
+                let f = self.handler(f);
+                format!(", onSelect = {{ id -> val at = {items}.indexOfFirst {{ it.id == id }}; if (at >= 0) ({f})({items}[at], at.toLong()) }}")
+            });
+            let active = find("activeIndex").map(|a| format!(", activeIndex = {}", self.expr(a))).unwrap_or_default();
+            out.push(format!("suggestions = {{ SuggestionList({kind}, {list}{}{active}) }}", select.unwrap_or_default()));
+        }
+        out
+    }
+
+    /// A handler written as a closure, a function of the program or an expression.
+    fn handler(&mut self, e: &Expr) -> String {
+        match &e.kind {
+            ExprKind::Closure(c) => self.closure(c),
+            ExprKind::Name(n) if self.decls.funcs.contains_key(n.as_str()) => format!("::{}", kw(n)),
+            _ => self.expr(e),
+        }
+    }
+
     /// A view value as an argument: `{ Text("Like") }`.
     fn view_arg(&mut self, e: &Expr, indent: usize) -> String {
         let p = pad(indent);
@@ -8757,6 +8946,33 @@ impl<'a> Emitter<'a> {
                     let list = self.expr(&a.value);
                     let _ = write!(out, " addAll({list});");
                 }
+            } else if let Some(chain) = unwind(&a.value).filter(|c| c.name == "InlineMarkdown")
+                && let Some(source) = chain.call.args.first()
+            {
+                // `Text(InlineMarkdown(reply))`: the spans of the source are the runs of this text.
+                let mut options = Vec::new();
+                for (name, call) in &chain.mods {
+                    match *name {
+                        "streaming" => options.push(format!(
+                            "streaming = {}",
+                            call.args.first().map_or_else(|| "true".to_string(), |x| self.expr(&x.value))
+                        )),
+                        "onLinkPress" => {
+                            let action = match (call.trailing.as_deref(), call.args.first().map(|x| &x.value.kind)) {
+                                (Some(c), _) => self.closure(c),
+                                (None, Some(ExprKind::Name(n))) if self.decls.funcs.contains_key(n.as_str()) => format!("::{}", kw(n)),
+                                (None, _) => call.args.first().map(|x| self.expr(&x.value)).unwrap_or_default(),
+                            };
+                            options.push(format!("onLinkPress = {action}"));
+                        }
+                        other => {
+                            self.unsupported(call.callee.span, format!("InlineMarkdown's `.{other}`"));
+                        }
+                    }
+                }
+                let source = self.expr(&source.value);
+                let options: String = options.iter().map(|o| format!(", {o}")).collect();
+                let _ = write!(out, " addAll(inlineMarkdownRuns({source}{options}));");
             } else {
                 let run = self.text_run(&a.value);
                 let _ = write!(out, " add({run});");

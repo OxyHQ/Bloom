@@ -135,3 +135,17 @@ private fun MarkdownBlock(block: MdBlock, size: MarkdownSize, open: (String) -> 
     MdBlock.Rule -> Box(Modifier.fillMaxWidth().height(1.dp).background(Colors.border))
   }
 }
+
+/**
+ * `Text(InlineMarkdown(source))`: the spans of [source] as the runs of the `Text` it is in (strong,
+ * emphasis, strike, code, links), a link by [onLinkPress] or outside the app. [streaming] closes what a
+ * text still arriving left open.
+ */
+@Composable
+fun inlineMarkdownRuns(source: String, streaming: Boolean = false, onLinkPress: ((String) -> Unit)? = null): List<TextRun> {
+  val uri = androidx.compose.ui.platform.LocalUriHandler.current
+  val open: (String) -> Unit = onLinkPress ?: { url -> runCatching { uri.openUri(url) }; Unit }
+  val link = Colors.primaryText
+  val codeFill = Colors.mutedFill
+  return remember(source, streaming, link, codeFill) { runs(parseInlines(source, streaming), link, codeFill, open) }
+}

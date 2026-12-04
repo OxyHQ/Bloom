@@ -132,3 +132,40 @@ fun TypingBubble(label: String = "Typing", modifier: Modifier = Modifier) {
     }
   }
 }
+
+/**
+ * `ChatEmptyState({ title, description, illustration, notice, action })`: what a conversation with
+ * nothing in it shows, an [EmptyState] with the notice's pill as its content and the action under it.
+ * The notice has no default: a claim about an app's transport is the app's to make. The title
+ * defaults to "No messages yet".
+ */
+@Composable
+fun ChatEmptyState(
+  title: String = "No messages yet",
+  description: String? = null,
+  notice: String? = null,
+  illustration: (@Composable () -> Unit)? = null,
+  action: (@Composable () -> Unit)? = null,
+  modifier: Modifier = Modifier,
+) {
+  EmptyState(
+    title = title,
+    description = description,
+    illustration = illustration,
+    action = action,
+    modifier = modifier,
+    content = if (notice == null) null else {
+      {
+        Box(
+          Modifier
+            .widthIn(max = 340.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Colors.mutedFill)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+          Text(notice, font = Font.caption1, foreground = Colors.muted)
+        }
+      }
+    },
+  )
+}

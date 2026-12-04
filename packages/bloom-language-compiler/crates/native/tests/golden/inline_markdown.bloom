@@ -1,0 +1,13 @@
+// `Text(InlineMarkdown(source))`: the spans of the source are the runs of the text it is in.
+public struct Summary: View {
+  let summary: String
+
+  func open(_ url: String) {}
+
+  public var body: some View {
+    VStack {
+      Text(InlineMarkdown(summary).streaming(true).onLinkPress(open))
+      Text("Note: ", InlineMarkdown(summary))
+    }
+  }
+}

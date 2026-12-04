@@ -46,6 +46,7 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/Display.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Display.kt")),
     ("so/oxy/bloom/ui/AgentAvatar.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AgentAvatar.kt")),
     ("so/oxy/bloom/ui/AgentPortraits.generated.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AgentPortraits.generated.kt")),
+    ("so/oxy/bloom/ui/ComposerParts.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ComposerParts.kt")),
     ("so/oxy/bloom/ui/Chat.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Chat.kt")),
     ("so/oxy/bloom/ui/Markdown.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Markdown.kt")),
     ("so/oxy/bloom/ui/MarkdownParser.kt", include_str!("../runtime/android/so/oxy/bloom/ui/MarkdownParser.kt")),
