@@ -287,7 +287,12 @@ export const CenteredCard = forwardRef(
     );
 
     return (
-      <NativeShell visible={rendered} onRequestClose={requestBack} keyboardHeight={keyboardHeight}>
+      <NativeShell
+        surfaceFill={surfaceFill}
+        visible={rendered}
+        onRequestClose={requestBack}
+        keyboardHeight={keyboardHeight}
+      >
         <View style={StyleSheet.absoluteFill}>
           <Backdrop
             {...backdrop}

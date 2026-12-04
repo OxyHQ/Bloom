@@ -4,6 +4,7 @@
  * consumer writing a prop. Inside a lens base the region is the surface, so a lens is never drawn
  * inside a lens.
  */
+import { excludeFromPortalBridge } from '../../portal/context-bridge';
 import { createContext, useContext } from 'react';
 
 import { useInSeparateWindow } from '../../blur/blur-target';
@@ -11,7 +12,7 @@ import { getNativeLens, useInLensBase } from './native-lens';
 
 export type ControlMaterial = 'lens' | 'surface';
 
-const LensMaterialContext = createContext<ControlMaterial>('surface');
+const LensMaterialContext = excludeFromPortalBridge(createContext<ControlMaterial>('surface'));
 
 export const LensMaterialProvider = LensMaterialContext.Provider;
 

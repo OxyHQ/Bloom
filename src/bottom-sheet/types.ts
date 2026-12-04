@@ -175,6 +175,8 @@ export interface BottomSheetProps {
  * but never paints.
  */
 export interface BottomSheetShellProps {
+  /** The presentation backing used by glass controls in this surface. */
+  surfaceFill: string;
   /** True while the sheet is mounted (open or animating closed). */
   visible: boolean;
   /** Hardware/back-button dismissal request (native `<Modal onRequestClose>`). */

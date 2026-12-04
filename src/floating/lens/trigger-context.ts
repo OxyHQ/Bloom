@@ -1,3 +1,4 @@
+import { excludeFromPortalBridge } from '../../portal/context-bridge';
 import { createContext, useContext } from 'react';
 
 /** What a trigger's own surface looks like, so the menu can morph out of it. */
@@ -17,9 +18,11 @@ interface LensTriggerSurface {
 }
 // A grouped control can share its glass, but two nested menu triggers each own their
 // animation. An overflow button inside a long-press area must never absorb that area.
-export const InsideMenuTrigger = createContext(false);
+export const InsideMenuTrigger = excludeFromPortalBridge(createContext(false));
 
-export const LensOriginContext = createContext<LensTriggerSurface | null>(null);
+export const LensOriginContext = excludeFromPortalBridge(
+  createContext<LensTriggerSurface | null>(null),
+);
 
 export function useLensTriggerSurface(): LensTriggerSurface | null {
   return useContext(LensOriginContext);

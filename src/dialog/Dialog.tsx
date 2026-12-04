@@ -812,6 +812,7 @@ function SideSheet({
     <Portal>
       <SafeAreaInsetsContext.Provider value={windowInsets}>
         <OverlayRoot
+          surfaceFill={surfaceFill}
           style={[sideStyles.root, containerStyle]}
           onRequestClose={handleBackRequest}
           modal

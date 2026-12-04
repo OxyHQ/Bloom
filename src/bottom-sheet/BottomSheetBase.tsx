@@ -43,7 +43,6 @@ import type { Timing } from '../motion/timing';
 import { ScrollBar } from '../layout/ScrollBar';
 import type { WebCssStyle } from '../styles/web-view-style';
 import { surfaceContrastEdge } from '../surface/shared';
-import { getNativeLens } from '../floating/lens/native-lens';
 import { SurfacePaint } from '../surface/SurfacePaint';
 import { resolveSurfaceMaterial } from '../surface/resolve-surface-material';
 import { SurfaceLevelProvider, surfaceFillVars } from '../styles/surface-levels';
@@ -833,8 +832,13 @@ export const BottomSheetBase = forwardRef(
       </View>
     );
 
-    const sheet = (
-      <>
+    return (
+      <Shell
+        visible={rendered}
+        surfaceFill={surfaceFill}
+        onRequestClose={handleBackRequest}
+        keyboardHeight={keyboardHeight}
+      >
         {/* Web keyboard and focus: in on open, back on close, Tab kept in
                 the sheet, Escape a USER dismissal — through `onDismissAttempt`,
                 exactly like the backdrop. The sheet had no keyboard path at
@@ -976,12 +980,6 @@ export const BottomSheetBase = forwardRef(
             </Animated.View>
           </GestureDetector>
         </View>
-      </>
-    );
-    const LensSheetSurface = getNativeLens()?.LensSheetSurface;
-    return (
-      <Shell visible={rendered} onRequestClose={handleBackRequest} keyboardHeight={keyboardHeight}>
-        {LensSheetSurface ? <LensSheetSurface fill={surfaceFill}>{sheet}</LensSheetSurface> : sheet}
       </Shell>
     );
   },

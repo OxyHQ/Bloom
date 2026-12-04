@@ -1,3 +1,4 @@
+import { PresentationSurface } from '../floating/lens/lens-cover';
 import { BloomScope } from '../appearance/BloomScope';
 import { pointerEventsStyle } from '../styles/pointer-events';
 import { ScreenScope } from '../layout/screen-scope';
@@ -124,6 +125,7 @@ export function OverlayRoot({
   zIndex,
   onRequestClose,
   modal = false,
+  surfaceFill,
   inheritBottomEdge = false,
 }: OverlayRootProps) {
   // On the root rather than in each surface: every portaled surface mounts one
@@ -135,6 +137,15 @@ export function OverlayRoot({
   // whole life of the app, so holding a rank would keep the live set permanently
   // non-empty — the counter would never reset and depths would climb for the
   // rest of the session.
+  const content = (
+    <BloomScope controlDensity="default">
+      {surfaceFill === undefined ? (
+        children
+      ) : (
+        <PresentationSurface fill={surfaceFill}>{children}</PresentationSurface>
+      )}
+    </BloomScope>
+  );
   return zIndex === undefined ? (
     <StackedOverlayRoot
       style={style}
@@ -142,7 +153,7 @@ export function OverlayRoot({
       modal={modal}
       inheritBottomEdge={inheritBottomEdge}
     >
-      <BloomScope controlDensity="default">{children}</BloomScope>
+      {content}
     </StackedOverlayRoot>
   ) : (
     <PinnedOverlayRoot
@@ -152,7 +163,7 @@ export function OverlayRoot({
       modal={modal}
       inheritBottomEdge={inheritBottomEdge}
     >
-      <BloomScope controlDensity="default">{children}</BloomScope>
+      {content}
     </PinnedOverlayRoot>
   );
 }
