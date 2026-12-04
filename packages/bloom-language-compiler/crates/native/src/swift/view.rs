@@ -307,6 +307,7 @@ impl Emitter<'_> {
             params.push(format!("@ViewBuilder {}: @escaping {fn_ty}", kw(&name)));
         }
         let clause = without.map(|(_, p)| format!(" where {p} == EmptyView")).unwrap_or_default();
+        let vis = Self::synthesized_visibility(vis);
         let mut out = format!("\n  {vis}init({}){clause} {{\n", params.join(", "));
         for (name, _, _) in self.view_builders.clone() {
             let _ = writeln!(out, "    self.{n} = {n}", n = kw(&name));
@@ -558,9 +559,11 @@ impl Emitter<'_> {
                 _ => return self.unsupported(span, "a dynamic accessibility role"),
             };
             let modifier = match role {
-                "button" => "accessibilityAddTraits(.isButton)",
-                "imagebutton" => "accessibilityAddTraits([.isImage, .isButton])",
-                "link" => "accessibilityAddTraits(.isLink)",
+                // Traits and labels applied to a SwiftUI container propagate to each child.
+                // An interactive Bloom role instead describes a single activation target.
+                "button" => "accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)",
+                "imagebutton" => "accessibilityElement(children: .combine).accessibilityAddTraits([.isImage, .isButton])",
+                "link" => "accessibilityElement(children: .combine).accessibilityAddTraits(.isLink)",
                 "header" => "accessibilityAddTraits(.isHeader)",
                 "image" => "accessibilityAddTraits(.isImage)",
                 "text" => "accessibilityAddTraits(.isStaticText)",
@@ -726,6 +729,7 @@ fn numeric_modifier_arg(modifier: &str, e: &Expr) -> Option<String> {
     if !matches!(
         modifier,
         "font"
+            | "tracking"
             | "leading"
             | "spacing"
             | "padding"
@@ -743,6 +747,14 @@ fn numeric_modifier_arg(modifier: &str, e: &Expr) -> Option<String> {
     }
     let ExprKind::Str { parts, .. } = &e.kind else { return None };
     let [StrPart::Text(text)] = parts.as_slice() else { return None };
+    if modifier == "tracking" {
+        let (number, unit) = text
+            .strip_suffix("em")
+            .map(|n| (n, "em"))
+            .or_else(|| text.strip_suffix("px").map(|n| (n, "points")))?;
+        let n: f64 = number.parse().ok()?;
+        return n.is_finite().then(|| format!(".{unit}({n:?})"));
+    }
     let text = if modifier == "leading" { text.strip_suffix("px")? } else { text.as_str() };
     let n: f64 = text.parse().ok()?;
     n.is_finite().then(|| format!("{n:?}"))

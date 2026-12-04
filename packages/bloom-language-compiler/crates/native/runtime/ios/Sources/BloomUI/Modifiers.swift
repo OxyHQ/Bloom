@@ -19,6 +19,8 @@ public struct BloomInk: Sendable, Equatable {
   public var font: Tokens.Font? = nil
   var pointSize: Double? = nil
   var leading: BloomLeading? = nil
+  var tracking: BloomTracking? = nil
+  var textCase: Tokens.TextCase? = nil
   public var weight: Tokens.Weight? = nil
   var foregroundSource: BloomForeground? = nil
   public var foreground: BloomColor? {
@@ -80,6 +82,14 @@ extension View {
 
   public func bloomWeight(_ weight: Tokens.Weight) -> some View {
     transformEnvironment(\.bloomInk) { $0.weight = weight }
+  }
+
+  public func bloomTracking(_ token: Tokens.Tracking) -> some View {
+    bloomTracking(.em(token.value))
+  }
+
+  public func bloomTracking(_ amount: BloomTracking) -> some View {
+    transformEnvironment(\.bloomInk) { $0.tracking = amount }
   }
 
   /// The ink of the subtree's text and glyphs: a colour role (`.foregroundStyle(.muted)`),
@@ -191,7 +201,7 @@ extension View {
   }
 
   /// `.frame(width: .full)`, `.frame(width: .lg)`, `.frame(height: …)`.
-  public func bloomFrame(width: Tokens.Length? = nil, height: Tokens.Length? = nil) -> some View {
+  public func bloomFrame(width: Tokens.Length? = nil, height: Tokens.Length? = nil) -> FrameHost<Self> {
     FrameHost(width: width, height: height, content: self)
   }
 
@@ -333,16 +343,27 @@ public struct BloomPressTarget<Label: View>: View {
   }
 }
 
-struct FrameHost<Content: View>: View {
+public struct FrameHost<Content: View>: View {
   let width: Tokens.Length?
   let height: Tokens.Length?
   let content: Content
 
-  var body: some View {
-    var flex = BloomFlex()
-    flex.fullWidth = width == .full
-    flex.fullHeight = height == .full
-    return content
+  private var flex: BloomFlex {
+    var value = BloomFlex()
+    value.fullWidth = width == .full
+    value.fullHeight = height == .full
+    return value
+  }
+
+  /// A custom Layout is a new layout-value boundary. The surrounding flexbox still
+  /// needs the percentage axes to propose the final width before deriving the height.
+  public func bloomAspectRatio(_ ratio: Double) -> some View {
+    BloomAspectRatioLayout(ratio: ratio) { self }
+      .layoutValue(key: BloomFlexKey.self, value: flex)
+  }
+
+  public var body: some View {
+    content
       .frame(
         width: points(width), height: points(height))
       .frame(

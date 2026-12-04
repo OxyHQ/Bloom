@@ -31,7 +31,7 @@ private struct PostErrorFallback: View {
     }
   }
 
-  private init(onRetry: @escaping () -> Void) {
+  fileprivate init(onRetry: @escaping () -> Void) {
     self.onRetry = onRetry
   }
 }

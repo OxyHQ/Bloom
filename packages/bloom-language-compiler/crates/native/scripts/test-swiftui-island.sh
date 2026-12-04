@@ -42,4 +42,7 @@ sys.exit("An available iPhone simulator is required")')}
     fi
     exit 1
   fi
+  if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    printf 'simulator=%s\n' "$simulator" >> "$GITHUB_OUTPUT"
+  fi
 )

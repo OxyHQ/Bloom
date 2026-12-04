@@ -13,19 +13,26 @@ import Foundation
 
 // MARK: - String
 
-// Offsets and lengths count characters (grapheme clusters, Swift's `Character`), as ADR 0003
-// decided for every backend. The TS runtime still counts UTF-16 units: the two differ for
-// text outside the BMP and for combined characters (`"👍🏽".slice(0, 1)` is the whole emoji
-// here and half a surrogate pair on the web).
+// String offsets count extended grapheme clusters on each backend.
 
 extension String {
-  /// JS's `slice(start, end)` over characters: negative offsets count from the end, and
-  /// offsets past the ends clamp.
+  /// Offsets beyond the text clamp to its ends. Negative offsets count from the end.
   public func slice(_ start: Int, _ end: Int? = nil) -> String {
-    let c = chars
-    let (from, to) = sliceBounds(c.count, start, end)
-    return from >= to ? "" : String(c[from..<to])
+    func position(_ offset: Int) -> Index {
+      if offset < 0 { return index(endIndex, offsetBy: offset, limitedBy: startIndex) ?? startIndex }
+      return index(startIndex, offsetBy: offset, limitedBy: endIndex) ?? endIndex
+    }
+    let from = position(start)
+    let to = end.map(position) ?? endIndex
+    return from < to ? String(self[from..<to]) : ""
   }
+
+  public func slice(_ start: Int, through last: Int) -> String {
+    slice(start, last == Int.max ? nil : last + 1)
+  }
+
+  public func slice(_ bounds: Range<Int>) -> String { slice(bounds.lowerBound, bounds.upperBound) }
+  public func slice(_ bounds: ClosedRange<Int>) -> String { slice(bounds.lowerBound, through: bounds.upperBound) }
 
   /// Whether the string starts with `prefix` (JS's `startsWith`; Swift's `hasPrefix`).
   public func startsWith(_ prefix: String) -> Bool { hasPrefix(prefix) }

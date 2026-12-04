@@ -46,7 +46,7 @@ private struct CardContent: View {
     Text(label)
   }
 
-  private init(label: String) {
+  fileprivate init(label: String) {
     self.label = label
   }
 }

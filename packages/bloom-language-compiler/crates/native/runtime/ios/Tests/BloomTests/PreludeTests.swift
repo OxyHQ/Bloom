@@ -9,9 +9,18 @@ import Testing
     #expect("hello".slice(-3, -1) == "ll")
     #expect("hello".slice(3, 1) == "")
     #expect("hello".slice(0, 99) == "hello")
-    // A grapheme cluster is one character (the TS runtime would cut the surrogate pair).
+    // A grapheme cluster is one character.
     #expect("👍🏽ok".slice(0, 1) == "👍🏽")
     #expect("👍🏽ok".count == 3)
+  }
+
+  @Test func closedAndStoredCharacterRanges() {
+    let text = "a👨‍👩‍👧‍👦b"
+    #expect(text.slice(1...1) == "👨‍👩‍👧‍👦")
+    #expect(text.slice(1..<2) == "👨‍👩‍👧‍👦")
+    #expect(text.slice(3, through: 1) == "")
+    #expect(text.slice(1, through: Int.max) == "👨‍👩‍👧‍👦b")
+    #expect(text.slice(Int.min, Int.max) == text)
   }
 
   @Test func utf16OffsetsAndSlices() {
