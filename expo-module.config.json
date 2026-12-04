@@ -1,5 +1,7 @@
 {
-  "platforms": ["android"],
+  "platforms": [
+    "android"
+  ],
   "android": {
     "modules": [
       "so.oxy.bloom.glassmenu.GlassMenuAndroidModule",
@@ -10,8 +12,10 @@
     "projects": [
       {
         "name": "oxy.so-bloom-lens-engine",
-        "path": "android-engine"
+        "path": "android/lens-engine"
       }
-    ]
+    ],
+    "name": "oxy-so-bloom-native",
+    "path": "android/lens-expo"
   }
 }

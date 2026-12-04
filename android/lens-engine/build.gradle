@@ -1,5 +1,4 @@
-// The glass engine, free of React Native and Expo (split-engine.mjs writes its sources from the synced upstream).
-// Bloom's Expo adapter (../android) and Bloom's native runtime (Compose) both draw through it.
+// The native Lens renderer shared by the Expo adapter and compiled Bloom views.
 apply plugin: "com.android.library"
 apply plugin: "org.jetbrains.kotlin.android"
 
