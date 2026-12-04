@@ -37,7 +37,7 @@ const css = `
   .bl-suggestion-start {height:1px; margin-bottom:-1px; scroll-snap-align:start;}
   .bl-suggestion-stop {
     height:1px; margin-bottom:-1px; scroll-snap-align:start; scroll-snap-stop:always;
-    scroll-margin-block-start:calc(var(--deck-header, 0px) + 16px);
+    scroll-margin-block-start:calc(var(--deck-header, 0px) + 28px);
   }
   .bl-suggestion-list, .bl-suggestion-item, .bl-suggestion-summary, .bl-suggestion-detail {
     animation-duration:auto; animation-timing-function:linear; animation-fill-mode:both;
