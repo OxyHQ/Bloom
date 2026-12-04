@@ -16,7 +16,7 @@ import { Platform, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { useAppShell, useAppShellPanel, type AppShellContextValue } from '../app-shell/hooks';
 import { Button } from '../button';
-import { PageHeader } from '../page-header/PageHeader';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
 import { RiCodeSLine } from '../icons/remix/RiCodeSLine';
 import { RiMenuLine } from '../icons/remix/RiMenuLine';
 import { useControllableState } from '../hooks/use-controllable-state';
@@ -33,9 +33,9 @@ import {
   useAiChatShell,
   type AiChatShellState,
 } from './context';
-import type { AiChatHeaderProps, AiChatMobileHeaderProps, AiChatShellProps } from './types';
+import type { AiChatTopToolbarProps, AiChatMobileTopToolbarProps, AiChatShellProps } from './types';
 
-/** Drawer controls use the same floating islands as every Bloom page header. */
+/** Drawer controls use the same floating islands as every Bloom top toolbar. */
 function ShellNavButton({ shell }: { shell: AiChatShellState }) {
   if (!shell.navCollapsed || !shell.hasNav) return null;
   return (
@@ -64,12 +64,12 @@ function ShellPanelButton({ shell }: { shell: AiChatShellState }) {
   );
 }
 
-/** The compact shell's PageHeader, driven by the container's measured chrome. */
-export function AiChatMobileHeader({ title, style, testID }: AiChatMobileHeaderProps) {
+/** The compact shell's TopToolbar, driven by the container's measured chrome. */
+export function AiChatMobileTopToolbar({ title, style, testID }: AiChatMobileTopToolbarProps) {
   const shell = useAiChatShell();
   if (!shell || !shell.compact) return null;
   return (
-    <PageHeader
+    <TopToolbar
       testID={testID}
       title={title}
       leading={<ShellNavButton shell={shell} />}
@@ -82,11 +82,11 @@ export function AiChatMobileHeader({ title, style, testID }: AiChatMobileHeaderP
   );
 }
 
-/** A centered identity that sets its own header height, with the shell's drawer islands. */
-export function AiChatHeader({ children, style, testID }: AiChatHeaderProps) {
+/** A centered identity that sets its own top toolbar height, with the shell's drawer islands. */
+export function AiChatTopToolbar({ children, style, testID }: AiChatTopToolbarProps) {
   const shell = useAiChatShell();
   return (
-    <PageHeader
+    <TopToolbar
       testID={testID}
       title={children}
       titleAlign="center"
@@ -166,7 +166,7 @@ export function AiChatShellBase({
     setVisible((current) => (current[id] === value ? current : { ...current, [id]: value }));
   }, []);
   const insets = useCssSafeAreaInsets(useContext(SafeAreaInsetsContext) ?? NO_SAFE_AREA_INSETS);
-  const headerSafeArea = safeArea === 'header' && Platform.OS !== 'web';
+  const topToolbarSafeArea = safeArea === 'topToolbar' && Platform.OS !== 'web';
   const ownsTop = (safeArea === true || safeArea === 'top') && Platform.OS !== 'web';
   const ownsAll = safeArea === true && Platform.OS !== 'web';
   const inheritedInsets = useContext(SafeAreaConsumedContext);
@@ -201,7 +201,7 @@ export function AiChatShellBase({
   const navPresented = hasNav && (!!visible.navigation || navOpen);
   const value = useMemo<AiChatShellState>(
     () => ({
-      headerSafeArea,
+      topToolbarSafeArea,
       compact: !visible.context,
       navCollapsed: !visible.navigation,
       hasNav,
@@ -218,7 +218,7 @@ export function AiChatShellBase({
     }),
     [
       visible,
-      headerSafeArea,
+      topToolbarSafeArea,
       hasNav,
       panel,
       sidebarCollapsed,
@@ -365,7 +365,7 @@ export function AiChatShellBase({
               testID={testID}
               variant="dashboard"
               frameInset={frameInset}
-              header={null}
+              topToolbar={null}
               contentMaxWidth="none"
               panels
               navFrom="lg"
@@ -404,7 +404,7 @@ function ShellNavigationPresence({
   onVisibility: (id: string, visible: boolean) => void;
 }) {
   const shell = useAppShell();
-  // Start a header press on the same UI-thread controller that handles swipes.
+  // Start a top toolbar press on the same UI-thread controller that handles swipes.
   // A controlled navOpen prop alone would start the reveal after React mounted the sidebar.
   useImperativeHandle(navigation, () => shell, [shell]);
   const visible = hasNav && !shell.drawerAvailable;

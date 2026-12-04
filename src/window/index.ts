@@ -1,7 +1,7 @@
 export {
   useWindow,
   useWindowControlsRoom,
-  useWindowHeaderRoom,
+  useWindowTopToolbarRoom,
   useWindowSizeLimits,
 } from './use-window';
 export { ACCEPTS_FIRST_MOUSE } from './constants';

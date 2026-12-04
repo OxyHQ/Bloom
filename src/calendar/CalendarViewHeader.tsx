@@ -5,7 +5,7 @@ import { Button } from '../button';
 import { formatMonthTitle } from '../date-picker/calendar-grid';
 import { RiAddFill } from '../icons/remix/RiAddFill';
 import { RiMenuLine } from '../icons/remix/RiMenuLine';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { useMessages } from '../locale/messages';
 import { CalendarViewInboxMenu } from './CalendarViewInboxMenu';
 import { CalendarViewMonthSwitcher } from './CalendarViewMonthSwitcher';
@@ -13,7 +13,7 @@ import { CALENDAR_MESSAGES } from './messages';
 import { useBreakpoint } from './shared';
 import type { CalendarViewHeaderProps } from './types';
 
-/** Calendar commands and month navigation composed into the shared page header. */
+/** Calendar commands and month navigation composed into the shared top toolbar. */
 export function CalendarViewHeader({
   month,
   onPreviousMonth,
@@ -40,7 +40,7 @@ export function CalendarViewHeader({
   const isLg = breakpoint === 'lg' || breakpoint === 'xl' || breakpoint === '2xl';
 
   return (
-    <PageHeader
+    <TopToolbar
       title={title ?? formatMonthTitle(month, locale)}
       subtitle={breadcrumb}
       headingLevel={headingLevel}

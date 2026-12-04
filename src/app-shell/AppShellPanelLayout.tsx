@@ -563,15 +563,15 @@ export function createPanelLayoutView(
           | 'element',
         scrollRef: screenRef,
         bottomBar: panel.bottomBar,
-        headerActions:
+        toolbarActions:
           reorderHandle || track.floating ? (
             <>
               {reorderHandle}
-              {panel.headerActions}
+              {panel.toolbarActions}
               {track.floating ? <PanelDismissAction /> : null}
             </>
           ) : (
-            panel.headerActions
+            panel.toolbarActions
           ),
         claimColor,
         metrics,
@@ -582,7 +582,7 @@ export function createPanelLayoutView(
         back,
         document,
         metrics,
-        panel.headerActions,
+        panel.toolbarActions,
         reorderHandle,
         panel.bottomBar,
         claimColor,
@@ -788,10 +788,10 @@ export function createPanelLayoutView(
     // Legacy panel chrome/scroll props adapt to Screen; declarative routes own
     // their Screen directly, so the host never inserts an empty screen scope.
     const renderScreen = (content: React.ReactNode) =>
-      panel.scroll === 'panel' || panel.header ? (
+      panel.scroll === 'panel' || panel.topToolbar ? (
         <Screen
           active={active}
-          header={panel.header}
+          topToolbar={panel.topToolbar}
           scroll={Platform.OS === 'web' && panel.scroll === 'panel' ? 'auto' : 'content'}
           documentScroll={document}
           navigationScope="shared"
@@ -1095,7 +1095,7 @@ export function createPanelLayoutView(
             groupActions={
               <>
                 {reorderHandle}
-                {panel.headerActions}
+                {panel.toolbarActions}
               </>
             }
             shellWidth={shellWidth}
@@ -1225,10 +1225,10 @@ export function createPanelLayoutView(
             panel.id === firstInline
               ? {
                   ...panel,
-                  headerActions: (
+                  toolbarActions: (
                     <>
                       {groupActions}
-                      {panel.headerActions}
+                      {panel.toolbarActions}
                     </>
                   ),
                 }
@@ -1857,7 +1857,7 @@ export function createPanelLayoutView(
     const platformWindow = usePlatformWindow();
     if (props.layout.retain)
       return <RetainedPanelLayout layout={props.layout} gap={props.gap} testID={props.testID} />;
-    if (props.layout.header === undefined) return <PanelLayoutTracks {...props} />;
+    if (props.layout.topToolbar === undefined) return <PanelLayoutTracks {...props} />;
     const document =
       props.layout.flow === 'document' &&
       props.layout.mode !== 'deck' &&
@@ -1868,7 +1868,7 @@ export function createPanelLayoutView(
       <Screen
         scroll="none"
         documentScroll={document}
-        header={props.layout.header}
+        topToolbar={props.layout.topToolbar}
         testID={props.testID ? `${props.testID}-workspace` : undefined}
       >
         <ContentPanelNestingContext.Provider value={false}>

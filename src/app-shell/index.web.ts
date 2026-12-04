@@ -37,7 +37,7 @@ export const { AppShellPanel, AppShellPanels } = createAppShellPanels(
   ScrollArea,
 );
 export { AppShellPanelVisibility } from './AppShellPanelVisibility';
-export { AppShellHeader } from './AppShellHeader';
+export { AppShellTopToolbar } from './AppShellTopToolbar';
 export { AppShellMenuButton } from './AppShellMenuButton';
 export { APP_SHELL_DEFAULTS } from './constants';
 export { useAppShell, useAppShellPanel, usePanelScrollContainer } from './context';
@@ -86,7 +86,7 @@ export type {
   AppShellDrawer,
   AppShellScroll,
   AppShellVariant,
-  AppShellHeaderProps,
+  AppShellTopToolbarProps,
   AppShellMenuButtonProps,
   AppShellProps,
   AppShellPanelProps,

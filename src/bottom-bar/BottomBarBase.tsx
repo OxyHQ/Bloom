@@ -27,7 +27,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDirectionProps, useIsRtl } from '../hooks/use-is-rtl';
 import { BottomBarBackdropContext, BottomBarSlotContext } from '../layout/bottom-bar-slot';
-import { ScreenFooterContext } from '../screen/context';
+import { ScreenBottomToolbarContext } from '../screen/context';
 import { adoptStyleSheet } from '../styles/adopt-style-sheet';
 import { IS_WEB } from '../styles/platform';
 import { dataHook } from '../styles/data-hook';
@@ -241,9 +241,9 @@ export function BottomBarBase({
   // bar replaces it has taken the edge (`Screen replacesBottomBar`); a screen's
   // own bar never does. It stays mounted and keeps its claim: nothing
   // re-renders and the screens it covers keep their geometry.
-  const footerOwner = useContext(ScreenFooterContext);
+  const bottomToolbarOwner = useContext(ScreenBottomToolbarContext);
   const edgeTaken = useBottomEdgeTaken();
-  const yielded = footerOwner == null && edgeTaken ? edgeTaken : shown;
+  const yielded = bottomToolbarOwner == null && edgeTaken ? edgeTaken : shown;
   const rootRef = useRef<ComponentRef<typeof View>>(null);
   const [barHidden, setBarHidden] = useState(() => hide.value > 0.5 || yielded.value > 0.5);
   useAnimatedReaction(
@@ -267,15 +267,19 @@ export function BottomBarBase({
     ? 0
     : Math.max(0, windowEdgeGap(insets.bottom) - (suppliedBottomInset ?? 0)) +
       (bare && !dock ? BARE_TAB.bottomGap : 0);
-  // Screen measures its footer itself. Publishing that same footprint would
+  // Screen measures its bottom toolbar itself. Publishing that same footprint would
   // make the owner mistake its own bar for outer navigation and lift it twice.
   useClaimBottomEdge(
-    dock || !present || keyboardVisible || suppliedBottomInset !== undefined || footerOwner != null
+    dock ||
+      !present ||
+      keyboardVisible ||
+      suppliedBottomInset !== undefined ||
+      bottomToolbarOwner != null
       ? 0
       : bottom + footprint,
   );
   const claimMeasured = useMeasuredBottomEdgeClaim(
-    dock && footerOwner == null && suppliedBottomInset === undefined,
+    dock && bottomToolbarOwner == null && suppliedBottomInset === undefined,
   );
   const naturalFootprint = useSharedValue(0);
   const rootMeasurement = useBorderBoxSize(({ height }) => {

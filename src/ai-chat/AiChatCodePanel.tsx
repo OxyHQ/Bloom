@@ -17,11 +17,11 @@ import { useMessages } from '../locale/messages';
 import { AI_CHAT_MESSAGES, type AiChatMessages } from './messages';
 import type { AiChatCodePanelProps, AiChatPanelAction, AiChatPanelTab } from './types';
 import { useAiChatPlatform } from './context';
-import { PageHeader } from '../page-header/PageHeader';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
 import { Button } from '../button';
 
-/** Shared PageHeader slots for the code and gallery screens. */
-export function PanelHeader({
+/** Shared TopToolbar slots for the code and gallery screens. */
+export function PanelTopToolbar({
   title,
   tabs,
   value,
@@ -37,7 +37,7 @@ export function PanelHeader({
   children: React.ReactNode;
 }) {
   return (
-    <PageHeader
+    <TopToolbar
       safeArea={false}
       titleAlign="start"
       title={title}
@@ -60,7 +60,7 @@ export function PanelHeader({
   );
 }
 
-/** The code panel's header actions, named in `messages`' language. */
+/** The code panel's top toolbar actions, named in `messages`' language. */
 export function codePanelActions(messages: AiChatMessages): ReadonlyArray<AiChatPanelAction> {
   return [
     { key: 'terminal', label: messages.openTerminal, icon: RiTerminalFill },
@@ -94,7 +94,7 @@ export function PanelPlaceholder({ label, palette }: { label: string; palette: A
  * the right-hand column of the AI chat template, straight on the page background.
  *
  *   column    `width` wide (410), full height, pt 8, gap 10, clipped
- *   header    Changes (∞) / Browser (globe) pills + terminal / expand / sidebar
+ *   top toolbar    Changes (∞) / Browser (globe) pills + terminal / expand / sidebar
  *             16px glyphs, 8 apart; `browser={null}` drops the Browser pill
  *   summary   a strip with a 1px background-secondary frame on three sides
  *             (radius 10 on top), px 10 / pt 6 / pb 14: "12 Uncomitted changes"
@@ -172,8 +172,8 @@ export function AiChatCodePanel({
         scroll="auto"
         documentScroll={false}
         contentClearance={0}
-        header={
-          <PanelHeader
+        topToolbar={
+          <PanelTopToolbar
             title={messages.code}
             tabs={tabs}
             value={shown}
@@ -189,7 +189,7 @@ export function AiChatCodePanel({
                 onPress={action.onPress}
               />
             ))}
-          </PanelHeader>
+          </PanelTopToolbar>
         }
       >
         <ScreenScrollView contentContainerStyle={{ paddingTop: 10, paddingBottom: 12 }}>

@@ -1,5 +1,5 @@
 import type { ScreenProps } from '../screen/types';
-import type { PageFooterProps } from '../page-footer/types';
+import type { BottomToolbarProps } from '../bottom-toolbar/types';
 import type { AppShellBreakpoint, AppShellProps } from '../app-shell/types';
 import type { SidebarProps, SidebarSurface } from '../sidebar/types';
 import type { ComponentRef, ComponentType, ReactNode } from 'react';
@@ -260,7 +260,7 @@ export interface AiChatCodePanelProps {
    * placeholder; `null` drops the tab, for a host with no preview to show.
    */
   browser?: ReactNode;
-  /** Header actions. Default terminal / expand / toggle glyphs. */
+  /** Top toolbar actions. Default terminal / expand / toggle glyphs. */
   actions?: ReadonlyArray<AiChatPanelAction>;
   /** Column width; `'100%'` inside a drawer. Default `410`. */
   width?: number | `${number}%`;
@@ -317,7 +317,7 @@ export interface AiChatGalleryPanelProps {
    * placeholder; `null` drops the tab, for a host with no style presets.
    */
   stylePresets?: ReactNode;
-  /** Header actions. Default new generation / expand / toggle. */
+  /** Top toolbar actions. Default new generation / expand / toggle. */
   actions?: ReadonlyArray<AiChatPanelAction>;
   /** Column width; `'100%'` inside a drawer. Default `410`. */
   width?: number | `${number}%`;
@@ -348,7 +348,7 @@ export interface AiChatContainerProps {
    * and no folder glyph.
    */
   project?: string;
-  /** The optional current chat crumb. Omit with project to use only your header slot. */
+  /** The optional current chat crumb. Omit with project to use only your top toolbar slot. */
   title?: string;
   /** The project crumb's glyph. Default `RiFolderLine`. */
   projectIcon?: BloomIconComponent;
@@ -357,8 +357,8 @@ export interface AiChatContainerProps {
   onMore?: () => void;
   /** Custom breadcrumb actions, replacing the default share/more controls. */
   actions?: ReactNode;
-  /** Replaces the shared PageHeader; the route owns its title and actions. */
-  header?: ReactNode;
+  /** Replaces the shared TopToolbar; the route owns its title and actions. */
+  topToolbar?: ReactNode;
   /** The thread — usually an `AiChatThread`. */
   children: ReactNode;
   /** The composer and status bar under the thread. */
@@ -373,7 +373,7 @@ export interface AiChatContainerProps {
   workingLabel?: string;
   /**
    * A layer filling the container, drawn ABOVE its own surface and BELOW every
-   * turn, header and composer — a host's wallpaper, gradient or animated field.
+   * turn, top toolbar and composer — a host's wallpaper, gradient or animated field.
    * It is clipped to the container's radius and never interactive
    * (`pointerEvents: 'none'`), so an opaque node needs nothing else.
    *
@@ -387,12 +387,12 @@ export interface AiChatContainerProps {
    */
   surface?: boolean;
   /**
-   * Float the header and the composer OVER the transcript instead of stacking
-   * them around it. Default `false`: header row, thread, footer, as siblings.
+   * Float the top toolbar and the composer OVER the transcript instead of stacking
+   * them around it. Default `false`: top toolbar row, thread, bottom toolbar, as siblings.
    *
-   * With it, `children` fill the whole card and scroll BEHIND both: the header
+   * With it, `children` fill the whole card and scroll BEHIND both: the top toolbar
    * slot and breadcrumb row are pinned to the top with no band of their own,
-   * the footer (`AgentThinking` + `composer`) to the bottom. Each edge paints a
+   * the bottom toolbar (`AgentThinking` + `composer`) to the bottom. Each edge paints a
    * fade of the card's surface only while the transcript actually runs under
    * it, ramping in over the first px of overlap. An `AiChatThread` inside pads
    * its content by the measured heights of both, so the first and last turns
@@ -403,12 +403,12 @@ export interface AiChatContainerProps {
    * known colour to fade to, so the chrome floats without them.
    */
   floatingChrome?: boolean;
-  /** Reserve the measured header inside the scrolling content or let the screen overlay it. */
-  headerPlacement?: ScreenProps['headerPlacement'];
-  /** Position the composer independently of the header. Defaults to the floatingChrome setting. */
+  /** Reserve the measured top toolbar inside the scrolling content or let the screen overlay it. */
+  topToolbarPlacement?: ScreenProps['topToolbarPlacement'];
+  /** Position the composer independently of the top toolbar. Defaults to the floatingChrome setting. */
   composerPlacement?: ScreenProps['bottomBarPlacement'];
   /** Extent of the fade behind the composer, including when attachments or a reply expand it. */
-  composerScrimExtent?: PageFooterProps['scrimExtent'];
+  composerScrimExtent?: BottomToolbarProps['scrimExtent'];
   labels?: AiChatContainerLabels;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -425,7 +425,7 @@ export interface AiChatThreadHandle {
   scrollToOffset: (options: { offset: number; animated?: boolean }) => void;
   /** Current native scroll measurements. A programmatic jump may observe them without re-rendering the thread. */
   getScrollPosition?: () => { offset: number; maxOffset: number; awaitingPrepend: boolean };
-  /** Measure a mounted turn against the scroller, leaving its first line below the visible header. */
+  /** Measure a mounted turn against the scroller, leaving its first line below the visible top toolbar. */
   measureTargetOffset?: (
     target: ComponentRef<typeof View>,
     measured: (offset: number) => void,
@@ -541,9 +541,9 @@ export interface AiChatShellProps {
   children: ReactNode;
   /** Context content fills its AppShell track; receives '100%'. */
   panel?: (width: number | '100%') => ReactNode;
-  /** The panel's name in the drawer header and its buttons ("Gallery"). `'Code'` in English. */
+  /** The panel's name in the drawer top toolbar and its buttons ("Gallery"). `'Code'` in English. */
   panelLabel?: string;
-  /** Glyph of the header button that opens the panel drawer. Default `RiCodeSLine`. */
+  /** Glyph of the top toolbar button that opens the panel drawer. Default `RiCodeSLine`. */
   panelIcon?: BloomIconComponent;
   /** Initial panel width. Default `410`; dragging clamps it to 320–560. */
   defaultPanelWidth?: number;
@@ -586,13 +586,13 @@ export interface AiChatShellProps {
   surface?: boolean;
   /**
    * Use true for all native safe-area edges, or "top" to inset the entire frame at the top.
-   * With "header" the surface and its underlay extend behind the camera and only header controls
-   * clear it. AiChatContainer handles its header; wrap standalone headers with AiChatHeaderInset.
-   * Default false; web is unchanged. Use PageHeader safeArea={false} inside
+   * With "top toolbar" the surface and its underlay extend behind the camera and only top toolbar controls
+   * clear it. AiChatContainer handles its top toolbar; wrap standalone top toolbars with AiChatTopToolbarInset.
+   * Default false; web is unchanged. Use TopToolbar safeArea={false} inside
    * this shell. BottomBar automatically excludes the bottom inset supplied
    * here; modal descendants retain the original device inset context.
    */
-  safeArea?: boolean | 'top' | 'header';
+  safeArea?: boolean | 'top' | 'topToolbar';
   /**
    * What scrolls the page — `AppShell`'s contract.
    *
@@ -601,7 +601,7 @@ export interface AiChatShellProps {
    * - `document` — WEB: the chat grows the document and the browser scrolls it:
    *   the page's scrollbar, scroll restoration, the mobile address bar
    *   collapsing and `window.scrollTo` all behave as on any page. The sidebar
-   *   and the panel stay pinned (`position: sticky`); the chat's header and
+   *   and the panel stay pinned (`position: sticky`); the chat's top toolbar and
    *   composer float over the conversation, pinned to the top and the bottom of
    *   the screen, and it passes behind them. The drawers and the backdrop are
    *   `position: fixed`, so they cover the screen rather than the page.
@@ -617,14 +617,14 @@ export interface AiChatShellProps {
   testID?: string;
 }
 
-export interface AiChatHeaderProps {
+export interface AiChatTopToolbarProps {
   /** The title, drawn as is and centred: the conversation's participants, say. */
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
 
-export interface AiChatMobileHeaderProps {
+export interface AiChatMobileTopToolbarProps {
   /** The chat's name beside the menu button ("Agentic chat"). */
   title: string;
   style?: StyleProp<ViewStyle>;

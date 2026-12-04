@@ -8,7 +8,7 @@ import { plural } from '../locale/plural';
  */
 export interface AgentChatMessages {
   chat: {
-    /** Header title fallback. */
+    /** Top toolbar title fallback. */
     newChat: string;
     emptyTitle: string;
     emptyDescription: string;

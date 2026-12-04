@@ -93,7 +93,7 @@ export function createButtonGroup(Surface: ComponentType<SurfaceProps>) {
     separated = false,
     children,
     accessibilityLabel,
-    // No material: the group takes its region's. In a floating header, a toolbar or a bar it floats;
+    // No material: the group takes its region's. In a floating top toolbar, a toolbar or a bar it floats;
     // in a page's content it is a capsule at its scope's size, as the buttons beside it are.
     material,
     style,

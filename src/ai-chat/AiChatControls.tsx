@@ -93,7 +93,7 @@ export function WithTooltip({
 }
 
 /**
- * A 16px glyph button with no surface (the chat header's share / more, the code
+ * A 16px glyph button with no surface (the chat top toolbar's share / more, the code
  * panel's actions): icon-secondary, `foreground-icon-hover` on hover and focus.
  */
 export function GlyphAction({
@@ -194,7 +194,7 @@ export function SwapGlyph({
 /**
  * A square action on its own surface — the feedback buttons (`rounded-lg
  * bg-background-tertiary-default p-1.5`, secondary-hover on hover) and the
- * gallery panel's header actions (`rounded-md p-0.5`, primary-hover on hover).
+ * gallery panel's top toolbar actions (`rounded-md p-0.5`, primary-hover on hover).
  * The glyph deepens to icon-primary on hover. A tooltip names it.
  */
 export function SurfaceAction({

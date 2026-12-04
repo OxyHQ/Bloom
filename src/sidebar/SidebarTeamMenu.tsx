@@ -13,7 +13,7 @@ import { SIDEBAR_MESSAGES } from './messages';
 
 /**
  * The team menu: by default the card at the foot of the rail
- * (`form="card"`); with `teamPlacement="header"` the switcher at its top
+ * (`form="card"`); with `teamPlacement="topToolbar"` the switcher at its top
  * (`form="switcher"`). Trigger geometry for both: `SidebarIdentityMenu`.
  *
  *   menu   265 wide, radius 16, 1px border, p10, shadow-dropdown, beside the

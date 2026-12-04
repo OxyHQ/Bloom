@@ -5,7 +5,7 @@ import {
   inlineInputInset,
   inlineInputLineHeight,
 } from '../chat-composer/composer-bar.generated';
-import { useFloatingFooter } from '../layout/FloatingControlScope';
+import { useFloatingBottomToolbar } from '../layout/FloatingControlScope';
 import { Fab } from '../fab';
 import { FabDiameterContext } from '../fab/fab-diameter';
 import { ScreenHostContext } from '../screen/context';
@@ -30,7 +30,14 @@ import {
   useState,
   type ComponentRef,
 } from 'react';
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View, type TextInput } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type TextInput,
+} from 'react-native';
 
 import { useFieldMembership } from '../field/membership';
 import { TextFieldGroupContext } from '../text-field/TextField';
@@ -98,11 +105,11 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
     { size: typeof triggerProps?.size === 'number' ? undefined : triggerProps?.size },
     { size: 'md', tone: 'neutral' },
   );
-  const floatingFooter = useFloatingFooter();
+  const floatingBottomToolbar = useFloatingBottomToolbar();
   const { fontScale } = useWindowDimensions();
-  const footerHeight =
+  const bottomToolbarHeight =
     compactInputHeight + (IS_WEB ? 0 : Math.max(0, fontScale - 1) * inlineInputLineHeight);
-  const footerField = presentation === 'field' && floatingFooter;
+  const bottomToolbarField = presentation === 'field' && floatingBottomToolbar;
   const triggerStyle = StyleSheet.flatten(triggerProps?.style);
   const triggerHeight = resolveButtonGeometry(
     typeof triggerProps?.size === 'number' ? triggerProps.size : scope.size,
@@ -162,13 +169,13 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
     },
     inputRef,
   );
-  const editingFooter = footerField && display.editing && !isDisabled;
+  const editingBottomToolbar = bottomToolbarField && display.editing && !isDisabled;
   const { active } = useContext(ScreenHostContext);
-  useTakeBottomEdge(editingFooter && active);
+  useTakeBottomEdge(editingBottomToolbar && active);
   useEffect(() => {
-    if (editingFooter && !active) inputRef.current?.blur();
-  }, [active, editingFooter]);
-  const cancelFooter = useCallback(() => {
+    if (editingBottomToolbar && !active) inputRef.current?.blur();
+  }, [active, editingBottomToolbar]);
+  const cancelBottomToolbar = useCallback(() => {
     if (valueProp === undefined) {
       inputRef.current?.clear();
       setDraft('');
@@ -223,12 +230,12 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
       if (event.defaultPrevented) return;
       if (
         event.nativeEvent.key === 'Escape' &&
-        (display.collapsible || editingFooter) &&
+        (display.collapsible || editingBottomToolbar) &&
         !(event.nativeEvent as { isComposing?: boolean }).isComposing
       ) {
         event.preventDefault?.();
         event.stopPropagation?.();
-        if (editingFooter) cancelFooter();
+        if (editingBottomToolbar) cancelBottomToolbar();
         else display.close();
         return;
       }
@@ -240,14 +247,21 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
         onRemoveToken(last.key);
       }
     },
-    [onKeyPress, onRemoveToken, display.collapsible, display.close, editingFooter, cancelFooter],
+    [
+      onKeyPress,
+      onRemoveToken,
+      display.collapsible,
+      display.close,
+      editingBottomToolbar,
+      cancelBottomToolbar,
+    ],
   );
 
   const fieldContent = (
     <FieldBox
       {...direction}
-      style={presentation === 'field' && !footerField ? containerStyle : undefined}
-      baseStyle={[footerField ? styles.flexField : a.w_full, a.relative]}
+      style={presentation === 'field' && !bottomToolbarField ? containerStyle : undefined}
+      baseStyle={[bottomToolbarField ? styles.flexField : a.w_full, a.relative]}
       onFocusCapture={presentation === 'field' ? undefined : display.focus}
       onBlurCapture={
         presentation === 'field'
@@ -260,12 +274,15 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
       <TextField
         material="lens"
         disabled={isDisabled}
-        chromeInset={footerField ? 0 : visualInset}
+        chromeInset={bottomToolbarField ? 0 : visualInset}
         style={
           StyleSheet.flatten([
             presentation !== 'field' && { height },
             touch && { minHeight: 44 },
-            footerField && { minHeight: footerHeight, paddingHorizontal: inlineInputInset },
+            bottomToolbarField && {
+              minHeight: bottomToolbarHeight,
+              paddingHorizontal: inlineInputInset,
+            },
             fieldStyle,
           ]) ?? undefined
         }
@@ -287,7 +304,7 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
           ) : undefined
         }
       >
-        {footerField ? (
+        {bottomToolbarField ? (
           <Pressable
             accessible={false}
             focusable={false}
@@ -325,7 +342,7 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
           autoCapitalize="none"
           {...rest}
           disabled={isDisabled}
-          style={footerField ? [styles.fieldText, style] : style}
+          style={bottomToolbarField ? [styles.fieldText, style] : style}
           onPressIn={handlePressIn}
           onFocus={handleFocus}
           onBlur={(event) => {
@@ -333,7 +350,9 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
             onBlur?.(event);
           }}
           onKeyPress={
-            tokens === undefined && presentation === 'field' && !editingFooter ? onKeyPress : handleKeyPress
+            tokens === undefined && presentation === 'field' && !editingBottomToolbar
+              ? onKeyPress
+              : handleKeyPress
           }
           onSelectionChange={tokens === undefined ? onSelectionChange : handleSelectionChange}
         />
@@ -362,24 +381,24 @@ export const Search: RefComponent<SearchProps, ComponentRef<typeof TextInput>> =
       </TextField>
     </FieldBox>
   );
-  if (footerField) {
+  if (bottomToolbarField) {
     return (
       <FieldBox
-        style={[styles.footerRow, containerStyle]}
+        style={[styles.bottomToolbarRow, containerStyle]}
         onBlurCapture={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) display.blur();
         }}
       >
         {fieldContent}
-        {editingFooter && (
-          <FabDiameterContext.Provider value={footerHeight}>
+        {editingBottomToolbar && (
+          <FabDiameterContext.Provider value={bottomToolbarHeight}>
             <Fab
               shape="circle"
               appearance="subtle"
               tone="neutral"
               icon={X}
               accessibilityLabel={closeLabel ?? common.cancel}
-              onPress={cancelFooter}
+              onPress={cancelBottomToolbar}
             />
           </FabDiameterContext.Provider>
         )}
@@ -453,7 +472,12 @@ function caretAtStart(
 }
 
 const styles = StyleSheet.create({
-  footerRow: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: inlineInputInset },
+  bottomToolbarRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: inlineInputInset,
+  },
   flexField: { flex: 1, minWidth: 0 },
   leadingControl: {
     width: controlSize,

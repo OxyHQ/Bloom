@@ -258,7 +258,7 @@ function TicketProjectBoard({
   title: titleProp,
   teamName: teamNameProp,
   ownerName,
-  headerActions,
+  toolbarActions,
   onInboxClick,
   initialColumns = EMPTY_COLUMNS,
   members = EMPTY_MEMBERS,
@@ -461,7 +461,7 @@ function TicketProjectBoard({
                 : { width: '100%', justifyContent: 'flex-start' },
             ]}
           >
-            {headerActions}
+            {toolbarActions}
             <Button
               appearance="plain"
               iconOnly

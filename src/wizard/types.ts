@@ -58,7 +58,7 @@ export interface WizardFooterProps {
   /** A short line between the actions ("Saved a minute ago"). Hidden below 480 wide. */
   status?: string;
   /**
-   * PageFooter sticky positioning on web; inline placement on native.
+   * BottomToolbar sticky positioning on web; inline placement on native.
    * False keeps normal flow on both platforms. Screen.bottomBar owns placement
    * when the footer is used in that slot. Default true.
    */

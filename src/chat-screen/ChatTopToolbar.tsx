@@ -1,4 +1,4 @@
-import { PageHeader } from '../page-header/PageHeader';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
 import { useBloomAppearance } from '../appearance';
 import { memo } from 'react';
 import { View } from 'react-native';
@@ -28,26 +28,26 @@ import {
   useChatScreenPaint,
   type ChatScreenPaint,
 } from './shared';
-import type { ChatHeaderMarker, ChatHeaderProps, ChatIconComponent } from './types';
+import type { ChatTopToolbarMarker, ChatTopToolbarProps, ChatIconComponent } from './types';
 import { useCommonMessages } from '../locale/common-messages';
 import { useMessages } from '../locale/messages';
 import { CHAT_SCREEN_MESSAGES } from './messages';
 
-const CHAT_HEADER_WIDTH_THRESHOLDS = [CHAT_COMPACT_BREAKPOINT] as const;
+const CHAT_TOP_TOOLBAR_WIDTH_THRESHOLDS = [CHAT_COMPACT_BREAKPOINT] as const;
 
-const MARKER_ICON: Record<ChatHeaderMarker, ChatIconComponent> = {
+const MARKER_ICON: Record<ChatTopToolbarMarker, ChatIconComponent> = {
   verified: RiVerifiedBadgeFill,
   bot: RiRobot2Line,
   channel: RiMegaphoneLine,
 };
 
 /** The marker's tint: only `verified` earns the accent. */
-function markerColor(marker: ChatHeaderMarker, paint: ChatScreenPaint): string {
+function markerColor(marker: ChatTopToolbarMarker, paint: ChatScreenPaint): string {
   return marker === 'verified' ? paint.accentColor : paint.textSecondary;
 }
 
-/** Conversation actions inherit the common PageHeader control appearance. */
-function HeaderIconButton({
+/** Conversation actions inherit the common TopToolbar control appearance. */
+function TopToolbarIconButton({
   icon: Icon,
   label,
   onPress,
@@ -81,12 +81,12 @@ function HeaderIconButton({
 }
 
 /**
- * The conversation header: who you are talking to, what they are doing right
+ * The conversation top toolbar: who you are talking to, what they are doing right
  * now, and the four things you can do about it.
  *
  * THE STATUS LINE HAS ONE WRITER AND A FIXED PRECEDENCE —
  * `connecting` > `typingLabel` > `status`. Each of the three is newer news than
- * the one under it, and a header that stacked them would claim, in one row,
+ * the one under it, and a top toolbar that stacked them would claim, in one row,
  * that the socket is down AND that somebody is typing over it. Every string is a
  * PROP: nothing here reads a clock, counts a roster or decides what "recently"
  * means.
@@ -97,14 +97,14 @@ function HeaderIconButton({
  * selection. Keeping a call button beside "3 selected" is how a selection gets
  * lost to a mis-tap.
  *
- * Compact (a back button by default) follows this header's
+ * Compact (a back button by default) follows this top toolbar's
  * measured width against `CHAT_COMPACT_BREAKPOINT`. The back button follows the
  * same width on web and is always on for native, where there is no list pane
  * beside the conversation. `showBack` remains the caller's explicit choice.
  */
-function ChatHeaderComponent(props: ChatHeaderProps) {
+function ChatTopToolbarComponent(props: ChatTopToolbarProps) {
   const paint = useChatScreenPaint();
-  const { width, onLayout } = useMeasuredSizeClass(CHAT_HEADER_WIDTH_THRESHOLDS);
+  const { width, onLayout } = useMeasuredSizeClass(CHAT_TOP_TOOLBAR_WIDTH_THRESHOLDS);
   const { messages } = useMessages(CHAT_SCREEN_MESSAGES);
   const common = useCommonMessages();
   const {
@@ -130,7 +130,7 @@ function ChatHeaderComponent(props: ChatHeaderProps) {
     titleLayout = 'inline',
     titleAppearance = 'plain',
     accessory,
-    onPressHeader,
+    onPressTopToolbar,
     openInfoLabel,
     onPressCall,
     onPressVideoCall,
@@ -171,14 +171,14 @@ function ChatHeaderComponent(props: ChatHeaderProps) {
         testID={testID ? `${testID}-measure` : undefined}
         style={{ width: '100%' }}
       >
-        <PageHeader
+        <TopToolbar
           testID={testID}
           style={style}
           title={formatSelectionCount(selectionCount)}
           onBack={null}
           leading={
             onClearSelection ? (
-              <HeaderIconButton
+              <TopToolbarIconButton
                 icon={RiCloseLine}
                 label={clearSelectionLabel}
                 onPress={onClearSelection}
@@ -190,7 +190,7 @@ function ChatHeaderComponent(props: ChatHeaderProps) {
             selectionActions ?? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
                 {onForward ? (
-                  <HeaderIconButton
+                  <TopToolbarIconButton
                     icon={RiShareForwardLine}
                     label={forwardLabel}
                     onPress={onForward}
@@ -198,7 +198,7 @@ function ChatHeaderComponent(props: ChatHeaderProps) {
                   />
                 ) : null}
                 {onCopy ? (
-                  <HeaderIconButton
+                  <TopToolbarIconButton
                     icon={RiFileCopyLine}
                     label={copyLabel}
                     onPress={onCopy}
@@ -206,7 +206,7 @@ function ChatHeaderComponent(props: ChatHeaderProps) {
                   />
                 ) : null}
                 {onPin ? (
-                  <HeaderIconButton
+                  <TopToolbarIconButton
                     icon={RiPushpinLine}
                     label={pinLabel}
                     onPress={onPin}
@@ -216,7 +216,7 @@ function ChatHeaderComponent(props: ChatHeaderProps) {
                 {onDelete ? (
                   // The one control that does NOT take the secondary tint: a delete
                   // repainted to match its neighbours stops reading as a delete.
-                  <HeaderIconButton
+                  <TopToolbarIconButton
                     icon={RiDeleteBinLine}
                     label={deleteLabel}
                     onPress={onDelete}
@@ -309,7 +309,7 @@ function ChatHeaderComponent(props: ChatHeaderProps) {
       testID={testID ? `${testID}-measure` : undefined}
       style={{ width: '100%' }}
     >
-      <PageHeader
+      <TopToolbar
         testID={testID}
         style={style}
         title={titleContent}
@@ -329,7 +329,7 @@ function ChatHeaderComponent(props: ChatHeaderProps) {
         titleAlign={titleAlign}
         titleLayout={titleLayout}
         titleAppearance={titleAppearance}
-        onPressTitle={onPressHeader}
+        onPressTitle={onPressTopToolbar}
         titleAccessibilityLabel={openInfoLabel ?? title}
         onBack={backVisible ? (onPressBack ?? null) : null}
         backLabel={backLabel}
@@ -338,7 +338,7 @@ function ChatHeaderComponent(props: ChatHeaderProps) {
         actions={
           <View style={{ flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 2 }}>
             {onPressCall ? (
-              <HeaderIconButton
+              <TopToolbarIconButton
                 icon={RiPhoneLine}
                 label={callLabel}
                 onPress={onPressCall}
@@ -346,7 +346,7 @@ function ChatHeaderComponent(props: ChatHeaderProps) {
               />
             ) : null}
             {onPressVideoCall ? (
-              <HeaderIconButton
+              <TopToolbarIconButton
                 icon={RiVideoOnLine}
                 label={videoCallLabel}
                 onPress={onPressVideoCall}
@@ -354,7 +354,7 @@ function ChatHeaderComponent(props: ChatHeaderProps) {
               />
             ) : null}
             {onPressSearch ? (
-              <HeaderIconButton
+              <TopToolbarIconButton
                 icon={RiSearchLine}
                 label={searchLabel}
                 onPress={onPressSearch}
@@ -364,7 +364,7 @@ function ChatHeaderComponent(props: ChatHeaderProps) {
             {renderMore ? (
               renderMore()
             ) : onPressMore ? (
-              <HeaderIconButton
+              <TopToolbarIconButton
                 icon={RiMore2Fill}
                 label={moreLabel}
                 onPress={onPressMore}
@@ -383,5 +383,5 @@ function ChatHeaderComponent(props: ChatHeaderProps) {
   );
 }
 
-export const ChatHeader = memo(ChatHeaderComponent);
-ChatHeader.displayName = 'ChatHeader';
+export const ChatTopToolbar = memo(ChatTopToolbarComponent);
+ChatTopToolbar.displayName = 'ChatTopToolbar';

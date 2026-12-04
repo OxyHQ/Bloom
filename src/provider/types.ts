@@ -9,7 +9,7 @@ import type { VectorAssetLoader } from '../agent-avatar/vector-types';
 
 export interface BloomProviderProps extends Omit<BloomThemeProviderProps, 'children'> {
   children: ReactNode;
-  /** Screen-wide paint behind floating headers, footers and tab bars. Nested roots inherit the surrounding policy. */
+  /** Screen-wide paint behind floating top toolbars, footers and tab bars. Nested roots inherit the surrounding policy. */
   scrollEdge?: ScreenScrollEdge;
   /** Emit compositor CSS in server HTML. Opt in only when the host CSP permits
    * inline styles, or supply the matching style nonce on server and hydration. */
@@ -17,7 +17,7 @@ export interface BloomProviderProps extends Omit<BloomThemeProviderProps, 'child
   /** Stable router adapter; omitted means automatic restoration is inactive. */
   scrollAdapter?: ScrollRouterAdapter;
   /**
-   * The app's route Back, offered by every route screen's `PageHeader` that has
+   * The app's route Back, offered by every route screen's `TopToolbar` that has
    * no history of its own. Expo apps pass `useBackWithFallback('/')` from
    * `@oxy.so/bloom/panel-routing/expo-router`: back through the router's
    * history, or to the fallback when a deep link left none. Omitted, a header

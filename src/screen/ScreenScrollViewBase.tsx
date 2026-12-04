@@ -194,15 +194,15 @@ export function createScreenScrollView(
           ? {
               keyboardLiftBehavior: 'whenAtEnd' as const,
               freeze: active === false,
-              // The closed footer's safe edge is already in contentContainerStyle.
+              // The closed bottom toolbar's safe edge is already in contentContainerStyle.
               // The keyboard adds only the distance beyond that edge.
               offset: screen.keyboardChatOffset ?? 0,
             }
           : keyboard
             ? {
                 enabled: active !== false,
-                bottomOffset: screen.keyboardFooterHeight ?? 0,
-                extraKeyboardSpace: screen.keyboardFooterHeight ?? 0,
+                bottomOffset: screen.keyboardBottomToolbarHeight ?? 0,
+                extraKeyboardSpace: screen.keyboardBottomToolbarHeight ?? 0,
               }
             : {})}
         ref={(node) => {
@@ -246,7 +246,7 @@ export function createScreenScrollView(
 
   // The controller reveals an input relative to the WINDOW. A Screen can end
   // above that window edge (system bars, a framed dialog, or another panel).
-  // Translate only that measured distance; footer height remains its own slot.
+  // Translate only that measured distance; bottom toolbar height remains its own slot.
   const KeyboardFollowScrollView = forwardRef<ScrollViewRef, KeyboardScrollProps>(
     function KeyboardFollowScrollView(
       {

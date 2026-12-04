@@ -35,11 +35,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { RiArrowRightSLine } from '../icons/remix/RiArrowRightSLine';
 import { RiCheckboxCircleFill } from '../icons/remix/RiCheckboxCircleFill';
-import { PageHeader } from '../page-header/PageHeader';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
 import { Button } from '../button';
 import { RiCloseLine } from '../icons/remix/RiCloseLine';
 import {
-  SettingsHeaderPresentationContext,
+  SettingsTopToolbarPresentationContext,
   SettingsPageActionsContext,
   type SettingsPageActionsState,
 } from './page-actions';
@@ -121,7 +121,7 @@ export function createSettings(
    *             20px icon (icon/secondary) + 8 + body-medium label
    *             (selected: background/secondary/hover + text/primary;
    *             hover: background/secondary/hover @ 60%)
-   *   content   one viewport with a sticky PageHeader and its scroll-linked edge;
+   *   content   one viewport with a sticky TopToolbar and its scroll-linked edge;
    *             content insets belong to the page body, never the viewport
    *   toast     "Saved" pill straddling the panel's bottom edge: 1px
    *             border/button, background/primary, py 4 pr 10 pl 6, gap 4,
@@ -349,7 +349,7 @@ export function createSettings(
     onPageChange,
     initialView = 'navigation',
     labels,
-    headerPresentation,
+    topToolbarPresentation,
     testID,
   }: SettingsModalProps) {
     const panelRef = useRef<ComponentRef<typeof View>>(null);
@@ -616,7 +616,9 @@ export function createSettings(
                   >
                     <SurfacePaint fill={palette.full} radius={layout === 'compact' ? 0 : 24} />
                     <SurfaceLevelProvider level={1} fill={publishedFill}>
-                      <SettingsHeaderPresentationContext.Provider value={headerPresentation}>
+                      <SettingsTopToolbarPresentationContext.Provider
+                        value={topToolbarPresentation}
+                      >
                         <SettingsPanes
                           layout={layout}
                           navigation={navigation}
@@ -628,7 +630,7 @@ export function createSettings(
                           palette={palette}
                           testID={testID}
                         />
-                      </SettingsHeaderPresentationContext.Provider>
+                      </SettingsTopToolbarPresentationContext.Provider>
                     </SurfaceLevelProvider>
                   </View>
                   <SavedToast
@@ -654,7 +656,7 @@ export function createSettings(
    * same settings are a modal (`SettingsModal`), an application window or a
    * panel. As a window's content (`windowControls="auto"`, where the platform
    * has windows) the rail keeps the window controls' room at its top and moves
-   * the window; narrow, the header keeps it at its leading edge.
+   * the window; narrow, the top toolbar keeps it at its leading edge.
    */
   const SettingsLayout = forwardRef<SettingsLayoutHandle, SettingsLayoutProps>(
     function SettingsLayout(
@@ -669,7 +671,7 @@ export function createSettings(
         initialView = 'navigation',
         layout: layoutProp,
         windowControls = 'auto',
-        headerPresentation,
+        topToolbarPresentation,
         density = 'comfortable',
         search,
         onHistoryChange,
@@ -757,7 +759,7 @@ export function createSettings(
       const windowChrome = appWindow != null && !appWindow.fullscreen;
       // A window wide enough for the rail beside the page is composed as every
       // Oxy application's window is: Bloom's AppShell, the rail its sidebar and
-      // the page its panel, whose history the page's header (the window's
+      // the page its panel, whose history the page's top toolbar (the window's
       // toolbar) goes back and forward through. The shell keeps the controls'
       // room and draws them. Narrower, the section list and its pushed page.
       if (AppShell != null && appWindow != null && layout !== 'compact') {
@@ -807,7 +809,7 @@ export function createSettings(
               style={[styles.layout, { backgroundColor: palette.full }, ringVars(palette), style]}
             >
               <SurfaceLevelProvider level={1} fill={palette.full}>
-                <SettingsHeaderPresentationContext.Provider value={headerPresentation}>
+                <SettingsTopToolbarPresentationContext.Provider value={topToolbarPresentation}>
                   <SettingsPanes
                     layout={layout}
                     rail={rail}
@@ -820,7 +822,7 @@ export function createSettings(
                     palette={palette}
                     testID={testID}
                   />
-                </SettingsHeaderPresentationContext.Provider>
+                </SettingsTopToolbarPresentationContext.Provider>
               </SurfaceLevelProvider>
               <SavedToast
                 phase={savedPhase}
@@ -862,7 +864,7 @@ export function createSettings(
    * A settings window beside its rail: Bloom's AppShell, as Dropsea, Mention
    * and Inbox compose their windows. The rail is the shell's sidebar (keeping
    * the window controls' room the shell hands it), the page is one panel
-   * whose `navigation` is the pages visited, and the page's `PageHeader` is
+   * whose `navigation` is the pages visited, and the page's `TopToolbar` is
    * the window's toolbar: its title, and back and forward in one group.
    */
   function SettingsWindow({
@@ -903,7 +905,7 @@ export function createSettings(
         pageContent
       ) : (
         <PageScroller
-          header={{ title: pageConfig?.title ?? '', backLabel, closeLabel, onClose }}
+          topToolbar={{ title: pageConfig?.title ?? '', backLabel, closeLabel, onClose }}
           key={entry.key}
           inset={contentInset(layout, rail.density)}
           insetTop={pageConfig?.compactTitle ? 6 : 12}
@@ -917,7 +919,7 @@ export function createSettings(
     return (
       <AppShell
         testID={testID ? `${testID}-shell` : undefined}
-        header={null}
+        topToolbar={null}
         background="transparent"
         navigationAlign="content"
         navigationGap={0}
@@ -1013,8 +1015,8 @@ export function createSettings(
             closeLabel,
           })
         : pageConfig?.content;
-    // Narrow, the header is the window's toolbar and starts after the
-    // controls; side by side, the rail keeps their room and the page header
+    // Narrow, the top toolbar is the window's toolbar and starts after the
+    // controls; side by side, the rail keeps their room and the top toolbar
     // only moves the window.
     const compactWindowRoom = room ? room.leading : undefined;
 
@@ -1027,7 +1029,7 @@ export function createSettings(
             ) : (
               <>
                 <WindowToolbar room={compactWindowRoom}>
-                  <PageHeader
+                  <TopToolbar
                     title={pageConfig.title}
                     onBack={requestNavigation}
                     backLabel={backLabel}
@@ -1040,7 +1042,7 @@ export function createSettings(
             )
           ) : (
             <PageScroller
-              header={{
+              topToolbar={{
                 title: pageConfig.title,
                 onBack: requestNavigation,
                 backLabel,
@@ -1060,7 +1062,7 @@ export function createSettings(
       ) : (
         <View style={styles.content}>
           <SettingsRail
-            header={{
+            topToolbar={{
               title: labels?.dialog ?? messages.dialog,
               closeLabel,
               onClose,
@@ -1095,7 +1097,7 @@ export function createSettings(
             pageContent
           ) : (
             <PageScroller
-              header={{
+              topToolbar={{
                 title: pageConfig?.title ?? '',
                 closeLabel,
                 onClose,
@@ -1139,7 +1141,7 @@ export function createSettings(
   // ---------------------------------------------------------------------------
 
   function SettingsRail({
-    header,
+    topToolbar,
     options = MODAL_RAIL,
     groups,
     page,
@@ -1151,7 +1153,7 @@ export function createSettings(
     style,
     testID,
   }: {
-    header?: SettingsHeaderProps;
+    topToolbar?: SettingsTopToolbarProps;
     /** The layout's density and search (the modal's are the defaults). */
     options?: RailOptions;
     groups: SettingsNavGroup[];
@@ -1238,7 +1240,7 @@ export function createSettings(
         // holds its items.
         collapsable={!selection}
         style={
-          header
+          topToolbar
             ? [
                 styles.railContent,
                 styles.railContentCompact,
@@ -1310,13 +1312,13 @@ export function createSettings(
           search={search}
           inputRef={options.searchRef}
           onEnterResults={enterResults}
-          style={header ? styles.railSearchCompact : styles.railSearch}
+          style={topToolbar ? styles.railSearchCompact : styles.railSearch}
           testID={testID ? `${testID}-search` : undefined}
         />
       ) : null;
     return (
       <SurfaceLevelProvider level={1} fill={palette.secondary}>
-        {header ? (
+        {topToolbar ? (
           <View
             collapsable={false}
             role="navigation"
@@ -1324,7 +1326,7 @@ export function createSettings(
             style={styles.railCompact}
             testID={testID ? `${testID}-rail` : undefined}
           >
-            <PageScroller header={header} inset={0} testID={testID}>
+            <PageScroller topToolbar={topToolbar} inset={0} testID={testID}>
               {searchField}
               {content}
             </PageScroller>
@@ -1536,16 +1538,16 @@ export function createSettings(
   //  Close button, scroller, toast
   // ---------------------------------------------------------------------------
 
-  /** Shared header on every layout; the modal already owns safe-area insets. */
-  type SettingsHeaderProps = {
+  /** Shared top toolbar on every layout; the modal already owns safe-area insets. */
+  type SettingsTopToolbarProps = {
     title: string;
     onBack?: () => void;
     backLabel?: string;
     closeLabel: string;
-    /** Without it the header has no close button. */
+    /** Without it the top toolbar has no close button. */
     onClose?: () => void;
     /**
-     * Set, the header is the window's toolbar: a drag region that keeps this
+     * Set, the top toolbar is the window's toolbar: a drag region that keeps this
      * much room for the window's controls at its leading edge.
      */
     windowRoom?: number;
@@ -1553,7 +1555,7 @@ export function createSettings(
     pageActions?: SettingsPageActionsState | null;
   };
 
-  function SettingsHeader({
+  function SettingsTopToolbar({
     title,
     onBack,
     backLabel,
@@ -1562,20 +1564,20 @@ export function createSettings(
     windowRoom,
     pageActions,
     testID,
-  }: SettingsHeaderProps & {
+  }: SettingsTopToolbarProps & {
     testID?: string;
   }) {
-    const presentation = useContext(SettingsHeaderPresentationContext);
+    const presentation = useContext(SettingsTopToolbarPresentationContext);
     return (
       <WindowToolbar room={windowRoom}>
-        <PageHeader
+        <TopToolbar
           title={title}
           headingLevel={2}
           onBack={onBack}
           backLabel={backLabel}
           safeArea={false}
           // `bar`: the opaque strip, for a host whose page content must not ghost through the
-          // translucent capsules as it scrolls under the header. `floating`: Bloom's own header,
+          // translucent capsules as it scrolls under the top toolbar. `floating`: Bloom's own top toolbar,
           // transparent, with its buttons as grouped capsules over the content.
           presentation={presentation}
           actions={
@@ -1612,22 +1614,22 @@ export function createSettings(
               </>
             ) : undefined
           }
-          testID={testID ? `${testID}-header` : undefined}
+          testID={testID ? `${testID}-top-toolbar` : undefined}
         />
       </WindowToolbar>
     );
   }
 
-  /** Each page owns one full-height viewport, including its header. */
+  /** Each page owns one full-height viewport, including its top toolbar. */
   function PageScroller({
     children,
-    header,
+    topToolbar,
     inset,
     insetTop = 0,
     testID,
   }: {
     children: React.ReactNode;
-    header: SettingsHeaderProps;
+    topToolbar: SettingsTopToolbarProps;
     inset: number;
     insetTop?: number;
     testID?: string;
@@ -1641,7 +1643,9 @@ export function createSettings(
           documentScroll={false}
           navigationScope="isolated"
           contentClearance={0}
-          header={<SettingsHeader {...header} pageActions={pageActions} testID={testID} />}
+          topToolbar={
+            <SettingsTopToolbar {...topToolbar} pageActions={pageActions} testID={testID} />
+          }
           style={styles.scroll}
         >
           <SettingsPageContent inset={inset} insetTop={insetTop} testID={testID}>

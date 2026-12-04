@@ -138,7 +138,7 @@ export interface LensLook {
   /**
    * The control floats by itself (the tab bar, an island over a map): the window draws its lens over
    * what moves behind, wherever it is. Any other control is drawn by the window only in a floating
-   * region (a floating header, a toolbar, a bar, a FAB); in the page's content its lens is drawn in
+   * region (a floating top toolbar, a toolbar, a bar, a FAB); in the page's content its lens is drawn in
    * its place, against the surface it sits on, so it scrolls and stacks with the page.
    */
   floating?: boolean;

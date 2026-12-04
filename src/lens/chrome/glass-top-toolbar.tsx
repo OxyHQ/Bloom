@@ -1,4 +1,4 @@
-// Headers in four variants, one component:
+// Top toolbars in four variants, one component:
 //   large:     a large title on the page, with circular glass actions at the top right (search, more)
 //   compact:   a circular back button and a capsule with the title centred on it
 //   actions:   compact, with two circular actions at the right (share, more)
@@ -18,10 +18,10 @@ const SEGMENT_HEIGHT = 44;
 const SEGMENT_INSET = 4;
 const INACTIVE = "#A1A1A6";
 
-export type THeaderVariant = "large" | "compact" | "actions" | "segmented";
+export type TTopToolbarVariant = "large" | "compact" | "actions" | "segmented";
 
-export type TGlassHeaderProps = {
-  variant: THeaderVariant;
+export type TGlassTopToolbarProps = {
+  variant: TTopToolbarVariant;
   box: TBox;
   title: string;
   // segmented only
@@ -37,8 +37,8 @@ export type TGlassHeaderProps = {
 const rowTop = (box: TBox): number => box.y + 8;
 
 // Nodes of one variant.
-export const headerNodes = (
-  variant: THeaderVariant,
+export const topToolbarNodes = (
+  variant: TTopToolbarVariant,
   box: TBox,
   title: string,
   segments: readonly string[],
@@ -102,7 +102,7 @@ export const headerNodes = (
   return nodes;
 };
 
-const GlassHeader = ({
+const GlassTopToolbar = ({
   variant,
   box,
   title,
@@ -111,12 +111,12 @@ const GlassHeader = ({
   onSegment,
   onBack,
   onAction,
-}: TGlassHeaderProps): ReactElement => {
+}: TGlassTopToolbarProps): ReactElement => {
   const [ownSegment, setOwnSegment] = useState(0);
   const current = segment ?? ownSegment;
   const top = rowTop(box);
 
-  const nodes = headerNodes(variant, box, title, segments, current);
+  const nodes = topToolbarNodes(variant, box, title, segments, current);
 
   return (
     <>
@@ -152,4 +152,4 @@ const styles = StyleSheet.create({
   captionText: { color: INACTIVE, fontSize: 13, fontWeight: "600", textTransform: "uppercase" },
 });
 
-export { GlassHeader };
+export { GlassTopToolbar };

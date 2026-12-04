@@ -106,7 +106,7 @@ export interface NotificationsScreenProps {
   /** "Mark all read" is drawn only when this is set and something is unread. */
   onMarkAllRead?: () => void;
   push?: NotificationsScreenPush;
-  /** A heading above the list. Omit when the app's page header already says it. */
+  /** A heading above the list. Omit when the app's top toolbar already says it. */
   title?: string;
   emptyTitle?: string;
   emptyDescription?: string;

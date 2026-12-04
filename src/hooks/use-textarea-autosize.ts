@@ -152,7 +152,7 @@ export function useTextareaAutosize(
       if (measured > 0) current.onMeasure(measured);
     });
     // The first delivery also repairs a measurement made before initial layout
-    // (for example a fixed footer whose column bounds arrive after mount).
+    // (for example a fixed bottom toolbar whose column bounds arrive after mount).
     observer.observe(node);
     return () => observer.disconnect();
   }, [enabled, ref]);

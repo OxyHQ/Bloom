@@ -299,7 +299,7 @@ export function SuggestionStack({
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
   const screen = useScreenContext();
-  const clearance = Math.max(0, topInset ?? screen?.overlayHeaderHeight ?? 0) + 16;
+  const clearance = Math.max(0, topInset ?? screen?.overlayTopToolbarHeight ?? 0) + 16;
   const ref = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const scroll = useSharedValue(0);
   const reading = useSharedValue(false);
@@ -355,7 +355,7 @@ export function SuggestionStack({
     [unfold, reduced, scroll],
   );
   const keyboard = screen?.keyboardMotion;
-  const footerHeight = screen?.keyboardFooterHeight ?? 0;
+  const footerHeight = screen?.keyboardBottomToolbarHeight ?? 0;
   const restInset = screen?.keyboardChatOffset ?? 0;
   const deckHeight = heading + (items.length ? HEADING_GAP + cover + 2 * PLATE_OFFSET : 0);
   const welcomePosition = useAnimatedStyle(

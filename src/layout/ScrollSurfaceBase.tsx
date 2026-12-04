@@ -9,7 +9,7 @@ import {
   scrollChromeFadeHeight,
 } from './scroll-surface-sticky';
 import Animated, { useAnimatedStyle, useAnimatedScrollHandler } from 'react-native-reanimated';
-import { EdgeScrim } from '../page-header/EdgeScrim';
+import { EdgeScrim } from '../top-toolbar/EdgeScrim';
 import { useTheme } from '../theme/use-theme';
 import { parseRgba } from '../theme/color-utils';
 import { ScrollMetricsProvider, useScrollMetricsValue } from './scroll-metrics';

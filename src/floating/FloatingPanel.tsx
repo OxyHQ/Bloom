@@ -194,7 +194,7 @@ function resolvedSide(
 /**
  * Did the surface land in the same place? A placement is two numbers, and while
  * the page scrolls most passes produce the two it already had — the trigger sits
- * in a fixed header, or in an ancestor the gesture is not scrolling.
+ * in a fixed top toolbar, or in an ancestor the gesture is not scrolling.
  */
 interface PanelPlacement extends DropdownPlacement {
   viewportHeight: number | null;

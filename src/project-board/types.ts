@@ -143,7 +143,7 @@ export interface ProjectBoardTemplateProps {
   /** The owner crumb between the team and the board. None by default. */
   ownerName?: string;
   /** Product notification center or other header actions. */
-  headerActions?: ReactNode;
+  toolbarActions?: ReactNode;
   onInboxClick?: () => void;
   /** Starting data is copied on mount; mutations never change the caller's objects. */
   initialColumns?: readonly ProjectColumn[];

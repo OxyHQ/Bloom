@@ -5,7 +5,7 @@ import { useSurfaceLevelValue } from '../styles/surface-levels';
 import { NO_SAFE_AREA_INSETS, useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
 
 import { Button } from '../button';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { ScrollArea } from '../layout/ScrollArea';
 import { Avatar } from '../avatar/Avatar';
 import { RiChat3Line } from '../icons/remix/RiChat3Line';
@@ -39,7 +39,7 @@ import type { CallScreenProps } from './types';
  *   top bar   minimise · (slot) · chat · participants
  *   bottom    `CallControls`, over a scrim
  *
- * The shared header scrim and bottom control scrim keep video chrome legible
+ * The shared top toolbar scrim and bottom control scrim keep video chrome legible
  * while preserving the full brightness of the picture between them.
  *
  * `status` is never read directly for the line under the name — that is
@@ -74,7 +74,7 @@ function CallScreenComponent({
   surface: requestedSurface,
   encryption,
   backdrop,
-  header,
+  topToolbar,
   voiceBody,
   remoteVideo,
   localVideo,
@@ -221,7 +221,7 @@ function CallScreenComponent({
           backgroundColor: immersive && backdrop == null ? paint.stageAccent : paint.stage,
         },
         immersive && {
-          paddingTop: insets.top + (header != null ? 0 : short ? 10 : 38),
+          paddingTop: insets.top + (topToolbar != null ? 0 : short ? 10 : 38),
           paddingBottom: Math.max(insets.bottom, 14) + (short ? 4 : 28),
           paddingLeft: insets.left,
           paddingRight: insets.right,
@@ -246,8 +246,8 @@ function CallScreenComponent({
         <CallScrim paint={paint} edge="bottom" height={BOTTOM_SCRIM_HEIGHT} opacity={0.78} />
       ) : null}
 
-      {header ?? (
-        <PageHeader
+      {topToolbar ?? (
+        <TopToolbar
           onBack={null}
           sticky={false}
           tone={surface === 'app' && !onStage ? undefined : 'onImage'}
@@ -262,7 +262,7 @@ function CallScreenComponent({
                 titleLayout: 'stacked',
                 titleVariant: 'title-3-semibold',
                 safeArea: false,
-                style: styles.immersiveHeader,
+                style: styles.immersiveTopToolbar,
               } as const)
             : {})}
           leading={
@@ -310,7 +310,7 @@ function CallScreenComponent({
               </Button.Group>
             ) : undefined
           }
-          testID={testID ? `${testID}-header` : undefined}
+          testID={testID ? `${testID}-top-toolbar` : undefined}
         />
       )}
 
@@ -393,7 +393,7 @@ function CallScreenComponent({
 
 const styles = StyleSheet.create({
   voiceBody: { flex: 1, minHeight: 0, width: '100%' },
-  immersiveHeader: { width: '100%', maxWidth: 640, alignSelf: 'center' },
+  immersiveTopToolbar: { width: '100%', maxWidth: 640, alignSelf: 'center' },
   immersiveControls: { width: '100%', maxWidth: 422, alignSelf: 'center' },
 });
 

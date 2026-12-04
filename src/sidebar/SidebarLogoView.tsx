@@ -11,7 +11,7 @@ import { useSidebarPalette } from './palette';
 import { Collapsible, useSidebarCollapseProgress } from './parts';
 import type { SidebarLogoViewProps } from './types';
 
-/** The mark's box: the collapsed column's width, and the header row's height. */
+/** The mark's box: the collapsed column's width, and the top toolbar row's height. */
 export const SIDEBAR_LOGO_SIZE = 36;
 
 /**

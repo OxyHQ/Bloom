@@ -18,29 +18,29 @@ export interface ScreenContextValue {
   activeScrollerId: SharedValue<string | null>;
   /** Document-flow Screen has already reserved its content clearance. */
   contentInsetsHandled?: boolean;
-  /** A keyboard-following footer reserves native scroll content rather than shrinking its viewport. */
+  /** A keyboard-following bottom toolbar reserves native scroll content rather than shrinking its viewport. */
   bottomInsetHandled?: boolean;
   /**
    * Set (false) once a native `scroll="auto"` Screen's scroller has claimed the top inset: the
-   * scroller pads its content clear of the header, so the content runs under it.
+   * scroller pads its content clear of the top toolbar, so the content runs under it.
    */
   topInsetHandled?: boolean;
-  /** A native auto Screen's scroller claims the header's height as its own top inset; returns the release. */
+  /** A native auto Screen's scroller claims the top toolbar's height as its own top inset; returns the release. */
   claimTopInset?: () => () => void;
-  /** Native focused-input scrolling follows the Screen's measured keyboard footer. */
+  /** Native focused-input scrolling follows the Screen's measured keyboard bottom toolbar. */
   keyboardFollow?: boolean;
   /** Lift the end of a conversation with the IME while preserving a reader's place in history. */
   keyboardChat?: boolean;
   /** The viewport and its controls follow the same native IME animation without layout events. */
   keyboardMotion?: ScreenKeyboardMotion;
   keyboardChatOffset?: number;
-  keyboardFooterHeight?: number;
+  keyboardBottomToolbarHeight?: number;
   /** Web `documentScroll`: the window is this screen's scroller, so content stays in document flow. */
   documentScroll?: boolean;
-  /** `headerPlacement="overlay"`: the header floats over the content, which runs under it. */
-  headerOverlays?: boolean;
+  /** `topToolbarPlacement="overlay"`: the top toolbar floats over the content, which runs under it. */
+  topToolbarOverlays?: boolean;
   /** Measured footprint an overlay leaves for content that should start below its controls. */
-  overlayHeaderHeight?: number;
+  overlayTopToolbarHeight?: number;
   topInset: number;
   bottomInset: number;
 }
@@ -51,17 +51,17 @@ export type ScreenNavigationState = Pick<
 > & { bottomInset?: number };
 export const ScreenNavigationContext = createContext<ScreenNavigationState | null>(null);
 
-/** Only the footer slot owns the bottom edge. */
-export const ScreenFooterContext = createContext<ScreenContextValue | null>(null);
-/** Only the Screen header slot owns chrome positioning; content headers remain independent. */
-export const ScreenHeaderContext = createContext<ScreenContextValue | null>(null);
+/** Only the bottom toolbar slot owns the bottom edge. */
+export const ScreenBottomToolbarContext = createContext<ScreenContextValue | null>(null);
+/** Only the Screen top toolbar slot owns chrome positioning; content top toolbars remain independent. */
+export const ScreenTopToolbarContext = createContext<ScreenContextValue | null>(null);
 
 export const ScreenContext = createContext<ScreenContextValue | null>(null);
 export function useScreenContext() {
   return useContext(ScreenContext);
 }
 /**
- * The room the screen's chrome takes over its content (its header above, the bottom bar below,
+ * The room the screen's chrome takes over its content (its top toolbar above, the bottom bar below,
  * each with the safe area under it), in points; `null` outside a `Screen`. What the language's
  * `@Environment(\.contentInsets)` reads.
  */
@@ -98,8 +98,8 @@ export interface ScreenHostValue {
   restoreScroll?: boolean;
   active: boolean;
   restoresDocument?: boolean;
-  headerActions?: ReactNode;
-  /** Panel chrome appended once below the route Screen footer. */
+  toolbarActions?: ReactNode;
+  /** Panel chrome appended once below the route Screen bottom toolbar. */
   bottomBar?: ReactNode;
   /** The active screen's colour (a preset or an exact seed), for the panel or shell hosting it. */
   claimColor?: (color: ProfileColor) => () => void;

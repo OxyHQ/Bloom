@@ -3,12 +3,12 @@
  *
  * ## The problem it answers
  *
- * Every piece of scroll-linked chrome Bloom draws — a header's separator, its
+ * Every piece of scroll-linked chrome Bloom draws — a top toolbar's separator, its
  * shadow, the scrim under its islands — is a function of one number: how far
  * one scroll container has moved. The container is the screen's, and the chrome
  * is usually not inside it, so the number has to travel.
  *
- * Prefer ScrollMetricsProvider with ScrollArea when the footer also needs to
+ * Prefer ScrollMetricsProvider with ScrollArea when the bottom toolbar also needs to
  * know the remaining content. This lower-level offset-only provider remains
  * useful for an existing animated scroll owner.
  *
@@ -17,16 +17,16 @@
  * right for exactly one layout — a web page whose document IS the scroller —
  * and silently wrong for the two that a Bloom app usually has: a desktop panel
  * that scrolls inside a fixed shell, and any native screen at all. The failure
- * has no error in it. The header simply never reacts, which reads as a header
+ * has no error in it. The top toolbar simply never reacts, which reads as a top toolbar
  * that was designed not to.
  *
  * ## The rule
  *
  * A screen has exactly ONE scroll owner, and the owner publishes its offset
  * here. Chrome reads it. Neither imports the other, so an app composes them in
- * any arrangement — a header above a list, a header overlaying a list, two
- * panels side by side each with its own header and its own scroller — and the
- * right header still follows the right list, because the provider's position in
+ * any arrangement — a top toolbar above a list, a top toolbar overlaying a list, two
+ * panels side by side each with its own top toolbar and its own scroller — and the
+ * right top toolbar still follows the right list, because the provider's position in
  * the tree is what pairs them.
  *
  * ```tsx
@@ -37,7 +37,7 @@
  * );
  *
  * <ScrollOffsetProvider value={scrollY}>
- *   <PageHeader title="Inbox" />
+ *   <TopToolbar title="Inbox" />
  *   <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16}>…</Animated.ScrollView>
  * </ScrollOffsetProvider>
  * ```
@@ -72,7 +72,7 @@ export const ScrollOffsetProvider = ScrollOffsetContext.Provider;
  *
  * `null` rather than a zero shared value, because the two mean different things
  * to the chrome reading it: a published zero is "the scroller is at the top",
- * and `null` is "no one told me", which is the case where a web header may
+ * and `null` is "no one told me", which is the case where a web top toolbar may
  * still fall back to the document's own scroll.
  */
 export function useScrollOffset(): SharedValue<number> | null {

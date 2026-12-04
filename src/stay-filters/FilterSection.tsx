@@ -17,7 +17,7 @@ import type { FilterSectionProps } from './types';
  *                — `Divider`'s stop, the same one `StepperRow` draws
  *
  * No horizontal padding: the surface the sections stack in owns the side inset,
- * so a section lines up with that surface's own header and footer.
+ * so a section lines up with that surface's own top toolbar and footer.
  */
 function FilterSectionComponent({
   title,

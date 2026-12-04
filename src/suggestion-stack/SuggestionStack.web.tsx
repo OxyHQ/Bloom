@@ -54,7 +54,7 @@ export function SuggestionStack({
   useInsertionEffect(installStackCSS, []);
   const vars = {
     ...StyleSheet.flatten(style),
-    '--deck-header': `${topInset ?? screen?.overlayHeaderHeight ?? 0}px`,
+    '--deck-header': `${topInset ?? screen?.overlayTopToolbarHeight ?? 0}px`,
     '--deck-muted': theme.colors.textSecondary,
     color: theme.colors.text,
   } as CSSProperties;

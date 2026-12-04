@@ -7,7 +7,7 @@ import { plural } from '../locale/plural';
  * which come from `COMMON_MESSAGES`. A caller's `*Label` prop still wins.
  */
 export interface ChatScreenMessages {
-  /** `ChatHeader`'s call control. */
+  /** `ChatTopToolbar`'s call control. */
   call: string;
   videoCall: string;
   searchInConversation: string;

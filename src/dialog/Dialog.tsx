@@ -1,7 +1,7 @@
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { WindowSafeAreaInsetsContext, NO_CONSUMED_SAFE_AREA } from '../layout/safe-area-ownership';
 import { Portal } from '../portal';
-import { HeaderActions } from '../page-header/HeaderActions';
+import { ToolbarActions } from '../top-toolbar/ToolbarActions';
 import {
   useDesktopPresentationSession,
   usePresentationSession,
@@ -524,7 +524,7 @@ function CenteredOrSideDialog({
         headerOverlay={
           header ? (
             <DialogNavHeader
-              Actions={HeaderActions}
+              Actions={ToolbarActions}
               controller={headerController}
               header={header}
               onDismiss={close}
@@ -572,7 +572,7 @@ function CenteredOrSideDialog({
       headerOverlay={
         header ? (
           <DialogNavHeader
-            Actions={HeaderActions}
+            Actions={ToolbarActions}
             controller={headerController}
             header={header}
             onDismiss={close}
@@ -871,7 +871,7 @@ function SideSheet({
                   style={{ flex: 1, minHeight: 0, borderRadius: panelRadius, overflow: 'hidden' }}
                 >
                   <DialogNavHeader
-                    Actions={HeaderActions}
+                    Actions={ToolbarActions}
                     controller={headerController}
                     header={header}
                     onDismiss={onHeaderDismiss}

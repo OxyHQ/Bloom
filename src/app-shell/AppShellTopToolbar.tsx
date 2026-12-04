@@ -5,13 +5,13 @@ import { Button } from '../button';
 import { RiCloseLine } from '../icons/remix/RiCloseLine';
 import { RiMenuLine } from '../icons/remix/RiMenuLine';
 import { BREAKPOINTS } from '../styles/breakpoints';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { useMessages } from '../locale/messages';
 import { APP_SHELL_MESSAGES } from './messages';
-import type { AppShellHeaderProps } from './types';
+import type { AppShellTopToolbarProps } from './types';
 
-/** Shell navigation data mapped to the shared PageHeader renderer. */
-const AppShellHeaderComponent: React.FC<AppShellHeaderProps> = ({
+/** Shell navigation data mapped to the shared TopToolbar renderer. */
+const AppShellTopToolbarComponent: React.FC<AppShellTopToolbarProps> = ({
   title,
   breadcrumb,
   actions,
@@ -24,15 +24,15 @@ const AppShellHeaderComponent: React.FC<AppShellHeaderProps> = ({
 }) => {
   const { messages } = useMessages(APP_SHELL_MESSAGES);
   const menuLabel = menuLabelProp ?? messages.openNavigation;
-  // Standalone, the header has no shell to ask, so it falls back to the window
+  // Standalone, the top toolbar has no shell to ask, so it falls back to the window
   // being narrower than `lg`. Inside an `AppShell` it is TOLD, from the shell's
-  // own measured width and `navFrom` — the header must not second-guess a
+  // own measured width and `navFrom` — the top toolbar must not second-guess a
   // decision the shell already made against a different number.
   const width = useWindowWidthClass(MENU_WIDTHS);
   const showMenu = onMenuPress != null && (showMenuProp ?? width < BREAKPOINTS.lg);
 
   return (
-    <PageHeader
+    <TopToolbar
       title={title}
       titleVariant="title-2-medium"
       overline={breadcrumb}
@@ -60,5 +60,5 @@ const AppShellHeaderComponent: React.FC<AppShellHeaderProps> = ({
 /** The window's width decides the menu button at `lg` only. */
 const MENU_WIDTHS = [BREAKPOINTS.lg];
 
-export const AppShellHeader = memo(AppShellHeaderComponent);
-AppShellHeader.displayName = 'AppShellHeader';
+export const AppShellTopToolbar = memo(AppShellTopToolbarComponent);
+AppShellTopToolbar.displayName = 'AppShellTopToolbar';

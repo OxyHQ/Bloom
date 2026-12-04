@@ -34,7 +34,7 @@ export interface SettingsNavGroup {
   items: SettingsNavItem[];
 }
 
-/** Navigation supplied to a page that renders its own header. */
+/** Navigation supplied to a page that renders its own top toolbar. */
 export interface SettingsModalPageNavigation {
   /** Returns to the section list on compact screens; absent when the rail is visible. */
   onBack?: () => void;
@@ -46,13 +46,13 @@ export interface SettingsModalPageNavigation {
 
 /** One page of the content pane. */
 export interface SettingsModalPage {
-  /** Page owns its header and scrolling (for a searchable catalog, for example). */
+  /** Page owns its top toolbar and scrolling (for a searchable catalog, for example). */
   fullBleed?: boolean;
-  /** Heading of the shared PageHeader. */
+  /** Heading of the shared TopToolbar. */
   title: string;
   content: ReactNode | ((navigation: SettingsModalPageNavigation) => ReactNode);
   /**
-   * Used on the Storage page: a 6px gap below PageHeader instead of 12px, because the page
+   * Used on the Storage page: a 6px gap below TopToolbar instead of 12px, because the page
    * already carries 10px of headroom for the dropzone's progress badge.
    */
   compactTitle?: boolean;
@@ -134,9 +134,9 @@ export interface SettingsModalProps {
   /** Compact layout: start at the section list (default) or open the selected page directly. Resets on each open. */
   initialView?: 'navigation' | 'page';
   /**
-   * Inherits PageHeader's floating islands. Use `bar` for a full-width opaque header.
+   * Inherits TopToolbar's floating islands. Use `bar` for a full-width opaque top toolbar.
    */
-  headerPresentation?: 'bar' | 'floating';
+  topToolbarPresentation?: 'bar' | 'floating';
   labels?: SettingsModalLabels;
   testID?: string;
 }
@@ -178,14 +178,14 @@ export interface SettingsLayoutProps {
    * `auto` (default): where the platform has windows (`@oxy.so/bloom/window`),
    * the layout is the window's content — the window's controls sit at the
    * rail's top, which keeps their room and moves the window; narrow, the
-   * header keeps their room at its leading edge. `none`: the layout is a panel
+   * top toolbar keeps their room at its leading edge. `none`: the layout is a panel
    * inside an application, away from the window's corner.
    */
   windowControls?: 'auto' | 'none';
   /**
-   * Inherits PageHeader's floating islands. Use `bar` for a full-width opaque header.
+   * Inherits TopToolbar's floating islands. Use `bar` for a full-width opaque top toolbar.
    */
-  headerPresentation?: 'bar' | 'floating';
+  topToolbarPresentation?: 'bar' | 'floating';
   /**
    * `comfortable` (default): the touch settings. `compact`: a desktop's System
    * Settings — 28-point rail rows in the body style and the label's colour, the
@@ -217,7 +217,7 @@ export interface SettingsSectionProps {
   label?: string;
   /** Muted line under the label (Tools). */
   description?: string;
-  /** Trailing header action, bottom-aligned with the label block (Team servers → Manage). */
+  /** Trailing top toolbar action, bottom-aligned with the label block (Team servers → Manage). */
   action?: ReactNode;
   /** Label inset. Default 12; the Tools page uses 8. */
   inset?: number;

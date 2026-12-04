@@ -42,9 +42,9 @@ export interface RailProps {
    */
   width?: number;
   /** Pinned above the destinations (a brand mark), centred. */
-  header?: ReactNode;
+  topToolbar?: ReactNode;
   /** Pinned below the destinations (an account control), centred. */
-  footer?: ReactNode;
+  bottomToolbar?: ReactNode;
   /** Container style override, merged after the rail's own positioning. */
   style?: StyleProp<ViewStyle>;
   testID?: string;

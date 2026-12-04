@@ -70,7 +70,7 @@ export interface SurfacePresentation {
   /** Inner padding (px) of the surface content container. Forwarded to `Dialog`. */
   contentPadding?: number;
   /**
-   * Turns on the Dialog's OWN navigation header for this surface (sticky gradient
+   * Turns on the Dialog's OWN navigation top toolbar for this surface (sticky gradient
    * nav bar + large collapsing title over the surface's scroll content). Seeds
    * the header content; a mounted screen refines it at runtime via
    * `useDialogHeader`. Omit for a plain surface (a confirm/alert dialog). Forwarded

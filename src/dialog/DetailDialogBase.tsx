@@ -1,5 +1,5 @@
 import { useContext, type ComponentType, type ReactNode } from 'react';
-import { PageHeader } from '../page-header/PageHeader';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
 import { RiCloseLine } from '../icons/remix/RiCloseLine';
 import { useCommonMessages } from '../locale/common-messages';
 import { useTopEdgeInset } from '../layout/top-edge';
@@ -108,9 +108,9 @@ export function createDetailDialog({
           kind={contentKind}
           scroll={scrollable ? 'content' : 'none'}
           navigationScope="isolated"
-          headerPlacement={scrollable ? 'overlay' : 'inset'}
-          header={
-            <PageHeader
+          topToolbarPlacement={scrollable ? 'overlay' : 'inset'}
+          topToolbar={
+            <TopToolbar
               testID={`${testID}-header`}
               title={header}
               subtitle={subtitle}

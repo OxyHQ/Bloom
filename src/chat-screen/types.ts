@@ -8,7 +8,7 @@ import type { ChatIconComponent } from '../chat-indicators/types';
 export type { ChatIconComponent };
 
 // ---------------------------------------------------------------------------
-//  ChatHeader
+//  ChatTopToolbar
 // ---------------------------------------------------------------------------
 
 /**
@@ -16,20 +16,20 @@ export type { ChatIconComponent };
  * `channel` are quiet secondary glyphs — a bot is not an endorsement, so it is
  * deliberately NOT painted in the accent.
  */
-export type ChatHeaderMarker = 'verified' | 'bot' | 'channel';
+export type ChatTopToolbarMarker = 'verified' | 'bot' | 'channel';
 
 /** How loud the status line is. `accent` is for "online"; `muted` for the rest. */
-export type ChatHeaderStatusTone = 'muted' | 'accent';
+export type ChatTopToolbarStatusTone = 'muted' | 'accent';
 
-export interface ChatHeaderProps {
+export interface ChatTopToolbarProps {
   /** The conversation's name. */
   title: string;
   /** The glyph after the title. Omit for a plain title. */
-  marker?: ChatHeaderMarker;
+  marker?: ChatTopToolbarMarker;
   /**
    * Names the marker for assistive tech. Defaults (localised) to "Verified" / "Bot" /
    * "Channel" — pass a translated one. An empty string hides the glyph, for a
-   * header whose own text already says it.
+   * top toolbar whose own text already says it.
    */
   markerLabel?: string;
   /**
@@ -39,10 +39,10 @@ export interface ChatHeaderProps {
    */
   status?: string;
   /** `accent` for a live status, `muted` (default) for everything else. */
-  statusTone?: ChatHeaderStatusTone;
+  statusTone?: ChatTopToolbarStatusTone;
   /**
    * "Ana is typing…". Drawn as `TypingDots` with this as its label, and it WINS
-   * over {@link ChatHeaderProps.status} — someone typing is newer news than
+   * over {@link ChatTopToolbarProps.status} — someone typing is newer news than
    * when they were last seen.
    */
   typingLabel?: string;
@@ -57,7 +57,7 @@ export interface ChatHeaderProps {
 
   /**
    * The identity mark. Pass a node for a group (an `AvatarGroup`, a stacked
-   * pair); omit it and the header builds an `AvatarPresence` from
+   * pair); omit it and the top toolbar builds an `AvatarPresence` from
    * `avatarSource` / `avatarName` / `presence`.
    */
   avatar?: ReactNode;
@@ -76,8 +76,8 @@ export interface ChatHeaderProps {
   onPressBack?: () => void;
   /**
    * Forces the back button on or off. Default: on when `onPressBack` is set AND
-   * the header's measured width is below `CHAT_COMPACT_BREAKPOINT`. Set this
-   * when navigation context differs from the header's available width.
+   * the top toolbar's measured width is below `CHAT_COMPACT_BREAKPOINT`. Set this
+   * when navigation context differs from the top toolbar's available width.
    */
   showBack?: boolean;
   /** Names the back button. `"Back"` in English (localised). */
@@ -85,14 +85,14 @@ export interface ChatHeaderProps {
   /** Preformatted unread count inside the shared back Button. */
   backCount?: number | string;
   /** Shared identity placement, useful for centered conversation avatars. */
-  titleAlign?: import('../page-header/types').PageHeaderTitleAlign;
+  titleAlign?: import('../top-toolbar/types').TopToolbarTitleAlign;
   titleLayout?: 'inline' | 'stacked';
   titleAppearance?: 'plain' | 'capsule';
   /** Secondary chrome, such as a PinnedMessageBar or conversation search. */
   accessory?: ReactNode;
 
   /** Opens the info panel. Wraps the avatar + title block in a button. */
-  onPressHeader?: () => void;
+  onPressTopToolbar?: () => void;
   /** Names that button. Defaults to `title`. */
   openInfoLabel?: string;
 
@@ -106,7 +106,7 @@ export interface ChatHeaderProps {
   moreLabel?: string;
   /**
    * Replaces the "more" button — return your own trigger (a `DropdownMenu`
-   * wrapping one, say). The menu's CONTENTS are the app's, so the header never
+   * wrapping one, say). The menu's CONTENTS are the app's, so the top toolbar never
    * owns them.
    */
   renderMore?: () => ReactNode;
@@ -114,7 +114,7 @@ export interface ChatHeaderProps {
   actions?: ReactNode;
 
   /**
-   * Selection mode. Any value above `0` REPLACES the whole header: the identity
+   * Selection mode. Any value above `0` REPLACES the whole top toolbar: the identity
    * block, the status line and every call/search control go away, and the row
    * becomes a count plus the actions below. The two cannot coexist — a call
    * button next to "3 selected" is an invitation to lose a selection.
@@ -138,11 +138,11 @@ export interface ChatHeaderProps {
 
   /**
    * Forces the compact layout (tighter gutters). Default: derived from the
-   * header's measured width against `CHAT_COMPACT_BREAKPOINT`.
+   * top toolbar's measured width against `CHAT_COMPACT_BREAKPOINT`.
    */
   compact?: boolean;
-  /** Shared PageHeader presentation. Default floating. */
-  presentation?: import('../page-header/types').PageHeaderPresentation;
+  /** Shared TopToolbar presentation. Default floating. */
+  presentation?: import('../top-toolbar/types').TopToolbarPresentation;
   /** Draws the bottom hairline in the bar presentation. Default `true`. */
   divider?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -384,7 +384,7 @@ export interface ChatInfoPanelProps {
   onClose?: () => void;
   closeLabel?: string;
   /** Extra controls in the title bar (an edit button, a menu trigger). */
-  headerActions?: ReactNode;
+  toolbarActions?: ReactNode;
 
   /**
    * A cover image behind the identity block — a group photo, a banner. Pass a

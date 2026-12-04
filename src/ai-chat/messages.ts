@@ -44,7 +44,7 @@ export interface AiChatMessages {
   };
   /** Names both panels' tab list. */
   panelView: string;
-  /** The panels' default header actions. */
+  /** The panels' default top toolbar actions. */
   openTerminal: string;
   newGeneration: string;
   expandPanel: string;

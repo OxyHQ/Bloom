@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button } from '../button';
-import { PageFooter } from '../page-footer';
+import { BottomToolbar } from '../bottom-toolbar';
 import { Search } from '../search';
 import { RiEditBoxLine } from '../icons/remix/RiEditBoxLine';
 import { RiSearchLine } from '../icons/remix/RiSearchLine';
@@ -30,7 +30,7 @@ interface ConversationSidebarComponents {
 }
 
 const styles = StyleSheet.create({
-  footerRow: { paddingLeft: 0, paddingRight: 0, paddingTop: 4, paddingBottom: 4 },
+  bottomToolbarRow: { paddingLeft: 0, paddingRight: 0, paddingTop: 4, paddingBottom: 4 },
   createMenu: { width: 323, borderRadius: 20, padding: 6 },
   // Longhands: a desktop row's own geometry is longhand, and a shorthand loses to it.
   createRow: { borderRadius: 14, paddingTop: 8, paddingRight: 8, paddingBottom: 8, paddingLeft: 8 },
@@ -63,7 +63,7 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
     onMarketplace,
     onCreate,
     createOptions,
-    renderFooterControls,
+    renderBottomToolbarControls,
     actions,
     onAction,
     labels: labelOverrides,
@@ -111,9 +111,11 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
       onChange: onSearchOpenChange,
     });
 
-    const [searchLocation, setSearchLocation] = useState<'toolbar' | 'footer'>('toolbar');
-    const footerOpen = Boolean(renderFooterControls && searchOpen && searchLocation === 'footer');
-    function openSearch(location: 'toolbar' | 'footer') {
+    const [searchLocation, setSearchLocation] = useState<'toolbar' | 'bottomToolbar'>('toolbar');
+    const bottomToolbarOpen = Boolean(
+      renderBottomToolbarControls && searchOpen && searchLocation === 'bottomToolbar',
+    );
+    function openSearch(location: 'toolbar' | 'bottomToolbar') {
       setSearchLocation(location);
       setSearchOpen(true);
     }
@@ -124,7 +126,7 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
       restoreFocus.current = false;
       searchTrigger.current?.focus();
     }, [searchOpen]);
-    function cancelFooterSearch() {
+    function cancelBottomToolbarSearch() {
       restoreFocus.current = true;
       setQuery('');
       setSearchOpen(false);
@@ -171,30 +173,33 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
     const toolButtons = [storeButton, createControl].filter(
       (button): button is React.ReactElement => button != null,
     );
-    const footer = sidebar.footer;
-    const renderFooter = !renderFooterControls
-      ? footer
+    const bottomToolbar = sidebar.bottomToolbar;
+    const renderBottomToolbar = !renderBottomToolbarControls
+      ? bottomToolbar
       : ({ collapsed }: { collapsed: boolean }) => {
-          const account = typeof footer === 'function' ? footer({ collapsed: true }) : footer;
+          const account =
+            typeof bottomToolbar === 'function'
+              ? bottomToolbar({ collapsed: true })
+              : bottomToolbar;
           if (collapsed) return account;
           return (
-            <PageFooter
+            <BottomToolbar
               position="inline"
               variant="floating"
               safeArea={false}
               scrim="none"
               bottomInset={0}
-              contentContainerStyle={styles.footerRow}
-              testID="conversation-sidebar-footer"
+              contentContainerStyle={styles.bottomToolbarRow}
+              testID="conversation-sidebar-bottom-toolbar"
               actions={
-                footerOpen ? (
-                  <Button appearance="plain" tone="neutral" onPress={cancelFooterSearch}>
+                bottomToolbarOpen ? (
+                  <Button appearance="plain" tone="neutral" onPress={cancelBottomToolbarSearch}>
                     {common.cancel}
                   </Button>
                 ) : undefined
               }
             >
-              {footerOpen ? (
+              {bottomToolbarOpen ? (
                 <Search
                   presentation="field"
                   open
@@ -205,11 +210,11 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
                   label={l.search}
                   placeholder={l.searchPlaceholder}
                   onKeyPress={(event) => {
-                    if (event.nativeEvent.key === 'Escape') cancelFooterSearch();
+                    if (event.nativeEvent.key === 'Escape') cancelBottomToolbarSearch();
                   }}
                 />
               ) : (
-                renderFooterControls({
+                renderBottomToolbarControls({
                   create: onCreate ? (
                     <Button
                       tone="accent"
@@ -232,13 +237,13 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
                       iconOnly
                       icon={RiSearchLine}
                       accessibilityLabel={l.search}
-                      onPress={() => openSearch('footer')}
+                      onPress={() => openSearch('bottomToolbar')}
                     />
                   ),
                   account,
                 })
               )}
-            </PageFooter>
+            </BottomToolbar>
           );
         };
 
@@ -249,21 +254,21 @@ export function createConversationSidebar({ Dropdown: D, List }: ConversationSid
         showSearch={false}
         showThemeToggle={false}
         {...sidebar}
-        footer={renderFooter}
-        // Under the panel's own header (logo, account, collapse control), which stays; a rail has
+        bottomToolbar={renderBottomToolbar}
+        // Under the panel's own top toolbar (logo, account, collapse control), which stays; a rail has
         // no room for the tools (search, then the store and "+" buttons the app passes).
         toolbar={({ collapsed }) =>
           collapsed ? null : (
             <SidebarToolbar
               testID="conversation-sidebar-toolbar"
               search={{
-                triggerOnly: footerOpen,
+                triggerOnly: bottomToolbarOpen,
                 value: query,
                 onValueChange: setQuery,
-                open: searchOpen && !footerOpen,
+                open: searchOpen && !bottomToolbarOpen,
                 onOpenChange: (open) => {
                   if (open) openSearch('toolbar');
-                  else if (!footerOpen) setSearchOpen(false);
+                  else if (!bottomToolbarOpen) setSearchOpen(false);
                 },
                 accessibilityLabel: l.search,
                 placeholder: l.searchPlaceholder,

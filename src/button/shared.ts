@@ -29,7 +29,7 @@ export function buttonTouchVisualInset(visualHeight: number, touch: boolean): nu
 }
 
 /**
- * The size of a control on the floating material under a finger (a floating header's controls and groups,
+ * The size of a control on the floating material under a finger (a floating top toolbar's controls and groups,
  * the language's floating button styles): `lg`, 44pt, Apple's iOS 26 and 27 bar buttons, measured at 44pt.
  * Under a finger the standard tap target is the visible control itself. Under a fine pointer the control is
  * `FINE_POINTER_FLOATING_CONTROL_SIZE` instead (`floatingControlSize`).
@@ -39,7 +39,7 @@ export const FLOATING_CONTROL_SIZE: ButtonResolvedSize = 'lg';
 /**
  * The size of a floating control under a fine pointer (a desktop browser, an OxyOS window): `md`, 36, the size
  * of every other control there. A pointer hits the control itself, as Apple's pointer controls do: no
- * invisible 44 box around it, so a floating header never takes a click meant for the page under its edge.
+ * invisible 44 box around it, so a floating top toolbar never takes a click meant for the page under its edge.
  * 36 is above WCAG 2.5.8's 24 floor.
  */
 export const FINE_POINTER_FLOATING_CONTROL_SIZE: ButtonResolvedSize = 'md';

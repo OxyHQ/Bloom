@@ -25,8 +25,8 @@ import { useDerivedValue, useSharedValue, type SharedValue } from 'react-native-
 // components import, so the barrel has no place inside a shipped one.
 
 import { RiCloseLine } from '../icons/remix/RiCloseLine';
-import { PageHeader } from '../page-header/PageHeader';
-import { HeaderDockProvider } from '../layout/header-dock';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
+import { ToolbarDockProvider } from '../layout/toolbar-dock';
 import { Button } from '../button';
 import { Search } from '../search';
 import {
@@ -39,7 +39,7 @@ import { useColorTokens } from '../theme/color-tokens';
 import { useTheme } from '../theme/use-theme';
 import { H1, Subtitle, TYPE_SCALE } from '../typography';
 import type { DialogHeaderConfig } from './types';
-import type { HeaderAction, HeaderActionsProps } from '../page-header/types';
+import type { ToolbarAction, ToolbarActionsProps } from '../top-toolbar/types';
 import { useCommonMessages } from '../locale/common-messages';
 import { useMessages } from '../locale/messages';
 import { DIALOG_MESSAGES } from './messages';
@@ -48,7 +48,7 @@ import { Meter } from '../stat-bar';
 export type { DialogHeaderConfig } from './types';
 
 // ---------------------------------------------------------------------------
-//  Dialog-owned navigation header (iOS large-title collapse).
+//  Dialog-owned navigation top toolbar (iOS large-title collapse).
 //
 //  This is a DISTINCT surface mode from the declarative
 //  `title`/`description`/`actions` centered-heading path: it turns the Dialog
@@ -398,7 +398,7 @@ export const DialogNavHeader = memo(function DialogNavHeader({
 }: {
   controller: DialogHeaderController;
   header: DialogHeaderConfig;
-  Actions: React.ComponentType<HeaderActionsProps>;
+  Actions: React.ComponentType<ToolbarActionsProps>;
   onDismiss: () => void;
   /**
    * Whether the small title cross-fades in on scroll (paired with an in-content
@@ -438,7 +438,7 @@ export const DialogNavHeader = memo(function DialogNavHeader({
     [largeTitleHeight, afterTitle],
   );
   const onImage = config.tone === 'onImage';
-  const actions: HeaderAction[] = (config.actions ?? []).map((action, index) => ({
+  const actions: ToolbarAction[] = (config.actions ?? []).map((action, index) => ({
     ...action,
     id: action.id ?? `legacy-dialog-action-${index}`,
     label: 'label' in action ? action.label : action.accessibilityLabel,
@@ -476,8 +476,8 @@ export const DialogNavHeader = memo(function DialogNavHeader({
   );
 
   return (
-    <HeaderDockProvider scrollY={scrollY}>
-      <PageHeader
+    <ToolbarDockProvider scrollY={scrollY}>
+      <TopToolbar
         testID="dialog-nav"
         title={config.titleContent ?? config.title}
         subtitle={!hasLargeTitle && !config.titleContent ? config.subtitle : undefined}
@@ -500,7 +500,7 @@ export const DialogNavHeader = memo(function DialogNavHeader({
         safeArea={false}
         style={style}
       />
-    </HeaderDockProvider>
+    </ToolbarDockProvider>
   );
 });
 

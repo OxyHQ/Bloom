@@ -11,9 +11,9 @@ import type { AppShellMenuButtonProps } from './types';
 
 /**
  * The hamburger that opens `AppShell`'s drawer, for a page that draws its own
- * header. Hides while the sidebar sits in flow; compositor CSS preserves its
+ * top toolbar. Hides while the sidebar sits in flow; compositor CSS preserves its
  * markup and correct visibility from the server-rendered first frame. A medium secondary icon button — the same one
- * `AppShellHeader` shows — swapping to a close glyph while the drawer is open.
+ * `AppShellTopToolbar` shows — swapping to a close glyph while the drawer is open.
  */
 const AppShellMenuButtonComponent: React.FC<AppShellMenuButtonProps> = ({
   accessibilityLabel: accessibilityLabelProp,

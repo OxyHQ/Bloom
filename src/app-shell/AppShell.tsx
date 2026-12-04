@@ -10,7 +10,7 @@ import { SidebarSlot } from './SidebarSlot';
 import { useAppShellSidebarMetrics } from './use-sidebar-metrics';
 import { APP_SHELL_DEFAULTS } from './constants';
 import { useColorTokens } from '../theme/color-tokens';
-import { PageHeader } from '../page-header/PageHeader';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
 import type { BottomBarProps } from '../bottom-bar/types';
 import type { FabProps } from '../fab/types';
 import { ResponsiveNavigation } from './ResponsiveNavigation';
@@ -115,7 +115,7 @@ export function createAppShell(
     title,
     breadcrumb,
     actions,
-    header,
+    topToolbar,
     children,
     contentMaxWidth = 1300,
     overlay,
@@ -188,18 +188,18 @@ export function createAppShell(
         <NavigationBottom {...shellProps} />
       ) : undefined;
     // The window's controls, as the engine places them: the sidebar in flow
-    // keeps their room at its top, else the header after them.
+    // keeps their room at its top, else the top toolbar after them.
     const windowChrome = appWindow != null && !appWindow.fullscreen;
     const room = windowChrome && windowControls === 'auto' ? appWindow.metrics.room : null;
     const navigationShown = placement !== 'bottom' && (sidebar != null || navigation != null);
     const navigationFlush = docked || placement === 'rail';
     const navigationInset = navigationFlush ? 0 : 12;
     const navRoom = room != null && navigationShown ? Math.max(0, room.top - navigationInset) : 0;
-    const headerRoom = room != null && !navigationShown ? room.leading : 0;
-    const screenHeader =
-      header ??
+    const topToolbarRoom = room != null && !navigationShown ? room.leading : 0;
+    const screenTopToolbar =
+      topToolbar ??
       (title ? (
-        <PageHeader title={title} subtitle={breadcrumb} actions={actions} sticky={false} />
+        <TopToolbar title={title} subtitle={breadcrumb} actions={actions} sticky={false} />
       ) : null);
     const root = (
       <View
@@ -258,16 +258,16 @@ export function createAppShell(
             documentScroll={scroll === 'external'}
             testID={testID ? `${testID}-screen` : undefined}
             style={{ minWidth: 0 }}
-            header={
-              screenHeader != null && headerRoom > 0 ? (
+            topToolbar={
+              screenTopToolbar != null && topToolbarRoom > 0 ? (
                 <WindowDragRegion
-                  testID={testID ? `${testID}-header-drag` : undefined}
-                  style={{ paddingInlineStart: headerRoom }}
+                  testID={testID ? `${testID}-top-toolbar-drag` : undefined}
+                  style={{ paddingInlineStart: topToolbarRoom }}
                 >
-                  {screenHeader}
+                  {screenTopToolbar}
                 </WindowDragRegion>
               ) : (
-                screenHeader
+                screenTopToolbar
               )
             }
             bottomBar={bottom}
@@ -429,11 +429,11 @@ export function createAppShell(
             sidebar={mappedSidebar}
             navFrom={navFrom}
             navExpandedFrom={navExpandedFrom}
-            header={
-              props.header !== undefined ? (
-                props.header
+            topToolbar={
+              props.topToolbar !== undefined ? (
+                props.topToolbar
               ) : props.title ? (
-                <PageHeader
+                <TopToolbar
                   title={props.title}
                   subtitle={props.breadcrumb}
                   actions={props.actions}
@@ -467,9 +467,9 @@ export function createAppShell(
     // every pixel of a resize (Yoga sizes the panels).
     const { width, onLayout } = useMeasuredSizeClass(panelLayoutWidthThresholds(layout));
     // A window's panels with nothing of the shell's own above them (no top
-    // bar or header, and no sidebar or one flush to the window at every width)
+    // bar or top toolbar, and no sidebar or one flush to the window at every width)
     // are the window's content: they fill it, as a desktop application's panes
-    // do, and the first one is at the corner or beside the sidebar (its header
+    // do, and the first one is at the corner or beside the sidebar (its top toolbar
     // the window's toolbar), rather than a reading envelope centred in the
     // window with the controls over an empty band.
     const platformWindow = useWindow();
@@ -485,7 +485,7 @@ export function createAppShell(
           !!props.panels && props.variant !== 'canvas',
         )) &&
       props.topBar == null &&
-      props.header == null &&
+      props.topToolbar == null &&
       props.title == null &&
       props.breadcrumb == null &&
       props.actions == null;

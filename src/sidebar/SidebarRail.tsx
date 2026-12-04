@@ -38,7 +38,7 @@ export function SidebarRail({
   items = [],
   primaryAction,
   contentAlignment = 'start',
-  footer,
+  bottomToolbar,
   secondaryItems = [],
   selected,
   onNavigate,
@@ -157,9 +157,9 @@ export function SidebarRail({
                 {secondaryItems.map(renderItem)}
               </View>
             ) : null}
-            {footer != null ? (
+            {bottomToolbar != null ? (
               <View
-                testID={testID ? `${testID}-footer` : 'sidebar-footer'}
+                testID={testID ? `${testID}-bottom-toolbar` : 'sidebar-bottom-toolbar'}
                 style={{
                   flexShrink: 0,
                   width: '100%',
@@ -168,7 +168,9 @@ export function SidebarRail({
                   paddingBottom: 24,
                 }}
               >
-                {typeof footer === 'function' ? footer({ collapsed: true }) : footer}
+                {typeof bottomToolbar === 'function'
+                  ? bottomToolbar({ collapsed: true })
+                  : bottomToolbar}
               </View>
             ) : null}
           </View>

@@ -2,7 +2,7 @@
  * Where the parts of a sidebar sit in its column.
  *
  * Every sidebar has three regions: a pinned top (the controls: collapse, mode
- * toggle), a pinned bottom (the `footer`: an account control), and the room
+ * toggle), a pinned bottom (the `bottomToolbar`: an account control), and the room
  * between them. The destinations always live in that room. A part that is
  * `group` joins them there, as one block centred in the room; a part that is
  * pinned stays in its region.
@@ -16,7 +16,7 @@ export type SidebarPrimaryActionPlacement = 'bottom' | 'group';
 export interface SidebarArrangement {
   /** `top` (default) pins the logo with the controls; `group` centres it with the destinations. */
   logo?: SidebarLogoPlacement;
-  /** `bottom` (default) pins the action above the footer; `group` centres it with the destinations. */
+  /** `bottom` (default) pins the action above the bottom toolbar; `group` centres it with the destinations. */
   primaryAction?: SidebarPrimaryActionPlacement;
 }
 

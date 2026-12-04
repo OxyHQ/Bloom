@@ -307,7 +307,7 @@ export function splitPairSpans(
   };
 }
 
-/** A panel along the window's top edge, away from the controls: its header moves the window. */
+/** A panel along the window's top edge, away from the controls: its top toolbar moves the window. */
 export const WINDOW_TOP_EDGE: WindowChrome = { leading: 0 };
 
 /**

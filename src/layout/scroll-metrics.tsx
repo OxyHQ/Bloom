@@ -13,7 +13,7 @@ export interface ScrollMetrics {
 /** Internal scope boundary; overlay screens must not follow the page beneath them. */
 export const ScrollMetricsContext = createContext<ScrollMetrics | null>(null);
 
-/** Pair one scroller with its surrounding header/footer without adding a layout box. */
+/** Pair one scroller with its surrounding top and bottom toolbar without adding a layout box. */
 export function ScrollMetricsProvider({ children }: PropsWithChildren) {
   const scrollY = useSharedValue(0);
   const contentHeight = useSharedValue(-1);

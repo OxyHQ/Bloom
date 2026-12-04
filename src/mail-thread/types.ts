@@ -63,7 +63,7 @@ export interface MailMessageProps {
   sender: MailAddress;
   to?: readonly MailAddress[];
   cc?: readonly MailAddress[];
-  /** The full date, drawn in the expanded header. Already formatted. */
+  /** The full date, drawn in the expanded top toolbar. Already formatted. */
   date?: string;
   /** The short time, drawn on the collapsed row. Already formatted. */
   time?: string;

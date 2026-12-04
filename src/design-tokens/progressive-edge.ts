@@ -11,14 +11,12 @@ export const PROGRESSIVE_EDGE_STOPS = [
 ] as const;
 
 export function progressiveEdgeMask(direction: 'top' | 'bottom'): string {
-  const stops = PROGRESSIVE_EDGE_STOPS.map(
-    ([position, opacity]) => {
-      // A tall status/navigation region stays covered. Only its reading edge fades.
-      const remaining = Number(((1 - position) * PROGRESSIVE_EDGE_LENGTH).toFixed(2));
-      const stop = position === 1 ? '100%' : `max(${position * 100}%, calc(100% - ${remaining}px))`;
-      return `rgba(0, 0, 0, ${opacity}) ${stop}`;
-    },
-  );
+  const stops = PROGRESSIVE_EDGE_STOPS.map(([position, opacity]) => {
+    // A tall status/navigation region stays covered. Only its reading edge fades.
+    const remaining = Number(((1 - position) * PROGRESSIVE_EDGE_LENGTH).toFixed(2));
+    const stop = position === 1 ? '100%' : `max(${position * 100}%, calc(100% - ${remaining}px))`;
+    return `rgba(0, 0, 0, ${opacity}) ${stop}`;
+  });
   return `linear-gradient(to ${direction === 'top' ? 'bottom' : 'top'}, ${stops.join(', ')})`;
 }
 
@@ -29,7 +27,7 @@ export function readingEdgeStyles(top: string, bottom: string): string {
     return `linear-gradient(to ${edge === 'top' ? 'bottom' : 'top'},transparent ${size},#000 calc(${size} + ${PROGRESSIVE_EDGE_LENGTH}px))`;
   };
   return `
-    :where(.bl-header-viewport,.bl-footer-viewport,[data-bloom-reading-content]) { --bl-foreground-top-mask: linear-gradient(#000,#000); --bl-foreground-bottom-mask: linear-gradient(#000,#000) }
+    :where(.bl-top-toolbar-viewport,.bl-bottom-toolbar-viewport,[data-bloom-reading-content]) { --bl-foreground-top-mask: linear-gradient(#000,#000); --bl-foreground-bottom-mask: linear-gradient(#000,#000) }
     ${top} { --bl-foreground-top-mask: ${mask('top')} }
     ${bottom} { --bl-foreground-bottom-mask: ${mask('bottom')} }
     ${top}, ${bottom} {

@@ -123,7 +123,7 @@ export interface ChartHeaderProps extends ChartHeadlineProps {
   onRangeChange?: (id: string) => void;
   /** Any other trailing control, rendered before the pill. */
   trailing?: React.ReactNode;
-  /** Style of the whole header row. */
+  /** Style of the whole top toolbar row. */
   headerStyle?: StyleProp<ViewStyle>;
 }
 

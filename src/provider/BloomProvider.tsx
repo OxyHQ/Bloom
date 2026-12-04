@@ -96,7 +96,7 @@ export function BloomProvider({
                         <BottomEdgeProvider>
                           {/*
                       And the top edge's, for the same reason one edge further up: a
-                      floating `PageHeader` overlays the content rather than sitting
+                      floating `TopToolbar` overlays the content rather than sitting
                       above it, so the content has to be told how much of the edge is
                       gone. Two registries rather than one keyed by edge, because a
                       reader of either only ever wants one number and must not
@@ -122,7 +122,9 @@ export function BloomProvider({
                                   catalog={avatarCatalog}
                                 >
                                   <ScreenHostContext.Provider value={host}>
-                                    <ScrollEdgeContext.Provider value={scrollEdge ?? surroundingEdge}>
+                                    <ScrollEdgeContext.Provider
+                                      value={scrollEdge ?? surroundingEdge}
+                                    >
                                       <ConnectionNoticeRoot>{children}</ConnectionNoticeRoot>
                                     </ScrollEdgeContext.Provider>
                                   </ScreenHostContext.Provider>

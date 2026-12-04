@@ -16,7 +16,7 @@ export function SidebarPrimaryAction({
   action: NonNullable<SidebarProps['primaryAction']>;
   collapsed?: boolean;
   rail?: boolean;
-  /** `top` sits in a header that already spaces its children, so it adds no air above. */
+  /** `top` sits in a top toolbar that already spaces its children, so it adds no air above. */
   placement?: NonNullable<SidebarProps['primaryActionPlacement']>;
   testID?: string;
 }) {

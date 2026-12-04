@@ -49,7 +49,7 @@ export interface ConversationSidebarLabels {
   marketplace?: string;
   /** The "+" button's name. */
   create?: string;
-  /** Visible caption of the expanded footer’s creation control. */
+  /** Visible caption of the expanded bottom toolbar’s creation control. */
   newItem?: string;
   /** The "+" menu's name. */
   createMenu?: string;
@@ -65,8 +65,8 @@ export interface ConversationSidebarLabels {
 
 export interface ConversationSidebarProps
   extends Omit<SidebarProps, 'toolbar' | 'content' | 'showSearch' | 'children'> {
-  /** Lay out the expanded footer's controls; the sidebar owns its search and collapsed footer. */
-  renderFooterControls?: (slots: {
+  /** Lay out the expanded bottom toolbar's controls; the sidebar owns its search and collapsed bottom toolbar. */
+  renderBottomToolbarControls?: (slots: {
     create: ReactNode;
     search: ReactNode;
     account: ReactNode;
@@ -82,7 +82,7 @@ export interface ConversationSidebarProps
   onSearchOpenChange?: (open: boolean) => void;
   /** The store button beside search; omitted, there is none. */
   onMarketplace?: () => void;
-  /** Starts a new conversation from the footer, or from the toolbar when there are no create options. */
+  /** Starts a new conversation from the bottom toolbar, or from the toolbar when there are no create options. */
   onCreate?: () => void;
   /** The "+" opens this menu. Wins over `onCreate`; with neither, there is no "+" button. */
   createOptions?: ConversationSidebarCreateOption[];

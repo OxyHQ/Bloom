@@ -18,8 +18,8 @@ import {
 } from 'react-native';
 import { clipboardAvailable, writeClipboardText } from '../hooks/clipboard';
 import Animated from 'react-native-reanimated';
-import { PageHeader } from '../page-header/PageHeader';
-import { PageFooter } from '../page-footer';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
+import { BottomToolbar } from '../bottom-toolbar';
 import { CHAT_CONTENT_STYLE } from '../styles/chat-layout';
 import { useAppShell } from '../app-shell/hooks';
 import type { SidebarProps } from '../sidebar/types';
@@ -492,8 +492,8 @@ export function MultiAgentChatBase(props: MultiAgentChatProps) {
       bottomBarKeyboardBehavior="visible"
       contentClearance={0}
       accessibilityLabel={messages.agentConversation}
-      header={
-        <PageHeader
+      topToolbar={
+        <TopToolbar
           testID={`${testID}-header`}
           titleAlign="center"
           safeArea={false}
@@ -564,7 +564,7 @@ export function MultiAgentChatBase(props: MultiAgentChatProps) {
       }
       bottomBar={
         chat ? (
-          <PageFooter safeArea={false} scrim="auto">
+          <BottomToolbar safeArea={false} scrim="auto">
             {chat && (
               <View style={[styles.composer, CHAT_CONTENT_STYLE]}>
                 <ComposerPanel
@@ -591,7 +591,7 @@ export function MultiAgentChatBase(props: MultiAgentChatProps) {
                 />
               </View>
             )}
-          </PageFooter>
+          </BottomToolbar>
         ) : undefined
       }
     >
@@ -710,7 +710,7 @@ export function MultiAgentChatBase(props: MultiAgentChatProps) {
         testID={`${testID}-shell`}
         variant="dashboard"
         contentMaxWidth="none"
-        header={null}
+        topToolbar={null}
         scroll="fixed"
         panels
         navFrom="md"

@@ -7,7 +7,7 @@ import { CHROME_METRICS, type TBox, type TNode } from "./surface-layer";
 
 const CIRCLE = CHROME_METRICS.circle;
 
-export type TGlassToolbarProps = {
+export type TGlassBottomToolbarProps = {
   box: TBox;
   insetBottom: number;
   // Text of the central pill.
@@ -18,7 +18,7 @@ export type TGlassToolbarProps = {
 };
 
 // The toolbar nodes for a box (exported so the layout can be checked without a render).
-export const toolbarNodes = (box: TBox, insetBottom: number, title: string): TNode[] => {
+export const bottomToolbarNodes = (box: TBox, insetBottom: number, title: string): TNode[] => {
   const margin = CHROME_METRICS.margin;
   const gap = CHROME_METRICS.gap;
   const y = box.y + box.height - insetBottom - margin - CIRCLE;
@@ -31,9 +31,9 @@ export const toolbarNodes = (box: TBox, insetBottom: number, title: string): TNo
   ];
 };
 
-const GlassToolbar = ({ box, insetBottom, title, onFilter, onPress, onSearch }: TGlassToolbarProps): ReactElement => (
+const GlassBottomToolbar = ({ box, insetBottom, title, onFilter, onPress, onSearch }: TGlassBottomToolbarProps): ReactElement => (
   <SurfaceNodes
-    nodes={toolbarNodes(box, insetBottom, title)}
+    nodes={bottomToolbarNodes(box, insetBottom, title)}
     onNodePress={(id): void => {
       if (id === "filter") onFilter();
       else if (id === "pill") onPress();
@@ -42,4 +42,4 @@ const GlassToolbar = ({ box, insetBottom, title, onFilter, onPress, onSearch }: 
   />
 );
 
-export { GlassToolbar };
+export { GlassBottomToolbar };

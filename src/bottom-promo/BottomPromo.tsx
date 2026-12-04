@@ -1,7 +1,7 @@
 import { memo, useContext } from 'react';
 import { View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { EdgeScrim } from '../page-header/EdgeScrim';
+import { EdgeScrim } from '../top-toolbar/EdgeScrim';
 import { Button } from '../button';
 import { Text } from '../typography';
 import { useSurfaceFill } from '../styles/surface-levels';

@@ -7,10 +7,10 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import { useAiChatPlatform } from './context';
-import { AiChatHeaderInset } from './AiChatHeaderInset';
+import { AiChatTopToolbarInset } from './AiChatTopToolbarInset';
 import { useScreenContext } from '../screen/context';
-import { PageHeader } from '../page-header/PageHeader';
-import { PageFooter } from '../page-footer';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
+import { BottomToolbar } from '../bottom-toolbar';
 import { AgentThinking } from '../agent-thinking';
 import { Breadcrumb, BreadcrumbItem } from '../breadcrumb';
 import { Button } from '../button';
@@ -33,7 +33,7 @@ import { CHAT_CONTENT_STYLE } from '../styles/chat-layout';
 const THREAD_PAD_TOP = 16;
 const EDGE_THRESHOLD = 1;
 
-/** Conversation content composed into the same Screen/header/footer contract as every route. */
+/** Conversation content composed into the same Screen/top and bottom toolbar contract as every route. */
 export function AiChatContainerBase({
   project,
   title,
@@ -42,7 +42,7 @@ export function AiChatContainerBase({
   onShare,
   onMore,
   actions,
-  header,
+  topToolbar,
   children,
   composer,
   composerKeyboard = 'host',
@@ -52,7 +52,7 @@ export function AiChatContainerBase({
   background,
   surface = true,
   floatingChrome = false,
-  headerPlacement = floatingChrome ? 'overlay' : 'inset',
+  topToolbarPlacement = floatingChrome ? 'overlay' : 'inset',
   composerPlacement = floatingChrome ? 'overlay' : 'inset',
   scroll = 'auto',
   composerScrimExtent,
@@ -81,7 +81,7 @@ export function AiChatContainerBase({
       {title == null ? null : <BreadcrumbItem current>{title}</BreadcrumbItem>}
     </Breadcrumb>
   ) : undefined;
-  const headerActions =
+  const toolbarActions =
     actions ??
     (onShare || onMore ? (
       <Button.Group>
@@ -107,17 +107,17 @@ export function AiChatContainerBase({
         bottomBarKeyboardBehavior={composer && composerKeyboard === 'follow' ? 'chat' : 'visible'}
         keyboardBottomInset={composerBottomInset}
         documentScroll={documentScroll}
-        headerPlacement={headerPlacement}
+        topToolbarPlacement={topToolbarPlacement}
         bottomBarPlacement={composerPlacement}
         contentClearance={0}
         // The field fills the whole container, under the composer too: a child of the content area
         // would stop where the composer's bar begins.
         underlay={background}
         style={[surface ? undefined : { backgroundColor: 'transparent' }, style, backing.vars]}
-        header={
-          <AiChatHeaderInset>
-            {header ?? (
-              <PageHeader
+        topToolbar={
+          <AiChatTopToolbarInset>
+            {topToolbar ?? (
+              <TopToolbar
                 title={crumbs}
                 safeArea={false}
                 leading={
@@ -134,7 +134,7 @@ export function AiChatContainerBase({
                 }
                 actions={
                   <>
-                    {headerActions}
+                    {toolbarActions}
                     {shell?.compact && shell.hasPanel ? (
                       <Button.Group>
                         <Button
@@ -149,22 +149,24 @@ export function AiChatContainerBase({
                 }
               />
             )}
-          </AiChatHeaderInset>
+          </AiChatTopToolbarInset>
         }
         bottomBar={
           working || composer ? (
-            <PageFooter
+            <BottomToolbar
               variant="floating"
               edgeEffect="blur"
               safeArea={false}
               scrim="auto"
-              scrimExtent={composerScrimExtent ?? (composerPlacement === 'overlay' ? 'edge' : undefined)}
+              scrimExtent={
+                composerScrimExtent ?? (composerPlacement === 'overlay' ? 'edge' : undefined)
+              }
             >
               <View style={[CHAT_CONTENT_STYLE, { gap: 10 }]}>
                 {working ? <AgentThinking variant="infinity" label={workingLabel} /> : null}
                 {composer}
               </View>
-            </PageFooter>
+            </BottomToolbar>
           ) : undefined
         }
       >
@@ -208,9 +210,9 @@ const ScrollThread = forwardRef<AiChatThreadHandle, AiChatThreadProps>(function 
 ) {
   const { ScreenScrollView } = useAiChatPlatform();
   const screen = useScreenContext();
-  const overlayHeaderHeight = screen?.overlayHeaderHeight ?? 0;
-  const headerClearance =
-    screen?.overlayHeaderHeight ??
+  const overlayTopToolbarHeight = screen?.overlayTopToolbarHeight ?? 0;
+  const topToolbarClearance =
+    screen?.overlayTopToolbarHeight ??
     ((screen?.topInsetHandled ?? screen?.contentInsetsHandled) ? 0 : (screen?.topInset ?? 0));
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const lastHeight = useRef(0);
@@ -261,7 +263,7 @@ const ScrollThread = forwardRef<AiChatThreadHandle, AiChatThreadProps>(function 
       measureTargetOffset: (target, measured, unavailable) => {
         const scroll = scrollRef.current;
         if (!scroll) return unavailable();
-        const inset = headerClearance + THREAD_PAD_TOP;
+        const inset = topToolbarClearance + THREAD_PAD_TOP;
         // The browser can delegate scrolling to the Screen viewport or to the document.
         // Read the two boxes and current offset together so a mid-flight scroll is accounted for.
         if (IS_WEB) {
@@ -286,7 +288,7 @@ const ScrollThread = forwardRef<AiChatThreadHandle, AiChatThreadProps>(function 
       },
       getScrollView: () => scrollRef.current,
     }),
-    [headerClearance],
+    [topToolbarClearance],
   );
 
   const handleScroll = useCallback(
@@ -394,7 +396,7 @@ const ScrollThread = forwardRef<AiChatThreadHandle, AiChatThreadProps>(function 
         justifyContent: 'flex-end',
         gap: 12,
         // Let the first turn clear the floating controls at rest. This padding scrolls with it.
-        paddingTop: THREAD_PAD_TOP + overlayHeaderHeight,
+        paddingTop: THREAD_PAD_TOP + overlayTopToolbarHeight,
         paddingBottom: 12,
       }}
     >

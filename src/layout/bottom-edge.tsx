@@ -45,7 +45,7 @@
  * A collapse is MOTION, and motion that must stay in lock-step with a
  * reanimated animation has to travel as a shared value on the UI thread. React
  * state is the wrong transport at any width, so it is not offered here at all.
- * The app owns that signal — Mention drives its header, its bar and its FAB from
+ * The app owns that signal — Mention drives its top toolbar, its bar and its FAB from
  * one `SharedValue` through `useAnimatedStyle` — and this registry stays what it
  * is good at: GEOMETRY. Where things are, not when they move.
  *

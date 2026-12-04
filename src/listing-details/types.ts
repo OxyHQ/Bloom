@@ -80,7 +80,7 @@ export interface ListingHeaderActionProps {
   pressed?: boolean;
   /** Overrides `label` as the accessible name. */
   accessibilityLabel?: string;
-  /** Draws the icon only (a narrow header); `label` still names it. */
+  /** Draws the icon only (a narrow top toolbar); `label` still names it. */
   iconOnly?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;

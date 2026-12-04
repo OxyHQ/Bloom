@@ -2,7 +2,7 @@ import { BloomScope } from '../appearance';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import type { WebCssStyle } from '../styles/web-view-style';
 import Animated from 'react-native-reanimated';
-import { PageHeader } from '../page-header/PageHeader';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
 import { useDirectionProps } from '../hooks/use-is-rtl';
 import { AriaPressable } from '../styles/aria-hosts';
 import { webDataSet } from '../styles/web-data';
@@ -254,8 +254,8 @@ export function ProjectBoardCanvas<Item>({
                 },
                 IS_WEB && COLUMN_TRANSITION,
               ],
-              header: (
-                <PageHeader
+              topToolbar: (
+                <TopToolbar
                   density="compact"
                   safeArea={false}
                   scrim="none"

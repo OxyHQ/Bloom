@@ -19,7 +19,7 @@ import { IS_WEB } from '../styles/platform';
 
 /**
  * The account menu: by default the switcher at the top of the rail
- * (`form="switcher"`); with `teamPlacement="header"` the card at its foot
+ * (`form="switcher"`); with `teamPlacement="topToolbar"` the card at its foot
  * (`form="card"`). Trigger geometry for both: `SidebarIdentityMenu`.
  *
  *   menu       265 wide, radius 16, border, p10, shadow-dropdown, beside the

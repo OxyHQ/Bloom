@@ -4,9 +4,9 @@ import { BUTTON_GEOMETRY, floatingControlSize } from '../button/shared';
 import { LensMaterialProvider } from '../floating/lens/lens-material';
 import { useTouchInput } from '../styles/pointer';
 
-const FloatingFooter = createContext(false);
+const FloatingBottomToolbar = createContext(false);
 
-export const useFloatingFooter = () => useContext(FloatingFooter);
+export const useFloatingBottomToolbar = () => useContext(FloatingBottomToolbar);
 
 export function useFloatingControlMetrics() {
   const touch = useTouchInput();
@@ -17,18 +17,18 @@ export function useFloatingControlMetrics() {
 /** A floating chrome region negotiates one material and control size for all its contents. */
 export function FloatingControlScope({
   size,
-  footer = false,
+  bottomToolbar = false,
   children,
 }: {
-  footer?: boolean;
+  bottomToolbar?: boolean;
   size: ReturnType<typeof floatingControlSize>;
   children: ReactNode;
 }) {
   return (
     <LensMaterialProvider value="lens">
-      <FloatingFooter.Provider value={footer}>
+      <FloatingBottomToolbar.Provider value={bottomToolbar}>
         <BloomScope size={size}>{children}</BloomScope>
-      </FloatingFooter.Provider>
+      </FloatingBottomToolbar.Provider>
     </LensMaterialProvider>
   );
 }

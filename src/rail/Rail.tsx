@@ -66,8 +66,8 @@ const DEFAULT_WIDTH = 80;
 
 const styles = StyleSheet.create({
   root: { height: '100%', flexShrink: 0 },
-  header: { alignItems: 'center', paddingInline: 8, paddingTop: 16 },
-  footer: { alignItems: 'center', paddingInline: 8, paddingBottom: 16 },
+  topToolbar: { alignItems: 'center', paddingInline: 8, paddingTop: 16 },
+  bottomToolbar: { alignItems: 'center', paddingInline: 8, paddingBottom: 16 },
   item: {
     minHeight: 64,
     alignItems: 'center',
@@ -99,15 +99,15 @@ const RailComponent: React.FC<RailProps> = ({
   activeId,
   onSelect,
   width = DEFAULT_WIDTH,
-  header,
-  footer,
+  topToolbar,
+  bottomToolbar,
   style,
   testID,
 }) => {
   const themed = useStyles();
   return (
     <View testID={testID} style={[styles.root, webStickyStyle, { width }, style]}>
-      {header ? <View style={styles.header}>{header}</View> : null}
+      {topToolbar ? <View style={styles.topToolbar}>{topToolbar}</View> : null}
       <ScrollArea
         style={{ flex: 1 }}
         contentInsetAdjustmentBehavior="never"
@@ -146,7 +146,7 @@ const RailComponent: React.FC<RailProps> = ({
           );
         })}
       </ScrollArea>
-      {footer ? <View style={styles.footer}>{footer}</View> : null}
+      {bottomToolbar ? <View style={styles.bottomToolbar}>{bottomToolbar}</View> : null}
     </View>
   );
 };

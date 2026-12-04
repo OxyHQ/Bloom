@@ -13,9 +13,9 @@ import { useScreenContext } from '../screen/context';
 import { useScrollOffset } from './scroll-offset';
 import { TopEdgeProvider, useTopEdgeInset } from './top-edge';
 
-interface HeaderDockState {
+interface ToolbarDockState {
   scrollY: SharedValue<number>;
-  headerHeight: SharedValue<number>;
+  topToolbarHeight: SharedValue<number>;
   overlay: SharedValue<boolean>;
   overlaps: boolean;
   setOverlaps: React.Dispatch<React.SetStateAction<boolean>>;
@@ -23,20 +23,20 @@ interface HeaderDockState {
   progress: SharedValue<number>;
   targets: React.MutableRefObject<Map<object, number>>;
 }
-const HeaderDockContext = createContext<HeaderDockState | null>(null);
-export function useHeaderDockContext() {
-  return useContext(HeaderDockContext);
+const ToolbarDockContext = createContext<ToolbarDockState | null>(null);
+export function useToolbarDockContext() {
+  return useContext(ToolbarDockContext);
 }
 
-/** Native lists already below an inline header need no additional clearance. */
-export function useHeaderDockInset(): number {
-  const dock = useHeaderDockContext();
+/** Native lists already below an inline top toolbar need no additional clearance. */
+export function useToolbarDockInset(): number {
+  const dock = useToolbarDockContext();
   const height = useTopEdgeInset();
   return Platform.OS === 'web' || dock?.overlaps ? height : 0;
 }
 
-/** Pairs one header and its docking section without rendering on scroll frames. */
-export function HeaderDockProvider({
+/** Pairs one top toolbar and its docking section without rendering on scroll frames. */
+export function ToolbarDockProvider({
   children,
   scrollY: supplied,
 }: PropsWithChildren<{ scrollY?: SharedValue<number> }>) {
@@ -52,7 +52,7 @@ export function HeaderDockProvider({
     screen?.scrollY ??
     contextual ??
     rest;
-  const headerHeight = useSharedValue(0);
+  const topToolbarHeight = useSharedValue(0);
   const overlay = useSharedValue(false);
   const [overlaps, setOverlaps] = useState(false);
   const sectionOffset = useSharedValue(Number.POSITIVE_INFINITY);
@@ -65,17 +65,17 @@ export function HeaderDockProvider({
           0,
           (scrollY.value -
             sectionOffset.value +
-            (Platform.OS === 'web' || overlay.value ? headerHeight.value : 0) +
+            (Platform.OS === 'web' || overlay.value ? topToolbarHeight.value : 0) +
             12) /
             12,
         ),
       ),
-    [scrollY, sectionOffset, headerHeight, overlay],
+    [scrollY, sectionOffset, topToolbarHeight, overlay],
   );
   const value = useMemo(
     () => ({
       scrollY,
-      headerHeight,
+      topToolbarHeight,
       sectionOffset,
       progress,
       targets,
@@ -83,11 +83,11 @@ export function HeaderDockProvider({
       overlaps,
       setOverlaps,
     }),
-    [scrollY, headerHeight, sectionOffset, progress, overlay, overlaps],
+    [scrollY, topToolbarHeight, sectionOffset, progress, overlay, overlaps],
   );
   return (
     <TopEdgeProvider>
-      <HeaderDockContext.Provider value={value}>{children}</HeaderDockContext.Provider>
+      <ToolbarDockContext.Provider value={value}>{children}</ToolbarDockContext.Provider>
     </TopEdgeProvider>
   );
 }

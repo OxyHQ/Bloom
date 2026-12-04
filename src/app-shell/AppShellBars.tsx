@@ -203,7 +203,7 @@ export interface AppShellTopBarProps {
 }
 
 /**
- * The phone header. It is a sibling ABOVE the shell's columns, not a child of
+ * The phone top toolbar. It is a sibling ABOVE the shell's columns, not a child of
  * the content, so it spans the shell edge to edge without a negative margin —
  * which is the whole reason it is a slot instead of something the page draws.
  *
