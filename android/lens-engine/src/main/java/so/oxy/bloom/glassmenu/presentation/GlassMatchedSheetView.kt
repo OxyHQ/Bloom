@@ -79,6 +79,11 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     override fun onDraw(canvas: Canvas) = drawPresentation(canvas)
   }
   private var page: GlassBackdrop? = null
+  // Back owns the optical frame until the caller accepts or cancels its close request.
+  // The live sheet stays mounted for the complete interactive gesture on either host.
+  private enum class BackPreview { Idle, Tracking, Committed }
+  private var backPreview = BackPreview.Idle
+  private var backProgress = 0f
   private var running = false
   private var captured = false
   private var pending = false
@@ -102,9 +107,54 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     if (running) retarget() else prepare()
   }
 
+  fun beginBackProgress() {
+    if (backPreview != BackPreview.Idle || !expanded || failed || !isAttachedToWindow) return
+    backPreview = BackPreview.Tracking
+    backProgress = 0f
+    if (sourceView == null || destinationView == null) return
+    removeCallbacks(prepareFrame)
+    prepareFrame.run()
+  }
+
+  fun updateBackProgress(progress: Float) {
+    if (backPreview != BackPreview.Tracking) return
+    backProgress = progress.coerceIn(0f, 1f)
+    if (motion.scrubbing) renderBackProgress()
+  }
+
+  fun commitBackProgress() {
+    if (backPreview == BackPreview.Tracking) backPreview = BackPreview.Committed
+  }
+
+  fun cancelBackProgress() {
+    if (backPreview == BackPreview.Idle) return
+    releaseBackProgress(false)
+  }
+
+  private fun releaseBackProgress(commit: Boolean) {
+    backPreview = BackPreview.Idle
+    if (motion.scrubbing) {
+      motion.endScrub(commit)
+      lastFrame = 0L
+      scheduleFrame()
+    } else prepare()
+  }
+
+  private fun renderBackProgress() {
+    motion.scrubTo(backProgress)
+    reportProgress(motion.frame.contentProgress.coerceIn(0f, 1f))
+    paintLayer.invalidate()
+  }
+
   fun prepare() {
     if (!isAttachedToWindow || failed || pending || sourceView == null || destinationView == null) return
-    if (captured && expanded == motion.expanded) return
+    if (backPreview != BackPreview.Idle) {
+      if (!expanded) {
+        releaseBackProgress(true)
+        return
+      }
+      if (motion.scrubbing) return
+    } else if (captured && expanded == motion.expanded) return
     pending = true
     postOnAnimation(prepareFrame)
   }
@@ -163,6 +213,13 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     sheet.transitionAlpha = 0f
     if (initial) onCaptured()
     if (!running || !isAttachedToWindow) return@Runnable
+    if (backPreview != BackPreview.Idle) {
+      Choreographer.getInstance().removeFrameCallback(this)
+      motion.retarget(false)
+      motion.beginScrub()
+      renderBackProgress()
+      return@Runnable
+    }
     motion.retarget(expanded)
     lastFrame = 0L
     scheduleFrame()
@@ -197,16 +254,20 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     Choreographer.getInstance().postFrameCallback(this)
   }
 
-  override fun doFrame(frameTimeNanos: Long) {
-    if (!running) return
-    val elapsed = if (lastFrame == 0L) 0f else (frameTimeNanos - lastFrame) / 1_000_000_000f
-    lastFrame = frameTimeNanos
-    val done = motion.advanceBy(elapsed)
-    val next = if (done) { if (expanded) 1f else 0f } else motion.frame.contentProgress.coerceIn(0f, 1f)
+  private fun reportProgress(next: Float) {
     if (next != progress) {
       progress = next
       onProgress(next)
     }
+  }
+
+  override fun doFrame(frameTimeNanos: Long) {
+    if (!running || motion.scrubbing) return
+    val elapsed = if (lastFrame == 0L) 0f else (frameTimeNanos - lastFrame) / 1_000_000_000f
+    lastFrame = frameTimeNanos
+    val done = motion.advanceBy(elapsed)
+    val next = if (done) { if (expanded) 1f else 0f } else motion.frame.contentProgress.coerceIn(0f, 1f)
+    reportProgress(next)
     if (done) {
       running = false
       if (expanded) {
@@ -284,6 +345,8 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     captured = false
     pending = false
     running = false
+    backPreview = BackPreview.Idle
+    if (motion.scrubbing) motion.endScrub(false)
     preparingSince = 0L
     lastFrame = 0L
     progress = -1f

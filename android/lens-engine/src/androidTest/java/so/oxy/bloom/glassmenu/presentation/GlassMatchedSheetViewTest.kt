@@ -32,6 +32,7 @@ class GlassMatchedSheetViewTest {
     val intent = Intent(context, MatchedSheetTestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     ActivityScenario.launch<MatchedSheetTestActivity>(intent).use { scenario ->
       val open = CountDownLatch(1)
+      val cancel = CountDownLatch(1)
       val close = CountDownLatch(1)
       val interrupted = CountDownLatch(1)
       lateinit var source: View
@@ -56,6 +57,24 @@ class GlassMatchedSheetViewTest {
       scenario.onActivity {
         assertEquals(1f, sheet.alpha, 0f)
         assertEquals(0f, source.transitionAlpha, 0f)
+        overlay.onSettled = { expanded -> if (expanded) cancel.countDown() else close.countDown() }
+        overlay.beginBackProgress()
+        overlay.updateBackProgress(.45f)
+        assertEquals(0f, sheet.transitionAlpha, .001f)
+        overlay.cancelBackProgress()
+      }
+      assertTrue("Cancelled gesture restores the sheet", cancel.await(12, TimeUnit.SECONDS))
+      scenario.onActivity {
+        assertEquals(1f, sheet.transitionAlpha, .001f)
+        assertEquals(0f, source.transitionAlpha, .001f)
+        overlay.beginBackProgress()
+        overlay.updateBackProgress(.62f)
+        overlay.commitBackProgress()
+      }
+      // A controlled host may wait for its owner to accept the system dismissal.
+      assertTrue("The committed pose waits for the owner", !close.await(250, TimeUnit.MILLISECONDS))
+      scenario.onActivity {
+        assertEquals(0f, sheet.transitionAlpha, .001f)
         overlay.expanded = false
         overlay.prepare()
       }
