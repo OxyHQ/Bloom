@@ -483,6 +483,9 @@ impl Emitter<'_> {
     }
 
     fn modifier(&mut self, name: &Ident, call: &Call, span: Span, indent: usize, own: bool) -> String {
+        if name.name == "sheet" && call.args.first().is_some_and(|arg| arg.label.is_none()) {
+            return self.sheet_presentation(call, span, indent);
+        }
         let args: Vec<String> = call
             .args
             .iter()
@@ -578,6 +581,45 @@ impl Emitter<'_> {
             format!("({})", args.join(", "))
         };
         format!("\n{}.{}{parens}{trailing}", pad(indent), swift_modifier(&name.name, own))
+    }
+
+    /// The positional Bloom presentation drives a single native sheet. Its closure builds
+    /// the content each time SwiftUI needs it, and only a user dismissal writes to the owner.
+    fn sheet_presentation(&mut self, call: &Call, span: Span, indent: usize) -> String {
+        let sheet = match crate::sheet::Presentation::parse(call) {
+            Ok(sheet) => sheet,
+            Err(reason) => return self.unsupported(span, reason),
+        };
+        let level = pad(indent);
+        let inner = pad(indent + 1);
+        let is_open = self.expr(sheet.open);
+        let setter = if let Some(handler) = sheet.on_dismiss {
+            let body = match &handler.kind {
+                ExprKind::Closure(c) => self.block(&c.body, indent + 1, Mode::Unit),
+                _ => format!("{inner}({})()\n", self.expr(handler)),
+            };
+            format!("{{ presented in\n{inner}guard !presented else {{ return }}\n{body}{level}}}")
+        } else {
+            "{ _ in }".into()
+        };
+        let detached = match sheet.detached {
+            None => "false".into(),
+            Some(None) => "true".into(),
+            Some(Some(value)) => self.expr(value),
+        };
+        let material = sheet.material.unwrap_or("surface");
+        let label = sheet.label.map(|value| self.expr(value)).unwrap_or_else(|| "nil".into());
+        let mut body = String::new();
+        for child in &sheet.body.args {
+            let _ = writeln!(body, "{inner}{}", self.view_arg(&child.value, indent + 1));
+        }
+        if let Some(children) = &sheet.body.trailing {
+            body.push_str(&self.view_block(&children.body, indent + 1));
+        }
+        format!(
+            "\n{level}.bloomDetachedSheet(isPresented: Binding(get: {{ {is_open} }}, set: {setter}), material: .{material}, detached: {detached}, showDragIndicator: {}, label: {label}) {{\n{body}{level}}}",
+            sheet.show_drag_indicator,
+        )
     }
 
     /// An argument that may be a view (`.trailing(Toggle(…).label(t))`): drawn as one.

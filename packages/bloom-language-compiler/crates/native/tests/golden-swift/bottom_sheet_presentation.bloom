@@ -1,0 +1,18 @@
+public struct SheetActions: View {
+  @State var open = false
+  @State var nested = false
+
+  var body: some View {
+    Button("Open").onPress { open = true }.sheet(open, {
+      BottomSheet {
+        VStack {
+          Button("Options").onPress { nested = true }.sheet(nested, {
+            BottomSheet(Button("Close").onPress { nested = false })
+              .material(.flat).detached().dragIndicator(.hidden).label("Commands")
+          }, { title: "Inner", onDismiss: { nested = false } })
+          Button("Close sheet").onPress { open = false }
+        }
+      }
+    }, { title: "Options", onDismiss: { open = false } })
+  }
+}
