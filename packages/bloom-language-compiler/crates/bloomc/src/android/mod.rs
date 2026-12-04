@@ -24,8 +24,8 @@ use std::process::Command;
 
 use bloom_lang::package::Platform;
 
-use crate::platform::{Mode, application_id, run_in, shown_rel};
 use crate::json::{self, Value};
+use crate::platform::{Mode, application_id, run_in, shown_rel};
 use crate::project::{CheckOptions, Package, check_modules, write};
 
 /// The shims of the Expo surface a Bloom build answers, by file: what Bloom's own components
@@ -572,6 +572,55 @@ pub(super) struct ReleaseKey {
     pub password_file: Option<PathBuf>,
 }
 
+// Serialize provisioning across simultaneous builds. If keytool fails, the same protected
+// password can be reused on the next attempt without ever replacing an existing signing key.
+fn provision_key(store: &Path, alias: &str, dname: &str) -> Result<Option<PathBuf>, String> {
+    use std::io::Write as _;
+    let dir = store.parent().ok_or("the keystore needs a directory")?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let secret = store.with_extension("password");
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(store.with_extension("lock"))
+        .map_err(|e| format!("keystore lock: {e}"))?;
+    lock.lock().map_err(|e| format!("keystore lock: {e}"))?;
+    if !store.exists() {
+        let password = if secret.is_file() {
+            std::fs::read_to_string(&secret).map_err(|e| format!("{}: {e}", secret.display()))?
+        } else {
+            let mut bytes = [0u8; 24];
+            getrandom::fill(&mut bytes).map_err(|e| format!("cannot generate a keystore password: {e}"))?;
+            let password: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+            }
+            options
+                .open(&secret)
+                .and_then(|mut f| f.write_all(password.as_bytes()))
+                .map_err(|e| format!("{}: {e}", secret.display()))?;
+            password
+        };
+        keytool(store, alias, password.trim(), dname)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(store, std::fs::Permissions::from_mode(0o600))
+                .map_err(|e| format!("{}: {e}", store.display()))?;
+        }
+    }
+    if !secret.exists() {
+        return Ok(None);
+    }
+    std::fs::canonicalize(&secret).map(Some).map_err(|e| format!("{}: {e}", secret.display()))
+}
+
 pub(super) fn release_key(package: &Package) -> Result<ReleaseKey, String> {
     if let Some(store) = std::env::var_os("BLOOM_ANDROID_KEYSTORE") {
         std::env::var("BLOOM_ANDROID_KEYSTORE_PASSWORD")
@@ -586,35 +635,17 @@ pub(super) fn release_key(package: &Package) -> Result<ReleaseKey, String> {
     let dir = keystores();
     let id = app_id(package);
     let store = dir.join(format!("{id}.keystore"));
-    let secret = dir.join(format!("{id}.password"));
-    if !store.is_file() {
-        // A random password, readable only by the owner.
-        let mut bytes = [0u8; 18];
-        std::fs::File::open("/dev/urandom")
-            .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut bytes))
-            .map_err(|e| format!("/dev/urandom: {e}"))?;
-        let password: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        keytool(&store, "upload", &password, &format!("CN={},O=Bloom", display_name(package)))?;
-        std::fs::write(&secret, &password).map_err(|e| format!("{}: {e}", secret.display()))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            for path in [&store, &secret] {
-                let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
-            }
-        }
+    let created = !store.exists();
+    let secret = provision_key(&store, "upload", &format!("CN={},O=Bloom", display_name(package)))?
+        .ok_or_else(|| format!("{}: the release key's password is missing", store.display()))?;
+    if created {
         println!("bloom: created the release key {} (keep it: updates are signed with it)", store.display());
-    }
-    if !secret.is_file() {
-        return Err(format!("{}: the release key's password is missing", secret.display()));
     }
     // A relative BLOOM_KEYSTORES resolves against the CLI's working directory.
     // Gradle runs inside the generated project, so it needs the absolute paths.
     Ok(ReleaseKey {
         store: std::fs::canonicalize(&store).map_err(|e| format!("{}: {e}", store.display()))?,
-        password_file: Some(
-            std::fs::canonicalize(&secret).map_err(|e| format!("{}: {e}", secret.display()))?,
-        ),
+        password_file: Some(secret),
         alias: "upload".into(),
     })
 }
@@ -630,10 +661,13 @@ fn signing(package: &Package, release: bool) -> Result<Signing, String> {
         return Ok(Signing { store: key.store, password, alias: key.alias });
     }
     let store = keystores().join("debug.keystore");
-    if !store.is_file() {
-        keytool(&store, "androiddebugkey", "android", "CN=Android Debug,O=Android,C=US")?;
-    }
-    Ok(Signing { store, password: quote("android"), alias: "androiddebugkey".into() })
+    let password = match provision_key(&store, "androiddebugkey", "CN=Android Debug,O=Android,C=US")? {
+        Some(path) => format!("new File({}).text.trim()", quote(&path.to_string_lossy())),
+        // Existing Bloom debug keys use Android's conventional debug signing password.
+        // Reuse the plugin default for those historical keys so installed apps still update.
+        None => "signingConfigs.debug.storePassword".into(),
+    };
+    Ok(Signing { store, password, alias: "androiddebugkey".into() })
 }
 
 /// The launcher icon, as every Android build of the app writes it
@@ -1300,7 +1334,7 @@ fn publish_release(
             if found != *digest {
                 let source = if expected.is_some() { "$BLOOM_ANDROID_CERT_SHA256" } else { "the bundle" };
                 return Err(format!(
-                    "{}: signed with the certificate {found}, not {source} ({digest}); {} is left as it was",
+                    "{}: signing certificate does not match {source}; {} is left as it was",
                     from.display(),
                     dist.display()
                 ));
@@ -1309,8 +1343,8 @@ fn publish_release(
             signed_by = Some(found);
         }
     }
-    if let Some(digest) = signed_by {
-        println!("bloom: every artifact carries the certificate {digest}");
+    if signed_by.is_some() {
+        println!("bloom: verified the signing certificate on every artifact");
     }
     std::fs::create_dir_all(dist).map_err(|e| e.to_string())?;
     for (from, to) in &artifacts {
@@ -1660,7 +1694,7 @@ mod tests {
         let error =
             publish_release(&outputs, &dist, "Shop", &["arm64-v8a"], Some("AA:BB"), certificate("ccdd"))
                 .unwrap_err();
-        assert!(error.contains("not $BLOOM_ANDROID_CERT_SHA256 (aabb)"), "{error}");
+        assert!(error.contains("signing certificate does not match $BLOOM_ANDROID_CERT_SHA256"));
         assert_eq!(read("Shop.aab").as_deref(), Some("good"));
         assert_eq!(read("Shop-arm64-v8a.apk").as_deref(), Some("good"));
         assert_eq!(read("Shop-x86_64.apk").as_deref(), Some("good"));

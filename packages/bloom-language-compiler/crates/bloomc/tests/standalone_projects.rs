@@ -118,7 +118,7 @@ fn store_build_signs_the_requested_splits_and_keeps_the_previous_release_on_a_ba
     assert_eq!(fs::read_dir(&dist).unwrap().count(), artifacts.len());
     let rejected = build(Some(&"00".repeat(32)));
     assert!(!rejected.status.success());
-    assert!(String::from_utf8_lossy(&rejected.stderr).contains("signed with the certificate"));
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("signing certificate does not match"));
     for (name, original) in artifacts.iter().zip(published) {
         assert_eq!(fs::read(dist.join(name)).unwrap(), original, "{name}");
     }
