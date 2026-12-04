@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react';
 import { Text, TextInput } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
-import { AiChatShell, AiChatMobileHeader } from '../ai-chat';
+import { AiChatShell, AiChatMobileTopToolbar } from '../ai-chat';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { mockWindowSize } from './support/window-size';
 
@@ -49,7 +49,7 @@ it('keeps the conversation and its draft mounted when navigation is selected and
           navOpen={open}
           onNavOpenChange={setOpen}
         >
-          <AiChatMobileHeader title="Conversation" />
+          <AiChatMobileTopToolbar title="Conversation" />
           <Conversation />
         </AiChatShell>
       </BloomThemeProvider>

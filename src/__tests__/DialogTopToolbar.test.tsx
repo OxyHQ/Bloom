@@ -1,4 +1,4 @@
-import { HeaderActions } from '../page-header/HeaderActions';
+import { ToolbarActions } from '../top-toolbar/ToolbarActions';
 import { StyleSheet } from 'react-native';
 import { act, fireEvent, render as renderNative, within } from '@testing-library/react-native';
 import {
@@ -30,7 +30,7 @@ function Harness({ header, onDismiss }: { header: DialogHeaderConfig; onDismiss:
   const controller = useDialogHeaderController();
   return (
     <DialogNavHeader
-      Actions={HeaderActions}
+      Actions={ToolbarActions}
       controller={controller}
       header={header}
       onDismiss={onDismiss}
@@ -38,7 +38,7 @@ function Harness({ header, onDismiss }: { header: DialogHeaderConfig; onDismiss:
   );
 }
 
-it('renders grouped actions through PageHeader and preserves close and action callbacks', () => {
+it('renders grouped actions through TopToolbar and preserves close and action callbacks', () => {
   const onDismiss = jest.fn();
   const onPress = jest.fn();
   const screen = render(
@@ -221,7 +221,7 @@ it('reveals the opted-in nav title only after the measured heading leaves and hi
     return (
       <>
         <DialogNavHeader
-          Actions={HeaderActions}
+          Actions={ToolbarActions}
           controller={controller}
           header={header}
           onDismiss={() => {}}

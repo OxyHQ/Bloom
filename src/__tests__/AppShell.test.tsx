@@ -11,7 +11,7 @@ import {
   AppShellPanel,
   AppShellPanels,
   useAppShellPanel,
-  AppShellHeader,
+  AppShellTopToolbar,
   AppShellMenuButton,
   NotificationBell,
   ProOfferCard,
@@ -71,10 +71,10 @@ afterEach(() => {
   globalThis.cancelAnimationFrame = originalCancelFrame;
 });
 
-describe('AppShellHeader', () => {
-  it('title keeps level-1 semantics and typography through PageHeader', () => {
+describe('AppShellTopToolbar', () => {
+  it('title keeps level-1 semantics and typography through TopToolbar', () => {
     setWidth(1440);
-    const screen = renderIn(<AppShellHeader title="Welcome" onMenuPress={() => {}} />);
+    const screen = renderIn(<AppShellTopToolbar title="Welcome" onMenuPress={() => {}} />);
     const title = screen.getByText('Welcome');
     expect(title.props.role).toBe('heading');
     expect(resolvedStyle(title.props.style)).toMatchObject({
@@ -89,7 +89,7 @@ describe('AppShell', () => {
     setWidth(1440);
     const screen = renderIn(<AppShell testID="shell" title="Home" sidebar={{ items: NAV }} />);
     expect(screen.getByTestId('sidebar-item-home')).toBeTruthy();
-    expect(screen.queryByTestId('shell-header-menu')).toBeNull();
+    expect(screen.queryByTestId('shell-top-toolbar-menu')).toBeNull();
     expect(resolvedStyle(screen.getByTestId('shell').props.style)).toMatchObject({
       padding: 12,
       gap: 16,
@@ -104,7 +104,7 @@ describe('AppShell', () => {
     expect(resolvedStyle(wide.getByTestId('sidebar-item-home').props.style)).toMatchObject({
       minHeight: 64,
     });
-    expect(wide.queryByTestId('shell-header-menu')).toBeNull();
+    expect(wide.queryByTestId('shell-top-toolbar-menu')).toBeNull();
     wide.unmount();
 
     setWidth(500);
@@ -112,7 +112,7 @@ describe('AppShell', () => {
       <AppShell testID="shell" title="Home" sidebar={{ variant: 'rail', items: NAV }} />,
     );
     expect(narrow.queryByTestId('sidebar-item-home')).toBeNull();
-    fireEvent.press(narrow.getByTestId('shell-header-menu'));
+    fireEvent.press(narrow.getByTestId('shell-top-toolbar-menu'));
     expect(narrow.getByTestId('sidebar-close')).toBeTruthy();
     // The panel's row, not the rail's 64-tall item (a panel row's floor is its square).
     expect(resolvedStyle(narrow.getByTestId('sidebar-item-home').props.style).minHeight).not.toBe(
@@ -124,7 +124,7 @@ describe('AppShell', () => {
     setWidth(700);
     const screen = renderIn(<AppShell testID="shell" title="Home" sidebar={{ items: NAV }} />);
     expect(screen.queryByTestId('sidebar-item-home')).toBeNull();
-    fireEvent.press(screen.getByTestId('shell-header-menu'));
+    fireEvent.press(screen.getByTestId('shell-top-toolbar-menu'));
     expect(screen.getByTestId('sidebar-item-home')).toBeTruthy();
     fireEvent.press(screen.getByTestId('sidebar-close'));
     expect(screen.queryByTestId('sidebar-item-home')).toBeNull();
@@ -314,16 +314,16 @@ describe('AppShell without a title', () => {
   it('still shows the menu button while the sidebar is a drawer, and nothing when it is in flow', () => {
     setWidth(700);
     const narrow = renderIn(<AppShell testID="shell" sidebar={{ items: NAV }} />);
-    fireEvent.press(narrow.getByTestId('shell-header-menu'));
+    fireEvent.press(narrow.getByTestId('shell-top-toolbar-menu'));
     expect(narrow.getByTestId('sidebar-item-home')).toBeTruthy();
     narrow.unmount();
 
     setWidth(1440);
     const wide = renderIn(<AppShell testID="shell" sidebar={{ items: NAV }} />);
-    expect(wide.queryByTestId('shell-header')).toBeNull();
+    expect(wide.queryByTestId('shell-top-toolbar')).toBeNull();
   });
 
-  it('a custom header opens the drawer with AppShellMenuButton or useAppShell', () => {
+  it('a custom top toolbar opens the drawer with AppShellMenuButton or useAppShell', () => {
     setWidth(700);
     function Opener() {
       const shell = useAppShell();
@@ -336,7 +336,7 @@ describe('AppShell without a title', () => {
     const screen = renderIn(
       <AppShell
         sidebar={{ items: NAV }}
-        header={
+        topToolbar={
           <>
             <AppShellMenuButton testID="menu" />
             <Opener />
@@ -353,13 +353,13 @@ describe('AppShell without a title', () => {
     expect(screen.getByTestId('sidebar-item-home')).toBeTruthy();
   });
 
-  it('header={null} draws NO header, menu button included — the page owns that corner', () => {
+  it('topToolbar={null} draws NO top toolbar, menu button included — the page owns that corner', () => {
     setWidth(700);
     const screen = renderIn(
-      <AppShell testID="shell" sidebar={{ items: NAV }} header={null} title="Ignored" />,
+      <AppShell testID="shell" sidebar={{ items: NAV }} topToolbar={null} title="Ignored" />,
     );
-    expect(screen.queryByTestId('shell-header')).toBeNull();
-    expect(screen.queryByTestId('shell-header-menu')).toBeNull();
+    expect(screen.queryByTestId('shell-top-toolbar')).toBeNull();
+    expect(screen.queryByTestId('shell-top-toolbar-menu')).toBeNull();
     // The drawer is still THERE — the page opens it itself.
     expect(screen.getByTestId('shell-page')).toBeTruthy();
   });
@@ -367,7 +367,7 @@ describe('AppShell without a title', () => {
   it('AppShellMenuButton renders nothing while the sidebar is in flow', () => {
     setWidth(1440);
     const screen = renderIn(
-      <AppShell sidebar={{ items: NAV }} header={<AppShellMenuButton testID="menu" />} />,
+      <AppShell sidebar={{ items: NAV }} topToolbar={<AppShellMenuButton testID="menu" />} />,
     );
     expect(screen.queryByTestId('menu')).toBeNull();
   });
@@ -420,7 +420,7 @@ describe('AppShell breakpoints as numbers', () => {
       />,
     );
     expect(rail.getByTestId('sidebar-item-home')).toBeTruthy();
-    expect(rail.queryByTestId('shell-header-menu')).toBeNull();
+    expect(rail.queryByTestId('shell-top-toolbar-menu')).toBeNull();
   });
 });
 
@@ -679,7 +679,7 @@ describe('AppShell measures itself', () => {
     const screen = renderIn(<AppShell testID="shell" title="Home" sidebar={{ items: NAV }} />);
     // The window says desktop, so the rail is in flow and there is no hamburger.
     expect(screen.getByTestId('sidebar-item-home')).toBeTruthy();
-    expect(screen.queryByTestId('shell-header-menu')).toBeNull();
+    expect(screen.queryByTestId('shell-top-toolbar-menu')).toBeNull();
 
     fireEvent(screen.getByTestId('shell'), 'layout', {
       nativeEvent: { layout: { width: 480, height: 900, x: 0, y: 0 } },
@@ -687,7 +687,7 @@ describe('AppShell measures itself', () => {
 
     // The BOX says phone. The window never changed.
     expect(screen.queryByTestId('sidebar-item-home')).toBeNull();
-    expect(screen.getByTestId('shell-header-menu')).toBeTruthy();
+    expect(screen.getByTestId('shell-top-toolbar-menu')).toBeTruthy();
   });
 
   it('falls back to the window before the first layout, so frame one is not a phone', () => {
@@ -836,7 +836,7 @@ describe('AppShell variant="focus"', () => {
       <AppShell testID="shell" variant="focus" title="Sign in" sidebar={{ items: NAV }} />,
     );
     expect(screen.queryByTestId('sidebar-item-home')).toBeNull();
-    expect(screen.queryByTestId('shell-header-menu')).toBeNull();
+    expect(screen.queryByTestId('shell-top-toolbar-menu')).toBeNull();
     expect(resolvedStyle(screen.getByTestId('shell-content').props.style)).toMatchObject({
       flexBasis: 600,
     });
@@ -867,7 +867,7 @@ describe('AppShell variant="focus"', () => {
     expect(narrow.queryByText('Side')).toBeNull();
   });
 
-  it('keeps the bar slots, so a sign-up flow still gets its footer CTA', () => {
+  it('keeps the bar slots, so a sign-up flow still gets its bottom toolbar CTA', () => {
     setWidth(1440);
     const screen = renderIn(
       <AppShell
@@ -1009,9 +1009,9 @@ describe('AppShell pinned slots', () => {
     });
     // It is a sibling ABOVE the row, not a child of the content column.
     expect(hostParent(bar)?.props.testID).toBe('shell');
-    // ONE hamburger: the bar's. The header does not add a second under it.
+    // ONE hamburger: the bar's. The top toolbar does not add a second under it.
     expect(screen.getByTestId('bar-menu')).toBeTruthy();
-    expect(screen.queryByTestId('shell-header-menu')).toBeNull();
+    expect(screen.queryByTestId('shell-top-toolbar-menu')).toBeNull();
   });
 });
 
@@ -1149,14 +1149,14 @@ describe('AppShell nav sizing', () => {
       <AppShell testID="shell" title="Home" navFrom="md" sidebar={{ items: NAV }} />,
     );
     expect(md.getByTestId('sidebar-item-home')).toBeTruthy();
-    expect(md.queryByTestId('shell-header-menu')).toBeNull();
+    expect(md.queryByTestId('shell-top-toolbar-menu')).toBeNull();
     md.unmount();
 
     const lg = renderIn(
       <AppShell testID="shell" title="Home" navFrom="lg" sidebar={{ items: NAV }} />,
     );
     expect(lg.queryByTestId('sidebar-item-home')).toBeNull();
-    expect(lg.getByTestId('shell-header-menu')).toBeTruthy();
+    expect(lg.getByTestId('shell-top-toolbar-menu')).toBeTruthy();
   });
 
   it('navExpandedFrom swaps icons for labels, and lets the rail sit in flow from sm', () => {
@@ -1404,7 +1404,7 @@ describe('AppShell panels: the frame', () => {
           panels
           drawer="reveal"
           scroll="fixed"
-          header={null}
+          topToolbar={null}
           framedFrom="md"
           gutter={12}
           contentMaxWidth="none"
@@ -1450,7 +1450,7 @@ describe('AppShellPanel alone in the region', () => {
         gutter={16}
         sidebar={{ items: NAV }}
       >
-        <AppShellPanel header={<ReactNative.View testID="panel-header" />}>
+        <AppShellPanel topToolbar={<ReactNative.View testID="panel-top-toolbar" />}>
           <ReactNative.Text testID="post">post</ReactNative.Text>
         </AppShellPanel>
       </AppShell>,
@@ -1466,7 +1466,7 @@ describe('AppShellPanel alone in the region', () => {
     });
     expect(resolvedStyle(panel.props.surfaceStyle).minHeight).toBe('calc(100dvh - 32px)');
     expect(insidePage(screen, 'post')).toBe(true);
-    expect(insidePage(screen, 'panel-header')).toBe(true);
+    expect(insidePage(screen, 'panel-top-toolbar')).toBe(true);
   });
 
   it.each(['fixed', 'container'] as const)('%s: fills, or grows in the container', (scroll) => {
@@ -1889,7 +1889,7 @@ describe('AppShell native safe-area frame', () => {
           drawer="reveal"
           drawerOpen
           sidebar={{ items: NAV }}
-          header={null}
+          topToolbar={null}
           bottomBar={<ReadInsets />}
           testID="safe"
         >
@@ -1933,7 +1933,7 @@ describe('AppShell native safe-area frame', () => {
       <AppShell
         safeArea
         scroll="fixed"
-        topBar={<ReactNative.Text>Header</ReactNative.Text>}
+        topBar={<ReactNative.Text>TopToolbar</ReactNative.Text>}
         topBarVisibility="always"
         testID="safe"
       >
@@ -1988,7 +1988,7 @@ describe('AppShell native safe-area frame', () => {
   });
 
   it('reveal navigation clears the device edges the frame leaves it', () => {
-    // Without `safeArea` the pages own their edges (their headers reach behind
+    // Without `safeArea` the pages own their edges (their top toolbars reach behind
     // the status bar), so the full-height reveal drawer clears its own: on the
     // frame's gutter alone it ran under the status bar (Mention, Android).
     const view = withInsets(
@@ -1998,7 +1998,7 @@ describe('AppShell native safe-area frame', () => {
         drawer="reveal"
         drawerOpen
         sidebar={{ items: NAV }}
-        header={null}
+        topToolbar={null}
         bottomBar={<ReactNative.Text>Tabs</ReactNative.Text>}
         testID="bare"
       >
@@ -2064,7 +2064,7 @@ describe('AppShell full-width and explicit reveal gutters', () => {
           scroll="fixed"
           gutter={0}
           sidebar={{ items: NAV }}
-          header={null}
+          topToolbar={null}
           bottomBar={<ReactNative.Text>Tabs</ReactNative.Text>}
         >
           <ReactNative.Text>Page</ReactNative.Text>
@@ -2110,7 +2110,7 @@ it('overlay bottom navigation leaves a zero-gutter mobile page at full height', 
       drawer="reveal"
       scroll="fixed"
       gutter={0}
-      header={null}
+      topToolbar={null}
       sidebar={{ items: NAV }}
       reserveBottomBarSpace={false}
       bottomBar={<ReactNative.Text>Overlay navigation</ReactNative.Text>}

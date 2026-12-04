@@ -1,8 +1,8 @@
 import { act, renderHook } from '@testing-library/react-native';
 import type { ComponentRef, PropsWithChildren } from 'react';
 import { View } from 'react-native';
-import { usePageHeaderActionWidth } from '../page-header/action-space';
-import { createHeaderActionsHost, HeaderActionsHostContext } from '../page-header/context';
+import { useTopToolbarActionWidth } from '../top-toolbar/action-space';
+import { createToolbarActionsHost, ToolbarActionsHostContext } from '../top-toolbar/context';
 
 it('coalesces Yoga row changes during expansion while panel resizes update immediately', async () => {
   jest.useFakeTimers();
@@ -13,7 +13,7 @@ it('coalesces Yoga row changes during expansion while panel resizes update immed
   let width = 80,
     rowStart = 220,
     titleWidth = 62;
-  const host = createHeaderActionsHost();
+  const host = createToolbarActionsHost();
   const box = (geometry: () => [number, number]) => {
     const measure = jest.fn((cb: (x: number, y: number, w: number, h: number) => void) => {
       const [x, w] = geometry();
@@ -26,9 +26,11 @@ it('coalesces Yoga row changes during expansion while panel resizes update immed
   host.geometry.title.current = box(() => [18, titleWidth]).node;
   host.geometry.gap = 8;
   const ref = { current: target.node };
-  const hook = renderHook(() => usePageHeaderActionWidth(ref), {
+  const hook = renderHook(() => useTopToolbarActionWidth(ref), {
     wrapper: ({ children }: PropsWithChildren) => (
-      <HeaderActionsHostContext.Provider value={host}>{children}</HeaderActionsHostContext.Provider>
+      <ToolbarActionsHostContext.Provider value={host}>
+        {children}
+      </ToolbarActionsHostContext.Provider>
     ),
   });
   async function tick(ms: number) {

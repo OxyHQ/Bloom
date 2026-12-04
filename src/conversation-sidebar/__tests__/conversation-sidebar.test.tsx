@@ -118,7 +118,7 @@ describe('ConversationSidebar', () => {
   });
 
   it.each(['light', 'dark'] as const)(
-    'places the only search field in the %s footer and restores its actions after cancel',
+    'places the only search field in the %s bottom toolbar and restores its actions after cancel',
     (mode) => {
       const openAccount = jest.fn();
       const startChat = jest.fn();
@@ -134,8 +134,8 @@ describe('ConversationSidebar', () => {
             createOptions={[{ key: 'agent', label: 'New Gemie', onPress: createGemie }]}
             onQueryChange={onQueryChange}
             labels={{ newItem: 'New', search: 'Search chats', searchPlaceholder: 'Find a chat' }}
-            footer={<Button onPress={openAccount}>Account</Button>}
-            renderFooterControls={({ create, search, account }) => (
+            bottomToolbar={<Button onPress={openAccount}>Account</Button>}
+            renderBottomToolbarControls={({ create, search, account }) => (
               <>
                 {create}
                 {search}
@@ -149,13 +149,13 @@ describe('ConversationSidebar', () => {
       fireEvent.press(view.getByText('Account'));
       expect(openAccount).toHaveBeenCalledTimes(1);
       const toolbar = within(view.getByTestId('conversation-sidebar-toolbar'));
-      const footer = within(view.getByTestId('conversation-sidebar-footer'));
-      fireEvent.press(footer.getByText('New'));
+      const bottomToolbar = within(view.getByTestId('conversation-sidebar-bottom-toolbar'));
+      fireEvent.press(bottomToolbar.getByText('New'));
       expect(startChat).toHaveBeenCalledTimes(1);
       expect(view.queryByText('New Gemie')).toBeNull();
       expect(toolbar.getByLabelText('Create bot or chat')).toBeTruthy();
       expect(toolbar.getByLabelText('Marketplace')).toBeTruthy();
-      fireEvent.press(footer.getByLabelText('Search chats'));
+      fireEvent.press(bottomToolbar.getByLabelText('Search chats'));
       expect(view.getAllByPlaceholderText('Find a chat')).toHaveLength(1);
       expect(view.queryByText('New')).toBeNull();
       expect(view.queryByText('Account')).toBeNull();
@@ -164,10 +164,10 @@ describe('ConversationSidebar', () => {
       fireEvent.press(view.getByTestId('searchTextInputClearBtn'));
       expect(onQueryChange).toHaveBeenLastCalledWith('');
       fireEvent.press(view.getByText('Cancel'));
-      expect(footer.queryByPlaceholderText('Find a chat')).toBeNull();
+      expect(bottomToolbar.queryByPlaceholderText('Find a chat')).toBeNull();
       fireEvent.press(toolbar.getByLabelText('Search chats'));
       expect(toolbar.getByPlaceholderText('Find a chat')).toBeTruthy();
-      expect(footer.queryByPlaceholderText('Find a chat')).toBeNull();
+      expect(bottomToolbar.queryByPlaceholderText('Find a chat')).toBeNull();
       expect(view.getByText('New')).toBeTruthy();
       expect(view.getAllByText('Account')).toHaveLength(1);
     },

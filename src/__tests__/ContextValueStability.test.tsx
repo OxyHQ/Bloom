@@ -4,7 +4,7 @@
  * bottom bar does (a status line's text), and panels whenever a panel's content
  * does (a selection in a list); a value made anew at each of those made React
  * draw every reader below them again: a click in Dropsea's list on OxyOS redrew
- * its whole header and toolbar.
+ * its whole top toolbar and toolbar.
  */
 import type React from 'react';
 import { Text } from 'react-native';

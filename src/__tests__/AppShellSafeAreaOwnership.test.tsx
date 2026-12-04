@@ -3,7 +3,7 @@ import { render } from '@testing-library/react-native';
 import { Platform, Text } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { AppShell } from '../app-shell';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { Screen } from '../screen';
 import { ScreenScope, useContentSafeAreaInsets } from '../layout';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
@@ -40,15 +40,15 @@ it('consumes frame edges once through a bounded panel and restores physical edge
                 id: 'main',
                 role: 'main',
                 content: (
-                  <Screen header={<PageHeader title="Page" testID="page-header" />}>
+                  <Screen topToolbar={<TopToolbar title="Page" testID="top-toolbar" />}>
                     <Insets name="content" />
                     <Screen
-                      header={<PageHeader title="Nested" testID="nested-header" />}
+                      topToolbar={<TopToolbar title="Nested" testID="nested-top-toolbar" />}
                       scroll="none"
                     />
-                    <PageHeader title="Explicit" testID="explicit-header" safeArea />
+                    <TopToolbar title="Explicit" testID="explicit-top-toolbar" safeArea />
                     <ScreenScope>
-                      <PageHeader title="Modal" testID="modal-header" />
+                      <TopToolbar title="Modal" testID="modal-top-toolbar" />
                       <Insets name="modal" />
                     </ScreenScope>
                   </Screen>
@@ -64,10 +64,10 @@ it('consumes frame edges once through a bounded panel and restores physical edge
     paddingTop: 47,
     paddingBottom: 34,
   });
-  expect(resolvedStyle(result.getByTestId('page-header').props.style).paddingTop).toBe(0);
-  expect(resolvedStyle(result.getByTestId('nested-header').props.style).paddingTop).toBe(0);
-  expect(resolvedStyle(result.getByTestId('explicit-header').props.style).paddingTop).toBe(47);
-  expect(resolvedStyle(result.getByTestId('modal-header').props.style).paddingTop).toBe(47);
+  expect(resolvedStyle(result.getByTestId('top-toolbar').props.style).paddingTop).toBe(0);
+  expect(resolvedStyle(result.getByTestId('nested-top-toolbar').props.style).paddingTop).toBe(0);
+  expect(resolvedStyle(result.getByTestId('explicit-top-toolbar').props.style).paddingTop).toBe(47);
+  expect(resolvedStyle(result.getByTestId('modal-top-toolbar').props.style).paddingTop).toBe(47);
   expect(JSON.parse(result.getByTestId('content').props.children)).toEqual({
     physical,
     content: { top: 0, right: 0, bottom: 0, left: 0 },

@@ -207,7 +207,7 @@ function Caption({ children }: { children: string }) {
   );
 }
 
-function HeaderActions({ compact = false }: { compact?: boolean }) {
+function ToolbarActions({ compact = false }: { compact?: boolean }) {
   const [saved, setSaved] = useState(false);
   return (
     <>
@@ -255,7 +255,7 @@ function ListingPageDemo() {
       location="Porto, Portugal"
       onPressLocation={onDemoAction}
       badge={narrow ? undefined : <Badge content="Loved by guests" size="lg" color="primary" />}
-      actions={<HeaderActions compact={narrow} />}
+      actions={<ToolbarActions compact={narrow} />}
     />
   );
 
@@ -399,7 +399,7 @@ export const Header: Story = {
           location="Porto, Portugal"
           onPressLocation={onDemoAction}
           badge={<Badge content="Loved by guests" size="lg" color="primary" />}
-          actions={<HeaderActions />}
+          actions={<ToolbarActions />}
           testID="header"
         />
       </Frame>
@@ -411,7 +411,7 @@ export const Header: Story = {
           rating={null}
           location="Lamego, Portugal"
           onPressLocation={onDemoAction}
-          actions={<HeaderActions compact />}
+          actions={<ToolbarActions compact />}
         />
       </Frame>
     </View>

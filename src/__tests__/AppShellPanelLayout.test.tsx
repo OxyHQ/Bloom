@@ -29,21 +29,28 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 beforeEach(() => mockWindowSize({ width: 1440, height: 900, scale: 1, fontScale: 1 }));
 afterEach(() => jest.restoreAllMocks());
 describe('root modular panels', () => {
-  it.each([undefined, <Native.Text key="header">Workspace</Native.Text>])(
-    'keeps local drafts when joined surfaces become separately framed, header=%s',
-    (header) => {
+  it.each([undefined, <Native.Text key="topToolbar">Workspace</Native.Text>])(
+    'keeps local drafts when joined surfaces become separately framed, topToolbar=%s',
+    (topToolbar) => {
       function Draft() {
         const [value, setValue] = useState('');
         return <Native.TextInput testID="local-draft" value={value} onChangeText={setValue} />;
       }
       const panels = [{ id: 'main', content: <Draft /> }];
-      const screen = render(<AppShell panelLayout={{ panels, header, appearance: 'joined' }} />, {
-        wrapper,
-      });
+      const screen = render(
+        <AppShell panelLayout={{ panels, topToolbar: topToolbar, appearance: 'joined' }} />,
+        {
+          wrapper,
+        },
+      );
       fireEvent.changeText(screen.getByTestId('local-draft'), 'keep local React state');
-      screen.rerender(<AppShell panelLayout={{ panels, header, appearance: 'separated' }} />);
+      screen.rerender(
+        <AppShell panelLayout={{ panels, topToolbar: topToolbar, appearance: 'separated' }} />,
+      );
       expect(screen.getByTestId('local-draft').props.value).toBe('keep local React state');
-      screen.rerender(<AppShell panelLayout={{ panels, header, appearance: 'plain' }} />);
+      screen.rerender(
+        <AppShell panelLayout={{ panels, topToolbar: topToolbar, appearance: 'plain' }} />,
+      );
       expect(screen.getByTestId('local-draft').props.value).toBe('keep local React state');
     },
   );
@@ -344,8 +351,8 @@ describe('root modular panels', () => {
     screen.rerender(<AppShell testID="shell" panelLayout={layout(true)} />);
     expect(mounts).toHaveBeenCalledTimes(1);
   });
-  it('makes the same navigation controller available to header and body', () => {
-    function Header() {
+  it('makes the same navigation controller available to top toolbar and body', () => {
+    function TopToolbar() {
       const nav = usePanelNavigation();
       return <Native.Pressable testID="push" onPress={() => nav.push({ name: 'detail' })} />;
     }
@@ -357,7 +364,7 @@ describe('root modular panels', () => {
             {
               id: 'a',
               scroll: 'panel',
-              header: <Header />,
+              topToolbar: <TopToolbar />,
               navigation: {
                 initialEntries: [{ key: 'home', name: 'home' }],
                 render: (entry) => <Native.Text>{entry.name}</Native.Text>,
@@ -373,7 +380,7 @@ describe('root modular panels', () => {
   });
 });
 
-it('composes descriptor footer chrome into the retained route Screen', () => {
+it('composes descriptor bottom toolbar chrome into the retained route Screen', () => {
   const mounts = jest.fn();
   function Route() {
     useEffect(mounts, []);
@@ -383,7 +390,7 @@ it('composes descriptor footer chrome into the retained route Screen', () => {
       </Screen>
     );
   }
-  const ui = (footer: boolean, deck = false) => (
+  const ui = (bottomToolbar: boolean, deck = false) => (
     <AppShell
       panelLayout={{
         mode: deck ? 'deck' : 'split',
@@ -391,7 +398,7 @@ it('composes descriptor footer chrome into the retained route Screen', () => {
           {
             id: 'main',
             width: 620,
-            bottomBar: footer ? <Native.View testID="panel-footer" /> : undefined,
+            bottomBar: bottomToolbar ? <Native.View testID="panel-bottom-toolbar" /> : undefined,
             content: <Route />,
           },
         ],
@@ -400,9 +407,9 @@ it('composes descriptor footer chrome into the retained route Screen', () => {
   );
   const tree = render(ui(true), { wrapper });
   expect(tree.getByTestId('route-screen-bottom')).toBeTruthy();
-  expect(tree.getAllByTestId('panel-footer')).toHaveLength(1);
+  expect(tree.getAllByTestId('panel-bottom-toolbar')).toHaveLength(1);
   tree.rerender(ui(true, true));
-  expect(tree.getAllByTestId('panel-footer')).toHaveLength(1);
+  expect(tree.getAllByTestId('panel-bottom-toolbar')).toHaveLength(1);
   tree.rerender(ui(false));
   expect(tree.queryByTestId('route-screen-bottom')).toBeNull();
   expect(mounts).toHaveBeenCalledTimes(1);
@@ -580,16 +587,16 @@ it('consumes the physical top safe area once across nested vertical panels', () 
       },
     ],
   };
-  const draw = (header?: React.ReactNode) => (
+  const draw = (topToolbar?: React.ReactNode) => (
     <SafeAreaInsetsContext.Provider value={{ top: 24, bottom: 12, left: 0, right: 0 }}>
-      <AppShell testID="safe-shell" panelLayout={{ ...layout, header }} />
+      <AppShell testID="safe-shell" panelLayout={{ ...layout, topToolbar: topToolbar }} />
     </SafeAreaInsetsContext.Provider>
   );
   const screen = render(draw(), { wrapper });
   expect(screen.getByTestId('first-inset').props.children).toBe(24);
   expect(screen.getByTestId('second-inset').props.children).toBe(0);
   screen.rerender(draw(<Native.View />));
-  fireEvent(screen.getByTestId('safe-shell-panels-workspace-header'), 'layout', {
+  fireEvent(screen.getByTestId('safe-shell-panels-workspace-top-toolbar'), 'layout', {
     nativeEvent: { layout: { width: 1000, height: 80, x: 0, y: 0 } },
   });
   expect(screen.getByTestId('first-inset').props.children).toBe(0);

@@ -28,7 +28,7 @@ function Content() {
 
 /**
  * A blur that FADES rather than ending in a line. Put it behind a floating tab
- * bar or a transparent header so content dissolves into the chrome instead of
+ * bar or a transparent top toolbar so content dissolves into the chrome instead of
  * meeting a hard edge halfway up a word.
  *
  * The two platforms reach the same picture differently: iOS has no variable-blur
@@ -50,7 +50,7 @@ export const Bottom: Story = {
   ),
 };
 
-/** Anchored to the top, for a transparent header. */
+/** Anchored to the top, for a transparent top toolbar. */
 export const Top: Story = {
   parameters: { controls: { disable: true } },
   render: () => (

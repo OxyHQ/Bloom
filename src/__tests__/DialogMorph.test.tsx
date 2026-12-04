@@ -228,7 +228,7 @@ describe('useDialogFrame outside a morph-capable surface', () => {
   });
 });
 
-it('includes a tall fixed footer once when morphing, without treating it as stretched chrome', () => {
+it('includes a tall fixed bottom toolbar once when morphing, without treating it as stretched chrome', () => {
   const timing = jest.spyOn(Reanimated, 'withTiming');
   const h = mountHarness({ footerHeight: 160 });
   h.measure(480, 300); // content + 20px ordinary chrome + 160px footer

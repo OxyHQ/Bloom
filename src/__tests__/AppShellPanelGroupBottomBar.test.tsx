@@ -27,7 +27,7 @@ function Probe({ id, seen }: { id: string; seen: Seen }) {
 /** A full-bleed route: the reel, which lays its own controls clear of the bar. */
 function Route({ id, seen }: { id: string; seen: Seen }) {
   return (
-    <Screen scroll="auto" headerPlacement="overlay" contentClearance={0}>
+    <Screen scroll="auto" topToolbarPlacement="overlay" contentClearance={0}>
       <Probe id={id} seen={seen} />
     </Screen>
   );
@@ -43,7 +43,7 @@ function renderShell(panels: AppShellPanelDefinition[], axis?: 'horizontal' | 'v
             testID="shell"
             layout="feed"
             presentation="framed"
-            header={null}
+            topToolbar={null}
             gutter={8}
             reserveBottomBarSpace={false}
             bottomBar={<ReactNative.View testID="tabs" />}

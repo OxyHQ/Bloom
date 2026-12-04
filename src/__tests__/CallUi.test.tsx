@@ -292,7 +292,7 @@ describe('CallControls', () => {
 // ---------------------------------------------------------------------------
 
 describe('CallScreen', () => {
-  it('places a live avatar in the immersive header, above the status and notice', () => {
+  it('places a live avatar in the immersive top toolbar, above the status and notice', () => {
     mount(
       <CallScreen
         presentation="immersive"
@@ -305,8 +305,8 @@ describe('CallScreen', () => {
         testID="c"
       />,
     );
-    expect(byTestId('c-header').contains(byTestId('character'))).toBe(true);
-    expect(byTestId('c-header-title').textContent).toBe('Pepe');
+    expect(byTestId('c-top-toolbar').contains(byTestId('character'))).toBe(true);
+    expect(byTestId('c-top-toolbar-title').textContent).toBe('Pepe');
     expect(byTestId('c-status').textContent).toBe('00:42');
     expect(byTestId('c-notice').textContent).toBe('One minute left');
     expect(byTestId('c-notice').getAttribute('aria-live')).toBe('polite');
@@ -332,7 +332,7 @@ describe('CallScreen', () => {
           presentation="immersive"
           name="Pepe"
           status="active"
-          header={<Identity />}
+          topToolbar={<Identity />}
           backdrop={<span />}
           controls={{ onEndCall: () => {}, onMutedChange: () => {} }}
           testID="c"
@@ -340,7 +340,7 @@ describe('CallScreen', () => {
         mode,
       );
       expect(maybe('chat-identity')).not.toBeNull();
-      expect(maybe('c-header')).toBeNull();
+      expect(maybe('c-top-toolbar')).toBeNull();
       expect(getComputedStyle(byTestId('c')).backgroundColor).toBe(
         getComputedStyle(byTestId('chat-identity')).backgroundColor,
       );
@@ -378,7 +378,7 @@ describe('CallScreen', () => {
     expect(byTestId('remote')).toBeTruthy();
   });
 
-  it('keeps the centered identity below the header in the standard presentation', () => {
+  it('keeps the centered identity below the top toolbar in the standard presentation', () => {
     mount(
       <CallScreen
         name="Pepe"
@@ -387,7 +387,7 @@ describe('CallScreen', () => {
         testID="c"
       />,
     );
-    expect(byTestId('c-header').contains(byTestId('character'))).toBe(false);
+    expect(byTestId('c-top-toolbar').contains(byTestId('character'))).toBe(false);
     expect(byTestId('c-identity-scroll').contains(byTestId('character'))).toBe(true);
     expect(byTestId('c-name').textContent).toBe('Pepe');
     expect(byTestId('c-status').textContent).toBe('Calling…');
@@ -446,7 +446,7 @@ describe('CallScreen', () => {
         testID="c"
       />,
     );
-    expect(byTestId('c-header').hasAttribute('data-bloom-page-header')).toBe(true);
+    expect(byTestId('c-top-toolbar').hasAttribute('data-bloom-top-toolbar')).toBe(true);
     act(() => {
       byTestId('c-minimise').click();
       byTestId('c-chat').click();

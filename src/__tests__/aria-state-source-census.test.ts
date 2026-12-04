@@ -487,7 +487,7 @@ describe('the census can see', () => {
       // The sidebar's panel host.
       'AnimatedPanelView',
       'AnimatedPressable',
-      // HeaderActions preserves the real View host while its width changes.
+      // ToolbarActions preserves the real View host while its width changes.
       'AnimatedRoot',
       // ReplyRow and SelectedAgentPreview wrap the same AriaView host.
       'AnimatedView',

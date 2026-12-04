@@ -9,8 +9,8 @@ import {
   useSurfaceFill,
   useSurfaceLevelValue,
 } from '../styles/surface-levels';
-import { PageHeader } from '../page-header';
-import { PageFooter } from '../page-footer';
+import { TopToolbar } from '../top-toolbar';
+import { BottomToolbar } from '../bottom-toolbar';
 import { SurfacePaint } from '../surface/SurfacePaint';
 import { resolvedStyle } from './support/rendered-style';
 
@@ -47,8 +47,8 @@ it.each([
             surfaceStyle={{ backgroundColor: '#ff0000' }}
           >
             <Probe />
-            <PageHeader testID="header" title="Messages" safeArea={false} />
-            <PageFooter testID="footer" safeArea={false} />
+            <TopToolbar testID="header" title="Messages" safeArea={false} />
+            <BottomToolbar testID="footer" safeArea={false} />
           </Panel>
         </SurfaceLevelProvider>
       </BloomThemeProvider>,

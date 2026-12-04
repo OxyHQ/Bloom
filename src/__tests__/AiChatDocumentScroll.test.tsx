@@ -128,7 +128,7 @@ describe('AiChatShell scroll="document"', () => {
 
   it('pins the header and the composer to the screen, on a ContentPanel card', () => {
     mount({ scroll: 'document' });
-    expect(style(byTestId('chat-header')).position).toBe('sticky');
+    expect(style(byTestId('chat-top-toolbar')).position).toBe('sticky');
     expect(style(byTestId('chat-bottom')).position).toBe('sticky');
     const track = byTestId('ai-chat-shell-panels-conversation');
     // The panel provides the only frame; AiChatContainer contributes a Screen.
@@ -148,7 +148,7 @@ describe('AiChatShell scroll="document"', () => {
       layer = layer.parentElement;
     }
     expect(isolated).toBe(true);
-    expect(Number(style(byTestId('chat-header')).zIndex)).toBeGreaterThan(0);
+    expect(Number(style(byTestId('chat-top-toolbar')).zIndex)).toBeGreaterThan(0);
     expect(Number(style(byTestId('chat-bottom')).zIndex)).toBeGreaterThan(0);
   });
 

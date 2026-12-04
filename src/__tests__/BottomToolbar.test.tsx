@@ -5,15 +5,19 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { BloomScope } from '../appearance';
 import { Button } from '../button';
-import { PageFooter, PageFooterProvider, usePageFooterInset } from '../page-footer';
+import { BottomToolbar, BottomToolbarProvider, useBottomToolbarInset } from '../bottom-toolbar';
 import { BottomEdgeProvider, useBottomEdgeInset, useClaimBottomEdge } from '../layout/bottom-edge';
 import { Screen } from '../screen';
 import { BloomProvider } from '../provider';
-import { PageHeader } from '../page-header';
-import { ScreenContext, ScreenFooterContext, type ScreenContextValue } from '../screen/context';
+import { TopToolbar } from '../top-toolbar';
+import {
+  ScreenContext,
+  ScreenBottomToolbarContext,
+  type ScreenContextValue,
+} from '../screen/context';
 import { makeMutable } from 'react-native-reanimated';
 import { SurfaceLevelProvider } from '../styles/surface-levels';
-import { SCRIM_CHROME_FRACTION, SCRIM_STOPS } from '../page-header/EdgeScrim';
+import { SCRIM_CHROME_FRACTION, SCRIM_STOPS } from '../top-toolbar/EdgeScrim';
 import { resolvedStyle } from './support/rendered-style';
 
 const insets = { top: 0, right: 0, bottom: 34, left: 0 };
@@ -27,7 +31,7 @@ function Claim({ height }: { height: number }) {
   return null;
 }
 function Clearance({ id = 'clearance' }: { id?: string }) {
-  return <Text testID={id}>{usePageFooterInset()}</Text>;
+  return <Text testID={id}>{useBottomToolbarInset()}</Text>;
 }
 function GlobalClearance() {
   return <Text testID="global">{useBottomEdgeInset()}</Text>;
@@ -37,7 +41,7 @@ function Providers({ children }: React.PropsWithChildren) {
     <BloomThemeProvider>
       <SafeAreaInsetsContext.Provider value={insets}>
         <BottomEdgeProvider>
-          <PageFooterProvider>{children}</PageFooterProvider>
+          <BottomToolbarProvider>{children}</BottomToolbarProvider>
         </BottomEdgeProvider>
       </SafeAreaInsetsContext.Provider>
     </BloomThemeProvider>
@@ -47,45 +51,60 @@ function layout(node: Parameters<typeof fireEvent>[0], width: number, height: nu
   fireEvent(node, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height } } });
 }
 
-describe('PageFooter', () => {
+describe('BottomToolbar', () => {
   it('keeps the conversation and its chrome interactive when a root makes both edges transparent', () => {
     const pressed = jest.fn();
     const page = (edge: 'none' | 'auto') => (
       <BloomProvider fonts={false} scrollEdge={edge}>
         <BloomProvider fonts={false}>
-          <Screen scroll="auto" headerPlacement="overlay" bottomBarPlacement="overlay"
-            header={<PageHeader title="Conversation" testID="header" scrim="always" onBack={pressed} />}
-            bottomBar={<PageFooter testID="footer" scrim="always" edgeEffect="blur"><Button onPress={pressed}>Reply</Button></PageFooter>}>
+          <Screen
+            scroll="auto"
+            topToolbarPlacement="overlay"
+            bottomBarPlacement="overlay"
+            topToolbar={
+              <TopToolbar
+                title="Conversation"
+                testID="top-toolbar"
+                scrim="always"
+                onBack={pressed}
+              />
+            }
+            bottomBar={
+              <BottomToolbar testID="bottom-toolbar" scrim="always" edgeEffect="blur">
+                <Button onPress={pressed}>Reply</Button>
+              </BottomToolbar>
+            }
+          >
             <Text>Visible transcript</Text>
           </Screen>
         </BloomProvider>
       </BloomProvider>
     );
     const tree = render(page('auto'));
-    expect(tree.getByTestId('header-scrim')).toBeTruthy();
-    expect(tree.getByTestId('footer-scrim')).toBeTruthy();
+    expect(tree.getByTestId('top-toolbar-scrim')).toBeTruthy();
+    expect(tree.getByTestId('bottom-toolbar-scrim')).toBeTruthy();
     tree.rerender(page('none'));
-    expect(tree.queryByTestId('header-scrim')).toBeNull();
-    expect(tree.queryByTestId('footer-scrim')).toBeNull();
+    expect(tree.queryByTestId('top-toolbar-scrim')).toBeNull();
+    expect(tree.queryByTestId('bottom-toolbar-scrim')).toBeNull();
     expect(tree.getByText('Visible transcript')).toBeTruthy();
-    fireEvent.press(tree.getByTestId('header-back'));
+    fireEvent.press(tree.getByTestId('top-toolbar-back'));
     fireEvent.press(tree.getByText('Reply'));
     expect(pressed).toHaveBeenCalledTimes(2);
   });
 
-  it('delegates positioning and clearance to its enclosing Screen footer slot', () => {
+  it('delegates positioning and clearance to its enclosing Screen bottom toolbar slot', () => {
     const tree = render(
       <Providers>
         <Screen
           scroll="auto"
-          bottomBar={<PageFooter testID="footer" actions={<Button>Reply</Button>} />}
+          bottomBar={<BottomToolbar testID="bottom-toolbar" actions={<Button>Reply</Button>} />}
         >
           <Clearance />
         </Screen>
       </Providers>,
     );
-    expect(resolvedStyle(tree.getByTestId('footer').props.style).position).toBe('relative');
-    layout(tree.getByTestId('footer-row'), 390, 72);
+    expect(resolvedStyle(tree.getByTestId('bottom-toolbar').props.style).position).toBe('relative');
+    layout(tree.getByTestId('bottom-toolbar-row'), 390, 72);
     expect(tree.getByTestId('clearance').props.children).toBe(0);
   });
 
@@ -95,15 +114,15 @@ describe('PageFooter', () => {
         <Claim height={98} />
         <GlobalClearance />
         <Clearance />
-        <PageFooter testID="footer" safeArea actions={<Button>Reply</Button>} />
+        <BottomToolbar testID="bottom-toolbar" safeArea actions={<Button>Reply</Button>} />
       </Providers>,
     );
-    expect(resolvedStyle(screen.getByTestId('footer').props.style)).toMatchObject({
+    expect(resolvedStyle(screen.getByTestId('bottom-toolbar').props.style)).toMatchObject({
       position: 'absolute',
       bottom: 98,
       paddingBottom: 0,
     });
-    layout(screen.getByTestId('footer-row'), 390, 72);
+    layout(screen.getByTestId('bottom-toolbar-row'), 390, 72);
     expect(screen.getByTestId('clearance').props.children).toBe(170);
     expect(screen.getByTestId('global').props.children).toBe(98);
     screen.rerender(
@@ -111,7 +130,7 @@ describe('PageFooter', () => {
         <Claim height={110} />
         <GlobalClearance />
         <Clearance />
-        <PageFooter testID="footer" safeArea actions={<Button>Reply</Button>} />
+        <BottomToolbar testID="bottom-toolbar" safeArea actions={<Button>Reply</Button>} />
       </Providers>,
     );
     expect(screen.getByTestId('clearance').props.children).toBe(182);
@@ -122,11 +141,13 @@ describe('PageFooter', () => {
     (Platform as { OS: string }).OS = 'ios';
     const screen = render(
       <Providers>
-        <PageFooter position="document" testID="footer" />
+        <BottomToolbar position="document" testID="bottom-toolbar" />
       </Providers>,
     );
-    expect(resolvedStyle(screen.getByTestId('footer').props.style).position).toBe('absolute');
-    expect(screen.queryByTestId('footer-anchor')).toBeNull();
+    expect(resolvedStyle(screen.getByTestId('bottom-toolbar').props.style).position).toBe(
+      'absolute',
+    );
+    expect(screen.queryByTestId('bottom-toolbar-anchor')).toBeNull();
   });
 
   it('uses safe bottom once on native and allows the shell to own it', () => {
@@ -134,27 +155,27 @@ describe('PageFooter', () => {
     const screen = render(
       <Providers>
         <Clearance />
-        <PageFooter testID="footer" />
+        <BottomToolbar testID="bottom-toolbar" />
       </Providers>,
     );
-    expect(resolvedStyle(screen.getByTestId('footer').props.style).paddingBottom).toBe(34);
+    expect(resolvedStyle(screen.getByTestId('bottom-toolbar').props.style).paddingBottom).toBe(34);
     expect(screen.getByTestId('clearance').props.children).toBe(90);
     screen.rerender(
       <Providers>
         <Clearance />
-        <PageFooter testID="footer" safeArea={false} />
+        <BottomToolbar testID="bottom-toolbar" safeArea={false} />
       </Providers>,
     );
-    expect(resolvedStyle(screen.getByTestId('footer').props.style).paddingBottom).toBe(0);
+    expect(resolvedStyle(screen.getByTestId('bottom-toolbar').props.style).paddingBottom).toBe(0);
     expect(screen.getByTestId('clearance').props.children).toBe(56);
     screen.rerender(
       <Providers>
         <Clearance />
-        <PageFooter testID="footer" bottomInset={98} />
+        <BottomToolbar testID="bottom-toolbar" bottomInset={98} />
       </Providers>,
     );
     expect(screen.getByTestId('clearance').props.children).toBe(154);
-    expect(resolvedStyle(screen.getByTestId('footer').props.style).paddingBottom).toBe(0);
+    expect(resolvedStyle(screen.getByTestId('bottom-toolbar').props.style).paddingBottom).toBe(0);
   });
 
   it('does not add the web safe area unless asked, and accepts zero for a reserved frame', () => {
@@ -163,24 +184,24 @@ describe('PageFooter', () => {
       <Providers>
         <Claim height={98} />
         <Clearance />
-        <PageFooter testID="footer" bottomInset={0} />
+        <BottomToolbar testID="bottom-toolbar" bottomInset={0} />
       </Providers>,
     );
-    expect(resolvedStyle(screen.getByTestId('footer').props.style)).toMatchObject({
+    expect(resolvedStyle(screen.getByTestId('bottom-toolbar').props.style)).toMatchObject({
       bottom: 0,
       paddingBottom: 0,
     });
     expect(screen.getByTestId('clearance').props.children).toBe(56);
   });
 
-  it('releases clearance when reply mode removes the footer, then measures the new footer', () => {
+  it('releases clearance when reply mode removes the bottom toolbar, then measures the new bottom toolbar', () => {
     const screen = render(
       <Providers>
         <Clearance />
-        <PageFooter testID="footer" bottomInset={80} safeArea={false} />
+        <BottomToolbar testID="bottom-toolbar" bottomInset={80} safeArea={false} />
       </Providers>,
     );
-    layout(screen.getByTestId('footer-row'), 390, 100);
+    layout(screen.getByTestId('bottom-toolbar-row'), 390, 100);
     expect(screen.getByTestId('clearance').props.children).toBe(180);
     screen.rerender(
       <Providers>
@@ -192,7 +213,7 @@ describe('PageFooter', () => {
     screen.rerender(
       <Providers>
         <Clearance />
-        <PageFooter testID="footer" bottomInset={80} safeArea={false} />
+        <BottomToolbar testID="bottom-toolbar" bottomInset={80} safeArea={false} />
       </Providers>,
     );
     expect(screen.getByTestId('clearance').props.children).toBe(136);
@@ -203,14 +224,14 @@ describe('PageFooter', () => {
       <BloomThemeProvider>
         <BottomEdgeProvider>
           <Claim height={98} />
-          <PageFooterProvider>
+          <BottomToolbarProvider>
             <Clearance id="left" />
-            <PageFooter testID="a" safeArea={false} />
-          </PageFooterProvider>
-          <PageFooterProvider>
+            <BottomToolbar testID="a" safeArea={false} />
+          </BottomToolbarProvider>
+          <BottomToolbarProvider>
             <Clearance id="right" />
-            <PageFooter testID="b" safeArea={false} bottomInset={0} />
-          </PageFooterProvider>
+            <BottomToolbar testID="b" safeArea={false} bottomInset={0} />
+          </BottomToolbarProvider>
         </BottomEdgeProvider>
       </BloomThemeProvider>,
     );
@@ -228,8 +249,8 @@ describe('PageFooter', () => {
       <Providers>
         <Clearance />
         <BloomScope size="sm">
-          <PageFooter
-            testID="footer"
+          <BottomToolbar
+            testID="bottom-toolbar"
             safeArea={false}
             actions={
               <>
@@ -253,29 +274,29 @@ describe('PageFooter', () => {
       onForward.mock.calls.length,
     ]).toEqual([1, 1, 1]);
     expect(resolvedStyle(screen.getByTestId('reply').props.style).height).toBe(32);
-    expect(resolvedStyle(screen.getByTestId('footer-actions').props.style)).toMatchObject({
+    expect(resolvedStyle(screen.getByTestId('bottom-toolbar-actions').props.style)).toMatchObject({
       flexWrap: 'wrap',
       flexShrink: 1,
     });
     // Jest has no layout engine: feed it the height reported after wrapping.
     // Actual narrow label layout is verified in a browser by the consumer.
-    layout(screen.getByTestId('footer-row'), 320, 112);
-    expect(resolvedStyle(screen.getByTestId('footer-row').props.style)).toMatchObject({
+    layout(screen.getByTestId('bottom-toolbar-row'), 320, 112);
+    expect(resolvedStyle(screen.getByTestId('bottom-toolbar-row').props.style)).toMatchObject({
       paddingLeft: 16,
       paddingRight: 16,
     });
     expect(screen.getByTestId('clearance').props.children).toBe(112);
   });
 
-  it('uses exactly the header ramp mirrored upward, tinted with the enclosing surface', () => {
+  it('uses exactly the top toolbar ramp mirrored upward, tinted with the enclosing surface', () => {
     const screen = render(
       <Providers>
         <SurfaceLevelProvider level={1} fill="#123456">
-          <PageFooter testID="footer" safeArea={false} />
+          <BottomToolbar testID="bottom-toolbar" safeArea={false} />
         </SurfaceLevelProvider>
       </Providers>,
     );
-    const gradient = screen.getByTestId('footer-scrim-gradient');
+    const gradient = screen.getByTestId('bottom-toolbar-scrim-gradient');
     const ramp = gradient.findByProps({ x1: '0', x2: '0' });
     expect(ramp.props).toMatchObject({ y1: '1', y2: '0' });
     for (const stop of SCRIM_STOPS) {
@@ -287,23 +308,27 @@ describe('PageFooter', () => {
         }),
       ).toBeTruthy();
     }
-    expect(resolvedStyle(screen.getByTestId('footer-scrim').props.style).height).toBeCloseTo(86.8);
-    expect(screen.getByTestId('footer').props.pointerEvents).toBe('box-none');
-    expect(screen.getByTestId('footer-scrim').props.pointerEvents).toBe('none');
+    expect(
+      resolvedStyle(screen.getByTestId('bottom-toolbar-scrim').props.style).height,
+    ).toBeCloseTo(86.8);
+    expect(screen.getByTestId('bottom-toolbar').props.pointerEvents).toBe('box-none');
+    expect(screen.getByTestId('bottom-toolbar-scrim').props.pointerEvents).toBe('none');
   });
 
-  it('protects wrapped footer rows and safe area as the measured height changes', () => {
+  it('protects wrapped bottom toolbar rows and safe area as the measured height changes', () => {
     const screen = render(
       <Providers>
-        <PageFooter testID="footer" safeArea>
+        <BottomToolbar testID="bottom-toolbar" safeArea>
           <Text>Selection summary</Text>
-        </PageFooter>
+        </BottomToolbar>
       </Providers>,
     );
     for (const height of [56, 112, 64]) {
-      layout(screen.getByTestId('footer-row'), 390, height);
-      const box = Number(resolvedStyle(screen.getByTestId('footer-scrim').props.style).height);
-      const gradient = screen.getByTestId('footer-scrim-gradient');
+      layout(screen.getByTestId('bottom-toolbar-row'), 390, height);
+      const box = Number(
+        resolvedStyle(screen.getByTestId('bottom-toolbar-scrim').props.style).height,
+      );
+      const gradient = screen.getByTestId('bottom-toolbar-scrim-gradient');
       const stops = gradient.findAll((node) => String(node.type) === 'Stop');
       const lastOpaque = stops.filter((node) => node.props.stopOpacity === 1).slice(-1)[0]!;
       expect(Number(lastOpaque.props.offset) * box).toBeCloseTo(height + insets.bottom);
@@ -315,14 +340,14 @@ describe('PageFooter', () => {
   it('keeps the chat fade at the bottom when a draft grows', () => {
     const screen = render(
       <Providers>
-        <PageFooter testID="footer" safeArea={false} scrimExtent="edge" />
+        <BottomToolbar testID="bottom-toolbar" safeArea={false} scrimExtent="edge" />
       </Providers>,
     );
     for (const height of [56, 124, 240]) {
-      layout(screen.getByTestId('footer-row'), 390, height);
-      expect(resolvedStyle(screen.getByTestId('footer-scrim').props.style).height).toBe(56);
+      layout(screen.getByTestId('bottom-toolbar-row'), 390, height);
+      expect(resolvedStyle(screen.getByTestId('bottom-toolbar-scrim').props.style).height).toBe(56);
       const stops = screen
-        .getByTestId('footer-scrim-gradient')
+        .getByTestId('bottom-toolbar-scrim-gradient')
         .findAll((node) => String(node.type) === 'Stop');
       expect(
         Number(stops.filter((node) => node.props.stopOpacity === 1).slice(-1)[0]?.props.offset),
@@ -350,20 +375,25 @@ describe('PageFooter', () => {
       const tree = render(
         <Providers>
           <ScreenContext.Provider value={owner}>
-            <ScreenFooterContext.Provider value={owner}>
-              <PageFooter testID="footer" safeArea={false} scrimExtent="edge" edgeEffect="blur" />
-            </ScreenFooterContext.Provider>
+            <ScreenBottomToolbarContext.Provider value={owner}>
+              <BottomToolbar
+                testID="bottom-toolbar"
+                safeArea={false}
+                scrimExtent="edge"
+                edgeEffect="blur"
+              />
+            </ScreenBottomToolbarContext.Provider>
           </ScreenContext.Provider>
         </Providers>,
       );
-      const paint = resolvedStyle(tree.getByTestId('footer-scrim').props.style);
+      const paint = resolvedStyle(tree.getByTestId('bottom-toolbar-scrim').props.style);
       expect(paint.transform).toBeUndefined();
       const extension = edge * (1 - progress);
       expect(Number(paint.height)).toBeCloseTo(56 + 48 + extension);
       expect(Number(paint.bottom)).toBeCloseTo(-extension);
-      expect(resolvedStyle(tree.getByTestId('footer').props.style).paddingBottom).toBe(0);
-      expect(tree.getAllByTestId('footer-edge-blur')).toHaveLength(1);
-      expect(tree.queryByTestId('footer-scrim-gradient')).toBeNull();
+      expect(resolvedStyle(tree.getByTestId('bottom-toolbar').props.style).paddingBottom).toBe(0);
+      expect(tree.getAllByTestId('bottom-toolbar-edge-blur')).toHaveLength(1);
+      expect(tree.queryByTestId('bottom-toolbar-scrim-gradient')).toBeNull();
     },
   );
 
@@ -371,10 +401,10 @@ describe('PageFooter', () => {
     const screen = render(
       <BloomThemeProvider>
         <Clearance />
-        <PageFooter testID="footer" safeArea={false} scrim="none" />
+        <BottomToolbar testID="bottom-toolbar" safeArea={false} scrim="none" />
       </BloomThemeProvider>,
     );
-    expect(screen.queryByTestId('footer-scrim')).toBeNull();
+    expect(screen.queryByTestId('bottom-toolbar-scrim')).toBeNull();
     expect(screen.getByTestId('clearance').props.children).toBe(0);
   });
 
@@ -382,10 +412,10 @@ describe('PageFooter', () => {
     const screen = render(
       <Providers>
         <Clearance />
-        <PageFooter testID="footer" safeArea={false} />
+        <BottomToolbar testID="bottom-toolbar" safeArea={false} />
       </Providers>,
     );
-    layout(screen.getByTestId('footer-row'), NaN, NaN);
+    layout(screen.getByTestId('bottom-toolbar-row'), NaN, NaN);
     expect(screen.getByTestId('clearance').props.children).toBe(56);
   });
 });

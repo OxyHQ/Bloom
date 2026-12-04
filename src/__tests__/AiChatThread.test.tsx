@@ -43,8 +43,8 @@ jest.mock('react-native-reanimated', () => {
 
 import { Text } from 'react-native';
 import { Screen, ScreenScrollView } from '../screen';
-import { PageHeader } from '../page-header';
-import { PageFooter } from '../page-footer';
+import { TopToolbar } from '../top-toolbar';
+import { BottomToolbar } from '../bottom-toolbar';
 import {
   AiChatContainer,
   AiChatThread,
@@ -223,7 +223,7 @@ describe('AiChatThread follow', () => {
   it('tracks viewport position for follow/resize without requiring a host observer', () => {
     const api = renderIn(<AiChatThread testID="thread">turns</AiChatThread>);
     expect(api.UNSAFE_getByType(ScreenScrollView).props.onScroll).toBeDefined();
-    // Internal following and shared header/footer metrics both need position.
+    // Internal following and shared top and bottom toolbar metrics both need position.
     expect(scroller(api).onScroll).toBeDefined();
     expect(scroller(api).scrollEventThrottle).toBe(16);
   });
@@ -382,10 +382,10 @@ describe('AiChatContainer floatingChrome', () => {
     );
   }
 
-  /** The container measuring its chrome: header block `top` tall, footer `bottom`. */
+  /** The container measuring its chrome: top toolbar block `top` tall, bottom toolbar `bottom`. */
   function measure(api: ReturnType<typeof renderIn>, top: number, bottom: number) {
     act(() => {
-      (api.getByTestId('chat-header').props.onLayout as (e: unknown) => void)({
+      (api.getByTestId('chat-top-toolbar').props.onLayout as (e: unknown) => void)({
         nativeEvent: { layout: { height: top } },
       });
       (api.getByTestId('chat-bottom').props.onLayout as (e: unknown) => void)({
@@ -406,9 +406,9 @@ describe('AiChatContainer floatingChrome', () => {
     );
   }
 
-  it('floats the header and the footer absolutely over the transcript, passing touches through', () => {
+  it('floats the top toolbar and the bottom toolbar absolutely over the transcript, passing touches through', () => {
     const api = floating();
-    const top = api.getByTestId('chat-header');
+    const top = api.getByTestId('chat-top-toolbar');
     const bottom = api.getByTestId('chat-bottom');
     expect(resolvedStyle(top.props.style)).toMatchObject({
       position: 'absolute',
@@ -432,7 +432,7 @@ describe('AiChatContainer floatingChrome', () => {
     expect(resolvedStyle(api.getByTestId('thread').props.style).flex).toBe(1);
   });
 
-  it('lets rows use the full panel width while retaining clearance for the floating header', () => {
+  it('lets rows use the full panel width while retaining clearance for the floating top toolbar', () => {
     const reading = floating();
     measure(reading, 86, 100);
     expect(scroller(reading).contentContainerStyle).toMatchObject({
@@ -458,7 +458,7 @@ describe('AiChatContainer floatingChrome', () => {
     });
   });
 
-  it('clears the measured floating header inside the scroller, including when a portrait expands', () => {
+  it('clears the measured floating top toolbar inside the scroller, including when a portrait expands', () => {
     const api = floating();
     measure(api, 60, 100);
     const content = scroller(api).contentContainerStyle;
@@ -471,20 +471,20 @@ describe('AiChatContainer floatingChrome', () => {
       paddingTop: 0,
       paddingBottom: 0,
     });
-    expect(api.UNSAFE_getByType(Screen).props.headerPlacement).toBe('overlay');
+    expect(api.UNSAFE_getByType(Screen).props.topToolbarPlacement).toBe('overlay');
   });
 
-  it('uses the visible viewport, current scroll and full header to reveal short and tall targets', () => {
+  it('uses the visible viewport, current scroll and full top toolbar to reveal short and tall targets', () => {
     const ref = createRef<AiChatThreadHandle>();
     const api = floating({}, ref);
     const measured = jest.fn();
     const unavailable = jest.fn();
-    for (const [header, offset, top, height, expected] of [
+    for (const [topToolbar, offset, top, height, expected] of [
       [130, 520, 200, 40, 514],
       [80, 350, 30, 800, 224],
       [130, 35, 125, 40, 0],
     ] as const) {
-      measure(api, header, 66);
+      measure(api, topToolbar, 66);
       scrollTo_(api, offset, 1600);
       ref.current?.measureTargetOffset?.(
         {
@@ -499,13 +499,13 @@ describe('AiChatContainer floatingChrome', () => {
     expect(unavailable).not.toHaveBeenCalled();
   });
 
-  it('delegates scroll-linked edge paint to PageHeader and PageFooter', () => {
+  it('delegates scroll-linked edge paint to TopToolbar and BottomToolbar', () => {
     const api = floating();
     measure(api, 60, 100);
     settle(api, 1000, 600);
     scrollTo_(api, 300, 1000);
-    expect(api.UNSAFE_getByType(Screen).props.header.props.children.type).toBe(PageHeader);
-    expect(api.UNSAFE_getByType(Screen).props.bottomBar.type).toBe(PageFooter);
+    expect(api.UNSAFE_getByType(Screen).props.topToolbar.props.children.type).toBe(TopToolbar);
+    expect(api.UNSAFE_getByType(Screen).props.bottomBar.type).toBe(BottomToolbar);
     expect(api.UNSAFE_getByType(Screen).props.bottomBar.props.scrim).toBe('auto');
     // The shared primitive owns its full ramp, including the 55% tail. A
     // second chat fade used to squeeze that ramp into the final tenth.
@@ -517,7 +517,7 @@ describe('AiChatContainer floatingChrome', () => {
   it('uses the shared scrim when the containing host supplies the surface', () => {
     const api = floating({ surface: false });
     measure(api, 60, 100);
-    expect(api.UNSAFE_getByType(Screen).props.header.props.scrimColor).toBeUndefined();
+    expect(api.UNSAFE_getByType(Screen).props.topToolbar.props.scrimColor).toBeUndefined();
     expect(resolvedStyle(api.getByTestId('chat').props.style).backgroundColor).toBe('transparent');
   });
 
@@ -567,16 +567,16 @@ describe('AiChatContainer floatingChrome', () => {
 });
 
 describe('AiChatContainer without floatingChrome', () => {
-  it('reserves its Screen header while keeping the same thread and own padding', () => {
+  it('reserves its Screen top toolbar while keeping the same thread and own padding', () => {
     const api = renderIn(
       <AiChatContainer testID="chat" title="coding scenario" composer={<Text>composer</Text>}>
         <AiChatThread testID="thread">turns</AiChatThread>
       </AiChatContainer>,
     );
-    expect(api.getByTestId('chat-header')).toBeTruthy();
+    expect(api.getByTestId('chat-top-toolbar')).toBeTruthy();
     expect(api.getByTestId('chat-bottom')).toBeTruthy();
-    expect(api.UNSAFE_getByType(Screen).props.headerPlacement).toBe('inset');
-    // The thread runs under the header: its own 16pt plus the header's unmeasured 56pt, which the
+    expect(api.UNSAFE_getByType(Screen).props.topToolbarPlacement).toBe('inset');
+    // The thread runs under the top toolbar: its own 16pt plus the top toolbar's unmeasured 56pt, which the
     // screen hands its scroller rather than padding the content box.
     const content = scroller(api).contentContainerStyle;
     expect(content.paddingTop).toBe(56 + 16);

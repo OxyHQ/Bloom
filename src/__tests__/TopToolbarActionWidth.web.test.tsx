@@ -2,12 +2,12 @@
 import { act, useRef, type ComponentRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { View } from 'react-native';
-import { createHeaderActionsHost, HeaderActionsHostContext } from '../page-header/context';
+import { createToolbarActionsHost, ToolbarActionsHostContext } from '../top-toolbar/context';
 import {
   protectedTitleBox,
   remainingActionWidth,
-  usePageHeaderActionWidth,
-} from '../page-header/action-space';
+  useTopToolbarActionWidth,
+} from '../top-toolbar/action-space';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 
@@ -26,7 +26,7 @@ it('reserves the title and the other actions without observing or feeding back i
       watched.delete(node);
     }
   } as typeof ResizeObserver;
-  const host = createHeaderActionsHost();
+  const host = createToolbarActionsHost();
   host.geometry.gap = 8;
   host.geometry.titlePadding = 4;
   let controlWidth = 80,
@@ -47,7 +47,7 @@ it('reserves the title and the other actions without observing or feeding back i
   const widths: (number | undefined)[] = [];
   function Action() {
     const ref = useRef<ComponentRef<typeof View>>(null);
-    widths.push(usePageHeaderActionWidth(ref));
+    widths.push(useTopToolbarActionWidth(ref));
     return <View ref={ref} nativeID="control" />;
   }
   const container = document.createElement('div');
@@ -56,14 +56,14 @@ it('reserves the title and the other actions without observing or feeding back i
   try {
     act(() =>
       root.render(
-        <HeaderActionsHostContext.Provider value={host}>
+        <ToolbarActionsHostContext.Provider value={host}>
           <View nativeID="title" ref={host.geometry.title} />
           <View nativeID="actions" ref={host.geometry.actions}>
             <View nativeID="before" />
             <Action />
             <View nativeID="after" />
           </View>
-        </HeaderActionsHostContext.Provider>,
+        </ToolbarActionsHostContext.Provider>,
       ),
     );
     act(() => jest.advanceTimersByTime(20));

@@ -1,8 +1,8 @@
 /**
- * A window toolbar's history (OxyOS ADR 0016; a Mac's toolbar): the header of
+ * A window toolbar's history (OxyOS ADR 0016; a Mac's toolbar): the top toolbar of
  * a Screen in a panel with `navigation`, where it is the window's toolbar,
  * draws back AND forward as one group, each disabled while its direction has
- * nowhere to go, at the history's root too. Off a window the same header keeps
+ * nowhere to go, at the history's root too. Off a window the same top toolbar keeps
  * its lone Back, and an explicit `onBack` (or `null`) still wins.
  */
 import type { ReactNode } from 'react';
@@ -11,8 +11,8 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 
 import { AppShell } from '../app-shell';
 import type { PanelNavigationEntry } from '../app-shell/panel-layout-types';
-import { PageHeader } from '../page-header';
-import type { PageHeaderProps } from '../page-header/types';
+import { TopToolbar } from '../top-toolbar';
+import type { TopToolbarProps } from '../top-toolbar/types';
 import { PlatformSurfaceProvider } from '../platform-surface/context';
 import type { PlatformSurfaceAdapter } from '../platform-surface/types';
 import { PortalOutlet, PortalProvider } from '../portal';
@@ -27,24 +27,27 @@ afterEach(() => {
 
 function Page({
   entry,
-  header,
+  topToolbar,
 }: {
   entry: PanelNavigationEntry;
-  header?: Partial<PageHeaderProps>;
+  topToolbar?: Partial<TopToolbarProps>;
 }) {
   return (
-    <Screen scroll="content" header={<PageHeader title={entry.name} testID="bar" {...header} />}>
+    <Screen
+      scroll="content"
+      topToolbar={<TopToolbar title={entry.name} testID="bar" {...topToolbar} />}
+    >
       <ReactNative.Text>{entry.name} body</ReactNative.Text>
     </Screen>
   );
 }
 
-function windowApp(adapter: PlatformSurfaceAdapter | null, header?: Partial<PageHeaderProps>) {
+function windowApp(adapter: PlatformSurfaceAdapter | null, topToolbar?: Partial<TopToolbarProps>) {
   mockWindowSize({ width: 1280, height: 800, scale: 1, fontScale: 1 });
   let push: ((name: string) => void) | null = null;
   const ui: ReactNode = (
     <AppShell
-      header={null}
+      topToolbar={null}
       navigationGap={0}
       contentMaxWidth="none"
       panelLayout={{
@@ -57,7 +60,7 @@ function windowApp(adapter: PlatformSurfaceAdapter | null, header?: Partial<Page
               initialEntries: [{ key: 'one', name: 'One' }],
               render: (entry, navigation) => {
                 push = (name) => navigation.push({ name });
-                return <Page entry={entry} header={header} />;
+                return <Page entry={entry} topToolbar={topToolbar} />;
               },
             },
           },
@@ -87,7 +90,7 @@ function windowApp(adapter: PlatformSurfaceAdapter | null, header?: Partial<Page
 const disabled = (node: { props: Record<string, unknown> }) =>
   (node.props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true;
 
-describe('PageHeader history in a window toolbar', () => {
+describe('TopToolbar history in a window toolbar', () => {
   it('is one group of back and forward, both disabled at the root', () => {
     const { screen } = windowApp(fakeWindow().adapter);
     const group = screen.getByTestId('bar-history');

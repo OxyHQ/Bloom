@@ -10,7 +10,7 @@ import { DIALOG_HEADER_CONTENT_TOP, DIALOG_NAV_BAR_HEIGHT } from '../dialog/Dial
 import type { DialogHeaderConfig } from '../dialog/types';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { useTheme } from '../theme/use-theme';
-import { SCRIM_STOPS } from '../page-header/EdgeScrim';
+import { SCRIM_STOPS } from '../top-toolbar/EdgeScrim';
 import { resolvedStyle } from './support/rendered-style';
 
 /**
@@ -167,7 +167,7 @@ describe('the nav bar paints its own background', () => {
         opacity: n.props.stopOpacity,
       }));
 
-  it('uses the shared PageHeader edge ramp in the surface colour', () => {
+  it('uses the shared TopToolbar edge ramp in the surface colour', () => {
     const { getByTestId } = openDialog({ header: { title: 'Manage', onBack: () => {} } });
     const scrim = getByTestId('dialog-nav-scrim') as unknown as Node;
     expect(scrim.props.className).toBeUndefined();

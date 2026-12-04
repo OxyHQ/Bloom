@@ -89,7 +89,7 @@ describe('AppShell reveal: a press moves the drawer first', () => {
     const screen = render(wrap(<Reveal onDrawerOpenChange={onDrawerOpenChange} />));
     order.length = 0;
 
-    fireEvent.press(screen.getByTestId('shell-header-menu'));
+    fireEvent.press(screen.getByTestId('shell-top-toolbar-menu'));
     expect(order).toEqual(['timing 1', 'state true']);
     expect(pageShift(screen)).toBe(REVEAL_TRAVEL);
   });
@@ -99,7 +99,7 @@ describe('AppShell reveal: a press moves the drawer first', () => {
     recordDrawerTimings(order);
     const onDrawerOpenChange = jest.fn((open: boolean) => order.push(`state ${open}`));
     const screen = render(wrap(<Reveal onDrawerOpenChange={onDrawerOpenChange} />));
-    fireEvent.press(screen.getByTestId('shell-header-menu'));
+    fireEvent.press(screen.getByTestId('shell-top-toolbar-menu'));
     order.length = 0;
 
     // The open drawer is modal, so the veil beside it is hidden from a reader.
@@ -111,7 +111,7 @@ describe('AppShell reveal: a press moves the drawer first', () => {
   it('retains the visible rows during close, including when another press interrupts it', () => {
     const screen = render(wrap(<Reveal />));
     const row = () => screen.queryByTestId('sidebar-item-home', { includeHiddenElements: true });
-    const menu = () => fireEvent.press(screen.getByTestId('shell-header-menu'));
+    const menu = () => fireEvent.press(screen.getByTestId('shell-top-toolbar-menu'));
     const close = () =>
       fireEvent.press(screen.getByTestId('shell-veil', { includeHiddenElements: true }));
     const real = Reanimated.withTiming;
@@ -142,7 +142,7 @@ describe('AppShell reveal: a press moves the drawer first', () => {
     const screen = render(wrap(declined()));
     order.length = 0;
 
-    fireEvent.press(screen.getByTestId('shell-header-menu'));
+    fireEvent.press(screen.getByTestId('shell-top-toolbar-menu'));
     expect(order).toEqual(['timing 1', 'timing 0']);
     // The mock's mapper reads the open amount on render.
     screen.rerender(wrap(declined()));
@@ -154,7 +154,7 @@ describe('AppShell reveal: a press moves the drawer first', () => {
     const order: string[] = [];
     recordDrawerTimings(order);
     const screen = render(wrap(<Reveal />));
-    fireEvent.press(screen.getByTestId('shell-header-menu'));
+    fireEvent.press(screen.getByTestId('shell-top-toolbar-menu'));
     expect(order).toEqual([]);
   });
 });
@@ -191,7 +191,7 @@ it('insets the open panel workspace outside its page and inside the native safe 
   const route = screen.getByTestId('retained-route');
   expect(resolvedStyle(page.props.style)).toMatchObject({ marginTop: 0, marginBottom: 0 });
 
-  fireEvent.press(get('header-menu'));
+  fireEvent.press(get('top-toolbar-menu'));
 
   expect(get('reveal-page')).toBe(page);
   expect(screen.getByTestId('retained-route', { includeHiddenElements: true })).toBe(route);

@@ -1,7 +1,7 @@
 import { AppShell } from '../app-shell';
 import { Screen } from '../screen';
 import { fn } from 'storybook/test';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { RiArrowRightSLine } from '../icons/remix/RiArrowRightSLine';
 import { RiUserAddLine } from '../icons/remix/RiUserAddLine';
 import { List } from '../list';
@@ -147,7 +147,7 @@ export const Contacts: Story = {
     const [picked, setPicked] = useState<readonly string[]>(['ana', 'kofi']);
     return (
       <Surface>
-        <PageHeader title="Contacts" onBack={null} safeArea={false} sticky={false} />
+        <TopToolbar title="Contacts" onBack={null} safeArea={false} sticky={false} />
         <Caption>browse — sticky headings (opt-in on Android) and alphabet index</Caption>
         <List
           sections={SECTIONS.map(({ letter, contacts }) => ({
@@ -260,7 +260,7 @@ export const NewGroup: Story = {
     const [members, setMembers] = useState(PICKED.slice(0, 3));
     return (
       <Surface>
-        <PageHeader title="New group" onBack={null} safeArea={false} sticky={false} />
+        <TopToolbar title="New group" onBack={null} safeArea={false} sticky={false} />
         <NewGroupForm
           name={name}
           onNameChange={setName}
@@ -312,7 +312,7 @@ export const Stories: StoryObj<{ controlledProgress: boolean; progress: number }
       ),
     }));
     return (
-      <AppShell variant="canvas" header={null}>
+      <AppShell variant="canvas" topToolbar={null}>
         <Screen
           bottomBar={result ? <Text accessibilityLiveRegion="polite">{result}</Text> : undefined}
         >

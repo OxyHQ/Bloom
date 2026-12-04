@@ -70,7 +70,7 @@ const SHAPES: Record<string, Partial<AppShellProps>> = {
       </AppShellPanel>
     ),
     drawer: 'reveal',
-    header: null,
+    topToolbar: null,
     navigationAlign: 'content',
     contentWidth: 1800,
     gutter: 8,
@@ -84,7 +84,7 @@ const SHAPES: Record<string, Partial<AppShellProps>> = {
     variant: 'feed',
     panels: true,
     children: (
-      <AppShellPanel header={<Text>Header</Text>}>
+      <AppShellPanel topToolbar={<Text>TopToolbar</Text>}>
         <Text>Page</Text>
       </AppShellPanel>
     ),
@@ -105,7 +105,7 @@ const SHAPES: Record<string, Partial<AppShellProps>> = {
   'panels, two side by side': {
     variant: 'feed',
     panels: true,
-    header: null,
+    topToolbar: null,
     navigationAlign: 'content',
     contentWidth: 1800,
     gutter: 8,
@@ -125,7 +125,7 @@ const SHAPES: Record<string, Partial<AppShellProps>> = {
     variant: 'dashboard',
     drawer: 'reveal',
     panels: true,
-    header: null,
+    topToolbar: null,
     framedFrom: 'md',
     gutter: 12,
     contentMaxWidth: 'none',
@@ -473,7 +473,7 @@ it('publishes fixed/document host inference without remounting ordinary routes',
     const [draft] = useState('retained draft');
     return <input data-testid="host-route" data-owner={host.kind} defaultValue={draft} />;
   }
-  const shape = { header: null, children: <Route /> };
+  const shape = { topToolbar: null, children: <Route /> };
   render(shape, 'fixed');
   const route = container.querySelector('[data-testid="host-route"]') as HTMLInputElement;
   route.value = 'edited draft';
@@ -514,7 +514,7 @@ it('isolates an embedded fixed viewport from ancestor metrics and keeps host pol
             back,
           }}
         >
-          <AppShell header={null} scroll="fixed">
+          <AppShell topToolbar={null} scroll="fixed">
             <Route />
           </AppShell>
         </ScreenHostContext.Provider>
@@ -548,7 +548,7 @@ it('preserves inherited host ownership in panel and container shells', () => {
       root.render(
         <BloomThemeProvider mode="light">
           <ScreenHostContext.Provider value={inherited}>
-            <AppShell header={null} {...props}>
+            <AppShell topToolbar={null} {...props}>
               <Route />
             </AppShell>
           </ScreenHostContext.Provider>

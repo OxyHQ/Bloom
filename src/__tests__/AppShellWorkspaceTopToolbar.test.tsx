@@ -14,7 +14,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
   <BloomThemeProvider fonts={false}>{children}</BloomThemeProvider>
 );
 it.each(['joined', 'separated', 'plain'] as const)(
-  'measures one shared %s header and preserves drafts and open overlays as tracks change',
+  'measures one shared %s top toolbar and preserves drafts and open overlays as tracks change',
   (appearance) => {
     const mounted = jest.fn(),
       unmounted = jest.fn();
@@ -37,7 +37,7 @@ it.each(['joined', 'separated', 'plain'] as const)(
     }
     const layout: AppShellPanelLayout = {
       appearance,
-      header: <Text>Shared workspace header</Text>,
+      topToolbar: <Text>Shared workspace top toolbar</Text>,
       mode: 'split',
       panels: [
         { id: 'editor', content: <Editor /> },
@@ -54,7 +54,7 @@ it.each(['joined', 'separated', 'plain'] as const)(
       ],
     };
     const view = render(<AppShellPanels testID="panels" layout={layout} />, { wrapper });
-    fireEvent(view.getByTestId('panels-workspace-header'), 'layout', {
+    fireEvent(view.getByTestId('panels-workspace-top-toolbar'), 'layout', {
       nativeEvent: { layout: { x: 0, y: 0, width: 1000, height: 44 } },
     });
     expect(resolvedStyle(view.getByTestId('panels-workspace-content').props.style).paddingTop).toBe(
@@ -72,7 +72,7 @@ it.each(['joined', 'separated', 'plain'] as const)(
     expect(view.getByText('Keep this overlay')).toBeTruthy();
     expect(mounted).toHaveBeenCalledTimes(1);
     expect(unmounted).not.toHaveBeenCalled();
-    expect(view.getAllByText('Shared workspace header')).toHaveLength(1);
+    expect(view.getAllByText('Shared workspace top toolbar')).toHaveLength(1);
     const owners = view.UNSAFE_root.findAllByType(
       (ContentPanel as unknown as { type: React.ComponentType }).type,
     );
@@ -84,7 +84,7 @@ it.each(['joined', 'separated', 'plain'] as const)(
         expect(resolvedStyle(surface.props.style).backgroundColor).toBe('transparent');
       }
     }
-    view.rerender(<AppShellPanels testID="panels" layout={{ ...next, header: null }} />);
+    view.rerender(<AppShellPanels testID="panels" layout={{ ...next, topToolbar: null }} />);
     expect(view.getByTestId('draft').props.value).toBe('Unsaved work');
     expect(mounted).toHaveBeenCalledTimes(1);
     expect(resolvedStyle(view.getByTestId('panels-workspace-content').props.style).paddingTop).toBe(
@@ -92,7 +92,7 @@ it.each(['joined', 'separated', 'plain'] as const)(
     );
   },
 );
-it('allows the same header owner in an explicitly local workspace inside a page panel', () => {
+it('allows the same top toolbar owner in an explicitly local workspace inside a page panel', () => {
   const view = render(
     <AppShellPanel>
       <Screen scroll="none">
@@ -101,7 +101,7 @@ it('allows the same header owner in an explicitly local workspace inside a page 
           testID="local"
           layout={{
             appearance: 'joined',
-            header: <Text>Embedded header</Text>,
+            topToolbar: <Text>Embedded top toolbar</Text>,
             panels: [
               {
                 id: 'body',
@@ -118,11 +118,11 @@ it('allows the same header owner in an explicitly local workspace inside a page 
     </AppShellPanel>,
     { wrapper },
   );
-  expect(view.getByText('Embedded header')).toBeTruthy();
+  expect(view.getByText('Embedded top toolbar')).toBeTruthy();
   expect(view.getByText('Embedded body')).toBeTruthy();
 });
 
-it('inherits an enclosing surface without a second paint when no workspace header is needed', () => {
+it('inherits an enclosing surface without a second paint when no workspace top toolbar is needed', () => {
   const view = render(
     <AppShellPanels
       scope="local"

@@ -9,7 +9,7 @@ import { Button } from '../button';
 import { useWindowBreakpoint } from '../hooks/use-width-class';
 import { RangeCalendar, type DateRange } from '../date-picker';
 import { Dialog, useDialogControl } from '../dialog';
-import { PageFooter } from '../page-footer';
+import { BottomToolbar } from '../bottom-toolbar';
 import { alert } from '../surfaces';
 import { RiBuilding2Line } from '../icons/remix/RiBuilding2Line';
 import { RiMapPinLine } from '../icons/remix/RiMapPinLine';
@@ -362,7 +362,7 @@ function MobileSearchFlow({ onClose }: { onClose?: () => void }) {
   return (
     <Screen
       bottomBar={
-        <PageFooter
+        <BottomToolbar
           position="inline"
           scrim="none"
           actions={
@@ -458,7 +458,7 @@ export const MobileFlow: Story = {
   parameters: { layout: 'fullscreen' },
   render: function MobileFlowStory() {
     return (
-      <AppShell header={null} scroll="fixed" contentMaxWidth="none">
+      <AppShell topToolbar={null} scroll="fixed" contentMaxWidth="none">
         <MobileSearchFlow />
       </AppShell>
     );
@@ -471,7 +471,7 @@ export const MobileFlowInDialog: Story = {
   render: function MobileFlowDialogStory() {
     const control = useDialogControl();
     return (
-      <AppShell header={null} scroll="fixed" contentMaxWidth="none">
+      <AppShell topToolbar={null} scroll="fixed" contentMaxWidth="none">
         <StaySearchCompact
           onPress={() => control.open()}
           summary="Anywhere · Any week · Add guests"

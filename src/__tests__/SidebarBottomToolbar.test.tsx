@@ -19,16 +19,16 @@ it.each([
   { variant: 'rail' as const, collapsed: false, expected: true },
   { variant: 'panel' as const, collapsed: true, mobile: true, expected: false },
 ])(
-  'passes the actual rendered compact state and keeps sticky footer actions inside scrolling: %j',
+  'passes the actual rendered compact state and keeps sticky bottom toolbar actions inside scrolling: %j',
   ({ expected, ...props }) => {
     const onPress = jest.fn();
-    const footer = jest.fn(({ collapsed }: { collapsed: boolean }) => (
+    const bottomToolbar = jest.fn(({ collapsed }: { collapsed: boolean }) => (
       <Pressable accessibilityRole="button" accessibilityLabel="Open account" onPress={onPress}>
         <Text>{collapsed ? 'Compact account' : 'Full account'}</Text>
       </Pressable>
     ));
-    const tree = render(view({ ...props, footer }));
-    expect(footer).toHaveBeenLastCalledWith({ collapsed: expected });
+    const tree = render(view({ ...props, bottomToolbar: bottomToolbar }));
+    expect(bottomToolbar).toHaveBeenLastCalledWith({ collapsed: expected });
     expect(tree.getByText(expected ? 'Compact account' : 'Full account')).toBeTruthy();
     const control = tree.getByLabelText('Open account');
     pressHost(control);
@@ -39,22 +39,22 @@ it.each([
     expect(insideScroll).toBe(true);
   },
 );
-it('retains footer content identity while updating collapsed state', () => {
-  const footer = ({ collapsed }: { collapsed: boolean }) => (
+it('retains bottom toolbar content identity while updating collapsed state', () => {
+  const bottomToolbar = ({ collapsed }: { collapsed: boolean }) => (
     <Text testID="account-state">{String(collapsed)}</Text>
   );
-  const tree = render(view({ footer, collapsed: false }));
+  const tree = render(view({ bottomToolbar: bottomToolbar, collapsed: false }));
   const first = tree.getByTestId('account-state');
-  tree.rerender(view({ footer, collapsed: true }));
+  tree.rerender(view({ bottomToolbar: bottomToolbar, collapsed: true }));
   expect(tree.getByTestId('account-state')).toBe(first);
   expect(first.props.children).toBe('true');
 });
 it('accepts a node and leaves built-in theme chrome available', () => {
-  const tree = render(view({ footer: <Text>Custom account</Text>, showThemeToggle: true }));
+  const tree = render(view({ bottomToolbar: <Text>Custom account</Text>, showThemeToggle: true }));
   expect(tree.getByText('Custom account')).toBeTruthy();
   expect(tree.getByTestId('sidebar-theme-morph')).toBeTruthy();
 });
-it('does not add a footer wrapper when the prop is absent', () => {
+it('does not add a bottom toolbar wrapper when the prop is absent', () => {
   const tree = render(view({}));
-  expect(tree.queryByTestId('nav-footer')).toBeNull();
+  expect(tree.queryByTestId('nav-bottom-toolbar')).toBeNull();
 });

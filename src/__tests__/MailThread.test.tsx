@@ -6,7 +6,7 @@
  * The two things this family claims that only the rendered DOM can show are the
  * disclosure's ATTRIBUTES (react-native-web drops `accessibilityState`, so a
  * message that spelled only the native form would announce no state at all) and
- * the geometry the collapsed and the expanded header SHARE, which is the whole
+ * the geometry the collapsed and the expanded top toolbar SHARE, which is the whole
  * reason opening a message does not shift the stack.
  *
  * `collapseThread`, `defaultExpandedIds` and `visibleAddresses` are asserted

@@ -11,7 +11,7 @@ jest.mock('../hooks/use-keyboard-visible', () => ({ useKeyboardVisible: () => fa
 
 import { BottomBar } from '../bottom-bar/BottomBar.web';
 import { BloomScope } from '../appearance';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { TabBar, TabBarButton } from '../tab-bar/index.web';
 import type { TabBarItem } from '../tab-bar/types';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
@@ -27,7 +27,7 @@ function Subject({ size }: { size: 'xs' | 'lg' }) {
   return (
     <BloomThemeProvider fonts={false}>
       <BloomScope size={size}>
-        <PageHeader testID="header" presentation="navigation" title="Inbox" onBack={null} />
+        <TopToolbar testID="header" presentation="navigation" title="Inbox" onBack={null} />
         <TabBar testID="tabs" activeIndex={0} blur={false}>
           {ITEMS.map((item, index) => (
             <TabBarButton key={item.name} item={item} index={index} />

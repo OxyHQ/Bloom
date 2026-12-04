@@ -110,7 +110,7 @@ function Shell({ layout: panelLayout }: { layout: AppShellPanelLayout }) {
       layout="feed"
       presentation="framed"
       drawer="reveal"
-      header={null}
+      topToolbar={null}
       gutter={8}
       bottomBarVisibility="compact"
       reserveBottomBarSpace={false}

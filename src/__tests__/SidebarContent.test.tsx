@@ -31,7 +31,7 @@ const history = (
 );
 it('shares one whole-sidebar viewport and composes pagination with the edge fades', () => {
   const onScroll = jest.fn();
-  const tree = render(view({ content: history, onScroll, footer: <Text>Account</Text> }));
+  const tree = render(view({ content: history, onScroll, bottomToolbar: <Text>Account</Text> }));
   expect(tree.UNSAFE_getAllByType(ScrollView)).toHaveLength(1);
   const scroll = tree.getByTestId('nav-scroll');
   fireEvent.scroll(scroll, {

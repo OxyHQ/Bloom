@@ -1,12 +1,12 @@
 /** @jest-environment jsdom */
 import type React from 'react';
 import { act, useContext, useSyncExternalStore } from 'react';
-import { HeaderActionsHostContext } from '../page-header/context';
+import { ToolbarActionsHostContext } from '../top-toolbar/context';
 import { createRoot, type Root } from 'react-dom/client';
 jest.mock('react-native', () => ({ ...jest.requireActual('react-native-web') }));
-import { HeaderActions } from '../page-header/HeaderActions.web';
-import { PageHeader } from '../page-header/PageHeader';
-import type { HeaderAction } from '../page-header/types';
+import { ToolbarActions } from '../top-toolbar/ToolbarActions.web';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
+import type { ToolbarAction } from '../top-toolbar/types';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { RiSearchLine } from '../icons/remix/RiSearchLine';
 import { resetOverlayStack } from '../overlay/stack';
@@ -45,7 +45,7 @@ function layout(id: string, width: number) {
     element.__reactLayoutHandler?.({ nativeEvent: { layout: { x: 0, y: 0, width, height: 38 } } }),
   );
 }
-function measure(actions: readonly HeaderAction[]) {
+function measure(actions: readonly ToolbarAction[]) {
   for (const { id } of actions) {
     layout(`actions-measure-${id}-full`, 90);
     layout(`actions-measure-${id}-compact`, 34);
@@ -53,7 +53,7 @@ function measure(actions: readonly HeaderAction[]) {
   layout('actions-measure-overflow', 34);
   flush();
 }
-const action = (id: string, props: Partial<HeaderAction> = {}): HeaderAction => ({
+const action = (id: string, props: Partial<ToolbarAction> = {}): ToolbarAction => ({
   id,
   label: id,
   icon: RiSearchLine,
@@ -61,7 +61,7 @@ const action = (id: string, props: Partial<HeaderAction> = {}): HeaderAction => 
   ...props,
 });
 function hidden(id: string) {
-  return node(id).closest('[data-header-action-id]')?.getAttribute('aria-hidden') === 'true';
+  return node(id).closest('[data-toolbar-action-id]')?.getAttribute('aria-hidden') === 'true';
 }
 
 it.each(['start', 'end'] as const)(
@@ -73,11 +73,11 @@ it.each(['start', 'end'] as const)(
       action('close', { essential: true }),
     ];
     const render = () => (
-      <PageHeader
-        testID="header"
+      <TopToolbar
+        testID="top-toolbar"
         title="Document"
         actions={
-          <HeaderActions
+          <ToolbarActions
             testID="actions"
             actions={actions}
             persistentActions={<input data-testid="draft" defaultValue="saved" />}
@@ -87,7 +87,7 @@ it.each(['start', 'end'] as const)(
       />
     );
     mount(render());
-    layout('header', 900);
+    layout('top-toolbar', 900);
     measure(actions);
     const stop = node('actions-stop');
     const draft = node('draft') as HTMLInputElement;
@@ -95,14 +95,14 @@ it.each(['start', 'end'] as const)(
       placement === 'start',
     );
     draft.value = 'still editing';
-    layout('header', 240);
+    layout('top-toolbar', 240);
     flush();
     expect(hidden('actions-share')).toBe(true);
     expect(hidden('actions-stop')).toBe(false);
     expect(hidden('actions-close')).toBe(false);
     expect(node('actions-stop')).toBe(stop);
     expect(node('draft')).toBe(draft);
-    layout('header', 900);
+    layout('top-toolbar', 900);
     flush();
     expect(hidden('actions-share')).toBe(false);
     expect(draft.value).toBe('still editing');
@@ -111,24 +111,24 @@ it.each(['start', 'end'] as const)(
 
 it('moves keyboard focus to overflow when its inline action no longer fits', () => {
   const actions = [action('share'), action('stop', { essential: true })];
-  mount(<HeaderActions testID="actions" actions={actions} availableWidth={250} />);
+  mount(<ToolbarActions testID="actions" actions={actions} availableWidth={250} />);
   measure(actions);
   act(() => node('actions-share').focus());
   expect(document.activeElement).toBe(node('actions-share'));
-  mount(<HeaderActions testID="actions" actions={actions} availableWidth={70} />);
+  mount(<ToolbarActions testID="actions" actions={actions} availableWidth={70} />);
   expect(document.activeElement).toBe(node('actions-overflow'));
 });
 
-it('keeps an open overflow item mounted and actionable while the header grows', () => {
+it('keeps an open overflow item mounted and actionable while the top toolbar grows', () => {
   const press = jest.fn();
   const actions = [action('share', { onPress: press }), action('stop', { essential: true })];
-  mount(<HeaderActions testID="actions" actions={actions} availableWidth={70} />);
+  mount(<ToolbarActions testID="actions" actions={actions} availableWidth={70} />);
   measure(actions);
   act(() => node('actions-overflow').click());
   flush();
   const item = node('actions-menu-share');
   expect(item).toBeTruthy();
-  mount(<HeaderActions testID="actions" actions={actions} availableWidth={500} />);
+  mount(<ToolbarActions testID="actions" actions={actions} availableWidth={500} />);
   expect(node('actions-menu-share')).toBe(item);
   expect(hidden('actions-share')).toBe(true);
   act(() => item.click());
@@ -140,7 +140,7 @@ it('keeps an open overflow item mounted and actionable while the header grows', 
 it('announces busy/toggle state and prevents busy activation', () => {
   const press = jest.fn();
   const actions = [action('sync', { busy: true, essential: true, selected: true, onPress: press })];
-  mount(<HeaderActions testID="actions" actions={actions} availableWidth={200} />);
+  mount(<ToolbarActions testID="actions" actions={actions} availableWidth={200} />);
   measure(actions);
   const button = node('actions-sync');
   expect(button.getAttribute('aria-busy')).toBe('true');
@@ -151,11 +151,11 @@ it('announces busy/toggle state and prevents busy activation', () => {
 
 it('honors an explicit zero-width budget and recovers when its host grows', () => {
   const actions = [action('stop', { essential: true })];
-  mount(<HeaderActions testID="actions" availableWidth={0} actions={actions} />);
+  mount(<ToolbarActions testID="actions" availableWidth={0} actions={actions} />);
   measure(actions);
   expect(node('actions').style.maxWidth).toBe('0px');
   const stop = node('actions-stop');
-  mount(<HeaderActions testID="actions" availableWidth={90} actions={actions} />);
+  mount(<ToolbarActions testID="actions" availableWidth={90} actions={actions} />);
   expect(node('actions').style.maxWidth).toBe('90px');
   expect(node('actions-stop')).toBe(stop);
 });
@@ -165,17 +165,21 @@ it.each([
   [640, false, 608],
   [320, true, 288],
 ] as const)(
-  'reserves the actual header insets at width %s, compact %s',
+  'reserves the actual top toolbar insets at width %s, compact %s',
   (width, compact, expected) => {
     function Budget() {
-      const host = useContext(HeaderActionsHostContext)!;
+      const host = useContext(ToolbarActionsHostContext)!;
       const value = useSyncExternalStore(host.subscribe, host.getWidth, host.getWidth);
       return <span data-testid="budget">{value}</span>;
     }
     mount(
-      <PageHeader testID="header" density={compact ? 'compact' : 'default'} actions={<Budget />} />,
+      <TopToolbar
+        testID="top-toolbar"
+        density={compact ? 'compact' : 'default'}
+        actions={<Budget />}
+      />,
     );
-    layout('header', width);
+    layout('top-toolbar', width);
     expect(node('budget').textContent).toBe(String(expected));
   },
 );

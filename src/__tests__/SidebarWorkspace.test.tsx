@@ -1,5 +1,5 @@
 /**
- * A workspace app's sidebar: the team leading from the header with the person
+ * A workspace app's sidebar: the team leading from the top toolbar with the person
  * at the foot, rich menu rows, and a page tree — nested rows with icons,
  * collapsible sections with their states, and moves.
  */
@@ -83,26 +83,28 @@ describe('Sidebar teamPlacement', () => {
 
   it('keeps the account at the top and the team at the foot by default', () => {
     const screen = renderIn(<Sidebar account={ACCOUNT} team={TEAM} showThemeToggle={false} />);
-    const header = screen.getByTestId('sidebar-fixed-header');
-    expect(within(header).queryByTestId('sidebar-account')).toBeTruthy();
-    expect(within(header).queryByTestId('sidebar-team')).toBeNull();
+    const topToolbar = screen.getByTestId('sidebar-fixed-top-toolbar');
+    expect(within(topToolbar).queryByTestId('sidebar-account')).toBeTruthy();
+    expect(within(topToolbar).queryByTestId('sidebar-team')).toBeNull();
     expect(screen.getByTestId('sidebar-team')).toBeTruthy();
   });
 
   it('leads with the team switcher and moves the account to a card at the foot', () => {
     const screen = renderIn(
-      <Sidebar account={ACCOUNT} team={TEAM} teamPlacement="header" showThemeToggle={false} />,
+      <Sidebar account={ACCOUNT} team={TEAM} teamPlacement="topToolbar" showThemeToggle={false} />,
     );
-    const header = screen.getByTestId('sidebar-fixed-header');
-    expect(within(header).getByTestId('sidebar-team')).toBeTruthy();
-    expect(within(header).queryByTestId('sidebar-account')).toBeNull();
+    const topToolbar = screen.getByTestId('sidebar-fixed-top-toolbar');
+    expect(within(topToolbar).getByTestId('sidebar-team')).toBeTruthy();
+    expect(within(topToolbar).queryByTestId('sidebar-account')).toBeNull();
     // The card form draws the second line under the name.
     const card = screen.getByTestId('sidebar-account');
     expect(within(card).getByText('maya@oxy.so')).toBeTruthy();
   });
 
   it('offers the workspaces as a choice of one, with a description and a check on the current one', () => {
-    const screen = renderIn(<Sidebar team={TEAM} teamPlacement="header" showThemeToggle={false} />);
+    const screen = renderIn(
+      <Sidebar team={TEAM} teamPlacement="topToolbar" showThemeToggle={false} />,
+    );
     fireEvent.press(screen.getByTestId('sidebar-team'));
     const current = screen.getByTestId('sidebar-team-item-acme');
     const other = screen.getByTestId('sidebar-team-item-home');
@@ -121,7 +123,7 @@ describe('Sidebar teamPlacement', () => {
 
   it("heads the account card's menu with the account and paints a destructive row in the danger role", () => {
     const screen = renderIn(
-      <Sidebar account={ACCOUNT} team={TEAM} teamPlacement="header" showThemeToggle={false} />,
+      <Sidebar account={ACCOUNT} team={TEAM} teamPlacement="topToolbar" showThemeToggle={false} />,
     );
     fireEvent.press(screen.getByTestId('sidebar-account'));
     const menu = screen.getByTestId('sidebar-account-menu');

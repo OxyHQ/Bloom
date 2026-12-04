@@ -7,7 +7,7 @@ import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { Screen, ScreenScrollView, useScreenViewport, useScreenVisible } from '../screen';
 import { BloomProvider } from '../provider';
 import { TabPagesHost } from '../tab-pager/expo-router/TabPagesHost';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { useScreen } from '../screen/context';
 import { AppShellRegionContext, type AppShellRegionValue } from '../layout/app-shell-region';
 import { useSharedValue } from 'react-native-reanimated';
@@ -48,15 +48,15 @@ it('declares local chrome once, and overlay headers reserve no content inset', (
       <Screen
         scroll="auto"
         testID="screen"
-        headerPlacement={overlay ? 'overlay' : 'inset'}
-        header={<View />}
+        topToolbarPlacement={overlay ? 'overlay' : 'inset'}
+        topToolbar={<View />}
         bottomBar={<View />}
       >
         <Probe />
       </Screen>,
     );
   const tree = render(ui(false));
-  fireEvent(tree.getByTestId('screen-header'), 'layout', {
+  fireEvent(tree.getByTestId('screen-top-toolbar'), 'layout', {
     nativeEvent: { layout: { height: 72 } },
   });
   fireEvent(tree.getByTestId('screen-bottom'), 'layout', {
@@ -87,7 +87,7 @@ it('lets a content-sized surface retain intrinsic height without replacing its s
         <Screen
           testID="intrinsic"
           scroll="auto"
-          header={<View />}
+          topToolbar={<View />}
           bottomBar={<View />}
           contentClearance={0}
         >
@@ -98,7 +98,7 @@ it('lets a content-sized surface retain intrinsic height without replacing its s
       </ScreenScope>,
     );
   const tree = render(draw('content'));
-  fireEvent(tree.getByTestId('intrinsic-header'), 'layout', {
+  fireEvent(tree.getByTestId('intrinsic-top-toolbar'), 'layout', {
     nativeEvent: { layout: { height: 48 } },
   });
   fireEvent(tree.getByTestId('intrinsic-bottom'), 'layout', {
@@ -280,10 +280,10 @@ it('shares the host owner with route hooks above Screen without adding a scrolle
   expect(inside!.scrollRef).toBe(before!);
 });
 
-it('composes host history and actions into the screen header without duplicate back controls', () => {
-  // `docs/page-header.mdx`: an explicit `onBack` takes priority over the panel
+it('composes host history and actions into the screen top toolbar without duplicate back controls', () => {
+  // `docs/top-toolbar.mdx`: an explicit `onBack` takes priority over the panel
   // navigation adapter and stays enabled at the history root; without one the
-  // header uses panel Back only when that history can go back.
+  // top toolbar uses panel Back only when that history can go back.
   const back = jest.fn();
   const forward = jest.fn();
   const routeBack = jest.fn();
@@ -293,15 +293,15 @@ it('composes host history and actions into the screen header without duplicate b
         value={{
           active: true,
           kind: 'element',
-          headerActions: <View testID="source-action" />,
+          toolbarActions: <View testID="source-action" />,
           navigation: { canGoBack, canGoForward, back, forward },
         }}
       >
         <Screen
           scroll="auto"
-          header={
-            <PageHeader
-              testID="route-header"
+          topToolbar={
+            <TopToolbar
+              testID="route-top-toolbar"
               title="Profile"
               onBack={onBack}
               actions={<View testID="route-action" />}
@@ -313,29 +313,29 @@ it('composes host history and actions into the screen header without duplicate b
       </ScreenHostContext.Provider>,
     );
   const tree = render(ui(true, true));
-  expect(tree.getAllByTestId('route-header-back')).toHaveLength(1);
+  expect(tree.getAllByTestId('route-top-toolbar-back')).toHaveLength(1);
   expect(tree.getByTestId('source-action')).toBeTruthy();
   expect(tree.getByTestId('route-action')).toBeTruthy();
-  fireEvent.press(tree.getByTestId('route-header-back'));
+  fireEvent.press(tree.getByTestId('route-top-toolbar-back'));
   expect(back).toHaveBeenCalledTimes(1);
-  expect(tree.queryByTestId('route-header-forward')).toBeNull();
+  expect(tree.queryByTestId('route-top-toolbar-forward')).toBeNull();
   tree.rerender(ui(false, false));
-  expect(tree.queryByTestId('route-header-back')).toBeNull();
+  expect(tree.queryByTestId('route-top-toolbar-back')).toBeNull();
 
   // The route's own back wins, once, and still shows at the history root.
   tree.rerender(ui(true, false, routeBack));
-  expect(tree.getAllByTestId('route-header-back')).toHaveLength(1);
-  fireEvent.press(tree.getByTestId('route-header-back'));
+  expect(tree.getAllByTestId('route-top-toolbar-back')).toHaveLength(1);
+  fireEvent.press(tree.getByTestId('route-top-toolbar-back'));
   expect(routeBack).toHaveBeenCalledTimes(1);
   expect(back).toHaveBeenCalledTimes(1);
   tree.rerender(ui(false, false, routeBack));
-  expect(tree.getAllByTestId('route-header-back')).toHaveLength(1);
+  expect(tree.getAllByTestId('route-top-toolbar-back')).toHaveLength(1);
 });
 
-it("offers the app's route Back on route screens, not on root pages, overlays or a declined header", () => {
+it("offers the app's route Back on route screens, not on root pages, overlays or a declined top toolbar", () => {
   const back = jest.fn();
   const screen = (testID: string, onBack?: null) => (
-    <Screen scroll="auto" header={<PageHeader testID={testID} title="Post" onBack={onBack} />}>
+    <Screen scroll="auto" topToolbar={<TopToolbar testID={testID} title="Post" onBack={onBack} />}>
       <View />
     </Screen>
   );
@@ -417,23 +417,29 @@ it('declares and releases its color recipe on its own host without replacing con
   expect(release).toHaveBeenCalledTimes(2);
 });
 
-it('pins document footer chrome above the framed panel bottom inset', () => {
+it('pins document bottom toolbar chrome above the framed panel bottom inset', () => {
   const tree = render(
-    wrap(<Screen scroll="auto" testID="framed-footer" bottomBar={<View />} />, 'document'),
+    wrap(<Screen scroll="auto" testID="framed-bottom-toolbar" bottomBar={<View />} />, 'document'),
   );
-  expect(resolvedStyle(tree.getByTestId('framed-footer-bottom').props.style)).toMatchObject({
-    position: 'sticky',
-    bottom: 8,
-  });
+  expect(resolvedStyle(tree.getByTestId('framed-bottom-toolbar-bottom').props.style)).toMatchObject(
+    {
+      position: 'sticky',
+      bottom: 8,
+    },
+  );
 });
 
-it('stacks host and route footers once and clears their combined measured height', () => {
+it('stacks host and route bottom toolbars once and clears their combined measured height', () => {
   const tree = render(
     wrap(
       <ScreenHostContext.Provider
-        value={{ active: true, kind: 'element', bottomBar: <View testID="host-footer" /> }}
+        value={{ active: true, kind: 'element', bottomBar: <View testID="host-bottom-toolbar" /> }}
       >
-        <Screen scroll="auto" testID="footer-route" bottomBar={<View testID="route-footer" />}>
+        <Screen
+          scroll="auto"
+          testID="bottom-toolbar-route"
+          bottomBar={<View testID="route-bottom-toolbar" />}
+        >
           <Screen scroll="auto" testID="nested-route">
             <View />
           </Screen>
@@ -441,18 +447,20 @@ it('stacks host and route footers once and clears their combined measured height
       </ScreenHostContext.Provider>,
     ),
   );
-  expect(tree.getAllByTestId('host-footer')).toHaveLength(1);
-  expect(tree.getByTestId('route-footer')).toBeTruthy();
+  expect(tree.getAllByTestId('host-bottom-toolbar')).toHaveLength(1);
+  expect(tree.getByTestId('route-bottom-toolbar')).toBeTruthy();
   expect(tree.queryByTestId('nested-route-bottom')).toBeNull();
-  fireEvent(tree.getByTestId('footer-route-bottom'), 'layout', {
+  fireEvent(tree.getByTestId('bottom-toolbar-route-bottom'), 'layout', {
     nativeEvent: { layout: { height: 140 } },
   });
-  expect(resolvedStyle(tree.getByTestId('footer-route-scroll-content').props.style)).toMatchObject({
+  expect(
+    resolvedStyle(tree.getByTestId('bottom-toolbar-route-scroll-content').props.style),
+  ).toMatchObject({
     paddingBottom: 156,
   });
 });
 
-it('does not grow primary action height when the host footer is measured', () => {
+it('does not grow primary action height when the host bottom toolbar is measured', () => {
   const tree = render(
     wrap(
       <ScreenHostContext.Provider value={{ active: true, kind: 'element', bottomBar: <View /> }}>
@@ -496,7 +504,7 @@ it.each(['document', 'bounded'] as const)(
     }
     const draw = (scroll?: 'auto' | 'content' | 'none') =>
       wrap(
-        <Screen scroll={scroll} testID="default-owner" header={<View />}>
+        <Screen scroll={scroll} testID="default-owner" topToolbar={<View />}>
           <Probe />
         </Screen>,
         flow,

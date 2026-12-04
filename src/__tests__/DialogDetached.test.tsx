@@ -69,7 +69,7 @@ it('retains the detached surface and input while the public frame changes', () =
 });
 
 it.each(['bottom', 'center', 'left'] as const)(
-  'keeps a fixed footer outside the %s scroll body',
+  'keeps a fixed bottom toolbar outside the %s scroll body',
   (placement) => {
     const view = render(
       <Dialog open placement={placement} detached footer={<Text>Fixed footer</Text>}>

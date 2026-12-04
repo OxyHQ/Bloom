@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-jest.mock('../page-header/EdgeScrim', () => ({ EdgeScrim: () => null }));
+jest.mock('../top-toolbar/EdgeScrim', () => ({ EdgeScrim: () => null }));
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 jest.mock('react-native-reanimated', () => {
   const base = jest.requireActual('../../__mocks__/react-native-reanimated');

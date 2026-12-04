@@ -18,13 +18,13 @@ import {
   DEMO_TEAM,
 } from '../sidebar/Sidebar.stories';
 import { useTheme } from '../theme/use-theme';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { Screen, ScreenScrollView } from '../screen';
 import { Text } from '../typography';
 import { AiChatUserMessage } from '../ai-chat';
 import {
   AppShell,
-  AppShellHeader,
+  AppShellTopToolbar,
   AppShellPanel,
   AppShellPanels,
   useAppShellPanel,
@@ -69,7 +69,7 @@ function Placeholder({ height }: { height: number }) {
   );
 }
 
-/** The dashboard header trail: team, member, page. */
+/** The dashboard top toolbar trail: team, member, page. */
 function Trail() {
   return (
     <Breadcrumb>
@@ -193,12 +193,12 @@ export const Rail: Story = {
   render: () => <Shell rail />,
 };
 
-export const Header: Story = {
+export const ShellTopToolbar: Story = {
   parameters: { controls: { disable: true } },
   render: () => (
     <View style={{ maxWidth: '100%', width: 900 }}>
-      <AppShellHeader
-        testID="header"
+      <AppShellTopToolbar
+        testID="top-toolbar"
         title="Welcome Maya"
         breadcrumb={<Trail />}
         actions={<Actions />}
@@ -278,7 +278,7 @@ export const Panels: Story = {
         variant="feed"
         panels
         scroll="page"
-        header={null}
+        topToolbar={null}
         drawer="reveal"
         gutter={8}
         navigationGap={8}
@@ -323,7 +323,7 @@ export const JoinedPanels: Story = {
       testID="joined-shell"
       panels
       scroll="fixed"
-      header={null}
+      topToolbar={null}
       contentMaxWidth="none"
       sidebar={{ items: DEMO_RAIL_NAV, variant: 'rail' }}
     >
@@ -362,7 +362,7 @@ export const IconOnlyRail: Story = {
     <AppShell
       testID="icon-rail-shell"
       scroll="document"
-      header={null}
+      topToolbar={null}
       gutter={8}
       navFrom={0}
       contentMaxWidth="none"
@@ -453,7 +453,10 @@ export const ScreenPages: Story = {
         sidebar={{ items: DEMO_NAV }}
       >
         <AppShellPanel>
-          <Screen documentScroll header={<PageHeader title={`Pages: ${pages}`} safeArea={false} />}>
+          <Screen
+            documentScroll
+            topToolbar={<TopToolbar title={`Pages: ${pages}`} safeArea={false} />}
+          >
             <ScreenScrollView
               contentContainerStyle={{ padding: 16, gap: 12 }}
               onEndReached={() => setPages((count) => Math.min(count + 1, 4))}
@@ -481,7 +484,7 @@ function DeckPage({ column }: { column: string }) {
     <Screen
       scroll="auto"
       testID={`modular-deck-panels-${column}-scroll`}
-      header={<PageHeader title={`${column}: ${navigation.entry.name}`} />}
+      topToolbar={<TopToolbar title={`${column}: ${navigation.entry.name}`} />}
       bottomBar={
         <View style={{ padding: 12 }}>
           <Text>{column} workspace actions</Text>
@@ -504,7 +507,7 @@ function DeckPage({ column }: { column: string }) {
     </Screen>
   );
 }
-function DeckHeader({ column }: { column: string }) {
+function DeckTopToolbar({ column }: { column: string }) {
   const navigation = usePanelNavigation();
   return (
     <View style={{ padding: 12, flexDirection: 'row', gap: 8 }}>
@@ -560,7 +563,7 @@ export const ModularDeck: Story = {
             maxWidth: 520,
             resizable: true,
             scroll: 'content',
-            headerActions: <DeckHeader column={id} />,
+            toolbarActions: <DeckTopToolbar column={id} />,
             navigation: {
               initialEntries: [{ key: 'home', name: 'Home' }],
               render: () => <DeckPage column={id} />,
@@ -620,7 +623,7 @@ export const BoundedChrome: Story = {
   render: () => (
     <AppShell
       testID="bounded-chrome"
-      header={null}
+      topToolbar={null}
       drawer="reveal"
       contentMaxWidth="none"
       sidebar={{ items: [{ key: 'inbox', label: 'Inbox', icon: RiHomeLine }] }}
@@ -845,15 +848,15 @@ function ContinuousWorkspaceDemo() {
             width: deck ? 390 : 620,
             bottomBar: (
               <View style={{ padding: 16 }}>
-                <Text>Panel footer stays with this page</Text>
+                <Text>Panel bottom toolbar stays with this page</Text>
               </View>
             ),
             content: (
               <Screen
                 scroll="auto"
                 testID="continuous-screen"
-                header={
-                  <PageHeader
+                topToolbar={
+                  <TopToolbar
                     title="Reading workspace"
                     actions={
                       <Button testID="continuous-toggle" onPress={() => setDeck((value) => !value)}>
@@ -897,12 +900,12 @@ export const BoundedRevealPanels: Story = {
       safeArea
       drawer="reveal"
       scroll="fixed"
-      header={null}
+      topToolbar={null}
       contentMaxWidth="none"
       gutter={8}
       sidebar={{
         secondaryItems: DEMO_SECONDARY,
-        footer: <Button>Account</Button>,
+        bottomToolbar: <Button>Account</Button>,
         items: Array.from({ length: 40 }, (_, index) => ({
           key: `mailbox-${index}`,
           label: `Mailbox ${index}`,
@@ -940,7 +943,7 @@ export const FluidSplitWorkspace: Story = {
     <AppShell
       contentMaxWidth="none"
       drawer="reveal"
-      header={null}
+      topToolbar={null}
       gutter={12}
       sidebar={{ items: DEMO_NAV }}
       panelLayout={{
@@ -975,7 +978,7 @@ function ProportionalSplitDemo() {
   return (
     <AppShell
       contentMaxWidth="none"
-      header={null}
+      topToolbar={null}
       gutter={7}
       scroll="fixed"
       panelLayout={{
@@ -1042,7 +1045,7 @@ function DropZonesDemo() {
   return (
     <AppShell
       contentMaxWidth="none"
-      header={null}
+      topToolbar={null}
       gutter={7}
       scroll="fixed"
       panelLayout={{

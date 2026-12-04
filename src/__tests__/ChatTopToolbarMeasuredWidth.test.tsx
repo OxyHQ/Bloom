@@ -1,6 +1,6 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 
-import { ChatHeader } from '../chat-screen/ChatHeader';
+import { ChatTopToolbar } from '../chat-screen/ChatTopToolbar';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import { mockWindowSize } from './support/window-size';
 
@@ -12,37 +12,37 @@ jest.mock('../chat-screen/shared', () => ({
   },
 }));
 
-describe('ChatHeader measured width', () => {
+describe('ChatTopToolbar measured width', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  it('uses the header host width and switches back after a resize on web', () => {
+  it('uses the top toolbar host width and switches back after a resize on web', () => {
     mockIsNative = false;
     mockWindowSize({ width: 1440, height: 900, scale: 1, fontScale: 1 });
     const screen = render(
       <BloomThemeProvider mode="light" colorPreset="teal">
-        <ChatHeader title="Ana" onPressBack={() => {}} testID="header" />
+        <ChatTopToolbar title="Ana" onPressBack={() => {}} testID="top-toolbar" />
       </BloomThemeProvider>,
     );
-    const header = screen.getByTestId('header-measure');
-    expect(screen.queryByTestId('header-back')).toBeNull();
+    const topToolbar = screen.getByTestId('top-toolbar-measure');
+    expect(screen.queryByTestId('top-toolbar-back')).toBeNull();
 
     act(() => {
-      fireEvent(header, 'layout', {
+      fireEvent(topToolbar, 'layout', {
         nativeEvent: { layout: { x: 0, y: 0, width: 640, height: 60 } },
       });
     });
 
-    expect(screen.getByTestId('header-back')).toBeTruthy();
+    expect(screen.getByTestId('top-toolbar-back')).toBeTruthy();
 
     act(() => {
-      fireEvent(header, 'layout', {
+      fireEvent(topToolbar, 'layout', {
         nativeEvent: { layout: { x: 0, y: 0, width: 1280, height: 60 } },
       });
     });
 
-    expect(screen.queryByTestId('header-back')).toBeNull();
+    expect(screen.queryByTestId('top-toolbar-back')).toBeNull();
   });
 
   it('shares the identity and secondary row without losing status precedence or selection mode', () => {
@@ -52,32 +52,32 @@ describe('ChatHeader measured width', () => {
       status: 'Online',
       typingLabel: 'Ana is typing',
       connectingLabel: 'Reconnecting',
-      onPressHeader: openProfile,
+      onPressTopToolbar: openProfile,
       titleAlign: 'center' as const,
       titleLayout: 'stacked' as const,
       titleAppearance: 'capsule' as const,
       showBack: true,
       onPressBack: jest.fn(),
       backCount: 23,
-      testID: 'header',
+      testID: 'top-toolbar',
     };
     const screen = render(
       <BloomThemeProvider mode="light">
-        <ChatHeader {...props} connecting />
+        <ChatTopToolbar {...props} connecting />
       </BloomThemeProvider>,
     );
     expect(screen.getByText('Reconnecting')).toBeTruthy();
     expect(screen.queryByText('Ana is typing')).toBeNull();
     expect(screen.queryByText('Online')).toBeNull();
-    fireEvent.press(screen.getByTestId('header-identity'));
+    fireEvent.press(screen.getByTestId('top-toolbar-identity'));
     expect(openProfile).toHaveBeenCalledTimes(1);
     expect(screen.getByText('23')).toBeTruthy();
     screen.rerender(
       <BloomThemeProvider mode="light">
-        <ChatHeader {...props} selectionCount={2} />
+        <ChatTopToolbar {...props} selectionCount={2} />
       </BloomThemeProvider>,
     );
-    expect(screen.queryByTestId('header-identity')).toBeNull();
+    expect(screen.queryByTestId('top-toolbar-identity')).toBeNull();
     expect(screen.queryByText('23')).toBeNull();
     expect(screen.queryByText('Ana is typing')).toBeNull();
     expect(screen.getByText('2 selected')).toBeTruthy();
@@ -88,16 +88,16 @@ describe('ChatHeader measured width', () => {
     mockWindowSize({ width: 1440, height: 900, scale: 1, fontScale: 1 });
     const screen = render(
       <BloomThemeProvider mode="light" colorPreset="teal">
-        <ChatHeader title="Ana" onPressBack={() => {}} testID="header" />
+        <ChatTopToolbar title="Ana" onPressBack={() => {}} testID="top-toolbar" />
       </BloomThemeProvider>,
     );
 
     act(() => {
-      fireEvent(screen.getByTestId('header-measure'), 'layout', {
+      fireEvent(screen.getByTestId('top-toolbar-measure'), 'layout', {
         nativeEvent: { layout: { x: 0, y: 0, width: 1280, height: 60 } },
       });
     });
 
-    expect(screen.getByTestId('header-back')).toBeTruthy();
+    expect(screen.getByTestId('top-toolbar-back')).toBeTruthy();
   });
 });

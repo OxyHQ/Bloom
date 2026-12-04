@@ -328,7 +328,7 @@ export const OptionsInASheet: Story = {
     const { value, onValueChange } = useOptionState();
     const [quantity, setQuantity] = useState(1);
     return (
-      <AppShell header={null} scroll="fixed" contentMaxWidth="none">
+      <AppShell topToolbar={null} scroll="fixed" contentMaxWidth="none">
         <BottomSheet open onDismiss={fn().mockName('onDismiss')}>
           <View style={{ padding: 16, paddingBottom: 32 }}>
             <MenuItemOptions

@@ -37,7 +37,7 @@ function ui(
           testID="shell"
           variant="feed"
           scroll="fixed"
-          header={null}
+          topToolbar={null}
           contentMaxWidth="none"
           panelLayout={{
             mode: 'split',

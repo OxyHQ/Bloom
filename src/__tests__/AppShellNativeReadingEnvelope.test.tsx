@@ -46,7 +46,7 @@ describe.each([
               variant="feed"
               scroll="page"
               drawer="reveal"
-              header={null}
+              topToolbar={null}
               {...props}
             >
               <View testID="page" style={{ flex: 1 }} />
@@ -76,7 +76,7 @@ it.each([360, 412])('a feed shell with a 620-wide main panel fits a %i phone', (
           variant="feed"
           scroll="page"
           drawer="reveal"
-          header={null}
+          topToolbar={null}
           navigationAlign="content"
           navigationGap={0}
           gutter={8}

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { AppShell } from '../app-shell';
 import { Button } from '../button';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { Screen, ScreenScrollView } from '../screen';
 import { Text } from '../typography';
 import {
@@ -24,8 +24,8 @@ function RouteLayout() {
   return (
     <Screen
       scroll="auto"
-      header={
-        <PageHeader
+      topToolbar={
+        <TopToolbar
           title={router?.pathname ?? 'Panel'}
           onBack={router?.canGoBack() ? router.back : undefined}
         />
@@ -59,7 +59,7 @@ function Post() {
   return (
     <>
       <Text variant="title-2-medium">Post {router?.params.id}</Text>
-      <Text>This route renders inside the same column and shared screen header.</Text>
+      <Text>This route renders inside the same column and shared screen top toolbar.</Text>
       <Button onPress={() => router?.push('/profiles/alex')}>View author</Button>
     </>
   );

@@ -294,8 +294,8 @@ describe('AgentChatActions', () => {
     });
     expect(onShare).toHaveBeenCalledWith('You: hi');
     expect(getByLabelText('Transcript copied')).toBeTruthy();
-    // The actions are a group that takes its region's material: outside a floating header it is a
-    // capsule of the content, at the content size (in a floating header's actions it floats, 44).
+    // The actions are a group that takes its region's material: outside a floating top toolbar it is a
+    // capsule of the content, at the content size (in a floating top toolbar's actions it floats, 44).
     expect(resolvedStyle(getByTestId('a-share').props.style)).toMatchObject({
       width: 36,
       height: 36,
@@ -438,16 +438,16 @@ describe('AgentChatHistory', () => {
     expect(getByTestId('h-export').props.accessibilityState).toMatchObject({ disabled: true });
   });
 
-  it('draws the footer rule as a top border in separator-border', () => {
+  it('draws the bottom toolbar rule as a top border in separator-border', () => {
     const theme = buildTheme('teal', 'dark');
     const { getByTestId } = renderIn(
       <AgentChatHistory testID="h" threads={THREADS} onExport={jest.fn()} />,
       'dark',
     );
-    let footer = getByTestId('h-export');
-    while (footer && resolvedStyle(footer.props.style)?.borderTopWidth === undefined)
-      footer = footer.parent!;
-    expect(resolvedStyle(footer.props.style)).toMatchObject({
+    let bottomToolbar = getByTestId('h-export');
+    while (bottomToolbar && resolvedStyle(bottomToolbar.props.style)?.borderTopWidth === undefined)
+      bottomToolbar = bottomToolbar.parent!;
+    expect(resolvedStyle(bottomToolbar.props.style)).toMatchObject({
       borderTopWidth: 1,
       borderTopColor: resolveAgentChatPalette(theme).separator,
       paddingTop: 12,
@@ -511,7 +511,7 @@ describe('AgentChat', () => {
     ).toBe('alert');
   });
 
-  it('trims the composer text, refuses while busy, and titles the header from the active thread', () => {
+  it('trims the composer text, refuses while busy, and titles the top toolbar from the active thread', () => {
     const onSubmit = jest.fn();
     const { getByTestId, getByLabelText, rerender } = renderIn(
       <AgentChat
@@ -524,7 +524,7 @@ describe('AgentChat', () => {
       />,
     );
     expect(
-      within(getByTestId('chat-header')).getByText('Names', { includeHiddenElements: true }),
+      within(getByTestId('chat-top-toolbar')).getByText('Names', { includeHiddenElements: true }),
     ).toBeTruthy();
     fireEvent.changeText(getByTestId('chat-composer-pill-input'), '  more please ');
     pressHost(getByLabelText('Send message'));
@@ -536,7 +536,7 @@ describe('AgentChat', () => {
         <AgentChat testID="chat" messages={MESSAGES} status="streaming" onSubmit={onSubmit} />
       </BloomThemeProvider>,
     );
-    expect(getByTestId('chat-header')).toBeTruthy();
+    expect(getByTestId('chat-top-toolbar')).toBeTruthy();
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 

@@ -8,8 +8,8 @@ import {
   useScrollMetricsValue,
   type ScrollMetrics,
 } from '../layout/scroll-metrics';
-import { PageHeader } from '../page-header';
-import { PageFooter } from '../page-footer';
+import { TopToolbar } from '../top-toolbar';
+import { BottomToolbar } from '../bottom-toolbar';
 import { resolvedStyle } from './support/rendered-style';
 
 function layout(view: ReturnType<typeof render>, id: string, height: number) {
@@ -91,21 +91,21 @@ it('coordinates header and footer endpoints, while keeping default and explicit 
     // The Jest animation mock evaluates on render; this only drives the test clock.
     return (
       <>
-        <PageHeader
+        <TopToolbar
           testID="header"
           scrimColor="#ffffff"
           title={String(revision)}
           scrim="auto"
           safeArea={false}
         />
-        <PageFooter
+        <BottomToolbar
           testID="footer"
           scrim="auto"
           safeArea={false}
           style={{ opacity: revision >= 0 ? 1 : 0 }}
         />
-        <PageFooter testID="always" />
-        <PageFooter testID="none" scrim="none" />
+        <BottomToolbar testID="always" />
+        <BottomToolbar testID="none" scrim="none" />
       </>
     );
   }

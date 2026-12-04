@@ -6,7 +6,7 @@ jest.mock('react-native', () => ({
   ...jest.requireActual('react-native-web'),
   useWindowDimensions: () => ({ width: 1600, height: 900, scale: 1, fontScale: 1 }),
 }));
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { SearchPresentationContext } from '../search/context';
 import { BloomScope } from '../appearance';
 import { ScreenScope } from '../layout/screen-scope';
@@ -39,15 +39,17 @@ function mount(children: React.ReactNode) {
   act(() => root.render(<BloomThemeProvider fonts={false}>{children}</BloomThemeProvider>));
   flush();
 }
-function headerLayout(width: number) {
-  const header = document.querySelector('[data-testid="header"]') as HTMLElement & {
+function topToolbarLayout(width: number) {
+  const topToolbar = document.querySelector('[data-testid="top-toolbar"]') as HTMLElement & {
     __reactLayoutHandler?: (event: {
       nativeEvent: { layout: { x: number; y: number; width: number; height: number } };
     }) => void;
   };
-  expect(typeof header.__reactLayoutHandler).toBe('function');
+  expect(typeof topToolbar.__reactLayoutHandler).toBe('function');
   act(() =>
-    header.__reactLayoutHandler?.({ nativeEvent: { layout: { x: 0, y: 0, width, height: 56 } } }),
+    topToolbar.__reactLayoutHandler?.({
+      nativeEvent: { layout: { x: 0, y: 0, width, height: 56 } },
+    }),
   );
   flush();
 }
@@ -56,23 +58,23 @@ it('uses its own 639/640 boundary and does not publish each resized pixel', () =
   const actions = jest.fn(({ compact }: { compact: boolean }) => (
     <span>{compact ? 'Compact' : 'Full'}</span>
   ));
-  mount(<PageHeader testID="header" title="Page" actions={actions} />);
+  mount(<TopToolbar testID="top-toolbar" title="Page" actions={actions} />);
   expect(actions.mock.calls[actions.mock.calls.length - 1]?.[0]).toEqual({
     compact: true,
     spacious: false,
   });
-  headerLayout(639);
+  topToolbarLayout(639);
   actions.mockClear();
-  headerLayout(638);
-  headerLayout(400);
+  topToolbarLayout(638);
+  topToolbarLayout(400);
   expect(actions).not.toHaveBeenCalled();
-  headerLayout(640);
+  topToolbarLayout(640);
   expect(actions).toHaveBeenCalledTimes(1);
   expect(actions).toHaveBeenLastCalledWith({ compact: false, spacious: false });
-  headerLayout(641);
-  headerLayout(1000);
+  topToolbarLayout(641);
+  topToolbarLayout(1000);
   expect(actions).toHaveBeenCalledTimes(1);
-  headerLayout(639);
+  topToolbarLayout(639);
   expect(actions).toHaveBeenCalledTimes(2);
   expect(actions).toHaveBeenLastCalledWith({ compact: true, spacious: false });
 });
@@ -98,8 +100,8 @@ it('preserves an open action dialog and its edited input across compact transiti
     );
   }
   mount(
-    <PageHeader
-      testID="header"
+    <TopToolbar
+      testID="top-toolbar"
       title="Page"
       actions={({ compact }) => (
         <>
@@ -109,7 +111,7 @@ it('preserves an open action dialog and its edited input across compact transiti
       )}
     />,
   );
-  headerLayout(1000);
+  topToolbarLayout(1000);
   const button = document.querySelector('[aria-label="Share page"]') as HTMLElement;
   act(() => button.click());
   flush();
@@ -117,8 +119,8 @@ it('preserves an open action dialog and its edited input across compact transiti
   const input = document.querySelector('[aria-label="Recipient"]') as HTMLInputElement;
   expect(dialog).not.toBeNull();
   input.value = 'person@example.test';
-  headerLayout(320);
-  headerLayout(640);
+  topToolbarLayout(320);
+  topToolbarLayout(640);
   expect(document.querySelector('[role="dialog"]')).toBe(dialog);
   expect(document.querySelector('[aria-label="Recipient"]')).toBe(input);
   expect(input.value).toBe('person@example.test');
@@ -129,9 +131,9 @@ it('preserves an open action dialog and its edited input across compact transiti
 it('uses compact navigation actions without changing size or leaking density into overlays', () => {
   mount(
     <BloomScope size="md">
-      <PageHeader
+      <TopToolbar
         presentation="navigation"
-        testID="header"
+        testID="top-toolbar"
         title="Current page"
         actions={
           <>
@@ -163,7 +165,7 @@ it('uses compact navigation actions without changing size or leaking density int
   expect(style('explicit-action').height).toBe('32px');
   for (const id of ['normal-action', 'overlay-action', 'screen-action', 'outside-action'])
     expect(style(id).height).toBe('36px');
-  expect(style('header-actions').gap).toBe('2px');
+  expect(style('top-toolbar-actions').gap).toBe('2px');
 });
 
 it('expands mounted navigation actions for a coarse pointer while retaining normal md typography', () => {
@@ -181,7 +183,7 @@ it('expands mounted navigation actions for a coarse pointer while retaining norm
   window.matchMedia = () => query;
   try {
     mount(
-      <PageHeader
+      <TopToolbar
         presentation="navigation"
         actions={<Button testID="touch-action">Share</Button>}
       />,
@@ -201,17 +203,17 @@ it('expands mounted navigation actions for a coarse pointer while retaining norm
 
 it('publishes spacious only across its own 1279/1280 threshold', () => {
   const actions = jest.fn(() => <span>Actions</span>);
-  mount(<PageHeader testID="header" title="Page" actions={actions} />);
-  headerLayout(1279);
+  mount(<TopToolbar testID="top-toolbar" title="Page" actions={actions} />);
+  topToolbarLayout(1279);
   actions.mockClear();
-  headerLayout(1278);
+  topToolbarLayout(1278);
   expect(actions).not.toHaveBeenCalled();
-  headerLayout(1280);
+  topToolbarLayout(1280);
   expect(actions).toHaveBeenLastCalledWith({ compact: false, spacious: true });
   actions.mockClear();
-  headerLayout(1600);
+  topToolbarLayout(1600);
   expect(actions).not.toHaveBeenCalled();
-  headerLayout(1279);
+  topToolbarLayout(1279);
   expect(actions).toHaveBeenLastCalledWith({ compact: false, spacious: false });
 });
 
@@ -226,8 +228,8 @@ it('keeps search actions reachable while compact search replaces ordinary action
     return <input aria-label="Search files" />;
   }
   mount(
-    <PageHeader
-      testID="header"
+    <TopToolbar
+      testID="top-toolbar"
       title="Files"
       search={<ActiveSearch />}
       actions={<Button testID="ordinary-action">Share</Button>}
@@ -238,7 +240,7 @@ it('keeps search actions reachable while compact search replaces ordinary action
       }
     />,
   );
-  headerLayout(360);
+  topToolbarLayout(360);
   const hiddenByLayout = (element: HTMLElement) => {
     let node: HTMLElement | null = element;
     while (node) {
@@ -275,7 +277,7 @@ it('measures leading controls in the browser resize delivery, outside a navigati
   const rect = jest.spyOn(Element.prototype, 'getBoundingClientRect');
   try {
     mount(
-      <PageHeader
+      <TopToolbar
         scrim="none"
         title="Conversations"
         titleAlign="start"
@@ -283,7 +285,7 @@ it('measures leading controls in the browser resize delivery, outside a navigati
       />,
     );
     const first = container.querySelector(
-      '[data-bloom-page-header-start] > :not([data-bloom-page-header-title-block])',
+      '[data-bloom-top-toolbar-start] > :not([data-bloom-top-toolbar-title-block])',
     )!;
     expect(first).toBeTruthy();
     expect(observed.has(first)).toBe(true);

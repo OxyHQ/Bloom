@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { ContentPanel } from './index';
 import { Text } from '../typography';
 import { Divider } from '../divider';
@@ -99,7 +99,7 @@ export const ExternalHeaderBoundedShell: Story = {
   },
   render: (args) => (
     <View style={{ maxWidth: '100%', width: 720, height: 480, flexDirection: 'column' }}>
-      <PageHeader title="External header (outside the panel)" onBack={null} safeArea={false} />
+      <TopToolbar title="External header (outside the panel)" onBack={null} safeArea={false} />
       <View style={{ flex: 1 }}>
         <ContentPanel {...args}>
           <Body />

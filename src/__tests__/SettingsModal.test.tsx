@@ -114,21 +114,21 @@ describe('SettingsModal shell', () => {
     expect(rail).toMatchObject({ width: 274, borderRightWidth: 1 });
     const railContent = resolvedStyle(getByTestId('settings-rail').props.contentContainerStyle);
     expect(railContent).toMatchObject({ padding: 10, gap: 20 });
-    expect(getByTestId('settings-header')).toBeTruthy();
+    expect(getByTestId('settings-top-toolbar')).toBeTruthy();
   });
 
-  it('composes one shared header alongside its Screen-owned scroll content', () => {
+  it('composes one shared top toolbar alongside its Screen-owned scroll content', () => {
     const { getByTestId, queryByTestId } = renderWithTheme(<Controlled />);
     flush();
-    expect(resolvedStyle(getByTestId('settings-header').props.style).paddingTop).toBe(0);
-    expect(getByTestId('settings-header-title').props['aria-level']).toBe(2);
-    expect(getByTestId('settings-header-actions')).toBeTruthy();
-    expect(getByTestId('settings-header-edge-blur')).toBeTruthy();
-    expect(queryByTestId('settings-header-scrim-gradient')).toBeNull();
+    expect(resolvedStyle(getByTestId('settings-top-toolbar').props.style).paddingTop).toBe(0);
+    expect(getByTestId('settings-top-toolbar-title').props['aria-level']).toBe(2);
+    expect(getByTestId('settings-top-toolbar-actions')).toBeTruthy();
+    expect(getByTestId('settings-top-toolbar-edge-blur')).toBeTruthy();
+    expect(queryByTestId('settings-top-toolbar-scrim-gradient')).toBeNull();
     expect(queryByTestId('settings-title-row')).toBeNull();
     expect(queryByTestId('settings-fade')).toBeNull();
     const page = getByTestId('settings-page');
-    expect(page.findAllByProps({ testID: 'settings-header' })).toHaveLength(0);
+    expect(page.findAllByProps({ testID: 'settings-top-toolbar' })).toHaveLength(0);
     expect(page.props.onScroll).toBeDefined();
     expect(page.props.automaticallyAdjustContentInsets).toBe(false);
   });
@@ -295,7 +295,7 @@ describe('SettingsModal shell', () => {
 });
 
 describe('SettingsModal responsive layout', () => {
-  it('lets a full-bleed page own its compact header and return to section navigation', () => {
+  it('lets a full-bleed page own its compact top toolbar and return to section navigation', () => {
     setWindow(375, 812);
     const pages = {
       general: {
@@ -303,7 +303,7 @@ describe('SettingsModal responsive layout', () => {
         fullBleed: true,
         content: ({ onBack, backLabel }: { onBack?: () => void; backLabel: string }) => (
           <>
-            <RNText>Catalog header</RNText>
+            <RNText>Catalog top toolbar</RNText>
             <RNText testID="catalog-back" accessibilityLabel={backLabel} onPress={onBack}>
               back
             </RNText>
@@ -315,14 +315,14 @@ describe('SettingsModal responsive layout', () => {
       <SettingsModal open initialView="page" groups={GROUPS} pages={pages} testID="settings" />,
     );
     flush();
-    expect(getAllByText('Catalog header')).toHaveLength(1);
-    expect(queryByTestId('settings-header')).toBeNull();
+    expect(getAllByText('Catalog top toolbar')).toHaveLength(1);
+    expect(queryByTestId('settings-top-toolbar')).toBeNull();
     pressHost(getByTestId('catalog-back'));
-    expect(queryByText('Catalog header')).toBeNull();
+    expect(queryByText('Catalog top toolbar')).toBeNull();
     expect(getByTestId('settings-rail')).toBeTruthy();
   });
 
-  it('supplies no section-back action beside the desktop rail and preserves static compact headers', () => {
+  it('supplies no section-back action beside the desktop rail and preserves static compact top toolbars', () => {
     const content = jest.fn(
       (_navigation: import('../settings-modal').SettingsModalPageNavigation) => (
         <RNText>catalog body</RNText>
@@ -365,7 +365,7 @@ describe('SettingsModal responsive layout', () => {
     const { getByTestId } = renderWithTheme(<Controlled />);
     flush();
     expect(resolvedStyle(getByTestId('settings-rail').props.style)).toMatchObject({ width: 220 });
-    expect(getByTestId('settings-header')).toBeTruthy();
+    expect(getByTestId('settings-top-toolbar')).toBeTruthy();
     // Still a floating panel with the viewport gutter.
     expect(resolvedStyle(getByTestId('settings').props.style)).toMatchObject({
       width: 736,
@@ -384,15 +384,17 @@ describe('SettingsModal responsive layout', () => {
       selected: false,
     });
     expect(queryByText('general body')).toBeNull();
-    expect(queryByTestId('settings-header-back')).toBeNull();
-    expect(getByTestId('settings-rail').findByProps({ testID: 'settings-header' })).toBeTruthy();
+    expect(queryByTestId('settings-top-toolbar-back')).toBeNull();
+    expect(
+      getByTestId('settings-rail').findByProps({ testID: 'settings-top-toolbar' }),
+    ).toBeTruthy();
     expect(getByTestId('settings-rail').props.contentContainerStyle).toBeUndefined();
 
     pressHost(getByTestId('settings-nav-general'));
     expect(getByText('general body')).toBeTruthy();
     expect(queryByTestId('settings-rail')).toBeNull();
 
-    pressHost(getByTestId('settings-header-back'));
+    pressHost(getByTestId('settings-top-toolbar-back'));
     expect(queryByText('general body')).toBeNull();
     expect(getByTestId('settings-rail')).toBeTruthy();
   });
@@ -405,7 +407,7 @@ describe('SettingsModal responsive layout', () => {
     );
     flush();
     expect(queryByText('general body')).toBeTruthy();
-    pressHost(getByTestId('settings-header-back'));
+    pressHost(getByTestId('settings-top-toolbar-back'));
     expect(queryByText('general body')).toBeNull();
     const renderModal = (open: boolean, initialView: 'navigation' | 'page') => (
       <BloomThemeProvider mode="light" colorPreset="teal">

@@ -5,7 +5,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { BloomScope } from '../appearance';
 import { Button } from '../button';
 import { Card as BloomCard, CardDescription, CardHeader, CardTitle } from '../card';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { Screen, ScreenScrollView } from '../screen';
 import { RiAddLine, RiLayoutGridLine, RiSideBarLine } from '../icons/remix';
 import { useTheme } from '../theme/use-theme';
@@ -107,7 +107,7 @@ const FRAME_START = 7;
 
 function Card({ label, first }: { label: string; first: boolean }) {
   const { navigationDock } = useAppShell();
-  // `header={null}`: the page owns the window's corner. With the sidebar
+  // `topToolbar={null}`: the page owns the window's corner. With the sidebar
   // hidden the first card's toolbar is there, so it keeps the controls' room.
   const room = useWindowControlsRoom();
   const cornered = first && navigationDock.hidden;
@@ -162,7 +162,7 @@ function Window({
         <AppShell
           testID="window"
           background="transparent"
-          header={null}
+          topToolbar={null}
           navigationAlign="content"
           navigationGap={0}
           navFrom={0}
@@ -326,7 +326,7 @@ function TopStripWindow() {
         <AppShell
           testID="window"
           background="transparent"
-          header={null}
+          topToolbar={null}
           framedFrom={0}
           contentMaxWidth="none"
           frameInset={{ top: hidden ? 6 : 0, end: 6, bottom: 6, start: 6 }}
@@ -391,7 +391,7 @@ function RetainedWindow() {
         <AppShell
           testID="retained-window"
           background="transparent"
-          header={null}
+          topToolbar={null}
           variant="feed"
           scroll="fixed"
           contentMaxWidth="none"
@@ -429,17 +429,17 @@ export const RetainedPanels: Story = { render: () => <RetainedWindow /> };
 
 const MESSAGES = [
   { id: 'a', title: 'Design review', body: 'The panes are the window’s title area.' },
-  { id: 'b', title: 'Release notes', body: 'Every pane header moves the window.' },
+  { id: 'b', title: 'Release notes', body: 'Every pane top toolbar moves the window.' },
   { id: 'c', title: 'Roadmap', body: 'The first one keeps the controls’ room.' },
-  { id: 'd', title: 'Docs', body: 'Nothing below a header moves.' },
+  { id: 'd', title: 'Docs', body: 'Nothing below a top toolbar moves.' },
 ];
 
-/** A pane: a Screen with its PageHeader, as an application's route renders it. */
+/** A pane: a Screen with its TopToolbar, as an application's route renders it. */
 function MailPane({ title, list }: { title: string; list?: boolean }) {
   return (
     <Screen
-      header={
-        <PageHeader
+      topToolbar={
+        <TopToolbar
           title={title}
           presentation="bar"
           border="always"
@@ -465,8 +465,8 @@ function MailPane({ title, list }: { title: string; list?: boolean }) {
           ))
         ) : (
           <Text variant="body-regular">
-            Press a pane header’s empty part or its title to move the window, twice to zoom it. The
-            buttons in it keep their presses.
+            Press a pane topToolbar’s empty part or its title to move the window, twice to zoom it.
+            The buttons in it keep their presses.
           </Text>
         )}
       </ScreenScrollView>
@@ -476,12 +476,12 @@ function MailPane({ title, list }: { title: string; list?: boolean }) {
 
 /**
  * Panes and nothing else, as a mail application without a sidebar: no shell
- * header, no top bar. The shell hands the window's corner to its panels: they
- * fill the window and start at its top edge, each pane's header row is the
+ * top toolbar, no top bar. The shell hands the window's corner to its panels: they
+ * fill the window and start at its top edge, each pane's top toolbar row is the
  * window's 52 pt toolbar (its title centred on the controls, 26 down), their
- * top corners take the window's 16 pt radius, the first pane's header keeps
- * the controls' room inside its own bar, and every pane header moves the
- * window. The content below the headers does not move.
+ * top corners take the window's 16 pt radius, the first pane's top toolbar keeps
+ * the controls' room inside its own bar, and every pane top toolbar moves the
+ * window. The content below the top toolbars does not move.
  */
 export const PanesAsTitleArea: Story = {
   render: () => (
@@ -502,8 +502,8 @@ export const PanesAsTitleArea: Story = {
 };
 
 /**
- * The same panes in a deck: at the window's top edge, each header the window's
- * toolbar, the first keeping the room; every header moves the window.
+ * The same panes in a deck: at the window's top edge, each top toolbar the window's
+ * toolbar, the first keeping the room; every top toolbar moves the window.
  */
 export const DeckAsTitleArea: Story = {
   render: () => (
@@ -526,7 +526,7 @@ export const DeckAsTitleArea: Story = {
 
 /**
  * A single Screen as the whole application, no shell: it is the window's
- * content, so it draws the controls in its corner and its header is the
+ * content, so it draws the controls in its corner and its top toolbar is the
  * window's 52 pt toolbar, its title centred on the controls.
  */
 export const ScreenAsWindow: Story = {

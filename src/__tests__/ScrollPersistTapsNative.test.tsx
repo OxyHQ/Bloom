@@ -34,7 +34,7 @@ describe('keyboardShouldPersistTaps', () => {
         // The native, contained scroller (as `ScreenKeyboard.test.tsx` builds it).
         <Screen
           scroll="auto"
-          header={<View />}
+          topToolbar={<View />}
           bottomBar={<View />}
           bottomBarKeyboardBehavior="follow"
         >

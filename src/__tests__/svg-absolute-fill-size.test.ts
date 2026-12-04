@@ -12,7 +12,7 @@
  * Measured in Chrome (react-native-web 0.21, react-native-svg 15) on three
  * live surfaces, all of which had shipped:
  *
- *   PageHeader's scrim   760px-wide header → a 300 x 150 block with a hard
+ *   TopToolbar's scrim   760px-wide top toolbar → a 300 x 150 block with a hard
  *                        vertical edge down the middle of the screen
  *   the old surface sheen 34px island → covered, but its vertical ramp scaled
  *                        over 150px instead of 36, so only the top quarter of

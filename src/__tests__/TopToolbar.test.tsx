@@ -1,5 +1,5 @@
 /**
- * `PageHeader` — the FLOATING default and the `bar` presentation it replaced.
+ * `TopToolbar` — the FLOATING default and the `bar` presentation it replaced.
  *
  * Every `bar` case below names `presentation="bar"` explicitly. That is not
  * noise: the default changed, and a suite that kept relying on the default
@@ -11,27 +11,27 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { Button } from '../button';
 
 import { RiSearchLine } from '../icons/remix/RiSearchLine';
-import { HeaderDockProvider, useHeaderDockContext } from '../layout/header-dock';
+import { ToolbarDockProvider, useToolbarDockContext } from '../layout/toolbar-dock';
 import { SurfaceLevelProvider } from '../styles/surface-levels';
-import type { PageHeaderProps } from '../page-header';
+import type { TopToolbarProps } from '../top-toolbar';
 import { resolvedStyle } from './support/rendered-style';
 import { mockWindowSize } from './support/window-size';
 
-function renderHeader(props: PageHeaderProps, mode: 'light' | 'dark' = 'light') {
+function renderTopToolbar(props: TopToolbarProps, mode: 'light' | 'dark' = 'light') {
   return render(
     <BloomThemeProvider mode={mode} colorPreset="teal">
-      <PageHeader testID="h" {...props} />
+      <TopToolbar testID="h" {...props} />
     </BloomThemeProvider>,
   );
 }
 
 /** The original flat strip, which is now something a caller asks for by name. */
-function renderBar(props: PageHeaderProps, mode: 'light' | 'dark' = 'light') {
-  return renderHeader({ presentation: 'bar', ...props }, mode);
+function renderBar(props: TopToolbarProps, mode: 'light' | 'dark' = 'light') {
+  return renderTopToolbar({ presentation: 'bar', ...props }, mode);
 }
 
 function setWidth(width: number) {
@@ -49,23 +49,23 @@ afterEach(() => {
   (ReactNative.Platform as { OS: string }).OS = originalOS;
 });
 
-describe('PageHeader', () => {
+describe('TopToolbar', () => {
   it('provides the progressive edge for floating chrome at rest and leaves flat bars alone', () => {
-    const floating = renderHeader({ title: 'Settings' });
+    const floating = renderTopToolbar({ title: 'Settings' });
     expect(floating.getByTestId('h-edge-blur')).toBeTruthy();
     expect(opacity(floating.getByTestId('h-scrim'))).toBe(1);
     expect(renderBar({ title: 'Home' }).queryByTestId('h-edge-blur')).toBeNull();
-    expect(renderHeader({ title: 'Home', scrim: 'none' }).queryByTestId('h-scrim')).toBeNull();
+    expect(renderTopToolbar({ title: 'Home', scrim: 'none' }).queryByTestId('h-scrim')).toBeNull();
   });
 
-  it('holds the page colour over the status bar only, then fades across the header to nothing', () => {
+  it('holds the page colour over the status bar only, then fades across the top toolbar to nothing', () => {
     // Apple's scroll edge: solid at the top of the screen, one eased fade to nothing just past the
-    // header's foot. The whole header held opaque with only a 12pt fade below it cut the text
+    // top toolbar's foot. The whole top toolbar held opaque with only a 12pt fade below it cut the text
     // passing under it sharply at the foot (Mention's Home, Pixel 8a).
     const screen = render(
       <SafeAreaInsetsContext.Provider value={{ top: 47, bottom: 0, left: 0, right: 0 }}>
         <BloomThemeProvider mode="light" colorPreset="teal">
-          <PageHeader testID="h" title="Record" scrim="always" safeArea />
+          <TopToolbar testID="h" title="Record" scrim="always" safeArea />
         </BloomThemeProvider>
       </SafeAreaInsetsContext.Provider>,
     );
@@ -79,7 +79,7 @@ describe('PageHeader', () => {
         .findAll((node) => String(node.type) === 'Stop');
       const lastOpaque = stops.filter((node) => node.props.stopOpacity === 1).slice(-1)[0]!;
       expect(Number(lastOpaque.props.offset) * box).toBeCloseTo(47);
-      // Under the header's foot most of the content already shows; nothing of the colour is
+      // Under the top toolbar's foot most of the content already shows; nothing of the colour is
       // left a short way past it.
       const at = (y: number) => {
         const offsets = stops.map((node) => ({
@@ -99,10 +99,10 @@ describe('PageHeader', () => {
     }
   });
 
-  it('ends the scroll edge a short fade past the measured header, however tall the status bar', () => {
-    // A ratio of the whole header grew with the status bar: 0.55 of a 120pt
-    // header laid a 66pt band over Mention's Home tabs (Pixel 8a).
-    const screen = renderHeader({ title: 'Home', scrim: 'always' });
+  it('ends the scroll edge a short fade past the measured top toolbar, however tall the status bar', () => {
+    // A ratio of the whole top toolbar grew with the status bar: 0.55 of a 120pt
+    // top toolbar laid a 66pt band over Mention's Home tabs (Pixel 8a).
+    const screen = renderTopToolbar({ title: 'Home', scrim: 'always' });
     for (const height of [56, 92, 120]) {
       fireEvent(screen.getByTestId('h'), 'layout', {
         nativeEvent: { layout: { x: 0, y: 0, width: 390, height } },
@@ -115,7 +115,7 @@ describe('PageHeader', () => {
   it.each([{ tone: 'onImage' as const }, { scrimFalloff: 'linear' as const }])(
     'preserves explicit image and linear full-box fades: %o',
     (props) => {
-      const screen = renderHeader({ title: 'Photo', scrim: 'always', ...props });
+      const screen = renderTopToolbar({ title: 'Photo', scrim: 'always', ...props });
       const stops = screen
         .getByTestId('h-scrim-gradient')
         .findAll((node) => String(node.type) === 'Stop');
@@ -125,9 +125,9 @@ describe('PageHeader', () => {
     },
   );
 
-  it('keeps breadcrumb context in the same measured header as its title and actions', () => {
+  it('keeps breadcrumb context in the same measured top toolbar as its title and actions', () => {
     const press = jest.fn();
-    const screen = renderHeader({
+    const screen = renderTopToolbar({
       title: 'Project',
       overline: <Button onPress={press}>Workspace</Button>,
       actions: <Button>Share</Button>,
@@ -173,7 +173,7 @@ describe('PageHeader', () => {
   });
 
   it('uses the shared title type ramp while retaining heading semantics and image contrast', () => {
-    const screen = renderHeader({
+    const screen = renderTopToolbar({
       title: 'Library',
       titleVariant: 'title-1-bold',
       tone: 'onImage',
@@ -383,13 +383,13 @@ describe('PageHeader', () => {
 
   it('forgets a slot that is no longer rendered, instead of centring around it', () => {
     // `onLayout` does not fire on unmount, so the last measurement of a slot
-    // outlives the slot. A header whose actions go away would keep the offset
+    // outlives the slot. A top toolbar whose actions go away would keep the offset
     // they asked for, and the title would sit permanently off-centre with
     // nothing on screen to explain why.
     setWidth(390);
     const screen = render(
       <BloomThemeProvider mode="light" colorPreset="teal">
-        <PageHeader
+        <TopToolbar
           testID="h"
           presentation="bar"
           title="Messages"
@@ -406,7 +406,7 @@ describe('PageHeader', () => {
     expect(resolvedStyle(screen.getByTestId('h-center-before').props.style).width).toBe(120 + 8);
     screen.rerender(
       <BloomThemeProvider mode="light" colorPreset="teal">
-        <PageHeader testID="h" presentation="bar" title="Messages" titleAlign="center" />
+        <TopToolbar testID="h" presentation="bar" title="Messages" titleAlign="center" />
       </BloomThemeProvider>,
     );
     expect(resolvedStyle(screen.getByTestId('h-center-before').props.style).width).toBe(8);
@@ -439,7 +439,7 @@ describe('PageHeader', () => {
 
   it('`transparent` no longer hides the title — that is `titleReveal`', () => {
     // The contract change this pins. A bar that fades its background in with
-    // scroll used to take the title with it, so every header that wanted one
+    // scroll used to take the title with it, so every top toolbar that wanted one
     // behaviour inherited both.
     setWidth(390);
     const kept = renderBar({ title: 'A', transparent: true, scrollY: { value: 0 } as never });
@@ -488,8 +488,8 @@ describe('PageHeader', () => {
     const tree = (fill: string) => (
       <BloomThemeProvider mode="light" colorPreset="teal">
         <SurfaceLevelProvider level={1} fill={fill}>
-          <PageHeader testID="floating" title="Feed" scrim="always" />
-          <PageHeader testID="bar" title="Feed" presentation="bar" />
+          <TopToolbar testID="floating" title="Feed" scrim="always" />
+          <TopToolbar testID="bar" title="Feed" presentation="bar" />
         </SurfaceLevelProvider>
       </BloomThemeProvider>
     );
@@ -532,11 +532,11 @@ describe('PageHeader', () => {
   it('native: pads by the safe-area top inset unless safeArea is false; no sticky', () => {
     setWidth(390);
     const insets = { top: 47, right: 0, bottom: 34, left: 0 };
-    const withInsets = (props: PageHeaderProps) =>
+    const withInsets = (props: TopToolbarProps) =>
       render(
         <SafeAreaInsetsContext.Provider value={insets}>
           <BloomThemeProvider mode="light" colorPreset="teal">
-            <PageHeader testID="h" presentation="bar" {...props} />
+            <TopToolbar testID="h" presentation="bar" {...props} />
           </BloomThemeProvider>
         </SafeAreaInsetsContext.Provider>,
       );
@@ -568,13 +568,13 @@ it.each(['android', 'ios', 'web'] as const)(
   'layers an overlay above its native list without reserving flow space (%s)',
   (platform) => {
     (ReactNative.Platform as { OS: string }).OS = platform;
-    const screen = renderHeader({ placement: 'overlay', title: 'Profile', onBack: jest.fn() });
-    const header = screen.getByTestId('h');
-    const style = resolvedStyle(header.props.style);
+    const screen = renderTopToolbar({ placement: 'overlay', title: 'Profile', onBack: jest.fn() });
+    const topToolbar = screen.getByTestId('h');
+    const style = resolvedStyle(topToolbar.props.style);
     expect(style).toMatchObject({ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10 });
     expect(style.elevation).toBe(platform === 'web' ? undefined : 10);
     expect(style.marginBottom).toBeUndefined();
-    expect(resolvedStyle(header.props.style).pointerEvents).toBe('box-none');
+    expect(resolvedStyle(topToolbar.props.style).pointerEvents).toBe('box-none');
     expect(screen.getByLabelText('Back')).toBeTruthy();
   },
 );
@@ -583,7 +583,7 @@ it('keeps Android floating back and action controls mounted and operable while i
   (ReactNative.Platform as { OS: string }).OS = 'android';
   const onBack = jest.fn();
   const onAction = jest.fn();
-  const screen = renderHeader({
+  const screen = renderTopToolbar({
     placement: 'overlay',
     presentation: 'floating',
     title: 'Profile',
@@ -612,7 +612,7 @@ it('keeps Android floating back and action controls mounted and operable while i
 
 describe('measured title reveal', () => {
   it('takes UI-thread measurements without tying the title fade to the scrim', () => {
-    const screen = renderHeader({
+    const screen = renderTopToolbar({
       title: 'Account',
       scrim: 'always',
       titleReveal: 'onScroll',
@@ -625,8 +625,8 @@ describe('measured title reveal', () => {
     expect(opacity(screen.getByTestId('h-scrim'))).toBe(1);
   });
 
-  it('keeps media titles readable with the same header primitive', () => {
-    const screen = renderHeader({ title: 'Photo', subtitle: 'Album', tone: 'onImage' });
+  it('keeps media titles readable with the same top toolbar primitive', () => {
+    const screen = renderTopToolbar({ title: 'Photo', subtitle: 'Album', tone: 'onImage' });
     expect(resolvedStyle(screen.getByTestId('h-title').props.style).color).toBe('#FFFFFF');
     expect(resolvedStyle(screen.getByTestId('h-subtitle').props.style).color).toBe(
       'rgba(255,255,255,0.82)',
@@ -636,7 +636,7 @@ describe('measured title reveal', () => {
 
 describe('automatic title reveal', () => {
   it('uses a declared content heading without a titleReveal prop', () => {
-    const screen = renderHeader({
+    const screen = renderTopToolbar({
       title: 'Account',
       titleRevealOffset: 10,
       titleRevealDistance: 20,
@@ -646,19 +646,19 @@ describe('automatic title reveal', () => {
   });
 
   it('keeps the sole title visible in a scroll container without a heading relationship', () => {
-    const screen = renderHeader({ title: 'Account', scrollY: { value: 0 } as never });
+    const screen = renderTopToolbar({ title: 'Account', scrollY: { value: 0 } as never });
     expect(opacity(screen.getByTestId('h-title-block'))).toBe(1);
     expect(screen.getByTestId('h-title-block').props['aria-hidden']).toBe(false);
   });
 
   it('keeps a native title visible when an offset has no scroll owner', () => {
     (ReactNative.Platform as { OS: string }).OS = 'ios';
-    const screen = renderHeader({ title: 'Account', titleRevealOffset: 100 });
+    const screen = renderTopToolbar({ title: 'Account', titleRevealOffset: 100 });
     expect(opacity(screen.getByTestId('h-title-block'))).toBe(1);
   });
 
   it('honors always as an override of the automatic heading relationship', () => {
-    const screen = renderHeader({
+    const screen = renderTopToolbar({
       title: 'Account',
       titleReveal: 'always',
       titleRevealOffset: 100,
@@ -668,17 +668,17 @@ describe('automatic title reveal', () => {
   });
 
   it('follows only a registered docking target, reverting when the target disappears', () => {
-    let dock: ReturnType<typeof useHeaderDockContext>;
+    let dock: ReturnType<typeof useToolbarDockContext>;
     function Probe() {
-      dock = useHeaderDockContext();
+      dock = useToolbarDockContext();
       return null;
     }
     const draw = (revision: number) => (
       <BloomThemeProvider>
-        <HeaderDockProvider>
+        <ToolbarDockProvider>
           <Probe />
-          <PageHeader title="Account" subtitle={String(revision)} testID="auto-dock" />
-        </HeaderDockProvider>
+          <TopToolbar title="Account" subtitle={String(revision)} testID="auto-dock" />
+        </ToolbarDockProvider>
       </BloomThemeProvider>
     );
     const screen = render(draw(0));
@@ -724,7 +724,7 @@ it('adapts native actions to the measured panel width rather than the window see
 });
 
 it('keeps navigation chrome compact and native actions touch-sized', () => {
-  const screen = renderHeader({
+  const screen = renderTopToolbar({
     presentation: 'navigation',
     title: 'Page',
     actions: <Button testID="navigation-action">Share</Button>,

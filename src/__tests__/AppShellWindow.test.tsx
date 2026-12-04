@@ -2,7 +2,7 @@
  * AppShell keeps the window controls' room (OxyOS ADR 0016, decision 3). The
  * controls never move — they are drawn once, in the window's top leading
  * corner — and the region in that corner keeps their room: a sidebar in flow
- * below it, else the top bar or the header after it. `overlay` keeps none and
+ * below it, else the top bar or the top toolbar after it. `overlay` keeps none and
  * floats them on a plate; full screen has neither; without the capability the
  * shell renders exactly what it rendered before.
  */
@@ -73,7 +73,7 @@ describe('without the window capability', () => {
       expect(markup(screen)).toBe(before);
       expect(screen.queryByTestId('shell-window-controls')).toBeNull();
       expect(screen.queryByTestId('sidebar-window-band')).toBeNull();
-      expect(screen.queryByTestId('shell-header-drag')).toBeNull();
+      expect(screen.queryByTestId('shell-top-toolbar-drag')).toBeNull();
       expect(screen.queryByTestId('shell-top-bar-drag')).toBeNull();
       screen.unmount();
     }
@@ -102,8 +102,8 @@ describe('with the window capability', () => {
       height: 40,
     });
     expect(screen.getByTestId('sidebar-window-band').props.onStartShouldSetResponder()).toBe(true);
-    // The header beside the sidebar keeps nothing.
-    expect(screen.queryByTestId('shell-header-drag')).toBeNull();
+    // The top toolbar beside the sidebar keeps nothing.
+    expect(screen.queryByTestId('shell-top-toolbar-drag')).toBeNull();
   });
 
   it('a flush sidebar keeps the whole room', () => {
@@ -112,7 +112,7 @@ describe('with the window capability', () => {
       variant: 'feed',
       panels: true,
       scroll: 'fixed',
-      header: null,
+      topToolbar: null,
       navigationAlign: 'content',
       navigationGap: 0,
       navFrom: 0,
@@ -128,12 +128,14 @@ describe('with the window capability', () => {
     expect(style(screen, 'sidebar-window-band').height).toBe(52);
   });
 
-  it('a toolbar application: the header starts after the room and moves the window', () => {
+  it('a toolbar application: the top toolbar starts after the room and moves the window', () => {
     setWidth(1440);
     const screen = shell(fakeWindow().adapter, { title: 'Inbox' });
-    // The header sits a 12 gutter from the window's leading edge.
-    expect(style(screen, 'shell-header-drag')).toMatchObject({ paddingInlineStart: 76 });
-    expect(screen.getByTestId('shell-header-drag').props.onStartShouldSetResponder()).toBe(true);
+    // The top toolbar sits a 12 gutter from the window's leading edge.
+    expect(style(screen, 'shell-top-toolbar-drag')).toMatchObject({ paddingInlineStart: 76 });
+    expect(screen.getByTestId('shell-top-toolbar-drag').props.onStartShouldSetResponder()).toBe(
+      true,
+    );
     expect(screen.getByText('Inbox')).toBeTruthy();
     expect(screen.queryByTestId('sidebar-window-band')).toBeNull();
   });
@@ -142,14 +144,14 @@ describe('with the window capability', () => {
     setWidth(700);
     const screen = shell(fakeWindow().adapter, { title: 'Home', sidebar: { items: NAV } });
     expect(screen.getByTestId('sidebar-window-band')).toBeTruthy();
-    expect(screen.queryByTestId('shell-header-menu')).toBeNull();
+    expect(screen.queryByTestId('shell-top-toolbar-menu')).toBeNull();
     screen.unmount();
     // Without the capability the same shell is a phone's: a drawer below `md`.
     const page = shell(undefined, { title: 'Home', sidebar: { items: NAV } });
-    expect(page.getByTestId('shell-header-menu')).toBeTruthy();
+    expect(page.getByTestId('shell-top-toolbar-menu')).toBeTruthy();
   });
 
-  it('a sidebar an app puts in a drawer: the header keeps the room, with the menu after it', () => {
+  it('a sidebar an app puts in a drawer: the top toolbar keeps the room, with the menu after it', () => {
     setWidth(700);
     const screen = shell(fakeWindow().adapter, {
       title: 'Home',
@@ -157,9 +159,11 @@ describe('with the window capability', () => {
       sidebar: { items: NAV },
     });
     expect(screen.queryByTestId('sidebar-window-band')).toBeNull();
-    expect(style(screen, 'shell-header-drag').paddingInlineStart).toBe(76);
+    expect(style(screen, 'shell-top-toolbar-drag').paddingInlineStart).toBe(76);
     expect(
-      screen.getByTestId('shell-header-drag').findByProps({ testID: 'shell-header-menu' }),
+      screen
+        .getByTestId('shell-top-toolbar-drag')
+        .findByProps({ testID: 'shell-top-toolbar-menu' }),
     ).toBeTruthy();
   });
 
@@ -175,10 +179,10 @@ describe('with the window capability', () => {
     expect(screen.queryByTestId('sidebar-window-band')).toBeNull();
   });
 
-  it('a page with `header={null}` and no sidebar owns the corner itself', () => {
+  it('a page with `topToolbar={null}` and no sidebar owns the corner itself', () => {
     setWidth(1440);
-    const screen = shell(fakeWindow().adapter, { header: null });
-    expect(screen.queryByTestId('shell-header-drag')).toBeNull();
+    const screen = shell(fakeWindow().adapter, { topToolbar: null });
+    expect(screen.queryByTestId('shell-top-toolbar-drag')).toBeNull();
     expect(screen.getByTestId('shell-window-controls')).toBeTruthy();
   });
 
@@ -190,7 +194,7 @@ describe('with the window capability', () => {
       windowControls: 'overlay',
     });
     expect(screen.queryByTestId('sidebar-window-band')).toBeNull();
-    expect(screen.queryByTestId('shell-header-drag')).toBeNull();
+    expect(screen.queryByTestId('shell-top-toolbar-drag')).toBeNull();
     // The plate's 6 margin around the group.
     expect(style(screen, 'shell-window-controls')).toMatchObject({ top: 10, insetInlineStart: 8 });
   });
@@ -239,7 +243,7 @@ describe('with the window capability', () => {
     expect(screen.getByTestId('shell-window-controls')).toBeTruthy();
     expect(screen.queryByTestId('inner-window-controls')).toBeNull();
     expect(screen.queryByTestId('inner-sidebar-window-band')).toBeNull();
-    expect(screen.queryByTestId('inner-header-drag')).toBeNull();
+    expect(screen.queryByTestId('inner-top-toolbar-drag')).toBeNull();
   });
 
   it('the adaptive shell keeps the room the same way', () => {
@@ -253,6 +257,6 @@ describe('with the window capability', () => {
     setWidth(390);
     const phone = shell(fakeWindow().adapter, { navigation, scroll: 'auto', title: 'Home' });
     expect(phone.queryByTestId('shell-sidebar-window-band')).toBeNull();
-    expect(style(phone, 'shell-header-drag').paddingInlineStart).toBe(88);
+    expect(style(phone, 'shell-top-toolbar-drag').paddingInlineStart).toBe(88);
   });
 });

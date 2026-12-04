@@ -235,7 +235,7 @@ describe('AppShell overlay drawer and docked nav', () => {
     setRtl(true);
     setWidth(700);
     const screen = renderIn(<AppShell testID="shell" title="Home" sidebar={{ items: NAV }} />);
-    fireEvent.press(screen.getByTestId('shell-header-menu'));
+    fireEvent.press(screen.getByTestId('shell-top-toolbar-menu'));
     const anchor = hostStyles(screen).filter(
       (style) =>
         // Longhands: the frame clears the device insets plus 12 (none here).
@@ -313,7 +313,7 @@ describe('Sidebar', () => {
     (rtl, shift, glyph) => {
       setRtl(rtl);
       const screen = renderIn(<Sidebar testID="sb" items={NAV} />);
-      const control = resolvedStyle(screen.getByTestId('sidebar-header-control').props.style);
+      const control = resolvedStyle(screen.getByTestId('sidebar-top-toolbar-control').props.style);
       expect(control.insetInlineStart).toBe('100%');
       expect(control.left).toBeUndefined();
       expect(translateX(control)).toBe(shift * BUTTON_GEOMETRY.sm.height);

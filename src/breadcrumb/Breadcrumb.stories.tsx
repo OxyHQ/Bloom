@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { Breadcrumb, BreadcrumbItem } from './index';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { Button } from '../button';
 import { BloomScope } from '../appearance';
 import { RiChat3Line } from '../icons/remix/RiChat3Line';
@@ -75,7 +75,7 @@ export const HeaderCollapse: Story = {
   render: () => (
     <BloomScope size="md">
       <View style={{ width: '100%', maxWidth: 900 }}>
-        <PageHeader
+        <TopToolbar
           presentation="bar"
           density="compact"
           safeArea={false}
@@ -88,7 +88,7 @@ export const HeaderCollapse: Story = {
               </BreadcrumbItem>
               <BreadcrumbItem href="#platform">Platform documentation</BreadcrumbItem>
               <BreadcrumbItem current testID="header-current">
-                A long current page title that remains visible in narrow headers
+                A long current page title that remains visible in narrow top toolbars
               </BreadcrumbItem>
             </Breadcrumb>
           }

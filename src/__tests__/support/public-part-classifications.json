@@ -818,23 +818,23 @@
     "parts": [
       "src/lens/base.tsx#LensBaseContext",
       "src/lens/base.tsx#LensCover",
-      "src/settings-modal/page-actions.tsx#SettingsHeaderPresentationContext",
+      "src/settings-modal/page-actions.tsx#SettingsTopToolbarPresentationContext",
       "src/settings-modal/page-actions.tsx#SettingsPageActionsContext",
       "src/theme/color-scope/context.ts#ThemeScopeContext",
       "src/theme/context.ts#BloomThemeContext",
       "src/typography/LineFitProvider.tsx#LineFitProvider"
     ]
   },
-  "ai-chat-header-inset": {
+  "ai-chat-top-toolbar-inset": {
     "status": "independent-scale",
     "reason": "The chat header adds the remaining top safe-area inset once and reports it as consumed to descendants. The device and its enclosing shell supply that geometry.",
     "evidence": [
-      "src/ai-chat/AiChatHeaderInset.tsx",
+      "src/ai-chat/AiChatTopToolbarInset.tsx",
       "src/layout/safe-area-ownership.ts",
       "src/__tests__/AppShellSafeAreaOwnership.test.tsx"
     ],
     "verification": "Verified the safe-area branch and pass-through on both public routes. The shell ownership suite covers nested inset consumption.",
-    "parts": ["src/ai-chat/AiChatHeaderInset.tsx#AiChatHeaderInset"]
+    "parts": ["src/ai-chat/AiChatTopToolbarInset.tsx#AiChatTopToolbarInset"]
   },
   "suggestion-deck-layout": {
     "status": "independent-scale",
@@ -927,13 +927,13 @@
       "src/ai-chat/AiChatMessages.tsx#AiChatLinkChip",
       "src/ai-chat/AiChatMessages.tsx#AiChatMessageLine",
       "src/ai-chat/AiChatMessages.tsx#AiChatStrong",
-      "src/ai-chat/AiChatShell.tsx#AiChatHeader",
-      "src/ai-chat/AiChatShell.tsx#AiChatMobileHeader",
+      "src/ai-chat/AiChatShell.tsx#AiChatTopToolbar",
+      "src/ai-chat/AiChatShell.tsx#AiChatMobileTopToolbar",
       "src/ai-profile-card/AiProfileCard.tsx#AiProfileCard",
       "src/alert-dialog/index.ts#AlertDialog",
       "src/ambient-photo/AmbientPhoto.tsx#AmbientPhoto",
       "src/animated-check/AnimatedCheck.tsx#AnimatedCheck",
-      "src/app-shell/AppShellHeader.tsx#AppShellHeader",
+      "src/app-shell/AppShellTopToolbar.tsx#AppShellTopToolbar",
       "src/app-shell/AppShellMenuButton.tsx#AppShellMenuButton",
       "src/app-shell/AppShellPanelVisibility.tsx#AppShellPanelVisibility",
       "src/app-shell/NotificationBell.tsx#NotificationBell",
@@ -1065,7 +1065,7 @@
       "src/chat-screen/ChatBackground.tsx#ChatBackground",
       "src/chat-screen/ChatDateHeader.tsx#ChatDateHeader",
       "src/chat-screen/ChatEmptyState.tsx#ChatEmptyState",
-      "src/chat-screen/ChatHeader.tsx#ChatHeader",
+      "src/chat-screen/ChatTopToolbar.tsx#ChatTopToolbar",
       "src/chat-screen/ChatInfoPanel.tsx#ChatInfoPanel",
       "src/chat-screen/ChatSplitLayout.tsx#ChatSplitLayout",
       "src/chat-screen/PinnedMessageBar.tsx#PinnedMessageBar",
@@ -1195,7 +1195,7 @@
       "src/layout/StickySection.tsx#StickySection",
       "src/layout/Toolbar.tsx#Toolbar",
       "src/layout/bottom-edge.tsx#BottomEdgeProvider",
-      "src/layout/header-dock.tsx#HeaderDockProvider",
+      "src/layout/toolbar-dock.tsx#ToolbarDockProvider",
       "src/layout/screen-scope.tsx#ScreenScope",
       "src/layout/scroll-metrics.tsx#ScrollMetricsProvider",
       "src/layout/scroll-offset.ts#ScrollOffsetProvider",
@@ -1353,11 +1353,11 @@
       "src/overlay/Overlay.tsx#Backdrop",
       "src/overlay/Overlay.tsx#OverlayRoot",
       "src/overlay/OverlayInertBoundary.tsx#OverlayInertBoundary",
-      "src/page-footer/PageFooter.tsx#PageFooter",
-      "src/page-footer/PageFooterProvider.tsx#PageFooterProvider",
-      "src/page-header/EdgeScrim.tsx#EdgeScrim",
-      "src/page-header/HeaderActions.tsx#HeaderActions",
-      "src/page-header/PageHeaderTitleInput.tsx#PageHeaderTitleInput",
+      "src/bottom-toolbar/BottomToolbar.tsx#BottomToolbar",
+      "src/bottom-toolbar/BottomToolbarProvider.tsx#BottomToolbarProvider",
+      "src/top-toolbar/EdgeScrim.tsx#EdgeScrim",
+      "src/top-toolbar/ToolbarActions.tsx#ToolbarActions",
+      "src/top-toolbar/TopToolbarTitleInput.tsx#TopToolbarTitleInput",
       "src/pagination/Pagination.tsx#Pagination",
       "src/panel-routing/PanelRouter.tsx#PanelRouteSlot",
       "src/panel-routing/PanelRouter.tsx#PanelRouterProvider",
@@ -1596,17 +1596,17 @@
   },
   "navigation-layout": {
     "status": "independent-scale",
-    "reason": "PageHeader, TabBar and BottomBar own screen chrome, measured edge claims, safe areas and expanded/minimized navigation geometry, not a canonical control-size prop. Preserve those role-specific layout recipes; their separately exported controls/parts still need their own applicability audit. Native and web runtime tests verify the fixed header/tab/navigation dimensions remain stable under xs and lg BloomScope; fixed chrome dimensions do not establish that targets inside or surrounding controls meet touch contracts.",
+    "reason": "TopToolbar, TabBar and BottomBar own screen chrome, measured edge claims, safe areas and expanded/minimized navigation geometry, not a canonical control-size prop. Preserve those role-specific layout recipes; their separately exported controls/parts still need their own applicability audit. Native and web runtime tests verify the fixed header/tab/navigation dimensions remain stable under xs and lg BloomScope; fixed chrome dimensions do not establish that targets inside or surrounding controls meet touch contracts.",
     "evidence": [
-      "src/page-header/PageHeader.tsx",
+      "src/top-toolbar/TopToolbar.tsx",
       "src/tab-bar/TabBarBase.tsx",
       "src/bottom-bar/BottomBarBase.tsx",
       "src/__tests__/NavigationPublicPartScope.test.tsx",
       "src/__tests__/NavigationPublicPartScope.web.test.tsx"
     ],
-    "verification": "mock-rendered native styles and DOM-computed web styles compare PageHeader navigation min-height 44, TabBar pill height 62 and BottomBar height 78 under xs and lg BloomScope; physical layout, control proportions and target matrix pending",
+    "verification": "mock-rendered native styles and DOM-computed web styles compare TopToolbar navigation min-height 44, TabBar pill height 62 and BottomBar height 78 under xs and lg BloomScope; physical layout, control proportions and target matrix pending",
     "parts": [
-      "src/page-header/PageHeader.tsx#PageHeader",
+      "src/top-toolbar/TopToolbar.tsx#TopToolbar",
       "src/tab-bar/index.ts#TabBar",
       "src/bottom-bar/BottomBar.tsx#BottomBar"
     ]
@@ -1973,7 +1973,7 @@
   },
   "record-detail-composition": {
     "status": "delegated",
-    "reason": "DetailDialog delegates overlay/focus/dismissal to Dialog, header controls to PageHeader and Button, and scrolling/footer edges to Screen. DetailDialogSection and ProjectBoardCardContent own template record layout and typography, not control sizing; opaque product controls inherit BloomScope.",
+    "reason": "DetailDialog delegates overlay/focus/dismissal to Dialog, header controls to TopToolbar and Button, and scrolling/footer edges to Screen. DetailDialogSection and ProjectBoardCardContent own template record layout and typography, not control sizing; opaque product controls inherit BloomScope.",
     "evidence": [
       "src/dialog/DetailDialogBase.tsx",
       "src/dialog/DetailDialogSection.tsx",

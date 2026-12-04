@@ -9,15 +9,15 @@ import * as pointer from '../styles/pointer';
 import { fontFamilyStyle } from '../typography';
 import { RiArrowRightSLine } from '../icons/remix/RiArrowRightSLine';
 import { TopEdgeProvider, useTopEdgeInset } from '../layout';
-import { PageHeader } from '../page-header';
-import type { PageHeaderProps } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
+import type { TopToolbarProps } from '../top-toolbar';
 import { hostNodes, resolvedStyle } from './support/rendered-style';
 import { mockWindowSize } from './support/window-size';
 
-function renderHeader(props: PageHeaderProps, mode: 'light' | 'dark' = 'light') {
+function renderTopToolbar(props: TopToolbarProps, mode: 'light' | 'dark' = 'light') {
   return render(
     <BloomThemeProvider mode={mode} colorPreset="teal">
-      <PageHeader testID="h" {...props} />
+      <TopToolbar testID="h" {...props} />
     </BloomThemeProvider>,
   );
 }
@@ -33,11 +33,11 @@ const opacity = (node: { props: Record<string, unknown> }) =>
 
 afterEach(() => jest.restoreAllMocks());
 
-describe('PageHeader, floating', () => {
+describe('TopToolbar, floating', () => {
   beforeEach(() => setWidth(390));
 
   it('uses floating controls over the unpainted, filtered backdrop by default', () => {
-    const screen = renderHeader({ title: 'Inbox', onBack: () => {} });
+    const screen = renderTopToolbar({ title: 'Inbox', onBack: () => {} });
     expect(screen.queryByTestId('h-background')).toBeNull();
     expect(screen.queryByTestId('h-border')).toBeNull();
     expect(screen.queryByTestId('h-shadow')).toBeNull();
@@ -47,7 +47,7 @@ describe('PageHeader, floating', () => {
 
   it('puts the back control in an island of its own, and names it', () => {
     const onBack = jest.fn();
-    const screen = renderHeader({ title: 'Inbox', onBack, backLabel: 'Go back' });
+    const screen = renderTopToolbar({ title: 'Inbox', onBack, backLabel: 'Go back' });
     const island = screen.getByTestId('h-back');
     // Its own capsule, not a member of the page's action group: a `group` of
     // one is a container a screen reader steps into for nothing.
@@ -55,7 +55,7 @@ describe('PageHeader, floating', () => {
     expect(materialCount(screen)).toBe(1);
     const back = screen.getByTestId('h-back');
     expect(back.props.accessibilityLabel).toBe('Go back');
-    // A floating header's controls are Apple's 44pt: the visible capsule is the
+    // A floating top toolbar's controls are Apple's 44pt: the visible capsule is the
     // touch floor, so it needs no slop.
     expect(back.props.hitSlop).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
     fireEvent.press(back);
@@ -64,7 +64,7 @@ describe('PageHeader, floating', () => {
 
   it('keeps a back count inside the same actionable capsule, including zero', () => {
     const onBack = jest.fn();
-    const screen = renderHeader({
+    const screen = renderTopToolbar({
       title: 'Conversation',
       onBack,
       backLabel: 'Back to chats, 0 unread',
@@ -79,7 +79,7 @@ describe('PageHeader, floating', () => {
 
   it('makes the visual, title and supporting line one identity action', () => {
     const onPressTitle = jest.fn();
-    const screen = renderHeader({
+    const screen = renderTopToolbar({
       title: 'Study group',
       subtitle: 'Two people online',
       titleVisual: <Text>Group portrait</Text>,
@@ -122,7 +122,7 @@ describe('PageHeader, floating', () => {
       const screen = render(
         <SafeAreaInsetsContext.Provider value={{ top: 47, left: 0, right: 0, bottom: 0 }}>
           <BloomThemeProvider mode="light" colorPreset="teal">
-            <PageHeader
+            <TopToolbar
               testID="h"
               title="Study group"
               titleAlign="center"
@@ -175,7 +175,7 @@ describe('PageHeader, floating', () => {
 
   it('does not expose a hidden identity action during heading handoff', () => {
     const onPressTitle = jest.fn();
-    const screen = renderHeader({
+    const screen = renderTopToolbar({
       title: 'Profile',
       titleAppearance: 'capsule',
       titleReveal: 'onScroll',
@@ -192,7 +192,7 @@ describe('PageHeader, floating', () => {
   });
 
   it('gives a declared action group ONE island, without the caller naming a variant', () => {
-    const screen = renderHeader({
+    const screen = renderTopToolbar({
       title: 'Inbox',
       onBack: () => {},
       actions: (
@@ -214,7 +214,7 @@ describe('PageHeader, floating', () => {
   });
 
   it('gives TWO declared groups two islands', () => {
-    const screen = renderHeader({
+    const screen = renderTopToolbar({
       title: 'Inbox',
       actions: (
         <>
@@ -232,23 +232,27 @@ describe('PageHeader, floating', () => {
   });
 
   it('keeps the progressive blur attached to the native edge and honors explicit scrims', () => {
-    const rest = renderHeader({ title: 'A', scrollY: { value: 0 } as never });
+    const rest = renderTopToolbar({ title: 'A', scrollY: { value: 0 } as never });
     expect(rest.getByTestId('h-edge-blur')).toBeTruthy();
     rest.unmount();
-    const scrolled = renderHeader({ title: 'A', scrollY: { value: 20 } as never });
+    const scrolled = renderTopToolbar({ title: 'A', scrollY: { value: 20 } as never });
     expect(scrolled.getByTestId('h-edge-blur')).toBeTruthy();
     scrolled.unmount();
-    const always = renderHeader({ title: 'A', scrim: 'always', scrollY: { value: 0 } as never });
+    const always = renderTopToolbar({
+      title: 'A',
+      scrim: 'always',
+      scrollY: { value: 0 } as never,
+    });
     expect(opacity(always.getByTestId('h-scrim'))).toBe(1);
     always.unmount();
-    const none = renderHeader({ title: 'A', scrim: 'none', scrollY: { value: 500 } as never });
+    const none = renderTopToolbar({ title: 'A', scrim: 'none', scrollY: { value: 500 } as never });
     expect(none.queryByTestId('h-scrim')).toBeNull();
   });
 
   it.each(['light', 'dark'] as const)(
     'keeps image headings readable with a dark translucent scrim in %s',
     (mode) => {
-      const screen = renderHeader({ title: 'Library', tone: 'onImage', scrim: 'always' }, mode);
+      const screen = renderTopToolbar({ title: 'Library', tone: 'onImage', scrim: 'always' }, mode);
       const stops = hostNodes(screen.toJSON()).filter((node) => node.type === 'Stop');
       expect(stops.length).toBeGreaterThan(1);
       expect(stops.every((node) => node.props.stopColor === '#000000')).toBe(true);
@@ -256,7 +260,7 @@ describe('PageHeader, floating', () => {
       expect(resolvedStyle(screen.getByTestId('h-title').props.style).color).toBe('#FFFFFF');
       expect(opacity(screen.getByTestId('h-title-block'))).toBe(1);
       screen.unmount();
-      const custom = renderHeader(
+      const custom = renderTopToolbar(
         { title: 'Library', tone: 'onImage', scrim: 'always', scrimColor: '#123456' },
         mode,
       );
@@ -270,7 +274,7 @@ describe('PageHeader, floating', () => {
   );
 
   it('passes a linear falloff to its edge effect without dimming the title', () => {
-    const screen = renderHeader({
+    const screen = renderTopToolbar({
       title: 'Video',
       titleReveal: 'always',
       scrim: 'always',
@@ -287,7 +291,7 @@ describe('PageHeader, floating', () => {
   });
 
   it('ends the gradient BELOW its own box, so the fade has nowhere to make a line', () => {
-    const screen = renderHeader({ title: 'A', scrim: 'always' });
+    const screen = renderTopToolbar({ title: 'A', scrim: 'always' });
     act(() => {
       fireEvent(screen.getByTestId('h'), 'layout', {
         nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 56 } },
@@ -299,7 +303,7 @@ describe('PageHeader, floating', () => {
 
   it('fades from the PAGE colour, and from whatever colour the screen hands it', () => {
     // The ramp's job is to fade content into the surface it is leaving, so its
-    // colour has to be that surface — and the header cannot read the pixel
+    // colour has to be that surface — and the top toolbar cannot read the pixel
     // behind it. Both halves are asserted: the default is the theme's, and an
     // explicit colour reaches every stop rather than only the first.
     const stopsOf = (tree: unknown) =>
@@ -307,13 +311,13 @@ describe('PageHeader, floating', () => {
         .filter((n) => n.type === 'Stop')
         .map((n) => n.props.stopColor);
 
-    const themed = renderHeader({ title: 'A', scrim: 'always' });
+    const themed = renderTopToolbar({ title: 'A', scrim: 'always' });
     const themeBackground = stopsOf(themed.toJSON())[0];
     expect(typeof themeBackground).toBe('string');
     expect(stopsOf(themed.toJSON()).every((c) => c === themeBackground)).toBe(true);
     themed.unmount();
 
-    const custom = renderHeader({ title: 'A', scrim: 'always', scrimColor: '#1d3b53' });
+    const custom = renderTopToolbar({ title: 'A', scrim: 'always', scrimColor: '#1d3b53' });
     const stops = stopsOf(custom.toJSON());
     expect(stops.length).toBeGreaterThanOrEqual(3);
     expect(stops.every((c) => c === '#1d3b53')).toBe(true);
@@ -331,18 +335,18 @@ describe('PageHeader, floating', () => {
   it('sizes its gradient, because an absolutely-filling svg does not', () => {
     // An `<svg>` is a replaced element: without a width it falls back to CSS's
     // 300 x 150 and `left: 0; right: 0` does not stretch it. Measured in
-    // Chrome before this prop existed: a 760px header painted a 300 x 150 block
+    // Chrome before this prop existed: a 760px top toolbar painted a 300 x 150 block
     // with a hard vertical edge down the middle. The source scan in
     // `svg-absolute-fill-size.test.ts` covers the whole tree; this pins the
-    // header's own.
-    const screen = renderHeader({ title: 'A', scrim: 'always' });
+    // top toolbar's own.
+    const screen = renderTopToolbar({ title: 'A', scrim: 'always' });
     const svg = hostNodes(screen.toJSON()).find((n) => n.type === 'Svg');
     expect(svg?.props.width).toBe('100%');
     expect(svg?.props.height).toBe('100%');
   });
 
   it('the scrim takes no presses, and neither do the gaps between islands', () => {
-    const screen = renderHeader({
+    const screen = renderTopToolbar({
       scrim: 'always',
       title: 'A',
       onBack: () => {},
@@ -352,7 +356,7 @@ describe('PageHeader, floating', () => {
         </Button.Group>
       ),
     });
-    // A floating header covers content it does not own. A decoration that ate
+    // A floating top toolbar covers content it does not own. A decoration that ate
     // presses across the width of the screen would be invisible and total.
     expect(resolvedStyle(screen.getByTestId('h-scrim').props.style).pointerEvents).toBe('none');
     expect(resolvedStyle(screen.getByTestId('h-bar').props.style).pointerEvents).toBe('box-none');
@@ -370,7 +374,7 @@ describe('PageHeader, floating', () => {
     render(
       <BloomThemeProvider mode="light" colorPreset="teal">
         <TopEdgeProvider>
-          <PageHeader testID="h" title="A" />
+          <TopToolbar testID="h" title="A" />
           <Probe />
         </TopEdgeProvider>
       </BloomThemeProvider>,
@@ -391,7 +395,7 @@ describe('PageHeader, floating', () => {
       <BloomThemeProvider mode="light" colorPreset="teal">
         <TopEdgeProvider>
           <View>
-            <PageHeader testID="h" title="A" placement="overlay" density={density} />
+            <TopToolbar testID="h" title="A" placement="overlay" density={density} />
             <Probe />
           </View>
         </TopEdgeProvider>

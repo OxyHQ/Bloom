@@ -10,7 +10,7 @@ import { useDialogControl } from './context';
 import { alert } from '../surfaces';
 import { OverlayInertBoundary } from '../overlay';
 import { Screen, ScreenScrollView } from '../screen';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { AppShellPanels } from '../app-shell';
 
 const meta: Meta<typeof Dialog> = {
@@ -646,8 +646,8 @@ function FullscreenDemo() {
           scope="local"
           layout={{
             appearance: 'plain',
-            header: (
-              <PageHeader
+            topToolbar: (
+              <TopToolbar
                 title="Workspace preview"
                 actions={
                   <Button appearance="plain" onPress={() => control.close()}>

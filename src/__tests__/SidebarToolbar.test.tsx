@@ -30,7 +30,7 @@ it('expands controlled search, filters app content, clears it on close and remov
         testID="sidebar"
         showSearch={false}
         showThemeToggle={false}
-        header={
+        topToolbar={
           <SidebarToolbar
             search={{
               open,
@@ -62,20 +62,22 @@ it('expands controlled search, filters app content, clears it on close and remov
   expect(screen.getByLabelText('New conversation')).toBeTruthy();
 });
 
-it('keeps a sticky custom header inside the whole-sidebar scroll and preserves it across collapse', () => {
+it('keeps a sticky custom top toolbar inside the whole-sidebar scroll and preserves it across collapse', () => {
   const screen = render(
     scope(
       <Sidebar
         testID="nav"
         showSearch={false}
         showThemeToggle={false}
-        header={({ collapsed }) => <Text>{collapsed ? 'Compact header' : 'Expanded header'}</Text>}
+        topToolbar={({ collapsed }) => (
+          <Text>{collapsed ? 'Compact top toolbar' : 'Expanded top toolbar'}</Text>
+        )}
         content={<Text>Conversation</Text>}
       />,
     ),
   );
   let insideScroll = false;
-  for (let node = screen.getByText('Expanded header').parent; node; node = node.parent)
+  for (let node = screen.getByText('Expanded top toolbar').parent; node; node = node.parent)
     if (node.props.testID === 'nav-scroll') insideScroll = true;
   expect(insideScroll).toBe(true);
   expect(screen.queryByLabelText('Collapse sidebar')).toBeNull();
@@ -86,12 +88,14 @@ it('keeps a sticky custom header inside the whole-sidebar scroll and preserves i
         collapsed
         showSearch={false}
         showThemeToggle={false}
-        header={({ collapsed }) => <Text>{collapsed ? 'Compact header' : 'Expanded header'}</Text>}
+        topToolbar={({ collapsed }) => (
+          <Text>{collapsed ? 'Compact top toolbar' : 'Expanded top toolbar'}</Text>
+        )}
         content={<Text>Conversation</Text>}
       />,
     ),
   );
-  expect(screen.getByText('Compact header')).toBeTruthy();
+  expect(screen.getByText('Compact top toolbar')).toBeTruthy();
   expect(screen.queryByText('Conversation')).toBeNull();
 });
 
@@ -168,7 +172,7 @@ describe('leaving the search field', () => {
 describe('the toolbar slot', () => {
   const logo = { icon: <Text>mark</Text>, wordmark: 'Alia' };
 
-  it('sits under the header: the logo stays, and the toolbar is drawn after it', () => {
+  it('sits under the top toolbar: the logo stays, and the toolbar is drawn after it', () => {
     const screen = render(
       scope(
         <Sidebar
@@ -183,12 +187,12 @@ describe('the toolbar slot', () => {
     expect(screen.getByText('tools')).toBeTruthy();
   });
 
-  it('is what header replaces: a header drops the logo row, header={false} draws none, the toolbar stays', () => {
+  it('is what top toolbar replaces: a top toolbar drops the logo row, topToolbar={false} draws none, the toolbar stays', () => {
     const replaced = render(
       scope(
         <Sidebar
           logo={logo}
-          header={<Text>mine</Text>}
+          topToolbar={<Text>mine</Text>}
           showSearch={false}
           showThemeToggle={false}
           toolbar={<Text>tools</Text>}
@@ -203,7 +207,7 @@ describe('the toolbar slot', () => {
       scope(
         <Sidebar
           logo={logo}
-          header={false}
+          topToolbar={false}
           showSearch={false}
           showThemeToggle={false}
           toolbar={<Text>tools</Text>}

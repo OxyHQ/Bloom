@@ -5,7 +5,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { Button } from '../button';
 import { Screen, ScreenScrollView } from '../screen';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { TextField, TextFieldInput } from '../text-field';
 import { BottomSheet } from './index';
 import type { BottomSheetRef } from './types';
@@ -147,7 +147,7 @@ export const FlexScreen: Story = {
           scrollable={false}
           accessibilityLabel="Conversation"
         >
-          <Screen scroll="none" header={<PageHeader title="Conversation" />}>
+          <Screen scroll="none" topToolbar={<TopToolbar title="Conversation" />}>
             <ScreenScrollView>
               <TextField>
                 <TextFieldInput label="Message" placeholder="A draft that survives resizing" />

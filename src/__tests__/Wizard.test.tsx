@@ -180,9 +180,9 @@ describe('WizardFooter', () => {
     expect(byTestId('wf').style.position).not.toBe('sticky');
   });
 
-  it('takes its side inset from PageFooter, the page gutter, not a gutter of its own', () => {
+  it('takes its side inset from BottomToolbar, the page gutter, not a gutter of its own', () => {
     mount(<WizardFooter onNext={() => undefined} testID="wf" />);
-    expect(byTestId('wf-row').style.paddingLeft).toContain('--bloom-page-footer-inset');
+    expect(byTestId('wf-row').style.paddingLeft).toContain('--bloom-bottom-toolbar-inset');
     const bar = container.querySelector('[data-bloom-wizard-footer-row]') as HTMLElement;
     expect(bar.style.paddingLeft).toBe('');
     expect(bar.style.paddingRight).toBe('');

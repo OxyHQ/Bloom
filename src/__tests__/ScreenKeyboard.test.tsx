@@ -30,7 +30,7 @@ function fixture(active = true, scrollRef?: Ref<ComponentRef<typeof ScrollView>>
         testID="editor"
         scroll="auto"
         active={active}
-        header={<View />}
+        topToolbar={<View />}
         bottomBar={<View />}
         bottomBarKeyboardBehavior="follow"
         contentClearance={48}
@@ -42,11 +42,11 @@ function fixture(active = true, scrollRef?: Ref<ComponentRef<typeof ScrollView>>
 }
 
 it.each(['ios', 'android'] as const)(
-  'coordinates focused-input scrolling and the measured keyboard footer on %s',
+  'coordinates focused-input scrolling and the measured keyboard bottom toolbar on %s',
   (platform) => {
     Platform.OS = platform;
     const tree = render(fixture());
-    fireEvent(tree.getByTestId('editor-header'), 'layout', {
+    fireEvent(tree.getByTestId('editor-top-toolbar'), 'layout', {
       nativeEvent: { layout: { height: 56 } },
     });
     fireEvent(tree.getByTestId('editor-bottom'), 'layout', {
@@ -59,7 +59,7 @@ it.each(['ios', 'android'] as const)(
       enabled: true,
       keyboardShouldPersistTaps: 'handled',
     });
-    // The scroller pads its content clear of the header, so the content runs under it.
+    // The scroller pads its content clear of the top toolbar, so the content runs under it.
     expect(resolvedStyle(scroll.props.contentContainerStyle)).toMatchObject({
       paddingTop: 56,
       paddingBottom: 120,
@@ -85,54 +85,57 @@ it.each([
   ['window-filling', 0, 900, 72],
   ['inset dialog', 32, 812, 128],
   ['nested panel', 260, 500, 212],
-] as const)('keeps the %s viewport and footer clearances distinct', (_name, y, height, offset) => {
-  Platform.OS = 'android';
-  const scrollTo = jest.fn();
-  let measuredY: number = y;
-  let measuredHeight: number = height;
-  const native = {
-    measureInWindow: jest.fn((callback) => callback(0, measuredY, 400, measuredHeight)),
-  };
-  const assureFocusedInputVisible = jest.fn();
-  const handle = { getNativeScrollRef: () => native, scrollTo, assureFocusedInputVisible };
-  const forwarded = createRef<ComponentRef<typeof ScrollView>>();
-  const tree = render(fixture(true, forwarded), {
-    createNodeMock: (element) => (element.type === 'KeyboardAwareScrollView' ? handle : null),
-  });
-  fireEvent(tree.getByTestId('editor-bottom'), 'layout', {
-    nativeEvent: { layout: { height: 72 } },
-  });
-  const scroll = tree.UNSAFE_getByType(KeyboardAwareScrollView);
-  expect(scroll.props.bottomOffset).toBe(offset);
-  expect(scroll.props.extraKeyboardSpace).toBe(offset);
-  // Follow owns an overlaid footer: it reserves content, not viewport height.
-  expect(resolvedStyle(tree.getByTestId('editor-content').props.style).paddingBottom).toBe(0);
-  expect(forwarded.current).toBe(handle);
-  forwarded.current?.scrollTo({ y: 30, animated: false });
-  expect(scrollTo).toHaveBeenCalledWith({ y: 30, animated: false });
+] as const)(
+  'keeps the %s viewport and bottom toolbar clearances distinct',
+  (_name, y, height, offset) => {
+    Platform.OS = 'android';
+    const scrollTo = jest.fn();
+    let measuredY: number = y;
+    let measuredHeight: number = height;
+    const native = {
+      measureInWindow: jest.fn((callback) => callback(0, measuredY, 400, measuredHeight)),
+    };
+    const assureFocusedInputVisible = jest.fn();
+    const handle = { getNativeScrollRef: () => native, scrollTo, assureFocusedInputVisible };
+    const forwarded = createRef<ComponentRef<typeof ScrollView>>();
+    const tree = render(fixture(true, forwarded), {
+      createNodeMock: (element) => (element.type === 'KeyboardAwareScrollView' ? handle : null),
+    });
+    fireEvent(tree.getByTestId('editor-bottom'), 'layout', {
+      nativeEvent: { layout: { height: 72 } },
+    });
+    const scroll = tree.UNSAFE_getByType(KeyboardAwareScrollView);
+    expect(scroll.props.bottomOffset).toBe(offset);
+    expect(scroll.props.extraKeyboardSpace).toBe(offset);
+    // Follow owns an overlaid bottom toolbar: it reserves content, not viewport height.
+    expect(resolvedStyle(tree.getByTestId('editor-content').props.style).paddingBottom).toBe(0);
+    expect(forwarded.current).toBe(handle);
+    forwarded.current?.scrollTo({ y: 30, animated: false });
+    expect(scrollTo).toHaveBeenCalledWith({ y: 30, animated: false });
 
-  // The controller owns both IME-show reveal and bottomOffset synchronization.
-  // Bloom must pass the measured clearance without requesting a second scroll.
-  const subscriptions = (Keyboard.addListener as jest.Mock).mock.calls;
-  act(() => {
-    for (const [event, listener] of subscriptions) {
-      if (event === 'keyboardDidShow') {
-        listener({ endCoordinates: { height: 320, screenY: 580 } });
+    // The controller owns both IME-show reveal and bottomOffset synchronization.
+    // Bloom must pass the measured clearance without requesting a second scroll.
+    const subscriptions = (Keyboard.addListener as jest.Mock).mock.calls;
+    act(() => {
+      for (const [event, listener] of subscriptions) {
+        if (event === 'keyboardDidShow') {
+          listener({ endCoordinates: { height: 320, screenY: 580 } });
+        }
       }
-    }
-  });
+    });
 
-  // An ancestor can move this viewport without changing its own local layout.
-  measuredY = 80;
-  measuredHeight = 700;
-  fireEvent(scroll, 'touchStart', { nativeEvent: {} });
-  expect(scroll.props.bottomOffset).toBe(192);
-  expect(scroll.props.extraKeyboardSpace).toBe(192);
-  expect(resolvedStyle(scroll.props.contentContainerStyle).paddingBottom).toBe(120);
-  expect(assureFocusedInputVisible).not.toHaveBeenCalled();
-});
+    // An ancestor can move this viewport without changing its own local layout.
+    measuredY = 80;
+    measuredHeight = 700;
+    fireEvent(scroll, 'touchStart', { nativeEvent: {} });
+    expect(scroll.props.bottomOffset).toBe(192);
+    expect(scroll.props.extraKeyboardSpace).toBe(192);
+    expect(resolvedStyle(scroll.props.contentContainerStyle).paddingBottom).toBe(120);
+    expect(assureFocusedInputVisible).not.toHaveBeenCalled();
+  },
+);
 
-it('docks a chat footer at the remaining safe edge while leaving the conversation viewport fixed', () => {
+it('docks a chat bottom toolbar at the remaining safe edge while leaving the conversation viewport fixed', () => {
   Platform.OS = 'android';
   const tree = render(
     <BloomThemeProvider fonts={false}>
@@ -175,12 +178,12 @@ it.each(['web', 'ios', 'android'] as const)(
     Platform.OS = platform;
     const tree = render(
       <BloomThemeProvider fonts={false}>
-        <Screen testID="canvas" scroll="none" header={<View />} bottomBar={<View />}>
+        <Screen testID="canvas" scroll="none" topToolbar={<View />} bottomBar={<View />}>
           <View testID="board" style={{ flex: 1 }} />
         </Screen>
       </BloomThemeProvider>,
     );
-    fireEvent(tree.getByTestId('canvas-header'), 'layout', {
+    fireEvent(tree.getByTestId('canvas-top-toolbar'), 'layout', {
       nativeEvent: { layout: { height: 80 } },
     });
     fireEvent(tree.getByTestId('canvas-bottom'), 'layout', {

@@ -77,7 +77,7 @@ beforeEach(() => {
 });
 afterEach(() => jest.useRealTimers());
 
-it("shows a page's actions in the page header, and takes them away with the page", () => {
+it("shows a page's actions in the top toolbar, and takes them away with the page", () => {
   const view = render_();
   act(() => {
     jest.advanceTimersByTime(400);

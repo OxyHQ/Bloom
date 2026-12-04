@@ -114,7 +114,7 @@ describe('Sidebar labels', () => {
     expect(screen.getByLabelText('Clear navigation search')).toBeTruthy();
   });
 
-  it('names the flat mobile header search button', () => {
+  it('names the flat mobile top toolbar search button', () => {
     const plain = (label?: string) =>
       renderIn(
         <Sidebar items={NAV} mobile surface="plain" onClose={() => {}} searchButtonLabel={label} />,
@@ -128,10 +128,10 @@ describe('AppShell drawer labels', () => {
   it('defaults: "Open navigation" on the hamburger, "Close navigation" on the backdrop', () => {
     setWidth(700);
     const screen = renderIn(<AppShell testID="shell" title="Home" sidebar={{ items: NAV }} />);
-    expect(screen.getByTestId('shell-header-menu').props.accessibilityLabel).toBe(
+    expect(screen.getByTestId('shell-top-toolbar-menu').props.accessibilityLabel).toBe(
       'Open navigation',
     );
-    fireEvent.press(screen.getByTestId('shell-header-menu'));
+    fireEvent.press(screen.getByTestId('shell-top-toolbar-menu'));
     expect(screen.getAllByLabelText('Close navigation').length).toBeGreaterThan(0);
   });
 
@@ -146,8 +146,10 @@ describe('AppShell drawer labels', () => {
         sidebar={{ items: NAV, closeLabel: 'إغلاق الشريط' }}
       />,
     );
-    expect(screen.getByTestId('shell-header-menu').props.accessibilityLabel).toBe('فتح التنقل');
-    fireEvent.press(screen.getByTestId('shell-header-menu'));
+    expect(screen.getByTestId('shell-top-toolbar-menu').props.accessibilityLabel).toBe(
+      'فتح التنقل',
+    );
+    fireEvent.press(screen.getByTestId('shell-top-toolbar-menu'));
     expect(screen.getAllByLabelText('إغلاق التنقل').length).toBeGreaterThan(0);
     expect(screen.queryAllByLabelText('Close navigation')).toHaveLength(0);
     expect(screen.getByTestId('sidebar-close').props.accessibilityLabel).toBe('إغلاق الشريط');

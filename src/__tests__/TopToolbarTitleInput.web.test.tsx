@@ -3,7 +3,7 @@ import type React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
-import { PageHeaderTitleInput } from '../page-header';
+import { TopToolbarTitleInput } from '../top-toolbar';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -18,11 +18,11 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
 });
-function render(props: Partial<React.ComponentProps<typeof PageHeaderTitleInput>> = {}) {
+function render(props: Partial<React.ComponentProps<typeof TopToolbarTitleInput>> = {}) {
   act(() =>
     root.render(
       <BloomThemeProvider mode="light" colorPreset="teal">
-        <PageHeaderTitleInput label="Title" value="Projects" {...props} />
+        <TopToolbarTitleInput label="Title" value="Projects" {...props} />
       </BloomThemeProvider>,
     ),
   );

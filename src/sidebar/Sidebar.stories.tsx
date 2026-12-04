@@ -267,7 +267,7 @@ export const DEMO_MODES: SidebarMode[] = [
   { key: 'computer', label: 'Computer', icon: RiComputerLine, shortcut: '⌥⌃2' },
 ];
 
-/** A mode switcher under the header (`modes`), expanded and collapsed. */
+/** A mode switcher under the top toolbar (`modes`), expanded and collapsed. */
 export const WithModes: Story = {
   parameters: { controls: { disable: true } },
   render: function Render() {
@@ -346,7 +346,7 @@ const DEMO_LOGO: SidebarLogo = {
 };
 
 /**
- * `logo`: a mark and a wordmark leading the header. The account switcher moves
+ * `logo`: a mark and a wordmark leading the top toolbar. The account switcher moves
  * to its own row; collapsed, the mark stays and the wordmark folds away; the
  * rail shows the mark only.
  */
@@ -404,7 +404,7 @@ export const Collapsed: Story = {
   ),
 };
 
-/** The drawer variants: `mobile` (close button) and `mobile surface="plain"` (search in the header). */
+/** The drawer variants: `mobile` (close button) and `mobile surface="plain"` (search in the top toolbar). */
 export const Mobile: Story = {
   parameters: { controls: { disable: true } },
   render: () => (
@@ -525,7 +525,7 @@ export const Tree: Story = {
       <Frame>
         <Sidebar
           testID="sidebar"
-          header={
+          topToolbar={
             checked.length ? (
               <ListSelectionBar
                 count={checked.length}
@@ -719,7 +719,7 @@ function placePage(
 }
 
 /**
- * A workspace app: the team leads from the header (a choice of workspaces),
+ * A workspace app: the team leads from the top toolbar (a choice of workspaces),
  * the person is the card at the foot, and the pages are a tree — nested,
  * with icons and hover actions, in collapsible sections, moved by dragging
  * (or Alt+Shift+Arrows on a focused row).
@@ -775,7 +775,7 @@ export const Workspace: Story = {
           surface="docked"
           showThemeToggle={false}
           showSearch={false}
-          teamPlacement="header"
+          teamPlacement="topToolbar"
           team={{
             name: current.label,
             avatar: { initials: current.initials, shape: 'squircle', color: 'blue' },
@@ -1229,7 +1229,7 @@ export const PrimaryAction: Story = {
   },
 };
 
-/** `primaryActionPlacement="top"`: the same button, above the destinations instead of in the footer. */
+/** `primaryActionPlacement="top"`: the same button, above the destinations instead of in the bottom toolbar. */
 export const PrimaryActionTop: Story = {
   args: { ...PrimaryAction.args, primaryActionPlacement: 'top' },
   parameters: Playground.parameters,

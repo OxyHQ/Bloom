@@ -54,7 +54,7 @@ describe('VirtualList (native)', () => {
   it('binds screen geometry without adding a ScrollView', () => {
     const tree = render(
       <BloomThemeProvider fonts={false}>
-        <Screen scroll="content" header={<Text>Header</Text>} headerHeight={80}>
+        <Screen scroll="content" topToolbar={<Text>Header</Text>} topToolbarHeight={80}>
           <VirtualList
             screen={{}}
             testID="list"
@@ -70,16 +70,16 @@ describe('VirtualList (native)', () => {
   });
 
   it.each([{ data: [] as string[] }, { data: ['First row'] }])(
-    'keeps $data below the measured header with a floating composer',
+    'keeps $data below the measured top toolbar with a floating composer',
     ({ data }) => {
       const tree = render(
         <BloomThemeProvider fonts={false}>
           <AiChatContainer
             testID="destination"
             scroll="content"
-            header={<Text>Notifications</Text>}
+            topToolbar={<Text>Notifications</Text>}
             composer={<Text>Search</Text>}
-            headerPlacement="inset"
+            topToolbarPlacement="inset"
             composerPlacement="overlay"
           >
             <VirtualList
@@ -92,7 +92,7 @@ describe('VirtualList (native)', () => {
         </BloomThemeProvider>,
       );
       for (const height of [82, 115]) {
-        fireEvent(tree.getByTestId('destination-header'), 'layout', {
+        fireEvent(tree.getByTestId('destination-top-toolbar'), 'layout', {
           nativeEvent: { layout: { x: 0, y: 0, width: 390, height } },
         });
         expect(

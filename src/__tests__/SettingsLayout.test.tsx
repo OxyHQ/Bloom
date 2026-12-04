@@ -137,7 +137,7 @@ describe('SettingsLayout', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  it('hands a page that draws its own header no close request without onClose', () => {
+  it('hands a page that draws its own top toolbar no close request without onClose', () => {
     setWindow(1280);
     const seen = jest.fn();
     layout({
@@ -202,13 +202,13 @@ describe('SettingsLayout', () => {
       ).toBeTruthy();
     });
 
-    it('narrow, the header keeps the room at its leading edge', () => {
+    it('narrow, the top toolbar keeps the room at its leading edge', () => {
       setWindow(1280);
       const screen = layout({}, fakeWindow().adapter);
       layOut(screen, 500);
       expect(screen.queryByTestId('settings-rail-window-band')).toBeNull();
-      // The header's own box is inside the toolbar that keeps the room.
-      const toolbar = hostAncestors(screen.getByTestId('settings-header')).find(
+      // The top toolbar's own box is inside the toolbar that keeps the room.
+      const toolbar = hostAncestors(screen.getByTestId('settings-top-toolbar')).find(
         (node) => node.props.onStartShouldSetResponder !== undefined,
       );
       expect(resolvedStyle(toolbar?.props.style).paddingInlineStart).toBe(88);
@@ -238,7 +238,7 @@ describe('SettingsLayout', () => {
       expect(screen.queryByTestId('settings-rail-window-band')).toBeNull();
     });
 
-    it('the page header is the window toolbar: back and forward in one group, through the pages visited', () => {
+    it('the top toolbar is the window toolbar: back and forward in one group, through the pages visited', () => {
       setWindow(1280);
       const keyboard = fakeKeyboard();
       const { adapter } = fakeWindow();
@@ -247,16 +247,16 @@ describe('SettingsLayout', () => {
         { onPageChange: (page) => changes.push(page) },
         { ...adapter, keyboard },
       );
-      const group = () => screen.getByTestId('settings-header-history');
-      const back = () => screen.getByTestId('settings-header-history-back');
-      const forward = () => screen.getByTestId('settings-header-history-forward');
+      const group = () => screen.getByTestId('settings-top-toolbar-history');
+      const back = () => screen.getByTestId('settings-top-toolbar-history-back');
+      const forward = () => screen.getByTestId('settings-top-toolbar-history-forward');
       const disabled = (node: ReactTestInstance) =>
         node.props.accessibilityState?.disabled === true || node.props['aria-disabled'] === true;
       // One group holding both, its name the pair's; a lone back capsule is gone.
       expect(group().props.accessibilityLabel).toBe('Back and forward');
-      expect(group().findByProps({ testID: 'settings-header-history-back' })).toBeTruthy();
-      expect(group().findByProps({ testID: 'settings-header-history-forward' })).toBeTruthy();
-      expect(screen.queryByTestId('settings-header-back')).toBeNull();
+      expect(group().findByProps({ testID: 'settings-top-toolbar-history-back' })).toBeTruthy();
+      expect(group().findByProps({ testID: 'settings-top-toolbar-history-forward' })).toBeTruthy();
+      expect(screen.queryByTestId('settings-top-toolbar-back')).toBeNull();
       expect(screen.getAllByLabelText('Back')).toHaveLength(1);
       expect(screen.getAllByLabelText('Forward')).toHaveLength(1);
       // At the first page there is nowhere to go either way.
@@ -302,15 +302,17 @@ describe('SettingsLayout', () => {
       setWindow(1280);
       const screen = layout({}, fakeWindow().adapter);
       fireEvent.press(screen.getByTestId('settings-nav-profile'));
-      fireEvent.press(screen.getByTestId('settings-header-history-back'));
+      fireEvent.press(screen.getByTestId('settings-top-toolbar-history-back'));
       fireEvent.press(screen.getByTestId('settings-nav-general'));
       // General is already shown: nothing visited, profile still ahead.
       expect(
-        screen.getByTestId('settings-header-history-forward').props.accessibilityState?.disabled,
+        screen.getByTestId('settings-top-toolbar-history-forward').props.accessibilityState
+          ?.disabled,
       ).toBe(false);
       fireEvent.press(screen.getByTestId('settings-nav-profile'));
       expect(
-        screen.getByTestId('settings-header-history-forward').props.accessibilityState?.disabled,
+        screen.getByTestId('settings-top-toolbar-history-forward').props.accessibilityState
+          ?.disabled,
       ).toBe(true);
     });
 
@@ -320,18 +322,18 @@ describe('SettingsLayout', () => {
       const screen = layout({ onBeforeLeave: () => allow }, fakeWindow().adapter);
       fireEvent.press(screen.getByTestId('settings-nav-profile'));
       allow = false;
-      fireEvent.press(screen.getByTestId('settings-header-history-back'));
+      fireEvent.press(screen.getByTestId('settings-top-toolbar-history-back'));
       expect(screen.getByText('profile body')).toBeTruthy();
       expect(
-        screen.getByTestId('settings-header-history-back').props.accessibilityState?.disabled,
+        screen.getByTestId('settings-top-toolbar-history-back').props.accessibilityState?.disabled,
       ).toBe(false);
     });
 
-    it('without the capability the header has no history group', () => {
+    it('without the capability the top toolbar has no history group', () => {
       setWindow(1280);
       const screen = layout({}, null);
       fireEvent.press(screen.getByTestId('settings-nav-profile'));
-      expect(screen.queryByTestId('settings-header-history')).toBeNull();
+      expect(screen.queryByTestId('settings-top-toolbar-history')).toBeNull();
       expect(screen.queryByLabelText('Forward')).toBeNull();
     });
 

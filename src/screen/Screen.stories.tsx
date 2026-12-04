@@ -4,8 +4,8 @@ import { View } from 'react-native';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Screen, ScreenScrollView } from './index';
 import { Button } from '../button';
-import { PageFooter } from '../page-footer';
-import { PageHeader } from '../page-header';
+import { BottomToolbar } from '../bottom-toolbar';
+import { TopToolbar } from '../top-toolbar';
 import { AppShell, AppShellPanel } from '../app-shell';
 import { VirtualList } from '../list';
 
@@ -20,8 +20,8 @@ type Story = StoryObj<typeof Screen>;
 export const ContinuousContent: Story = {
   parameters: { controls: { disable: true } },
   render: () => (
-    <AppShell header={null} scroll="fixed" contentMaxWidth="none">
-      <Screen header={<PageHeader title="A continuous canvas" />}>
+    <AppShell topToolbar={null} scroll="fixed" contentMaxWidth="none">
+      <Screen topToolbar={<TopToolbar title="A continuous canvas" />}>
         <ScreenScrollView>
           {Array.from({ length: 24 }, (_, index) => (
             <View key={index} style={{ padding: 20 }}>
@@ -43,8 +43,8 @@ export const Playground: StoryObj<typeof Screen> = {
   },
   render: function Playground(args) {
     return (
-      <AppShell header={null} scroll="fixed" contentMaxWidth="none">
-        <Screen {...args} header={<PageHeader title="A continuous canvas" />}>
+      <AppShell topToolbar={null} scroll="fixed" contentMaxWidth="none">
+        <Screen {...args} topToolbar={<TopToolbar title="A continuous canvas" />}>
           <ScreenScrollView>
             {Array.from({ length: 20 }, (_, index) => (
               <View key={index} style={{ padding: 20 }}>
@@ -58,7 +58,7 @@ export const Playground: StoryObj<typeof Screen> = {
   },
 };
 
-/** A route paints the same surface as its shell and has one sticky header owner. */
+/** A route paints the same surface as its shell and has one sticky top toolbar owner. */
 export const DocumentPanel: Story = {
   parameters: { layout: 'fullscreen', bloomScroll: 'document', controls: { disable: true } },
   render: () => (
@@ -66,7 +66,7 @@ export const DocumentPanel: Story = {
       variant="feed"
       scroll="document"
       panels
-      header={null}
+      topToolbar={null}
       gutter={8}
       contentWidth={1100}
       testID="document-shell"
@@ -75,7 +75,7 @@ export const DocumentPanel: Story = {
         <Screen
           documentScroll
           testID="document-route"
-          header={<PageHeader title="A continuous panel" testID="document-header" />}
+          topToolbar={<TopToolbar title="A continuous panel" testID="document-top-toolbar" />}
         >
           {Array.from({ length: 40 }, (_, index) => (
             <View key={index} style={{ padding: 24 }}>
@@ -100,7 +100,7 @@ export const DocumentScrollView: Story = {
       <Screen
         documentScroll
         testID="document-page"
-        header={<PageHeader title={`Pages loaded: ${pages}`} testID="document-page-title" />}
+        topToolbar={<TopToolbar title={`Pages loaded: ${pages}`} testID="document-page-title" />}
       >
         <ScreenScrollView
           contentContainerStyle={{ padding: 16, gap: 16 }}
@@ -131,7 +131,7 @@ export const DeclarativeHost: Story = {
           panels: [
             {
               id: 'conversation',
-              headerActions: (
+              toolbarActions: (
                 <Button testID="declarative-toggle" onPress={() => setDocument((value) => !value)}>
                   Change host
                 </Button>
@@ -140,9 +140,12 @@ export const DeclarativeHost: Story = {
                 <Screen
                   scroll="auto"
                   testID="declarative-screen"
-                  header={<PageHeader title="Conversation" />}
+                  topToolbar={<TopToolbar title="Conversation" />}
                   bottomBar={
-                    <PageFooter testID="declarative-footer" actions={<Button>Reply</Button>} />
+                    <BottomToolbar
+                      testID="declarative-bottom-toolbar"
+                      actions={<Button>Reply</Button>}
+                    />
                   }
                 >
                   <ScreenScrollView testID="declarative-body">
@@ -184,8 +187,8 @@ export const DefaultRouteHost: Story = {
               content: (
                 <Screen
                   testID="default-screen"
-                  header={
-                    <PageHeader
+                  topToolbar={
+                    <TopToolbar
                       title="Default route"
                       actions={
                         <>

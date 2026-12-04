@@ -85,7 +85,7 @@ function mount(props: Partial<AppShellProps> = {}, dock: object = { peek: true }
           variant="feed"
           panels
           scroll="fixed"
-          header={null}
+          topToolbar={null}
           navigationAlign="content"
           navigationGap={0}
           navFrom={0}

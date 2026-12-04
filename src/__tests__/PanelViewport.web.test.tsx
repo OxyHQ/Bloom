@@ -226,7 +226,7 @@ it('carries a taller sibling’s document track height into a nested split viewp
         <AppShell
           layout="feed"
           presentation="framed"
-          header={null}
+          topToolbar={null}
           testID="reader"
           panelLayout={{
             panels: [
@@ -263,18 +263,20 @@ it('carries a taller sibling’s document track height into a nested split viewp
 // A bounded group in a document-flow shell cannot borrow a flex height from
 // the document. Its owner must allocate the viewport before a surface clips it.
 it.each([false, true])(
-  'allocates one viewport for a document-scrolled deck (header=%s)',
-  (header) => {
+  'allocates one viewport for a document-scrolled deck (topToolbar=%s)',
+  (topToolbar) => {
     act(() =>
       root.render(
         <BloomThemeProvider>
           <AppShell
             layout="deck"
             presentation="continuous"
-            header={null}
+            topToolbar={null}
             testID="deck-shell"
             panelLayout={{
-              header: header ? <button type="button">Shared header</button> : undefined,
+              topToolbar: topToolbar ? (
+                <button type="button">Shared top toolbar</button>
+              ) : undefined,
               panels: [{ id: 'main', role: 'main', content: <input aria-label="Draft" /> }],
             }}
           />
@@ -285,12 +287,12 @@ it.each([false, true])(
     const workspace = host.querySelector<HTMLElement>(
       '[data-testid="deck-shell-panels-workspace"]',
     );
-    const owner = header
+    const owner = topToolbar
       ? workspace!.closest<HTMLElement>('[data-testid="content-panel-surface"]')!
       : group;
     expect(owner.style.height).toContain('calc(');
     expect(owner.style.flexShrink).toBe('0');
-    if (header) expect(group.style.height).toBe('');
+    if (topToolbar) expect(group.style.height).toBe('');
   },
 );
 

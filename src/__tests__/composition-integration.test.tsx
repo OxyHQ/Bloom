@@ -15,7 +15,7 @@
  * node. It sees NOTHING about paint, layer order, hit testing, keyboard focus or
  * whether a class resolved to CSS — every one of those has its own instrument in
  * this repo (`scripts/verify-overlay-stacking.mjs`, `verify-trigger-disabled.mjs`,
- * `verify-header-islands.mjs`, and the `jsdom` suites that mount real
+ * `verify-top-toolbar-islands.mjs`, and the `jsdom` suites that mount real
  * react-native-web). Nothing here should be read as a visual or device
  * verification; where a property needs one, the assertion says so.
  */

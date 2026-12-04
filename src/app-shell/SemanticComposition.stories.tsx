@@ -4,7 +4,7 @@ import { View, type TextInputInstance } from 'react-native';
 import { AppShell, AppShellPanels, usePanelSessionFocus, usePanelSessionState } from './index';
 import type { AppShellLayout, AppShellPresentation } from './composition';
 import { Screen, ScreenContent, ScreenScrollView } from '../screen';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { TextFieldInput } from '../text-field';
 import { Button } from '../button';
 import { Text } from '../typography';
@@ -79,8 +79,8 @@ function Example({
   const [family, setFamily] = useState<AppShellLayout>('workspace');
   const [presentation, setPresentation] = useState<AppShellPresentation>('continuous');
   const panelLayout = {
-    header: (
-      <PageHeader
+    topToolbar: (
+      <TopToolbar
         title="Workspace"
         presentation="navigation"
         actions={
@@ -135,7 +135,7 @@ function Example({
       <AppShell
         layout={family}
         presentation={presentation}
-        header={null}
+        topToolbar={null}
         testID="semantic-shell"
         sidebar={{ items: [{ key: 'home', label: 'Home', icon: RiHomeLine }], variant: 'panel' }}
         panelLayout={routeOwned ? undefined : panelLayout}
@@ -174,7 +174,7 @@ export const SeparatorAxes: Story = {
       <AppShell
         layout="workspace"
         presentation="continuous"
-        header={null}
+        topToolbar={null}
         testID="semantic-axes"
         panelLayout={{
           axis: { base: 'vertical', lg: 'horizontal' },

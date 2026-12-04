@@ -10,7 +10,7 @@ import { BottomBar } from './BottomBar.web';
 import { Fab } from '../fab/index.web';
 import { AppShell } from '../app-shell';
 import { Screen, ScreenScrollView } from '../screen';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { List } from '../list';
 import * as Icons from '../icons';
 const meta: Meta<typeof BottomBar> = {
@@ -35,10 +35,10 @@ function Demo(props: Partial<React.ComponentProps<typeof BottomBar>>) {
   const value = props.onValueChange ? (props.value ?? destination) : destination;
   const title = value === 'search' ? 'Explore' : 'Home';
   return (
-    <AppShell scroll="fixed" header={null}>
+    <AppShell scroll="fixed" topToolbar={null}>
       <Screen
         testID="bottom-bar-screen"
-        header={<PageHeader title={title} onBack={null} />}
+        topToolbar={<TopToolbar title={title} onBack={null} />}
         bottomBar={
           <BottomBar
             {...props}

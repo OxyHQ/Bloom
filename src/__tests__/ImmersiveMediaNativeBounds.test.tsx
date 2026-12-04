@@ -25,7 +25,7 @@ const cases = [
       testID="media"
     />,
     [
-      // A floating header's control: the 44pt floating rung.
+      // A floating top toolbar's control: the 44pt floating rung.
       ['media-minimise', 44],
       ['media-controls-mute', 56],
       ['media-controls-end', 56],
@@ -67,7 +67,7 @@ const cases = [
       testID="media"
     />,
     [
-      // A floating header's control: the 44pt floating rung.
+      // A floating top toolbar's control: the 44pt floating rung.
       ['media-close', 44],
       ['media-send', 36],
       ['media-react-❤️', 36],

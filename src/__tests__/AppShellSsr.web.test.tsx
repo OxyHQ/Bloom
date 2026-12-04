@@ -69,7 +69,7 @@ import {
   useAppShellPanel,
 } from '../app-shell/index.web';
 import { BloomProvider } from '../provider/BloomProvider';
-import { PageHeader } from '../page-header/PageHeader';
+import { TopToolbar } from '../top-toolbar/TopToolbar';
 import type { ServerStylePolicy } from '../styles/context';
 import { RiHomeLine } from '../icons/remix';
 import type { AppShellPanelLayout } from '../app-shell/panel-layout-types';
@@ -88,7 +88,7 @@ function Fixture({
     <BloomProvider mode="light" fonts={false} ssrStyles={ssrStyles}>
       <AppShell
         testID="ssr-shell"
-        header={null}
+        topToolbar={null}
         topBar={<Text>Compact top navigation</Text>}
         bottomBar={<Text>Compact bottom navigation</Text>}
         drawer="reveal"
@@ -105,8 +105,8 @@ function Fixture({
               id: 'detail',
               content: (
                 <>
-                  <AppShellPanelVisibility when="alone" testID="compact-header">
-                    <Text>Compact header</Text>
+                  <AppShellPanelVisibility when="alone" testID="compact-top-toolbar">
+                    <Text>Compact top toolbar</Text>
                   </AppShellPanelVisibility>
                   <Text>Readable server content</Text>
                 </>
@@ -176,39 +176,39 @@ describe('AppShell server layout', () => {
     expect(probe?.textContent).toBe('ready');
   });
 
-  it('delivers standard header insets in server HTML and adopts them without replacing the bar', async () => {
+  it('delivers standard top toolbar insets in server HTML and adopts them without replacing the bar', async () => {
     const app = (
       <BloomProvider fonts={false} ssrStyles="inline">
-        <PageHeader title="Inbox" scrim="none" testID="server-header" />
+        <TopToolbar title="Inbox" scrim="none" testID="server-top-toolbar" />
       </BloomProvider>
     );
     host.innerHTML = renderToString(app);
-    const bar = host.querySelector('[data-bloom-page-header-bar]');
-    const style = host.querySelector('[data-bloom-server-style="bloom-page-header-layout"]');
+    const bar = host.querySelector('[data-bloom-top-toolbar-bar]');
+    const style = host.querySelector('[data-bloom-server-style="bloom-top-toolbar-layout"]');
     expect(bar).not.toBeNull();
     expect(style?.textContent).toContain(
-      '--bloom-page-header-inset: calc(var(--bloom-page-header-base-inset, 12px) - var(--bloom-page-header-touch-inset, 0px))',
+      '--bloom-top-toolbar-inset: calc(var(--bloom-top-toolbar-base-inset, 12px) - var(--bloom-top-toolbar-touch-inset, 0px))',
     );
-    expect(style?.textContent).toContain('padding-left: var(--bloom-page-header-inset) !important');
+    expect(style?.textContent).toContain('padding-left: var(--bloom-top-toolbar-inset) !important');
     expect(style?.textContent).toContain(
-      'padding-right: var(--bloom-page-header-inset) !important',
+      'padding-right: var(--bloom-top-toolbar-inset) !important',
     );
     const errors: unknown[] = [];
     await act(async () => {
       root = hydrateRoot(host, app, { onRecoverableError: (error) => errors.push(error) });
     });
     expect(errors).toEqual([]);
-    expect(host.querySelector('[data-bloom-page-header-bar]')).toBe(bar);
-    expect(host.querySelector('[data-bloom-server-style="bloom-page-header-layout"]')).toBeNull();
+    expect(host.querySelector('[data-bloom-top-toolbar-bar]')).toBe(bar);
+    expect(host.querySelector('[data-bloom-server-style="bloom-top-toolbar-layout"]')).toBeNull();
     expect(
-      sheets.adopted().some((sheet) => sheet.cssText.includes('--bloom-page-header-inset')),
+      sheets.adopted().some((sheet) => sheet.cssText.includes('--bloom-top-toolbar-inset')),
     ).toBe(true);
   });
 
   it('ships the portrait navigation row for both touch and pointer in its first HTML', () => {
     host.innerHTML = renderToString(
       <BloomProvider fonts={false} ssrStyles="inline">
-        <PageHeader
+        <TopToolbar
           title="Pepe"
           titleAlign="center"
           titleLayout="stacked"
@@ -219,21 +219,21 @@ describe('AppShell server layout', () => {
         />
       </BloomProvider>,
     );
-    const bar = host.querySelector<HTMLElement>('[data-bloom-page-header-bar]')!;
-    const css = host.querySelector('[data-bloom-server-style="bloom-page-header-layout"]');
-    expect(bar.style.paddingTop).toBe('var(--bloom-page-header-portrait-inset, 8px)');
+    const bar = host.querySelector<HTMLElement>('[data-bloom-top-toolbar-bar]')!;
+    const css = host.querySelector('[data-bloom-server-style="bloom-top-toolbar-layout"]');
+    expect(bar.style.paddingTop).toBe('var(--bloom-top-toolbar-portrait-inset, 8px)');
     expect(css?.textContent).toMatch(
-      /@media \(pointer: coarse\)\s*\{\s*\[data-bloom-page-header-bar\]\s*\{\s*--bloom-page-header-portrait-inset: var\(--bloom-page-header-inset\)/,
+      /@media \(pointer: coarse\)\s*\{\s*\[data-bloom-top-toolbar-bar\]\s*\{\s*--bloom-top-toolbar-portrait-inset: var\(--bloom-top-toolbar-inset\)/,
     );
     for (const slot of ['start', 'center', 'end']) {
-      const element = bar.querySelector<HTMLElement>(`[data-bloom-page-header-${slot}]`)!;
+      const element = bar.querySelector<HTMLElement>(`[data-bloom-top-toolbar-${slot}]`)!;
       expect(element.parentElement).toBe(bar);
       expect(element.style.marginTop).toBe('');
     }
   });
 
   it.each(['drawer', 'panel'] as const)(
-    'keeps the canonical menu trigger and header stable through %s hydration',
+    'keeps the canonical menu trigger and top toolbar stable through %s hydration',
     async (navigationMode) => {
       Object.defineProperty(globalThis, 'CSS', {
         value: { supports: () => true },
@@ -251,7 +251,7 @@ describe('AppShell server layout', () => {
       const app = (
         <BloomProvider fonts={false} ssrStyles="inline">
           <AppShell
-            header={null}
+            topToolbar={null}
             navFrom={777}
             sidebar={{ items: [] }}
             panelLayout={{
@@ -259,10 +259,10 @@ describe('AppShell server layout', () => {
                 {
                   id: 'list',
                   content: (
-                    <PageHeader
+                    <TopToolbar
                       title="Inbox"
                       leading={<AppShellMenuButton testID="responsive-menu" />}
-                      testID="responsive-header"
+                      testID="responsive-top-toolbar"
                     />
                   ),
                 },
@@ -274,7 +274,7 @@ describe('AppShell server layout', () => {
       try {
         host.innerHTML = renderToString(app);
         const menu = host.querySelector<HTMLElement>('[data-testid="responsive-menu"]');
-        const start = host.querySelector('[data-testid="responsive-header-start"]');
+        const start = host.querySelector('[data-testid="responsive-top-toolbar-start"]');
         expect(menu).not.toBeNull();
         expect(menu?.style.display).toBe('var(--bloom-drawer-trigger-display, none)');
         // Hiding the button itself removes both its width and the flex gap.
@@ -301,15 +301,15 @@ describe('AppShell server layout', () => {
     host.innerHTML = renderToString(
       <PanelCssContext.Provider value="outer-compositor">
         <AppShellPanelContext.Provider value={{ alone: true, framed: false }}>
-          <AppShellPanelVisibility when="alone" testID="legacy-header">
-            Header
+          <AppShellPanelVisibility when="alone" testID="legacy-top-toolbar">
+            TopToolbar
           </AppShellPanelVisibility>
         </AppShellPanelContext.Provider>
       </PanelCssContext.Provider>,
     );
-    expect(host.querySelector<HTMLElement>('[data-testid="legacy-header"]')?.style.display).toBe(
-      'flex',
-    );
+    expect(
+      host.querySelector<HTMLElement>('[data-testid="legacy-top-toolbar"]')?.style.display,
+    ).toBe('flex');
   });
 
   it.each(['reveal', 'overlay'] as const)(
@@ -330,7 +330,7 @@ describe('AppShell server layout', () => {
           <BloomProvider mode="light" fonts={false} ssrStyles="inline">
             <AppShell
               testID="reserved"
-              header={null}
+              topToolbar={null}
               drawer={drawer}
               sidebar={{ items: [] }}
               bottomBar={<Bar height={height} />}
@@ -414,7 +414,7 @@ describe('AppShell server layout', () => {
       expect(css).toContain('--bloom-panel-alone-display:flex');
       expect(css).toContain('--bloom-panel-alone-display:none');
       expect(
-        host.querySelector<HTMLElement>('[data-testid="compact-header"]')?.style.display,
+        host.querySelector<HTMLElement>('[data-testid="compact-top-toolbar"]')?.style.display,
       ).toContain('var(--bloom-panel-alone-display');
       Object.defineProperty(globalThis, 'CSS', {
         value: { supports: () => true },

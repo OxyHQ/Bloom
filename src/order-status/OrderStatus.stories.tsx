@@ -106,7 +106,7 @@ export const Timeline: Story = {
 export const Horizontal: Story = {
   render: () => (
     <Page>
-      <Section title="Horizontal — the wide header rail">
+      <Section title="Horizontal — the wide top toolbar rail">
         <OrderStatusTimeline
           steps={PARCEL}
           orientation="horizontal"

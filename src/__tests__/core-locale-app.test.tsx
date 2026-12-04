@@ -8,7 +8,7 @@ import type React from 'react';
 import * as ReactNative from 'react-native';
 import { render, within } from '@testing-library/react-native';
 
-import { AppShellHeader, NotificationBell, ProOfferCard } from '../app-shell';
+import { AppShellTopToolbar, NotificationBell, ProOfferCard } from '../app-shell';
 import {
   type CalendarViewEvent,
   CalendarViewEventDetails,
@@ -257,7 +257,7 @@ describe('calendar, data-table, notifications, app-shell', () => {
   describe('app-shell speaks the provider locale', () => {
     it('names the hamburger, the bell and the offer', () => {
       viewportWidth = 700;
-      const header = renderIn(<AppShellHeader title="Inicio" onMenuPress={() => {}} />);
+      const header = renderIn(<AppShellTopToolbar title="Inicio" onMenuPress={() => {}} />);
       expect(header.getByLabelText('Abrir navegación')).toBeTruthy();
       header.unmount();
       viewportWidth = 1440;
@@ -283,7 +283,7 @@ describe('calendar, data-table, notifications, app-shell', () => {
       viewportWidth = 700;
       expect(
         renderIn(
-          <AppShellHeader title="Inicio" onMenuPress={() => {}} menuLabel="Menú" />,
+          <AppShellTopToolbar title="Inicio" onMenuPress={() => {}} menuLabel="Menú" />,
         ).getByLabelText('Menú'),
       ).toBeTruthy();
     });

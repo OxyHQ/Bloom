@@ -1,6 +1,6 @@
 import type React from 'react';
 import { View, StyleSheet } from 'react-native';
-import { EdgeScrim } from '../page-header/EdgeScrim';
+import { EdgeScrim } from '../top-toolbar/EdgeScrim';
 import { SurfaceLevelProvider } from '../styles/surface-levels';
 import { TYPE_SCALE } from '../typography/scale';
 import { fireEvent, render } from '@testing-library/react-native';

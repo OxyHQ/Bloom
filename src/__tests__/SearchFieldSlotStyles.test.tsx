@@ -77,10 +77,10 @@ it('uses the composer plate by default and keeps its editable search and clear a
   expect(clear).toHaveBeenCalledTimes(1);
 });
 
-it('sizes a floating footer field to the same compact row as the composer', () => {
+it('sizes a floating bottom toolbar field to the same compact row as the composer', () => {
   const api = render(
     <BloomThemeProvider>
-      <FloatingControlScope footer size="lg">
+      <FloatingControlScope bottomToolbar size="lg">
         <Search label="Find" />
       </FloatingControlScope>
     </BloomThemeProvider>,
@@ -90,13 +90,14 @@ it('sizes a floating footer field to the same compact row as the composer', () =
   expect(api.UNSAFE_getAllByType(InputPlate)).toHaveLength(1);
 });
 
-
 it('keeps cancel separate from clearing a query and restores the resting footer', () => {
   const clear = jest.fn();
   const api = render(
-    <BloomThemeProvider><FloatingControlScope footer size="md">
-      <Search label="Find" value="foo" onClearText={clear} closeLabel="Exit search" />
-    </FloatingControlScope></BloomThemeProvider>,
+    <BloomThemeProvider>
+      <FloatingControlScope bottomToolbar size="md">
+        <Search label="Find" value="foo" onClearText={clear} closeLabel="Exit search" />
+      </FloatingControlScope>
+    </BloomThemeProvider>,
   );
   expect(api.queryByLabelText('Exit search')).toBeNull();
   fireEvent(api.getByLabelText('Find'), 'focus', { nativeEvent: {} });

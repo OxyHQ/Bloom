@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react-native';
 import { BottomBar } from '../bottom-bar';
 import { BloomScope } from '../appearance';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { TabBar, TabBarButton } from '../tab-bar';
 import type { TabBarItem } from '../tab-bar/types';
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
@@ -16,7 +16,7 @@ function Subject({ size }: { size: 'xs' | 'lg' }) {
   return (
     <BloomThemeProvider>
       <BloomScope size={size}>
-        <PageHeader testID="header" presentation="navigation" title="Inbox" onBack={null} />
+        <TopToolbar testID="header" presentation="navigation" title="Inbox" onBack={null} />
         <TabBar testID="tabs" activeIndex={0} blur={false}>
           {ITEMS.map((item, index) => (
             <TabBarButton key={item.name} item={item} index={index} />

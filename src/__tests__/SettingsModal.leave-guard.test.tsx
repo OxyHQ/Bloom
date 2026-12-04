@@ -141,7 +141,7 @@ it('guards compact back and Android back to navigation, then Android close', () 
     onClose = jest.fn();
   const view = render(ui({ initialView: 'page', onBeforeLeave: guard, onClose }));
   flush();
-  pressHost(view.getByTestId('settings-header-back'));
+  pressHost(view.getByTestId('settings-top-toolbar-back'));
   expect(guard).toHaveBeenLastCalledWith('navigation');
   expect(view.getByText('recovery content')).toBeTruthy();
   guard.mockClear();

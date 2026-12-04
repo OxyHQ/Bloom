@@ -48,7 +48,7 @@ function windowShell(props: Partial<AppShellProps> = {}, dock: object = { peek: 
           variant="feed"
           panels
           scroll="fixed"
-          header={null}
+          topToolbar={null}
           background="transparent"
           navigationAlign="content"
           navigationGap={0}
