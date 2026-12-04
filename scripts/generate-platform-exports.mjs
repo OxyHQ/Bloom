@@ -127,6 +127,7 @@ const SUBPATHS = /** @type {const} */ ([
   ['./usage-card', 'usage-card/index.ts'],
   ['./subscription-plans', 'subscription-plans/index.ts'],
   ['./carousel', 'carousel/index.ts'],
+  ['./suggestion-stack', 'suggestion-stack/index.ts'],
   ['./file-upload', 'file-upload/index.ts'],
   ['./social-button', 'social-button/index.ts'],
   ['./notification', 'notification/index.ts'],

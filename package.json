@@ -836,6 +836,20 @@
         "default": "./lib/commonjs/carousel/index.js"
       }
     },
+    "./suggestion-stack": {
+      "react-native": {
+        "types": "./lib/typescript/module/suggestion-stack/index.d.ts",
+        "default": "./src/suggestion-stack/index.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/suggestion-stack/index.d.ts",
+        "default": "./lib/module/suggestion-stack/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/suggestion-stack/index.d.ts",
+        "default": "./lib/commonjs/suggestion-stack/index.js"
+      }
+    },
     "./file-upload": {
       "react-native": {
         "types": "./lib/typescript/module/file-upload/index.d.ts",
@@ -4580,6 +4594,9 @@
       ],
       "carousel": [
         "./lib/typescript/module/carousel/index.d.ts"
+      ],
+      "suggestion-stack": [
+        "./lib/typescript/module/suggestion-stack/index.d.ts"
       ],
       "file-upload": [
         "./lib/typescript/module/file-upload/index.d.ts"
