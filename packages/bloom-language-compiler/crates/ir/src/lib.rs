@@ -16,6 +16,7 @@
 //!   canonical bytes ready for an Ed25519 signature.
 
 pub mod abi;
+pub mod atrium;
 pub mod binary;
 pub mod builder;
 pub mod delta;
