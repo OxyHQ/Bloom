@@ -8,7 +8,7 @@ let nativeView: ReturnType<typeof requireNativeComponent<NativeProps>> | null | 
 
 function getRecordingMeter() {
   if (nativeView === undefined) {
-    nativeView = UIManager.hasViewManagerConfig(name)
+    nativeView = UIManager?.hasViewManagerConfig?.(name)
       ? requireNativeComponent<NativeProps>(name)
       : null;
   }
