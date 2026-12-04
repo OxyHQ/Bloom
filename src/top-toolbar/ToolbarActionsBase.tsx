@@ -18,9 +18,9 @@ import { RiMoreFill } from '../icons/remix/RiMoreFill';
 import { useCommonMessages } from '../locale/common-messages';
 import { pointerEventsStyle } from '../styles/pointer-events';
 import type { WebCssStyle } from '../styles/web-view-style';
-import { resolveHeaderActionLayout, type HeaderActionMeasurement } from './action-layout';
-import { HeaderActionsHostContext } from './context';
-import type { HeaderAction, HeaderActionsProps } from './types';
+import { resolveToolbarActionLayout, type ToolbarActionMeasurement } from './action-layout';
+import { ToolbarActionsHostContext } from './context';
+import type { ToolbarAction, ToolbarActionsProps } from './types';
 
 type Parts = { ScrollArea: typeof ScrollAreaComponent } & Pick<typeof Group, 'Button'> &
   Pick<
@@ -36,7 +36,7 @@ type Parts = { ScrollArea: typeof ScrollAreaComponent } & Pick<typeof Group, 'Bu
 const AnimatedRoot = Animated.createAnimatedComponent(View);
 
 /** Platform bindings share command identity, packing, measurement and lifecycle. */
-export function createHeaderActions({
+export function createToolbarActions({
   ScrollArea,
   Button,
   DropdownMenu,
@@ -46,7 +46,7 @@ export function createHeaderActions({
   DropdownMenuCheckboxItem,
   DropdownMenuSeparator,
 }: Parts) {
-  return function HeaderActions({
+  return function ToolbarActions({
     actions,
     persistentActions,
     persistentActionsPlacement = 'start',
@@ -55,9 +55,9 @@ export function createHeaderActions({
     overflowLabel,
     style,
     testID,
-  }: HeaderActionsProps) {
+  }: ToolbarActionsProps) {
     const common = useCommonMessages();
-    const host = useContext(HeaderActionsHostContext);
+    const host = useContext(ToolbarActionsHostContext);
     const maxWidth = useSharedValue(availableWidth ?? host?.getWidth() ?? 0);
     useLayoutEffect(() => {
       const update = () => {
@@ -71,7 +71,7 @@ export function createHeaderActions({
       () => ({ maxWidth: bounded ? (availableWidth ?? maxWidth.value) : UNSET }),
       [availableWidth, bounded, maxWidth],
     );
-    const measurements = useRef(new Map<string, HeaderActionMeasurement>());
+    const measurements = useRef(new Map<string, ToolbarActionMeasurement>());
     const [measurementRevision, revise] = useState(0);
     const [ownWidth, setOwnWidth] = useState(0);
     const [triggerWidth, setTriggerWidth] = useState(0);
@@ -86,7 +86,7 @@ export function createHeaderActions({
     // the same commands does not re-render this component or its consumer.
     const snapshot = () =>
       JSON.stringify(
-        resolveHeaderActionLayout(
+        resolveToolbarActionLayout(
           actions,
           measurements.current,
           Math.max(
@@ -101,7 +101,7 @@ export function createHeaderActions({
       );
     const encoded = useSyncExternalStore(subscribe, snapshot, snapshot);
     const plan = useMemo(
-      () => JSON.parse(encoded) as ReturnType<typeof resolveHeaderActionLayout>,
+      () => JSON.parse(encoded) as ReturnType<typeof resolveToolbarActionLayout>,
       [encoded, measurementRevision],
     );
     const menuIds = new Set(open ? [...retainedMenu, ...plan.overflow] : plan.overflow);
@@ -123,7 +123,7 @@ export function createHeaderActions({
         ? { visibility: 'hidden', width: 0, height: 0, overflow: 'hidden' }
         : { opacity: 0 }),
     };
-    const measure = (id: string, mode: keyof HeaderActionMeasurement, width: number) => {
+    const measure = (id: string, mode: keyof ToolbarActionMeasurement, width: number) => {
       if (width <= 0) return;
       const previous = measurements.current.get(id);
       if (previous?.[mode] === width) return;
@@ -148,8 +148,8 @@ export function createHeaderActions({
     const focusedIdBeforeCommit =
       typeof Element !== 'undefined' && focusedBeforeCommit instanceof Element
         ? focusedBeforeCommit
-            .closest('[data-header-action-id]')
-            ?.getAttribute('data-header-action-id')
+            .closest('[data-toolbar-action-id]')
+            ?.getAttribute('data-toolbar-action-id')
         : null;
     const previousHidden = useRef<ReadonlySet<string>>(new Set());
     useLayoutEffect(() => {
@@ -163,7 +163,7 @@ export function createHeaderActions({
       }
       previousHidden.current = hidden;
     }, [hidden.has, hidden, focusedIdBeforeCommit]);
-    const command = (action: HeaderAction, iconOnly: boolean, measurement = false) => (
+    const command = (action: ToolbarAction, iconOnly: boolean, measurement = false) => (
       <Button
         leadingIcon={action.icon}
         iconOnly={Boolean(action.icon) && iconOnly}
@@ -259,7 +259,7 @@ export function createHeaderActions({
               {actions.map((action) => (
                 <View
                   key={action.id}
-                  {...(Platform.OS === 'web' ? { dataSet: { headerActionId: action.id } } : {})}
+                  {...(Platform.OS === 'web' ? { dataSet: { toolbarActionId: action.id } } : {})}
                   aria-hidden={hidden.has(action.id)}
                   accessibilityElementsHidden={hidden.has(action.id)}
                   importantForAccessibility={hidden.has(action.id) ? 'no-hide-descendants' : 'auto'}

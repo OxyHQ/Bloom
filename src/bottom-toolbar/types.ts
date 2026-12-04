@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 
-export interface PageFooterProps {
-  /** Floating actions inherit the same material and pointer-aware control size as PageHeader. */
+export interface BottomToolbarProps {
+  /** Floating actions inherit the same material and pointer-aware control size as TopToolbar. */
   variant?: 'standard' | 'floating';
   /** Absolute inside a bounded frame (default), document-anchored on web,
    * in normal flow (`inline`), or in flow pinned to the scroll container's
@@ -16,7 +16,7 @@ export interface PageFooterProps {
   /**
    * Distance from the containing frame's bottom. Defaults to the occupied
    * bottom edge (for example AppShell's measured bottom bar). Pass 0 when the
-   * frame already ends above navigation, or the footer is in a desktop pane.
+   * frame already ends above navigation, or the bottom toolbar is in a desktop pane.
    */
   bottomInset?: number;
   /**
@@ -25,14 +25,14 @@ export interface PageFooterProps {
    */
   safeArea?: boolean;
   /**
-   * Mirrored PageHeader gradient: opaque behind measured chrome, fading above it. Default always.
+   * Mirrored TopToolbar gradient: opaque behind measured chrome, fading above it. Default always.
    * auto follows ScrollMetricsProvider: hidden at the bottom or for short /
    * unmeasured content, fading in over scrollThreshold of remaining content.
    */
   scrim?: 'auto' | 'always' | 'none';
   /** Fade within the bottom edge only, or protect the full measured toolbar (default). */
   scrimExtent?: 'edge' | 'toolbar';
-  /** Fade the actual backdrop behind this footer instead of painting a colour ramp. */
+  /** Fade the actual backdrop behind this bottom toolbar instead of painting a colour ramp. */
   edgeEffect?: 'blur' | 'scrim';
   /** Distance from the bottom over which the automatic scrim fades. Default 20. */
   scrollThreshold?: number;

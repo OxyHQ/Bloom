@@ -1,14 +1,14 @@
 import { useContext, useSyncExternalStore } from 'react';
 import { NO_INSET, NO_SUBSCRIPTION } from '../layout/edge-store';
-import { PageFooterContext } from './context';
+import { BottomToolbarContext } from './context';
 
 /**
- * Clearance for the last scroll item: measured footer height plus bottomInset.
+ * Clearance for the last scroll item: measured bottom toolbar height plus bottomInset.
  * Use as contentContainerStyle.paddingBottom. Returns 0 without a provider or
- * once the footer unmounts; does not include the decorative gradient tail.
+ * once the bottom toolbar unmounts; does not include the decorative gradient tail.
  */
-export function usePageFooterInset(): number {
-  const store = useContext(PageFooterContext);
+export function useBottomToolbarInset(): number {
+  const store = useContext(BottomToolbarContext);
   return useSyncExternalStore(
     store?.subscribe ?? NO_SUBSCRIPTION,
     store?.getInset ?? NO_INSET,

@@ -2,15 +2,15 @@ import { createContext, createRef, type ComponentRef, type RefObject } from 'rea
 import type { StyleProp, View, ViewStyle } from 'react-native';
 import type { AnimatedStyle } from 'react-native-reanimated';
 
-type MeasuredHeaderView = RefObject<ComponentRef<typeof View> | null>;
-interface HeaderActionsHost {
+type MeasuredTopToolbarView = RefObject<ComponentRef<typeof View> | null>;
+interface ToolbarActionsHost {
   geometry: {
-    bar: MeasuredHeaderView;
+    bar: MeasuredTopToolbarView;
     centered: boolean;
     preferredTitleWidth: number;
-    start: MeasuredHeaderView;
-    title: MeasuredHeaderView;
-    actions: MeasuredHeaderView;
+    start: MeasuredTopToolbarView;
+    title: MeasuredTopToolbarView;
+    actions: MeasuredTopToolbarView;
     leading: number;
     rtl: boolean;
     gap: number;
@@ -23,8 +23,8 @@ interface HeaderActionsHost {
   getWidth(): number;
   setWidth(width: number): void;
 }
-/** Stable per-header geometry channel. No React state is published per pixel. */
-export function createHeaderActionsHost(): HeaderActionsHost {
+/** Stable per-top toolbar geometry channel. No React state is published per pixel. */
+export function createToolbarActionsHost(): ToolbarActionsHost {
   let width = 0;
   const listeners = new Set<() => void>();
   const layoutListeners = new Set<(rowOnly: boolean) => void>();
@@ -66,15 +66,15 @@ export function createHeaderActionsHost(): HeaderActionsHost {
     },
   };
 }
-export const HeaderActionsHostContext = createContext<HeaderActionsHost | null>(null);
+export const ToolbarActionsHostContext = createContext<ToolbarActionsHost | null>(null);
 
-/** A containing navigation panel owns the padding, paint and geometry of its header. */
-export const EmbeddedPageHeaderLayout = createContext<{
+/** A containing navigation panel owns the padding, paint and geometry of its top toolbar. */
+export const EmbeddedTopToolbarLayout = createContext<{
   root?: StyleProp<AnimatedStyle<ViewStyle>>;
   row?: StyleProp<AnimatedStyle<ViewStyle>>;
   start?: StyleProp<AnimatedStyle<ViewStyle>>;
   actions?: StyleProp<ViewStyle>;
 } | null>(null);
 
-/** Padding owned by the header slot itself, above PageHeader's own layout box. */
-export const HeaderBackdropInsetContext = createContext(0);
+/** Padding owned by the top toolbar slot itself, above TopToolbar's own layout box. */
+export const TopToolbarBackdropInsetContext = createContext(0);

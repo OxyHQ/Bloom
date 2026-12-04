@@ -1,12 +1,12 @@
-import type { HeaderAction } from './types';
+import type { ToolbarAction } from './types';
 
 /** Measured control widths, including its own padding and target floor. */
-export interface HeaderActionMeasurement {
+export interface ToolbarActionMeasurement {
   full: number;
   compact: number;
 }
 
-export interface HeaderActionLayout {
+export interface ToolbarActionLayout {
   inline: readonly string[];
   compact: readonly string[];
   overflow: readonly string[];
@@ -19,23 +19,23 @@ export interface HeaderActionLayout {
  * Full labels yield before commands; essential commands never yield. Selection,
  * busy and disabled do not change geometry or reorder a command.
  */
-export function resolveHeaderActionLayout(
-  actions: readonly HeaderAction[],
-  measurements: ReadonlyMap<string, HeaderActionMeasurement>,
+export function resolveToolbarActionLayout(
+  actions: readonly ToolbarAction[],
+  measurements: ReadonlyMap<string, ToolbarActionMeasurement>,
   availableWidth: number,
   overflowWidth: number,
   gap = 0,
-): HeaderActionLayout {
+): ToolbarActionLayout {
   const ids = new Set<string>();
   for (const action of actions) {
     if (!action.id || ids.has(action.id)) {
-      throw new Error(`HeaderActions requires unique nonempty IDs: ${action.id}`);
+      throw new Error(`ToolbarActions requires unique nonempty IDs: ${action.id}`);
     }
-    if (!action.label.trim()) throw new Error(`HeaderActions requires a label: ${action.id}`);
+    if (!action.label.trim()) throw new Error(`ToolbarActions requires a label: ${action.id}`);
     ids.add(action.id);
   }
   const visible = actions.filter((action) => action.visible !== false);
-  const pinned = (action: HeaderAction) => action.essential || action.overflow === 'never';
+  const pinned = (action: ToolbarAction) => action.essential || action.overflow === 'never';
   const overflow = new Set(
     visible.filter((action) => !pinned(action) && action.overflow === 'always').map(({ id }) => id),
   );
@@ -44,7 +44,7 @@ export function resolveHeaderActionLayout(
       .filter((action) => action.icon && action.labelVisibility === 'hidden')
       .map(({ id }) => id),
   );
-  const width = (action: HeaderAction) => {
+  const width = (action: ToolbarAction) => {
     const measured = measurements.get(action.id);
     // Until measured, optional commands belong in overflow. Essential commands
     // remain mounted and the row measures them before claiming its final size.

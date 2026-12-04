@@ -4,10 +4,10 @@ import { FloatingControlScope, useFloatingControlMetrics } from '../layout/Float
 import { SafeAreaConsumedContext } from '../layout/safe-area-ownership';
 import { resolvePaintMode } from '../theme/paint';
 import {
-  createHeaderActionsHost,
-  EmbeddedPageHeaderLayout,
-  HeaderActionsHostContext,
-  HeaderBackdropInsetContext,
+  createToolbarActionsHost,
+  EmbeddedTopToolbarLayout,
+  ToolbarActionsHostContext,
+  TopToolbarBackdropInsetContext,
 } from './context';
 import { pointerEventsStyle } from '../styles/pointer-events';
 import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -35,8 +35,8 @@ import Animated, {
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { ScreenHostContext } from '../screen/context';
-import { useHeaderDockContext } from '../layout/header-dock';
-import { ScreenHeaderContext, useScreenContext } from '../screen/context';
+import { useToolbarDockContext } from '../layout/toolbar-dock';
+import { ScreenTopToolbarContext, useScreenContext } from '../screen/context';
 import { resolveScreenBack } from '../screen/use-screen-back';
 import type { Button } from '../button';
 import {
@@ -62,22 +62,22 @@ import { useThemeRecipe, useThemePaint } from '../theme/use-theme-paint';
 import { useSurfaceFillRecipe } from '../styles/surface-levels';
 import { fontFamilyStyle, Title, Subtitle } from '../typography';
 import type { Surface } from '../surface/Surface';
-import { PageHeaderIdentity } from './PageHeaderIdentity';
+import { TopToolbarIdentity } from './TopToolbarIdentity';
 import { useScreenChromeBackdrop } from '../blur/blur-target';
 import type { ProgressiveBlurProps } from '../progressive-blur/types';
 import { PROGRESSIVE_EDGE_LENGTH } from '../design-tokens/progressive-edge';
 import { EdgeScrim, SCRIM_TAIL_RATIO } from './EdgeScrim';
-import type { PageHeaderProps } from './types';
+import type { TopToolbarProps } from './types';
 import { useCommonMessages } from '../locale/common-messages';
 import { useCssSafeAreaInsets } from '../hooks/use-css-safe-area-insets';
 import { useDirectionProps } from '../hooks/use-is-rtl';
 import { usePlatformWindow } from '../platform-surface/context';
 import { useWindowChrome } from '../window/context';
 import { windowToolbarHeight } from '../window/geometry';
-import { PageHeaderHistory } from './PageHeaderHistory';
+import { TopToolbarHistory } from './TopToolbarHistory';
 
 /**
- * `PageHeader`: a screen's top chrome.
+ * `TopToolbar`: a screen's top chrome.
  *
  * ── THE DEFAULT IS FLOATING ─────────────────────────────────────────────────
  *
@@ -94,17 +94,17 @@ import { PageHeaderHistory } from './PageHeaderHistory';
  *                                             separately
  *
  * The last pair used to be one flag. `transparent` faded the background in with
- * scroll AND hid the title, which is right for a header over a hero photo and
- * wrong everywhere else — and a header that inherited it got both behaviours
+ * scroll AND hid the title, which is right for a top toolbar over a hero photo and
+ * wrong everywhere else — and a top toolbar that inherited it got both behaviours
  * whether or not it wanted either. They are two questions with two answers now.
  *
  * ── THE ISLANDS ARE THE CONSUMER'S GROUPING ─────────────────────────────────
  *
- * The header never infers grouping by reading its children's types. The
+ * The top toolbar never infers grouping by reading its children's types. The
  * `actions` slot is wrapped in a `BloomScope` with shared control defaults, so
  * a `Button.Group` placed there becomes one island with no prop written on it,
  * and two `Button.Group`s become two islands. That is a declaration the consumer
- * makes, which is the only way the header can be right about which actions
+ * makes, which is the only way the top toolbar can be right about which actions
  * belong together.
  *
  *              floating                      bar
@@ -147,66 +147,66 @@ const DEFAULT_THRESHOLD = 20;
  */
 const MIN_CENTERED_TITLE_WIDTH = 96;
 /** The widths where search and actions change presentation (`sm`, `xl`). */
-const HEADER_WIDTHS = [BREAKPOINTS.sm, BREAKPOINTS.xl];
+const TOP_TOOLBAR_WIDTHS = [BREAKPOINTS.sm, BREAKPOINTS.xl];
 
 /** Container queries own continuous web width changes; React only measures content. */
-const PAGE_HEADER_LAYOUT_CSS = `
-[data-bloom-page-header-bar], [data-bloom-page-header-accessory], [data-bloom-page-header-overline] {
-  --bloom-page-header-inset: calc(var(--bloom-page-header-base-inset, ${OUTER_INSET}px) - var(--bloom-page-header-touch-inset, 0px));
-  padding-left: var(--bloom-page-header-inset) !important;
-  padding-right: var(--bloom-page-header-inset) !important;
+const TOP_TOOLBAR_LAYOUT_CSS = `
+[data-bloom-top-toolbar-bar], [data-bloom-top-toolbar-accessory], [data-bloom-top-toolbar-overline] {
+  --bloom-top-toolbar-inset: calc(var(--bloom-top-toolbar-base-inset, ${OUTER_INSET}px) - var(--bloom-top-toolbar-touch-inset, 0px));
+  padding-left: var(--bloom-top-toolbar-inset) !important;
+  padding-right: var(--bloom-top-toolbar-inset) !important;
 }
 @media (pointer: coarse) {
-  [data-bloom-page-header-bar] {
-    --bloom-page-header-portrait-inset: var(--bloom-page-header-inset);
+  [data-bloom-top-toolbar-bar] {
+    --bloom-top-toolbar-portrait-inset: var(--bloom-top-toolbar-inset);
   }
 }
-[data-bloom-page-header-start="center"] {
-  inset-inline-start: var(--bloom-page-header-inset) !important;
+[data-bloom-top-toolbar-start="center"] {
+  inset-inline-start: var(--bloom-top-toolbar-inset) !important;
 }
-[data-bloom-page-header-bar][data-bloom-page-header-window] {
-  padding-inline-start: max(var(--bloom-page-header-inset), var(--bloom-page-header-window-room, 0px)) !important;
+[data-bloom-top-toolbar-bar][data-bloom-top-toolbar-window] {
+  padding-inline-start: max(var(--bloom-top-toolbar-inset), var(--bloom-top-toolbar-window-room, 0px)) !important;
 }
-[data-bloom-page-header-window] > [data-bloom-page-header-start="center"] {
-  inset-inline-start: max(var(--bloom-page-header-inset), var(--bloom-page-header-window-room, 0px)) !important;
+[data-bloom-top-toolbar-window] > [data-bloom-top-toolbar-start="center"] {
+  inset-inline-start: max(var(--bloom-top-toolbar-inset), var(--bloom-top-toolbar-window-room, 0px)) !important;
 }
-[data-bloom-page-header-end] {
-  inset-inline-end: var(--bloom-page-header-inset) !important;
+[data-bloom-top-toolbar-end] {
+  inset-inline-end: var(--bloom-top-toolbar-inset) !important;
 }
-[data-bloom-page-header-center] {
-  margin-inline-start: max(calc(var(--bloom-page-header-start-width, 0px) + ${ROW_GAP}px), clamp(0px, calc(var(--bloom-page-header-side-width, 0px) + ${ROW_GAP}px), max(0px, calc(50% - ${MIN_CENTERED_TITLE_WIDTH / 2}px)))) !important;
-  margin-inline-end: max(calc(var(--bloom-page-header-end-width, 0px) + ${ROW_GAP}px), clamp(0px, calc(var(--bloom-page-header-side-width, 0px) + ${ROW_GAP}px), max(0px, calc(50% - ${MIN_CENTERED_TITLE_WIDTH / 2}px)))) !important;
+[data-bloom-top-toolbar-center] {
+  margin-inline-start: max(calc(var(--bloom-top-toolbar-start-width, 0px) + ${ROW_GAP}px), clamp(0px, calc(var(--bloom-top-toolbar-side-width, 0px) + ${ROW_GAP}px), max(0px, calc(50% - ${MIN_CENTERED_TITLE_WIDTH / 2}px)))) !important;
+  margin-inline-end: max(calc(var(--bloom-top-toolbar-end-width, 0px) + ${ROW_GAP}px), clamp(0px, calc(var(--bloom-top-toolbar-side-width, 0px) + ${ROW_GAP}px), max(0px, calc(50% - ${MIN_CENTERED_TITLE_WIDTH / 2}px)))) !important;
 }
-[data-bloom-page-header-portrait-action]:focus-visible {
+[data-bloom-top-toolbar-portrait-action]:focus-visible {
   outline: none;
 }
-[data-bloom-page-header-portrait-action]:focus-visible [data-bloom-page-header-name-chip] {
+[data-bloom-top-toolbar-portrait-action]:focus-visible [data-bloom-top-toolbar-name-chip] {
   outline: 2px solid var(--ring, currentColor);
   outline-offset: 2px;
 }
 @media (hover: hover) {
-  [data-bloom-page-header-name-chip]:hover { --bloom-surface-presence: 0.9; }
+  [data-bloom-top-toolbar-name-chip]:hover { --bloom-surface-presence: 0.9; }
 }
-[data-bloom-page-header-portrait-action]:active [data-bloom-page-header-name-chip] {
+[data-bloom-top-toolbar-portrait-action]:active [data-bloom-top-toolbar-name-chip] {
   --bloom-surface-presence: 0.8;
 }
 `;
 
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
-interface HeaderParts {
+interface TopToolbarParts {
   Button: typeof Button;
   Surface: typeof Surface;
   ProgressiveBlur: React.ComponentType<ProgressiveBlurProps>;
 }
 
-export function createPageHeader(parts: HeaderParts) {
-  return memo(function PageHeader(props: PageHeaderProps) {
-    return usePageHeader(props, parts);
+export function createTopToolbar(parts: TopToolbarParts) {
+  return memo(function TopToolbar(props: TopToolbarProps) {
+    return useTopToolbar(props, parts);
   });
 }
 
-function usePageHeader(
+function useTopToolbar(
   {
     title,
     titleVariant,
@@ -245,14 +245,14 @@ function usePageHeader(
     safeArea,
     style,
     testID,
-  }: PageHeaderProps,
-  { Button, Surface, ProgressiveBlur }: HeaderParts,
+  }: TopToolbarProps,
+  { Button, Surface, ProgressiveBlur }: TopToolbarParts,
 ) {
   const transparentEdge = useScrollEdge() === 'none';
-  const embedded = useContext(EmbeddedPageHeaderLayout);
+  const embedded = useContext(EmbeddedTopToolbarLayout);
   // Animated styles only arrive from an embedded panel and are only used by the animated host.
-  const HeaderView = (embedded ? Animated.View : View) as typeof Animated.View;
-  const actionHost = useState(createHeaderActionsHost)[0];
+  const TopToolbarView = (embedded ? Animated.View : View) as typeof Animated.View;
+  const actionHost = useState(createToolbarActionsHost)[0];
   const actionGeometry = useRef({ width: 0, leading: 0 });
   const startRef = actionHost.geometry.start;
   const [nativeLeadingPresent, setNativeLeadingPresent] = useState(false);
@@ -261,7 +261,7 @@ function usePageHeader(
   const backLabel = backLabelProp ?? common.back;
   const isWeb = Platform.OS === 'web';
   const backdrop = useScreenChromeBackdrop();
-  const backdropInset = useContext(HeaderBackdropInsetContext);
+  const backdropInset = useContext(TopToolbarBackdropInsetContext);
   const floating = presentation === 'floating';
   const navigationPresentation = presentation === 'navigation';
   const actionGap = navigationPresentation ? 2 : ROW_GAP;
@@ -278,12 +278,12 @@ function usePageHeader(
   // Its width decides only at the breakpoints of its inset and its actions; a
   // resize re-renders it when it crosses one (`useMeasuredSizeClass`). A
   // centred title's insets follow the room natively (the spacers below).
-  const measured = useMeasuredSizeClass(HEADER_WIDTHS);
+  const measured = useMeasuredSizeClass(TOP_TOOLBAR_WIDTHS);
   const [measuredHeight, setMeasuredHeight] = useState(0);
   const lastHeight = useRef(0);
   const width = measured.width;
   const { touch, size: floatingSize } = useFloatingControlMetrics();
-  // A floating header's controls float: Apple's bar buttons, 44pt under a finger; under a fine
+  // A floating top toolbar's controls float: Apple's bar buttons, 44pt under a finger; under a fine
   // pointer 36, the pointer taken on the control itself, never a target past the bar's edge
   // (`floatingControlSize`).
   const controlSize = floating ? floatingSize : 'md';
@@ -306,16 +306,16 @@ function usePageHeader(
   const [actionsSpacious, setActionsSpacious] = useState(!isWeb && width >= BREAKPOINTS.xl);
   const lastActionsSpacious = useRef(actionsSpacious);
   const compact = density === 'compact';
-  // A bar with nothing in it is no bar: a header that only owns the status bar
+  // A bar with nothing in it is no bar: a top toolbar that only owns the status bar
   // (Commons' ID tab passes no title, back or actions) is the safe area and its
   // scrim. Drawn anyway, the empty bar reserved 56dp of blank band above the
   // content once its height stopped being class-only on native.
   const screen = useScreenContext();
-  const headerScreen = useContext(ScreenHeaderContext);
-  const positionedByScreen = !embedded && screen != null && headerScreen === screen;
+  const topToolbarScreen = useContext(ScreenTopToolbarContext);
+  const positionedByScreen = !embedded && screen != null && topToolbarScreen === screen;
   const host = useContext(ScreenHostContext);
-  const hostActions = positionedByScreen ? host.headerActions : undefined;
-  // The window's title area (a Screen's header along the window's top edge,
+  const hostActions = positionedByScreen ? host.toolbarActions : undefined;
+  // The window's title area (a Screen's top toolbar along the window's top edge,
   // `@oxy.so/bloom/window`). The bar is the window's toolbar row: it starts
   // at the window's top (a window has no safe area) and is as tall as the
   // toolbar, so its row is centred on the window's controls; and it keeps the
@@ -435,7 +435,7 @@ function usePageHeader(
     if (!start) return;
     const measure = () => {
       const boxes = [...start.children]
-        .filter((child) => !child.hasAttribute('data-bloom-page-header-title-block'))
+        .filter((child) => !child.hasAttribute('data-bloom-top-toolbar-title-block'))
         .map((child) => child.getBoundingClientRect())
         .filter((box) => box.width > 0 && box.height > 0);
       actionGeometry.current.leading = boxes.length
@@ -448,7 +448,7 @@ function usePageHeader(
       observer.disconnect();
       let hasControls = false;
       for (const child of start.children) {
-        if (child.hasAttribute('data-bloom-page-header-title-block')) continue;
+        if (child.hasAttribute('data-bloom-top-toolbar-title-block')) continue;
         hasControls = true;
         observer.observe(child);
       }
@@ -507,26 +507,28 @@ function usePageHeader(
     }
   });
 
-  // An overlaying header occupies no layout, so it declares what it covers and
+  // An overlaying top toolbar occupies no layout, so it declares what it covers and
   // the content reads it back. Measured rather than computed: a second title
   // line, an enlarged font or a notch all move it, and every one of those is a
   // case a constant was written to survive and does not.
-  const inheritedDock = useHeaderDockContext();
+  const inheritedDock = useToolbarDockContext();
   const dock = embedded ? null : inheritedDock;
   const dockProgress = dock?.progress;
-  // What the header covers: its own overlay placements, and a Screen that lays
-  // its header over the content (`headerPlacement="overlay"`), so a docking
+  // What the top toolbar covers: its own overlay placements, and a Screen that lays
+  // its top toolbar over the content (`topToolbarPlacement="overlay"`), so a docking
   // section pins below it rather than behind it.
   const coversContent =
-    overlay || placement === 'overlap' || (positionedByScreen && screen.headerOverlays === true);
+    overlay ||
+    placement === 'overlap' ||
+    (positionedByScreen && screen.topToolbarOverlays === true);
   useClaimTopEdge(coversContent || dock ? height : 0);
   useEffect(() => {
     if (!dock) return;
-    dock.headerHeight.value = height;
+    dock.topToolbarHeight.value = height;
     dock.overlay.value = coversContent;
     dock.setOverlaps(coversContent);
     return () => {
-      dock.headerHeight.value = 0;
+      dock.topToolbarHeight.value = 0;
     };
   }, [dock, height, coversContent]);
 
@@ -545,8 +547,8 @@ function usePageHeader(
   //
   // Explicit offset, dock, local metrics, Screen, legacy offset, then the web document.
   // The context step is the one that matters for a Bloom composition: without
-  // it a header inside a scrolling panel followed `window.scrollY`, which on a
-  // desktop shell never moves, so the header looked deliberately inert.
+  // it a top toolbar inside a scrolling panel followed `window.scrollY`, which on a
+  // desktop shell never moves, so the top toolbar looked deliberately inert.
   const resolvedActions =
     typeof screenActions === 'function'
       ? screenActions({ compact: actionsCompact, spacious: actionsSpacious })
@@ -676,7 +678,7 @@ function usePageHeader(
     [scrollY, threshold, scrim, dockProgress, imageScrim, progressiveEdge],
   );
 
-  // Separate from the background's: a header can be transparent and still name
+  // Separate from the background's: a top toolbar can be transparent and still name
   // its screen, and one over a hero photo can do the opposite.
   const titlePresence = useDerivedValue(
     () =>
@@ -705,7 +707,7 @@ function usePageHeader(
   // Inset the title by the WIDER side so it sits on the container's centre
   // whatever the two sides hold. A slot that is not rendered contributes 0
   // rather than its last measurement: `onLayout` does not fire on unmount, so a
-  // header that loses its actions would otherwise keep centring around them.
+  // top toolbar that loses its actions would otherwise keep centring around them.
   const [startMeasure, setStartMeasure] = useState(0);
   const [endMeasure, setEndMeasure] = useState(0);
   const centered = titleAlign === 'center';
@@ -745,10 +747,10 @@ function usePageHeader(
   const webLayout: WebCssStyle | null = isWeb
     ? {
         containerType: 'inline-size',
-        containerName: 'bloom-page-header',
-        '--bloom-page-header-side-width': `${Math.max(startWidth, endWidth)}px`,
-        '--bloom-page-header-start-width': `${startWidth}px`,
-        '--bloom-page-header-end-width': `${endWidth}px`,
+        containerName: 'bloom-top-toolbar',
+        '--bloom-top-toolbar-side-width': `${Math.max(startWidth, endWidth)}px`,
+        '--bloom-top-toolbar-start-width': `${startWidth}px`,
+        '--bloom-top-toolbar-end-width': `${endWidth}px`,
       }
     : null;
   // A centred title clears the wider side on both sides, so it sits on the
@@ -913,7 +915,7 @@ function usePageHeader(
           <Surface
             material={floating ? 'lens' : 'surface'}
             radius={24}
-            {...(portraitAction && dataHook('bloomPageHeaderNameChip'))}
+            {...(portraitAction && dataHook('bloomTopToolbarNameChip'))}
             testID={testID ? `${testID}-title-capsule` : undefined}
             style={{
               minWidth: 0,
@@ -946,7 +948,7 @@ function usePageHeader(
   );
   const titleBlock =
     title != null || subtitle != null || titleVisual != null ? (
-      <PageHeaderIdentity
+      <TopToolbarIdentity
         presence={titlePresence}
         hidden={titleHidden}
         testID={testID ? `${testID}-title-block` : undefined}
@@ -960,7 +962,7 @@ function usePageHeader(
           <Pressable
             {...identityActionProps}
             accessibilityLabel={identityLabel}
-            {...dataHook('bloomPageHeaderPortraitAction')}
+            {...dataHook('bloomTopToolbarPortraitAction')}
             accessibilityRole="button"
             onPressIn={isWeb ? undefined : () => setPortraitPressed(true)}
             onPressOut={isWeb ? undefined : () => setPortraitPressed(false)}
@@ -994,7 +996,7 @@ function usePageHeader(
         ) : (
           identityContent
         )}
-      </PageHeaderIdentity>
+      </TopToolbarIdentity>
     ) : null;
 
   const backButton = onBack ? (
@@ -1016,7 +1018,7 @@ function usePageHeader(
   const leadingControls = (
     <>
       {floating && backButton ? (
-        // The back control floats with the header's other controls: the window draws its lens, and it
+        // The back control floats with the top toolbar's other controls: the window draws its lens, and it
         // is Bloom's floating size, as they are.
         <FloatingControlScope size={floatingSize}>{backButton}</FloatingControlScope>
       ) : (
@@ -1025,7 +1027,7 @@ function usePageHeader(
       {history ? (
         <LensMaterialProvider value={floating ? 'lens' : 'surface'}>
           <BloomScope size={floating ? floatingSize : undefined}>
-            <PageHeaderHistory
+            <TopToolbarHistory
               navigation={history}
               active={screen?.active !== false && host.active !== false}
               backLabel={backLabel}
@@ -1059,7 +1061,7 @@ function usePageHeader(
     [dockProgress],
   );
   // Keep the controls and system inset over the wallpaper. The optical transition begins
-  // outside the measured header, where the first readable line scrolls past its islands.
+  // outside the measured top toolbar, where the first readable line scrolls past its islands.
   const fullBoxScrim = tone === 'onImage' || scrimFalloff !== 'smooth';
   const scrimHeight =
     height +
@@ -1151,7 +1153,7 @@ function usePageHeader(
         onLayout={centered || !isWeb ? onEndLayout : undefined}
         testID={testID ? `${testID}-actions` : undefined}
       >
-        <HeaderActionsHostContext.Provider value={actionHost}>
+        <ToolbarActionsHostContext.Provider value={actionHost}>
           {search ? (
             <View
               style={{
@@ -1167,7 +1169,7 @@ function usePageHeader(
               )}
             </View>
           ) : floating ? (
-            // A floating header's controls float over the content: the native lens where there is one.
+            // A floating top toolbar's controls float over the content: the native lens where there is one.
             <FloatingControlScope size={floatingSize}>{actions}</FloatingControlScope>
           ) : (
             actions
@@ -1196,7 +1198,7 @@ function usePageHeader(
               )}
             </View>
           ) : null}
-        </HeaderActionsHostContext.Provider>
+        </ToolbarActionsHostContext.Provider>
       </View>
     ) : null;
 
@@ -1205,14 +1207,14 @@ function usePageHeader(
       {paintRecipe.sheet}
       {surfaceRecipe.sheet}
       {isWeb ? (
-        <ServerStyleSheet id="bloom-page-header-layout" css={PAGE_HEADER_LAYOUT_CSS} />
+        <ServerStyleSheet id="bloom-top-toolbar-layout" css={TOP_TOOLBAR_LAYOUT_CSS} />
       ) : null}
-      <HeaderView
+      <TopToolbarView
         {...directionProps}
         {...dataHooks({
-          bloomPageHeader: '',
-          bloomPageHeaderDensity: density,
-          bloomPageHeaderPresentation: presentation,
+          bloomTopToolbar: '',
+          bloomTopToolbarDensity: density,
+          bloomTopToolbarPresentation: presentation,
         })}
         testID={testID}
         {...containerSize}
@@ -1223,8 +1225,8 @@ function usePageHeader(
             { paddingTop: padTop },
             isWeb &&
               ({
-                '--bloom-page-header-base-inset': `${embedded ? 0 : OUTER_INSET}px`,
-                '--bloom-page-header-touch-inset': `${embedded ? 0 : controlInset}px`,
+                '--bloom-top-toolbar-base-inset': `${embedded ? 0 : OUTER_INSET}px`,
+                '--bloom-top-toolbar-touch-inset': `${embedded ? 0 : controlInset}px`,
               } as WebCssStyle),
             overlay
               ? [
@@ -1261,12 +1263,12 @@ function usePageHeader(
         ) : null}
         {overline ? (
           <View
-            {...dataHook('bloomPageHeaderOverline')}
+            {...dataHook('bloomTopToolbarOverline')}
             testID={testID ? `${testID}-overline` : undefined}
             style={[
               { minWidth: 0 },
               isWeb
-                ? ({ paddingTop: 'var(--bloom-page-header-inset)' } as WebCssStyle)
+                ? ({ paddingTop: 'var(--bloom-top-toolbar-inset)' } as WebCssStyle)
                 : { paddingTop: sideInset, paddingLeft: sideInset, paddingRight: sideInset },
             ]}
           >
@@ -1275,11 +1277,11 @@ function usePageHeader(
         ) : null}
         {barEmpty ? null : (
           <BloomScope controlDensity={navigationPresentation ? 'compact' : undefined}>
-            <HeaderView
+            <TopToolbarView
               ref={actionHost.geometry.bar}
               {...(windowRoom > 0
-                ? dataHooks({ bloomPageHeaderBar: '', bloomPageHeaderWindow: '' })
-                : dataHook('bloomPageHeaderBar'))}
+                ? dataHooks({ bloomTopToolbarBar: '', bloomTopToolbarWindow: '' })
+                : dataHook('bloomTopToolbarBar'))}
               style={[
                 [
                   navigationPresentation || windowToolbar > 0
@@ -1295,9 +1297,9 @@ function usePageHeader(
                     (isWeb
                       ? ({
                           paddingTop: portraitRow
-                            ? `var(--bloom-page-header-portrait-inset, ${ROW_GAP}px)`
-                            : 'var(--bloom-page-header-inset)',
-                          paddingBottom: accessory ? ROW_GAP : 'var(--bloom-page-header-inset)',
+                            ? `var(--bloom-top-toolbar-portrait-inset, ${ROW_GAP}px)`
+                            : 'var(--bloom-top-toolbar-inset)',
+                          paddingBottom: accessory ? ROW_GAP : 'var(--bloom-top-toolbar-inset)',
                         } as WebCssStyle)
                       : {
                           paddingTop: nativeRowInset,
@@ -1308,7 +1310,7 @@ function usePageHeader(
                     : windowToolbar > 0 && { minHeight: windowToolbar },
                   isWeb
                     ? windowRoom > 0 &&
-                      ({ '--bloom-page-header-window-room': `${windowRoom}px` } as WebCssStyle)
+                      ({ '--bloom-top-toolbar-window-room': `${windowRoom}px` } as WebCssStyle)
                     : windowRoom > 0
                       ? { paddingInlineStart: barStart, paddingInlineEnd: sideInset }
                       : { paddingLeft: sideInset, paddingRight: sideInset },
@@ -1318,10 +1320,10 @@ function usePageHeader(
               ]}
               testID={testID ? `${testID}-bar` : undefined}
             >
-              <HeaderView
+              <TopToolbarView
                 ref={startRef}
                 {...dataHook(
-                  'bloomPageHeaderStart',
+                  'bloomTopToolbarStart',
                   centered && !searchOccupiesRow ? 'center' : 'start',
                 )}
                 style={[
@@ -1366,11 +1368,11 @@ function usePageHeader(
                   </View>
                 ) : null}
                 {centered ? null : titleBlock}
-              </HeaderView>
+              </TopToolbarView>
               {centered && !searchOccupiesRow && titleBlock ? centerSpacer('before') : null}
               {centered && titleBlock ? (
                 <View
-                  {...(!searchOccupiesRow ? dataHook('bloomPageHeaderCenter') : {})}
+                  {...(!searchOccupiesRow ? dataHook('bloomTopToolbarCenter') : {})}
                   style={[
                     [
                       styles.centerSlot,
@@ -1394,14 +1396,14 @@ function usePageHeader(
               {centered && !searchOccupiesRow && titleBlock ? centerSpacer('after') : null}
               {centered ? (
                 <View
-                  {...(!searchOccupiesRow ? dataHook('bloomPageHeaderEnd') : {})}
+                  {...(!searchOccupiesRow ? dataHook('bloomTopToolbarEnd') : {})}
                   style={[
                     {
                       position: 'absolute',
                       ...(search
                         ? isWeb
                           ? ({
-                              width: `max(0px, calc(50% - ${MIN_CENTERED_TITLE_WIDTH / 2 + ROW_GAP}px - var(--bloom-page-header-inset)))`,
+                              width: `max(0px, calc(50% - ${MIN_CENTERED_TITLE_WIDTH / 2 + ROW_GAP}px - var(--bloom-top-toolbar-inset)))`,
                             } as WebCssStyle)
                           : {
                               width: Math.max(
@@ -1428,17 +1430,17 @@ function usePageHeader(
               ) : (
                 actionsSlot
               )}
-            </HeaderView>
+            </TopToolbarView>
           </BloomScope>
         )}
         {accessory ? (
           <View
-            {...dataHook('bloomPageHeaderAccessory')}
+            {...dataHook('bloomTopToolbarAccessory')}
             testID={testID ? `${testID}-accessory` : undefined}
             style={[
               { minWidth: 0 },
               isWeb
-                ? ({ paddingBottom: 'var(--bloom-page-header-inset)' } as WebCssStyle)
+                ? ({ paddingBottom: 'var(--bloom-top-toolbar-inset)' } as WebCssStyle)
                 : { paddingBottom: sideInset },
               !isWeb ? { paddingLeft: sideInset, paddingRight: sideInset } : undefined,
             ]}
@@ -1446,7 +1448,7 @@ function usePageHeader(
             {accessory}
           </View>
         ) : null}
-      </HeaderView>
+      </TopToolbarView>
     </>
   );
 }

@@ -24,19 +24,19 @@ import {
   RiShare2Line,
   RiShuffleLine,
 } from '../icons/remix';
-import { HeaderDockProvider, StickySection } from '../layout';
+import { ToolbarDockProvider, StickySection } from '../layout';
 import { List } from '../list';
 import { CollectionHeader } from '../media-header';
 import { Screen, ScreenScrollView } from '../screen';
 import { Search } from '../search';
 import { AppShell } from '../app-shell';
 import { Text } from '../typography';
-import { HeaderActions } from './HeaderActions.web';
-import { PageHeader } from './PageHeader';
+import { ToolbarActions } from './ToolbarActions.web';
+import { TopToolbar } from './TopToolbar';
 
 const meta: Meta = {
-  id: 'blocks-page-header-media',
-  title: 'Composition/Layout/Page Header/Media',
+  id: 'blocks-top-toolbar-media',
+  title: 'Composition/Layout/Top Toolbar/Media',
   parameters: { layout: 'fullscreen', controls: { disable: true } },
 };
 export default meta;
@@ -186,7 +186,7 @@ function Frame({ children }: { children: ReactNode }) {
       testID="media-shell"
       scroll="fixed"
       contentMaxWidth="none"
-      header={null}
+      topToolbar={null}
       panelLayout={{
         flow: 'bounded',
         panels: [{ id: 'media', span: 1, content: children }],
@@ -249,15 +249,15 @@ function PhotoViewer({ photo, onClose }: { photo: Photo; onClose: () => void }) 
   return (
     <Screen
       scroll="none"
-      headerPlacement="overlay"
-      header={
-        <PageHeader
+      topToolbarPlacement="overlay"
+      topToolbar={
+        <TopToolbar
           testID="photo-toolbar"
           tone="onImage"
           onBack={onClose}
           backLabel="Back to library"
           actions={
-            <HeaderActions
+            <ToolbarActions
               persistentActionsPlacement="end"
               persistentActions={
                 <Button
@@ -370,15 +370,15 @@ function PhotoLibraryDemo() {
   return (
     <Frame>
       <Screen
-        headerPlacement={matches.length ? 'overlay' : 'inset'}
-        header={
-          <PageHeader
+        topToolbarPlacement={matches.length ? 'overlay' : 'inset'}
+        topToolbar={
+          <TopToolbar
             title={title}
             titleVariant="title-1-bold"
             subtitle={`${matches.length} ${matches.length === 1 ? 'photo' : 'photos'}${selecting ? ` · ${selected.length} selected` : ''}`}
             tone={matches.length ? 'onImage' : 'default'}
             scrim={matches.length ? 'always' : 'auto'}
-            testID="library-header"
+            testID="library-top-toolbar"
             actions={
               <Button.Group dividers={false} accessibilityLabel="Library actions">
                 <Button
@@ -574,8 +574,8 @@ function MusicCollectionDemo() {
         }
       >
         <ScreenScrollView>
-          <HeaderDockProvider>
-            <PageHeader
+          <ToolbarDockProvider>
+            <TopToolbar
               title={selectedAlbum?.title ?? (destination === 'saved' ? 'Saved tracks' : 'Albums')}
               titleVariant={selectedAlbum ? undefined : 'title-1-bold'}
               titleReveal={selectedAlbum ? 'onDock' : 'always'}
@@ -694,7 +694,7 @@ function MusicCollectionDemo() {
             {browsingAlbums && albums.length === 0 && (
               <Text style={{ padding: 24 }}>No albums found</Text>
             )}
-          </HeaderDockProvider>
+          </ToolbarDockProvider>
         </ScreenScrollView>
       </Screen>
     </Frame>

@@ -6,12 +6,12 @@ import { ChatComposer } from '../chat-composer/ChatComposer.web';
 import { RiSearchLine } from '../icons/remix';
 import { BottomEdgeProvider } from '../layout';
 import { Text } from '../typography';
-import { PageFooter, PageFooterProvider, usePageFooterInset } from './index';
+import { BottomToolbar, BottomToolbarProvider, useBottomToolbarInset } from './index';
 
 /** Standalone anchor/input measurements, deliberately outside Screen's placement contract. */
 const meta: Meta = {
-  id: 'page-footer-contracts',
-  title: 'Labs/Layout/Page Footer Contracts',
+  id: 'bottom-toolbar-contracts',
+  title: 'Labs/Layout/Bottom Toolbar Contracts',
   parameters: { layout: 'fullscreen', bloomScroll: 'document', controls: { disable: true } },
 };
 export default meta;
@@ -24,7 +24,7 @@ function DocumentComposerPage() {
   const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState('');
   const [picked, setPicked] = useState('');
-  const clearance = usePageFooterInset();
+  const clearance = useBottomToolbarInset();
   return (
     <View style={{ flexDirection: rtl ? 'row-reverse' : 'row', minHeight: 1800 }}>
       <View style={{ width: wideRail ? 160 : 56, flexShrink: 0 }} testID="document-rail">
@@ -36,7 +36,7 @@ function DocumentComposerPage() {
           <Text>Selected: {picked}</Text>
           <Text testID="document-clearance">{clearance}</Text>
         </View>
-        <PageFooter position="document" scrim="none" testID="document-footer">
+        <BottomToolbar position="document" scrim="none" testID="document-bottom-toolbar">
           <ChatComposer
             testID="document-composer"
             value={draft}
@@ -54,7 +54,7 @@ function DocumentComposerPage() {
               setDraft(suggestion.label);
             }}
           />
-        </PageFooter>
+        </BottomToolbar>
       </View>
     </View>
   );
@@ -63,9 +63,9 @@ export const DocumentComposer: Story = {
   parameters: { layout: 'fullscreen', bloomScroll: 'document' },
   render: () => (
     <BottomEdgeProvider>
-      <PageFooterProvider>
+      <BottomToolbarProvider>
         <DocumentComposerPage />
-      </PageFooterProvider>
+      </BottomToolbarProvider>
     </BottomEdgeProvider>
   ),
 };

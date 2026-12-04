@@ -8,23 +8,23 @@ import { ChatComposer } from '../chat-composer';
 import { RiInbox2Line, RiSearchLine } from '../icons/remix';
 import { List } from '../list';
 import { MailMessage } from '../mail-thread';
-import { PageHeader } from '../page-header';
+import { TopToolbar } from '../top-toolbar';
 import { Screen, ScreenScrollView } from '../screen';
 import { Search } from '../search';
 import { Text } from '../typography';
-import { PageFooter } from './index';
-import type { PageFooterProps } from './types';
+import { BottomToolbar } from './index';
+import type { BottomToolbarProps } from './types';
 
-const meta: Meta<typeof PageFooter> = {
-  id: 'blocks-page-footer',
-  title: 'Composition/Layout/Page Footer',
-  component: PageFooter,
+const meta: Meta<typeof BottomToolbar> = {
+  id: 'blocks-bottom-toolbar',
+  title: 'Composition/Layout/Bottom Toolbar',
+  component: BottomToolbar,
   parameters: { layout: 'fullscreen' },
   args: { scrim: 'always' },
   argTypes: { scrim: { control: 'select', options: ['auto', 'always', 'none'] } },
 };
 export default meta;
-type Story = StoryObj<typeof PageFooter>;
+type Story = StoryObj<typeof BottomToolbar>;
 
 const SUBJECT = 'The next chapter';
 const SENDER = { name: 'Alex Morgan', address: 'alex@studio.example' };
@@ -84,13 +84,13 @@ type Reply = 'Reply' | 'Reply all' | 'Forward';
 
 /** Only message data and local actions live here; Screen owns all chrome and clearance. */
 function MessageScreen({
-  footer,
+  bottomToolbar,
   route,
   onRoute,
   longLabels,
   initiallyReplying,
 }: {
-  footer: PageFooterProps;
+  bottomToolbar: BottomToolbarProps;
   route: Route;
   onRoute: (route: Route) => void;
   longLabels: boolean;
@@ -104,9 +104,9 @@ function MessageScreen({
   const reading = route === 'message';
   return (
     <Screen
-      testID="footer-screen"
-      header={
-        <PageHeader
+      testID="bottom-toolbar-screen"
+      topToolbar={
+        <TopToolbar
           title={reading ? SUBJECT : route === 'search' ? 'Search mail' : 'Inbox'}
           leading={!reading ? <AppShellMenuButton /> : undefined}
           onBack={reading ? () => onRoute('inbox') : undefined}
@@ -131,13 +131,13 @@ function MessageScreen({
       bottomBarKeyboardBehavior="follow"
       bottomBar={
         reading ? (
-          <PageFooter
-            {...footer}
-            testID="message-footer"
+          <BottomToolbar
+            {...bottomToolbar}
+            testID="message-bottom-toolbar"
             actions={
               reply
                 ? undefined
-                : (footer.actions ?? (
+                : (bottomToolbar.actions ?? (
                     <>
                       <Button onPress={() => setReply('Reply')}>
                         {longLabels ? 'Reply to this message' : 'Reply'}
@@ -166,9 +166,9 @@ function MessageScreen({
                 }}
               />
             ) : (
-              footer.children
+              bottomToolbar.children
             )}
-          </PageFooter>
+          </BottomToolbar>
         ) : undefined
       }
     >
@@ -236,13 +236,13 @@ function MessageScreen({
 }
 
 function MessageApp({
-  footer,
+  bottomToolbar,
   navigation = false,
   longLabels = false,
   document = false,
   initiallyReplying = false,
 }: {
-  footer: PageFooterProps;
+  bottomToolbar: BottomToolbarProps;
   navigation?: boolean;
   longLabels?: boolean;
   document?: boolean;
@@ -251,8 +251,8 @@ function MessageApp({
   const [route, setRoute] = useState<Route>('message');
   return (
     <AppShell
-      testID="footer-app"
-      header={null}
+      testID="bottom-toolbar-app"
+      topToolbar={null}
       contentMaxWidth="none"
       sidebar={{
         logo: { wordmark: 'Inbosh', icon: <RiInbox2Line />, onPress: () => setRoute('inbox') },
@@ -288,7 +288,7 @@ function MessageApp({
             span: 1,
             content: (
               <MessageScreen
-                footer={footer}
+                bottomToolbar={bottomToolbar}
                 route={route}
                 onRoute={setRoute}
                 longLabels={longLabels}
@@ -302,12 +302,14 @@ function MessageApp({
   );
 }
 
-export const FloatingOverMessage: Story = { render: (args) => <MessageApp footer={args} /> };
-export const AboveNavigation: Story = { render: (args) => <MessageApp footer={args} navigation /> };
+export const FloatingOverMessage: Story = { render: (args) => <MessageApp bottomToolbar={args} /> };
+export const AboveNavigation: Story = {
+  render: (args) => <MessageApp bottomToolbar={args} navigation />,
+};
 export const WrappedActions: Story = {
-  render: (args) => <MessageApp footer={args} longLabels navigation />,
+  render: (args) => <MessageApp bottomToolbar={args} longLabels navigation />,
 };
 export const DocumentComposer: Story = {
   parameters: { bloomScroll: 'document' },
-  render: (args) => <MessageApp footer={args} document initiallyReplying />,
+  render: (args) => <MessageApp bottomToolbar={args} document initiallyReplying />,
 };

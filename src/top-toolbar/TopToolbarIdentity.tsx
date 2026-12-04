@@ -5,8 +5,8 @@ import { dataHook } from '../styles/data-hook';
 import { pointerEventsStyle } from '../styles/pointer-events';
 import { useSurfacePresenceProgress } from '../surface/use-surface-presence';
 
-/** Isolates scroll-driven identity presence from the header's layout and action budget. */
-export function PageHeaderIdentity({
+/** Isolates scroll-driven identity presence from the top toolbar's layout and action budget. */
+export function TopToolbarIdentity({
   presence,
   hidden,
   children,
@@ -29,7 +29,7 @@ export function PageHeaderIdentity({
   return (
     <Animated.View
       ref={identityRef}
-      {...dataHook('bloomPageHeaderTitleBlock')}
+      {...dataHook('bloomTopToolbarTitleBlock')}
       aria-hidden={hidden}
       accessibilityElementsHidden={hidden}
       importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}

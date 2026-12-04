@@ -22,7 +22,7 @@ const FORWARD_KEY = parseChord('Mod+]') as Chord;
  * same chords hears them first (`kbd/window-keys`), so an application's Go
  * menu keeps them.
  */
-export const PageHeaderHistory = memo(function PageHeaderHistory({
+export const TopToolbarHistory = memo(function TopToolbarHistory({
   navigation,
   active,
   backLabel,

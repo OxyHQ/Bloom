@@ -1,6 +1,6 @@
 import { Button } from '../button/index.web';
 import { Surface } from '../surface/Surface.web';
 import { ProgressiveBlur } from '../progressive-blur/ProgressiveBlur.web';
-import { createPageHeader } from './PageHeaderBase';
+import { createTopToolbar } from './TopToolbarBase';
 
-export const PageHeader = createPageHeader({ Button, Surface, ProgressiveBlur });
+export const TopToolbar = createTopToolbar({ Button, Surface, ProgressiveBlur });

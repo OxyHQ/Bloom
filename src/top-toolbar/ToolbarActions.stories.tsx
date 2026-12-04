@@ -6,14 +6,14 @@ import { Search } from '../search';
 import { RiPushpinLine } from '../icons/remix/RiPushpinLine';
 import { RiSearchLine } from '../icons/remix/RiSearchLine';
 import { RiShareForwardLine } from '../icons/remix/RiShareForwardLine';
-import { HeaderActions } from './HeaderActions.web';
-import { PageHeader } from './PageHeader';
+import { ToolbarActions } from './ToolbarActions.web';
+import { TopToolbar } from './TopToolbar';
 import { Text } from '../typography';
 import { AppShell, AppShellMenuButton } from '../app-shell/index.web';
 
 const meta: Meta = {
   id: 'composition-headers-adaptive-actions',
-  title: 'Composition/Layout/Page Header/Actions',
+  title: 'Composition/Layout/Top Toolbar/Actions',
   parameters: { layout: 'fullscreen' },
 };
 export default meta;
@@ -32,10 +32,10 @@ export const LocalWidth: Story = {
     );
     return (
       <View style={{ width: '100%' }} testID="action-host">
-        <PageHeader
+        <TopToolbar
           title="Project document"
           onBack={() => setResult('Back')}
-          testID="action-header"
+          testID="action-top-toolbar"
           accessory={
             searchOpen ? (
               <Search
@@ -50,7 +50,7 @@ export const LocalWidth: Story = {
             ) : undefined
           }
           actions={
-            <HeaderActions
+            <ToolbarActions
               testID="adaptive-actions"
               actions={[
                 {
@@ -109,7 +109,7 @@ export const ResponsiveNavigation: Story = {
     return (
       <View testID="navigation-host" style={{ width: '100%', height: 420 }}>
         <AppShell
-          header={null}
+          topToolbar={null}
           navFrom={777}
           contentMaxWidth="none"
           sidebar={{ items: [] }}
@@ -118,8 +118,8 @@ export const ResponsiveNavigation: Story = {
               {
                 id: 'main',
                 content: (
-                  <PageHeader
-                    testID="navigation-header"
+                  <TopToolbar
+                    testID="navigation-top-toolbar"
                     title="Inbox"
                     leading={<AppShellMenuButton testID="navigation-menu" />}
                   />

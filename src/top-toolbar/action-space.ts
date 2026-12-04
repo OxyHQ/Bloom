@@ -1,6 +1,6 @@
 import { useContext, useLayoutEffect, useState, type ComponentRef, type RefObject } from 'react';
 import { Platform, type View } from 'react-native';
-import { HeaderActionsHostContext } from './context';
+import { ToolbarActionsHostContext } from './context';
 
 type Node = ComponentRef<typeof View>;
 type Box = { x: number; width: number };
@@ -51,12 +51,12 @@ function webBox(node: Node): Box {
 }
 
 /** Maximum total width for an action before it takes space from the visible title or its peers.
- * Outside PageHeader's actions, or until measured, let the control keep its intrinsic width. */
-export function usePageHeaderActionWidth(
+ * Outside TopToolbar's actions, or until measured, let the control keep its intrinsic width. */
+export function useTopToolbarActionWidth(
   actionRef: RefObject<Node | null>,
   enabled = true,
 ): number | undefined {
-  const host = useContext(HeaderActionsHostContext);
+  const host = useContext(ToolbarActionsHostContext);
   const [space, setSpace] = useState<{ host: typeof host; width: number } | null>(null);
   useLayoutEffect(() => {
     if (!host || !enabled) {

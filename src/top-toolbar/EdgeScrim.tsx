@@ -7,7 +7,7 @@ import { useSvgIdPrefix } from '../styles/svg-id';
 import { withAlpha } from '../theme/color-utils';
 
 /**
- * The floating header's EDGE EFFECT: the page colour at the top, fading to
+ * The floating top toolbar's EDGE EFFECT: the page colour at the top, fading to
  * nothing below the islands. `edge="bottom"` is the same ramp mirrored — the
  * colour at the bottom, fading to nothing above — for chrome that floats at the
  * bottom of a scroller (a pinned composer, a sidebar's lower edge).
@@ -38,13 +38,13 @@ import { withAlpha } from '../theme/color-utils';
  * the same RGB at a different alpha, so straight and premultiplied
  * interpolation agree and no stop darkens towards black.
  *
- * Two earlier ramps read as a line under a floating header (Pixel 8a): an
+ * Two earlier ramps read as a line under a floating top toolbar (Pixel 8a): an
  * ease-out that held 86% through the first 42% of the fade (a band stopping at
- * 90%), and the whole header held opaque with only a 12pt fade below it (text
- * cut sharply at the header's foot). The header now holds only its status bar
- * and fades across its row; see `PageHeader`.
+ * 90%), and the whole top toolbar held opaque with only a 12pt fade below it (text
+ * cut sharply at the top toolbar's foot). The top toolbar now holds only its status bar
+ * and fades across its row; see `TopToolbar`.
  *
- * The ramp continues BELOW the header's own box: the fade needs room past the
+ * The ramp continues BELOW the top toolbar's own box: the fade needs room past the
  * layout, or it finishes at the same place the layout does, which is the line
  * again. `TAIL_RATIO` is the longer tail of a full-box ramp (a photo, a linear
  * fade) and of the bottom chrome.
@@ -63,7 +63,7 @@ import { withAlpha } from '../theme/color-utils';
  * INTRINSIC width, and an SVG with no intrinsic size falls back to CSS's
  * default 300 x 150 — so `position: absolute; left: 0; right: 0` does NOT
  * stretch it: `right` is over-constrained and dropped. Measured in Chrome
- * before this prop existed: a 760px-wide header painted a 300 x 150 block of
+ * before this prop existed: a 760px-wide top toolbar painted a 300 x 150 block of
  * scrim with a hard vertical edge down the middle of the screen, over content
  * that was otherwise untouched.
  *
@@ -75,7 +75,7 @@ import { withAlpha } from '../theme/color-utils';
  * ── THE GRADIENT ID ─────────────────────────────────────────────────────────
  *
  * From `useSvgIdPrefix`, which is `useId` with React's punctuation stripped.
- * Two headers on one page (a split view) must not resolve each other's
+ * Two top toolbars on one page (a split view) must not resolve each other's
  * `url(#…)`, and a module-scope counter increments in a different
  * order on the server than during hydration, so an SSR'd page would reference a
  * gradient that is not there.
@@ -120,8 +120,8 @@ export interface EdgeScrimProps {
   falloff?: 'smooth' | 'linear';
   /**
    * Fraction of the gradient box kept opaque from its anchored edge, in [0, 1].
-   * Defaults to 0 for a full-box fade. A floating header supplies its status
-   * bar's share and a footer its measured chrome's; the curve occupies the rest.
+   * Defaults to 0 for a full-box fade. A floating top toolbar supplies its status
+   * bar's share and a bottom toolbar its measured chrome's; the curve occupies the rest.
    */
   opaqueFraction?: number;
   testID?: string;
@@ -153,11 +153,11 @@ function scrimStops(falloff: 'smooth' | 'linear', opaqueFraction: number) {
  * the colour here, which a CSS gradient honours (the `stopOpacity` reason above
  * is react-native-svg's).
  *
- * The hard line once seen at the header's foot on Android (Commons, Allo,
+ * The hard line once seen at the top toolbar's foot on Android (Commons, Allo,
  * Mention Videos; Pixel 8a), the ramp stopping at alpha ~0.35, was not this
- * gradient: the scrim box is 1 + `SCRIM_TAIL_RATIO` times the header and was
- * clipped to the header's own box by the native parent Fabric hoisted the
- * header slot into. `Screen` keeps its root a native parent for that reason.
+ * gradient: the scrim box is 1 + `SCRIM_TAIL_RATIO` times the top toolbar and was
+ * clipped to the top toolbar's own box by the native parent Fabric hoisted the
+ * top toolbar slot into. `Screen` keeps its root a native parent for that reason.
  */
 export function edgeScrimGradient(
   color: string,
@@ -208,7 +208,7 @@ const SvgEdgeScrim: React.FC<EdgeScrimProps> = ({
   opaqueFraction = 0,
   testID,
 }) => {
-  const id = `${useSvgIdPrefix('bloom-page-header-scrim')}gradient`;
+  const id = `${useSvgIdPrefix('bloom-top-toolbar-scrim')}gradient`;
   const fromBottom = edge === 'bottom';
   return (
     <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} testID={testID}>
@@ -236,4 +236,4 @@ const SvgEdgeScrim: React.FC<EdgeScrimProps> = ({
 };
 
 export const EdgeScrim = memo(EdgeScrimComponent);
-EdgeScrim.displayName = 'PageHeaderEdgeScrim';
+EdgeScrim.displayName = 'TopToolbarEdgeScrim';

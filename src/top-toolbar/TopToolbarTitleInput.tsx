@@ -4,9 +4,9 @@ import { useFieldMembership } from '../field/membership';
 import { useColorTokens } from '../theme/color-tokens';
 import { TYPE_SCALE } from '../typography/scale';
 import { IS_WEB } from '../styles/platform';
-import type { PageHeaderTitleInputProps } from './types';
+import type { TopToolbarTitleInputProps } from './types';
 
-export function PageHeaderTitleInput({
+export function TopToolbarTitleInput({
   label,
   accessibilityLabel,
   nativeID,
@@ -17,7 +17,7 @@ export function PageHeaderTitleInput({
   scrollEnabled = false,
   style,
   ...props
-}: PageHeaderTitleInputProps) {
+}: TopToolbarTitleInputProps) {
   const tokens = useColorTokens();
   const field = useFieldMembership({
     label,

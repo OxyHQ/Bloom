@@ -17,7 +17,7 @@ import { FloatingControlScope, useFloatingControlMetrics } from '../layout/Float
 import { useBottomEdgeInset } from '../layout/bottom-edge';
 import { ProgressiveBlur } from '../progressive-blur';
 import { useScreenChromeBackdrop } from '../blur/blur-target';
-import { EdgeScrim, SCRIM_CHROME_FRACTION, SCRIM_TAIL_RATIO } from '../page-header/EdgeScrim';
+import { EdgeScrim, SCRIM_CHROME_FRACTION, SCRIM_TAIL_RATIO } from '../top-toolbar/EdgeScrim';
 import { BREAKPOINTS } from '../styles/breakpoints';
 import { adoptStyleSheet } from '../styles/adopt-style-sheet';
 import { dataHook } from '../styles/data-hook';
@@ -25,26 +25,26 @@ import { WEB_POSITION_STICKY, type WebCssStyle } from '../styles/web-view-style'
 import { useSurfaceFill } from '../styles/surface-levels';
 import { Z_INDEX } from '../styles/z-index';
 import { useTheme } from '../theme/use-theme';
-import { ScreenFooterContext, useScreenContext } from '../screen/context';
-import { PageFooterContext } from './context';
-import type { PageFooterProps } from './types';
+import { ScreenBottomToolbarContext, useScreenContext } from '../screen/context';
+import { BottomToolbarContext } from './context';
+import type { BottomToolbarProps } from './types';
 import { useDocumentAnchor } from './use-document-anchor';
 import { useCssSafeAreaInsets, NO_SAFE_AREA_INSETS } from '../hooks/use-css-safe-area-insets';
 
 const BAR_HEIGHT = 56;
-const FOOTER_LAYOUT_CSS = `
-[data-bloom-page-footer] { --bloom-page-footer-inset: 16px; }
-@container bloom-page-footer (min-width: ${BREAKPOINTS.sm}px) {
-  [data-bloom-page-footer-row] { --bloom-page-footer-inset: 24px; }
+const BOTTOM_TOOLBAR_LAYOUT_CSS = `
+[data-bloom-bottom-toolbar] { --bloom-bottom-toolbar-inset: 16px; }
+@container bloom-bottom-toolbar (min-width: ${BREAKPOINTS.sm}px) {
+  [data-bloom-bottom-toolbar-row] { --bloom-bottom-toolbar-inset: 24px; }
 }
 `;
-const FOOTER_WEB_LAYOUT: WebCssStyle = {
+const BOTTOM_TOOLBAR_WEB_LAYOUT: WebCssStyle = {
   containerType: 'inline-size',
-  containerName: 'bloom-page-footer',
+  containerName: 'bloom-bottom-toolbar',
 };
 
 /** Page-local controls floating over a bounded scroller, above app navigation. */
-function PageFooterComponent({
+function BottomToolbarComponent({
   children,
   actions,
   variant = 'standard',
@@ -59,16 +59,17 @@ function PageFooterComponent({
   contentContainerStyle,
   style,
   testID,
-}: PageFooterProps) {
+}: BottomToolbarProps) {
   const theme = useTheme();
   const { size: floatingSize } = useFloatingControlMetrics();
   useInsertionEffect(() => {
-    if (Platform.OS === 'web') adoptStyleSheet('bloom-page-footer-layout', FOOTER_LAYOUT_CSS);
+    if (Platform.OS === 'web')
+      adoptStyleSheet('bloom-bottom-toolbar-layout', BOTTOM_TOOLBAR_LAYOUT_CSS);
   }, []);
   const transparentEdge = useScrollEdge() === 'none';
   const screen = useScreenContext();
-  const footerScreen = useContext(ScreenFooterContext);
-  const positionedByScreen = screen != null && screen === footerScreen;
+  const bottomToolbarScreen = useContext(ScreenBottomToolbarContext);
+  const positionedByScreen = screen != null && screen === bottomToolbarScreen;
   const keyboardProgress = screen?.keyboardMotion?.progress;
   const keyboardEdge =
     positionedByScreen && screen.keyboardChat ? (screen.keyboardChatOffset ?? 0) : 0;
@@ -110,11 +111,11 @@ function PageFooterComponent({
   }, [metrics, scrim, threshold, keyboardEdge, keyboardProgress, fadeHeight]);
   const sideInset =
     Platform.OS === 'web'
-      ? ('var(--bloom-page-footer-inset, 16px)' as ViewStyle['paddingLeft'])
+      ? ('var(--bloom-bottom-toolbar-inset, 16px)' as ViewStyle['paddingLeft'])
       : wide
         ? 24
         : 16;
-  const store = useContext(PageFooterContext);
+  const store = useContext(BottomToolbarContext);
   const id = useId();
   useEffect(() => {
     if (positionedByScreen || inFlow) return;
@@ -160,11 +161,11 @@ function PageFooterComponent({
       ) : null}
       <View
         testID={testID}
-        {...dataHook('bloomPageFooter')}
+        {...dataHook('bloomBottomToolbar')}
         pointerEvents="box-none"
         style={[
           styles.container,
-          Platform.OS === 'web' ? FOOTER_WEB_LAYOUT : undefined,
+          Platform.OS === 'web' ? BOTTOM_TOOLBAR_WEB_LAYOUT : undefined,
           positionedByScreen || inFlow
             ? {
                 position:
@@ -211,7 +212,7 @@ function PageFooterComponent({
         ) : null}
         <View
           onLayout={onLayout}
-          {...dataHook('bloomPageFooterRow')}
+          {...dataHook('bloomBottomToolbarRow')}
           pointerEvents="box-none"
           style={[
             styles.row,
@@ -221,7 +222,9 @@ function PageFooterComponent({
           testID={testID ? `${testID}-row` : undefined}
         >
           {variant === 'floating' ? (
-            <FloatingControlScope footer size={floatingSize}>{controls}</FloatingControlScope>
+            <FloatingControlScope bottomToolbar size={floatingSize}>
+              {controls}
+            </FloatingControlScope>
           ) : (
             <BloomScope>{controls}</BloomScope>
           )}
@@ -252,5 +255,5 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, flexShrink: 1 },
 });
 
-export const PageFooter = memo(PageFooterComponent);
-PageFooter.displayName = 'PageFooter';
+export const BottomToolbar = memo(BottomToolbarComponent);
+BottomToolbar.displayName = 'BottomToolbar';

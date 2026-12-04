@@ -10,7 +10,7 @@ import { Platform, type View, type ViewStyle } from 'react-native';
 import { WEB_POSITION_FIXED } from '../styles/web-view-style';
 import type { ViewRef } from '../styles/native-refs';
 
-/** A document footer follows its column without owning the page's scroller. */
+/** A document bottom toolbar follows its column without owning the page's scroller. */
 export function useDocumentAnchor(documentPosition: boolean): {
   enabled: boolean;
   ref: RefObject<ViewRef | null>;

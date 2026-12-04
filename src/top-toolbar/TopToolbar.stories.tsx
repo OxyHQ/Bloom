@@ -21,16 +21,16 @@ import { RiAddFill, RiBookmarkLine, RiMore2Line, RiShare2Line } from '../icons/r
 import { ScrollOffsetProvider, TopEdgeProvider, useTopEdgeInset } from '../layout';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
-import { PageHeader, PageHeaderTitleInput } from './index';
+import { TopToolbar, TopToolbarTitleInput } from './index';
 import { Toolbar } from '../layout';
 import { Breadcrumb, BreadcrumbItem } from '../breadcrumb';
 import { Popover, PopoverTrigger, PopoverContent } from '../popover';
 import { TextFieldInput } from '../text-field';
 
-const meta: Meta<typeof PageHeader> = {
-  id: 'blocks-page-header',
-  title: 'Composition/Layout/Page Header',
-  component: PageHeader,
+const meta: Meta<typeof TopToolbar> = {
+  id: 'blocks-top-toolbar',
+  title: 'Composition/Layout/Top Toolbar',
+  component: TopToolbar,
   parameters: { layout: 'fullscreen' },
   decorators: [
     (Story) => (
@@ -43,7 +43,7 @@ const meta: Meta<typeof PageHeader> = {
 
 export default meta;
 
-type Story = StoryObj<typeof PageHeader>;
+type Story = StoryObj<typeof TopToolbar>;
 
 const SearchDemoContext = createContext({ query: '', setQuery: (_query: string) => {} });
 
@@ -72,12 +72,12 @@ const back = fn().mockName('onBack');
 const share = fn().mockName('onShare');
 const more = fn().mockName('onMore');
 
-/** A composed identity sets the header height without a fixed-height wrapper. */
+/** A composed identity sets the top toolbar height without a fixed-height wrapper. */
 export const CenteredAgentIdentity: Story = {
   render: () => (
     <Page>
-      <PageHeader
-        testID="header"
+      <TopToolbar
+        testID="top-toolbar"
         titleAlign="center"
         onBack={back}
         title="Product planner"
@@ -149,7 +149,7 @@ function IconAction({ icon, label }: { icon: typeof RiMore2Line; label: string }
 }
 
 /**
- * The canonical floating header: back, grouped page actions and a shared
+ * The canonical floating top toolbar: back, grouped page actions and a shared
  * adaptive search. Nothing here names a
  * material — the island's `BloomScope` does.
  */
@@ -171,8 +171,8 @@ export const Floating: Story = {
   parameters: { controls: { disable: true } },
   render: () => (
     <Page>
-      <PageHeader
-        testID="header"
+      <TopToolbar
+        testID="top-toolbar"
         onBack={back}
         title="Lisbon loft"
         actions={<PageActions />}
@@ -189,7 +189,7 @@ const DEEP_WATER = '#1d3b53';
  * Over a colour the THEME does not know about.
  *
  * The scrim fades content into the surface it is leaving, so its colour has to
- * be that surface — and the header cannot read the pixel behind it. A screen
+ * be that surface — and the top toolbar cannot read the pixel behind it. A screen
  * that paints its own background hands it over with `scrimColor`; without one
  * the ramp is the theme's background, which over a tinted page is a wash of the
  * wrong hue rather than a fade.
@@ -199,8 +199,8 @@ export const FloatingOverColour: Story = {
   parameters: { controls: { disable: true } },
   render: (args) => (
     <Page fill={DEEP_WATER}>
-      <PageHeader
-        testID="header"
+      <TopToolbar
+        testID="top-toolbar"
         onBack={back}
         title="Deep water"
         scrim="always"
@@ -228,8 +228,8 @@ export const FloatingOverImage: Story = {
       <View>
         <BloomImage source={{ uri: HERO }} style={{ width: '100%', height: 320 }} />
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0 }}>
-          <PageHeader
-            testID="header"
+          <TopToolbar
+            testID="top-toolbar"
             onBack={back}
             title="Lisbon loft"
             titleReveal="onScroll"
@@ -250,8 +250,8 @@ export const FloatingCentred: Story = {
   render: () => (
     <Page>
       <View style={{ gap: 24 }}>
-        <PageHeader onBack={back} title="Messages" titleAlign="center" scrim="always" />
-        <PageHeader
+        <TopToolbar onBack={back} title="Messages" titleAlign="center" scrim="always" />
+        <TopToolbar
           onBack={back}
           title="A rather long conversation title that truncates"
           subtitle="Centred subtitle"
@@ -271,7 +271,7 @@ export const FloatingLeadingAvatar: Story = {
   parameters: { controls: { disable: true } },
   render: () => (
     <Page>
-      <PageHeader
+      <TopToolbar
         onBack={back}
         leading={<Avatar size={32} name="Maya Chen" />}
         title="Maya Chen"
@@ -290,8 +290,8 @@ export const FloatingLeadingAvatar: Story = {
 // ---------------------------------------------------------------------------
 
 function OverlayContent() {
-  // The header claims its measured height; the content reads it back. No
-  // constant, and nothing for the app to keep in step with the header.
+  // The top toolbar claims its measured height; the content reads it back. No
+  // constant, and nothing for the app to keep in step with the top toolbar.
   const inset = useTopEdgeInset();
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: inset }}>
@@ -312,8 +312,8 @@ export const OverlayPlacement: Story = {
       <Page>
         <View style={{ height: 640 }}>
           <OverlayContent />
-          <PageHeader
-            testID="header"
+          <TopToolbar
+            testID="top-toolbar"
             onBack={back}
             title="Inbox"
             subtitle="128 conversations"
@@ -340,13 +340,13 @@ function ScrollOwnerDemo() {
   return (
     <Page>
       {/*
-        The header takes the offset from the context rather than from a prop —
+        The top toolbar takes the offset from the context rather than from a prop —
         the arrangement a Bloom scroll composition gets with no wiring, and the
         one that used to follow `window.scrollY` and never move.
       */}
       <ScrollOffsetProvider value={scrollY}>
         <View style={{ height: 640, overflow: 'hidden' }}>
-          <PageHeader testID="header" onBack={back} title="Scroll container" sticky={false} />
+          <TopToolbar testID="top-toolbar" onBack={back} title="Scroll container" sticky={false} />
           <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} style={{ flex: 1 }}>
             <Rows />
           </Animated.ScrollView>
@@ -371,8 +371,8 @@ export const Bar: Story = {
   parameters: { controls: { disable: true } },
   render: () => (
     <Page>
-      <PageHeader
-        testID="header"
+      <TopToolbar
+        testID="top-toolbar"
         presentation="bar"
         onBack={back}
         title="Order #4821"
@@ -397,7 +397,7 @@ export const Bar: Story = {
   ),
 };
 
-export const Playground: StoryObj<typeof PageHeader> = {
+export const Playground: StoryObj<typeof TopToolbar> = {
   args: {
     title: 'Community',
     subtitle: 'A shared canvas',
@@ -442,7 +442,7 @@ export const Playground: StoryObj<typeof PageHeader> = {
     );
     return (
       <View style={{ width: 900, maxWidth: '100%', height: 420 }}>
-        <PageHeader
+        <TopToolbar
           {...args}
           scrollY={offset}
           placement="overlay"
@@ -482,10 +482,10 @@ export const RevealAfterContentHeading: Story = {
       >
         <Screen
           documentScroll
-          header={
-            <PageHeader
+          topToolbar={
+            <TopToolbar
               {...args}
-              testID="revealed-header"
+              testID="revealed-top-toolbar"
               onBack={back}
               sticky={false}
               titleRevealOffset={headingHeight}
@@ -513,16 +513,16 @@ export const RevealAfterContentHeading: Story = {
   },
 };
 
-function EditableWorkspaceHeader() {
+function EditableWorkspaceTopToolbar() {
   const tokens = useColorTokens();
   const [title, setTitle] = useState('Projects');
   const [view, setView] = useState('board');
   return (
     <Page>
-      <PageHeader
+      <TopToolbar
         presentation="bar"
         title={
-          <PageHeaderTitleInput label="Database title" value={title} onChangeText={setTitle} />
+          <TopToolbarTitleInput label="Database title" value={title} onChangeText={setTitle} />
         }
         accessory={
           <Toolbar
@@ -555,7 +555,7 @@ function EditableWorkspaceHeader() {
 }
 
 /** Narrow the canvas: tools scroll, while the primary action remains visible. */
-export const EditableWorkspace: Story = { render: () => <EditableWorkspaceHeader /> };
+export const EditableWorkspace: Story = { render: () => <EditableWorkspaceTopToolbar /> };
 
 export const Navigation: Story = {
   render: () => {
@@ -563,7 +563,7 @@ export const Navigation: Story = {
     return (
       <Page>
         <Popover>
-          <PageHeader
+          <TopToolbar
             presentation="navigation"
             title={
               <Breadcrumb overflow="collapse" separator="/">
@@ -607,7 +607,7 @@ export const Navigation: Story = {
   },
 };
 
-/** The header allocates its search slot; Search owns the capsule and input transition. */
+/** The top toolbar allocates its search slot; Search owns the capsule and input transition. */
 export const AdaptiveSearch: Story = {
   parameters: { controls: { disable: true } },
   render: function AdaptiveSearchStory() {
@@ -623,8 +623,8 @@ export const AdaptiveSearch: Story = {
     ];
     return (
       <Page>
-        <PageHeader
-          testID="search-header"
+        <TopToolbar
+          testID="search-top-toolbar"
           title="Notes"
           search={
             <Search

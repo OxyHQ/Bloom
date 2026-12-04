@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { AppShell } from '../app-shell';
 import { ChatComposer } from '../chat-composer';
-import { PageFooter } from '../page-footer';
+import { BottomToolbar } from '../bottom-toolbar';
 import { View } from 'react-native';
 import { ScrollArea as ScrollView } from '../layout';
 import { Avatar } from '../avatar';
@@ -23,7 +23,7 @@ import {
   RiVideoOnLine,
   RiCloseLine,
 } from '../icons/remix';
-import { HeaderDockProvider, StickySection } from '../layout';
+import { ToolbarDockProvider, StickySection } from '../layout';
 import { List } from '../list';
 import { MessageBubble } from '../message-bubble';
 import { Screen, ScreenScrollView } from '../screen';
@@ -31,28 +31,28 @@ import { Search } from '../search';
 import { Tabs, TabsTrigger } from '../tabs';
 import { useTheme } from '../theme/use-theme';
 import { Text } from '../typography';
-import { PageHeader } from './PageHeader';
+import { TopToolbar } from './TopToolbar';
 import { EdgeScrim } from './EdgeScrim';
 
 const meta = {
-  id: 'blocks-page-header-patterns',
-  title: 'Composition/Layout/Page Header/Patterns',
-  component: PageHeader,
+  id: 'blocks-top-toolbar-patterns',
+  title: 'Composition/Layout/Top Toolbar/Patterns',
+  component: TopToolbar,
   parameters: { layout: 'fullscreen', bloomScroll: 'document', controls: { disable: true } },
   decorators: [
     (Story) => (
       <AppShell
-        header={null}
+        topToolbar={null}
         scroll="page"
         contentMaxWidth="none"
         panelLayout={{
           flow: 'document',
-          panels: [{ id: 'header-pattern', span: 1, content: <Story /> }],
+          panels: [{ id: 'top-toolbar-pattern', span: 1, content: <Story /> }],
         }}
       />
     ),
   ],
-} satisfies Meta<typeof PageHeader>;
+} satisfies Meta<typeof TopToolbar>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -100,7 +100,7 @@ function ConversationDemo({
   if (route === 'profile') return <ProfileDemo onBack={() => setRoute('conversation')} photo />;
   if (route === 'list') {
     return (
-      <Screen documentScroll header={<PageHeader title="Conversations" />}>
+      <Screen documentScroll topToolbar={<TopToolbar title="Conversations" />}>
         <List
           items={[
             {
@@ -120,9 +120,9 @@ function ConversationDemo({
       <Screen
         documentScroll
         underlay={<ChatBackground variant="gradient" />}
-        header={
-          <PageHeader
-            testID="conversation-header"
+        topToolbar={
+          <TopToolbar
+            testID="conversation-top-toolbar"
             title={title}
             subtitle={inline ? 'online' : undefined}
             titleAlign="center"
@@ -193,7 +193,7 @@ function ConversationDemo({
         bottomBarPlacement="overlay"
         bottomBarKeyboardBehavior="follow"
         bottomBar={
-          <PageFooter position="document">
+          <BottomToolbar position="document">
             <ChatComposer
               value={draft}
               onValueChange={setDraft}
@@ -207,7 +207,7 @@ function ConversationDemo({
                 setDraft('');
               }}
             />
-          </PageFooter>
+          </BottomToolbar>
         }
       >
         <ScreenScrollView contentContainerStyle={{ padding: 12, gap: 12 }}>
@@ -322,9 +322,9 @@ function ProfileDemo({ photo = false, onBack }: { photo?: boolean; onBack?: () =
   return (
     <>
       <Screen documentScroll>
-        <HeaderDockProvider>
-          <PageHeader
-            testID="cover-profile-header"
+        <ToolbarDockProvider>
+          <TopToolbar
+            testID="cover-profile-top-toolbar"
             placement="overlap"
             title="Alex Morgan"
             titleVisual={<Avatar source={PORTRAIT} name="Alex Morgan" size={28} />}
@@ -499,7 +499,7 @@ function ProfileDemo({ photo = false, onBack }: { photo?: boolean; onBack?: () =
               empty={<Text style={{ padding: 24 }}>No matching posts</Text>}
             />
           )}
-        </HeaderDockProvider>
+        </ToolbarDockProvider>
       </Screen>
       <Dialog open={detail !== null} onClose={() => setDetail(null)} title={detail ?? ''}>
         {detail?.includes('call preview') || detail?.startsWith('Call preview') ? (
@@ -525,9 +525,9 @@ function ProfileDemo({ photo = false, onBack }: { photo?: boolean; onBack?: () =
   );
 }
 
-/** Cover, overlapping avatar, actions and tabs hand off to the same compact header. */
+/** Cover, overlapping avatar, actions and tabs hand off to the same compact top toolbar. */
 export const CoverProfile: Story = { render: () => <ProfileDemo /> };
-/** A full photo uses the same cover owner and header, with identity over the photo. */
+/** A full photo uses the same cover owner and top toolbar, with identity over the photo. */
 export const PhotoProfile: Story = { render: () => <ProfileDemo photo /> };
 
 const discoveries = [
@@ -591,9 +591,9 @@ function SearchResultsDemo() {
     return (
       <Screen
         documentScroll
-        headerPlacement="overlay"
-        header={
-          <PageHeader
+        topToolbarPlacement="overlay"
+        topToolbar={
+          <TopToolbar
             title={selected.title}
             titleReveal="onScroll"
             titleRevealOffset={220}
@@ -633,8 +633,8 @@ function SearchResultsDemo() {
   return (
     <Screen
       documentScroll
-      header={
-        <PageHeader
+      topToolbar={
+        <TopToolbar
           title={searching ? undefined : 'Discover'}
           search={
             searching ? (
