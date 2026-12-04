@@ -42,6 +42,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -201,6 +203,9 @@ fun BloomSheet(
         .bloomBackdrop(SheetGeometry.DIM) { fade.value * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
     ) {
+      // Sample the resting layout before its compositor-only slide is applied. Otherwise
+      // a cached lens can retain only the few pixels of the first frame that were on screen.
+      var glassOrigin by remember { mutableStateOf<Offset?>(null) }
       val shape = sheetShape(SheetGeometry.corner, detached)
       Box(
         Modifier
@@ -209,6 +214,7 @@ fun BloomSheet(
           .widthIn(max = if (detached) SheetGeometry.maxWidth else Dp.Infinity)
           .fillMaxWidth()
           .onSizeChanged { height = it.height.toFloat() }
+          .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
           .graphicsLayer {
             translationY = out.value * (height + bottomGapPx) + drag
             val scale = 1f - 0.05f * (translationY / screenHeight.coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -257,7 +263,7 @@ fun BloomSheet(
           .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
           .clip(shape)
           .then(
-            if (material == SheetMaterial.surface) Modifier.bloomSheetGlass(presenter, SheetGeometry.corner, detached)
+            if (material == SheetMaterial.surface) Modifier.bloomSheetGlass(presenter, SheetGeometry.corner, detached) { glassOrigin }
             else Modifier.background(Colors.background, shape)
           )
           .semantics { if (label != null) contentDescription = label },

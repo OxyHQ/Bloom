@@ -170,16 +170,16 @@ fun Modifier.bloomGlass(value: GlassValue = GlassValue.regular, corner: Dp = Dp.
 internal fun sheetShape(corner: Dp, detached: Boolean): Shape =
   if (detached) RoundedCornerShape(corner) else RoundedCornerShape(topStart = corner, topEnd = corner)
 
-internal fun Modifier.bloomSheetGlass(presenter: View, corner: Dp, detached: Boolean): Modifier = composed {
+internal fun Modifier.bloomSheetGlass(presenter: View, corner: Dp, detached: Boolean, origin: () -> Offset?): Modifier = composed {
   val root = presenter.rootView as? ViewGroup
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || root == null) {
     return@composed background(Colors.background, sheetShape(corner, detached))
   }
-  bloomDialogGlass(root, corner, detached)
+  bloomDialogGlass(root, corner, detached, origin)
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun Modifier.bloomDialogGlass(root: ViewGroup, corner: Dp, detached: Boolean): Modifier = composed {
+private fun Modifier.bloomDialogGlass(root: ViewGroup, corner: Dp, detached: Boolean, origin: () -> Offset?): Modifier = composed {
   val view = LocalView.current
   val dark = LocalDark.current
   val base = Colors.page
@@ -197,7 +197,6 @@ private fun Modifier.bloomDialogGlass(root: ViewGroup, corner: Dp, detached: Boo
   val rootAt = remember { IntArray(2) }
   val limits = remember { Rect() }
   val sample = remember { Rect() }
-  var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
   var sourceReady by remember(backdrop) { mutableStateOf(false) }
   DisposableEffect(backdrop, view) {
     // The exclusion is in the dialog's window; no content of the presenting window is excluded.
@@ -211,9 +210,9 @@ private fun Modifier.bloomDialogGlass(root: ViewGroup, corner: Dp, detached: Boo
     }
   }
   DisposableEffect(renderer) { onDispose { renderer.release() } }
-  this.onGloballyPositioned { coordinates = it }.drawBehind {
+  this.drawBehind {
     val canvas = drawContext.canvas.nativeCanvas
-    val position = coordinates?.takeIf { it.isAttached }?.localToScreen(Offset.Zero)
+    val position = origin()
     if (!sourceReady || !canvas.isHardwareAccelerated || position == null || !position.x.isFinite() ||
       !position.y.isFinite() || !backdrop.node.hasDisplayList()) {
       drawOutline(sheetShape(corner, detached).createOutline(size, layoutDirection, this), base)
