@@ -20,6 +20,31 @@ function wrap(children: React.ReactNode) {
   return <BloomThemeProvider fonts={false}>{children}</BloomThemeProvider>;
 }
 
+it('hides both native scroll indicators by default and preserves explicit choices', () => {
+  const tree = render(
+    <BloomThemeProvider mode="light">
+      <Screen scroll="auto">
+        <ScreenScrollView testID="scroll" />
+      </Screen>
+    </BloomThemeProvider>,
+  );
+  expect(tree.getByTestId('scroll').props.showsVerticalScrollIndicator).toBe(false);
+  expect(tree.getByTestId('scroll').props.showsHorizontalScrollIndicator).toBe(false);
+  tree.rerender(
+    <BloomThemeProvider mode="light">
+      <Screen scroll="auto">
+        <ScreenScrollView
+          testID="scroll"
+          showsVerticalScrollIndicator
+          showsHorizontalScrollIndicator
+        />
+      </Screen>
+    </BloomThemeProvider>,
+  );
+  expect(tree.getByTestId('scroll').props.showsVerticalScrollIndicator).toBe(true);
+  expect(tree.getByTestId('scroll').props.showsHorizontalScrollIndicator).toBe(true);
+});
+
 it('reserves measured chrome once and preserves consumer content padding', () => {
   const tree = render(
     wrap(
