@@ -17,13 +17,13 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
-import android.view.WindowInsets
 import android.window.BackEvent
 import android.window.OnBackAnimationCallback
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.annotation.RequiresApi
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
 import so.oxy.bloom.glassmenu.GlassMenuAndroidView
@@ -284,15 +284,22 @@ internal class GlassMenuOverlay private constructor(
   fun open(anchor: GlassMenuAndroidView, through: RectF?) {
     if (session?.anchor !== anchor) finishSession(notify = true)
     val current = session
+    val window = ViewCompat.getRootWindowInsets(this)
     if (current != null) {
       current.reopen()
     } else {
-      session = GlassMenuSession(this, anchor, density, supportsGlass, through, width, height, insets())
+      session = GlassMenuSession(this, anchor, density, supportsGlass, through, width, height, insets(window))
     }
     startupFrames = StartupFrames
-    isFocusable = true
-    isFocusableInTouchMode = true
-    requestFocus()
+    // A menu opened from a composer is a transient touch/accessibility surface. Keep
+    // the served editor focused so Gboard can keep its selection and composing text.
+    val editing = root.findFocus()?.onCheckIsTextEditor() == true &&
+      window?.isVisible(WindowInsetsCompat.Type.ime()) == true
+    if (!editing) {
+      isFocusable = true
+      isFocusableInTouchMode = true
+      requestFocus()
+    }
     registerBack()
     importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     accessibility.invalidateRoot()
@@ -301,14 +308,20 @@ internal class GlassMenuOverlay private constructor(
     invalidate()
   }
 
-  private fun insets(): Rect {
-    val window = rootWindowInsets ?: return Rect()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      val insets = window.getInsets(WindowInsets.Type.systemBars())
-      return Rect(insets.left, insets.top, insets.right, insets.bottom)
-    }
-    @Suppress("DEPRECATION")
-    return Rect(window.systemWindowInsetLeft, window.systemWindowInsetTop, window.systemWindowInsetRight, window.systemWindowInsetBottom)
+  private fun insets(window: WindowInsetsCompat?): Rect {
+    val blocked = window?.getInsets(WindowInsetsCompat.Type.systemBars() or
+      WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()) ?: return Rect()
+    // Insets are relative to the window. Subtract space already outside this overlay
+    // (e.g. adjustResize or a decor view which already fits a system bar).
+    root.getLocationInWindow(location)
+    val rootX = location[0]
+    val rootY = location[1]
+    getLocationInWindow(location)
+    val x = location[0] - rootX
+    val y = location[1] - rootY
+    return Rect((blocked.left - x).coerceAtLeast(0), (blocked.top - y).coerceAtLeast(0),
+      (blocked.right - (root.width - x - width)).coerceAtLeast(0),
+      (blocked.bottom - (root.height - y - height)).coerceAtLeast(0))
   }
 
   fun requestClose() {
@@ -321,7 +334,7 @@ internal class GlassMenuOverlay private constructor(
   }
 
   private fun releaseInput() {
-    clearFocus()
+    if (isFocused) clearFocus()
     isFocusable = false
     isFocusableInTouchMode = false
     unregisterBack()

@@ -155,6 +155,10 @@ open class GlassMenuAndroidView(context: Context, appContext: AppContext) : Expo
     }
   internal var menuWidth: Float? = null
   internal var fontFamily: String? = null
+  // Vertical extent of the content to keep visible, measured outward from this
+  // trigger in dp. Its own bounds remain the source of the Lens animation.
+  var anchorClearanceAbove: Float? = null
+  var anchorClearanceBelow: Float? = null
   internal var alignment = "auto"
 
   private val supportsGlass get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU

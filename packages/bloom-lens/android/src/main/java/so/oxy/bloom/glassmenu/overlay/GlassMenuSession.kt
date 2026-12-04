@@ -88,6 +88,7 @@ internal class GlassMenuSession(
   private var pendingUpY = 0f
   private val parentDim = GlassSpring(0.001f, 0.01f)
   private val availableWidth: Float
+  private val verticalRange: ClosedFloatingPointRange<Float>
   private val maximumHeight: Float
   private val opensAbove: Boolean
   private val opensFromRight: Boolean
@@ -112,8 +113,22 @@ internal class GlassMenuSession(
     throughRect.set(through ?: source)
 
     val top = insets.top.toFloat()
-    val bottom = windowHeight - insets.bottom.toFloat()
-    maximumHeight = bottom - top - margin
+    val bottom = (windowHeight - insets.bottom.toFloat()).coerceAtLeast(top + 1f)
+    val avoid = anchor.anchorClearanceAbove != null || anchor.anchorClearanceBelow != null
+    val aboveEdge = if (avoid) source.top - (anchor.anchorClearanceAbove ?: 0f).coerceAtLeast(0f) * density else source.bottom
+    val belowEdge = if (avoid) source.bottom + (anchor.anchorClearanceBelow ?: 0f).coerceAtLeast(0f) * density else source.top
+    val roomAbove = (aboveEdge - top).coerceIn(0f, bottom - top)
+    val roomBelow = (bottom - belowEdge).coerceIn(0f, bottom - top)
+    opensAbove = roomBelow < content.height && roomAbove > roomBelow
+    // A long message stays visible while its actions scroll in the space alongside it.
+    // If it fills the viewport, give the actions at least one operable row.
+    val sideHeight = if (opensAbove) roomAbove else roomBelow
+    verticalRange = when {
+      !avoid || sideHeight < 48f * density -> top..bottom
+      opensAbove -> top..(top + roomAbove)
+      else -> (bottom - roomBelow)..bottom
+    }
+    maximumHeight = min(verticalRange.endInclusive - verticalRange.start, (bottom - top - margin).coerceAtLeast(1f))
     val height = min(content.height, maximumHeight)
     maximumScroll = max(content.height - height, 0f)
     val width = content.width
@@ -124,11 +139,7 @@ internal class GlassMenuSession(
       opensFromRight -> source.right - width
       else -> source.left
     }.coerceIn(margin, max(windowWidth - width - margin, margin))
-    val roomBelow = bottom - source.top
-    val roomAbove = source.bottom - top
-    opensAbove = roomBelow < height && roomAbove > roomBelow
-    val menuTop = (if (opensAbove) source.bottom - height else source.top)
-      .coerceIn(top, max(bottom - height, top))
+    val menuTop = clampMenuTop(if (opensAbove) aboveEdge - height else belowEdge, height)
     target.set(left, menuTop, left + width, menuTop + height)
     updateCaptureBounds()
 
@@ -143,6 +154,9 @@ internal class GlassMenuSession(
     plateRight.reset(0f)
   }
 
+  private fun clampMenuTop(y: Float, height: Float): Float =
+    y.coerceIn(verticalRange.start, max(verticalRange.endInclusive - height, verticalRange.start))
+
   fun refreshItems() {
     if (!expanded) return
     content.setItems(levelItems?.items ?: anchor.items, anchor.menuWidth, availableWidth, anchor.fontFamily, levelItems)
@@ -155,7 +169,7 @@ internal class GlassMenuSession(
     rowsDirty = true
     if (height != target.height() || content.width != target.width()) {
       val left = if (opensFromRight) target.right - content.width else target.left
-      val top = if (opensAbove) target.bottom - height else target.top
+      val top = clampMenuTop(if (opensAbove) target.bottom - height else target.top, height)
       target.set(left, top, left + content.width, top + height)
       updateCaptureBounds()
       motion.updateTarget(target, CornerRadius * density)
@@ -598,7 +612,7 @@ internal class GlassMenuSession(
     // The panel's header is the tapped row: the panel starts at the row and stays inside the root's bounds.
     // The header row is the parent's row: the panel is placed so that the header row's rect is the tapped row's rect.
     val headerTop = layer.content.rows.firstOrNull { it.back }?.rect?.top ?: 0f
-    val panelTop = rowRect.top - headerTop
+    val panelTop = clampMenuTop(rowRect.top - headerTop, height)
     val panel = RectF(target.left, panelTop, target.right, panelTop + height)
     layer.open(rowRect, panel)
     layer.drawHeader = { canvas, rotation ->
