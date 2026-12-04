@@ -1,11 +1,19 @@
 ---
-title: bloom build ios (design)
-description: How bloom generates and drives the Xcode project, signs, and links Swift native modules without Expo (ADR 0002, section 7, phase F step 6). A design for the Mac lane; not built yet.
+title: Building iOS apps with Bloom
+description: Generate a SwiftUI application, compile it for iOS and run it on a simulator. Includes the separate design for the React Native host.
 ---
 
-# `bloom build ios` (design)
+# Building iOS apps with Bloom
 
-Status: design, 2026-11-27. Nothing here is built yet. It is the last step of phase F
+`bloom new Travel` creates a Bloom package. From its directory, `bloom build ios --generate` writes a SwiftUI application and an XcodeGen specification to `.bloom/native/ios`. The output includes a local Swift package for the compiled modules, runtime and fonts. Rebuild after editing files in `Sources/`.
+
+On a Mac with Xcode, an iOS Simulator SDK and XcodeGen, `bloom build ios` builds the simulator application in `.bloom/dist/ios/simulator/`. `bloom run ios` installs it in a booted simulator and launches it. Pass `--device <simulator-UDID>` to select a simulator. `bloom build ios --release` produces an unsigned device application in `.bloom/dist/ios/device/`. Open the generated project in Xcode to sign, archive and distribute it.
+
+The same sources build a Compose application with `bloom build android`, using Android SDK 37, JDK 17 or later and Gradle 9.4.1. Install Gradle on PATH, set `GRADLE_HOME` to its installation or set `BLOOM_GRADLE` to the executable. `--generate` writes an Android Studio project in `.bloom/native/android/`. The debug APK is in `.bloom/dist/android/`. For a signed release APK set `BLOOM_ANDROID_KEYSTORE`, `BLOOM_ANDROID_KEYSTORE_PASSWORD` and `BLOOM_ANDROID_KEY_ALIAS` before `bloom build android --release`. An optional `BLOOM_ANDROID_KEY_PASSWORD` may differ from the store password. Without a keystore, the product is named `<Name>-unsigned.apk`. The standalone CLI currently supports APK builds. To package an AAB, use the generated Gradle project.
+
+## Design for the React Native host
+
+The remaining sections describe the original proposal for the bridge-based iOS host. It is the last step of phase F
 ([ADR 0002, section 7](./adr/0002-swift-grade-language-and-toolchain.md)) and is
 written for the Mac lane to build. It mirrors `bloom build android`
 ([the toolchain](./bloom-toolchain.mdx#android-without-expo)): same manifest, same
