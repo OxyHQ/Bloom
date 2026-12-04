@@ -74,6 +74,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -1323,12 +1325,23 @@ fun Button(
   }
 }
 
-/** Decoration never participates in measurement, gestures or accessibility. A passive hit shield
- * keeps authored descendants from winning pointer hit tests while the parent receives the press. */
+/**
+ * A decorative slot shares the control's size and glass deformation. Clip its input hierarchy
+ * to that size, but replay its drawing outside the clip so the light can cross an adjacent
+ * control without stealing its touches. The outer material moves the recorded layer with the
+ * label. Content invalidations update the recording; this does not capture a bitmap.
+ */
 @Composable
 internal fun ButtonDecoration(modifier: Modifier, content: @Composable () -> Unit) {
-  Box(modifier.clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+  val paint = androidx.compose.ui.graphics.rememberGraphicsLayer()
+  Box(modifier.clearAndSetSemantics {}.drawWithContent {
+    drawContent()
+    drawLayer(paint)
+  }.clipToBounds().drawWithContent {
+    paint.record { this@drawWithContent.drawContent() }
+  }, contentAlignment = Alignment.Center) {
     content()
+    // This passive front sibling leaves in-bounds presses to the actual button.
     Box(Modifier.matchParentSize().pointerInput(Unit) { kotlinx.coroutines.awaitCancellation() })
   }
 }

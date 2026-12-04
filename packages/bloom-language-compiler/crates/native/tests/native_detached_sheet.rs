@@ -28,6 +28,8 @@ dependencies {
     let tests = app.join("src/androidTest/kotlin");
     fs::create_dir_all(&tests).unwrap();
     fs::write(tests.join("DetachedSheetTest.kt"), include_str!("android/DetachedSheetTest.kt")).unwrap();
+    fs::write(tests.join("ButtonDecorationTest.kt"), include_str!("android/ButtonDecorationTest.kt"))
+        .unwrap();
     let result = Command::new("gradle")
         .current_dir(&project)
         .args(["--console=plain", ":app:connectedDebugAndroidTest"])
