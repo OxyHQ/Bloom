@@ -119,8 +119,7 @@ fun <V> Tabs(
   LaunchedEffect(target, viewport) {
     val (x, w) = target ?: return@LaunchedEffect
     if (fullWidth || viewport <= 0) return@LaunchedEffect
-    // Tabs.tsx's `revealTrigger`: the chosen tab centred in the room, within the scroll's range.
-    val centred = (x - (viewport - w) / 2f).roundToInt().coerceIn(0, scroll.maxValue)
+    val centred = tabRevealOffset(x, w, viewport, scroll.maxValue)
     if (!revealed) {
       scroll.scrollTo(centred)
       revealed = true

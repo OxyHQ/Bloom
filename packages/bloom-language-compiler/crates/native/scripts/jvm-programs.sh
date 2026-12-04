@@ -104,4 +104,6 @@ bash "$HERE/scripts/illustration-blend-conformance.sh" || status=1
 bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
 # The runtime's character kinds (isLetter, isWhitespace, … on code points) against their regexes.
 bash "$HERE/scripts/character-kinds-conformance.sh" || status=1
+# Where a scrolling tab strip scrolls to show its chosen tab (Tabs.tsx's revealTrigger).
+bash "$HERE/scripts/tabs-reveal-conformance.sh" || status=1
 exit $status

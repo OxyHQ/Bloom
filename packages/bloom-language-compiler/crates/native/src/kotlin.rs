@@ -7741,6 +7741,13 @@ impl<'a> Emitter<'a> {
             card_padding.reverse();
             args.push(format!("contentModifier = Modifier{}", card_padding.concat()));
         }
+        // `Button(Icon(.more))`: an icon-only button, React's square (`isSquare`, the icon
+        // variant): as wide as it is high, with the icon button's glyph.
+        if node == "Button"
+            && matches!(call.args.as_slice(), [a] if a.label.is_none() && unwind(&a.value).is_some_and(|c| c.name == "Icon"))
+        {
+            args.push("iconOnly = true".into());
+        }
         if !children.is_empty() {
             let mut inner = String::new();
             for child in children {
