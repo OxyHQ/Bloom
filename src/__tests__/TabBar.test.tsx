@@ -8,6 +8,7 @@ import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import type { ThemeColors } from '../theme/types';
 import { useTheme } from '../theme/use-theme';
 import { SurfaceLevelProvider, useSurfaceFill, surfaceFillOn } from '../styles/surface-levels';
+import { compositeOnto, resolveSurfaceTint } from '../surface/shared';
 import { TabBar, TabBarButton } from '../tab-bar';
 import { ScreenContext, type ScreenContextValue } from '../screen/context';
 import { TabBarGlyph } from '../tab-bar/glyph';
@@ -417,11 +418,22 @@ describe('TabBar', () => {
 
     it('paints the highlight with the resolved highlight token', () => {
       const theme = readTheme();
-      const { UNSAFE_root } = renderWithTheme(<Bar activeIndex={0} />);
-      const painted = UNSAFE_root.findAll(
-        (node) => flattenStyle(node.props?.style).backgroundColor === theme.highlight,
+      const screen = renderWithTheme(<Bar activeIndex={0} />);
+      const paint = screen.UNSAFE_root.find(
+        (node) =>
+          node.props.composite === true &&
+          node.props.fill === theme.highlight &&
+          typeof node.props.backing === 'string',
       );
-      expect(painted.length).toBeGreaterThan(0);
+      const { fill, backing } = paint.props;
+      const expected = compositeOnto(resolveSurfaceTint(compositeOnto(fill, backing)), backing);
+      expect(
+        paint.findAll(
+          (node) =>
+            typeof node.type === 'string' &&
+            flattenStyle(node.props.style).backgroundColor === expected,
+        ).length,
+      ).toBeGreaterThan(0);
     });
 
     it('applies a partial theme override without dropping the other roles', () => {
