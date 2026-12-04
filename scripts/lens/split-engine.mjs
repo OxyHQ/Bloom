@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Splits the synced glass engine into two Gradle projects (run by sync-from-upstream.sh, after Bloom's patches):
 //
-// - android-engine/: the engine, free of React Native and Expo. The glass renderer, its shaders and fields, the
+// - android/lens-engine/: the engine, free of React Native and Expo. The glass renderer, its shaders and fields, the
 //   window backdrop and its lenses, the jelly and the springs, the press feedback, and the four configuration
 //   records as plain Kotlin classes. Bloom's native runtime (Compose, no JavaScript) draws its material through it.
-// - android/: the Expo adapter. The menu, the chrome and the surface nodes, the Expo modules, and the records the
+// - android/lens-expo/: the Expo adapter. The menu, the chrome and the surface nodes, the Expo modules, and the records the
 //   JavaScript props arrive in (GlassMenuConfigProps and the others, Expo Records), turned into the engine's by
 //   toEngine() where the module receives them.
 //
@@ -12,10 +12,11 @@
 // another module). It fails if the engine imports React Native or Expo, or if an upstream line it rewrites moved.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const here = path.dirname(new URL(import.meta.url).pathname);
-const adapter = path.join(here, 'android/src/main/java/so/oxy/bloom/glassmenu');
-const engine = path.join(here, 'android-engine/src/main/java/so/oxy/bloom/glassmenu');
+const here = fileURLToPath(new URL('../../', import.meta.url));
+const adapter = path.join(here, 'android/lens-expo/src/main/java/so/oxy/bloom/glassmenu');
+const engine = path.join(here, 'android/lens-engine/src/main/java/so/oxy/bloom/glassmenu');
 
 /** The engine: whole directories, then single files (paths under glassmenu/). */
 const ENGINE_DIRS = ['backdrop', 'field', 'render'];
@@ -145,4 +146,4 @@ for (const file of walk(engine)) {
     ),
   );
 }
-console.log(`split-engine: ${walk(engine).length} engine files in android-engine/`);
+console.log(`split-engine: ${walk(engine).length} engine files in android/lens-engine/`);

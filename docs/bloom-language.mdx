@@ -1467,7 +1467,7 @@ Each platform draws the glass itself (`src/platform/glass-host.*`), and Surface
 is what is left where it cannot:
 
 - **Android and OxyOS:** the lens engine (`BloomLensMenu` with no rows, from
-  `@oxy.so/bloom-lens`), on Android 13+ in a binary that has the module. The
+  `@oxy.so/bloom/lens`), on Android 13+ in a binary that has the module. The
   material frosts as Liquid Glass does: what is behind it is blurred slightly
   and bent at its edges. Its frost is the spec's `lensBlur`, the engine's blur
   radius in dp (`regular` 5, about 3 dp of sigma; `clear` 2), and a menu that
@@ -1688,10 +1688,10 @@ Menu(MORE, PostMenu({ post }))
 ```
 
 - *Android:* the lens menu is the upstream app's menu component itself
-  (`@oxy.so/bloom-lens`: its `Menu`, `Menu.Trigger` and `Menu.Content`,
+  (`@oxy.so/bloom/lens`: its `Menu`, `Menu.Trigger` and `Menu.Content`,
   copied verbatim by `sync-from-upstream.sh`), and this host only adapts the
   `Menu` to it. The glass of every Bloom control is one **lens base**, the
-  upstream app's glass trigger (`LensBase` in `@oxy.so/bloom-lens`): a button
+  upstream app's glass trigger (`LensBase` in `@oxy.so/bloom/lens`): a button
   on glass, a `ButtonGroup` on glass, a header's action group, the bottom bar.
   A menu opened from anything inside a base is that base's, and the whole base
   becomes the menu and takes it back, as the upstream app's toolbar pill does
@@ -5281,7 +5281,7 @@ with its reason. Nothing else is missing.
   (`expo-glass-effect`) under a glass, a Button's and FAB's glass and the
   bottom bar's capsule, the navigation bar and toolbar (expo-router's native
   `Stack`), the system tab bar (`NativeTabs`), the system sheet and SF
-  Symbols in those; on Android and OxyOS the lens (`@oxy.so/bloom-lens`) for
+  Symbols in those; on Android and OxyOS the lens (`@oxy.so/bloom/lens`) for
   the menu, a glass, a Button's and FAB's glass, a floating header's controls
   and the bottom bar's capsule; on the web react-native-web, the language's
   generated stylesheet and Bloom's web components (see

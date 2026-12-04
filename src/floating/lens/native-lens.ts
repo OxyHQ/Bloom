@@ -1,15 +1,13 @@
 /**
- * The optional boundary for Bloom's lens (Android, API 33+): `@oxy.so/bloom-lens`, the upstream
+ * The optional boundary for Bloom's lens (Android, API 33+): `@oxy.so/bloom/lens`, the upstream
  * app's menu component (its `Menu`, `Menu.Trigger` and `Menu.Content`, verbatim) on the lens
  * engine. Bloom's menus and lens controls adapt to it: they give it their rows, their shape and
  * Bloom's colours, and it draws, presses and opens.
  *
  * The module exists only in a binary built with it, so it is resolved lazily and its absence is
  * not an error: the menu keeps its sheet and a control its shared paint.
- *
- * The `require`s are direct statements of a `try` block so Metro treats `expo` and the module as
- * optional dependencies (see `media-flight/expo-video-module.ts`).
  */
+import { getLensExpo } from '../../lens/expo';
 import type { ComponentType, ReactNode } from 'react';
 import { Platform, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -99,11 +97,8 @@ export function getNativeLens(): Lens | null {
   if (Platform.OS !== 'android' || Number(Platform.Version) < MIN_ANDROID_API) return resolved;
   if (typeof require !== 'function') return resolved;
   try {
-    const expo = require('expo') as {
-      requireOptionalNativeModule?: (name: string) => unknown;
-    };
-    if (!expo.requireOptionalNativeModule?.('BloomLensMenu')) return resolved;
-    resolved = require('@oxy.so/bloom-lens') as Lens;
+    if (!getLensExpo()?.requireOptionalNativeModule?.('BloomLensMenu')) return resolved;
+    resolved = require('../../lens') as Lens;
   } catch {
     resolved = null;
   }
@@ -118,7 +113,7 @@ export function useInLensBase(): boolean {
   return (getNativeLens()?.useInLensBase ?? NO_BASE)();
 }
 
-/** A menu inside the nearest lens base (see `@oxy.so/bloom-lens`); `null` outside one. */
+/** A menu inside the nearest lens base (see `@oxy.so/bloom/lens`); `null` outside one. */
 export function useLensBaseMenu(menu: LensMenu | null): LensHandle | null {
   return (getNativeLens()?.useLensBaseMenu ?? NO_BASE_MENU)(menu);
 }

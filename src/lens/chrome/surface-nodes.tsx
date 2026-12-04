@@ -1,7 +1,7 @@
 // Native entry of a node layer (Android): the layer is one native view (GlassSurfaceNodes, Kotlin SurfaceNodesView).
 // The host is an empty view in the React tree; the layer draws as a window overlay with the same geometry and
 // material as the web renderer (surface-nodes-view.web.tsx).
-import { requireNativeView } from "expo";
+import { requireNativeView } from "../expo";
 import type { ReactElement, ReactNode } from "react";
 import { View } from "react-native";
 import type { NativeSyntheticEvent } from "react-native";

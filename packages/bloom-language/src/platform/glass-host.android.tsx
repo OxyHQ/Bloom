@@ -1,5 +1,5 @@
 /**
- * Android and OxyOS: the lens draws the glass, as one lens base (`@oxy.so/bloom-lens`, the upstream
+ * Android and OxyOS: the lens draws the glass, as one lens base (`@oxy.so/bloom/lens`, the upstream
  * app's glass trigger): a control, or a group of them, is one base, and a menu opened from inside it
  * grows out of the whole of it. It frosts, refracts and tints what is behind the view, and springs
  * under the finger on the UI thread, unless the glass says it is not interactive

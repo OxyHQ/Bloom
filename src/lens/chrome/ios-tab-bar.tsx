@@ -1,6 +1,6 @@
 // Native entry (Android): the chrome is one native view (GlassChrome, Kotlin). Geometry, springs and fills are the
 // same as the web bar (ios-tab-bar-view.web.tsx); the native view runs its own frame loop and emits taps.
-import { requireNativeView } from "expo";
+import { requireNativeView } from "../expo";
 import type { ReactElement } from "react";
 import type { NativeSyntheticEvent } from "react-native";
 

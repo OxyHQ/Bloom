@@ -3,6 +3,7 @@ import { Platform, StyleSheet, type ViewProps, type ViewStyle } from 'react-nati
 import { LENS_FROST } from '../floating/lens/lens-frost';
 import { parseRgba } from '../theme/color-utils';
 import { useSurfaceFill } from '../styles/surface-levels';
+import { getLensExpo } from '../lens/expo';
 import { getAppleLens } from './apple-lens';
 import { translucentTint } from './shared';
 
@@ -25,8 +26,8 @@ function getAndroidPaint() {
   if (Platform.OS !== 'android' || Number(Platform.Version) < 33) return null;
   if (androidView !== undefined) return androidView;
   try {
-    const expo = require('expo') as typeof import('expo');
-    androidView = expo.requireOptionalNativeModule('BloomLensSurface')
+    const expo = getLensExpo();
+    androidView = expo?.requireOptionalNativeModule?.('BloomLensSurface')
       ? expo.requireNativeView<AndroidPaintProps>('BloomLensSurface')
       : null;
   } catch {

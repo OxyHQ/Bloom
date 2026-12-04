@@ -1,4 +1,4 @@
-// A source gate for the lens engine's long-lived RenderNodes (packages/bloom-lens, Android).
+// A source gate for the lens engine's long-lived RenderNodes (Bloom for Android).
 //
 // hwui drops the display list of a RenderNode that has left every tree. It happens when a window stops (the app goes
 // to the background, the screen locks), when the last display list that drew the node is recorded again without it,
@@ -8,20 +8,20 @@
 // question. Without the check, the page went empty after a scroll, once the stills that held it were released, and
 // every glass on it drew black. After the app came back from the background, each glass drew nothing.
 //
-// The engine changes only through patches/bloom.patch (sync-from-upstream.sh), so every guard is asserted in the
+// The engine changes only through scripts/lens/patches/bloom.patch (sync-from-upstream.sh), so every guard is asserted in the
 // engine's source with comments stripped, and also as an added line of the patch.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const lens = join(__dirname, '../../packages/bloom-lens');
-// Since the split the engine is its own Gradle project (android-engine), and the Expo adapter
+const lens = join(__dirname, '../..');
+// Since the split the engine is its own Gradle project (android/lens-engine), and the Expo adapter
 // (android/) keeps the menu and the chrome: a file is read from whichever holds it.
-const engineDir = join(lens, 'android-engine/src/main/java/so/oxy/bloom/glassmenu');
-const adapterDir = join(lens, 'android/src/main/java/so/oxy/bloom/glassmenu');
+const engineDir = join(lens, 'android/lens-engine/src/main/java/so/oxy/bloom/glassmenu');
+const adapterDir = join(lens, 'android/lens-expo/src/main/java/so/oxy/bloom/glassmenu');
 function source(file: string): string {
   return join(existsSync(join(engineDir, file)) ? engineDir : adapterDir, file);
 }
-const patch = readFileSync(join(lens, 'patches/bloom.patch'), 'utf8');
+const patch = readFileSync(join(lens, 'scripts/lens/patches/bloom.patch'), 'utf8');
 
 // Kotlin without its comments: a comment that names a guard must not satisfy the gate.
 function code(file: string): string {

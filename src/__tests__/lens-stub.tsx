@@ -1,5 +1,5 @@
 /**
- * A stand-in for `@oxy.so/bloom-lens`, for the lens tests: a `LensBase` that hands what the real
+ * A stand-in for `@oxy.so/bloom/lens`, for the lens tests: a `LensBase` that hands what the real
  * base would hand its native view to `lens.last` (the held menu's rows as the engine's items, the
  * base's and the panel's config, the events), the base's context, and a menu handle whose opens and
  * closes are recorded. The real base and menu are exercised by the language's Android tests.

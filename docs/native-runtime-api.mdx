@@ -311,16 +311,11 @@ cannot drift; the spec's tests already hold `lensBlur` equal to `LENS_FROST`.
 - A material in a scrolling list is the shared paint, not a live lens: each live lens has a cost
   and the window-drawn lens does not follow the overscroll stretch (`Surface`'s `material` doc).
 
-### Android: once, on the bloom-lens engine
+### Android material engine
 
-- **Reuse, do not rewrite.** `packages/bloom-lens/android/src/main/java/so/oxy/bloom/glassmenu/`
-  (chrome, overlay, motion, render, backdrop, field; about 7,300 lines) is plain Android Views and
-  RenderEffect shaders. Three files touch React Native: `com.facebook.react.R` ids in
-  `motion/GlassGroup.kt` and `chrome/SurfaceNodesHost.kt`, and `ReactFontManager` in
-  `content/GlassMenuContent.kt`. The engine moves into an RN-free Gradle module (its own id
-  resources, a font provider interface) that the React Native package and the Compose runtime
-  both depend on, so one engine serves both. That edit is in `bloom-lens`, agreed with its owners
-  first.
+- `android/lens-engine` contains the Kotlin renderer, backdrop and shaders. The
+  compiled Compose runtime and Bloom's Expo adapter in `android/lens-expo`
+  share this engine. Both Gradle projects ship inside `@oxy.so/bloom`.
 - `bloomMaterial` and `BloomSurface` are the only Compose code that touches the engine: the lens
   surfaces through `AndroidView` (`GlassChromeView`, `SurfaceNodesView`), groups through
   `GlassGroup`, menus through `GlassMenuOverlay` / `GlassMenuSession` with the same `records/`
@@ -439,7 +434,7 @@ A natively compiled `.bloom` screen runs inside today's React Native app as one 
   `emit`. `bloom build android` (#1074) generates `:bloom-islands`: the islands' Kotlin and the
   runtime (`bloom-native emit --module <islands> --std JSON,Core --runtime`), `IslandRegistry`
   (`Map<String, @Composable (String, (String, String) -> Unit) -> Unit>`), `BloomIslandView` and
-  the `BloomIslands` module. When the app links `@oxy.so/bloom-lens` with its engine project
+  the `BloomIslands` module. When the app links `@oxy.so/bloom` with its bundled engine project
   (#1083), `:bloom-islands` depends on `:oxy.so-bloom-lens-engine` instead of the engine's
   sources, so the engine is in the app once. **iOS:** a Fabric component hosting a
   `UIHostingController`, with the same props, module and events.

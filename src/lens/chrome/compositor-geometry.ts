@@ -35,7 +35,7 @@ export const groupShapes = (shapes: readonly TShape[], mergeRadius: number = MER
   const parent = shapes.map((_, index): number => index);
   const find = (index: number): number => {
     let root = index;
-    while (parent[root] !== root) root = parent[root];
+    while (parent[root] !== root) root = parent[root]!;
     parent[index] = root;
     return root;
   };
@@ -46,8 +46,9 @@ export const groupShapes = (shapes: readonly TShape[], mergeRadius: number = MER
   };
   for (let i = 0; i < shapes.length; i++) {
     for (let j = i + 1; j < shapes.length; j++) {
-      const sameGroup = shapes[i].group === shapes[j].group;
-      if (sameGroup || shapeGap(shapes[i], shapes[j]) <= mergeRadius) join(i, j);
+      const left = shapes[i]!;
+      const right = shapes[j]!;
+      if (left.group === right.group || shapeGap(left, right) <= mergeRadius) join(i, j);
     }
   }
   const components = new Map<number, number[]>();

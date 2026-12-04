@@ -441,13 +441,20 @@ function main() {
   const targets = everyTarget.filter((target) => !target.includes('*'));
   const files = packedFiles();
 
-  const missing = targets.filter((target) => !files.has(target));
+  const nativeLensFiles = [
+    'expo-module.config.json',
+    'android/lens-expo/build.gradle',
+    'android/lens-expo/src/main/java/so/oxy/bloom/glassmenu/GlassMenuAndroidModule.kt',
+    'android/lens-engine/build.gradle',
+    'android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/render/GlassRenderer.kt',
+  ];
+  const missing = [...targets, ...nativeLensFiles].filter((target) => !files.has(target));
   const typescriptCount = [...files].filter((p) => p.startsWith('lib/typescript/')).length;
 
   const problems = [];
   if (missing.length > 0) {
     problems.push(
-      `${missing.length} of ${targets.length} exports targets are absent from the tarball:\n` +
+      `${missing.length} export or native module files are absent from the tarball:\n` +
         missing.map((p) => `    - ${p}`).join('\n'),
     );
   }

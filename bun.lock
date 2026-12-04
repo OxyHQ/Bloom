@@ -55,7 +55,6 @@
       },
       "peerDependencies": {
         "@lottiefiles/dotlottie-react": ">=0.13.0",
-        "@oxy.so/bloom-lens": "workspace:>=1.0.0",
         "@react-native-community/netinfo": ">=11.1.0",
         "@react-native-masked-view/masked-view": "^0.3.2",
         "@shopify/flash-list": ">=2.0.0",
@@ -84,7 +83,6 @@
       },
       "optionalPeers": [
         "@lottiefiles/dotlottie-react",
-        "@oxy.so/bloom-lens",
         "@react-native-community/netinfo",
         "@react-native-masked-view/masked-view",
         "@shopify/flash-list",
@@ -238,15 +236,6 @@
     "packages/bloom-language-compiler/npm/win32-x64-msvc": {
       "name": "@oxy.so/bloom-language-compiler-win32-x64-msvc",
       "version": "1.22.0",
-    },
-    "packages/bloom-lens": {
-      "name": "@oxy.so/bloom-lens",
-      "version": "1.3.0",
-      "peerDependencies": {
-        "expo": "*",
-        "react": "*",
-        "react-native": "*",
-      },
     },
     "packages/bloom-text": {
       "name": "@oxy.so/bloom-text",
@@ -1121,8 +1110,6 @@
     "@oxy.so/bloom-language-compiler-wasm32-wasi": ["@oxy.so/bloom-language-compiler-wasm32-wasi@workspace:packages/bloom-language-compiler/npm/wasm32-wasi"],
 
     "@oxy.so/bloom-language-compiler-win32-x64-msvc": ["@oxy.so/bloom-language-compiler-win32-x64-msvc@workspace:packages/bloom-language-compiler/npm/win32-x64-msvc"],
-
-    "@oxy.so/bloom-lens": ["@oxy.so/bloom-lens@workspace:packages/bloom-lens"],
 
     "@oxy.so/bloom-text": ["@oxy.so/bloom-text@workspace:packages/bloom-text"],
 

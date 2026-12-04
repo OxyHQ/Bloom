@@ -1,10 +1,7 @@
-import type { ComponentProps } from "react";
-import type Ionicons from "@expo/vector-icons/Ionicons";
-
 export type TTabBarItem = {
   key: string;
   label: string;
-  icon: ComponentProps<typeof Ionicons>["name"];
+  icon: string;
 };
 
 export type TIosTabBarProps = {

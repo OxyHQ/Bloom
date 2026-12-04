@@ -1,5 +1,5 @@
 ---
-package: '@oxy.so/bloom-lens'
+package: '@oxy.so/bloom'
 bump: minor
 section: Changed
 ---

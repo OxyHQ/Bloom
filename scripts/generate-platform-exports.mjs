@@ -54,6 +54,8 @@ const SUBPATHS = /** @type {const} */ ([
   ['./provider', 'provider/index.ts'],
   ['./surfaces', 'surfaces/index.ts'],
   ['./surface', 'surface/index.ts'],
+  ['./lens', 'lens/index.ts'],
+  ['./suggestion-stack', 'suggestion-stack/index.ts'],
   // The floating island of controls (`BlurIsland`) on the shared material, and the
   // Android blur target a surface in its own window reads (`BlurTargetProvider`).
   ['./blur', 'blur/index.ts'],
@@ -465,6 +467,7 @@ const WEB_FORKED_SUBPATHS = new Set([
   './media-flight',
   './surfaces',
   './surface',
+  './suggestion-stack',
   './sticker',
   './social-button',
   './zoomable-media-gallery',

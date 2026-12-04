@@ -88,6 +88,39 @@
         "default": "./lib/commonjs/surface/index.js"
       }
     },
+    "./lens": {
+      "react-native": {
+        "types": "./lib/typescript/module/lens/index.d.ts",
+        "default": "./src/lens/index.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/lens/index.d.ts",
+        "default": "./lib/module/lens/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/lens/index.d.ts",
+        "default": "./lib/commonjs/lens/index.js"
+      }
+    },
+    "./suggestion-stack": {
+      "react-native": {
+        "types": "./lib/typescript/module/suggestion-stack/index.d.ts",
+        "default": "./src/suggestion-stack/index.ts"
+      },
+      "browser": {
+        "types": "./lib/typescript/module/suggestion-stack/index.web.d.ts",
+        "import": "./lib/module/suggestion-stack/index.web.js",
+        "require": "./lib/commonjs/suggestion-stack/index.web.js"
+      },
+      "import": {
+        "types": "./lib/typescript/module/suggestion-stack/index.d.ts",
+        "default": "./lib/module/suggestion-stack/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/suggestion-stack/index.d.ts",
+        "default": "./lib/commonjs/suggestion-stack/index.js"
+      }
+    },
     "./blur": {
       "react-native": {
         "types": "./lib/typescript/module/blur/index.d.ts",
@@ -4099,21 +4132,7 @@
     "./design-tokens/theme.css": "./src/design-tokens/theme.css",
     "./design-tokens/tokens.json": "./src/design-tokens/tokens.json",
     "./package.json": "./package.json",
-    "./app.plugin.js": "./app.plugin.js",
-    "./suggestion-stack": {
-      "react-native": {
-        "types": "./lib/typescript/module/suggestion-stack/index.d.ts",
-        "default": "./src/suggestion-stack/index.ts"
-      },
-      "import": {
-        "types": "./lib/typescript/module/suggestion-stack/index.d.ts",
-        "default": "./lib/module/suggestion-stack/index.js"
-      },
-      "require": {
-        "types": "./lib/typescript/commonjs/suggestion-stack/index.d.ts",
-        "default": "./lib/commonjs/suggestion-stack/index.js"
-      }
-    }
+    "./app.plugin.js": "./app.plugin.js"
   },
   "files": [
     "NOTICE",
@@ -4128,7 +4147,11 @@
     "!**/*.stories.*",
     "!**/*.test.*",
     "!**/*.spec.*",
+    "!**/*.orig",
     "android",
+    "expo-module.config.json",
+    "!android/*/build",
+    "!android/*/.gradle",
     "react-native.config.js",
     "app.plugin.js",
     "!android/build",
@@ -4300,7 +4323,6 @@
   },
   "peerDependencies": {
     "@lottiefiles/dotlottie-react": ">=0.13.0",
-    "@oxy.so/bloom-lens": "workspace:>=1.0.0",
     "@react-native-community/netinfo": ">=11.1.0",
     "@react-native-masked-view/masked-view": "^0.3.2",
     "@shopify/flash-list": ">=2.0.0",
@@ -4329,9 +4351,6 @@
   },
   "peerDependenciesMeta": {
     "@lottiefiles/dotlottie-react": {
-      "optional": true
-    },
-    "@oxy.so/bloom-lens": {
       "optional": true
     },
     "@react-native-community/netinfo": {
@@ -4457,6 +4476,12 @@
       ],
       "surface": [
         "./lib/typescript/module/surface/index.d.ts"
+      ],
+      "lens": [
+        "./lib/typescript/module/lens/index.d.ts"
+      ],
+      "suggestion-stack": [
+        "./lib/typescript/module/suggestion-stack/index.d.ts"
       ],
       "blur": [
         "./lib/typescript/module/blur/index.d.ts"

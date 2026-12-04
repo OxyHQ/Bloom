@@ -23,6 +23,7 @@ module.exports = {
   // token suite fails when a Bloom rung moves. Bloom's components are named
   // stand-ins: what reaches them is the prop contract under test.
   moduleNameMapper: {
+    '^@oxy.so/bloom/lens$': `${__dirname}/../../src/lens/index.ts`,
     '^react-native$': `${support}/react-native.ts`,
     // The repository's own stand-in: a real context, null where no provider is.
     '^react-native-safe-area-context$': `${__dirname}/../../__mocks__/react-native-safe-area-context.ts`,

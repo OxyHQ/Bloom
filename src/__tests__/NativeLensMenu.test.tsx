@@ -14,13 +14,14 @@ import { TabBar, TabBarButton } from '../tab-bar';
 import { RiSearchLine } from '../icons/remix/RiSearchLine';
 import { RiFilterLine } from '../icons/remix/RiFilterLine';
 import { Surface } from '../surface/Surface';
+import { PermissionMenu } from '../composer-panel/PermissionMenu';
 import { AddMenu } from '../composer-panel/AddMenu';
 import { ComposerDropdownContext } from '../composer-panel/context';
 import { resolveComposerPalette } from '../composer-panel/shared';
 import { useTheme } from '../theme/use-theme';
 import * as Dropdown from '../dropdown-menu';
-import { lensRows } from '../../packages/bloom-lens/src/rows';
-import { parseMenuContent } from '../../packages/bloom-lens/src/menu/utils/parse-menu-content.util';
+import { lensRows } from '../lens/rows';
+import { parseMenuContent } from '../lens/menu/utils/parse-menu-content.util';
 import { ComposerPopover } from '../composer-panel/ComposerPopover';
 import { BlurWindow } from '../blur';
 import { act, fireEvent, render } from '@testing-library/react-native';
@@ -313,6 +314,40 @@ describe.each([false, true])('the composer add trigger (attachment disc %s)', (d
     expect(choose.mock.calls).toEqual([['photo'], ['search'], ['calendar']]);
     expect(screen.queryByTestId('attachments-panel')).toBeNull();
   });
+});
+
+it('opens the composer permission modes in the same native menu and delivers radio actions', () => {
+  const choose = jest.fn();
+  const learnMore = jest.fn();
+  function Modes() {
+    const palette = resolveComposerPalette(useTheme());
+    return (
+      <ComposerDropdownContext.Provider value={Dropdown}>
+        <PermissionMenu
+          permissions={[
+            { id: 'ask', label: 'Ask', description: 'Ask first', icon: RiSearchLine },
+            { id: 'allow', label: 'Allow', description: 'Allow tools', icon: RiFilterLine },
+          ]}
+          labels={{ permissions: 'Permissions', permissionMode: 'Mode', learnMore: 'Learn more' }}
+          onChange={choose}
+          onLearnMore={learnMore}
+          palette={palette}
+          testID="modes"
+        />
+      </ComposerDropdownContext.Provider>
+    );
+  }
+  const screen = wrap(<Modes />);
+  fireEvent.press(screen.getByTestId('modes'));
+  expect(lens.handle.open).toHaveBeenCalledTimes(1);
+  const { items, handlers } = parseMenuContent({ children: lensRows(lens.rows) }, 'light');
+  expect(items.map((item) => item.title)).toEqual(['Mode', 'Ask', 'Allow', '', 'Learn more']);
+  expect(items[1]).toMatchObject({ checked: true, subtitle: 'Ask first' });
+  expect(items[4]).toMatchObject({ keepOpen: true });
+  act(() => handlers[items[2]!.id]?.());
+  act(() => handlers[items[4]!.id]?.());
+  expect(choose).toHaveBeenCalledWith('allow');
+  expect(learnMore).toHaveBeenCalledTimes(1);
 });
 
 describe('a DropdownMenu whose rows a component of its own renders, only while it is open', () => {

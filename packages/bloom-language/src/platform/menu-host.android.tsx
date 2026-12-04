@@ -1,6 +1,6 @@
 /**
  * Android and OxyOS: the lens menu, the upstream app's menu component on Bloom's lens engine
- * (`@oxy.so/bloom-lens`). This host only adapts Bloom's menu to it: the rows become its own parts
+ * (`@oxy.so/bloom/lens`). This host only adapts Bloom's menu to it: the rows become its own parts
  * (glyphs as views in the row's ink), and Bloom gives the colours (the panel's tint, the rows' ink,
  * the scheme) and the face (Inter). Where the lens cannot run, Bloom's own menu.
  *
