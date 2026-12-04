@@ -638,6 +638,8 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
       (compose.parent as? ViewGroup)?.removeView(compose)
       addView(compose, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
+    // A detached Fabric measurement can have the same specs as the first attached one.
+    forceLayout()
     scheduleLayout()
   }
 
@@ -665,7 +667,16 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
   override fun onMeasure(widthSpec: Int, heightSpec: Int) {
     val width = MeasureSpec.getSize(widthSpec)
     val child = getChildAt(0)
-    if (!measureContent || !isAttachedToWindow || width == 0 || child == null ||
+    // Fabric can remeasure a detached or recycled host. A retained ComposeView needs
+    // an attached window with a Recomposer before it can measure its content.
+    if (!isAttachedToWindow || (child != null && !child.isAttachedToWindow)) {
+      setMeasuredDimension(
+        resolveSize(maxOf(suggestedMinimumWidth, measuredWidth), widthSpec),
+        resolveSize(maxOf(suggestedMinimumHeight, measuredHeight), heightSpec),
+      )
+      return
+    }
+    if (!measureContent || width == 0 || child == null ||
         MeasureSpec.getMode(widthSpec) != MeasureSpec.EXACTLY) {
       super.onMeasure(widthSpec, heightSpec)
       return
