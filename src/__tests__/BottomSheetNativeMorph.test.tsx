@@ -9,7 +9,8 @@ import { resolvedStyle } from './support/rendered-style';
 
 jest.mock('../lens/expo', () => ({
   getLensExpo: () => ({
-    requireOptionalNativeModule: (name: string) => name === 'BloomGlassSheetMorph' || null,
+    requireOptionalNativeModule: (name: string) =>
+      name === 'BloomGlassSheetMorph' ? { interactiveBack: true } : null,
     requireNativeView: () => 'GlassTransition',
   }),
 }));
@@ -61,6 +62,46 @@ it('hands the visible destination to Fabric when the lens settles and restores t
     ]);
     expect(dismissed).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Live conversation')).toBeNull();
+  } finally {
+    jest.restoreAllMocks();
+  }
+});
+
+it('resumes the sheet after a vetoed predictive back and dismisses once when accepted', () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  jest.replaceProperty(Platform, 'Version', 36);
+  const attempt = jest.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+  const dismissed = jest.fn();
+  try {
+    const screen = render(
+      <BloomThemeProvider mode="dark">
+        <BottomSheet
+          open
+          presentationTransition="matchedGeometry"
+          presentationOrigin={{ x: 10, y: 24, width: 80, height: 40 }}
+          presentationOriginNativeTag={20}
+          onDismissAttempt={attempt}
+          onDismiss={dismissed}
+        >
+          <Text>Conversation draft</Text>
+        </BottomSheet>
+      </BloomThemeProvider>,
+      { createNodeMock: () => ({}) },
+    );
+    const host = () =>
+      screen
+        .UNSAFE_getByType(NativeGlassMorph)
+        .findByProps({ importantForAccessibility: 'no-hide-descendants' });
+    act(() => host().props.onSheetSettled({ nativeEvent: { expanded: true } }));
+    act(() => host().props.onSheetBackRequest());
+    expect(host().props.cancelBackToken).toBe(1);
+    expect(host().props.expanded).toBe(true);
+    expect(screen.getByText('Conversation draft')).toBeTruthy();
+    act(() => host().props.onSheetBackRequest());
+    expect(host().props.expanded).toBe(false);
+    expect(attempt.mock.calls).toEqual([['back'], ['back']]);
+    act(() => host().props.onSheetSettled({ nativeEvent: { expanded: false } }));
+    expect(dismissed).toHaveBeenCalledTimes(1);
   } finally {
     jest.restoreAllMocks();
   }

@@ -1,4 +1,4 @@
-import { type ComponentType, useCallback, useLayoutEffect, useRef } from 'react';
+import { type ComponentType, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, type NativeSyntheticEvent, type ViewProps } from 'react-native';
 import Animated, { type SharedValue, useEvent } from 'react-native-reanimated';
 import { getLensExpo } from '../lens/expo';
@@ -15,9 +15,13 @@ type MorphProps = ViewProps & {
   onSheetSettled: (event: NativeSyntheticEvent<{ expanded: boolean }>) => void;
   onSheetUnavailable: () => void;
   onSheetCaptured: () => void;
+  backEnabled?: boolean;
+  cancelBackToken?: number;
+  onSheetBackRequest?: () => void;
 };
 
 let native: ComponentType<MorphProps> | null | undefined;
+let interactiveBack = false;
 export function getNativeGlassMorph() {
   const available =
     (Platform.OS === 'android' && Number(Platform.Version) >= 33) ||
@@ -26,9 +30,16 @@ export function getNativeGlassMorph() {
   if (native !== undefined) return native;
   const expo = getLensExpo();
   try {
-    native = expo?.requireOptionalNativeModule?.('BloomGlassSheetMorph')
-      ? Animated.createAnimatedComponent(expo.requireNativeView<MorphProps>('BloomGlassSheetMorph'))
-      : null;
+    const module = expo?.requireOptionalNativeModule?.('BloomGlassSheetMorph') as
+      | { interactiveBack?: boolean }
+      | undefined;
+    interactiveBack = module?.interactiveBack === true;
+    native =
+      module && expo
+        ? Animated.createAnimatedComponent(
+            expo.requireNativeView<MorphProps>('BloomGlassSheetMorph'),
+          )
+        : null;
   } catch {
     native = null;
   }
@@ -40,13 +51,19 @@ export function NativeGlassMorph({
   progress,
   onSettled,
   onCovered,
+  onRequestClose,
   ...props
 }: Omit<MorphProps, 'onSheetProgress' | 'onSheetSettled' | 'onSheetCaptured'> & {
   progress: SharedValue<number>;
+  onRequestClose: () => boolean;
   onSettled: (expanded: boolean) => void;
   onCovered?: (covered: boolean, owner: 'native' | 'surface') => void;
 }) {
   const Native = getNativeGlassMorph();
+  const [cancelBackToken, setCancelBackToken] = useState(0);
+  const requestBack = useCallback(() => {
+    if (!onRequestClose()) setCancelBackToken((token) => token + 1);
+  }, [onRequestClose]);
   const observer = useRef(onCovered);
   observer.current = onCovered;
   const covered = useRef(false);
@@ -82,6 +99,9 @@ export function NativeGlassMorph({
   return Native ? (
     <Native
       {...props}
+      {...(Platform.OS === 'android' && interactiveBack
+        ? { backEnabled: props.expanded, cancelBackToken, onSheetBackRequest: requestBack }
+        : {})}
       style={StyleSheet.absoluteFill}
       pointerEvents="none"
       accessible={false}

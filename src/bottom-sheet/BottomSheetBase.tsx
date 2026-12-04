@@ -736,10 +736,9 @@ export const BottomSheetBase = forwardRef(
     // Android Back (the shell's `onRequestClose`) and Escape: the system's back, which an owner
     // may allow while it refuses the backdrop (`Dialog`'s `dismissOnBack`).
     const handleBackRequest = useCallback(() => {
-      if (onDismissAttempt && !onDismissAttempt('back')) {
-        return;
-      }
+      if (onDismissAttempt && !onDismissAttempt('back')) return false;
       dismiss();
+      return true;
     }, [onDismissAttempt, dismiss]);
 
     const scrollHandler = useAnimatedScrollHandler(
@@ -1112,6 +1111,7 @@ export const BottomSheetBase = forwardRef(
               sheetTint={surfaceFill}
               progress={opacity}
               onCovered={onPresentationOriginCovered}
+              onRequestClose={handleBackRequest}
               onSettled={nativeSettled}
               onSheetUnavailable={nativeFailed}
             />
