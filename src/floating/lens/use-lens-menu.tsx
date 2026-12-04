@@ -34,7 +34,7 @@ import { LensButtonHost } from './lens-frame';
 import { LENS_FROST } from './lens-frost';
 import { LENS_FILL_TINT } from './lens-tint';
 import type { ParsedLensMenu } from './parse-lens-menu';
-import { useLensTint } from './use-lens-tint';
+import { useLensTriggerTint } from './use-lens-tint';
 
 /** A menu's rows, read as data for the native lens menu. */
 export interface MenuLens extends ParsedLensMenu {
@@ -276,11 +276,11 @@ export function LensTrigger({
   const inBase = useInLensBase();
   const insideMenu = useContext(InsideMenuTrigger);
   const dark = useTheme().isDark;
-  const primary = useLensTint().color;
+  const triggerTint = useLensTriggerTint(tone, tint);
   const [origin, setOrigin] = useState<LensOrigin | null>(null);
   // A coloured trigger (a tint, the primary tone, a filled Button) morphs out of its own colour;
   // any other out of the untinted lens, as the engine's upstream app does.
-  const fill = tint ?? (tone === 'primary' ? primary : origin?.tint);
+  const fill = triggerTint ?? origin?.tint;
   const triggerConfig = useMemo(
     () => ({
       blur: LENS_FROST.control,
@@ -290,7 +290,7 @@ export function LensTrigger({
   );
   const sharedBase = inBase && !insideMenu;
   const ownsButtonPaint = triggerLens === 'surface' && !sharedBase;
-  const menuTint = tint ?? (tone === 'primary' ? primary : origin?.menuTint);
+  const menuTint = triggerTint ?? origin?.menuTint;
   const surface = useMemo(() => ({ report: setOrigin, ownsButtonPaint }), [ownsButtonPaint]);
   if (!native) return <>{children}</>;
   const opener = (

@@ -4,7 +4,7 @@ import {
   useMenuTriggerTint,
   useMenuTriggerTintPublisher,
 } from '../floating/menu-trigger-tint';
-import { useLensTint } from '../floating/lens/use-lens-tint';
+import { useLensTriggerTint } from '../floating/lens/use-lens-tint';
 import { useMenuPalette } from '../floating/menu-palette';
 import { tintedMenuSurface } from '../floating/menu-surface-tint';
 import { useMenuDensity } from '../floating/use-menu-density';
@@ -212,8 +212,7 @@ export function DropdownMenuTrigger({
       (children.props.onPress != null || children.props.href != null));
 
   const lensHost = menu.lensHost && getNativeLens() ? menu.lensHost : null;
-  const primary = useLensTint().color;
-  const explicitTint = lensTint ?? (lensTone === 'primary' ? primary : undefined);
+  const explicitTint = useLensTriggerTint(lensTone, lensTint);
   const publish = useMenuTriggerTintPublisher(
     lensHost ? undefined : menu.publishTriggerTint,
     explicitTint,

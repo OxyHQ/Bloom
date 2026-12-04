@@ -29,7 +29,7 @@ import {
   useMenuTriggerTint,
   useMenuTriggerTintPublisher,
 } from '../floating/menu-trigger-tint';
-import { useLensTint } from '../floating/lens/use-lens-tint';
+import { useLensTriggerTint } from '../floating/lens/use-lens-tint';
 import { TriggerSlot } from '../floating/TriggerSlot';
 import { useAnchorRect } from '../floating/use-anchor-rect';
 import { useControllableState } from '../hooks/use-controllable-state';
@@ -140,8 +140,7 @@ export function DropdownMenuTrigger({
   lensTone,
 }: DropdownMenuTriggerProps) {
   const menu = useDropdownMenu();
-  const primary = useLensTint().color;
-  const explicitTint = lensTint ?? (lensTone === 'primary' ? primary : undefined);
+  const explicitTint = useLensTriggerTint(lensTone, lensTint);
   const publishTint = useMenuTriggerTintPublisher(menu.publishTriggerTint, explicitTint);
   const blocked =
     disabled === true ||
