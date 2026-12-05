@@ -729,6 +729,7 @@ private fun ToolbarIdentity(
   val overlapping = stacked && centred && capsule
   var visualHeight by remember { mutableStateOf(0) }
   val density = androidx.compose.ui.platform.LocalDensity.current
+  RecomposeProbe.hit("ToolbarIdentity")
   val overlap = minOf(12.dp, with(density) { (if (visualHeight > 0) visualHeight.toDp() else m.control) / 8 })
   val label: @Composable () -> Unit = {
     if (title != null) {

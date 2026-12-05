@@ -56,6 +56,7 @@ internal fun Modifier.recordScreenBackdrop(source: ScreenBackdrop?): Modifier =
     // The wallpaper is below this layer. Covering ink removes it from both the normal
     // scene and the retained backdrop sampled by the optical controls.
     @Suppress("UNUSED_VARIABLE") val revision = source.revision.intValue
+    if (RecomposeProbe.on) android.util.Log.v(RecomposeProbe.TAG, "BackdropRecord")
     source.layer.record {
       source.readingEdges.draw(drawContext.canvas.nativeCanvas) { this@drawWithContent.drawContent() }
     }

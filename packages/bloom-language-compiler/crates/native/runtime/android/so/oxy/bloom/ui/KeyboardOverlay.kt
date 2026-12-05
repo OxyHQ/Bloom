@@ -96,6 +96,7 @@ fun KeyboardOverlay(presented: Binding<Boolean>, content: @Composable () -> Unit
 
 @Composable
 private fun KeyboardOverlayFrame(ime: Int, navigation: Int, reveal: () -> Float, close: () -> Unit, content: @Composable () -> Unit) {
+  RecomposeProbe.hit("KeyboardOverlayFrame")
   val backdrop = Colors.background
   val veil = backdrop.copy(alpha = if (increasedControlContrast()) .82f else .54f)
   val clearance = with(LocalDensity.current) { maxOf(ime, navigation).toDp() }

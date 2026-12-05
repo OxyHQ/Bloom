@@ -113,6 +113,7 @@ fun <T> SuggestionStack(
   detail: (@Composable (T, () -> Unit) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
+  RecomposeProbe.hit("SuggestionStack")
   val density = LocalDensity.current.density
   val reduced = !ValueAnimator.areAnimatorsEnabled()
   val scope = rememberCoroutineScope()
