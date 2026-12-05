@@ -3,12 +3,16 @@ package so.oxy.bloom.ui
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -44,7 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.heading as markHeading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -65,24 +69,31 @@ private object Deck {
   const val ESTIMATED_CARD_HEIGHT = 296f
 }
 
-/** A card of the deck: its glyph (a character, or none), its title and body, and the label of its action. */
-class SuggestionCard(val id: String, val icon: String = "", val title: String, val body: String, val actionLabel: String)
-
 /**
- * `SuggestionStack(cards, { greeting:, subtitle:, onSelect: })`: Bloom's welcome deck. A greeting over a stack of
+ * `SuggestionStack(cards, { greeting:, subtitle:, onSelect:, heading:, summary:, detail: })`: Bloom's welcome deck. A greeting over a stack of
  * cards of which only the first two edges show; the first scroll unfolds them as the page moves (the opening is
  * snapped to its two ends until the deck is open), then the page scrolls through the open cards. A press on the
  * cover opens it (the only card is selected at once), each open card has its action, [onSelect] hears the card's id,
  * and [onReadingChange] hears whether the first card has scrolled away. A covered card is out of the touch and
- * the accessibility tree; the opened deck moves the focus to the first action. Reduced motion steps the opening.
+ * the accessibility tree; the opened deck moves the focus to the first action. Reduced motion steps the opening. The app's own parts replace the
+ * defaults: [heading] the greeting, [summary] a card's cover, [detail] an open card (with its action to call, which
+ * selects it); the folded deck is centred between the bar and the footer while the keyboard is up.
  */
 @Composable
-fun SuggestionStack(
-  cards: List<SuggestionCard>,
+fun <T> SuggestionStack(
+  items: List<T>,
+  itemId: (T) -> String,
+  itemIcon: (T) -> String,
+  itemTitle: (T) -> String,
+  itemBody: (T) -> String,
+  itemAction: (T) -> String,
   greeting: String,
   subtitle: String? = null,
   onSelect: (String) -> Unit,
   onReadingChange: ((Boolean) -> Unit)? = null,
+  heading: (@Composable () -> Unit)? = null,
+  summary: (@Composable (T) -> Unit)? = null,
+  detail: (@Composable (T, () -> Unit) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current.density
@@ -92,7 +103,7 @@ fun SuggestionStack(
   val select by rememberUpdatedState(onSelect)
   val reading by rememberUpdatedState(onReadingChange)
   var viewport by remember { mutableStateOf(0f) }
-  var heading by remember { mutableStateOf(70f) }
+  var headingHeight by remember { mutableStateOf(70f) }
   var cover by remember { mutableStateOf(Deck.MIN_COVER) }
   val heights = remember { mutableStateMapOf<String, Float>() }
   var browsing by remember { mutableStateOf(false) }
@@ -103,11 +114,10 @@ fun SuggestionStack(
   val clearance = LocalChromeInsets.current.top.value + 16f
   val top = maxOf(
     16f,
-    minOf((viewport * 0.39f).roundToInt().toFloat(), viewport - heading - Deck.HEADING_GAP - cover - 2 * Deck.PLATE_OFFSET),
+    minOf((viewport * 0.39f).roundToInt().toFloat(), viewport - headingHeight - Deck.HEADING_GAP - cover - 2 * Deck.PLATE_OFFSET),
   )
-  val items = cards
-  val firstId = items.firstOrNull()?.id
-  val coverTop = top + heading + Deck.HEADING_GAP
+  val firstId = items.firstOrNull()?.let(itemId)
+  val coverTop = top + headingHeight + Deck.HEADING_GAP
   val motion = stackMotion(coverTop, clearance, heights[firstId ?: ""] ?: Deck.ESTIMATED_CARD_HEIGHT, cover)
   val offset by remember { derivedStateOf { maxOf(0f, scroll.value / density) } }
   val progress = remember(motion.unfold, reduced) { derivedStateOf { unfoldAt(minOf(motion.stop, offset), motion.unfold, reduced) } }
@@ -189,28 +199,50 @@ fun SuggestionStack(
           .heightIn(min = (if (items.isNotEmpty()) viewport + motion.stop else viewport).dp)
           .padding(start = 16.dp, end = 16.dp, top = top.dp, bottom = 20.dp),
       ) {
+        // The deck sits where the keyboard leaves room for it: the folded deck is centred between the bar and the footer.
+        val imeBar = WindowInsets.ime
+        val navigation = WindowInsets.navigationBars
+        val footer = LocalChromeInsets.current.bottom.value
+        val deckHeight = headingHeight + (if (items.isNotEmpty()) Deck.HEADING_GAP + cover + 2 * Deck.PLATE_OFFSET else 0f)
+        var imeTallest by remember { mutableStateOf(1f) }
+        Column(
+          Modifier.graphicsLayer {
+            val covered = imeBar.getBottom(this).toFloat() / density
+            if (covered > imeTallest) imeTallest = covered
+            translationY = keyboardDeckOffset(
+              top, viewport, clearance, footer, deckHeight, navigation.getBottom(this).toFloat() / density,
+              covered, (covered / imeTallest).coerceIn(0f, 1f), progress.value,
+            ) * density
+          },
+        ) {
         // The heading follows the same scroll from the first point and is gone by the time the cards are under the bar.
         Column(
           Modifier
             .fillMaxWidth()
             .padding(bottom = Deck.HEADING_GAP.dp)
-            .onSizeChanged { heading = ceil(it.height / density) }
+            .onSizeChanged { headingHeight = ceil(it.height / density) }
             .graphicsLayer { alpha = ((top - offset - (clearance - 16f)) / 24f).coerceIn(0f, 1f) },
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          Text(greeting, font = Font.title2Regular, textAlign = TextAlignment.center, modifier = Modifier.semantics { heading() })
-          if (subtitle != null) Text(subtitle, font = Font.title2Regular, foreground = Colors.muted, textAlign = TextAlignment.center)
+          if (heading != null) {
+            heading()
+          } else {
+            Text(greeting, font = Font.title2Regular, textAlign = TextAlignment.center, modifier = Modifier.semantics { markHeading() })
+            if (subtitle != null) Text(subtitle, font = Font.title2Regular, foreground = Colors.muted, textAlign = TextAlignment.center)
+          }
         }
         Column(verticalArrangement = Arrangement.spacedBy(Deck.GAP.dp)) {
           var leading = 0f
           for ((index, item) in items.take(animatedCount).withIndex()) {
-            val id = item.id
+            val id = itemId(item)
             val height = heights[id] ?: maxOf(Deck.ESTIMATED_CARD_HEIGHT, cover)
             val plateOffset = leading
             leading += height + Deck.GAP
             Plate(
-              id = id, icon = item.icon, title = item.title, body = item.body, action = item.actionLabel,
+              id = id, icon = itemIcon(item), title = itemTitle(item), body = itemBody(item), action = itemAction(item),
+              summary = summary?.let { custom -> @Composable { custom(item) } },
+              detail = detail?.let { custom -> @Composable { select: () -> Unit -> custom(item, select) } },
               index = index, zIndex = (animatedCount - index).toFloat(), open = open, height = height, cover = cover,
               offset = plateOffset, progress = { progress.value }, density = density,
               onHeight = { h -> if (h > 0f && heights[id] != h) heights[id] = h },
@@ -232,10 +264,15 @@ fun SuggestionStack(
               verticalArrangement = Arrangement.spacedBy(Deck.GAP.dp),
             ) {
               for (item in items.drop(animatedCount)) {
-                DeckCard(open, item.icon, item.title, item.body, item.actionLabel) { select(item.id) }
+                val id = itemId(item)
+                DeckCard(
+                  open, itemIcon(item), itemTitle(item), itemBody(item), itemAction(item),
+                  detail?.let { custom -> @Composable { select: () -> Unit -> custom(item, select) } },
+                ) { select(id) }
               }
             }
           }
+        }
         }
       }
     }
@@ -260,6 +297,8 @@ private fun Plate(
   title: String,
   body: String,
   action: String,
+  summary: (@Composable () -> Unit)?,
+  detail: (@Composable (() -> Unit) -> Unit)?,
   index: Int,
   zIndex: Float,
   open: Boolean,
@@ -306,7 +345,7 @@ private fun Plate(
             if (t != 1f) translationY = (height - cover) * (1 - t) * density
           },
         ) {
-          CardContent(open, icon, title, body, action, firstAction) { onSelect(id) }
+          CardContent(open, icon, title, body, action, firstAction, detail) { onSelect(id) }
         }
       }
     }
@@ -325,48 +364,64 @@ private fun Plate(
               }
             else Modifier.clearAndSetSemantics {},
           ),
-      ) { Cover(icon, title, body) }
+      ) { Cover(icon, title, body, summary) }
     }
   }
 }
 
 /** A card of the rest of the deck (those past the animated ones): its content, when the deck is open. */
 @Composable
-private fun DeckCard(open: Boolean, icon: String, title: String, body: String, action: String, select: () -> Unit) {
+private fun DeckCard(
+  open: Boolean, icon: String, title: String, body: String, action: String,
+  detail: (@Composable (() -> Unit) -> Unit)?, select: () -> Unit,
+) {
   Card(style = CardStyle.solid, radius = Deck.RADIUS.dp, elevation = CardElevation.none) {
-    CardContent(open, icon, title, body, action, null, select)
+    CardContent(open, icon, title, body, action, null, detail, select)
   }
 }
 
 /** The front of a covered card: its glyph, and its title and body on one line each. */
 @Composable
-private fun Cover(icon: String, title: String, body: String) {
+private fun Cover(icon: String, title: String, body: String, custom: (@Composable () -> Unit)?) {
   Row(
     Modifier.fillMaxWidth().heightIn(min = Deck.MIN_COVER.dp).padding(horizontal = 16.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    Ornament(icon)
-    Column(Modifier.weight(1f)) {
-      Text(title, font = Font.title3Semibold, lines = 1)
-      Text(body, font = Font.title3Regular, foreground = Colors.muted, lines = 1)
+    if (custom != null) {
+      custom()
+    } else {
+      Ornament(icon)
+      Column(Modifier.weight(1f)) {
+        Text(title, font = Font.title3Semibold, lines = 1)
+        Text(body, font = Font.title3Regular, foreground = Colors.muted, lines = 1)
+      }
     }
   }
 }
 
-/** What an open card holds: its title (a heading) and glyph, its body, and the action. */
+/** What an open card holds: the app's own detail, or its title (a heading) and glyph, its body, and the action. */
 @Composable
-private fun CardContent(open: Boolean, icon: String, title: String, body: String, action: String, focus: FocusRequester?, select: () -> Unit) {
-  Column(Modifier.padding(20.dp).covered(!open), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(title, font = Font.title3Semibold, modifier = Modifier.weight(1f).semantics { heading() })
-      Ornament(icon)
+private fun CardContent(
+  open: Boolean, icon: String, title: String, body: String, action: String, focus: FocusRequester?,
+  custom: (@Composable (() -> Unit) -> Unit)?, select: () -> Unit,
+) {
+  // The action of a covered card has no press: the touch goes through to the page.
+  val press: () -> Unit = if (open) select else ({})
+  Column(Modifier.padding(20.dp).covered(!open).then(if (focus != null) Modifier.focusRequester(focus).focusGroup() else Modifier), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    if (custom != null) {
+      custom(press)
+    } else {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(title, font = Font.title3Semibold, modifier = Modifier.weight(1f).semantics { markHeading() })
+        Ornament(icon)
+      }
+      Text(body, font = Font.title3Regular)
+      Button(
+        action, onPress = if (open) select else null, size = ControlSize.lg, style = ButtonStyle.outline, tint = Tone.neutral,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+      )
     }
-    Text(body, font = Font.title3Regular)
-    Button(
-      action, onPress = if (open) select else null, size = ControlSize.lg, style = ButtonStyle.outline, tint = Tone.neutral,
-      modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
-    )
   }
 }
 

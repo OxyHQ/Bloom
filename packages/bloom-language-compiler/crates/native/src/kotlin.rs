@@ -7763,18 +7763,33 @@ impl<'a> Emitter<'a> {
                     }
                     continue;
                 }
-                // `SuggestionStack(cards, { greeting:, subtitle:, onSelect:, onReadingChange: })`: the app's cards as the
-                // runtime's `SuggestionCard`s (a struct with `id`, `title`, `body` and `actionLabel`, and an `icon` it may
-                // leave out), and the deck's options.
+                // `SuggestionStack(cards, { greeting:, subtitle:, onSelect:, onReadingChange:, heading:, summary:, detail: })`:
+                // the app's cards (a struct with `id`, `title`, `body` and `actionLabel` strings, and an `icon` it may leave
+                // out), read field by field; the deck's options, and the app's own parts in place of the defaults: `heading` a
+                // view, `summary` a function of the card, `detail` a function of the card and the action to call.
                 ("SuggestionStack", None) if positional == 0 => {
                     positional += 1;
-                    let cards = self.struct_list(
-                        &a.value,
-                        "SuggestionCard",
-                        &["id", "icon", "title", "body", "actionLabel"],
-                        "SuggestionStack cards",
-                    );
-                    args.push(format!("cards = {cards}"));
+                    let fields = match self.ty_of(&a.value) {
+                        Some(Ty::List(inner)) if let Ty::Adt(id, _) = inner.as_ref() => {
+                            self.file.checked.defs.get(*id).map(|d| d.fields())
+                        }
+                        _ => None,
+                    };
+                    let has = |name: &str| {
+                        fields.as_ref().is_some_and(|f| f.iter().any(|field| field.name == name && field.ty == Ty::Str))
+                    };
+                    if !["id", "title", "body", "actionLabel"].iter().all(|n| has(n)) {
+                        self.unsupported(
+                            a.value.span,
+                            "SuggestionStack cards without string id, title, body and actionLabel fields",
+                        );
+                    }
+                    args.push(format!("items = {}", self.expr(&a.value)));
+                    args.push("itemId = { it.id }".into());
+                    args.push(if has("icon") { "itemIcon = { it.icon }".into() } else { "itemIcon = { \"\" }".to_string() });
+                    args.push("itemTitle = { it.title }".into());
+                    args.push("itemBody = { it.body }".into());
+                    args.push("itemAction = { it.actionLabel }".into());
                     continue;
                 }
                 ("SuggestionStack", None) if positional == 1 => {
@@ -7792,6 +7807,17 @@ impl<'a> Emitter<'a> {
                         let v = match name {
                             "greeting" | "subtitle" => self.expr(value),
                             "onSelect" | "onReadingChange" => self.handler(value),
+                            "heading" => match &value.kind {
+                                ExprKind::Closure(c) => self.view_closure(c, indent),
+                                _ => self.view_arg(value, indent),
+                            },
+                            "summary" | "detail" => match &value.kind {
+                                ExprKind::Closure(c) => self.view_closure(c, indent),
+                                _ => {
+                                    self.unsupported(value.span, format!("SuggestionStack `{name}` that is not a closure"));
+                                    continue;
+                                }
+                            },
                             _ => {
                                 self.unsupported(value.span, format!("SuggestionStack option `{name}`"));
                                 continue;

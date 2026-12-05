@@ -1,4 +1,66 @@
-// The Alia welcome deck: its greeting over the folded cards, from the fixtures' own words.
+// The Alia welcome deck: its greeting over the folded cards, from the fixtures' own words, in the parts the SDK's
+// WelcomeDeck draws (packages/sdk/bloom/Sources/WelcomeDeck/WelcomeDeck.bloom, copied: a case holds its own).
+public struct WelcomeHeading: View {
+  let greeting: String
+  let subtitle: String
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .xs) {
+      Text(greeting).font("2xl").leading("28px").textAlign(.center).role(.header)
+      if !subtitle.isEmpty {
+        Text(subtitle).font("2xl").leading("28px").foreground(.muted).textAlign(.center)
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+public struct WelcomeSummary: View {
+  let title: String
+  let preview: String
+  let ornament: String
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .md) {
+      if !ornament.isEmpty {
+        Text(ornament).font("9").lines(1).shrink(.never).accessibilityHidden(true)
+      }
+      VStack(alignment: .leading, spacing: "2xs") {
+        Text(title).font(.lg).leading("22px").weight(.semibold).lines(1).frame(width: .full)
+        Text(preview).font(.lg).leading("22px").foreground(.muted).lines(1).frame(width: .full)
+      }
+      .grow().shrink(.normal)
+    }
+    .frame(width: .full)
+  }
+}
+
+public struct WelcomeDetail: View {
+  let title: String
+  let bodyText: String
+  let ornament: String
+  let actionLabel: String
+  let onSelect: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: "14") {
+      HStack(alignment: .center, spacing: .md) {
+        Text(title).font(.xl).leading(.snug).weight(.semibold).role(.header).grow().shrink(.normal)
+        if !ornament.isEmpty {
+          Text(ornament).font("9").lines(1).shrink(.never).accessibilityHidden(true)
+        }
+      }
+      .frame(width: .full)
+      Text(bodyText).font("18").leading(.normal)
+      Button(actionLabel)
+        .style(.outline).tint(.neutral).corner(.full).size(.lg)
+        .frame(width: .full, minHeight: "48").label(actionLabel)
+        .onPress { onSelect() }
+    }
+    .frame(width: .full)
+  }
+}
+
 public struct Prompt {
   let id: String
   let icon: String
@@ -17,7 +79,12 @@ public struct SuggestionDeckCase: View {
     SuggestionStack(prompts, {
       greeting: "Hey, night owl",
       subtitle: "What's keeping you up?",
-      onSelect: { id in }
+      onSelect: { id in },
+      heading: { WelcomeHeading(greeting: "Hey, night owl", subtitle: "What's keeping you up?") },
+      summary: { card in WelcomeSummary(title: card.title, preview: card.body, ornament: card.icon) },
+      detail: { card, choose in
+        WelcomeDetail(title: card.title, bodyText: card.body, ornament: card.icon, actionLabel: card.actionLabel, onSelect: choose)
+      }
     })
     .frame(maxWidth: .full, maxHeight: .full)
     .background(.background)

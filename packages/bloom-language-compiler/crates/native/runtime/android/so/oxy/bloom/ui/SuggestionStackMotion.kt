@@ -31,3 +31,26 @@ fun deckPhase(scroll: Float, stop: Float, progress: Float): Int = when {
   progress >= 0.92f -> 2
   else -> 1
 }
+
+/**
+ * Preserve the resting composition, then centre the collapsed deck between the header and the moving footer
+ * (`keyboardDeckOffset`): `keyboardHeight` is what the keyboard covers, `keyboardProgress` how far it has risen, `unfolded`
+ * how open the deck is (an open deck stays where it is).
+ */
+fun keyboardDeckOffset(
+  top: Float,
+  viewport: Float,
+  header: Float,
+  footer: Float,
+  deck: Float,
+  restingInset: Float,
+  keyboardHeight: Float,
+  keyboardProgress: Float,
+  unfolded: Float,
+): Float {
+  if (viewport <= 0f || keyboardProgress <= 0f || unfolded >= 1f) return 0f
+  val closedCenter = (header + viewport - restingInset - footer - deck) / 2f
+  val occluded = maxOf(0f, keyboardHeight - restingInset * keyboardProgress)
+  val centered = top + (closedCenter - top) * keyboardProgress - occluded / 2f
+  return (maxOf(header, minOf(top, centered)) - top) * (1f - unfolded)
+}
