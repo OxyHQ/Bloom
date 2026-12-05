@@ -1812,3 +1812,11 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-suggestion-button:hover { background: color-mix(in srgb, var(--primary-text) 10%, transparent) }
 .bl-suggestion-chevron { font-size: 18px; line-height: 1 }
 /*end*/
+
+/*needs:bl-not-found*/
+/* The screen of an address the app has no route for. */
+.bl-not-found { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: 1 1 auto; min-height: 60vh; padding: 24px; text-align: center; color: var(--foreground) }
+.bl-not-found-title { margin: 0; font-family: var(--bl-font-display, inherit); font-size: 28px; line-height: 36px; font-weight: 700 }
+.bl-not-found-text { margin: 0; max-width: 100%; overflow-wrap: anywhere; color: var(--muted-foreground) }
+.bl-not-found-home { margin-top: 12px; padding: 10px 18px; border-radius: 9999px; background: var(--primary); color: var(--primary-foreground); text-decoration: none; font-weight: 500 }
+/*end*/

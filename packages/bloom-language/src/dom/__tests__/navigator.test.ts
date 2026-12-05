@@ -177,3 +177,57 @@ describe('an enum of names', () => {
     dispose();
   });
 });
+
+describe('a page opened on a deep address', () => {
+  it('draws that route over the root, and back goes to the root', async () => {
+    history.replaceState(null, '', '/agents/p2');
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+    try {
+      await settle();
+      expect(shown()).toContain('agents:');
+      expect(navigationCanGoBack()).toBe(true);
+      expect(location.pathname).toBe('/agents/p2');
+    } finally {
+      dispose();
+    }
+  });
+
+  it('says the page is not found for an address the app has no route for, and goes to the start from it', async () => {
+    history.replaceState(null, '', '/nowhere/at/all');
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+    try {
+      await settle();
+      expect(document.querySelector('.bl-not-found-title')?.textContent).toBe('Page not found');
+      expect(document.querySelector('.bl-not-found-text')?.textContent).toBe('/nowhere/at/all');
+      // The address stays what was typed: a reload shows the same.
+      expect(location.pathname).toBe('/nowhere/at/all');
+      (document.querySelector('.bl-not-found-home') as HTMLElement).click();
+      await settle();
+      expect(location.pathname).toBe('/');
+      expect(shown()).toContain('home:');
+    } finally {
+      dispose();
+    }
+  });
+
+  it('follows the base the page is served under', async () => {
+    (globalThis as { __bloomApp?: unknown }).__bloomApp = { base: '/app/' };
+    try {
+      expect(routePath({ kind: 'c', id: '7' })).toBe('/app/c/7');
+      expect(routePath({ kind: 'home' })).toBe('/app/');
+      history.replaceState(null, '', '/app/c/7');
+      const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+      try {
+        await settle();
+        expect(shown()).toContain('c:7');
+        navigationPush({ kind: 'page', n: 3 });
+        await settle();
+        expect(location.pathname).toBe('/app/page/3');
+      } finally {
+        dispose();
+      }
+    } finally {
+      delete (globalThis as { __bloomApp?: unknown }).__bloomApp;
+    }
+  });
+});
