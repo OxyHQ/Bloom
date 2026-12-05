@@ -2169,6 +2169,104 @@ body:has(> #root > .bl-chat-shell) {
   display: block;
 }
 /*end*/
+/*needs:bl-avatar-group*/
+.bl-avatar-group {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+}
+.bl-avatar-group[data-layout='conversation'],
+.bl-avatar-group[data-layout='cluster'] {
+  display: block;
+}
+.bl-ag-cell {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.bl-ag-disc {
+  border-radius: 9999px;
+  overflow: hidden;
+}
+.bl-ag-more {
+  border-radius: 9999px;
+  overflow: hidden;
+  background: var(--muted-foreground);
+  color: #fff;
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+}
+.bl-ag-more.bl-ag-plain {
+  background: none;
+  color: var(--muted-foreground);
+  font-weight: 700;
+}
+/*end*/
+/*needs:bl-aas*/
+.bl-aas {
+  --bl-aas: 36px;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--bl-aas);
+  height: var(--bl-aas);
+  box-sizing: border-box;
+  border-radius: 9999px;
+  cursor: pointer;
+}
+.bl-aas:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.bl-aas-portrait,
+.bl-aas-mark {
+  position: absolute;
+  inset: 0;
+}
+.bl-aas-mark {
+  opacity: 0;
+  pointer-events: none;
+}
+.bl-aas-sil {
+  fill: var(--muted-foreground);
+}
+.bl-aas-tick {
+  position: absolute;
+  inset: 20%;
+  display: none;
+  color: var(--primary-foreground);
+}
+.bl-aas[data-on='true'] .bl-aas-sil {
+  fill: var(--primary);
+}
+.bl-aas[data-on='true'] .bl-aas-tick {
+  display: block;
+}
+.bl-aas[data-on='true'] .bl-aas-mark,
+.bl-aas[data-selecting='true'] .bl-aas-mark,
+.bl-aas:focus-visible .bl-aas-mark {
+  opacity: 1;
+}
+.bl-aas[data-on='true'] .bl-aas-portrait,
+.bl-aas[data-selecting='true'] .bl-aas-portrait,
+.bl-aas:focus-visible .bl-aas-portrait {
+  opacity: 0;
+}
+@media (any-hover: hover) {
+  .bl-aas[data-reveal='true']:hover .bl-aas-mark {
+    opacity: 1;
+  }
+  .bl-aas[data-reveal='true']:hover .bl-aas-portrait {
+    opacity: 0;
+  }
+}
+/*end*/
 /*needs:bl-card*/
 .bl-card {
   --bl-card-radius: 20px;

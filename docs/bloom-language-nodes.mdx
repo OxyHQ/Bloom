@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (444), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (445), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 The root, `@oxy.so/bloom-language`, holds the language's views, modifiers and values; each family of nodes is an entry of its own (`@oxy.so/bloom-language/<family>`), so an app's bundle carries only the families it imports. Each node names the module it is imported from.
 
@@ -228,6 +228,7 @@ This page is generated from `packages/bloom-language/spec/language.json` and the
 | [toolbarSpacer](#toolbarspacer) | `ToolbarSpacer` | `@oxy.so/bloom-language/toolbar-group` |
 | [confirmationDialog](#confirmationdialog) | `ConfirmationDialog` | `@oxy.so/bloom-language/confirmation-dialog` |
 | [agentAvatar](#agentavatar) | `AgentAvatar` | `@oxy.so/bloom-language/agent-avatar` |
+| [agentAvatarSelection](#agentavatarselection) | `AgentAvatarSelection` | `@oxy.so/bloom-language/agent-avatar` |
 | [chatComposer](#chatcomposer) | `ChatComposer` | `@oxy.so/bloom-language/chat-composer` |
 | [compactComposer](#compactcomposer) | `CompactComposer` | `@oxy.so/bloom-language/chat-composer` |
 | [composerBanner](#composerbanner) | `ComposerBanner` | `@oxy.so/bloom-language/chat-composer` |
@@ -4305,6 +4306,25 @@ Modifiers:
 - [`.paused()`](bloom-language-modifiers.mdx#paused) `(value: boolean)`: Holds the settled pose.
 - [`.interactive()`](bloom-language-modifiers.mdx#interactive) `(value?: boolean)`: Answers the pointer and touches (its gaze follows them).
 - [`.portrait()`](bloom-language-modifiers.mdx#portrait) `(value?: boolean)`: A cached still instead of a live renderer: for a picker's thumbnails.
+
+And every universal modifier.
+
+### `agentAvatarSelection`
+
+- `AgentAvatarSelection(character: AvatarCharacter, isOn: Binding<boolean>, label?: string)`: `AgentAvatarSelection({ preset: "purple_heart", color: "pink" }, $selected, "Select Mira")`: the character that is also a checkbox. `label` names the checkbox for assistive technology.
+
+Imported from `@oxy.so/bloom-language/agent-avatar`.
+
+Token sets:
+
+- `.size()`: [avatarSize](bloom-language-tokens.mdx#avatarsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
+
+Modifiers:
+
+- [`.size()`](bloom-language-modifiers.mdx#size) `(value: AvatarSizeToken)`: Its edge: an avatar rung or an app token; 36 when none.
+- [`.selecting()`](bloom-language-modifiers.mdx#selecting) `(value?: boolean)`: The list is in selection mode: every avatar shows its mark, selected or not.
+- [`.revealOnHover()`](bloom-language-modifiers.mdx#revealonhover) `(value?: boolean)`: With a pointer, hovering the avatar shows its mark (the web; a touch screen has no hover).
+- [`.onToggle()`](bloom-language-modifiers.mdx#ontoggle) `(value: ((selected: boolean) => void) | undefined)`: Runs with the new state when a press turns it on or off (the binding is set first).
 
 And every universal modifier.
 

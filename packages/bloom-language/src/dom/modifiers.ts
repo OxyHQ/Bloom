@@ -137,6 +137,8 @@ export function m$margin(node: Node, a: Value<unknown>, b?: Value<unknown>): Blo
 
 export function m$spacing(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
+  // An avatar group's own: the gap of its row layout, not the CSS gap.
+  if (ownCall(e.$control ?? e, 'spacing', [v])) return e;
   bindStyle(e, v, (s) => ({ gap: space(s) }));
   return e;
 }
@@ -1015,6 +1017,15 @@ export const m$mood = /* @__PURE__ */ ownModifier('mood');
 export const m$paused = /* @__PURE__ */ ownModifier('paused');
 export const m$interactive = /* @__PURE__ */ ownModifier('interactive');
 export const m$portrait = /* @__PURE__ */ ownModifier('portrait');
+// An avatar group's and an agent avatar selection's own.
+export const m$total = /* @__PURE__ */ ownModifier('total');
+export const m$overflow = /* @__PURE__ */ ownModifier('overflow');
+export const m$ringColor = /* @__PURE__ */ ownModifier('ringColor');
+export const m$initials = /* @__PURE__ */ ownModifier('initials');
+export const m$variant = /* @__PURE__ */ ownModifier('variant');
+export const m$selecting = /* @__PURE__ */ ownModifier('selecting');
+export const m$onToggle = /* @__PURE__ */ ownModifier('onToggle');
+export const m$revealOnHover = /* @__PURE__ */ ownModifier('revealOnHover');
 export const m$groupPosition = /* @__PURE__ */ ownModifier('groupPosition');
 export const m$mediaFit = /* @__PURE__ */ ownModifier('mediaFit');
 export const m$tail = /* @__PURE__ */ ownModifier('tail');
