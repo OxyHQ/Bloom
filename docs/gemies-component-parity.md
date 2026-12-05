@@ -121,8 +121,8 @@ current choice is checked; a list of more than 12 choices stays a sheet. There i
 the same). Against `gemies-menu-web-gemies.png` the panel region differs in 46 % of pixels (mean error 7.9 %; the bottom
 sheet was 40.6 %, 7.3 %: the number does not see the anchor; what is left is the design's row glyphs, its `Add`/`Share`
 headings, its 16 sp semibold text and the page behind): measured, not fixed. Not done: the morph with the glass engine's
-jelly and refraction, the submenus, `.pickerStyle(.sheet)` as a modifier (the spec's `menuStyle` has two values; a third
-needs the spec, its generators and the other backends).
+jelly and refraction and the submenus. The sheet is asked for by name: `.menuStyle(.sheet)` on a `Menu` and on a
+`SettingsSelect` (a third value of the spec's `menuStyle`; the iOS backend ignores it, SwiftUI's own menu being what it draws).
 
 ### Measured: the reveal drawer (`drawer-reveal`), 2026-12-05
 

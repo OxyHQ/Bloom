@@ -10163,7 +10163,8 @@ export type NodeModifiers = {
     "phases",
     "compact",
     "size",
-    "width"
+    "width",
+    "menuStyle"
   ],
   "settingsTextField": [
     "icon",

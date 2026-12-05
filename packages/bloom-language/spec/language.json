@@ -468,7 +468,7 @@
   },
   "enums": {
     "pressOpenTab": ["report", "reselect"],
-    "menuStyle": ["platform", "dropdown"],
+    "menuStyle": ["platform", "dropdown", "sheet"],
     "physicalEdge": ["all", "top", "bottom", "horizontal", "vertical", "left", "right"],
     "edge": [
       "all",
@@ -3727,7 +3727,7 @@
     },
     "settingsSelect": {
       "constructors": ["SettingsSelect"],
-      "modifiers": ["compact", "size", "disabled", "width"],
+      "modifiers": ["compact", "size", "disabled", "width", "menuStyle"],
       "size": "controlSize",
       "params": { "width": ["space"] }
     },

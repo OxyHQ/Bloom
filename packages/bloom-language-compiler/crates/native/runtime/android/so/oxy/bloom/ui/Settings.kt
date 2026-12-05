@@ -104,7 +104,10 @@ fun SettingsSection(
   }
 }
 
-/** The native settings field and its single-choice sheet (settings-select-parts, select/Select). */
+/**
+ * The native settings field and its choices (settings-select-parts, select/Select): a menu under the control, checked at
+ * the current choice, or the single-choice sheet for a long list or `.menuStyle(.sheet)`.
+ */
 @Composable
 fun <T> SettingsSelect(
   label: String,
@@ -115,6 +118,7 @@ fun <T> SettingsSelect(
   compact: Boolean = true,
   size: ControlSize = ControlSize.md,
   disabled: Boolean = false,
+  menuStyle: MenuStyle = MenuStyle.platform,
   modifier: Modifier = Modifier,
 ) {
   val value = selection.get()
@@ -162,7 +166,7 @@ fun <T> SettingsSelect(
   }
   // A short list is a menu under the control (Apple's picker in menu mode): the current choice checked, grown out of the
   // control, closed by Back or a press outside. A long list is a sheet to scroll.
-  if (items.size <= AnchoredMenuGeometry.LONG) {
+  if (menuStyle != MenuStyle.sheet && items.size <= AnchoredMenuGeometry.LONG) {
     AnchoredMenu(open = open && enabled, onOpenChange = { open = it }, label = label) {
       Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(MenuGeometry.rowGap)) {
         for (item in items) SelectRow(item, itemValue, itemLabel, value, geometry.font, enabled) {

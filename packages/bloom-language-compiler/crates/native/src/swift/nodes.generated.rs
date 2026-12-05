@@ -361,7 +361,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("SettingsItem", &["id", "content", "title", "fullBleed", "disabled", "onPress"]),
     ("SettingsModal", &["presented", "selection", "initialView", "presentation", "testID", "id"]),
     ("SettingsSection", &["description", "trailing", "inset"]),
-    ("SettingsSelect", &["compact", "size", "disabled", "width"]),
+    ("SettingsSelect", &["compact", "size", "disabled", "width", "menuStyle"]),
     ("SettingsTextField", &["icon", "placeholder", "keyboard", "contentType", "disabled", "savedToast", "testID", "id"]),
     ("SettingsValue", &["icon", "muted"]),
     ("Shape", &["size", "fill", "stroke", "image"]),

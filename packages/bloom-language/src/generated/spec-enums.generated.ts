@@ -14,7 +14,8 @@ export const ENUMS = {
   ],
   "menuStyle": [
     "platform",
-    "dropdown"
+    "dropdown",
+    "sheet"
   ],
   "physicalEdge": [
     "all",

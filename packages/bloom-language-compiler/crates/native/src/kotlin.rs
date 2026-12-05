@@ -727,7 +727,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Avatar", "shape") => "AvatarShape",
         ("AvatarGroup", "layout") => "AvatarGroupLayout",
         ("AvatarGroup", "overflow") => "AvatarGroupOverflow",
-        ("Menu", "menuStyle") => "MenuStyle",
+        ("Menu" | "SettingsSelect", "menuStyle") => "MenuStyle",
         ("Item", "iconSize") => "IconSize",
         ("Item", "iconForeground") => "Colors",
         ("Icon" | "IconCircle", "size") => "IconSize",

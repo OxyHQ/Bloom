@@ -68,6 +68,15 @@ tap(find('Contact'));
 await sleep(1200);
 check(Boolean(find('Picked: Contact')) && !find('Poll'), 'a row chooses and closes the menu');
 
+// `.menuStyle(.sheet)`: the bottom sheet, by name.
+tap(find('Open sheet'));
+await sleep(1500);
+const row = find('Sheet row');
+check(Boolean(row) && row.y > 1500, '`.menuStyle(.sheet)` opens the bottom sheet (its row is at the foot of the window)');
+adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+await sleep(1500);
+check(!find('Sheet row'), 'Back closes the sheet');
+
 // The select.
 tap(find('Language'));
 await sleep(1200);

@@ -24,3 +24,14 @@ fn takes_the_open_state_as_an_option_of_the_shell() {
     let text: String = files.iter().map(|file| file.text.as_str()).collect();
     assert!(text.contains("navOpen = Binding({ open }, { open = it })"), "{text}");
 }
+
+/// `.menuStyle(.sheet)` asks for the bottom sheet by name, on a menu and on a select; without it both open anchored.
+#[test]
+fn a_menu_and_a_select_take_the_sheet_style_by_name() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/menu-style");
+    let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|file| file.text.as_str()).collect();
+    assert_eq!(text.matches("menuStyle = MenuStyle.sheet").count(), 2, "{text}");
+}

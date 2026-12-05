@@ -156,7 +156,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("marginExtra", &[("auto", "auto")]),
     ("markdownSize", &[("sm", "sm"), ("md", "md"), ("lg", "lg")]),
     ("mediaContentFit", &[("contain", "contain"), ("cover", "cover")]),
-    ("menuStyle", &[("platform", "platform"), ("dropdown", "dropdown")]),
+    ("menuStyle", &[("platform", "platform"), ("dropdown", "dropdown"), ("sheet", "sheet")]),
     ("messageMediaFit", &[("bleed", "bleed"), ("inset", "inset"), ("bare", "bare")]),
     ("messagePosition", &[("single", "single"), ("first", "first"), ("middle", "middle"), ("last", "last")]),
     ("messageTone", &[("incoming", "incoming"), ("outgoing", "outgoing")]),

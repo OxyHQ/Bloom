@@ -1,0 +1,16 @@
+public struct Choice {
+  let value: String
+  let label: String
+}
+
+public struct Menus: View {
+  @State private var language = "es"
+  let choices = [Choice(value: "en", label: "English"), Choice(value: "es", label: "Español")]
+  public var body: some View {
+    VStack {
+      Menu(Text("Anchored")) { Item("One") }
+      Menu(Text("Sheet")) { Item("Two") }.menuStyle(.sheet)
+      SettingsSelect("Language", Binding(get: language, set: { value in language = value }), choices).menuStyle(.sheet)
+    }
+  }
+}

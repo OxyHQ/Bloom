@@ -53,9 +53,10 @@ class MenuSelection<T>(val get: () -> T?, val set: (T) -> Unit)
 
 /**
  * `.menuStyle(…)`: `platform` (the default) is the platform's menu, `dropdown` Bloom's own. On
- * this runtime both are Bloom's menu, presented as a phone presents it (the lens menu is next).
+ * this runtime both are a glass panel anchored to the control ([AnchoredMenu]); `sheet` is the detached bottom sheet,
+ * asked for by name (a long list, or an app that wants it).
  */
-enum class MenuStyle { platform, dropdown }
+enum class MenuStyle { platform, dropdown, sheet }
 
 /** The selection of the section being drawn, which its items check themselves against. */
 private val LocalMenuSelection = staticCompositionLocalOf<MenuSelection<Any?>?> { null }
@@ -127,7 +128,14 @@ fun Menu(
     CompositionLocalProvider(LocalTriggerPress provides { setOpen(true) }) { trigger() }
     // Anchored to the control: a glass panel grown out of it, as the web's menu is, closed by Back, a press outside
     // or a row. The popup is placed against this box, the control's.
-    AnchoredMenu(open, setOpen, label) {
+    if (menuStyle != MenuStyle.sheet) AnchoredMenu(open, setOpen, label) {
+      CompositionLocalProvider(LocalMenuDismiss provides { setOpen(false) }, LocalInMenu provides true) {
+        MenuRows(content)
+      }
+    }
+  }
+  if (menuStyle == MenuStyle.sheet) {
+    BloomSheet(maxWidth = SheetGeometry.pickerWidth, open = open, onOpenChange = setOpen, gap = MenuGeometry.rowGap) {
       CompositionLocalProvider(LocalMenuDismiss provides { setOpen(false) }, LocalInMenu provides true) {
         MenuRows(content)
       }

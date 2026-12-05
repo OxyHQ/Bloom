@@ -58,7 +58,7 @@ type S = {
   "anchor": "center" | "top" | "bottom" | "leading" | "trailing" | "top-leading" | "top-trailing" | "bottom-leading" | "bottom-trailing";
   "loop": "spin" | "pulse";
   "pressOpenTab": "report" | "reselect";
-  "menuStyle": "platform" | "dropdown";
+  "menuStyle": "platform" | "dropdown" | "sheet";
   "physicalEdge": "all" | "top" | "bottom" | "horizontal" | "vertical" | "left" | "right";
   "edge": "all" | "horizontal" | "vertical" | "top" | "bottom" | "leading" | "trailing" | "left" | "right";
   "borderEdge": "all" | "top" | "bottom" | "leading" | "trailing" | "left" | "right";
@@ -1166,6 +1166,7 @@ type settingsSelectChecks = [
   Expect<"settingsSelect.width arity", Same<Lengths<View<'SettingsSelect'>['width']>, 1>>,
   Expect<"settingsSelect.width(space)", Ok<At<View<'SettingsSelect'>['width'], '0'>, S['space']>>,
   Expect<"settingsSelect.width(space) takes AppToken<'space'>", Takes<At<View<'SettingsSelect'>['width'], '0'>, AppToken<'space'>>>,
+  Expect<"settingsSelect.menuStyle(menuStyle)", Ok<At<View<'SettingsSelect'>['menuStyle'], '0'>, S['menuStyle']>>,
 ];
 
 type settingsTextFieldChecks = [
