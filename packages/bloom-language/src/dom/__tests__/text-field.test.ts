@@ -329,7 +329,6 @@ describe("what is generated from Bloom's sources", () => {
       clearQuery: SEARCH_MESSAGES.en.clearQuery,
       search: COMMON_MESSAGES.en.search,
       close: COMMON_MESSAGES.en.close,
-
     });
   });
 
@@ -347,8 +346,11 @@ describe("what is generated from Bloom's sources", () => {
 it('cancels a floating search once and keeps the grouped field free of extra controls', () => {
   const query = text('fixture');
   const clear = jest.fn(() => query[1](''));
-  const field = placed($provide([[environmentValues.inputPlate, 'floating']], () =>
-    m$onClearText(Search(query), clear)));
+  const field = placed(
+    $provide([[environmentValues.inputPlate, 'floating']], () =>
+      m$onClearText(Search(query), clear),
+    ),
+  );
   const input = inputOf(field);
   const cancel = field.querySelector<HTMLButtonElement>('.bl-search-cancel')!;
   expect(cancel.hidden).toBe(true);

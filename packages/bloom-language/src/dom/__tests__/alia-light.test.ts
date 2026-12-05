@@ -69,7 +69,7 @@ describe("the light's geometry", () => {
     );
     for (let i = 1; i < angles.length; i++)
       expect(angles[i]!).toBeGreaterThanOrEqual(angles[i - 1]! - 1e-9);
-    expect(angles.at(-1)! - angles[0]!).toBeCloseTo(360, 3);
+    expect(angles[angles.length - 1]! - angles[0]!).toBeCloseTo(360, 3);
   });
 
   it("writes the spectrum as a conic gradient in the page's scheme, each stop at its strength", () => {

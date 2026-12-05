@@ -12,20 +12,37 @@ const finished = { finished: Promise.resolve(), cancel: jest.fn(), reverse: jest
 beforeEach(() => {
   recorded.length = 0;
   document.body.innerHTML = '';
-  (Element.prototype as unknown as { animate: unknown }).animate = function (this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
+  (Element.prototype as unknown as { animate: unknown }).animate = function (
+    this: Element,
+    frames: Keyframe[],
+    options: KeyframeAnimationOptions,
+  ) {
     recorded.push({ target: this, frames, options });
     return finished;
   };
   Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
     configurable: true,
     value() {
-      return { left: 100, top: 200, width: 36, height: 36, right: 136, bottom: 236, x: 100, y: 200, toJSON() {} };
+      return {
+        left: 100,
+        top: 200,
+        width: 36,
+        height: 36,
+        right: 136,
+        bottom: 236,
+        x: 100,
+        y: 200,
+        toJSON() {},
+      };
     },
   });
 });
 
 it('opens as one surface from the trigger, with the rows late and the trigger fading', async () => {
-  const dispose = mount(() => Menu(Button(Text('Add')), Item('One'), Item('Two')) as never, document.body);
+  const dispose = mount(
+    () => Menu(Button(Text('Add')), Item('One'), Item('Two')) as never,
+    document.body,
+  );
   try {
     (document.querySelector('.bl-menu-trigger button') as HTMLElement).click();
     await Promise.resolve();
@@ -33,11 +50,26 @@ it('opens as one surface from the trigger, with the rows late and the trigger fa
     expect(panel.classList.contains('bl-floating-morph')).toBe(true);
     const box = recorded.find((r) => r.target === panel)!;
     // The first rectangle is the trigger's, and it may be as narrow as it: the panel's floor goes with the box.
-    expect(box.frames[0]).toMatchObject({ left: '100px', top: '200px', width: '36px', height: '36px', minWidth: '0px' });
+    expect(box.frames[0]).toMatchObject({
+      left: '100px',
+      top: '200px',
+      width: '36px',
+      height: '36px',
+      minWidth: '0px',
+    });
     expect(box.options.duration).toBe(340);
-    const rows = recorded.find((r) => (r.target as HTMLElement).classList.contains('bl-menu-list'))!;
-    expect(rows.frames.map((f) => [f.offset, f.opacity])).toEqual([[0, 0], [0.45, 0], [0.85, 1], [1, 1]]);
-    const trigger = recorded.find((r) => r.target === document.querySelector('.bl-menu-trigger button'))!;
+    const rows = recorded.find((r) =>
+      (r.target as HTMLElement).classList.contains('bl-menu-list'),
+    )!;
+    expect(rows.frames.map((f) => [f.offset, f.opacity])).toEqual([
+      [0, 0],
+      [0.45, 0],
+      [0.85, 1],
+      [1, 1],
+    ]);
+    const trigger = recorded.find(
+      (r) => r.target === document.querySelector('.bl-menu-trigger button'),
+    )!;
     expect(trigger.frames).toEqual([{ opacity: 1 }, { opacity: 0 }]);
     expect(trigger.options.duration).toBeCloseTo(340 / 3);
   } finally {

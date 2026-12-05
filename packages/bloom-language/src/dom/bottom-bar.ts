@@ -11,7 +11,12 @@ interface Destination {
 }
 type Selection = readonly [Value<string>, (route: string) => unknown];
 
-export function barTab(title: Value<string>, route: Value<string>, glyph: string, active = glyph): Destination {
+export function barTab(
+  title: Value<string>,
+  route: Value<string>,
+  glyph: string,
+  active = glyph,
+): Destination {
   return { title, route, glyph, active };
 }
 
@@ -32,12 +37,12 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     const button = el('button', 'bl-bottom-tab');
     button.type = 'button';
     button.setAttribute('role', 'tab');
-    bind(tab.title, name => button.setAttribute('aria-label', name));
+    bind(tab.title, (name) => button.setAttribute('aria-label', name));
     const current = () => {
       const external = selection();
       return $v(external ? external[0] : local()) === $v(tab.route);
     };
-    const icon = Icon($r(() => current() ? tab.active : tab.glyph));
+    const icon = Icon($r(() => (current() ? tab.active : tab.glyph)));
     button.appendChild(icon);
     effect(() => {
       const selected = current();
@@ -52,10 +57,25 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       else select(route);
     };
     button.addEventListener('click', choose);
-    button.addEventListener('keydown', event => {
+    button.addEventListener('keydown', (event) => {
       const rtl = getComputedStyle(rail).direction === 'rtl';
-      const delta = event.key === 'ArrowRight' ? (rtl ? -1 : 1) : event.key === 'ArrowLeft' ? (rtl ? 1 : -1) : 0;
-      const next = delta ? (i + tabs.length + delta) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
+      const delta =
+        event.key === 'ArrowRight'
+          ? rtl
+            ? -1
+            : 1
+          : event.key === 'ArrowLeft'
+            ? rtl
+              ? 1
+              : -1
+            : 0;
+      const next = delta
+        ? (i + tabs.length + delta) % tabs.length
+        : event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? tabs.length - 1
+            : -1;
       if (next < 0) return;
       event.preventDefault();
       buttons[next]?.focus();
@@ -67,8 +87,14 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   bar.append(rail, action);
   bar.$own = {
     selection: (binding: Selection) => bindSelection(binding),
-    style: (value: Value<string>) => bind(value, style => { bar.dataset.appearance = style; }),
-    action: (content: Child) => { action.replaceChildren(); insert(action, content); },
+    style: (value: Value<string>) =>
+      bind(value, (style) => {
+        bar.dataset.appearance = style;
+      }),
+    action: (content: Child) => {
+      action.replaceChildren();
+      insert(action, content);
+    },
   };
   return bar;
 }

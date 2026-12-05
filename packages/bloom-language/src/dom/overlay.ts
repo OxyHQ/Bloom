@@ -91,7 +91,10 @@ export function mountSurface(root: HTMLElement): void {
 }
 
 /** A portalled control keeps the palette of its source, including live theme changes. */
-export function followPortalPalette(anchor: HTMLElement, ...layers: HTMLElement[]): (() => void) | undefined {
+export function followPortalPalette(
+  anchor: HTMLElement,
+  ...layers: HTMLElement[]
+): (() => void) | undefined {
   const scope = anchor.closest<HTMLElement>('[data-bloom-dom-palette]');
   const sync = () => {
     const palette = scope?.dataset.bloomDomPalette;

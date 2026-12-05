@@ -516,9 +516,21 @@ it('preserves keyboard dismissal for an intrinsic visible action', () => {
 });
 
 it('lays one decorative backdrop behind native tabs through the inset supplied by the shell', () => {
-  const props = { Navigation, Item, Blur, items, value: 'home', onValueChange: jest.fn(), testID: 'bar' };
+  const props = {
+    Navigation,
+    Item,
+    Blur,
+    items,
+    value: 'home',
+    onValueChange: jest.fn(),
+    testID: 'bar',
+  };
   const background = <View testID="gradient" />;
-  function bar(inset?: number, content: React.ReactNode = background, appearance: 'bare' | 'glass' = 'glass') {
+  function bar(
+    inset?: number,
+    content: React.ReactNode = background,
+    appearance: 'bare' | 'glass' = 'glass',
+  ) {
     return (
       <BottomBarBackdropProvider value={content}>
         <BottomBarSlotContext.Provider value={inset}>
@@ -532,7 +544,11 @@ it('lays one decorative backdrop behind native tabs through the inset supplied b
   tree.rerender(bar(34));
   const backdrop = tree.getByTestId('bar-backdrop', { includeHiddenElements: true });
   expect(resolvedStyle(backdrop.props.style)).toMatchObject({
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: -34,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: -34,
   });
   expect(backdrop.props.pointerEvents).toBe('none');
   expect(backdrop.props.accessibilityElementsHidden).toBe(true);
@@ -540,7 +556,13 @@ it('lays one decorative backdrop behind native tabs through the inset supplied b
   expect(tree.queryByTestId('blur')).toBeNull();
   expect(tree.getByText('Home')).toBeTruthy();
   tree.rerender(bar(34, background, 'bare'));
-  expect(resolvedStyle(tree.getByTestId('bar-backdrop', { includeHiddenElements: true }).props.style).top).toBeLessThan(0);
+  expect(
+    resolvedStyle(tree.getByTestId('bar-backdrop', { includeHiddenElements: true }).props.style)
+      .top,
+  ).toBeLessThan(0);
   tree.rerender(bar());
-  expect(resolvedStyle(tree.getByTestId('bar-backdrop', { includeHiddenElements: true }).props.style).bottom).toBe(0);
+  expect(
+    resolvedStyle(tree.getByTestId('bar-backdrop', { includeHiddenElements: true }).props.style)
+      .bottom,
+  ).toBe(0);
 });

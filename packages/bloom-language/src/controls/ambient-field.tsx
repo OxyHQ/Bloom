@@ -33,6 +33,10 @@ export function AmbientField(options?: AmbientFieldOptions): AmbientFieldView {
 
 const AMBIENT_FIELD: Record<AmbientFieldKind, ControlRenderer> = {
   ambientField: (d) =>
-    d.component(View, { ...d.props(), pointerEvents: 'none', style: { position: 'absolute', inset: 0 } }),
+    d.component(View, {
+      ...d.props(),
+      pointerEvents: 'none',
+      style: { position: 'absolute', inset: 0 },
+    }),
 };
 defineControls(AMBIENT_FIELD);

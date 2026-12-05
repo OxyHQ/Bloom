@@ -23,7 +23,14 @@
 //   150ms `ease-out` between the resting panel and `opacity 0, scale .95, blur 2px`, from the side it opens on.
 
 import { doc, el } from './core';
-import { acquireRank, containingLayer, followPortalPalette, mountSurface, rankZ, releaseRank } from './overlay';
+import {
+  acquireRank,
+  containingLayer,
+  followPortalPalette,
+  mountSurface,
+  rankZ,
+  releaseRank,
+} from './overlay';
 
 /** What opening a panel needs. */
 export interface FloatingOptions {
@@ -65,8 +72,17 @@ const MORPH_EASE = 'cubic-bezier(0.2, 0.9, 0.2, 1)';
 /** The rows' own progress along the way: they enter over `0.45..0.85` and, closing, are gone by the time the surface is half back. */
 function rowsKeyframes(opening: boolean): Keyframe[] {
   return opening
-    ? [{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1, offset: 0.85 }, { opacity: 1, offset: 1 }]
-    : [{ opacity: 1, offset: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 0, offset: 1 }];
+    ? [
+        { opacity: 0, offset: 0 },
+        { opacity: 0, offset: 0.45 },
+        { opacity: 1, offset: 0.85 },
+        { opacity: 1, offset: 1 },
+      ]
+    : [
+        { opacity: 1, offset: 0 },
+        { opacity: 0, offset: 0.4 },
+        { opacity: 0, offset: 1 },
+      ];
 }
 
 /** The trigger's corner, which the surface starts from. */
@@ -165,8 +181,20 @@ export function openFloating(o: FloatingOptions): Floating {
   /** The box goes from the trigger's to the panel's (or back), the rows and the trigger fade on their own schedules. */
   const morph = (opening: boolean) => {
     // `minWidth` goes with the box: the panel's floor would keep it as wide as a menu from the first frame.
-    const to = { left: panel.style.left, top: panel.style.top, width: `${panel.offsetWidth}px`, height: `${panel.offsetHeight}px`, minWidth: panel.style.minWidth };
-    const from = { left: `${triggerBox.left}px`, top: `${triggerBox.top}px`, width: `${triggerBox.width}px`, height: `${triggerBox.height}px`, minWidth: '0px' };
+    const to = {
+      left: panel.style.left,
+      top: panel.style.top,
+      width: `${panel.offsetWidth}px`,
+      height: `${panel.offsetHeight}px`,
+      minWidth: panel.style.minWidth,
+    };
+    const from = {
+      left: `${triggerBox.left}px`,
+      top: `${triggerBox.top}px`,
+      width: `${triggerBox.width}px`,
+      height: `${triggerBox.height}px`,
+      minWidth: '0px',
+    };
     const panelCorner = globalThis.getComputedStyle(panel).borderTopLeftRadius;
     const frames: Keyframe[] = [
       { ...from, borderRadius: triggerCorner },
@@ -174,16 +202,39 @@ export function openFloating(o: FloatingOptions): Floating {
     ];
     if (!opening) frames.reverse();
     panel.style.overflow = 'hidden';
-    const box = panel.animate(frames, { duration: opening ? MORPH_OPEN_MS : MORPH_CLOSE_MS, easing: MORPH_EASE });
-    box.finished.then(() => { if (opening) panel.style.overflow = ''; }).catch(() => {});
-    const rows = panel.querySelector<HTMLElement>('.bl-menu-list, .bl-listbox-list, .bl-menu-level');
-    rows?.animate(rowsKeyframes(opening), { duration: opening ? MORPH_OPEN_MS : MORPH_CLOSE_MS, easing: 'linear' });
+    const box = panel.animate(frames, {
+      duration: opening ? MORPH_OPEN_MS : MORPH_CLOSE_MS,
+      easing: MORPH_EASE,
+    });
+    box.finished
+      .then(() => {
+        if (opening) panel.style.overflow = '';
+      })
+      .catch(() => {});
+    const rows = panel.querySelector<HTMLElement>(
+      '.bl-menu-list, .bl-listbox-list, .bl-menu-level',
+    );
+    rows?.animate(rowsKeyframes(opening), {
+      duration: opening ? MORPH_OPEN_MS : MORPH_CLOSE_MS,
+      easing: 'linear',
+    });
     if (opening) {
-      triggerFade = o.trigger.animate([{ opacity: 1 }, { opacity: 0 }], { duration: MORPH_OPEN_MS / 3, fill: 'forwards', easing: 'ease-out' });
+      triggerFade = o.trigger.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: MORPH_OPEN_MS / 3,
+        fill: 'forwards',
+        easing: 'ease-out',
+      });
     } else if (triggerFade) {
       // Closing ends at the trigger: it comes back over the last third, under the surface that is arriving.
       const fade = triggerFade;
-      o.trigger.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MORPH_CLOSE_MS / 3, delay: (MORPH_CLOSE_MS * 2) / 3, easing: 'ease-in' }).finished.then(() => fade.cancel()).catch(() => fade.cancel());
+      o.trigger
+        .animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: MORPH_CLOSE_MS / 3,
+          delay: (MORPH_CLOSE_MS * 2) / 3,
+          easing: 'ease-in',
+        })
+        .finished.then(() => fade.cancel())
+        .catch(() => fade.cancel());
     }
   };
   if (morphs) {
@@ -234,11 +285,14 @@ export function openFloating(o: FloatingOptions): Floating {
     if (morphs) morph(false);
     exits.set(
       panel,
-      setTimeout(() => {
-        exits.delete(panel);
-        panel.classList.remove('bl-floating-morph');
-        panel.remove();
-      }, morphs ? MORPH_CLOSE_MS : EXIT_MS),
+      setTimeout(
+        () => {
+          exits.delete(panel);
+          panel.classList.remove('bl-floating-morph');
+          panel.remove();
+        },
+        morphs ? MORPH_CLOSE_MS : EXIT_MS,
+      ),
     );
   };
   return { place, close };

@@ -497,7 +497,8 @@ const CARD_RADII: Readonly<Record<string, number>> = {
 function pictureURL(src: string | null | undefined): string {
   if (!src) return '';
   if (/[/:.]/.test(src)) return src;
-  const packed = (globalThis as { __bloomApp?: { resources?: Record<string, string> } }).__bloomApp?.resources;
+  const packed = (globalThis as { __bloomApp?: { resources?: Record<string, string> } }).__bloomApp
+    ?.resources;
   return packed?.[src] ?? src;
 }
 

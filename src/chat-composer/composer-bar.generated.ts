@@ -12,6 +12,8 @@ export const outerDiscEdge: number = outerDiscSize;
 
 export const compactInputHeight = 52;
 
+export const pillInset: number = (Math.trunc((compactInputHeight - controlSize) / 2));
+
 export const inlineInputLineHeight = 20;
 
 export const inlineInputInset = 8;

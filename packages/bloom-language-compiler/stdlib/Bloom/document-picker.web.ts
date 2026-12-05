@@ -87,7 +87,8 @@ export async function documentDataURL(
 ): Promise<string> {
   const blob = await (await fetch(url)).blob();
   const type = mimeType || blob.type || 'application/octet-stream';
-  const bitmapOf = (globalThis as { createImageBitmap?: typeof createImageBitmap }).createImageBitmap;
+  const bitmapOf = (globalThis as { createImageBitmap?: typeof createImageBitmap })
+    .createImageBitmap;
   if (maxSide > 0 && type.startsWith('image/') && bitmapOf) {
     const bitmap = await bitmapOf(blob, { imageOrientation: 'from-image' });
     const longest = Math.max(bitmap.width, bitmap.height);

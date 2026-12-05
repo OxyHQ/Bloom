@@ -88,8 +88,16 @@ it('keeps a portalled selector in its host palette, including a change while ope
   const [value, set] = $signal(0);
   const root = document.createElement('div');
   document.body.append(root);
-  const dispose = mount(() => KeyboardOverlay([open, setOpen],
-    PowerSelector([value, set], ['Auto', 'High'], 'Power', () => {})), root, {}, { palette });
+  const dispose = mount(
+    () =>
+      KeyboardOverlay(
+        [open, setOpen],
+        PowerSelector([value, set], ['Auto', 'High'], 'Power', () => {}),
+      ),
+    root,
+    {},
+    { palette },
+  );
   try {
     setOpen(true);
     await Promise.resolve();

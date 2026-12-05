@@ -17,7 +17,9 @@ class FakeXHR {
   body: FormData | undefined;
   status = 0;
   responseText = '';
-  upload: { onprogress?: (event: { lengthComputable: boolean; loaded: number; total: number }) => void } = {};
+  upload: {
+    onprogress?: (event: { lengthComputable: boolean; loaded: number; total: number }) => void;
+  } = {};
   onload?: () => void;
   onerror?: () => void;
   ontimeout?: () => void;
@@ -48,17 +50,31 @@ class FakeXHR {
 describe('requestUpload', () => {
   beforeEach(() => {
     g.XMLHttpRequest = FakeXHR;
-    g.fetch = jest.fn(async () => ({ blob: async () => new Blob(['clip'], { type: 'audio/webm' }) }));
+    g.fetch = jest.fn(async () => ({
+      blob: async () => new Blob(['clip'], { type: 'audio/webm' }),
+    }));
   });
 
   const go = (signal?: AbortSignal, progress: (share: number) => void = () => undefined) =>
-    requestUpload('POST', 'https://api.test/v1/audio/transcriptions', { Authorization: 'Bearer abc', 'content-type': 'x' }, { language: 'es' }, 'file', 'blob:clip', 'dictation.m4a', 'audio/mp4', signal, 5000, progress);
+    requestUpload(
+      'POST',
+      'https://api.test/v1/audio/transcriptions',
+      { Authorization: 'Bearer abc', 'content-type': 'x' },
+      { language: 'es' },
+      'file',
+      'blob:clip',
+      'dictation.m4a',
+      'audio/mp4',
+      signal,
+      5000,
+      progress,
+    );
   const sent = async (run: Promise<unknown>) => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     return FakeXHR.last;
   };
 
-  it('sends the fields and the file as one form, with the client\'s headers and no content-type of its own', async () => {
+  it("sends the fields and the file as one form, with the client's headers and no content-type of its own", async () => {
     const shares: number[] = [];
     const run = go(undefined, (share) => shares.push(share));
     const xhr = await sent(run);
@@ -73,7 +89,11 @@ describe('requestUpload', () => {
     xhr.status = 200;
     xhr.responseText = '{"text":"hola"}';
     xhr.onload?.();
-    expect(await run).toEqual({ status: 200, text: '{"text":"hola"}', headers: { 'content-type': 'application/json', 'x-request-id': '7' } });
+    expect(await run).toEqual({
+      status: 200,
+      text: '{"text":"hola"}',
+      headers: { 'content-type': 'application/json', 'x-request-id': '7' },
+    });
     expect(shares).toEqual([0, 0.5, 1]);
   });
 

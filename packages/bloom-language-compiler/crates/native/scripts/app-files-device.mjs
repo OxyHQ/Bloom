@@ -8,7 +8,15 @@
 //
 // Not part of `cargo test`: it needs the Android SDK, Gradle and an emulator (never a phone in use).
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,9 +27,13 @@ const fonts = join(here, '../../../../../src/fonts/assets');
 const serial = process.env.ANDROID_SERIAL;
 if (!serial) throw new Error('name an emulator in ANDROID_SERIAL (never a phone in use)');
 const adbPath = process.env.ADB ?? 'adb';
-const adb = (...argv) => execFileSync(adbPath, ['-s', serial, ...argv], { encoding: 'utf8', maxBuffer: 1 << 26 });
+const adb = (...argv) =>
+  execFileSync(adbPath, ['-s', serial, ...argv], { encoding: 'utf8', maxBuffer: 1 << 26 });
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-const shot = () => decode(execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
+const shot = () =>
+  decode(
+    execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }),
+  );
 const run = (cmd, argv, cwd) => {
   const r = spawnSync(cmd, argv, { cwd, stdio: 'inherit' });
   if (r.status !== 0) throw new Error(`${cmd} ${argv.join(' ')} failed`);
@@ -35,7 +47,11 @@ for (const file of ['InterVariable.ttf', 'BlomusModernus-Regular.ttf', 'BlomusMo
   copyFileSync(join(fonts, file), join(dir, 'Resources/Fonts', file));
 }
 // A 64 px square of magenta.
-const square = { width: 64, height: 64, data: new Uint8Array(64 * 64 * 4).map((_, i) => (i % 4 === 1 ? 0 : 255)) };
+const square = {
+  width: 64,
+  height: 64,
+  data: new Uint8Array(64 * 64 * 4).map((_, i) => (i % 4 === 1 ? 0 : 255)),
+};
 writeFileSync(join(dir, 'Resources/Images/pepe.png'), encode(square));
 
 const manifest = (packed) => `let package = Package(
@@ -59,7 +75,11 @@ async function capture(packed) {
   writeFileSync(join(dir, 'Package.bloom'), manifest(packed));
   run(process.env.BLOOM ?? 'bloom', ['build', 'android', '--target', 'native', '--generate'], dir);
   const android = join(dir, '.bloom/native/android');
-  run(process.env.GRADLE ?? 'gradle', ['--offline', ':app:assembleDebug', '--console=plain', '-q'], android);
+  run(
+    process.env.GRADLE ?? 'gradle',
+    ['--offline', ':app:assembleDebug', '--console=plain', '-q'],
+    android,
+  );
   const apk = join(android, 'app/build/outputs/apk/debug/app-debug.apk');
   adb('install', '-r', apk);
   adb('shell', 'am', 'force-stop', 'so.bloom.files');
@@ -75,7 +95,12 @@ const ink = (image) => {
   for (let y = Math.round(image.height * 0.04); y < Math.round(image.height * 0.058); y++) {
     for (let x = 0; x < image.width; x++) {
       const k = (y * image.width + x) * 4;
-      if (Math.abs(image.data[k] - background[0]) + Math.abs(image.data[k + 1] - background[1]) + Math.abs(image.data[k + 2] - background[2]) > 120) {
+      if (
+        Math.abs(image.data[k] - background[0]) +
+          Math.abs(image.data[k + 1] - background[1]) +
+          Math.abs(image.data[k + 2] - background[2]) >
+        120
+      ) {
         first = Math.min(first, x);
         last = Math.max(last, x);
       }
@@ -84,22 +109,33 @@ const ink = (image) => {
   return { first, last, width: last - first };
 };
 const plain = await capture('');
-const packed = await capture(', fonts: ["Resources/Fonts/InterVariable.ttf", "Resources/Fonts/BlomusModernus-Regular.ttf", "Resources/Fonts/BlomusModernus-Bold.ttf"], resources: ["Resources/Images/pepe.png"]');
+const packed = await capture(
+  ', fonts: ["Resources/Fonts/InterVariable.ttf", "Resources/Fonts/BlomusModernus-Regular.ttf", "Resources/Fonts/BlomusModernus-Bold.ttf"], resources: ["Resources/Images/pepe.png"]',
+);
 const listing = execFileSync('unzip', ['-l', packed.apk], { encoding: 'utf8', maxBuffer: 1 << 26 });
-check(/assets\/fonts\/InterVariable\.ttf/.test(listing) && /assets\/fonts\/BlomusModernus-Bold\.ttf/.test(listing), 'the declared fonts are in the APK\'s assets');
-check(/assets\/resources\/pepe\.png/.test(listing), 'the declared image is in the APK\'s assets');
+check(
+  /assets\/fonts\/InterVariable\.ttf/.test(listing) &&
+    /assets\/fonts\/BlomusModernus-Bold\.ttf/.test(listing),
+  "the declared fonts are in the APK's assets",
+);
+check(/assets\/resources\/pepe\.png/.test(listing), "the declared image is in the APK's assets");
 const a = ink(plain.image);
 const b = ink(packed.image);
 console.log(`     headline ink without the fonts ${a.width} px wide, with them ${b.width} px`);
-check(a.width > 0 && b.width > 0 && Math.abs(a.width - b.width) > 8, 'the headline is drawn in the packed face (its width is not the system\'s)');
+check(
+  a.width > 0 && b.width > 0 && Math.abs(a.width - b.width) > 8,
+  "the headline is drawn in the packed face (its width is not the system's)",
+);
 let magenta = 0;
 for (let i = 0; i < packed.image.data.length; i += 4) {
-  if (packed.image.data[i] > 230 && packed.image.data[i + 1] < 40 && packed.image.data[i + 2] > 230) magenta++;
+  if (packed.image.data[i] > 230 && packed.image.data[i + 1] < 40 && packed.image.data[i + 2] > 230)
+    magenta++;
 }
 check(magenta > 96 * 96 * 4 * 0.5, 'Image("pepe") draws the packed image');
 let none = 0;
 for (let i = 0; i < plain.image.data.length; i += 4) {
-  if (plain.image.data[i] > 230 && plain.image.data[i + 1] < 40 && plain.image.data[i + 2] > 230) none++;
+  if (plain.image.data[i] > 230 && plain.image.data[i + 1] < 40 && plain.image.data[i + 2] > 230)
+    none++;
 }
 check(none === 0, 'without the declaration the same name draws nothing');
 if (!failures.length) rmSync(dir, { recursive: true, force: true });

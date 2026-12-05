@@ -52,14 +52,27 @@ describe('ImageMessage', () => {
     mount((() => ImageMessage('data:image/png;base64,AA==')) as never, h);
     expect(h.querySelectorAll('.bl-media-single img')).toHaveLength(1);
     const album = host();
-    mount((() => ImageMessage(Array.from({ length: 12 }, (_, i) => `data:image/png;base64,A${i}==`))) as never, album);
+    mount(
+      (() =>
+        ImageMessage(
+          Array.from({ length: 12 }, (_, i) => `data:image/png;base64,A${i}==`),
+        )) as never,
+      album,
+    );
     expect(album.querySelectorAll('.bl-media-cell')).toHaveLength(10);
     expect(album.querySelector('.bl-media-cell:last-child .bl-media-more')?.textContent).toBe('+2');
   });
 
   it('takes its corners from the bubble it is in', () => {
     const h = host();
-    mount((() => m$mediaFit(MessageBubble('outgoing', ImageMessage('data:image/png;base64,AA==')), 'bleed')) as never, h);
+    mount(
+      (() =>
+        m$mediaFit(
+          MessageBubble('outgoing', ImageMessage('data:image/png;base64,AA==')),
+          'bleed',
+        )) as never,
+      h,
+    );
     expect((h.querySelector('.bl-msg') as HTMLElement).dataset.mediaFit).toBe('bleed');
   });
 });

@@ -10,7 +10,15 @@
 // Not part of `cargo test`: it needs Chrome.
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { cpSync, createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import {
+  cpSync,
+  createReadStream,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, extname, join } from 'node:path';
@@ -18,9 +26,13 @@ import { fileURLToPath } from 'node:url';
 import { decode } from '../../../scripts/visual-parity/png.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const chrome = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const chrome =
+  process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const bloom = process.env.BLOOM ?? 'bloom';
-const playwright = [process.env.PLAYWRIGHT_CORE, join(homedir(), 'Developer/OxyHQ/Gemies/node_modules/playwright-core')]
+const playwright = [
+  process.env.PLAYWRIGHT_CORE,
+  join(homedir(), 'Developer/OxyHQ/Gemies/node_modules/playwright-core'),
+]
   .filter(Boolean)
   .map((path) => {
     try {
@@ -28,7 +40,8 @@ const playwright = [process.env.PLAYWRIGHT_CORE, join(homedir(), 'Developer/OxyH
     } catch {}
   })
   .find(Boolean);
-if (!playwright) throw new Error('playwright-core not found (set PLAYWRIGHT_CORE to its directory)');
+if (!playwright)
+  throw new Error('playwright-core not found (set PLAYWRIGHT_CORE to its directory)');
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
@@ -37,10 +50,18 @@ const check = (ok, what) => {
 
 const root = mkdtempSync(join(tmpdir(), 'alia-light-web-'));
 cpSync(join(here, '../../native/tests/alia-light'), root, { recursive: true });
-const build = spawnSync(bloom, ['build', 'web', '--renderer', 'dom'], { cwd: root, stdio: 'inherit' });
+const build = spawnSync(bloom, ['build', 'web', '--renderer', 'dom'], {
+  cwd: root,
+  stdio: 'inherit',
+});
 if (build.status !== 0) throw new Error('bloom build web failed');
 const dist = join(root, '.bloom/dist/web');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.ttf': 'font/ttf' };
+const types = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.ttf': 'font/ttf',
+};
 const server = await new Promise((done) => {
   const s = createServer((request, response) => {
     const path = join(dist, request.url === '/' ? 'index.html' : request.url.split('?')[0]);
@@ -51,7 +72,10 @@ const server = await new Promise((done) => {
   s.listen(0, () => done(s));
 });
 const url = `http://localhost:${server.address().port}/`;
-const browser = await playwright.chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
+const browser = await playwright.chromium.launch({
+  executablePath: chrome,
+  args: ['--no-sandbox'],
+});
 /** A screenshot of the page `after` ms into its life, as the person sees it. */
 async function shots(options, times) {
   const page = await browser.newPage({ viewport: { width: 420, height: 300 }, ...options });
@@ -98,7 +122,8 @@ const halo = (image, box, page) => {
   let lit = 0;
   for (let y = Math.max(0, box.top - 22); y <= box.bottom + 22; y++) {
     for (let x = Math.max(0, box.left - 22); x <= Math.min(image.width - 1, box.right + 22); x++) {
-      const outside = x < box.left - 3 || x > box.right + 3 || y < box.top - 3 || y > box.bottom + 3;
+      const outside =
+        x < box.left - 3 || x > box.right + 3 || y < box.top - 3 || y > box.bottom + 3;
       if (outside && distance(at(image, x, y), page) > 12) lit++;
     }
   }

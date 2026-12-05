@@ -19,7 +19,16 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, cpSync, globSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  cpSync,
+  globSync,
+} from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -81,13 +90,18 @@ function loadPlaywright() {
       return createRequire(import.meta.url)(candidate);
     } catch {}
   }
-  throw new Error(`playwright-core not found (set PLAYWRIGHT_CORE to its directory); tried ${candidates.join(', ')}`);
+  throw new Error(
+    `playwright-core not found (set PLAYWRIGHT_CORE to its directory); tried ${candidates.join(', ')}`,
+  );
 }
 
 function chromePath() {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
-  const found = globSync(join(homedir(), '.cache/puppeteer/chrome-headless-shell/*/*/chrome-headless-shell'));
-  if (found.length === 0) throw new Error('Chrome headless shell not found (puppeteer downloads it; or set CHROME_PATH)');
+  const found = globSync(
+    join(homedir(), '.cache/puppeteer/chrome-headless-shell/*/*/chrome-headless-shell'),
+  );
+  if (found.length === 0)
+    throw new Error('Chrome headless shell not found (puppeteer downloads it; or set CHROME_PATH)');
   return found.sort().at(-1);
 }
 
@@ -102,13 +116,30 @@ function staticReference(c, width, shots) {
   const sources = c.web.images ?? { [c.web.shot ?? 'rest']: c.web.image };
   for (const [shot, file] of Object.entries(sources)) {
     const source = decode(readFileSync(resolve(c.dir, file)));
-    const fitted = resize(source, Math.round((source.width / scale) * SCALE), Math.round((source.height / scale) * SCALE));
-    const view = crop(fitted, 0, 0, Math.min(wanted.width, fitted.width), Math.min(wanted.height, fitted.height));
+    const fitted = resize(
+      source,
+      Math.round((source.width / scale) * SCALE),
+      Math.round((source.height / scale) * SCALE),
+    );
+    const view = crop(
+      fitted,
+      0,
+      0,
+      Math.min(wanted.width, fitted.width),
+      Math.min(wanted.height, fitted.height),
+    );
     shots.set(`${c.name}/${width}/${shot}`, encode(view));
   }
 }
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png' };
+const MIME = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.woff2': 'font/woff2',
+  '.png': 'image/png',
+};
 
 /**
  * The web side that is the same `.bloom`: a case with `web.dom` is built with `bloom build web --renderer dom`, in an app the
@@ -121,26 +152,34 @@ async function serveDom(cases) {
     const dir = join(options.out, `${group.name}-dom`);
     writeApp(group.members, dir, group.scope);
     log(`building the DOM app of ${group.members.map((c) => c.name).join(', ')}`);
-    const built = spawnSync(options.bloom, ['build', 'web', '--renderer', 'dom'], { cwd: dir, stdio: 'inherit', env: process.env });
+    const built = spawnSync(options.bloom, ['build', 'web', '--renderer', 'dom'], {
+      cwd: dir,
+      stdio: 'inherit',
+      env: process.env,
+    });
     if (built.status !== 0) throw new Error('bloom build web --renderer dom failed');
     const dist = join(dir, '.bloom/dist/web');
     const server = createServer((request, response) => {
       const path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
       let file = join(dist, path);
       if (!existsSync(file) || !extname(file)) file = join(dist, 'index.html');
-      response.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' });
+      response.writeHead(200, {
+        'content-type': MIME[extname(file)] ?? 'application/octet-stream',
+      });
       response.end(readFileSync(file));
     });
     await new Promise((done) => server.listen(0, '127.0.0.1', done));
     servers.push(server);
-    for (const c of group.members) urls.set(c.name, `http://127.0.0.1:${server.address().port}/${c.name}`);
+    for (const c of group.members)
+      urls.set(c.name, `http://127.0.0.1:${server.address().port}/${c.name}`);
   }
   return { urls, close: () => servers.forEach((server) => server.close()) };
 }
 
 async function captureWeb(cases) {
   const shots = new Map();
-  for (const c of cases.filter((c) => c.web.image || c.web.images)) for (const width of c.widths) staticReference(c, width, shots);
+  for (const c of cases.filter((c) => c.web.image || c.web.images))
+    for (const width of c.widths) staticReference(c, width, shots);
   cases = cases.filter((c) => !c.web.image && !c.web.images);
   if (cases.length === 0) return shots;
   const { chromium } = loadPlaywright();
@@ -162,7 +201,10 @@ async function captureWeb(cases) {
           permissions: ['camera'],
         });
         const page = await ctx.newPage();
-        const url = (c.web.dom ? dom.urls.get(c.name) : c.web.url).replace('{storybook}', options.storybook);
+        const url = (c.web.dom ? dom.urls.get(c.name) : c.web.url).replace(
+          '{storybook}',
+          options.storybook,
+        );
         await page.goto(url, { waitUntil: 'networkidle', timeout: 60000 }).catch(() => {});
         await page.waitForTimeout(c.web.wait ?? 1500);
         let t0 = Date.now();
@@ -199,7 +241,9 @@ function adb(...argv) {
 }
 function screencap() {
   const prefix = options.serial ? ['-s', options.serial] : [];
-  return execFileSync(options.adb, [...prefix, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 });
+  return execFileSync(options.adb, [...prefix, 'exec-out', 'screencap', '-p'], {
+    maxBuffer: 1 << 28,
+  });
 }
 
 const camel = (name) => name.replace(/-(\w)/g, (_, c) => c.toUpperCase());
@@ -246,7 +290,11 @@ function buildApk(cases, name = 'app', scope = '') {
     if (r.status !== 0) throw new Error(`${cmd} ${argv.join(' ')} failed`);
   };
   run(options.bloom, ['build', 'android', '--target', 'native', '--generate'], dir);
-  run(process.env.GRADLE ?? 'gradle', ['--offline', ':app:assembleDebug', '--console=plain', '-q'], join(dir, '.bloom/native/android'));
+  run(
+    process.env.GRADLE ?? 'gradle',
+    ['--offline', ':app:assembleDebug', '--console=plain', '-q'],
+    join(dir, '.bloom/native/android'),
+  );
   return join(dir, '.bloom/native/android/app/build/outputs/apk/debug/app-debug.apk');
 }
 
@@ -263,7 +311,9 @@ function groupsOf(cases) {
   }
   return [...groups].map(([key, members], i) => {
     const [preset, scheme] = key.split('|');
-    const scope = (preset ? `\n    .colorPreset(.${camel(preset)})` : '') + (scheme ? `\n    .colorScope(.${scheme})` : '');
+    const scope =
+      (preset ? `\n    .colorPreset(.${camel(preset)})` : '') +
+      (scheme ? `\n    .colorScope(.${scheme})` : '');
     return { members, scope, name: `app-${i}` };
   });
 }
@@ -271,7 +321,11 @@ function groupsOf(cases) {
 function insets() {
   const text = adb('shell', 'dumpsys', 'window');
   const find = (type) => {
-    const m = text.match(new RegExp(`InsetsSource[^\\n]*type=${type}[^\\n]*frame=\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`));
+    const m = text.match(
+      new RegExp(
+        `InsetsSource[^\\n]*type=${type}[^\\n]*frame=\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`,
+      ),
+    );
     return m ? m.slice(1).map(Number) : [0, 0, 0, 0];
   };
   const status = find('statusBars');
@@ -297,11 +351,18 @@ async function captureAndroid(cases, apk) {
     adb('shell', 'wm', 'density', String(DENSITY));
     const widths = [...new Set(cases.flatMap((c) => c.widths))];
     for (const width of widths) {
-      const height = Math.max(...cases.filter((c) => c.widths.includes(width)).map((c) => c.height));
+      const height = Math.max(
+        ...cases.filter((c) => c.widths.includes(width)).map((c) => c.height),
+      );
       // The window is the viewport plus the system bars, which are cropped from the capture.
       let bars = { top: 132, bottom: 63 };
       for (let pass = 0; pass < 2; pass++) {
-        adb('shell', 'wm', 'size', `${Math.round(width * SCALE)}x${Math.round(height * SCALE) + bars.top + bars.bottom}`);
+        adb(
+          'shell',
+          'wm',
+          'size',
+          `${Math.round(width * SCALE)}x${Math.round(height * SCALE) + bars.top + bars.bottom}`,
+        );
         await sleep(1500);
         bars = insets();
       }
@@ -311,8 +372,19 @@ async function captureAndroid(cases, apk) {
         setScale(steps.some((s) => s.after !== undefined) ? options.animationScale : 1);
         adb('shell', 'am', 'force-stop', PACKAGE);
         // A permission the case needs is the person's earlier answer (`native.grant`).
-        for (const permission of c.native.grant ?? []) adb('shell', 'pm', 'grant', PACKAGE, permission);
-        adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `parity://${c.name}`, PACKAGE);
+        for (const permission of c.native.grant ?? [])
+          adb('shell', 'pm', 'grant', PACKAGE, permission);
+        adb(
+          'shell',
+          'am',
+          'start',
+          '-W',
+          '-a',
+          'android.intent.action.VIEW',
+          '-d',
+          `parity://${c.name}`,
+          PACKAGE,
+        );
         await sleep(c.native.wait ?? 3000);
         let t0 = Date.now();
         // What a capture costs, so a shot is taken when it is half done.
@@ -321,23 +393,50 @@ async function captureAndroid(cases, apk) {
         const latency = Date.now() - started;
         for (const step of steps) {
           if (step.tap) {
-            if (process.env.PARITY_DEBUG) console.error(`tap ${JSON.stringify(step.tap)} bars ${JSON.stringify(bars)}`);
-            adb('shell', 'input', 'tap', String(Math.round(step.tap[0] * SCALE)), String(Math.round((step.tap[1] * SCALE) + bars.top)));
+            if (process.env.PARITY_DEBUG)
+              console.error(`tap ${JSON.stringify(step.tap)} bars ${JSON.stringify(bars)}`);
+            adb(
+              'shell',
+              'input',
+              'tap',
+              String(Math.round(step.tap[0] * SCALE)),
+              String(Math.round(step.tap[1] * SCALE + bars.top)),
+            );
             t0 = Date.now();
           } else if (step.swipe) {
             const [x1, y1, x2, y2, ms = 300] = step.swipe;
-            adb('shell', 'input', 'swipe', ...[x1, y1, x2, y2].map((v, i) => String(Math.round(v * SCALE) + (i % 2 ? bars.top : 0))), String(ms));
+            adb(
+              'shell',
+              'input',
+              'swipe',
+              ...[x1, y1, x2, y2].map((v, i) =>
+                String(Math.round(v * SCALE) + (i % 2 ? bars.top : 0)),
+              ),
+              String(ms),
+            );
             t0 = Date.now();
           } else if (step.wait) {
             await sleep(step.wait);
           } else if (step.shot) {
-            const due = t0 + (step.after ?? 0) * (step.after === undefined ? 1 : options.animationScale) - latency / 2;
+            const due =
+              t0 +
+              (step.after ?? 0) * (step.after === undefined ? 1 : options.animationScale) -
+              latency / 2;
             if (Date.now() < due) await sleep(due - Date.now());
-            if (process.env.PARITY_DEBUG) console.error(`shot ${step.shot} at +${Date.now() - t0} ms`);
+            if (process.env.PARITY_DEBUG)
+              console.error(`shot ${step.shot} at +${Date.now() - t0} ms`);
             const full = decode(screencap());
             shots.set(
               `${c.name}/${width}/${step.shot}`,
-              encode(crop(full, 0, bars.top, full.width, Math.max(1, full.height - bars.top - bars.bottom))),
+              encode(
+                crop(
+                  full,
+                  0,
+                  bars.top,
+                  full.width,
+                  Math.max(1, full.height - bars.top - bars.bottom),
+                ),
+              ),
             );
           }
         }
@@ -346,7 +445,8 @@ async function captureAndroid(cases, apk) {
   } finally {
     adb('shell', 'wm', 'size', 'reset');
     adb('shell', 'wm', 'density', 'reset');
-    for (const [k, v] of saved.scales) adb('shell', 'settings', 'put', 'global', k, v === 'null' ? '1' : v);
+    for (const [k, v] of saved.scales)
+      adb('shell', 'settings', 'put', 'global', k, v === 'null' ? '1' : v);
   }
   return shots;
 }
@@ -369,7 +469,10 @@ function report(webShots, nativeShots, cases) {
     writeFileSync(join(dir, `android-${shot}.png`), native);
     writeFileSync(join(dir, `diff-${shot}.png`), encode(result.image));
     const trim = (i) => crop(i, 0, 0, result.width, result.height);
-    writeFileSync(join(dir, `side-by-side-${shot}.png`), encode(sideBySide([trim(a), trim(b), result.image])));
+    writeFileSync(
+      join(dir, `side-by-side-${shot}.png`),
+      encode(sideBySide([trim(a), trim(b), result.image])),
+    );
     rows.push({
       case: name,
       width: Number(width),
@@ -383,10 +486,22 @@ function report(webShots, nativeShots, cases) {
     });
     // The regions of the case (dp), each compared alone: what a fix is measured on.
     for (const region of regions.get(name) ?? []) {
-      const [x, y, w, h] = [region.x, region.y, region.w, region.h].map((v) => Math.round(v * SCALE));
-      const clip = (i) => crop(i, Math.min(x, i.width - 1), Math.min(y, i.height - 1), Math.min(w, i.width - x), Math.min(h, i.height - y));
+      const [x, y, w, h] = [region.x, region.y, region.w, region.h].map((v) =>
+        Math.round(v * SCALE),
+      );
+      const clip = (i) =>
+        crop(
+          i,
+          Math.min(x, i.width - 1),
+          Math.min(y, i.height - 1),
+          Math.min(w, i.width - x),
+          Math.min(h, i.height - y),
+        );
       const part = compare(clip(a), clip(b), options.tolerance);
-      writeFileSync(join(dir, `side-by-side-${shot}-${region.name}.png`), encode(sideBySide([clip(a), clip(b), part.image])));
+      writeFileSync(
+        join(dir, `side-by-side-${shot}-${region.name}.png`),
+        encode(sideBySide([clip(a), clip(b), part.image])),
+      );
       rows.push({
         case: name,
         width: Number(width),
@@ -423,11 +538,22 @@ log('capturing the web');
 const web = await captureWeb(cases);
 const native = new Map();
 for (const group of groupsOf(cases)) {
-  const apk = options.apk || (options.build ? buildApk(group.members, group.name, group.scope) : join(options.out, group.name, '.bloom/native/android/app/build/outputs/apk/debug/app-debug.apk'));
+  const apk =
+    options.apk ||
+    (options.build
+      ? buildApk(group.members, group.name, group.scope)
+      : join(
+          options.out,
+          group.name,
+          '.bloom/native/android/app/build/outputs/apk/debug/app-debug.apk',
+        ));
   log(`capturing Android: ${group.members.map((c) => c.name).join(', ')}`);
   for (const [key, shot] of await captureAndroid(group.members, apk)) native.set(key, shot);
 }
 const rows = report(web, native, cases);
-for (const r of rows) console.log(`${r.pass ? 'ok  ' : 'OVER'} ${r.case} ${r.width} ${r.shot}: ${r.percent}% differ (mean error ${r.meanError}%)`);
+for (const r of rows)
+  console.log(
+    `${r.pass ? 'ok  ' : 'OVER'} ${r.case} ${r.width} ${r.shot}: ${r.percent}% differ (mean error ${r.meanError}%)`,
+  );
 log(`report: ${join(options.out, 'report.md')}`);
 process.exit(rows.every((r) => r.pass) ? 0 : 1);

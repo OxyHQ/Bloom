@@ -13,11 +13,7 @@
   },
   "native": {
     "wait": 3500,
-    "steps": [
-      { "swipe": [188, 640, 188, 140, 500] },
-      { "wait": 2500 },
-      { "shot": "open" }
-    ]
+    "steps": [{ "swipe": [188, 640, 188, 140, 500] }, { "wait": 2500 }, { "shot": "open" }]
   },
   "regions": [
     { "name": "toolbar", "x": 0, "y": 0, "w": 376, "h": 90 },

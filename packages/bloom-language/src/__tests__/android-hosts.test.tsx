@@ -61,6 +61,9 @@ jest.mock(
   },
   { virtual: true },
 );
+// The lens reaches `expo-blur` through the screen's blur target (`src/blur/blur-target.tsx`, which draws a `BlurTargetView`): the
+// package is absent from the language tests, so its target view is a host name here, as the lens view is.
+jest.mock('expo-blur', () => ({ BlurTargetView: 'BlurTargetView' }), { virtual: true });
 const LENS_MENU = '../../../../src/lens/menu/components';
 jest.mock('../../../../src/lens/menu/components/menu-trigger/menu-trigger', () =>
   jest.requireActual(`${LENS_MENU}/menu-trigger/menu-trigger.android`),

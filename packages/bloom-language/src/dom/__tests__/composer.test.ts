@@ -106,10 +106,17 @@ it('keeps the editor, selection and live actions when the pill opts into focus e
   const [draft, write] = $signal('a draft');
   const accessory = jest.fn();
   const send = jest.fn();
-  const dispose = mount(() => Composer([draft, write], {
-    layout: 'pill', expandOnFocus: true, onSubmit: send,
-    accessoryLabel: 'Tools', onAccessory: accessory,
-  }), document.body);
+  const dispose = mount(
+    () =>
+      Composer([draft, write], {
+        layout: 'pill',
+        expandOnFocus: true,
+        onSubmit: send,
+        accessoryLabel: 'Tools',
+        onAccessory: accessory,
+      }),
+    document.body,
+  );
   try {
     const capsule = document.querySelector('.bl-focus-composer')!;
     const field = capsule.querySelector('textarea')!;
@@ -132,18 +139,23 @@ it('keeps the editor, selection and live actions when the pill opts into focus e
     expect(capsule.querySelector('textarea')).toBe(field);
     expect([field.selectionStart, field.selectionEnd]).toEqual([2, 5]);
     expect(capsule.querySelectorAll('button')).toHaveLength(2);
-  } finally { dispose(); }
+  } finally {
+    dispose();
+  }
 });
 
-it.each([['chat', true], ['pill', false]] as const)(
-  '%s keeps its original layout when expandOnFocus is %s',
-  (layout, expandOnFocus) => {
-    const [draft, write] = $signal('');
-    const dispose = mount(() => Composer([draft, write], {layout, expandOnFocus}), document.body);
-    try { expect(document.querySelector('.bl-focus-composer')).toBeNull(); }
-    finally { dispose(); }
-  },
-);
+it.each([
+  ['chat', true],
+  ['pill', false],
+] as const)('%s keeps its original layout when expandOnFocus is %s', (layout, expandOnFocus) => {
+  const [draft, write] = $signal('');
+  const dispose = mount(() => Composer([draft, write], { layout, expandOnFocus }), document.body);
+  try {
+    expect(document.querySelector('.bl-focus-composer')).toBeNull();
+  } finally {
+    dispose();
+  }
+});
 
 /** The geometry of one message bar: every circular control has one edge, and the capsule beside an
  * outside control is that disc high (`ComposerBar.bloom`, the one source). */
@@ -153,7 +165,7 @@ describe.each(['chat', 'pill'])('the composer bar geometry, %s layout', (layout)
     return [box.width, box.height];
   };
 
-  it('draws the microphone and the send at one size, which is the bar source\'s', async () => {
+  it("draws the microphone and the send at one size, which is the bar source's", async () => {
     const [draft, write] = $signal('');
     const dispose = mount(
       () =>

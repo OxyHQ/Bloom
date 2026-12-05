@@ -121,7 +121,7 @@ type Selection = readonly [Value<string>, (id: string) => unknown];
 /** `TabItem("all", "All").count(3)`: one tab of a `Tabs`: its label, and the count that rides beside it. */
 export function TabItem(id: Value<string>, label: Value<string>): BloomElement {
   const e: BloomElement = el('button', 'bl-tabitem');
-  e.type = 'button';
+  (e as BloomElement & HTMLButtonElement).type = 'button';
   e.setAttribute('role', 'tab');
   const icon = el('span', 'bl-tabitem-icon');
   icon.hidden = true;
@@ -159,7 +159,7 @@ export function TabItem(id: Value<string>, label: Value<string>): BloomElement {
     },
     disabled: (v: Value<boolean> = true) =>
       bind(v, (d) => {
-        e.disabled = !!d;
+        (e as BloomElement & HTMLButtonElement).disabled = !!d;
         e.classList.toggle('bl-disabled', !!d);
       }),
     reorderable: () => {},
@@ -403,8 +403,11 @@ export function SuggestionStack(
         return;
       }
       // Where the CSS snap puts the stage: its top less its scroll margin and the viewport's scroll padding (a toolbar's room).
-      const edge = (parseFloat(getComputedStyle(stage).scrollMarginTop) || 0) + (parseFloat(getComputedStyle(e).scrollPaddingTop) || 0);
-      const stopAt = stage.getBoundingClientRect().top - e.getBoundingClientRect().top + e.scrollTop - edge;
+      const edge =
+        (parseFloat(getComputedStyle(stage).scrollMarginTop) || 0) +
+        (parseFloat(getComputedStyle(e).scrollPaddingTop) || 0);
+      const stopAt =
+        stage.getBoundingClientRect().top - e.getBoundingClientRect().top + e.scrollTop - edge;
       const to = deckWheelTarget(e.scrollTop, event.deltaY, stopAt);
       if (to === null) return;
       event.preventDefault();
@@ -416,7 +419,8 @@ export function SuggestionStack(
       };
       const timer = setTimeout(land, 700);
       e.addEventListener('scrollend', land);
-      const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const reduced =
+        typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
       e.scrollTo({ top: to, behavior: reduced ? ('instant' as ScrollBehavior) : 'smooth' });
     },
     { passive: false },

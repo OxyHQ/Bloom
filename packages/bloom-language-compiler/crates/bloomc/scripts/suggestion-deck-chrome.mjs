@@ -18,9 +18,13 @@ import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const chrome = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const chrome =
+  process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const bloom = process.env.BLOOM ?? 'bloom';
-const playwright = [process.env.PLAYWRIGHT_CORE, join(homedir(), 'Developer/OxyHQ/Gemies/node_modules/playwright-core')]
+const playwright = [
+  process.env.PLAYWRIGHT_CORE,
+  join(homedir(), 'Developer/OxyHQ/Gemies/node_modules/playwright-core'),
+]
   .filter(Boolean)
   .map((path) => {
     try {
@@ -28,7 +32,8 @@ const playwright = [process.env.PLAYWRIGHT_CORE, join(homedir(), 'Developer/OxyH
     } catch {}
   })
   .find(Boolean);
-if (!playwright) throw new Error('playwright-core not found (set PLAYWRIGHT_CORE to its directory)');
+if (!playwright)
+  throw new Error('playwright-core not found (set PLAYWRIGHT_CORE to its directory)');
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
@@ -37,10 +42,18 @@ const check = (ok, what) => {
 
 const root = mkdtempSync(join(tmpdir(), 'suggestion-deck-web-'));
 cpSync(join(here, '../../native/tests/suggestion-deck'), root, { recursive: true });
-const build = spawnSync(bloom, ['build', 'web', '--renderer', 'dom'], { cwd: root, stdio: 'inherit' });
+const build = spawnSync(bloom, ['build', 'web', '--renderer', 'dom'], {
+  cwd: root,
+  stdio: 'inherit',
+});
 if (build.status !== 0) throw new Error('bloom build web failed');
 const dist = join(root, '.bloom/dist/web');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.ttf': 'font/ttf' };
+const types = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.ttf': 'font/ttf',
+};
 const server = await new Promise((done) => {
   const s = createServer((request, response) => {
     const path = join(dist, request.url === '/' ? 'index.html' : request.url.split('?')[0]);
@@ -51,9 +64,16 @@ const server = await new Promise((done) => {
   s.listen(0, () => done(s));
 });
 const url = `http://localhost:${server.address().port}/`;
-const browser = await playwright.chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
+const browser = await playwright.chromium.launch({
+  executablePath: chrome,
+  args: ['--no-sandbox'],
+});
 try {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   const errors = [];
@@ -92,10 +112,27 @@ try {
       };
     });
   }, deck);
-  console.log(`     folded: ${stack.slice(0, 4).map((c) => `[${c.top}..${c.bottom} rim ${c.rimHeight}]`).join(' ')}`);
-  check(stack.slice(0, 3).every((c) => c.rim), 'each of the first three cards draws its own rim');
-  check(stack.slice(0, 3).every((c) => c.rimHeight === '72px'), "folded, the rim is the cover's height");
-  check(new Set(stack.slice(0, 3).map((c) => c.top)).size === 3, `the three cards sit at different heights, so their edges show (${stack.slice(0, 3).map((c) => c.top).join(', ')})`);
+  console.log(
+    `     folded: ${stack
+      .slice(0, 4)
+      .map((c) => `[${c.top}..${c.bottom} rim ${c.rimHeight}]`)
+      .join(' ')}`,
+  );
+  check(
+    stack.slice(0, 3).every((c) => c.rim),
+    'each of the first three cards draws its own rim',
+  );
+  check(
+    stack.slice(0, 3).every((c) => c.rimHeight === '72px'),
+    "folded, the rim is the cover's height",
+  );
+  check(
+    new Set(stack.slice(0, 3).map((c) => c.top)).size === 3,
+    `the three cards sit at different heights, so their edges show (${stack
+      .slice(0, 3)
+      .map((c) => c.top)
+      .join(', ')})`,
+  );
 
   // A card's text: the cover and the detail cross-fade over one stretch, so their opacities add up to one.
   const opacities = [];
@@ -107,13 +144,19 @@ try {
     opacities.push(
       await page.evaluate((s) => {
         const item = document.querySelector(`${s} .bl-suggestion-item`);
-        const summary = Number(getComputedStyle(item.querySelector('.bl-suggestion-summary')).opacity);
-        const detail = Number(getComputedStyle(item.querySelector('.bl-suggestion-detail')).opacity);
+        const summary = Number(
+          getComputedStyle(item.querySelector('.bl-suggestion-summary')).opacity,
+        );
+        const detail = Number(
+          getComputedStyle(item.querySelector('.bl-suggestion-detail')).opacity,
+        );
         return { summary, detail };
       }, deck),
     );
   }
-  console.log(`     cover/detail at 0 20 40 60 80 100 140 200 px: ${opacities.map((o) => `${o.summary.toFixed(2)}/${o.detail.toFixed(2)}`).join(' ')}`);
+  console.log(
+    `     cover/detail at 0 20 40 60 80 100 140 200 px: ${opacities.map((o) => `${o.summary.toFixed(2)}/${o.detail.toFixed(2)}`).join(' ')}`,
+  );
   check(
     opacities.every((o) => Math.abs(o.summary + o.detail - 1) < 0.02),
     'a card keeps its text: its cover and detail opacities add up to one at every point of the opening',
@@ -136,11 +179,20 @@ try {
   async function gesture(name, from, dy, speed, want) {
     await set(from);
     await page.waitForTimeout(200);
-    await cdp.send('Input.synthesizeScrollGesture', { x: 195, y: 500, yDistance: -dy, speed, gestureSourceType: 'touch', preventFling: false });
+    await cdp.send('Input.synthesizeScrollGesture', {
+      x: 195,
+      y: 500,
+      yDistance: -dy,
+      speed,
+      gestureSourceType: 'touch',
+      preventFling: false,
+    });
     await page.waitForTimeout(1500);
     const y = await scrollTop();
     const state = Math.abs(y) < 1 ? 'folded' : y >= stop - 1 ? 'open' : 'BETWEEN';
-    console.log(`     ${name}: from ${from} by ${dy} at ${speed} px/s -> ${y.toFixed(1)} (${state})`);
+    console.log(
+      `     ${name}: from ${from} by ${dy} at ${speed} px/s -> ${y.toFixed(1)} (${state})`,
+    );
     check(state !== 'BETWEEN', `${name}: rests on an end, not between`);
     if (want) check(state === want, `${name}: ends ${want}`);
   }
@@ -165,7 +217,9 @@ try {
     await page.waitForTimeout(1500);
     const y = await scrollTop();
     const state = Math.abs(y) < 1 ? 'folded' : y >= stop - 1 ? 'open' : 'BETWEEN';
-    console.log(`     ${name}: from ${from}, ${deltas.length} deltas of ${deltas[0]} px every ${gap} ms -> ${y.toFixed(1)} (${state})`);
+    console.log(
+      `     ${name}: from ${from}, ${deltas.length} deltas of ${deltas[0]} px every ${gap} ms -> ${y.toFixed(1)} (${state})`,
+    );
     check(state !== 'BETWEEN', `${name}: rests on an end, not between`);
     if (want) check(state === want, `${name}: ends ${want}`);
   }
@@ -183,7 +237,14 @@ try {
   await wheel('wheel inside the open deck', stop + 100, Array(10).fill(60), 30, 'open');
   await set(stop + 200);
   await page.waitForTimeout(200);
-  await cdp.send('Input.synthesizeScrollGesture', { x: 195, y: 500, yDistance: -300, speed: 400, gestureSourceType: 'touch', preventFling: false });
+  await cdp.send('Input.synthesizeScrollGesture', {
+    x: 195,
+    y: 500,
+    yDistance: -300,
+    speed: 400,
+    gestureSourceType: 'touch',
+    preventFling: false,
+  });
   await page.waitForTimeout(1500);
   const free = await scrollTop();
   check(free > stop + 300, `past the stop the cards scroll freely (${free.toFixed(0)} px)`);

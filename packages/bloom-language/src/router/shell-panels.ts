@@ -61,7 +61,10 @@ function panelOf(node: Node, navigator: ReactNode): AppShellPanelDefinition {
     hideBelow: values.hideBelow as AppShellPanelDefinition['hideBelow'],
     appearance: values.panelAppearance as AppShellPanelDefinition['appearance'],
     chrome: values.panelChrome as AppShellPanelDefinition['chrome'],
-    bottomBar: bottomToolbar && 'content' in bottomToolbar ? toElement(bottomToolbar.content as Child) : undefined,
+    bottomBar:
+      bottomToolbar && 'content' in bottomToolbar
+        ? toElement(bottomToolbar.content as Child)
+        : undefined,
   });
 }
 

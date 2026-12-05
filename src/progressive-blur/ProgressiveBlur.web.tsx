@@ -19,7 +19,9 @@ export function ProgressiveBlur({
   blurTarget: _nativeSource,
   ...rest
 }: ProgressiveBlurProps) {
-  useInsertionEffect(() => { adoptStyleSheet('bloom-reading-edge', readingCSS); }, []);
+  useInsertionEffect(() => {
+    adoptStyleSheet('bloom-reading-edge', readingCSS);
+  }, []);
   const reduced = useReducedTransparency();
   if (reduced || intensity <= 0) return null;
   const filter = `blur(${Math.min(intensity, 100) * WEB_BLUR_PER_INTENSITY}px)`;
@@ -31,7 +33,9 @@ export function ProgressiveBlur({
     maskImage: mask,
     WebkitMaskImage: mask,
   };
-  return <View {...rest} {...{ dataSet: { bloomOpticalEdge: direction } }} style={[effect, style]} />;
+  return (
+    <View {...rest} {...{ dataSet: { bloomOpticalEdge: direction } }} style={[effect, style]} />
+  );
 }
 
 ProgressiveBlur.displayName = 'ProgressiveBlur';

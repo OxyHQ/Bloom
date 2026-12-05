@@ -4677,7 +4677,13 @@
         "voiceState",
         "permission"
       ],
-      "params": { "surface": ["boolean?"], "autoGrow": ["boolean"], "expandOnFocus": ["boolean"], "layout": ["composerLayout"], "maxLines": ["number"] }
+      "params": {
+        "surface": ["boolean?"],
+        "autoGrow": ["boolean"],
+        "expandOnFocus": ["boolean"],
+        "layout": ["composerLayout"],
+        "maxLines": ["number"]
+      }
     },
     "composerPill": {
       "constructors": ["ComposerPill"],
@@ -4696,7 +4702,13 @@
         "voiceState",
         "permission"
       ],
-      "params": { "surface": ["boolean?"], "autoGrow": ["boolean"], "expandOnFocus": ["boolean"], "layout": ["composerLayout"], "maxLines": ["number"] }
+      "params": {
+        "surface": ["boolean?"],
+        "autoGrow": ["boolean"],
+        "expandOnFocus": ["boolean"],
+        "layout": ["composerLayout"],
+        "maxLines": ["number"]
+      }
     },
     "composerPanelStatusTab": { "constructors": ["ComposerPanelStatusTab"], "modifiers": [] },
     "suggestionStack": { "constructors": ["SuggestionStack"], "modifiers": [] },

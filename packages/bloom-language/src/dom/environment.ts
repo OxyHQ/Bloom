@@ -25,7 +25,9 @@ export interface EnvironmentKey<T> {
 
 /** The built-in values, set by `.disabled()`, `.controlSize()` and `.buttonStyle()`. */
 export const environmentValues = Object.freeze({
-  inputPlate: Object.freeze({ name: 'inputPlate', defaultValue: 'field' }) as EnvironmentKey<'field' | 'floating' | 'group'>,
+  inputPlate: Object.freeze({ name: 'inputPlate', defaultValue: 'field' }) as EnvironmentKey<
+    'field' | 'floating' | 'group'
+  >,
   disabled: Object.freeze({ name: 'disabled', defaultValue: false }) as EnvironmentKey<boolean>,
   controlSize: Object.freeze({ name: 'controlSize', defaultValue: undefined }) as EnvironmentKey<
     string | undefined

@@ -1,4 +1,8 @@
-import { PROGRESSIVE_EDGE_LENGTH, PROGRESSIVE_EDGE_RADIUS, PROGRESSIVE_EDGE_STOPS } from '../src/design-tokens/progressive-edge';
+import {
+  PROGRESSIVE_EDGE_LENGTH,
+  PROGRESSIVE_EDGE_RADIUS,
+  PROGRESSIVE_EDGE_STOPS,
+} from '../src/design-tokens/progressive-edge';
 
 const positions = PROGRESSIVE_EDGE_STOPS.map(([position]) => position);
 const opacity = PROGRESSIVE_EDGE_STOPS.map(([, alpha]) => alpha);

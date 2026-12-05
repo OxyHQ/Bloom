@@ -8,7 +8,17 @@
 //
 // Not part of `cargo test`: it needs Chrome. The files are the faces Bloom ships (`src/fonts/assets`).
 import { execFile, spawnSync } from 'node:child_process';
-import { copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
@@ -32,7 +42,11 @@ function app(name, fonts) {
   const dir = join(root, name);
   mkdirSync(join(dir, 'Sources/Faces'), { recursive: true });
   mkdirSync(join(dir, 'Resources/Fonts'), { recursive: true });
-  for (const file of ['InterVariable.ttf', 'BlomusModernus-Regular.ttf', 'BlomusModernus-Bold.ttf']) {
+  for (const file of [
+    'InterVariable.ttf',
+    'BlomusModernus-Regular.ttf',
+    'BlomusModernus-Bold.ttf',
+  ]) {
     copyFileSync(join(faces, file), join(dir, 'Resources/Fonts', file));
   }
   const packed = fonts
@@ -50,7 +64,12 @@ function app(name, fonts) {
   if (r.status !== 0) throw new Error(`bloom build web failed for ${name}`);
   return join(dir, '.bloom/dist/web');
 }
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.ttf': 'font/ttf' };
+const types = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.ttf': 'font/ttf',
+};
 function serve(dist) {
   const server = createServer((request, response) => {
     const path = join(dist, request.url === '/' ? 'index.html' : request.url.split('?')[0]);
@@ -65,8 +84,13 @@ async function capture(name, fonts) {
   const file = join(root, `${name}.png`);
   // Asynchronous: this process is the page's server.
   await run(chrome, [
-    '--headless=new', '--disable-gpu', '--hide-scrollbars', '--window-size=420,200', '--virtual-time-budget=3000',
-    `--screenshot=${file}`, `http://localhost:${server.address().port}/`,
+    '--headless=new',
+    '--disable-gpu',
+    '--hide-scrollbars',
+    '--window-size=420,200',
+    '--virtual-time-budget=3000',
+    `--screenshot=${file}`,
+    `http://localhost:${server.address().port}/`,
   ]);
   server.close();
   return decode(readFileSync(file));
@@ -79,7 +103,10 @@ const ink = (image) => {
   for (let y = 12; y < 52; y++) {
     for (let x = 0; x < image.width; x++) {
       const k = (y * image.width + x) * 4;
-      const d = Math.abs(image.data[k] - background[0]) + Math.abs(image.data[k + 1] - background[1]) + Math.abs(image.data[k + 2] - background[2]);
+      const d =
+        Math.abs(image.data[k] - background[0]) +
+        Math.abs(image.data[k + 1] - background[1]) +
+        Math.abs(image.data[k + 2] - background[2]);
       if (d > 120) {
         first = Math.min(first, x);
         last = Math.max(last, x);
@@ -91,7 +118,10 @@ const ink = (image) => {
 const plain = ink(await capture('plain', false));
 const packed = ink(await capture('packed', true));
 console.log(`     headline ink without the fonts ${plain} px wide, with them ${packed} px`);
-check(plain > 0 && packed > 0 && Math.abs(plain - packed) > 8, "the headline is drawn in the packed face (its width is not the browser's)");
+check(
+  plain > 0 && packed > 0 && Math.abs(plain - packed) > 8,
+  "the headline is drawn in the packed face (its width is not the browser's)",
+);
 if (!failures.length) rmSync(root, { recursive: true, force: true });
 else console.log(`kept ${root}`);
 process.exit(failures.length ? 1 : 0);

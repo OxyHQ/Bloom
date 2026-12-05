@@ -2936,7 +2936,10 @@ export class Node {
   onReselect(value: ((name: string) => void) | undefined): Node {
     return this.set('onReselect', value);
   }
-  bottomToolbar(content: Child | SidebarBottomToolbar, options?: ScreenBottomToolbar | SheetFooter): Node {
+  bottomToolbar(
+    content: Child | SidebarBottomToolbar,
+    options?: ScreenBottomToolbar | SheetFooter,
+  ): Node {
     // A sidebar's bottom toolbar of whether it is folded (`.bottomToolbar { collapsed in … }`): a value of its own.
     if (typeof content === 'function') return this.set('collapsedBottomToolbar', content);
     return this.with({ kind: 'bottomToolbar', key: 'bottomToolbar', content, options });
@@ -5063,7 +5066,8 @@ export interface ViewModifiers<Self> extends ViewNode, ScreenModifiers<Self> {
    * (`full`, a pill, by default); `paused` rests it. It rests by itself when the system's animations are off.
    * Drawn by the Kotlin and DOM backends; the React host draws nothing for it (the SDK's `AliaLight` is its own).
    */
-  aliaLight(corner?: CornerToken, paused?: boolean): Self;
+  aliaLight(corner: CornerToken, paused: boolean): Self;
+  aliaLight(corner?: CornerToken): Self;
   /**
    * A variant: while `condition` holds, the modifiers `build` chains onto the
    * view override the values set before this call (`.padding('sm').when('md',

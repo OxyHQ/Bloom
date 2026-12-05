@@ -8,8 +8,13 @@ export function PowerSelector(
   onCommit: () => void,
 ) {
   return PortablePowerSelector({
-    level, onCommit,
-    get labels() { return $v(labels); },
-    get title() { return $v(title); },
+    level,
+    onCommit,
+    get labels() {
+      return $v(labels);
+    },
+    get title() {
+      return $v(title);
+    },
   });
 }

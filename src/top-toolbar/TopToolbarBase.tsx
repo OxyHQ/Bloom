@@ -236,7 +236,7 @@ function useTopToolbar(
     accessory,
     border = 'auto',
     transparent = false,
-    scrim = 'auto',
+    scrim: scrimProp = 'auto',
     scrimFalloff = 'smooth',
     scrimColor,
     scrollY: externalScrollY,
@@ -249,6 +249,8 @@ function useTopToolbar(
   { Button, Surface, ProgressiveBlur }: TopToolbarParts,
 ) {
   const transparentEdge = useScrollEdge() === 'none';
+  // The soft edges are the native renderers': React draws no veil for them.
+  const scrim = scrimProp === 'soft' || scrimProp === 'softToolbar' ? 'none' : scrimProp;
   const embedded = useContext(EmbeddedTopToolbarLayout);
   // Animated styles only arrive from an embedded panel and are only used by the animated host.
   const TopToolbarView = (embedded ? Animated.View : View) as typeof Animated.View;

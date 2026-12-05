@@ -708,13 +708,17 @@ export async function requestUpload(
     const done = () => signal?.removeEventListener('abort', abort);
     onProgress(0);
     xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable && event.total > 0) onProgress(Math.min(1, event.loaded / event.total));
+      if (event.lengthComputable && event.total > 0)
+        onProgress(Math.min(1, event.loaded / event.total));
     };
     xhr.onload = () => {
       done();
       onProgress(1);
       const out: Record<string, string> = {};
-      for (const line of xhr.getAllResponseHeaders().trim().split(/[\r\n]+/)) {
+      for (const line of xhr
+        .getAllResponseHeaders()
+        .trim()
+        .split(/[\r\n]+/)) {
         const at = line.indexOf(':');
         if (at > 0) out[line.slice(0, at).trim().toLowerCase()] = line.slice(at + 1).trim();
       }

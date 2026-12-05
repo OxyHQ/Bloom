@@ -62,7 +62,7 @@ it('parks the hidden native screen and restores its existing draft on the next t
   expect(tree.getByText('Search')).toBeTruthy();
   const { Screen } = jest.requireMock('react-native-screens');
   const screens = tree.UNSAFE_root.findAllByType(Screen);
-  expect(screens[0].props).toMatchObject({
+  expect(screens[0]?.props).toMatchObject({
     activityState: 0,
     shouldFreeze: true,
     freezeOnBlur: true,

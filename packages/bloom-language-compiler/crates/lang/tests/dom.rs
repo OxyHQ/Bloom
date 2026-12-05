@@ -1272,15 +1272,16 @@ fn a_multiline_chat_draft_uses_the_dom_field_binding() {
     assert!(out.code.contains("m$multiline(TextField([draft, setDraft] as const"), "{}", out.code);
 }
 
-/// What a search does not draw on the DOM yet (its collapsing, its tokens) is an error naming it.
+/// What the DOM does not draw yet is an error naming it: the router's screen focus (`.collapsible` on a search is drawn now, so
+/// this no longer uses it).
 #[test]
-fn a_collapsible_search_is_named_on_the_dom() {
-    let source = "public struct Find: View {\n  @State private var q = \"\"\n  var body: some View {\n    Search($q).collapsible()\n  }\n}\n";
+fn the_screen_focus_effect_is_named_on_the_dom() {
+    let source = "public struct Find: View {\n  var body: some View {\n    Text(\"Find\")\n      .onScreenFocus { }\n  }\n}\n";
     let root = package("find", &[("Package.bloom", MANIFEST), ("Sources/Settings/Find.bloom", source)]);
     let out = build(&root, "Sources/Settings/Find.bloom", &dom());
     let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
-    assert!(out.diagnostics[0].message.contains("`.collapsible`"), "{}", out.diagnostics[0].message);
+    assert!(out.diagnostics[0].message.contains("`.onScreenFocus`"), "{}", out.diagnostics[0].message);
 }
 
 #[test]

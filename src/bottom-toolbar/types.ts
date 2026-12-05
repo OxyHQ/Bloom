@@ -29,7 +29,7 @@ export interface BottomToolbarProps {
    * auto follows ScrollMetricsProvider: hidden at the bottom or for short /
    * unmeasured content, fading in over scrollThreshold of remaining content.
    */
-  scrim?: 'auto' | 'always' | 'none';
+  scrim?: 'auto' | 'always' | 'none' | 'soft' | 'softToolbar';
   /** Fade within the bottom edge only, or protect the full measured toolbar (default). */
   scrimExtent?: 'edge' | 'toolbar';
   /** Fade the actual backdrop behind this bottom toolbar instead of painting a colour ramp. */

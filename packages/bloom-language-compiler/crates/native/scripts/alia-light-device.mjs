@@ -19,9 +19,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const serial = process.env.ANDROID_SERIAL;
 if (!serial) throw new Error('name an emulator in ANDROID_SERIAL (never a phone in use)');
 const adbPath = process.env.ADB ?? 'adb';
-const adb = (...argv) => execFileSync(adbPath, ['-s', serial, ...argv], { encoding: 'utf8', maxBuffer: 1 << 26 });
+const adb = (...argv) =>
+  execFileSync(adbPath, ['-s', serial, ...argv], { encoding: 'utf8', maxBuffer: 1 << 26 });
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-const shot = () => decode(execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
+const shot = () =>
+  decode(
+    execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }),
+  );
 
 const dir = mkdtempSync(join(tmpdir(), 'alia-light-'));
 cpSync(join(here, '../tests/alia-light'), dir, { recursive: true });
@@ -30,7 +34,11 @@ const run = (cmd, argv, cwd) => {
   if (r.status !== 0) throw new Error(`${cmd} ${argv.join(' ')} failed`);
 };
 run(process.env.BLOOM ?? 'bloom', ['build', 'android', '--target', 'native', '--generate'], dir);
-run(process.env.GRADLE ?? 'gradle', ['--offline', ':app:assembleDebug', '--console=plain', '-q'], join(dir, '.bloom/native/android'));
+run(
+  process.env.GRADLE ?? 'gradle',
+  ['--offline', ':app:assembleDebug', '--console=plain', '-q'],
+  join(dir, '.bloom/native/android'),
+);
 adb('install', '-r', join(dir, '.bloom/native/android/app/build/outputs/apk/debug/app-debug.apk'));
 
 const failures = [];
@@ -89,7 +97,8 @@ const halo = (image, box, page) => {
   let lit = 0;
   for (let y = box.top - 28; y <= box.bottom + 28; y += 2) {
     for (let x = box.left - 28; x <= box.right + 28; x += 2) {
-      const outside = x < box.left - 8 || x > box.right + 8 || y < box.top - 8 || y > box.bottom + 8;
+      const outside =
+        x < box.left - 8 || x > box.right + 8 || y < box.top - 8 || y > box.bottom + 8;
       if (!outside || x < 0 || y < 0 || x >= image.width || y >= image.height) continue;
       const d = distance(at(image, x, y), page);
       if (d > 12) lit++;
@@ -117,19 +126,27 @@ try {
   const page = at(first, 8, first.height / 2);
   const litHalo = halo(first, lit, page);
   const plainHalo = halo(first, plain, page);
-  console.log(`     halo: lit ${litHalo.lit} px off the page (strongest ${litHalo.most}), twin ${plainHalo.lit} (strongest ${plainHalo.most})`);
+  console.log(
+    `     halo: lit ${litHalo.lit} px off the page (strongest ${litHalo.most}), twin ${plainHalo.lit} (strongest ${plainHalo.most})`,
+  );
   check(litHalo.lit > 60 && litHalo.most > 40, 'the lit pill has a coloured halo past its edge');
   check(plainHalo.lit === 0, 'its twin without the light has none');
 
   await sleep(1000);
   const later = shot();
-  check(differing(first, later, lit, 28) > 80, 'the light travels (the halo differs between captures a second apart)');
+  check(
+    differing(first, later, lit, 28) > 80,
+    'the light travels (the halo differs between captures a second apart)',
+  );
   check(differing(first, later, plain, 28) === 0, 'and only on the lit pill');
 
   // The paused card (a `true` second argument) is where the orbit rests: it does not move while the other does.
   const cardTop = Math.round(lit.bottom + 60);
   const card = { left: 0, right: first.width, top: cardTop, bottom: cardTop + 200 };
-  check(differing(first, later, card, 0) === 0, 'a paused light keeps still while another one travels');
+  check(
+    differing(first, later, card, 0) === 0,
+    'a paused light keeps still while another one travels',
+  );
 
   adb('shell', 'dumpsys', 'gfxinfo', 'so.bloom.light', 'reset');
   await sleep(4000);
@@ -139,9 +156,17 @@ try {
   const p50 = stats.match(/50th percentile: (\d+)ms/)?.[1];
   const p90 = stats.match(/90th percentile: (\d+)ms/)?.[1];
   const p99 = stats.match(/99th percentile: (\d+)ms/)?.[1];
-  console.log(`     ${frames} frames in 4 s (${(frames / 4).toFixed(1)} a second), 50th percentile ${p50} ms, 90th ${p90} ms, 99th ${p99} ms, janky ${janky?.[1]} (${janky?.[2]}%) (an emulator's software renderer)`);
-  check(frames / 4 >= 20 && frames / 4 <= 36, 'the light is redrawn at about 30 frames a second, not at the display\'s rate');
-  check(Number(p90) <= 33, 'and a frame with the light fits the 33 ms of that rate (90th percentile)');
+  console.log(
+    `     ${frames} frames in 4 s (${(frames / 4).toFixed(1)} a second), 50th percentile ${p50} ms, 90th ${p90} ms, 99th ${p99} ms, janky ${janky?.[1]} (${janky?.[2]}%) (an emulator's software renderer)`,
+  );
+  check(
+    frames / 4 >= 20 && frames / 4 <= 36,
+    "the light is redrawn at about 30 frames a second, not at the display's rate",
+  );
+  check(
+    Number(p90) <= 33,
+    'and a frame with the light fits the 33 ms of that rate (90th percentile)',
+  );
 
   // "Remove animations": the light rests, and asks for no frame.
   adb('shell', 'settings', 'put', 'global', 'animator_duration_scale', '0');
@@ -149,15 +174,29 @@ try {
   const still = shot();
   await sleep(2500);
   const stiller = shot();
-  check(differing(still, stiller, lit, 28) === 0, 'the light keeps still while the system\'s animations are off');
+  check(
+    differing(still, stiller, lit, 28) === 0,
+    "the light keeps still while the system's animations are off",
+  );
   check(halo(still, lit, page).lit > 60, 'and is still drawn, at its resting place');
   adb('shell', 'dumpsys', 'gfxinfo', 'so.bloom.light', 'reset');
   await sleep(3000);
-  const idle = Number(adb('shell', 'dumpsys', 'gfxinfo', 'so.bloom.light').match(/Total frames rendered: (\d+)/)?.[1] ?? 0);
+  const idle = Number(
+    adb('shell', 'dumpsys', 'gfxinfo', 'so.bloom.light').match(
+      /Total frames rendered: (\d+)/,
+    )?.[1] ?? 0,
+  );
   console.log(`     ${idle} frames in 3 s with the animations off`);
   check(idle <= 3, 'a resting light costs no frames');
 } finally {
-  adb('shell', 'settings', 'put', 'global', 'animator_duration_scale', saved === 'null' ? '1' : saved);
+  adb(
+    'shell',
+    'settings',
+    'put',
+    'global',
+    'animator_duration_scale',
+    saved === 'null' ? '1' : saved,
+  );
 }
 if (!failures.length) rmSync(dir, { recursive: true, force: true });
 process.exit(failures.length ? 1 : 0);

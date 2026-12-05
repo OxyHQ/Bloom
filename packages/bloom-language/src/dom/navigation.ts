@@ -69,7 +69,10 @@ export function navigateTo(
     const placed = routeHref(href, params);
     // Under a subpath the app is served from (`--base`), an address of the app is under it.
     const base = (globalThis as { __bloomApp?: { base?: string } }).__bloomApp?.base ?? '/';
-    const url = base !== '/' && placed.startsWith('/') && !placed.startsWith('//') ? `${base.replace(/\/$/, '')}${placed}` : placed;
+    const url =
+      base !== '/' && placed.startsWith('/') && !placed.startsWith('//')
+        ? `${base.replace(/\/$/, '')}${placed}`
+        : placed;
     if (options?.replace) location.replace(url);
     else location.assign(url);
   } else

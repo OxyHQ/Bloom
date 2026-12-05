@@ -138,8 +138,22 @@
   pointer-events: none;
 }
 /* A submenu (`Submenu`): its row's chevron at the end, and the level that replaces the menu's rows with a header that returns. */
-.bl-menu-sub > .bl-icon { margin-inline-start: auto; --bl-icon: 16px; color: var(--bl-menu-text2) }
-.bl-menu-subrows[hidden] { display: none }
-.bl-menu-back > .bl-icon { --bl-icon: 16px; margin-inline-end: 4px; color: var(--bl-menu-text2) }
-.bl-menu-back { font-weight: 600 }
-.bl-menu-level > .bl-menu-back { margin-bottom: 4px }
+.bl-menu-sub > .bl-icon {
+  margin-inline-start: auto;
+  --bl-icon: 16px;
+  color: var(--bl-menu-text2);
+}
+.bl-menu-subrows[hidden] {
+  display: none;
+}
+.bl-menu-back > .bl-icon {
+  --bl-icon: 16px;
+  margin-inline-end: 4px;
+  color: var(--bl-menu-text2);
+}
+.bl-menu-back {
+  font-weight: 600;
+}
+.bl-menu-level > .bl-menu-back {
+  margin-bottom: 4px;
+}

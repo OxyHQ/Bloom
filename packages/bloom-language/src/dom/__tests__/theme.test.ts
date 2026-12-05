@@ -67,7 +67,9 @@ describe('a colour preset', () => {
     const view = m$colorPreset(VStack(Text('a')), 'gemies');
     document.getElementById('root')!.appendChild(view);
     await settle();
-    expect(document.documentElement.getAttribute('data-bloom-scope')).toBe(view.getAttribute('data-bloom-scope'));
+    expect(document.documentElement.getAttribute('data-bloom-scope')).toBe(
+      view.getAttribute('data-bloom-scope'),
+    );
   });
 });
 
@@ -76,9 +78,9 @@ describe('a seed', () => {
     const [seed, setSeed] = $signal('#ff5500');
     const view = m$seed(VStack(Text('a')), seed);
     const first = view.getAttribute('data-bloom-scope')!;
-    expect(document.head.querySelector(`style[data-bloom-scope-style="${first}"]`)!.textContent).toContain(
-      '--primary:light-dark(',
-    );
+    expect(
+      document.head.querySelector(`style[data-bloom-scope-style="${first}"]`)!.textContent,
+    ).toContain('--primary:light-dark(');
     setSeed('#0055ff');
     await settle();
     expect(view.getAttribute('data-bloom-scope')).not.toBe(first);

@@ -38,7 +38,7 @@ function setNavigator(value: unknown) {
 }
 
 describe('Permissions', () => {
-  it('opens no settings on the web: a page cannot open a browser\'s site settings', async () => {
+  it("opens no settings on the web: a page cannot open a browser's site settings", async () => {
     await expect(permissionOpenSettings()).resolves.toBeUndefined();
   });
 
@@ -205,7 +205,10 @@ describe('CameraPreview', () => {
     HTMLCanvasElement.prototype.getContext = (() => ({
       drawImage: (_: unknown, ...a: number[]) => drawn.push(a),
     })) as never;
-    HTMLCanvasElement.prototype.toBlob = function (callback: BlobCallback) {
+    HTMLCanvasElement.prototype.toBlob = function (
+      this: HTMLCanvasElement,
+      callback: BlobCallback,
+    ) {
       callback(new Blob([new Uint8Array(this.width)], { type: 'image/jpeg' }));
     } as never;
     const session = cameraSession();

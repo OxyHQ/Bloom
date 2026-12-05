@@ -14,9 +14,7 @@ describe('.haptics()', () => {
   });
 
   it('leaves the person in charge with true, and lets a view inside say otherwise', () => {
-    const renderer = mount(
-      toElement(VStack(VStack(Text('inside')).haptics(false)).haptics(true)),
-    );
+    const renderer = mount(toElement(VStack(VStack(Text('inside')).haptics(false)).haptics(true)));
     expect(hosts(renderer, 'bloom-haptics').map((provider) => provider.props.enabled)).toEqual([
       true,
       false,

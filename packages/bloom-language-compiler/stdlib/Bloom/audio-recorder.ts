@@ -19,7 +19,7 @@ export function recorderSession(maxDurationMs: number): Session {
 /** 0 to 1 from samples (−1 to 1): the RMS as dBFS over a −60 floor. */
 export function levelOfSamples(samples: ArrayLike<number>): number {
   let sum = 0;
-  for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+  for (let i = 0; i < samples.length; i++) sum += samples[i]! * samples[i]!;
   const rms = Math.sqrt(sum / Math.max(1, samples.length));
   if (rms <= 0) return 0;
   return Math.min(1, Math.max(0, (20 * Math.log10(rms) + 60) / 60));
@@ -37,8 +37,15 @@ const teardown = (session: Session) => {
   session.context = undefined;
 };
 
-export async function recorderStart(session: Session, onLevel: (level: number) => void): Promise<void> {
-  const g = globalThis as { navigator?: Navigator; MediaRecorder?: typeof MediaRecorder; AudioContext?: typeof AudioContext };
+export async function recorderStart(
+  session: Session,
+  onLevel: (level: number) => void,
+): Promise<void> {
+  const g = globalThis as {
+    navigator?: Navigator;
+    MediaRecorder?: typeof MediaRecorder;
+    AudioContext?: typeof AudioContext;
+  };
   const devices = g.navigator?.mediaDevices;
   if (!devices?.getUserMedia || !g.MediaRecorder) throw new Error('Bloom: no microphone here');
   teardown(session);
@@ -65,7 +72,11 @@ export async function recorderStart(session: Session, onLevel: (level: number) =
   }
   recorder.start();
   session.startedAt = Date.now();
-  if (session.maxDurationMs > 0) session.limit = setTimeout(() => session.recorder?.state === 'recording' && session.recorder.stop(), session.maxDurationMs);
+  if (session.maxDurationMs > 0)
+    session.limit = setTimeout(
+      () => session.recorder?.state === 'recording' && session.recorder.stop(),
+      session.maxDurationMs,
+    );
 }
 
 /** The clip: its URL, name, size, MIME type and duration in milliseconds. */
@@ -78,14 +89,20 @@ export async function recorderStop(session: Session): Promise<string[]> {
   });
   if (recorder.state !== 'inactive') recorder.stop();
   await ended;
-  const type = (recorder.mimeType || 'audio/webm').split(';')[0];
+  const type = (recorder.mimeType || 'audio/webm').split(';')[0]!;
   session.recorder = undefined;
   teardown(session);
   const blob = new Blob(session.chunks, { type });
   session.chunks = [];
   if (blob.size === 0) throw new Error('nothing was recorded');
   const extension = type === 'audio/mp4' ? 'm4a' : type === 'audio/ogg' ? 'ogg' : 'webm';
-  return [URL.createObjectURL(blob), `recording.${extension}`, String(blob.size), type, String(duration)];
+  return [
+    URL.createObjectURL(blob),
+    `recording.${extension}`,
+    String(blob.size),
+    type,
+    String(duration),
+  ];
 }
 
 export function recorderCancel(session: Session): void {

@@ -90,10 +90,21 @@ export function TypingBubble(label?: Value<string | null | undefined>): BloomEle
 // ---- ImageMessage ---------------------------------------------------------------------------------------
 
 /** `MESSAGE_MEDIA_WIDTH`, `ALBUM_GAP`, `MAX_ALBUM_TILES`, `FRAME_RATIO` and the single photo's bounds of `message-media/shared.ts`. */
-const MEDIA = { width: 260, gap: 2, maxTiles: 10, singleAspect: 1.4, singleMaxHeight: 320, frameRatio: { 1: 0.5, 2: 0.75, 3: 0.94 } as Record<number, number> };
+const MEDIA = {
+  width: 260,
+  gap: 2,
+  maxTiles: 10,
+  singleAspect: 1.4,
+  singleMaxHeight: 320,
+  frameRatio: { 1: 0.5, 2: 0.75, 3: 0.94 } as Record<number, number>,
+};
 
 /** A photo scaled into `maxWidth` by `maxHeight` keeping `aspectRatio` (width over height), both whole (`fitMedia`). */
-export function fitMedia(aspectRatio: number, maxWidth: number, maxHeight: number): { width: number; height: number } {
+export function fitMedia(
+  aspectRatio: number,
+  maxWidth: number,
+  maxHeight: number,
+): { width: number; height: number } {
   const ratio = Number.isFinite(aspectRatio) && aspectRatio > 0 ? aspectRatio : 1;
   let width = maxWidth;
   let height = Math.round(width / ratio);
@@ -127,11 +138,19 @@ export interface AlbumCell {
   readonly width: number;
   readonly height: number;
   /** Which of the frame's four corners this cell holds (only those are round). */
-  readonly corners: readonly [topLeft: boolean, topRight: boolean, bottomRight: boolean, bottomLeft: boolean];
+  readonly corners: readonly [
+    topLeft: boolean,
+    topRight: boolean,
+    bottomRight: boolean,
+    bottomLeft: boolean,
+  ];
 }
 
 /** The album's cells as rectangles that add up to the frame exactly; only the group's four outer corners are round (`albumLayout`). */
-export function albumLayout(count: number, width: number): { cells: AlbumCell[]; width: number; height: number; overflow: number } {
+export function albumLayout(
+  count: number,
+  width: number,
+): { cells: AlbumCell[]; width: number; height: number; overflow: number } {
   const visible = Math.min(Math.max(0, count), MEDIA.maxTiles);
   const overflow = Math.max(0, count - visible);
   const rows = albumRows(visible);
@@ -151,7 +170,12 @@ export function albumLayout(count: number, width: number): { cells: AlbumCell[];
         top,
         width: widths[column]!,
         height: rowHeights[row]!,
-        corners: [row === 0 && column === 0, row === 0 && column === columns - 1, row === rows.length - 1 && column === columns - 1, row === rows.length - 1 && column === 0],
+        corners: [
+          row === 0 && column === 0,
+          row === 0 && column === columns - 1,
+          row === rows.length - 1 && column === columns - 1,
+          row === rows.length - 1 && column === 0,
+        ],
       });
       left += widths[column]! + MEDIA.gap;
     }
@@ -163,7 +187,8 @@ export function albumLayout(count: number, width: number): { cells: AlbumCell[];
 /** An image source as `Image` reads it: an address or path as it is, a bare name the picture the app packs under it. */
 function mediaSource(src: string): string {
   if (/[/:.]/.test(src)) return src;
-  const packed = (globalThis as { __bloomApp?: { resources?: Record<string, string> } }).__bloomApp?.resources;
+  const packed = (globalThis as { __bloomApp?: { resources?: Record<string, string> } }).__bloomApp
+    ?.resources;
   return packed?.[src] ?? src;
 }
 
@@ -173,7 +198,10 @@ function mediaSource(src: string): string {
  * packed grid of an album, ten cells and a "+N" on the last when there are more. The corners are the bubble's: `--bl-media-radius`, none
  * where the bubble clips (`.mediaFit(.bleed)`), concentric with it inset, 16 on its own.
  */
-export function ImageMessage(sources: Value<string | readonly string[]>, aspectRatio?: Value<number | null | undefined>): BloomElement {
+export function ImageMessage(
+  sources: Value<string | readonly string[]>,
+  aspectRatio?: Value<number | null | undefined>,
+): BloomElement {
   const e: BloomElement = el('div', 'bl-media');
   const draw = () => {
     const given = $v(sources);
@@ -181,7 +209,11 @@ export function ImageMessage(sources: Value<string | readonly string[]>, aspectR
     e.replaceChildren();
     if (list.length === 0) return;
     if (list.length === 1) {
-      const fit = fitMedia($v(aspectRatio) ?? MEDIA.singleAspect, MEDIA.width, MEDIA.singleMaxHeight);
+      const fit = fitMedia(
+        $v(aspectRatio) ?? MEDIA.singleAspect,
+        MEDIA.width,
+        MEDIA.singleMaxHeight,
+      );
       e.className = 'bl-media bl-media-single';
       e.style.width = `${fit.width}px`;
       e.style.aspectRatio = `${fit.width} / ${fit.height}`;
@@ -208,7 +240,9 @@ export function ImageMessage(sources: Value<string | readonly string[]>, aspectR
       tile.style.width = `${(cell.width / layout.width) * 100}%`;
       tile.style.height = `${(cell.height / layout.height) * 100}%`;
       const [tl, tr, br, bl] = cell.corners;
-      tile.style.borderRadius = [tl, tr, br, bl].map((round) => (round ? 'var(--bl-media-radius, 16px)' : '0')).join(' ');
+      tile.style.borderRadius = [tl, tr, br, bl]
+        .map((round) => (round ? 'var(--bl-media-radius, 16px)' : '0'))
+        .join(' ');
       tile.setAttribute('role', 'img');
       tile.setAttribute('aria-label', `Photo ${cell.index + 1} of ${list.length}`);
       const img = doc().createElement('img');

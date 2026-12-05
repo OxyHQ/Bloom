@@ -51,7 +51,7 @@ function BottomToolbarComponent({
   bottomInset,
   safeArea,
   position = 'absolute',
-  scrim = 'always',
+  scrim: scrimProp = 'always',
   scrimExtent = 'toolbar',
   edgeEffect = 'scrim',
   scrimColor,
@@ -60,6 +60,8 @@ function BottomToolbarComponent({
   style,
   testID,
 }: BottomToolbarProps) {
+  // The soft edges are the native renderers': React draws no veil for them.
+  const scrim = scrimProp === 'soft' || scrimProp === 'softToolbar' ? 'none' : scrimProp;
   const theme = useTheme();
   const { size: floatingSize } = useFloatingControlMetrics();
   useInsertionEffect(() => {

@@ -8,7 +8,10 @@ type Options = Partial<
 >;
 
 /** What a `ChatComposer`'s options call the standalone composer's `onSubmit` and `onMicrophone`. */
-const CHAT_ALIASES: Readonly<Record<string, string>> = { onSubmit: 'onSend', onMicrophone: 'onMicPress' };
+const CHAT_ALIASES: Readonly<Record<string, string>> = {
+  onSubmit: 'onSend',
+  onMicrophone: 'onMicPress',
+};
 
 /** Bind a public Composer to the standalone view. Only the option that changes invalidates its
  * consumers. The editable textarea keeps its native selection when text and options are updated. */
@@ -17,9 +20,13 @@ export function Composer(
   options?: Value<Options>,
 ): BloomElement {
   const root: BloomElement = el('div', 'bl-composer');
-  root.addEventListener('mousedown', event => {
-    if (event.target instanceof Element && event.target.closest('button') &&
-        root.querySelector('textarea:focus')) event.preventDefault();
+  root.addEventListener('mousedown', (event) => {
+    if (
+      event.target instanceof Element &&
+      event.target.closest('button') &&
+      root.querySelector('textarea:focus')
+    )
+      event.preventDefault();
   });
   type Overrides = { [K in keyof Options]: Value<Options[K]> };
   const [overrides, setOverrides] = $signal<Overrides>({});
@@ -28,7 +35,8 @@ export function Composer(
     if (fromModifier !== undefined) return $v<Options[K]>(fromModifier);
     const given = $v(options) as Record<string, unknown> | undefined;
     // A `ChatComposer`'s handlers are named `onSend` and `onMicPress` (`portable_composer::canonical`).
-    return (given?.[key] ?? (CHAT_ALIASES[key] === undefined ? undefined : given?.[CHAT_ALIASES[key]!])) as Options[K];
+    return (given?.[key] ??
+      (CHAT_ALIASES[key] === undefined ? undefined : given?.[CHAT_ALIASES[key]!])) as Options[K];
   }
   const override = <K extends keyof Options>(key: K, value: Value<Options[K]>) => {
     setOverrides({ ...overrides(), [key]: value });
@@ -49,7 +57,9 @@ export function Composer(
       get layout() {
         return read('layout') ?? 'chat';
       },
-      get expandOnFocus() { return read('expandOnFocus') ?? false; },
+      get expandOnFocus() {
+        return read('expandOnFocus') ?? false;
+      },
       get maxLines() {
         return read('maxLines') ?? 8;
       },
@@ -62,9 +72,15 @@ export function Composer(
       sendLabel: 'Send message',
       stopLabel: 'Stop generating',
       microphoneLabel: 'Voice message',
-      get onMicrophone() { return read('onMicrophone'); },
-      get accessoryLabel() { return read('accessoryLabel') ?? ''; },
-      get onAccessory() { return read('onAccessory'); },
+      get onMicrophone() {
+        return read('onMicrophone');
+      },
+      get accessoryLabel() {
+        return read('accessoryLabel') ?? '';
+      },
+      get onAccessory() {
+        return read('onAccessory');
+      },
       get disabled() {
         return read('disabled') ?? false;
       },
@@ -77,11 +93,30 @@ export function Composer(
       get onStop() {
         return read('onStop');
       },
-      get leading() { return read('leading'); },
-      get modeControl() { return read('modeControl'); },
-      get compactModeControl() { return read('compactModeControl'); },
-      get trailing() { return read('trailing'); },
-      get emptyAction() { return read('emptyAction'); },
+      get leading() {
+        return read('leading');
+      },
+      get modeControl() {
+        return read('modeControl');
+      },
+      get compactModeControl() {
+        return read('compactModeControl');
+      },
+      get trailing() {
+        return read('trailing');
+      },
+      get emptyAction() {
+        return read('emptyAction');
+      },
+      get above() {
+        return read('above');
+      },
+      get outside() {
+        return read('outside');
+      },
+      get recordingRow() {
+        return read('recordingRow');
+      },
     }),
   );
   return root;
@@ -92,7 +127,12 @@ export const ChatComposer = Composer;
 
 /** A single editor, accessory and submit slot. CSS owns the interruptible layout animation.
  * Only the intrinsic action geometry is observed, which also covers font scaling and Stop. */
-export function ComposerFocusLayout(editor: Child, accessory: Child, action: Child, collapsed?: Child): BloomElement {
+export function ComposerFocusLayout(
+  editor: Child,
+  accessory: Child,
+  action: Child,
+  collapsed?: Child,
+): BloomElement {
   // Padding belongs outside the positioning box, including beside the anchored action.
   const surface = el('div', 'bl-focus-composer-surface');
   const root = el('div', 'bl-focus-composer');
@@ -110,22 +150,28 @@ export function ComposerFocusLayout(editor: Child, accessory: Child, action: Chi
   // control (the accessory) fades in after it.
   if (collapsed !== undefined) {
     const start = el('div', 'bl-focus-composer-start');
-    start.style.cssText = 'position:absolute;inset-inline-start:0;inset-block-end:0;display:flex;align-items:center';
+    start.style.cssText =
+      'position:absolute;inset-inline-start:0;inset-block-end:0;display:flex;align-items:center';
     toolbar.style.paddingInlineStart = 'calc(var(--bl-composer-start-width, 0px) + 6px)';
-    field.style.transition = 'padding-inline-start 200ms ease-out, padding-inline-end 200ms ease-out';
+    field.style.transition =
+      'padding-inline-start 200ms ease-out, padding-inline-end 200ms ease-out';
     insert(start, collapsed);
     root.append(start);
     const open = (focused: boolean) => {
-      field.style.paddingInlineStart = focused ? '0px' : 'calc(var(--bl-composer-start-width, 0px) + 10px)';
+      field.style.paddingInlineStart = focused
+        ? '0px'
+        : 'calc(var(--bl-composer-start-width, 0px) + 10px)';
     };
     open(false);
     root.addEventListener('focusin', () => open(true));
-    root.addEventListener('focusout', event => {
-      if (!(event.relatedTarget instanceof globalThis.Node) || !root.contains(event.relatedTarget)) open(false);
+    root.addEventListener('focusout', (event) => {
+      if (!(event.relatedTarget instanceof globalThis.Node) || !root.contains(event.relatedTarget))
+        open(false);
     });
     if (typeof ResizeObserver !== 'undefined') {
       const size = new ResizeObserver(([entry]) => {
-        if (entry) root.style.setProperty('--bl-composer-start-width', entry.contentRect.width + 'px');
+        if (entry)
+          root.style.setProperty('--bl-composer-start-width', entry.contentRect.width + 'px');
       });
       size.observe(start);
       onCleanup(() => size.disconnect());
@@ -133,9 +179,12 @@ export function ComposerFocusLayout(editor: Child, accessory: Child, action: Chi
   }
   // The fading row stops accepting keyboard or accessibility focus as soon as focus leaves.
   reveal.inert = true;
-  root.addEventListener('focusin', () => { reveal.inert = false; });
-  root.addEventListener('focusout', event => {
-    if (!(event.relatedTarget instanceof globalThis.Node) || !root.contains(event.relatedTarget)) reveal.inert = true;
+  root.addEventListener('focusin', () => {
+    reveal.inert = false;
+  });
+  root.addEventListener('focusout', (event) => {
+    if (!(event.relatedTarget instanceof globalThis.Node) || !root.contains(event.relatedTarget))
+      reveal.inert = true;
   });
   clip.append(toolbar);
   reveal.append(clip);

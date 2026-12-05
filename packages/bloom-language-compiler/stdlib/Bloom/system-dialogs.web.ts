@@ -134,6 +134,9 @@ export function dialogConfirm(
 }
 
 /** `alert(title:message:)`: resolves when the alert closes. */
-export async function dialogAlert(title: string, message: string | null | undefined): Promise<void> {
+export async function dialogAlert(
+  title: string,
+  message: string | null | undefined,
+): Promise<void> {
   await ask(title, message, [{ label: 'OK', result: true, primary: true }], true, 0);
 }

@@ -41,6 +41,7 @@ impl Availability {
             Diagnostic::warning("B0951", span, message)
         }
         .label(format!("{what} by its declaration's `@available`"))
+        .help(format!("stop using `{shown}`, or write what its declaration's `@available` points to instead"))
         .spec("13-diagnostics");
         // The name written at `span` becomes `renamed`: a type's path, or a member's own name.
         if let Some(renamed) = &self.renamed {

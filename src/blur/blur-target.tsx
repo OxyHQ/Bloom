@@ -163,11 +163,12 @@ export function useMountedBlurTarget(region: 'screen' | 'window' = 'window'): {
     attach,
     target,
     readingKey,
-    Host: readingKey && AppleReadingContent
-      ? AppleReadingContent
-      : isAndroid() && (region === 'window' || !AndroidSiblingBlur)
-        ? BlurTargetView
-        : (AndroidReadingContent ?? View),
+    Host:
+      readingKey && AppleReadingContent
+        ? AppleReadingContent
+        : isAndroid() && (region === 'window' || !AndroidSiblingBlur)
+          ? BlurTargetView
+          : (AndroidReadingContent ?? View),
   };
 }
 

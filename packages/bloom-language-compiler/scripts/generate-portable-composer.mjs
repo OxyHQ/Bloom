@@ -58,7 +58,10 @@ async function generate(source, file, stem, shared = []) {
     siblings(text)
       .replaceAll('"@oxy.so/bloom-language/dom"', '"./index"')
       .replaceAll('"@oxy.so/bloom-language/dom/glyphs"', '"./glyphs.generated"');
-  for (const [name, from, to] of [[file, source, stem], ...shared.map((o) => [o.file, o.source, o.stem])]) {
+  for (const [name, from, to] of [
+    [file, source, stem],
+    ...shared.map((o) => [o.file, o.source, o.stem]),
+  ]) {
     const text = await readFile(join(output, `Sources/Composer/${name}.ts`), 'utf8');
     await install(
       `packages/bloom-language/src/dom/${to}.generated.ts`,
@@ -94,10 +97,23 @@ async function generate(source, file, stem, shared = []) {
   await rm(module, { recursive: true });
 }
 try {
-  await generate('packages/bloom-ui/Sources/ChatComposer/PortableComposer.bloom', 'PortableComposer', 'portable-composer', [
-    { source: 'packages/bloom-ui/Sources/ChatComposer/ComposerBar.bloom', file: 'ComposerBar', stem: 'composer-bar' },
-  ]);
-  await generate('packages/bloom-ui/Sources/PowerSelector/PowerSelector.bloom', 'PowerSelector', 'power-selector');
+  await generate(
+    'packages/bloom-ui/Sources/ChatComposer/PortableComposer.bloom',
+    'PortableComposer',
+    'portable-composer',
+    [
+      {
+        source: 'packages/bloom-ui/Sources/ChatComposer/ComposerBar.bloom',
+        file: 'ComposerBar',
+        stem: 'composer-bar',
+      },
+    ],
+  );
+  await generate(
+    'packages/bloom-ui/Sources/PowerSelector/PowerSelector.bloom',
+    'PowerSelector',
+    'power-selector',
+  );
 } finally {
   await rm(stage, { recursive: true, force: true });
 }

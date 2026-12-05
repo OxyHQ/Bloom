@@ -22,7 +22,8 @@ test('identical images differ nowhere, and a patch is counted by its area', () =
   const a = solid(10, 10, [100, 100, 100]);
   assert.equal(compare(a, solid(10, 10, [100, 100, 100])).percent, 0);
   const b = solid(10, 10, [100, 100, 100]);
-  for (let y = 0; y < 5; y++) for (let x = 0; x < 10; x++) b.data.set([255, 0, 0, 255], (y * 10 + x) * 4);
+  for (let y = 0; y < 5; y++)
+    for (let x = 0; x < 10; x++) b.data.set([255, 0, 0, 255], (y * 10 + x) * 4);
   assert.equal(compare(a, b).percent, 50);
   // A shade under the tolerance is not a difference.
   assert.equal(compare(a, solid(10, 10, [110, 100, 100]), 24).percent, 0);

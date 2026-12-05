@@ -4,14 +4,13 @@
   "widths": [390],
   "height": 844,
   "scheme": "dark",
-  "web": { "image": "/Users/nate/Documents/Codex/2026-12-03/v/outputs/gemies-menu-web-gemies.png", "scale": 2 },
+  "web": {
+    "image": "/Users/nate/Documents/Codex/2026-12-03/v/outputs/gemies-menu-web-gemies.png",
+    "scale": 2
+  },
   "native": {
     "wait": 3500,
-    "steps": [
-      { "tap": [26, 830] },
-      { "wait": 2500 },
-      { "shot": "rest" }
-    ]
+    "steps": [{ "tap": [26, 830] }, { "wait": 2500 }, { "shot": "rest" }]
   },
   "regions": [
     { "name": "panel", "x": 12, "y": 520, "w": 366, "h": 270 },

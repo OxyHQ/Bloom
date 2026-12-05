@@ -7,7 +7,11 @@
 // Pure functions over `{ width, height, data }` RGBA images (`scripts/visual-parity/png.mjs`), so they run in `node --test` with no device.
 
 /** The vertical shift (px) that carries `a`'s content onto `b`'s: `a(x, y) = b(x, y - shift)`; the least mean squared luminance error. */
-export function findShift(a, b, { minShift = 50, maxShift = 1000, top = 420, bottom = 1900, left = 60, right = 800 } = {}) {
+export function findShift(
+  a,
+  b,
+  { minShift = 50, maxShift = 1000, top = 420, bottom = 1900, left = 60, right = 800 } = {},
+) {
   const lum = (im, x, y) => {
     const k = (y * im.width + x) * 4;
     return 0.299 * im.data[k] + 0.587 * im.data[k + 1] + 0.114 * im.data[k + 2];
@@ -34,21 +38,24 @@ export function gaussian(channel, width, height, sigma) {
   const radius = Math.ceil(sigma * 3.5);
   const kernel = new Float32Array(2 * radius + 1);
   let sum = 0;
-  for (let i = -radius; i <= radius; i++) sum += kernel[i + radius] = Math.exp(-(i * i) / (2 * sigma * sigma));
+  for (let i = -radius; i <= radius; i++)
+    sum += kernel[i + radius] = Math.exp(-(i * i) / (2 * sigma * sigma));
   for (let i = 0; i < kernel.length; i++) kernel[i] /= sum;
   const across = new Float32Array(width * height);
   const out = new Float32Array(width * height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       let v = 0;
-      for (let i = -radius; i <= radius; i++) v += kernel[i + radius] * channel[y * width + Math.min(width - 1, Math.max(0, x + i))];
+      for (let i = -radius; i <= radius; i++)
+        v += kernel[i + radius] * channel[y * width + Math.min(width - 1, Math.max(0, x + i))];
       across[y * width + x] = v;
     }
   }
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       let v = 0;
-      for (let i = -radius; i <= radius; i++) v += kernel[i + radius] * across[Math.min(height - 1, Math.max(0, y + i)) * width + x];
+      for (let i = -radius; i <= radius; i++)
+        v += kernel[i + radius] * across[Math.min(height - 1, Math.max(0, y + i)) * width + x];
       out[y * width + x] = v;
     }
   }
@@ -61,7 +68,13 @@ export function gaussian(channel, width, height, sigma) {
  * shows as an offset other than 0); `channels` are the colour channels it fits (a content whose colour is one channel needs just that one).
  * @returns {{ sigma: number, error: number, offset: number, gains: number[], offsets: number[], curve: [number, number][] }}
  */
-export function fitFrost(a, b, shift, region, { sigmas = range(0, 24, 0.5), offsets = [0], pad = 70, channels = [0, 1, 2] } = {}) {
+export function fitFrost(
+  a,
+  b,
+  shift,
+  region,
+  { sigmas = range(0, 24, 0.5), offsets = [0], pad = 70, channels = [0, 1, 2] } = {},
+) {
   const { x0, y0, x1, y1 } = region;
   const sx0 = x0 - pad;
   const sy0 = y0 - shift - pad - Math.max(...offsets.map(Math.abs));
@@ -70,7 +83,9 @@ export function fitFrost(a, b, shift, region, { sigmas = range(0, 24, 0.5), offs
   const sharp = [0, 1, 2].map((c) => {
     if (!channels.includes(c)) return null;
     const plane = new Float32Array(sw * sh);
-    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) plane[y * sw + x] = b.data[((sy0 + y) * b.width + sx0 + x) * 4 + c];
+    for (let y = 0; y < sh; y++)
+      for (let x = 0; x < sw; x++)
+        plane[y * sw + x] = b.data[((sy0 + y) * b.width + sx0 + x) * 4 + c];
     return plane;
   });
   const margin = Math.max(...offsets.map(Math.abs));
@@ -85,12 +100,20 @@ export function fitFrost(a, b, shift, region, { sigmas = range(0, 24, 0.5), offs
       const gains = [];
       const offs = [];
       for (const c of channels) {
-        let sg = 0, sb = 0, sgg = 0, sgb = 0, m = 0;
+        let sg = 0,
+          sb = 0,
+          sgg = 0,
+          sgb = 0,
+          m = 0;
         for (let y = y0; y < y1; y++) {
           for (let x = x0; x < x1; x++) {
             const g = blurred[c][(y - y0 + pad + margin + offset) * sw + (x - x0 + pad)];
             const f = a.data[(y * a.width + x) * 4 + c];
-            sg += g; sb += f; sgg += g * g; sgb += g * f; m++;
+            sg += g;
+            sb += f;
+            sgg += g * g;
+            sgb += g * f;
+            m++;
           }
         }
         const denominator = m * sgg - sg * sg;
@@ -99,7 +122,10 @@ export function fitFrost(a, b, shift, region, { sigmas = range(0, 24, 0.5), offs
         let e = 0;
         for (let y = y0; y < y1; y++) {
           for (let x = x0; x < x1; x++) {
-            const d = gain * blurred[c][(y - y0 + pad + margin + offset) * sw + (x - x0 + pad)] + off - a.data[(y * a.width + x) * 4 + c];
+            const d =
+              gain * blurred[c][(y - y0 + pad + margin + offset) * sw + (x - x0 + pad)] +
+              off -
+              a.data[(y * a.width + x) * 4 + c];
             e += d * d;
           }
         }
@@ -109,7 +135,8 @@ export function fitFrost(a, b, shift, region, { sigmas = range(0, 24, 0.5), offs
         offs[c] = off;
       }
       const rms = Math.sqrt(error / count);
-      if (!bestHere || rms < bestHere.error) bestHere = { sigma, error: rms, offset, gains, offsets: offs };
+      if (!bestHere || rms < bestHere.error)
+        bestHere = { sigma, error: rms, offset, gains, offsets: offs };
     }
     curve.push([sigma, bestHere.error]);
     if (!best || bestHere.error < best.error) best = bestHere;
@@ -153,11 +180,16 @@ export function frostedReference(b, shift, region, { sigma, gains, offsets }, pa
   for (let c = 0; c < 3; c++) {
     if (gains[c] === undefined) continue;
     const plane = new Float32Array(sw * sh);
-    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) plane[y * sw + x] = b.data[((sy0 + y) * b.width + sx0 + x) * 4 + c];
+    for (let y = 0; y < sh; y++)
+      for (let x = 0; x < sw; x++)
+        plane[y * sw + x] = b.data[((sy0 + y) * b.width + sx0 + x) * 4 + c];
     const blurred = gaussian(plane, sw, sh, sigma);
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
-        out.data[(y * width + x) * 4 + c] = Math.max(0, Math.min(255, Math.round(gains[c] * blurred[(y + pad) * sw + x + pad] + offsets[c])));
+        out.data[(y * width + x) * 4 + c] = Math.max(
+          0,
+          Math.min(255, Math.round(gains[c] * blurred[(y + pad) * sw + x + pad] + offsets[c])),
+        );
       }
     }
   }

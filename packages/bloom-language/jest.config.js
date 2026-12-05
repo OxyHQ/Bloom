@@ -6,7 +6,10 @@ module.exports = {
     // The colour engine's and the Markdown parsers' bundles (`*.generated.js`) are ES modules.
     '(paint-engine|markdown-parser)\\.generated\\.js$': [
       'ts-jest',
-      { tsconfig: { allowJs: true, module: 'commonjs', esModuleInterop: true, skipLibCheck: true }, diagnostics: false },
+      {
+        tsconfig: { allowJs: true, module: 'commonjs', esModuleInterop: true, skipLibCheck: true },
+        diagnostics: false,
+      },
     ],
     '^.+\\.tsx?$': [
       'ts-jest',

@@ -7,7 +7,5 @@
   "preset": "gemies",
   "web": { "image": "ask-alia-reference.png", "scale": 1.846 },
   "native": { "wait": 3000 },
-  "regions": [
-    { "name": "launcher", "x": 200, "y": 60, "w": 190, "h": 80 }
-  ]
+  "regions": [{ "name": "launcher", "x": 200, "y": 60, "w": 190, "h": 80 }]
 }

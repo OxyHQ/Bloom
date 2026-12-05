@@ -50,8 +50,14 @@ describe('requestStream', () => {
   it('hands each chunk over while the request is open, a character never split', async () => {
     const arrivals: { at: number; text: string }[] = [];
     const started = Date.now();
-    const reply = await requestStream('GET', `${base}/slow`, {}, undefined, undefined, 5000, (text) =>
-      arrivals.push({ at: Date.now() - started, text }),
+    const reply = await requestStream(
+      'GET',
+      `${base}/slow`,
+      {},
+      undefined,
+      undefined,
+      5000,
+      (text) => arrivals.push({ at: Date.now() - started, text }),
     );
     expect(reply.status).toBe(200);
     expect(reply.text).toBe('');
@@ -63,8 +69,14 @@ describe('requestStream', () => {
 
   it('reads the body of a failing status whole and calls no chunk', async () => {
     const chunks: string[] = [];
-    const reply = await requestStream('GET', `${base}/missing`, {}, undefined, undefined, 5000, (t) =>
-      chunks.push(t),
+    const reply = await requestStream(
+      'GET',
+      `${base}/missing`,
+      {},
+      undefined,
+      undefined,
+      5000,
+      (t) => chunks.push(t),
     );
     expect(reply).toMatchObject({ status: 404, text: '{"error":"nope"}' });
     expect(chunks).toEqual([]);
@@ -76,8 +88,14 @@ describe('requestStream', () => {
     const first = new Promise<void>((resolve) => {
       started = resolve;
     });
-    const call = requestStream('GET', `${base}/endless`, {}, undefined, controller.signal, 5000, () =>
-      started(),
+    const call = requestStream(
+      'GET',
+      `${base}/endless`,
+      {},
+      undefined,
+      controller.signal,
+      5000,
+      () => started(),
     );
     await first;
     controller.abort();

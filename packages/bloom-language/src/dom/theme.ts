@@ -54,14 +54,23 @@ function scopeOf(key: string, palette: Palette): string {
     );
   const parts = (button?: { style: string; tone: string }) =>
     domStyleParts(
-      { spec: DOM_PAINT_SPEC as never, theme: palette.theme, active: { mode: 'system', root, button } },
+      {
+        spec: DOM_PAINT_SPEC as never,
+        theme: palette.theme,
+        active: { mode: 'system', root, button },
+      },
       engine as never,
     );
   const css = [
     // The variables per mode, as the page's `:root` carries them.
-    scopedModes(modeRules((r) => r, variables), root),
+    scopedModes(
+      modeRules((r) => r, variables),
+      root,
+    ),
     ...parts(),
-    ...DOM_PAINT_SPEC.buttonStyle.flatMap((style) => DOM_PAINT_SPEC.tone.flatMap((tone) => parts({ style, tone }))),
+    ...DOM_PAINT_SPEC.buttonStyle.flatMap((style) =>
+      DOM_PAINT_SPEC.tone.flatMap((tone) => parts({ style, tone })),
+    ),
   ].join('\n');
   const style = doc.createElement('style');
   style.setAttribute('data-bloom-scope-style', name);

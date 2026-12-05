@@ -59,8 +59,10 @@ export type TopToolbarBorder = 'auto' | 'always' | 'none';
  * A photo, explicit colour or linear ramp uses a scroll-linked tint. `always`
  * paints it at rest — for a top toolbar that is born over a photograph. `none`
  * removes it, which leaves the islands to carry legibility on their own.
+ * `soft` and `softToolbar` are the native renderers' soft scroll edge (the content itself fades under the
+ * toolbar, no veil): React draws no veil for them, as `none`.
  */
-export type TopToolbarScrim = 'auto' | 'always' | 'none';
+export type TopToolbarScrim = 'auto' | 'always' | 'none' | 'soft' | 'softToolbar';
 
 /**
  * When the title is visible.

@@ -1881,22 +1881,6 @@ type tokensChartCardChecks = [
   Expect<"tokensChartCard.activeTint(color)", Ok<At<View<'TokensChartCard'>['activeTint'], '0'>, S['color'] | AtOpacity>>,
 ];
 
-type powerSelectorChecks = [
-  Expect<'powerSelector: the universal modifiers', Universal<View<'PowerSelector'>>>,
-];
-
-type keyboardOverlayChecks = [
-  Expect<'keyboardOverlay: the universal modifiers', Universal<View<'KeyboardOverlay'>>>,
-];
-
-type detentTrackChecks = [
-  Expect<'detentTrack: the universal modifiers', Universal<View<'DetentTrack'>>>,
-];
-
-type composerFocusLayoutChecks = [
-  Expect<'composerFocusLayout: the universal modifiers', Universal<View<'ComposerFocusLayout'>>>,
-];
-
 type composerPanelChecks = [
   Expect<'composerPanel: the universal modifiers', Universal<View<'ComposerPanel'>, "disabled">>,
 ];

@@ -16,13 +16,20 @@ export function decode(buffer) {
     const type = buffer.toString('latin1', at + 4, at + 8);
     const body = buffer.subarray(at + 8, at + 8 + length);
     if (type === 'IHDR') {
-      header = { width: body.readUInt32BE(0), height: body.readUInt32BE(4), depth: body[8], color: body[9], interlace: body[12] };
+      header = {
+        width: body.readUInt32BE(0),
+        height: body.readUInt32BE(4),
+        depth: body[8],
+        color: body[9],
+        interlace: body[12],
+      };
     } else if (type === 'PLTE') palette = body;
     else if (type === 'IDAT') idat.push(body);
     else if (type === 'IEND') break;
     at += 12 + length;
   }
-  if (!header || header.depth !== 8 || header.interlace !== 0) throw new Error('only 8-bit, not interlaced PNGs');
+  if (!header || header.depth !== 8 || header.interlace !== 0)
+    throw new Error('only 8-bit, not interlaced PNGs');
   const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[header.color];
   if (!channels) throw new Error(`PNG colour type ${header.color}`);
   const stride = header.width * channels;
@@ -57,7 +64,8 @@ export function decode(buffer) {
     else if (header.color === 2) data.set([rows[s], rows[s + 1], rows[s + 2], 255], o);
     else if (header.color === 0) data.set([rows[s], rows[s], rows[s], 255], o);
     else if (header.color === 4) data.set([rows[s], rows[s], rows[s], rows[s + 1]], o);
-    else data.set([palette[rows[s] * 3], palette[rows[s] * 3 + 1], palette[rows[s] * 3 + 2], 255], o);
+    else
+      data.set([palette[rows[s] * 3], palette[rows[s] * 3 + 1], palette[rows[s] * 3 + 2], 255], o);
   }
   return { width: header.width, height: header.height, data };
 }
@@ -89,9 +97,17 @@ export function encode({ width, height, data }) {
   const raw = Buffer.alloc((width * 4 + 1) * height);
   for (let y = 0; y < height; y++) {
     raw[y * (width * 4 + 1)] = 0;
-    Buffer.from(data.buffer, data.byteOffset + y * width * 4, width * 4).copy(raw, y * (width * 4 + 1) + 1);
+    Buffer.from(data.buffer, data.byteOffset + y * width * 4, width * 4).copy(
+      raw,
+      y * (width * 4 + 1) + 1,
+    );
   }
-  return Buffer.concat([SIGNATURE, chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  return Buffer.concat([
+    SIGNATURE,
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
 }
 
 export function crop(image, x, y, width, height) {
@@ -130,7 +146,10 @@ export function compare(a, b, tolerance = 24) {
       } else {
         // What agrees, faded, so what does not stands out over it.
         const grey = Math.round(a.data[i] * 0.3 + a.data[i + 1] * 0.59 + a.data[i + 2] * 0.11);
-        diff.set([255 - (255 - grey) * 0.25, 255 - (255 - grey) * 0.25, 255 - (255 - grey) * 0.25, 255], o);
+        diff.set(
+          [255 - (255 - grey) * 0.25, 255 - (255 - grey) * 0.25, 255 - (255 - grey) * 0.25, 255],
+          o,
+        );
       }
     }
   }
@@ -152,7 +171,10 @@ export function sideBySide(images, gutter = 8) {
   let x0 = 0;
   for (const image of images) {
     for (let y = 0; y < image.height; y++) {
-      data.set(image.data.subarray(y * image.width * 4, (y + 1) * image.width * 4), (y * width + x0) * 4);
+      data.set(
+        image.data.subarray(y * image.width * 4, (y + 1) * image.width * 4),
+        (y * width + x0) * 4,
+      );
     }
     x0 += image.width + gutter;
   }
@@ -176,8 +198,12 @@ export function resize(image, width, height) {
       const x1 = Math.min(image.width - 1, x0 + 1);
       const wx = fx - x0;
       for (let c = 0; c < 4; c++) {
-        const top = image.data[(y0 * image.width + x0) * 4 + c] * (1 - wx) + image.data[(y0 * image.width + x1) * 4 + c] * wx;
-        const bottom = image.data[(y1 * image.width + x0) * 4 + c] * (1 - wx) + image.data[(y1 * image.width + x1) * 4 + c] * wx;
+        const top =
+          image.data[(y0 * image.width + x0) * 4 + c] * (1 - wx) +
+          image.data[(y0 * image.width + x1) * 4 + c] * wx;
+        const bottom =
+          image.data[(y1 * image.width + x0) * 4 + c] * (1 - wx) +
+          image.data[(y1 * image.width + x1) * 4 + c] * wx;
         data[(y * width + x) * 4 + c] = Math.round(top * (1 - wy) + bottom * wy);
       }
     }

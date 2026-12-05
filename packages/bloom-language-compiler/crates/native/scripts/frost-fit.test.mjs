@@ -13,7 +13,8 @@ function page() {
   while (y < H) {
     const h = 7 + ((k * 37) % 11);
     const on = k % 2 === 0;
-    for (let yy = y; yy < Math.min(H, y + h); yy++) for (let x = 0; x < W; x++) image.data.set([20, on ? 250 : 20, 0, 255], (yy * W + x) * 4);
+    for (let yy = y; yy < Math.min(H, y + h); yy++)
+      for (let x = 0; x < W; x++) image.data.set([20, on ? 250 : 20, 0, 255], (yy * W + x) * 4);
     y += h;
     k++;
   }
@@ -25,20 +26,30 @@ function withPill(scene, rows, sigma, gain, offset) {
   const plane = new Float32Array(W * H);
   for (let i = 0; i < W * H; i++) plane[i] = scene.data[i * 4 + 1];
   const blurred = gaussian(plane, W, H, sigma);
-  for (let y = rows[0]; y < rows[1]; y++) for (let x = 0; x < W; x++) out.data[(y * W + x) * 4 + 1] = Math.round(gain * blurred[y * W + x] + offset);
+  for (let y = rows[0]; y < rows[1]; y++)
+    for (let x = 0; x < W; x++)
+      out.data[(y * W + x) * 4 + 1] = Math.round(gain * blurred[y * W + x] + offset);
   return out;
 }
 /** `scene` moved up by `by` px: the page after a scroll. */
 function scrolled(scene, by) {
   const out = { ...scene, data: new Uint8Array(scene.data.length) };
-  for (let y = 0; y < H - by; y++) out.data.set(scene.data.subarray((y + by) * W * 4, (y + by + 1) * W * 4), y * W * 4);
+  for (let y = 0; y < H - by; y++)
+    out.data.set(scene.data.subarray((y + by) * W * 4, (y + by + 1) * W * 4), y * W * 4);
   return out;
 }
 
 test('findShift recovers how far the page scrolled', () => {
   const a = page();
   const b = scrolled(a, 137);
-  const { shift, rms } = findShift(a, b, { top: 0, bottom: 440, left: 10, right: 190, minShift: 20, maxShift: 200 });
+  const { shift, rms } = findShift(a, b, {
+    top: 0,
+    bottom: 440,
+    left: 10,
+    right: 190,
+    minShift: 20,
+    maxShift: 200,
+  });
   assert.equal(shift, 137);
   assert.ok(rms < 0.01);
 });
@@ -48,7 +59,13 @@ test('fitFrost recovers the sigma and the tint of a frosted region', () => {
   const before = withPill(sharp, [300, 380], 8, 0.7, 40);
   // The page scrolled: the sharp bars above the pill show the pixels it blurred.
   const original = scrolled(sharp, 200);
-  const fit = fitFrost(before, original, 200, { x0: 20, y0: 310, x1: 180, y1: 370 }, { sigmas: [4, 6, 8, 10, 12], channels: [1] });
+  const fit = fitFrost(
+    before,
+    original,
+    200,
+    { x0: 20, y0: 310, x1: 180, y1: 370 },
+    { sigmas: [4, 6, 8, 10, 12], channels: [1] },
+  );
   assert.equal(fit.sigma, 8);
   assert.ok(Math.abs(fit.gains[1] - 0.7) < 0.02, `${fit.gains[1]}`);
   assert.ok(Math.abs(fit.offsets[1] - 40) < 3, `${fit.offsets[1]}`);
@@ -60,11 +77,22 @@ test('frostedReference reproduces the capture it was fitted on', () => {
   const original = scrolled(sharp, 200);
   const region = { x0: 20, y0: 310, x1: 180, y1: 370 };
   const fit = fitFrost(before, original, 200, region, { sigmas: [8], channels: [1] });
-  const reference = frostedReference(original, 200, region, { sigma: 8, gains: [undefined, fit.gains[1]], offsets: [undefined, fit.offsets[1]] });
+  const reference = frostedReference(original, 200, region, {
+    sigma: 8,
+    gains: [undefined, fit.gains[1]],
+    offsets: [undefined, fit.offsets[1]],
+  });
   let worst = 0;
-  for (let y = 0; y < reference.height; y++) for (let x = 0; x < reference.width; x++) {
-    worst = Math.max(worst, Math.abs(reference.data[(y * reference.width + x) * 4 + 1] - before.data[((y + region.y0) * W + x + region.x0) * 4 + 1]));
-  }
+  for (let y = 0; y < reference.height; y++)
+    for (let x = 0; x < reference.width; x++) {
+      worst = Math.max(
+        worst,
+        Math.abs(
+          reference.data[(y * reference.width + x) * 4 + 1] -
+            before.data[((y + region.y0) * W + x + region.x0) * 4 + 1],
+        ),
+      );
+    }
   assert.ok(worst <= 2, `worst ${worst}`);
 });
 

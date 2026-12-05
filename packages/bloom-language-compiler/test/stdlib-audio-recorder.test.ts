@@ -4,7 +4,13 @@
  * `AudioRecorder` on the web (`stdlib/Bloom/audio-recorder.ts`): the browser's `getUserMedia` and `MediaRecorder` and an analyser, replaced here by what
  * each does (jsdom has none): the level maths, a recording that starts, reports levels and stops with its clip, and one that is refused or cancelled.
  */
-import { levelOfSamples, recorderCancel, recorderSession, recorderStart, recorderStop } from '../stdlib/Bloom/audio-recorder';
+import {
+  levelOfSamples,
+  recorderCancel,
+  recorderSession,
+  recorderStart,
+  recorderStop,
+} from '../stdlib/Bloom/audio-recorder';
 
 const g = globalThis as Record<string, unknown>;
 
@@ -25,7 +31,10 @@ describe('AudioRecorder on the web', () => {
     mimeType = 'audio/webm;codecs=opus';
     ondataavailable: ((event: { data: Blob }) => void) | null = null;
     onstop: (() => void) | null = null;
-    constructor(public stream: unknown, public options?: { mimeType: string }) {
+    constructor(
+      public stream: unknown,
+      public options?: { mimeType: string },
+    ) {
       recorders.push(this);
     }
     static isTypeSupported = (type: string) => type === 'audio/webm;codecs=opus';
@@ -45,13 +54,20 @@ describe('AudioRecorder on the web', () => {
     jest.useFakeTimers();
     Object.defineProperty(globalThis, 'navigator', {
       configurable: true,
-      value: { mediaDevices: { getUserMedia: jest.fn(async () => ({ getTracks: () => [{ stop: stopped }] })) } },
+      value: {
+        mediaDevices: {
+          getUserMedia: jest.fn(async () => ({ getTracks: () => [{ stop: stopped }] })),
+        },
+      },
     });
     g.MediaRecorder = FakeRecorder;
     g.URL = Object.assign(URL, { createObjectURL: () => 'blob:clip' });
     g.AudioContext = class {
       createAnalyser() {
-        return { fftSize: 0, getFloatTimeDomainData: (samples: Float32Array) => samples.fill(0.0316228) };
+        return {
+          fftSize: 0,
+          getFloatTimeDomainData: (samples: Float32Array) => samples.fill(0.0316228),
+        };
       }
       createMediaStreamSource() {
         return { connect: () => undefined };
@@ -70,7 +86,7 @@ describe('AudioRecorder on the web', () => {
     const session = recorderSession(300000);
     const levels: number[] = [];
     await recorderStart(session, (level) => levels.push(level));
-    expect(recorders[0].options).toEqual({ mimeType: 'audio/webm;codecs=opus' });
+    expect(recorders[0]!.options).toEqual({ mimeType: 'audio/webm;codecs=opus' });
     jest.advanceTimersByTime(1000);
     expect(levels.length).toBe(25);
     expect(levels[0]).toBeCloseTo(0.5, 2);
@@ -86,7 +102,7 @@ describe('AudioRecorder on the web', () => {
     const session = recorderSession(2000);
     await recorderStart(session, () => undefined);
     jest.advanceTimersByTime(2100);
-    expect(recorders[0].state).toBe('inactive');
+    expect(recorders[0]!.state).toBe('inactive');
   });
 
   it('throws where there is no microphone, and cancel throws the clip away', async () => {
@@ -97,7 +113,7 @@ describe('AudioRecorder on the web', () => {
     const session = recorderSession(0);
     await recorderStart(session, () => undefined);
     recorderCancel(session);
-    expect(recorders[0].state).toBe('inactive');
+    expect(recorders[0]!.state).toBe('inactive');
     await expect(recorderStop(session)).rejects.toThrow('not recording');
   });
 });

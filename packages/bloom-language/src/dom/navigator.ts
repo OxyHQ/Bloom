@@ -19,7 +19,11 @@ export interface RouteTable {
   readonly routes: Readonly<
     Record<string, readonly { readonly label: string; readonly type: string }[]>
   >;
-  readonly tabs: readonly { readonly case: string; readonly title: string; readonly icon: string }[];
+  readonly tabs: readonly {
+    readonly case: string;
+    readonly title: string;
+    readonly icon: string;
+  }[];
 }
 
 /** A tab or the bar's action as the app writes it: `Tab(route:, title:, icon:)`. */
@@ -98,7 +102,9 @@ export function routeOfPath(path: string): Route | undefined {
   const kind = Object.keys(routes).find((c) => routeSegment(c) === name);
   if (kind === undefined) return undefined;
   const params = routes[kind] as readonly { label: string; type: string }[];
-  const required = params.filter((p, i) => !(i === params.length - 1 && p.type.endsWith('?'))).length;
+  const required = params.filter(
+    (p, i) => !(i === params.length - 1 && p.type.endsWith('?')),
+  ).length;
   if (rest.length < required || rest.length > params.length) return undefined;
   const route: Record<string, unknown> = { kind };
   params.forEach(({ label, type }, index) => {
@@ -150,7 +156,8 @@ function stackAt(state: unknown): readonly Route[] {
   const path = globalThis.location?.pathname ?? '/';
   const named = routeOfPath(withoutBase(path));
   // An address the app has no screen for is a screen that says so, over the root: never a blank page.
-  if (!named) return [{ kind: root }, { kind: NOT_FOUND, path: path + (globalThis.location?.search ?? '') }];
+  if (!named)
+    return [{ kind: root }, { kind: NOT_FOUND, path: path + (globalThis.location?.search ?? '') }];
   if (named.kind === root) return [{ kind: root }];
   // A tab's page is the stack's one screen; any other screen opens over the root.
   return table?.tabs.some((tab) => tab.case === named.kind) ? [named] : [{ kind: root }, named];
@@ -200,7 +207,11 @@ export function navigationRoot<R>(
   tabs = tabs.map((tab) => ({ ...tab, route: asRoute(tab.route) }));
   action = action && { ...action, route: asRoute(action.route) };
   const [stack, setStack] = $signal<readonly Route[]>(stackAt(globalThis.history?.state));
-  globalThis.history?.replaceState({ bloomStack: stack() }, '', routePath(stack()[stack().length - 1]!));
+  globalThis.history?.replaceState(
+    { bloomStack: stack() },
+    '',
+    routePath(stack()[stack().length - 1]!),
+  );
   const navigator: Navigator = { stack, set: setStack };
   const previous = current;
   current = navigator;
@@ -299,8 +310,14 @@ function tabBar(tabs: readonly TabValue[], action: TabValue | undefined): BloomE
 
 /** Back in the top toolbar of a screen pushed over another, unless the screen drew its own. */
 function giveBack(screen: Node): void {
-  if (!(screen instanceof HTMLElement) || !screen.classList.contains('bl-top-toolbar-screen')) return;
+  if (!(screen instanceof HTMLElement) || !screen.classList.contains('bl-top-toolbar-screen'))
+    return;
   const toolbar = screen.querySelector<BloomElement>(':scope > .bl-top-toolbar');
-  if (!toolbar || toolbar.querySelector('.bl-top-toolbar-back') || screen.hasAttribute('data-no-back')) return;
+  if (
+    !toolbar ||
+    toolbar.querySelector('.bl-top-toolbar-back') ||
+    screen.hasAttribute('data-no-back')
+  )
+    return;
   (toolbar.$own?.onBack as ((action: () => void) => void) | undefined)?.(navigationBack);
 }
