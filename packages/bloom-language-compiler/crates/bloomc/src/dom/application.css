@@ -6,6 +6,11 @@ body:has(> #bloom-connection:not(:empty)) {
   grid-template-rows: auto minmax(0, 1fr);
   min-height: 100dvh;
 }
+/* The page is the window: a screen that fills (a navigation stack, a column that centres) has its height to fill. */
+html,
+body {
+  height: 100%;
+}
 #root {
   grid-row: 2;
   min-width: 0;

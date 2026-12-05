@@ -103,6 +103,20 @@ function front(): Navigator {
   return current;
 }
 
+/**
+ * A route as the program holds it. An enum whose cases hold no values is a union of their names (`"detail"`) in
+ * what the compiler emits, and one with any is a tagged value (`{ kind: "detail", id }`); the navigator keeps
+ * every route as the second and gives the program the form its enum has.
+ */
+function asRoute(route: unknown): Route {
+  return typeof route === 'string' ? { kind: route } : (route as Route);
+}
+
+/** Whether the app's route enum is a union of names: no case holds a value. */
+function plainRoutes(): boolean {
+  return Object.values(installed().routes).every((params) => params.length === 0);
+}
+
 /** The stack the browser's history entry holds, or the one its address names. */
 function stackAt(state: unknown): readonly Route[] {
   const held = (state as { bloomStack?: readonly Route[] } | null)?.bloomStack;
@@ -116,15 +130,15 @@ function stackAt(state: unknown): readonly Route[] {
 
 export function navigationPush<R>(route: R): void {
   const navigator = front();
-  const next = [...navigator.stack(), route as Route];
-  globalThis.history?.pushState({ bloomStack: next }, '', routePath(route as Route));
+  const next = [...navigator.stack(), asRoute(route)];
+  globalThis.history?.pushState({ bloomStack: next }, '', routePath(asRoute(route)));
   navigator.set(next);
 }
 
 export function navigationReplace<R>(route: R): void {
   const navigator = front();
-  const next = [...navigator.stack().slice(0, -1), route as Route];
-  globalThis.history?.replaceState({ bloomStack: next }, '', routePath(route as Route));
+  const next = [...navigator.stack().slice(0, -1), asRoute(route)];
+  globalThis.history?.replaceState({ bloomStack: next }, '', routePath(asRoute(route)));
   navigator.set(next);
 }
 
@@ -139,7 +153,7 @@ export function navigationCanGoBack(): boolean {
 }
 
 export function navigationHref<R>(route: R): string {
-  return routePath(route as Route);
+  return routePath(asRoute(route));
 }
 
 /**
@@ -155,6 +169,8 @@ export function navigationRoot<R>(
   action: TabValue | undefined,
   destination: (route: R) => Node,
 ): Node {
+  tabs = tabs.map((tab) => ({ ...tab, route: asRoute(tab.route) }));
+  action = action && { ...action, route: asRoute(action.route) };
   const [stack, setStack] = $signal<readonly Route[]>(stackAt(globalThis.history?.state));
   globalThis.history?.replaceState({ bloomStack: stack() }, '', routePath(stack()[stack().length - 1]!));
   const navigator: Navigator = { stack, set: setStack };
@@ -176,7 +192,8 @@ export function navigationRoot<R>(
       key();
       return untrack(() => {
         const routes = stack();
-        const screen = destination(routes[routes.length - 1] as R);
+        const front = routes[routes.length - 1]!;
+        const screen = destination((plainRoutes() ? front.kind : front) as R);
         if (routes.length > 1) giveBack(screen);
         return screen;
       });

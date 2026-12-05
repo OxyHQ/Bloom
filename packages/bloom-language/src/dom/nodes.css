@@ -1010,12 +1010,12 @@
   min-height: 0;
   isolation: isolate;
 }
-.bl-top-toolbar-screen:has(> .bl-top-toolbar-viewport > .bl-scroll) > .bl-top-toolbar-viewport {
+.bl-top-toolbar-screen:has(> .bl-top-toolbar-viewport > :is(.bl-scroll, .bl-vlist)) > .bl-top-toolbar-viewport {
   grid-row: 1 / -1;
 }
 .bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]):has(> .bl-top-toolbar)
   > .bl-top-toolbar-viewport
-  > .bl-scroll {
+  > :is(.bl-scroll, .bl-vlist) {
   box-sizing: border-box;
   padding-block-start: var(--bl-top-toolbar-inset, 56px);
   scroll-padding-block-start: var(--bl-top-toolbar-inset, 56px);
@@ -1034,24 +1034,21 @@
 .bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] {
   grid-template-rows: minmax(0, 1fr);
 }
-.bl-top-toolbar-screen:not(:has(> .bl-top-toolbar)) > .bl-top-toolbar-viewport,
-.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]
-  > .bl-top-toolbar-screen:has(> .bl-top-toolbar-viewport > .bl-scroll)
+/* A viewport that starts under the toolbar (content that is not a scroll) has nothing to fade at its top: the fade is for
+   content that runs under the toolbar, which only a viewport that spans the screen does. */
+.bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]):not(:has(> .bl-top-toolbar-viewport > :is(.bl-scroll, .bl-vlist)))
   > .bl-top-toolbar-viewport {
+  --bl-foreground-top-mask: linear-gradient(#000, #000);
+}
+/* ...and the toolbar's blur does not reach below its row: there is no content under it to blur. */
+.bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]):not(:has(> .bl-top-toolbar-viewport > :is(.bl-scroll, .bl-vlist)))
+  > .bl-top-toolbar {
+  --bl-reading-transition: 0px;
+}
+/* With no toolbar, or one floating over the content, the viewport is the whole screen. */
+.bl-top-toolbar-screen:not(:has(> .bl-top-toolbar)) > .bl-top-toolbar-viewport,
+.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] > .bl-top-toolbar-viewport {
   grid-row: 1 / -1;
-}
-.bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]):has(> .bl-top-toolbar)
-  > .bl-top-toolbar-viewport
-  > .bl-scroll {
-  box-sizing: border-box;
-  padding-block-start: var(--bl-top-toolbar-inset, 56px);
-  scroll-padding-block-start: var(--bl-top-toolbar-inset, 56px);
-}
-.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area]) {
-  --bl-top-toolbar-inset: calc(56px + env(safe-area-inset-top));
-}
-.bl-top-toolbar-viewport {
-  grid-row: 1;
 }
 .bl-bottom-bar, .bl-bottom-tabs {
   display: flex;
@@ -1494,3 +1491,6 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-underlay { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; display: flex; flex-direction: column }
 .bl-underlay > * { flex: 1 1 auto }
 .bl-underlaid > :not(.bl-underlay) { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0 }
+/* A flexible frame (`.frame(maxWidth: "640")`): as wide as its parent offers up to its maximum, centred in what is left. */
+.bl-max-w { width: 100%; margin-inline: auto; box-sizing: border-box }
+.bl-h > .bl-max-w { width: auto; flex: 1 1 0; margin-inline: 0 }

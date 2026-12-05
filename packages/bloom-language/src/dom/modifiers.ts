@@ -211,6 +211,9 @@ export function m$frame(
       const prop = FRAME[k as keyof Frame];
       if (prop) css[prop] = length(v);
     }
+    // A flexible frame (`maxWidth` with no width) is as wide as its parent offers up to its maximum, and sits in the middle of
+    // what is left, as SwiftUI places it: the content column of a wide screen is centred.
+    e.classList.toggle('bl-max-w', f.maxWidth !== undefined && f.width === undefined);
     return css;
   });
   return e;

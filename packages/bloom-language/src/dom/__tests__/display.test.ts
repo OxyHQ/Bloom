@@ -14,6 +14,7 @@ import {
   Image,
   m$axis,
   m$dot,
+  m$frame,
   m$groupPosition,
   m$icon,
   m$max,
@@ -247,5 +248,15 @@ describe('Markdown', () => {
 
   it('never follows an unsafe address', () => {
     expect(drawn(() => Markdown('[x](javascript:alert(1))'))).not.toContain('javascript:');
+  });
+});
+
+describe('a flexible frame', () => {
+  it('is centred in the column it fills up to its maximum, unless it names a width', () => {
+    expect(drawn(() => m$frame(VStack(Text('x')), { maxWidth: '640' }))).toContain('bl-max-w');
+    expect(
+      drawn(() => m$frame(VStack(Text('x')), { width: '200', maxWidth: '640' })),
+    ).not.toContain('bl-max-w');
+    expect(drawn(() => m$frame(VStack(Text('x')), { height: '200' }))).not.toContain('bl-max-w');
   });
 });

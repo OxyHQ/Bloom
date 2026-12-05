@@ -53,6 +53,9 @@ the feature (Gradle 9.4.1, JDK 17, SDK 37, offline).
 | The DOM drew no chat nodes (`MessageBubble`, `TypingBubble`, `Markdown`: `B0960`) | `src/dom/chat.ts`, `src/dom/markdown.ts`: a bubble of at most four fifths of the width, the sender's lower corner cut on the last of a run, a web address a link; three dots rising in turn; Markdown with the React component's own parsers (`markdown-parser.generated.js`, bundled by `generate:dom` from `src/markdown`), so tables, task lists and nested lists read as on the web, and `.streaming()` closes what a text still arriving left open while the blocks that did not change keep their elements. A fenced block is a muted card with its language (the web's highlighted `CodeBlock` is React). | `display.test.ts` |
 | `VirtualList`, `Submenu`, `ChatComposer` and `.underlay` were `B0960` on the DOM | `src/dom/list.ts`: the rows kept by `.itemKey` as a `for` keeps them, a header, a footer and an empty state, `.onEndReached` once per length, `.scrollPosition(id:)`; the browser virtualises (`content-visibility: auto`), so a chat of thousands of rows lays out what it shows. `Submenu` replaces the menu's rows with its own (one level, its header returns). `ChatComposer` is the composer in its chat layout (`onSend`, `onMicPress`). `.underlay(view)` lays a view behind a page. | `dom/__tests__/list-menu.test.ts` |
 
+
+| Gemies 21 and 5 (the DOM's pushed screens and the centred column): a screen with `.title` and a view that is not a scroll hid its body under the toolbar (the viewport's row was overridden by a duplicated rule, and the progressive fade and blur were set for content that runs under the toolbar), the navigator gave a program with an enum of plain cases the wrong value (`{ kind }` where the compiler emits `"detail"`), `.frame(maxWidth: "640")` left the column at the start of a wide page, and the page had no height to fill | The viewport starts under the toolbar unless it is a scroll or a list (then it spans the screen and its content runs under the toolbar, faded and blurred as before); a route enum of cases with no values reaches the program as names (`navigationPush("detail")` too); a flexible frame is as wide as its parent offers up to its maximum and centred (`bl-max-w`); `html` and `body` are the window's height. A pushed screen draws Back, its `.title` and its `.toolbarLeading` in the page's own `TopToolbar` (checked at 390 and 1280 in Chrome headless). The `.frame(maxWidth: "640")` of about 372 px of gap 5 was not reproduced: it is 640 px here. | `dom/__tests__/navigator.test.ts` (a plain enum), `display.test.ts` (the frame), screenshots of a pushed screen at 390 and 1280 |
+
 ## Open
 
 ### Standard library modules the Android build still does not link
@@ -99,15 +102,11 @@ and a `.native` target's are declarations of Kotlin/Swift functions with no Type
 Gemies 5 to 9 are closed (see the table). Still open, each reproducing on `bloom build web --renderer dom` of a
 package with a view that has:
 
-1. `.title("…")`, `.toolbarLeading { … }` on a page: `.title` only warns (`Bloom DOM: .title() does nothing on
-   this node`) and `.toolbarLeading` is `B0960`; a page's chrome is `TopToolbar` on the DOM, which the screen
-   modifiers do not feed yet (the Kotlin backend draws them through `ScreenChrome`).
-2. `.colorPreset(prefs.colorPreset).colorScope(prefs.colorScope)`: `.colorScope` is `B0960`, and the page draws
-   with the default theme. The DOM runtime's styles are generated for one palette (`styles.generated.ts`); a preset
-   needs the theme engine's palette written as CSS variables on the scope's element.
+1. (Closed: `.title` and `.toolbarLeading` feed the page's `TopToolbar`, see the table.)
+2. (Closed: the colour scope, see the table.)
 3. (Closed: `NavigationStack` and `Tabs` earlier, and the display nodes on 2026-12-05, see the table.)
-4. A view that binds an `@Observable` in its body, or reads `@Environment(\.openURL)` in an `App`: `B0961`.
-5. `.frame(maxWidth: "640")` draws a column of about 372 px (undiagnosed).
+4. (Checked 2026-12-05: a view that binds an `@Observable` in its body builds and updates on the DOM; `@Environment(\.openURL)` in an `App` is `B0961`.)
+5. (Closed: `.frame(maxWidth: "640")` is 640 px and now centred, see the table.)
 
 ### Where the DOM and the platform modules stand (updated: the DOM's `NavigationStack` and screen chrome are drawn, below) (nothing of this is started in code)
 
