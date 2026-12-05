@@ -22,8 +22,8 @@ fun registerImageResolver(resolver: ImageResolver?) {
 }
 
 /**
- * `true` when `value` loads as it is (Bloom's `isImageUrl`): an `http(s)`, `data:`, `blob:` or
- * `file:` URL, or a root-relative path. Anything else is an id for the app's resolver.
+ * `true` when `value` loads as it is (Bloom's `isImageUrl`): an `http(s)`, `data:`, `blob:`,
+ * `file:` or `content:` URL, or a root-relative path. Anything else is an id for the app's resolver.
  */
 fun isImageUrl(value: String): Boolean =
   value.startsWith("http://") ||
@@ -31,6 +31,7 @@ fun isImageUrl(value: String): Boolean =
     value.startsWith("data:") ||
     value.startsWith("blob:") ||
     value.startsWith("file:") ||
+    value.startsWith("content:") ||
     value.startsWith("asset:") ||
     value.startsWith("/")
 

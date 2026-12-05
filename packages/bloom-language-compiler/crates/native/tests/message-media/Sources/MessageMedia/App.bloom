@@ -1,0 +1,19 @@
+// Photos in a bubble: one photo bled to the edge under a caption, one inset in the padding, an album of three and of twelve (the "+2"), and
+// a photo with no bubble. The files are the app's own (`scripts/message-media-device.mjs` puts them in its files directory), the tile a
+// packed image; the geometry is measured on an emulator.
+public struct App: View {
+  let landscape = "file:///data/data/so.bloom.messagemedia/files/landscape.png"
+  let portrait = "file:///data/data/so.bloom.messagemedia/files/portrait.png"
+  let square = "file:///data/data/so.bloom.messagemedia/files/square.png"
+  public var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        MessageBubble("outgoing", ImageMessage(landscape), "Look at this").mediaFit(.bleed).label("bleed")
+        MessageBubble("incoming", ImageMessage(portrait, 0.5)).mediaFit(.inset).label("inset")
+        MessageBubble("incoming", ImageMessage([landscape, "tile", square])).mediaFit(.bleed).label("album3")
+        MessageBubble("outgoing", ImageMessage([landscape, portrait, square, "tile", landscape, portrait, square, "tile", landscape, portrait, square, "tile"]), "Twelve").mediaFit(.bleed).label("album12")
+        MessageBubble("outgoing", ImageMessage(square, 1.0)).mediaFit(.bare).label("bare")
+      }.padding(.md)
+    }
+  }
+}

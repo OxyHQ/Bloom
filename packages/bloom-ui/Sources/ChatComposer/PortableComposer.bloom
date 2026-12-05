@@ -131,7 +131,7 @@ public struct PortableComposer: View {
               }
             )
           }
-        }.padding(.all, pillInset).corner(.xl).glass().frame(width: .full, minHeight: Double(compactInputHeight))
+        }.padding(.all, pillInset).corner(.xxxl).glass().frame(width: .full, minHeight: Double(compactInputHeight))
       }.frame(width: .full)
     } else if layout == "pill" && (onAccessory != nil || leading != nil || modeControl != nil) {
       VStack(alignment: .leading, spacing: .xs) {
@@ -163,7 +163,7 @@ public struct PortableComposer: View {
           PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
         }.frame(width: .full)
           }
-        }.padding(.all, pillInset).corner(.xl).glass().frame(width: .full, minHeight: Double(compactInputHeight))
+        }.padding(.all, pillInset).corner(.xxxl).glass().frame(width: .full, minHeight: Double(compactInputHeight))
       }.frame(width: .full)
     } else if layout == "pill" {
       HStack(alignment: .bottom, spacing: .xs) {

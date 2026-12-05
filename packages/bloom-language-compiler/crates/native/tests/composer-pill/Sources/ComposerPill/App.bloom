@@ -1,10 +1,10 @@
 // The pill composer at rest and with a line typed, with Codex's two buttons: the microphone and the voice button that gives its
-// place to send once there is text. The geometry is measured on an emulator (`scripts/composer-pill-device.mjs`).
+// place to send once there is text. The geometry is measured on an emulator (`scripts/composer-pill-device.mjs`). The pill is at the top of the page:
+// the soft keyboard its focus brings up would cover it at the foot, and its corner is read from the pixels.
 public struct App: View {
   @State private var draft = ""
   public var body: some View {
     VStack(spacing: .md) {
-      Spacer()
       Composer(
         $draft,
         {
@@ -18,7 +18,8 @@ public struct App: View {
         },
       )
       .label("Pill")
-    }.padding(.horizontal, .md).padding(.bottom, .md)
+      Spacer()
+    }.padding(.horizontal, .md).padding(.top, .md)
   }
 }
 

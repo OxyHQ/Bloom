@@ -1,0 +1,47 @@
+// The pill composer over a page of very contrasted content that scrolls behind it, to measure the frost of its glass against React Native's
+// (`scripts/composer-blur-device.mjs`). The rows are aperiodic bars of the app's own green over the page (their heights follow no period, so two captures a scroll
+// apart can be matched by their pixels) with a line of text over each, as a chat's thread has under its composer.
+public struct App: View {
+  public var body: some View {
+    Stripes().frame(maxWidth: .full, maxHeight: .full).background(.background).colorPreset(.gemies).colorScope(.dark)
+  }
+}
+
+struct Stripes: View {
+  @State private var draft = ""
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .none) {
+        ForEach(Array(0..<80), id: \.self) { i in
+          Bar(index: i)
+        }
+      }
+    }
+    .bottomToolbar(
+      Composer(
+        $draft,
+        {
+          layout: "pill",
+          expandOnFocus: true,
+          placeholder: "Ask me",
+        },
+      ),
+      { placement: "overlay", scrollEdge: "none", keyboard: "follow" },
+    )
+  }
+}
+
+struct Bar: View {
+  let index: Int
+  var body: some View {
+    if index % 2 == 0 {
+      Text("Row \(index) the answer depends on what you measure")
+        .foreground(Color(hex: "#000000"))
+        .padding(.vertical, Double(4 + (index * 37) % 9))
+        .frame(maxWidth: .full)
+        .background(Color(hex: "#1dfc01"))
+    } else {
+      VStack {}.frame(height: Double(6 + (index * 53) % 13))
+    }
+  }
+}
