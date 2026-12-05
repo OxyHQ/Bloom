@@ -1722,7 +1722,7 @@ body:has(> #root > .bl-chat-shell) {
   padding-inline-end: var(--bl-composer-action-width);
   transition: padding-inline-end 200ms ease-out;
 }
-.bl-focus-composer:focus-within .bl-focus-composer-field {
+.bl-focus-composer:is(:focus-within, [data-held]) .bl-focus-composer-field {
   padding-inline-end: 0;
 }
 .bl-focus-composer-reveal {
@@ -1735,7 +1735,7 @@ body:has(> #root > .bl-chat-shell) {
     opacity 200ms ease-out,
     visibility 0s linear 200ms;
 }
-.bl-focus-composer:focus-within .bl-focus-composer-reveal {
+.bl-focus-composer:is(:focus-within, [data-held]) .bl-focus-composer-reveal {
   grid-template-rows: 1fr;
   opacity: 1;
   visibility: visible;
@@ -2606,8 +2606,22 @@ body:has(> #root > .bl-chat-shell) {
   line-height: 16px;
   color: var(--muted-foreground);
 }
-.bl-md-codescroll {
+/* A code block or a table scrolls inside its own box and takes no part in its container's width (`contain: inline-size`: its width is the room
+   it is given, never the length of its longest line), so a 200-character line cannot push a reply out of the column or the screen. A block that
+   is the only thing in a shrink-wrapped box keeps a width worth reading (`min-width`). */
+.bl-md-codescroll,
+.bl-md-tablescroll {
   overflow-x: auto;
+  contain: inline-size;
+  min-width: 0;
+}
+.bl-md-codeblock {
+  min-width: 16rem;
+  max-width: 100%;
+}
+.bl-md img {
+  max-width: 100%;
+  height: auto;
 }
 .bl-md-pre {
   margin: 0;
@@ -2670,9 +2684,6 @@ body:has(> #root > .bl-chat-shell) {
 }
 .bl-md-task .bl-icon {
   --bl-icon: 12px;
-}
-.bl-md-tablescroll {
-  overflow-x: auto;
 }
 .bl-md-table {
   display: flex;
@@ -2766,10 +2777,14 @@ body:has(> #root > .bl-chat-shell) {
   }
 }
 .bl-typing {
+  display: flex;
+  align-self: flex-start;
+  box-sizing: border-box;
+}
+.bl-typing-pill {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
-  align-self: flex-start;
   gap: 4px;
   box-sizing: border-box;
   padding: 14px;
