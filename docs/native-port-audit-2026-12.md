@@ -22,7 +22,7 @@ Pregunta del dueño: de todas las ramas y PRs, hay cosas nativas que debamos pon
 | 7. Compilador: standalone apps y release | ya esta (excepto insets de composer) | medio | bajo | bajo | `feat/standalone-native-build-targets`, `standalone-bloom-app-defaults`, `standalone-chat-sidebar`: ya (ident 14/14, 21/21, 24/25). |
 | 8. iOS/SwiftUI/Apple (crates/native Swift, BloomUI iOS) | falta (iOS no esta en la linea) | alto para OxyOS/iOS despues; cero para Android/web ahora | alto (ramas de 14 a 115 commits, 45-157 archivos en conflicto) | alto | NO portar ahora (el dueño: Android y web primero). |
 
-Candidato claro a portar ahora (Android/web, valor medio-alto, no esta en la linea): **`codex/dom-host-theme`** (`b2f9efc34`, solo bundle). Todo lo demas de Android/web ya esta o es de la libreria React que se retira.
+Unica capacidad de Android/web que falta en la linea (valor medio-alto): **`codex/dom-host-theme`** (`b2f9efc34`, solo bundle), el tema de la app en `Package.bloom` para el DOM. Se probo el cherry-pick y no cierra limpio, asi que queda como «portar despues» con la rama archivada. Todo lo demas de Android/web ya esta o es de la libreria React que se retira.
 
 ## 1. Android/Compose: runtime compilado (crates/native Kotlin)
 
@@ -100,7 +100,7 @@ Candidato claro a portar ahora (Android/web, valor medio-alto, no esta en la lin
 ## 6. Web/DOM: runtime y render del lenguaje (bloom-language/src/dom)
 
 - Estado: casi todo ya esta; FALTA el tema de la app. Valor: medio-alto. Esfuerzo: medio. Riesgo: medio.
-- Recomendacion: `codex/dom-host-theme` (App(theme:) en Package.bloom: el DOM dibuja el tema propio de la app; faltan theme_sheets, preset_sheet, SHEET_WAIT_MS): portar ahora a la linea cuando cierre el integrador (3 commits, 13 archivos en conflicto: dom.rs, emit/dom.rs, package.rs, tests/dom.rs). `dom-css-minifier` (1/2, minificar CSS con parser): parcial, valor bajo, portar despues. El resto (grouped separators, scope paints, semantic text, text field, glass presentation, menu tonal, button decoration, connection notice): ya esta (ident 21-25/25).
+- Recomendacion: `codex/dom-host-theme` (App(theme:) en Package.bloom: el DOM dibuja el tema propio de la app; faltan theme_sheets, preset_sheet, SHEET_WAIT_MS): NO se porto: se probo `git cherry-pick f132568ed` sobre toolbar-rename y no cierra limpio (8 archivos con conflicto de contenido: bloomc dom.rs, lang package.rs y dom_runtime.rs, generate.ts, styles.generated.ts, index.ts, y add/add en `src/dom/theme.ts` y su test, porque la linea ya tiene otro `theme.ts` distinto: los scopes de color por vista `5e8975f74`). Portar despues, a mano: anadir `App(theme:, themeStorageKey:)` en `Package.bloom` y hornear bloom.css por preset, reutilizando el motor de la linea; conservar la rama archivada. `dom-css-minifier` (1/2, minificar CSS con parser): parcial, valor bajo, portar despues. El resto (grouped separators, scope paints, semantic text, text field, glass presentation, menu tonal, button decoration, connection notice): ya esta (ident 21-25/25).
 - Evidencia: `dom-host-theme` no esta en GitHub: solo en el bundle (y su worktree con 16 archivos sin commitear, parche en bloom-wip-patches).
 - Ramas:
   - `codex/dom-host-theme` `b2f9efc34` (solo bundle) [ident 12/24, merge-tree: 13 conflictos]
