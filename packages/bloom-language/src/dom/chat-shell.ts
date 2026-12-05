@@ -1,5 +1,6 @@
 import { bind, doc, el, insert, type Child } from './core';
-import { type BloomElement } from './nodes';
+import { pinFrame } from './card-frame';
+import type { BloomElement } from './nodes';
 import { restoreFocus, tabbablesWithin } from './overlay';
 import { context, effect, onCleanup, root, untrack, $v, type Value } from './reactive';
 
@@ -46,6 +47,8 @@ export function AiChatShell(content: Child, slots: Value<ChatShellSlots>): Bloom
     );
   };
   insert(pane, content);
+  // The pane is a pinned panel: the page scrolls over its frame (`card-frame.ts`, one frame for every shell).
+  pinFrame(pane, true);
   shell.append(navigation, pane, shield);
   const wide = window.matchMedia('(min-width: 768px)');
   let open = false;

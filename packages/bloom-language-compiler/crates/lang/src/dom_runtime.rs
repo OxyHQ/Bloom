@@ -43,6 +43,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("alia-light.ts", include_str!("../../../../bloom-language/src/dom/alia-light.ts")),
     ("modifiers.ts", include_str!("../../../../bloom-language/src/dom/modifiers.ts")),
     ("rows.ts", include_str!("../../../../bloom-language/src/dom/rows.ts")),
+    ("card-frame.ts", include_str!("../../../../bloom-language/src/dom/card-frame.ts")),
     ("actions.ts", include_str!("../../../../bloom-language/src/dom/actions.ts")),
     ("variants.ts", include_str!("../../../../bloom-language/src/dom/variants.ts")),
     ("variant-properties.ts", include_str!("../../../../bloom-language/src/dom/variant-properties.ts")),

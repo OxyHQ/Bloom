@@ -5,6 +5,7 @@
 // draws the node).
 
 import { bind, bindClass, type Child, doc, el, insert, variant } from './core';
+import { pinFrame } from './card-frame';
 import { AVATAR_SIZES } from './agent-avatar';
 import { RiCloseLine, RiVerifiedBadgeFill } from './glyphs.generated';
 import { Icon, type BloomElement } from './nodes';
@@ -412,17 +413,7 @@ export function Card(...children: Child[]): BloomElement {
     pinned: (v: Value<boolean> = true) =>
       bind(v, (on) => {
         e.classList.add('bl-card-panel');
-        e.classList.toggle('bl-card-pinned', !!on);
-        // The veil: what the content does in the gap above and below the frame is hidden by a strip of the page's colour, sticky at the
-        // window's top and bottom (the first and the last child of the card, out of its flow).
-        e.querySelectorAll(':scope > .bl-card-veil').forEach((strip) => strip.remove());
-        if (!on) return;
-        const top = el('span', 'bl-card-veil bl-card-veil-top');
-        const bottom = el('span', 'bl-card-veil bl-card-veil-bottom');
-        top.setAttribute('aria-hidden', 'true');
-        bottom.setAttribute('aria-hidden', 'true');
-        e.prepend(top);
-        e.append(bottom);
+        pinFrame(e, !!on);
       }),
     axis: (v: Value<string>) =>
       bind(v, (a) => e.classList.toggle('bl-card-row', a === 'horizontal')),

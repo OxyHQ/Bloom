@@ -24,7 +24,7 @@ for (const [w, h] of [[1280, 800], [390, 844], [390, 700]]) for (const route of 
     const layers = [...pane.querySelectorAll('.bl-top-toolbar-screen')].filter((e) => getComputedStyle(e).display !== 'contents');
     const nested = layers.filter((e) => e.parentElement.closest('.bl-top-toolbar-screen') && [...(function* () { for (let a = e.parentElement; a && a !== pane; a = a.parentElement) if (a.classList.contains('bl-top-toolbar-screen') && getComputedStyle(a).display !== 'contents') yield a; })()].length > 0);
     const bar = bottoms.length ? bottoms[bottoms.length - 1] : null;
-    const gap = parseFloat(getComputedStyle(shell).getPropertyValue('--bl-frame-bottom')) || 0;
+    const gap = parseFloat(getComputedStyle(document.querySelector('.bl-chat-pane')).getPropertyValue('--bl-frame-bottom')) || 0;
     return { inner: innerHeight, page: [document.documentElement.scrollHeight, document.documentElement.scrollWidth, innerWidth], gap, low: bar ? Math.round(bar.getBoundingClientRect().bottom) : null, tops: tops.length, bottoms: bottoms.length, layers: layers.length, nested: nested.length, nodes: pane.querySelectorAll('*').length };
   });
   rows.push({ w, h, route, nodes: r.nodes, layers: r.layers, tops: r.tops });

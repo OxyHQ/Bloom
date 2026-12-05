@@ -1,5 +1,5 @@
 // bun gscroll.mjs : the main panel scrolls with the DOCUMENT (the default for a screen the navigator draws). A wheel anywhere scrolls the page (`scrollY`), `html` has the bar,
-// the panel does not move (its frame is a fixed rectangle behind the content), the toolbar and the composer are sticky over the content, the edge is the bar's own blur under a mask
+// the panel does not move (its frame is a sticky layer behind the content, the pane's `::before` (`card-frame.ts`)), the toolbar and the composer are sticky over the content, the edge is the bar's own blur under a mask
 // (not a mask on the moving content), and the thread can reach its end clear of the composer.
 import { createRequire } from 'node:module';
 import { globSync } from 'node:fs';
@@ -15,7 +15,7 @@ for (const route of ['/c/preview-alia', '/@pepe/details', '/settings']) for (con
   await p.goto(base + route); await p.waitForTimeout(2800);
   const read = () => p.evaluate(() => {
     const vis = (e) => e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0;
-    const shell = document.querySelector('.bl-chat-shell'); const pane = document.querySelector('.bl-chat-pane'); const fr = getComputedStyle(shell, '::before');
+    const shell = document.querySelector('.bl-chat-shell'); const pane = document.querySelector('.bl-chat-pane'); const fr = getComputedStyle(pane, '::before');
     const tb = [...pane.querySelectorAll('.bl-top-toolbar')].find(vis); const bt = [...pane.querySelectorAll('.bl-screen-bottom-toolbar')].find(vis);
     const blur = (e, which) => { if (!e) return null; const c = getComputedStyle(e, '::before'); const m = c.maskImage !== 'none' ? c.maskImage : c.webkitMaskImage; return /blur/.test(c.backdropFilter || c.webkitBackdropFilter || '') && m && m !== 'none'; };
     const rows = [...pane.querySelectorAll('.bl-vlist-body > *')].filter(vis); const last = rows[rows.length - 1];
@@ -23,7 +23,7 @@ for (const route of ['/c/preview-alia', '/@pepe/details', '/settings']) for (con
   });
   const tag = `${route} ${w}x${h}`; const a = await read();
   check(`${tag}: the document is the scroller (html overflow ${a.htmlOv}, ${a.docH} high of ${h}) and does not scroll sideways (${a.docW})`, a.htmlOv !== 'hidden' && a.htmlOv !== 'clip' && a.docH > h && a.docW <= w, JSON.stringify(a));
-  check(`${tag}: the frame is fixed (${a.frame})`, a.frame.startsWith('fixed'), a.frame);
+  check(`${tag}: the frame is a sticky layer behind the content (${a.frame})`, a.frame.startsWith('sticky'), a.frame);
   for (const x of [w - 5, Math.round(w * 0.7)]) {
     await p.mouse.move(x, h / 2); const before = (await read()).scrollY; await p.mouse.wheel(0, before > 50 ? -200 : 200); await p.waitForTimeout(500); const s = await read();
     check(`${tag}: a wheel at x=${x} scrolls the page (scrollY ${before} -> ${s.scrollY})`, s.scrollY !== before, JSON.stringify(s));

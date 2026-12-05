@@ -47,6 +47,12 @@ for (const [w, h] of [[1280, 800], [1024, 768], [390, 844]]) {
   const y = await p.evaluate(() => scrollY);
   const s1 = await sample();
   check(`${tag}: after scrolling ${y}px the frame has not moved`, y > 300 && JSON.stringify(s0) === JSON.stringify(s1), `scrollY ${y}`);
+  // The content scrolled past the frame is clipped by the card's curve: the corner pixels (3px inside the card's rect) are the page's, not a row's.
+  const left = main.left; const right = main.right; const bg = await shot(2, 2);
+  const corners = [['top-left', left + 3, 12 + 3], ['top-right', right - 4, 12 + 3], ['bottom-left', left + 3, h - 12 - 4], ['bottom-right', right - 4, h - 12 - 4]];
+  if (w >= 1024) for (const [name, x, yy] of corners) check(`${tag}: scrolled, the ${name} corner (${x},${yy}) is clipped by the curve (page's colour, not the content)`, (await shot(x, yy)) === bg, `${await shot(x, yy)} vs ${bg}`);
+  const inner = await shot(Math.round(left + main.w / 2), Math.round(h / 2));
+  check(`${tag}: and the content is drawn inside the card (${inner} is not the page's ${bg})`, inner !== bg);
   const after = await info();
   check(`${tag}: the card moves with the page (top ${main.top} -> ${after[0].top}) and its frame does not`, after[0].top < main.top);
   const nav = await p.evaluate(() => { const e = [...document.querySelectorAll('.bl-text')].find((n) => n.textContent === 'Nav one'); return e && e.closest('.bl-card-panel') ? 'inside a card' : e && e.getBoundingClientRect().width > 0 ? 'outside' : 'none'; });

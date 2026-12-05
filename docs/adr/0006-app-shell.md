@@ -53,22 +53,28 @@ columns. Both work with `.docked` and `.centered`, and with `.document` and `.bo
 modifier of `Card`), the DOM's `.bl-card-panel`; its paint is `:root`'s `--bl-panel-fill`, `--bl-panel-radius` and `--bl-panel-gap`, **the
 same tokens Gemies' `.bl-chat-shell` now reads**, so the two shells draw one card.
 
-- **In the document** (`.pinned()`): the card flows with the page and its **frame stays put** behind the content: the frame is the card's
-  `::before`, sticky at the window's gap and as high as the window (`100dvh` minus the two gaps), with no room in the flow (a negative
-  margin), so the page scrolls over it. The card is at least a window high. A strip of the page's colour (the card's first and last child,
-  sticky at the window's top and bottom) hides what the content does in the gap above and below the frame. The screens inside keep their
-  sticky toolbars at `--bl-frame-top` and `--bl-frame-bottom` (the gap), with web-app6's own blur under a mask for the soft edge.
+- **In the document** (`.pinned()`): the card flows with the page and its **frame stays put** behind the content. The frame is ONE piece for every
+  shell (`card-frame.ts`, `.bl-card-pinned` in `nodes.css`): the card's `::before`, sticky at the window's gap and as high as the window (`100dvh` minus
+  the two gaps) with no room in the flow (a negative margin), and over the content the **veil**, the card's first child: the same rounded rectangle as a
+  hole in a veil of the page's colour (`box-shadow: 0 0 0 100vmax var(--background)`, clipped to the card's own box by `overflow: clip`, so a row of cards does not
+  veil one another). What scrolls past the frame is cut by the curve at the corners and in the gap, at any scroll. The screens inside keep their sticky toolbars at
+  `--bl-frame-top` and `--bl-frame-bottom` (the gap), with web-app6's own blur under a mask for the soft edge. **Gemies' pane is this same piece**: the chat shell
+  pins its pane (`pinFrame(pane, true)`) and its old pair of fixed pseudo-elements (`.bl-chat-shell::before` and `::after`, with the frame's variables) is deleted: one
+  frame, not two. The pane's gap and radius are the shell's state (`--bl-panel-gap`, `--bl-card-radius` on the pane: 0 on a narrow window with the drawer shut, 12 and 24
+  with it open or from 768).
 - **Bounded** (`.pinned(false)`, with `.clipped()`): the same card as a plain box that holds its screen's scroller, so the soft-edge mask
   is on the scroller's box and the card clips it to its radius. In a window narrower than `lg` the card is the main panel alone, 12 from the
   edge (a bleed card, no gap, is a later token).
 - **On Android** a card is its box: `.pinned()` is dropped (the page does not scroll as a document there).
 
-Measured in Chrome (`checks/shell-card.mjs`, harness `DocumentShell-App.bloom`, at 1280, 1024 and 390): the card's computed radius is 24px
-and its margin 12px, its frame is a sticky layer of 12px / window − 24px / `z-index: -1`, the pixels of the frame and of the gap are the
-panel's fill and the page's before and after scrolling 700px (the frame has not moved), and the sidebar is outside the cards. Bounded
-(`checks/ShellPanels-App.bloom`, `.framed`): each panel keeps its own scroll, its top edge and the mask on its scroller's box. Not
-done: the veil is a strip, not the card's shape, so content can show in the rounded corners' corner gaps; a window-narrow bleed card; Gemies
-swapping its fixed frame for `Card.pinned()` (it reads the shared tokens; its shell keeps its own fixed frame).
+Measured in Chrome (`checks/shell-card.mjs`, harness `DocumentShell-App.bloom`, and `checks/mcorners.mjs` on Mention's own page, at 1280, 1024 and 390, scrolled): the card's
+radius is 24px and its margin 12px, the veil has the same radius, the four corners (3 px inside the card's rectangle) are the page's colour at two scroll positions (the
+content is cut by the curve), the toolbar is inside the card's box, its blur and its mask are there, the frame and the gap are the same pixels before and after scrolling, and
+the sidebar is outside the cards. Gemies, built with this branch from its web scratch copy (`docs/dom-web-app`'s patch, v93): `gscroll` 57 of 57, `gfill` 188 of 188 and
+`gdeep` 24 of 24, the counts it had before the change, and its screenshots at 1280, 1024 and 390 scrolled differ in 9, 32 and 0 samples of 640 000 (curve antialiasing). Two
+of those checks read the old mechanism (`gscroll` the fixed `::before` of the shell, `gfill` the gap variable of the shell) and now read the pane's. Bounded
+(`checks/ShellPanels-App.bloom`, `.framed`): each panel keeps its own scroll, its top edge and the mask on its scroller's box. Not done: a window-narrow bleed card (a compact card is the
+whole width with its radius), and the bounded card is still its own small rule set (`.bl-card-panel`; Gemies' bounded pane keeps its slide and dock rules) over the same `--bl-panel-*` tokens.
 
 ### The presentation of position and width (`ShellStyle`): position, widths, edges. Never behaviour
 

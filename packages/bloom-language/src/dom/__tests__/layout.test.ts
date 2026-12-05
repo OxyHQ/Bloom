@@ -58,12 +58,15 @@ test('a root that fills the height is the window: its panels are bounded viewpor
   expect(sheet).toMatch(/#root > \.bl-fill-h \{\s*flex: 1 1 0;\s*min-height: 0;/);
 });
 
-test('document flow is the default: the frame is fixed behind the content, the chrome is sticky, the edge is the bar\'s own layer', () => {
+test('document flow is the default: the frame is one pinned panel behind the content, the chrome is sticky, the edge is the bar\'s own layer', () => {
   const sheet = css();
   const d = 'html:not\\(:has\\(#root > \\.bl-fill-h\\)\\)';
-  // the frame (the card) is a fixed fill and a fixed veil with a hole of the same shape
-  expect(sheet).toMatch(new RegExp(d + ' \\.bl-chat-shell::before,\\s*' + d + ' \\.bl-chat-shell::after \\{[^}]*position: fixed;'));
-  expect(sheet).toMatch(/box-shadow: 0 0 0 100vmax var\(--background\);/);
+  // the frame (the card) is ONE piece for every shell (`card-frame.ts`): a sticky layer behind the content (`::before`) and a veil with a hole of the same
+  // shape over it (the panel's first child), never a pair of fixed pseudo-elements of the shell
+  expect(sheet).toMatch(/\.bl-card-pinned::before \{[^}]*position: sticky;/);
+  expect(sheet).toMatch(/\.bl-card-veil \{[^}]*box-shadow: 0 0 0 100vmax var\(--background\);/);
+  expect(sheet).not.toMatch(/\.bl-chat-shell::before/);
+  expect(sheet).not.toMatch(/\.bl-chat-shell::after/);
   // the toolbar and the composer stick over the content, inside the frame
   expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-top-toolbar-screen > \\.bl-top-toolbar \\{\\s*position: sticky;'));
   expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-bottom-toolbar-screen > \\.bl-screen-bottom-toolbar \\{\\s*position: sticky;'));
