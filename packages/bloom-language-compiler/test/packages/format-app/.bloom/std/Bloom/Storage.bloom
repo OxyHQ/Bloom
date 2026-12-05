@@ -32,7 +32,7 @@ extern native "BloomStorage" {
   @extern("sqlExec") private func nativeSqlExec(_ db: Int, _ source: String)
   /// Runs one statement with `params` (a JSON array): the rows it changed.
   @extern("sqlRun") private func nativeSqlRun(_ db: Int, _ source: String, _ params: String) -> Int
-  /// The rows of one query with `params` (a JSON array), framed as `models.ts`'s `decodeRows` reads them.
+  /// The rows of one query with `params` (a JSON array), framed as `data-sql.ts`'s `decodeRows` reads them.
   @extern("sqlAll") private func nativeSqlAll(_ db: Int, _ source: String, _ params: String) -> String
   @extern("sqlClose") private func nativeSqlClose(_ db: Int)
   /// Deletes the database file `name` (closing it first).
