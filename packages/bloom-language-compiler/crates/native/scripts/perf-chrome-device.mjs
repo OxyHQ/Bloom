@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // What the chrome costs while it moves, on a real emulator (`tests/perf-chrome`): a long scroll under a top toolbar and a composer that
 // rides the keyboard. Three phases, each reported with `dumpsys gfxinfo` (frames, janky frames, the frame-time percentiles) and the
-// recompositions `RecomposeProbe` counted (`log.tag.BloomRecompose`), for the page held in a ScrollView (`scroll`) and in a VirtualList (`list`):
+// recompositions `RecomposeProbe` counted (`log.tag.BloomRecompose`), for the page held in a ScrollView (`scroll`), in a VirtualList (`list`), and a text field with a `KeyboardOverlay` accessory (`overlay`):
 //
 //   scroll    six flings of the page up and down;
 //   keyboard  the keyboard rises on the composer and the field takes five lines of text, so the composer grows;
@@ -28,7 +28,7 @@ const adb = (...argv) =>
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const PACKAGE = 'so.bloom.perfchrome';
 const RUNS = Number(process.env.RUNS ?? 3);
-const ROUTES = (process.env.ROUTES ?? 'scroll,list').split(',');
+const ROUTES = (process.env.ROUTES ?? 'scroll,list,overlay').split(',');
 
 let apks = (process.env.APK ?? '').split(',').filter(Boolean);
 if (apks.length === 0) {
@@ -146,18 +146,18 @@ for (let r = 0; r < RUNS; r++) {
     }
   }
 }
-const sites = ['ScreenChromeBody', 'TopToolbar', 'ScrollView', 'VirtualList'];
+const sites = ['ScreenChromeBody', 'TopToolbar', 'ScrollView', 'VirtualList', 'KeyboardOverlayFrame', 'BackdropRecord'];
 for (let i = 0; i < apks.length; i++) {
  for (let k = 0; k < ROUTES.length; k++) {
   console.log(`\n== ${basename(apks[i])}, page in a ${ROUTES[k]} (median of ${RUNS} runs)`);
-  console.log('phase      frames janky  p50  p90  p95  p99  ' + sites.map((s) => s.padStart(16)).join(' '));
+  console.log('phase      frames janky  p50  p90  p95  p99  ' + sites.map((s) => s.slice(0, 14).padStart(14)).join(' '));
   for (const name of ['scroll', 'keyboard', 'dismiss']) {
     const rows = runs[i][k].map((run) => run.find((p) => p.name === name));
     const f = (k) => median(rows.map((p) => p[k]));
     const c = (s) => median(rows.map((p) => p.recomposed[s] ?? 0));
     console.log(
       `${name.padEnd(10)} ${String(f('frames')).padStart(6)} ${String(f('janky')).padStart(5)} ${String(f('p50')).padStart(4)} ${String(f('p90')).padStart(4)} ${String(f('p95')).padStart(4)} ${String(f('p99')).padStart(4)}  ` +
-        sites.map((s) => String(c(s)).padStart(16)).join(' '),
+        sites.map((s) => String(c(s)).padStart(14)).join(' '),
     );
   }
  }

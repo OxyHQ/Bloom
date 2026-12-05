@@ -5,6 +5,7 @@
 public enum Route: Routable {
   case scroll
   case list
+  case overlay
 }
 
 struct LeftButton: View {
@@ -29,6 +30,7 @@ public struct App: View {
       switch route {
       case .scroll: Scrolled()
       case .list: Listed()
+      case .overlay: Overlaid()
       }
     }
   }
@@ -76,5 +78,21 @@ struct Listed: View {
         .toolbar(MoreButton()),
     )
     .bottomToolbar(ChatComposer($draft, { onSend: send }), { placement: "overlay", keyboard: "follow" })
+  }
+}
+
+// An accessory above the keyboard (`KeyboardOverlay`) that the keyboard's rise moves frame by frame.
+struct Overlaid: View {
+  @State private var draft = ""
+  @State private var shown = true
+  var body: some View {
+    VStack(spacing: .md) {
+      Text("Overlay").padding(.top, "120")
+      TextField($draft, "Type here")
+      KeyboardOverlay($shown) {
+        Text("Accessory").padding(.md)
+      }
+    }
+    .padding(.horizontal, .md)
   }
 }
