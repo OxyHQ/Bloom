@@ -6117,7 +6117,10 @@ impl<'a> Emitter<'a> {
                             );
                         }
                         _ => {
-                            self.unsupported(call.callee.span, "`.keyboardShortcut` on a view with no press to run");
+                            self.unsupported(
+                                call.callee.span,
+                                "`.keyboardShortcut` on a view with no press to run",
+                            );
                         }
                     }
                 }

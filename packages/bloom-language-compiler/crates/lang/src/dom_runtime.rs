@@ -57,10 +57,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("toast.ts", include_str!("../../../../bloom-language/src/dom/toast.ts")),
     ("shortcuts.ts", include_str!("../../../../bloom-language/src/dom/shortcuts.ts")),
     ("command.ts", include_str!("../../../../bloom-language/src/dom/command.ts")),
-    (
-        "scroll-restoration.ts",
-        include_str!("../../../../bloom-language/src/dom/scroll-restoration.ts"),
-    ),
+    ("scroll-restoration.ts", include_str!("../../../../bloom-language/src/dom/scroll-restoration.ts")),
     ("open-url.ts", include_str!("../../../../bloom-language/src/dom/open-url.ts")),
     ("insets.ts", include_str!("../../../../bloom-language/src/dom/insets.ts")),
     ("navigation.ts", include_str!("../../../../bloom-language/src/dom/navigation.ts")),
