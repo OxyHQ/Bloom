@@ -947,7 +947,7 @@ private fun TitleSubtitle(text: (() -> String?)?, view: (@Composable () -> Unit)
   ) {
     BasicText(
       kept.value,
-      style = Font.caption1.copy(color = Colors.muted),
+      style = Font.caption1.copy(color = Colors.muted, fontFamily = BloomFonts.sans()),
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },

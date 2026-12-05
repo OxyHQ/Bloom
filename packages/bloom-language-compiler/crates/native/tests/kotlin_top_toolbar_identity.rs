@@ -59,5 +59,8 @@ fn a_top_toolbar_subtitle_is_read_by_its_own_line() {
         assert!(chrome.contains(part), "{part} missing in Chrome.kt");
     }
     // Nothing is measured and handed back: the row has no `Layout` that places the title from the sides' widths.
-    assert!(!chrome.contains("val room = (constraints.maxWidth - leadEnd"), "the title's room is measured again");
+    assert!(
+        !chrome.contains("val room = (constraints.maxWidth - leadEnd"),
+        "the title's room is measured again"
+    );
 }
