@@ -7,6 +7,8 @@
 //! bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
 //! bloom build web|android|ios [--release] [--store] [--target native|react-native] [--with-expo] [--generate]
 //! bloom run web|android|ios [--release] [--device <serial>] [--with-expo]
+//! bloom dev web [--port N] [--view Module/View] [--editor <name or URL template>]
+//! bloom dev android [--device <serial>]
 //! bloom test [filter]
 //! bloom add <package> [--from <version>] [--npm <npm-package>]
 //! bloom bind <npm-package>[@version] [--name <Name>]
@@ -35,6 +37,7 @@ mod bind;
 mod build;
 mod complete;
 mod deps;
+mod devweb;
 mod dom;
 mod expo;
 mod files;
@@ -66,6 +69,8 @@ const USAGE: &str = "usage:
   bloom build web|android|ios [--release] [--store] [--target native|react-native] [--with-expo] [--generate] [--renderer react|dom] [--view Module/View] [--base /path/]
   bloom run web|android|ios [--release] [--device <serial>] [--with-expo]
   bloom run atrium [--lan] [--port N] [--platform android|ios]
+  bloom dev web [--port N] [--view Module/View] [--editor vscode|cursor|zed|idea|<URL template>]
+  bloom dev android [--device <serial>]
   bloom test [filter]
   bloom add <package> [--from <version>] [--npm <npm-package>]
   bloom bind <npm-package>[@version] [--name <Name>]
@@ -150,8 +155,10 @@ struct Args {
     atrium: bool,
     /// `run atrium --lan`: listen on the network, not only the loopback.
     lan: bool,
-    /// `run atrium --port N`: the dev server's port (a free one by default).
+    /// `run atrium --port N`, `dev web --port N`: the dev server's port (a free one by default).
     port: Option<u16>,
+    /// `dev web --editor`: how the inspector opens a file.
+    editor: Option<String>,
 }
 
 fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
@@ -236,6 +243,7 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--text" => args.text = true,
             "--atrium" => args.atrium = true,
             "--lan" => args.lan = true,
+            "--editor" => args.editor = Some(value(&mut raw, "--editor", "an editor or a URL template")?),
             "--port" => {
                 let n = value(&mut raw, "--port", "a port")?;
                 args.port = Some(n.parse().map_err(|_| format!("--port {n}: not a port"))?);
@@ -443,6 +451,28 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
                 );
             }
             run_package(&platform, args, &check_options)
+        }
+        "dev" => {
+            let platform = one(args, "a platform (web)")?;
+            if platform == "android" {
+                let package = project::require(&[])?;
+                let mode = platform::Mode::new(args, &check_options);
+                return standalone::dev(&package, &mode);
+            }
+            if platform != "web" {
+                return Err(format!(
+                    "dev {platform}: `bloom dev web` and `bloom dev android` are the ones there are"
+                ));
+            }
+            devweb::serve(
+                &project::require(&[])?,
+                devweb::DevOptions {
+                    jobs,
+                    view: args.view.clone(),
+                    port: args.port,
+                    editor: args.editor.clone(),
+                },
+            )
         }
         "test" => {
             let package = project::require(&[])?;
