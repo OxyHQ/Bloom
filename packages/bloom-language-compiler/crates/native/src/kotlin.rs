@@ -8979,6 +8979,8 @@ impl<'a> Emitter<'a> {
                 }
                 // A rendition for an image resolver (`"thumb"`): Kotlin loads the URL as it is.
                 ("AvatarGroup", "variant", _) => continue,
+                // `.pinned()`: a panel's frame behind a page that scrolls as a document: the web's. A card is its box here.
+                ("Card", "pinned", _) => continue,
                 ("AvatarGroup", "initials", _) => "true".to_string(),
                 // The cluster layouts, a press on a member, its hover card and its rendition are
                 // not drawn on Kotlin yet.

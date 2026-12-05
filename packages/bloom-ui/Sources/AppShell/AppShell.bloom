@@ -16,6 +16,10 @@
 //   their own widths, with no edge or side-pinned sidebar (Mention). The widths are the app's tokens (`navWidth`, `mainWidth`,
 //   `contextWidth`, `gap`). In `.centered` the screen draws its own column in a single-panel shell (`.frame(maxWidth: mainWidth)`
 //   on the content, the toolbar and the bottom toolbar).
+// - **Presentation** (`ShellPresentation`, the kit's `presentation`): `.flat` draws the panels as plain columns; `.framed` draws each
+//   panel (`main`, `context`, each panel of a Deck) as a CARD: the page's fill, 24 round, 12 from the window's edge, the sidebar
+//   outside the cards. In the document the card's frame stays put behind the content while the page scrolls over it (`Card.pinned()`);
+//   bounded, each card is a clipped box that holds its screen's scroller. The same card Gemies' shell draws (`--bl-panel-*`).
 // - **Slots** (the extension point, no fork): `sidebar`, `main`, `context` (`none` for none) and `bar` (`none` for none); each a
 //   screen, or a stack of screens.
 
@@ -25,6 +29,14 @@ public enum ShellStyle {
   case docked
   /// The columns grouped in the middle at their own widths, with no pinned edge (Mention).
   case centered
+}
+
+/// How the panels are drawn: the kit's `presentation`.
+public enum ShellPresentation {
+  /// Plain columns, no card.
+  case flat
+  /// Each panel a card: fill, radius and a gap to the window's edge; the sidebar outside the cards.
+  case framed
 }
 
 /// Who scrolls.
@@ -37,6 +49,8 @@ public enum ShellScroll {
 
 public struct AppShell: View {
   public var style: ShellStyle = .docked
+  /// Plain columns, or each panel a card (Mention's `framed`).
+  public var presentation: ShellPresentation = .flat
   /// `none` is `.document`: one main panel. A Deck or a split asks for `.bounded`.
   public var scroll: ShellScroll? = none
   /// The navigation, a screen: docked in flow from `lg`, a drawer below it; `none` for none.
@@ -81,9 +95,32 @@ public struct AppShell: View {
     }
   }
 
+  // A panel drawn as a card (`.framed`) is written out in each branch, never through a helper function: a function that returns a
+  // view is a region on the DOM, and a modifier chained after it would act on the region's wrapper, not on the card.
+
+  /// The context column: out of the compact window, in flow from `lg`; a card when `.framed`. In the document the card's frame is
+  /// pinned behind the content; bounded, a clipped box that holds its screen's scroller.
+  func aside(_ view: View) -> View {
+    if presentation == .framed && bounded() {
+      Card { view.grow() }.pinned(false).clipped().elevation(.none).frame(width: contextWidth).hidden().when(.lg) { v in v.hidden(false) }
+    } else if presentation == .framed {
+      Card { view }.pinned().elevation(.none).frame(width: contextWidth).sticky().alignSelf(.top).hidden().when(.lg) { v in v.hidden(false) }
+    } else {
+      column(view, contextWidth)
+    }
+  }
+
   /// The main panel: the room that is left, up to its width in a centered shell with side columns.
   func panel() -> View {
-    if style == .centered {
+    if presentation == .framed && bounded() && style == .centered {
+      Card { main.grow() }.pinned(false).clipped().elevation(.none).frame(maxWidth: mainWidth).grow()
+    } else if presentation == .framed && bounded() {
+      Card { main.grow() }.pinned(false).clipped().elevation(.none).grow()
+    } else if presentation == .framed && style == .centered {
+      Card { main }.pinned().elevation(.none).frame(maxWidth: mainWidth).grow()
+    } else if presentation == .framed {
+      Card { main }.pinned().elevation(.none).grow()
+    } else if style == .centered {
       VStack(spacing: .none) { main.grow() }.frame(maxWidth: mainWidth).grow().shrink(.normal)
     } else {
       VStack(spacing: .none) { main.grow() }.grow().shrink(.normal)
@@ -93,13 +130,15 @@ public struct AppShell: View {
   /// The columns of a window from `lg`; in a compact one only the main panel shows. A shell of the main panel alone adds
   /// no column: the screen draws its own.
   func columns() -> View {
-    if sidebar == none && context == none {
+    if sidebar == none && context == none && presentation == .framed {
+      HStack(spacing: .none) { panel() }.frame(maxWidth: mainWidth + 24.0).alignSelf(.center).grow()
+    } else if sidebar == none && context == none {
       VStack(spacing: .none) { main.grow() }.frame(width: .full).grow()
     } else if style == .centered {
       HStack(spacing: gap) {
         if let sidebar { column(sidebar, navWidth) }
         panel()
-        if let context { column(context, contextWidth) }
+        if let context { aside(context) }
       }
       .frame(maxWidth: navWidth + mainWidth + contextWidth + 16.0)
       .alignSelf(.center)
@@ -108,7 +147,7 @@ public struct AppShell: View {
       HStack(spacing: .none) {
         if let sidebar { column(sidebar, navWidth) }
         panel()
-        if let context { column(context, contextWidth) }
+        if let context { aside(context) }
       }
       .frame(width: .full)
       .grow()

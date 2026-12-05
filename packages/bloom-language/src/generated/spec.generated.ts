@@ -5581,6 +5581,7 @@ export type NodeModifiers = {
     "radius",
     "elevation",
     "outline",
+    "pinned",
     "axis",
     "spacing",
     "align",

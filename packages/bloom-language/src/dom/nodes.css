@@ -1582,14 +1582,17 @@ body:has(> #root > .bl-chat-shell) {
   display: flex;
   flex-direction: column;
 }
+/* The panel card's tokens, one set for every shell: Gemies' pane (`.bl-chat-shell`) and a `Card(…).pinned()` panel (`.bl-card-panel`) read these. */
+:root {
+  --bl-panel-fill: light-dark(color-mix(in srgb, var(--card) 75%, var(--background)), var(--card));
+  --bl-panel-radius: 24px;
+  --bl-panel-gap: 12px;
+}
 .bl-chat-shell {
   --bl-chat-nav-width: min(260px, 86%);
-  --bl-chat-pane-fill: light-dark(
-    color-mix(in srgb, var(--card) 75%, var(--background)),
-    var(--card)
-  );
-  --bl-chat-pane-radius: 24px;
-  --bl-chat-pane-gap: 12px;
+  --bl-chat-pane-fill: var(--bl-panel-fill);
+  --bl-chat-pane-radius: var(--bl-panel-radius);
+  --bl-chat-pane-gap: var(--bl-panel-gap);
   background: var(--background);
   position: relative;
   display: grid;
@@ -2544,6 +2547,68 @@ body:has(> #root > .bl-chat-shell) {
 }
 .bl-card[data-outline="medium"] {
   border-width: 2px;
+}
+/*end*/
+/* A panel as a card (`Card(…).pinned()`, BloomUI's `AppShell(presentation: .framed)`, the frame Gemies' shell draws too): the page's fill, 24 round, 12 from the
+   window's edge, no hairline. The tokens are `:root`'s `--bl-panel-*`, which Gemies' `.bl-chat-shell` reads too. A pinned panel's frame is
+   `::before`, sticky behind the content with the window's height (`100dvh`) and no room in the flow (its negative margin), so the page scrolls over it
+   and it does not move; the screens inside keep their sticky toolbars at `--bl-frame-top` and `--bl-frame-bottom` (the frame's gap). A card that is not
+   pinned (`.pinned(false)`, a bounded panel) is the same panel as a plain box. */
+/*needs:bl-card-panel*/
+.bl-card-panel {
+  --bl-card-radius: var(--bl-panel-radius);
+  background: var(--bl-panel-fill);
+  box-shadow: none;
+  margin: var(--bl-panel-gap);
+}
+.bl-card-panel + .bl-card-panel {
+  margin-inline-start: 0;
+}
+.bl-card-pinned {
+  --bl-frame-top: var(--bl-panel-gap);
+  --bl-frame-bottom: var(--bl-panel-gap);
+  isolation: isolate;
+  background: none;
+  min-height: calc(100vh - 2 * var(--bl-panel-gap));
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
+  min-height: calc(100dvh - 2 * var(--bl-panel-gap));
+}
+.bl-card-pinned::before {
+  content: "";
+  position: sticky;
+  inset-block-start: var(--bl-panel-gap);
+  z-index: -1;
+  display: block;
+  flex: none;
+  height: calc(100vh - 2 * var(--bl-panel-gap));
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
+  height: calc(100dvh - 2 * var(--bl-panel-gap));
+  margin-block-end: calc(2 * var(--bl-panel-gap) - 100vh);
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
+  margin-block-end: calc(2 * var(--bl-panel-gap) - 100dvh);
+  border-radius: var(--bl-card-radius);
+  background: var(--bl-panel-fill);
+  pointer-events: none;
+}
+/* The veil: a strip of the page's colour over the content in the gap above and below the frame, sticky at the window's top and bottom, out of the flow. */
+.bl-card-veil {
+  position: sticky;
+  z-index: 2;
+  display: block;
+  flex: none;
+  height: var(--bl-panel-gap);
+  background: var(--background);
+  pointer-events: none;
+}
+.bl-card-veil-top {
+  inset-block-start: 0;
+  margin-block-start: calc(-1 * var(--bl-panel-gap));
+}
+.bl-card-veil-bottom {
+  inset-block-end: 0;
+  /* At the card's end, whatever its content's height (a card of the window's height at least). */
+  margin-block-start: auto;
+  margin-block-end: calc(-1 * var(--bl-panel-gap));
 }
 /*end*/
 /*needs:bl-image*/

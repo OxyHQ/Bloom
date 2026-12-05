@@ -28,9 +28,12 @@ fn the_app_shell_draws_on_the_dom() {
         Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = compile(SHELL, &path.to_string_lossy(), &options);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    // The side columns (bounded and sticky) are hidden, and shown again from `lg`; the bar is hidden from it.
-    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 2, "{}", out.code);
+    // The side columns (bounded, sticky, and the framed context card) are hidden, and shown again from `lg`; the bar is hidden from it.
+    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 4, "{}", out.code);
     assert!(out.code.contains("\"lg\", (v) => v.hidden())"), "{}", out.code);
     // One shell, two presentations: the style only changes the columns' widths and where they sit.
     assert!(out.code.contains("\"centered\""), "{}", out.code);
+    // `.framed`: each panel a card, pinned in the document (`Card.pinned()`), a plain clipped box when bounded (`.pinned(false)`).
+    assert!(out.code.contains("m$pinned(Card("), "{}", out.code);
+    assert!(out.code.contains("m$pinned(Card(m$grow("), "{}", out.code);
 }

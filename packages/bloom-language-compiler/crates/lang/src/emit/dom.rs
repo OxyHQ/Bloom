@@ -191,6 +191,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "scrollLinked",
     // A list row's own (`ListItem`) and a button group's (`ButtonGroup`).
     "content",
+    "pinned",
     "supporting",
     "supportingLines",
     "density",

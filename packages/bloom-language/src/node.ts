@@ -912,6 +912,7 @@ export interface ValueModifiers {
   elevation: CardElevation;
   outline: CardBorder;
   clipped: boolean;
+  pinned: boolean;
   leadingView: readonly Child[];
   selected: boolean | AnyBinding;
   highlighted: boolean;
@@ -3795,6 +3796,9 @@ export class Node {
   }
   clipped(value = true): Node {
     return this.set('clipped', value);
+  }
+  pinned(value = true): Node {
+    return this.set('pinned', value);
   }
   leadingView(...value: Child[]): Node {
     return this.set('leadingView', value);

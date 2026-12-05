@@ -18,6 +18,7 @@ Una pieza, `AppShell` (BloomUI, escrita en `.bloom`), con tres partes:
 - **Estilo** (`ShellStyle`): solo cambia la presentación (dónde van las columnas y su ancho), nunca el
   comportamiento. `.docked`: sidebar pegada al borde. `.centered`: columnas agrupadas en el centro.
   `.workspace`: sidebar ancha con árbol de páginas, redimensionable (diseñado).
+- **Presentación** (`presentation: .flat | .framed`): `.framed` dibuja cada panel como una **tarjeta** (fondo, radio 24, 12 px al borde de la ventana, la sidebar fuera de las tarjetas), la misma que la de Gemies (comparten los tokens `--bl-panel-*`). En el documento el marco queda quieto detrás del contenido; acotado, es una caja que recorta su scroller.
 - **Huecos** (slots): `sidebar`, `main`, `context`, `bar`. Un caso nuevo es contenido de un hueco, no otro shell.
 
 Las condiciones de ancho son `.when(.lg) { v in … }`: en la web son CSS (media query por punto de corte, sin

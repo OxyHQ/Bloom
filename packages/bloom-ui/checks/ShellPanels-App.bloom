@@ -21,6 +21,7 @@ public struct App: View {
   public var body: some View {
     AppShell(
       style: .centered,
+      presentation: .framed,
       scroll: .bounded,
       sidebar: Screen(name: "Nav"),
       main: Screen(name: "Main"),

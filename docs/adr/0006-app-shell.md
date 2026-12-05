@@ -45,7 +45,32 @@ source; its conditions are `.when(.lg) { v in … }`.
   window's width in dp (`Environment.windowWidthDp`, the configuration's, read in composition). `v.hidden()` and
   `v.hidden(false)` decide one `.bloomHidden(…)` (the last variant that holds wins, as on the web).
 
-### The presentation (`ShellStyle`): position, widths, edges. Never behaviour
+### The panels as cards (`ShellPresentation`: `.flat` | `.framed`, the kit's `presentation`)
+
+`.framed` draws each panel (`main`, `context`, each panel of a Deck) as a **card**: the page's fill, 24 round, 12 from the window's edge,
+the sidebar outside the cards, as Mention's `AppShell` (`layout: feed`, `presentation: framed`) and Gemies' pane. `.flat` is the plain
+columns. Both work with `.docked` and `.centered`, and with `.document` and `.bounded`. The piece is `Card(…).pinned()` (a spec own
+modifier of `Card`), the DOM's `.bl-card-panel`; its paint is `:root`'s `--bl-panel-fill`, `--bl-panel-radius` and `--bl-panel-gap`, **the
+same tokens Gemies' `.bl-chat-shell` now reads**, so the two shells draw one card.
+
+- **In the document** (`.pinned()`): the card flows with the page and its **frame stays put** behind the content: the frame is the card's
+  `::before`, sticky at the window's gap and as high as the window (`100dvh` minus the two gaps), with no room in the flow (a negative
+  margin), so the page scrolls over it. The card is at least a window high. A strip of the page's colour (the card's first and last child,
+  sticky at the window's top and bottom) hides what the content does in the gap above and below the frame. The screens inside keep their
+  sticky toolbars at `--bl-frame-top` and `--bl-frame-bottom` (the gap), with web-app6's own blur under a mask for the soft edge.
+- **Bounded** (`.pinned(false)`, with `.clipped()`): the same card as a plain box that holds its screen's scroller, so the soft-edge mask
+  is on the scroller's box and the card clips it to its radius. In a window narrower than `lg` the card is the main panel alone, 12 from the
+  edge (a bleed card, no gap, is a later token).
+- **On Android** a card is its box: `.pinned()` is dropped (the page does not scroll as a document there).
+
+Measured in Chrome (`checks/shell-card.mjs`, harness `DocumentShell-App.bloom`, at 1280, 1024 and 390): the card's computed radius is 24px
+and its margin 12px, its frame is a sticky layer of 12px / window − 24px / `z-index: -1`, the pixels of the frame and of the gap are the
+panel's fill and the page's before and after scrolling 700px (the frame has not moved), and the sidebar is outside the cards. Bounded
+(`checks/ShellPanels-App.bloom`, `.framed`): each panel keeps its own scroll, its top edge and the mask on its scroller's box. Not
+done: the veil is a strip, not the card's shape, so content can show in the rounded corners' corner gaps; a window-narrow bleed card; Gemies
+swapping its fixed frame for `Card.pinned()` (it reads the shared tokens; its shell keeps its own fixed frame).
+
+### The presentation of position and width (`ShellStyle`): position, widths, edges. Never behaviour
 
 | | `.docked` (Gemies, built) | `.centered` (Mention, built) | `.workspace` (Nilo, designed) |
 | --- | --- | --- | --- |
@@ -69,7 +94,7 @@ and `drawerOpen` (the compact drawer's binding). A case a style does not cover i
 // Gemies: docked.
 AppShell(style: .docked, sidebar: GemiesDrawer(), main: Screen(), bar: Tabs(), drawerOpen: $menu)
 // Mention: centred, with its right panel.
-AppShell(style: .centered, sidebar: MentionNav(), main: Screen(), context: RightBar(), bar: MentionBar(), drawerOpen: $menu)
+AppShell(style: .centered, presentation: .framed, sidebar: MentionNav(), main: Screen(), context: RightBar(), bar: MentionBar(), drawerOpen: $menu)
 // Nilo (designed): a workspace.
 AppShell(style: .workspace, sidebar: PageTree(), main: Page(), context: Comments(), drawerOpen: $menu)
     // navWidth: 280, resizable and foldable through `sidebarWidth: $width`, `sidebarFolded: $folded`

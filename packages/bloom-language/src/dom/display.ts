@@ -406,6 +406,24 @@ export function Card(...children: Child[]): BloomElement {
     outline: (v: Value<string>) => bind(v, (x) => (e.dataset.outline = x ?? '')),
     clipped: (v: Value<boolean> = true) =>
       bind(v, (c) => e.classList.toggle('bl-card-clipped', !!c)),
+    // `.pinned()`: the card is a panel (the page's fill, 24 round, a gap to the window's edge: `nodes.css`'s `.bl-card-panel`, the one
+    // frame Gemies' shell draws too) whose frame stays put behind its content while the page scrolls over it. `.pinned(false)` is the
+    // same panel as a plain box (a bounded panel, which holds its own scroller).
+    pinned: (v: Value<boolean> = true) =>
+      bind(v, (on) => {
+        e.classList.add('bl-card-panel');
+        e.classList.toggle('bl-card-pinned', !!on);
+        // The veil: what the content does in the gap above and below the frame is hidden by a strip of the page's colour, sticky at the
+        // window's top and bottom (the first and the last child of the card, out of its flow).
+        e.querySelectorAll(':scope > .bl-card-veil').forEach((strip) => strip.remove());
+        if (!on) return;
+        const top = el('span', 'bl-card-veil bl-card-veil-top');
+        const bottom = el('span', 'bl-card-veil bl-card-veil-bottom');
+        top.setAttribute('aria-hidden', 'true');
+        bottom.setAttribute('aria-hidden', 'true');
+        e.prepend(top);
+        e.append(bottom);
+      }),
     axis: (v: Value<string>) =>
       bind(v, (a) => e.classList.toggle('bl-card-row', a === 'horizontal')),
     // A card's tone is neutral; the others are not drawn (Kotlin reports them too).
