@@ -231,3 +231,64 @@ describe('a page opened on a deep address', () => {
     }
   });
 });
+
+describe('a case at an address of its own', () => {
+  const own = {
+    root: 'alia',
+    routes: {
+      alia: [],
+      c: [{ label: 'id', type: 'String' }],
+      gemie: [{ label: 'username', type: 'String' }],
+      gemieDetails: [{ label: 'username', type: 'String' }],
+    },
+    paths: { gemie: '/@[username]', gemieDetails: '/@[username]/details' },
+    tabs: [],
+  };
+
+  it('is drawn at it, with its `@` as written and its values encoded', () => {
+    installRoutes(own);
+    expect(routePath({ kind: 'gemie', username: 'pepe' })).toBe('/@pepe');
+    expect(routePath({ kind: 'gemieDetails', username: 'pepe' })).toBe('/@pepe/details');
+    expect(routePath({ kind: 'gemie', username: 'a b' })).toBe('/@a%20b');
+    // A case with no address of its own is as it was.
+    expect(routePath({ kind: 'c', id: 'preview-alia' })).toBe('/c/preview-alia');
+  });
+
+  it('is found by its address, however it was typed, and by the case name still', () => {
+    installRoutes(own);
+    expect(routeOfPath('/@pepe')).toEqual({ kind: 'gemie', username: 'pepe' });
+    expect(routeOfPath('/@pepe/details')).toEqual({ kind: 'gemieDetails', username: 'pepe' });
+    expect(routeOfPath('/@a%20b')).toEqual({ kind: 'gemie', username: 'a b' });
+    expect(routeOfPath('/%40pepe')).toEqual({ kind: 'gemie', username: 'pepe' });
+    expect(routeOfPath('/%40pepe/details')).toEqual({ kind: 'gemieDetails', username: 'pepe' });
+    expect(routeOfPath('/c/preview-alia')).toEqual({ kind: 'c', id: 'preview-alia' });
+    expect(routeOfPath('/@pepe/other')).toBeUndefined();
+    expect(routeOfPath('/@')).toBeUndefined();
+    expect(routeOfPath('/')).toEqual({ kind: 'alia' });
+  });
+
+  it('follows the browser: a push writes the address, a reload at it draws the same screen', async () => {
+    installRoutes(own);
+    const host = document.body.appendChild(document.createElement('div'));
+    window.history.replaceState(null, '', '/@mira/details');
+    const dispose = mount(
+      () =>
+        navigationRoot([], [], undefined, (route: { kind: string; [k: string]: unknown }) =>
+          m$title(VStack(Text(`${route.kind}:${String(route.username ?? '')}`)), route.kind),
+        ),
+      host,
+    );
+    try {
+      await settle();
+      expect(host.textContent).toContain('gemieDetails:mira');
+      navigationPush({ kind: 'gemie', username: 'pepe' });
+      await settle();
+      expect(window.location.pathname).toBe('/@pepe');
+      expect(host.textContent).toContain('gemie:pepe');
+    } finally {
+      dispose();
+      host.remove();
+      window.history.replaceState(null, '', '/');
+    }
+  });
+});

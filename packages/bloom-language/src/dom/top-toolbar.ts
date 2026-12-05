@@ -4,7 +4,7 @@ import { bind, el, insert, type Child, type Node } from './core';
 import { ownCall } from './environment';
 import { RiArrowLeftLine } from './glyphs.generated';
 import { Button, Icon, type BloomElement } from './nodes';
-import { onCleanup, type Value } from './reactive';
+import { isGetter, onCleanup, type Value } from './reactive';
 
 // Chrome is outside the scroller. Publish its size only on layout changes; scrolling needs no JS.
 export function measureReadingEdge(chrome: HTMLElement, side: 'top' | 'bottom') {
@@ -87,9 +87,16 @@ export function TopToolbar(title?: Child): BloomElement {
     },
     // `.titleAction(action)`: the whole title (the visual and the text, in the capsule or not) is one button: a role, a place in the tab order, Enter and Space
     // to press it, named by its label, or by its own text when the program gives none.
-    titleAction: (labelOrAction: string | (() => void) | undefined, given?: () => void) => {
-      const action = typeof labelOrAction === 'function' ? labelOrAction : given;
-      const label = typeof labelOrAction === 'string' ? labelOrAction : undefined;
+    titleAction: (
+      labelOrAction: Value<string | undefined> | (() => void) | undefined,
+      given?: () => void,
+    ) => {
+      // The label of a program that computes it is a getter (`$r(() => name)`), which is a function too: it names the button, it is not
+      // what the button does (the trailing closure is).
+      const named = typeof labelOrAction === 'string' || isGetter(labelOrAction as Value<string>);
+      const action =
+        typeof labelOrAction === 'function' && !named ? (labelOrAction as () => void) : given;
+      const label = named ? (labelOrAction as Value<string | undefined>) : undefined;
       const on = action !== undefined;
       heading.classList.toggle('bl-top-toolbar-title-action', on);
       if (!on) {
@@ -102,7 +109,11 @@ export function TopToolbar(title?: Child): BloomElement {
       }
       heading.setAttribute('role', 'button');
       heading.setAttribute('tabindex', '0');
-      if (label !== undefined) heading.setAttribute('aria-label', label);
+      if (label !== undefined)
+        bind(label, (value) => {
+          if (value) heading.setAttribute('aria-label', value);
+          else heading.removeAttribute('aria-label');
+        });
       heading.onclick = () => action();
       heading.onkeydown = (event: KeyboardEvent) => {
         if (event.key === 'Enter' || event.key === ' ') {

@@ -27,6 +27,9 @@ pub struct Case {
     pub name: String,
     /// Its associated values: (label, type name), in order.
     pub params: Vec<(String, String)>,
+    /// The address the web draws it at when it is not the case's name and its values (`/// path: /@[username]/details` above the case):
+    /// a `[label]` is that value, and the rest is as written (an `@` too). Only the DOM's navigator reads it.
+    pub path: Option<String>,
 }
 
 /// A page of the tab bar.
@@ -202,19 +205,30 @@ fn find_call(package: &Package) -> Option<Call> {
     None
 }
 
+/// The `/// path: /@[username]` doc line above the case whose name starts at `name_at`.
+fn case_path(source: &str, comments: &bloom_lang::ast::Comments, name_at: usize) -> Option<String> {
+    let case_at = source[..name_at].rfind("case")? as u32;
+    comments
+        .docs_before(source, bloom_lang::ast::Span::new(case_at, case_at))
+        .iter()
+        .find_map(|c| c.text.trim().strip_prefix("path:").map(|p| p.trim().to_string()))
+        .filter(|p| p.starts_with('/'))
+}
+
 /// Every enum of the package, by name: its cases.
 fn enums(package: &Package) -> BTreeMap<String, Vec<Case>> {
     let mut out = BTreeMap::new();
     for index in 0..package.manifest.targets.len() {
         for file in package.files(index) {
             let source = std::fs::read_to_string(&file).unwrap_or_default();
-            let (ast, _, _) = bloom_lang::parse(&source, "");
+            let (ast, comments, _) = bloom_lang::parse(&source, "");
             for item in &ast.items {
                 let ItemKind::Enum(e) = &item.kind else { continue };
                 let cases = e
                     .variants
                     .iter()
                     .map(|v| Case {
+                        path: case_path(&source, &comments, v.name.span.start as usize),
                         name: v.name.name.clone(),
                         params: v
                             .payload
@@ -376,11 +390,17 @@ pub fn dom_table(table: &Table) -> String {
         .iter()
         .map(|t| object([("case", text(&t.case)), ("title", text(&t.title)), ("icon", text(&t.icon))]))
         .collect();
-    crate::json::write(&object([
+    let paths: Vec<(String, Value)> =
+        table.cases.iter().filter_map(|c| c.path.as_ref().map(|p| (c.name.clone(), text(p)))).collect();
+    let mut fields = vec![
         ("root", text(&table.root)),
         ("routes", Value::Object(routes)),
         ("tabs", Value::Array(tabs)),
-    ]))
+    ];
+    if !paths.is_empty() {
+        fields.push(("paths", Value::Object(paths.into_iter().collect())));
+    }
+    crate::json::write(&Value::Object(fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect()))
 }
 
 fn quote(s: &str) -> String {
@@ -589,6 +609,10 @@ public struct App: View {
 }
 "#;
 
+    pub(crate) fn package_with(name: &str, app: &str) -> Package {
+        package(name, app)
+    }
+
     pub(crate) fn package(name: &str, app: &str) -> Package {
         let root = std::env::temp_dir().join(format!("bloom-nav-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -597,6 +621,22 @@ public struct App: View {
         let source =
             "let package = Package(name: \"Shop\", platforms: [.web, .android(26)], targets: [.app(\"Shop\")])".to_string();
         Package { root, manifest: bloom_lang::package::parse(&source, "x").unwrap(), source }
+    }
+
+    /// A `/// path: /@[username]` line above a case is the address the web draws it at: the DOM's route table carries it.
+    #[test]
+    fn a_case_can_name_its_own_address() {
+        let app = APP.replace(
+            "  case compose\n}",
+            "  /// A gemie's page.\n  /// path: /@[username]/details\n  case details(username: String)\n  case compose\n}",
+        );
+        let package = package("paths", &app);
+        let table = table(&package).unwrap().unwrap();
+        let table_json = dom_table(&table);
+        assert!(table_json.contains("\"paths\":{\"details\":\"/@[username]/details\"}"), "{table_json}");
+        // An app with none has no `paths`.
+        let plain = dom_table(&super::table(&package_with("plain", APP)).unwrap().unwrap());
+        assert!(!plain.contains("paths"), "{plain}");
     }
 
     /// A badged tab (`Tab(…).badge(…)`) is still the table's tab: its icon's glyph is imported, not left empty.
