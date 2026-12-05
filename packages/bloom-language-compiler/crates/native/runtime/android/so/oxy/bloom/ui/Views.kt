@@ -1252,11 +1252,9 @@ fun Avatar(
       val tint = avatarTint(if (initials.isNullOrBlank() && !name.isNullOrBlank()) avatarTintForName(name) else "neutral")
       // The initial's type follows the disc as drawn: a frame past the size rungs (Profile's 82)
       // takes the large rule (Bloom's `getInitialsTextStyle`), not the rung's.
-      androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier.size(size).clip(clip).background(tint.first),
-        contentAlignment = Alignment.Center,
-      ) {
-        BasicText(text, style = wholePx(avatarInitialsType(maxWidth.value).copy(color = tint.second, fontFamily = BloomFonts.sans())))
+      // The disc is `size` across (a list of avatars is a list of these): its own size, not a subcomposition to read it back.
+      Box(modifier.size(size).clip(clip).background(tint.first), contentAlignment = Alignment.Center) {
+        BasicText(text, style = wholePx(avatarInitialsType(size.value).copy(color = tint.second, fontFamily = BloomFonts.sans())))
       }
       return
     }

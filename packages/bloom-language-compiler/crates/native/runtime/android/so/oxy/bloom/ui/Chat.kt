@@ -12,7 +12,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,7 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -86,29 +85,27 @@ private fun Bubble(
   // `bare` holds for content alone: with text beside it the text needs its surface, so the content bleeds.
   val bare = fit == MessageMediaFit.bare && text == null
   val bleed = fit == MessageMediaFit.bleed || (fit == MessageMediaFit.bare && text != null)
-  BoxWithConstraints(modifier.fillMaxWidth()) {
-    val limit = maxWidth * 0.8f
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start) {
-      if (bare) {
-        Box(Modifier.widthIn(max = limit)) { CompositionLocalProvider(LocalForeground provides ink) { content?.invoke() } }
-      } else if (bleed) {
-        Column(Modifier.widthIn(max = limit).clip(shape).background(fill)) {
-          // The bubble clips the media: its own corners are square.
-          CompositionLocalProvider(LocalMediaRadius provides 0.dp, LocalForeground provides ink) { content?.invoke() }
-          if (text != null) {
-            Box(Modifier.padding(horizontal = BubblePadX, vertical = BubblePadY)) { CompositionLocalProvider(LocalForeground provides ink) { text() } }
-          }
+  // The bubble takes four fifths of the row at most: a layout modifier, not a subcomposition per message.
+  Row(modifier.fillMaxWidth(), horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start) {
+    if (bare) {
+      Box(Modifier.widthFraction(0.8f)) { CompositionLocalProvider(LocalForeground provides ink) { content?.invoke() } }
+    } else if (bleed) {
+      Column(Modifier.widthFraction(0.8f).clip(shape).background(fill)) {
+        // The bubble clips the media: its own corners are square.
+        CompositionLocalProvider(LocalMediaRadius provides 0.dp, LocalForeground provides ink) { content?.invoke() }
+        if (text != null) {
+          Box(Modifier.padding(horizontal = BubblePadX, vertical = BubblePadY)) { CompositionLocalProvider(LocalForeground provides ink) { text() } }
         }
-      } else {
-        Column(
-          Modifier.widthIn(max = limit).clip(shape).background(fill).padding(horizontal = BubblePadX, vertical = BubblePadY),
-          verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-          // Inside the padding, the photo's corner is the bubble's less the nearest edge: concentric with it.
-          CompositionLocalProvider(LocalMediaRadius provides (BubbleBig - minOf(BubblePadX, BubblePadY)), LocalForeground provides ink) {
-            text?.invoke()
-            content?.invoke()
-          }
+      }
+    } else {
+      Column(
+        Modifier.widthFraction(0.8f).clip(shape).background(fill).padding(horizontal = BubblePadX, vertical = BubblePadY),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        // Inside the padding, the photo's corner is the bubble's less the nearest edge: concentric with it.
+        CompositionLocalProvider(LocalMediaRadius provides (BubbleBig - minOf(BubblePadX, BubblePadY)), LocalForeground provides ink) {
+          text?.invoke()
+          content?.invoke()
         }
       }
     }
@@ -166,7 +163,7 @@ fun TypingBubble(label: String = "Typing", modifier: Modifier = Modifier) {
         ),
         label = "typing-dot",
       )
-      Box(Modifier.size(8.dp).alpha(level.value).clip(CircleShape).background(Colors.muted))
+      Box(Modifier.size(8.dp).graphicsLayer { alpha = level.value }.clip(CircleShape).background(Colors.muted))
     }
   }
 }

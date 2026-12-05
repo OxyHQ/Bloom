@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.runtime.remember
 import androidx.compose.ui.composed
@@ -769,3 +770,18 @@ fun Modifier.bloomDisabled(disabled: Boolean): Modifier =
 
 /** `.padding(n)` of an `Int` the view computes as it renders: points. */
 fun Modifier.bloomPadding(value: Long): Modifier = bloomPadding(value.toInt().dp)
+
+/**
+ * The view takes at most [fraction] of the width its parent gives it, plus [extra] (never more than the parent's): a bubble's four fifths,
+ * a message's half. One layout modifier that reads the incoming constraints in the pass that measures the view. A `BoxWithConstraints`
+ * reading `maxWidth` for the same would start a subcomposition for each use, and a chat has one per message.
+ */
+internal fun Modifier.widthFraction(fraction: Float, extra: Dp = 0.dp): Modifier = layout { measurable, constraints ->
+  val cap = if (constraints.hasBoundedWidth) {
+    (constraints.maxWidth * fraction + extra.roundToPx()).toInt().coerceIn(0, constraints.maxWidth)
+  } else {
+    constraints.maxWidth
+  }
+  val placeable = measurable.measure(constraints.copy(minWidth = minOf(constraints.minWidth, cap), maxWidth = cap))
+  layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
