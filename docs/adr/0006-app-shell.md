@@ -38,6 +38,14 @@ source; its conditions are `.when(.lg) { v in … }`.
   each its own screen: the split is a `VStack` of two screens in the `main` or `context` slot, with no API of its own.
   (The first version of the shell was a document flow with `sticky` columns: the mask cannot work there, a mask is painted
   in the element's own box and scrolls away with a document-tall one.)
+- **One panel scrolls in the window.** With only a main panel (no `sidebar`, no `context`) the shell adds no column: the
+  screen's scroller is the window's width, so the wheel, the trackpad and the keys scroll it with the pointer anywhere (the
+  side margins too), the scrollbar sits at the window's edge, the panel does not move, and the mask stays on the scroller's
+  box. The screen centres its column inside its scroller (`.frame(maxWidth: W)`), not the shell. With several panels each is
+  bounded, as above. The shell holds no ZStack over the columns: the DOM lets a press through a stack laid over another
+  where it holds nothing (SwiftUI hit-tests content), which took the wheel from the scroller; the drawer is pinned inside the
+  column (`.position`), out of the flow. Checked with `checks/ColumnShell-App.bloom` and web-app6's `gcolumn.mjs` (38 checks:
+  the wheel on both margins and the column, PageUp, Space and the arrows, at 1280, 1024 and 390, `scrollY` 0).
 - **Nothing measured, nothing scripted.** On the DOM a width condition is a media query: `.when(.lg)` writes the
   variant's values as custom properties on the view and the generated stylesheet has one `!important` rule per
   breakpoint and property (`bl-v-lg-width`), in a part a page keeps only when it uses variants. On Android it is the

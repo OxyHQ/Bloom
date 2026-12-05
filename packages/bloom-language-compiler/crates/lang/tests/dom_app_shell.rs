@@ -28,8 +28,8 @@ fn the_app_shell_draws_on_the_dom() {
         Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = compile(SHELL, &path.to_string_lossy(), &options);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    // The sidebar and the context are hidden, and shown again from `lg`; the bar is hidden from it.
-    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 3, "{}", out.code);
+    // The sidebar and the context of each style are hidden, and shown again from `lg`; the bar is hidden from it.
+    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 4, "{}", out.code);
     assert!(out.code.contains("\"lg\", (v) => v.hidden())"), "{}", out.code);
     // One shell, two presentations: the style only changes the columns' widths and where they sit.
     assert!(out.code.contains("\"centered\""), "{}", out.code);
