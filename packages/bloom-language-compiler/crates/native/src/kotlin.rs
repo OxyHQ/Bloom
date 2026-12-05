@@ -1783,9 +1783,12 @@ impl<'a> Emitter<'a> {
         out.push_str("@file:Suppress(\"UNUSED_VARIABLE\", \"UNUSED_PARAMETER\", \"NAME_SHADOWING\", \"unused\", \"RedundantSuppression\")\n\n");
         let _ = writeln!(out, "package {package}\n");
         if package == "so.oxy.bloom.std" {
-            // The standard library draws nothing: Compose's runtime (its stability annotations
-            // and state) only.
+            // The standard library draws next to nothing: Compose's runtime (its stability annotations
+            // and state), and the modifier of a view it declares (`CameraPreview`).
             out.push_str("import androidx.compose.runtime.*\n");
+            if self.file.ast.items.iter().any(|i| matches!(i.kind, ItemKind::View(_))) {
+                out.push_str("import androidx.compose.ui.Modifier\n");
+            }
         } else {
             out.push_str("import androidx.compose.runtime.*\nimport androidx.compose.ui.Modifier\nimport kotlinx.coroutines.launch\nimport so.oxy.bloom.ui.*\nimport so.oxy.bloom.std.*\n");
         }
@@ -6393,6 +6396,14 @@ impl<'a> Emitter<'a> {
         if !sheet.show_drag_indicator {
             args.push("showDragIndicator = false".to_string());
         }
+        if let Some(radius) = sheet.corner_radius {
+            args.push(format!("cornerRadius = androidx.compose.ui.unit.Dp(({}).toFloat())", self.expr(radius)));
+        }
+        match sheet.bleed {
+            None => {}
+            Some(None) => args.push("bleed = true".to_string()),
+            Some(Some(value)) => args.push(format!("bleed = {}", self.expr(value))),
+        }
         let mut body = String::new();
         for arg in &sheet.body.args {
             body.push_str(&self.view_stmt(&arg.value, indent + 1, None));
@@ -6997,6 +7008,27 @@ impl<'a> Emitter<'a> {
                 _ => self.expr(&a.value),
             };
             return format!(".bloomAspectRatio({ratio})");
+        }
+        // `.safeAreaPadding(.bottom)`: the edge keeps clear of the system bars (the runtime's `bloomSafeAreaPadding`).
+        if name == "safeAreaPadding" {
+            let edge = match call.args.first().map(|a| &a.value.kind) {
+                None => Some("all".to_string()),
+                Some(ExprKind::ImplicitMember(m)) => Some(m.name.clone()),
+                Some(ExprKind::Str { parts, .. }) => match parts.as_slice() {
+                    [StrPart::Text(t)] => Some(t.clone()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            return match edge {
+                Some(e) if ["all", "top", "bottom", "horizontal", "vertical", "left", "right"].contains(&e.as_str()) => {
+                    format!(".bloomSafeAreaPadding(\"{e}\")")
+                }
+                _ => {
+                    self.unsupported(call.callee.span, "this `.safeAreaPadding` edge");
+                    String::new()
+                }
+            };
         }
         // `.position({ top: .none, leading: .none })`, `.position(right: .lg, top: insets.top + 8)`:
         // pinned to the parent's edges, out of its flow (the runtime's `bloomPosition`).

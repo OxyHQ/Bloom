@@ -1378,3 +1378,34 @@ fn the_display_and_chat_nodes_are_drawn() {
     }
     assert!(out.code.contains("{ name: \"Nate\" }") && out.code.contains("{ preset: \"blue_beret\" }"), "{}", out.code);
 }
+
+/// The camera is the DOM runtime's: a program that draws a `CameraPreview` over its controller and takes a photo compiles with
+/// no B0960, the preview re-read where the controller's camera, flash, torch or zoom change, and a bleeding sheet's own modifiers
+/// reach the runtime.
+#[test]
+fn the_camera_and_a_bleeding_sheet_are_drawn() {
+    let source = r#"public struct Panel: View {
+      @State var open = true
+      @State private var camera = CameraController()
+      var body: some View {
+        VStack { Text("under") }
+          .sheet(open, {
+            BottomSheet {
+              ZStack {
+                CameraPreview(camera: camera).frame(maxWidth: .full, maxHeight: .full)
+                Button(Icon(.camera)).label("Take").onPress {
+                  Task.run { _ in let photo = await camera.capture() }
+                }
+              }.aspectRatio(0.75).safeAreaPadding(.bottom)
+            }
+            .detached(false).dragIndicator(.hidden).presentationCornerRadius(34).bleed()
+          }, { onDismiss: { open = false } })
+      }
+    }"#;
+    let root = package("camera_panel", &[("Package.bloom", MANIFEST), ("Sources/Settings/Panel.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Panel.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for part in ["CameraController$$init(", "CameraPreview(", "m$presentationCornerRadius(", "m$bleed(", "m$safeAreaPadding("] {
+        assert!(out.code.contains(part), "no `{part}` in:\n{}", out.code);
+    }
+}

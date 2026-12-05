@@ -135,6 +135,48 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/WebSocketExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/WebSocketExterns.kt"),
     ),
+    // Permissions.bloom, Media.bloom and Camera.bloom: what the activity is asked for (`BloomResults`, registered by the
+    // generated `MainActivity`) and the externs over it. CameraX is a dependency of an app that uses the camera only.
+    (
+        "Permissions",
+        "so/oxy/bloom/std/BloomResults.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/BloomResults.kt"),
+    ),
+    (
+        "Permissions",
+        "so/oxy/bloom/std/PermissionsExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/PermissionsExterns.kt"),
+    ),
+    (
+        "Documents",
+        "so/oxy/bloom/std/BloomResults.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/BloomResults.kt"),
+    ),
+    (
+        "Documents",
+        "so/oxy/bloom/std/DocumentsExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/DocumentsExterns.kt"),
+    ),
+    (
+        "Media",
+        "so/oxy/bloom/std/BloomResults.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/BloomResults.kt"),
+    ),
+    (
+        "Media",
+        "so/oxy/bloom/std/MediaExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/MediaExterns.kt"),
+    ),
+    (
+        "Camera",
+        "so/oxy/bloom/std/BloomResults.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/BloomResults.kt"),
+    ),
+    (
+        "Camera",
+        "so/oxy/bloom/std/CameraExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/CameraExterns.kt"),
+    ),
     // Dialogs.bloom's: the host's dialogs (`bloomDialogs`), which the app's host installs.
     (
         "Dialogs",
@@ -506,6 +548,9 @@ const COROUTINES: &str = "1.10.2";
 const MEDIA3: &str = "1.9.1";
 /// OkHttp, which `WebSocket` is over (`WebSocketExterns.kt`): in an app that compiles the module only.
 const OKHTTP: &str = "4.12.0";
+/// CameraX and the EXIF reader its photos are turned upright by (`CameraExterns.kt`): in an app that compiles `Camera` only.
+const CAMERAX: &str = "1.4.2";
+const EXIFINTERFACE: &str = "1.3.7";
 
 /// The Kotlin runtime's sources, as files under a source root (`so/oxy/bloom/ui/Views.kt`).
 /// Bloom's colour engine, written once in Bloom (`packages/bloom-theme-engine`) and emitted by this
@@ -787,6 +832,12 @@ val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
     if compiles_std(program, "WebSocket") {
         std_dependencies.push_str(&format!("  implementation(\"com.squareup.okhttp3:okhttp:{OKHTTP}\")\n"));
     }
+    if compiles_std(program, "Camera") {
+        for artifact in ["camera-core", "camera-camera2", "camera-lifecycle", "camera-view"] {
+            std_dependencies.push_str(&format!("  implementation(\"androidx.camera:{artifact}:{CAMERAX}\")\n"));
+        }
+        std_dependencies.push_str(&format!("  implementation(\"androidx.exifinterface:exifinterface:{EXIFINTERFACE}\")\n"));
+    }
     write(
         &dir.join("settings.gradle.kts"),
         &format!(
@@ -888,10 +939,16 @@ dependencies {{
     // `App(permissions:, declaredPermissions:, queries:)`: what the app asks for, what it defines for
     // the apps of its signer, and the packages and providers it can see.
     let declared = app.android_declared_permissions();
-    let uses = bloom_lang::package::android_uses_permissions(
-        &["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"],
-        &app.permissions,
-    );
+    // An app that uses the camera declares it (and that a device without one still installs it).
+    let camera = compiles_std(program, "Camera");
+    let mut base = vec!["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"];
+    if camera {
+        base.push("android.permission.CAMERA");
+    }
+    let mut uses = bloom_lang::package::android_uses_permissions(&base, &app.permissions);
+    if camera {
+        uses.push_str("  <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n");
+    }
     let queries = app.android_queries();
     write(
         &dir.join("app/src/main/AndroidManifest.xml"),
@@ -952,6 +1009,12 @@ dependencies {{
             register_catalogs = "    so.oxy.bloom.std.registerBundledCatalogs(assets)\n";
         }
     }
+    // What the activity is asked for (a permission, a picker) is registered as it is created.
+    let register_results = if ["Permissions", "Media", "Camera", "Documents"].iter().any(|m| compiles_std(program, m)) {
+        "    so.oxy.bloom.std.BloomResults.register(this)\n"
+    } else {
+        ""
+    };
     // Application-owned. A --runtime/--library island inherits this from its host.
     write(
         &dir.join("app/src/main/res/raw/bloom_connection_messages.json"),
@@ -968,7 +1031,7 @@ dependencies {{
     write(
         &dir.join("app/src/main/kotlin").join(id_dir).join("MainActivity.kt"),
         &format!(
-            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport androidx.compose.runtime.CompositionLocalProvider\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.LocalSystemBars\nimport so.oxy.bloom.ui.bloomSystemBars\nimport so.oxy.bloom.ui.ConnectionFrame\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) intent?.data?.let {{ Navigation.open(it) }}\n    setContent {{\n      // The app's root view may set the scheme (`.colorScope`): the system bars follow it.\n      CompositionLocalProvider(LocalSystemBars provides this@MainActivity.bloomSystemBars()) {{\n        BloomThemeProvider {{ ConnectionFrame(R.raw.bloom_connection_messages) {{ {root}; so.oxy.bloom.ui.BloomToastStack() }} }}\n      }}\n    }}\n  }}\n\n  // A deep link while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    intent.data?.let {{ Navigation.open(it) }}\n  }}\n}}\n"
+            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport androidx.compose.runtime.CompositionLocalProvider\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.LocalSystemBars\nimport so.oxy.bloom.ui.bloomSystemBars\nimport so.oxy.bloom.ui.ConnectionFrame\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}{register_results}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) intent?.data?.let {{ Navigation.open(it) }}\n    setContent {{\n      // The app's root view may set the scheme (`.colorScope`): the system bars follow it.\n      CompositionLocalProvider(LocalSystemBars provides this@MainActivity.bloomSystemBars()) {{\n        BloomThemeProvider {{ ConnectionFrame(R.raw.bloom_connection_messages) {{ {root}; so.oxy.bloom.ui.BloomToastStack() }} }}\n      }}\n    }}\n  }}\n\n  // A deep link while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    intent.data?.let {{ Navigation.open(it) }}\n  }}\n}}\n"
         ),
     )?;
     for (path, text) in RUNTIME.iter().chain(ENGINE).chain(THEME_ENGINE).copied().chain(std_runtime(program))

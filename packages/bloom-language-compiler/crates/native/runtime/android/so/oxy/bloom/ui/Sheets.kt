@@ -128,6 +128,10 @@ fun BloomSheet(
   material: SheetMaterial = SheetMaterial.surface,
   detached: Boolean = true,
   showDragIndicator: Boolean = true,
+  /** `.presentationCornerRadius(34)`: the card's corner (its top ones when it is attached). */
+  cornerRadius: Dp = SheetGeometry.corner,
+  /** `.bleed()`: the content runs to the card's edges and down under the navigation bar (a camera, a map). */
+  bleed: Boolean = false,
   bodyPadding: PaddingValues = PaddingValues(SheetGeometry.bodyPadding),
   maxWidth: Dp = SheetGeometry.maxWidth,
   sourceID: String? = null,
@@ -239,7 +243,7 @@ fun BloomSheet(
     val navigation = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val keyboard = with(density) { WindowInsets.ime.getBottom(this).toDp() }
     val bottomGap = if (detached) maxOf(navigation, keyboard) + SheetGeometry.edgeGap else keyboard
-    val navigationPadding = if (!detached && keyboard < navigation) navigation - keyboard else 0.dp
+    val navigationPadding = if (!detached && !bleed && keyboard < navigation) navigation - keyboard else 0.dp
     val sideGap = if (detached) SheetGeometry.sideGap else 0.dp
     val size = LocalWindowInfo.current.containerSize
     val screenHeight = size.height.toFloat()
@@ -283,7 +287,7 @@ fun BloomSheet(
         .bloomBackdrop(SheetGeometry.DIM, backdropProgress),
     ) {
       Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } })
-      val shape = sheetShape(SheetGeometry.corner, detached)
+      val shape = sheetShape(cornerRadius, detached)
       // Screen-space glass samples the card's resting layout. A compositor-only slide can
       // otherwise leave its cached render node clipped to the screen's last few pixels.
       var glassOrigin by remember { mutableStateOf<Offset?>(null) }
@@ -308,7 +312,7 @@ fun BloomSheet(
           .pointerInput(Unit) { detectTapGestures { } }
           .clip(shape)
           .then(
-            if (material == SheetMaterial.surface) Modifier.bloomSheetGlass(presenter, SheetGeometry.corner, detached) { glassOrigin }
+            if (material == SheetMaterial.surface) Modifier.bloomSheetGlass(presenter, cornerRadius, detached) { glassOrigin }
             else Modifier.background(Colors.background, shape)
           )
           .semantics {
@@ -317,7 +321,7 @@ fun BloomSheet(
           },
         ) {
           Column(
-            Modifier.fillMaxWidth().padding(bottom = navigationPadding).padding(bodyPadding),
+            Modifier.fillMaxWidth().padding(bottom = navigationPadding).padding(if (bleed) PaddingValues(0.dp) else bodyPadding),
             verticalArrangement = Arrangement.spacedBy(gap),
           ) {
             CompositionLocalProvider(LocalSheetContent provides true, LocalSheetPresented provides open, content = content)

@@ -36,6 +36,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Island.bloom", include_str!("../../../stdlib/Bloom/Island.bloom")),
     ("Concurrency.bloom", include_str!("../../../stdlib/Bloom/Concurrency.bloom")),
     ("WebSocket.bloom", include_str!("../../../stdlib/Bloom/WebSocket.bloom")),
+    ("Permissions.bloom", include_str!("../../../stdlib/Bloom/Permissions.bloom")),
+    ("Media.bloom", include_str!("../../../stdlib/Bloom/Media.bloom")),
+    ("Camera.bloom", include_str!("../../../stdlib/Bloom/Camera.bloom")),
     ("Regex.bloom", include_str!("../../../stdlib/Bloom/Regex.bloom")),
     ("Logger.bloom", include_str!("../../../stdlib/Bloom/Logger.bloom")),
     ("Localization.bloom", include_str!("../../../stdlib/Bloom/Localization.bloom")),
@@ -53,6 +56,10 @@ pub const SOURCES: &[(&str, &str)] = &[
     // `WebSocket`'s connection: the platform's own `WebSocket`, no React (not `websocket.ts`: a case-blind file
     // system reads it as `WebSocket.ts`).
     ("socket-connection.ts", include_str!("../../../stdlib/Bloom/socket-connection.ts")),
+    // `Permissions`, `PhotoPicker` and `CameraPreview` on the web (the browser's own APIs; no React).
+    ("permission-prompts.ts", include_str!("../../../stdlib/Bloom/permission-prompts.ts")),
+    ("photo-picker.ts", include_str!("../../../stdlib/Bloom/photo-picker.ts")),
+    ("camera-surface.ts", include_str!("../../../stdlib/Bloom/camera-surface.ts")),
     // What reaches React or the native modules, each its own file, imported by the one
     // standard library file that needs it.
     ("locale-hook.ts", include_str!("../../../stdlib/Bloom/locale-hook.ts")),

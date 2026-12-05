@@ -589,6 +589,9 @@ pub fn load_with_std(dir: &Path, std: &[&str]) -> Result<Program, Vec<Problem>> 
 const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("HTTP", &["JSON"]),
     ("WebSocket", &["Concurrency", "Time"]),
+    ("Documents", &["URL"]),
+    ("Media", &["Documents", "URL"]),
+    ("Camera", &["URL"]),
     ("JSON", &["Core", "URL", "Time", "Logger"]),
     ("URL", &["Core"]),
     ("Time", &["Core", "Localization"]),

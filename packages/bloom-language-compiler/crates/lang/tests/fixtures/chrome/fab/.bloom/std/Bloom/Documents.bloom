@@ -88,9 +88,9 @@ public enum DocumentPicker {
   public static func install(_ picker: JSONValue) { documentsInstall(picker) }
 }
 
-/// The native side's four strings per document, as `PickedDocument`s (one whose URL does not
-/// parse is left out).
-func pickedDocuments(_ flat: [String]) -> [PickedDocument] {
+/// The native side's four strings per document (URL, name, size, MIME type), as `PickedDocument`s (one whose URL does
+/// not parse is left out): what the pickers (`DocumentPicker`, `PhotoPicker`) turn their platform's answer into.
+public func pickedDocuments(_ flat: [String]) -> [PickedDocument] {
   var out: [PickedDocument] = []
   var i = 0
   while i + 3 < flat.count {

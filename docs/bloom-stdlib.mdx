@@ -1393,6 +1393,148 @@ How long to wait before connecting again after the `attempt`th failure in a row 
 
 - `func delay(afterAttempt attempt: Int, unit: Double = 0.5) -> Double`: The wait after the `attempt`th failure in a row (0 is the first), in seconds. `unit` (0 to 1) places the wait within its jitter (0.5 is the exact wait); pass `Double.random(in: 0.0...1.0)` for a random one.
 
+## Permissions
+
+Bloom (app): runtime permissions, as the platform asks the person for them.
+
+```swift
+if await Permissions.status(.camera) == .undetermined {
+  let answer = await Permissions.request(.camera)
+  if answer == .blocked { openSettings() }
+}
+
+```
+
+`status` never asks; `request` shows the platform's own prompt when the person can still be asked and answers
+without one otherwise. `.blocked` is a permission the person denied for good (Android's "don't ask again", a
+browser's blocked site): only the system's settings can grant it. The app also declares what it may ask for
+in its manifest (`App(permissions: [.camera, .notifications])`, `Package.bloom`).
+
+On Android each is the platform's (`ActivityResultContracts.RequestPermission`, through the activity the build
+writes); on the web the browser's own: the Permissions API, and for the camera and the microphone, location and
+notifications the prompt their APIs show. The web has no permission for photos (the picker is the permission) and
+none for contacts a page can ask for: `.photos` is always `.granted` and `.contacts` is `.denied` there.
+
+### `enum Permission`
+
+What a program can ask the person for.
+
+- `case camera`
+- `case microphone`
+- `case photos`
+- `case location`
+- `case contacts`
+- `case notifications`
+
+### `enum PermissionStatus`
+
+The answer to a permission.
+
+- `case undetermined`: The person has not been asked: a `request` will ask.
+- `case granted`: The app may use it.
+- `case denied`: The person said no, and can be asked again.
+- `case blocked`: The person said no for good: only the system's settings can grant it.
+
+### `enum Permissions`
+
+The platform's runtime permissions.
+
+- `static func status(_ permission: Permission) async -> PermissionStatus`: Where `permission` stands now, without asking.
+- `static func request(_ permission: Permission) async -> PermissionStatus`: Asks for `permission` (the platform's prompt, when the person can still be asked) and gives the answer.
+
+## Media
+
+Bloom (I/O): photos and the camera, as the platform's own pickers give them.
+
+```swift
+let photos = await PhotoPicker.pick(limit: 4)
+if let photo = photos.first { attach(photo.url, name: photo.name) }
+
+```
+
+`PhotoPicker` is the system's photo picker (Android's `PickVisualMedia`, which needs no permission, and the web's
+file input for images). It gives none when the person cancels; a photo is a `PickedDocument` (Documents.bloom): its
+`url`, `name`, `size` and `mimeType`. The camera itself, live inside the app, is `CameraPreview` (Camera.bloom).
+
+### `enum PhotoPicker`
+
+The system's photo picker.
+
+- `static func pick(limit: Int = 1) async -> [PickedDocument]`: Shows the picker for up to `limit` photos (and videos the person chooses) and gives what they picked: none when they cancel.
+
+## Camera
+
+Bloom (media): the live camera inside the app, as a view the program places and drives.
+
+```swift
+@State private var camera = CameraController()
+...
+CameraPreview(camera: camera).corner(.xl).clipped()
+Button(Icon(.camera)).onPress { Task.run { _ in if let photo = await camera.capture() { attach(photo) } } }
+camera.flip()            // front <-> back
+camera.torch = true      // the torch (the flash held on)
+
+```
+
+The preview is CameraX on Android (camera-view's `PreviewView`, bound to the activity's lifecycle: it stops when the
+view leaves, which is when a sheet that holds it closes) and `getUserMedia` on the web (a `<video>` the browser feeds,
+its tracks stopped the same way). The preview fills its frame cropped (as `.fill`), takes the container's corners
+(`.corner`, `.clipped`) and follows the screen's rotation. A photo is a file the app owns (`CapturedPhoto.url`,
+`size`, `mimeType`) with a small copy for the strip of thumbnails (`thumbnail`).
+
+The camera needs the person's permission: until `Permissions.request(.camera)` is answered with `.granted`, the
+controller's `state` is `.needsPermission` and the view is empty. The build declares the CAMERA permission and a
+non-required camera feature in the manifest of an app that uses this module. The React renderer does not draw it.
+
+### `typealias CameraSession`
+
+The runtime's camera: its bound use cases (Android), its stream (the web).
+
+### `enum CameraFacing`
+
+The camera that faces away from the person, or toward them.
+
+- `case back`
+- `case front`
+
+### `enum CameraFlash`
+
+The flash a photo is taken with.
+
+- `case off`
+- `case on`
+- `case auto`
+
+### `enum CameraState`
+
+Whether the preview is showing.
+
+- `case starting`: The camera is opening.
+- `case ready`: The preview is live and `capture` takes photos.
+- `case needsPermission`: The person has not allowed the camera: ask with `Permissions.request(.camera)`.
+- `case unavailable`: This device has no such camera, or it is in use.
+
+### `struct CapturedPhoto: Equatable`
+
+A photo the camera took, as a file the app owns.
+
+- `let url: URL`: Where it is read from: a `file:` URL on Android, a `blob:` URL on the web.
+- `let name: String`: Its file name.
+- `let size: Int?`: Its size in bytes.
+- `let mimeType: String`: Its MIME type (`image/jpeg`).
+- `let thumbnail: URL?`: A small copy of it (256 across at most), for a strip of the photos taken.
+
+### `final class CameraController`
+
+The camera the program drives: which one, the flash, the torch and the zoom are values it sets, and `capture()` takes a photo. Hold it in a `@State`; give it to `CameraPreview`.
+
+### `struct CameraPreview: View`
+
+The live preview of a `CameraController`, filling its frame cropped.
+
+- `let camera: CameraController`
+- `var body: some View`
+
 ## Regex
 
 Bloom: `Regex`, regular expressions (JS's syntax), in Swift's shape.
@@ -2001,6 +2143,10 @@ The system's document picker.
 
 - `static func pick(_ types: [UTType] = [.item], allowsMultiple: Bool = false) async throws -> [PickedDocument]`: Shows the picker for `types` (one document, or several with `allowsMultiple`) and gives what the person picked: none when they cancel. It throws when the platform has no picker (a server, a test without one installed).
 - `static func install(_ picker: JSONValue)`: During a port only: the app's own picker, a TS function `(types: string[], multiple: boolean) => Promise<{ uri, name, size?, mimeType? }[]>`, which `pick` calls where Bloom's native module is not in the build (React Native without Bloom's native layer).
+
+### `func pickedDocuments(_ flat: [String]) -> [PickedDocument]`
+
+The native side's four strings per document (URL, name, size, MIME type), as `PickedDocument`s (one whose URL does not parse is left out): what the pickers (`DocumentPicker`, `PhotoPicker`) turn their platform's answer into.
 
 ## DocumentPickerNative
 

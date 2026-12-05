@@ -9279,6 +9279,8 @@ export type NodeModifiers = {
     "material",
     "scrollable",
     "sizing",
+    "presentationCornerRadius",
+    "bleed",
     "interactiveDismissDisabled",
     "onDismissAttempt",
     "manualActivation",

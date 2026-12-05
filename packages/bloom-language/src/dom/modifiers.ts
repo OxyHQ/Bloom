@@ -214,6 +214,9 @@ export function m$frame(
     // A flexible frame (`maxWidth` with no width) is as wide as its parent offers up to its maximum, and sits in the middle of
     // what is left, as SwiftUI places it: the content column of a wide screen is centred.
     e.classList.toggle('bl-max-w', f.maxWidth !== undefined && f.width === undefined);
+    // `maxWidth: .full` or `maxHeight: .full` is a view that fills what it is in: in a ZStack, which centres what it holds, it stretches.
+    e.classList.toggle('bl-fill-w', f.maxWidth !== undefined && f.width === undefined && String(f.maxWidth) === 'full');
+    e.classList.toggle('bl-fill-h', f.maxHeight !== undefined && f.height === undefined && String(f.maxHeight) === 'full');
     return css;
   });
   return e;
@@ -712,6 +715,23 @@ export function m$underlay(node: Node, view: Child): BloomElement {
   return outer;
 }
 
+/**
+ * `.safeAreaPadding(.bottom)`: the edge keeps clear of the device's safe area (a notch, a gesture bar): its padding grows by the
+ * page's `env(safe-area-inset-*)`, which is 0 where the page has none.
+ */
+export function m$safeAreaPadding<N extends Node>(node: N, edge: Value<string> = 'all'): BloomElement {
+  const e = element(node);
+  bind(edge, (side) => {
+    const sides =
+      side === 'horizontal' ? ['left', 'right'] : side === 'vertical' ? ['top', 'bottom'] : side === 'all' ? ['top', 'right', 'bottom', 'left'] : [side];
+    for (const s of sides) {
+      const inset = `env(safe-area-inset-${s}, 0px)`;
+      e.style.setProperty(`padding-${s}`, `calc(${e.style.getPropertyValue(`padding-${s}`) || '0px'} + ${inset})`);
+    }
+  });
+  return e;
+}
+
 /** `.haptics(enabled)`: the web has no haptic to turn off, so the view is the node, and nothing is drawn for it. */
 export function m$haptics<N extends Node>(node: N, _enabled: unknown): N {
   return node;
@@ -789,6 +809,8 @@ export const m$dragIndicator = /* @__PURE__ */ ownModifier('dragIndicator');
 export const m$material = /* @__PURE__ */ ownModifier('material');
 export const m$scrollable = /* @__PURE__ */ ownModifier('scrollable');
 export const m$sizing = /* @__PURE__ */ ownModifier('sizing');
+export const m$presentationCornerRadius = /* @__PURE__ */ ownModifier('presentationCornerRadius');
+export const m$bleed = /* @__PURE__ */ ownModifier('bleed');
 export const m$interactiveDismissDisabled = /* @__PURE__ */ ownModifier(
   'interactiveDismissDisabled',
 );
@@ -897,7 +919,15 @@ export const m$codeBlock = /* @__PURE__ */ ownModifier('codeBlock');
 export const m$radius = /* @__PURE__ */ ownModifier('radius');
 export const m$elevation = /* @__PURE__ */ ownModifier('elevation');
 export const m$outline = /* @__PURE__ */ ownModifier('outline');
-export const m$clipped = /* @__PURE__ */ ownModifier('clipped');
+/** `.clipped()`: what overflows the view's box is cut (a card's own clipping where the node takes it). */
+export function m$clipped(node: Node, on: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  if (ownCall(e.$control ?? e, 'clipped', [on])) return e;
+  bind(on, (clip) => {
+    e.style.overflow = clip ? 'hidden' : '';
+  });
+  return e;
+}
 export const m$axis = /* @__PURE__ */ ownModifier('axis');
 export const m$contentFit = /* @__PURE__ */ ownModifier('contentFit');
 export const m$crossFade = /* @__PURE__ */ ownModifier('crossFade');

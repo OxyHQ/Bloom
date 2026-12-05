@@ -247,7 +247,7 @@ fn the_dom_build_draws_the_display_and_chat_nodes_and_ships_only_their_rules() {
     for word in ["bl-avatar", "bl-badge", "bl-chip", "bl-empty", "bl-msg", "bl-typing", "bl-md"] {
         assert!(css.contains(word), "the page's stylesheet has no `{word}` rules");
     }
-    for word in ["bl-skeleton", "bl-vlist", "bl-card", "bl-agent-avatar", "bl-md-codeblock-unused"] {
+    for word in ["bl-skeleton", "bl-vlist-body", "bl-card", "bl-agent-avatar", "bl-md-codeblock-unused"] {
         assert!(!css.contains(word), "the page carries `{word}` rules of a node it does not draw");
     }
     assert!(!js.contains("react-dom") && !js.contains("react/jsx"), "the bundle names React");

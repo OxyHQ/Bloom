@@ -376,3 +376,21 @@
   animation: none;
   transform-origin: top left;
 }
+
+/* A sheet's own corner (`.presentationCornerRadius`) and a bleeding one (`.bleed()`): content to the panel's edges, under the safe area. */
+.bl-sheet-root[style*="--bl-sheet-radius"] > .bl-dialog {
+  border-radius: var(--bl-sheet-radius) var(--bl-sheet-radius) 0 0;
+}
+.bl-sheet-root.bl-sheet-detached[style*="--bl-sheet-radius"] > .bl-dialog {
+  border-radius: var(--bl-sheet-radius);
+}
+.bl-sheet-bleed > .bl-dialog {
+  padding-bottom: 0;
+  overflow: hidden;
+}
+.bl-sheet-bleed .bl-dialog-content {
+  padding: 0;
+}
+.bl-sheet-bleed > .bl-dialog {
+  border-width: 0;
+}

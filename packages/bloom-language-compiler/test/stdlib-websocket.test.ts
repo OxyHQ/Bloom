@@ -62,8 +62,14 @@ beforeAll(async () => {
         pending = pending.subarray(f.length);
         if (f.opcode === 1) {
           const text = f.payload.toString('utf8');
-          if (text === 'headers') write(socket, 1, Buffer.from(`x-token=${String(request.headers['x-token'])}`));
-          else if (text === 'bye') write(socket, 8, Buffer.concat([Buffer.from([0x0f, 0xa1]), Buffer.from('server done')]));
+          if (text === 'headers')
+            write(socket, 1, Buffer.from(`x-token=${String(request.headers['x-token'])}`));
+          else if (text === 'bye')
+            write(
+              socket,
+              8,
+              Buffer.concat([Buffer.from([0x0f, 0xa1]), Buffer.from('server done')]),
+            );
           else write(socket, 1, Buffer.from(`echo:${text}`));
         } else if (f.opcode === 2) write(socket, 2, Buffer.from(f.payload).reverse());
         else if (f.opcode === 9) write(socket, 10, f.payload);

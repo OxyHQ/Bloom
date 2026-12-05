@@ -19,6 +19,8 @@ interface Body {
   material?: Value<string>;
   scrollable?: Value<boolean>;
   sizing?: Value<string>;
+  presentationCornerRadius?: Value<number>;
+  bleed?: Value<boolean>;
   interactiveDismissDisabled?: Value<boolean>;
   label?: Value<string | undefined>;
   onDismissAttempt?: () => boolean;
@@ -51,6 +53,12 @@ export function BottomSheet(...children: Child[]): BloomElement {
     },
     sizing: (value: Value<string>) => {
       body.sizing = value;
+    },
+    presentationCornerRadius: (value: Value<number>) => {
+      body.presentationCornerRadius = value;
+    },
+    bleed: (value: Value<boolean> = true) => {
+      body.bleed = value;
     },
     interactiveDismissDisabled: (value: Value<boolean> = true) => {
       body.interactiveDismissDisabled = value;
@@ -97,6 +105,15 @@ export function m$sheet(
         );
         bind(descriptor.sizing ?? 'content', (value) =>
           root.classList.toggle('bl-sheet-fill', value === 'fill'),
+        );
+        // `.presentationCornerRadius(34)`: the panel's corner (its top ones, or all four when it is detached).
+        bind(descriptor.presentationCornerRadius, (value) => {
+          if (value == null) root.style.removeProperty('--bl-sheet-radius');
+          else root.style.setProperty('--bl-sheet-radius', `${value}px`);
+        });
+        // `.bleed()`: the content runs to the panel's edges (and under the safe area), as a camera or a map does.
+        bind(descriptor.bleed ?? false, (value) =>
+          root.classList.toggle('bl-sheet-bleed', !!value),
         );
         bind(descriptor.scrollable ?? true, (value) =>
           root.classList.toggle('bl-sheet-own-scroll', !value),

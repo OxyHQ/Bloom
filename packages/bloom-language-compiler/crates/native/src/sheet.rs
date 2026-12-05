@@ -11,6 +11,10 @@ pub(crate) struct Presentation<'a> {
     /// Absent uses the raw sheet's attached layout. An omitted argument to `.detached()` means true.
     pub detached: Option<Option<&'a Expr>>,
     pub show_drag_indicator: bool,
+    /// `.presentationCornerRadius(34)`: the panel's corner, in points.
+    pub corner_radius: Option<&'a Expr>,
+    /// `.bleed()`: the content runs to the panel's edges and under the safe area. An omitted argument means true.
+    pub bleed: Option<Option<&'a Expr>>,
     pub material: Option<&'a str>,
     pub glass_id: Option<(&'a Expr, &'a Expr)>,
     pub glass_transition: Option<&'a str>,
@@ -51,6 +55,8 @@ impl<'a> Presentation<'a> {
             on_dismiss: None,
             detached: None,
             show_drag_indicator: true,
+            corner_radius: None,
+            bleed: None,
             material: None,
             glass_id: None,
             glass_transition: None,
@@ -102,6 +108,8 @@ impl<'a> Presentation<'a> {
                     Some("hidden") => sheet.show_drag_indicator = false,
                     _ => return Err("a native sheet drag indicator other than visible or hidden".into()),
                 },
+                "presentationCornerRadius" => sheet.corner_radius = first,
+                "bleed" => sheet.bleed = Some(first),
                 other => return Err(format!("BottomSheet.{other} on a native target")),
             }
         }

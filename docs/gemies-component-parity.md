@@ -41,6 +41,7 @@ Cost: S a day or less, M a few days, L about a week, XL more than that.
 | `Skeleton`, `SkeletonGroup` | 5 | shared (DOM 2026-12-05) | none known | S | not measured |
 | `Select`, `Field`, `Admonition` | 13 | shared | none known | S | not measured |
 | `VirtualList` / `List`, `ResponsiveGrid` | 8 | Kotlin; the DOM draws a scroll | DOM list | M | not measured |
+| `CameraPreview` (the composer's `+` menu Camera item; `ImagePicker.launchCameraAsync` in the RN app) | 1 | shared (2026-12-05: CameraX on Android, `getUserMedia` on the DOM) | the app's panel (`BottomSheet` attached, `.presentationCornerRadius(34)`, `.bleed()`); case `camera-panel` | M | not measured |
 | `Markdown` / `ReplyMarkdown` | 6 | `Markdown` shared (DOM 2026-12-05, the React parsers) | highlighted code on both | M | not measured |
 | `RecordView`, `Store`, `ActionView` (`bloom-data`) | 19 | React only | out of this document's scope: data, not drawing | XL | n/a |
 

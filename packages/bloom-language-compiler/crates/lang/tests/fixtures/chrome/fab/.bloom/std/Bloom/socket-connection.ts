@@ -51,7 +51,8 @@ export function socketOpen(
   }
   const named = Object.keys(headers).length > 0;
   if (named && inBrowser()) {
-    const message = "a browser's WebSocket cannot send headers: carry the credential in the URL or a subprotocol";
+    const message =
+      "a browser's WebSocket cannot send headers: carry the credential in the URL or a subprotocol";
     queueMicrotask(() => {
       onError(message);
       finish(1006, message);
