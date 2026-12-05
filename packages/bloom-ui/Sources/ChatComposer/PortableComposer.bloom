@@ -92,29 +92,59 @@ public struct PortableComposer: View {
   let compactModeControl: View?
   let trailing: View?
   let emptyAction: View?
+  // The states of the pill beyond its field: `above` is the files waiting to be sent, a row of tiles in the card over the field;
+  // `outside` is what stands over the card (the suggestions); `recordingRow`, when there is one, takes the place of the field
+  // and the action (the wave, cancel, stop and send).
+  let above: View?
+  let outside: View?
+  let recordingRow: View?
 
   var body: some View {
     if layout == "pill" && expandOnFocus {
-      ComposerFocusLayout(
-        PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1),
-        // The mode control: it fades in after the add button as the field expands.
-        HStack(alignment: .center, spacing: .xs) {
-          if let mode = modeControl {
-            mode
-          }
-        },
-        PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction),
-        // The add button: one view that never moves from the foot of the pill at its start (as in React's `ComposerFocusRows`).
-        HStack(alignment: .center, spacing: .xs) {
-          if let leading = leading {
-            leading
-          } else if let accessory = onAccessory {
-            Button(accessoryLabel).style(.plain).onPress { accessory() }
-          }
+      VStack(alignment: .leading, spacing: .xs) {
+        if let outside = outside {
+          outside
         }
-      ).padding(.all, pillInset).corner(.xl).glass().frame(width: .full, minHeight: Double(compactInputHeight))
+        VStack(alignment: .leading, spacing: .none) {
+          if let above = above {
+            above
+          }
+          if let recordingRow = recordingRow {
+            recordingRow
+          } else {
+            ComposerFocusLayout(
+              PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1),
+              // The mode control: it fades in after the add button as the field expands.
+              HStack(alignment: .center, spacing: .xs) {
+                if let mode = modeControl {
+                  mode
+                }
+              },
+              PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction),
+              // The add button: one view that never moves from the foot of the pill at its start (as in React's `ComposerFocusRows`).
+              HStack(alignment: .center, spacing: .xs) {
+                if let leading = leading {
+                  leading
+                } else if let accessory = onAccessory {
+                  Button(accessoryLabel).style(.plain).onPress { accessory() }
+                }
+              }
+            )
+          }
+        }.padding(.all, pillInset).corner(.xl).glass().frame(width: .full, minHeight: Double(compactInputHeight))
+      }.frame(width: .full)
     } else if layout == "pill" && (onAccessory != nil || leading != nil || modeControl != nil) {
-      VStack(alignment: .leading, spacing: .none) {
+      VStack(alignment: .leading, spacing: .xs) {
+        if let outside = outside {
+          outside
+        }
+        VStack(alignment: .leading, spacing: .none) {
+          if let above = above {
+            above
+          }
+          if let recordingRow = recordingRow {
+            recordingRow
+          } else {
         PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1)
           .frame(width: .full)
         HStack(alignment: .center, spacing: .xs) {
@@ -132,7 +162,9 @@ public struct PortableComposer: View {
           }
           PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
         }.frame(width: .full)
-      }.padding(.all, pillInset).corner(.xl).glass().frame(width: .full, minHeight: Double(compactInputHeight))
+          }
+        }.padding(.all, pillInset).corner(.xl).glass().frame(width: .full, minHeight: Double(compactInputHeight))
+      }.frame(width: .full)
     } else if layout == "pill" {
       HStack(alignment: .bottom, spacing: .xs) {
         PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1).grow().shrink(.normal)

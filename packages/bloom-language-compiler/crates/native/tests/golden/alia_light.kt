@@ -26,7 +26,7 @@ inline fun Card(busy: Boolean, modifier: Modifier = Modifier) {
 fun Composer(modifier: Modifier = Modifier) {
   var draft by remember { mutableStateOf<String>("") }
   PortableComposer(draft = Binding({ draft }, { draft = it }), layout = "pill", autoGrow = true, expandOnFocus = true, maxLines = 8L, placeholder = "Message", sendLabel = "Send message", stopLabel = "Stop generating", disabled = false, busy = false, onSubmit = { _ -> 
-}, onStop = null, accessoryLabel = "", onAccessory = null, microphoneLabel = "Voice message", onMicrophone = null, leading = null, modeControl = null, compactModeControl = null, trailing = null, emptyAction = null, modifier = modifier.bloomAliaLight(Corner.xl))
+}, onStop = null, accessoryLabel = "", onAccessory = null, microphoneLabel = "Voice message", onMicrophone = null, leading = null, modeControl = null, compactModeControl = null, trailing = null, emptyAction = null, above = null, outside = null, recordingRow = null, modifier = modifier.bloomAliaLight(Corner.xl))
 }
 
 

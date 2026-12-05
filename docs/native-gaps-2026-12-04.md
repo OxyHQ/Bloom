@@ -336,6 +336,23 @@ runtime for it. `scripts/camera-chrome-device.mjs` reads the screen every two se
 it passed after 7 s with 40 colours and 252 levels between the darkest and the lightest. Not checked: a phone's camera (the Pixel is not touched), where the first frame comes much
 sooner.
 
+### The pill's states: tiles, suggestions, recording, a centred placeholder, the toolbar's capsule (2026-12-05)
+
+Built from the owner's four captures of ChatGPT (`photo_2026-12-05 05.23.51`, `05.25.33`, `05.25.36`, `05.25.39`), on Codex's pill (`PortableComposer`, the one
+`Composer` draws in `layout: "pill"`), not a second composer: the same card, the same fold and expansion. The options are small and written on `Composer`, the
+slots of `PortableComposer` are `above` (the files), `outside` (over the card) and `recordingRow` (in place of the field and the action):
+`attachments: [struct with id, name, kind, src]` and `onRemoveAttachment: { id in }` (a row of tiles, scrolling sideways, an image tile 156 x 126 dp with its picture, round 16, and a
+black disc at its corner with a cross; a file is a chip; each is "Remove <name>" to the accessibility tree), `suggestions: [struct with id, label, emoji]` and
+`onSelectSuggestion: { item, index in }` (rows of 50 dp over the card, the emoji in a column and the label muted), and `recording: Bool`, `levels: [Double]` (the
+voice, newest last, 0 a dot and 1 a bar 30 dp high), `onCancelRecording`, `onStopRecording` and `onSendRecording` (cancel, the wave, a square to stop, send: glass discs of
+34 dp). The levels are the app's to feed (`onLevel` is the app's microphone; the test appends one with a button). The placeholder is centred while the pill is folded and goes
+to the start as it expands (`LocalPlaceholderRest`, one place with the fold's progress). The toolbar's end (`TopActions` in the test) is a `ToolbarGroup` capsule of two icons,
+and a green pill with the microphone while it records. Values are measured in the captures and read in `ConversationInput.tsx` (the React Native SDK): tile sizes, row heights, the wave's
+pitch (6 dp), its dot (3.5 dp) and its bar (2 dp wide, 4 to 30 dp high). Kotlin draws it; **the DOM and SwiftUI draw none of these options yet** (the generated Swift was not compiled, the DOM's
+`Composer` ignores them). Checked on an emulator (`scripts/composer-states-device.mjs`, `tests/composer-states`: 13 checks: tiles with a remove button each, the suggestions and their handler, a tile
+removed, the capsule at rest, the placeholder centred (its middle 505 against the field's 487), recording replaces the field and the toolbar's capsule becomes the green pill, the wave is dots when quiet
+(9 px) and bars when loud (73 px), stop, cancel and send end it) and by `the_pill_draws_its_states_in_the_slots_the_options_name` and the `composer_states` golden.
+
 ### The gap between the composer and the keyboard (2026-12-05)
 
 `.bottomToolbar(view, { placement: "overlay", keyboard: "follow", keyboardGap: 8 })`: a bar that follows the keyboard keeps

@@ -23,6 +23,21 @@ pub const OPTIONS: &[&str] = &[
     "emptyAction",
 ];
 
+/// The options of a pill `Composer` that are data around the field, not the field: the files waiting to be sent, the suggestions
+/// over the card and the recording that takes the field's place. A backend that draws them takes them (Kotlin: `above`,
+/// `outside` and `recording`); the others report them.
+pub const PILL_EXTRAS: &[&str] = &[
+    "attachments",
+    "onRemoveAttachment",
+    "suggestions",
+    "onSelectSuggestion",
+    "recording",
+    "levels",
+    "onCancelRecording",
+    "onStopRecording",
+    "onSendRecording",
+];
+
 /// The options of a `ChatComposer` that are views and data around the bar, not the bar: a backend that
 /// stacks them over it (`ChatComposerStack` on Kotlin) takes them; the others report them.
 pub const CHAT_EXTRAS: &[&str] = &[
@@ -75,7 +90,10 @@ pub fn option_fields(call: &Call, chat: bool, extras: bool) -> Result<Vec<(&str,
         }
     };
     for (name, _) in &fields {
-        if !OPTIONS.contains(name) && !(extras && chat && CHAT_EXTRAS.contains(name)) {
+        if !OPTIONS.contains(name)
+            && !(extras && chat && CHAT_EXTRAS.contains(name))
+            && !(extras && !chat && PILL_EXTRAS.contains(name))
+        {
             return Err(format!("the standalone Composer option `{name}`"));
         }
     }
@@ -130,6 +148,9 @@ pub fn native_call_with(original: &Expr, extras: bool) -> Result<Expr, String> {
         ("compactModeControl", ExprKind::None),
         ("trailing", ExprKind::None),
         ("emptyAction", ExprKind::None),
+        ("above", ExprKind::None),
+        ("outside", ExprKind::None),
+        ("recordingRow", ExprKind::None),
     ];
     let chat = matches!(&base.callee.kind, ExprKind::Name(name) if name == "ChatComposer");
     let fields = option_fields(base, chat, extras)?;

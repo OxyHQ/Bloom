@@ -148,7 +148,9 @@ fun ComposerFocusLayout(
       awaitEachGesture { awaitFirstDown(requireUnconsumed = false); folded = false }
     } else Modifier).focusGroup().clipToBounds(),
     content = {
-      Box(Modifier.onFocusChanged { editorFocused = it.hasFocus }.focusGroup()) { editor() }
+      Box(Modifier.onFocusChanged { editorFocused = it.hasFocus }.focusGroup()) {
+        CompositionLocalProvider(LocalPlaceholderRest provides { 1f - progress() }) { editor() }
+      }
       // The mode control appears once the pill is tall enough to hold its row clear of the field's line (the second half of the
       // expansion, and the first of the fold back), not over the line while the pill is still growing.
       Box(Modifier.graphicsLayer { alpha = ((progress() - 0.5f) * 2f).coerceIn(0f, 1f) }.then(

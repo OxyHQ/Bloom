@@ -66,7 +66,31 @@ export type ComposerPillOptions = Omit<
   | 'permission'
   | 'onPermissionChange'
 > &
-  Slots;
+  Slots &
+  ComposerStates;
+/**
+ * The states of the pill around its field that the native hosts draw: `suggestions` over the card (an emoji and a label each),
+ * and the recording that takes the field's place: `recording` says when, `levels` are the recent voice levels (0 to 1, the newest
+ * last; 0 is a dot, more a bar), `onCancelRecording`, `onStopRecording` and `onSendRecording` its three buttons. The attachments
+ * are `attachments` and `onRemoveAttachment`, as the panel's. React Native and the web draw their own recording.
+ */
+export interface ComposerStates {
+  readonly suggestions?: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    readonly emoji?: string;
+    readonly disabled?: boolean;
+  }>;
+  readonly onSelectSuggestion?: (
+    suggestion: { readonly id: string; readonly label: string },
+    index: number,
+  ) => void;
+  readonly recording?: boolean;
+  readonly levels?: ReadonlyArray<number>;
+  readonly onCancelRecording?: () => void;
+  readonly onStopRecording?: () => void;
+  readonly onSendRecording?: () => void;
+}
 export type ComposerOptions = ComposerPillOptions;
 export type ComposerView = ComposerPillView;
 

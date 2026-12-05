@@ -1,0 +1,68 @@
+public struct Tile {
+  let id: String
+  let name: String
+  let kind: String
+  let src: String
+}
+
+public struct Hint {
+  let id: String
+  let label: String
+  let emoji: String
+}
+
+public struct App: View {
+  @State private var draft = ""
+  @State private var files: [Tile] = [
+    Tile(id: "a", name: "photo.png", kind: "image", src: "tile"),
+    Tile(id: "b", name: "second.png", kind: "image", src: "tile"),
+  ]
+  let hints = [
+    Hint(id: "1", label: "Compare the images", emoji: "🔍"),
+    Hint(id: "2", label: "Extract the text", emoji: "🔤"),
+  ]
+  @State private var recording = false
+  @State private var levels: [Double] = [0.0, 0.0, 0.0]
+  @State private var note = "idle"
+  public var body: some View {
+    VStack(spacing: .md) {
+      Text("State: \(note)")
+      Button("Louder").onPress { levels.append(0.9) }
+      Spacer()
+      Composer(
+        $draft,
+        {
+          layout: "pill",
+          expandOnFocus: true,
+          placeholder: "Ask me",
+          attachments: files,
+          onRemoveAttachment: { id in files = files.filter { $0.id != id } },
+          suggestions: hints,
+          onSelectSuggestion: { hint, index in note = hint.label },
+          onMicrophone: { recording = true; note = "recording" },
+          recording: recording,
+          levels: levels,
+          onCancelRecording: { recording = false; note = "cancelled" },
+          onStopRecording: { recording = false; note = "stopped" },
+          onSendRecording: { recording = false; note = "sent" },
+        },
+      )
+    }.padding(.horizontal, .md).padding(.bottom, .md).padding(.top, "80")
+      .topToolbar(TopToolbar("").toolbar(TopActions(recording: recording)))
+  }
+}
+
+// The toolbar's end: a capsule of two icons, and a green pill with the microphone while recording.
+struct TopActions: View {
+  let recording: Bool
+  var body: some View {
+    if recording {
+      HStack { Icon(.mic).size(.sm).foreground(.onPrimary) }.padding(.horizontal, .lg).padding(.vertical, .xs).background(.success).corner(.full).label("Recording")
+    } else {
+      ToolbarGroup(
+        Button(Icon(.mic)).style(.plain).tint(.neutral).label("Voice"),
+        Button(Icon(.eye)).style(.plain).tint(.neutral).label("Private"),
+      )
+    }
+  }
+}

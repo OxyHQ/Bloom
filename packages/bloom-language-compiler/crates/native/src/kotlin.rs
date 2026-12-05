@@ -286,6 +286,8 @@ struct Emitter<'a> {
     /// ternaries): the screen's root view. `.onBack` puts the top toolbar's back arrow only there; on an
     /// inner view (a confirmation box) it is only the platform's BACK.
     root_views: Vec<Span>,
+    /// The slots of the pill composer being emitted that its options draw (`above`, `outside`, `recordingRow`), by name.
+    composer_slots: std::collections::HashMap<String, String>,
     /// The view being emitted is the application's own `App`: its root view's colour scope is the
     /// app's, and the system bars follow it.
     app_root: bool,
@@ -846,6 +848,7 @@ impl<'a> Emitter<'a> {
             island: None,
             island_target: false,
             root_views: Vec::new(),
+            composer_slots: std::collections::HashMap::new(),
             app_root: false,
             cow: bloom_lang::backend::copy_on_write(&file.lowered, &file.checked),
             inout_params: Default::default(),
@@ -5751,8 +5754,13 @@ impl<'a> Emitter<'a> {
             return match bloom_lang::portable_composer::native_call_with(e, true) {
                 Ok(view) => {
                     let extras = if chain.name == "ChatComposer" { self.chat_composer_extras(chain.call, indent) } else { Vec::new() };
+                    if chain.name == "Composer" {
+                        self.composer_slots = self.composer_pill_slots(chain.call, indent + 1);
+                    }
                     if extras.is_empty() {
-                        self.view_expr(&view, indent, outer)
+                        let drawn = self.view_expr(&view, indent, outer);
+                        self.composer_slots.clear();
+                        drawn
                     } else {
                         let bar = self.view_expr(&view, indent + 1, outer);
                         // Suggestions, a banner and the attachments over the bar, as one stack.
@@ -7694,8 +7702,10 @@ impl<'a> Emitter<'a> {
                 }
                 // A composer's own parts (`leading`, `modeControl`, `trailing`, `emptyAction`): a view held as a
                 // composable lambda, or `null` when the option is not given.
-                ("PortableComposer", Some(slot @ ("leading" | "modeControl" | "compactModeControl" | "trailing" | "emptyAction"))) => {
-                    if matches!(a.value.kind, ExprKind::None) {
+                ("PortableComposer", Some(slot @ ("leading" | "modeControl" | "compactModeControl" | "trailing" | "emptyAction" | "above" | "outside" | "recordingRow"))) => {
+                    if let Some(drawn) = self.composer_slots.get(slot) {
+                        args.push(format!("{slot} = {drawn}"));
+                    } else if matches!(a.value.kind, ExprKind::None) {
                         args.push(format!("{slot} = null"));
                     } else {
                         let view = self.view_arg(&a.value, indent);
@@ -8891,6 +8901,49 @@ impl<'a> Emitter<'a> {
             out.push(format!("suggestions = {{ SuggestionList({kind}, {list}{}{active}) }}", select.unwrap_or_default()));
         }
         out
+    }
+
+    /// The slots a pill `Composer`'s options draw: `attachments` (the app's list of structs, with `onRemoveAttachment`) as the
+    /// tile row in the card, `suggestions` (with `onSelectSuggestion`) over the card, and `recording` (a Bool, with `levels` and
+    /// `onCancelRecording`, `onStopRecording`, `onSendRecording`) as the row that takes the field's place.
+    fn composer_pill_slots(&mut self, call: &Call, indent: usize) -> std::collections::HashMap<String, String> {
+        let mut slots = std::collections::HashMap::new();
+        let Some(ExprKind::Record(fields)) = call.args.get(1).map(|a| &a.value.kind) else { return slots };
+        let find = |name: &str| {
+            fields.iter().find_map(|f| match f {
+                RecordEntry::Field { key, value } if key.name == name => Some(value),
+                _ => None,
+            })
+        };
+        let p = pad(indent);
+        if let Some(files) = find("attachments") {
+            let rows = self.struct_list(files, "ComposerTile", &["id", "name", "kind", "src"], "attachments");
+            let remove = find("onRemoveAttachment").map(|r| self.handler(r));
+            let remove = remove.map(|r| format!(", onRemove = {r}")).unwrap_or_default();
+            slots.insert("above".into(), format!("{{ ComposerTiles({rows}{remove}) }}"));
+        }
+        if let Some(rows) = find("suggestions") {
+            let list = self.struct_list(rows, "ComposerSuggestion", &["id", "label", "emoji", "disabled"], "suggestions");
+            let items = self.expr(rows);
+            let select = find("onSelectSuggestion").map(|f| {
+                let f = self.handler(f);
+                format!(", onSelect = {{ id -> val at = {items}.indexOfFirst {{ it.id == id }}; if (at >= 0) {items}[at].selectedAt(at.toLong(), {f}) }}")
+            });
+            slots.insert("outside".into(), format!("{{ ComposerSuggestionRows({list}{}) }}", select.unwrap_or_default()));
+        }
+        if let Some(on) = find("recording") {
+            let on = self.expr(on);
+            let levels = find("levels").map(|l| self.expr(l)).unwrap_or_else(|| "emptyList()".to_string());
+            let mut parts = vec![format!("levels = {levels}")];
+            for (option, param) in [("onCancelRecording", "onCancel"), ("onStopRecording", "onStop"), ("onSendRecording", "onSend")] {
+                if let Some(handler) = find(option) {
+                    let handler = self.handler(handler);
+                    parts.push(format!("{param} = {handler}"));
+                }
+            }
+            slots.insert("recordingRow".into(), format!("(if ({on}) ({{\n{p}  ComposerRecordingRow({})\n{p}}}) else null)", parts.join(", ")));
+        }
+        slots
     }
 
     /// A handler written as a closure, a function of the program or an expression.

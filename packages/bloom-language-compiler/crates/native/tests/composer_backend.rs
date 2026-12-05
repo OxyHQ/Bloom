@@ -96,3 +96,25 @@ fn a_composer_draws_the_apps_own_parts_in_its_slots() {
     assert_eq!(view.matches(", onMicrophone, emptyAction)").count(), 4, "{view}");
     assert_eq!(view.matches("PortableMicrophone(").count(), 3, "{view}");
 }
+
+/// The pill's states (`composer_states` golden): the files waiting to be sent are tiles in the card (`above`), the suggestions stand over it
+/// (`outside`) and a recording takes the field's place (`recordingRow`), each from the options the app writes (`attachments`, `suggestions`,
+/// `recording` and `levels`), and the handlers reach the runtime's parts.
+#[test]
+fn the_pill_draws_its_states_in_the_slots_the_options_name() {
+    let golden = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/composer_states.kt")).unwrap();
+    for part in [
+        "above = { ComposerTiles(files.map { ComposerTile(",
+        "outside = { ComposerSuggestionRows(hints.map { ComposerSuggestion(",
+        "recordingRow = (if (recording)",
+        "ComposerRecordingRow(levels = levels, onCancel = {",
+        "selectedAt(",
+    ] {
+        assert!(golden.contains(part), "{part} missing in {golden}");
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui");
+    let view = std::fs::read_to_string(root.join("PortableComposer.generated.kt")).unwrap();
+    // The states are drawn in the card of the pill that expands on focus and in the pill with an accessory, not in the plain pill or the chat bar.
+    assert_eq!(view.matches("val above = above").count(), 2, "{view}");
+    assert_eq!(view.matches("val recordingRow = recordingRow").count(), 2, "{view}");
+}

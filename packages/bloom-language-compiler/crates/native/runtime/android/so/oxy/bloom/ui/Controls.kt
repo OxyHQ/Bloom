@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -432,8 +433,17 @@ fun TextEditor(
     decorationBox = { input ->
       Box(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
         if (value.isEmpty() && !placeholder.isNullOrEmpty()) {
+          // A composer at rest (`LocalPlaceholderRest`, 1 folded to 0 focused) draws its placeholder centred in the field.
+          val rest = LocalPlaceholderRest.current
           BasicText(
-            placeholder, modifier = Modifier.clearAndSetSemantics {},
+            placeholder,
+            modifier = Modifier.clearAndSetSemantics {}.then(
+              if (rest == null) Modifier else Modifier.layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minWidth = 0))
+                val width = constraints.maxWidth.takeIf { it != androidx.compose.ui.unit.Constraints.Infinity } ?: placeable.width
+                layout(width, placeable.height) { placeable.placeRelative(((width - placeable.width) * 0.5f * rest().coerceIn(0f, 1f)).toInt(), 0) }
+              },
+            ),
             style = wholePx(style.copy(color = Colors.textTertiary)), maxLines = minRows,
           )
         }
@@ -442,6 +452,12 @@ fun TextEditor(
     },
   )
 }
+
+/**
+ * How much a composer is at rest, 1 (folded) to 0 (focused and open): the field's placeholder is centred by that much. Provided
+ * by the pill (`ComposerFocusLayout`); none elsewhere, where a placeholder is at the start.
+ */
+internal val LocalPlaceholderRest = staticCompositionLocalOf<(() -> Float)?> { null }
 
 /** What an error boundary's fallback is given: `retry()` draws the content again. */
 class ErrorBoundaryContext(val error: Throwable, val retry: () -> Unit)
