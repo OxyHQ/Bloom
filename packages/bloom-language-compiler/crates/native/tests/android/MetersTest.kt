@@ -43,6 +43,25 @@ class MetersTest {
     }
   }
 
+  /** What the accessibility services see: every text and description in the window's accessibility tree. */
+  private fun accessibilityTexts(): List<String> {
+    val out = mutableListOf<String>()
+    fun walk(node: android.view.accessibility.AccessibilityNodeInfo?) {
+      if (node == null) return
+      node.text?.let { out.add(it.toString()) }
+      node.contentDescription?.let { out.add(it.toString()) }
+      for (i in 0 until node.childCount) walk(node.getChild(i))
+    }
+    // The tree is built when a service first asks: ask until the window answers.
+    val until = System.currentTimeMillis() + 3000
+    do {
+      out.clear()
+      walk(InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow)
+      if (out.isEmpty()) Thread.sleep(100)
+    } while (out.isEmpty() && System.currentTimeMillis() < until)
+    return out
+  }
+
   /** The share of the middle row (of the painted bar) that is [fill], among [fill] and [track] pixels. */
   private fun fillShare(tag: String, fill: Int, track: Int): Double {
     val raster = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
@@ -163,6 +182,10 @@ class MetersTest {
       val tops = shown.map { compose.onNodeWithTag("chip$it").getUnclippedBoundsInRoot().top } +
         compose.onNodeWithText("+$hidden").getUnclippedBoundsInRoot().top
       assertTrue("one line: $tops", tops.maxOf { it.value } - tops.minOf { it.value } < 8f)
+      // What a screen reader sees: the pills that fit and the "+N" pill, not the ones held back.
+      val seen = accessibilityTexts()
+      for (i in 0 until 8) assertEquals("chip $i in the accessibility tree: $seen", i < shown.size, seen.contains("Link $i"))
+      assertTrue(seen.contains("Show $hidden more"))
       compose.onNodeWithText("+$hidden").performClick()
       compose.waitForIdle()
       for (i in 0 until 8) compose.onNodeWithTag("chip$i").assertExists()
@@ -177,7 +200,10 @@ class MetersTest {
       }
     }) {
       for (i in 0 until 3) compose.onNodeWithTag("c$i").assertIsDisplayed()
-      compose.onNodeWithText("+0").assertDoesNotExist()
+      compose.waitForIdle()
+      val seen = accessibilityTexts()
+      assertTrue("no pill for nothing hidden: $seen", seen.none { it.startsWith("+") || it.startsWith("Show ") })
+      assertTrue("the pills are read: $seen", seen.containsAll(listOf("L0", "L1", "L2")))
     }
   }
 

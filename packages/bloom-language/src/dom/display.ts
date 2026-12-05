@@ -580,14 +580,13 @@ function meter(): { track: HTMLElement; set: (fraction: number, label: string) =
   };
 }
 
-function footer(start: string, end: string): HTMLElement {
+/** The two values under a bar's ends: a `1fr 1fr` grid (a weight each), the second aligned to the end. */
+function footer(): { row: HTMLElement; start: HTMLElement; end: HTMLElement } {
   const row = el('div', 'bl-statbar-foot');
-  const a = el('span');
-  const b = el('span');
-  a.textContent = start;
-  b.textContent = end;
-  row.append(a, b);
-  return row;
+  const start = el('span');
+  const end = el('span');
+  row.append(start, end);
+  return { row, start, end };
 }
 
 /** What `StatBar` and `SplitBar` share: their colours and thickness. */
@@ -644,22 +643,13 @@ export function StatBar(
       insert(trailing, children);
     },
     rangeLabels: (min?: Value<string | undefined>, high?: Value<string | undefined>) => {
-      let low = '';
-      let end = '';
-      let foot = footer('', '');
-      const place = () => {
-        const next = footer(low, end);
-        foot.replaceWith(next);
-        foot = next;
-      };
-      e.appendChild(foot);
+      const foot = footer();
+      e.appendChild(foot.row);
       bind(min as Value<string | undefined>, (v) => {
-        low = v ?? '';
-        place();
+        foot.start.textContent = v ?? '';
       });
       bind(high as Value<string | undefined>, (v) => {
-        end = v ?? '';
-        place();
+        foot.end.textContent = v ?? '';
       });
     },
   });
@@ -682,11 +672,10 @@ export function SplitBar(
   const share = el('span', 'bl-statbar-percent');
   row.append(name, share);
   const bar = meter();
-  const foot = el('div', 'bl-statbar-foot');
-  const left = el('span');
-  const right = el('span');
-  foot.append(left, right);
-  e.append(row, bar.track, foot);
+  const foot = footer();
+  const left = foot.start;
+  const right = foot.end;
+  e.append(row, bar.track, foot.row);
   let text = '';
   let now = 0;
   const draw = () => {
@@ -784,17 +773,22 @@ const SPARK_TONES: Record<string, string> = {
 
 let sparklines = 0;
 
+type SparklineOptions = {
+  width?: string | number;
+  height?: string | number;
+  accessibilityLabel?: string;
+};
+
 /**
  * `Sparkline(series, { width: 50, height: 24 })`: a tiny axis-less trend line scaled to its own minimum and
  * maximum (72 by 28 by default), `.tint` its tone (`accent`, `positive`, `negative` or `neutral`), `.shape`
  * `curved` or `sharp`, `.filled(false)` without the soft fill under it. Decorative unless
- * `accessibilityLabel` names it as an image. The same curve the React chart cards draw.
+ * `accessibilityLabel` names it as an image. The same curve the React chart cards draw. The SVG is built once;
+ * a change of data, size or shape sets the paths' `d` once per turn (coalesced), and a tone is a CSS colour.
  */
 export function Sparkline(
   data: Value<readonly number[]>,
-  options?: Value<
-    { width?: string | number; height?: string | number; accessibilityLabel?: string } | undefined
-  >,
+  options?: Value<SparklineOptions | undefined>,
 ): BloomElement {
   const e: BloomElement = el('span', 'bl-sparkline');
   const id = `bl-spark${sparklines++}`;
@@ -803,95 +797,97 @@ export function Sparkline(
   let height = 28;
   let curved = true;
   let filled = true;
+  let scheduled = false;
   const strokeWidth = 1.5;
   const px = (v: string | number | undefined, fallback: number): number => {
     const css = length(v);
     return css !== undefined && css.endsWith('px') ? Number.parseFloat(css) || fallback : fallback;
   };
+  const svg = doc().createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  const area = doc().createElementNS(SVG_NS, 'path');
+  area.setAttribute('fill', `url(#${id}-fill)`);
+  area.setAttribute('stroke', 'none');
+  const path = doc().createElementNS(SVG_NS, 'path');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', String(strokeWidth));
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  const defs = doc().createElementNS(SVG_NS, 'defs');
+  const gradient = doc().createElementNS(SVG_NS, 'linearGradient');
+  gradient.setAttribute('id', `${id}-fill`);
+  gradient.setAttribute('x1', '0');
+  gradient.setAttribute('y1', '0');
+  gradient.setAttribute('x2', '0');
+  gradient.setAttribute('y2', '1');
+  for (const [offset, opacity] of [
+    ['0', '0.24'],
+    ['1', '0'],
+  ] as const) {
+    const stop = doc().createElementNS(SVG_NS, 'stop');
+    stop.setAttribute('offset', offset);
+    stop.setAttribute('stop-color', 'currentColor');
+    stop.setAttribute('stop-opacity', opacity);
+    gradient.appendChild(stop);
+  }
+  defs.appendChild(gradient);
+  svg.append(defs, area, path);
   const draw = () => {
+    scheduled = false;
     e.style.width = `${width}px`;
     e.style.height = `${height}px`;
     const points = sparklinePoints(series, width, height, strokeWidth + 1);
     if (points.length < 2) {
-      e.replaceChildren();
+      svg.remove();
       return;
     }
-    const svg = doc().createElementNS(SVG_NS, 'svg');
     svg.setAttribute('width', String(width));
     svg.setAttribute('height', String(height));
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-    svg.setAttribute('aria-hidden', 'true');
     const line = linePath(points, curved);
-    if (filled) {
-      const defs = doc().createElementNS(SVG_NS, 'defs');
-      const gradient = doc().createElementNS(SVG_NS, 'linearGradient');
-      gradient.setAttribute('id', `${id}-fill`);
-      gradient.setAttribute('x1', '0');
-      gradient.setAttribute('y1', '0');
-      gradient.setAttribute('x2', '0');
-      gradient.setAttribute('y2', '1');
-      for (const [offset, opacity] of [
-        ['0', '0.24'],
-        ['1', '0'],
-      ] as const) {
-        const stop = doc().createElementNS(SVG_NS, 'stop');
-        stop.setAttribute('offset', offset);
-        stop.setAttribute('stop-color', 'currentColor');
-        stop.setAttribute('stop-opacity', opacity);
-        gradient.appendChild(stop);
-      }
-      defs.appendChild(gradient);
-      svg.appendChild(defs);
-      const area = doc().createElementNS(SVG_NS, 'path');
-      const last = points[points.length - 1]!;
-      area.setAttribute('d', `${line}L${r3(last.x)},${height}L${r3(points[0]!.x)},${height}Z`);
-      area.setAttribute('fill', `url(#${id}-fill)`);
-      area.setAttribute('stroke', 'none');
-      svg.appendChild(area);
-    }
-    const path = doc().createElementNS(SVG_NS, 'path');
     path.setAttribute('d', line);
-    path.setAttribute('fill', 'none');
-    path.setAttribute('stroke', 'currentColor');
-    path.setAttribute('stroke-width', String(strokeWidth));
-    path.setAttribute('stroke-linecap', 'round');
-    path.setAttribute('stroke-linejoin', 'round');
-    svg.appendChild(path);
-    e.replaceChildren(svg);
+    const last = points[points.length - 1]!;
+    area.setAttribute('d', `${line}L${r3(last.x)},${height}L${r3(points[0]!.x)},${height}Z`);
+    area.style.display = filled ? '' : 'none';
+    if (svg.parentNode !== e) e.appendChild(svg);
+  };
+  // Data, options, shape and fill are bound one by one at build time: one draw for all of them.
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = true;
+    queueMicrotask(draw);
   };
   e.style.color = SPARK_TONES.accent!;
   e.setAttribute('aria-hidden', 'true');
   bind(data, (d) => {
     series = d ?? [];
-    draw();
+    schedule();
   });
-  bind(
-    options as Value<
-      { width?: string | number; height?: string | number; accessibilityLabel?: string } | undefined
-    >,
-    (o) => {
-      width = px(o?.width, 72);
-      height = px(o?.height, 28);
-      if (o?.accessibilityLabel) {
-        e.setAttribute('role', 'img');
-        e.setAttribute('aria-label', o.accessibilityLabel);
-        e.removeAttribute('aria-hidden');
-      }
-      draw();
-    },
-  );
+  bind(options as Value<SparklineOptions | undefined>, (o) => {
+    width = px(o?.width, 72);
+    height = px(o?.height, 28);
+    if (o?.accessibilityLabel) {
+      e.setAttribute('role', 'img');
+      e.setAttribute('aria-label', o.accessibilityLabel);
+      e.removeAttribute('aria-hidden');
+    }
+    schedule();
+  });
   return own(e, {
     tint: (v: Value<string>) =>
-      bind(v, (t) => (e.style.color = SPARK_TONES[t ?? 'accent'] ?? SPARK_TONES.accent!)),
+      bind(v, (t) => {
+        e.style.color = SPARK_TONES[t ?? 'accent'] ?? SPARK_TONES.accent!;
+      }),
     shape: (v: Value<string>) =>
       bind(v, (s) => {
         curved = s !== 'sharp';
-        draw();
+        schedule();
       }),
     filled: (v: Value<boolean> = true) =>
       bind(v, (f) => {
         filled = !!f;
-        draw();
+        schedule();
       }),
   });
 }
@@ -954,16 +950,23 @@ export function CappedChipRow(...chips: Child[]): BloomElement {
   let maxLines = 2;
   let expanded = false;
   let scheduled = false;
+  let fitWidth = -1;
+  let fitCount = -1;
+  let fitLines = -1;
   const pills = () =>
     Array.from(e.children).filter((c): c is HTMLElement => c !== more && c instanceof HTMLElement);
+  /** One fit for one width, one set of pills and one cap: it reads each width once and writes `hidden`. */
   const fit = () => {
     scheduled = false;
     const items = pills();
+    const available = e.clientWidth;
+    if (available === fitWidth && items.length === fitCount && maxLines === fitLines) return;
+    fitWidth = available;
+    fitCount = items.length;
+    fitLines = maxLines;
     for (const item of items) item.hidden = false;
     more.hidden = true;
-    if (expanded || items.length === 0) return;
-    const available = e.clientWidth;
-    if (available <= 0) return;
+    if (expanded || items.length === 0 || available <= 0) return;
     const gap = Number.parseFloat(getComputedStyle(e).columnGap) || 8;
     more.textContent = `+${items.length}`;
     more.hidden = false;
@@ -985,6 +988,7 @@ export function CappedChipRow(...chips: Child[]): BloomElement {
   };
   more.addEventListener('click', () => {
     expanded = true;
+    fitCount = -1;
     fit();
   });
   const watch = globalThis.ResizeObserver;
