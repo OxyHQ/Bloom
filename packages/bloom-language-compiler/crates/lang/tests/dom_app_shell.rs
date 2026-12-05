@@ -7,6 +7,17 @@ use bloom_lang::{Options, Renderer, compile};
 
 const SHELL: &str = include_str!("../../../../bloom-ui/Sources/AppShell/AppShell.bloom");
 
+/// The shell compiled on a thread with a main thread's stack: the checker recurses deep on a long file and a test thread's 2 MiB is not enough in
+/// a debug build (the build's pool and `bloom dev web`'s watcher have 8 MiB).
+fn compiled(path: PathBuf, options: Options) -> bloom_lang::Output {
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(move || compile(SHELL, &path.to_string_lossy(), &options))
+        .unwrap()
+        .join()
+        .unwrap()
+}
+
 fn package(name: &str) -> PathBuf {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-app-shell").join(name);
     let _ = std::fs::remove_dir_all(&root);
@@ -26,14 +37,31 @@ fn the_app_shell_draws_on_the_dom() {
     let path = root.join("Sources/Shell/AppShell.bloom");
     let options =
         Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
-    let out = compile(SHELL, &path.to_string_lossy(), &options);
+    let out = compiled(path, options);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    // The side columns (bounded, sticky, and the framed context card) are hidden, and shown again from `lg`; the bar is hidden from it.
-    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 4, "{}", out.code);
+    // The side columns (bounded, sticky, and the framed context card) and the Deck are hidden, and shown again from `lg`; the bar is hidden from it.
+    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 5, "{}", out.code);
     assert!(out.code.contains("\"lg\", (v) => v.hidden())"), "{}", out.code);
     // One shell, two presentations: the style only changes the columns' widths and where they sit.
     assert!(out.code.contains("\"centered\""), "{}", out.code);
     // `.framed`: each panel a card, pinned in the document (`Card.pinned()`), a plain clipped box when bounded (`.pinned(false)`).
     assert!(out.code.contains("m$pinned(Card("), "{}", out.code);
     assert!(out.code.contains("m$pinned(Card(m$grow("), "{}", out.code);
+}
+
+#[test]
+fn the_deck_is_a_row_of_cards_that_scrolls_across() {
+    let root = package("deck");
+    let path = root.join("Sources/Shell/AppShell.bloom");
+    let options =
+        Options { renderer: Renderer::Dom, platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compiled(path, options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    // The panels sit in a horizontal scroller, each a clipped (not pinned) card of its own width that never shrinks, keyed by its id.
+    assert!(out.code.contains("m$axis(ScrollArea("), "{}", out.code);
+    assert!(out.code.contains("\"horizontal\""), "{}", out.code);
+    assert!(out.code.contains("m$pinned(Card("), "{}", out.code);
+    assert!(out.code.contains("m$outline("), "the active panel's ring: {}", out.code);
+    // A panel's second screen is beside the first, a vertical divider between them.
+    assert!(out.code.contains("Divider("), "{}", out.code);
 }

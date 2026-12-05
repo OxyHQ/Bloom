@@ -174,12 +174,20 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
   e.setAttribute('role', 'tablist');
   insert(e, items);
   const setStyle = variant(e, 'bl-tabs-', 'underline');
+  let shown: string | undefined;
   const mark = () => {
     const chosen = String($v(selection[0]));
+    let chosenTab: HTMLElement | undefined;
     for (const tab of e.querySelectorAll<HTMLElement>('[data-tab-id]')) {
       const on = tab.dataset.tabId === chosen;
       tab.setAttribute('aria-selected', String(on));
       tab.tabIndex = on ? 0 : -1;
+      if (on) chosenTab = tab;
+    }
+    // A row that scrolls shows the tab that was chosen: centred where it can be, along the row only (the page does not move).
+    if (chosenTab && shown !== chosen) {
+      shown = chosen;
+      chosenTab.scrollIntoView?.({ block: 'nearest', inline: 'center' });
     }
   };
   bind(selection[0], mark);

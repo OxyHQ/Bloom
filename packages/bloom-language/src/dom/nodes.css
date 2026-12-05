@@ -1097,7 +1097,11 @@
   min-height: 0;
 }
 .bl-vlist,
+/* A scroll region is never larger than the cell it is in, along either axis: the room is the cell's, what does not fit scrolls (a ZStack's centred
+   cell would otherwise give a scroller the width of its longest row, and a 390 panel a screen 462 wide). */
 .bl-scroll {
+  min-width: 0;
+  max-width: 100%;
   min-height: 0;
   max-height: 100%;
 }
@@ -2564,6 +2568,12 @@ body:has(> #root > .bl-chat-shell) {
 .bl-card-panel + .bl-card-panel {
   margin-inline-start: 0;
 }
+/* A Deck's active panel (`.outline(.medium)`): a ring inside the card's edge, which moves nothing. */
+.bl-card-panel[data-outline="medium"] {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  border-width: 0;
+}
 /*end*/
 /*needs:bl-card-pinned*/
 .bl-card-pinned {
@@ -3281,13 +3291,51 @@ body:has(> #root > .bl-chat-shell) {
 }
 
 /*needs:bl-tabs*/
-/* Tabs (`Tabs.kt`): a row of tabs, the chosen one marked by an underline, a pill or a fill. */
+/* Tabs (`Tabs.kt`): a row of tabs, the chosen one marked by an underline, a pill or a fill. A row wider than its room scrolls along itself, with no bar
+   and the ends faded where there is more to see (a scroll-driven animation: the fade is the scroll's own, nothing is measured); the chosen tab is
+   brought into view when it changes (`app-nodes.ts`). */
+@property --bl-tabs-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --bl-tabs-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes bl-tabs-fade {
+  0% {
+    --bl-tabs-fade-start: 0px;
+    --bl-tabs-fade-end: 28px;
+  }
+  4%,
+  96% {
+    --bl-tabs-fade-start: 28px;
+    --bl-tabs-fade-end: 28px;
+  }
+  100% {
+    --bl-tabs-fade-start: 28px;
+    --bl-tabs-fade-end: 0px;
+  }
+}
 .bl-tabs {
   display: flex;
   flex: none;
   align-items: center;
   gap: 4px;
   min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--bl-tabs-fade-start), #000 calc(100% - var(--bl-tabs-fade-end)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--bl-tabs-fade-start), #000 calc(100% - var(--bl-tabs-fade-end)), transparent 100%);
+  animation: bl-tabs-fade linear both;
+  animation-timeline: scroll(self inline);
+}
+.bl-tabs::-webkit-scrollbar {
+  display: none;
 }
 .bl-tabs-full {
   width: 100%;
@@ -3348,7 +3396,7 @@ body:has(> #root > .bl-chat-shell) {
 .bl-tabs-underline > .bl-tabitem[aria-selected="true"]::after {
   content: "";
   position: absolute;
-  inset: auto 8px -1px;
+  inset: auto 8px 0;
   height: 2px;
   border-radius: 2px;
   background: var(--foreground);

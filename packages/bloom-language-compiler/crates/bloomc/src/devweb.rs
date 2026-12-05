@@ -32,6 +32,8 @@ use crate::project::Package;
 const WATCH_EVERY: Duration = Duration::from_millis(25);
 /// What an editor that writes a file in two steps is given to finish.
 const SETTLE: Duration = Duration::from_millis(10);
+/// The stack of the thread that compiles a save: a main thread's, as the build's pool has (`parallel.rs`).
+const COMPILE_STACK: usize = 8 * 1024 * 1024;
 /// The default port; the next free one when it is taken.
 const DEFAULT_PORT: u16 = 8081;
 
@@ -222,6 +224,8 @@ impl Env {
             "@oxy.so/bloom-language/dom/glyphs" => return runtime("glyphs.generated.ts"),
             "@oxy.so/bloom-language/text" => return runtime("text/text.ts"),
             "@oxy.so/bloom-language/video-view" => return runtime("video.ts"),
+            // `defineTokens` of a package file: the DOM's own table of values (`dom_runtime::APP_TOKENS`).
+            "@oxy.so/bloom-language/core" => return runtime("app-tokens.ts"),
             "@oxy.so/bloom-language/dom/reactive" => return runtime("reactive.ts"),
             "@oxy.so/bloom-language/dom/dev" => return Ok(Some("@dev/dev.ts".into())),
             // The standard library's navigator is the runtime's own on the DOM.
@@ -1272,7 +1276,12 @@ pub fn serve(package: &Package, options: DevOptions) -> Result<bool, String> {
     let shared =
         Arc::new(Shared { site: RwLock::new(site), hub: Hub::default(), session, port, editor, options });
     let watcher = shared.clone();
-    std::thread::spawn(move || watch(watcher));
+    // A save compiles on this thread: the checker recurses deep on a long file, and a default thread's 2 MiB overflows where the build's pool (8 MiB) does not.
+    std::thread::Builder::new()
+        .name("bloom-dev-watch".into())
+        .stack_size(COMPILE_STACK)
+        .spawn(move || watch(watcher))
+        .map_err(|e| format!("the watcher: {e}"))?;
     println!(
         "bloom dev: the page is at http://localhost:{port}/  (Alt+Shift+I: inspector, Alt+click: open the source)"
     );
@@ -1322,6 +1331,7 @@ mod tests {
         assert_eq!(env.resolve(id, "react"), Ok(Some("@dev/no-react.js".into())));
         assert_eq!(env.resolve(id, "@oxy.so/bloom-language"), Ok(Some("@dev/no-react.js".into())));
         assert_eq!(env.resolve(id, "@oxy.so/bloom-language/video-view"), Ok(Some("@rt/video.ts".into())));
+        assert_eq!(env.resolve(id, "@oxy.so/bloom-language/core"), Ok(Some("@rt/app-tokens.ts".into())));
         assert_eq!(env.resolve(id, "react-native/Libraries/x"), Ok(Some("@dev/no-react.js".into())));
         assert_eq!(env.resolve(id, "../NativeBloomStorage"), Ok(Some("@dev/null.js".into())));
         assert!(env.resolve(id, "@oxy.so/bloom-language/router").unwrap_err().contains("React router"));

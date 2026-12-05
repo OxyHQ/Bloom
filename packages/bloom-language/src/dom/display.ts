@@ -415,6 +415,13 @@ export function Card(...children: Child[]): BloomElement {
         e.classList.add('bl-card-panel');
         pinFrame(e, !!on);
       }),
+    // `.sticky()`: held at its scroll container's edge. A panel (`.pinned()`) is held its gap from the window's edge, as its frame is (the sticky
+    // offset is the border box's, which the card's margin does not move); any other card is held at the edge itself, as every view is.
+    sticky: (v: Value<string | null | undefined> = 'top') =>
+      bind(v, (edge) => {
+        e.style.position = 'sticky';
+        e.style.setProperty(edge ?? 'top', e.classList.contains('bl-card-panel') ? 'var(--bl-panel-gap)' : '0');
+      }),
     axis: (v: Value<string>) =>
       bind(v, (a) => e.classList.toggle('bl-card-row', a === 'horizontal')),
     // A card's tone is neutral; the others are not drawn (Kotlin reports them too).
