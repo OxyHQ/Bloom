@@ -1,0 +1,84 @@
+// `.restorationKey(…)` on the DOM and on Android: a scroller that comes back where it was left. Three screens, each with a keyed scroller
+// (a `ScrollView`, a `VirtualList` and the welcome deck) and a way to another screen (`/profile/pepe`) and back.
+// `scripts/scroll-restoration-chrome.mjs` drives the web build: scroll, go to the profile, go Back, read the offset.
+public enum Route: Routable {
+  case home
+  case rows
+  case deck
+  case profile(name: String)
+}
+
+public struct Row: Identifiable, Equatable {
+  public let id: String
+  public let text: String
+}
+
+public struct Prompt {
+  let id: String
+  let icon: String
+  let title: String
+  let body: String
+  let actionLabel: String
+}
+
+public struct App: View {
+  public var body: some View {
+    NavigationStack(root: Route.home) { route in
+      switch route {
+      case .home: Feed()
+      case .rows: Rows()
+      case .deck: Deck()
+      case let .profile(name): Text("Profile \(name)").title("Profile")
+      }
+    }
+  }
+}
+
+struct Feed: View {
+  let lines = (0..<80).map { "Line \($0)" }
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .sm) {
+        Button("Open pepe") { push(Route.profile(name: "pepe")) }
+        Button("Open rows") { push(Route.rows) }
+        Button("Open deck") { push(Route.deck) }
+        for line in lines {
+          Text(line).padding(.lg)
+        }
+      }
+    }
+    .restorationKey("feed")
+    .bottomToolbar { Button("Go pepe") { push(Route.profile(name: "pepe")) } }
+    .title("Feed")
+  }
+}
+
+struct Rows: View {
+  let rows = (0..<120).map { Row(id: "r\($0)", text: "Row \($0)") }
+  var body: some View {
+    VirtualList(rows, { row in Text(row.item.text).padding(.lg) })
+      .headerContent(Button("Open pepe") { push(Route.profile(name: "pepe")) })
+      .restorationKey("rows")
+      .bottomToolbar { Button("Go pepe") { push(Route.profile(name: "pepe")) } }
+      .title("Rows")
+  }
+}
+
+struct Deck: View {
+  let prompts = [
+    Prompt(id: "a", icon: "✅", title: "First", body: "The first card.", actionLabel: "Open pepe"),
+    Prompt(id: "b", icon: "📦", title: "Second", body: "The second card.", actionLabel: "Open pepe"),
+    Prompt(id: "c", icon: "🌐", title: "Third", body: "The third card.", actionLabel: "Open pepe"),
+    Prompt(id: "d", icon: "📚", title: "Fourth", body: "The fourth card.", actionLabel: "Open pepe"),
+    Prompt(id: "e", icon: "✉️", title: "Fifth", body: "The fifth card.", actionLabel: "Open pepe"),
+  ]
+  var body: some View {
+    SuggestionStack(prompts, {
+      greeting: "Hey",
+      subtitle: "Pick one",
+      onSelect: { id in push(Route.profile(name: "pepe")) }
+    })
+    .restorationKey("deck")
+    .title("Deck")
+  }
+}

@@ -1453,6 +1453,9 @@ export interface PinchSpec {
 }
 
 export type SwipeDirection = 'left' | 'right' | 'up' | 'down';
+
+/** A flag of `.keyboardShortcut`: a modifier (`command`, `control`, `option`, `shift`) or where it is live (`global`, `textFields`). */
+export type ShortcutFlag = 'command' | 'control' | 'option' | 'shift' | 'global' | 'textFields';
 /** How a text's change plays (`.contentTransition()`): the whole text rolls, or each character that changed. */
 export type ContentTransition = 'roll' | 'numeric';
 
@@ -3580,6 +3583,13 @@ export class Node {
   onDoubleTap(value: () => void): Node {
     return this.with({ kind: 'onDoubleTap', key: 'onDoubleTap', value });
   }
+  /**
+   * `.keyboardShortcut("k", "command")`: a physical key that presses the view. Drawn by the DOM runtime (`dom/shortcuts.ts`) and
+   * Kotlin (`BloomShortcut`); the React renderer, which the DOM and Kotlin replace, draws nothing for it.
+   */
+  keyboardShortcut(_key: string, ..._flags: ShortcutFlag[]): Node {
+    return this;
+  }
   contentTransition(value: ContentTransition, direction?: number): Node {
     return this.with({ kind: 'contentTransition', key: 'contentTransition', value, direction });
   }
@@ -5364,6 +5374,18 @@ export interface ViewModifiers<Self> extends ViewNode, ScreenModifiers<Self> {
    * Bloom's gesture layer. A single tap is still the view's own (`.onPress()`).
    */
   onDoubleTap(action: () => void): Self;
+  /**
+   * `.keyboardShortcut("k", "command", "textFields")`: a key of a physical keyboard that presses the view. `command` is Cmd on a Mac
+   * and Ctrl elsewhere; the modifiers are held exactly; `textFields` lets it fire in a text field, `global` over a modal.
+   */
+  keyboardShortcut(
+    key: string,
+    a?: ShortcutFlag,
+    b?: ShortcutFlag,
+    c?: ShortcutFlag,
+    d?: ShortcutFlag,
+    e?: ShortcutFlag,
+  ): Self;
 }
 
 export interface StackView extends ViewModifiers<StackView> {
@@ -6007,6 +6029,8 @@ export interface ScrollViewNode extends ViewModifiers<ScrollViewNode> {
    * of it: a filter bar over a list, a composer under a chat.
    */
   safeAreaInset(edge: InsetEdge, view: ViewNode, spacing?: SpaceToken): ScrollViewNode;
+  /** The key its scroll position is stored under, so Back finds it where it was left. */
+  restorationKey(value: string): ScrollViewNode;
   /**
    * SwiftUI's `safeAreaBar`: a `safeAreaInset` that is a bar, with Bloom's
    * scroll edge scrim under it, so the content fades as it scrolls beneath.
@@ -6475,7 +6499,10 @@ interface ScrollAreaModifiers<Self> extends ViewModifiers<Self> {
  * Bloom `ScrollArea`: a scroll of its own (not the screen's) with Bloom's
  * scroll bar. Its box modifiers are a view around it, as a `ScrollView`'s are.
  */
-export type ScrollAreaView = ScrollAreaModifiers<ScrollAreaView>;
+export type ScrollAreaView = ScrollAreaModifiers<ScrollAreaView> & {
+  /** The key its scroll position is stored under, so Back finds it where it was left. */
+  restorationKey(value: string): ScrollAreaView;
+};
 
 /**
  * Bloom `ScrollSurface`: a `ScrollArea` on a surface, its ends fading into it,

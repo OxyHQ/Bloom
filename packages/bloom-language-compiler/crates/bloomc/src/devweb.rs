@@ -1081,7 +1081,7 @@ fn index_page(shared: &Shared, site: &Site) -> String {
         url_of(shared, site, "@dev/client.ts"),
         url_of(shared, site, ENTRY)
     ));
-    dom::index_html_with(&site.package.manifest.name, "/", &scripts)
+    dom::index_html_with(&crate::site::Site::plain(&site.package.manifest.name, "/"), &scripts)
 }
 
 fn handle(shared: &Shared, mut stream: TcpStream) {

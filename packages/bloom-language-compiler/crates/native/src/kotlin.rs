@@ -6060,6 +6060,70 @@ impl<'a> Emitter<'a> {
                         layout.push(format!(".bloomOnDoubleTap({action})"));
                     }
                 }
+                // `.keyboardShortcut("k", .command, .textFields)`: a key of a physical keyboard that presses the view (the runtime's
+                // `BloomShortcut`, beside the view: it registers while the view is drawn and lets go with it). The press is the view's
+                // `.onPress`, or a button's own action.
+                "keyboardShortcut" => {
+                    let flags: Vec<String> = call
+                        .args
+                        .iter()
+                        .skip(1)
+                        .filter_map(|a| match &a.value.kind {
+                            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                                [StrPart::Text(t)] => Some(t.clone()),
+                                _ => None,
+                            },
+                            _ => None,
+                        })
+                        .collect();
+                    let key = call.args.first().map(|a| self.expr(&a.value));
+                    let press = chain
+                        .mods
+                        .iter()
+                        .find(|(n, _)| *n == "onPress")
+                        .map(|(_, c)| match c.trailing.as_deref() {
+                            Some(cl) => self.closure(cl),
+                            None => c.args.first().map(|a| self.press_action(&a.value)).unwrap_or_default(),
+                        })
+                        .or_else(|| {
+                            matches!(chain.name, "Button" | "FAB" | "Action" | "Item")
+                                .then(|| chain.call.trailing.as_deref().map(|cl| self.closure(cl)))
+                                .flatten()
+                        });
+                    match (key, press) {
+                        (Some(key), Some(action)) => {
+                            let on = |flag: &str| flags.iter().any(|f| f == flag);
+                            // `.disabled(cond)` on the view: while it holds the key is no shortcut of it.
+                            let enabled = chain
+                                .mods
+                                .iter()
+                                .find(|(n, _)| *n == "disabled")
+                                .map(|(_, c)| match c.args.first() {
+                                    Some(a) => format!("!({})", self.expr(&a.value)),
+                                    None => "false".to_string(),
+                                })
+                                .unwrap_or_else(|| "true".to_string());
+                            let _ = writeln!(
+                                effects,
+                                "{p}BloomShortcut({key}, command = {}, control = {}, option = {}, shift = {}, global = {}, textFields = {}, enabled = {enabled}, action = {})",
+                                on("command"),
+                                on("control"),
+                                on("option"),
+                                on("shift"),
+                                on("global"),
+                                on("textFields"),
+                                lambda_value(action),
+                            );
+                        }
+                        _ => {
+                            self.unsupported(
+                                call.callee.span,
+                                "`.keyboardShortcut` on a view with no press to run",
+                            );
+                        }
+                    }
+                }
                 "task" | "onAppear" => {
                     let body = call.trailing.as_deref().map(|c| c.body.clone()).unwrap_or_default();
                     // `.task(id: v)`: the effect restarts (the old one cancelled) when `v` changes.

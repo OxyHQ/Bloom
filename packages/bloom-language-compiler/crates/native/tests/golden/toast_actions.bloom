@@ -1,0 +1,14 @@
+// `toast(…)`'s action and `toast.dismiss(…)` on Kotlin, written as on the DOM (`crates/lang/tests/dom_toast.rs` holds the same
+// calls to the runtime's `$toast`): an `action:` label with the `onAction:` it runs, a dismissed `id`, and every toast dismissed.
+public struct Remover: View {
+  @State private var removed = 0
+  var body: some View {
+    VStack {
+      Button("Remove") { toast("Removed", action: "Undo", onAction: { removed -= 1 }) }
+      Button("Retry") { toast.error("Couldn't remove", description: "Try again", action: "Retry", onAction: { removed += 1 }, id: "remove") }
+      Button("Upload") { toast.loading("Uploading…", id: "upload") }
+      Button("Stop") { toast.dismiss("upload") }
+      Button("Clear") { toast.dismiss() }
+    }
+  }
+}

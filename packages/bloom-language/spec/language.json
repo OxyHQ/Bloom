@@ -799,6 +799,7 @@
     "avatarMotion": ["auto", "always", "never"],
     "safeArea": ["device", "content"],
     "cursor": ["auto", "default", "pointer", "grab", "grabbing", "text", "move", "not-allowed"],
+    "shortcutFlag": ["command", "control", "option", "shift", "global", "textFields"],
     "submitLabel": ["done", "go", "next", "search", "send"],
     "textareaResize": ["none", "vertical"],
     "labelSize": ["xs", "sm", "md"],
@@ -1831,6 +1832,14 @@
     "swipe": ["swipeDirection", "value"],
     "pinch": ["motionValue", "value?"],
     "onDoubleTap": ["value"],
+    "keyboardShortcut": [
+      "value",
+      "shortcutFlag?",
+      "shortcutFlag?",
+      "shortcutFlag?",
+      "shortcutFlag?",
+      "shortcutFlag?"
+    ],
     "contentTransition": ["contentTransition", "value?"],
     "loop": [],
     "paused": ["value"],
@@ -1940,7 +1949,7 @@
     "ignoresSafeArea": ["value?"],
     "query": ["value"],
     "filter": ["value"],
-    "keywords": ["children"],
+    "keywords": ["value", "value?", "value?", "value?", "value?", "value?", "value?"],
     "content": ["value"],
     "fullBleed": ["value?"],
     "initialView": ["settingsView"],
@@ -2384,6 +2393,7 @@
     "swipe",
     "pinch",
     "onDoubleTap",
+    "keyboardShortcut",
     "screenKind",
     "screenScroll",
     "documentScroll",
@@ -2515,6 +2525,7 @@
         "swipe",
         "pinch",
         "onDoubleTap",
+        "keyboardShortcut",
         "disabled",
         "focusable"
       ],
@@ -3421,7 +3432,8 @@
         "contentView",
         "safeAreaInset",
         "safeAreaBar",
-        "stickyIndices"
+        "stickyIndices",
+        "restorationKey"
       ]
     },
     "bottomSheet": {
@@ -3667,7 +3679,8 @@
         "scrollDismissesKeyboard",
         "keyboardTaps",
         "safeAreaInset",
-        "safeAreaBar"
+        "safeAreaBar",
+        "restorationKey"
       ],
       "size": "scrollbarSize"
     },
@@ -4713,7 +4726,7 @@
       }
     },
     "composerPanelStatusTab": { "constructors": ["ComposerPanelStatusTab"], "modifiers": [] },
-    "suggestionStack": { "constructors": ["SuggestionStack"], "modifiers": [] },
+    "suggestionStack": { "constructors": ["SuggestionStack"], "modifiers": ["restorationKey"] },
     "aiChatShell": {
       "constructors": ["AiChatShell"],
       "modifiers": ["sidebarSurface", "sidebarScrollbarSide", "surface", "navOpen", "panelOpen"],

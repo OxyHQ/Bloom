@@ -26,6 +26,7 @@ export {
 } from './environment';
 export { contentInsets, type EdgeInsets, safeAreaInsets, screenInsets } from './insets';
 export { $navigate, routeHref } from './navigate';
+export { $toast, type ToastOptions, type Toaster } from './toast';
 export { TopToolbar } from './top-toolbar';
 export {
   AiChatAssistantMessage,
@@ -46,6 +47,7 @@ export { Search, SecureField, TextEditor, TextField, type TextBinding } from './
 export { openURLAction } from './open-url';
 export { Navigation, type Navigate, setNavigator } from './navigation';
 export { installRoutes, type RouteTable } from './navigator';
+export { Command, CommandGroup, CommandItem, type CommandRecord } from './command';
 export { Item, Menu, Section, Submenu } from './menu';
 export * from './modifiers';
 export { BottomSheet, m$sheet } from './sheet';

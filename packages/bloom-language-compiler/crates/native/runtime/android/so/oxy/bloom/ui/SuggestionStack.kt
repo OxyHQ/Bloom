@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -112,11 +113,13 @@ fun <T> SuggestionStack(
   summary: (@Composable (T) -> Unit)? = null,
   detail: (@Composable (T, () -> Unit) -> Unit)? = null,
   modifier: Modifier = Modifier,
+  // `.restorationKey("deck")`: the deck's scroll is kept under this key, so it comes back open or folded as it was left.
+  restorationKey: String? = null,
 ) {
   val density = LocalDensity.current.density
   val reduced = !ValueAnimator.areAnimatorsEnabled()
   val scope = rememberCoroutineScope()
-  val scroll = rememberScrollState()
+  val scroll = rememberSaveable(key = restorationKey, saver = ScrollState.Saver) { ScrollState(0) }
   val select by rememberUpdatedState(onSelect)
   val reading by rememberUpdatedState(onReadingChange)
   var viewport by remember { mutableStateOf(0f) }

@@ -73,9 +73,10 @@ pub struct Local {
     pub view: Option<usize>,
 }
 
-/// The typed toasts `toast` has as members (Bloom's `toast.success(…)`…), each written and
-/// emitted as itself: `toast(m, type: "error")` stays the callable with its options.
-pub const TOAST_KINDS: &[&str] = &["success", "error", "warning", "info", "loading"];
+/// The members `toast` has (Bloom's `toast.success(…)`…), each written and emitted as itself:
+/// `toast(m, type: "error")` stays the callable with its options; `toast.dismiss(id)` takes the
+/// toast `id` off the screen (every toast, with no `id`).
+pub const TOAST_KINDS: &[&str] = &["success", "error", "warning", "info", "loading", "dismiss"];
 
 /// How a call is emitted.
 #[derive(Debug, Clone, PartialEq)]
