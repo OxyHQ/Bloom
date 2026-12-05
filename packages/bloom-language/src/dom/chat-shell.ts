@@ -1,11 +1,15 @@
 import { bind, doc, el, insert, type Child } from './core';
 import { type BloomElement } from './nodes';
 import { restoreFocus, tabbablesWithin } from './overlay';
-import { context, onCleanup, root, $v, type Value } from './reactive';
+import { context, effect, onCleanup, root, untrack, $v, type Value } from './reactive';
 
 interface ChatShellSlots {
   readonly sidebar: Child;
   readonly mobileSidebar?: Child;
+  /** The docked sidebar is folded to `collapsedSidebarWidth` (the narrow window's drawer has `navOpen` instead). */
+  readonly sidebarCollapsed?: boolean;
+  /** What a folded sidebar leaves of the column, in px: none by default. */
+  readonly collapsedSidebarWidth?: number | string;
 }
 
 /** Keep the conversation and its visited navigation stable while the shared rail moves. */
@@ -47,11 +51,12 @@ export function AiChatShell(content: Child, slots: Value<ChatShellSlots>): Bloom
   let open = false;
   let close = () => {};
   let trigger: Element | null = null;
+  let collapsed = false;
   const sync = () => {
     const modal = !wide.matches && open;
     if (wide.matches || open) showSidebar(!wide.matches);
     else if (separateMobile && !builtForMobile) removeSidebar();
-    navigation.inert = !wide.matches && !open;
+    navigation.inert = wide.matches ? collapsed : !open;
     pane.inert = modal;
     shell.dataset.open = String(open);
     if (modal && !trigger) {
@@ -77,6 +82,17 @@ export function AiChatShell(content: Child, slots: Value<ChatShellSlots>): Bloom
         (event.shiftKey ? last : items[0])?.focus();
       }
     }
+  });
+  // A docked sidebar folds: its column shrinks to `collapsedSidebarWidth` (animated) and the panel takes the room. What a folded sidebar
+  // holds is out of the tab order and the accessibility tree until it is unfolded.
+  effect(() => {
+    const options = $v(slots);
+    collapsed = !!options.sidebarCollapsed;
+    shell.dataset.collapsed = String(collapsed);
+    const width = options.collapsedSidebarWidth;
+    const px = typeof width === 'number' ? width : Number.parseFloat(String(width ?? ''));
+    shell.style.setProperty('--bl-chat-collapsed-width', `${Number.isFinite(px) ? px : 0}px`);
+    untrack(sync);
   });
   shield.addEventListener('click', () => close());
   wide.addEventListener('change', sync);

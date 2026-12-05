@@ -1568,7 +1568,21 @@ body:has(> #root > .bl-chat-shell) {
 }
 @media (min-width: 768px) {
   .bl-chat-shell {
-    grid-template-columns: 260px minmax(0, 1fr);
+    grid-template-columns: var(--bl-chat-dock-width, 260px) minmax(0, 1fr);
+    transition: grid-template-columns 200ms ease-out;
+  }
+  /* A folded sidebar (the option `sidebarCollapsed`): its column is what `collapsedSidebarWidth` leaves (none by default) and the panel
+     takes the rest, with the page's gutter on its side; the sidebar is out of sight and of the tab order (`inert`) until unfolded. */
+  .bl-chat-shell[data-collapsed="true"] {
+    --bl-chat-dock-width: var(--bl-chat-collapsed-width, 0px);
+  }
+  .bl-chat-shell[data-collapsed="true"] > .bl-chat-nav {
+    overflow: hidden;
+    visibility: hidden;
+    transition: visibility 0s linear 200ms;
+  }
+  .bl-chat-shell[data-collapsed="true"] > .bl-chat-pane {
+    margin-inline-start: var(--bl-chat-pane-gap);
   }
   /* Docked, the sidebar is the navigation: the bottom tab bar is the compact width's. */
   .bl-chat-shell .bl-bottom-bar {
@@ -1577,6 +1591,8 @@ body:has(> #root > .bl-chat-shell) {
   .bl-chat-nav {
     visibility: visible;
     inline-size: 100%;
+    /* Folding moves the column, not the sidebar's layout: its rows keep their width and slide under the panel. */
+    min-inline-size: 260px;
   }
   .bl-chat-shell > .bl-chat-pane {
     grid-area: 1 / 2;
@@ -1589,6 +1605,7 @@ body:has(> #root > .bl-chat-shell) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .bl-chat-shell,
   .bl-chat-pane {
     transition: none;
   }
