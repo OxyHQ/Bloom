@@ -674,10 +674,15 @@ class SafeAreaPoints(val top: Double, val leading: Double, val bottom: Double, v
  * `@Environment(\.openURL)` (SwiftUI's `OpenURLAction`): called with a URL, and optionally a
  * completion told whether anything could open it. `href` reads the std's `URL` as text.
  */
-class BloomOpenURL<U>(private val open: (String) -> Boolean, private val href: (U) -> String) {
-  operator fun invoke(url: U, completion: ((Boolean) -> Unit)? = null) {
-    val accepted = open(href(url))
-    completion?.invoke(accepted)
+class BloomOpenURL<U>(private val open: (String) -> Boolean, private val href: (U) -> String) : (U) -> Unit {
+  /** `openURL(url)`: as a value it is the `(URL) -> Void` a view's closure parameter takes. */
+  override operator fun invoke(url: U) {
+    open(href(url))
+  }
+
+  /** `openURL(url) { accepted in … }`. */
+  operator fun invoke(url: U, completion: (Boolean) -> Unit) {
+    completion(open(href(url)))
   }
 }
 

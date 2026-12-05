@@ -4134,6 +4134,7 @@ body:has(> #root > .bl-chat-shell) {
 /* A trend line (`Sparkline`): an inline SVG in the line's tone (`currentColor`), sized by its options. */
 /*needs:bl-sparkline*/
 .bl-sparkline {
+  color: var(--bl-spark-tone, var(--chart-6-active, var(--primary)));
   display: inline-flex;
   flex: none;
   line-height: 0;

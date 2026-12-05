@@ -858,7 +858,6 @@ export function Sparkline(
     scheduled = true;
     queueMicrotask(draw);
   };
-  e.style.color = SPARK_TONES.accent!;
   e.setAttribute('aria-hidden', 'true');
   bind(data, (d) => {
     series = d ?? [];
@@ -875,9 +874,11 @@ export function Sparkline(
     schedule();
   });
   return own(e, {
+    // The tone is a variable the stylesheet's colour reads; `.foreground(…)` is the colour itself, inline, so it wins
+    // over any tone whatever the order of the chain.
     tint: (v: Value<string>) =>
       bind(v, (t) => {
-        e.style.color = SPARK_TONES[t ?? 'accent'] ?? SPARK_TONES.accent!;
+        e.style.setProperty('--bl-spark-tone', SPARK_TONES[t ?? 'accent'] ?? SPARK_TONES.accent!);
       }),
     shape: (v: Value<string>) =>
       bind(v, (s) => {

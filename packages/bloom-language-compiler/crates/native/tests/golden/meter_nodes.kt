@@ -19,6 +19,7 @@ fun MeterNodes(series: List<Double>, links: List<String>, modifier: Modifier = M
     })
     SplitBar("Flow", 62.0, "In 620", "Out 380", tint = Colors.primary, trackTint = Colors.muted)
     Sparkline(series, width = androidx.compose.ui.unit.Dp(50.0f), height = androidx.compose.ui.unit.Dp(24.0f), shape = ChartShape.sharp, tint = SparklineTone.positive, filled = false)
+    Sparkline(series, foreground = Colors.primary)
     Sparkline(series)
     CappedChipRow(lines = 2L, spacing = Space.sm) {
       for (link in links) {

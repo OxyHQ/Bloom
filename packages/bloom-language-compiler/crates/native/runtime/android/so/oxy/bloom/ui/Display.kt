@@ -510,6 +510,7 @@ internal fun sparklineLine(p: List<androidx.compose.ui.geometry.Offset>, curved:
 /**
  * `Sparkline(series, { width: 50, height: 24 })`: a tiny axis-less trend line scaled to its own minimum
  * and maximum, [width] by [height] (72 by 28 by default), with a soft fill under it when [filled].
+ * [foreground] is the line's own colour (`.foreground(…)`, as on every view), over [tint]'s tone.
  * Decorative unless [label] names it as an image. The paths and the fill's gradient are built once per
  * size and data (`drawWithCache`); a frame only draws them, and nothing recomposes.
  */
@@ -521,10 +522,11 @@ fun Sparkline(
   tint: SparklineTone = SparklineTone.accent,
   shape: ChartShape = ChartShape.curved,
   filled: Boolean = true,
+  foreground: Color? = null,
   label: String? = null,
   modifier: Modifier = Modifier,
 ) {
-  val stroke = when (tint) {
+  val stroke = foreground ?: when (tint) {
     SparklineTone.positive -> Colors.successText
     SparklineTone.negative -> Colors.errorText
     SparklineTone.neutral -> Colors.textTertiary
