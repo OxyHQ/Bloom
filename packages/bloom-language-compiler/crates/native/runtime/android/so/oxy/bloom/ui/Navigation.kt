@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
@@ -442,9 +443,17 @@ private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit) {
           placeable.placeRelativeWithLayer(0, 0) { translationX = entry.out.value * placeable.width }
         }
       }
-      .background(Colors.page)
-      .windowInsetsPadding(WindowInsets.navigationBars),
-  ) { CompositionLocalProvider(LocalPushedScreen provides true) { Screen { draw(entry.route) } } }
+      .background(Colors.page),
+  ) {
+    // Edge to edge, as a tab's page is: the content runs under the system's navigation bar and a scroll keeps its
+    // last row clear of it ([LocalChromeInsets]); a screen's own bottom toolbar clears the bar itself.
+    val base = LocalChromeInsets.current
+    val bar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val insets = if (bar > base.bottom) base.copy(bottom = bar) else base
+    CompositionLocalProvider(LocalPushedScreen provides true, LocalChromeInsets provides insets) {
+      Screen { draw(entry.route) }
+    }
+  }
 }
 
 /** Whether the screen in scope was pushed over the stack's root (its top toolbar sits lower, [ChromeMetrics.pushedLift]). */

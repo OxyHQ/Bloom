@@ -1,0 +1,27 @@
+public enum Route: Routable {
+  case home
+  case long
+}
+
+public struct App: View {
+  public var body: some View {
+    NavigationStack(root: Route.home) { route in
+      switch route {
+      case .home: Button("Open").onPress { push(Route.long) }.title("Home")
+      case .long: Long().title("Long")
+      }
+    }
+  }
+}
+
+struct Long: View {
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .sm) {
+        ForEach(Array(0..<60), id: \.self) { i in
+          Text("Row \(i)").padding(.md).frame(maxWidth: .full).background(.card)
+        }
+      }
+    }
+  }
+}
