@@ -491,7 +491,7 @@ accessibility tree exactly while the deck is folded). The runtime logs each fram
 to VERBOSE (`setprop log.tag.BloomDeck VERBOSE`): the test reads those lines, because an emulator draws in software (4 to 7 frames in 400 to
 800 ms after a release) and cannot show whether a phone holds 60 or 120 frames a second. **Not measured: the smoothness on a phone** (the fling
 is a spring on the scroll state, the layers are in the draw phase, nothing is recomposed per frame; whether it holds the display's rate is for
-the phone). The same emulator run against the earlier runtime (with only the log added) fails 16 of 125 checks: five gestures rest between
+the phone). The same emulator run against the earlier runtime (with only the log added) fails 16 of 125 checks: eight gestures rest between
 the ends (scroll 64 to 304 dp of 311, progress 0.44 to 1.0).
 
 ### Not asked for here
