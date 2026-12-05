@@ -127,6 +127,52 @@ describe('VirtualList', () => {
     host.remove();
   });
 
+  it('asks for more when an observer says the end is near, and reads no size or scroll position to know it', async () => {
+    const seen: IntersectionObserverCallback[] = [];
+    const original = (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+      constructor(callback: IntersectionObserverCallback) {
+        seen.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+    };
+    try {
+      const [items, setItems] = $signal(['a', 'b']);
+      const more = jest.fn();
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const dispose = mount(
+        (() =>
+          m$onEndReached(
+            VirtualList(items, ({ item }) => Text(item)),
+            more,
+          )) as never,
+        host,
+      );
+      await flush();
+      const list = host.querySelector('.bl-vlist') as HTMLElement;
+      expect(list.querySelector('.bl-vlist-end')).not.toBeNull();
+      const reads = jest.spyOn(list, 'scrollHeight', 'get');
+      const say = (isIntersecting: boolean) => seen[0]?.([{ isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
+      say(false);
+      list.dispatchEvent(new Event('scroll'));
+      expect(more).not.toHaveBeenCalled();
+      say(true);
+      say(true);
+      expect(more).toHaveBeenCalledTimes(1);
+      setItems(['a', 'b', 'c']);
+      await flush();
+      say(true);
+      expect(more).toHaveBeenCalledTimes(2);
+      expect(reads).not.toHaveBeenCalled();
+      dispose();
+      host.remove();
+    } finally {
+      (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = original;
+    }
+  });
+
   it('scrolls to the row whose id is written, then writes none back', async () => {
     const [position, setPosition] = $signal<string | null>(null);
     const host = document.createElement('div');

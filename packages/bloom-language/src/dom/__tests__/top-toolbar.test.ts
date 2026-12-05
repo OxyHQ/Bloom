@@ -181,7 +181,7 @@ test('a content top toolbar is the app view across the row, with no heading role
   );
 });
 
-test('a centred title is centred over the toolbar by three columns, the sides as wide as the wider side', () => {
+test('a centred title is centred over the toolbar by three equal columns, with nothing measured', () => {
   const bar = m$titleAlign(TopToolbar('Muse'), 'center');
   expect(bar.dataset.titleAlign).toBe('center');
   expect(m$titleAlign(TopToolbar('Muse'), 'start').dataset.titleAlign).toBe('start');
@@ -194,7 +194,9 @@ test('a centred title is centred over the toolbar by three columns, the sides as
       /\[data-title-align="center"\] \.bl-top-toolbar-row:not\(:has\(> \.bl-top-toolbar-search\)\) \{([^}]*)\}/,
     )?.[1] ?? '';
   expect(grid).toContain('display: grid');
-  expect(grid).toContain('minmax(var(--bl-toolbar-side, 0px), 1fr) minmax(0, auto)');
+  expect(grid).toContain('grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr)');
+  // Nothing is measured to do it.
+  expect(css).not.toContain('--bl-toolbar-side');
   // Symmetric padding: the middle is the panel's middle.
   expect(grid).toContain('padding-inline: 12px');
   // The controls hang from the top line, so a stacked title does not move them.

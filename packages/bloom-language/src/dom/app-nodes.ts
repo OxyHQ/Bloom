@@ -398,36 +398,27 @@ export function SuggestionStack(
       (parseFloat(getComputedStyle(e).scrollPaddingTop) || 0);
     return stage.getBoundingClientRect().top - e.getBoundingClientRect().top + e.scrollTop - edge;
   };
-  // The opening's own motion, the one of the native apps (`glide` in `SuggestionStack.kt`): a critically damped spring of medium-low
-  // stiffness, 1 - (1 + wt)e^(-wt) with w = 20 rad/s, about 330 ms to rest, and none under `prefers-reduced-motion`. The CSS snap is
-  // lifted while it runs (it would pull each frame to an end) and put back when it lands, so a finger or a key still rests on the ends.
+  // The opening is the browser's own smooth scroll: it runs off the main thread, ends on the CSS snap point (`nodes.css`) and takes no
+  // script per frame; under `prefers-reduced-motion` it is instant. `gliding` holds the turns of a wheel that follow the first (a notch's
+  // tail, a trackpad's momentum) until the scroll has ended.
   let gliding = false;
-  const glide = (to: number) => {
+  const glide = (to: number | 'stop') => {
     const reduced =
       typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const from = e.scrollTop;
-    if (reduced || Math.abs(to - from) < 1 || typeof requestAnimationFrame !== 'function') {
-      e.scrollTop = to;
-      return;
-    }
-    gliding = true;
-    const snap = e.style.scrollSnapType;
-    e.style.scrollSnapType = 'none';
-    const omega = 20;
-    const started = performance.now();
-    const step = (now: number) => {
-      const t = (now - started) / 1000;
-      const progress = 1 - (1 + omega * t) * Math.exp(-omega * t);
-      if (t >= 0.45 || progress > 0.9995) {
-        e.scrollTop = to;
-        e.style.scrollSnapType = snap;
+    const behavior = (reduced ? 'instant' : 'smooth') as ScrollBehavior;
+    if (!reduced) {
+      gliding = true;
+      const land = () => {
         gliding = false;
-        return;
-      }
-      e.scrollTop = from + (to - from) * progress;
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
+        clearTimeout(timer);
+        e.removeEventListener('scrollend', land);
+      };
+      const timer = setTimeout(land, 700);
+      e.addEventListener('scrollend', land);
+    }
+    // The stop is where the stage's own snap and scroll margin put it: the browser finds it, the script measures nothing.
+    if (to === 'stop') stop.scrollIntoView({ block: 'start', behavior });
+    else e.scrollTo({ top: to, behavior });
   };
   // The wheel: one turn takes the opening to its end in one glide, and the turns that follow it (a notch's tail, a trackpad's momentum)
   // are held until it lands. Touch and the keyboard go through the CSS snap (`nodes.css`), which rests on the same two ends.
@@ -448,7 +439,7 @@ export function SuggestionStack(
   );
   const choose = (id: string) => void $v(options).onSelect(id);
   // A press on the first cover opens the deck the same way.
-  const open = () => glide(stopTop());
+  const open = () => glide('stop');
   bind(options, (given) => {
     title.textContent = given.greeting;
     subtitle.textContent = given.subtitle ?? '';
