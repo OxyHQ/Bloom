@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
@@ -742,7 +743,8 @@ fun TopToolbar(
   FloatingRegion {
     CompositionLocalProvider(LocalTopToolbarControls provides true) {
       Layout(
-        modifier = modifier.fillMaxWidth().padding(top = lift + m.topToolbarTop, start = m.topToolbarStart, end = m.topToolbarEnd).height(m.control),
+        // A bar with a width of its own (`.frame(maxWidth:)`: the column's) sits in the middle of the room it is given; without one the line changes nothing.
+        modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth().padding(top = lift + m.topToolbarTop, start = m.topToolbarStart, end = m.topToolbarEnd).height(m.control),
         content = {
           Row(horizontalArrangement = Arrangement.spacedBy(m.topToolbarGap), verticalAlignment = Alignment.CenterVertically) {
             if (!searching) {

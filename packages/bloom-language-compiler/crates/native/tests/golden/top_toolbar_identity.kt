@@ -46,3 +46,12 @@ inline fun Inline(modifier: Modifier = Modifier) {
   }
 }
 
+@Composable
+inline fun Column(columnWidth: Double = 620.0, modifier: Modifier = Modifier) {
+  ScreenChrome(topToolbar = {
+    TopToolbar(title = "Column", modifier = Modifier.bloomFrame(maxWidth = columnWidth))
+  }) {
+    Text("Hoy", modifier = modifier)
+  }
+}
+

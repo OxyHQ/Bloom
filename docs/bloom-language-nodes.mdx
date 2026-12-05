@@ -1059,6 +1059,7 @@ Modifiers:
 - [`.backLabel()`](bloom-language-modifiers.mdx#backlabel) `(value: string | undefined)`: The back button's name for assistive technology; Bloom's "Back" by default.
 - [`.inPage()`](bloom-language-modifiers.mdx#inpage) `(value?: boolean)`: Bloom's `TopToolbar` on iOS too, even in a native stack (no system bar).
 - [`.safeArea()`](bloom-language-modifiers.mdx#safearea) `(value?: boolean)`: Pads its top by the safe-area inset (Bloom's default: on native, not on the web).
+- [`.frame()`](bloom-language-modifiers.mdx#frame) `(value: FrameSpec)`
 - [`.titleAlign()`](bloom-language-modifiers.mdx#titlealign) `(value: TitleAlign)`: The title after the back button (`start`, the default) or centred on the bar.
 - [`.titleVisual()`](bloom-language-modifiers.mdx#titlevisual) `(...value: Child[])`: An avatar or a cluster of them, drawn with the label: beside it, or above it with `titleLayout('stacked')`.
 - [`.titleAction()`](bloom-language-modifiers.mdx#titleaction) `(label: string | (() => void) | undefined, action?: () => void)`: The whole title (its visual, its capsule and its label) is one button of at least 44 points, named by the title. The native hosts and the DOM draw it.

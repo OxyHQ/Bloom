@@ -1,6 +1,7 @@
 import Bloom
 
-/// One main panel: a centred column on a wide screen. The scroller is the whole window's width; the column is inside it.
+/// One main panel: a centred column on a wide screen. The scroller is the whole window's width; the column is inside it, and the toolbar and the composer
+/// name the same width, so the three line up and the title is centred on the column.
 public struct App: View {
   public var mainWidth: Double = 620.0
   public var body: some View {
@@ -12,7 +13,11 @@ public struct App: View {
       }
       .frame(maxWidth: mainWidth)
     }
-    .topToolbar(TopToolbar("Column").scrollEdge(.softToolbar))
+    .topToolbar(TopToolbar("Column").frame(maxWidth: mainWidth).titleAlign(.center).scrollEdge(.softToolbar))
+    .bottomToolbar(
+      HStack { Text("Footer") }.frame(maxWidth: mainWidth),
+      { placement: "overlay", scrollEdge: "softToolbar", keyboard: "follow" },
+    )
     .frame(maxHeight: .full)
   }
 }

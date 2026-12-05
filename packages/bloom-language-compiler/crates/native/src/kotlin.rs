@@ -6864,6 +6864,14 @@ impl<'a> Emitter<'a> {
                                         let view = self.chrome_views(c, indent + 2);
                                         args.push(format!("search = {view}"));
                                     }
+                                    // `.frame(maxWidth: W)`: the bar is as wide as the column under it and sits in the middle of the screen, so its title is
+                                    // centred on the column, not on the window.
+                                    "frame" => {
+                                        let frame = self.layout_modifier("TopToolbar", "frame", c);
+                                        if !frame.is_empty() {
+                                            args.push(format!("modifier = Modifier{frame}"));
+                                        }
+                                    }
                                     "titleAlign" => {
                                         if let Some(a) = c.args.first() {
                                             let v = self.token_or_expr("TopToolbar", "textAlign", &a.value);

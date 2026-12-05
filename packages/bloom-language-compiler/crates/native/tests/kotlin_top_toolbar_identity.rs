@@ -13,6 +13,8 @@ fn a_top_toolbar_draws_the_title_visual_stacked_over_a_capsule() {
     assert!(golden.contains("titleAlign = TextAlignment.center, titleLayout = TitleLayout.stacked, titleAppearance = TitleAppearance.capsule, titleVisual = {"), "{golden}");
     // `.titleAction("label") { … }` is the title's one button, named by its label.
     assert!(golden.contains("titleLabel = \"Open the group\", onTitle = {"), "{golden}");
+    // `.frame(maxWidth:)` on the toolbar is the bar's own width, in the middle of the room it is given (the column's, under it).
+    assert!(golden.contains("TopToolbar(title = \"Column\", modifier = Modifier.bloomFrame(maxWidth = columnWidth))"), "{golden}");
     // An inline title keeps the layout and appearance it had.
     assert!(golden.contains("TopToolbar(title = \"Pepe\", titleVisual = {"), "{golden}");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui");
@@ -20,6 +22,8 @@ fn a_top_toolbar_draws_the_title_visual_stacked_over_a_capsule() {
     for part in [
         "enum class TitleLayout { inline, stacked }",
         "enum class TitleAppearance { plain, capsule }",
+        // The bar's own width is centred in what it is given (nothing changes without one).
+        "Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth()",
         // The title as one button: 44 dp at least each way, the toolbar's own press (a small scale, dimmed), a button role.
         "sizeIn(minWidth = 44.dp, minHeight = 44.dp)",
         "if (pressed) 0.96f else 1f",

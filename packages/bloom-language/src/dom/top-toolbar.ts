@@ -74,6 +74,15 @@ export function TopToolbar(title?: Child): BloomElement {
         subtitle.textContent = value ?? '';
         subtitle.hidden = !value;
       }),
+    // `.frame(maxWidth: mainWidth)`: the bar is as wide as the column under it and sits in the middle of the scroller, so its title is centred on the
+    // column (a screen whose scroller is the window's width has a centred column), not on the window. Content, toolbar and composer name the same width.
+    frame: (v: Value<{ maxWidth?: string | number }>) =>
+      bind(v, (f) => {
+        const max = typeof f === 'object' && f !== null ? f.maxWidth : undefined;
+        row.style.maxWidth = max === undefined ? '' : typeof max === 'number' ? `${max}px` : String(max);
+        row.style.marginInline = max === undefined ? '' : 'auto';
+        row.style.boxSizing = max === undefined ? '' : 'border-box';
+      }),
     titleDisplay: (v: Value<string>) =>
       bind(v, (value) => {
         topToolbar.dataset.titleDisplay = value;

@@ -4889,6 +4889,7 @@ export type NodeModifiers = {
     "backLabel",
     "inPage",
     "safeArea",
+    "frame",
     "titleAlign",
     "titleVisual",
     "titleAction",

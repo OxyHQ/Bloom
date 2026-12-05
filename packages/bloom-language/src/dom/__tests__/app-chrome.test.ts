@@ -193,6 +193,37 @@ describe('a pushed screen', () => {
   });
 });
 
+describe('a toolbar as wide as the column', () => {
+  it('takes .frame(maxWidth:) as the width of its row, in the middle of the screen', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount((() => m$frame(TopToolbar('Mira'), { maxWidth: 620 })) as never, host);
+    const row = host.querySelector('.bl-top-toolbar-row') as HTMLElement;
+    expect(row.style.maxWidth).toBe('620px');
+    expect(row.style.marginInline).toBe('auto');
+    // the width is the bar's whole, its padding included: the bar is as wide as the column
+    expect(row.style.boxSizing).toBe('border-box');
+    dispose();
+  });
+
+  it('follows a value that changes, and leaves the row alone without one', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const [width, setWidth] = $signal<number | undefined>(480);
+    const dispose = mount(
+      (() => m$frame(TopToolbar('Mira'), $r(() => ({ maxWidth: width() })) as never)) as never,
+      host,
+    );
+    const row = host.querySelector('.bl-top-toolbar-row') as HTMLElement;
+    expect(row.style.maxWidth).toBe('480px');
+    setWidth(undefined);
+    await settle();
+    expect(row.style.maxWidth).toBe('');
+    expect(row.style.marginInline).toBe('');
+    dispose();
+  });
+});
+
 describe('the title', () => {
   it('holds a visual over its text, in a layout and an appearance', () => {
     const host = document.createElement('div');

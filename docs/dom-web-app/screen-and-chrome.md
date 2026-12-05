@@ -122,8 +122,22 @@ The owner's rule for a single main panel (a centred column on a wide screen): th
 
 Limits found while trying the shell layout (sidebar | column | context) as overlays over such a scroller (harness not kept): an overlay at the window's edge covers the scrollbar
 (a shell's columns must sit inside a group narrower than the window, as Mention's `.centered` does), an overlay needs `.allowsHitTesting(false)` for the wheel to reach the
-scroller under it (its controls then need their own hit testing), the floating toolbar spans the scroller's width (its title is centred on the window, which is the column's
-centre only when the sides are equal; there is no token yet for a toolbar as wide as the column), and a mask on a scroller that holds the sidebar would fade it too.
+scroller under it (its controls then need their own hit testing), and a mask on a scroller that holds the sidebar would fade it too.
+
+### A toolbar as wide as the column: `TopToolbar(…).frame(maxWidth:)`
+
+A screen names its column once (`public var mainWidth: Double = 620.0`) and three things use it: the content (`.frame(maxWidth: mainWidth)` on the view inside the scroller), the top toolbar
+(`TopToolbar("T").frame(maxWidth: mainWidth)`) and the bottom toolbar (`.bottomToolbar(view.frame(maxWidth: mainWidth), …)`, which is a plain view). That is the whole API: `frame` joins the
+modifiers a `TopToolbar` takes (`spec/language.json`, `topToolbar`; the tables, `spec.generated.rs`, `spec.generated.ts` and the Swift `nodes.generated.rs` are regenerated with the scripts, not by hand),
+and no new token or environment value was added; a shared width in the environment would have been one more concept for the same one number.
+
+- **DOM:** the bar's row takes `max-width` (its whole width, padding included: `box-sizing: border-box`) and `margin-inline: auto`, so the controls and the title sit in the column and a title with
+  `.titleAlign(.center)` is centred on the column, not on the window; the bar's blur and fade still span the scroller. A value that changes is followed; without one the row is as it was.
+- **Android:** `TopToolbar(…, modifier = Modifier.bloomFrame(maxWidth = …))`, and the bar's controls row is centred in the room it is given (`wrapContentWidth` before the modifier, which changes nothing
+  without one). Golden: `top_toolbar_identity` (`Column`), `kotlin_top_toolbar_identity.rs`. Not run on a device here.
+- **SwiftUI:** `TopToolbar.bloomFrame` keeps the width and does not apply it: the system navigation bar owns its width. It compiles to the same surface; iOS is not a priority.
+- **Checks:** `gcolumn.mjs` (harness `Column`, 1280x800, 1024x768, 390x844): the bar's row is the column's box (`left` and `right`), the title's centre is the column's centre, the composer is the column's box;
+  jest `app-chrome.test.ts` (the row's width, following a value, none without one).
 
 ### Gemies' card bleeds to the window's edge
 
@@ -139,8 +153,6 @@ at a scroller's end chained into it. Measured (`gedge.mjs`, `/c/preview-alia`, `
 
 - The 12 px strips above and below Gemies' card (the card's top and bottom gap) are not part of the scroller: a wheel there does nothing. The scroller's box is the card's height; reaching the window's
   top and bottom would also move the toolbar, the composer and the mask's room by the gap (`--bl-reading-top` is the toolbar's height from the scroller's top).
-- A toolbar as wide as the column (its title centred on the column, not on the window): there is no modifier for it. `TopToolbar` has no `.frame` in `spec/language.json`, and adding one is a
-  change of contract (the generated tables, Kotlin and Swift), so it was not made; a `.frame(maxWidth:)` handler on the DOM toolbar was tried and removed. Until then the bar spans the scroller's width.
 - `AppShell` in `claude/dom-gaps-mention` is a document-flow shell (`.sticky()` columns, `minHeight: .full`): it has to be bounded (`height` of the window on its columns, each
   column's content a Screen with its own scroller) to match this model and production.
 - Kotlin: a split panel (`VStack` of two Screens with `.grow()`) is not verified on a device; a `ScreenChrome` per cell should do it, no repro run.
