@@ -1613,7 +1613,7 @@ body:has(> #root > .bl-chat-shell) {
 .bl-screen-bottom-toolbar {
   grid-area: 2 / 1;
   min-width: 0;
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: max(env(safe-area-inset-bottom), 12px);
 }
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"] > .bl-bottom-toolbar-viewport {
   grid-row: 1 / -1;
@@ -2855,6 +2855,10 @@ body:has(> #root > .bl-chat-shell) {
   flex: 1 1 0;
   margin-inline: 0;
 }
+/* ...but beside a Spacer it is as wide as it needs, up to its maximum (a bubble in a row), and the Spacer takes the rest. */
+.bl-h:has(> .bl-spacer) > .bl-max-w {
+  flex: 0 1 auto;
+}
 /* A stack with a Spacer fills the ZStack it is in along its axis (SwiftUI's greedy spacer), where a ZStack centres what it holds. */
 .bl-z > .bl-v:has(> .bl-spacer),
 .bl-z > .bl-h:has(.bl-v > .bl-spacer) {
@@ -3828,7 +3832,7 @@ body:has(> #root > .bl-chat-shell) {
   padding-block-end: 0;
 }
 .bl-navigation-tabs .bl-screen-bottom-toolbar {
-  padding-bottom: calc(env(safe-area-inset-bottom) + var(--bl-tab-bar, 0px));
+  padding-bottom: calc(max(env(safe-area-inset-bottom), 12px) + var(--bl-tab-bar, 0px));
 }
 .bl-navigation-tabs .bl-scroll {
   padding-block-end: var(--bl-tab-bar, 0px);
@@ -4391,3 +4395,17 @@ body:has(> #root > .bl-chat-shell) {
 /* EmptyView: nothing. */
 .bl-empty-view { display: none !important }
 /*end*/
+
+/* A screen whose body is a ZStack (a thread with something laid over it) is the screen's size, not its content's: the stack is one cell of the
+   screen's height and what it holds stretches to it, so a long list scrolls inside it and the bars stay on the screen. */
+.bl-navigation-screens > .bl-z {
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.bl-z > :is(.bl-bottom-toolbar-screen, .bl-top-toolbar-screen) {
+  align-self: stretch;
+  justify-self: stretch;
+  min-height: 0;
+}

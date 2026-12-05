@@ -686,28 +686,46 @@ impl Emitter<'_> {
         if !hook_members.is_empty() {
             fields.push(format!("  readonly $hooks?: () => ReturnType<typeof {name}$hooks>;"));
         }
-        for (member, locals) in v.members.iter().zip(&info.members) {
-            self.dom_member(member, locals);
-        }
         // Each `@Observable` model it reads (a state, a prop, a member): observed for the fields it
         // reads (`$observed`), every read of it through the observation, so a `$set` of one runs
-        // again what read it, and a new model is subscribed in its place.
+        // again what read it, and a new model is subscribed in its place. A member's model is observed right after
+        // the member that holds it, so the members after it (a function that looks something up in it) read through
+        // the observation too; a prop's, after all of them.
+        let mut done: HashSet<LocalId> = HashSet::default();
+        let observe = |this: &mut Self, local: LocalId, fields: &Vec<String>| {
+            let read = this.dom_local(local).unwrap_or_else(|| this.bound_local_name(local));
+            let observation = format!("{}$observed", this.bound_local_name(local));
+            let function = this.dom_import("$observed");
+            let fields: Vec<String> = fields.iter().map(|f| format!("{f:?}")).collect();
+            this.push_stmt(Frag::of(format!(
+                "const {observation} = {function}(() => {read}, [{}]);",
+                fields.join(", ")
+            )));
+            this.dom.as_mut().expect("the view").observed.insert(local, format!("{observation}()"));
+        };
+        for (member, locals) in v.members.iter().zip(&info.members) {
+            self.dom_member(member, locals);
+            if !matches!(member, Member::Let(_)) {
+                continue;
+            }
+            for local in locals {
+                if let Some((_, fields)) = observed.iter().find(|(l, _)| l == local) {
+                    observe(self, *local, fields);
+                    done.insert(*local);
+                }
+            }
+        }
         for (local, fields) in &observed {
+            if done.contains(local) {
+                continue;
+            }
             let member = info.props.contains(local) || info.members.iter().any(|m| m.contains(local));
             if !member {
                 let span = self.ck.locals[*local].span;
                 self.dom_unsupported(span, "an `@Observable` model bound in the body (hold it in a member)");
                 continue;
             }
-            let read = self.dom_local(*local).unwrap_or_else(|| self.bound_local_name(*local));
-            let observation = format!("{}$observed", self.bound_local_name(*local));
-            let function = self.dom_import("$observed");
-            let fields: Vec<String> = fields.iter().map(|f| format!("{f:?}")).collect();
-            self.push_stmt(Frag::of(format!(
-                "const {observation} = {function}(() => {read}, [{}]);",
-                fields.join(", ")
-            )));
-            self.dom.as_mut().expect("the view").observed.insert(*local, format!("{observation}()"));
+            observe(self, *local, fields);
         }
         // The body: its `let`s (computations), then its one view.
         let root = v
@@ -722,38 +740,6 @@ impl Emitter<'_> {
             drawn = kids.pop().expect("one");
         } else if !kids.is_empty() {
             drawn = Frag::join(kids, ", ").wrap("[", "]");
-        }
-        // A view's own function that draws (`func panelContent() -> some View`) reads its models where it is called, not through the
-        // view's observations: the body that calls it is drawn again when any model the view observes changes.
-        let drawing_fns: Vec<String> = v
-            .members
-            .iter()
-            .filter_map(|m| match m {
-                Member::Fn(f)
-                    if f.ret.as_ref().is_some_and(
-                        |t| matches!(&t.kind, TypeKind::Named { name, .. } if name.name == "View"),
-                    ) =>
-                {
-                    Some(format!("{}(", js_name(&f.name.name)))
-                }
-                _ => None,
-            })
-            .collect();
-        if !observed.is_empty() && drawing_fns.iter().any(|call| drawn.text.contains(call.as_str())) {
-            let reads: Vec<String> = self
-                .dom
-                .as_ref()
-                .map(|d| d.observed.values().map(|read| format!("{read};")).collect())
-                .unwrap_or_default();
-            let inner = drawn
-                .text
-                .strip_prefix("$r(() => ")
-                .and_then(|t| t.strip_suffix(')'))
-                .map_or(drawn.clone(), |t| Frag::of(t.to_string()));
-            let getter = self.dom_import("$r");
-            let mut wrapped = Frag::of(format!("{getter}(() => {{ {} return ", reads.join(" ")));
-            wrapped.f(inner).s("; })");
-            drawn = wrapped;
         }
         self.push_stmt(Frag::of("const $view = ").f(drawn).s(";").clone());
         // Effects, once the body is built: in the order they are written.
