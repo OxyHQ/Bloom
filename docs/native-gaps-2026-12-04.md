@@ -61,6 +61,8 @@ the feature (Gradle 9.4.1, JDK 17, SDK 37, offline).
 | Runtime permissions, photos and the camera in the stdlib (Gemies' composer `+` menu: a live camera in the app, not the system's) | `Permissions.status` and `.request` for camera, microphone, photos, location, contacts and notifications, answering `undetermined`, `granted`, `denied` or `blocked` (the system's settings only; `stdlib/Bloom/Permissions.bloom`): Android's `ActivityResultContracts` through the activity the build writes (`BloomResults`), the browser's Permissions API and prompts on the web. `PhotoPicker.pick(limit:)` (Android's `PickVisualMedia`, a file input on the web) and `DocumentPicker.pick`, which did not link on Android (`Unresolved reference 'DocumentPicker__pick'`), now do through the Storage Access Framework. `CameraController` and `CameraPreview(camera:)` (`Camera.bloom`): CameraX's `PreviewView` bound to the activity's lifecycle on Android (it stops when its view leaves, which is when a sheet that holds it closes), `getUserMedia` on the web; `facing`, `flash`, `torch`, `zoom`, `flip()`, `capture()` giving a `CapturedPhoto` (a file the app owns, `size`, `mimeType`, a 256-across `thumbnail`); the preview fills its frame cropped and takes `.corner` and `.clipped`. An app that uses the camera gets `CAMERA` and a non-required camera feature in its manifest and CameraX in its build file, only then. | `test/stdlib-camera.test.ts` (permission answers and prompts, the picker, the camera's states, stop, torch, zoom and capture), `crates/native/tests/android_std_modules.rs`, `dom.rs::the_camera_and_a_bleeding_sheet_are_drawn`; the Android build of a camera panel compiles; DOM checked in Chrome with its fake camera |
 | A bottom panel that is the camera (the owner's capture: attached, no handle, top corners 34, the preview to the edges under the gesture bar) | `BottomSheet` takes `.presentationCornerRadius(34)` and `.bleed()` (content with no body padding and no navigation inset) beside `.detached(false)`, `.dragIndicator(.hidden)` and `.material(.flat)`: Kotlin (`BloomSheet(cornerRadius:, bleed:)`) and the DOM (`--bl-sheet-radius`, `bl-sheet-bleed`). A ZStack's child with `.frame(maxWidth: .full, maxHeight: .full)` fills it, and a stack with a Spacer fills the ZStack along its axis, as SwiftUI places them. The React path and SwiftUI ignore the two new modifiers. | `kotlin_menu.rs::a_sheet_takes_its_corner_and_bleeds`, the case `camera-panel` of the visual-parity harness |
 
+| Persistence and resources on the web (the app's settings, its version, its catalogs, the person's scheme and preset) | Already there, now checked in a browser: `KeyValueStore`, `SecureStore` and `FileStore` keep their values in `localStorage` (`bloom.<kind>:<name>:<key>`) and a reload finds them; `Bundle.main.version` and `.build` are `App(version:, build:)`; a catalog under `Resources/Localizable` answers `String(localized:)`. The stores are synchronous, so IndexedDB (asynchronous) cannot back them; **`SecureStore` on the web is `localStorage` and not secret**: a token that needs more belongs in a cookie the server sets (`HttpOnly`). | A bundle built from a probe app and driven in Chrome: two presses, a reload, the same count, `localStorage` read back |
+
 ## Open
 
 ### Standard library modules the Android build still does not link
@@ -159,6 +161,22 @@ Reported by the Gemies native app (`docs/native-migration.md` there), closed one
   hierarchy (`ScreenLensPlacement.sample`), and as before when they are. Held by `scripts/menu-device.mjs` on `tests/menu-composer`
   (a composer in a floating bottom toolbar that follows the keyboard, a top toolbar and a row, each with a menu). The expanded pill
   does not draw its `trailing` slot (observed, not fixed here: the composer is the chat nodes' branch).
+
+### Pending in this branch: push notifications (FCM) and the splash on Android
+
+* **Notifications (FCM)**, not started in code. The shape: `Notifications.token()` (async, `none` until the platform gives one),
+  `Notifications.onReceive { message in … }` and `Notifications.onOpen { message in … }` closures as `WebSocket`'s, and
+  `Permissions.request(.notifications)` (done) before either. Android needs, in the generated project only for a program that uses the
+  module: `com.google.firebase:firebase-messaging`, the `com.google.gms.google-services` plugin with the app's `google-services.json`
+  (an `App(firebase: "…")` path the build copies), a `<service>` of a `FirebaseMessagingService` subclass in the manifest whose
+  `onNewToken` and `onMessageReceived` call the program's closures, and `POST_NOTIFICATIONS` (declared by `Permissions` once an app lists
+  `.notifications`). The web needs a service worker (`firebase-messaging-sw.js`) served from the origin's root and `PushManager`, which the
+  DOM build does not write yet. Minimal reproduction of what is missing: `await Notifications.token()` has no module to resolve.
+* **`Splash.preventAutoHide()` and `.hide()` on Android** (`Unresolved reference 'Splash__preventAutoHide'`; its `nativePreventAutoHide`
+  and `nativeHide` have no Kotlin in `STD_RUNTIME`). The shape: the generated activity holds the first draw with an `OnPreDrawListener`
+  on the content view (`return !held`) from `onCreate`, released when the root view's first content is composed or, after
+  `preventAutoHide()`, by `hide()`. Not written because whether the `.task` that calls `preventAutoHide()` runs before the first draw
+  decides the semantics, and that needs a device measurement this branch did not make.
 
 ### Not asked for here
 
