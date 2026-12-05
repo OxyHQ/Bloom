@@ -631,6 +631,7 @@ const NODES: &[&str] = &[
     "BottomToolbar",
     "ToolbarGroup",
     "AgentAvatar",
+    "AgentAvatarSelection",
     "ChatEmptyState",
     "ComposerBanner",
     "SuggestionList",
@@ -694,6 +695,7 @@ fn owns_label(node: &str, name: &str) -> bool {
                 | "TrustBadge"
                 | "TypingBubble"
                 | "AgentAvatar"
+                | "AgentAvatarSelection"
         )
 }
 
@@ -752,12 +754,13 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Avatar", "shape") => "AvatarShape",
         ("AvatarGroup", "layout") => "AvatarGroupLayout",
         ("AvatarGroup", "overflow") => "AvatarGroupOverflow",
+        ("AvatarGroup", "motion") => "AvatarMotion",
         ("Menu" | "SettingsSelect", "menuStyle") => "MenuStyle",
         ("NavigationStack", "tabBarStyle") => "BottomBarStyle",
         ("Item" | "Submenu", "iconSize") => "IconSize",
         ("Item" | "Submenu", "iconForeground") => "Colors",
         ("Icon" | "IconCircle", "size") => "IconSize",
-        ("AgentAvatar", "size") => "AvatarSize",
+        ("AgentAvatar" | "AgentAvatarSelection", "size") => "AvatarSize",
         ("ComposerBanner", "tint") => "Colors",
         ("MessageBubble", "groupPosition") => "MessagePosition",
         ("MessageBubble", "mediaFit") => "MessageMediaFit",
@@ -7959,9 +7962,10 @@ impl<'a> Emitter<'a> {
                     }
                     continue;
                 }
-                // `AgentAvatar({ preset: "blue_beret" })`: the preset's portrait. A character that paints a part
-                // of its own is not drawn: the portrait is the preset's look.
-                ("AgentAvatar", None) if positional == 0 => {
+                // `AgentAvatar({ preset: "blue_beret", color: "violet", accessory: "none" })`: the character, in its paint and
+                // accessory. (`bodyColor` is a `#rrggbb`, `color` a Bloom colour name or a hex.) A part of its own
+                // (`shape:`, `eyes:`, `eyewear:`) is not drawn: Kotlin has the frames of the presets.
+                ("AgentAvatar" | "AgentAvatarSelection", None) if positional == 0 => {
                     positional += 1;
                     let ExprKind::Record(fields) = &a.value.kind else {
                         self.unsupported(a.value.span, "an avatar character that is not a record literal");
@@ -7969,14 +7973,16 @@ impl<'a> Emitter<'a> {
                     };
                     for field in fields {
                         match field {
-                            RecordEntry::Field { key, value } if key.name == "preset" => {
-                                args.push(format!("preset = {}", self.expr(value)));
+                            RecordEntry::Field { key, value }
+                                if matches!(key.name.as_str(), "preset" | "color" | "bodyColor" | "accessory" | "accountColor") =>
+                            {
+                                args.push(format!("{} = {}", key.name, self.expr(value)));
                             }
                             RecordEntry::Field { key, .. } => {
                                 self.unsupported(
                                     key.span,
                                     format!(
-                                        "the avatar character's `{}` (the portrait is the preset's own look)",
+                                        "the avatar character's `{}` (Kotlin draws the presets, in their own colour and accessory)",
                                         key.name
                                     ),
                                 );
@@ -7986,6 +7992,44 @@ impl<'a> Emitter<'a> {
                             }
                         }
                     }
+                    continue;
+                }
+                // `AgentAvatar(character, { reactionKey: n, workingKey: n })`: what plays when a key changes.
+                ("AgentAvatar", None) if positional == 1 => {
+                    positional += 1;
+                    let ExprKind::Record(fields) = &a.value.kind else {
+                        self.unsupported(a.value.span, "avatar options that are not a record literal");
+                        continue;
+                    };
+                    for field in fields {
+                        match field {
+                            RecordEntry::Field { key, value }
+                                if matches!(
+                                    key.name.as_str(),
+                                    "reactionKey" | "workingKey" | "idleKey" | "entranceKey" | "workingCycles"
+                                ) =>
+                            {
+                                args.push(format!("{} = {}", key.name, self.expr(value)));
+                            }
+                            RecordEntry::Field { key, .. } => {
+                                self.unsupported(key.span, format!("the agent avatar option `{}`", key.name));
+                            }
+                            RecordEntry::Spread(value) => {
+                                self.unsupported(value.span, "a spread agent avatar option");
+                            }
+                        }
+                    }
+                    continue;
+                }
+                // `AgentAvatarSelection(character, $selected, "Select Mira")`: the binding it toggles and its name.
+                ("AgentAvatarSelection", None) if positional == 1 => {
+                    positional += 1;
+                    args.push(format!("selected = {}", self.expr(&a.value)));
+                    continue;
+                }
+                ("AgentAvatarSelection", None) if positional == 2 => {
+                    positional += 1;
+                    args.push(format!("label = {}", self.expr(&a.value)));
                     continue;
                 }
                 // `Chip("Swift")`: the label; any views (`Chip(Icon(.star), Text("Swift"))`) its content.
@@ -8502,8 +8546,21 @@ impl<'a> Emitter<'a> {
                 args.push(format!("labels = DatePickerLabels({})", fields.join(", ")));
                 continue;
             }
-            // The portrait is a still on Kotlin, which is what `.portrait()` asks for everywhere.
-            if node == "AgentAvatar" && *name == "portrait" {
+            // `.portrait()`, `.paused()`, `.interactive()`: a still, a held pose, a tap that plays the reaction.
+            if node == "AgentAvatar" && matches!(*name, "portrait" | "paused" | "interactive") {
+                let value = arg.map(|a| self.expr(&a.value)).unwrap_or_else(|| "true".to_string());
+                args.push(format!("{name} = {value}"));
+                continue;
+            }
+            // `.selecting(inSelection)`, `.revealOnHover()`, `.onToggle { next in … }` of a selection avatar.
+            if node == "AgentAvatarSelection" && matches!(*name, "selecting" | "revealOnHover" | "onToggle") {
+                let value = match (*name, m.trailing.as_deref(), arg) {
+                    (_, Some(c), _) => self.closure(c),
+                    ("onToggle", None, Some(a)) => self.expr(&a.value),
+                    (_, None, Some(a)) => self.expr(&a.value),
+                    (_, None, None) => "true".to_string(),
+                };
+                args.push(format!("{name} = {value}"));
                 continue;
             }
             // `.tint(.secondary)` on a reply's line: the interface talking, a status or a step.
@@ -8543,7 +8600,7 @@ impl<'a> Emitter<'a> {
             // What the display nodes do not draw yet is reported, not left for Gradle to find.
             if matches!(
                 (node, *name),
-                ("AgentAvatar", "mood" | "paused" | "interactive")
+                ("AgentAvatar", "mood")
                     | ("MessageBubble", "tail" | "metaOverlay" | "senderTint")
                     | ("Markdown", "codeBlock")
                     | ("Badge", "color" | "placement")
@@ -8605,13 +8662,13 @@ impl<'a> Emitter<'a> {
                 ("AvatarGroup", "initials", _) => "true".to_string(),
                 // The cluster layouts, a press on a member, its hover card and its rendition are
                 // not drawn on Kotlin yet.
-                ("AvatarGroup", "onPressItem" | "hoverCard" | "itemAction" | "motion" | "shape", _) => {
+                ("AvatarGroup", "onPressItem" | "hoverCard" | "itemAction" | "shape", _) => {
                     self.unsupported(m.callee.span, format!("AvatarGroup's `.{name}`"));
                     continue;
                 }
-                ("AvatarGroup", "layout", Some(a)) if !matches!(&a.value.kind, ExprKind::ImplicitMember(l) if matches!(l.name.as_str(), "stack" | "row")) =>
+                ("AvatarGroup", "layout", Some(a)) if !matches!(&a.value.kind, ExprKind::ImplicitMember(l) if matches!(l.name.as_str(), "stack" | "row" | "conversation")) =>
                 {
-                    self.unsupported(a.value.span, "AvatarGroup's cluster and conversation layouts");
+                    self.unsupported(a.value.span, "AvatarGroup's cluster layout");
                     continue;
                 }
                 // A list row's leading slot: a view drawn in it (`.trailing` is every node's).
@@ -8960,7 +9017,10 @@ impl<'a> Emitter<'a> {
     /// as the runtime's `AvatarFace`s, each field Bloom's `AvatarGroupItem` reads taken by its
     /// name. A list that is not of one of the app's structs is reported.
     fn avatar_faces(&mut self, e: &Expr) -> String {
-        const FIELDS: [&str; 6] = ["id", "uri", "name", "displayName", "username", "initials"];
+        const FIELDS: [&str; 11] = [
+            "id", "uri", "name", "displayName", "username", "initials", "preset", "color", "bodyColor", "accessory",
+            "accountColor",
+        ];
         let element = match self.ty_of(e) {
             Some(Ty::List(inner)) => match inner.as_ref() {
                 Ty::Adt(id, _) => self.file.checked.defs.get(*id).map(|d| d.name.clone()),

@@ -1,0 +1,145 @@
+// A group chat's top toolbar as the design draws it (`scripts/avatars-device.mjs`): the conversation's identity, 80 dp, above
+// the name in its capsule, hanging below the toolbar's row; and a drawer row's group at 36 dp.
+public struct Gemie: Identifiable {
+  public var id: String
+  public var name: String
+  public var preset: String
+  public var color: String? = none
+  public var bodyColor: String? = none
+  public var accessory: String? = none
+}
+
+private let sizes = defineTokens({ avatarSize: { header: 80 } })
+
+func members(_ prefix: String, _ count: Int) -> [Gemie] {
+  let all = [
+    Gemie(id: "a", name: "Pepe", preset: "blue_beret", color: "violet"),
+    Gemie(id: "b", name: "Mira", preset: "purple_heart", color: "pink"),
+    Gemie(id: "c", name: "Luna", preset: "gus", color: "cyan"),
+  ]
+  var out: [Gemie] = []
+  for i in 0..<count {
+    let g = all[i % all.count]
+    out.append(Gemie(id: "\(prefix)-\(i)", name: "\(prefix)-\(i)", preset: g.preset, color: g.color, bodyColor: g.bodyColor, accessory: g.accessory))
+  }
+  return out
+}
+
+struct HeaderVisual: View {
+  var body: some View {
+    AvatarGroup(members("hd", 3)).layout(.conversation).size(sizes.avatarSize.header).label("header-group")
+  }
+}
+
+// ChatScreen's shape: the screen root (a ZStack with `.navigationBarBackButtonHidden`, which makes the stack give it its own top toolbar: a back
+// button and a progressive veil) around the thread, whose own top toolbar (the title and its group) is inside it.
+public struct Chat: View {
+  public var body: some View {
+    ZStack {
+      ChatBody()
+      .bottomToolbar(
+      HStack(spacing: .sm) {
+        Text("Mensaje…").label("composer")
+        Spacer()
+      }
+      .padding(.horizontal, .md)
+      .frame(height: "5xl"),
+      { placement: "overlay", scrollEdge: "none", keyboard: "follow" },
+    )
+      .replacesBottomBar(false)
+    }
+    .navigationBarBackButtonHidden(false)
+  }
+}
+
+public struct Line: Identifiable {
+  public let id: String
+  public let text: String
+}
+
+func lines() -> [Line] {
+  var out: [Line] = []
+  for i in 0..<40 { out.append(Line(id: "l\(i)", text: "Mensaje \(i)")) }
+  return out
+}
+
+struct Space80: View {
+  var body: some View {
+    ZStack {}.frame(width: .full, height: "5xl")
+  }
+}
+
+// The chat screen's chain, as Gemies' ChatThread writes it: a list with the toolbar over it, an overlay composer, a title that is one button.
+struct ChatBody: View {
+  @State private var opened = false
+  public var body: some View {
+    VirtualList(
+      lines(),
+      { row in Text(row.item.text).padding(.horizontal, .md) },
+    )
+    .headerContent(Space80())
+    .topToolbarPlacement(.overlay)
+    .scrollEdge(.soft)
+    .underlay(Text("").frame(width: .full, height: .full))
+    .topToolbar(
+      TopToolbar("Producto y diseño")
+        .titleAlign(.center)
+        .titleReveal(.always)
+        .titleLayout(.stacked)
+        .titleAppearance(.capsule)
+        .titleVisual {
+          HeaderVisual()
+        }
+        .toolbarLeading(Button(Icon(.menu)).shape(.circle).label("menu").onPress { opened = true })
+        .toolbar(Button(Icon(.more)).shape(.circle).label("more").onPress { opened = true })
+        .titleAction("Open the group") { opened = true },
+    )
+    .background(.background)
+  }
+}
+
+// A drawer row's group at three sizes, an 80 dp group in a 48 dp frame, and the way into the chat.
+struct Home: View {
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        Text("Hoy").label("today").padding(.top, "5xl")
+        Button("Open chat").label("open-chat").onPress { push(Route.chat) }
+        HStack(spacing: .md) {
+          AvatarGroup(members("d36", 3)).layout(.conversation).size(.lg).label("drawer-36")
+          AvatarGroup(members("d32", 3)).layout(.conversation).size(.md).label("drawer-32")
+          AvatarGroup(members("d24", 3)).layout(.conversation).size(.sm).label("drawer-24")
+        }
+        VStack {
+          AvatarGroup(members("tr", 3)).layout(.conversation).size(sizes.avatarSize.header).label("trap-group")
+        }.frame(height: "5xl").label("trap")
+        Text("Debajo").label("below").padding(.top, "5xl")
+      }
+      .padding(.horizontal, .md)
+    }
+  }
+}
+
+public enum Route: Routable {
+  case home
+  case chat
+}
+
+struct Stack: View {
+  var body: some View {
+    NavigationStack(root: Route.home) { route in
+      switch route {
+      case .home: Home()
+      case .chat: Chat()
+      }
+    }
+  }
+}
+
+// The app's nesting: the reveal drawer around the stack that holds the chat.
+public struct App: View {
+  @State private var open = false
+  public var body: some View {
+    AiChatShell(Stack(), { sidebar: Text("Drawer"), labels: { closeNavigation: "Close" } }).navOpen($open)
+  }
+}
