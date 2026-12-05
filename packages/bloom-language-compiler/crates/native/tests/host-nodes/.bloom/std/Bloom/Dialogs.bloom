@@ -1,0 +1,28 @@
+// Bloom (UI): the system's alert and confirmation dialogs, awaited.
+//
+//     if await confirm(title: "Delete post?", message: "This can't be undone.",
+//                      confirmLabel: "Delete", destructive: true) {
+//       await posts.delete(post.id)
+//     }
+//     await alert(title: "Saved", message: "Your changes are live.")
+//
+// Each is Bloom's own dialog on every platform: Bloom's surfaces (`@oxy.so/bloom/surfaces`,
+// stacked over whatever is open) on React Native and the web, the host's dialog on Kotlin.
+
+extern module "./system-dialogs" {
+  private func dialogConfirm(_ title: String, _ message: String?, _ confirmLabel: String?, _ cancelLabel: String?, _ destructive: Bool) async throws -> Bool
+  private func dialogAlert(_ title: String, _ message: String?) async throws
+}
+
+/// Asks the person to confirm: `true` when they press the confirm button, `false` when they
+/// cancel or dismiss the dialog (the backdrop, Escape, back). The labels default to the locale's
+/// "Confirm" and "Cancel"; `destructive` draws the confirm button in the negative color.
+public func confirm(title: String, message: String? = none, confirmLabel: String? = none, cancelLabel: String? = none, destructive: Bool = false) async -> Bool {
+  (try? await dialogConfirm(title, message, confirmLabel, cancelLabel, destructive)) ?? false
+}
+
+/// Tells the person something, with one button (the locale's "OK"); returns once the dialog
+/// closes, however it closes.
+public func alert(title: String, message: String? = none) async {
+  try? await dialogAlert(title, message)
+}

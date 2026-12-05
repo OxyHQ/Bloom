@@ -1,0 +1,22 @@
+//! The nodes the Gemies native app found missing in the Kotlin backend (its `docs/native-migration.md`, gaps 63 to 67).
+//! `tests/host-nodes` is the app they are written in; scripts/host-nodes-device.mjs runs it on an emulator.
+
+fn emitted() -> String {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/host-nodes");
+    let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    files.iter().map(|file| file.text.as_str()).collect()
+}
+
+/// `Checkbox(binding, "label")` is a node of the runtime, with its description, its indeterminate state and `.readOnly()`.
+#[test]
+fn a_checkbox_is_a_node_with_its_label_and_states() {
+    let text = emitted();
+    assert!(text.contains("Checkbox(Binding({ agreed }, { value -> "), "{text}");
+    assert!(text.contains("}), \"I agree\""), "{text}");
+    assert!(text.contains("description = \"The terms\""), "{text}");
+    assert!(text.contains("indeterminate = true"), "{text}");
+    assert!(text.contains("size = ControlSize.lg, tint = Tone.success"), "{text}");
+    assert!(text.contains("readOnly = true"), "{text}");
+}

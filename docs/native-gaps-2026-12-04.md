@@ -137,6 +137,11 @@ The facts the next change starts from, found while doing the rest:
 
 Reported by the Gemies native app (`docs/native-migration.md` there), closed one by one:
 
+* **63, `Checkbox`**: a node of the runtime (`ui/Checkbox.kt`): the box (12, 14, 16 or 20 by `.size`, 4 radius), its label and
+  `.description` beside it in the rung's type, the tone's colour and tick when on, the bar of `.indeterminate()`, the dim of a
+  disabled box (not its label) and `.readOnly()`. It is one accessibility node: checkable, named by its label, toggled by a tap
+  anywhere on the row. Not drawn: the 200 ms draw-in of the tick, the hover and the focus ring (no pointer on the host), and the
+  ramp's 600 is the tone darkened by 12% (the runtime has no ramp of a tone).
 * **66, `.fileCopy` and `.checkboxBlankCircle`**: both glyphs were in Bloom's set (Remix `file-copy-line`,
   `checkbox-blank-circle-line`) but not in the Android runtime's (`scripts/glyphs/*.txt`, `Icons.kt`), so the generated Kotlin said
   `Unresolved reference`. Added; `icons_fresh` holds them.

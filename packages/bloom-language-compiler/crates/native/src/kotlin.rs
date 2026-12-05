@@ -572,6 +572,7 @@ const NODES: &[&str] = &[
     "EmptyView",
     "ProgressView",
     "Toggle",
+    "Checkbox",
     "TextField",
     "Search",
     "SecureField",
@@ -685,7 +686,7 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem" | "Section", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control; a menu row's is its own (no press, the quiet text).
-            | ("TextField" | "SecureField" | "TextEditor" | "Search" | "InputOtp" | "DatePicker" | "SettingsSelect" | "Field" | "Label" | "Item" | "Submenu", "disabled")
+            | ("TextField" | "SecureField" | "TextEditor" | "Search" | "InputOtp" | "DatePicker" | "SettingsSelect" | "Field" | "Label" | "Item" | "Submenu" | "Checkbox", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
             | ("GroupedSectionItem", "disabled")

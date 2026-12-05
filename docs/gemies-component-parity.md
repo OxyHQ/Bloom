@@ -28,7 +28,7 @@ Cost: S a day or less, M a few days, L about a week, XL more than that.
 | `Badge`, `Chip`, `ChipRow` | 28 | Kotlin only | DOM nodes | S | not measured |
 | `EmptyState` | 11 | Kotlin only | DOM node | S | not measured |
 | `TopToolbar` | 11 | shared (chrome modifiers) | edge to edge behind the status bar on pushed screens (below) | M | not measured |
-| `Switch`, `Checkbox` | 15 | `Toggle` shared; `Checkbox` DOM only | Kotlin `Checkbox` | S | not measured |
+| `Switch`, `Checkbox` | 15 | `Toggle` and `Checkbox` shared (2026-12-05) | none | S | not measured |
 | `Card`, `CardHeader`, `CardBody` | 26 | Kotlin only | DOM node; the web's rounded content card is the reveal drawer's | M | **drawer card measured** |
 | `DropdownMenu*`, `Item` | 41 | shared (`Menu`, `Item`) | none known | S | not measured |
 | `ListItem`, `Item`, `GroupedSection*` | 30 | shared | none known | S | not measured |
