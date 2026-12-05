@@ -1,0 +1,50 @@
+// `toast(…)` on the DOM and on Android, as one call: a plain toast, the typed members, a toast with a description, one an `id` replaces,
+// one with an action, and `toast.dismiss`. `scripts/toast-chrome.mjs` drives the web build and reads what the page draws; the
+// Android runtime's twin (`ui/Toast.kt`) is driven by `scripts/toast-device.mjs`. The web build reads this file (`App.web.bloom`):
+// the page of `App.bloom` with a dialog the toast stacks over.
+public struct App: View {
+  @State private var open = false
+  @State private var undone = 0
+  @State private var draft = ""
+  public var body: some View {
+    ScrollView {
+      VStack(spacing: .sm) {
+      Button("Save") { toast("Saved") }
+      Button("Fail") { toast.error("Couldn't save", description: "Try again later", duration: 20000) }
+      Button("Warn") { toast.warning("Low space") }
+      Button("Inform") { toast.info("Update ready") }
+      Button("Plain id") { toast("First", id: "same") }
+      Button("Plain replaced") { toast("Second", id: "same") }
+      Button("Upload") { toast.loading("Uploading…", id: "upload") }
+      Button("Uploaded") { toast.success("Uploaded", id: "upload") }
+      Button("Quick") { toast("Quick one", duration: 1500) }
+      Button("Sticky") { toast("Sticky one", dismissible: false, duration: 800) }
+      Button("Many") {
+        toast("One")
+        toast("Two")
+        toast("Three")
+        toast("Four")
+        toast("Five")
+      }
+      Button("Delete") { toast("Deleted", action: "Undo", duration: 20000, onAction: { undone = undone + 1 }) }
+      Button("Dismiss all") { toast.dismiss() }
+      Button("Open dialog") { open = true }
+      Text("Undone \(undone)")
+      Dialog {
+        VStack(spacing: .sm) {
+          Text("A dialog")
+          Button("Toast over the dialog") { toast("Over the dialog") }
+          Button("Close dialog") { open = false }
+        }
+      }
+      .presented($open)
+      }
+    }
+    .frame(maxWidth: .full, maxHeight: .full)
+    .title("Toasts")
+    .bottomToolbar { ChatComposer($draft, { placeholder: "Ask me", onSend: { _ in } }) }
+    .replacesBottomBar(false)
+    .frame(maxWidth: .full, maxHeight: .full)
+    .background(.background)
+  }
+}

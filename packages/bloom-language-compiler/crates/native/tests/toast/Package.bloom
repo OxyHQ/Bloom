@@ -6,6 +6,6 @@ let package = Package(
   ],
   app: App(id: "so.bloom.toasts", version: "0.1.0", build: 1, displayName: "Toasts", schemes: ["toasts"]),
   targets: [
-    .app("Toasts"),
+    .app("Toasts", nativeExclude: ["App.web.bloom"]),
   ]
 )

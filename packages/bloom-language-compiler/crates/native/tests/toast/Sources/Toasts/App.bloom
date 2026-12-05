@@ -1,15 +1,15 @@
 // `toast(…)` on the DOM and on Android, as one call: a plain toast, the typed members, a toast with a description, one an `id` replaces,
 // one with an action, and `toast.dismiss`. `scripts/toast-chrome.mjs` drives the web build and reads what the page draws; the
-// Android runtime's twin (`ui/Toast.kt`) is held by the JVM and device tests.
+// Android runtime's twin (`ui/Toast.kt`) is driven by `scripts/toast-device.mjs`. This is the file Android builds: the web build
+// reads `App.web.bloom`, the same page with a dialog the toast stacks over (Kotlin has no `Dialog` node yet).
 public struct App: View {
-  @State private var open = false
   @State private var undone = 0
   @State private var draft = ""
   public var body: some View {
-    ScrollArea {
+    ScrollView {
       VStack(spacing: .sm) {
       Button("Save") { toast("Saved") }
-      Button("Fail") { toast.error("Couldn't save", description: "Try again later") }
+      Button("Fail") { toast.error("Couldn't save", description: "Try again later", duration: 20000) }
       Button("Warn") { toast.warning("Low space") }
       Button("Inform") { toast.info("Update ready") }
       Button("Plain id") { toast("First", id: "same") }
@@ -25,20 +25,12 @@ public struct App: View {
         toast("Four")
         toast("Five")
       }
-      Button("Delete") { toast("Deleted", action: "Undo", onAction: { undone = undone + 1 }) }
+      Button("Delete") { toast("Deleted", action: "Undo", duration: 20000, onAction: { undone = undone + 1 }) }
       Button("Dismiss all") { toast.dismiss() }
-      Button("Open dialog") { open = true }
       Text("Undone \(undone)")
-      Dialog {
-        VStack(spacing: .sm) {
-          Text("A dialog")
-          Button("Toast over the dialog") { toast("Over the dialog") }
-          Button("Close dialog") { open = false }
-        }
-      }
-      .presented($open)
       }
     }
+    .frame(maxWidth: .full, maxHeight: .full)
     .title("Toasts")
     .bottomToolbar { ChatComposer($draft, { placeholder: "Ask me", onSend: { _ in } }) }
     .replacesBottomBar(false)
