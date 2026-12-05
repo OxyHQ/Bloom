@@ -323,6 +323,19 @@ offered because a phone's photo is several megabytes and the request inlines it 
 proportion and 40 times smaller in characters; a missing file gives none), by jest (`stdlib-file-data.test.ts`: the web's own bytes, the given type, a canvas drawn at the side and written at the
 quality, an image under the side left alone) and `android_std_modules` (a camera app links `DocumentsExterns.kt`). Not run: a photo with an EXIF rotation (the code turns it; the test photo has none).
 
+### The camera preview that looked white or black on the emulator (2026-12-05)
+
+Gemies' v57 camera panel showed a white or black preview on an emulator with a virtual-scene camera, while the harness's `camera-panel` case showed a picture.
+I looked for a fault in the panel and found none. The preview is CameraX's `PreviewView` in `COMPATIBLE` mode (a `TextureView`, not a `SurfaceView`: nothing to paint black
+inside the sheet's window), and the sheet is a `Dialog` window of its own, outside the screen's recorded backdrop (so the glass recording of a screen with toolbars does not hold
+it). A screen with a top and a bottom toolbar was built to be sure (`tests/camera-chrome`: the camera's panel `.bleed()` over a screen that records its content for the glass) and
+the preview is live there too. What the logs and the pictures show: the preview is black until the camera has opened and streamed its first frame (`TextureViewImpl:
+SurfaceTexture available`, then `StreamStateObserver: Preview stream state to STREAMING`), which took about 7 s here (swiftshader draws the virtual scene), and the picture of the
+virtual scene is a pale pixel-art poster (a white wall up close), so a screenshot taken before the stream is black and one of the wall is white. Neither is the panel. Nothing was changed in the
+runtime for it. `scripts/camera-chrome-device.mjs` reads the screen every two seconds until the preview region holds more than one colour and fails if it stays uniform for 50 s:
+it passed after 7 s with 40 colours and 252 levels between the darkest and the lightest. Not checked: a phone's camera (the Pixel is not touched), where the first frame comes much
+sooner.
+
 ### The gap between the composer and the keyboard (2026-12-05)
 
 `.bottomToolbar(view, { placement: "overlay", keyboard: "follow", keyboardGap: 8 })`: a bar that follows the keyboard keeps
