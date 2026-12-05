@@ -611,6 +611,7 @@ const NODES: &[&str] = &[
     "RawText",
     "TextEditor",
     "AiChatShell",
+    "SuggestionStack",
     "PortableComposer",
     "Menu",
     "Row",
@@ -7746,6 +7747,44 @@ impl<'a> Emitter<'a> {
                         }
                     } else {
                         self.unsupported(a.value.span, "follow button options that are not a record literal");
+                    }
+                    continue;
+                }
+                // `SuggestionStack(cards, { greeting:, subtitle:, onSelect:, onReadingChange: })`: the app's cards as the
+                // runtime's `SuggestionCard`s (a struct with `id`, `title`, `body` and `actionLabel`, and an `icon` it may
+                // leave out), and the deck's options.
+                ("SuggestionStack", None) if positional == 0 => {
+                    positional += 1;
+                    let cards = self.struct_list(
+                        &a.value,
+                        "SuggestionCard",
+                        &["id", "icon", "title", "body", "actionLabel"],
+                        "SuggestionStack cards",
+                    );
+                    args.push(format!("cards = {cards}"));
+                    continue;
+                }
+                ("SuggestionStack", None) if positional == 1 => {
+                    positional += 1;
+                    let ExprKind::Record(options) = &a.value.kind else {
+                        self.unsupported(a.value.span, "SuggestionStack options outside a record literal");
+                        continue;
+                    };
+                    for option in options {
+                        let RecordEntry::Field { key, value } = option else {
+                            self.unsupported(a.value.span, "spread options in SuggestionStack");
+                            continue;
+                        };
+                        let name = key.name.as_str();
+                        let v = match name {
+                            "greeting" | "subtitle" => self.expr(value),
+                            "onSelect" | "onReadingChange" => self.handler(value),
+                            _ => {
+                                self.unsupported(value.span, format!("SuggestionStack option `{name}`"));
+                                continue;
+                            }
+                        };
+                        args.push(format!("{name} = {v}"));
                     }
                     continue;
                 }

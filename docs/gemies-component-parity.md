@@ -62,7 +62,7 @@ route, which is not the goal):
 | Tinted sidebar with pinned gemies, `+` options (`gemies-sidebar-menu-tintado`, `gemies-sidebar-movil`) | `ConversationSidebar`, the reveal drawer | `AiChatShell.kt` (reveal, now measured), glass menu | `conversationSidebar` as a Kotlin node (the three pills, pinned row of avatars, grouped rows, the tint); the app imitates it in `.bloom` meanwhile | L |
 | Native navigation bar with blur, drag (`barra-navegacion-*`, `gemies-barra-pixel`) | floating bottom bar, `TabPager` | `Tabs.kt`, `TabsReveal.kt`, `Chrome.kt` (bottom toolbar, optical edge, `Material.kt` lens) | the bar part of the drawer's card (wrap the whole `NavigationStack` in the shell) | S |
 | Calls (`gemies-llamando`, `gemies-en-llamada`, `gemies-llamada-minimizada`) | the call screens | nothing | all of it: ring, in call, minimized (Bloom's call components are React) | XL |
-| Card stack (`gemies-pila-*`, `gemies-pixel-*`) | the suggestion stack | nothing | the stack and its gestures | L |
+| Card stack (`gemies-pila-*`, `gemies-pixel-*`, the welcome deck of `gemies-alia-tarjetas-*`) | the suggestion stack | `SuggestionStack.kt` (new): the deck, its scroll-linked unfolding, snap, cover, focus and accessibility | the island's parts as slots (heading, summary, detail), the keyboard's re-centring; the DOM | M |
 | Emoji keyboard (`gemies-emojis-teclado-android`) | composer emoji picker | nothing (`EmojiPicker` is React/DOM) | the picker | M |
 | Offline notice (`gemies-aviso-sin-conexion`) | the connection frame | `ConnectionFrame.kt` | none | done |
 

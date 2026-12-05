@@ -4681,6 +4681,7 @@
       "params": { "surface": ["boolean?"], "autoGrow": ["boolean"], "expandOnFocus": ["boolean"], "layout": ["composerLayout"], "maxLines": ["number"] }
     },
     "composerPanelStatusTab": { "constructors": ["ComposerPanelStatusTab"], "modifiers": [] },
+    "suggestionStack": { "constructors": ["SuggestionStack"], "modifiers": [] },
     "aiChatShell": {
       "constructors": ["AiChatShell"],
       "modifiers": ["sidebarSurface", "sidebarScrollbarSide", "surface", "navOpen", "panelOpen"],
@@ -5682,6 +5683,7 @@
     "Composer": ["binding", "value?"],
     "ComposerPill": ["binding", "value?"],
     "ComposerPanelStatusTab": ["value?"],
+    "SuggestionStack": ["value", "value"],
     "AiChatShell": ["view", "value"],
     "AiChatContainer": ["view", "value?"],
     "AiChatThread": ["view", "value?"],

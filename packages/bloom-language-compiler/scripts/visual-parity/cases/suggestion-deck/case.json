@@ -1,0 +1,27 @@
+{
+  "name": "suggestion-deck",
+  "description": "The welcome deck of Alia (the session's captures with fixtures: the greeting over the folded deck, then the deck open after a scroll) and Bloom's SuggestionStack on Android, on the gemies preset in the dark scheme.",
+  "widths": [390],
+  "height": 844,
+  "scheme": "dark",
+  "web": {
+    "scale": 1,
+    "images": {
+      "folded": "/Users/nate/Documents/Codex/2026-12-03/v/outputs/gemies-alia-tarjetas-plegadas-web.png",
+      "open": "/Users/nate/Documents/Codex/2026-12-03/v/outputs/gemies-alia-tarjetas-abiertas-web.png"
+    }
+  },
+  "native": {
+    "wait": 3500,
+    "steps": [
+      { "shot": "folded" },
+      { "swipe": [195, 600, 195, 120, 500] },
+      { "wait": 2500 },
+      { "shot": "open" }
+    ]
+  },
+  "regions": [
+    { "name": "heading", "x": 0, "y": 300, "w": 390, "h": 110 },
+    { "name": "cover", "x": 0, "y": 470, "w": 390, "h": 120 }
+  ]
+}

@@ -1400,6 +1400,20 @@
         "default": "./lib/commonjs/entries/stepper.js"
       }
     },
+    "./suggestion-stack": {
+      "react-native": {
+        "types": "./lib/typescript/module/entries/suggestion-stack.d.ts",
+        "default": "./src/entries/suggestion-stack.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/entries/suggestion-stack.d.ts",
+        "default": "./lib/module/entries/suggestion-stack.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/entries/suggestion-stack.d.ts",
+        "default": "./lib/commonjs/entries/suggestion-stack.js"
+      }
+    },
     "./table": {
       "react-native": {
         "types": "./lib/typescript/module/entries/table.d.ts",

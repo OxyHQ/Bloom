@@ -97,6 +97,7 @@ export * from '../../entries/stat-cards';
 export * from '../../entries/stay-filters';
 export * from '../../entries/stay-search';
 export * from '../../entries/stepper';
+export * from '../../entries/suggestion-stack';
 export * from '../../entries/table';
 export * from '../../entries/tag-field';
 export * from '../../entries/task-list';

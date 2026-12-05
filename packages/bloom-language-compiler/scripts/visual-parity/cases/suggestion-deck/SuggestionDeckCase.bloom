@@ -1,0 +1,27 @@
+// The Alia welcome deck: its greeting over the folded cards, from the fixtures' own words.
+public struct Prompt {
+  let id: String
+  let icon: String
+  let title: String
+  let body: String
+  let actionLabel: String
+}
+
+public struct SuggestionDeckCase: View {
+  let prompts = [
+    Prompt(id: "ts7", icon: "✅", title: "The TypeScript 7 migration passed CI", body: "The previously failing checks now pass on PR #2527. One useful safeguard is explicitly verifying which compiler the builds resolve.", actionLabel: "Check compiler resolution"),
+    Prompt(id: "bloom", icon: "📦", title: "Bloom Data could remove unnecessary startup JavaScript", body: "Today's bundle analysis attributes most of the settings migration's startup increase to Bloom Data. A separate query export is proposed and awaits your approval.", actionLabel: "Assess the export"),
+    Prompt(id: "crowd", icon: "🌐", title: "CrowdSource needs to reconcile its juror checks with Oxy", body: "The new Oxy API proposal requires verified adult jurors for every draw. CrowdSource's current eligibility code only checks accounts.", actionLabel: "Review the proposal"),
+  ]
+  public var body: some View {
+    SuggestionStack(prompts, {
+      greeting: "Hey, night owl",
+      subtitle: "What's keeping you up?",
+      onSelect: { id in }
+    })
+    .frame(maxWidth: .full, maxHeight: .full)
+    .background(.background)
+    .colorPreset(.gemies)
+    .colorScope(.dark)
+  }
+}

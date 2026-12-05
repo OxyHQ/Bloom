@@ -1925,6 +1925,10 @@ type composerPanelStatusTabChecks = [
   Expect<'composerPanelStatusTab: the universal modifiers', Universal<View<'ComposerPanelStatusTab'>>>,
 ];
 
+type suggestionStackChecks = [
+  Expect<'suggestionStack: the universal modifiers', Universal<View<'SuggestionStack'>>>,
+];
+
 type aiChatShellChecks = [
   Expect<'aiChatShell: the universal modifiers', Universal<View<'AiChatShell'>>>,
   Expect<"aiChatShell.sidebarSurface(sidebarSurface)", Ok<At<View<'AiChatShell'>['sidebarSurface'], '0'>, S['sidebarSurface']>>,

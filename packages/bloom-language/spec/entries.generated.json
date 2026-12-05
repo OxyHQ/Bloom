@@ -694,6 +694,9 @@
       "Stepper",
       "StepperRow"
     ],
+    "suggestion-stack": [
+      "SuggestionStack"
+    ],
     "table": [
       "Table",
       "TableBody",

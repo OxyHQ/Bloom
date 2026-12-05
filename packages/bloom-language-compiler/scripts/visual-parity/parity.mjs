@@ -94,18 +94,22 @@ function chromePath() {
  * taken at `web.scale` pixels a dp (default 2), set at the size the Android capture has.
  */
 function staticReference(c, width, shots) {
-  const source = decode(readFileSync(resolve(c.dir, c.web.image)));
   const scale = c.web.scale ?? 2;
   const wanted = { width: Math.round(width * SCALE), height: Math.round(c.height * SCALE) };
-  const fitted = resize(source, Math.round((source.width / scale) * SCALE), Math.round((source.height / scale) * SCALE));
-  const view = crop(fitted, 0, 0, Math.min(wanted.width, fitted.width), Math.min(wanted.height, fitted.height));
-  shots.set(`${c.name}/${width}/${c.web.shot ?? 'rest'}`, encode(view));
+  // One capture (`image`, its shot `shot`), or several (`images`: each shot's own).
+  const sources = c.web.images ?? { [c.web.shot ?? 'rest']: c.web.image };
+  for (const [shot, file] of Object.entries(sources)) {
+    const source = decode(readFileSync(resolve(c.dir, file)));
+    const fitted = resize(source, Math.round((source.width / scale) * SCALE), Math.round((source.height / scale) * SCALE));
+    const view = crop(fitted, 0, 0, Math.min(wanted.width, fitted.width), Math.min(wanted.height, fitted.height));
+    shots.set(`${c.name}/${width}/${shot}`, encode(view));
+  }
 }
 
 async function captureWeb(cases) {
   const shots = new Map();
-  for (const c of cases.filter((c) => c.web.image)) for (const width of c.widths) staticReference(c, width, shots);
-  cases = cases.filter((c) => !c.web.image);
+  for (const c of cases.filter((c) => c.web.image || c.web.images)) for (const width of c.widths) staticReference(c, width, shots);
+  cases = cases.filter((c) => !c.web.image && !c.web.images);
   if (cases.length === 0) return shots;
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox'] });
@@ -260,6 +264,10 @@ async function captureAndroid(cases, apk) {
           if (step.tap) {
             if (process.env.PARITY_DEBUG) console.error(`tap ${JSON.stringify(step.tap)} bars ${JSON.stringify(bars)}`);
             adb('shell', 'input', 'tap', String(Math.round(step.tap[0] * SCALE)), String(Math.round((step.tap[1] * SCALE) + bars.top)));
+            t0 = Date.now();
+          } else if (step.swipe) {
+            const [x1, y1, x2, y2, ms = 300] = step.swipe;
+            adb('shell', 'input', 'swipe', ...[x1, y1, x2, y2].map((v, i) => String(Math.round(v * SCALE) + (i % 2 ? bars.top : 0))), String(ms));
             t0 = Date.now();
           } else if (step.wait) {
             await sleep(step.wait);

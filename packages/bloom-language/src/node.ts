@@ -70,6 +70,7 @@ import type {
 } from './controls/confirmation-dialog';
 import type { DataTableCellContext, DataTableSize } from '@oxy.so/bloom/data-table';
 import type { SortableMediaKind } from './controls/sortable-media';
+import type { SuggestionStackKind } from './controls/suggestion-stack';
 import type { VideoPlaybackKind } from './controls/video-playback';
 import type { ExpandableTextKind } from './controls/expandable-text';
 import type { DropZoneKind } from './controls/drop-zone';
@@ -1994,6 +1995,7 @@ export type NodeKind =
   | MediaInsetBorderKind
   | EdgeScrimKind
   | SortableMediaKind
+  | SuggestionStackKind
   | HoverCardKind
   | MenubarKind
   | DataTableKind

@@ -403,6 +403,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("SubscriptionPlans", &[]),
     ("SubscriptionPrice", &[]),
     ("SuggestionList", &["size", "loading", "presented", "activeIndex"]),
+    ("SuggestionStack", &[]),
     ("SwipeRow", &["tint"]),
     ("SwitchFilterRow", &["disabled"]),
     ("Tab", &["activeIcon", "badge", "id", "testID"]),
