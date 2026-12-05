@@ -1,0 +1,14 @@
+public struct App: View {
+  @State private var copied = false
+  public var body: some View {
+    VStack(spacing: .lg) {
+      HStack(spacing: .lg) {
+        Icon(.reply).size(.xl)
+        Icon(.fileCopy).size(.xl)
+        Icon(.checkboxBlankCircle).size(.xl)
+        Icon(.checkboxCircleFill).size(.xl)
+      }
+      Spacer()
+    }.padding(.top, "80")
+  }
+}

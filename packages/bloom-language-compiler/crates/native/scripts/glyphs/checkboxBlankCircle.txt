@@ -1,0 +1,1 @@
+Gemies: the empty circle of a message that can be selected.

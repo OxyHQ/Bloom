@@ -133,6 +133,14 @@ The facts the next change starts from, found while doing the rest:
   `FirebaseMessagingService` through a manifest `<service>` that `App(…)` would declare) with the `Task`/closure style
   of `HTTPClient.stream` (closures, since the language has no `for await`).
 
+### Gemies' gaps 63 to 67 (2026-12-05)
+
+Reported by the Gemies native app (`docs/native-migration.md` there), closed one by one:
+
+* **66, `.fileCopy` and `.checkboxBlankCircle`**: both glyphs were in Bloom's set (Remix `file-copy-line`,
+  `checkbox-blank-circle-line`) but not in the Android runtime's (`scripts/glyphs/*.txt`, `Icons.kt`), so the generated Kotlin said
+  `Unresolved reference`. Added; `icons_fresh` holds them.
+
 ### Not asked for here
 
 `ColorPreset` cannot be made from a string, so an app that stores the person's accent as a name maps it
