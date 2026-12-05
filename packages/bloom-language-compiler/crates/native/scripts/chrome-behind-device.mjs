@@ -94,6 +94,39 @@ for (const route of ['behind', 'pushed', 'nested']) {
   writeFileSync(join(dir, `${route}.png`), execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
 }
 
+// `.scrollEdge(.soft)`: the content fades into the page under the toolbar and the status bar: none of it over the status bar, all of it below the toolbar's foot,
+// the page's own colour in the strip (no veil, no band of another colour), and no line across the fade.
+await open('soft');
+await scroll(1, 900, 900);
+{
+  const soft = shot();
+  const status0 = status.bottom;
+  const strip = rows(soft, 0, Math.max(cutoutTop, status0));
+  check(strip === 0, `soft: no row shows over the status bar (${strip} px of rows in 0..${Math.max(cutoutTop, status0)})`);
+  // The page's colour: a pixel between two rows far down the page.
+  let page = null;
+  for (let y = Math.round(soft.height * 0.5); y < Math.round(soft.height * 0.5) + 400 && !page; y++) if (!isRow(pixel(soft, 15, y))) page = pixel(soft, 15, y);
+  const over = pixel(soft, 15, 10);
+  check(page !== null && over.every((v, i) => Math.abs(v - page[i]) <= 8), `soft: the status bar strip is the page's own colour (${over.join(',')} against ${page?.join(',')})`);
+  const low = Math.round(soft.height * 0.3);
+  check(rows(soft, low, low + 200) > 0, 'soft: the content is whole below the fade');
+  // The fade is gradual: the share of row ink grows with the depth, never a step of more than a third of a row's colour at once.
+  const strength = (y) => {
+    const [r, g, b] = pixel(soft, 15, y);
+    return Math.max(0, (b - g) / 150);
+  };
+  // A row's ink, as the most of a 24 px window (rows are 21 px apart: a gap between two would read as an edge).
+  const window = (y) => {
+    let most = 0;
+    for (let k = 0; k < 24; k++) most = Math.max(most, strength(y + k));
+    return most;
+  };
+  const profile = [];
+  for (let y = 0; y < Math.round(soft.height * 0.2); y += 24) profile.push(window(y));
+  const biggest = Math.max(...profile.slice(1).map((v, i) => Math.abs(v - profile[i])));
+  check(biggest < 0.45, `soft: no hard edge across the fade (the biggest step is ${biggest.toFixed(2)} of a row's colour: ${profile.map((v) => v.toFixed(1)).join(' ')})`);
+}
+
 // Bloom's scroll edge kept: the page's colour solid over the status bar once the page is scrolled.
 await open('veil');
 await scroll(1, 900, 900);

@@ -6761,7 +6761,7 @@ impl<'a> Emitter<'a> {
                     "TopToolbarPresentation.floating",
                     &["TopToolbarPresentation.bar", "TopToolbarPresentation.navigation"][..],
                 ),
-                (edge_mode, "ScrollEdge.auto", &["ScrollEdge.none", "ScrollEdge.always"][..]),
+                (edge_mode, "ScrollEdge.auto", &["ScrollEdge.none", "ScrollEdge.always", "ScrollEdge.soft"][..]),
             ] {
                 if let Some(value) = value
                     && value != expected

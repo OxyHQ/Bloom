@@ -392,6 +392,30 @@ stores sideways (the decoder ignored it). The loose `Image("file:…")` failed i
 that check does not tell the two apart; the loose image does.** The packed resource and a `data:` URL tile are checked too. Not reproduced: the app's own
 report with a CameraX photo of the virtual scene (the code path is the one above, not a device's size or orientation); the EXIF turn is untested (the test photo has none).
 
+### `.scrollEdge(.soft)`: Apple's soft edge under a transparent top toolbar (2026-12-05)
+
+The owner sees Activity and Settings with the top toolbar on a solid band of the page's colour and a line. `.scrollEdge(.none)` lets the content through with no
+separation, and `.auto` (the default) draws a veil that tints the status bar. `.scrollEdge(.soft)` is Apple's scroll edge effect: nothing is painted (no band, no
+tint, no line) and the content itself is taken to transparent at the top, clear over the status bar and rising to opaque over the 56 dp above the toolbar's foot (an alpha mask, `DstIn`, on
+the content layer: `softTopEdge` in `ScreenChromeBody`), so the page's own colour shows through. It is the default of a top toolbar whose screen says `.topToolbarPlacement(.overlay)`
+(the toolbar says it with `LocalTopToolbarPlacement`; a screen that says nothing stays `inset` and keeps `.auto`), so a screen that overlays its toolbar and does not name
+a `.scrollEdge` gets it; the glass controls still sample the whole, unmasked content (the mask is applied outside the backdrop's recording). SwiftUI already draws `.soft`
+(`scrollEdgeEffectStyle(.soft)` was its default). Checked on an emulator with the tall cutout (`chrome-behind-device.mjs`, route `soft`: rows of a solid colour scrolled under
+the toolbar): none shows over the status bar strip (0 px of rows in 0 to 126), the strip's pixel is the page's own colour exactly (247,235,240 against 247,235,240), the content is whole below
+the fade, and the fade is gradual: the rows' ink goes 0.1, 0.2, 0.4, 0.5, 0.7, 0.8, 0.9 over seven 24 px windows (about 56 dp), the biggest step 0.16. What an app must do: Gemies' `Activity` says
+`.topToolbar(…)` and `.scrollEdge(.none)` with no `.topToolbarPlacement(.overlay)` (so its toolbar is inset: the content begins below it): it should say `.topToolbarPlacement(.overlay)` and drop
+`.scrollEdge(.none)`; a list's first row then rests below the toolbar (the scroll's own padding). Not in this change: Activity's tab row (`All / Ch…`), which is a view inside the
+page's content in the app and is as opaque as the app makes it; and whether the screens of Settings (stack titles) say overlay.
+
+### The menu's morph, as recorded (2026-12-05)
+
+Recorded at animator scale 10 on an emulator (the "+" of the composer in the app of v59, frames at 5 a second). The menu does not grow from the button: a small glass drop is born over the "+"
+(frames 8 to 12), still the size of the button and over it, and then it **rises off the pill** while it swells (frames 12 to 27: its centre goes up 100 to 200 px above the pill, the "+" gone from under it),
+a rounded drop with a tail at its foot, not a rounded rectangle of the trigger's size and corner that grows toward the menu's rectangle, and at the end of the recording it is still a drop of about 110 px: the rows have
+not appeared. So what the owner sees as "separate" is that: the surface leaves the trigger's place by a path of its own while it is still a drop, instead of being one surface that goes from the
+trigger's rectangle and corner to the menu's rectangle and corner, anchored at the trigger, with the trigger hidden under it and the rows entering late. **Not fixed here**: it is the lens engine's
+anchor (`GlassMenuAnchorCore`, `GlassMenuSession`) and its frame; the frames (`/tmp/morph/mm-a.png`, not kept) are what the next change starts from.
+
 ### The gap between the composer and the keyboard (2026-12-05)
 
 `.bottomToolbar(view, { placement: "overlay", keyboard: "follow", keyboardGap: 8 })`: a bar that follows the keyboard keeps

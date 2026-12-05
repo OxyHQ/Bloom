@@ -220,7 +220,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("scrollbarSide", &[("end", "end"), ("start", "start")]),
     ("scrollbarSize", &[("sm", "sm"), ("md", "md")]),
     ("scrollbarVisibility", &[("scroll", "scroll"), ("hover", "hover"), ("always", "always"), ("never", "never")]),
-    ("scrollEdge", &[("auto", "auto"), ("always", "always"), ("none", "none")]),
+    ("scrollEdge", &[("auto", "auto"), ("always", "always"), ("none", "none"), ("soft", "soft")]),
     ("scrollIndicators", &[("automatic", "automatic"), ("visible", "visible"), ("hidden", "hidden")]),
     ("scrollSurfaceStyle", &[("primary", "primary"), ("secondary", "secondary"), ("full", "full")]),
     ("scrollTargetBehavior", &[("paging", "paging")]),

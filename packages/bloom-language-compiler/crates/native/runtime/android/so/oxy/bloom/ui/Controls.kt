@@ -435,15 +435,14 @@ fun TextEditor(
         if (value.isEmpty() && !placeholder.isNullOrEmpty()) {
           // A composer at rest (`LocalPlaceholderRest`, 1 folded to 0 focused) draws its placeholder centred in the field.
           val rest = LocalPlaceholderRest.current
+          // Centred while the composer is folded and at the start as it opens (`rest`).
+          val centred = if (rest == null) Modifier else Modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints.copy(minWidth = 0))
+            val width = constraints.maxWidth.takeIf { it != androidx.compose.ui.unit.Constraints.Infinity } ?: placeable.width
+            layout(width, placeable.height) { placeable.placeRelative(((width - placeable.width) * 0.5f * rest().coerceIn(0f, 1f)).toInt(), 0) }
+          }
           BasicText(
-            placeholder,
-            modifier = Modifier.clearAndSetSemantics {}.then(
-              if (rest == null) Modifier else Modifier.layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints.copy(minWidth = 0))
-                val width = constraints.maxWidth.takeIf { it != androidx.compose.ui.unit.Constraints.Infinity } ?: placeable.width
-                layout(width, placeable.height) { placeable.placeRelative(((width - placeable.width) * 0.5f * rest().coerceIn(0f, 1f)).toInt(), 0) }
-              },
-            ),
+            placeholder, modifier = Modifier.clearAndSetSemantics {}.then(centred),
             style = wholePx(style.copy(color = Colors.textTertiary)), maxLines = minRows,
           )
         }

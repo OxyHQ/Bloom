@@ -674,6 +674,68 @@ export async function requestStream(
   }
 }
 
+/**
+ * `HTTPClient.upload`: a `multipart/form-data` request over `XMLHttpRequest` (its upload events are the progress `fetch` has none of): the text `fields`
+ * and the file at `fileURL` (a `blob:` URL a picker, the camera or the recorder gave) as the part `fileField` named `fileName`. The `content-type` is the
+ * browser's own (it writes the boundary); `onProgress` hears the share sent, 0 to 1; an aborted `signal` or the timeout ends it.
+ */
+export async function requestUpload(
+  method: string,
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  fields: Readonly<Record<string, string>>,
+  fileField: string,
+  fileURL: string,
+  fileName: string,
+  mimeType: string,
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+  onProgress: (share: number) => void,
+): Promise<HTTPReply> {
+  const blob = await (await fetch(fileURL)).blob();
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) form.append(name, value);
+  form.append(fileField, mimeType ? new Blob([blob], { type: mimeType }) : blob, fileName);
+  return new Promise<HTTPReply>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    for (const [name, value] of Object.entries(headers)) {
+      if (name.toLowerCase() !== 'content-type') xhr.setRequestHeader(name, value);
+    }
+    if (timeoutMs > 0) xhr.timeout = timeoutMs;
+    const abort = () => xhr.abort();
+    signal?.addEventListener('abort', abort);
+    const done = () => signal?.removeEventListener('abort', abort);
+    onProgress(0);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) onProgress(Math.min(1, event.loaded / event.total));
+    };
+    xhr.onload = () => {
+      done();
+      onProgress(1);
+      const out: Record<string, string> = {};
+      for (const line of xhr.getAllResponseHeaders().trim().split(/[\r\n]+/)) {
+        const at = line.indexOf(':');
+        if (at > 0) out[line.slice(0, at).trim().toLowerCase()] = line.slice(at + 1).trim();
+      }
+      resolve({ status: xhr.status, text: xhr.responseText, headers: out });
+    };
+    xhr.onerror = () => {
+      done();
+      reject(new Error('network error'));
+    };
+    xhr.ontimeout = () => {
+      done();
+      reject(new Error('timeout'));
+    };
+    xhr.onabort = () => {
+      done();
+      reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+    };
+    xhr.send(form);
+  });
+}
+
 /** The status of an `HTTPError` (thrown by `HTTPClient`), or `undefined`. */
 export function errorStatus(error: unknown): number | undefined {
   const status =

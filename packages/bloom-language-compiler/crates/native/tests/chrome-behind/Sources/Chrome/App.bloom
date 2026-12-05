@@ -3,12 +3,14 @@
 // through the status bar and the toolbar); `veil` keeps Bloom's scroll edge (the page's colour over the status bar,
 // fading across the toolbar's row). `pushed` is a screen over the stack's root. `nested` has its top toolbar on a view
 // within the one that holds the bottom toolbar (a thread inside a composer's screen, as the chat is): the content still
-// passes behind the status bar and the display cutout.
+// passes behind the status bar and the display cutout. `soft` is Apple's scroll edge effect: the content fades into the page under
+// the controls, with no veil over the status bar and no line.
 public enum Route: Routable {
   case behind
   case veil
   case pushed
   case nested
+  case soft
 }
 
 public struct App: View {
@@ -19,6 +21,7 @@ public struct App: View {
       case .veil: Feed(canPush: false).title("Veil")
       case .pushed: Feed(canPush: false).title("Pushed").scrollEdge(.none)
       case .nested: Nested()
+      case .soft: Feed(canPush: false).title("Soft").scrollEdge(.soft)
       }
     }
   }

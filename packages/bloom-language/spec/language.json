@@ -575,7 +575,7 @@
     "scrimFalloff": ["smooth", "linear"],
     "titleReveal": ["auto", "always", "onScroll", "onDock"],
     "titleDisplay": ["large", "inline"],
-    "scrollEdge": ["auto", "always", "none"],
+    "scrollEdge": ["auto", "always", "none", "soft"],
     "textStyle": [
       "title",
       "subtitle",

@@ -66,6 +66,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
@@ -133,9 +134,41 @@ enum class TitleReveal { auto, always, onScroll, onDock }
 /**
  * `.scrollEdge(…)`: the floating top toolbar's scrim over the content scrolled under it, the page's
  * colour solid over the status bar and fading across the top toolbar's row (Bloom's `EdgeScrim`).
- * `auto` fades it in over the first 20 of scroll, `always` keeps it, `none` draws none.
+ * `auto` fades it in over the first 20 of scroll, `always` keeps it, `none` draws none. `soft` is Apple's scroll edge effect:
+ * no veil and no colour over the status bar, but the content itself fades out into the page under the controls, over the last
+ * [SOFT_EDGE_FADE] above the toolbar's foot (an alpha mask on the content). It is the default of a top toolbar whose screen
+ * says `.topToolbarPlacement(.overlay)`.
  */
-enum class ScrollEdge { auto, always, none }
+enum class ScrollEdge { auto, always, none, soft }
+
+/** The length over which `ScrollEdge.soft` takes the content to nothing: Apple's soft edge is 44 to 60 points. */
+val SOFT_EDGE_FADE = 56.dp
+
+/** The placement of the screen's top toolbar, for a top toolbar that has no `.scrollEdge` of its own to choose its default by. */
+internal val LocalTopToolbarPlacement = staticCompositionLocalOf { ChromePlacement.inset }
+
+/** Set by the top toolbar when its edge is `soft`: the screen's chrome fades the content under it ([softTopEdge]). */
+internal val LocalSoftEdge = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/**
+ * The content taken to transparent at the top, fully opaque from [full] down and clear over the [fade] above it: what the
+ * page's own colour shows through, with no band of another colour (Apple's soft scroll edge).
+ */
+internal fun Modifier.softTopEdge(on: Boolean, full: Dp, fade: Dp): Modifier =
+  if (!on) this
+  else graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val end = full.toPx()
+    val start = (end - fade.toPx()).coerceAtLeast(0f)
+    drawRect(
+      brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+        colorStops = arrayOf(0f to Color.Transparent, 1f to Color.Black),
+        startY = start,
+        endY = maxOf(end, start + 1f),
+      ),
+      blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+    )
+  }
 
 /**
  * The screen's scroll as its top toolbar reads it (Bloom's `ToolbarDockProvider`): the page's offset and
@@ -492,8 +525,15 @@ fun TopToolbar(
   // scrim (`.scrollEdge`), fading out as the top toolbar docks, and the docked top toolbar's opaque fill.
   val floating = presentation == TopToolbarPresentation.floating
   val stackedVisual = titleVisual != null && titleLayout == TitleLayout.stacked
-  val progressive = floating && (scrollEdge == null || scrollEdge == ScrollEdge.auto)
-  if (scroll != null && (docking || !floating || scrollEdge != ScrollEdge.none)) {
+  // A top toolbar over an overlay screen fades the content into the page by default (`soft`); the others keep the veil (`auto`).
+  val edge = scrollEdge ?: if (LocalTopToolbarPlacement.current == ChromePlacement.overlay) ScrollEdge.soft else ScrollEdge.auto
+  val softEdge = LocalSoftEdge.current
+  androidx.compose.runtime.DisposableEffect(softEdge, edge, floating) {
+    softEdge?.value = floating && edge == ScrollEdge.soft
+    onDispose { softEdge?.value = false }
+  }
+  val progressive = floating && edge == ScrollEdge.auto
+  if (scroll != null && (docking || !floating || (edge != ScrollEdge.none && edge != ScrollEdge.soft))) {
     val status = WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding()
     val fill = Colors.surfaceFill
     Box(
@@ -513,7 +553,7 @@ fun TopToolbar(
           Modifier.fillMaxSize().graphicsLayer { alpha = if (docking) 1f - scroll.docked() else 1f },
           opacity = { if (docking) 1f - scroll.docked() else 1f },
         )
-      } else if (scrollEdge == ScrollEdge.always) {
+      } else if (edge == ScrollEdge.always) {
         Column(
           Modifier.fillMaxSize().graphicsLayer {
             alpha = if (docking) 1f - scroll.docked() else 1f
@@ -966,8 +1006,13 @@ private fun ScreenChromeBody(
     val base = background ?: LocalBacking.current ?: Colors.page
     remember(layer, base) { ScreenBackdrop(layer, base) }
   } else null
+  // Whether the top toolbar says `soft`: the content fades into the page under it (`LocalSoftEdge`, set by the top toolbar).
+  val softEdge = remember { mutableStateOf(false) }
+  val fadeContent = topToolbar != null && softEdge.value
   Box(screen.fillMaxSize()) {
     CompositionLocalProvider(
+      LocalSoftEdge provides softEdge,
+      LocalTopToolbarPlacement provides topToolbarPlacement,
       LocalChromeInsets provides outer.copy(
         top = top,
         // The inset bottom toolbar shortens the viewport. Overlay keeps it full height and reserves
@@ -984,12 +1029,12 @@ private fun ScreenChromeBody(
     ) {
       if (showsBottomToolbar || backdrop != null) {
         val viewport = if (showsBottomToolbar && !overlaysBottomToolbar) Modifier.padding(bottom = bottomToolbarRoom + BOTTOM_TOOLBAR_CLEARANCE) else Modifier
-        Box(Modifier.fillMaxSize().recordScreenBackdrop(backdrop).then(viewport)) { content() }
+        Box(Modifier.fillMaxSize().softTopEdge(fadeContent, top, SOFT_EDGE_FADE).recordScreenBackdrop(backdrop).then(viewport)) { content() }
       } else {
-        content()
+        Box(Modifier.fillMaxSize().softTopEdge(fadeContent, top, SOFT_EDGE_FADE)) { content() }
       }
     }
-    CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop) {
+    CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement) {
       if (topToolbar != null && behindStatus) {
         Box(Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))) { topToolbar() }
       } else {

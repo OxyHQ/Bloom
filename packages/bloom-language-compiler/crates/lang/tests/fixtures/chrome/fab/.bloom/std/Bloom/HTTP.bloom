@@ -35,6 +35,21 @@ extern module "./runtime" {
     _ timeoutMs: Double,
     _ onChunk: (String) -> Void,
   ) async throws -> HTTPReply
+  /// A `multipart/form-data` request: the text `fields` and one file read from `fileURL` (a `file:`, `content:` or `blob:` URL a picker, the camera or
+  /// the recorder gave) as the part `fileField` named `fileName`, streamed, not read whole. `onProgress` hears the share of the file sent, 0 to 1.
+  private func requestUpload(
+    _ method: String,
+    _ url: String,
+    _ headers: [String: String],
+    _ fields: [String: String],
+    _ fileField: String,
+    _ fileURL: String,
+    _ fileName: String,
+    _ mimeType: String,
+    _ signal: TaskSignal?,
+    _ timeoutMs: Double,
+    _ onProgress: (Double) -> Void,
+  ) async throws -> HTTPReply
   private func stringifyJSON(_ value: JSONValue, _ indent: Int) -> String
   private func parseJSON(_ text: String) -> JSONValue
   private func errorStatus(_ error: Error) -> Int?
@@ -179,6 +194,37 @@ extension HTTPClient {
     let headers = body == none ? self.headers : self.headers.setting("content-type", "application/json")
     let text = body.map { stringifyJSON($0, 0) }
     let reply = try await requestStream(verb(method), target.absoluteString, headers, text, cancellation, self.timeoutSeconds * 1000.0, onChunk)
+    let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
+    if !response.isSuccess {
+      throw HTTPError(
+        status: reply.status,
+        body: reply.text,
+        message: "\(verb(method)) \(target.absoluteString): \(reply.status)",
+        response: response,
+      )
+    }
+    return response
+  }
+
+  /// A file as `multipart/form-data` (`POST` by default): `file`, a `file:`, `content:` or `blob:` URL (a picked document, a captured photo, a recording),
+  /// is the part `field` (`file`) called `name`, of type `mimeType` (its own when none), and `fields` are the form's text fields (`language`); the client's
+  /// headers go along (`Authorization`), and its `content-type` is the multipart's own. The file is streamed, not held whole. `onProgress` hears the share
+  /// of the file sent (0 to 1); `cancellation` (or the `.task` that leaves) stops it. Throws an `HTTPError` unless the status is 200–299.
+  public func upload(
+    _ method: HTTPMethod = .post,
+    _ path: String,
+    file: URL,
+    name: String = "file",
+    field: String = "file",
+    mimeType: String? = none,
+    fields: [String: String] = [:],
+    query: [String: String] = [:],
+    cancellation: TaskSignal? = none,
+    onProgress: ((Double) -> Void)? = none,
+  ) async throws -> HTTPResponse {
+    let target = self.url(path, query: query)
+    let report = onProgress ?? { share in }
+    let reply = try await requestUpload(verb(method), target.absoluteString, self.headers, fields, field, file.absoluteString, name, mimeType ?? "application/octet-stream", cancellation, self.timeoutSeconds * 1000.0, report)
     let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
     if !response.isSuccess {
       throw HTTPError(

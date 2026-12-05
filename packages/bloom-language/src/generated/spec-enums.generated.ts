@@ -238,7 +238,8 @@ export const ENUMS = {
   "scrollEdge": [
     "auto",
     "always",
-    "none"
+    "none",
+    "soft"
   ],
   "textStyle": [
     "title",
