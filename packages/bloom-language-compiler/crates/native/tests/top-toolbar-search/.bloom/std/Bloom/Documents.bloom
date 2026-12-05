@@ -18,6 +18,7 @@ extern module "./document-picker" {
   private func documentsPick(_ types: [String], _ multiple: Bool) async throws -> [String]
   private func documentsInstall(_ picker: JSONValue)
   private func documentsRelease(_ url: String)
+  private func documentDataURL(_ url: String, _ mimeType: String, _ maxSide: Int, _ quality: Int) async throws -> String
 }
 
 /// A kind of document, as Uniform Type Identifiers name them: what a picker offers.
@@ -70,6 +71,29 @@ extension PickedDocument {
   /// ended. Android's `content:` grant and iOS's temporary copy need nothing; the system clears
   /// them.
   public func release() { documentsRelease(self.url.absoluteString) }
+}
+
+/// A file read into the text a request carries it in: the picked or captured file as a `data:` URL.
+public enum FileData {
+  /// The file at `url` (a `PickedDocument`'s, a `CapturedPhoto`'s) as a `data:` URL (`data:image/jpeg;base64,…`), none when it cannot be read.
+  ///
+  /// `maxSide` is for an image: one longer than that (its longer side, in pixels) is scaled down to it, turned upright by its
+  /// orientation and written as a JPEG at `quality` (0 to 1); 0 leaves the file as it is, whatever it is. A photo straight off a
+  /// phone's camera is several megabytes, and a request inlines it as base64, a third larger again.
+  public static func dataURL(of url: URL, mimeType: String? = none, maxSide: Int = 0, quality: Double = 0.85) async -> String? {
+    do {
+      return try await documentDataURL(url.absoluteString, mimeType ?? "", maxSide, Int(quality * 100.0))
+    } catch {
+      return none
+    }
+  }
+}
+
+extension PickedDocument {
+  /// This document as a `data:` URL (see `FileData.dataURL`): none when it cannot be read.
+  public func dataURL(maxSide: Int = 0, quality: Double = 0.85) async -> String? {
+    await FileData.dataURL(of: self.url, mimeType: self.mimeType, maxSide: maxSide, quality: quality)
+  }
 }
 
 /// The system's document picker.

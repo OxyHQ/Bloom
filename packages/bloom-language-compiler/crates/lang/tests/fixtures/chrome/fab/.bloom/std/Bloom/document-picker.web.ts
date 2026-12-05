@@ -63,3 +63,51 @@ export async function documentsPick(
 export function documentsRelease(url: string): void {
   if (url.startsWith('blob:')) URL.revokeObjectURL(url);
 }
+
+/** A blob as a `data:` URL: the file's own bytes, base64, under the blob's MIME type (or `mimeType`). */
+function readAsDataURL(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Bloom: the file could not be read'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * `FileData.dataURL(of:)`: the file at `url` (a `blob:` URL the picker or the camera gave) as a `data:` URL. With `maxSide` > 0 an
+ * image whose longer side is more is drawn into a canvas at that side (upright, as the browser decodes it with the EXIF orientation)
+ * and written as a JPEG at `quality` (a percentage), on white; anything else is the file's own bytes.
+ */
+export async function documentDataURL(
+  url: string,
+  mimeType: string,
+  maxSide: number,
+  quality: number,
+): Promise<string> {
+  const blob = await (await fetch(url)).blob();
+  const type = mimeType || blob.type || 'application/octet-stream';
+  const bitmapOf = (globalThis as { createImageBitmap?: typeof createImageBitmap }).createImageBitmap;
+  if (maxSide > 0 && type.startsWith('image/') && bitmapOf) {
+    const bitmap = await bitmapOf(blob, { imageOrientation: 'from-image' });
+    const longest = Math.max(bitmap.width, bitmap.height);
+    if (longest > maxSide) {
+      const scale = maxSide / longest;
+      const canvas = (globalThis as { document: Document }).document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext('2d');
+      if (context) {
+        context.fillStyle = '#fff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close?.();
+        return canvas.toDataURL('image/jpeg', Math.min(100, Math.max(1, quality)) / 100);
+      }
+    }
+    bitmap.close?.();
+  }
+  const read = await readAsDataURL(blob);
+  // `FileReader` writes the blob's own type; a given one replaces it.
+  return mimeType ? read.replace(/^data:[^;,]*/, `data:${mimeType}`) : read;
+}
