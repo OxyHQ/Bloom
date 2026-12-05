@@ -219,3 +219,51 @@ fn the_dom_build_draws_a_views_colour_preset_scheme_and_seed() {
     assert!(js.contains("data-bloom-scope-style") && js.contains("forest-fire"), "the colour engine was not bundled");
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// `App(fonts:)` is the web's as well as Android's: the app's own faces are copied to `fonts/` and declared in the page's
+/// stylesheet (the text face always, the display face where the page names it), and an app that packs none declares none
+/// where no Bloom install is found.
+#[test]
+fn the_dom_build_declares_the_fonts_the_app_packs() {
+    let dir = std::env::temp_dir().join(format!("bloom-dom-fonts-app-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let new = bloom(&dir, &["new", "Faces"]);
+    assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
+    let app = dir.join("Faces");
+    fs::remove_dir_all(app.join("Tests")).ok();
+    let faces = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../src/fonts/assets");
+    fs::create_dir_all(app.join("Resources/Fonts")).unwrap();
+    for file in ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.ttf"] {
+        fs::copy(faces.join(file), app.join("Resources/Fonts").join(file)).unwrap();
+    }
+    fs::write(
+        app.join("Sources/Faces/App.bloom"),
+        "public struct App: View {\n  public var body: some View {\n    VStack {\n      Text(\"Hey, night owl\").font(.display4)\n      Text(\"What's keeping you up?\")\n    }\n  }\n}\n",
+    )
+    .unwrap();
+    let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
+    let kept: Vec<&str> = manifest.lines().filter(|l| !l.contains(".tests(")).collect();
+    let plain = kept.join("\n") + "\n";
+    let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let css = fs::read_to_string(app.join(".bloom/dist/web/bloom.css")).unwrap();
+    assert!(!css.contains("@font-face"), "no face where nothing packs one and no Bloom install is near");
+    let packed = plain.replacen(
+        "targets:",
+        "app: App(fonts: [\"Resources/Fonts/InterVariable.ttf\", \"Resources/Fonts/BlomusModernus-Regular.ttf\", \"Resources/Fonts/BlomusModernus-Bold.ttf\"]),\n  targets:",
+        1,
+    );
+    assert_ne!(packed, plain, "the manifest has targets: to put the app before");
+    fs::write(app.join("Package.bloom"), packed).unwrap();
+    let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let dist = app.join(".bloom/dist/web");
+    let css = fs::read_to_string(dist.join("bloom.css")).unwrap();
+    assert!(css.contains("font-family:Inter;src:url(fonts/InterVariable.ttf) format('truetype');font-weight:100 900"), "{}", &css[..400.min(css.len())]);
+    assert!(css.contains("font-family:BlomusModernus;src:url(fonts/BlomusModernus-Regular.ttf)"), "the display face is declared where the page names it");
+    for file in ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.ttf"] {
+        assert!(dist.join("fonts").join(file).is_file(), "{file} is in the build");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

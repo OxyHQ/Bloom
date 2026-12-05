@@ -390,22 +390,7 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         }
     }
     let css = &prune_stylesheet(bloom_lang::dom_runtime::stylesheet(), &bundle);
-    // Bloom's faces (`fonts/font-face-css.web.ts`), where the package's Bloom install ships them:
-    // each declared, and loaded by the browser only when a text uses it (the display face, a
-    // dialog's title).
-    let mut faces = String::new();
-    for face in FACES {
-        // The text face always; another only where the page's stylesheet names it.
-        if face.family != "Inter" && !css.contains(face.family) {
-            continue;
-        }
-        let Some(font) = find_font(root, face.file) else { continue };
-        faces.push_str(&format!(
-            "@font-face{{font-family:{};src:url({}) format('woff2');font-weight:{};font-display:swap}}\n",
-            face.family, face.file, face.weight
-        ));
-        std::fs::copy(&font, dist.join(face.file)).map_err(|e| format!("{}: {e}", font.display()))?;
-    }
+    let faces = font_faces(root, &app.fonts, css, &dist)?;
     let chrome = include_str!("dom/application.css");
     write(&dist.join("bloom.css"), &format!("{faces}{css}{chrome}"))?;
     let title = package.manifest.name.replace('<', "&lt;");
@@ -457,19 +442,61 @@ fn copy_sources(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// One of Bloom's faces: its family, its file in `src/fonts/assets/` and its weights.
+/// One of Bloom's faces: its family, its file in `src/fonts/assets/`, the names a file the app packs may have for it
+/// (`App(fonts:)`, by its name without the extension) and its weights.
 struct Face {
     family: &'static str,
     file: &'static str,
+    packed: &'static [&'static str],
     weight: &'static str,
 }
 
-/// Bloom's faces on the web (`fonts/font-face-css.web.ts`): the text face and the display face.
+/// Bloom's faces on the web (`fonts/font-face-css.web.ts`): the text face and the display face. The names a packed file
+/// may have are the ones the Android runtime reads (`InterVariable.ttf` or `Inter.ttf`, and the two display faces).
 const FACES: &[Face] = &[
-    Face { family: "Inter", file: "InterVariable.woff2", weight: "100 900" },
-    Face { family: "BlomusModernus", file: "BlomusModernus-Regular.woff2", weight: "400" },
-    Face { family: "BlomusModernus", file: "BlomusModernus-Bold.woff2", weight: "700" },
+    Face { family: "Inter", file: "InterVariable.woff2", packed: &["InterVariable", "Inter"], weight: "100 900" },
+    Face { family: "BlomusModernus", file: "BlomusModernus-Regular.woff2", packed: &["BlomusModernus-Regular"], weight: "400" },
+    Face { family: "BlomusModernus", file: "BlomusModernus-Bold.woff2", packed: &["BlomusModernus-Bold"], weight: "700" },
 ];
+
+/// The `@font-face` rules of a page, and the font files they name copied into `dist`. The app's own fonts
+/// (`App(fonts:)`, relative to `root`) come first, each copied to `fonts/<file name>` as it is (a `.ttf` or `.otf`);
+/// where it packs none for a face, Bloom's own (`.woff2`) is used where the package's Bloom install ships them. Each is
+/// declared and loaded by the browser only when a text uses it (the display face, a dialog's title); the text face is
+/// always declared.
+fn font_faces(root: &Path, packed: &[String], css: &str, dist: &Path) -> Result<String, String> {
+    let mut faces = String::new();
+    for face in FACES {
+        // The text face always; another only where the page's stylesheet names it.
+        if face.family != "Inter" && !css.contains(face.family) {
+            continue;
+        }
+        let own = packed.iter().find(|file| {
+            let path = Path::new(file.as_str());
+            path.file_stem().and_then(|s| s.to_str()).is_some_and(|stem| face.packed.contains(&stem))
+        });
+        if let Some(file) = own {
+            let from = root.join(file);
+            let name = from.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let format = if name.to_ascii_lowercase().ends_with(".otf") { "opentype" } else { "truetype" };
+            let to = dist.join("fonts");
+            std::fs::create_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
+            std::fs::copy(&from, to.join(&name)).map_err(|e| format!("`App(fonts:)` names {file}: {e}"))?;
+            faces.push_str(&format!(
+                "@font-face{{font-family:{};src:url(fonts/{name}) format('{format}');font-weight:{};font-display:swap}}\n",
+                face.family, face.weight
+            ));
+            continue;
+        }
+        let Some(font) = find_font(root, face.file) else { continue };
+        faces.push_str(&format!(
+            "@font-face{{font-family:{};src:url({}) format('woff2');font-weight:{};font-display:swap}}\n",
+            face.family, face.file, face.weight
+        ));
+        std::fs::copy(&font, dist.join(face.file)).map_err(|e| format!("{}: {e}", font.display()))?;
+    }
+    Ok(faces)
+}
 
 /// A face of Bloom's (`file`), where the package's Bloom install ships it.
 fn find_font(root: &Path, file: &str) -> Option<PathBuf> {
@@ -563,6 +590,39 @@ mod tests {
         let legacy = DomOptions { view: Some("Legacy/Old".into()), ..options };
         assert!(compile_page(&package, &legacy, &out).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&package.root);
+    }
+
+    /// The app's own fonts are declared as they are (`App(fonts:)`), in place of Bloom's install, and the display face
+    /// only where a stylesheet names it.
+    #[test]
+    fn a_page_declares_the_fonts_the_app_packs() {
+        let root = std::env::temp_dir().join(format!("bloom-dom-fonts-{}", std::process::id()));
+        let dist = root.join("dist");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Resources/Fonts")).unwrap();
+        std::fs::create_dir_all(&dist).unwrap();
+        for file in ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.otf", "Other.ttf"] {
+            std::fs::write(root.join("Resources/Fonts").join(file), file).unwrap();
+        }
+        let packed: Vec<String> =
+            ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.otf", "Other.ttf"].iter().map(|f| format!("Resources/Fonts/{f}")).collect();
+        let faces = font_faces(&root, &packed, ".x{font-family:BlomusModernus}", &dist).unwrap();
+        assert!(faces.contains("font-family:Inter;src:url(fonts/InterVariable.ttf) format('truetype');font-weight:100 900"), "{faces}");
+        assert!(faces.contains("font-family:BlomusModernus;src:url(fonts/BlomusModernus-Regular.ttf) format('truetype');font-weight:400"), "{faces}");
+        assert!(faces.contains("url(fonts/BlomusModernus-Bold.otf) format('opentype');font-weight:700"), "{faces}");
+        assert!(!faces.contains("Other"), "a file that is not one of Bloom's faces is not a face: {faces}");
+        for file in ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.otf"] {
+            assert!(dist.join("fonts").join(file).is_file(), "{file} is copied");
+        }
+        assert!(!dist.join("fonts/Other.ttf").exists());
+        // No stylesheet names the display face: only the text face is declared.
+        let _ = std::fs::remove_dir_all(dist.join("fonts"));
+        let text_only = font_faces(&root, &packed, ".x{}", &dist).unwrap();
+        assert!(text_only.contains("Inter") && !text_only.contains("BlomusModernus"), "{text_only}");
+        // A file the package names that is not there stops the build by its path.
+        let missing = font_faces(&root, &["Resources/Fonts/Gone/Inter.ttf".to_string()], ".x{}", &dist).unwrap_err();
+        assert!(missing.contains("Resources/Fonts/Gone/Inter.ttf"), "{missing}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
