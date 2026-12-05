@@ -5,7 +5,10 @@ import { relative, resolve, sep } from 'node:path';
 const routes = Object.create(null);
 for (const file of readdirSync('.', { withFileTypes: true, recursive: true })) {
   if (!file.isFile()) continue;
-  const path = relative(process.cwd(), resolve(file.parentPath ?? file.path ?? '.', file.name)).split(sep);
+  const path = relative(
+    process.cwd(),
+    resolve(file.parentPath ?? file.path ?? '.', file.name),
+  ).split(sep);
   const asset = Bun.file(path.join('/'));
   const type = path.at(-1).endsWith('.webmanifest') ? 'application/manifest+json' : undefined;
   routes['/' + path.map(encodeURIComponent).join('/')] = () =>
@@ -21,7 +24,10 @@ const server = Bun.serve({
   // it is not found.
   fetch: (request) =>
     /\.[a-z0-9]+$/i.test(new URL(request.url).pathname)
-      ? new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } })
+      ? new Response('Not found', {
+          status: 404,
+          headers: { 'content-type': 'text/plain; charset=utf-8' },
+        })
       : new Response(Bun.file('index.html')),
 });
 console.log('Bloom is running at ' + server.url);

@@ -1832,7 +1832,14 @@
     "swipe": ["swipeDirection", "value"],
     "pinch": ["motionValue", "value?"],
     "onDoubleTap": ["value"],
-    "keyboardShortcut": ["value", "shortcutFlag?", "shortcutFlag?", "shortcutFlag?", "shortcutFlag?", "shortcutFlag?"],
+    "keyboardShortcut": [
+      "value",
+      "shortcutFlag?",
+      "shortcutFlag?",
+      "shortcutFlag?",
+      "shortcutFlag?",
+      "shortcutFlag?"
+    ],
     "contentTransition": ["contentTransition", "value?"],
     "loop": [],
     "paused": ["value"],
