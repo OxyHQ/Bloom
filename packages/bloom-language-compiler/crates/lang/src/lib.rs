@@ -110,6 +110,19 @@ pub struct Options {
     /// file, which the library writes beside the standard library's, and never from a renderer's
     /// entry (`/core` is React's).
     pub library: bool,
+    /// Development tools of a standalone DOM page (`bloom dev web`): each node a view draws knows its
+    /// origin (`$devAt`), each view is a hot-swappable instance (`$devView`) and each `@State` a
+    /// keyed cell the swap keeps (`$devState`). Never set by a build: a production page's output
+    /// is the same with or without this field existing.
+    pub devtools: Option<DevTools>,
+}
+
+/// What the development tools of a DOM page (`Options::devtools`) need to know of the build.
+#[derive(Debug, Clone)]
+pub struct DevTools {
+    /// The directory a module's origin (`Sources/Shell/WelcomeHome.bloom:14:7`) is relative to:
+    /// where the page's modules are mirrored, so an origin names the file as the page's modules do.
+    pub root: PathBuf,
 }
 
 /// The specifier a library module (`Options::library`) imports `Observable` from: no package

@@ -415,9 +415,44 @@ const DISABLED_KEEPERS: &[&str] = &[
     "settingsSelect",
 ];
 
+/// Where a file is, for the origins the development tools stamp on what it draws
+/// (`Options::devtools`): its path under the page's root, and its lines.
+pub(super) struct DevSite {
+    file: String,
+    /// The byte offset each line starts at.
+    lines: Vec<u32>,
+    source: String,
+}
+
+impl DevSite {
+    /// The site of a standalone DOM page's file, when its build asks for the tools.
+    pub(super) fn of(options: &crate::Options, filename: &str, source: &str) -> Option<Self> {
+        let tools = options.devtools.as_ref()?;
+        if options.renderer != crate::Renderer::Dom || options.react_exports {
+            return None;
+        }
+        let path = std::path::Path::new(filename);
+        let file = path.strip_prefix(&tools.root).unwrap_or(path).to_string_lossy().replace('\\', "/");
+        let mut lines = vec![0];
+        lines.extend(source.match_indices('\n').map(|(at, _)| at as u32 + 1));
+        Some(DevSite { file, lines, source: source.to_string() })
+    }
+
+    /// `Sources/Shell/WelcomeHome.bloom:14:7`: the 1-based line and column (in characters) of `offset`.
+    fn origin(&self, offset: u32) -> String {
+        let line = self.lines.partition_point(|&start| start <= offset).max(1);
+        let start = self.lines[line - 1] as usize;
+        let end = (offset as usize).min(self.source.len());
+        let column = self.source.get(start..end).map_or(0, |text| text.chars().count()) + 1;
+        format!("{}:{line}:{column}", self.file)
+    }
+}
+
 /// A view being emitted for the DOM.
 #[derive(Default)]
 pub(super) struct DomView {
+    /// The view's name, for the origin of the nodes it draws (`Options::devtools`).
+    name: String,
     /// The base calls of function views already inside their region (`$r(() => f(…).padding())`),
     /// so the chain's receiver is not a second one.
     regions: HashSet<ExprId>,
@@ -443,6 +478,25 @@ impl Emitter<'_> {
     /// Emitting a view for the DOM renderer.
     pub(super) fn in_dom_view(&self) -> bool {
         self.dom.is_some()
+    }
+
+    /// `Sources/Shell/WelcomeHome.bloom:14:7` for `span`'s start, under `Options::devtools`.
+    fn dev_origin(&self, span: Span) -> String {
+        self.dev_site.as_ref().map(|site| site.origin(span.start)).unwrap_or_default()
+    }
+
+    /// `node` stamped with where it is written and the view that draws it, under `Options::devtools`
+    /// (`$devAt(node, "Sources/Shell/WelcomeHome.bloom:14:7", "WelcomeHome")`); `node` itself otherwise.
+    fn dev_at(&mut self, span: Span, node: Frag) -> Frag {
+        if self.dev_site.is_none() {
+            return node;
+        }
+        let view = self.dom.as_ref().map(|d| d.name.clone()).unwrap_or_default();
+        let origin = self.dev_origin(span);
+        let at = self.dom_import("$devAt");
+        let mut out = Frag::of(format!("{at}("));
+        out.f(node).s(&format!(", {origin:?}, {view:?})"));
+        out
     }
 
     /// A name the DOM runtime exports, imported from `.bloom/dom/`.
@@ -639,7 +693,7 @@ impl Emitter<'_> {
             menu: false,
             live: HashSet::default(),
         });
-        self.dom = Some(DomView::default());
+        self.dom = Some(DomView { name: name.clone(), ..DomView::default() });
         self.bufs.push(Vec::new());
         let props = self.props_param();
         // Props: read where they are used, so a getter the parent passed stays live.
@@ -799,6 +853,13 @@ impl Emitter<'_> {
             out.f(line).s("\n");
         }
         out.s("}\n");
+        // The view is a hot-swappable one in the tools' registry (`$devView`): called as before, its
+        // body replaced when its module is.
+        if self.dev_site.is_some() && !react && v.kind == ViewKind::View {
+            let origin = self.dev_origin(v.name.span);
+            let view = self.dom_import("$devView");
+            out.s(&format!("{name} = {view}({name:?}, {origin:?}, {name});\n"));
+        }
         if !hooks.text.is_empty() {
             out.f(hooks);
             out.s(&format!("{name}.$hooks = {name}$hooks;\n"));
@@ -867,8 +928,14 @@ impl Emitter<'_> {
                         let signal = self.dom_import("$signal");
                         let setter = self.setter(local);
                         let value = self.expr(&state.value);
-                        let mut line =
-                            Frag::at(state.span, format!("const [{name}, {setter}] = {signal}<{ts}>("));
+                        let mut line = if self.dev_site.is_some() {
+                            // A cell the hot swap keeps, by the view instance it belongs to, its name and its type.
+                            let cell = self.dom_import("$devState");
+                            let key = format!("{:?}", format!("{}:{ts}", self.ck.locals[local].name));
+                            Frag::at(state.span, format!("const [{name}, {setter}] = {cell}<{ts}>({key}, "))
+                        } else {
+                            Frag::at(state.span, format!("const [{name}, {setter}] = {signal}<{ts}>("))
+                        };
                         line.f(value).s(");");
                         self.push_stmt(line);
                         self.dom.as_mut().expect("the view").getters.insert(local);
@@ -1749,7 +1816,7 @@ impl Emitter<'_> {
                 }
                 let mut out = Frag::at(call.callee.span, name);
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
-                out
+                self.dev_at(call.callee.span, out)
             }
             CallRes::Modifier { .. } if self.ck.view_modifiers.contains_key(&expr.id) => {
                 self.dom_unsupported(call.callee.span, "`.modifier(…)` with a `ViewModifier`")
