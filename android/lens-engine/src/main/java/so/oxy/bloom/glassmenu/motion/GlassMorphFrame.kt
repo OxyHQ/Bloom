@@ -7,6 +7,8 @@ class GlassMorphFrame {
   var radiusX = 0f
   var radiusY = 0f
   var contentProgress = 0f
+  // The surface morph's own opacity (its first and last instants, where it is the trigger's size, are faded: the trigger is drawn over it).
+  var surfaceOpacity = 1f
   var rowsOpacity = 0f
   val sourceLobe = RectF()
   var sourceRadius = 0f

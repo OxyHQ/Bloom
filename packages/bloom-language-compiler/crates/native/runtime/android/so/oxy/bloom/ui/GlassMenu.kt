@@ -292,6 +292,8 @@ internal fun GlassMenu(
       },
       update = { view ->
         view.core.items = items
+        // The trigger is the app's own Compose: the menu is one surface that goes from its rectangle to the menu's.
+        view.core.surfaceMorph = true
         view.core.openOnTap = !longPress
         // Bloom's web menu: 16 semibold rows of 46 on a 24 corner, in Inter where the app packs it.
         view.core.look = WebMenuLook

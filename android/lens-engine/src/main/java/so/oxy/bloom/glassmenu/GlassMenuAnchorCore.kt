@@ -130,6 +130,10 @@ class GlassMenuAnchorCore(
     }
   // The session takes the trigger as its origin (a lobe with glass, the tint and radius of the trigger) when true.
   val morphs get() = glass || morph
+  // The menu is ONE glass surface that goes from this trigger's rectangle and corner to the menu's (instead of a drop that
+  // leaves the trigger and grows into it): for a trigger the host draws itself, which has no lens of its own to flow into
+  // the panel. Needs [morph]. The React Native adapter leaves it off: its glass trigger is the lens the menu grows from.
+  var surfaceMorph = false
   var cornerRadius: Float? = null
     set(value) {
       field = value

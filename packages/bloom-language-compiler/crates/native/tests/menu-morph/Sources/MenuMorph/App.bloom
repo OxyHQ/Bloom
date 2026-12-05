@@ -1,0 +1,49 @@
+public struct Choice {
+  let value: String
+  let label: String
+}
+
+// A dark page with a menu of each kind on it, for `menu-morph-device.mjs`. The triggers and the page's own texts are the page's
+// colour (nothing light is on the page but the select), so the glass surface of a menu is the only light thing in the frames of
+// a recording and its rectangle can be read from them. The controls are placed so that menus open below and to the right,
+// below and to the left, above, and from a press.
+public struct App: View {
+  @State private var picked = "Nothing"
+  @State private var power = "high"
+  let choices = [Choice(value: "low", label: "Low"), Choice(value: "mid", label: "Medium"), Choice(value: "high", label: "High")]
+  public var body: some View {
+    VStack(spacing: .lg) {
+      HStack {
+        Menu(Button(Icon(.add)).shape(.circle).style(.plain).tint(.neutral).label("Down start")) {
+          Item("Files").onPress { picked = "Files" }
+          Submenu("Share") {
+            Item("Poll").onPress { picked = "Poll" }
+            Item("Contact").onPress { picked = "Contact" }
+          }.icon(.share)
+        }.menuWidth(250)
+        Spacer()
+        Menu(Button(Icon(.more)).shape(.circle).style(.plain).tint(.neutral).label("Down end")) {
+          Item("Rename").onPress { picked = "Rename" }
+          Item("Delete").onPress { picked = "Delete" }
+        }
+      }
+      Text("Picked: \(picked)").foreground(.foreground)
+      ContextMenu(
+        Text("Press and hold").foreground(.foreground).padding(.xl),
+        Item("Copy").icon(.fileCopy).onPress { picked = "Copy" },
+        Item("Reply").icon(.replyLine).onPress { picked = "Reply" },
+      )
+      Spacer()
+      SettingsSelect("Power", Binding(get: power, set: { value in power = value }), choices)
+      Spacer()
+      HStack {
+        Spacer()
+        Menu(Button(Icon(.more)).shape(.circle).style(.plain).tint(.neutral).label("Up end")) {
+          Item("Archive").onPress { picked = "Archive" }
+          Item("Mute").onPress { picked = "Mute" }
+          Item("Pin").onPress { picked = "Pin" }
+        }
+      }
+    }.padding(.lg).padding(.top, "5xl").background(.foreground)
+  }
+}

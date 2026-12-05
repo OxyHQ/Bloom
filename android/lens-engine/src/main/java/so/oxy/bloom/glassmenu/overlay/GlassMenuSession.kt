@@ -42,6 +42,8 @@ internal class GlassMenuSession(
   insets: Rect,
 ) {
   private val motion = GlassMotion()
+  // One glass surface from the trigger's rectangle to the menu's (see GlassMotion.initialize), for a trigger the app draws.
+  private val surfaceMorph = anchor.surfaceMorph && anchor.morphs && supportsGlass
   private val content = GlassMenuContent(overlay.context, density) { slot -> anchor.iconView(slot) }.also {
     it.titleSize = anchor.look.titleSize
     it.rowHeight = anchor.look.rowHeight
@@ -148,9 +150,12 @@ internal class GlassMenuSession(
     target.set(left, menuTop, left + width, menuTop + height)
     updateCaptureBounds()
 
+    // The surface morph starts from the trigger's own rectangle and corner (a press's, when the menu grows from a press).
+    val fromRect = if (anchor.followsPress) throughRect else source
     motion.initialize(
       source, target, anchor.look.panelRadius * density, density, throughRect, anchor.followsPress,
-      GlassMorphTuning(anchor.triggerConfig.shrink, anchor.triggerConfig.absorb))
+      GlassMorphTuning(anchor.triggerConfig.shrink, anchor.triggerConfig.absorb),
+      surfaceMorph = surfaceMorph, sourceCornerRadius = if (anchor.followsPress) min(fromRect.width(), fromRect.height()) / 2f else anchor.cornerRadiusPx(fromRect))
     motion.retarget(true)
     plateAlpha.reset(0f)
     plateTop.reset(0f)
@@ -352,7 +357,7 @@ internal class GlassMenuSession(
     state.lockedFieldStep = lockedFieldStep
     state.radiusX = frame.radiusX
     state.radiusY = frame.radiusY
-    state.hasSource = anchor.morphs
+    state.hasSource = anchor.morphs && !surfaceMorph
     state.source.set(frame.sourceLobe)
     val swell = anchor.jelly.swell(anchor.height.toFloat(), density, anchor.triggerConfig.jelly) - 1f
     state.source.inset(-state.source.width() * swell / 2f, -state.source.height() * swell / 2f)
@@ -366,13 +371,17 @@ internal class GlassMenuSession(
     state.lensHeight = frame.lensHeight
     state.lensAmount = frame.lensAmount
     state.materialProgress = frame.contentProgress
-    state.surfaceOpacity = if (anchor.morphs) 1f else frame.contentProgress
+    state.surfaceOpacity = if (surfaceMorph) frame.surfaceOpacity else if (anchor.morphs) 1f else frame.contentProgress
     state.dark = content.dark
     state.config = anchor.config
     state.trigger = anchor.triggerConfig
     applyLight(frame.contentProgress)
     val renderer = anchor.renderer(density)
     renderer.prepare(state)
+    // A menu that grows from a press leaves its view where it is: the view is drawn under the surface that grows over it.
+    val pressedView = surfaceMorph && anchor.followsPress
+    val trigger = anchor.recordContent()
+    if (pressedView) drawTriggerInPlace(canvas, trigger, frame)
     renderer.drawGlass(canvas, backdrop, state, limits)
 
     val rows = recordRows() ?: return
@@ -392,7 +401,6 @@ internal class GlassMenuSession(
     val morphBlur = anchor.config.morphBlur
     rows.setRenderEffect(blur(frame.contentBlur * morphBlur / max(min(rows.scaleX, rows.scaleY), MinimumRowsScale)))
 
-    val trigger = anchor.recordContent()
     val lobe = state.source
     val sourceZoom = frame.sourceZoom
     val triggerWidth = max(anchor.width, 1)
@@ -416,14 +424,31 @@ internal class GlassMenuSession(
       plate.setTranslationY(rows.translationY)
       plate.setAlpha(frame.rowsOpacity)
     }
-    renderer.drawForeground(canvas, state, animating, frame.portalBlur * morphBlur) { recording ->
-      if (anchor.morphs && frame.sourceOpacity > .001f) recording.drawRenderNode(trigger)
+    // The surface morph draws no lens bend: it is a rectangle that grows, not a drop.
+    renderer.drawForeground(canvas, state, animating && !surfaceMorph, frame.portalBlur * morphBlur) { recording ->
+      if (anchor.morphs && !pressedView && frame.sourceOpacity > .001f) recording.drawRenderNode(trigger)
       if (frame.rowsOpacity > .001f) {
         if (plate != null) recording.drawRenderNode(plate)
         recording.drawRenderNode(rows)
       }
     }
     if (!anchor.morphs && frame.sourceOpacity > .001f) canvas.drawRenderNode(trigger)
+  }
+
+  // The trigger's content at its own place and size, drawn straight into the window (not into the surface).
+  private fun drawTriggerInPlace(canvas: Canvas, trigger: RenderNode, frame: so.oxy.bloom.glassmenu.motion.GlassMorphFrame) {
+    val lobe = frame.sourceLobe
+    val triggerWidth = max(anchor.width, 1)
+    val triggerHeight = max(anchor.height, 1)
+    trigger.setPivotX(triggerWidth / 2f)
+    trigger.setPivotY(triggerHeight / 2f)
+    trigger.setScaleX(lobe.width() / triggerWidth)
+    trigger.setScaleY(lobe.height() / triggerHeight)
+    trigger.setTranslationX(lobe.centerX() - triggerWidth / 2f)
+    trigger.setTranslationY(lobe.centerY() - triggerHeight / 2f)
+    trigger.setAlpha(1f)
+    trigger.setRenderEffect(null)
+    canvas.drawRenderNode(trigger)
   }
 
   private fun blur(radius: Float): RenderEffect? =

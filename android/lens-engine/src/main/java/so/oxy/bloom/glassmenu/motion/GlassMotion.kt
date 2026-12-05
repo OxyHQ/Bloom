@@ -50,11 +50,15 @@ class GlassMotion {
   private val lens = GlassSpring(0.001f, 0.01f)
   private val portalBlur = GlassSpring(0.001f, 0.01f)
   private val smoothing = GlassSpring(0.05f, 1f)
+  // Surface morph (direct): one progress, 0 = the trigger's rectangle and corner, 1 = the menu's. See [initialize].
+  private val surface = GlassSpring(SurfaceTolerance, SurfaceVelocity)
   private val channels = listOf(
     x, y, width, height, radiusX, radiusY,
     sourceX, sourceY, sourceWidth, sourceHeight, sourceScale, incomingScale,
-    kick, sourceKick, content, rowsReveal, sourceContent, lens, portalBlur, smoothing,
+    kick, sourceKick, content, rowsReveal, sourceContent, lens, portalBlur, smoothing, surface,
   )
+  private var direct = false
+  private var sourceRadius = 0f
 
   fun initialize(
     sourceRect: RectF,
@@ -64,9 +68,17 @@ class GlassMotion {
     throughRect: RectF,
     fromPress: Boolean,
     morphTuning: GlassMorphTuning,
+    // The surface morph: ONE glass surface that goes from the trigger's rectangle and corner ([sourceCornerRadius], the
+    // press's rectangle when the menu grows from a press) to the menu's, anchored at the trigger, for a trigger the app
+    // draws itself (it has no lens of its own to flow into the panel). Off, the engine's own morph: a lobe of the trigger
+    // that a drop leaves and grows into the panel.
+    surfaceMorph: Boolean = false,
+    sourceCornerRadius: Float = 0f,
   ) {
     followsPress = fromPress
     tuning = morphTuning
+    direct = surfaceMorph
+    sourceRadius = sourceCornerRadius
     source.set(sourceRect)
     through.set(throughRect)
     destination.set(target)
@@ -94,6 +106,7 @@ class GlassMotion {
     lens.reset(1f)
     portalBlur.reset(0f)
     smoothing.reset(0f)
+    surface.reset(0f)
     expanded = false
     elapsed = 0f
     correctionApplied = false
@@ -110,6 +123,10 @@ class GlassMotion {
     if (!initialized) return
     source.set(sourceRect)
     through.set(throughRect)
+    if (direct) {
+      publish()
+      return
+    }
     if (!expanded) configureCollapse()
   }
 
@@ -117,6 +134,10 @@ class GlassMotion {
     if (!initialized) return
     destination.set(target)
     destinationRadius = min(targetRadius, min(target.width(), target.height()) / 2f)
+    if (direct) {
+      publish()
+      return
+    }
     if (expanded) configureExpansionGeometry() else configureCollapse()
     publish()
   }
@@ -132,7 +153,7 @@ class GlassMotion {
   // proportion to the finger, from the first frame (no new constants: the samples come from the same timeline).
   private val scrubTimes = ArrayList<Float>()
   private val scrubAreas = ArrayList<Float>()
-  private val savedChannels = List(20) { GlassSpring() }
+  private val savedChannels = List(21) { GlassSpring() }
   private var savedFlags = BooleanArray(6)
   private var savedElapsed = 0f
   private var savedExpanded = false
@@ -220,6 +241,11 @@ class GlassMotion {
     expanded = nextExpanded
     zoomReferenceHeight = destination.height()
     elapsed = 0f
+    if (direct) {
+      surface.target(if (nextExpanded) 1f else 0f, if (nextExpanded) SurfaceOpenSpring else SurfaceCloseSpring)
+      publish()
+      return
+    }
     correctionApplied = false
     smoothingReleased = false
     lensReleased = false
@@ -261,6 +287,7 @@ class GlassMotion {
 
   fun advanceBy(seconds: Float): Boolean {
     if (!initialized) return true
+    if (direct) return advanceSurface(seconds)
     var remaining = if (seconds.isFinite()) max(seconds, 0f) else 0f
     while (remaining > 0f) {
       applyTimelineActions()
@@ -287,6 +314,19 @@ class GlassMotion {
       return true
     }
     return (!expanded || smoothingReleased) && channels.all { it.isSettled }
+  }
+
+  private fun advanceSurface(seconds: Float): Boolean {
+    val step = if (seconds.isFinite()) max(seconds, 0f) else 0f
+    surface.advance(step)
+    elapsed += step
+    publish()
+    if (!expanded && surface.value <= SurfaceCollapsed) {
+      surface.finish()
+      publish()
+      return true
+    }
+    return surface.isSettled
   }
 
   private fun applyTimelineActions() {
@@ -393,7 +433,47 @@ class GlassMotion {
     return points * density * heightFactor * (2f * anchorY - 1f)
   }
 
+  // The surface morph's frame: the rectangle and corner are one interpolation between the trigger's and the menu's, so the
+  // surface is one shape at every instant, never a lobe and a drop. The trigger fades out over the first part of the
+  // way (it stays where it is, under the surface), the rows come in over the second part and leave first when it closes.
+  private fun publishSurface() {
+    val p = surface.value.coerceIn(0f, 1f)
+    val from = if (followsPress) through else source
+    frame.bounds.set(
+      from.left + (destination.left - from.left) * p, from.top + (destination.top - from.top) * p,
+      from.right + (destination.right - from.right) * p, from.bottom + (destination.bottom - from.bottom) * p,
+    )
+    val radius = min(sourceRadius + (destinationRadius - sourceRadius) * p, min(frame.bounds.width(), frame.bounds.height()) / 2f)
+    frame.radiusX = max(radius, 0f)
+    frame.radiusY = max(radius, 0f)
+    frame.contentProgress = p
+    frame.surfaceOpacity = smooth(p / SurfaceGlassFade)
+    frame.sourceLobe.set(source)
+    frame.sourceRadius = sourceRadius
+    frame.smoothing = 0f
+    val sourceValue = if (followsPress) 1f else 1f - smooth(p / SurfaceTriggerFade)
+    frame.sourceOpacity = sourceValue
+    frame.sourceBlur = 0f
+    frame.sourceZoom = 1f
+    val reveal = smooth((p - SurfaceRowsStart) / SurfaceRowsSpan)
+    frame.rowsOpacity = reveal
+    frame.contentBlur = RowsBlur * density * (1f - reveal)
+    frame.contentZoom = 1f
+    frame.portalBlur = 0f
+    frame.lensHeight = 0f
+    frame.lensAmount = -0.001f * density
+  }
+
+  private fun smooth(t: Float): Float {
+    val c = t.coerceIn(0f, 1f)
+    return c * c * (3f - 2f * c)
+  }
+
   private fun publish() {
+    if (direct) {
+      publishSurface()
+      return
+    }
     val scaleIn = max(incomingScale.value, 0.001f)
     val w = max(width.value * scaleIn, 1f)
     val h = max(height.value * scaleIn, 1f)
@@ -446,6 +526,16 @@ class GlassMotion {
     // Measurement only (the length of the close timeline for a scrub): not tuning values.
     private const val ScrubStepSeconds = 1f / 240f
     private const val MaxScrubSeconds = 3f
+    // The surface morph: progress tolerances, and when the trigger leaves and the rows arrive (of the progress 0..1).
+    private const val SurfaceTolerance = 0.0005f
+    private const val SurfaceVelocity = 0.01f
+    private const val SurfaceCollapsed = 0.002f
+    private const val SurfaceGlassFade = 0.04f
+    private const val SurfaceTriggerFade = 0.35f
+    private const val SurfaceRowsStart = 0.45f
+    private const val SurfaceRowsSpan = 0.4f
+    private val SurfaceOpenSpring = GlassSpringSpec(1f, 0.34f)
+    private val SurfaceCloseSpring = GlassSpringSpec(1f, 0.3f)
     private const val GeometrySpeed = 0.7f
     private const val MaxGrowth = 1.2f
     private const val ClosePinch = .84f
