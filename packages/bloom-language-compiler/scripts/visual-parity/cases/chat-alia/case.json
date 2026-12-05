@@ -1,0 +1,13 @@
+{
+  "name": "chat-alia",
+  "description": "The design's Alia conversation (the session's own capture with fixtures: bubbles, the typing line and the composer with its microphone and send) and the Kotlin chat nodes: MessageBubble, TypingBubble and ChatComposer, on the gemies preset in the dark scheme.",
+  "widths": [390],
+  "height": 844,
+  "scheme": "dark",
+  "web": { "image": "/Users/nate/Documents/Codex/2026-12-03/v/outputs/gemies-composer-alia.png", "scale": 1 },
+  "native": { "wait": 3500 },
+  "regions": [
+    { "name": "bubbles", "x": 0, "y": 255, "w": 390, "h": 420 },
+    { "name": "composer", "x": 0, "y": 770, "w": 390, "h": 74 }
+  ]
+}

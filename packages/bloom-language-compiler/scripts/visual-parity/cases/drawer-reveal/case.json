@@ -1,0 +1,69 @@
+{
+  "name": "drawer-reveal",
+  "description": "The web app's drawer on a phone (gemies.ai at 390 dp: the menu below, the page sliding over it as a rounded, dimmed card) and Bloom's AiChatShell on Android, 150 ms and 450 ms after the menu button is pressed (Android's clock runs at 1/20 so the capture lands on the same instants).",
+  "widths": [
+    390
+  ],
+  "height": 844,
+  "web": {
+    "url": "https://gemies.ai/",
+    "wait": 4000,
+    "steps": [
+      {
+        "shot": "closed"
+      },
+      {
+        "click": {
+          "role": "button",
+          "name": "navigation|menu|open"
+        }
+      },
+      {
+        "shot": "open-150ms",
+        "after": 150
+      },
+      {
+        "shot": "open-450ms",
+        "after": 450
+      }
+    ]
+  },
+  "native": {
+    "wait": 3500,
+    "steps": [
+      {
+        "shot": "closed"
+      },
+      {
+        "tap": [
+          33,
+          41
+        ]
+      },
+      {
+        "shot": "open-150ms",
+        "after": 150
+      },
+      {
+        "shot": "open-450ms",
+        "after": 450
+      }
+    ]
+  },
+  "regions": [
+    {
+      "name": "menu",
+      "x": 0,
+      "y": 0,
+      "w": 260,
+      "h": 844
+    },
+    {
+      "name": "card-edge",
+      "x": 262,
+      "y": 0,
+      "w": 128,
+      "h": 844
+    }
+  ]
+}

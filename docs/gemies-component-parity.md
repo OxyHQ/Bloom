@@ -1,0 +1,123 @@
+# Gemies component parity
+
+Which of Bloom's components the Gemies screens use, where each is drawn (React only, a shared `.bloom` node that
+draws on the DOM and on Kotlin, or Kotlin only), what is left to make the native app look like the web, and how
+that is measured. Written 2026-12-05 from `OxyHQ/Gemies` (`packages/app`, `packages/sdk`) and Bloom's compilers.
+
+Use counts are files of the app and the SDK that import the component (895 source files, tests and generated
+code left out). State:
+
+- **shared**: a language node that draws on both the DOM and Kotlin from one `.bloom`.
+- **Kotlin only**: a node the Kotlin runtime draws and the DOM does not yet (a DOM build reports B0960).
+- **DOM only**: a node the DOM draws and Kotlin does not.
+- **React only**: no language node; the app draws it with the React component (or imitates it in `.bloom`).
+- Parity is **measured** where the harness below has a case, else "not measured" (the look of a shared node is
+  held equal to React's on the web by `packages/bloom-language/parity`, but nobody has set Kotlin beside it).
+
+Cost: S a day or less, M a few days, L about a week, XL more than that.
+
+## Inventory, by use
+
+| Component | Used by | State | Left | Cost | Parity (390 dp) |
+| --- | --- | --- | --- | --- | --- |
+| `Button` | 76 | shared | pill shapes of the sidebar (below) | S | not measured |
+| `Text`, `Muted` and the typography | 120 | shared | the web's display face (`Create your Gemies`): fonts the app declares and packs | M | not measured |
+| `TextFieldInput`, `Textarea` | 24 | shared (`TextField`, `TextEditor`) | focus in a bottom toolbar was broken on Android (fixed) | done | checked on a device |
+| `AgentAvatar`, `AvatarCharacter` | 29 | Kotlin only | DOM node | M | not measured |
+| `Dialog` | 14 | shared (DOM `Dialog`, Kotlin host) | none known | S | not measured |
+| `Badge`, `Chip`, `ChipRow` | 28 | Kotlin only | DOM nodes | S | not measured |
+| `EmptyState` | 11 | Kotlin only | DOM node | S | not measured |
+| `TopToolbar` | 11 | shared (chrome modifiers) | edge to edge behind the status bar on pushed screens (below) | M | not measured |
+| `Switch`, `Checkbox` | 15 | `Toggle` shared; `Checkbox` DOM only | Kotlin `Checkbox` | S | not measured |
+| `Card`, `CardHeader`, `CardBody` | 26 | Kotlin only | DOM node; the web's rounded content card is the reveal drawer's | M | **drawer card measured** |
+| `DropdownMenu*`, `Item` | 41 | shared (`Menu`, `Item`) | none known | S | not measured |
+| `ListItem`, `Item`, `GroupedSection*` | 30 | shared | none known | S | not measured |
+| `SegmentedControl*`, `Tabs` | 12 | `Tabs` shared (DOM bar drawn 2026-12-05) | none known | S | not measured |
+| `Search` | 5 | shared | the sidebar's search pill | S | not measured |
+| `ConversationSidebar` / `Sidebar` (menu) | 7 | React only; the native app imitates it in `.bloom` | a language node on Kotlin (`conversationSidebar` is in the spec, no emitter); the three pills; icons `plug`, `store`, `shield`, `file-text`, `headset`, `login` | L | **menu measured** |
+| `AiChatShell` (the reveal drawer) | 5 | shared spec; Kotlin and the DOM draw it | the DOM's `drawer: reveal` | M | **measured**, below |
+| `AiChat*` (bubbles, thread, composer) | 20 | Kotlin: `MessageBubble`, `TypingBubble`, `Markdown`, `ChatEmptyState`, `PortableComposer`; DOM: `Composer` | DOM nodes for bubbles and markdown | L | not measured |
+| `Avatar`, `AvatarGroup` | 3 | Kotlin only | DOM node | S | not measured |
+| `Skeleton`, `SkeletonGroup` | 5 | Kotlin only | DOM node | S | not measured |
+| `Select`, `Field`, `Admonition` | 13 | shared | none known | S | not measured |
+| `VirtualList` / `List`, `ResponsiveGrid` | 8 | Kotlin; the DOM draws a scroll | DOM list | M | not measured |
+| `Markdown` / `ReplyMarkdown` | 6 | Kotlin only | DOM node | M | not measured |
+| `RecordView`, `Store`, `ActionView` (`bloom-data`) | 19 | React only | out of this document's scope: data, not drawing | XL | n/a |
+
+## Target: the design's own screens (Codex session, with fixtures)
+
+The reference is the session's captures (`/Users/nate/Documents/Codex/2026-12-03/v/outputs/`, 45 files), not
+`gemies.ai` signed out. They are static images: the app's fixtures web (`EXPO_PUBLIC_ALIA_FIXTURES=1`,
+`packages/app/fixtures`) is Expo, and serving it needs an install and a bundle, which this pass did not do, so
+the harness takes a capture as the reference (`web.image`, below). What each screen needs, and what the Kotlin
+runtime of this branch already has (the host is `bloom build android --target native`; an island is the React Native
+route, which is not the goal):
+
+| Screen (captures) | Components | In Kotlin today | Missing for the native host | Cost |
+| --- | --- | --- | --- | --- |
+| Alia welcome, suggestion cards, composer with `+`, sparkle, voice (`gemies-bienvenida-web-*`, `alia-composer-pixel`, `gemies-composer-alia`) | the card deck, the composer pill, the ambient field | composer: `ComposerBar.generated.kt`, `PortableComposer.generated.kt`, `ComposerParts.kt`, `PowerSelector.generated.kt` (power control) | the deck (React and DOM generated only); the pill's microphone and the magenta send of the design (Android draws a grey arrow); the ambient field behind (item 6 of the app's list) | L |
+| Chat and group header with avatars (`gemies-cabecera*`, `gemies-detalle-de-cabecera`) | top toolbar with avatar cluster | `Chrome.kt`/`Navigation.kt` (top toolbar chrome, progressive blur `ProgressiveTopToolbar.kt`), `AvatarGroup.kt`, `AgentAvatar.kt` | `AppLayout`/`AiChatTopToolbar` as nodes on Kotlin (B-unsupported: "until the native host"); the pushed screen's edge to edge top (below) | M |
+| Messages, typing, selection, hover (`gemies-conversacion`, `gemies-intercambio`, `gemies-escribiendo`, `gemies-seleccion`, `gemies-hover`) | the AI chat's own messages (`AiChatUserMessage`, `AiChatAssistantMessage`, `AiChatMessageLine`) | `Chat.kt`: `MessageBubble`, `TypingBubble`; `Markdown.kt`. These are the messenger's bubbles, not the AI chat's | the three `AiChat*` message nodes on Kotlin (the user's bubble is a translucent surface on the web and the messenger's `MessageBubble` is the primary colour: measured below); reactions; selection | L |
+| Add / Share menu, Bloom menus and sheets (`bloom-menu-hoja-android`, `gemies-menu-web-*`, `bloom-hoja-*`) | `Menu`, `Item`, `BottomSheet` | `Controls.kt` (`Menu`, glass menu), `Material.kt` (`GlassRenderer`, `PageLens`), `Sheets.kt`, `SheetGestures.kt`, `GlassPresentation.kt` | none known for the menu; sheets' detents in a pushed screen | S |
+| Tinted sidebar with pinned gemies, `+` options (`gemies-sidebar-menu-tintado`, `gemies-sidebar-movil`) | `ConversationSidebar`, the reveal drawer | `AiChatShell.kt` (reveal, now measured), glass menu | `conversationSidebar` as a Kotlin node (the three pills, pinned row of avatars, grouped rows, the tint); the app imitates it in `.bloom` meanwhile | L |
+| Native navigation bar with blur, drag (`barra-navegacion-*`, `gemies-barra-pixel`) | floating bottom bar, `TabPager` | `Tabs.kt`, `TabsReveal.kt`, `Chrome.kt` (bottom toolbar, optical edge, `Material.kt` lens) | the bar part of the drawer's card (wrap the whole `NavigationStack` in the shell) | S |
+| Calls (`gemies-llamando`, `gemies-en-llamada`, `gemies-llamada-minimizada`) | the call screens | nothing | all of it: ring, in call, minimized (Bloom's call components are React) | XL |
+| Card stack (`gemies-pila-*`, `gemies-pixel-*`) | the suggestion stack | nothing | the stack and its gestures | L |
+| Emoji keyboard (`gemies-emojis-teclado-android`) | composer emoji picker | nothing (`EmojiPicker` is React/DOM) | the picker | M |
+| Offline notice (`gemies-aviso-sin-conexion`) | the connection frame | `ConnectionFrame.kt` | none | done |
+
+## Measuring: the visual parity harness
+
+`packages/bloom-language-compiler/scripts/visual-parity/parity.mjs` draws one screen or component on the web (Chrome
+headless, at 390 and 1280 dp) and on Android (an emulator, never a phone in use), at the same size in dp and the same
+density (420 dpi on both), and writes for each shot the two captures, the difference and the share of pixels that
+differ by more than a tolerance (24 of 255 in some channel):
+
+```sh
+ANDROID_SERIAL=emulator-5570 ADB=$ANDROID_HOME/platform-tools/adb BLOOM=path/to/bloom GRADLE=path/to/gradle \
+  node packages/bloom-language-compiler/scripts/visual-parity/parity.mjs [--only drawer-reveal] [--threshold 5]
+```
+
+A case is a directory of `scripts/visual-parity/cases/` (`cases/README.md`). The web side is any page: the real
+app (`https://gemies.ai/`), a Storybook story (`{storybook}/iframe.html?id=…`, with `bun run storybook` running) or the
+DOM build of the same `.bloom`, driven by steps (click, wait, shot at N ms after the click); or a capture (`web.image`:
+the design's own screenshot, resampled to the Android capture's size). The Android side is the
+case's `.bloom` view in an app the harness generates, builds, installs and opens by deep link (`parity://<case>`);
+for motion the animator clock runs at 1/20 so a capture lands on the same instant as the web's. The system bars are
+cropped from the capture. `report.md` and `report.json` list every shot (and each named region of it); the run fails
+when a shot is over `--threshold` percent, so it can gate a change.
+
+What it does not do: the web side needs the network for `gemies.ai`; text is drawn by two engines (Chrome's and
+Android's) with the fonts each has, so text carries a floor of difference until the app packs its fonts; images the
+page loads (the mascots) are not in the native case.
+
+### Measured: the design's Alia conversation (`chat-alia`), 2026-12-05
+
+The reference is `gemies-composer-alia.png` (390 x 844), the Android side `MessageBubble`, `TypingBubble` and `ChatComposer`
+on the gemies preset in the dark scheme. Nothing was changed for it yet; this is the baseline.
+
+| Region | Differing pixels | Mean error | What differs |
+| --- | --- | --- | --- |
+| whole frame | 81.6 % | 15.2 % | page colour (the web's is the ambient field over the content area, Android's the preset's background), header, `Hoy`, the assistant's name rows, `Reproducir ejemplo` (not in the case) |
+| bubbles | 79.2 % | 16.3 % | the user's bubble is the primary colour (neon green) where the web's is a translucent surface: the web uses the AI chat's message, not the messenger's; incoming bubbles agree in shape and fill; the face of the text is the web's (Inter), Android's Roboto |
+| composer | 59.5 % | 13.7 % | the web's pill is 56 dp with a microphone and a magenta send; Android's has neither and a grey arrow |
+
+### Measured: the reveal drawer (`drawer-reveal`), 2026-12-05
+
+The web is `gemies.ai` at 390 dp, the Android side Bloom's `AiChatShell` with the menu's rows as `.bloom`.
+
+| Shot | Before | After |
+| --- | --- | --- |
+| whole frame, 150 ms | 14.73 % (mean error 7.43 %) | 11.18 % (4.73 %) |
+| whole frame, 450 ms | 14.71 % (7.66 %) | 11.07 % (4.40 %) |
+| menu region, 450 ms | not split | 5.03 % (3.10 %) |
+| card edge region, 450 ms | not split | 23.53 % (7.12 %) |
+
+Changed in the runtime (`AiChatShell.kt`), each from a measurement of the web's pixels: the menu sits on the page's
+background (the web's `--background`, 213 248 198) and not the sidebar's colour (202 236 187); the card steps back
+under a tenth of black (every channel of the page's colour times 0.897); its corner is 30 dp drawn (31 before the
+scale); the card slides 272 dp (260 + 12), top and bottom inset 12 dp, which already agreed. A drag opens the drawer
+from just past the system's Back strip (`systemGestures`), not from the strip itself. The remaining difference in the
+card edge is the web's ambient gradient behind the page and the hero art, which the case does not draw.
+
+Back closing the drawer, the card position and the drag zones are held by `drawer-behaviour.mjs` on a device.

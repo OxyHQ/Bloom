@@ -1,0 +1,21 @@
+// The design's Alia conversation, from the chat nodes the Kotlin runtime draws.
+public struct ChatAliaCase: View {
+  @State private var draft = ""
+  public var body: some View {
+    VStack(spacing: .none) {
+      Spacer()
+      VStack(spacing: .sm) {
+        MessageBubble("outgoing", "¿Puedes revisar con Mira si la demo funciona sin conexión?").groupPosition(.single)
+        MessageBubble("incoming", "La demo está lista. El borrador se conserva y puedes reintentar el envío cuando vuelve la conexión.").groupPosition(.single)
+        MessageBubble("incoming", "Mira me ha confirmado que en móvil también se puede escribir y reaccionar. Ya puedes probarlo.").groupPosition(.single)
+        TypingBubble().label("Alia está trabajando...")
+      }.padding(.horizontal, .md)
+      ChatComposer($draft, { placeholder: "Pregúntame", onSend: { _ in } })
+        .padding(.horizontal, .md)
+    }
+    .frame(maxWidth: .full, maxHeight: .full)
+    .background(.background)
+    .colorPreset(.gemies)
+    .colorScope(.dark)
+  }
+}
