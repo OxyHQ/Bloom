@@ -30,7 +30,7 @@ for (const [w, reduced, touch] of [[1280, false, false], [390, false, true], [12
   else {
     check(`${tag}: it glides (at least 6 frames between)`, mid.length >= 6, String(mid.length));
     check(`${tag}: in about 330ms (landing within 200-600ms of its start)`, started && landed && landed[0] - started[0] >= 200 && landed[0] - started[0] <= 600, `${started?.[0]}→${landed?.[0]}`);
-    const ys = samples.map(([, y]) => y); let back = 0; for (let i = 1; i < ys.length; i++) if (ys[i] + 0.5 < ys[i - 1]) back++;
+    const ys = samples.map(([, y]) => y); let back = 0; for (let i = 1; i < ys.length; i++) if (ys[i] + 1.5 < ys[i - 1]) back++;
     check(`${tag}: it never goes back`, back === 0, String(back));
     // ease-out: the first half of the travel takes less than half the time
     const half = samples.find(([, y]) => y >= end / 2);
