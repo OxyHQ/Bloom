@@ -28,7 +28,7 @@ import { excludeFromPortalBridge } from '../portal/context-bridge';
 import { useScreenChromeBackdrop } from '../blur/blur-target';
 import { useSiblingLensTargetId } from '../surface/use-sibling-lens-target';
 import { LensMaterialProvider } from '../floating/lens/lens-material';
-import { InsideMenuTrigger, LensOriginContext } from '../floating/lens/trigger-context';
+import { InsideMenuTrigger, LensOriginContext } from '../floating/lens/context';
 import {
   createContext,
   useContext,

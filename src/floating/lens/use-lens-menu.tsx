@@ -18,7 +18,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { InsideMenuTrigger, LensOriginContext, type LensOrigin } from './trigger-context';
+import { InsideMenuTrigger, LensOriginContext, type LensOrigin } from './context';
 import { useTheme } from '../../theme/use-theme';
 import { tintedMenuSurface } from '../menu-surface-tint';
 import { useMenuPalette } from '../menu-palette';

@@ -7,7 +7,7 @@ import { useFontScale } from '../hooks/use-font-scale';
 import { controlHitInsets } from '../styles/hit-target';
 import { useLensFrame, withLens } from '../floating/lens/lens-frame';
 import { buttonMenuTint, usePublishMenuTriggerTint } from '../floating/menu-trigger-tint';
-import { useLensTriggerSurface } from '../floating/lens/trigger-context';
+import { useLensTriggerSurface } from '../floating/lens/context';
 import { compositeOnto } from '../surface/shared';
 import { useControlMaterial, useFloatingControl } from '../floating/lens/lens-material';
 import { useInLensBase } from '../floating/lens/native-lens';
