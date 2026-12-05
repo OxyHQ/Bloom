@@ -1335,6 +1335,15 @@ export const m$dot = /* @__PURE__ */ ownModifier('dot');
 export const m$max = /* @__PURE__ */ ownModifier('max');
 export const m$placement = /* @__PURE__ */ ownModifier('placement');
 export const m$selected = /* @__PURE__ */ ownModifier('selected');
+// A list row's (`rows.ts`: `ListItem`) and a button group's (`ButtonGroup`).
+export const m$content = /* @__PURE__ */ ownModifier('content');
+export const m$supporting = /* @__PURE__ */ ownModifier('supporting');
+export const m$supportingLines = /* @__PURE__ */ ownModifier('supportingLines');
+export const m$density = /* @__PURE__ */ ownModifier('density');
+export const m$compactPadding = /* @__PURE__ */ ownModifier('compactPadding');
+export const m$active = /* @__PURE__ */ ownModifier('active');
+export const m$dividers = /* @__PURE__ */ ownModifier('dividers');
+export const m$separated = /* @__PURE__ */ ownModifier('separated');
 export const m$toggle = /* @__PURE__ */ ownModifier('toggle');
 export const m$onClose = /* @__PURE__ */ ownModifier('onClose');
 export const m$hue = /* @__PURE__ */ ownModifier('hue');
