@@ -1,0 +1,13 @@
+// A toolbar group of views the program holds as properties: each is drawn, by calling it. The group was emitted empty.
+
+public struct Bar: View {
+  let first: View
+  let second: View
+
+  public var body: some View {
+    HStack {
+      Spacer()
+      ToolbarGroup(first, second)
+    }
+  }
+}

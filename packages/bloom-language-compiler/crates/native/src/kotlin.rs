@@ -8456,7 +8456,16 @@ impl<'a> Emitter<'a> {
             for child in children {
                 match self.mapped_views(child, indent + 1) {
                     Some(text) => inner.push_str(&text),
-                    None => inner.push_str(&self.view_expr(child, indent + 1, None).unwrap_or_default()),
+                    None => match self.view_expr(child, indent + 1, None) {
+                        Some(text) => inner.push_str(&text),
+                        // A view the program holds (a stored property of type `View`) is drawn by calling it:
+                        // `ToolbarGroup(a, b)` with `a` and `b` held drew an empty group.
+                        None if matches!(self.ty_of(child), Some(Ty::View(_))) => {
+                            let held = self.expr(child);
+                            inner.push_str(&format!("{}{held}()\n", pad(indent + 1)));
+                        }
+                        None => {}
+                    },
                 }
             }
             args.push(format!("content = {{\n{inner}{p}}}"));
