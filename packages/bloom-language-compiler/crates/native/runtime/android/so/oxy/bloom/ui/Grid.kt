@@ -156,6 +156,11 @@ internal class GridFrameNode(
   var maxWidth: Dp,
   var minHeight: Dp,
   var maxHeight: Dp,
+  // A bound that is a fraction of what the parent offers (its incoming constraint); NaN is none.
+  var minWidthFraction: Float = Float.NaN,
+  var maxWidthFraction: Float = Float.NaN,
+  var minHeightFraction: Float = Float.NaN,
+  var maxHeightFraction: Float = Float.NaN,
 ) : GridItemNode(), LayoutModifierNode {
   override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
     val g = grid ?: GridState()
@@ -164,10 +169,13 @@ internal class GridFrameNode(
     fun px(d: Dp) = if (d == Dp.Unspecified) Float.NaN else d.toPx()
     val fw = px(width)
     val fh = px(height)
-    val minW = px(minWidth)
-    val maxW = px(maxWidth)
-    val minH = px(minHeight)
-    val maxH = px(maxHeight)
+    // A fractional bound is of the room the parent gives (nothing when it gives an unbounded one).
+    fun room(fraction: Float, offered: Int) =
+      if (fraction.isNaN() || offered == Constraints.Infinity) Float.NaN else offered * fraction
+    val minW = px(minWidth).let { if (it.isNaN()) room(minWidthFraction, constraints.maxWidth) else it }
+    val maxW = px(maxWidth).let { if (it.isNaN()) room(maxWidthFraction, constraints.maxWidth) else it }
+    val minH = px(minHeight).let { if (it.isNaN()) room(minHeightFraction, constraints.maxHeight) else it }
+    val maxH = px(maxHeight).let { if (it.isNaN()) room(maxHeightFraction, constraints.maxHeight) else it }
     // Rounded sizes from the carry: what a fixed or bounding side takes on the grid.
     fun onGrid(carry: Float, size: Float) = gridRound(carry + size).toInt()
     var c = constraints
@@ -224,8 +232,12 @@ private data class GridFrameElement(
   val maxWidth: Dp,
   val minHeight: Dp,
   val maxHeight: Dp,
+  val minWidthFraction: Float,
+  val maxWidthFraction: Float,
+  val minHeightFraction: Float,
+  val maxHeightFraction: Float,
 ) : ModifierNodeElement<GridFrameNode>() {
-  override fun create() = GridFrameNode(width, height, minWidth, maxWidth, minHeight, maxHeight)
+  override fun create() = GridFrameNode(width, height, minWidth, maxWidth, minHeight, maxHeight, minWidthFraction, maxWidthFraction, minHeightFraction, maxHeightFraction)
 
   override fun update(node: GridFrameNode) {
     node.width = width
@@ -234,6 +246,10 @@ private data class GridFrameElement(
     node.maxWidth = maxWidth
     node.minHeight = minHeight
     node.maxHeight = maxHeight
+    node.minWidthFraction = minWidthFraction
+    node.maxWidthFraction = maxWidthFraction
+    node.minHeightFraction = minHeightFraction
+    node.maxHeightFraction = maxHeightFraction
   }
 }
 
@@ -245,7 +261,11 @@ internal fun Modifier.gridFrame(
   maxWidth: Dp = Dp.Unspecified,
   minHeight: Dp = Dp.Unspecified,
   maxHeight: Dp = Dp.Unspecified,
-): Modifier = this.then(GridFrameElement(width, height, minWidth, maxWidth, minHeight, maxHeight))
+  minWidthFraction: Float = Float.NaN,
+  maxWidthFraction: Float = Float.NaN,
+  minHeightFraction: Float = Float.NaN,
+  maxHeightFraction: Float = Float.NaN,
+): Modifier = this.then(GridFrameElement(width, height, minWidth, maxWidth, minHeight, maxHeight, minWidthFraction, maxWidthFraction, minHeightFraction, maxHeightFraction))
 
 /**
  * The grid state of a stack's own node, for its measure policy: the root of its chain hands the
