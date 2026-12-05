@@ -45,11 +45,16 @@ fun resolveImageSource(source: String, variant: String? = null): String {
   return bundledImage(source) ?: appImageResolver?.resolve(source, variant).orEmpty()
 }
 
-/** The images the app packs (`App(resources:)`): `resources/<file name>` in its assets, by name without the extension. */
+/**
+ * The file names of the images the app packs (`App(resources:)`, `resources/<file name>` in its assets).
+ * Android's `BloomPlatform` sets it when the app starts; with no platform (the JVM harness) none is packed.
+ */
+@Volatile var packedImageFiles: () -> List<String> = { emptyList() }
+
+/** The packed images by name without the extension. */
 private val bundledImages: Map<String, String> by lazy {
-  val assets = runCatching { so.oxy.bloom.std.BloomPlatform.context.applicationContext.assets }.getOrNull()
-  val files = runCatching { assets?.list("resources")?.toList() }.getOrNull().orEmpty()
-  files.associateBy({ it.substringBeforeLast('.') }, { "asset:resources/$it" })
+  runCatching { packedImageFiles() }.getOrNull().orEmpty()
+    .associateBy({ it.substringBeforeLast('.') }, { "asset:resources/$it" })
 }
 
 /** A name of a packed image as the `asset:` URL that loads it, else null: the app's own names win over its resolver's ids. */
