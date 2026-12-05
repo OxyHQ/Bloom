@@ -12,7 +12,7 @@ import so.oxy.bloom.std.*
 @Composable
 inline fun CopyAction(noinline onPress: () -> Unit, modifier: Modifier = Modifier) {
   Button({
-    Icon(Icons.fileCopy)
+    Icon(Icons.fileText)
   }, style = ButtonStyle.plain, label = "Copy", onPress = { onPress() }, iconOnly = true, modifier = modifier)
 }
 

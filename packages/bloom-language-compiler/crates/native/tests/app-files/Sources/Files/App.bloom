@@ -1,0 +1,11 @@
+// The files an app packs, drawn: the headline in the display face (`BlomusModernus`), the rest in Inter, and a packed
+// image by its name. `scripts/app-files-device.mjs` copies the font files and writes the image before it builds.
+public struct App: View {
+  public var body: some View {
+    VStack(spacing: .lg) {
+      Text("Create your Gemies").font(.display2).weight(.bold)
+      Text("Let them work together.").font(.body)
+      Image("pepe").frame(width: "96", height: "96")
+    }.frame(maxWidth: .full, maxHeight: .full)
+  }
+}

@@ -21,7 +21,7 @@ Cost: S a day or less, M a few days, L about a week, XL more than that.
 | Component | Used by | State | Left | Cost | Parity (390 dp) |
 | --- | --- | --- | --- | --- | --- |
 | `Button` | 76 | shared | pill shapes of the sidebar (below) | S | not measured |
-| `Text`, `Muted` and the typography | 120 | shared | the web's display face (`Create your Gemies`): fonts the app declares and packs | M | not measured |
+| `Text`, `Muted` and the typography | 120 | shared | the fonts are packed on Android (`App(fonts:)`, measured); the web build does not copy them yet | M | **fonts measured** |
 | `TextFieldInput`, `Textarea` | 24 | shared (`TextField`, `TextEditor`) | focus in a bottom toolbar was broken on Android (fixed) | done | checked on a device |
 | `AgentAvatar`, `AvatarCharacter` | 29 | Kotlin only | DOM node | M | not measured |
 | `Dialog` | 14 | shared (DOM `Dialog`, Kotlin host) | none known | S | not measured |
