@@ -25,7 +25,7 @@ Gemies (`claude/gemies-native-next`, checked at v79, v84, v87 and v90 `9cd24dd9c
 | `defineTokens` | The DOM resolves `@oxy.so/bloom-language/core` to `app-tokens.ts` (a table of values). | `app-tokens.ts`, `dom_runtime.rs`, `bloomc/src/dom.rs` |
 | Tabs | `Tab(…).badge(…)` is still the table's tab, so its glyph is imported. | `bloomc/src/navigation.rs` |
 | One screen, one chrome | A screen is one panel with one top toolbar and one bottom toolbar: of two toolbars declared in nested views one stays and the other, its box and its wrappers draw nothing (`data-toolbar`, `display: contents`); Back is given to the toolbar that is drawn (`navigationBack` in the environment), not looked for in the screen's root. See `screen-and-chrome.md`. | `nodes.css`, `top-toolbar.ts`, `navigator.ts`, `environment.ts` |
-| Document scroll | The main panel scrolls with the document: screens are flex columns of the page, the toolbars and the tab bar are `position: sticky`, the sidebar is sticky with its own scroll, the deck and `onEndReached`/`scrollPosition` use the window, the page is `overflow: hidden` under an open drawer. | `nodes.css`, `list.ts`, `app-nodes.ts` |
+| Bounded panels | Panels are bounded viewports, as in production (document scroll was tried and moves the panel and the mask): a root that fills the height is the window's, panels split in rows and columns of `.grow()` cells; the navigator keeps each screen's scroll place by route (`history.state`). | `nodes.css`, `navigator.ts`, `scroll-restoration.ts` |
 | Route addresses | A route case has an address of its own with `@route("/@:handle")` (`claude/route-override`): drawn, found by it (a `%40` link too), push, back, forward and reload follow it. `harness/atroute-App.bloom` and `chrome-checks/gatroute.mjs` pin it. | `navigator.ts`, `route-pattern.ts`, `bloomc/src/navigation.rs` |
 
 See `layout-audit.md` for everything that still measures and what replaces it, with the reads per interaction before and after (`gperf.mjs`).
@@ -33,7 +33,7 @@ See `layout-audit.md` for everything that still measures and what replaces it, w
 ## Chrome checks (`chrome-checks/`)
 
 Playwright scripts (bun, `playwright-core`) against the served app on :4317, or a harness app: `gdeep` (deep links: `/@pepe`, `/@pepe/details`, `/@zzz` says "This gemie is not here", `/c/preview-alia`), `gaudit` (control sizes), `gtoolbar`, `gtitle`, `gcollapse`, `ghover`, `gcomposer`, `gdeck`, `gtyping`, `gtab`, `gdrsoft` (the real drawer's fades), `gv87` (56 buttons, the composer's circle), `gpage` (the gemie's page: four 56 circles with a 24 glyph, evenly spaced and centred, and the logo goes to `/`);
-`gfill` (every route at five sizes, with the drawer open: one chrome, the document scrolls, the bars stick to the window) and `grestore` (back restores the page's scroll); harness apps `softedge-App.bloom` (`gsoft`), `mdedge-App.bloom` (`gmd4`), `harness/atroute-App.bloom` (`gatroute`).
+`gfill` (every route at three sizes, with the drawer open: one chrome, bounded panels, constant top edge, the mask), `gpanels` (harness `Panels`: two panels, one split in two), `grestore` (a panel's scroll place on back, forward and reload), `gab` (A/B numbers), `ginset`; harness apps `softedge-App.bloom` (`gsoft`), `mdedge-App.bloom` (`gmd4`), `harness/atroute-App.bloom` (`gatroute`).
 
 ## App patch (`gemies-web-check9.patch`, against v90 `9cd24dd9c`)
 

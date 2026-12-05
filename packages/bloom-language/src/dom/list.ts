@@ -72,17 +72,10 @@ export function VirtualList<T>(
   onCleanup(() => observe.disconnect());
   // `.onEndReached`: asked once for each length, when the end comes within reach. The browser says so (an observer on a mark at the foot of the list,
   // `END_REACH` early): the script reads no scroll position or size, and a scroll costs it nothing. Where there is no observer (a test's DOM) it reads them on scroll.
-  // The list scrolls with the document where it is a screen's content (the panel is a column of the page, `nodes.css`), and by itself in a box of its own (a sheet).
-  const scrolls = () => !e.isConnected || /auto|scroll/.test(getComputedStyle(e).overflowY);
-  const page = () => (e.ownerDocument.scrollingElement ?? e.ownerDocument.documentElement) as HTMLElement;
   const check = (near?: boolean) => {
     if (!reached) return;
     const count = untrack(list).length;
-    const reaching =
-      near ??
-      (scrolls()
-        ? e.scrollHeight - e.scrollTop - e.clientHeight <= END_REACH
-        : page().scrollHeight - page().scrollTop - page().clientHeight <= END_REACH);
+    const reaching = near ?? e.scrollHeight - e.scrollTop - e.clientHeight <= END_REACH;
     if (reaching && count !== reachedAt) {
       reachedAt = count;
       void reached();
@@ -91,16 +84,15 @@ export function VirtualList<T>(
   let end: IntersectionObserver | undefined;
   const watchEnd = () => {
     if (typeof IntersectionObserver === 'undefined') {
-      (scrolls() ? e : e.ownerDocument).addEventListener('scroll', () => check(), { passive: true });
+      e.addEventListener('scroll', () => check(), { passive: true });
       queueMicrotask(() => check());
       return;
     }
     const mark = el('div', 'bl-vlist-end');
     mark.setAttribute('aria-hidden', 'true');
     e.appendChild(mark);
-    // The window is the root where the document scrolls (`root: null`), the list where it does.
     end = new IntersectionObserver(([entry]) => entry && check(entry.isIntersecting), {
-      root: scrolls() ? e : null,
+      root: e,
       rootMargin: `0px 0px ${END_REACH}px 0px`,
     });
     end.observe(mark);
@@ -147,19 +139,19 @@ export function VirtualList<T>(
         if (!target) return;
         // Rows off screen are `content-visibility: auto` and only estimated until they are seen, so the place moves as the rows near it are laid out:
         // go there, and again over the next frames until it holds. The first time the list is shown it goes there at once, not by a long scroll.
-        // The browser finds the place (`scrollIntoView` honours the row's scroll margin: the room of a toolbar, `nodes.css`) in whichever scroller holds it.
-        const go = (behavior: ScrollBehavior) => target.scrollIntoView({ block: 'start', behavior });
+        const go = (behavior: ScrollBehavior) =>
+          e.scrollTo({
+            top: e.scrollTop + target.getBoundingClientRect().top - e.getBoundingClientRect().top,
+            behavior,
+          });
         go(shown ? 'smooth' : 'auto');
         shown = true;
         let frames = 0;
         const settle = () => {
           if (frames++ >= 3) return;
-          const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
-          const box = scrolls() ? e : page();
-          const top = scrolls() ? e.getBoundingClientRect().top : 0;
-          const off = Math.abs(target.getBoundingClientRect().top - top - margin);
-          const max = box.scrollHeight - box.clientHeight;
-          if (off > 1 && box.scrollTop < max - 1) go('auto');
+          const off = Math.abs(target.getBoundingClientRect().top - e.getBoundingClientRect().top);
+          const max = e.scrollHeight - e.clientHeight;
+          if (off > 1 && e.scrollTop < max - 1) go('auto');
           requestAnimationFrame(settle);
         };
         requestAnimationFrame(settle);

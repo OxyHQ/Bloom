@@ -55,38 +55,66 @@ composer (`GemieChatScreen`, `AgentDetailScreen`, `AliaScreen`). The DOM and Kot
 states (`CatalogSkeletonRows`, `EmptyState`) their own `.topToolbar` and leave the ZStack without one. Repro: `/@pepe` before this change drew three toolbars
 (an empty one, the chat's at y 56 under the wrapper's Back toolbar at y 0) and left 190 px of the page empty under the composer.
 
-## 2. The main panel scrolls with the document (web)
+## 2. Panels are bounded viewports (web)
 
-The panel is a normal flow in the document. `html` is the scroller, so the page's scrollbar, the browser's scroll restoration on back and forward,
-`scrollTo`, anchors and `:target`, find in page, the folding address bar of a phone, rubber band and pull to refresh are the browser's. Nothing is measured
-or scripted for any of it.
+Two rules were tried and one kept. **A (document scroll):** the panel is a flow in the page and `html` scrolls, with sticky bars. **B (bounded panels):** every panel
+is a viewport of fixed height and the content scrolls inside it, as production does. A/B against production (`gemies.ai`, Chrome, `gab.mjs`; a long chat at
+1280x330 and 390x500, content scrolled by 150 px):
 
-- `#root`, the shell and the pane have `min-height` of the window (`dvh`), never a height. The shell is a grid (the sidebar column and the pane); the pane is
-  a card and `overflow: clip` rounds it without making it a scroller.
-- A screen the navigator draws (`.bl-navigation-screens`) is a flex column of the page: `flex: 1 0 auto`, as high as its content and at least the room the
-  panel has. The ZStacks, the top-toolbar screen, the bottom-toolbar screen, the `underlaid` page and the list in it grow by flex, with no `height: 100%` chain.
-- The chrome sticks to the window: the top toolbar `position: sticky; top: 0` over the content (its grid row spans the screen), the bottom toolbar (the
-  composer) `position: sticky; bottom: 0`, the tab bar `position: sticky; bottom: 0`. The room the content leaves for them is the tokens it had
-  (`--bl-top-toolbar-inset`, `--bl-reading-top/bottom`). The soft fades and the progressive blur are the toolbar's own layer (`::before`), so they stay on
-  the window's edge as the document scrolls.
-- The page with something under it (`.underlay`: the ambient) keeps it where the window is: the underlay is `sticky` with the window's height.
-- The sidebar is `position: sticky; top: 0; height: 100dvh` with its own scroll inside. When the drawer of a narrow window is open the page is
-  `overflow: hidden` (`html:has(.bl-chat-shell[data-open="true"])`).
-- The deck (`SuggestionStack`) uses the document too: its animation timeline is `scroll(root block)`, its snap points are the root's
-  (`html:has(.bl-suggestion-deck[data-has-items])`), the room it opens in is `--deck-room` (the window's `dvh`, less the card's gaps when docked) and the
-  wheel glide scrolls the window.
-- `onEndReached` observes a mark at the end of the list with the window as root (`root: null`) where the document scrolls and the list where it scrolls by
-  itself; `.scrollPosition` is `scrollIntoView` with the row's `scroll-margin` (the room of the toolbar).
+| | Panel's top edge while the content scrolls | Soft-edge mask | Document |
+| --- | --- | --- | --- |
+| Production (`gemies.ai`) | constant, y = 12 | on the box that holds the scroller | `scrollHeight` = window, `scrollY` = 0 |
+| A, document scroll (`e94bca1e4`) | **moves** (-351 to -138, -254 to -150) | on a box that is as tall as the document and scrolls away with it | scrolls |
+| B, bounded (kept) | constant, y = 12 (and 0 on a phone) | on the box that holds the scroller; its top is the panel's | `scrollHeight` = window, `scrollY` = 0 |
 
-What still scrolls inside a box of its own, on purpose: the sidebar, sheets, dialogs, menus and popovers (they are boxes over the page), the composer's tile
-row and a Markdown code block or table (sideways), and any `VirtualList` or `ScrollView` that is not the content of a screen (the generic `.bl-scroll`
-and `.bl-vlist` keep `overflow: auto`). Only the content a screen is made of uses the document.
+The mask cannot work with A: a mask is painted in the element's own box, so on a document-tall element it scrolls with the content, and CSS has no fixed
+mask. Production's own code says the same: Bloom's `ScreenBase` only sets `data-bloom-reading-screen` (the box the reading mask is on) when the screen is not in
+`document` flow, and Gemies' shell is declared bounded ("every panel fills the height and scrolls its own content", `AiChatShell` without `scroll="document"`).
+
+### The mechanism in production (read from the old kit, `Bloom/src`)
+
+1. The shell and every panel are flex boxes with `flex: 1; min-height: 0`: a bounded panel's box IS the visible area (`AppShellPanels` "a bounded panel's box IS
+   the visible area"), from the window down; `AiChatShell` passes `flow: 'bounded'` and `scroll="fixed"`.
+2. Each panel is a Screen: a column whose top toolbar and bottom toolbar are slots over the content (`ScreenBase`, `data-bloom-reading-slot`), and whose
+   `ContentHost` (`data-bloom-reading-content`, `flex-grow: 1; flex-basis: 0`) is the bounded box that holds the scroller.
+3. The soft edge is a CSS `mask-image` on that box (`readingEdgeStyles`: a top and a bottom `linear-gradient`, `mask-composite: intersect`): fixed to the panel,
+   the content moves under it.
+4. The panel's scroller is the panel's own `overflow-y: auto` (`AppShellPanelLayout`'s scroll host), so several panels, side by side or stacked, scroll alone.
+5. A panel split in two vertically is `group: { axis: 'vertical', panels }` (or panels sharing a `stack` id), each cell a flex weight (`span`) with its own Screen,
+   so its own scroller, mask and chrome. The old kit also has resize handles between cells (`use-panel-resize`); the DOM has none yet.
+
+### The DOM (what changed to match it)
+
+- The shell keeps the window's height (`#root:has(> .bl-chat-shell)`), the pane and its screens are `height: 100%` boxes, and the scroller inside is the screen's
+  content (`.bl-scroll`, `.bl-vlist`, `overflow: auto`) whose parent holds the mask. A stack that holds a scroll region gives way (`flex-shrink: 1; min-height: 0`)
+  so a long list never pushes the panel's foot off the window.
+- A root that fills the height (`.frame(maxHeight: .full)`) is the window's height (`#root:has(> .bl-fill-h)`), so a row of panels, a column of them, or a panel split
+  in two is plain `HStack` and `VStack` of `.grow()` cells, each a Screen: `Panels` harness (`chrome-checks/Panels-App.bloom`) is an HStack of A and a VStack of B and C.
+  The split needs no API of its own: `AppShell`'s `main` and `context` slots hold any view, so a context panel split in two is a `VStack` of two Screens there.
+- What is lost against A, said plainly: the browser's own scrollbar of the page, the address bar of a phone folding away as the page scrolls, and the browser's
+  scroll restoration. Production has none of the three either (its panel scrolls inside the window).
+- Scroll restoration, replaced declaratively (`scroll-restoration.ts`): the navigator keeps the place of each screen by the route that draws it. It is read once when
+  a screen is left (push, replace, back, tab change; the `popstate` is the event) and written once when the screen is drawn again; it is kept in memory for the
+  session and in `history.state` (`bloomScroll`, written on `pagehide`) so a reload comes back to it. Nothing listens to scroll and nothing is measured while it moves.
+
+What still scrolls inside a box of its own, as before: sheets, dialogs, menus, the sidebar, the composer's tile row and a Markdown code block or table (sideways).
+
+### Gaps
+
+- `AppShell` in `claude/dom-gaps-mention` is a document-flow shell (`.sticky()` columns, `minHeight: .full`): it has to be bounded (`height` of the window on its columns, each
+  column's content a Screen with its own scroller) to match this model and production.
+- Kotlin: a split panel (`VStack` of two Screens with `.grow()`) is not verified on a device; a `ScreenChrome` per cell should do it, no repro run.
+- Kotlin: a screen whose body is not a scroller does not keep the inset top toolbar's room (`LocalChromeInsets.top` only reaches those that consume it). Repro:
+  `VStack { EmptyState("Hello").icon(.robot2) }.topToolbar(TopToolbar("T"))` as a screen's root: the icon and title are under the bar. The DOM keeps the room
+  (the viewport is the grid's second row; `ginset.mjs`, `Inset` harness). The fix is in `ScreenChromeBody` (`Chrome.kt`): pad the content by the band when
+  nothing in it reads the inset, without padding scrolls twice; not done, no device test here.
 
 ## 3. Checks
 
-- `chrome-checks/gfill.mjs`: every route at 1280x800, 390x844, 390x700, 390x480 and 1280x480: the page is as high as the panel and not wider than the window,
-  the bottom toolbar is at the panel's (or the window's) bottom edge, one top toolbar, at most one bottom toolbar, one chrome layer and none inside another,
-  `scrollY` changes, the top toolbar stays at 0 and the bottom toolbar at the window's bottom while it scrolls, the sidebar stays, no scroller inside the panel,
-  and with the drawer open the page does not scroll and the bottom toolbar holds its place.
-- `chrome-checks/grestore.mjs`: back restores the scroll of the page, `history.scrollRestoration` stays `auto`.
-- Jest (`layout.test.ts`, `app-chrome.test.ts`, `list-menu.test.ts`): the rules above, `data-toolbar`, Back in the toolbar that is drawn, `scrollIntoView`.
+- `chrome-checks/gfill.mjs`: every route at 1280x800, 390x844 and 390x700 (and with the drawer open): the document does not scroll, the bottom toolbar is at the panel's bottom
+  edge, one top toolbar, one chrome layer, the panel's and toolbars' top edges are constant while the content scrolls, the soft-edge mask is on the box that holds the
+  scroller (its top does not move), the sidebar does not move.
+- `chrome-checks/gpanels.mjs` (harness `Panels` on :4395): two panels side by side, one split in two; at 1280x800, 390x844 and 390x700 each is a bounded viewport, scrolls alone,
+  keeps its top edge, and has the mask on the box that holds its scroller.
+- `chrome-checks/grestore.mjs`: back, forward and reload put a panel back where it was left. `gab.mjs`: the A/B numbers above. `ginset.mjs`: the inset room.
+- Jest (`layout.test.ts`, `app-chrome.test.ts`, `scroll-restoration.test.ts`): the rules above, `data-toolbar`, Back in the toolbar that is drawn, the place of a screen.

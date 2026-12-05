@@ -42,16 +42,18 @@ test('one screen, one chrome: of two toolbars one is the screen and the other dr
   expect(sheet).toMatch(/\[data-no-back\] \.bl-top-toolbar-back \{\s*display: none;/);
 });
 
-test('the main panel scrolls with the document: screens are columns of the page, chrome sticks to the window', () => {
+test('a panel is a bounded viewport: its screen is its height and what it holds scrolls inside it', () => {
   const sheet = css();
-  expect(sheet).toMatch(/\.bl-navigation-tabs > \.bl-navigation-screens \{\s*display: flex;\s*flex-direction: column;\s*flex: 1 0 auto;/);
-  expect(sheet).toMatch(/\.bl-navigation-screens \.bl-top-toolbar-screen > \.bl-top-toolbar \{\s*position: sticky;\s*inset-block-start: 0;/);
-  expect(sheet).toMatch(/\.bl-navigation-screens \.bl-bottom-toolbar-screen > \.bl-screen-bottom-toolbar \{\s*position: sticky;\s*inset-block-end: 0;/);
-  expect(sheet).toMatch(/\.bl-chat-nav \{[^}]*position: sticky;/);
-  // no fixed height from the window on the page: it is as high as its content
-  expect(sheet).not.toMatch(/body:has\(> #root > \.bl-chat-shell\) \{\s*height: 100vh/);
-  expect(sheet).not.toMatch(/\.bl-navigation-tabs > \.bl-navigation-screens \{[^}]*overflow: auto/);
-  // the deck's timeline and snap points are the root's
-  expect(sheet).toMatch(/animation-timeline: scroll\(root block\)/);
-  expect(sheet).not.toMatch(/--bloom-deck/);
+  // the window's height is the root's, not the document's: the panel does not move
+  expect(sheet).toMatch(/#root:has\(> \.bl-chat-shell\) \{\s*block-size: 100vh;/);
+  expect(sheet).toMatch(/\.bl-navigation-tabs > \.bl-navigation-screens \{[^}]*overflow: auto/);
+  expect(sheet).not.toMatch(/position: sticky;\s*inset-block-start: 0;\s*grid-row/);
+  // a stack that holds a scroll region gives way, and the region is bounded by what holds it
+  expect(sheet).toMatch(/:is\(\.bl-v, \.bl-h\):has\(\.bl-vlist, \.bl-scroll\) \{\s*flex-shrink: 1;\s*min-height: 0;/);
+});
+
+test('a root that fills the height is the window: its panels are bounded viewports, split in rows and columns of grow cells', () => {
+  const sheet = css();
+  expect(sheet).toMatch(/#root:has\(> \.bl-fill-h\) \{\s*block-size: 100vh;/);
+  expect(sheet).toMatch(/#root > \.bl-fill-h \{\s*flex: 1 1 0;\s*min-height: 0;/);
 });

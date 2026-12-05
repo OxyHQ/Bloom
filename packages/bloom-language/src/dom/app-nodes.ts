@@ -391,15 +391,12 @@ export function SuggestionStack(
   column.appendChild(stage);
   e.append(home, column);
 
-  // The deck scrolls with the document (the panel is a column of the page, `nodes.css`): its scroller is the page's, and the CSS snap is the root's.
-  const page = () => (e.ownerDocument.scrollingElement ?? e.ownerDocument.documentElement) as HTMLElement;
-  const win = () => e.ownerDocument.defaultView ?? globalThis;
-  // Where the CSS snap puts the stage: its top less its scroll margin and the root's scroll padding (a toolbar's room).
+  // Where the CSS snap puts the stage: its top less its scroll margin and the viewport's scroll padding (a toolbar's room).
   const stopTop = () => {
     const edge =
       (parseFloat(getComputedStyle(stage).scrollMarginTop) || 0) +
-      (parseFloat(getComputedStyle(e.ownerDocument.documentElement).scrollPaddingTop) || 0);
-    return stage.getBoundingClientRect().top + page().scrollTop - edge;
+      (parseFloat(getComputedStyle(e).scrollPaddingTop) || 0);
+    return stage.getBoundingClientRect().top - e.getBoundingClientRect().top + e.scrollTop - edge;
   };
   // The opening is the browser's own smooth scroll: it runs off the main thread, ends on the CSS snap point (`nodes.css`) and takes no
   // script per frame; under `prefers-reduced-motion` it is instant. `gliding` holds the turns of a wheel that follow the first (a notch's
@@ -414,14 +411,14 @@ export function SuggestionStack(
       const land = () => {
         gliding = false;
         clearTimeout(timer);
-        e.ownerDocument.removeEventListener('scrollend', land);
+        e.removeEventListener('scrollend', land);
       };
       const timer = setTimeout(land, 700);
-      e.ownerDocument.addEventListener('scrollend', land);
+      e.addEventListener('scrollend', land);
     }
     // The stop is where the stage's own snap and scroll margin put it: the browser finds it, the script measures nothing.
     if (to === 'stop') stop.scrollIntoView({ block: 'start', behavior });
-    else win().scrollTo({ top: to, behavior });
+    else e.scrollTo({ top: to, behavior });
   };
   // The wheel: one turn takes the opening to its end in one glide, and the turns that follow it (a notch's tail, a trackpad's momentum)
   // are held until it lands. Touch and the keyboard go through the CSS snap (`nodes.css`), which rests on the same two ends.
@@ -433,7 +430,7 @@ export function SuggestionStack(
         event.preventDefault();
         return;
       }
-      const to = deckWheelTarget(page().scrollTop, event.deltaY, stopTop());
+      const to = deckWheelTarget(e.scrollTop, event.deltaY, stopTop());
       if (to === null) return;
       event.preventDefault();
       glide(to);

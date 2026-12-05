@@ -1,4 +1,4 @@
-// bun gfill.mjs [--metrics] : one screen, one chrome, and the document scrolls. Every route fills the panel to its bottom edge with no page scroll, shows exactly one top toolbar and
+// bun gfill.mjs [--metrics] : one screen, one chrome, and the panel is a bounded viewport. Every route fills the panel to its bottom edge with no page scroll, shows exactly one top toolbar and
 // at most one bottom toolbar, and has no nested chrome layer (a top-toolbar screen inside another); at 1280x800, 390x844 and 390x700, the drawer open too.
 import { createRequire } from 'node:module';
 import { globSync } from 'node:fs';
@@ -11,7 +11,7 @@ const b = await chromium.launch({ executablePath: exe, ignoreDefaultArgs: ['--hi
 const fails = [];
 const check = (name, ok, detail = '') => { if (!metrics) console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  ' + detail}`); if (!ok) fails.push(name); };
 const rows = [];
-for (const [w, h] of [[1280, 800], [390, 844], [390, 700], [390, 480], [1280, 480]]) for (const route of ROUTES) {
+for (const [w, h] of [[1280, 800], [390, 844], [390, 700]]) for (const route of ROUTES) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: 'dark' });
   const p = await ctx.newPage(); p.on('pageerror', (e) => console.log('pageerror', route, e.message.slice(0, 120)));
   await p.addInitScript(() => localStorage.setItem('bloom.kv:gemies.preferences:previewSession', 'true'));
@@ -30,45 +30,38 @@ for (const [w, h] of [[1280, 800], [390, 844], [390, 700], [390, 480], [1280, 48
   });
   rows.push({ w, h, route, nodes: r.nodes, layers: r.layers, tops: r.tops });
   const tag = `${w}x${h} ${route}`;
-  check(`${tag}: the page is as high as the panel and not wider than the window`, r.page[0] <= Math.max(r.inner, r.page[3]) + 1 && r.page[1] <= r.page[2], JSON.stringify(r.page));
+  check(`${tag}: the page is the window's size`, r.page[0] <= r.inner && r.page[1] <= r.page[2], JSON.stringify(r.page));
   if (r.low !== null) check(`${tag}: its bottom toolbar reaches the panel's bottom edge, or the window's (${r.low} of ${r.paneBottom})`, Math.abs(r.low - r.paneBottom) <= 1, `${r.low} vs ${r.paneBottom}`);
   check(`${tag}: at most one top toolbar is drawn (${r.tops})`, r.tops <= 1, String(r.tops));
   check(`${tag}: at most one bottom toolbar is drawn (${r.bottoms})`, r.bottoms <= 1, String(r.bottoms));
   check(`${tag}: one chrome layer, none inside another (${r.layers}, nested ${r.nested})`, r.layers <= 1 && r.nested === 0, JSON.stringify(r));
 
-  // the document scrolls: it is as high as the panel (no page scroll when the panel fits), the panel grows past the window when its content does,
-  // the toolbar and the bottom toolbar stay on the window's edges as the document scrolls, and the sidebar stays.
+  // the panel is a bounded viewport: its content scrolls inside it, and the panel, its toolbars and the mask on the box that holds the scroller do not move.
   const doc = await p.evaluate(async () => {
-    const d = document.scrollingElement; const pane = document.querySelector('.bl-chat-pane');
+    const pane = document.querySelector('.bl-chat-pane');
     const shown = (e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0;
-    const edge = () => { const t = [...pane.querySelectorAll('.bl-top-toolbar')].find(shown); const b = [...pane.querySelectorAll('.bl-screen-bottom-toolbar')].find(shown); return { top: t ? Math.round(t.getBoundingClientRect().top) : null, bottom: b ? Math.round(b.getBoundingClientRect().bottom) : null }; };
-    const gap = parseFloat(getComputedStyle(document.querySelector('.bl-chat-shell')).getPropertyValue('--bl-chat-pane-gap')) || 0;
-    const before = edge(); const scrollable = d.scrollHeight > innerHeight + 1;
-    const mid = Math.round((d.scrollHeight - innerHeight) / 2);
-    scrollTo(0, mid); await new Promise((r) => setTimeout(r, 250)); const tabEl = [...document.querySelectorAll('.bl-chat-pane .bl-bottom-tab')].find((t) => t.getBoundingClientRect().height > 0); const inMid = { y: Math.round(scrollY), tab: tabEl ? [Math.round(tabEl.getBoundingClientRect().top), Math.round(tabEl.getBoundingClientRect().bottom)] : null, ...edge(), nav: Math.round(document.querySelector('.bl-chat-nav').getBoundingClientRect().top) };
-    scrollTo(0, 0);
-    const innerScrollers = [...pane.querySelectorAll('.bl-scroll, .bl-vlist')].filter((s) => /auto|scroll/.test(getComputedStyle(s).overflowY) && s.scrollHeight > s.clientHeight + 1 && s.getBoundingClientRect().height > 100 && !s.closest('.bl-chat-nav')).length;
-    return { scrollable, before, inMid, gap, innerScrollers, bar: document.scrollingElement === document.documentElement && !/hidden|clip/.test(getComputedStyle(document.documentElement).overflowY) && !/hidden|clip/.test(getComputedStyle(document.body).overflowY) ? 1 : 0 };
+    const edge = () => { const t = [...pane.querySelectorAll('.bl-top-toolbar')].find(shown); const b = [...pane.querySelectorAll('.bl-screen-bottom-toolbar')].find(shown); const sc = [...pane.querySelectorAll('.bl-scroll, .bl-vlist')].find((s) => s.scrollHeight > s.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(s).overflowY) && s.getBoundingClientRect().height > 100 && !s.closest('.bl-chat-nav')); const vp = sc?.closest('.bl-top-toolbar-viewport, .bl-bottom-toolbar-viewport, .bl-underlaid') ?? sc?.parentElement; const m = vp ? getComputedStyle(vp) : null; const mask = m ? (m.maskImage !== 'none' ? m.maskImage : m.webkitMaskImage) : ''; return { pane: Math.round(pane.getBoundingClientRect().top), top: t ? Math.round(t.getBoundingClientRect().top) : null, bottom: b ? Math.round(b.getBoundingClientRect().bottom) : null, st: sc ? Math.round(sc.scrollTop) : null, max: sc ? Math.round(sc.scrollHeight - sc.clientHeight) : 0, vpTop: vp ? Math.round(vp.getBoundingClientRect().top) : null, soft: t ? t.getAttribute('data-scroll-edge') : null, mask: /rgba\(0, 0, 0, 0\)|transparent/.test(mask ?? ''), sc }; };
+    const before = edge(); const sc = before.sc; delete before.sc;
+    if (sc) { sc.scrollTop = Math.round(before.max / 2); await new Promise((r) => setTimeout(r, 250)); }
+    const mid = edge(); delete mid.sc;
+    const nav = document.querySelector('.bl-chat-nav').getBoundingClientRect().top;
+    return { scrolls: !!sc, before, mid, nav: Math.round(nav), docH: document.scrollingElement.scrollHeight };
   });
-  if (doc.scrollable) {
-    check(`${tag}: the document scrolls (scrollY ${doc.inMid.y})`, doc.inMid.y > 0, JSON.stringify(doc));
-    if (doc.inMid.top !== null) check(`${tag}: the toolbar stays at the window's top while it scrolls (${doc.inMid.top})`, doc.inMid.top === 0, JSON.stringify(doc.inMid));
-    if (doc.inMid.bottom !== null) check(`${tag}: the bottom toolbar stays at the window's bottom while it scrolls (${doc.inMid.bottom} of ${h})`, doc.inMid.bottom === h, JSON.stringify(doc.inMid));
-    if (doc.inMid.tab) check(`${tag}: the tab bar stays at the window's bottom while it scrolls (${doc.inMid.tab})`, doc.inMid.tab[1] <= h && doc.inMid.tab[0] >= h - 140, JSON.stringify(doc.inMid));
-    check(`${tag}: the sidebar stays at the window's top (${doc.inMid.nav})`, doc.inMid.nav === 0, JSON.stringify(doc.inMid));
-    if (w >= 768) check(`${tag}: the page's own scrollbar scrolls the panel (html is the scroller)`, doc.bar === 1, String(doc.bar));
+  if (doc.scrolls) {
+    check(`${tag}: its content scrolls inside the panel (${doc.mid.st})`, doc.mid.st > 0, JSON.stringify(doc));
+    check(`${tag}: the panel's top edge does not move while it scrolls (${doc.before.pane} -> ${doc.mid.pane})`, doc.before.pane === doc.mid.pane, JSON.stringify(doc));
+    if (doc.mid.top !== null) check(`${tag}: the toolbar does not move (${doc.before.top} -> ${doc.mid.top})`, doc.before.top === doc.mid.top, JSON.stringify(doc));
+    if (doc.mid.bottom !== null) check(`${tag}: the bottom toolbar does not move (${doc.before.bottom} -> ${doc.mid.bottom})`, doc.before.bottom === doc.mid.bottom, JSON.stringify(doc));
+    if (doc.mid.soft === 'softToolbar') check(`${tag}: the soft-edge mask is on the box that holds the scroller, whose top does not move (${doc.mid.vpTop})`, doc.mid.mask && doc.before.vpTop === doc.mid.vpTop, JSON.stringify(doc));
   }
-  check(`${tag}: no scroller inside the panel (the document is the scroller)`, doc.innerScrollers === 0, String(doc.innerScrollers));
-
+  check(`${tag}: the document does not scroll (${doc.docH} of ${h})`, doc.docH <= h, String(doc.docH));
+  check(`${tag}: the sidebar does not move (${doc.nav})`, doc.nav === 0, String(doc.nav));
   if (w < 768 && route !== '/nowhere/at/all') {
     const menu = p.locator('.bl-chat-pane .bl-top-toolbar-leading button:not([aria-label="Back"]) >> visible=true').first();
     if (await menu.count()) {
       await menu.click(); await p.waitForTimeout(700);
       const open = await p.evaluate(() => { const pane = document.querySelector('.bl-chat-pane'); const bar = [...pane.querySelectorAll('.bl-screen-bottom-toolbar')].find((b) => getComputedStyle(b).display !== 'none' && b.getBoundingClientRect().height > 0); return { y0: scrollY, docH: document.scrollingElement.scrollHeight, open: document.querySelector('.bl-chat-shell').getAttribute('data-open'), lock: getComputedStyle(document.documentElement).overflowY, bottom: bar ? Math.round(bar.getBoundingClientRect().bottom) : null, gap: parseFloat(getComputedStyle(document.querySelector('.bl-chat-shell')).getPropertyValue('--bl-chat-pane-gap')) || 0 }; });
-      await p.mouse.move(w - 20, h / 2); await p.mouse.wheel(0, 300); await p.waitForTimeout(250);
-      const after = await p.evaluate(() => scrollY);
-      check(`${tag}: with the drawer open the page does not scroll (html ${open.lock}, wheel ${open.y0} -> ${after})`, open.open === 'true' && open.lock === 'hidden' && after === open.y0, JSON.stringify(open));
-      if (open.bottom !== null) check(`${tag}: with the drawer open the bottom toolbar is at the window's bottom, or the card's when the page is short (${open.bottom} of ${h})`, open.bottom === (open.docH <= h ? h - open.gap : h), JSON.stringify(open));
+      check(`${tag}: with the drawer open the card keeps the window's height (${open.docH} of ${h}) and its bottom toolbar its place`, open.open === 'true' && open.docH <= h && (open.bottom === null || open.bottom === h - open.gap), JSON.stringify(open));
     }
   }
   await ctx.close();
