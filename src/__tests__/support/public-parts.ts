@@ -62,7 +62,7 @@ function entrypoints(root: string, platform: 'native' | 'web'): Entry[] {
         const stem = name.replace(/\.tsx?$/, '.ts');
         if (!stem.startsWith(before!) || !stem.endsWith(after!)) continue;
         const replacement = stem.slice(before!.length, stem.length - after!.length);
-        entries.push({ route: route.replace('*', replacement), file: join(directory, name) });
+        entries.push({ route: route.split('*').join(replacement), file: join(directory, name) });
       }
     } else {
       const file = sourceFile(absolute);

@@ -21,7 +21,7 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, extname, join } from 'node:path';
+import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decode } from '../../../scripts/visual-parity/png.mjs';
 
@@ -64,8 +64,14 @@ const types = {
 };
 const server = await new Promise((done) => {
   const s = createServer((request, response) => {
-    const path = join(dist, request.url === '/' ? 'index.html' : request.url.split('?')[0]);
-    if (!existsSync(path) || !statSync(path).isFile()) return response.writeHead(404).end();
+    // Only files under the build: a request path is resolved and must stay inside `dist`.
+    const root = resolve(dist);
+    const path = resolve(
+      root,
+      `.${request.url === '/' ? '/index.html' : request.url.split('?')[0]}`,
+    );
+    if (!path.startsWith(root + sep) || !existsSync(path) || !statSync(path).isFile())
+      return response.writeHead(404).end();
     response.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' });
     createReadStream(path).pipe(response);
   });
