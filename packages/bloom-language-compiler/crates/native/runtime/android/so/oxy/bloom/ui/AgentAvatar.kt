@@ -422,7 +422,7 @@ fun AgentAvatar(
 internal class AvatarShot(val loop: Boolean, val frame: BavFrame)
 
 /**
- * How many avatars move at once. Each animated frame is a fill of a few cut outlines, cheap on a phone's GPU, but a screen of
+ * How many avatars move at once. Each animated frame is a fill of a few clipped outlines, cheap on a phone's GPU, but a screen of
  * a hundred characters is not: past [Cap] the others keep their rest pose until one of these is out of view or still.
  * First asked, first served, so what was moving keeps moving.
  */
