@@ -216,11 +216,13 @@ test("`.scrollEdge(.softToolbar)` fades the content over the 56px above each too
     'utf8',
   ) as string;
   const top = css.slice(
-    css.indexOf('[data-scroll-edge="softToolbar"]\n  )\n  > .bl-top-toolbar-viewport {'),
+    css.indexOf(
+      '.bl-top-toolbar-screen.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])\n  > .bl-top-toolbar-viewport {',
+    ),
   );
   const topBlock = top.slice(0, top.indexOf('\n}\n'));
   expect(topBlock).toContain('--bl-soft-from: max(0px, calc(var(--bl-reading-top, 0px) - 56px))');
-  const stops = [...topBlock.matchAll(/rgba\(0, 0, 0, ([0-9.]+)\) /g)].map((m) => Number(m[1]));
+  const stops = [...topBlock.matchAll(/rgba\(0, 0, 0, ([0-9.]+)\)/g)].map((m) => Number(m[1]));
   expect(stops).toHaveLength(17);
   expect(stops[0]).toBe(0);
   expect(stops[16]).toBe(1);
