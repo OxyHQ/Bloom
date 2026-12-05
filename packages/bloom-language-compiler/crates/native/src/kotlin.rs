@@ -7100,6 +7100,8 @@ impl<'a> Emitter<'a> {
                     ("frame", Some(_)) => "length",
                     ("corner", None) if i == 1 => "cornerSide",
                     ("corner", _) => "corner",
+                    // `.aliaLight(.xl, busy)`: the outline's corner, then whether the light rests.
+                    ("aliaLight", None) if i == 0 => "corner",
                     ("padding" | "margin", _) => "spacing",
                     ("background", _) => "background",
                     ("rotation", _) => "rotation",

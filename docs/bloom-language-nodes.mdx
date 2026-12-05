@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (443), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (444), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 The root, `@oxy.so/bloom-language`, holds the language's views, modifiers and values; each family of nodes is an entry of its own (`@oxy.so/bloom-language/<family>`), so an app's bundle carries only the families it imports. Each node names the module it is imported from.
 
@@ -418,6 +418,7 @@ This page is generated from `packages/bloom-language/spec/language.json` and the
 | [lockup](#lockup) | `Lockup` | `@oxy.so/bloom-language/lockup` |
 | [lockupSkeleton](#lockupskeleton) | `LockupSkeleton` | `@oxy.so/bloom-language/lockup` |
 | [ambientPhoto](#ambientphoto) | `AmbientPhoto` | `@oxy.so/bloom-language/ambient-photo` |
+| [ambientField](#ambientfield) | `AmbientField` |  |
 | [calendarView](#calendarview) | `CalendarView` | `@oxy.so/bloom-language/calendar` |
 | [calendarViewHeader](#calendarviewheader) | `CalendarViewHeader` | `@oxy.so/bloom-language/calendar` |
 | [calendarViewMonthGrid](#calendarviewmonthgrid) | `CalendarViewMonthGrid` | `@oxy.so/bloom-language/calendar` |
@@ -1056,6 +1057,9 @@ Modifiers:
 - [`.inPage()`](bloom-language-modifiers.mdx#inpage) `(value?: boolean)`: Bloom's `TopToolbar` on iOS too, even in a native stack (no system bar).
 - [`.safeArea()`](bloom-language-modifiers.mdx#safearea) `(value?: boolean)`: Pads its top by the safe-area inset (Bloom's default: on native, not on the web).
 - [`.titleAlign()`](bloom-language-modifiers.mdx#titlealign) `(value: TitleAlign)`: The title after the back button (`start`, the default) or centred on the bar.
+- [`.titleVisual()`](bloom-language-modifiers.mdx#titlevisual) `(...value: Child[])`: An avatar or a cluster of them, drawn with the label: beside it, or above it with `titleLayout('stacked')`.
+- [`.titleLayout()`](bloom-language-modifiers.mdx#titlelayout) `(value: TitleLayout)`: The visual beside the label (`inline`, the default) or above it (`stacked`, which top-aligns the side controls).
+- [`.titleAppearance()`](bloom-language-modifiers.mdx#titleappearance) `(value: TitleAppearance)`: The label as `plain` text or in a glass `capsule`, which a centred stacked visual overlaps.
 - [`.search()`](bloom-language-modifiers.mdx#search) `(value: Child)`: The top toolbar allocates the row when a collapsible search opens.
 - [`.accessory()`](bloom-language-modifiers.mdx#accessory) `(value: Child)`
 - [`.tone()`](bloom-language-modifiers.mdx#tone) `(value: TopToolbarTone)`: `onImage`: light title and text over media.
@@ -6858,6 +6862,16 @@ And every universal modifier.
 Imported from `@oxy.so/bloom-language/ambient-photo`.
 
 Takes the universal modifiers.
+
+### `ambientField`
+
+- `AmbientField(…)`
+
+Modifiers:
+
+- [`.paused()`](bloom-language-modifiers.mdx#paused)
+
+And every universal modifier.
 
 ### `calendarView`
 

@@ -498,6 +498,11 @@ impl Emitter<'_> {
     }
 
     fn modifier(&mut self, name: &Ident, call: &Call, span: Span, indent: usize, own: bool) -> String {
+        // Alia's light is drawn by the Kotlin and DOM backends; SwiftUI has no light to give the view yet (B0960,
+        // not a modifier the runtime lacks, which would not compile).
+        if name.name == "aliaLight" && !own {
+            return self.unsupported(span, "`.aliaLight` (Alia's light is not drawn on SwiftUI yet)");
+        }
         if name.name == "bottomToolbar" && !own && call.args.len() < 2 {
             let bar = if let Some(content) = &call.trailing {
                 self.view_closure(content, indent)

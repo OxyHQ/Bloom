@@ -1,0 +1,26 @@
+// Alia's light round a view: the spectrum that travels the edge of the "Ask Alia" button, and the composer's card.
+// `.aliaLight()` is a pill; a corner token names another outline; the second argument rests the light.
+public struct Launcher: View {
+  var body: some View {
+    Button("Ask Alia").onPress { }.aliaLight()
+  }
+}
+
+public struct Card: View {
+  let busy: Bool
+  var body: some View {
+    VStack(spacing: .sm) {
+      Text("Ask me")
+    }
+    .padding(.md)
+    .corner(.xl)
+    .aliaLight(.xl, busy)
+  }
+}
+
+public struct Composer: View {
+  @State var draft: String = ""
+  var body: some View {
+    ChatComposer($draft, { layout: "pill", expandOnFocus: true, onSend: { _ in } }).aliaLight(.xl)
+  }
+}

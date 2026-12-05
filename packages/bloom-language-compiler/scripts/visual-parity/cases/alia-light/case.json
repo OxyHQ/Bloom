@@ -1,0 +1,13 @@
+{
+  "name": "alia-light",
+  "description": "The design's \"Ask Alia\" button with Alia's light: `.aliaLight()` on a glass pill beside the round action, on the gemies preset in the dark scheme, the light at its resting frame. The reference is a frame of the Pixel recording `ask-alia-pixel.mp4` (0.6 s in), in which the light is on another part of its orbit and the toolbar is the app's own: the halo's reach and strength, not its position, are what the region compares.",
+  "widths": [390],
+  "height": 844,
+  "scheme": "dark",
+  "preset": "gemies",
+  "web": { "image": "ask-alia-reference.png", "scale": 1.846 },
+  "native": { "wait": 3000 },
+  "regions": [
+    { "name": "launcher", "x": 200, "y": 60, "w": 190, "h": 80 }
+  ]
+}
