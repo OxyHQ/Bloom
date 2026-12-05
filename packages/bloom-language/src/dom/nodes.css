@@ -1360,10 +1360,12 @@
 .bl-top-toolbar:not(
   [data-presentation="bar"],
   [data-presentation="navigation"],
-  [data-scroll-edge="none"]
+  [data-scroll-edge="none"],
+  [data-scroll-edge="softToolbar"]
 )::before,
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not(
-    [data-bottom-toolbar-scroll-edge="none"]
+    [data-bottom-toolbar-scroll-edge="none"],
+    [data-bottom-toolbar-scroll-edge="softToolbar"]
   )
   > .bl-screen-bottom-toolbar::before {
   content: "";
@@ -1380,7 +1382,8 @@
   isolation: isolate;
 }
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not(
-    [data-bottom-toolbar-scroll-edge="none"]
+    [data-bottom-toolbar-scroll-edge="none"],
+    [data-bottom-toolbar-scroll-edge="softToolbar"]
   )
   > .bl-screen-bottom-toolbar::before {
   inset: calc(-1 * var(--bl-reading-transition)) 0 0;
@@ -4150,6 +4153,95 @@ body:has(> #root > .bl-chat-shell) {
     > .bl-bottom-toolbar-viewport {
     --bl-foreground-bottom-mask: linear-gradient(#000, #000);
   }
+}
+
+/* `.scrollEdge(.softToolbar)`: the content fades into the page over the 56px above the toolbar's foot (Kotlin's `SOFT_EDGE_TOOLBAR`): clear
+   from the window's edge to there, whole at the foot, on the same 17-stop smoothstep as `.soft`, and it holds for a fine pointer as for a touch
+   (it follows the toolbar, not the safe area), so a docked sidebar fades under its header and its footer. The toolbar paints no fill, line or
+   blur; the list starts and ends clear of it (its padding is the toolbar's height). The bottom is the top mirrored, from the bottom toolbar's top. */
+.bl-top-toolbar-screen.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:has(
+    > .bl-top-toolbar[data-scroll-edge="softToolbar"]
+  )
+  > .bl-top-toolbar-viewport {
+  --bl-soft-from: max(0px, calc(var(--bl-reading-top, 0px) - 56px));
+  --bl-soft-to: var(--bl-reading-top, 0px);
+  --bl-foreground-top-mask: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) var(--bl-soft-from),
+      rgba(0, 0, 0, 0.0112) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.0625),
+      rgba(0, 0, 0, 0.043) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.125),
+      rgba(0, 0, 0, 0.0923) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.1875),
+      rgba(0, 0, 0, 0.1562) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.25),
+      rgba(0, 0, 0, 0.2319) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.3125),
+      rgba(0, 0, 0, 0.3164) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.375),
+      rgba(0, 0, 0, 0.4067) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.4375),
+      rgba(0, 0, 0, 0.5) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5),
+      rgba(0, 0, 0, 0.5933) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5625),
+      rgba(0, 0, 0, 0.6836) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.625),
+      rgba(0, 0, 0, 0.7681) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.6875),
+      rgba(0, 0, 0, 0.8438) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.75),
+      rgba(0, 0, 0, 0.9077) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.8125),
+      rgba(0, 0, 0, 0.957) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.875),
+      rgba(0, 0, 0, 0.9888) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.9375),
+      rgba(0, 0, 0, 1) var(--bl-soft-to)
+    );
+}
+.bl-bottom-toolbar-screen.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"]
+  > .bl-bottom-toolbar-viewport {
+  --bl-soft-from: max(0px, calc(var(--bl-reading-bottom, 0px) - 56px));
+  --bl-soft-to: var(--bl-reading-bottom, 0px);
+  --bl-foreground-bottom-mask: linear-gradient(
+      to top,
+      rgba(0, 0, 0, 0) var(--bl-soft-from),
+      rgba(0, 0, 0, 0.0112) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.0625),
+      rgba(0, 0, 0, 0.043) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.125),
+      rgba(0, 0, 0, 0.0923) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.1875),
+      rgba(0, 0, 0, 0.1562) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.25),
+      rgba(0, 0, 0, 0.2319) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.3125),
+      rgba(0, 0, 0, 0.3164) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.375),
+      rgba(0, 0, 0, 0.4067) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.4375),
+      rgba(0, 0, 0, 0.5) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5),
+      rgba(0, 0, 0, 0.5933) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5625),
+      rgba(0, 0, 0, 0.6836) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.625),
+      rgba(0, 0, 0, 0.7681) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.6875),
+      rgba(0, 0, 0, 0.8438) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.75),
+      rgba(0, 0, 0, 0.9077) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.8125),
+      rgba(0, 0, 0, 0.957) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.875),
+      rgba(0, 0, 0, 0.9888) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.9375),
+      rgba(0, 0, 0, 1) var(--bl-soft-to)
+    );
+}
+.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+  > .bl-top-toolbar-viewport
+  > :is(.bl-scroll, .bl-vlist),
+.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+  > .bl-top-toolbar-viewport
+  > .bl-underlaid
+  > :is(.bl-scroll, .bl-vlist),
+.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+  > .bl-top-toolbar-viewport
+  > .bl-bottom-toolbar-screen
+  > .bl-bottom-toolbar-viewport
+  > :is(.bl-scroll, .bl-vlist) {
+  box-sizing: border-box;
+  padding-block-start: var(--bl-reading-top, 0px);
+  scroll-padding-block-start: var(--bl-reading-top, 0px);
+}
+.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"]
+  > .bl-bottom-toolbar-viewport
+  > .bl-scroll,
+.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"]
+  > .bl-bottom-toolbar-viewport
+  > .bl-underlaid
+  > .bl-scroll,
+.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"]
+  > .bl-bottom-toolbar-viewport
+  > .bl-top-toolbar-screen
+  > .bl-top-toolbar-viewport
+  > .bl-scroll {
+  box-sizing: border-box;
+  padding-block-end: var(--bl-reading-bottom, 0px);
+  scroll-padding-block-end: var(--bl-reading-bottom, 0px);
 }
 
 /*needs:bl-composer-tiles*/
