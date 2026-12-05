@@ -84,7 +84,7 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
   # http-stream: the standard library's HTTP (with the JSON it calls) beside its externs (HttpExterns.kt),
   # against a local server that writes its body slowly (the harness starts it).
   if [ "$dir" = http-stream ]; then
-    std=(--std HTTP); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/LoggerExterns.kt" "$STD/ConcurrencyExterns.kt" "$STD/HttpExterns.kt")
+    std=(--std HTTP); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/LoggerExterns.kt" "$STD/ConcurrencyExterns.kt" "$STD/Files.kt" "$STD/HttpExterns.kt")
     stubs=JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,MathStubs,CodableStubs
   fi
   # websocket: the standard library's WebSocket beside its externs (WebSocketExterns.kt, over OkHttp, whose jars the harness

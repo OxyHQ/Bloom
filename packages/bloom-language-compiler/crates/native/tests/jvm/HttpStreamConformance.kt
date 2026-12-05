@@ -5,6 +5,8 @@
 import bloom.httpjvm.streams.failure
 import bloom.httpjvm.streams.readChunks
 import bloom.httpjvm.streams.readLines
+import bloom.httpjvm.streams.uploadFailure
+import bloom.httpjvm.streams.uploaded
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
@@ -57,6 +59,39 @@ fun main() {
     exchange.sendResponseHeaders(404, body.size.toLong())
     exchange.responseBody.use { it.write(body) }
   }
+  // /upload: what a multipart request carried, answered back as text (the headers and fields it held, the file part's name and its bytes' size).
+  val uploads = mutableListOf<Map<String, String>>()
+  server.createContext("/upload") { exchange ->
+    val type = exchange.requestHeaders.getFirst("Content-Type") ?: ""
+    val body = exchange.requestBody.readBytes()
+    val boundary = "--" + type.substringAfter("boundary=")
+    val text = String(body, Charsets.ISO_8859_1)
+    val parts = text.split(boundary).filter { it.contains("Content-Disposition") }
+    val held = mutableMapOf("method" to exchange.requestMethod, "auth" to (exchange.requestHeaders.getFirst("Authorization") ?: ""),
+      "multipart" to type.startsWith("multipart/form-data; boundary=").toString())
+    for (part in parts) {
+      val head = part.substringBefore("\r\n\r\n")
+      val data = part.substringAfter("\r\n\r\n").removeSuffix("\r\n")
+      val name = Regex("name=\"([^\"]*)\"").find(head)?.groupValues?.get(1) ?: continue
+      if (head.contains("filename=")) {
+        held["file"] = name
+        held["filename"] = Regex("filename=\"([^\"]*)\"").find(head)!!.groupValues[1]
+        held["filetype"] = Regex("Content-Type: ([^\r\n]*)").find(head)!!.groupValues[1]
+        held["filebytes"] = data.length.toString()
+        held["filehead"] = data.take(4)
+      } else held["field:$name"] = data
+    }
+    uploads.add(held)
+    val reply = "ok ${held["file"]} ${held["filename"]} ${held["filebytes"]}".toByteArray()
+    exchange.sendResponseHeaders(200, reply.size.toLong())
+    exchange.responseBody.use { it.write(reply) }
+  }
+  server.createContext("/refuse") { exchange ->
+    exchange.requestBody.readBytes()
+    val body = "too big".toByteArray()
+    exchange.sendResponseHeaders(413, body.size.toLong())
+    exchange.responseBody.use { it.write(body) }
+  }
   // Never ends: the client has to be the one that leaves.
   server.createContext("/endless") { exchange ->
     exchange.sendResponseHeaders(200, 0)
@@ -86,6 +121,25 @@ fun main() {
     check("lines across chunks", lines, listOf("a: 1", "b: 2", "", "c: 3"))
     // 3. A status outside 200-299 is an HTTPError with its body whole, and no chunk.
     check("an error status and body", failure(base, "missing"), "404 {\"error\":\"nope\"}")
+    // 5. An upload: the fields, the headers, the file part with its name and type, its bytes whole, and the progress up to 1.
+    val file = java.io.File.createTempFile("bloom-upload", ".m4a")
+    val content = ByteArray(100_000) { (it % 251).toByte() }
+    content[0] = 'f'.code.toByte(); content[1] = 't'.code.toByte(); content[2] = 'y'.code.toByte(); content[3] = 'p'.code.toByte()
+    file.writeBytes(content)
+    val shares = mutableListOf<Double>()
+    check("an upload's reply", uploaded(base, "upload", file.toURI().toString()) { shares.add(it) }, "200 ok file dictation.m4a 100000")
+    val held = uploads.last()
+    check("an upload is a POST", held["method"], "POST")
+    check("an upload is multipart/form-data", held["multipart"], "true")
+    check("an upload carries the client's headers", held["auth"], "Bearer abc")
+    check("an upload carries the text fields", held["field:language"], "es")
+    check("an upload's file part has its name and type", listOf(held["filename"], held["filetype"]), listOf("dictation.m4a", "audio/mp4"))
+    check("an upload's file part is the file's bytes whole", listOf(held["filebytes"], held["filehead"]), listOf("100000", "ftyp"))
+    check("the progress runs from 0 to 1 and never goes back", shares.first() == 0.0 && shares.last() == 1.0 && shares.zipWithNext().all { it.first <= it.second }, true)
+    check("the progress is heard in steps while the file goes", shares.size >= 4, true)
+    check("an upload refused has the status and body", uploadFailure(base, "refuse", file.toURI().toString()), "413 too big")
+    check("a file that is not there fails", uploadFailure(base, "upload", file.toURI().toString().replace(".m4a", ".nowhere")).startsWith("other"), true)
+    file.delete()
     // 4. Cancelling the call closes the connection, and the server sees the client leave.
     val signal = TaskSignal()
     val seen = CountDownLatch(1)

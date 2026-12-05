@@ -370,6 +370,18 @@ only for an app that records; `AudioExterns.kt` and `PermissionsExterns.kt` link
 (its levels are 0): the stream's rate and the clip are checked, not the amplitude; the amplitude's maths is `levelOfAmplitude` and `levelOfSamples` (the second is tested). Not here: the upload of the clip
 (`HTTPClient` has no multipart).
 
+### `HTTPClient.upload`: a local file as `multipart/form-data` (2026-12-05)
+
+Dictation sends the recording to `POST /v1/audio/transcriptions` as multipart (`file` and the language, a Bearer header), and `HTTPClient` sent only text and JSON.
+`client.upload(.post, "v1/audio/transcriptions", file: clip.url, name: clip.name, field: "file", mimeType: clip.mimeType, fields: ["language": "es"], onProgress: { share in … },
+cancellation: signal)` sends the text fields and the file (a `file:`, `content:` or `blob:` URL a picker, the camera or `AudioRecorder` gave) as one form, with the client's headers (its own
+`content-type` is the multipart's, boundary and all), and throws an `HTTPError` unless the status is 200 to 299. `onProgress` hears the share of the file sent, 0 to 1. The file is streamed, not held whole: Android
+writes the form through `HttpURLConnection` in chunked mode from a stream of the file (`BloomFiles` opens a `content:` URL through the content resolver; a `file:` one needs nothing), and the web reads a `blob:` URL and
+sends a `FormData` over `XMLHttpRequest`, whose upload events are the progress `fetch` has none of. A cancelled call (or an aborted signal, or the `.task` that leaves) stops it. Checked on the JVM
+with a real socket (`PROGRAM=http-stream scripts/jvm-programs.sh`: POST, `multipart/form-data` with a boundary, the client's `Authorization`, the field `language`, the file part's name and type, its 100000
+bytes whole, the progress from 0 to 1 in steps and never back, a refusal with its status and body, a file that is not there) and by jest (`stdlib-http-upload.test.ts`: the form, the headers, the progress, the abort,
+the network error and the timeout). Not run on an emulator: the generated Android app blocks cleartext HTTP, so a test server on the host cannot be reached from it, and the Android code is the same file the JVM harness runs.
+
 ### The gap between the composer and the keyboard (2026-12-05)
 
 `.bottomToolbar(view, { placement: "overlay", keyboard: "follow", keyboardGap: 8 })`: a bar that follows the keyboard keeps

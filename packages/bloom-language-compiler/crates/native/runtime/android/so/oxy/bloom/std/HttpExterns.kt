@@ -122,6 +122,91 @@ internal suspend fun requestStream(
   }
 }
 
+/** A file's bytes for an upload: a `file:` URL's, else the host's opener (`content:`). */
+private fun openForUpload(url: String): java.io.InputStream? =
+  if (url.startsWith("file:")) java.io.File(URI(url)).inputStream() else BloomFiles.contentOpener?.invoke(url)
+
+private fun lengthForUpload(url: String): Long = if (url.startsWith("file:")) java.io.File(URI(url)).length() else -1L
+
+/** A form field's or a file name's characters that would end its quotes or its line. */
+private fun quoted(text: String): String = text.replace("\"", "%22").replace("\r", "").replace("\n", "")
+
+/**
+ * `HTTPClient.upload`: one `multipart/form-data` request, the text fields then the file streamed from [fileURL] (never held whole) with the share
+ * sent reported to [onProgress]; a cancelled call closes the connection and an aborted [signal] stops it between writes. The status and body are
+ * read as [request]'s are.
+ */
+internal suspend fun requestUpload(
+  method: String,
+  url: String,
+  headers: Map<String, String>,
+  fields: Map<String, String>,
+  fileField: String,
+  fileURL: String,
+  fileName: String,
+  mimeType: String,
+  signal: TaskSignal?,
+  timeoutMs: Double,
+  onProgress: (Double) -> Unit,
+): HTTPReply = withContext(Dispatchers.IO) {
+  BloomHttp.intercept?.invoke(method, url, null)?.let { return@withContext it }
+  val input = openForUpload(fileURL) ?: throw java.io.FileNotFoundException(fileURL)
+  val total = lengthForUpload(fileURL)
+  val boundary = "----bloom" + java.util.UUID.randomUUID().toString().replace("-", "")
+  val connection = URI(url).toURL().openConnection() as HttpURLConnection
+  val closing = coroutineContext.job.invokeOnCompletion { connection.disconnect() }
+  try {
+    connection.requestMethod = method
+    connection.instanceFollowRedirects = true
+    if (timeoutMs > 0) {
+      connection.connectTimeout = timeoutMs.toInt()
+      connection.readTimeout = timeoutMs.toInt()
+    }
+    for ((name, value) in headers) if (!name.equals("content-type", ignoreCase = true)) connection.setRequestProperty(name, value)
+    connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+    connection.doOutput = true
+    connection.setChunkedStreamingMode(16 * 1024)
+    connection.outputStream.use { out ->
+      for ((name, value) in fields) {
+        out.write("--$boundary\r\nContent-Disposition: form-data; name=\"${quoted(name)}\"\r\n\r\n".toByteArray(Charsets.UTF_8))
+        out.write(value.toByteArray(Charsets.UTF_8))
+        out.write("\r\n".toByteArray(Charsets.UTF_8))
+      }
+      out.write(
+        ("--$boundary\r\nContent-Disposition: form-data; name=\"${quoted(fileField)}\"; filename=\"${quoted(fileName)}\"\r\n" +
+          "Content-Type: $mimeType\r\n\r\n").toByteArray(Charsets.UTF_8),
+      )
+      onProgress(0.0)
+      val buffer = ByteArray(16 * 1024)
+      var sent = 0L
+      input.use {
+        while (true) {
+          coroutineContext.ensureActive()
+          if (signal?.aborted == true) throw CancellationException("cancelled")
+          val read = it.read(buffer)
+          if (read < 0) break
+          out.write(buffer, 0, read)
+          sent += read
+          if (total > 0) onProgress((sent.toDouble() / total).coerceAtMost(1.0))
+        }
+      }
+      out.write("\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8))
+    }
+    onProgress(1.0)
+    val status = connection.responseCode
+    val stream = if (status in 200..399) connection.inputStream else connection.errorStream
+    val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+    val out = LinkedHashMap<String, String>()
+    for ((name, values) in connection.headerFields) {
+      if (name != null) out[name.lowercase()] = values.joinToString(", ")
+    }
+    HTTPReply(status.toLong(), text, out)
+  } finally {
+    closing.dispose()
+    connection.disconnect()
+  }
+}
+
 /** The `HTTPError` an error is (`as? HTTPError`, `catch let e as HTTPError`), or `null`. */
 internal fun httpErrorFrom(error: Throwable): HTTPError? = (error as? BloomError)?.value as? HTTPError
 

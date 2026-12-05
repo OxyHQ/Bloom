@@ -27,3 +27,32 @@ public func failure(_ base: String, _ path: String) async -> String {
     return "other"
   }
 }
+
+/// `HTTPClient.upload`: the status and the body of the server's answer, with the progress heard along the way.
+public func uploaded(_ base: String, _ path: String, _ file: String, _ onProgress: (Double) -> Void) async throws -> String {
+  let url = URL.parse(file) ?? fatal()
+  let response = try await client(base).adding(header: "Authorization", value: "Bearer abc").upload(
+    .post,
+    path,
+    file: url,
+    name: "dictation.m4a",
+    field: "file",
+    mimeType: "audio/mp4",
+    fields: ["language": "es"],
+    onProgress: onProgress,
+  )
+  return "\(response.status) \(response.text)"
+}
+
+/// What a failed upload threw: its status and body.
+public func uploadFailure(_ base: String, _ path: String, _ file: String) async -> String {
+  do {
+    let url = URL.parse(file) ?? fatal()
+    let _ = try await client(base).upload(.post, path, file: url)
+    return "no error"
+  } catch let failed as HTTPError {
+    return "\(failed.status) \(failed.body)"
+  } catch {
+    return "other"
+  }
+}
