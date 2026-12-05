@@ -181,6 +181,17 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/CameraExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/CameraExterns.kt"),
     ),
+    // Audio.bloom: the microphone (`MediaRecorder`), asked for through the same activity results.
+    (
+        "Audio",
+        "so/oxy/bloom/std/BloomResults.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/BloomResults.kt"),
+    ),
+    (
+        "Audio",
+        "so/oxy/bloom/std/AudioExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/AudioExterns.kt"),
+    ),
     // Dialogs.bloom's: the host's dialogs (`bloomDialogs`), which the app's host installs.
     (
         "Dialogs",
@@ -955,9 +966,17 @@ dependencies {{
     if camera {
         base.push("android.permission.CAMERA");
     }
+    // An app that records the microphone declares it, and that a device without one still installs it.
+    let microphone = compiles_std(program, "Audio");
+    if microphone {
+        base.push("android.permission.RECORD_AUDIO");
+    }
     let mut uses = bloom_lang::package::android_uses_permissions(&base, &app.permissions);
     if camera {
         uses.push_str("  <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n");
+    }
+    if microphone {
+        uses.push_str("  <uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\" />\n");
     }
     let queries = app.android_queries();
     write(
@@ -1033,7 +1052,7 @@ dependencies {{
         }
     }
     // What the activity is asked for (a permission, a picker) is registered as it is created.
-    let register_results = if ["Permissions", "Media", "Camera", "Documents"].iter().any(|m| compiles_std(program, m)) {
+    let register_results = if ["Permissions", "Media", "Camera", "Documents", "Audio"].iter().any(|m| compiles_std(program, m)) {
         "    so.oxy.bloom.std.BloomResults.register(this)\n"
     } else {
         ""

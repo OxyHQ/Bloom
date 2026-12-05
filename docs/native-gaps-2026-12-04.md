@@ -353,6 +353,23 @@ pitch (6 dp), its dot (3.5 dp) and its bar (2 dp wide, 4 to 30 dp high). Kotlin 
 removed, the capsule at rest, the placeholder centred (its middle 505 against the field's 487), recording replaces the field and the toolbar's capsule becomes the green pill, the wave is dots when quiet
 (9 px) and bars when loud (73 px), stop, cancel and send end it) and by `the_pill_draws_its_states_in_the_slots_the_options_name` and the `composer_states` golden.
 
+### The microphone: `AudioRecorder` (2026-12-05)
+
+The recording of the owner's captures could not be wired for real: the stdlib had no microphone. `AudioRecorder(onLevel: { level in … }, maxDuration: 300)` (Audio.bloom) has
+`start() async -> RecorderStart` (`.started`, `.denied`, `.blocked`, `.unavailable`: it asks `Permissions.request(.microphone)` first, so a blocked one is for
+`Permissions.openSettings()`), `stop() async -> RecordedAudio?` (`url`, `name`, `size`, `mimeType`, `durationMs`; none when it recorded nothing), `cancel()` and `isRecording`. `onLevel` is the voice's
+level, 0 to 1, about every 40 ms: dBFS over a -60 floor, the curve of Codex's dictation meter (`levelFromDbfs`), to append to the `levels` of `Composer`. It runs on the recorder's own thread
+(Android) or the event loop (the web). Android is `MediaRecorder` (AAC in MPEG-4, mono, 64 kbit/s, 44.1 kHz, in the app's cache: `audio/mp4`, an m4a; the level is `maxAmplitude`
+polled every 40 ms) and the build declares `RECORD_AUDIO` and a non-required microphone feature only for an app that uses the module; the web is `getUserMedia`, `MediaRecorder` (Opus in WebM,
+`audio/mp4` on Safari) and an `AnalyserNode` (the RMS of the samples). A recording ends by itself at `maxDuration` (five minutes, as Codex's dictation). What Codex's RN does with the clip (read in
+`useDictation.ts`): nothing is recognized on the device; the clip (m4a, `audio/mp4`) goes to `POST /v1/audio/transcriptions` of the Gemies API as multipart (`file`, the language) with the Oxy
+session's Bearer token, and the text arrives once, after the stop. Checked on an emulator (`scripts/audio-recorder-device.mjs`, `tests/audio-recorder`, microphone granted by `pm grant`): it records
+two seconds and stops; 48 levels in two seconds (about 24 a second); the clip is `REC_….m4a`, `audio/mp4`, 30 KB, 2002 ms, an MPEG-4 file (its `ftyp` box); by jest
+(`stdlib-audio-recorder.test.ts`: the level maths, the web's recording with its level stream and clip, the five-minute stop, no microphone, cancel) and `android_std_modules` (RECORD_AUDIO and the feature
+only for an app that records; `AudioExterns.kt` and `PermissionsExterns.kt` linked). **Not checked: the height of the levels with a real voice.** This emulator runs with `-no-audio`, so its microphone is silent
+(its levels are 0): the stream's rate and the clip are checked, not the amplitude; the amplitude's maths is `levelOfAmplitude` and `levelOfSamples` (the second is tested). Not here: the upload of the clip
+(`HTTPClient` has no multipart).
+
 ### The gap between the composer and the keyboard (2026-12-05)
 
 `.bottomToolbar(view, { placement: "overlay", keyboard: "follow", keyboardGap: 8 })`: a bar that follows the keyboard keeps

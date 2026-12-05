@@ -1,0 +1,33 @@
+// The microphone: start, hear the level, stop for an m4a file (`scripts/audio-recorder-device.mjs`).
+public struct App: View {
+  @State private var note = "idle"
+  @State private var heard = 0
+  @State private var loudest = 0.0
+  @State private var clip = "none"
+  public var body: some View {
+    VStack(spacing: .sm) {
+      Button("Record").onPress {
+        Task {
+          let counter = AudioRecorder(onLevel: { level in
+            heard = heard + 1
+            if level > loudest { loudest = level }
+          })
+          let started = await counter.start()
+          note = started == .started ? "recording" : "not started"
+          if started == .started {
+            try? await sleep(for: .seconds(2))
+            if let result = await counter.stop() {
+              clip = "\(result.name) \(result.mimeType) \(result.size ?? 0) \(result.durationMs) \(result.url.absoluteString)"
+              note = "stopped"
+            } else {
+              note = "no clip"
+            }
+          }
+        }
+      }
+      Text("Note: \(note)").label("note")
+      Text("Levels: \(heard)").label("levels")
+      Text("Clip: \(clip)").label("clip")
+    }.padding(.top, "120").padding(.horizontal, .md)
+  }
+}

@@ -39,6 +39,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Permissions.bloom", include_str!("../../../stdlib/Bloom/Permissions.bloom")),
     ("Media.bloom", include_str!("../../../stdlib/Bloom/Media.bloom")),
     ("Camera.bloom", include_str!("../../../stdlib/Bloom/Camera.bloom")),
+    ("Audio.bloom", include_str!("../../../stdlib/Bloom/Audio.bloom")),
     ("Regex.bloom", include_str!("../../../stdlib/Bloom/Regex.bloom")),
     ("Logger.bloom", include_str!("../../../stdlib/Bloom/Logger.bloom")),
     ("Localization.bloom", include_str!("../../../stdlib/Bloom/Localization.bloom")),
@@ -60,6 +61,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("permission-prompts.ts", include_str!("../../../stdlib/Bloom/permission-prompts.ts")),
     ("photo-picker.ts", include_str!("../../../stdlib/Bloom/photo-picker.ts")),
     ("camera-surface.ts", include_str!("../../../stdlib/Bloom/camera-surface.ts")),
+    // `AudioRecorder` on the web: `getUserMedia`, `MediaRecorder` and an analyser for the level (no React).
+    ("audio-recorder.ts", include_str!("../../../stdlib/Bloom/audio-recorder.ts")),
     // What reaches React or the native modules, each its own file, imported by the one
     // standard library file that needs it.
     ("locale-hook.ts", include_str!("../../../stdlib/Bloom/locale-hook.ts")),

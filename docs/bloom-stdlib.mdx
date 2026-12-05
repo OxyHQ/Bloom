@@ -1544,6 +1544,61 @@ The live preview of a `CameraController`, filling its frame cropped.
 - `let camera: CameraController`
 - `var body: some View`
 
+## Audio
+
+Bloom (media): the microphone, recorded to a file the app owns, with the level of the voice as it goes.
+
+```swift
+@State private var levels: [Double] = []
+let recorder = AudioRecorder(onLevel: { level in levels.append(level) })
+...
+switch await recorder.start() {
+case .started: recording = true
+case .blocked: await Permissions.openSettings()
+default: say("The microphone is not available")
+}
+...
+if let clip = await recorder.stop() { upload(clip.url) }     // clip.url is an .m4a (the web's, a .webm)
+recorder.cancel()                                           // stops and throws the clip away
+
+```
+
+`start` asks for the microphone's permission when the person can still be asked (`Permissions.request(.microphone)`);
+the build declares RECORD_AUDIO and a non-required microphone feature in the manifest of an app that uses this module.
+`onLevel` is the voice's level, 0 (silence) to 1, about 25 times a second: dBFS over a -60 floor, as Codex's dictation meter reads
+it (`levelFromDbfs`), for the wave of `Composer(levels:)`. It runs on the recorder's own thread (Android) or the event loop (the
+web), as `WebSocket`'s closures do, so an app appends to its `@State` from it as it does from those.
+
+A clip is AAC in an MPEG-4 file on Android (`audio/mp4`, mono, 64 kbit/s: speech, which the Gemies API transcribes) and Opus in WebM
+on the web (`MediaRecorder`; Safari gives `audio/mp4`). A recording stops by itself at `maxDuration` (five minutes by default, as dictation's).
+
+### `typealias RecorderSession`
+
+The runtime's recorder.
+
+### `enum RecorderStart`
+
+How `start` ended.
+
+- `case started`: The microphone is recording.
+- `case denied`: The person said no, and can be asked again.
+- `case blocked`: The person said no for good: only the system's settings can allow it (`Permissions.openSettings()`).
+- `case unavailable`: There is no microphone, or it is in use.
+
+### `struct RecordedAudio: Equatable`
+
+A recording, as a file the app owns.
+
+- `let url: URL`: Where it is read from: a `file:` URL on Android, a `blob:` URL on the web.
+- `let name: String`: Its file name.
+- `let size: Int?`: Its size in bytes.
+- `let mimeType: String`: Its MIME type (`audio/mp4`, `audio/webm`).
+- `let durationMs: Int`: How long it lasts, in milliseconds.
+
+### `final class AudioRecorder`
+
+The microphone: `start` it, `stop` it for the clip.
+
 ## Regex
 
 Bloom: `Regex`, regular expressions (JS's syntax), in Swift's shape.
