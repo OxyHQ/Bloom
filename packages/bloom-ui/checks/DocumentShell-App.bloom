@@ -1,0 +1,21 @@
+import Bloom
+import AppShell
+
+/// One main panel in document mode: the page scrolls, the bottom bar is sticky at the window's foot.
+public struct App: View {
+  @State private var open = false
+  public var mainWidth: Double = 620.0
+  public var body: some View {
+    AppShell(
+      style: .centered,
+      main: VStack(alignment: .leading, spacing: .none) {
+        for i in 0..<80 {
+          Text("Row \(i)").frame(width: .full, height: .xl).background(.primary)
+        }
+      }
+      .frame(maxWidth: mainWidth),
+      bar: HStack(spacing: .lg) { Text("Tab Home"); Text("Tab Clips") }.padding(.md).background(.surface),
+      drawerOpen: $open
+    )
+  }
+}
