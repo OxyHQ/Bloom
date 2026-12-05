@@ -188,3 +188,30 @@ Kotlin and DOM `color:` were the character's own swatches (`violet` = `#a25bff`,
 (`AgentAvatar({ preset, accountColor: agent.color })`, an `AvatarGroup` member's field, `AgentAvatarSelection`, on Kotlin and in the DOM): a colour preset's key (`amber` is `yellow`),
 `#rrggbb` or `#rgb`; it wins over `bodyColor` and `color`; one that is no preset and no hex is no paint (the character's own applies, as `avatarCharacterInColor` leaves it). The tables are
 generated from `src/theme/color-presets.ts`. Device test: Luna painted by `accountColor: "sky"` is `#03a9f4`; jest: `violet` is the lifted `#7227c4`, not `#a25bff`.
+
+## 7. The header's cut found: a screen root's default top toolbar over the thread's own
+
+The app's captures (`shots/oracle/v82-group-*.png/.xml`) showed the group of the chat's header faded to nothing above y 278 px and dim below it, the thread's menu and
+"..." buttons gone, a Back button drawn and two full-width nodes `[0,0][1080,401]` and `[0,275][1080,401]`. Reproduced by building the real app (the
+`gemies-native` worktree's `packages/native` at `460ebfdb8`, with its oxy and SDK path dependencies, on `src-next`'s own runtime, in the preview session: the drawer's group, opened) and
+bisected there (underlay, the chat's `.scrollEdge`, the drawer's `.scrollEdge(.softToolbar)` and the composer's outer `.bottomToolbar` each removed in turn: none changed it); a log in `TopToolbar` showed **two top toolbars** when the chat opens:
+
+* `title=null floating=true edge=auto placement=inset progressive=true`: the screen root's default. The compiler wraps every screen root in `ScreenChrome(topToolbar = { TopToolbar(…) })`, and
+  `ChatScreen`'s root (a `ZStack` with `.navigationBarBackButtonHidden(exchange)`) is one: a back button and the progressive veil of the edge `auto`;
+* `title=Pepe + Mira + Luna edge=soft placement=overlay`: the thread's own, the `.topToolbar(TopToolbar(…))` on `ChatBody`'s list, in a `ScreenChrome` that is *inside* the root's content.
+
+The root's toolbar is drawn after its content, so its veil is over the thread's toolbar and its progressive edge fades everything its band covers (from 0 to 275 px clear, to 401 px whole): the group,
+the title's capsule's top, the menu and "...". The Back button, being the root's, was the one thing visible. `AvatarGroup` had nothing to do with it (the single gemie's `AgentAvatar` is
+inside the same band but its mark is smaller and its row's buttons are `Back` alone: it shows) and neither had my wrapper (the direct group faded the same).
+
+**Fix, in `Chrome.kt`:** a chrome with a top toolbar tells the chrome around it (`LocalInnerTopToolbar`, passed through a chrome with no toolbar of its own, as `ChatScreen`'s bottom-toolbar chrome is), and
+that outer chrome does not draw its default toolbar, its veil, its mask or its backdrop source: the inner toolbar speaks for the screen, and it shows its own Back button (a pushed screen's toolbar does).
+What the default toolbar reserved of room (the band the content starts below, the status inset) is kept as it was, so the thread's layout does not move: only the drawing steps aside. On the app's build, with
+this in `src-next`'s `Chrome.kt`: the group is whole (Pepe on top, Mira and Luna under), the menu, "..." and Back are there, "Today 11:00 AM" is where it was. In `tests/avatars-header` the chat is now the app's shape (a root `ZStack`
+with `.navigationBarBackButtonHidden(false)` around `ChatBody()` and its outer `.bottomToolbar`), and `scripts/avatars-header-device.mjs` fails without the fix (the group is not there: its colours are not found) and passes with it.
+`title-action-device.mjs` and `chrome-behind-device.mjs` still pass. Not checked: the other screens of the app that have this shape (any root with `.navigationBarBackButtonHidden` or `.title` around a view with its own `.topToolbar`) beyond the chat; they take the same path.
+
+**The DOM runtime's embedded copy** (`bloom test`, `bloom build web --renderer dom`) lacked `agent-avatar-account-colors.generated.ts`, the table `accountColor` reads (the baker's new output was in the tree and
+not in `dom_runtime.rs`'s `SOURCES`), so any package that draws an `AgentAvatar` failed with `Cannot find module './agent-avatar-account-colors.generated'`. Added; and `dom_runtime::every_module_the_embedded_runtime_imports_is_embedded`
+(every relative import of every embedded file is embedded: it fails without the entry) and the `bloomc` integration test `a_package_that_draws_an_agent_avatar_tests_and_builds_for_the_dom` (`bloom test` and
+`bloom build web --renderer dom` over a package that uses `AgentAvatar({ …, accountColor })` and an `AvatarGroup` member's `accountColor`).

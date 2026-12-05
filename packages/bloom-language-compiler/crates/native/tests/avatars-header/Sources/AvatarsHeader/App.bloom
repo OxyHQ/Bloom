@@ -31,6 +31,27 @@ struct HeaderVisual: View {
   }
 }
 
+// ChatScreen's shape: the screen root (a ZStack with `.navigationBarBackButtonHidden`, which makes the stack give it its own top toolbar: a back
+// button and a progressive veil) around the thread, whose own top toolbar (the title and its group) is inside it.
+public struct Chat: View {
+  public var body: some View {
+    ZStack {
+      ChatBody()
+      .bottomToolbar(
+      HStack(spacing: .sm) {
+        Text("Mensaje…").label("composer")
+        Spacer()
+      }
+      .padding(.horizontal, .md)
+      .frame(height: "5xl"),
+      { placement: "overlay", scrollEdge: "none", keyboard: "follow" },
+    )
+      .replacesBottomBar(false)
+    }
+    .navigationBarBackButtonHidden(false)
+  }
+}
+
 public struct Line: Identifiable {
   public let id: String
   public let text: String
@@ -49,9 +70,8 @@ struct Space80: View {
 }
 
 // The chat screen's chain, as Gemies' ChatThread writes it: a list with the toolbar over it, an overlay composer, a title that is one button.
-public struct Chat: View {
+struct ChatBody: View {
   @State private var opened = false
-  @State private var draft = ""
   public var body: some View {
     VirtualList(
       lines(),
@@ -73,14 +93,6 @@ public struct Chat: View {
         .toolbarLeading(Button(Icon(.menu)).shape(.circle).label("menu").onPress { opened = true })
         .toolbar(Button(Icon(.more)).shape(.circle).label("more").onPress { opened = true })
         .titleAction("Open the group") { opened = true },
-    )
-    .bottomToolbar(
-      HStack(spacing: .sm) {
-        Text("Mensaje…").label("composer")
-        Spacer()
-      }
-      .padding(.horizontal, .md)
-      .frame(height: "5xl"),
     )
     .background(.background)
   }
