@@ -188,3 +188,13 @@ fn a_video_is_drawn() {
         assert!(out.code.contains(part), "{part}: {}", out.code);
     }
 }
+
+/// A view whose props all have a default is drawn with `()`: its function takes `{}` when it is given nothing, never `undefined`
+/// (`Cannot read properties of undefined (reading 'showBorder')`).
+#[test]
+fn a_view_with_every_prop_defaulted_takes_nothing() {
+    let source = "struct Skeleton: View {\n  var showBorder: Bool = true\n  var body: some View { Text(\"x\") }\n}\n\npublic struct Sample: View {\n  public var body: some View { Skeleton() }\n}\n";
+    let out = build("defaults", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("props: SkeletonProps = {}"), "{}", out.code);
+}

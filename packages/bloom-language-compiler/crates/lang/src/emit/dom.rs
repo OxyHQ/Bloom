@@ -925,6 +925,9 @@ impl Emitter<'_> {
         let node = self.dom_import("Node");
         let param = if fields.is_empty() {
             format!("{props}: Record<string, never> = {{}}")
+        } else if fields.iter().all(|f| f.contains("?:")) {
+            // Every prop has a default: the view is drawn with `()`, and its props are what it was given, none.
+            format!("{props}: {props_name} = {{}}")
         } else {
             format!("{props}: {props_name}")
         };

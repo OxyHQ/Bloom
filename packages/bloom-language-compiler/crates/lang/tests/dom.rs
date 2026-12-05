@@ -448,8 +448,11 @@ fn mention_batch_ones_controls_draw() {
     let out = build(&root, "Sources/Settings/DeckSettings.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     // A glyph is the DOM's own table's, never Bloom's React component.
+    // (one import for the glyphs the file draws and the one it imports itself).
     assert!(
-        out.code.contains("import { RiArrowRightLine } from \"@oxy.so/bloom-language/dom/glyphs\";"),
+        out.code
+            .lines()
+            .any(|l| l.starts_with("import {") && l.contains("RiArrowRightLine") && l.ends_with("from \"@oxy.so/bloom-language/dom/glyphs\";")),
         "{}",
         out.code
     );

@@ -12,3 +12,4 @@ section: Fixed
   `codegenNativeComponent` from React Native) bundle and serve on the DOM like React itself: stubs nothing calls.
 - The DOM runtime's own TypeScript is erasable (`bloom dev web` serves it through the eraser, which has no parameter
   properties): `agent-avatar-bav.ts` and `video.ts` declare their fields.
+- A view whose props all have a default is drawn with `()` without crashing (`Cannot read properties of undefined (reading 'showBorder')`): its function takes `{}` when it is given nothing.
