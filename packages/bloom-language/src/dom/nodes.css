@@ -3857,7 +3857,7 @@ body:has(> #root > .bl-chat-shell) {
 .bl-v > .bl-scroll {
   align-self: stretch;
 }
-.bl-v > .bl-h:has(> [style*="flex-grow"]) {
+.bl-v > .bl-h:has(> [style*="flex-grow"], > [data-grows]) {
   align-self: stretch;
 }
 /* A stack holding a view that fills the width (`.frame(width: .full)`) fills the column it is in, as a flexible child does in SwiftUI. */
