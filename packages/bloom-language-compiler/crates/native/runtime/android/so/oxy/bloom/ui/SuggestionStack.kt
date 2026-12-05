@@ -1,11 +1,18 @@
 package so.oxy.bloom.ui
 
 import android.animation.ValueAnimator
-import androidx.compose.animation.core.tween
+import android.util.Log
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.calculateTargetValue
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.splineBasedDecay
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +21,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -22,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -37,14 +44,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -55,9 +62,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+
+/** `adb shell setprop log.tag.BloomDeck VERBOSE` logs every frame's scroll and progress and every release's decision (the device test reads them). */
+private const val PROBE = "BloomDeck"
 
 /** The deck's own numbers, Bloom's `SuggestionStack.tsx` (dp). */
 private object Deck {
@@ -71,8 +84,12 @@ private object Deck {
 
 /**
  * `SuggestionStack(cards, { greeting:, subtitle:, onSelect:, heading:, summary:, detail: })`: Bloom's welcome deck. A greeting over a stack of
- * cards of which only the first two edges show; the first scroll unfolds them as the page moves (the opening is
- * snapped to its two ends until the deck is open), then the page scrolls through the open cards. A press on the
+ * cards of which only the first two edges show; the first scroll unfolds them as the page moves, then the page scrolls
+ * through the open cards. One progress (0 folded, 1 open, from the scroll offset) drives the stack's fan, the cards' width,
+ * and the cover and detail of each card (their alphas add up to one, so a card never loses its text); the greeting leaves
+ * with the page. The opening between the ends (0 and `stop`) is magnetic whatever the way it is left: a release (or a gesture
+ * that is cancelled or interrupted) decides its end from the position and the velocity and glides there in one animation,
+ * and never rests between; past `stop` the page scrolls freely. The layout never changes during a gesture. A press on the
  * cover opens it (the only card is selected at once), each open card has its action, [onSelect] hears the card's id,
  * and [onReadingChange] hears whether the first card has scrolled away. A covered card is out of the touch and
  * the accessibility tree; the opened deck moves the focus to the first action. Reduced motion steps the opening. The app's own parts replace the
@@ -106,7 +123,7 @@ fun <T> SuggestionStack(
   var headingHeight by remember { mutableStateOf(70f) }
   var cover by remember { mutableStateOf(Deck.MIN_COVER) }
   val heights = remember { mutableStateMapOf<String, Float>() }
-  var browsing by remember { mutableStateOf(false) }
+  val probe = remember { Log.isLoggable(PROBE, Log.VERBOSE) }
   var focusAction by remember { mutableStateOf(false) }
   var requested by remember { mutableStateOf(false) }
   val firstAction = remember { FocusRequester() }
@@ -126,12 +143,10 @@ fun <T> SuggestionStack(
 
   LaunchedEffect(phase) {
     if (phase == 0) {
-      browsing = false
       focusAction = false
       requested = false
     } else if (phase == 3 && requested) {
       requested = false
-      browsing = true
       focusAction = true
     }
   }
@@ -150,15 +165,22 @@ fun <T> SuggestionStack(
     }
   }
   DisposableEffect(Unit) { onDispose { reading?.invoke(false) } }
-  // Until the deck is open the scroll rests on its two ends, as RN's `snapToOffsets` does.
-  LaunchedEffect(browsing, items.size, motion.stop) {
-    if (items.size < 2) return@LaunchedEffect
-    snapshotFlow { scroll.isScrollInProgress }.collect { moving ->
-      if (!moving && !browsing) {
-        val at = scroll.value / density
-        if (at > 0f && at < motion.stop) {
-          val target = if (at * 2 >= motion.stop) motion.stop else 0f
-          if (reduced) scroll.scrollTo((target * density).roundToInt()) else scroll.animateScrollTo((target * density).roundToInt(), tween(220))
+  if (probe) LaunchedEffect(motion.stop, motion.unfold) { Log.i(PROBE, "motion stop=${motion.stop} unfold=${motion.unfold}") }
+  val stopPx by rememberUpdatedState((motion.stop * density).roundToInt().toFloat())
+  val free = ScrollableDefaults.flingBehavior()
+  val fling = remember(scroll, density, reduced, free) { DeckFling(scroll, { stopPx }, density, reduced, probe, free) }
+  // A gesture that ended some other way (cancelled, interrupted by the system or by another animation) can leave the opening
+  // between its ends: once the page is still, it glides to the end it is nearer to. A fling does not leave it there.
+  LaunchedEffect(items.isNotEmpty(), reduced) {
+    if (items.isEmpty()) return@LaunchedEffect
+    snapshotFlow { scroll.isScrollInProgress }.collectLatest { moving ->
+      if (moving) return@collectLatest
+      delay(60)
+      val at = scroll.value.toFloat()
+      if (at > 1f && at < stopPx - 1f) {
+        if (probe) Log.i(PROBE, "settle at=${at / density} stop=${stopPx / density}")
+        scroll.scroll(MutatePriority.Default) {
+          glide(at, if (snapTarget(at / density, 0f, stopPx / density) > 0f) stopPx else 0f, 0f, reduced)
         }
       }
     }
@@ -169,30 +191,18 @@ fun <T> SuggestionStack(
     } else {
       requested = true
       scope.launch {
-        val to = (motion.stop * density).roundToInt()
-        if (reduced) scroll.scrollTo(to) else scroll.animateScrollTo(to, tween(320))
+        scroll.scroll(MutatePriority.UserInput) { glide(scroll.value.toFloat(), stopPx, 0f, reduced) }
       }
     }
   }
 
   val animatedCount = minOf(items.size, maxOf(3, ceil(viewport / cover).toInt() + 1))
-  val fixed = viewport > 0f && items.size > 1 && !browsing
   Box(
     modifier
       .onSizeChanged { viewport = it.height / density }
-      .pointerInput(open) {
-        // A touch on the open deck frees the scroll: the page then runs through all the cards.
-        awaitEachGesture {
-          awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-          if (open) browsing = true
-        }
-      }
-      .verticalScroll(scroll, enabled = items.isNotEmpty()),
+      .verticalScroll(scroll, enabled = items.isNotEmpty(), flingBehavior = fling),
   ) {
-    Box(
-      Modifier.fillMaxWidth().then(if (fixed) Modifier.height((viewport + motion.stop).dp).clipToBounds() else Modifier),
-      contentAlignment = Alignment.TopCenter,
-    ) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
       Column(
         Modifier
           .widthIn(max = 620.dp).fillMaxWidth()
@@ -221,7 +231,10 @@ fun <T> SuggestionStack(
             .fillMaxWidth()
             .padding(bottom = Deck.HEADING_GAP.dp)
             .onSizeChanged { headingHeight = ceil(it.height / density) }
-            .graphicsLayer { alpha = ((top - offset - (clearance - 16f)) / 24f).coerceIn(0f, 1f) },
+            .graphicsLayer {
+              alpha = ((top - offset - (clearance - 16f)) / 24f).coerceIn(0f, 1f)
+              if (probe) Log.v(PROBE, "frame at=$offset t=${progress.value}")
+            },
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -277,6 +290,54 @@ fun <T> SuggestionStack(
       }
     }
   }
+}
+
+/**
+ * The opening's release: a fling that ends inside the opening (or starts there) glides to 0 or `stop` in one spring that
+ * carries the finger's velocity on, never beyond its end; a fling inside the open deck is the page's own. Whatever happens
+ * after, the page is at rest on an end, so nothing runs a second time.
+ */
+private class DeckFling(
+  private val scroll: ScrollState,
+  private val stop: () -> Float,
+  private val density: Float,
+  private val reduced: Boolean,
+  private val probe: Boolean,
+  private val free: FlingBehavior,
+) : FlingBehavior {
+  private val decay = splineBasedDecay<Float>(Density(density))
+
+  override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+    val end = stop()
+    val at = scroll.value.toFloat()
+    val landing = at + decay.calculateTargetValue(0f, initialVelocity)
+    if (end <= 0f || flingIsFree(at / density, landing / density, end / density)) {
+      if (probe) Log.i(PROBE, "fling free v=${initialVelocity / density} at=${at / density}")
+      return with(free) { performFling(initialVelocity) }
+    }
+    val target = if (snapTarget(at / density, initialVelocity / density, end / density) > 0f) end else 0f
+    if (probe) Log.i(PROBE, "fling snap v=${initialVelocity / density} at=${at / density} landing=${landing / density} to=${target / density}")
+    glide(at, target, initialVelocity, reduced)
+    return 0f
+  }
+}
+
+/** One spring from `from` to `to` (px), critically damped, carrying `velocity` (px/s, positive scrolls on) and never leaving that range. */
+private suspend fun ScrollScope.glide(from: Float, to: Float, velocity: Float, reduced: Boolean) {
+  if (abs(to - from) < 0.5f) return
+  if (reduced) {
+    scrollBy(to - from)
+    return
+  }
+  val low = minOf(from, to)
+  val high = maxOf(from, to)
+  var last = from
+  animate(from, to, velocity, spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)) { value, _ ->
+    val next = value.coerceIn(low, high)
+    scrollBy(next - last)
+    last = next
+  }
+  scrollBy(to - last)
 }
 
 /**
@@ -336,16 +397,32 @@ private fun Plate(
         if (t != 1f) translationY = -(height - cover) * (1 - t) * density
       },
     ) {
-      Card(style = CardStyle.solid, radius = Deck.RADIUS.dp, elevation = CardElevation.none,
+      // The card clips what it holds to its own bounds: the detail slides down inside it as the card slides up, so what lies
+      // below the card's lower edge is cut off there and never paints over the card beneath.
+      Card(style = CardStyle.solid, radius = Deck.RADIUS.dp, elevation = CardElevation.none, clipped = true,
         modifier = Modifier.onSizeChanged { onHeight(ceil(it.height / density)) }) {
+        // What lies under the card in front is not drawn (its fill is translucent). The card is `(height - cover) * (1 - t)` above the
+        // plate's top, so the plate's line sits that far down the card's own space.
         Box(
-          Modifier.graphicsLayer {
+          Modifier.drawWithContent {
             val t = progress()
-            alpha = ((t - 0.42f) / 0.53f).coerceIn(0f, 1f)
-            if (t != 1f) translationY = (height - cover) * (1 - t) * density
+            val above = coveredTop(index, t, cover, Deck.GAP, Deck.PLATE_OFFSET)
+            if (above <= 0f) {
+              drawContent()
+            } else {
+              clipRect(top = (above + (height - cover) * (1 - t)) * density) { this@drawWithContent.drawContent() }
+            }
           },
         ) {
-          CardContent(open, icon, title, body, action, firstAction, detail) { onSelect(id) }
+          Box(
+            Modifier.graphicsLayer {
+              val t = progress()
+              alpha = detailAt(t)
+              if (t != 1f) translationY = (height - cover) * (1 - t) * density
+            },
+          ) {
+            CardContent(open, icon, title, body, action, firstAction, detail) { onSelect(id) }
+          }
         }
       }
     }
@@ -353,7 +430,11 @@ private fun Plate(
       Box(
         Modifier
           .align(Alignment.TopStart).fillMaxWidth()
-          .graphicsLayer { alpha = ((0.5f - progress()) / 0.46f).coerceIn(0f, 1f) }
+          .graphicsLayer { alpha = 1f - detailAt(progress()) }
+          .drawWithContent {
+            val above = coveredTop(index, progress(), cover, Deck.GAP, Deck.PLATE_OFFSET)
+            if (above <= 0f) drawContent() else clipRect(top = above * density) { this@drawWithContent.drawContent() }
+          }
           .then(
             if (coverShown) Modifier
               .onSizeChanged { onCoverHeight(ceil(it.height / density)) }
