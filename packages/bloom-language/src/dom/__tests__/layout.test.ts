@@ -20,3 +20,7 @@ test('the typing bubble is a pill inside its node, so the node\'s padding is roo
   expect(node.querySelectorAll('.bl-typing-pill > .bl-typing-dot')).toHaveLength(3);
   expect(css()).toMatch(/\.bl-typing-pill \{[^}]*padding: 14px;[^}]*background: var\(--muted\)/);
 });
+
+test('a settings section fills its column whatever the column aligns to', () => {
+  expect(css()).toMatch(/\.bl-settings-section \{[^}]*align-self: stretch/);
+});

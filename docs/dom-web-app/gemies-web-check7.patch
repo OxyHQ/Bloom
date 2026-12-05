@@ -1,7 +1,7 @@
-diff --git a/packages/native/Sources/Shell/DrawerChrome.web.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check6/Gemies/packages/native/Sources/Shell/DrawerChrome.web.bloom
+diff --git a/packages/native/Sources/Shell/DrawerChrome.web.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check7/Gemies/packages/native/Sources/Shell/DrawerChrome.web.bloom
 index 76fba12..ed33a96 100644
 --- a/packages/native/Sources/Shell/DrawerChrome.web.bloom
-+++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check6/Gemies/packages/native/Sources/Shell/DrawerChrome.web.bloom
++++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check7/Gemies/packages/native/Sources/Shell/DrawerChrome.web.bloom
 @@ -23,7 +23,7 @@ public struct DrawerCloseButton: View {
        .tint(.neutral)
        .size(.sm)
@@ -11,10 +11,10 @@ index 76fba12..ed33a96 100644
      } else {
        Button(Icon(.close))
        .shape(.circle)
-diff --git a/packages/native/Sources/Shell/MenuButton.web.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check6/Gemies/packages/native/Sources/Shell/MenuButton.web.bloom
+diff --git a/packages/native/Sources/Shell/MenuButton.web.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check7/Gemies/packages/native/Sources/Shell/MenuButton.web.bloom
 index d961f0e..4d99afe 100644
 --- a/packages/native/Sources/Shell/MenuButton.web.bloom
-+++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check6/Gemies/packages/native/Sources/Shell/MenuButton.web.bloom
++++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check7/Gemies/packages/native/Sources/Shell/MenuButton.web.bloom
 @@ -6,19 +6,30 @@ import ShellKit
  public struct MenuButton: View {
    private let prefs = Preferences.shared
@@ -48,11 +48,11 @@ index d961f0e..4d99afe 100644
      }
    }
  }
-diff --git a/packages/native/Sources/Gemies/App.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check6/Gemies/packages/native/Sources/Gemies/App.bloom
-index 326f41c..94ff5b3 100644
+diff --git a/packages/native/Sources/Gemies/App.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check7/Gemies/packages/native/Sources/Gemies/App.bloom
+index 73aec36..bad0d9b 100644
 --- a/packages/native/Sources/Gemies/App.bloom
-+++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check6/Gemies/packages/native/Sources/Gemies/App.bloom
-@@ -159,7 +159,7 @@ public struct App: View {
++++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check7/Gemies/packages/native/Sources/Gemies/App.bloom
+@@ -163,7 +163,7 @@ public struct App: View {
      ZStack {
        AiChatShell(
          AppStack(),
@@ -61,10 +61,10 @@ index 326f41c..94ff5b3 100644
        )
        .navOpen(Binding(get: menu.open, set: { on in if on { menu.show() } else { menu.hide() } }))
        // TEMPORARY: says that the preview's example data is shown (Preview.bloom).
-diff --git a/packages/sdk/bloom/Sources/GemieThread/ThreadActions.web.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check6/Gemies/packages/sdk/bloom/Sources/GemieThread/ThreadActions.web.bloom
+diff --git a/packages/sdk/bloom/Sources/GemieThread/ThreadActions.web.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check7/Gemies/packages/sdk/bloom/Sources/GemieThread/ThreadActions.web.bloom
 index 0866e1f..7af81f3 100644
 --- a/packages/sdk/bloom/Sources/GemieThread/ThreadActions.web.bloom
-+++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check6/Gemies/packages/sdk/bloom/Sources/GemieThread/ThreadActions.web.bloom
++++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check7/Gemies/packages/sdk/bloom/Sources/GemieThread/ThreadActions.web.bloom
 @@ -10,7 +10,15 @@ struct ThreadActionReveal: View {
    let shown: Bool
    let actions: () -> View
@@ -97,10 +97,10 @@ index 0866e1f..7af81f3 100644
 +    inner.onHover({ onHover(true) }, { onHover(false) })
 +  }
  }
-diff --git a/packages/sdk/bloom/Sources/GemieSidebar/SidebarHover.web.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check6/Gemies/packages/sdk/bloom/Sources/GemieSidebar/SidebarHover.web.bloom
+diff --git a/packages/sdk/bloom/Sources/GemieSidebar/SidebarHover.web.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check7/Gemies/packages/sdk/bloom/Sources/GemieSidebar/SidebarHover.web.bloom
 index e69de29..09903db 100644
 --- a/packages/sdk/bloom/Sources/GemieSidebar/SidebarHover.web.bloom
-+++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check6/Gemies/packages/sdk/bloom/Sources/GemieSidebar/SidebarHover.web.bloom
++++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check7/Gemies/packages/sdk/bloom/Sources/GemieSidebar/SidebarHover.web.bloom
 @@ -0,0 +1,25 @@
 +/// How the sidebar's rows answer a pointer on the web: the pointer over a row, or the keyboard's focus inside it, is `onHover(true)` (the DOM's `.onHover`).
 +
