@@ -85,6 +85,30 @@ fn the_press_modifiers_are_drawn() {
     }
 }
 
+/// `IconCircle`, `ButtonGroup` and `ListItem` (with its `.prefix`, `.content`, `.supporting`, `.trailing`) are DOM nodes.
+#[test]
+fn the_row_nodes_are_drawn() {
+    let out = build(
+        "rows",
+        &view(
+            "VStack {\n      IconCircle(.rocket2).frame(width: \"4xl\", height: \"4xl\").corner(\"10\")\n      ButtonGroup { Button(\"Edit\").onPress { } }\n      ListItem(\"Nate\").supporting(\"@nate\").prefix(Text(\"P\")).trailing(Text(\"T\")).density(.compact).onPress { }\n      ListItem(\"x\").content(Text(\"own\"))\n    }",
+        ),
+    );
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in [
+        "IconCircle(",
+        "ButtonGroup(",
+        "ListItem(",
+        "m$supporting(",
+        "m$prefix(",
+        "m$trailing(",
+        "m$content(",
+        "m$density(",
+    ] {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+}
+
 /// `.when(.lg) { v in … }`: a variant under a breakpoint, a platform or the app's own boolean is the runtime's `m$when`,
 /// its chain the recorder's methods (`v.frame({ width: "640" })`), not modifiers of a node.
 #[test]
