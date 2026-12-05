@@ -1677,6 +1677,14 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 @supports (animation-timeline:scroll()) and (animation-range:0px 100px) {
   /* The Screen always has enough travel to open the deck, even with a single card. */
   .bl-suggestion-deck[data-has-items] .bl-suggestion-stage { min-height:calc(100cqh + var(--deck-opening)); }
+  /* The opening is magnetic, as it is on the native apps: the page rests on two snap positions only, the top (the `home` mark) and the
+     stop (where the stage's top meets the toolbar). The stage is taller than the viewport, so every position that it covers is a valid
+     rest too: past the stop the cards scroll freely, and nothing rests between the ends. The browser picks the end at the start of a
+     fling from where it lands and the direction it goes, in the one animation of the platform's own scrolling (no script, no second
+     animation, and it stays on the compositor). */
+  .bl-suggestion-deck[data-has-items] { scroll-snap-type:y mandatory; }
+  .bl-suggestion-home { position:absolute; inset:0 auto auto 0; width:1px; height:1px; pointer-events:none; scroll-snap-align:start; }
+  .bl-suggestion-stage { scroll-snap-align:start; scroll-margin-block:calc(var(--deck-header,0px) + 28px) 24px; }
   .bl-suggestion-item, .bl-suggestion-shell, .bl-suggestion-detail, .bl-suggestion-summary {
     animation-duration:auto; animation-fill-mode:both; animation-timing-function:linear;
     animation-timeline:--bloom-deck; animation-range:0px var(--deck-opening);
@@ -1715,10 +1723,12 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
     15% {visibility:visible;}
     to {visibility:visible; margin-top:var(--deck-gap); transform:none;}
   }
-  @keyframes bl-deck-summary { 0%,18% {visibility:visible; opacity:1;}
+  /* A card's cover and its detail cross-fade over the same stretch of the opening, so their opacities add up to one: the card never loses
+     its text half way, and the two overlap for only a short while. */
+  @keyframes bl-deck-summary { 0%,22% {visibility:visible; opacity:1;}
     48%,100% { visibility:hidden; opacity:0;} }
-  @keyframes bl-deck-detail { 0%,26% {visibility:hidden; opacity:0;}
-    70%,100% {visibility:visible; opacity:1;} }
+  @keyframes bl-deck-detail { 0%,22% {visibility:hidden; opacity:0;}
+    48%,100% {visibility:visible; opacity:1;} }
   @supports (grid-template-rows:subgrid) {
     /* Each item spans from the start through its own intrinsic row. Its Surface occupies
        the last row, so the two percentage translations cancel the card's own height
@@ -1751,10 +1761,19 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
       to { transform:translateY(0) scaleX(1); clip-path:inset(0 0 0 0 round 24px); }
     }
     @keyframes bl-deck-tail-visibility { 0% {visibility:hidden;} 15%,100% {visibility:visible;} }
+    /* The card's rim is drawn inside the window the clip leaves (the clip would cut a ring drawn at the card's own box), so a folded deck shows
+       the rounded edge of each card behind the first, and the window grows with the opening until it is the card's whole ring. */
+    .bl-suggestion-item > .bl-suggestion-card { box-shadow:none; }
+    .bl-suggestion-item > .bl-suggestion-card::after {
+      content:""; position:absolute; inset:0 0 auto 0; height:var(--deck-cover); border-radius:24px; pointer-events:none;
+      box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent);
+      animation:bl-deck-rim linear both; animation-timeline:--bloom-deck; animation-range:0px var(--deck-opening);
+    }
+    @keyframes bl-deck-rim { from { height:var(--deck-cover); } to { height:100%; } }
   }
   @media (prefers-reduced-motion:reduce) {
     .bl-suggestion-item,.bl-suggestion-shell,.bl-suggestion-summary,.bl-suggestion-detail,
-    .bl-suggestion-item > .bl-suggestion-card {
+    .bl-suggestion-item > .bl-suggestion-card, .bl-suggestion-item > .bl-suggestion-card::after {
       animation-timing-function:steps(1,end);
       animation-range:calc(var(--deck-opening) / 2) calc(var(--deck-opening) / 2 + 1px);
     }
