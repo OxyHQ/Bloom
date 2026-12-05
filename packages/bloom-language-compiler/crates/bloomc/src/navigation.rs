@@ -292,6 +292,14 @@ fn read(package: &Package, strict: bool) -> Result<Option<Table>, String> {
     }
     let mut tabs = Vec::new();
     for tab in &call.tabs {
+        // `Tab(route:title:icon:).badge(…)`: the tab is the call at the foot of the chain (the badge is the tab's own, not the table's).
+        let mut tab = tab;
+        while let ExprKind::Call(outer) = &tab.kind
+            && let ExprKind::Field(base, field) = &outer.callee.kind
+            && field.name == "badge"
+        {
+            tab = base;
+        }
         let ExprKind::Call(c) = &tab.kind else {
             if strict {
                 return Err(format!("{at}: `tabs:` lists `Tab(route:title:icon:)`s"));
@@ -589,6 +597,18 @@ public struct App: View {
         let source =
             "let package = Package(name: \"Shop\", platforms: [.web, .android(26)], targets: [.app(\"Shop\")])".to_string();
         Package { root, manifest: bloom_lang::package::parse(&source, "x").unwrap(), source }
+    }
+
+    /// A badged tab (`Tab(…).badge(…)`) is still the table's tab: its icon's glyph is imported, not left empty.
+    #[test]
+    fn a_badged_tab_is_a_tab_of_the_table() {
+        let app = APP.replace(
+            "Tab(route: Route.settings, title: \"Settings\", icon: \"settings\"),",
+            "Tab(route: Route.settings, title: \"Settings\", icon: \"settings\").badge(TabBadge.dot),",
+        );
+        let package = package("badged", &app);
+        let table = table(&package).unwrap().unwrap();
+        assert_eq!(table.tabs.iter().map(|t| t.icon.as_str()).collect::<Vec<_>>(), ["home", "settings"]);
     }
 
     /// The routes enum is the router's route table: each case a file, its associated values

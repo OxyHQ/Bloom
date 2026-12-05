@@ -46,7 +46,7 @@ const result = await Bun.build({
     {
       name: 'bloom-dom-runtime',
       setup(build) {
-        build.onResolve({ filter: /^@oxy\.so\/bloom-language\/(dom(\/.*)?|text)$/ }, (args) => {
+        build.onResolve({ filter: /^@oxy\.so\/bloom-language\/(dom(\/.*)?|text|core)$/ }, (args) => {
           const file = RUNTIME[args.path];
           if (!file) return { errors: [{ text: `${args.path}: not a module of the DOM runtime` }] };
           return { path: `${import.meta.dir}/.bloom/dom/${file}` };

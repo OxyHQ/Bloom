@@ -45,3 +45,8 @@ test('a child that grows marks itself, so the row that holds it can fill its col
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes.css'), 'utf8') as string;
   expect(css).toContain('.bl-v > .bl-h:has(> [style*="flex-grow"], > [data-grows])');
 });
+
+test('a stack that grows also shrinks, so a fraction-capped bubble is a fraction of the room there is', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes.css'), 'utf8') as string;
+  expect(css).toMatch(/:is\(\.bl-v, \.bl-h\)\[data-grows\] \{\s*flex-shrink: 1;/);
+});
