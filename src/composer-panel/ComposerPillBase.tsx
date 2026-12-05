@@ -23,6 +23,8 @@ import React, {
   useState,
 } from 'react';
 import { SurfacePaint } from '../surface/SurfacePaint';
+import { useResolvedSurface } from '../surface/use-resolved-surface';
+import { SurfaceLevelProvider } from '../styles/surface-levels';
 import {
   Pressable,
   Platform,
@@ -1182,6 +1184,8 @@ function PillRoot({
   ...rest
 }: ViewProps & { surface: boolean; plateSurface: typeof Surface; radius: number }) {
   const fill = StyleSheet.flatten(style)?.backgroundColor;
+  // The plate paints under the row, so the row publishes the backing it sits on, as a Surface does.
+  const material = useResolvedSurface({ fill: typeof fill === 'string' ? fill : undefined });
   return (
     <View
       {...rest}
@@ -1198,7 +1202,13 @@ function PillRoot({
           fill={typeof fill === 'string' ? fill : undefined}
         />
       )}
-      {children}
+      {surface ? (
+        <SurfaceLevelProvider level={material.level} fill={material.publishedFill}>
+          {children}
+        </SurfaceLevelProvider>
+      ) : (
+        children
+      )}
     </View>
   );
 }
