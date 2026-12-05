@@ -14,6 +14,7 @@ import { $v, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 import { claimColour, scopeTo, startClaim, setPreset, setScheme, setSeed } from './theme';
 import { mountAliaLight } from './alia-light';
+import { keyboardShortcut } from './shortcuts';
 
 type Css = Partial<Record<string, string>>;
 
@@ -903,6 +904,20 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
 }
 
 /**
+ * `.keyboardShortcut("k", .command, .textFields)`: a physical key that presses the view (`shortcuts.ts`). Its own function, so a page
+ * that never declares a shortcut carries none of the engine.
+ */
+export function m$keyboardShortcut(
+  node: Node,
+  key: Value<string>,
+  ...flags: readonly Value<string>[]
+): BloomElement {
+  const e = element(node);
+  keyboardShortcut(e.$control ?? e, key, flags);
+  return e;
+}
+
+/**
  * `.link(href)`: the view is a link to `href`, a real `<a href>` around it: the browser shows the address on hover, opens
  * it in a new tab on a middle click or a held modifier key, copies it from its menu, and a keyboard reaches it (Tab, Enter);
  * an address with a scheme (`https:`) opens in a tab of its own. The anchor takes no room (`display: contents`): the view is
@@ -1620,6 +1635,12 @@ export const m$partTransient = /* @__PURE__ */ ownModifier('partTransient');
 export const m$crossFade = /* @__PURE__ */ ownModifier('crossFade');
 export const m$onLoad = /* @__PURE__ */ ownModifier('onLoad');
 export const m$onError = /* @__PURE__ */ ownModifier('onError');
+// A command palette's own (`Command`, `CommandItem`: `command.ts`; `subtitle` is the toolbar's too).
+export const m$keywords = /* @__PURE__ */ ownModifier('keywords');
+export const m$shortcut = /* @__PURE__ */ ownModifier('shortcut');
+export const m$emptyLabel = /* @__PURE__ */ ownModifier('emptyLabel');
+export const m$query = /* @__PURE__ */ ownModifier('query');
+export const m$filter = /* @__PURE__ */ ownModifier('filter');
 // A menu's own (`Menu`, `Item`, `Section`).
 export const m$icon = /* @__PURE__ */ ownModifier('icon');
 export const m$iconSize = /* @__PURE__ */ ownModifier('iconSize');

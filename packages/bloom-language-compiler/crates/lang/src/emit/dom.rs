@@ -127,6 +127,10 @@ pub(crate) const NODES: &[&str] = &[
     "Action",
     // A subtree and the fallback drawn when it fails (`error-boundary.ts`).
     "ErrorBoundary",
+    // The command palette (`command.ts`): the palette, its groups and its commands.
+    "Command",
+    "CommandGroup",
+    "CommandItem",
 ];
 
 /// The standard library's views drawn with React alone, by their std file: a DOM view that calls one
@@ -232,6 +236,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // Interaction and accessibility.
     "onPress",
     "onLongPress",
+    "keyboardShortcut",
     "onDoubleTap",
     "hitSlop",
     "pressFade",
@@ -334,6 +339,13 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "safeArea",
     "dismissOnBackdrop",
     "onDismissed",
+    // A command palette's own (`Command`, `CommandItem`).
+    "subtitle",
+    "keywords",
+    "shortcut",
+    "emptyLabel",
+    "query",
+    "filter",
     // A menu's own (`Menu`, `Item`, `Section`).
     "icon",
     "iconSize",
