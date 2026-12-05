@@ -291,12 +291,21 @@ place above the tab bar; a dump of the screen waits for the screen to be idle, s
 
 ### `Permissions.openSettings()` for a blocked permission (2026-12-05)
 
-Gemies' camera panel says the camera is blocked and has no button that takes the person to the settings (its report 1e9be: the example of the
+Gemies' camera panel says the camera is blocked and has no button that takes the person to the settings (its commit e1e9befdb: the example of the
 repository used `openSettings()` as pseudocode). `Permissions.openSettings()` opens the app's own page in the system's settings
 (`ACTION_APPLICATION_DETAILS_SETTINGS` on the package, from a new task) where a `.blocked` permission can be allowed. The web does nothing: a page cannot
 open a browser's site settings, and the reference says so, so an app shows how to allow the site in the address bar there. React Native and SwiftUI
 have no Kotlin or DOM here to name it and are not touched. Checked on an emulator (`scripts/permissions-settings-device.mjs`, `tests/permissions-settings`: the
 button puts the settings app in front, on a page that names the app) and by jest (`stdlib-camera.test.ts`: the web's call resolves to nothing).
+
+### The camera panel's glyphs on Android (2026-12-05)
+
+Gemies' camera panel drew `repeat2` for flipping the camera and `lightbulb` for the torch because the Kotlin set had no glyph for either. Bloom's Remix set
+already holds both (`RiCameraSwitchLine`, `RiFlashlightLine`, in the language, Swift and the DOM); only the Android runtime's list (`scripts/glyphs`,
+written into `Icons.kt` by `icons.py`) lacked them: `.cameraSwitch` and `.flashlight` are there now. There is no torch-off or flash glyph in the set
+(`flashlight-fill`, `flash-off-line` and the lightning bolt are not Bloom's components and the Remix package is not unpacked on this machine): the torch's state is
+the button's own look (a filled tint when on), not a second glyph. Checked by `icons_fresh` (the glyphs are in `Icons.kt` with a path and in `Icons.named`, and the file
+is what the script writes).
 
 ### The gap between the composer and the keyboard (2026-12-05)
 
