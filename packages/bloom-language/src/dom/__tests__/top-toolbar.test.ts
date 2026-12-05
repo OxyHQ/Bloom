@@ -1,7 +1,10 @@
 /** @jest-environment jsdom */
 import {
+  $r,
   $signal,
   Button,
+  m$subtitle,
+  m$title,
   Search,
   m$search,
   m$collapsible,
@@ -236,4 +239,20 @@ test('a title that is a button takes the pointer back from the toolbar strip tha
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes.css'), 'utf8') as string;
   expect(css).toMatch(/\.bl-top-toolbar \{[^}]*pointer-events: none/);
   expect(css).toMatch(/\.bl-top-toolbar-title-action \{\s*pointer-events: auto;/);
+});
+
+test('a subtitle is the title\'s second line, in the same capsule, and the title keeps its line', async () => {
+  const [handle, setHandle] = $signal<string | undefined>('@pepe');
+  const bar = (m$subtitle as never as (...a: unknown[]) => HTMLElement)(TopToolbar('Pepe'), $r(() => handle()));
+  const text = bar.querySelector('.bl-top-toolbar-title-text')!;
+  expect(text.querySelector('.bl-top-toolbar-title-line')?.textContent).toBe('Pepe');
+  const sub = text.querySelector<HTMLElement>('.bl-top-toolbar-subtitle')!;
+  expect(sub.textContent).toBe('@pepe');
+  expect(sub.hidden).toBe(false);
+  (m$title as never as (...a: unknown[]) => HTMLElement)(bar, 'Mira');
+  expect(text.querySelector('.bl-top-toolbar-title-line')?.textContent).toBe('Mira');
+  expect(sub.textContent).toBe('@pepe');
+  setHandle(undefined);
+  await Promise.resolve();
+  expect(sub.hidden).toBe(true);
 });

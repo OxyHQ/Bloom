@@ -30,8 +30,13 @@ export function TopToolbar(title?: Child): BloomElement {
   heading.setAttribute('aria-level', '1');
   // The title's text is its own element: a capsule is drawn round the text, and a visual (an avatar) sits over or beside it.
   const text = el('span', 'bl-top-toolbar-title-text');
+  // The title is a line of it and the subtitle (`.subtitle`: a handle, a state) another, under it and in the same capsule.
+  const line = el('span', 'bl-top-toolbar-title-line');
+  const subtitle = el('span', 'bl-top-toolbar-subtitle');
+  subtitle.hidden = true;
+  text.append(line, subtitle);
   heading.appendChild(text);
-  insert(text, title);
+  insert(line, title);
   row.append(leading, heading, trailing);
   topToolbar.appendChild(row);
   // A toolbar with nothing in it (no control, no title, no visual: a docked sidebar's screen has no menu button) draws no veil, blur or fade:
@@ -53,9 +58,14 @@ export function TopToolbar(title?: Child): BloomElement {
   let backLabel = 'Back';
   topToolbar.$own = {
     title: (value: Child) => {
-      text.replaceChildren();
-      insert(text, value);
+      line.replaceChildren();
+      insert(line, value);
     },
+    subtitle: (v: Value<string | null | undefined>) =>
+      bind(v, (value) => {
+        subtitle.textContent = value ?? '';
+        subtitle.hidden = !value;
+      }),
     titleDisplay: (v: Value<string>) =>
       bind(v, (value) => {
         topToolbar.dataset.titleDisplay = value;

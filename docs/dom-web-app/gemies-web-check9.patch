@@ -1,0 +1,63 @@
+diff --git a/packages/native/Sources/Shell/DrawerChrome.web.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check9/Gemies/packages/native/Sources/Shell/DrawerChrome.web.bloom
+index f5bafea..0f73ae4 100644
+--- a/packages/native/Sources/Shell/DrawerChrome.web.bloom
++++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check9/Gemies/packages/native/Sources/Shell/DrawerChrome.web.bloom
+@@ -23,7 +23,7 @@ public struct DrawerCloseButton: View {
+       .tint(.neutral)
+       .size(.sm)
+       .label(text.collapseMenu)
+-      .onPress { onClose() }
++      .onPress { MenuState.shared.collapse() }
+     } else {
+       Button(Icon(.close))
+       .shape(.circle)
+diff --git a/packages/native/Sources/Shell/MenuButton.web.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check9/Gemies/packages/native/Sources/Shell/MenuButton.web.bloom
+index d961f0e..4d99afe 100644
+--- a/packages/native/Sources/Shell/MenuButton.web.bloom
++++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check9/Gemies/packages/native/Sources/Shell/MenuButton.web.bloom
+@@ -6,19 +6,30 @@ import ShellKit
+ public struct MenuButton: View {
+   private let prefs = Preferences.shared
+   private let viewport = Viewport.shared
++  private let menu = MenuState.shared
+ 
+   public init() {}
+ 
+   public var body: some View {
+     if viewport.regular {
+-      ZStack {}
++      if menu.collapsed {
++        // Docked and folded: the toolbar's button unfolds the sidebar.
++        Button(Icon(.menuLine))
++        .shape(.circle)
++        .style(.subtle)
++        .tint(.neutral)
++        .label(shellText(prefs.locale).openMenu)
++        .onPress { menu.expand() }
++      } else {
++        ZStack {}
++      }
+     } else {
+       Button(Icon(.menuLine))
+       .shape(.circle)
+       .style(.subtle)
+       .tint(.neutral)
+       .label(shellText(prefs.locale).openMenu)
+-      .onPress { MenuState.shared.show() }
++      .onPress { menu.show() }
+     }
+   }
+ }
+diff --git a/packages/native/Sources/Gemies/App.bloom Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check9/Gemies/packages/native/Sources/Gemies/App.bloom
+index e1eecfe..5ce6e47 100644
+--- a/packages/native/Sources/Gemies/App.bloom
++++ Users/nate/Developer/OxyHQ/.android-build/gemies-bloom/web-check9/Gemies/packages/native/Sources/Gemies/App.bloom
+@@ -177,7 +177,7 @@ public struct App: View {
+     ZStack {
+       AiChatShell(
+         AppStack(),
+-        { sidebar: DrawerPanel(), labels: { closeNavigation: shellText(prefs.locale).closeMenu } },
++        { sidebar: DrawerPanel(), sidebarCollapsed: menu.collapsed, collapsedSidebarWidth: 0, labels: { closeNavigation: shellText(prefs.locale).closeMenu } },
+       )
+       .navOpen(Binding(get: menu.open, set: { on in if on { menu.show() } else { menu.hide() } }))
+       // TEMPORARY: says that the preview's example data is shown (Preview.bloom).

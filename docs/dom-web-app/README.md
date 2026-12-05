@@ -1,7 +1,7 @@
-# The DOM renderer draws Gemies' web app (branch `claude/web-app5`, 2026-12)
+# The DOM renderer draws Gemies' web app (branch `claude/web-app6`, 2026-12)
 
-`claude/web-app5` is `claude/web-app4` merged with `claude/route-override` and `claude/chrome-match`; `claude/web-app4` was `claude/web-app3` merged with `claude/chrome-match`, `claude/avatars`, `claude/composer-islands` and `claude/frame-fraction`. It builds
-Gemies (`claude/gemies-native-next`, checked at v79, v84 and v87 `1d2d0452e`) for the web from the same `.bloom` sources as Android, with
+`claude/web-app6` is `origin/main` with `claude/avatars`, `claude/frame-fraction` and `claude/chrome-match` merged, this branch's own commits on them and the two commits of `claude/route-override`; before the rebase it was `claude/web-app5`, which was `claude/web-app3` merged with `claude/chrome-match`, `claude/avatars`, `claude/composer-islands` and `claude/frame-fraction`. It builds
+Gemies (`claude/gemies-native-next`, checked at v79, v84, v87 and v90 `9cd24dd9c`) for the web from the same `.bloom` sources as Android, with
 `bloom build web --renderer dom`. This is what it changed in the DOM renderer (`packages/bloom-language/src/dom`, `crates/lang/src/emit/dom.rs`,
 `crates/bloomc`), the app patches the web still needs, and the Chrome checks that pin it.
 
@@ -10,6 +10,7 @@ Gemies (`claude/gemies-native-next`, checked at v79, v84 and v87 `1d2d0452e`) fo
 | Area | Change | Where |
 | --- | --- | --- |
 | Top toolbar | A centred title is centred over the toolbar, not between its sides (three equal `1fr` columns, nothing measured); the controls hang from the first 56 px line. | `top-toolbar.ts`, `nodes.css` |
+| Top toolbar | `.subtitle(…)` is the title's second line in the same capsule (a handle, a conversation's state): small, muted, plain. | `top-toolbar.ts`, `nodes.css` |
 | Top toolbar | The overlay placement set on the content holds when `.underlay` wrapped it first; the list runs under the toolbar from the panel's top. | `top-toolbar.ts` |
 | Title action | A title that is a button takes the pointer back from the toolbar strip (`pointer-events`), and a computed label (`$r(...)`, a function) is the button's name, not its action. | `nodes.css`, `top-toolbar.ts` |
 | Scroll edge | `.scrollEdge(.softToolbar)`: the 17-stop smoothstep over the 56 px above a toolbar's foot (top) or top (bottom), any pointer; a toolbar with it floats over its list whatever the placement says, and the list starts below the toolbar's real height. | `nodes.css` |
@@ -29,10 +30,10 @@ See `layout-audit.md` for everything that still measures and what replaces it, w
 
 ## Chrome checks (`chrome-checks/`)
 
-Playwright scripts (bun, `playwright-core`) against the served app on :4317, or a harness app: `gdeep` (deep links: `/@pepe`, `/@pepe/details`, `/@zzz` says "This gemie is not here", `/c/preview-alia`), `gaudit` (control sizes), `gtoolbar`, `gtitle`, `gcollapse`, `ghover`, `gcomposer`, `gdeck`, `gtyping`, `gtab`, `gdrsoft` (the real drawer's fades), `gv87` (56 buttons, the composer's circle);
+Playwright scripts (bun, `playwright-core`) against the served app on :4317, or a harness app: `gdeep` (deep links: `/@pepe`, `/@pepe/details`, `/@zzz` says "This gemie is not here", `/c/preview-alia`), `gaudit` (control sizes), `gtoolbar`, `gtitle`, `gcollapse`, `ghover`, `gcomposer`, `gdeck`, `gtyping`, `gtab`, `gdrsoft` (the real drawer's fades), `gv87` (56 buttons, the composer's circle), `gpage` (the gemie's page: four 56 circles with a 24 glyph, evenly spaced and centred, and the logo goes to `/`);
 harness apps `softedge-App.bloom` (`gsoft`), `mdedge-App.bloom` (`gmd4`), `harness/atroute-App.bloom` (`gatroute`).
 
-## App patch (`gemies-web-check8.patch`, against v87 `1d2d0452e`)
+## App patch (`gemies-web-check9.patch`, against v90 `9cd24dd9c`)
 
 Web-only changes the app still needs (applied only in the scratch copy): the docked drawer's glyph calls `MenuState.shared.collapse()`; `MenuButton.web` draws the
 menu button when docked and folded (read `MenuState` from a member: a direct read of the shared model is not observed); `App.bloom` passes `sidebarCollapsed`

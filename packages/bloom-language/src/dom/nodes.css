@@ -4420,10 +4420,25 @@ body:has(> #root > .bl-chat-shell) {
 
 /* A title's text is one line that ends in an ellipsis; a capsule is round it. */
 .bl-top-toolbar-title-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+.bl-top-toolbar-title-line,
+.bl-top-toolbar-subtitle {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The subtitle (a gemie's handle, the state of a conversation) is the title's second line, in the capsule: small, muted, plain. */
+.bl-top-toolbar-subtitle {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--muted-foreground);
 }
 
 /*needs:bl-vlist*/
