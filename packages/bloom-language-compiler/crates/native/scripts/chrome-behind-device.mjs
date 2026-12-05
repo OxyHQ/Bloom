@@ -63,9 +63,10 @@ const open = async (route, wait = 3500) => {
   adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `parity://${route}`, 'so.bloom.chrome');
   await sleep(wait);
 };
-const scroll = async (swipes, to) => {
+// `ms` is the swipe's time: a slow one scrolls by its distance, a quick one flings the page to its end.
+const scroll = async (swipes, to, ms = 100) => {
   for (let i = 0; i < swipes; i++) {
-    adb('shell', 'input', 'swipe', '540', String(Math.round(nav.top * 0.75)), '540', String(to), '100');
+    adb('shell', 'input', 'swipe', '540', String(Math.round(nav.top * 0.75)), '540', String(to), String(ms));
     await sleep(450);
   }
   await sleep(1200);
@@ -73,8 +74,10 @@ const scroll = async (swipes, to) => {
 
 for (const route of ['behind', 'pushed']) {
   await open(route);
-  await scroll(1, 700);
-  const mid = shot();
+  await scroll(1, 900, 900);
+  const midPng = execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 });
+  writeFileSync(join(dir, `${route}-mid.png`), midPng);
+  const mid = decode(midPng);
   check(rows(mid, 0, status.bottom) > 0, `${route}: rows pass behind the status bar`);
   check(rows(mid, status.bottom, status.bottom + 120) > 0, `${route}: rows pass behind the transparent top toolbar`);
   check(rows(mid, nav.top, nav.bottom) > 0, `${route}: rows pass behind the navigation bar's strip`);
@@ -89,7 +92,7 @@ for (const route of ['behind', 'pushed']) {
 
 // Bloom's scroll edge kept: the page's colour solid over the status bar once the page is scrolled.
 await open('veil');
-await scroll(1, 700);
+await scroll(1, 900, 900);
 const veil = shot();
 check(rows(veil, 0, status.bottom) === 0, 'veil: the page colour is solid over the status bar (no row shows through it)');
 check(rows(veil, nav.top, nav.bottom) > 0, 'veil: rows still pass behind the navigation bar strip');
