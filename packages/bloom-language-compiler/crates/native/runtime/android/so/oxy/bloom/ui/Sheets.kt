@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -242,18 +243,27 @@ fun BloomSheet(
     val backdropProgress = { (if (matched) exposure else fade.value) * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
     if (window != null) BloomWindowBlur(window, backdropProgress)
     val density = LocalDensity.current
-    // Above the navigation bar, or above the keyboard while it is up (`EDGE_GAP` over either).
-    val navigation = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
-    val keyboard = with(density) { WindowInsets.ime.getBottom(this).toDp() }
-    val bottomGap = if (detached) maxOf(navigation, keyboard) + SheetGeometry.edgeGap else keyboard
-    val navigationPadding = if (!detached && !bleed && keyboard < navigation) navigation - keyboard else 0.dp
+    // Above the navigation bar, or above the keyboard while it is up (`EDGE_GAP` over either). The insets are read where they are used,
+    // in layout and draw blocks and never while composing: the keyboard moves them every frame as it rises, and the sheet's content
+    // must not recompose for that.
+    val ime = WindowInsets.ime
+    val navigationBars = WindowInsets.navigationBars
+    val edgeGapPx = with(density) { SheetGeometry.edgeGap.roundToPx() }
+    val bottomGapPx: Density.() -> Int = {
+      val keyboard = ime.getBottom(this)
+      if (detached) maxOf(navigationBars.getBottom(this), keyboard) + edgeGapPx else keyboard
+    }
+    val navigationPaddingPx: Density.() -> Int = {
+      val keyboard = ime.getBottom(this)
+      val navigation = navigationBars.getBottom(this)
+      if (!detached && !bleed && keyboard < navigation) navigation - keyboard else 0
+    }
     val sideGap = if (detached) SheetGeometry.sideGap else 0.dp
     val size = LocalWindowInfo.current.containerSize
     val screenHeight = size.height.toFloat()
     val wide = with(density) { size.width.toDp() >= 800.dp }
     val maxHeight = if (wide) with(density) { size.height.toDp() * 0.85f } else Dp.Infinity
     val topGap = with(density) { maxOf(WindowInsets.statusBars.getTop(this).toDp() + SheetGeometry.edgeGap, SheetGeometry.edgeGap) }
-    val bottomGapPx = with(density) { bottomGap.toPx() }
     SheetPredictiveBack(window, open,
       begin = {
         returnJob?.cancel()
@@ -296,14 +306,15 @@ fun BloomSheet(
       var glassOrigin by remember { mutableStateOf<Offset?>(null) }
       val position = Modifier
         .align(Alignment.BottomCenter)
-        .padding(start = sideGap, end = sideGap, bottom = bottomGap, top = topGap)
+        .padding(start = sideGap, end = sideGap, top = topGap)
+        .footPadding(bottomGapPx)
         .widthIn(max = if (bleed) Dp.Infinity else maxWidth)
         .heightIn(max = maxHeight)
         .fillMaxWidth()
         .onSizeChanged { height = it.height.toFloat() }
         .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
         .graphicsLayer {
-          translationY = (if (matched) 0f else out.value * (height + bottomGapPx)) + drag
+          translationY = (if (matched) 0f else out.value * (height + bottomGapPx().toFloat())) + drag
           val scale = 1f - 0.05f * (translationY / screenHeight.coerceAtLeast(1f)).coerceIn(0f, 1f)
           scaleX = scale
           scaleY = scale
@@ -325,7 +336,7 @@ fun BloomSheet(
           },
         ) {
           Column(
-            Modifier.fillMaxWidth().padding(bottom = navigationPadding).padding(if (bleed) PaddingValues(0.dp) else bodyPadding),
+            Modifier.fillMaxWidth().footPadding(navigationPaddingPx).padding(if (bleed) PaddingValues(0.dp) else bodyPadding),
             verticalArrangement = Arrangement.spacedBy(gap),
           ) {
             CompositionLocalProvider(LocalSheetContent provides true, LocalSheetPresented provides open, content = content)
