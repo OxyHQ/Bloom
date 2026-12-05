@@ -22,7 +22,7 @@ const diff = async (p, name, act) => { await p.waitForTimeout(600); await reset(
 const rows = [];
 const open = async (w, route) => { const ctx = await b.newContext({ viewport: { width: w, height: 800 }, colorScheme: 'dark' }); const p = await ctx.newPage(); await p.addInitScript(() => { localStorage.setItem('bloom.kv:gemies.preferences:previewSession', 'true'); }); await p.addInitScript(INSTRUMENT); await p.goto('http://localhost:4317' + route); await p.waitForTimeout(3000); return { p, ctx }; };
 { // a conversation: scroll the list, hover rows
-  const { p, ctx } = await open(1280, '/c/preview-pepe');
+  const { p, ctx } = await open(1280, '/@pepe');
   rows.push(await diff(p, 'idle conversation (1.5s)', () => p.waitForTimeout(600)));
   rows.push(await diff(p, 'scroll the list 20 wheel steps', async () => { await p.mouse.move(760, 400); for (let i = 0; i < 20; i++) { await p.mouse.wheel(0, -60); await p.waitForTimeout(16); } }));
   rows.push(await diff(p, 'hover 6 rows of the thread', async () => { for (let i = 0; i < 6; i++) { await p.mouse.move(600 + i * 20, 250 + i * 60); await p.waitForTimeout(40); } }));
@@ -41,7 +41,7 @@ const open = async (w, route) => { const ctx = await b.newContext({ viewport: { 
   await ctx.close();
 }
 {
-  const { p, ctx } = await open(390, '/c/preview-pepe');
+  const { p, ctx } = await open(390, '/@pepe');
   rows.push(await diff(p, '390: open the reveal drawer', () => p.click('.bl-chat-pane .bl-top-toolbar-leading button')));
   await ctx.close();
 }

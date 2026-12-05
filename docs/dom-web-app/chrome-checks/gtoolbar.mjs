@@ -9,7 +9,7 @@ const exe = globSync('/Users/nate/.cache/puppeteer/chrome-headless-shell/*/chrom
 const b = await chromium.launch({ executablePath: exe });
 const fails = [];
 const check = (name, ok, detail) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  ' + detail}`); if (!ok) fails.push(name); };
-for (const width of [1280, 390]) for (const route of ['/gemie/p2', '/c/preview-pepe', '/c/preview-group']) {
+for (const width of [1280, 390]) for (const route of ['/@mira', '/@pepe', '/c/preview-group']) {
   const p = await b.newPage({ viewport: { width, height: width < 600 ? 844 : 800 }, deviceScaleFactor: 1 });
   await p.addInitScript(() => localStorage.setItem('bloom.kv:gemies.preferences:previewSession', 'true'));
   await p.goto('http://localhost:4317' + route); await p.waitForTimeout(2500);

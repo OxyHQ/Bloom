@@ -13,7 +13,7 @@ for (const w of [1280, 390]) {
   const ctx = await b.newContext({ viewport: { width: w, height: w < 600 ? 844 : 800 }, colorScheme: 'dark' });
   const p = await ctx.newPage(); p.on('pageerror', (e) => console.log('pageerror', e.message));
   await p.addInitScript(() => localStorage.setItem('bloom.kv:gemies.preferences:previewSession', 'true'));
-  await p.goto('http://localhost:4317/c/preview-pepe'); await p.waitForTimeout(2500);
+  await p.goto('http://localhost:4317/@pepe'); await p.waitForTimeout(2500);
   if (w < 600) { await p.click('.bl-chat-pane .bl-top-toolbar-leading button'); await p.waitForTimeout(700); }
   const tag = `${w}${w < 600 ? ' drawer' : ' docked'}`;
   const info = await p.evaluate(() => { const nav = document.querySelector('.bl-chat-nav'); const sc = nav.querySelector('.bl-scroll'); const bar = nav.querySelector('.bl-top-toolbar'); const foot = nav.querySelector('.bl-screen-bottom-toolbar'); const cs = getComputedStyle(bar); return { top: Math.round(bar.getBoundingClientRect().height), foot: Math.round(foot.getBoundingClientRect().height), padTop: getComputedStyle(sc).paddingTop, padBottom: getComputedStyle(sc).paddingBottom, bg: cs.backgroundColor, blur: getComputedStyle(bar, '::before').backdropFilter, scrollable: sc.scrollHeight - sc.clientHeight, H: innerHeight, navW: Math.round(nav.getBoundingClientRect().width) }; });

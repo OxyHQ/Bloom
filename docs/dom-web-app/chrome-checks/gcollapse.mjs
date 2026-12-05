@@ -12,7 +12,7 @@ for (const width of [1280, 900, 768]) {
   const ctx = await b.newContext({ viewport: { width, height: 800 } });
   const p = await ctx.newPage();
   await p.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('bloom.kv:gemies.preferences:previewSession', 'true'); localStorage.removeItem('bloom.kv:gemies.shell:sidebar.collapsed'); sessionStorage.setItem('seeded', '1'); } });
-  await p.goto('http://localhost:4317/c/preview-pepe'); await p.waitForTimeout(2200);
+  await p.goto('http://localhost:4317/@pepe'); await p.waitForTimeout(2200);
   const m = () => p.evaluate(() => { const n = document.querySelector('.bl-chat-nav').getBoundingClientRect(); const pane = document.querySelector('.bl-chat-pane').getBoundingClientRect(); const menu = [...document.querySelectorAll('.bl-top-toolbar-leading button')].filter((x) => x.getBoundingClientRect().width > 0).length; return { nav: Math.round(n.width), paneX: Math.round(pane.x), paneW: Math.round(pane.width), vw: innerWidth, menu, inert: document.querySelector('.bl-chat-nav').inert, vis: getComputedStyle(document.querySelector('.bl-chat-nav')).visibility }; });
   const a = await m();
   check(`${width}: docked sidebar is 260 wide with no menu button`, a.nav === 260 && a.menu === 0 && !a.inert, JSON.stringify(a));
@@ -33,7 +33,7 @@ for (const width of [1280, 900, 768]) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
   const p = await ctx.newPage();
   await p.addInitScript(() => { localStorage.setItem('bloom.kv:gemies.preferences:previewSession', 'true'); localStorage.setItem('bloom.kv:gemies.shell:sidebar.collapsed', 'true'); });
-  await p.goto('http://localhost:4317/c/preview-pepe'); await p.waitForTimeout(2200);
+  await p.goto('http://localhost:4317/@pepe'); await p.waitForTimeout(2200);
   await p.click('.bl-top-toolbar-leading button'); await p.waitForTimeout(500);
   const o = await p.evaluate(() => ({ open: document.querySelector('.bl-chat-shell').dataset.open, x: Math.round(document.querySelector('.bl-chat-pane').getBoundingClientRect().x) }));
   check('390: the menu button reveals the drawer even with the docked state folded', o.open === 'true' && o.x > 200, JSON.stringify(o));

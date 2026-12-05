@@ -7,11 +7,11 @@ const exe = globSync('/Users/nate/.cache/puppeteer/chrome-headless-shell/*/chrom
 const b = await chromium.launch({ executablePath: exe });
 const p = await b.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
 await p.addInitScript(() => localStorage.setItem('bloom.kv:gemies.preferences:previewSession', 'true'));
-await p.goto('http://localhost:4317/c/preview-pepe'); await p.waitForTimeout(2500);
+await p.goto('http://localhost:4317/@pepe'); await p.waitForTimeout(2500);
 const state = () => p.evaluate(() => [...document.querySelectorAll('.bl-vlist-row .bl-menu-trigger:not(.bl-context-trigger)')].map((t) => { let e = t, op = 1; while (e && !e.classList.contains('bl-vlist-row')) { op *= +getComputedStyle(e).opacity; e = e.parentElement; } return { op, pe: getComputedStyle(t).pointerEvents, y: Math.round(t.getBoundingClientRect().y) }; }));
 const idle = await state();
 console.log('idle: visible actions', idle.filter((s) => s.op > 0.5).length, 'of', idle.length);
-const target = await p.evaluate(() => { const bubble = [...document.querySelectorAll('.bl-vlist-row .bl-pressable')].find((e) => e.getBoundingClientRect().y > 250 && e.getBoundingClientRect().height > 20); const r = bubble.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+const target = await p.evaluate(() => { const row = [...document.querySelectorAll('.bl-vlist-row')].find((r) => r.querySelector('.bl-menu-trigger:not(.bl-context-trigger)') && r.getBoundingClientRect().y > 200); const r = row.getBoundingClientRect(); return { x: 700, y: r.y + r.height / 2 }; });
 await p.mouse.move(target.x, target.y); await p.waitForTimeout(400);
 const hov = await state();
 console.log('hover: visible actions', hov.filter((s) => s.op > 0.5).length, 'of', hov.length);
