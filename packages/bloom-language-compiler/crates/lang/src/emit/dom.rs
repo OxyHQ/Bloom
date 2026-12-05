@@ -185,6 +185,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "verticalSpacing",
     "position",
     "scrollLinked",
+    // A variant under a condition (`.when(.lg) { v in v.hidden() }`).
+    "when",
     // Interaction and accessibility.
     "onPress",
     "onLongPress",
@@ -483,6 +485,9 @@ pub(super) struct DomView {
     /// The models read while the view draws that are bound where it draws (a body `let`, an `if let`, a
     /// row's item), with the fields it reads of each: subscribed where they are bound ([`Emitter::dom_observe_bound`]).
     unbound: HashMap<LocalId, Vec<String>>,
+    /// The parameters of the `.when(…) { v in … }` closures being emitted: a modifier called on one is a method
+    /// of the variant's recorder (`v.hidden()`), not a modifier of a node.
+    variants: Vec<String>,
     /// The calls of a chain that sets the environment, and its node, by id: the environment's
     /// entries (a `$tN` constant) the views inside it are built under.
     provided: HashMap<ExprId, String>,
@@ -1938,6 +1943,43 @@ impl Emitter<'_> {
                 if !MODIFIERS.contains(&name.name.as_str()) {
                     return Some(self.dom_unsupported(name.span, format!("`.{}`", name.name)));
                 }
+                // A modifier of a variant's chain (`v.hidden().frame(…)`): the recorder's method.
+                if self.dom_in_variant(receiver) {
+                    return Some(self.dom_variant_call(receiver, name, call));
+                }
+                if name.name == "when"
+                    && let Some(condition) = call.args.first().and_then(|a| match &a.value.kind {
+                        ExprKind::ImplicitMember(m) => Some(m.name.as_str()),
+                        ExprKind::Str { parts, .. } => match parts.as_slice() {
+                            [StrPart::Text(t)] => Some(t.as_str()),
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                    && matches!(condition, "dark" | "hovered" | "focused" | "pressed")
+                {
+                    return Some(self.dom_unsupported(
+                        call.callee.span,
+                        format!("`.when(.{condition})` (a breakpoint, a platform and the app's own boolean are drawn)"),
+                    ));
+                }
+                let variant_param = (name.name == "when")
+                    .then(|| {
+                        call.trailing
+                            .as_deref()
+                            .or_else(|| {
+                                call.args.get(1).and_then(|a| match &a.value.kind {
+                                    ExprKind::Closure(c) => Some(c),
+                                    _ => None,
+                                })
+                            })
+                            .and_then(|c| c.params.first())
+                            .map(|p| p.name.name.clone())
+                    })
+                    .flatten();
+                if let Some(param) = &variant_param {
+                    self.dom.as_mut().expect("the view").variants.push(param.clone());
+                }
                 let receiver = self.dom_receiver(receiver);
                 // A value for what is inside: its chain is built under `$provide`, which holds it.
                 if matches!(name.name.as_str(), "environment" | "controlSize" | "buttonStyle") {
@@ -1998,6 +2040,9 @@ impl Emitter<'_> {
                     } else {
                         values.push(self.closure(trailing));
                     }
+                }
+                if variant_param.is_some() {
+                    self.dom.as_mut().expect("the view").variants.pop();
                 }
                 if name.name == "sheet"
                     && let Some(open) = call.args.first()
@@ -2159,6 +2204,50 @@ impl Emitter<'_> {
         let provide = self.dom_import("$provide");
         let mut out = Frag::of(format!("{provide}({entries}, "));
         out.f(Self::dom_thunk(prelude, value)).s(")");
+        out
+    }
+
+    /// Whether `receiver`'s chain starts at the parameter of a `.when(…) { v in … }` closure being emitted.
+    fn dom_in_variant(&self, receiver: &Expr) -> bool {
+        let Some(dom) = &self.dom else { return false };
+        if dom.variants.is_empty() {
+            return false;
+        }
+        let mut at = receiver;
+        loop {
+            match &at.kind {
+                ExprKind::Paren(inner) => at = inner,
+                ExprKind::Call(c) => match &c.callee.kind {
+                    ExprKind::Field(inner, _) => at = inner,
+                    _ => return false,
+                },
+                ExprKind::Name(n) => return dom.variants.iter().any(|p| p == n),
+                _ => return false,
+            }
+        }
+    }
+
+    /// `v.frame(width: .full)` in a variant: `v.frame({ width: "full" })`, the recorder's method with its
+    /// positional arguments, then its labelled ones as one record.
+    fn dom_variant_call(&mut self, receiver: &Expr, name: &Ident, call: &Call) -> Frag {
+        let mut out = self.expr(receiver);
+        out.s(&format!(".{}", js_name(&name.name)));
+        let mut args: Vec<Frag> =
+            call.args.iter().filter(|a| a.label.is_none()).map(|a| self.expr(&a.value)).collect();
+        let labelled: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_some()).collect();
+        if !labelled.is_empty() {
+            let entries: Vec<Frag> = labelled
+                .iter()
+                .map(|a| {
+                    let label = a.label.as_ref().expect("labelled");
+                    let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
+                    entry.f(self.expr(&a.value));
+                    entry
+                })
+                .collect();
+            args.push(Frag::join(entries, ", ").wrap("{ ", " }"));
+        }
+        out.f(Frag::join(args, ", ").wrap("(", ")"));
         out
     }
 
