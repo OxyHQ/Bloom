@@ -64,9 +64,13 @@ test('document flow is the default: the frame is fixed behind the content, the c
   // the frame (the card) is a fixed fill and a fixed veil with a hole of the same shape
   expect(sheet).toMatch(new RegExp(d + ' \\.bl-chat-shell::before,\\s*' + d + ' \\.bl-chat-shell::after \\{[^}]*position: fixed;'));
   expect(sheet).toMatch(/box-shadow: 0 0 0 100vmax var\(--background\);/);
-  // the toolbar and the composer stick over the content, inside the frame
-  expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-top-toolbar-screen > \\.bl-top-toolbar \\{\\s*position: sticky;'));
+  // the toolbar and the composer are sticky IN the flow of the screen (they reserve their own room), inside the frame
+  expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-top-toolbar-screen:not\\(\\[data-top-toolbar-placement="overlay"\\]\\) > \\.bl-top-toolbar \\{\\s*position: sticky;'));
   expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-bottom-toolbar-screen > \\.bl-screen-bottom-toolbar \\{\\s*position: sticky;'));
+  expect(sheet).toMatch(/:where\(html:not\(:has\(#root > \.bl-fill-h\)\)\) :where\(\.bl-navigation-screens\) \.bl-top-toolbar-screen:where\(:not\(\[data-top-toolbar-placement="overlay"\]\)\),[^{]*\{\s*display: flex;/);
+  // the chrome's room is a token the content can pin to, and a scroll margin
+  expect(sheet).toMatch(/--bl-chrome-top: calc\(var\(--bl-frame-top, 0px\) \+ var\(--bl-reading-top/);
+  expect(sheet).toMatch(/scroll-margin-block: var\(--bl-chrome-top, 0px\) var\(--bl-chrome-bottom, 0px\);/);
   // the soft edge is not a mask on the content: the bars draw it
   expect(sheet).toMatch(/\.bl-top-toolbar-viewport,\s*html:not\(:has\(#root > \.bl-fill-h\)\) \.bl-navigation-screens \.bl-bottom-toolbar-viewport \{\s*-webkit-mask-image: none;/);
   // the deck's timeline is the root's

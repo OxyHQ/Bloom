@@ -1059,6 +1059,8 @@
 .bl-z:not([style]):has(> :only-child:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen, .bl-underlaid)),
 .bl-z:not([style]):has(> .bl-z:only-child:not([style])) {
   display: contents;
+  /* A box that gives way is not a chrome: it does not state a room of its own, the one under the bar that is drawn is the content's. */
+  --bl-chrome-top: inherit;
 }
 .bl-top-toolbar-screen:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="content"]) > .bl-top-toolbar,
 .bl-top-toolbar-screen[data-toolbar="back"]:has(.bl-top-toolbar-viewport .bl-top-toolbar-screen[data-toolbar="back"]) > .bl-top-toolbar,
@@ -4705,18 +4707,70 @@ html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens :is(.bl-v, .bl-h):has(
   flex-shrink: 0;
 }
 
-/* The chrome is sticky over the content, inside the frame. */
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-top-toolbar-screen > .bl-top-toolbar {
+/* The chrome is sticky IN THE FLOW of the screen, inside the frame: the toolbar is the screen's first row and the bottom toolbar its last, so each reserves its own room (the content
+   starts after the one and ends before the other) and, as the page scrolls, the content passes under them. No padding by screen. A top toolbar of an overlay screen
+   (`.topToolbarPlacement(.overlay)`: a banner that starts under the bar) stays a layer over the content. The `:where()` keeps these layouts under the rules of one screen, one chrome. */
+:where(html:not(:has(#root > .bl-fill-h))) :where(.bl-navigation-screens) .bl-top-toolbar-screen:where(:not([data-top-toolbar-placement="overlay"])),
+:where(html:not(:has(#root > .bl-fill-h))) :where(.bl-navigation-screens) .bl-bottom-toolbar-screen {
+  display: flex;
+  flex-direction: column;
+}
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]) > .bl-top-toolbar {
+  position: sticky;
+  inset-block-start: var(--bl-frame-top);
+  /* The toolbar is built after the content it floats over: it is the screen's first row. */
+  order: -1;
+  align-self: stretch;
+  flex: none;
+  z-index: 3;
+}
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] > .bl-top-toolbar {
   position: sticky;
   inset-block-start: var(--bl-frame-top);
   grid-row: 1 / -1;
   align-self: start;
+  z-index: 3;
+}
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]) > .bl-top-toolbar-viewport,
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-bottom-toolbar-screen > .bl-bottom-toolbar-viewport {
+  flex: 1 0 auto;
 }
 html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-bottom-toolbar-screen > .bl-screen-bottom-toolbar {
   position: sticky;
   inset-block-end: var(--bl-frame-bottom);
-  grid-row: 1 / -1;
-  align-self: end;
+  flex: none;
+  z-index: 3;
+}
+/* So the room is the bars' own, not a padding the content keeps by screen: what the bars reserve in the flow is not reserved again in the scroller. */
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens :is(.bl-top-toolbar-viewport, .bl-bottom-toolbar-viewport, .bl-underlaid) > :is(.bl-scroll, .bl-vlist) {
+  padding-block: 0;
+  scroll-padding-block: 0;
+}
+/* A list or a scroll area deeper in the screen (inside the stacks the app drew round it) is the page's too, unless the app gave it a height of its own. */
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens :is(.bl-vlist, .bl-scroll):not([style*="height"]) {
+  overflow: visible;
+  height: auto;
+  max-height: none;
+}
+/* An overlay screen's content starts under the bar, unless the bar is a soft one: then it starts at the bar's foot, as the reading edge always did. */
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"]) :is(.bl-top-toolbar-viewport, .bl-underlaid) > :is(.bl-scroll, .bl-vlist) {
+  padding-block-start: var(--bl-reading-top, 0px);
+}
+/* The chrome's room, for what the content pins or aims at: `--bl-chrome-top` and `--bl-chrome-bottom` are the frame's gap and the bar's height (the bar's own size, from its row; a bar with a
+   subtitle or an avatar is taller and the token follows it), 0 where a screen has no bar. A pinned row of the content takes `top: var(--bl-chrome-top)` and sits right under the toolbar; an
+   anchor or `scrollIntoView` lands clear of both bars (`scroll-margin`). */
+html:not(:has(#root > .bl-fill-h)) .bl-chat-shell {
+  --bl-chrome-top: var(--bl-frame-top);
+  --bl-chrome-bottom: var(--bl-frame-bottom);
+}
+:where(html:not(:has(#root > .bl-fill-h))) :where(.bl-navigation-screens) .bl-top-toolbar-screen:where([data-toolbar="content"], [data-toolbar="back"]) {
+  --bl-chrome-top: calc(var(--bl-frame-top, 0px) + var(--bl-reading-top, calc(56px + env(safe-area-inset-top, 0px))));
+}
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-bottom-toolbar-screen {
+  --bl-chrome-bottom: calc(var(--bl-frame-bottom, 0px) + var(--bl-reading-bottom, 0px));
+}
+html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens :is([id], [data-bl-id]) {
+  scroll-margin-block: var(--bl-chrome-top, 0px) var(--bl-chrome-bottom, 0px);
 }
 /* The edge is the bar's own layer, not a mask on the content: a soft edge is a blur of what is under the bar, faded by a mask, fixed to the bar. */
 html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-top-toolbar-viewport,
@@ -4767,10 +4821,6 @@ html:not(:has(#root > .bl-fill-h)) .bl-navigation-tabs > .bl-bottom-bar[data-app
 html:not(:has(#root > .bl-fill-h)) .bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"] > * {
   pointer-events: auto;
   margin-block-end: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 24.6px);
-}
-/* A row a list scrolls to (`.scrollPosition`) lands below the toolbar, not under it. */
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-vlist [data-bl-id] {
-  scroll-margin-block-start: calc(var(--bl-top-toolbar-inset, 56px) + var(--bl-frame-top, 0px));
 }
 /* The deck on the document's scroll: its timeline is the root's, its snap points the page's, and the room it opens in is the window's (the card's gaps less). */
 html:not(:has(#root > .bl-fill-h)) .bl-suggestion-deck {

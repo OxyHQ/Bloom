@@ -91,8 +91,20 @@ from the kit's code.
   content does outside the card shows. Nothing moves with the page; the sidebar is `position: sticky; top: 0` with its own scroll.
 - **The content:** the pane is a flow (`overflow: clip`, which is not a scroller, so the sticky bars still stick), its tabs box sits between the frame's top and bottom gap, the screens and what they hold are
   flex columns of the page (`flex: 1 0 auto`), the scrollers inside them do not scroll by themselves (`overflow: visible`), and the ambient underlay is sticky with the window's height.
-- **The chrome:** the top toolbar is `position: sticky; top: var(--bl-frame-top)`, the composer `position: sticky; bottom: var(--bl-frame-bottom)`, the bare tab bar sticky with no room of its own. The room the content
-  keeps for them is what it kept (`--bl-top-toolbar-inset`, `--bl-reading-top` and `-bottom`), so the thread ends clear of the composer.
+- **The chrome reserves its own room.** The top toolbar, the bottom toolbar (the composer) and the bare tab bar are `position: sticky` IN THE FLOW of the screen, not layers over it:
+  the toolbar is the screen's first row (`order: -1`, `top: var(--bl-frame-top)`), the bottom toolbar its last (`bottom: var(--bl-frame-bottom)`), so the content starts after the one and
+  ends before the other with no padding by screen, and as the page scrolls the content passes under them with the bars' blur. A screen with no bar reserves 0; a taller bar (a subtitle, an
+  avatar) reserves its own height. The screen's flex layout (`display: flex`, kept under the one-chrome rules with `:where()`) replaces the grid's overlay; a top toolbar of an overlay
+  screen (`.topToolbarPlacement(.overlay)`) stays a layer over the content on purpose, and with a soft edge its content starts at the bar's foot. Where the chat is declared overlay (Gemies'
+  thread) its first message sits under the bar as before.
+- **The chrome's room as tokens** (what the content pins to): `--bl-chrome-top` and `--bl-chrome-bottom` are the frame's gap plus the bar's height, 0 where a screen has no bar (`:where()` rules, so a
+  screen that gives way, which is not a chrome, states nothing and inherits the one under the bar that is drawn). The bar's height is its own row (`--bl-reading-top` and `-bottom`, published
+  by the observer that was already there, with `56px` plus the safe area as the value before it runs): the constant case needs no measure, a bar with a subtitle or an avatar is taller and the
+  token follows it. A row of the content takes `top: var(--bl-chrome-top)` and sits right under the toolbar (stacked sticky); an element with an `id` or `data-bl-id` has
+  `scroll-margin-block: var(--bl-chrome-top) var(--bl-chrome-bottom)`, so an anchor, `:target` and `scrollIntoView` land clear of both bars. The kit does the same: `ScreenBase` pins a document
+  toolbar with `position: sticky` and publishes `--bloom-screen-viewport-top` (the reserved top) for the content's own sticky rows.
+- **Kotlin, the same model:** `ChromeInsets` (`LocalChromeInsets`: `top`, `bottom`) is the room a chrome reserves; the content that scrolls takes it as content padding and the content that pins takes it as its
+  sticky offset. It must also reach a body that is not a scroller (an `EmptyState` as a screen's root): the gap noted below; the DOM reserves it by the flow, Kotlin has to pad that content by the band.
 - **The edge:** not a mask on the content (in the page's coordinates, it moves with it). A top toolbar and a bottom toolbar whose edge is `softToolbar` (and the default progressive one) draw a layer of their own:
   `backdrop-filter: blur()` under `mask-image: var(--bl-progressive-edge-mask)`, fixed to the bar. The foreground masks are off in this mode. A composer that declares no edge (`.scrollEdge(.none)`: Gemies' chat
   composer) has none.
@@ -145,6 +157,8 @@ DOM: the bar's row takes `max-width` (its whole width, padding included) and `ma
 
 - `chrome-checks/gscroll.mjs`: document flow, `/c/preview-alia`, `/@pepe/details`, `/settings` at 1280x500, 1024x500 and 390x500: `html` is the scroller, a wheel at the window's edge and in the card scrolls it (`scrollY`), the frame is fixed
   and the sidebar, toolbar and composer keep their place, the bars' edge is a blur under a mask (`::before` computed), the last message clears the composer at the end.
+- `chrome-checks/gchrome.mjs`: the chrome's room: at the top the first content starts after the toolbar, at the end the last content ends before the bottom toolbar, a row pinned to `--bl-chrome-top`
+  sits right under the toolbar at any scroll (`/c/preview-*`, `/@pepe/details`, `/settings`, `/gemies`, `/notifications` at 1280x560 and 390x560).
 - `chrome-checks/gfill.mjs`: every Gemies route at 1280x800, 390x844 and 390x700: one chrome, the composer at the window's bottom less the frame's gap, no sideways scroll, and with the drawer open the page does not scroll.
 - `chrome-checks/grestore.mjs`: the browser puts the page back on back, forward and reload. `gdeck.mjs`: the deck on the document's scroll. `gtab.mjs`, `gtoolbar.mjs`: the tab bar and the title (centred on the card).
 - `chrome-checks/govs.mjs`: overscroll, computed (`BASE`, and `PANELS` for the harness).
