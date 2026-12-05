@@ -1,0 +1,40 @@
+// A chat bubble that hugs its content up to four fifths of its parent (`.frame(maxWidth: "4/5")`), outgoing on the end side and incoming
+// on the start side, each in an `HStack` with a `Spacer` (`scripts/frame-fraction-device.mjs`).
+struct Bubble: View {
+  let text: String
+  let label: String
+  var body: some View {
+    Text(text)
+      .padding(.md)
+      .background(.primary)
+      .corner(.xl)
+      .frame(maxWidth: "4/5")
+      .label(label)
+  }
+}
+
+public struct App: View {
+  public var body: some View {
+    VStack(spacing: .md) {
+      HStack(spacing: .none) {
+        Spacer()
+        Bubble(text: "Hi", label: "short-out")
+      }
+      HStack(spacing: .none) {
+        Bubble(text: "Hello there", label: "short-in")
+        Spacer()
+      }
+      HStack(spacing: .none) {
+        Spacer()
+        Bubble(text: "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four twenty-five twenty-six twenty-seven twenty-eight twenty-nine thirty.", label: "long-out")
+      }
+      HStack(spacing: .none) {
+        Bubble(text: "A reply that is long enough to wrap onto several lines of text, longer than four fifths of the width of the column that holds it, so that it must break.", label: "long-in")
+        Spacer()
+      }
+      Text("percent").frame(maxWidth: "80%").background(.card).label("percent-bound")
+    }
+    .padding(.top, "120")
+    .padding(.horizontal, .md)
+  }
+}
