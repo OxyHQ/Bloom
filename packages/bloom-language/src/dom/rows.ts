@@ -48,9 +48,12 @@ export function ButtonGroup(...children: Child[]): BloomElement {
   insert(e, children);
   const setSize = variant(e, 'bl-group-', 'md');
   return own(e, {
-    axis: (v: Value<string>) => bind(v, (axis) => e.classList.toggle('bl-group-vertical', axis === 'vertical')),
-    dividers: (v: Value<boolean> = true) => bind(v, (on) => e.classList.toggle('bl-group-flush', !on)),
-    separated: (v: Value<boolean> = true) => bind(v, (on) => e.classList.toggle('bl-group-separated', !!on)),
+    axis: (v: Value<string>) =>
+      bind(v, (axis) => e.classList.toggle('bl-group-vertical', axis === 'vertical')),
+    dividers: (v: Value<boolean> = true) =>
+      bind(v, (on) => e.classList.toggle('bl-group-flush', !on)),
+    separated: (v: Value<boolean> = true) =>
+      bind(v, (on) => e.classList.toggle('bl-group-separated', !!on)),
     size: (v: Value<string>) => bind(v, (s) => setSize(GROUP_SIZES.includes(s) ? s : 'md')),
   });
 }
@@ -81,7 +84,8 @@ export function ListItem(title?: Value<string>): BloomElement {
   const sub = el('span', 'bl-li-supporting');
   bind(title ?? '', (t) => {
     heading.textContent = t;
-    if (!e.hasAttribute('aria-label') && e.getAttribute('role') === 'button') e.setAttribute('aria-label', t);
+    if (!e.hasAttribute('aria-label') && e.getAttribute('role') === 'button')
+      e.setAttribute('aria-label', t);
   });
   const drawBody = () => {
     if (content !== null) {
@@ -123,7 +127,8 @@ export function ListItem(title?: Value<string>): BloomElement {
     trailing: slot(trailing),
     label: (v: Value<string | null | undefined>) =>
       bind(v, (l) => (l ? e.setAttribute('aria-label', l) : e.removeAttribute('aria-label'))),
-    density: (v: Value<string>) => bind(v, (d) => e.classList.toggle('bl-li-compact', d === 'compact')),
+    density: (v: Value<string>) =>
+      bind(v, (d) => e.classList.toggle('bl-li-compact', d === 'compact')),
     compactPadding: (v: Value<number | string>) =>
       bind(v, (n) => e.style.setProperty('--bl-li-compact-pad', `${Number(n) || 0}px`)),
     active: (v: Value<boolean> = true) =>
@@ -160,4 +165,3 @@ export function ListItem(title?: Value<string>): BloomElement {
     },
   });
 }
-
