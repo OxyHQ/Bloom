@@ -29,6 +29,7 @@ function element(name: string, children: FakeElement[] = [], material = false): 
   const self: FakeElement = {
     name,
     children,
+    parentElement: undefined,
     matches: (selector: string) => material && selector.includes('.test-material'),
     contains: (node: FakeElement) =>
       node === self || children.some((child) => child.contains(node)),
@@ -47,11 +48,14 @@ function element(name: string, children: FakeElement[] = [], material = false): 
       return { onfinish: null, cancel: () => {} };
     },
   };
+  // The presence walk climbs from each material host to the box that holds it.
+  for (const child of children) child.parentElement = self;
   return self;
 }
 interface FakeElement {
   name: string;
   children: FakeElement[];
+  parentElement?: FakeElement;
   matches: (selector: string) => boolean;
   contains: (node: FakeElement) => boolean;
   querySelector: (selector: string) => FakeElement | null;

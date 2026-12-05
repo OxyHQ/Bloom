@@ -114,9 +114,12 @@ function presenceNodes(root: Element, material = materialHostSelector()) {
     }
   }
   const targets = new Set<Element>();
+  // A host without a style engine (a server render, a fake DOM) has no boxless wrappers to look through.
+  const boxDisplay = (node: Element) =>
+    typeof getComputedStyle === 'function' ? getComputedStyle(node).display : undefined;
   const visit = (node: Element) => {
     // A boxless gesture wrapper passes its presence to the painted children.
-    if (!branches.has(node) && getComputedStyle(node).display !== 'contents') {
+    if (!branches.has(node) && boxDisplay(node) !== 'contents') {
       targets.add(node);
       return;
     }
