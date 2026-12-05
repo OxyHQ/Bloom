@@ -6138,6 +6138,8 @@ impl<'a> Emitter<'a> {
         // and what is inside it are drawn in (`ColorScope`), as one scope.
         let mut theme: Vec<String> = Vec::new();
         let mut haptics: Option<String> = None;
+        // `.environment(\.k, v)`: the app's `EnvironmentKey`s this view provides to what it holds.
+        let mut env_provides: Vec<String> = Vec::new();
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
@@ -6391,6 +6393,29 @@ impl<'a> Emitter<'a> {
                 "haptics" if let [a] = call.args.as_slice() => {
                     haptics = Some(self.expr(&a.value));
                 }
+                // `.environment(\.k, v)` or `.environment(k, v)` (an app's `EnvironmentKey`): `v` is what
+                // `@Environment(\.k)` reads inside, Compose's `CompositionLocalProvider(k.local provides v)`.
+                "environment" if let [k, v] = call.args.as_slice() => {
+                    let key = match &k.value.kind {
+                        ExprKind::KeyPath { root: None, path, .. } if path.len() == 1 => {
+                            Some(path[0].name.clone())
+                        }
+                        ExprKind::Name(n) => Some(n.clone()),
+                        _ => None,
+                    };
+                    match key.and_then(|k| self.decls.env_keys.get(&k).map(|package| (package.clone(), k))) {
+                        Some((package, k)) => {
+                            let value = self.expr(&v.value);
+                            env_provides.push(format!("{package}.{}.local provides {value}", kw(&k)));
+                        }
+                        None => {
+                            self.unsupported(
+                                k.value.span,
+                                "an environment key that is not the app's own `EnvironmentKey`",
+                            );
+                        }
+                    }
+                }
                 "colorPreset" | "seed" | "colorScope" if let [a] = call.args.as_slice() => {
                     let value = match *name {
                         "seed" => self.expr(&a.value),
@@ -6623,6 +6648,15 @@ impl<'a> Emitter<'a> {
                 format!("{p}BloomHaptics({enabled}) {{\n{inner}{p}}}\n")
             }
             None => drawn,
+        };
+        let drawn = if env_provides.is_empty() {
+            drawn
+        } else {
+            let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+            format!(
+                "{p}androidx.compose.runtime.CompositionLocalProvider({}) {{\n{inner}{p}}}\n",
+                env_provides.join(", ")
+            )
         };
         let drawn = match identity {
             Some(k) => {
