@@ -84,7 +84,7 @@ After the merge, `git grep` for `PageHeader`, `PageFooter`, `HeaderActions`, `Ap
 
 * `Controls.kt` `TextEditor`: this branch's editor (rows, auto-resize, accessibility) with `origin/main`'s
   whole-pixel type (`wholePx`) applied to the text and to the placeholder.
-* `Icons.kt`: `"add"` (this branch) and `"alert" to alertFill` (`origin/main`).
+* the `Icons` Kotlin file: `"add"` (this branch) and `"alert" to alertFill` (`origin/main`).
 * `Inputs.kt`: `origin/main` turned `TextField` into a thin call to `FieldInput` (shared with `Search`
   drawn as React Native's pill). `bare` (the plate search in a bottom toolbar) moved into `FieldInput`.
   There were two `Search` composables; they are now one: the pill field (`FieldInput`, `search = true`)

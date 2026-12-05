@@ -259,6 +259,7 @@ const NAME_DELEGATING_TAGS = [
   'Button',
   'Card',
   'Chip',
+  'DrawerBack',
   'MediaPressable',
   'MenuRowShell',
   'Meter',

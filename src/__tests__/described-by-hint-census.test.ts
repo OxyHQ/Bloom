@@ -32,7 +32,7 @@ const SRC = join(__dirname, '..');
 const EXEMPT: Record<string, string> = {
   // The sheet's `aria-*` are web-only (`Platform.OS === 'web' ? … : undefined`);
   // on native the dialog's panel inside it carries the description and the hint.
-  'bottom-sheet/BottomSheetBase.tsx:Animated.View': 'web-only semantics',
+  'bottom-sheet/BottomSheetBase.tsx:SheetCard': 'web-only semantics',
   'dialog/DialogBottomSheet.tsx:BottomSheet': 'forwarded to the web-only sheet semantics',
   // `TextFieldInput` resolves the hint from the id list it is given; a hint
   // resolved here too would be said twice.

@@ -87,7 +87,6 @@ it('finds the followers, so the scan is not vacuous', () => {
     'chart-cards/RadarChartCard.tsx',
     'message-media/parts.tsx',
     'overlay/Overlay.tsx',
-    'progressive-blur/ProgressiveBlur.tsx',
     'progressive-blur/ProgressiveBlur.web.tsx',
   ]);
 });

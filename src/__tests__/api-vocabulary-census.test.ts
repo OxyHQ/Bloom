@@ -140,6 +140,7 @@ const upstreamMaterialNames: Record<string, string[]> = {
   'src/surface/native-lens-paint.native.tsx': ['GlassView', 'glassEffectStyle'],
   'src/tab-bar/TabBarBase.tsx': ['glass'],
   'src/tab-bar/types.ts': ['glass'],
+  'src/tab-bar/use-footprint.ts': ['glass'],
 };
 
 function materialNames(file: string, source: string): string[] {
