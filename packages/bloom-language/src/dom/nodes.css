@@ -3043,6 +3043,55 @@ body:has(> #root > .bl-chat-shell) {
   min-height: 0;
   box-sizing: border-box;
 }
+/* A title's second line (`.subtitle`): the name's status or handle in the capsule, under the name, smaller and muted. It opens and closes in height
+   (a grid row from 0 to 1fr, with a fade) and keeps its last text while it closes; it is a polite live region. */
+.bl-top-toolbar-title-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.bl-top-toolbar-title-name {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bl-top-toolbar-title-subtitle {
+  display: grid;
+  grid-template-rows: 0fr;
+  max-width: 100%;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 160ms ease-out,
+    opacity 160ms ease-out,
+    visibility 0s linear 160ms;
+}
+.bl-top-toolbar-title-subtitle[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.bl-top-toolbar-title-subtitle-line {
+  min-height: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--muted-foreground);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-top-toolbar-title-subtitle {
+    transition: none;
+  }
+}
 
 /* A ZStack's `.alignment(…)`: where what it holds sits in the cell (`overlayAlignment`; leading and trailing follow the writing direction). */
 .bl-z[data-alignment="top"] {

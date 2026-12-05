@@ -20,6 +20,9 @@ import {
   m$presentation,
   m$scrollEdge,
   m$toolbar,
+  m$titleAlign,
+  m$subtitle,
+  m$titleReveal,
   ScrollView,
   Text,
 } from '../index';
@@ -247,4 +250,38 @@ test('a title that is a button takes the pointer back from the toolbar strip tha
   ) as string;
   expect(css).toMatch(/\.bl-top-toolbar \{[^}]*pointer-events: none/);
   expect(css).toMatch(/\.bl-top-toolbar-title-action \{\s*pointer-events: auto;/);
+});
+
+test("a title's second line opens with a status, changes its text alone, closes keeping the text, and is polite", async () => {
+  const [status, setStatus] = $signal<string | undefined>(undefined);
+  const toolbar = m$titleReveal(m$subtitle(m$titleAlign(TopToolbar('Pepe'), 'center'), status), 'always');
+  document.body.append(toolbar);
+  const name = toolbar.querySelector('.bl-top-toolbar-title-name')!;
+  const line = toolbar.querySelector('.bl-top-toolbar-title-subtitle')!;
+  const text = toolbar.querySelector('.bl-top-toolbar-title-subtitle-line')!;
+  const capsule = toolbar.querySelector('.bl-top-toolbar-title-text')!;
+  // The second line lives in the capsule, under the name, and is a polite live region that is out of the tree while it is closed.
+  expect(capsule.children[0]).toBe(name);
+  expect(capsule.children[1]).toBe(line);
+  expect(line.getAttribute('aria-live')).toBe('polite');
+  expect(line.hasAttribute('data-open')).toBe(false);
+  expect(line.getAttribute('aria-hidden')).toBe('true');
+  const nameNode = name.firstChild;
+  setStatus('Thinking…');
+  await Promise.resolve();
+  expect(text.textContent).toBe('Thinking…');
+  expect(line.hasAttribute('data-open')).toBe(true);
+  expect(line.hasAttribute('aria-hidden')).toBe(false);
+  setStatus('Typing…');
+  await Promise.resolve();
+  expect(text.textContent).toBe('Typing…');
+  // Only the line's text changed: the bar, the capsule and the name are the same nodes.
+  expect(toolbar.querySelector('.bl-top-toolbar-title-name')).toBe(name);
+  expect(name.firstChild).toBe(nameNode);
+  expect(toolbar.dataset.titleReveal).toBe('always');
+  setStatus(undefined);
+  await Promise.resolve();
+  expect(line.hasAttribute('data-open')).toBe(false);
+  expect(text.textContent).toBe('Typing…');
+  toolbar.remove();
 });
