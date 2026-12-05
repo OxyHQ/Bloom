@@ -99,8 +99,37 @@ mask. Production's own code says the same: Bloom's `ScreenBase` only sets `data-
 
 What still scrolls inside a box of its own, as before: sheets, dialogs, menus, the sidebar, the composer's tile row and a Markdown code block or table (sideways).
 
+### One main panel: the scroller is the window's width
+
+The owner's rule for a single main panel (a centred column on a wide screen): the wheel, the trackpad and the keys scroll the panel with the pointer anywhere in the window
+(the margins at the sides included), the scrollbar is at the window's edge, the column stays centred, the panel does not move and the soft-edge mask works. Evidence:
+
+- **Kit, `AppShell` `scroll`** (`app-shell/types.ts`): `document` (the web default; Mention's feed layout) lets the browser scroll the page with the in-flow sidebar `position: sticky`
+  and the panel's frame "a screen-tall sticky rectangle" (`AppShellPanels`); `fixed` (Gemies' chat shell, `AiChatShell`) is exactly one screen tall with the page owning its scroller.
+  In `document` flow `ScreenBase` draws no reading mask (`data-bloom-reading-screen` only when not `document`): the toolbar's progressive blur is its only edge.
+- **Live, `gemies.ai`** (Chrome, `gprod3.mjs`, 1280x330): the panel's scroller is the card (x 260..1268), its bar is hidden (`scrollbar-width: none`, a custom bar inside), a wheel
+  with the pointer on the right margin (x=1275) leaves it where it was and a wheel on the sidebar scrolls the sidebar: production's Gemies does not do this either. Mention's
+  production is behind a Cloudflare check from here (`mention.earth` answers a challenge page), so it could not be measured.
+- **Decision:** the hypothesis holds and it is the model the DOM already has at the Screen level. The scroller of a Screen that is not inside a card is the window's width
+  (`left` 0, `right` = `innerWidth`: the scrollbar is at the window's edge), the column is inside it (`.frame(maxWidth:)`, centred by `margin-inline: auto`), the
+  toolbar is a sibling over it and the mask is on the box that holds the scroller. Measured on the harness `Column` (`gcolumn.mjs`, 1280x800, 1024x768 and 390x844): the wheel on
+  the left and right margin and on the column scrolls the panel, after a press in the window PageUp, PageDown, Space and the arrows do too, `scrollY` stays 0, the document has no
+  bar, the panel's and the toolbar's top edge are constant, and the mask is a vertical fade on the window-wide box (the same across the width, so nothing odd shows in the margins).
+  With several panels (`gpanels.mjs`) the document has no vertical bar and each panel has its own scroll.
+- **Not the document scroller:** `html` as the scroller moves the panel or leaves the mask on a box as tall as the page (the A/B above), so a full-width bounded box is used instead.
+- **Keys before any press:** on a fresh load, with the focus nowhere, the keys go to the document, which does not scroll; one press anywhere in the window (a margin too) makes the
+  scroller the keyboard target. A `tabindex`/`autofocus` on the scroller would fix it and would also take the focus from a composer, so it is not set.
+
+Limits found while trying the shell layout (sidebar | column | context) as overlays over such a scroller (harness not kept): an overlay at the window's edge covers the scrollbar
+(a shell's columns must sit inside a group narrower than the window, as Mention's `.centered` does), an overlay needs `.allowsHitTesting(false)` for the wheel to reach the
+scroller under it (its controls then need their own hit testing), the floating toolbar spans the scroller's width (its title is centred on the window, which is the column's
+centre only when the sides are equal; there is no token yet for a toolbar as wide as the column), and a mask on a scroller that holds the sidebar would fade it too.
+
 ### Gaps
 
+- Gemies' card shell (`.bl-chat-shell`): the scroller is inside the card, so its bar is inside the card and a wheel on the card's 12 px margin does nothing, as on `gemies.ai`.
+  Reaching the window's edge needs the card to become a decoration (a surface behind, the scroller spanning the pane's whole region with the card's gaps as padding and its
+  rounding as a clip of the content); not done, it moves every offset of the toolbar, the composer and the mask.
 - `AppShell` in `claude/dom-gaps-mention` is a document-flow shell (`.sticky()` columns, `minHeight: .full`): it has to be bounded (`height` of the window on its columns, each
   column's content a Screen with its own scroller) to match this model and production.
 - Kotlin: a split panel (`VStack` of two Screens with `.grow()`) is not verified on a device; a `ScreenChrome` per cell should do it, no repro run.
@@ -116,5 +145,6 @@ What still scrolls inside a box of its own, as before: sheets, dialogs, menus, t
   scroller (its top does not move), the sidebar does not move.
 - `chrome-checks/gpanels.mjs` (harness `Panels` on :4395): two panels side by side, one split in two; at 1280x800, 390x844 and 390x700 each is a bounded viewport, scrolls alone,
   keeps its top edge, and has the mask on the box that holds its scroller.
+- `chrome-checks/gcolumn.mjs` (harness `Column` on :4397): one main panel, the scroller as wide as the window: wheel on the margins, the keys, the bar at the edge, the panel still, the mask.
 - `chrome-checks/grestore.mjs`: back, forward and reload put a panel back where it was left. `gab.mjs`: the A/B numbers above. `ginset.mjs`: the inset room.
 - Jest (`layout.test.ts`, `app-chrome.test.ts`, `scroll-restoration.test.ts`): the rules above, `data-toolbar`, Back in the toolbar that is drawn, the place of a screen.

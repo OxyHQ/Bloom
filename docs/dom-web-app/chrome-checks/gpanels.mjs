@@ -20,7 +20,7 @@ for (const [w, h] of [[1280, 800], [390, 844], [390, 700]]) {
   const tag = `${w}x${h}`;
   const start = await read();
   check(`${tag}: three panels, each a bounded viewport that scrolls inside itself`, start.length === 3 && start.every((s) => s.ov === 'auto' && s.max > 100), JSON.stringify(start.map((s) => [s.name, s.ov, s.max])));
-  check(`${tag}: the document does not scroll`, await p.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight), '');
+  check(`${tag}: the document does not scroll and has no vertical bar: the panels have theirs`, await p.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight && innerWidth - document.documentElement.clientWidth === 0), '');
   check(`${tag}: the panels fill the window's height`, Math.max(...start.map((s) => s.bottom)) === h && Math.min(...start.map((s) => s.top)) === 0, JSON.stringify(start.map((s) => [s.top, s.bottom])));
   const names = start.map((s) => s.name);
   for (const [i, name] of names.entries()) {
