@@ -45,14 +45,14 @@ export function useFocusRowMotion({
         runOnJS(onKeyboardClosed)();
       }
     },
-    [expanded, keyboard, onKeyboardClosed],
+    [expanded, keyboard, onKeyboardClosed, editingWithIme],
   );
   const extent = useDerivedValue(() => {
     if (keyboard && (editingWithIme.value || !expanded)) {
       return Math.min(focus.value, Math.max(0, keyboard.progress.value));
     }
     return focus.value;
-  }, [expanded, keyboard]);
+  }, [expanded, keyboard, keyboard?.progress, editingWithIme, focus]);
   const editor = useAnimatedStyle(() => {
     const t = extent.value;
     return {
@@ -61,10 +61,13 @@ export function useFocusRowMotion({
       paddingTop: vertical + (5 - vertical) * t,
       paddingBottom: vertical + (toolbar - vertical) * t,
     };
-  }, [start, end, expandedInset, vertical, toolbar]);
-  const modes = useAnimatedStyle(() => ({
-    opacity: extent.value,
-    transform: [{ translateY: 4 * (1 - extent.value) }],
-  }));
+  }, [start, end, expandedInset, vertical, toolbar, extent]);
+  const modes = useAnimatedStyle(
+    () => ({
+      opacity: extent.value,
+      transform: [{ translateY: 4 * (1 - extent.value) }],
+    }),
+    [extent],
+  );
   return keyboard ? { editor, modes } : null;
 }

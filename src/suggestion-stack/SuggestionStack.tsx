@@ -378,7 +378,18 @@ export function SuggestionStack({
         },
       ],
     }),
-    [keyboard, top, viewport, clearance, footerHeight, deckHeight, restInset, progress],
+    [
+      keyboard,
+      keyboard?.height,
+      keyboard?.progress,
+      top,
+      viewport,
+      clearance,
+      footerHeight,
+      deckHeight,
+      restInset,
+      progress,
+    ],
   );
   const trackReading = onReadingChange !== undefined && items.length > 0;
   const onScroll = useAnimatedScrollHandler(
