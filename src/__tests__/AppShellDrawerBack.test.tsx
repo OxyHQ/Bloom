@@ -2,7 +2,7 @@ import { act, render } from '@testing-library/react-native';
 import * as Native from 'react-native';
 import { makeMutable, withTiming } from 'react-native-reanimated';
 
-import { DrawerBack } from '../app-shell/DrawerBack';
+import { DrawerBack } from '../app-shell/DrawerBack.native';
 import { registerOverlayRank, releaseOverlayRank } from '../overlay/stack';
 
 // Reanimated registers a handler once unless the caller requests a rebuild.
