@@ -4272,3 +4272,8 @@ body:has(> #root > .bl-chat-shell) {
   > .bl-top-toolbar-viewport {
   --bl-foreground-top-mask: linear-gradient(#000, #000);
 }
+
+/*needs:bl-empty-view*/
+/* EmptyView: nothing. */
+.bl-empty-view { display: none !important }
+/*end*/
