@@ -412,6 +412,18 @@ pixel would need a fade of about 380 px). A screenshot with rows of text (`soft-
 the back button with no band or line, and at the foot the rows fade out under the composer and the gesture bar; to my eye it is smooth, with the composer's glass over the faded rows tinted by what is under it. What an app must do:
 Gemies' `Activity` says `.topToolbar(…)` and `.scrollEdge(.none)` with no `.topToolbarPlacement(.overlay)`; it should say `.topToolbarPlacement(.overlay)` and drop `.scrollEdge(.none)`. Its tab row is a view in the page's content.
 
+### `TopToolbar.titleAction`: the whole title is one button (2026-12-05)
+
+In a conversation with a gemie the owner wants the avatar and the name at the centre of the toolbar (the `.titleVisual` and the capsule with the name) to open the gemie's detail; an app could only
+press the `titleVisual`. `TopToolbar(…).titleAction("Open Pepe") { … }` (the label is optional: `.titleAction { … }`) makes the visual, the capsule and the text one button. Kotlin: the title block is at
+least 44 dp each way (the toolbar's own buttons' size), pressed as the toolbar's buttons are (a small scale and dimming while the finger is down), one accessibility node that is a button named by the label (the title's
+own text when there is none: the visual and the text inside are not read again); it composes with `.titleReveal` (the reveal's alpha is on the same block) and `.titleAlign` (the block is placed as it was).
+DOM: the title element gets `role="button"`, `tabindex="0"`, the label as `aria-label` when given, Enter and Space to press it, and the same press look (`nodes.css`: 44 each way at least, `:active` scales and dims, a focus ring).
+Checked: on an emulator (`scripts/title-action-device.mjs`, `tests/title-action`: the title is a node named by its label, an `android.widget.Button` that is clickable, 61 x 48 dp; a tap on it runs the action; a tap
+on the trailing button of the same toolbar runs the button's own action and not the title's), by the `top_toolbar_identity` golden and an emission test (`titleLabel = "Open the group", onTitle = {`), and by jest (`app-chrome.test.ts`: the DOM's role, label,
+click on the visual and on the title, Enter and Space, none without a label). Not done: SwiftUI (a title there is the navigation bar's own; a pressable principal item needs a `ToolbarItem` of its own, not a trivial change) and
+the React renderer (`top-toolbar-page.tsx` does not pass the action on). The press look was not sampled frame by frame.
+
 ### The menu's morph, as recorded (2026-12-05)
 
 Recorded at animator scale 10 on an emulator (the "+" of the composer in the app of v59, frames at 5 a second). The menu does not grow from the button: a small glass drop is born over the "+"

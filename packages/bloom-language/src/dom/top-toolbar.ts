@@ -71,6 +71,32 @@ export function TopToolbar(title?: Child): BloomElement {
       insert(visual, views);
       heading.prepend(visual);
     },
+    // `.titleAction(action)`: the whole title (the visual and the text, in the capsule or not) is one button: a role, a place in the tab order, Enter and Space
+    // to press it, named by its label, or by its own text when the program gives none.
+    titleAction: (labelOrAction: string | (() => void) | undefined, given?: () => void) => {
+      const action = typeof labelOrAction === 'function' ? labelOrAction : given;
+      const label = typeof labelOrAction === 'string' ? labelOrAction : undefined;
+      const on = action !== undefined;
+      heading.classList.toggle('bl-top-toolbar-title-action', on);
+      if (!on) {
+        heading.removeAttribute('role');
+        heading.removeAttribute('tabindex');
+        heading.removeAttribute('aria-label');
+        heading.onclick = null;
+        heading.onkeydown = null;
+        return;
+      }
+      heading.setAttribute('role', 'button');
+      heading.setAttribute('tabindex', '0');
+      if (label !== undefined) heading.setAttribute('aria-label', label);
+      heading.onclick = () => action();
+      heading.onkeydown = (event: KeyboardEvent) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          action();
+        }
+      };
+    },
     // Web top toolbars already live in their page.
     inPage: () => {},
     presentation: (v: Value<string>) =>

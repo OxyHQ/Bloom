@@ -22,11 +22,14 @@ data class Face(
 
 @Composable
 fun Group(modifier: Modifier = Modifier) {
+  var opened by remember { mutableStateOf(false) }
   val faces = listOf(Face("a", "https://oxy.so/a.png"), Face("b", "https://oxy.so/b.png"))
   ScreenChrome(topToolbar = {
     TopToolbar(title = "Producto y diseño", titleAlign = TextAlignment.center, titleLayout = TitleLayout.stacked, titleAppearance = TitleAppearance.capsule, titleVisual = {
         Cluster(faces)
-      })
+      }, titleLabel = "Open the group", onTitle = { 
+    opened = true
+})
   }) {
     Text("Hoy", modifier = modifier)
   }

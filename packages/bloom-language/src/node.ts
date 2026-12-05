@@ -1276,6 +1276,8 @@ export interface ValueModifiers {
   titleAlign: TitleAlign;
   /** A top toolbar's title visual (an avatar, a cluster of them): beside the label, or above it when stacked. */
   titleVisual: readonly Child[];
+  /** The whole title (visual, capsule and label) is one button: `.titleAction(…)` of a `TopToolbar`. */
+  titleAction: readonly [string | (() => void) | undefined, (() => void)?] | undefined;
   titleLayout: TitleLayout;
   titleAppearance: TitleAppearance;
   dismissIcon: DismissIcon;
@@ -4647,6 +4649,9 @@ export class Node {
   titleVisual(...value: Child[]): Node {
     return this.set('titleVisual', value);
   }
+  titleAction(label: string | (() => void) | undefined, action?: () => void): Node {
+    return this.set('titleAction', [label, action]);
+  }
   titleLayout(value: TitleLayout): Node {
     return this.set('titleLayout', value);
   }
@@ -5903,6 +5908,8 @@ export interface TopToolbarView extends ViewNode {
   titleAlign(value: TitleAlign): TopToolbarView;
   /** An avatar or a cluster of them, drawn with the label: beside it, or above it with `titleLayout('stacked')`. */
   titleVisual(...value: Child[]): TopToolbarView;
+  /** The whole title (its visual, its capsule and its label) is one button of at least 44 points, named by the title. The native hosts and the DOM draw it. */
+  titleAction(label: string | (() => void) | undefined, action?: () => void): TopToolbarView;
   /** The visual beside the label (`inline`, the default) or above it (`stacked`, which top-aligns the side controls). */
   titleLayout(value: TitleLayout): TopToolbarView;
   /** The label as `plain` text or in a glass `capsule`, which a centred stacked visual overlaps. */

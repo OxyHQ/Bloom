@@ -11,6 +11,8 @@ fn a_top_toolbar_draws_the_title_visual_stacked_over_a_capsule() {
     )
     .unwrap();
     assert!(golden.contains("titleAlign = TextAlignment.center, titleLayout = TitleLayout.stacked, titleAppearance = TitleAppearance.capsule, titleVisual = {"), "{golden}");
+    // `.titleAction("label") { … }` is the title's one button, named by its label.
+    assert!(golden.contains("titleLabel = \"Open the group\", onTitle = {"), "{golden}");
     // An inline title keeps the layout and appearance it had.
     assert!(golden.contains("TopToolbar(title = \"Pepe\", titleVisual = {"), "{golden}");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui");
@@ -18,6 +20,9 @@ fn a_top_toolbar_draws_the_title_visual_stacked_over_a_capsule() {
     for part in [
         "enum class TitleLayout { inline, stacked }",
         "enum class TitleAppearance { plain, capsule }",
+        // The title as one button: 44 dp at least each way, the toolbar's own press (a small scale, dimmed), a button role.
+        "sizeIn(minWidth = 44.dp, minHeight = 44.dp)",
+        "if (pressed) 0.96f else 1f",
         // The capsule rises over the visual's foot by an eighth of the visual's height, 12 dp at most.
         "minOf(12.dp,",
         // A stacked identity hangs from the row's top and is not held to the row's height.
