@@ -394,6 +394,11 @@ const textFieldFile = [
     search: COMMON_MESSAGES.en.search,
     close: COMMON_MESSAGES.en.close,
   })} as const;`,
+  "/** The words the page's own controls say besides a text field's: a code block's copy button (English). */",
+  `export const COMMON_WORDS = ${JSON.stringify({
+    copy: COMMON_MESSAGES.en.copy,
+    copied: COMMON_MESSAGES.en.copied,
+  })} as const;`,
   '',
 ].join('\n');
 
