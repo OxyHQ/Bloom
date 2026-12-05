@@ -77,12 +77,16 @@ export {
   AgentAvatar,
   Avatar,
   Badge,
+  CappedChipRow,
   Card,
   Chip,
   EmptyState,
   Image,
   Skeleton,
   SkeletonGroup,
+  Sparkline,
+  SplitBar,
+  StatBar,
 } from './display';
 export { ImageMessage, MessageBubble, TypingBubble } from './chat';
 export { Markdown } from './markdown';

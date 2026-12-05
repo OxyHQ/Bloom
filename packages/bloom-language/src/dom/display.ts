@@ -1,5 +1,5 @@
 // The display nodes on the DOM (ADR 0004): `Skeleton`, `SkeletonGroup`, `Badge`, `Chip`, `EmptyState` and
-// `Avatar`, each drawn as the Kotlin runtime draws it (`ui/Display.kt`, `Views.kt`) and as Bloom's web
+// `Avatar`, then `StatBar`, `SplitBar`, `Sparkline` and `CappedChipRow` (a profile's bars, trend lines and link pills), each drawn as the Kotlin runtime draws it (`ui/Display.kt`, `Views.kt`) and as Bloom's web
 // components do, from the theme's variables (`--primary`, `--muted`…), so the page and the Android app
 // are one design from one `.bloom`. Their rules are `nodes.css`'s (`/*needs:bl-…*/`, kept by a page that
 // draws the node).
@@ -9,6 +9,7 @@ import { AGENT_PORTRAITS } from './agent-portraits.generated';
 import { RiCloseLine, RiVerifiedBadgeFill } from './glyphs.generated';
 import { Icon, type BloomElement } from './nodes';
 import { $v, type Value } from './reactive';
+import * as tokens from './tokens.generated';
 
 function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
   e.$own = { ...e.$own, ...handlers };
@@ -533,5 +534,469 @@ export function Image(source: Value<string>, alt?: Value<string | null | undefin
     onLoad: (action: () => unknown) => img.addEventListener('load', () => void action()),
     onError: (action: (message: string) => unknown) =>
       img.addEventListener('error', () => void action('The image could not be loaded.')),
+  });
+}
+
+// ---- StatBar --------------------------------------------------------------------------------------
+
+/** The share of `max` that `value` fills, 0 to 1: a non-finite value or a non-positive `max` is empty. */
+function meterFraction(value: number, max: number): number {
+  if (!Number.isFinite(value) || !Number.isFinite(max) || max <= 0) return 0;
+  return Math.min(max, Math.max(0, value)) / max;
+}
+
+/** A role or a length: a token's variable (`success`), or what CSS takes as written. */
+function paint(token: string | null | undefined): string | undefined {
+  if (token == null) return undefined;
+  return tokens.colors[token] ?? token;
+}
+
+/** A thickness: a space token (`sm`), points (`6`, `"6"`), or a CSS length. */
+function length(v: string | number | null | undefined): string | undefined {
+  if (v == null) return undefined;
+  if (typeof v === 'number') return `${v}px`;
+  const rung = tokens.space[v];
+  if (rung !== undefined) return typeof rung === 'number' ? `${rung}px` : rung;
+  return /^\d+(\.\d+)?$/.test(v) ? `${v}px` : v;
+}
+
+/** The bar itself, Bloom's `Meter`: a capsule track with the fill over its leading share. */
+function meter(): { track: HTMLElement; set: (fraction: number, label: string) => void } {
+  const track = el('div', 'bl-meter');
+  track.setAttribute('role', 'progressbar');
+  track.setAttribute('aria-valuemin', '0');
+  track.setAttribute('aria-valuemax', '100');
+  const fill = el('div', 'bl-meter-fill');
+  track.appendChild(fill);
+  return {
+    track,
+    set(fraction, label) {
+      const percent = Math.round(fraction * 100);
+      fill.style.width = `${fraction * 100}%`;
+      track.setAttribute('aria-valuenow', String(percent));
+      track.setAttribute('aria-valuetext', `${percent}%`);
+      track.setAttribute('aria-label', label);
+    },
+  };
+}
+
+function footer(start: string, end: string): HTMLElement {
+  const row = el('div', 'bl-statbar-foot');
+  const a = el('span');
+  const b = el('span');
+  a.textContent = start;
+  b.textContent = end;
+  row.append(a, b);
+  return row;
+}
+
+/** What `StatBar` and `SplitBar` share: their colours and thickness. */
+function barOwn(e: BloomElement): Record<string, (...args: never[]) => void> {
+  return {
+    tint: (v: Value<string>) =>
+      bind(v, (t) => e.style.setProperty('--bl-meter-fill', paint(t) ?? '')),
+    trackTint: (v: Value<string>) =>
+      bind(v, (t) => e.style.setProperty('--bl-meter-track', paint(t) ?? '')),
+    thickness: (v: Value<string | number>) =>
+      bind(v, (t) => e.style.setProperty('--bl-meter-h', length(t) ?? '')),
+  };
+}
+
+/**
+ * `StatBar("Storage", used, 100)`: a labelled bar, `label` over a capsule filled `value` of `max` (the accent
+ * over a neutral rail: `.tint`, `.trackTint`), `.thickness` high. `.trailing` sits at the end of the label
+ * row, `.rangeLabels(min, max)` under the ends of the range. A progressbar, named by its label.
+ */
+export function StatBar(
+  label: Value<string>,
+  value: Value<number>,
+  max: Value<number>,
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-statbar');
+  const row = el('div', 'bl-statbar-row');
+  const name = el('span', 'bl-statbar-label');
+  const trailing = el('span', 'bl-statbar-trailing');
+  trailing.hidden = true;
+  row.append(name, trailing);
+  const bar = meter();
+  e.append(row, bar.track);
+  let text = '';
+  let now = 0;
+  let top = 1;
+  const draw = () => bar.set(meterFraction(now, top), text);
+  bind(label, (l) => {
+    text = String(l ?? '');
+    name.textContent = text;
+    draw();
+  });
+  bind(value, (v) => {
+    now = v;
+    draw();
+  });
+  bind(max, (m) => {
+    top = m;
+    draw();
+  });
+  return own(e, {
+    ...barOwn(e),
+    trailing: (...children: Child[]) => {
+      trailing.hidden = false;
+      insert(trailing, children);
+    },
+    rangeLabels: (min?: Value<string | undefined>, high?: Value<string | undefined>) => {
+      let low = '';
+      let end = '';
+      let foot = footer('', '');
+      const place = () => {
+        const next = footer(low, end);
+        foot.replaceWith(next);
+        foot = next;
+      };
+      e.appendChild(foot);
+      bind(min as Value<string | undefined>, (v) => {
+        low = v ?? '';
+        place();
+      });
+      bind(high as Value<string | undefined>, (v) => {
+        end = v ?? '';
+        place();
+      });
+    },
+  });
+}
+
+/**
+ * `SplitBar("Flow", 62, "In 620", "Out 380")`: a capsule split at `percent` (0 to 100), the leading side
+ * `.tint`, the rest `.trackTint`, the whole percentage bold at the end of the label row, and the two values
+ * under the ends.
+ */
+export function SplitBar(
+  label: Value<string>,
+  percent: Value<number>,
+  leftValue: Value<string>,
+  rightValue: Value<string>,
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-statbar bl-splitbar');
+  const row = el('div', 'bl-statbar-row');
+  const name = el('span', 'bl-statbar-label');
+  const share = el('span', 'bl-statbar-percent');
+  row.append(name, share);
+  const bar = meter();
+  const foot = el('div', 'bl-statbar-foot');
+  const left = el('span');
+  const right = el('span');
+  foot.append(left, right);
+  e.append(row, bar.track, foot);
+  let text = '';
+  let now = 0;
+  const draw = () => {
+    const fraction = meterFraction(now, 100);
+    share.textContent = `${Math.round(fraction * 100)}%`;
+    bar.set(fraction, text);
+  };
+  bind(label, (l) => {
+    text = String(l ?? '');
+    name.textContent = text;
+    draw();
+  });
+  bind(percent, (p) => {
+    now = p;
+    draw();
+  });
+  bind(leftValue, (v) => {
+    left.textContent = String(v ?? '');
+  });
+  bind(rightValue, (v) => {
+    right.textContent = String(v ?? '');
+  });
+  return own(e, barOwn(e));
+}
+
+// ---- Sparkline ------------------------------------------------------------------------------------
+
+type Pt = { x: number; y: number };
+
+/** The sparkline's points in a `width` by `height` box, inset so the stroke is never clipped. */
+function sparklinePoints(
+  data: readonly number[],
+  width: number,
+  height: number,
+  inset: number,
+): Pt[] {
+  if (data.length < 2) return [];
+  const min = Math.min(...data);
+  const span = Math.max(...data) - min;
+  const usableW = Math.max(0, width - inset * 2);
+  const usableH = Math.max(0, height - inset * 2);
+  return data.map((v, i) => ({
+    x: inset + (usableW * i) / (data.length - 1),
+    // A flat series sits on the middle line rather than the floor.
+    y: span === 0 ? height / 2 : inset + usableH * (1 - (v - min) / span),
+  }));
+}
+
+const r3 = (n: number): number => Math.round(n * 1000) / 1000;
+
+/** The SVG path of d3's `curveMonotoneX` through `points` (Fritsch-Carlson), or straight segments. */
+function linePath(points: readonly Pt[], curved: boolean): string {
+  const n = points.length;
+  if (n === 0) return '';
+  const first = points[0]!;
+  let d = `M${r3(first.x)},${r3(first.y)}`;
+  if (!curved || n === 2) {
+    for (let i = 1; i < n; i++) d += `L${r3(points[i]!.x)},${r3(points[i]!.y)}`;
+    return d;
+  }
+  const sign = (x: number) => (x < 0 ? -1 : 1);
+  const t = new Array<number>(n).fill(0);
+  for (let i = 1; i < n - 1; i++) {
+    const p0 = points[i - 1]!;
+    const p1 = points[i]!;
+    const p2 = points[i + 1]!;
+    const h0 = p1.x - p0.x;
+    const h1 = p2.x - p1.x;
+    const s0 = (p1.y - p0.y) / (h0 || (h1 < 0 ? -0 : 0));
+    const s1 = (p2.y - p1.y) / (h1 || (h0 < 0 ? -0 : 0));
+    const p = (s0 * h1 + s1 * h0) / (h0 + h1);
+    t[i] = (sign(s0) + sign(s1)) * Math.min(Math.abs(s0), Math.abs(s1), 0.5 * Math.abs(p)) || 0;
+  }
+  const slope2 = (a: Pt, b: Pt, tangent: number) => {
+    const h = b.x - a.x;
+    return h ? ((3 * (b.y - a.y)) / h - tangent) / 2 : tangent;
+  };
+  t[0] = slope2(points[0]!, points[1]!, t[1]!);
+  t[n - 1] = slope2(points[n - 2]!, points[n - 1]!, t[n - 2]!);
+  for (let i = 1; i < n; i++) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    const dx = (b.x - a.x) / 3;
+    d += `C${r3(a.x + dx)},${r3(a.y + dx * t[i - 1]!)},${r3(b.x - dx)},${r3(b.y - dx * t[i]!)},${r3(b.x)},${r3(b.y)}`;
+  }
+  return d;
+}
+
+const SPARK_TONES: Record<string, string> = {
+  accent: 'var(--chart-6-active, var(--primary))',
+  positive: 'var(--success-text)',
+  negative: 'var(--error-text)',
+  neutral: 'var(--faint-foreground)',
+};
+
+let sparklines = 0;
+
+/**
+ * `Sparkline(series, { width: 50, height: 24 })`: a tiny axis-less trend line scaled to its own minimum and
+ * maximum (72 by 28 by default), `.tint` its tone (`accent`, `positive`, `negative` or `neutral`), `.shape`
+ * `curved` or `sharp`, `.filled(false)` without the soft fill under it. Decorative unless
+ * `accessibilityLabel` names it as an image. The same curve the React chart cards draw.
+ */
+export function Sparkline(
+  data: Value<readonly number[]>,
+  options?: Value<
+    { width?: string | number; height?: string | number; accessibilityLabel?: string } | undefined
+  >,
+): BloomElement {
+  const e: BloomElement = el('span', 'bl-sparkline');
+  const id = `bl-spark${sparklines++}`;
+  let series: readonly number[] = [];
+  let width = 72;
+  let height = 28;
+  let curved = true;
+  let filled = true;
+  const strokeWidth = 1.5;
+  const px = (v: string | number | undefined, fallback: number): number => {
+    const css = length(v);
+    return css !== undefined && css.endsWith('px') ? Number.parseFloat(css) || fallback : fallback;
+  };
+  const draw = () => {
+    e.style.width = `${width}px`;
+    e.style.height = `${height}px`;
+    const points = sparklinePoints(series, width, height, strokeWidth + 1);
+    if (points.length < 2) {
+      e.replaceChildren();
+      return;
+    }
+    const svg = doc().createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('width', String(width));
+    svg.setAttribute('height', String(height));
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.setAttribute('aria-hidden', 'true');
+    const line = linePath(points, curved);
+    if (filled) {
+      const defs = doc().createElementNS(SVG_NS, 'defs');
+      const gradient = doc().createElementNS(SVG_NS, 'linearGradient');
+      gradient.setAttribute('id', `${id}-fill`);
+      gradient.setAttribute('x1', '0');
+      gradient.setAttribute('y1', '0');
+      gradient.setAttribute('x2', '0');
+      gradient.setAttribute('y2', '1');
+      for (const [offset, opacity] of [
+        ['0', '0.24'],
+        ['1', '0'],
+      ] as const) {
+        const stop = doc().createElementNS(SVG_NS, 'stop');
+        stop.setAttribute('offset', offset);
+        stop.setAttribute('stop-color', 'currentColor');
+        stop.setAttribute('stop-opacity', opacity);
+        gradient.appendChild(stop);
+      }
+      defs.appendChild(gradient);
+      svg.appendChild(defs);
+      const area = doc().createElementNS(SVG_NS, 'path');
+      const last = points[points.length - 1]!;
+      area.setAttribute('d', `${line}L${r3(last.x)},${height}L${r3(points[0]!.x)},${height}Z`);
+      area.setAttribute('fill', `url(#${id}-fill)`);
+      area.setAttribute('stroke', 'none');
+      svg.appendChild(area);
+    }
+    const path = doc().createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', line);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', String(strokeWidth));
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    e.replaceChildren(svg);
+  };
+  e.style.color = SPARK_TONES.accent!;
+  e.setAttribute('aria-hidden', 'true');
+  bind(data, (d) => {
+    series = d ?? [];
+    draw();
+  });
+  bind(
+    options as Value<
+      { width?: string | number; height?: string | number; accessibilityLabel?: string } | undefined
+    >,
+    (o) => {
+      width = px(o?.width, 72);
+      height = px(o?.height, 28);
+      if (o?.accessibilityLabel) {
+        e.setAttribute('role', 'img');
+        e.setAttribute('aria-label', o.accessibilityLabel);
+        e.removeAttribute('aria-hidden');
+      }
+      draw();
+    },
+  );
+  return own(e, {
+    tint: (v: Value<string>) =>
+      bind(v, (t) => (e.style.color = SPARK_TONES[t ?? 'accent'] ?? SPARK_TONES.accent!)),
+    shape: (v: Value<string>) =>
+      bind(v, (s) => {
+        curved = s !== 'sharp';
+        draw();
+      }),
+    filled: (v: Value<boolean> = true) =>
+      bind(v, (f) => {
+        filled = !!f;
+        draw();
+      }),
+  });
+}
+
+// ---- CappedChipRow --------------------------------------------------------------------------------
+
+/** True when `widths`, wrapped greedily, stay within `maxLines` (`wrap-layout.ts`). */
+function fitsWithinLines(
+  widths: readonly number[],
+  available: number,
+  gap: number,
+  maxLines: number,
+): boolean {
+  let lines = 1;
+  let cursor = 0;
+  for (const width of widths) {
+    if (cursor === 0) {
+      cursor = width;
+    } else if (cursor + gap + width <= available) {
+      cursor += gap + width;
+    } else {
+      lines += 1;
+      if (lines > maxLines) return false;
+      cursor = width;
+    }
+  }
+  return true;
+}
+
+/** How many leading pills to show: all when they fit, else the most that fit with the "+N" pill after them. */
+function visibleChipCount(
+  widths: readonly number[],
+  moreWidth: number,
+  available: number,
+  gap: number,
+  maxLines: number,
+): number {
+  if (fitsWithinLines(widths, available, gap, maxLines)) return widths.length;
+  for (let count = widths.length - 1; count >= 0; count -= 1) {
+    if (fitsWithinLines([...widths.slice(0, count), moreWidth], available, gap, maxLines))
+      return count;
+  }
+  return 0;
+}
+
+/**
+ * `CappedChipRow { Chip(…) … }`: a wrapping row of pills that holds to `.lines` (two by default), a trailing "+N"
+ * pill for what does not fit; pressing it shows the rest, for good. `.spacing` is the gap across and down. The
+ * row measures its pills as the browser lays them out and hides the ones past the fit (`hidden`: no room, no
+ * reading), the same arithmetic as React's `CappedChipRow`; it runs again when the row resizes or its pills change.
+ */
+export function CappedChipRow(...chips: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-capped');
+  e.setAttribute('role', 'group');
+  const more = el('button', 'bl-chip bl-chip-md bl-chip-subtle bl-capped-more');
+  more.type = 'button';
+  more.hidden = true;
+  e.appendChild(more);
+  insert(e, chips, more);
+  let maxLines = 2;
+  let expanded = false;
+  let scheduled = false;
+  const pills = () =>
+    Array.from(e.children).filter((c): c is HTMLElement => c !== more && c instanceof HTMLElement);
+  const fit = () => {
+    scheduled = false;
+    const items = pills();
+    for (const item of items) item.hidden = false;
+    more.hidden = true;
+    if (expanded || items.length === 0) return;
+    const available = e.clientWidth;
+    if (available <= 0) return;
+    const gap = Number.parseFloat(getComputedStyle(e).columnGap) || 8;
+    more.textContent = `+${items.length}`;
+    more.hidden = false;
+    const moreWidth = more.getBoundingClientRect().width;
+    const widths = items.map((item) => item.getBoundingClientRect().width);
+    const visible = visibleChipCount(widths, moreWidth, available, gap, maxLines);
+    const hidden = items.length - visible;
+    items.forEach((item, i) => {
+      item.hidden = i >= visible;
+    });
+    more.hidden = hidden <= 0;
+    more.textContent = `+${hidden}`;
+    more.setAttribute('aria-label', `Show ${hidden} more`);
+  };
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = true;
+    queueMicrotask(fit);
+  };
+  more.addEventListener('click', () => {
+    expanded = true;
+    fit();
+  });
+  const watch = globalThis.ResizeObserver;
+  if (watch) new watch(schedule).observe(e);
+  const mutations = globalThis.MutationObserver;
+  if (mutations) new mutations(schedule).observe(e, { childList: true });
+  schedule();
+  return own(e, {
+    lines: (v: Value<number>) =>
+      bind(v, (n) => {
+        maxLines = Math.max(1, Number(n) || 2);
+        schedule();
+      }),
   });
 }
