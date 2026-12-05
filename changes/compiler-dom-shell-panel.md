@@ -13,3 +13,6 @@ section: Fixed
   docked, the sidebar is the navigation and the card takes the space the bar left.
 - A view's own function that returns a view subscribes the view to the `@Observable` models it reads, so a sidebar built at load shows
   what arrives later.
+- A bare tab bar floats over its screen, so the screen's underlay reaches the bottom edge, and what sits at the bottom of a screen keeps
+  clear of it; the drawer's card carries a shadow while it is slid over the sidebar.
+- The welcome deck's open card has the ornament over the title and a small outline action pill (the web's `alia-welcome`).

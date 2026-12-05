@@ -377,15 +377,12 @@
   }
 }
 /* A button on glass is at the input's size (36 under a fine pointer). */
-.bl-button.bl-button-glass,
-.bl-button.bl-button-glassProminent {
+.bl-button.bl-button-glass:not(.bl-button-lg),
+.bl-button.bl-button-glassProminent:not(.bl-button-lg) {
   height: 36px;
 }
-/* ...unless the chain asks for the large one, which is the solid button's height (44), so a row of both is one height. */
-.bl-button.bl-button-glass.bl-button-lg,
-.bl-button.bl-button-glassProminent.bl-button-lg {
-  height: 44px;
-}
+/* ...unless the chain asks for the large one: then it is the large button's own size (the control size's), so a row of glass and solid
+   large buttons is one height. */
 .bl-button-glassProminent {
   --bl-fill: var(--bl-btn-bg);
 }
@@ -1789,3 +1786,27 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-v > .bl-h:has(> [style*="flex-grow"]) { align-self: stretch }
 /* A stack holding a view that fills the width (`.frame(width: .full)`) fills the column it is in, as a flexible child does in SwiftUI. */
 .bl-v > :is(.bl-v, .bl-h):has(> [style*="width: 100%"]) { align-self: stretch }
+
+/* A bare tab bar floats over the screen (the screen's underlay reaches the bottom edge behind it); what sits at the bottom of a screen (its bottom toolbar, the end
+   of its scrolling content) keeps clear of it by the bar's height. */
+.bl-navigation-tabs:has(> .bl-bottom-bar[data-appearance="bare"]:not([hidden])) { --bl-tab-bar: calc(var(--bl-bar-tab, 44px) + 24px); position: relative }
+.bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"] { position: absolute; inset: auto 0 0 0; z-index: 5; pointer-events: none }
+.bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"] > * { pointer-events: auto }
+.bl-navigation-tabs > .bl-navigation-screens { padding-block-end: 0 }
+.bl-navigation-tabs .bl-screen-bottom-toolbar { padding-bottom: calc(env(safe-area-inset-bottom) + var(--bl-tab-bar, 0px)) }
+.bl-navigation-tabs :is(.bl-scroll, .bl-vlist-body) { padding-block-end: var(--bl-tab-bar, 0px) }
+@media (min-width: 768px) { .bl-chat-shell .bl-navigation-tabs { --bl-tab-bar: 0px } }
+/* The drawer's card carries its own shadow while it is slid over the sidebar. */
+.bl-chat-shell[data-open="true"] > .bl-chat-pane { box-shadow: 0 8px 32px rgb(0 0 0 / 16%), 0 0 0 1px color-mix(in srgb, var(--foreground) 8%, transparent) }
+@media (min-width: 768px) { .bl-chat-shell[data-open="true"] > .bl-chat-pane { box-shadow: none } }
+
+/*needs:bl-suggestion-deck*/
+/* The open deck card: the ornament on its own line over the title, the action a small pill outlined in the primary's text colour. */
+.bl-suggestion-ornament { display: block; font-size: 22px; line-height: 28px; margin-bottom: 8px; white-space: nowrap }
+.bl-suggestion-title h2 { font-size: 19px; line-height: 1.25 }
+.bl-suggestion-body { font-size: 16px; line-height: 1.5; margin: 8px 0 14px; color: var(--deck-muted) }
+.bl-suggestion-action { display: flex }
+.bl-suggestion-button { align-self: flex-start; min-height: 34px; padding: 0 14px; gap: 4px; font-size: 15px; border-radius: 9999px; color: var(--primary-text); border-color: color-mix(in srgb, var(--primary-text) 55%, transparent) }
+.bl-suggestion-button:hover { background: color-mix(in srgb, var(--primary-text) 10%, transparent) }
+.bl-suggestion-chevron { font-size: 18px; line-height: 1 }
+/*end*/
