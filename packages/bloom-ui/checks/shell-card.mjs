@@ -28,7 +28,11 @@ for (const [w, h] of [[1280, 800], [1024, 768], [390, 844]]) {
     return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), w: Math.round(r.width), radius: s.borderRadius, marginTop: s.marginTop, pinned: c.classList.contains('bl-card-pinned'), pos: b4.position, stickyTop: b4.top, fh: b4.height, fr: b4.borderRadius, fill: b4.backgroundColor, z: b4.zIndex };
   }));
   const cards = await info();
-  check(`${tag}: ${w >= 1024 ? 'two cards (main, context)' : 'one card (main)'} (${cards.length})`, cards.length === (w >= 1024 ? 2 : 1), JSON.stringify(cards));
+  check(`${tag}: one card (main); the context column is on the page's own fill, no card (${cards.length})`, cards.length === 1, JSON.stringify(cards));
+  if (w >= 1024) {
+    const ctx = await p.evaluate(() => { const e = [...document.querySelectorAll('.bl-text')].find((n) => n.textContent === 'Ctx one'); return e && e.getBoundingClientRect().width > 0 ? { card: !!e.closest('.bl-card-panel') } : null; });
+    check(`${tag}: the context column is drawn and is no card`, ctx !== null && ctx.card === false, JSON.stringify(ctx));
+  }
   const main = cards[0];
   check(`${tag}: the card is 24 round, 12 from the edge (radius ${main.radius}, margin ${main.marginTop})`, main.radius === '24px' && main.marginTop === '12px', JSON.stringify(main));
   check(`${tag}: its frame is a sticky layer ${h - 24}px high at 12 behind the content (${main.pos} ${main.stickyTop} ${main.fh} z ${main.z})`, main.pos === 'sticky' && main.stickyTop === '12px' && main.fh === `${h - 24}px` && main.fr === '24px' && main.z === '-1', JSON.stringify(main));

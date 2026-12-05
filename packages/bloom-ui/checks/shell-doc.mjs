@@ -32,6 +32,8 @@ for (const [w, h] of [[1280, 800], [1024, 768], [390, 844]]) {
     await p.mouse.move(x, h / 2); const before = (await page()).y; await p.mouse.wheel(0, 300); await p.waitForTimeout(350);
     check(`${tag}: the wheel at x=${x} scrolls the page (${before} -> ${(await page()).y})`, (await page()).y > before);
   }
+  const foot = await where('Sign in footer');
+  check(`${tag}: the footer is held at the foot of the window while the page scrolls (${foot?.bottom} of ${h})`, foot !== null && foot.bottom <= h && foot.bottom >= h - 90, JSON.stringify(foot));
   const nav1 = await where('Nav one'); const ctx1 = await where('Ctx one'); const bar1 = await where('Tab Home');
   if (w >= 1024) {
     check(`${tag}: the sidebar is a sticky column (top ${nav0?.top} -> ${nav1?.top})`, nav0 && nav1 && nav0.top === nav1.top);

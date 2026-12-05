@@ -51,6 +51,26 @@ public enum ShellScroll {
   case bounded
 }
 
+/// The main panel's content and its footer: the screen takes the room, the footer sits at its foot (held at the window's bottom in the document).
+struct ShellMain: View {
+  let main: View
+  var footer: View? = none
+  var bounded: Bool = false
+
+  var body: some View {
+    VStack(spacing: .none) {
+      main.grow()
+      if let footer {
+        if bounded {
+          footer.frame(width: .full)
+        } else {
+          footer.frame(width: .full).sticky(.bottom)
+        }
+      }
+    }
+  }
+}
+
 public struct AppShell: View {
   public var style: ShellStyle = .docked
   /// Plain columns, or each panel a card (Mention's `framed`).
@@ -63,6 +83,11 @@ public struct AppShell: View {
   public let main: View
   /// A panel at the right of the main one from `lg` (trends, who to follow), a screen or a stack of them; `none` for none.
   public var context: View? = none
+  /// Whether the context panel is a card of its own when the panels are `.framed`: by default it is not (a column on the page's own fill, as Mention's right rail is), `true` draws it as the main panel is.
+  public var contextFramed: Bool = false
+  /// A view at the foot of the main panel at every width, over its content (the sign-in invitation of a signed-out reader): in the document it is held at the bottom of the window,
+  /// in a bounded shell it is the foot of the panel; `none` for none. The compact tab bar is the shell's `bar`, below the panel.
+  public var footer: View? = none
   /// The compact tabs, at the bottom of a window narrower than `lg`; `none` for none.
   public var bar: View? = none
   /// BloomUI's `Deck`: from `lg` it takes the place of `main` (a Deck of panels, each with its own screen); `none` for none. A Deck needs `scroll: .bounded`.
@@ -110,29 +135,29 @@ public struct AppShell: View {
   /// The context column: out of the compact window, in flow from `lg`; a card when `.framed`. In the document the card's frame is
   /// pinned behind the content; bounded, a clipped box that holds its screen's scroller.
   func aside(_ view: View) -> View {
-    if presentation == .framed && bounded() {
+    if presentation == .framed && contextFramed && bounded() {
       Card { view.grow() }.pinned(false).clipped().elevation(.none).frame(width: contextWidth).hidden().when(.lg) { v in v.hidden(false) }
-    } else if presentation == .framed {
+    } else if presentation == .framed && contextFramed {
       Card { view }.pinned().elevation(.none).frame(width: contextWidth).sticky().alignSelf(.top).hidden().when(.lg) { v in v.hidden(false) }
     } else {
       column(view, contextWidth)
     }
   }
 
-  /// The main panel: the room that is left, up to its width in a centered shell with side columns.
+  /// The main panel: the room that is left, up to its width in a centered shell with side columns, and `footer` at its foot.
   func panel() -> View {
     if presentation == .framed && bounded() && style == .centered {
-      Card { main.grow() }.pinned(false).clipped().elevation(.none).frame(maxWidth: mainWidth).grow()
+      Card { ShellMain(main: main, footer: footer, bounded: true) }.pinned(false).clipped().elevation(.none).frame(maxWidth: mainWidth).grow()
     } else if presentation == .framed && bounded() {
-      Card { main.grow() }.pinned(false).clipped().elevation(.none).grow()
+      Card { ShellMain(main: main, footer: footer, bounded: true) }.pinned(false).clipped().elevation(.none).grow()
     } else if presentation == .framed && style == .centered {
-      Card { main }.pinned().elevation(.none).frame(maxWidth: mainWidth).grow()
+      Card { ShellMain(main: main, footer: footer, bounded: false) }.pinned().elevation(.none).frame(maxWidth: mainWidth).grow()
     } else if presentation == .framed {
-      Card { main }.pinned().elevation(.none).grow()
+      Card { ShellMain(main: main, footer: footer, bounded: false) }.pinned().elevation(.none).grow()
     } else if style == .centered {
-      VStack(spacing: .none) { main.grow() }.frame(maxWidth: mainWidth).grow().shrink(.normal)
+      VStack(spacing: .none) { ShellMain(main: main, footer: footer, bounded: bounded()) }.frame(maxWidth: mainWidth).grow().shrink(.normal)
     } else {
-      VStack(spacing: .none) { main.grow() }.grow().shrink(.normal)
+      VStack(spacing: .none) { ShellMain(main: main, footer: footer, bounded: bounded()) }.grow().shrink(.normal)
     }
   }
 

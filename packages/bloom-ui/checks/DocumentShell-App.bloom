@@ -15,6 +15,7 @@ public struct App: View {
         }
       },
       context: VStack(spacing: .sm) { Text("Ctx one") }.padding(.md),
+      footer: Text("Sign in footer").padding(.md).background(.surface),
       bar: HStack(spacing: .lg) { Text("Tab Home"); Text("Tab Clips") }.padding(.md).background(.surface),
       drawerOpen: $open
     )
