@@ -14,7 +14,7 @@ Una pieza, `AppShell` (BloomUI, escrita en `.bloom`), con tres partes:
 
 - **Base común.** Pantalla pequeña (menos de `lg`, 1024): panel principal, barra inferior y sidebar como
   drawer. Pantalla normal o ancha: sidebar acoplada, panel principal y panel derecho, **sin barra inferior**.
-  Una pantalla es un panel y un solo chrome. Los paneles son **acotados**, como en producción: cada columna es una pantalla con su propio scroll, y el documento no se mueve. Un panel partido en dos es un `VStack` de dos pantallas.
+  Una pantalla es un panel y un solo chrome. Con **un solo panel principal** (lo normal) hace scroll el documento: la barra del navegador, la rueda en cualquier punto, sidebar y panel derecho como columnas pegajosas (`sticky`) y la barra inferior pegajosa. Con **varios paneles** (Deck, división) los paneles son acotados: cada uno es una pantalla con su propio scroll y el documento no se mueve (`scroll: .bounded`). Un panel partido en dos es un `VStack` de dos pantallas.
 - **Estilo** (`ShellStyle`): solo cambia la presentación (dónde van las columnas y su ancho), nunca el
   comportamiento. `.docked`: sidebar pegada al borde. `.centered`: columnas agrupadas en el centro.
   `.workspace`: sidebar ancha con árbol de páginas, redimensionable (diseñado).

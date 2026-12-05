@@ -28,27 +28,17 @@ source; its conditions are `.when(.lg) { v in … }`.
   docked in flow, the main panel and the optional context panel, and **no bottom bar**: the tabs exist only in
   compact. A destination list is declared once (the `sidebar` slot's rows and the `bar` slot's tabs read it).
 - **One screen is one panel is one chrome.** The shell holds the screens; each screen's own toolbar is the only header.
-- **Panels are bounded** (the model of `docs/dom-web-app/screen-and-chrome.md` in `claude/web-app6`, checked A/B against
-  `gemies.ai`). The shell and every column are boxes the size of the visible area (the root fills the window's height,
-  `.frame(maxHeight: .full)`), never a flow of the page. Each column holds a screen, a `ScrollView` or a list with its
-  `.topToolbar(…)`: the screen's own `overflow: auto` is the panel's scroller, its toolbars are slots over a bounded content
-  box, and the soft edge is a `mask-image` on that box, so the panel's top edge is constant while its content moves under
-  it. The document does not scroll, so the sidebar, the main panel and the context panel each scroll alone. A row of
-  panels, a column of them, or **one panel split in two vertically** is a plain `HStack` / `VStack` of `.grow()` cells,
-  each its own screen: the split is a `VStack` of two screens in the `main` or `context` slot, with no API of its own.
-  (The first version of the shell was a document flow with `sticky` columns: the mask cannot work there, a mask is painted
-  in the element's own box and scrolls away with a document-tall one.)
-- **Who scrolls** (`ShellScroll`, a parameter, not a second shell). A shell of one panel (no `sidebar`, no `context`) is
-  `.document` by default: the root has no height of its own, the browser scrolls the page, the bottom bar is sticky, and the
-  screen draws its column (`.frame(maxWidth: W)`, the same `mainWidth` on the content and the toolbars); a surface that must
-  stay still is a fixed or sticky layer behind the content, never an in-flow box. Several panels (Deck, sidebar + main +
-  context, a vertical split) are `.bounded` by default, and any shell can ask for it. A one-panel shell takes no column of
-  its own either way. The shell holds no ZStack over the columns: the DOM lets a press through a stack laid over another
-  where it holds nothing (SwiftUI hit-tests content), which took the wheel from a scroller; the drawer is pinned inside the
-  column (`.position`), out of the flow. Checked with `checks/DocumentShell-App.bloom` + `shell-doc.mjs` (the wheel scrolls
-  the page, the bar stays at the window's foot at 390, none from 1024), and `checks/ColumnShell-App.bloom` with web-app6's
-  `gcolumn.mjs` (0 failures). This follows the coordinator's later instruction, relayed by the web-app agent (document flow for
-  one panel); the earlier one was bounded only.
+- **Who scrolls** (`ShellScroll`, a parameter, not a second shell; the model of `docs/dom-web-app/screen-and-chrome.md` in
+  `claude/web-app6`, now merged here). **One main panel is `.document`, the default**: the root has no height of its own,
+  the browser scrolls the page (its bar, scroll restoration, the wheel anywhere), the sidebar and the context panel are
+  `sticky` columns at the top of the page beside the main panel, and the compact bottom bar is sticky at the window's foot.
+  The screens the navigator draws carry their own sticky toolbars and blur (web-app6's rules, scoped to `.bl-navigation-screens`).
+  **Several main panels (a Deck, a split) ask for `.bounded`**: the root fills the window's height (`.frame(maxHeight: .full)`),
+  each column is a bounded cell holding a screen with its own scroller, top edge and soft-edge mask, a split is a `VStack` of
+  two screens, and the document has no vertical bar. (Two earlier versions were wrong: sticky columns with `minHeight: .full`
+  and a mask on a document-tall box, and bounded-only. The mask cannot work on a box that scrolls with the page.)
+  The shell holds no ZStack over the columns: the DOM lets a press through a stack laid over another where it holds nothing
+  (SwiftUI hit-tests content), which took the wheel from a scroller; the drawer is pinned inside the column (`.position`).
 - **Nothing measured, nothing scripted.** On the DOM a width condition is a media query: `.when(.lg)` writes the
   variant's values as custom properties on the view and the generated stylesheet has one `!important` rule per
   breakpoint and property (`bl-v-lg-width`), in a part a page keeps only when it uses variants. On Android it is the
@@ -91,14 +81,23 @@ base.
 
 ## What is verified, what is not
 
-Built and measured in Chromium (`chrome-headless-shell`, `packages/bloom-ui/checks/shell-panels.mjs` over the harness
-`ShellPanels-App.bloom`, run on `claude/web-app6` with this branch merged, since the bounded-panel CSS is its):
-at 1280 and 1024 the sidebar (260), main (620 centered, the room left docked) and context (350) are four bounded
-viewports (the context split in two, 394 + 12 + 394 high), each scrolls alone, keeps its top edge while it scrolls, has the
-soft-edge mask on the box that holds its scroller, and the document does not scroll; the bottom bar is not drawn. At 390
-only the main panel is drawn, with the bar at the window's foot (832 of 844) and no sidebar or context. `.docked` pins the
-sidebar and the context to the window's edges, `.centered` groups them. Tests: `variants.test.ts` (jsdom),
-`dom_app_shell.rs` and `kotlin_when_width.rs` (the same source emits for the DOM and for Android with no problem).
+Built and measured in Chromium (`chrome-headless-shell`) on this branch merged with `claude/web-app6` @2adb39c03:
+`.document` with a sidebar, main and context (`checks/DocumentShell-App.bloom`, `shell-doc.mjs`): the wheel scrolls the page
+anywhere (the margin too), the sidebar and the context panel keep their top (sticky) while it scrolls, no bottom bar from 1024,
+and at 390 only the main panel with the bar sticky at the window's foot (832 of 844). `.bounded` (`checks/ShellPanels-App.bloom`,
+`shell-panels.mjs`, at 1280, 1024 and 390, `.docked` and `.centered`): the sidebar (260), main and the context split in two are
+bounded viewports that scroll alone, keep their top edge, carry the soft-edge mask on the box that holds their scroller, and the
+document does not scroll. A single screen that draws its own window-wide scroller (`checks/ColumnShell-App.bloom`) passes
+web-app6's `gcolumn.mjs` (0 failures). Tests: `variants.test.ts` (jsdom), `dom_app_shell.rs` and `kotlin_when_width.rs`.
+`gscroll.mjs` is not run: it opens Gemies' routes (`.bl-chat-shell`), and no Gemies build was made here.
+
+**Gaps of the document mode.** A sticky side column taller than the window cannot scroll inside itself: that needs a length
+for the window's height (`.frame(maxHeight: .screen)`, `100dvh` on the web, the window's height on Android), which the language
+does not have (`spec.scales.length` is `full`, the fractions, `fit`, `auto`), so a slot taller than the window must fit it.
+The same length would let the drawer be a sticky layer of the window's height: today it is absolute in the shell, right with
+the page at its top and not after the page has scrolled (web-app6's chat shell locks the page's scroll while its drawer is
+open; the generic shell does not yet). The sticky frame behind the content (a card) is Gemies' `AiChatShell`'s, and a
+`.centered` shell has none.
 
 **Resize handles between cells: not built.** The old kit has them (`use-panel-resize`); the DOM has none. CSS alone does
 not do it cleanly: `resize: horizontal` draws the browser's grip at a box's bottom-right corner, not on the divider between

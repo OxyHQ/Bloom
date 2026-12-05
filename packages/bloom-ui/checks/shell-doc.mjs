@@ -1,4 +1,5 @@
-// node shell-doc.mjs <dist> : a one-panel AppShell is document flow: the page scrolls (scrollY moves), the compact bottom bar is sticky at the window's foot.
+// node shell-doc.mjs <dist> : a one-main-panel AppShell (with a sidebar and a context panel) is document flow: the page scrolls
+// (the wheel anywhere), the side columns are sticky (their top stays put), the compact bottom bar is sticky at the window's foot.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,18 +19,28 @@ const server = http.createServer((req, res) => {
 }).listen(0);
 const b = await chromium.launch({ executablePath: exe });
 let bad = 0; const check = (n, ok, d = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${n}${ok ? '' : '  ' + d}`); if (!ok) bad++; };
-for (const [w, h] of [[1280, 800], [390, 844]]) {
+for (const [w, h] of [[1280, 800], [1024, 768], [390, 844]]) {
   const p = await (await b.newContext({ viewport: { width: w, height: h } })).newPage();
   await p.goto(`http://localhost:${server.address().port}/`); await p.waitForTimeout(1000);
   const tag = `${w}x${h}`;
-  const doc = () => p.evaluate(() => { const e = [...document.querySelectorAll('.bl-text')].find((n) => n.textContent === 'Tab Home'); const r = e?.getBoundingClientRect(); return { y: scrollY, h: document.scrollingElement.scrollHeight, bar: r && r.width > 0 ? Math.round(r.bottom) : null }; });
-  const s0 = await doc();
+  const where = (t) => p.evaluate((t) => { const e = [...document.querySelectorAll('.bl-text')].find((n) => n.textContent === t); const r = e?.getBoundingClientRect(); return r && r.width > 0 ? { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left) } : null; }, t);
+  const page = () => p.evaluate(() => ({ y: scrollY, h: document.scrollingElement.scrollHeight }));
+  const s0 = await page();
+  const nav0 = await where('Nav one'); const ctx0 = await where('Ctx one'); const bar0 = await where('Tab Home');
   check(`${tag}: the document is taller than the window (${s0.h})`, s0.h > h, JSON.stringify(s0));
-  await p.mouse.move(w / 2, h / 2); await p.mouse.wheel(0, 400); await p.waitForTimeout(400);
-  const s1 = await doc();
-  check(`${tag}: the wheel scrolls the page (${s0.y} -> ${s1.y})`, s1.y > s0.y, JSON.stringify(s1));
-  if (w < 1024) check(`${tag}: the bar stays at the window foot while it scrolls (${s0.bar} -> ${s1.bar})`, s1.bar !== null && s1.bar > h - 60 && s1.bar <= h, JSON.stringify(s1));
-  else check(`${tag}: no bar from lg`, s1.bar === null, JSON.stringify(s1));
+  for (const x of [w / 2, w < 600 ? w / 2 : 10]) {
+    await p.mouse.move(x, h / 2); const before = (await page()).y; await p.mouse.wheel(0, 300); await p.waitForTimeout(350);
+    check(`${tag}: the wheel at x=${x} scrolls the page (${before} -> ${(await page()).y})`, (await page()).y > before);
+  }
+  const nav1 = await where('Nav one'); const ctx1 = await where('Ctx one'); const bar1 = await where('Tab Home');
+  if (w >= 1024) {
+    check(`${tag}: the sidebar is a sticky column (top ${nav0?.top} -> ${nav1?.top})`, nav0 && nav1 && nav0.top === nav1.top);
+    check(`${tag}: the context panel is a sticky column (top ${ctx0?.top} -> ${ctx1?.top})`, ctx0 && ctx1 && ctx0.top === ctx1.top);
+    check(`${tag}: no bottom bar`, bar1 === null);
+  } else {
+    check(`${tag}: no sidebar or context below lg`, nav1 === null && ctx1 === null);
+    check(`${tag}: the bar stays at the window foot while it scrolls (${bar0?.bottom} -> ${bar1?.bottom})`, bar1 && bar1.bottom > h - 60 && bar1.bottom <= h);
+  }
   await p.close();
 }
 await b.close(); server.close(); process.exit(bad ? 1 : 0);

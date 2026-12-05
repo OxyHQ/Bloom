@@ -2,14 +2,11 @@
 //
 // A base every app shares, a presentation each app chooses, and slots for the rest:
 //
-// - **Bounded panels.** The shell and each column are boxes of the size of the visible area (the root fills the window's height),
-//   never a flow of the page. Each column holds a screen: a `ScrollView` or a list with its `.topToolbar(…)`, which is the panel's
-//   own scroller, top edge and soft edge, so the sidebar, the main panel and the context panel each scroll alone while the
-//   document does not. A panel split in two, one over the other, is a `VStack` of two screens, each `.grow()`.
-// - **Who scrolls** (`ShellScroll`). A shell of one panel (no `sidebar`, no `context`) is `.document` by default: the root has no
-//   height of its own, the browser scrolls the page, the bottom bar is sticky, and the screen centres its column inside a window-wide
-//   scroller or flow (`.frame(maxWidth: W)`, the same `mainWidth` on the content and the toolbars). `.bounded` is the default with
-//   several panels and can be asked for: the root fills the window's height and each column is a bounded cell holding a screen.
+// - **Who scrolls** (`ShellScroll`, the model of docs/dom-web-app/screen-and-chrome.md). A shell of ONE main panel is `.document`, the
+//   default: the root has no height of its own, the browser scrolls the page (its own bar, restoration, the wheel anywhere), the
+//   sidebar and the context panel are `sticky` columns beside the main panel, and the bottom bar is sticky. A shell of SEVERAL main
+//   panels (a Deck, a split) asks for `.bounded`: the root fills the window's height and each column is a bounded cell holding a
+//   screen with its own scroller and soft edge, and the document has no vertical bar.
 // - **Behaviour** (the same in every style), by the window's size class. Compact (narrower than `lg`, 1024) is the main panel
 //   alone, the bottom bar and the sidebar as a drawer (`drawerOpen`). Regular and wide (`lg` and over) is the sidebar docked in
 //   flow, the main panel and the optional context panel, with NO bottom bar. One screen is one panel is one chrome. The
@@ -17,7 +14,8 @@
 // - **Style** (`ShellStyle`): only the presentation, where the columns sit and how wide they are. `.docked` keeps the
 //   navigation to the window's edge and the main panel flexible (Gemies); `.centered` groups the columns in the middle at
 //   their own widths, with no edge or side-pinned sidebar (Mention). The widths are the app's tokens (`navWidth`, `mainWidth`,
-//   `contextWidth`, `gap`).
+//   `contextWidth`, `gap`). In `.centered` the screen draws its own column in a single-panel shell (`.frame(maxWidth: mainWidth)`
+//   on the content, the toolbar and the bottom toolbar).
 // - **Slots** (the extension point, no fork): `sidebar`, `main`, `context` (`none` for none) and `bar` (`none` for none); each a
 //   screen, or a stack of screens.
 
@@ -29,10 +27,9 @@ public enum ShellStyle {
   case centered
 }
 
-/// Who scrolls. The default is the document for a shell of one panel (the browser scrolls the page, the bars are sticky, the soft
-/// edge each bar's own blur) and bounded panels for several (each its own scroller).
+/// Who scrolls.
 public enum ShellScroll {
-  /// The page scrolls: the root has no height of its own, the bottom bar is sticky.
+  /// The page scrolls: the root has no height of its own, the sidebar and the context panel are sticky columns, the bottom bar is sticky.
   case document
   /// Every panel is a bounded viewport with its own scroller: the root fills the window's height.
   case bounded
@@ -40,9 +37,9 @@ public enum ShellScroll {
 
 public struct AppShell: View {
   public var style: ShellStyle = .docked
-  /// `none` is the default: `.document` with one panel, `.bounded` with several (a sidebar, a context panel, a split).
+  /// `none` is `.document`: one main panel. A Deck or a split asks for `.bounded`.
   public var scroll: ShellScroll? = none
-  /// The navigation, a screen: docked in flow from `lg`, a drawer below it; `none` for none (a single main panel).
+  /// The navigation, a screen: docked in flow from `lg`, a drawer below it; `none` for none.
   public var sidebar: View? = none
   /// The routed screen: the main panel.
   public let main: View
@@ -61,14 +58,30 @@ public struct AppShell: View {
   /// The room between the columns of a centered shell (a space token).
   public var gap: Space = .sm
 
-  /// The main panel's widest in a centered shell, in points.
-  public var mainWidth: Double = 620.0
-  /// The context panel's width, in points.
-  public var contextWidth: Double = 350.0
-  /// The room between the columns of a centered shell (a space token).
-  public var gap: Space = .sm
+  /// Whether the panels are bounded viewports: only when asked for (a Deck, a split).
+  func bounded() -> Bool {
+    if let scroll { scroll == .bounded } else { false }
+  }
 
-  /// The main panel: the room that is left, up to its width in a centered shell.
+  /// A side column: out of the compact window, in flow from `lg`. Bounded, a cell the height of the window holding a screen;
+  /// in the document, a sticky column at the top of the page beside the main panel.
+  func column(_ view: View, _ width: Double) -> View {
+    if bounded() {
+      VStack(spacing: .none) { view.grow() }
+        .frame(width: width)
+        .hidden()
+        .when(.lg) { v in v.hidden(false) }
+    } else {
+      VStack(spacing: .none) { view }
+        .frame(width: width)
+        .sticky()
+        .alignSelf(.top)
+        .hidden()
+        .when(.lg) { v in v.hidden(false) }
+    }
+  }
+
+  /// The main panel: the room that is left, up to its width in a centered shell with side columns.
   func panel() -> View {
     if style == .centered {
       VStack(spacing: .none) { main.grow() }.frame(maxWidth: mainWidth).grow().shrink(.normal)
@@ -78,57 +91,32 @@ public struct AppShell: View {
   }
 
   /// The columns of a window from `lg`; in a compact one only the main panel shows. A shell of the main panel alone adds
-  /// no column: the screen's scroller is the window's width.
+  /// no column: the screen draws its own.
   func columns() -> View {
     if sidebar == none && context == none {
       VStack(spacing: .none) { main.grow() }.frame(width: .full).grow()
     } else if style == .centered {
       HStack(spacing: gap) {
-        if let sidebar {
-          VStack(spacing: .none) { sidebar.grow() }
-            .frame(width: navWidth)
-            .hidden()
-            .when(.lg) { v in v.hidden(false) }
-        }
+        if let sidebar { column(sidebar, navWidth) }
         panel()
-        if let context {
-          VStack(spacing: .none) { context.grow() }
-            .frame(width: contextWidth)
-            .hidden()
-            .when(.lg) { v in v.hidden(false) }
-        }
+        if let context { column(context, contextWidth) }
       }
       .frame(maxWidth: navWidth + mainWidth + contextWidth + 16.0)
       .alignSelf(.center)
       .grow()
     } else {
       HStack(spacing: .none) {
-        if let sidebar {
-          VStack(spacing: .none) { sidebar.grow() }
-            .frame(width: navWidth)
-            .hidden()
-            .when(.lg) { v in v.hidden(false) }
-        }
+        if let sidebar { column(sidebar, navWidth) }
         panel()
-        if let context {
-          VStack(spacing: .none) { context.grow() }
-            .frame(width: contextWidth)
-            .hidden()
-            .when(.lg) { v in v.hidden(false) }
-        }
+        if let context { column(context, contextWidth) }
       }
       .frame(width: .full)
       .grow()
     }
   }
 
-  /// Whether the panels are bounded viewports: asked for, or by default when there are several.
-  func bounded() -> Bool {
-    if let scroll { scroll == .bounded } else { sidebar != none || context != none }
-  }
-
   // No ZStack holds the columns: a stack laid over another takes no touch where it holds nothing (SwiftUI hit-tests content), which
-  // would take the wheel from the panel's scroller. The drawer is pinned inside the column instead, out of the flow.
+  // would take the wheel from a scroller. The drawer is pinned inside the column instead, out of the flow.
   func shell() -> View {
     VStack(spacing: .none) {
       columns()
