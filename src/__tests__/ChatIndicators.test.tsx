@@ -464,10 +464,10 @@ describe('TypingDots', () => {
     expect((byTestId('t').firstElementChild as HTMLElement).children).toHaveLength(3);
   });
 
-  it('preserves native playback and starts no clocks under reduced motion', () => {
+  it('uses one clock for the wave and none under reduced motion', () => {
     motion.repeats = 0;
     mount(<NativeWave size={4} color="#e25" animate={!motion.reduced} />);
-    expect(motion.repeats).toBe(3);
+    expect(motion.repeats).toBe(1);
 
     motion.reduced = true;
     motion.repeats = 0;
