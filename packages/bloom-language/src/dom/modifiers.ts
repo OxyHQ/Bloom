@@ -433,8 +433,11 @@ export function m$blur(node: Node): BloomElement {
 
 export function m$hidden(node: Node, v: Value<boolean> = true): BloomElement {
   const e = element(node);
+  // `hidden` alone would lose to a stack's own `display: flex`: the class is `nodes.css`'s `.bl-hidden`, which a
+  // `.when(.lg) { v in v.hidden(false) }` variant (a later rule of the same weight) can show again.
   bind(v, (h) => {
     e.hidden = !!h;
+    e.classList.toggle('bl-hidden', !!h);
   });
   return e;
 }

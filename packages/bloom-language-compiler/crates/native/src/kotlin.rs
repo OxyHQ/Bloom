@@ -464,6 +464,18 @@ fn condition_token(call: &Call) -> Option<&str> {
     }
 }
 
+/// A breakpoint condition's rung, in dp (`spec.scales.breakpoint`: the web's min-width of the same name).
+fn breakpoint_width(condition: &str) -> Option<u32> {
+    match condition {
+        "sm" => Some(640),
+        "md" => Some(768),
+        "lg" => Some(1024),
+        "xl" => Some(1280),
+        "2xl" => Some(1536),
+        _ => None,
+    }
+}
+
 /// A platform condition as Android reads it: `native` and `android` always hold, `web` and
 /// `ios` never; any other condition is settled as the view renders (`None`).
 fn platform_holds(condition: &str) -> Option<bool> {
@@ -5605,12 +5617,28 @@ impl<'a> Emitter<'a> {
         }
         let p = pad(indent);
         let mut layout = Vec::new();
-        for (name, call) in mods.iter() {
-            if universal(name) {
-                layout.push(self.layout_modifier("VStack", name, call));
-            } else {
-                self.unsupported(call.callee.span, format!("`.{name}` on a view value"));
+        // `.hidden()` and the `v.hidden()` of a `.when(.lg)` variant decide one expression, in source order
+        // (the last that holds wins): `mods` is outermost first, so the source order is its reverse.
+        let mut hidden_chain: Option<String> = None;
+        for (name, call) in mods.iter().rev() {
+            match *name {
+                "hidden" => {
+                    hidden_chain =
+                        Some(call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value)));
+                }
+                "when" => {
+                    if let Some(m) = self.bool_variant("VStack", call, &mut hidden_chain) {
+                        layout.insert(0, m);
+                    }
+                }
+                n if universal(n) => layout.insert(0, self.layout_modifier("VStack", n, call)),
+                n => {
+                    self.unsupported(call.callee.span, format!("`.{n}` on a view value"));
+                }
             }
+        }
+        if let Some(hidden) = hidden_chain {
+            layout.insert(0, format!(".bloomHidden({hidden})"));
         }
         // Read outermost first, Compose's order.
         let base = outer.unwrap_or("Modifier");
@@ -6017,6 +6045,9 @@ impl<'a> Emitter<'a> {
             .find(|(name, _)| *name == "hint")
             .and_then(|(_, call)| call.args.first())
             .map(|a| self.expr(&a.value));
+        // `.hidden()`, and what a `.when(…)` variant's `v.hidden()` makes of it: one expression, the last
+        // variant that holds deciding (a variant overrides the chain before it).
+        let mut hidden_chain: Option<String> = None;
         for (name, call) in &chain.mods {
             match *name {
                 "glassID" => {
@@ -6152,13 +6183,17 @@ impl<'a> Emitter<'a> {
                 }
                 // `.tabBarStyle(.bare)` on a `NavigationStack`: its own option (the style of its tab bar).
                 "tabBarStyle" if chain.name == "NavigationStack" => node_mods.push((name, call)),
+                "hidden" if !node_owns(chain.name, "hidden") => {
+                    hidden_chain =
+                        Some(call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value)));
+                }
                 n if universal(n) && !node_owns(chain.name, n) => {
                     layout.push(self.layout_modifier(chain.name, n, call))
                 }
                 // `.when(on) { v in v.padding(4) }`: the variant's layout while `on` holds (its paint
                 // is reported; a platform's variant is settled by `unwind`).
                 "when" => {
-                    if let Some(m) = self.bool_variant(chain.name, call) {
+                    if let Some(m) = self.bool_variant(chain.name, call, &mut hidden_chain) {
                         layout.push(m);
                     }
                 }
@@ -6256,6 +6291,9 @@ impl<'a> Emitter<'a> {
                 }
                 _ => node_mods.push((name, call)),
             }
+        }
+        if let Some(hidden) = hidden_chain.take() {
+            layout.push(format!(".bloomHidden({hidden})"));
         }
         // `.linkTone(…)` gives way to a `.tint(…)` beside it, as React Native's Button reads the link
         // palette only with no tone set: the runtime's tint defaults to primary and can't tell.
@@ -6983,13 +7021,21 @@ impl<'a> Emitter<'a> {
     /// holds (`.then(if (on) Modifier… else Modifier)`). A condition the view settles as it renders
     /// (`.pressed`, `"dark"`, a breakpoint), and a variant's other modifiers (its paint), are
     /// reported until the runtime has them.
-    fn bool_variant(&mut self, node: &str, call: &Call) -> Option<String> {
+    fn bool_variant(&mut self, node: &str, call: &Call, hidden_chain: &mut Option<String>) -> Option<String> {
+        // A breakpoint (`.lg`: the window is at least that wide, the web's min-width media query at the same
+        // rung) is the window's width in dp; the schemes and states are reported until the runtime has them.
+        let mut breakpoint = None;
         if let Some(condition) = condition_token(call) {
-            self.unsupported(
-                call.callee.span,
-                format!("`.when(\"{condition}\")` (a variant the view settles as it renders)"),
-            );
-            return None;
+            match breakpoint_width(condition) {
+                Some(width) => breakpoint = Some(format!("Environment.windowWidthDp >= {width}")),
+                None => {
+                    self.unsupported(
+                        call.callee.span,
+                        format!("`.when(\"{condition}\")` (a variant the view settles as it renders)"),
+                    );
+                    return None;
+                }
+            }
         }
         let Some(mods) = variant_mods(call) else {
             self.unsupported(
@@ -6998,12 +7044,20 @@ impl<'a> Emitter<'a> {
             );
             return None;
         };
+        let on = match breakpoint {
+            Some(on) => on,
+            None => self.expr(&call.args.first()?.value),
+        };
         let mut layout = Vec::new();
         for (name, inner) in mods {
             if self.untyped_variant(inner, true) {
                 continue;
             }
-            if universal(name) && !node_owns(node, name) {
+            if name == "hidden" && !node_owns(node, "hidden") {
+                let value = inner.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+                let before = hidden_chain.take().unwrap_or_else(|| "false".to_string());
+                *hidden_chain = Some(format!("if ({on}) {value} else ({before})"));
+            } else if universal(name) && !node_owns(node, name) {
                 // The checker leaves the variant's `v` untyped: a token written as text
                 // (`v.background("background/80")`, `.zIndex("floating")`) is the parameter's token.
                 self.text_tokens = true;
@@ -7017,7 +7071,6 @@ impl<'a> Emitter<'a> {
             return None;
         }
         layout.reverse();
-        let on = self.expr(&call.args.first()?.value);
         Some(format!(".then(if ({on}) Modifier{} else Modifier)", layout.concat()))
     }
 

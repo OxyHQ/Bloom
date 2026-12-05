@@ -126,6 +126,10 @@
 .bl-pressable {
   cursor: pointer;
 }
+/* `.hidden()`: no box at all, whatever the view's own display is (a stack's flex). */
+.bl-hidden {
+  display: none !important;
+}
 .bl-pressable:focus-visible,
 .bl-switch:focus-visible,
 .bl-button:focus-visible {

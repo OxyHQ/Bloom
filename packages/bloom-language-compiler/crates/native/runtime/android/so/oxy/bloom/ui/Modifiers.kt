@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.runtime.remember
 import androidx.compose.ui.composed
@@ -459,6 +460,18 @@ enum class AccessibilityRole {
 fun Modifier.bloomAccessibilityHidden(hidden: Boolean): Modifier =
   if (hidden) clearAndSetSemantics { hideFromAccessibility() } else this
 
+/**
+ * `.hidden()` (and a `.when(.lg) { v in v.hidden() }` variant): the view takes no room, draws nothing and is not in the
+ * accessibility tree, as CSS's `display: none`. It is still composed (its state and effects live), as the web's is
+ * still built.
+ */
+fun Modifier.bloomHidden(hidden: Boolean): Modifier =
+  if (!hidden) this
+  else this.clearAndSetSemantics {}.layout { measurable, constraints ->
+    measurable.measure(constraints)
+    layout(0, 0) {}
+  }
+
 /** The view's role, as Compose's semantics name it; a role Compose has no name for adds nothing. */
 fun Modifier.bloomRole(role: AccessibilityRole): Modifier = semantics {
   when (role) {
@@ -611,6 +624,13 @@ object Environment {
       androidx.compose.ui.platform.LocalConfiguration.current
       return so.oxy.bloom.std.useLocaleIdentifier()
     }
+
+  /**
+   * The window's width in dp (the configuration's), what a `.when(.lg) { … }` variant compares to its breakpoint (the
+   * web's min-width media query at the same rung). Read in composition, so a rotation or a resize draws it again.
+   */
+  val windowWidthDp: Int
+    @androidx.compose.runtime.Composable get() = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
 
   /**
    * `@Environment(\.contentInsets)`: the room a full-bleed view keeps clear, in points: the

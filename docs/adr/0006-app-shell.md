@@ -1,0 +1,101 @@
+# ADR 0006: One app shell, three presentations
+
+- **Status:** accepted for `.docked` and `.centered`, which are built (2026-12-05); `.workspace` is designed here and not
+  built. The owner asked for it after Mention's web port found that the shell is what blocks a pure `.bloom` app.
+  Spanish summary: [0006-resumen-es.md](0006-resumen-es.md).
+- **Builds on:** [ADR 0004](0004-leaving-react.md) (the DOM renderer, the shell without React).
+- **Question:** Gemies, Mention and Nilo each need a shell (navigation, panels, bottom bar, drawer). How is it one
+  piece that works on the DOM and on Android, with no layout code in the apps?
+
+## What was there
+
+The language already names the pieces: `AppLayout(navigator)` with `.panels`, `.destinations`, `.sidebar`,
+`.navFrom`, `Panel().width().hideBelow()`, `Destination().icon()`. They are Bloom's React `AppShell` behind a type
+the React renderer reads; the DOM and Kotlin do not draw them (`AppLayout` is "outside an island" on Kotlin), and the
+DOM had no `.when(…)` either, though the spec has had width variants since 2.0. Gemies' web got by with
+`AiChatShell`, which docks at one fixed width (768).
+
+## Decision
+
+**One piece, `AppShell` (BloomUI, written in `.bloom`, `packages/bloom-ui/Sources/AppShell`), with a base every app
+shares, a presentation each chooses, and slots for the rest.** It is `.bloom`, so the DOM and Android compile the same
+source; its conditions are `.when(.lg) { v in … }`.
+
+### The base (the same in every style)
+
+- **Size classes by token.** Compact is narrower than `lg` (1024, Bloom's rung); regular and wide are `lg` and over.
+  Compact is the main panel alone, the **bottom bar** and the sidebar as a **drawer**. Regular and wide are the sidebar
+  docked in flow, the main panel and the optional context panel, and **no bottom bar**: the tabs exist only in
+  compact. A destination list is declared once (the `sidebar` slot's rows and the `bar` slot's tabs read it).
+- **One screen is one panel is one chrome.** The shell holds the routed screen; the screen's own toolbar is the only
+  header.
+- **The document scrolls** (web): the panels are columns of the page and `sticky`, not scroll containers. On Android
+  the screen scrolls itself.
+- **Nothing measured, nothing scripted.** On the DOM a width condition is a media query: `.when(.lg)` writes the
+  variant's values as custom properties on the view and the generated stylesheet has one `!important` rule per
+  breakpoint and property (`bl-v-lg-width`), in a part a page keeps only when it uses variants. On Android it is the
+  window's width in dp (`Environment.windowWidthDp`, the configuration's, read in composition). `v.hidden()` and
+  `v.hidden(false)` decide one `.bloomHidden(…)` (the last variant that holds wins, as on the web).
+
+### The presentation (`ShellStyle`): position, widths, edges. Never behaviour
+
+| | `.docked` (Gemies, built) | `.centered` (Mention, built) | `.workspace` (Nilo, designed) |
+| --- | --- | --- | --- |
+| Navigation | docked to the window's edge, full height | a column of the centred group, no edge, no hairline | wide sidebar with a page tree, resizable and foldable |
+| Main | takes the room left | its own width (`mainWidth`, 620), up to it | the content area, fills; reading width capped by the page |
+| Context | at the window's other edge | in the group (`contextWidth`, 350) | optional inspector, resizable |
+| Group | the window | `navWidth + mainWidth + contextWidth + gaps`, centred | the window |
+| Compact | identical in every style: main, bar, drawer | | |
+
+Tokens are the app's, points with Bloom's defaults: `navWidth` 260, `mainWidth` 620, `contextWidth` 350, `gap`.
+Deck mode (Mention's columns, one per panel) is the `main` slot being several columns (`HStack`), not a fourth style.
+
+### The slots (the extension point, no fork)
+
+`sidebar` (a `Sidebar`, Gemies' `DrawerChrome`, a page tree), `main` (the routed screen), `context`, `bar`,
+and `drawerOpen` (the compact drawer's binding). A case a style does not cover is a slot's content or a new
+`ShellStyle` case, never a second shell.
+
+```bloom
+// Gemies: docked.
+AppShell(style: .docked, sidebar: GemiesDrawer(), main: Screen(), bar: Tabs(), drawerOpen: $menu)
+// Mention: centred, with its right panel.
+AppShell(style: .centered, sidebar: MentionNav(), main: Screen(), context: RightBar(), bar: MentionBar(), drawerOpen: $menu)
+// Nilo (designed): a workspace.
+AppShell(style: .workspace, sidebar: PageTree(), main: Page(), context: Comments(), drawerOpen: $menu)
+    // navWidth: 280, resizable and foldable through `sidebarWidth: $width`, `sidebarFolded: $folded`
+```
+
+`.workspace` adds only two bindings (`sidebarWidth`, `sidebarFolded`) and a drag handle on the sidebar's edge
+(a `pointer` drag writing the width, `touch-action: none`, clamped to `navMin…navMax`); everything else is the
+base.
+
+## What is verified, what is not
+
+Built and measured in Chromium (`chrome-headless-shell`), at 390, 800, 1024 and 1280:
+compact shows the main panel and the bar and no sidebar or context; from 1024 the sidebar, main and context show
+and the bar does not; `.docked` pins the navigation and context to the window's edges, `.centered` groups them.
+Tests: `variants.test.ts` (jsdom), `dom_app_shell.rs` and `kotlin_when_width.rs` (the same source emits for the DOM
+and for Android with no problem).
+
+Not done (open, in order):
+
+1. `main` as the app's navigator. A `NavigationStack` inside a view is not drawn on the DOM yet (the DOM's navigator is
+   the page's root), so Gemies and Mention need their route table in `main` before they drop their own layout. This is
+   the first thing to build next; `AppShell` itself needs no change.
+2. Destinations declared once: a `Destination` list as values the `sidebar` and `bar` slots read (rows and tabs with
+   icons by token, badges); `Destination.icon` takes a glyph token in `.bloom`, not a TypeScript component.
+3. The `reveal` drawer (the content slides) and the drawer's focus trap and Escape (the overlay drawer is drawn).
+4. `hideBelow 990`: Mention's own switch is 990, Bloom's rungs are 640, 768, 1024. An app breakpoint is a
+   `defineTokens({ breakpoint })` entry once `.when` reads app tokens; until then Mention uses `lg`.
+5. The page root's height: the compact bar sits after the content, not at the window's foot, until the page root is a
+   full-height flex column (`web-app6` owns the page chrome; its model is to be read, not forked).
+6. Android: the runtime change (`Environment.windowWidthDp`, `Modifier.bloomHidden`) is covered by emission tests only; not run
+   on a device.
+7. `.workspace`.
+
+## Consequences
+
+Gemies' `AiChatShell` becomes `AppShell(style: .docked)` once item 1 lands (its 768 fixed docking becomes the `lg`
+rung: a product decision to confirm). The legacy `AppLayout`/`Panel`/`Destination` surface stays for the React
+renderer and is not drawn by the DOM or Kotlin: the `.bloom` apps use `AppShell`.
