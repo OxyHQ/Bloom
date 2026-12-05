@@ -1,0 +1,15 @@
+public enum Route: Routable {
+  case home
+}
+
+public struct App: View {
+  public var body: some View {
+    NavigationStack(root: Route.home) { route in
+      switch route {
+      case .home: Text("Page").padding(.xl)
+      }
+    }
+    .colorPreset(.gemies)
+    .colorScope(.dark)
+  }
+}

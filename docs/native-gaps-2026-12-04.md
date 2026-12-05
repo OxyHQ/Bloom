@@ -236,6 +236,16 @@ draw it, and the room the bar takes (so the scroll's end) includes it. Not on th
 the platform's own (the TypeScript option documents it). Checked on an emulator with the keyboard up (`menu-device.mjs`): 12 dp
 from the add button to the keyboard (the pill's 4 and the gap's 8; without the gap, 4).
 
+### The page's colour in the dark scheme (2026-12-05)
+
+In the dark `gemies` preset `background` is `#001200` (near black) and `card` `#203b19`; React Native paints its screens `#203b19`
+and the designs' captures show `#20381b` to `#253e1f`, while the Kotlin stack painted `background`. Bloom's own rule is the
+reason: the first surface over the page is `card` in light and *a step off the page* in dark (`levelBackground`,
+`src/styles/surface-levels.ts`), and the screens of React Native sit on that surface. `Colors.page` (what the stack's screens and the
+lenses over them read) is now, when the host hands no `page` colour of its own, `card` in dark and `background` in light (light
+coincides: `#d5f8c6` in both). `scripts/page-color-device.mjs` checks on an emulator that an empty region of a dark stack screen
+is `#203b19`. A sheet or a menu keeps `background`.
+
 ### Not asked for here
 
 `ColorPreset` cannot be made from a string, so an app that stores the person's accent as a name maps it

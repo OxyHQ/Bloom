@@ -33,3 +33,4 @@ packages/bloom-language-compiler/crates/native/tests/edge-pushed/.bloom/
 packages/bloom-language-compiler/crates/native/tests/tab-bar-style/.bloom/
 packages/bloom-language-compiler/crates/native/tests/host-nodes/.bloom/
 packages/bloom-language-compiler/crates/native/tests/menu-composer/.bloom/
+packages/bloom-language-compiler/crates/native/tests/page-color/.bloom/
