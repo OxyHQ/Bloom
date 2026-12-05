@@ -14,6 +14,7 @@ import {
   setBavInflater,
   stillOf,
 } from '../agent-avatar-bav';
+import { normalizeAvatarSkinColor } from '../paint-engine.generated';
 
 const PRESETS = [
   'blue_beret',
@@ -92,6 +93,18 @@ describe('paint', () => {
     expect(lifted).not.toBe('#101010');
     const body = paintSlots(bav, '#abcdef').find((p, i) => bav.slots[i]!.paint === 1);
     expect(body?.fill).toBe('#abcdef');
+  });
+
+  it('paints a gemie in its account’s colour (a colour preset key or a hex), over the character’s own', async () => {
+    const bav = (await loadBav('purple_heart', 'still'))!;
+    // `User.color` 'violet' is the preset's seed #7227c4, lifted to the skin floor: darker than the character's own swatch #a25bff.
+    const violet = bodyPaint(bav, { accountColor: 'violet', color: 'pink', bodyColor: '#ffd838' });
+    expect(violet).toBe(normalizeAvatarSkinColor('#7227c4'));
+    expect(violet).not.toBe(AVATAR_COLORS.violet);
+    expect(bodyPaint(bav, { accountColor: 'amber' })).toBe(normalizeAvatarSkinColor('#ffd400'));
+    expect(bodyPaint(bav, { accountColor: '#f80' })).toBe(normalizeAvatarSkinColor('#ff8800'));
+    // A colour that is no preset and no hex is no paint: the character's own applies.
+    expect(bodyPaint(bav, { accountColor: 'no-such', color: 'pink' })).toBe('#fa70ab');
   });
 
   it('turns an eye’s ink light when it would not read on the body', async () => {

@@ -3,6 +3,7 @@
 // `AvatarGroup` and `AgentAvatarSelection`. No engine and no React: a character is animated by writing
 // the paths of frame N. The format is documented in docs/avatars-2026-12.md.
 
+import { ACCOUNT_COLORS } from './agent-avatar-account-colors.generated';
 import { normalizeAvatarSkinColor } from './paint-engine.generated';
 import { AGENT_AVATAR_FILES } from './agent-avatar-files';
 
@@ -289,12 +290,29 @@ export const AVATAR_COLORS: Readonly<Record<string, string>> = {
 export interface AvatarCharacter {
   readonly preset?: string | null;
   readonly color?: string | null;
+  /** What `User.color` holds (a Bloom colour preset's key or a hex): the gemie's paint, over `bodyColor` and `color`. */
+  readonly accountColor?: string | null;
   readonly bodyColor?: string | null;
   readonly accessory?: string | null;
 }
 
-/** The body's paint: `bodyColor` (lifted to the skin floor), else the named `color`, else the preset's. */
+/** An account colour as a seed: a colour preset's key, or a `#rrggbb` / `#rgb` hex. */
+function accountSeed(value: string): string | undefined {
+  const key = value.trim().toLowerCase();
+  const preset = ACCOUNT_COLORS[key];
+  if (preset) return preset;
+  if (/^#[0-9a-f]{6}$/.test(key)) return key;
+  if (/^#[0-9a-f]{3}$/.test(key)) return `#${[...key.slice(1)].map((d) => d + d).join('')}`;
+  return undefined;
+}
+
+/**
+ * The body's paint: the account's colour (`accountColor`, lifted to the skin floor), else `bodyColor` (the same), else
+ * the named `color`, else the preset's.
+ */
 export function bodyPaint(bav: Bav, character: AvatarCharacter): string {
+  const account = character.accountColor ? accountSeed(character.accountColor) : undefined;
+  if (account) return normalizeAvatarSkinColor(account);
   const hex = character.bodyColor;
   if (hex && /^#[0-9a-f]{6}$/i.test(hex)) return normalizeAvatarSkinColor(hex);
   const named = character.color ? AVATAR_COLORS[character.color] : undefined;

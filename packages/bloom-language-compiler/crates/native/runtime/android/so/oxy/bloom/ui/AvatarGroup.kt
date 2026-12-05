@@ -46,6 +46,8 @@ class AvatarFace(
   val color: String? = null,
   val bodyColor: String? = null,
   val accessory: String? = null,
+  /** What `User.color` holds (a Bloom colour preset's key or a hex): the gemie's paint; it wins over [color] and [bodyColor]. */
+  val accountColor: String? = null,
 )
 
 /**
@@ -173,7 +175,7 @@ private fun AvatarGroupBody(
           Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             AgentAvatar(
               item.preset, inner, firstNonBlank(item.displayName, item.name, item.username),
-              color = item.color, bodyColor = item.bodyColor, accessory = item.accessory,
+              color = item.color, bodyColor = item.bodyColor, accessory = item.accessory, accountColor = item.accountColor,
               portrait = motion == AvatarMotion.never,
               halo = if (ring > 0.dp) AvatarHalo(ring, ringColor) else null,
             )
@@ -264,7 +266,7 @@ private fun ConversationGroup(
         if (item.preset != null) {
           AgentAvatar(
             item.preset, inner, firstNonBlank(item.displayName, item.name, item.username),
-            color = item.color, bodyColor = item.bodyColor, accessory = item.accessory,
+            color = item.color, bodyColor = item.bodyColor, accessory = item.accessory, accountColor = item.accountColor,
             portrait = motion == AvatarMotion.never,
             halo = if (ring > 0f) AvatarHalo(ring.dp, ringColor) else null,
           )

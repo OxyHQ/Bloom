@@ -311,7 +311,8 @@ try {
   };
   const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 12);
   check(near(body('av-mira'), [0xfa, 0x70, 0xab]), `a named colour paints the body (Mira ${body('av-mira')} ~ #fa70ab)`);
-  check(near(body('av-luna'), [0x00, 0xb1, 0xff]), `a hex bodyColor paints it (Luna ${body('av-luna')} ~ #00b1ff)`);
+  check(near(body('av-luna'), [0x03, 0xa9, 0xf4]), `an account's colour (a Bloom colour preset's key, 'sky') paints it (Luna ${body('av-luna')} ~ #03a9f4)`);
+  check(near(body('av-noa'), [0x9a, 0xa0, 0xa6]), `a hex bodyColor paints it (Noa ${body('av-noa')} ~ #9aa0a6)`);
 
   // ---- cost
   adb('shell', 'dumpsys', 'gfxinfo', PACKAGE, 'reset');
