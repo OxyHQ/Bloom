@@ -31,6 +31,7 @@ public struct DeckPanelRecord: Codable, Equatable {
   public var width: Double = 390.0
   public var resizable: Bool = true
   public var flexible: Bool = true
+  public var controls: Bool = true
   public var entries: [String] = []
 }
 
@@ -51,20 +52,23 @@ public final class DeckPanelState {
   public var resizable: Bool
   /// Whether it takes its share of the room that is left, up to the Deck's widest; a panel that was resized, or is made fixed, keeps its width.
   public var flexible: Bool
+  /// Whether the panel has the grip and the settings menu in its toolbars; the app's main panel has none, as in the original.
+  public var controls: Bool
   /// The paths of the screens the panel has been through, the front one last; empty is its source alone.
   public var entries: [String]
 
-  public init(id: String, source: String, width: Double = 390.0, resizable: Bool = true, flexible: Bool = true, entries: [String] = []) {
+  public init(id: String, source: String, width: Double = 390.0, resizable: Bool = true, flexible: Bool = true, controls: Bool = true, entries: [String] = []) {
     self.id = id
     self.source = source
     self.width = width
     self.resizable = resizable
     self.flexible = flexible
+    self.controls = controls
     self.entries = entries
   }
 
   func record() -> DeckPanelRecord {
-    DeckPanelRecord(id: id, source: source, width: width, resizable: resizable, flexible: flexible, entries: entries)
+    DeckPanelRecord(id: id, source: source, width: width, resizable: resizable, flexible: flexible, controls: controls, entries: entries)
   }
 }
 
@@ -103,7 +107,7 @@ public final class DeckState {
     self.active = defaults.first?.id
     if let saved = KeyValueStore(name: "bloom.deck").value(DeckSnapshot.self, for: key) {
       let kept = saved.panels.map { r in
-        DeckPanelState(id: r.id, source: r.source, width: min(maxWidth, max(minWidth, r.width)), resizable: r.resizable, flexible: r.flexible, entries: r.entries)
+        DeckPanelState(id: r.id, source: r.source, width: min(maxWidth, max(minWidth, r.width)), resizable: r.resizable, flexible: r.flexible, controls: r.controls, entries: r.entries)
       }
       if !kept.isEmpty {
         self.panels = kept
@@ -212,6 +216,19 @@ public struct DeckPanelActions: View {
   public let title: String
 
   public var body: some View {
+    if panel.controls {
+      DeckPanelControls(state: state, panel: panel, title: title)
+    }
+  }
+}
+
+/// The grip and the settings menu.
+struct DeckPanelControls: View {
+  public let state: DeckState
+  public let panel: DeckPanelState
+  public let title: String
+
+  public var body: some View {
     HStack(spacing: .xs) {
       DeckHandle().panelId(panel.id).label(title).onMove { index in state.move(panel.id, to: index) }
       Menu(Icon(.settings3).size(.md).padding(.sm).role(.button).label("Panel settings")) {
@@ -293,7 +310,7 @@ public struct Deck: View {
           .onResize { width in state.resize(panel.id, to: width) }
           .id("\(panel.id)-separator")
       }
-      if let add { add.shrink(.never) }
+      if let add { DeckAdd { add } }
     }
     .revealPanel(state.revealId, state.revealKey)
     .deckGap(gap)

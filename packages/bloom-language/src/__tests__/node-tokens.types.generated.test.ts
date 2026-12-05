@@ -723,6 +723,10 @@ type deckSeparatorChecks = [
   Expect<'deckSeparator: the universal modifiers', Universal<View<'DeckSeparator'>, "label">>,
 ];
 
+type deckAddChecks = [
+  Expect<'deckAdd: the universal modifiers', Universal<View<'DeckAdd'>>>,
+];
+
 type deckHandleChecks = [
   Expect<'deckHandle: the universal modifiers', Universal<View<'DeckHandle'>, "label">>,
 ];

@@ -79,6 +79,16 @@ export function DeckRow(...children: Child[]): BloomElement {
   return e;
 }
 
+/**
+ * `DeckAdd { button }`: the slot at the end of the row (the app's "add a panel"): out of the flow, at the row's end edge, so it takes no room from the
+ * panels; its child shows when the pointer or the focus is over the strip it sits in (64 wide, 96 high), as the original's does.
+ */
+export function DeckAdd(...children: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-deck-add');
+  insert(e, children);
+  return e;
+}
+
 /** `DeckPanel { screen }`: a panel of the Deck: the shared card at `.panelWidth(w)` (between `.resizeRange`), `.deckActive()` ringed. */
 export function DeckPanel(...children: Child[]): BloomElement {
   const e = Card(...children);

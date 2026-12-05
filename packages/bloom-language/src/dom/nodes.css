@@ -2769,6 +2769,34 @@ body:has(> #root > .bl-chat-shell) {
   outline: 2px solid var(--ring, var(--primary));
   outline-offset: 0;
 }
+.bl-deck-add {
+  position: sticky;
+  inset-inline-end: 0;
+  flex: none;
+  width: 0;
+  align-self: center;
+  z-index: 210;
+}
+.bl-deck-add::before {
+  content: "";
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: -48px;
+  width: 64px;
+  height: 96px;
+}
+.bl-deck-add > * {
+  position: absolute;
+  inset-inline-end: var(--bl-panel-gap);
+  inset-block-start: 0;
+  transform: translateY(-50%);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.bl-deck-add:hover > *,
+.bl-deck-add:focus-within > * {
+  opacity: 1;
+}
 .bl-deck-live {
   position: absolute;
   width: 1px;
@@ -2778,7 +2806,8 @@ body:has(> #root > .bl-chat-shell) {
   white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
-  .bl-deck-separator-grip::after {
+  .bl-deck-separator-grip::after,
+  .bl-deck-add > * {
     transition: none;
   }
 }

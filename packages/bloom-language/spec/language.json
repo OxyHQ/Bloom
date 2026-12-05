@@ -2981,6 +2981,11 @@
       "signature": [],
       "modifiers": ["resizeRange", "onResize", "label"]
     },
+    "deckAdd": {
+      "constructors": ["DeckAdd"],
+      "signature": ["...children"],
+      "modifiers": []
+    },
     "deckHandle": {
       "constructors": ["DeckHandle"],
       "signature": [],
@@ -5550,6 +5555,7 @@
     "DeckRow": ["...children"],
     "DeckPanel": ["...children"],
     "DeckSeparator": [],
+    "DeckAdd": ["...children"],
     "DeckHandle": [],
     "ActionBar": ["...children"],
     "ActionGroup": ["...children"],

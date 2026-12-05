@@ -97,6 +97,7 @@ pub(crate) const NODES: &[&str] = &[
     "DeckPanel",
     "DeckSeparator",
     "DeckHandle",
+    "DeckAdd",
     "Markdown",
     "MessageBubble",
     "TypingBubble",
