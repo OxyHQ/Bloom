@@ -85,6 +85,35 @@ fn the_press_modifiers_are_drawn() {
     }
 }
 
+/// `.when(.lg) { v in … }`: a variant under a breakpoint, a platform or the app's own boolean is the runtime's `m$when`,
+/// its chain the recorder's methods (`v.frame({ width: "640" })`), not modifiers of a node.
+#[test]
+fn a_variant_under_a_width_is_drawn() {
+    let source = "public struct Shell: View {\n  @State private var on = false\n  public var body: some View {\n    HStack {\n      VStack { Text(\"side\") }.frame(width: \"260\").when(.lg) { v in v.hidden() }\n      VStack { Text(\"main\") }.when(.xl) { v in v.frame(width: \"640\").padding(.horizontal, .lg) }\n      Text(\"flag\").when(on) { v in v.opacity(.half) }\n    }\n  }\n}\n";
+    let out = build("when", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("\"lg\", (v) => v.hidden())"), "{}", out.code);
+    assert!(
+        out.code.contains("\"xl\", (v) => v.frame({ width: \"640\" }).padding(\"horizontal\", \"lg\"))"),
+        "{}",
+        out.code
+    );
+    assert!(out.code.contains("(v) => v.opacity(\"half\"))"), "{}", out.code);
+    assert!(!out.code.contains("m$hidden(v)"), "{}", out.code);
+}
+
+/// A scheme or a state is not drawn: B0960 names it.
+#[test]
+fn a_variant_under_a_state_is_named_unsupported() {
+    let source = view("Text(\"x\").when(.hovered) { v in v.opacity(.half) }");
+    let out = build("when-state", &source);
+    assert!(
+        out.diagnostics.iter().any(|d| d.code == "B0960" && d.message.contains("hovered")),
+        "{:#?}",
+        out.diagnostics
+    );
+}
+
 /// `over: 0...120` is the record the runtime reads (`{ lowerBound, upperBound }`), and the values stay as written.
 #[test]
 fn a_view_that_follows_the_scroll_is_drawn() {

@@ -40,10 +40,10 @@ function bindStyle<T>(e: HTMLElement, value: Value<T>, css: (v: T) => Css): void
   });
 }
 
-const px = (v: number | string): string => (typeof v === 'number' ? `${v}px` : v);
+export const px = (v: number | string): string => (typeof v === 'number' ? `${v}px` : v);
 
 /** A space token (`md`), a number (points), or a CSS length as written (`"20px"`). */
-function space(v: string | number | null | undefined): string | undefined {
+export function space(v: string | number | null | undefined): string | undefined {
   if (v == null) return undefined;
   if (typeof v === 'number') return `${v}px`;
   const t = tokens.space[v];
@@ -51,7 +51,7 @@ function space(v: string | number | null | undefined): string | undefined {
   return /^\d+(\.\d+)?$/.test(v) ? `${v}px` : v;
 }
 
-function length(v: string | number | null | undefined): string | undefined {
+export function length(v: string | number | null | undefined): string | undefined {
   if (v == null) return undefined;
   if (typeof v === 'number') return `${v}px`;
   const t = tokens.length[v];
@@ -59,7 +59,7 @@ function length(v: string | number | null | undefined): string | undefined {
   return space(v);
 }
 
-function color(v: string | null | undefined): string | undefined {
+export function color(v: string | null | undefined): string | undefined {
   if (v == null) return undefined;
   return tokens.colors[v] ?? v;
 }
@@ -85,7 +85,7 @@ export function colorRGB(red: number, green: number, blue: number, opacity = 1):
 }
 
 const ALL: readonly string[] = ['top', 'right', 'bottom', 'left'];
-const EDGES: Record<string, readonly string[]> = {
+export const EDGES: Record<string, readonly string[]> = {
   all: ['top', 'right', 'bottom', 'left'],
   horizontal: ['inline-start', 'inline-end'],
   vertical: ['top', 'bottom'],
@@ -141,7 +141,7 @@ export function m$spacing(node: Node, v: Value<string | number>): BloomElement {
   return e;
 }
 
-const ALIGN: Record<string, string> = {
+export const ALIGN: Record<string, string> = {
   leading: 'flex-start',
   trailing: 'flex-end',
   top: 'flex-start',
@@ -156,7 +156,7 @@ export function m$align(node: Node, v: Value<string>): BloomElement {
   return e;
 }
 
-const JUSTIFY: Record<string, string> = {
+export const JUSTIFY: Record<string, string> = {
   start: 'flex-start',
   end: 'flex-end',
   center: 'center',
@@ -180,10 +180,10 @@ export function m$alignSelf(node: Node, v: Value<string>): BloomElement {
   return e;
 }
 
-type Frame = Partial<
+export type Frame = Partial<
   Record<'width' | 'height' | 'minWidth' | 'maxWidth' | 'minHeight' | 'maxHeight', string | number>
 >;
-const FRAME: Record<keyof Frame, string> = {
+export const FRAME: Record<keyof Frame, string> = {
   width: 'width',
   height: 'height',
   minWidth: 'min-width',
@@ -599,7 +599,7 @@ export function m$verticalSpacing(node: Node, v: Value<string | number>): BloomE
 }
 
 /** A distance from an edge: a space token, a number of points, either negative (`-sm` pulls it past the edge). */
-function distance(v: string | number | null | undefined): string | undefined {
+export function distance(v: string | number | null | undefined): string | undefined {
   if (typeof v === 'string' && v.startsWith('-') && tokens.space[v.slice(1)] !== undefined) {
     const t = space(v.slice(1));
     return t === undefined ? undefined : `calc(${t} * -1)`;
@@ -607,7 +607,7 @@ function distance(v: string | number | null | undefined): string | undefined {
   return space(v);
 }
 
-const PINNED: Record<string, readonly string[]> = {
+export const PINNED: Record<string, readonly string[]> = {
   top: ['top'],
   bottom: ['bottom'],
   leading: ['inset-inline-start'],

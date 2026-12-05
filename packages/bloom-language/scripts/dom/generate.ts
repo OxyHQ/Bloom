@@ -28,6 +28,7 @@ import {
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { minify } from './minify';
+import { VARIANT_PROPERTIES } from '../../src/dom/variant-properties';
 
 const here = import.meta.dir;
 const bloom = join(here, '../../../..');
@@ -187,6 +188,7 @@ function fontRoleCss(): string {
 const tokens = {
   space: scale('space'),
   hitSlop: scale('hitSlop'),
+  breakpoint: scale('breakpoint'),
   corner: scale('corner'),
   fontSize: scale('fontSize'),
   leading: scale('leading'),
@@ -316,6 +318,7 @@ const componentRules = (structureOnly = false) =>
 .bl-material:not(.bl-live, .bl-live *)::after{filter:var(--bloom-surface-highlight-filter)}`),
     ...styleParts(structureOnly),
     minifyNodes(readFileSync(join(out, 'nodes.css'), 'utf8')),
+    variantRules(),
     fontRoleCss(),
     '',
   ].join('\n');
@@ -332,6 +335,26 @@ function minifyNodes(css: string): string {
     last = part.index + part[0].length;
   }
   return out + minify(css.slice(last));
+}
+
+/**
+ * `.when(.lg) { v in … }` (`variants.ts`): per breakpoint, a rule for each property a variant can set, in the
+ * breakpoint's min-width media query, reading the custom property the element holds (`--bl-v-lg-width`) and
+ * `!important`, so it outranks the chain's own inline value. Each breakpoint is a part a page keeps when it
+ * draws a variant (`bl-when`, its class) and names the breakpoint (the string `"lg"` in its bundle).
+ */
+function variantRules(): string {
+  const breakpoints = spec.scales.breakpoint as Record<string, number | string>;
+  return Object.entries(breakpoints)
+    .filter(([, width]) => typeof width === 'number')
+    .map(([name, width]) => {
+      const rules = VARIANT_PROPERTIES.map(
+        (property) =>
+          `.bl-v-${name}-${property}{${property}:var(--bl-v-${name}-${property})!important}`,
+      ).join('');
+      return `/*needs:bl-when,${name}*/${minify(`@media (min-width:${width}px){${rules}}`)}/*end*/`;
+    })
+    .join('\n');
 }
 
 const pageMode = (root: string) =>
