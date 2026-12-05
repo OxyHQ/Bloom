@@ -1,0 +1,108 @@
+// The agent avatars, their groups and their selection mark on a real emulator (`scripts/avatars-device.mjs`): the
+// characters in their own paint and accessory, alive; a conversation's identity of one to four gemies; a stack and a row of
+// characters; the avatar that is also a checkbox; and a list that scrolls with avatars in every row.
+public struct Gemie {
+  public var id: String
+  public var name: String
+  public var preset: String
+  public var color: String? = none
+  public var bodyColor: String? = none
+  public var accessory: String? = none
+}
+
+private let sizes = defineTokens({ avatarSize: { big: 72, mid: 48, small: 32, row: 36 } })
+
+let gemies = [
+  Gemie(id: "pepe", name: "Pepe", preset: "blue_beret", color: "violet"),
+  Gemie(id: "mira", name: "Mira", preset: "purple_heart", color: "pink"),
+  Gemie(id: "luna", name: "Luna", preset: "gus", bodyColor: "#00b1ff"),
+  Gemie(id: "sol", name: "Sol", preset: "alfred", color: "yellow"),
+  Gemie(id: "noa", name: "Noa", preset: "lime_frog", bodyColor: "#9aa0a6"),
+]
+
+func members(_ prefix: String, _ count: Int) -> [Gemie] {
+  var out: [Gemie] = []
+  for i in 0..<count {
+    let g = gemies[i % gemies.count]
+    out.append(Gemie(id: "\(prefix)-\(i)", name: "\(prefix)-\(i)", preset: g.preset, color: g.color, bodyColor: g.bodyColor, accessory: g.accessory))
+  }
+  return out
+}
+
+struct Row: View {
+  let gemie: Gemie
+  var body: some View {
+    HStack(spacing: .md) {
+      AgentAvatar({ preset: gemie.preset, color: gemie.color, bodyColor: gemie.bodyColor }).size(.lg).label("row-\(gemie.id)")
+      Text(gemie.name)
+      Spacer()
+      AvatarGroup(gemies).layout(.conversation).size(sizes.avatarSize.row)
+    }
+    .padding(.horizontal, .md)
+    .padding(.vertical, .xs)
+  }
+}
+
+public struct App: View {
+  @State private var reaction = 0
+  @State private var working = 0
+  @State private var mira = false
+  @State private var luna = false
+  @State private var selecting = false
+
+  public var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        HStack(spacing: .md) {
+          AgentAvatar({ preset: "blue_beret", color: "violet" }, { reactionKey: reaction, workingKey: working }).label("av-pepe")
+          AgentAvatar({ preset: "purple_heart", color: "pink" }).label("av-mira")
+          AgentAvatar({ preset: "gus", bodyColor: "#00b1ff" }).label("av-luna")
+          AgentAvatar({ preset: "alfred", color: "yellow" }).label("av-sol")
+        }
+        HStack(spacing: .md) {
+          AgentAvatar({ preset: "lime_frog", bodyColor: "#9aa0a6" }).label("av-noa")
+          AgentAvatar({ preset: "clippo", color: "coral" }).label("av-kai")
+          AgentAvatar({ preset: "blue_beret", color: "violet", accessory: "crown" }).label("av-pepe-crown")
+          AgentAvatar({ preset: "blue_beret", color: "violet" }).portrait().label("av-pepe-still")
+        }
+        HStack(spacing: .md) {
+          AvatarGroup(members("c1", 1)).layout(.conversation).size(sizes.avatarSize.big).label("grp-c1")
+          AvatarGroup(members("c2", 2)).layout(.conversation).size(sizes.avatarSize.big).label("grp-c2")
+          AvatarGroup(members("c3", 3)).layout(.conversation).size(sizes.avatarSize.big).label("grp-c3")
+        }
+        HStack(spacing: .md) {
+          AvatarGroup(members("c4", 4)).layout(.conversation).size(sizes.avatarSize.big).label("grp-c4")
+          AvatarGroup(members("c5", 5)).layout(.conversation).size(sizes.avatarSize.big).overflow(.count).label("grp-c5")
+          AvatarGroup(members("st", 5)).size(sizes.avatarSize.mid).label("grp-stack")
+        }
+        HStack(spacing: .md) {
+          AvatarGroup(members("rw", 4)).layout(.row).size(sizes.avatarSize.small).label("grp-row")
+          AvatarGroup(members("sn", 4)).size(sizes.avatarSize.small).motion(.never).label("grp-still")
+        }
+        HStack(spacing: .md) {
+          AgentAvatarSelection({ preset: "purple_heart", color: "pink" }, $mira, "Select Mira").size(.xl).selecting(selecting)
+          AgentAvatarSelection({ preset: "gus", bodyColor: "#00b1ff" }, $luna, "Select Luna").size(.xl).selecting(selecting)
+          Text("Selected: \(mira ? "Mira" : "-") \(luna ? "Luna" : "-")").label("selected")
+        }
+        HStack(spacing: .md) {
+          Button("React").label("react").onPress { reaction = reaction + 1 }
+          Button("Work").label("work").onPress { working = working + 1 }
+          Button("Select").label("mode").onPress { selecting = !selecting }
+        }
+        for gemie in gemies {
+          Row(gemie: gemie)
+        }
+        for gemie in gemies {
+          Row(gemie: gemie)
+        }
+        for gemie in gemies {
+          Row(gemie: gemie)
+        }
+      }
+      .padding(.top, .xl)
+      .padding(.horizontal, .md)
+    }
+    .frame(maxWidth: .full, maxHeight: .full)
+    .background(.background)
+  }
+}

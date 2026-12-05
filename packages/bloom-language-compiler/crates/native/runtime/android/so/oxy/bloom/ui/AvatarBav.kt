@@ -7,7 +7,6 @@ package so.oxy.bloom.ui
 import android.content.Context
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.PathOperation
 
 /** A path's paint, as it is written once for the file: which colour decides its fill, and its constant parts. */
 internal class BavSlot(
@@ -30,26 +29,28 @@ internal class BavClip(val duration: Float, val count: Int, val frames: Array<Ba
 internal const val BavEntryInts = 4
 
 /**
- * A stored frame, and the paths it is drawn with once they have been made: one per entry (its outline with what hides
- * it cut away) and the character's silhouette. They are made the first time any avatar draws the frame and kept, so
- * the same `Path` objects are drawn every loop by every avatar of the preset (the GPU keeps what it makes of one).
+ * A stored frame, and the paths it is drawn with once they have been made: the outline and clip of each entry and the
+ * character's silhouette. They are made the first time any avatar draws the frame and kept, so the same `Path` objects are
+ * drawn every loop by every avatar of the preset (the GPU keeps what it makes of one).
  */
 internal class BavFrame(val entries: IntArray) {
   val size: Int get() = entries.size / BavEntryInts
-  private var paths: Array<Path>? = null
-  private var outline: Path? = null
+  private var outlines: Array<Path>? = null
+  private var clips: Array<Path?>? = null
+  private var silhouette: Path? = null
 
-  fun paths(file: BavFile): Array<Path> = paths ?: synchronized(this) {
-    paths ?: Array(size) { i ->
-      val d = entries[i * BavEntryInts + 1]
-      val c = entries[i * BavEntryInts + 2]
-      if (c == 0) file.outline(d) else file.visible(d, c)
-    }.also { paths = it }
+  fun outlines(file: BavFile): Array<Path> = outlines ?: synchronized(this) {
+    outlines ?: Array(size) { i -> file.outline(entries[i * BavEntryInts + 1]) }.also { outlines = it }
+  }
+
+  /** What hides each entry, drawn as a clip (null for none). */
+  fun clips(file: BavFile): Array<Path?> = clips ?: synchronized(this) {
+    clips ?: Array(size) { i -> entries[i * BavEntryInts + 2].let { c -> if (c == 0) null else file.clip(c) } }.also { clips = it }
   }
 
   /** Every path's outline as one shape: the character's silhouette, which a halo and a selection mark are drawn from. */
-  fun silhouette(file: BavFile): Path = outline ?: synchronized(this) {
-    outline ?: Path().also { union -> for (i in 0 until size) union.addPath(file.outline(entries[i * BavEntryInts + 1])) }.also { outline = it }
+  fun silhouette(file: BavFile): Path = silhouette ?: synchronized(this) {
+    silhouette ?: Path().also { union -> for (o in outlines(file)) union.addPath(o) }.also { silhouette = it }
   }
 }
 
@@ -95,27 +96,18 @@ internal class BavFile private constructor(
     }
   }
 
-  private val cut = HashMap<Long, Path>()
-  private val outlines = HashMap<Int, Path>()
+  private val outlinePaths = HashMap<Int, Path>()
+  private val clipPaths = HashMap<Int, Path>()
 
   /** Outline shape [d] (1 based; 0 is an empty path) as a path that is made once and shared. */
-  fun outline(d: Int): Path {
-    synchronized(outlines) { outlines[d]?.let { return it } }
-    val made = Path().also { shape(d, it, false) }
-    synchronized(outlines) { return outlines.getOrPut(d) { made } }
-  }
+  fun outline(d: Int): Path = synchronized(outlinePaths) { outlinePaths.getOrPut(d) { Path().also { shape(d, it, false) } } }
 
   /**
-   * Outline [d] with clip [c] taken from it (both shape indexes): the path a clipped path paints. Made once, from the
-   * outline and the clip, and shared by every avatar that draws that frame; an outline the clip leaves whole is the outline.
+   * Clip shape [c] as a path made once: the frame-sized rectangle with what hides the path wound the other way, which a
+   * clip takes away. (Cutting the outline with it, `Path.op`, was measured and cost the GPU three times what the clip does
+   * in a scroll of still avatars.)
    */
-  fun visible(d: Int, c: Int): Path {
-    val key = (d.toLong() shl 32) or c.toLong()
-    synchronized(cut) { cut[key]?.let { return it } }
-    val clip = Path().also { shape(c, it, true) }
-    val result = Path.combine(PathOperation.Intersect, outline(d), clip)
-    synchronized(cut) { return cut.getOrPut(key) { result } }
-  }
+  fun clip(c: Int): Path = synchronized(clipPaths) { clipPaths.getOrPut(c) { Path().also { shape(c, it, true) } } }
 
   class Reader(private val bytes: ByteArray, var at: Int) {
     fun u8(): Int = bytes[at++].toInt() and 0xff
