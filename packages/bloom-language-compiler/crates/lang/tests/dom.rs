@@ -251,14 +251,14 @@ fn what_the_runtime_does_not_draw_is_an_error_naming_it() {
             ("Package.bloom", MANIFEST),
             (
                 "Sources/Settings/Chart.bloom",
-                "public struct Chart: View {\n  var body: some View {\n    AvatarGroup([])\n  }\n}\n",
+                "public struct Chart: View {\n  var body: some View {\n    Kbd(\"K\")\n  }\n}\n",
             ),
         ],
     );
     let out = build(&root, "Sources/Settings/Chart.bloom", &dom());
     let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
-    assert!(out.diagnostics[0].message.contains("`AvatarGroup`"), "{}", out.diagnostics[0].message);
+    assert!(out.diagnostics[0].message.contains("`Kbd`"), "{}", out.diagnostics[0].message);
     // The same module for React compiles.
     let react = build(&root, "Sources/Settings/Chart.bloom", &Options::default());
     assert!(react.diagnostics.is_empty(), "{:#?}", react.diagnostics);

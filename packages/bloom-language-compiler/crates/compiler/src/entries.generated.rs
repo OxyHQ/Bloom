@@ -143,6 +143,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("AddressRow", "@oxy.so/bloom-language/address"),
     ("Admonition", "@oxy.so/bloom-language/containers"),
     ("AgentAvatar", "@oxy.so/bloom-language/agent-avatar"),
+    ("AgentAvatarSelection", "@oxy.so/bloom-language/agent-avatar"),
     ("AgentChat", "@oxy.so/bloom-language/agent-chat"),
     ("AgentChatHistory", "@oxy.so/bloom-language/agent-chat"),
     ("AgentCreator", "@oxy.so/bloom-language/agent-creator"),

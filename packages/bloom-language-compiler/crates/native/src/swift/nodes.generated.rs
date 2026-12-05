@@ -19,6 +19,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("AddressRow", &["size", "density", "disabled"]),
     ("Admonition", &["style", "size"]),
     ("AgentAvatar", &["size", "mood", "paused", "interactive", "portrait"]),
+    ("AgentAvatarSelection", &["size", "selecting", "revealOnHover", "onToggle"]),
     ("AgentChat", &["titleAlign", "value", "selection"]),
     ("AgentChatHistory", &["surface", "query", "selection"]),
     ("AgentCreator", &[]),

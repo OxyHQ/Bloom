@@ -1,0 +1,11 @@
+let package = Package(
+  name: "Avatars",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "24.5.0"),
+  ],
+  app: App(id: "so.bloom.avatars", version: "0.1.0", build: 1, displayName: "Avatars", schemes: ["parity"]),
+  targets: [
+    .app("Avatars"),
+  ]
+)

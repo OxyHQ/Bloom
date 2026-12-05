@@ -46,9 +46,14 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/Settings.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Settings.kt")),
     ("so/oxy/bloom/ui/Display.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Display.kt")),
     ("so/oxy/bloom/ui/AgentAvatar.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AgentAvatar.kt")),
+    ("so/oxy/bloom/ui/AvatarBav.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AvatarBav.kt")),
     (
-        "so/oxy/bloom/ui/AgentPortraits.generated.kt",
-        include_str!("../runtime/android/so/oxy/bloom/ui/AgentPortraits.generated.kt"),
+        "so/oxy/bloom/ui/AgentAvatarPresets.generated.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/AgentAvatarPresets.generated.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/AgentAvatarSelection.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/AgentAvatarSelection.kt"),
     ),
     ("so/oxy/bloom/ui/ComposerParts.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ComposerParts.kt")),
     ("so/oxy/bloom/ui/Chat.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Chat.kt")),
@@ -697,6 +702,38 @@ pub const THEME_ENGINE: &[(&str, &str)] = &[
     ),
 ];
 
+/// The baked frames of the agent presets (`scripts/generate-agent-avatars.mjs`), by file name.
+const AVATAR_FRAMES: &[(&str, &[u8])] = &[
+    ("blue_beret.still.bav", include_bytes!("../runtime/avatars/blue_beret.still.bav")),
+    ("blue_beret.loops.bav", include_bytes!("../runtime/avatars/blue_beret.loops.bav")),
+    ("alfred.still.bav", include_bytes!("../runtime/avatars/alfred.still.bav")),
+    ("alfred.loops.bav", include_bytes!("../runtime/avatars/alfred.loops.bav")),
+    ("purple_heart.still.bav", include_bytes!("../runtime/avatars/purple_heart.still.bav")),
+    ("purple_heart.loops.bav", include_bytes!("../runtime/avatars/purple_heart.loops.bav")),
+    ("lime_frog.still.bav", include_bytes!("../runtime/avatars/lime_frog.still.bav")),
+    ("lime_frog.loops.bav", include_bytes!("../runtime/avatars/lime_frog.loops.bav")),
+    ("coral_monocle.still.bav", include_bytes!("../runtime/avatars/coral_monocle.still.bav")),
+    ("coral_monocle.loops.bav", include_bytes!("../runtime/avatars/coral_monocle.loops.bav")),
+    ("gus.still.bav", include_bytes!("../runtime/avatars/gus.still.bav")),
+    ("gus.loops.bav", include_bytes!("../runtime/avatars/gus.loops.bav")),
+    ("blue_spectacles.still.bav", include_bytes!("../runtime/avatars/blue_spectacles.still.bav")),
+    ("blue_spectacles.loops.bav", include_bytes!("../runtime/avatars/blue_spectacles.loops.bav")),
+    ("lime_headphones.still.bav", include_bytes!("../runtime/avatars/lime_headphones.still.bav")),
+    ("lime_headphones.loops.bav", include_bytes!("../runtime/avatars/lime_headphones.loops.bav")),
+    ("clippo.still.bav", include_bytes!("../runtime/avatars/clippo.still.bav")),
+    ("clippo.loops.bav", include_bytes!("../runtime/avatars/clippo.loops.bav")),
+];
+
+/// Whether the app's own sources draw a character (`AgentAvatar`, a gemie in an `AvatarGroup`, `AgentAvatarSelection`).
+fn uses_avatars(program: &Program) -> bool {
+    program
+        .modules
+        .iter()
+        .filter(|m| !m.std)
+        .flat_map(|m| &m.files)
+        .any(|f| f.source.contains("AgentAvatar") || f.source.contains("AvatarGroup"))
+}
+
 pub fn runtime_sources(program: &Program) -> Vec<crate::Emitted> {
     RUNTIME
         .iter()
@@ -1085,6 +1122,17 @@ dependencies {{
         }
         if !files.is_empty() {
             register_catalogs = "    so.oxy.bloom.std.registerBundledCatalogs(assets)\n";
+        }
+    }
+    // The characters' frames (`AgentAvatar`, `AvatarGroup` of gemies, `AgentAvatarSelection`) are the app's assets
+    // (`bloom/avatars/<preset>.{still,loops}.bav`), packed only into an app that draws one: about 3 MiB, deflated.
+    let avatars_dir = dir.join("app/src/main/assets/bloom/avatars");
+    let _ = std::fs::remove_dir_all(&avatars_dir);
+    if uses_avatars(program) {
+        for (name, bytes) in AVATAR_FRAMES {
+            std::fs::create_dir_all(&avatars_dir).map_err(|e| format!("{}: {e}", avatars_dir.display()))?;
+            std::fs::write(avatars_dir.join(name), bytes)
+                .map_err(|e| format!("{}: {e}", avatars_dir.display()))?;
         }
     }
     // The files the app packs (`App(fonts:, resources:)`), in its assets: the runtime reads Bloom's faces from

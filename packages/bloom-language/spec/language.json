@@ -2218,6 +2218,8 @@
     "mood": ["agentMood"],
     "interactive": ["value?"],
     "portrait": ["value?"],
+    "revealOnHover": ["value?"],
+    "onToggle": ["value"],
     "iconSize": ["iconSize"],
     "iconForeground": ["color"],
     "activeTint": ["color"],
@@ -4555,6 +4557,11 @@
       "modifiers": ["size", "mood", "paused", "interactive", "portrait"],
       "size": "avatarSize"
     },
+    "agentAvatarSelection": {
+      "constructors": ["AgentAvatarSelection"],
+      "modifiers": ["size", "selecting", "revealOnHover", "onToggle"],
+      "size": "avatarSize"
+    },
     "chatComposer": {
       "constructors": ["ChatComposer"],
       "modifiers": ["disabled", "activeIndex", "autoGrow"],
@@ -5698,6 +5705,7 @@
     "ToolbarSpacer": ["value?"],
     "ConfirmationDialog": ["string", "...children"],
     "AgentAvatar": ["value", "value?"],
+    "AgentAvatarSelection": ["value", "binding", "string?"],
     "ChatComposer": ["binding", "value?"],
     "CompactComposer": ["binding", "value"],
     "ComposerBanner": ["value", "string", "value?"],
@@ -6025,6 +6033,7 @@
     "onPress",
     "onPressItem",
     "onReselect",
+    "onToggle",
     "opaque",
     "ownScreen",
     "page",
@@ -6041,6 +6050,7 @@
     "reserveBottomBarSpace",
     "resetKey",
     "resizable",
+    "revealOnHover",
     "revealsOnAppear",
     "role",
     "round",

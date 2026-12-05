@@ -550,6 +550,7 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "confirmationDialog.titleVisibility(titleVisibility)", constructor: "ConfirmationDialog", call: "ConfirmationDialog().titleVisibility(@)", sets: &["titleVisibility"], tokens: &[], opacity: false },
     TokenParam { label: "agentAvatar.size(size: avatarSize)", constructor: "AgentAvatar", call: "AgentAvatar().size(@)", sets: &["avatarSize"], tokens: &[], opacity: false },
     TokenParam { label: "agentAvatar.mood(agentMood)", constructor: "AgentAvatar", call: "AgentAvatar().mood(@)", sets: &["agentMood"], tokens: &[], opacity: false },
+    TokenParam { label: "agentAvatarSelection.size(size: avatarSize)", constructor: "AgentAvatarSelection", call: "AgentAvatarSelection().size(@)", sets: &["avatarSize"], tokens: &[], opacity: false },
     TokenParam { label: "chatComposer.autoGrow(boolean)", constructor: "ChatComposer", call: "ChatComposer().autoGrow(@)", sets: &[], tokens: &[], opacity: false },
     TokenParam { label: "composerBanner.tint(tint: color)", constructor: "ComposerBanner", call: "ComposerBanner().tint(@)", sets: &["color"], tokens: &[], opacity: true },
     TokenParam { label: "composerIconButton.tint(tint: composerButtonTone)", constructor: "ComposerIconButton", call: "ComposerIconButton().tint(@)", sets: &["composerButtonTone"], tokens: &[], opacity: false },
