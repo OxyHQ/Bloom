@@ -350,6 +350,19 @@ interface DeckOptions {
 }
 
 /**
+ * Where a turn of the wheel takes the deck's opening (px from its top; `stop` is where it is open), or null when the page's own scroll
+ * should run: forward from anywhere short of the stop opens it, back from the stop (or from inside the opening) folds it, and nothing
+ * else (past the stop the cards scroll freely, at the top a turn back has nowhere to go). The direction decides, as a flick does on the
+ * native apps (`snapTarget` in `SuggestionStackMotion.kt`): a wheel has no speed worth reading, and the browser's own snap would send a
+ * single notch back to where it came from.
+ */
+export function deckWheelTarget(at: number, delta: number, stop: number): number | null {
+  if (stop <= 0 || delta === 0) return null;
+  if (delta > 0) return at < stop - 1 ? stop : null;
+  return at > 0.5 && at <= stop + 1 ? 0 : null;
+}
+
+/**
  * `SuggestionStack(cards, { greeting, subtitle, onSelect })`: the welcome's deck (`suggestion-stack/SuggestionStack.web.tsx`): a
  * greeting over cards that stack as covers and fan open as the page scrolls (a CSS scroll timeline, no script), the first one's
  * cover opening them; a card's action chooses it. It is the page's scroll region.
@@ -365,6 +378,9 @@ export function SuggestionStack(
   const subtitle = el('p', '');
   heading.append(title, subtitle);
   column.appendChild(heading);
+  // The top snap position of the opening (`nodes.css`): the page rests here or at the stop, never between.
+  const home = el('div', 'bl-suggestion-home');
+  home.setAttribute('aria-hidden', 'true');
   const stage = el('div', 'bl-suggestion-stage');
   const marker = el('div', 'bl-suggestion-marker');
   marker.setAttribute('aria-hidden', 'true');
@@ -373,8 +389,38 @@ export function SuggestionStack(
   const list = el('div', 'bl-suggestion-list');
   stage.append(marker, stop, list);
   column.appendChild(stage);
-  e.appendChild(column);
+  e.append(home, column);
 
+  // The wheel: one turn takes the opening to its end in one smooth scroll, and the turns that follow it (a notch's tail, a trackpad's
+  // momentum) are held until it lands. Touch and the keyboard go through the CSS snap (`nodes.css`), which rests on the same two ends.
+  let gliding = false;
+  e.addEventListener(
+    'wheel',
+    (event) => {
+      if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) || stage.hidden) return;
+      if (gliding) {
+        event.preventDefault();
+        return;
+      }
+      // Where the CSS snap puts the stage: its top less its scroll margin and the viewport's scroll padding (a toolbar's room).
+      const edge = (parseFloat(getComputedStyle(stage).scrollMarginTop) || 0) + (parseFloat(getComputedStyle(e).scrollPaddingTop) || 0);
+      const stopAt = stage.getBoundingClientRect().top - e.getBoundingClientRect().top + e.scrollTop - edge;
+      const to = deckWheelTarget(e.scrollTop, event.deltaY, stopAt);
+      if (to === null) return;
+      event.preventDefault();
+      gliding = true;
+      const land = () => {
+        gliding = false;
+        clearTimeout(timer);
+        e.removeEventListener('scrollend', land);
+      };
+      const timer = setTimeout(land, 700);
+      e.addEventListener('scrollend', land);
+      const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      e.scrollTo({ top: to, behavior: reduced ? ('instant' as ScrollBehavior) : 'smooth' });
+    },
+    { passive: false },
+  );
   const choose = (id: string) => void $v(options).onSelect(id);
   const open = () => stop.scrollIntoView({ block: 'start', behavior: 'instant' as ScrollBehavior });
   bind(options, (given) => {

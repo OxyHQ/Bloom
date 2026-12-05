@@ -1,0 +1,33 @@
+// The welcome deck as the apps draw it: a greeting over five cards, the default cover and detail, a composer in the bottom toolbar.
+// `scripts/suggestion-deck-device.mjs` drives it with swipes and reads where the deck rests: always folded or open, never between.
+public struct Prompt {
+  let id: String
+  let icon: String
+  let title: String
+  let body: String
+  let actionLabel: String
+}
+
+public struct App: View {
+  @State private var draft = ""
+  @State private var chosen = "none"
+  let prompts = [
+    Prompt(id: "ts7", icon: "✅", title: "The TypeScript 7 migration passed CI", body: "The previously failing checks now pass on PR #2527. One useful safeguard is explicitly verifying which compiler the builds resolve.", actionLabel: "Check compiler resolution"),
+    Prompt(id: "bloom", icon: "📦", title: "Bloom Data could remove unnecessary startup JavaScript", body: "Today's bundle analysis attributes most of the settings migration's startup increase to Bloom Data. A separate query export is proposed and awaits your approval.", actionLabel: "Assess the export"),
+    Prompt(id: "crowd", icon: "🌐", title: "CrowdSource needs to reconcile its juror checks with Oxy", body: "The new Oxy API proposal requires verified adult jurors for every draw. CrowdSource's current eligibility code only checks accounts.", actionLabel: "Review the proposal"),
+    Prompt(id: "docs", icon: "📚", title: "The docs build is two minutes faster", body: "Caching the generated search index trims the build from six minutes to four, with no change to the pages it publishes.", actionLabel: "Open the report"),
+    Prompt(id: "mail", icon: "✉️", title: "Three drafts are waiting for your review", body: "Alia wrote replies to the release thread, the invoice question and the design review. None has been sent.", actionLabel: "Review the drafts"),
+  ]
+  public var body: some View {
+    SuggestionStack(prompts, {
+      greeting: "Hey, night owl",
+      subtitle: "What's keeping you up?",
+      onSelect: { id in chosen = id }
+    })
+    .title("Chosen \(chosen)")
+    .bottomToolbar { ChatComposer($draft, { placeholder: "Ask me", onSend: { _ in } }) }
+    .replacesBottomBar(false)
+    .frame(maxWidth: .full, maxHeight: .full)
+    .background(.background)
+  }
+}
