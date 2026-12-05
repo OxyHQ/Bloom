@@ -1745,3 +1745,20 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-suggestion-button { display: flex; align-items: center; justify-content: center; align-self: stretch; box-sizing: border-box; min-height: 47px; border-radius: 32px; border: 1px solid var(--border); background: transparent; color: var(--foreground); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer }
 .bl-suggestion-button:hover { background: var(--muted) }
 /*end*/
+
+/* The app's root is often a ZStack of the shell and what floats over it (a band): the shell fills the stack and the stack the page. */
+.bl-z > .bl-chat-shell { align-self: stretch; justify-self: stretch }
+#root > .bl-z:has(> .bl-chat-shell) { block-size: 100vh; block-size: 100dvh; min-height: 0 }
+
+/* A composer takes its column's width (a text field is greedy), whatever its parent aligns to. */
+.bl-composer { align-self: stretch; box-sizing: border-box; width: 100%; min-width: 0 }
+.bl-focus-composer-surface { box-sizing: border-box; max-width: 100% }
+
+/* A badge or a chip sits at its column's start unless the column says where its children go (`VStack(alignment: .center)`). */
+.bl-v[style*="align-items"] > :is(.bl-badge, .bl-chip) { align-self: auto }
+
+/* A stack laid over what is under it (a ZStack child, a band or a floating column) takes no touch where it holds nothing: its own box and its
+   spacers let a press through (SwiftUI hit-tests content, not layout); what it holds that can be pressed or typed in still does. */
+.bl-z > :is(.bl-v, .bl-h):not([role], [tabindex]),
+.bl-z > :is(.bl-v, .bl-h) :is(.bl-v, .bl-h, .bl-spacer):not([role], [tabindex]) { pointer-events: none }
+.bl-z > :is(.bl-v, .bl-h) :is(button, a, input, textarea, select, label, [role], [tabindex], [contenteditable]) { pointer-events: auto }
