@@ -71,6 +71,11 @@ export function Composer(
       get onStop() {
         return read('onStop');
       },
+      get leading() { return read('leading'); },
+      get modeControl() { return read('modeControl'); },
+      get compactModeControl() { return read('compactModeControl'); },
+      get trailing() { return read('trailing'); },
+      get emptyAction() { return read('emptyAction'); },
     }),
   );
   return root;
@@ -78,7 +83,7 @@ export function Composer(
 
 /** A single editor, accessory and submit slot. CSS owns the interruptible layout animation.
  * Only the intrinsic action geometry is observed, which also covers font scaling and Stop. */
-export function ComposerFocusLayout(editor: Child, accessory: Child, action: Child): BloomElement {
+export function ComposerFocusLayout(editor: Child, accessory: Child, action: Child, collapsed?: Child): BloomElement {
   // Padding belongs outside the positioning box, including beside the anchored action.
   const surface = el('div', 'bl-focus-composer-surface');
   const root = el('div', 'bl-focus-composer');
@@ -91,6 +96,33 @@ export function ComposerFocusLayout(editor: Child, accessory: Child, action: Chi
   insert(field, editor);
   insert(toolbar, accessory);
   insert(submit, action);
+  // The folded pill's start (the add button, the mode control's icon) sits at the field's line while the pill is
+  // folded: the field makes room for it, and both give way to the toolbar row as focus enters.
+  if (collapsed !== undefined) {
+    const start = el('div', 'bl-focus-composer-start');
+    start.style.cssText = 'position:absolute;inset-inline-start:0;inset-block-end:0;display:flex;align-items:center;transition:opacity 200ms ease-out';
+    field.style.transition = 'padding-inline-start 200ms ease-out, padding-inline-end 200ms ease-out';
+    insert(start, collapsed);
+    root.append(start);
+    const open = (focused: boolean) => {
+      start.style.opacity = focused ? '0' : '1';
+      start.style.visibility = focused ? 'hidden' : 'visible';
+      start.inert = focused;
+      field.style.paddingInlineStart = focused ? '0px' : 'var(--bl-composer-start-width, 0px)';
+    };
+    open(false);
+    root.addEventListener('focusin', () => open(true));
+    root.addEventListener('focusout', event => {
+      if (!(event.relatedTarget instanceof globalThis.Node) || !root.contains(event.relatedTarget)) open(false);
+    });
+    if (typeof ResizeObserver !== 'undefined') {
+      const size = new ResizeObserver(([entry]) => {
+        if (entry) root.style.setProperty('--bl-composer-start-width', entry.contentRect.width + 'px');
+      });
+      size.observe(start);
+      onCleanup(() => size.disconnect());
+    }
+  }
   // The fading row stops accepting keyboard or accessibility focus as soon as focus leaves.
   reveal.inert = true;
   root.addEventListener('focusin', () => { reveal.inert = false; });

@@ -72,3 +72,26 @@ fn chat_composer_is_the_same_compiled_composer_with_its_own_option_names() {
     assert!(src.contains("onSubmit = ::send") && src.contains("onMicrophone = ::dictate"), "{src}");
     assert!(src.contains("maxLines = 3L"), "{src}");
 }
+
+/// The app's own parts of the bar, as the React composer's slots: the mode control beside the add button
+/// (`modeControl`), an add button of its own (`leading`), a view between the field and the action
+/// (`trailing`) and the voice action that takes send's place while the draft is empty (`emptyAction`).
+/// A view given to a slot reaches the compiled composer as a composable lambda, and the compiled composer
+/// draws each in the places the React pill does, with the microphone kept beside the empty action.
+#[test]
+fn a_composer_draws_the_apps_own_parts_in_its_slots() {
+    let golden = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/composer_slots.kt")).unwrap();
+    for slot in ["leading = null", "leading = {", "modeControl = {", "modeControl = null", "compactModeControl = {", "compactModeControl = null", "trailing = {", "emptyAction = {", "emptyAction = null"] {
+        assert!(golden.contains(slot), "{slot} missing in {golden}");
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui");
+    let view = std::fs::read_to_string(root.join("PortableComposer.generated.kt")).unwrap();
+    // The focus card's row and the pill's own row both hold the add button, then the mode control.
+    assert_eq!(view.matches("val mode = modeControl").count(), 2, "{view}");
+    assert_eq!(view.matches("val leading = leading").count(), 4, "{view}");
+    // The folded pill draws the add button and the mode control's icon at the start of its line.
+    assert!(view.contains("val compact = compactModeControl"), "{view}");
+    // Three layouts hand the action the app's own; the microphone stays beside it, one disc of the bar's edge.
+    assert_eq!(view.matches(", onMicrophone, emptyAction)").count(), 4, "{view}");
+    assert_eq!(view.matches("PortableMicrophone(").count(), 3, "{view}");
+}

@@ -48,6 +48,7 @@ fun ComposerFocusLayout(
   editor: @Composable () -> Unit,
   accessory: @Composable () -> Unit,
   action: @Composable () -> Unit,
+  collapsed: (@Composable () -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   var focused by remember { mutableStateOf(false) }
@@ -155,22 +156,37 @@ fun ComposerFocusLayout(
         if (drawAccessory) accessory()
       }
       Box { action() }
+      // What the folded pill shows at its start (the add button, the mode control's icon): it fades out as the
+      // field takes the line and the toolbar row below takes its own.
+      if (collapsed != null) {
+        Box(Modifier.graphicsLayer { alpha = 1f - progress() }.then(
+          if (!active) Modifier else Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
+            awaitPointerEventScope {
+              while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+            }
+          }
+        )) { collapsed() }
+      }
     },
   ) { children, bounds ->
     val loose = bounds.copy(minWidth = 0, minHeight = 0)
     val actionBox = children[2].measure(loose)
+    val start = if (children.size > 3) children[3].measure(loose) else null
+    val startWidth = start?.width ?: 0
     val width = if (bounds.hasBoundedWidth) bounds.maxWidth else {
-      bounds.constrainWidth(children[0].maxIntrinsicWidth(Constraints.Infinity) + actionBox.width)
+      bounds.constrainWidth(children[0].maxIntrinsicWidth(Constraints.Infinity) + actionBox.width + startWidth)
     }
     val f = progress()
-    val fieldWidth = (width - (actionBox.width * (1f - f)).roundToInt()).coerceAtLeast(0)
+    val fieldOffset = (startWidth * (1f - f)).roundToInt()
+    val fieldWidth = (width - (actionBox.width * (1f - f)).roundToInt() - fieldOffset).coerceAtLeast(0)
     val field = children[0].measure(loose.copy(minWidth = fieldWidth, maxWidth = fieldWidth))
     val toolbar = children[1].measure(loose.copy(maxWidth = (width - actionBox.width).coerceAtLeast(0)))
-    val compact = maxOf(field.height, actionBox.height)
+    val compact = maxOf(field.height, actionBox.height, start?.height ?: 0)
     val expanded = field.height + maxOf(actionBox.height, toolbar.height)
     val height = bounds.constrainHeight((compact + (expanded - compact) * f).roundToInt())
     layout(width, height) {
-      field.placeRelative(0, 0)
+      field.placeRelative(fieldOffset, 0)
+      start?.placeRelative(0, compact - start.height)
       toolbar.placeRelative(0, field.height)
       actionBox.placeRelative(width - actionBox.width, height - actionBox.height)
     }

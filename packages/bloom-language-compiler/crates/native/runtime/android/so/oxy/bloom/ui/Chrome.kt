@@ -95,7 +95,14 @@ import kotlin.math.sin
  * the screen's top, behind the top toolbar), while its sticky rows still pin below all of `top`.
  */
 @Immutable
-data class ChromeInsets(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val underlay: Dp = 0.dp, val followBottomToolbar: Boolean = false)
+data class ChromeInsets(
+  val top: Dp = 0.dp,
+  val bottom: Dp = 0.dp,
+  val underlay: Dp = 0.dp,
+  val followBottomToolbar: Boolean = false,
+  /** The part of [top] that is the status bar's own: the screen's content runs under it, from the window's top. */
+  val status: Dp = 0.dp,
+)
 
 /** `.topToolbarPlacement(…)`: the top toolbar keeps its room above the content, or paints over it. */
 enum class ChromePlacement { inset, overlay }
@@ -766,12 +773,22 @@ fun ScreenChrome(
   // `.screenBackground(…)`: the screen's own fill, behind its top toolbar and content (a reel's black).
   val filled = if (background != null) modifier.background(background) else modifier
   val safeTop = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-  val screen = if (ownScreen) filled else filled.windowInsetsPadding(safeTop)
+  // A screen with a top toolbar draws its content from the window's top, under the status bar, as the web's
+  // page runs under its chrome: the stack's screen leaves the status bar to it, the content's first row starts
+  // below it ([ChromeInsets.status]) and the top toolbar sits below it.
+  val edge = LocalScreenEdge.current
+  val outer = LocalChromeInsets.current
+  val behindStatus = topToolbar != null && !ownScreen && edge != null
+  androidx.compose.runtime.DisposableEffect(behindStatus, edge) {
+    if (behindStatus) edge?.value = true
+    onDispose { if (behindStatus) edge?.value = false }
+  }
+  // A screen within one that already draws under the status bar (its first rows are inset by it) leaves it alone.
+  val screen = if (ownScreen || behindStatus || outer.status > 0.dp) filled else filled.windowInsetsPadding(safeTop)
   if ((topToolbar == null && bottomToolbar == null) || ownScreen) {
     Box(screen.fillMaxSize()) { content() }
     return
   }
-  val outer = LocalChromeInsets.current
   val density = androidx.compose.ui.platform.LocalDensity.current
   // The bottom toolbar's room from its top to the screen's foot (the app's bar under it, the navigation bar).
   var bottomToolbarRoom by remember { mutableStateOf(0.dp) }
@@ -798,7 +815,8 @@ fun ScreenChrome(
   // A pushed screen's band is lower and deeper (React Native's stack top toolbar): its sticky row docks there.
   val pushed = LocalPushedScreen.current
   val band = if (pushed) ChromeMetrics.pushedLift + ChromeMetrics.topToolbarBand + ChromeMetrics.pushedFoot else ChromeMetrics.topToolbarBand
-  val top = if (topToolbar != null) outer.top + band else outer.top
+  val statusTop = if (behindStatus) WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding() else 0.dp
+  val top = if (topToolbar != null) outer.top + statusTop + band else outer.top
   // The edge veil and all optical chrome sample the same content layer. The content
   // itself never receives this reference, so glass cannot record itself recursively.
   val api = android.os.Build.VERSION.SDK_INT
@@ -819,7 +837,8 @@ fun ScreenChrome(
         // enough at the scroll's end for the final message to clear the bottom toolbar.
         followBottomToolbar = followsIme,
         bottom = if (overlaysBottomToolbar) bottomToolbarRoom + BOTTOM_TOOLBAR_CLEARANCE else if (showsBottomToolbar) 0.dp else outer.bottom,
-        underlay = if (topToolbar != null && topToolbarPlacement == ChromePlacement.overlay) top - outer.top else 0.dp,
+        underlay = if (topToolbar != null && topToolbarPlacement == ChromePlacement.overlay) top - outer.top - statusTop else 0.dp,
+        status = outer.status + statusTop,
       ),
       // A screen within this one does not speak for the page's bar.
       LocalBarReplaced provides null,
@@ -833,7 +852,13 @@ fun ScreenChrome(
         content()
       }
     }
-    CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop) { topToolbar?.invoke() }
+    CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop) {
+      if (topToolbar != null && behindStatus) {
+        Box(Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))) { topToolbar() }
+      } else {
+        topToolbar?.invoke()
+      }
+    }
     if (showsBottomToolbar) {
       // At the foot of the room in scope: above the app's bar, or in its place.
       // Above the navigation bar where nothing below has kept it clear (a tab page; a pushed screen's

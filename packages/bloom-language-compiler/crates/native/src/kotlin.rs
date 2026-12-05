@@ -7527,6 +7527,17 @@ impl<'a> Emitter<'a> {
                     children.push(&a.value);
                     continue;
                 }
+                // A composer's own parts (`leading`, `modeControl`, `trailing`, `emptyAction`): a view held as a
+                // composable lambda, or `null` when the option is not given.
+                ("PortableComposer", Some(slot @ ("leading" | "modeControl" | "compactModeControl" | "trailing" | "emptyAction"))) => {
+                    if matches!(a.value.kind, ExprKind::None) {
+                        args.push(format!("{slot} = null"));
+                    } else {
+                        let view = self.view_arg(&a.value, indent);
+                        args.push(format!("{slot} = {view}"));
+                    }
+                    continue;
+                }
                 // `MessageBubble("incoming", "hello")`: the side, then its text (a view is its content).
                 ("MessageBubble", None) if positional == 0 => {
                     positional += 1;

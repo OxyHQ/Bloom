@@ -9,6 +9,21 @@ struct PortableMessageEditor: View {
   }
 }
 
+// The microphone, one disc of the bar's edge: alone in send's place, or beside the app's own action.
+struct PortableMicrophone: View {
+  let label: String
+  let disabled: Bool
+  let edge: Double
+  let onPress: () -> Void
+
+  var body: some View {
+    Button(Icon(.mic)).style(.glass).shape(.circle).label(label)
+      .disabled(disabled)
+      .frame(width: edge, height: edge)
+      .onPress { onPress() }
+  }
+}
+
 struct PortableMessageAction: View {
   let message: String
   let sendLabel: String
@@ -20,6 +35,7 @@ struct PortableMessageAction: View {
   let onSubmit: ((String) -> Void)?
   let onStop: (() -> Void)?
   let onMicrophone: (() -> Void)?
+  let emptyAction: View?
 
   // Every circular control of a bar shares `edge`: the stop, the microphone and the send are one disc.
   var body: some View {
@@ -27,12 +43,18 @@ struct PortableMessageAction: View {
       Button(HStack {}.frame(width: "14", height: "14").background(.foreground).corner(.xs)).style(.glass).shape(.circle).label(stopLabel)
         .frame(width: edge, height: edge)
         .onPress { stop() }
+    } else if message.isEmpty, let empty = emptyAction {
+      // An empty draft with an action of the app's own (Alia's voice mode): it takes the send's place and the
+      // microphone, when there is one, stays beside it (RN's `composerAction`: `emptyWithMicrophone`).
+      HStack(alignment: .center, spacing: .xs) {
+        if let microphone = onMicrophone {
+          PortableMicrophone(label: microphoneLabel, disabled: disabled || busy, edge: edge, onPress: microphone)
+        }
+        empty
+      }
     } else if message.isEmpty, let microphone = onMicrophone {
       // An empty draft with a microphone: the same slot dictates (RN's composer: `composerAction`).
-      Button(Icon(.mic)).style(.glass).shape(.circle).label(microphoneLabel)
-        .disabled(disabled || busy)
-        .frame(width: edge, height: edge)
-        .onPress { microphone() }
+      PortableMicrophone(label: microphoneLabel, disabled: disabled || busy, edge: edge, onPress: microphone)
     } else if let send = onSubmit {
       Button(Icon(.arrowUp)).style(.glass).shape(.circle).label(sendLabel)
         .disabled(disabled || busy || message.isEmpty)
@@ -59,38 +81,85 @@ public struct PortableComposer: View {
   let onAccessory: (() -> Void)?
   let microphoneLabel: String
   let onMicrophone: (() -> Void)?
+  // The app's own parts of the bar, as the React composer's slots: `leading` takes the place of the
+  // accessory button, `modeControl` is the mode or power control beside it (`Composer(modeControl:)`),
+  // `compactModeControl` is the mode control as the folded pill draws it (its icon, beside the add button), where
+  // `modeControl` is the one of the focused card's row; `trailing` sits between the field and the action (an emoji
+  // button), `emptyAction` is drawn where send would be while the draft is empty.
+  let leading: View?
+  let modeControl: View?
+  let compactModeControl: View?
+  let trailing: View?
+  let emptyAction: View?
 
   var body: some View {
     if layout == "pill" && expandOnFocus {
       ComposerFocusLayout(
         PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1),
-        HStack {
-          if let accessory = onAccessory {
+        HStack(alignment: .center, spacing: .xs) {
+          if let leading = leading {
+            leading
+          } else if let accessory = onAccessory {
             Button(accessoryLabel).style(.plain).onPress { accessory() }
           }
+          if let mode = modeControl {
+            mode
+          }
         },
-        PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone)
+        PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction),
+        // The folded pill: the add button and the mode control's icon at the start of the field's line.
+        HStack(alignment: .center, spacing: .xs) {
+          if let leading = leading {
+            leading
+          } else if let accessory = onAccessory {
+            Button(accessoryLabel).style(.plain).onPress { accessory() }
+          }
+          if let compact = compactModeControl {
+            compact
+          }
+        }
       ).padding(.all, .xs).corner(.xl).glass().frame(width: .full)
-    } else if layout == "pill", let accessory = onAccessory {
+    } else if layout == "pill" && (onAccessory != nil || leading != nil || modeControl != nil) {
       VStack(alignment: .leading, spacing: .none) {
         PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1)
           .frame(width: .full)
         HStack(alignment: .center, spacing: .xs) {
-          Button(accessoryLabel).style(.plain).onPress { accessory() }
+          if let leading = leading {
+            leading
+          } else if let accessory = onAccessory {
+            Button(accessoryLabel).style(.plain).onPress { accessory() }
+          }
+          if let mode = modeControl {
+            mode
+          }
           Spacer()
-          PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone)
+          if let extra = trailing {
+            extra
+          }
+          PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
         }.frame(width: .full)
       }.padding(.all, .xs).corner(.xl).glass().frame(width: .full)
     } else if layout == "pill" {
       HStack(alignment: .bottom, spacing: .xs) {
         PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1).grow().shrink(.normal)
-        PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone)
+        if let extra = trailing {
+          extra
+        }
+        PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
       }.padding(.all, .xs).corner(.full).glass().frame(width: .full)
     } else {
       HStack(alignment: .bottom, spacing: .xs) {
-        HStack { PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1).grow().shrink(.normal) }
+        HStack(alignment: .bottom, spacing: .xs) {
+          if let leading = leading {
+            leading
+          }
+          PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1).grow().shrink(.normal)
+          if let extra = trailing {
+            extra
+          }
+        }
           .padding(.all, .xs).corner(.full).glass().frame(minHeight: outerDiscEdge).grow().shrink(.normal)
-        PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: outerDiscEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone)
+        PortableMessageAction(message: draft, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: outerDiscEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
       }.frame(width: .full)
     }
   }

@@ -1770,7 +1770,7 @@ pub const SIGNATURES: &[(&str, &[&str])] = &[
     ("PowerSelector", &["binding", "value", "string", "action"]),
     ("KeyboardOverlay", &["binding", "...children"]),
     ("DetentTrack", &["binding", "value", "action?"]),
-    ("ComposerFocusLayout", &["view", "view", "view"]),
+    ("ComposerFocusLayout", &["view", "view", "view", "view?"]),
     ("ComposerPanel", &["binding", "value?"]),
     ("Composer", &["binding", "value?"]),
     ("ComposerPill", &["binding", "value?"]),
