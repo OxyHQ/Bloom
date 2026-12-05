@@ -278,7 +278,11 @@ mod tests {
         }
         missing.sort();
         missing.dedup();
-        assert!(missing.is_empty(), "the embedded runtime imports modules it does not embed:\n{}", missing.join("\n"));
+        assert!(
+            missing.is_empty(),
+            "the embedded runtime imports modules it does not embed:\n{}",
+            missing.join("\n")
+        );
     }
 
     #[test]

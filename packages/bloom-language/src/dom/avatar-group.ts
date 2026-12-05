@@ -109,7 +109,9 @@ const ringCss = (token: string | null | undefined): string | undefined =>
  * A member with a `preset` is a character (`color`, `bodyColor`, `accessory` its look); `.motion(.never)` holds
  * it still. `.ringColor` is the surface behind: the gap between faces is drawn in it.
  */
-export function AvatarGroup(items?: Value<readonly AvatarGroupItem[] | null | undefined>): BloomElement {
+export function AvatarGroup(
+  items?: Value<readonly AvatarGroupItem[] | null | undefined>,
+): BloomElement {
   const e: BloomElement = el('div', 'bl-avatar-group');
   const state: GroupState = {
     layout: 'stack',
@@ -148,11 +150,17 @@ export function AvatarGroup(items?: Value<readonly AvatarGroupItem[] | null | un
     for (const f of faces) f.dispose();
   });
   e.$own = {
-    layout: set('layout', (v: string) => (v === 'row' || v === 'conversation' || v === 'cluster' ? v : 'stack')),
-    size: set('size', (v: string | number) => (typeof v === 'number' ? v : (AVATAR_SIZES[v] ?? (Number(v) || 32)))),
+    layout: set('layout', (v: string) =>
+      v === 'row' || v === 'conversation' || v === 'cluster' ? v : 'stack',
+    ),
+    size: set('size', (v: string | number) =>
+      typeof v === 'number' ? v : (AVATAR_SIZES[v] ?? (Number(v) || 32)),
+    ),
     max: set('max', (v: number) => v),
     total: set('total', (v: number | null | undefined) => v),
-    spacing: set('spacing', (v: string | number) => (typeof v === 'number' ? v : (tokens.space[v] ?? (Number(v) || 0)))),
+    spacing: set('spacing', (v: string | number) =>
+      typeof v === 'number' ? v : (tokens.space[v] ?? (Number(v) || 0)),
+    ),
     overflow: set('overflow', (v: string) => (v === 'truncate' ? 'truncate' : 'count')),
     ringColor: set('ring', (v: string) => ringCss(v) ?? 'var(--background)'),
     initials: set('initials', () => true),
@@ -245,7 +253,9 @@ function build(list: readonly AvatarGroupItem[], s: GroupState, faces: Face[]): 
     const diameter = conversation ? bubbles[index]!.d * s.size : s.size;
     const cell = el('div', 'bl-ag-cell bl-ag-more');
     place(cell, index, diameter);
-    const digits = conversation ? Math.max(10, Math.round(diameter * 0.34)) : Math.max(10, Math.round(s.size * 0.36));
+    const digits = conversation
+      ? Math.max(10, Math.round(diameter * 0.34))
+      : Math.max(10, Math.round(s.size * 0.36));
     cell.style.fontSize = `${digits}px`;
     cell.setAttribute('role', 'img');
     cell.setAttribute('aria-label', `${overflow} more`);

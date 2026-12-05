@@ -59,19 +59,27 @@ try {
     const xml = adb('shell', 'cat', '/sdcard/avatars-header.xml');
     const found = new Map();
     for (const m of xml.matchAll(/<node ([^>]*)>/g)) {
-      const attr = Object.fromEntries([...m[1].matchAll(/([\w-]+)="([^"]*)"/g)].map((a) => [a[1], a[2]]));
+      const attr = Object.fromEntries(
+        [...m[1].matchAll(/([\w-]+)="([^"]*)"/g)].map((a) => [a[1], a[2]]),
+      );
       const box = attr.bounds?.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
       if (box) found.set(attr['content-desc'] || attr.text, box.slice(1).map(Number));
     }
     return found;
   };
-  const shoot = () => decode(execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
+  const shoot = () =>
+    decode(
+      execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }),
+    );
   // The home page: a drawer row's groups and the 48 dp frame; then the chat, pushed over it with the app's own chain.
   let nodes = read();
   let img = shoot();
   const colours = { top: [0xa2, 0x5b, 0xff], left: [0xfa, 0x70, 0xab], right: [0x00, 0xb1, 0xff] };
   const near = (k, c) =>
-    Math.abs(img.data[k] - c[0]) + Math.abs(img.data[k + 1] - c[1]) + Math.abs(img.data[k + 2] - c[2]) < 40;
+    Math.abs(img.data[k] - c[0]) +
+      Math.abs(img.data[k + 1] - c[1]) +
+      Math.abs(img.data[k + 2] - c[2]) <
+    40;
   /** Each face's box (dp from the group's top-left) from where its colour is, in a window of `rows` dp under the group's top. */
   const faces = (name, rows) => {
     const [x0, y0, x1] = nodes.get(name);
@@ -102,7 +110,11 @@ try {
 
   // ---- a drawer row's group, against Bloom's geometry (computeConversationLayout, ring 1.5 under 40 dp)
   const round = (v) => Math.floor(v + 0.5);
-  for (const [name, size] of [['drawer-36', 36], ['drawer-32', 32], ['drawer-24', 24]]) {
+  for (const [name, size] of [
+    ['drawer-36', 36],
+    ['drawer-32', 32],
+    ['drawer-24', 24],
+  ]) {
     const ring = 1.5;
     const d = round(size * 0.55) + ring * 2;
     const free = size - d;
@@ -122,9 +134,17 @@ try {
     if (size === 36) {
       // Codex's row (`gemies-sidebar-movil.png`, 6x crops): the bottom faces' centres 14.0 dp apart, a face 16.2 across; the top face's
       // box centre is 14.1 over theirs. Anti-aliased edges of a capture add a half dp, hence the margins.
-      check(Math.abs(apart - 14) <= 1.2, `drawer-36: ${apart.toFixed(1)} dp between the bottom faces against Codex's 14.0`);
-      check(Math.abs(f.left.w - 16.2) <= 1.0, `drawer-36: ${f.left.w.toFixed(1)} dp across against Codex's 16.2`);
-      console.log(`info drawer-36: the bottom faces ${under.toFixed(1)} dp under the top face's colour box (Codex: 14.1 to a box with its beret)`);
+      check(
+        Math.abs(apart - 14) <= 1.2,
+        `drawer-36: ${apart.toFixed(1)} dp between the bottom faces against Codex's 14.0`,
+      );
+      check(
+        Math.abs(f.left.w - 16.2) <= 1.0,
+        `drawer-36: ${f.left.w.toFixed(1)} dp across against Codex's 16.2`,
+      );
+      console.log(
+        `info drawer-36: the bottom faces ${under.toFixed(1)} dp under the top face's colour box (Codex: 14.1 to a box with its beret)`,
+      );
     }
   }
   // ---- an 80 dp group in a 48 dp frame: whole, hanging below it
@@ -137,7 +157,13 @@ try {
   // ---- the chat: a screen pushed in the reveal drawer's stack, a list under an overlay toolbar (.scrollEdge(.soft)), an overlay composer,
   // the title one button (.titleAction), the visual given in a closure
   const open = nodes.get('open-chat');
-  adb('shell', 'input', 'tap', String(Math.round((open[0] + open[2]) / 2)), String(Math.round((open[1] + open[3]) / 2)));
+  adb(
+    'shell',
+    'input',
+    'tap',
+    String(Math.round((open[0] + open[2]) / 2)),
+    String(Math.round((open[1] + open[3]) / 2)),
+  );
   await sleep(2500);
   nodes = read();
   img = shoot();
@@ -147,9 +173,19 @@ try {
     header.right.bottom >= 70 && header.left.bottom >= 68,
     `the toolbar's 80 dp group is drawn whole: its bottom faces reach ${header.left.bottom.toFixed(1)} and ${header.right.bottom.toFixed(1)} dp of its 80`,
   );
-  check(header.right.h >= 31, `its cyan face is ${header.right.h.toFixed(1)} dp tall, not cut (34 expected)`);
+  check(
+    header.right.h >= 31,
+    `its cyan face is ${header.right.h.toFixed(1)} dp tall, not cut (34 expected)`,
+  );
 } finally {
-  adb('shell', 'settings', 'put', 'global', 'animator_duration_scale', saved === 'null' ? '1' : saved);
+  adb(
+    'shell',
+    'settings',
+    'put',
+    'global',
+    'animator_duration_scale',
+    saved === 'null' ? '1' : saved,
+  );
   adb('shell', 'am', 'force-stop', PACKAGE);
   rmSync(dir, { recursive: true, force: true });
 }

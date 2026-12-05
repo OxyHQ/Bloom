@@ -61,12 +61,21 @@ public struct Roster: View {
     let out = compile(source, &path.to_string_lossy(), &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
-    assert!(js.contains("AgentAvatar({ preset: \"blue_beret\", color: \"violet\", accessory: \"none\" }"), "{js}");
+    assert!(
+        js.contains("AgentAvatar({ preset: \"blue_beret\", color: \"violet\", accessory: \"none\" }"),
+        "{js}"
+    );
     assert!(js.contains("m$interactive("), "{js}");
     assert!(js.contains("m$layout(") && js.contains("\"conversation\""), "{js}");
     assert!(js.contains("m$ringColor(") && js.contains("m$overflow(") && js.contains("m$total("), "{js}");
     assert!(js.contains("m$initials("), "{js}");
-    assert!(js.contains("AgentAvatarSelection({ preset: \"purple_heart\", color: \"pink\" }, [selected"), "{js}");
-    assert!(js.contains("m$revealOnHover(") && js.contains("m$onToggle(") && js.contains("m$selecting("), "{js}");
+    assert!(
+        js.contains("AgentAvatarSelection({ preset: \"purple_heart\", color: \"pink\" }, [selected"),
+        "{js}"
+    );
+    assert!(
+        js.contains("m$revealOnHover(") && js.contains("m$onToggle(") && js.contains("m$selecting("),
+        "{js}"
+    );
     assert!(js.contains("AvatarGroup") && js.contains("import {"), "{js}");
 }

@@ -54,23 +54,29 @@ const box = (cell: Element) => {
 };
 
 describe('conversation layout', () => {
-  it.each([1, 2, 3, 4])('is Bloom’s own for %i faces, at every size a row, a bar and a header use', (count) => {
-    for (const size of [20, 24, 28, 32, 36, 40, 48, 72, 80]) {
-      const ring = size >= 40 ? 2 : 1.5;
-      expect(conversationLayout(count, size, ring)).toEqual(computeConversationLayout(count, size, ring));
-    }
-  });
+  it.each([1, 2, 3, 4])(
+    'is Bloom’s own for %i faces, at every size a row, a bar and a header use',
+    (count) => {
+      for (const size of [20, 24, 28, 32, 36, 40, 48, 72, 80]) {
+        const ring = size >= 40 ? 2 : 1.5;
+        expect(conversationLayout(count, size, ring)).toEqual(
+          computeConversationLayout(count, size, ring),
+        );
+      }
+    },
+  );
 
   it('puts three faces in a drawer row (36) 13 apart with a 1.5 ring: Codex measured 14 on its capture, box centres of asymmetric shapes', () => {
-    const [top, left, right] = conversationLayout(3, 36, 1.5).map((b) => ({ x: b.cx * 36, y: b.cy * 36 }));
+    const [top, left, right] = conversationLayout(3, 36, 1.5).map((b) => ({
+      x: b.cx * 36,
+      y: b.cy * 36,
+    }));
     expect(right!.x - left!.x).toBe(13);
     expect(left!.y - top!.y).toBe(13);
   });
 
   it('puts three characters in a triangle, the first in front, at the measured pixels', async () => {
-    const el = host(() =>
-      m$size(m$layout(AvatarGroup(GEMIES.slice(0, 3)), 'conversation'), 40),
-    );
+    const el = host(() => m$size(m$layout(AvatarGroup(GEMIES.slice(0, 3)), 'conversation'), 40));
     await settle();
     const cells = [...el.querySelectorAll('.bl-ag-cell')];
     expect(cells).toHaveLength(3);
@@ -134,7 +140,8 @@ describe('stack and row', () => {
     const a = host(() => m$layout(m$size(AvatarGroup(people), 32), 'row'));
     const b = host(() => m$spacing(m$layout(m$size(AvatarGroup(people), 32), 'row'), 4));
     await settle();
-    const gap = (el: Element) => (el.querySelectorAll('.bl-ag-cell')[1] as HTMLElement).style.marginInlineStart;
+    const gap = (el: Element) =>
+      (el.querySelectorAll('.bl-ag-cell')[1] as HTMLElement).style.marginInlineStart;
     expect(gap(a)).toBe('11px');
     expect(gap(b)).toBe('4px');
     expect((a.querySelector('.bl-ag-cell') as HTMLElement).style.border).toBe('');
@@ -152,7 +159,14 @@ describe('stack and row', () => {
   });
 
   it('draws initials for a member with no picture, its own or its name’s', async () => {
-    const el = host(() => m$initials(AvatarGroup([{ id: 'a', name: 'Ada' }, { id: 'b', initials: 'BO' }])));
+    const el = host(() =>
+      m$initials(
+        AvatarGroup([
+          { id: 'a', name: 'Ada' },
+          { id: 'b', initials: 'BO' },
+        ]),
+      ),
+    );
     await settle();
     expect(el.textContent).toBe('ABO');
   });
@@ -172,7 +186,9 @@ describe('characters in a group', () => {
     // 2 px of ring over a 216-unit window drawn 25 px wide: the stroke is twice the gap, in window units.
     expect(Number(halo.getAttribute('stroke-width'))).toBeCloseTo((2 * 2 * 216) / 25, 1);
     // The body is painted with the member's colour.
-    expect(faces[1]!.querySelector('svg > path:not([data-halo])')!.getAttribute('fill')).toBe('#fa70ab');
+    expect(faces[1]!.querySelector('svg > path:not([data-halo])')!.getAttribute('fill')).toBe(
+      '#fa70ab',
+    );
   });
 
   it('keeps a member that names no known preset a picture', async () => {
@@ -197,7 +213,11 @@ describe('a big group is not cut by the toolbar', () => {
       return css.slice(at, css.indexOf('}', at));
     };
     expect(rule('.bl-avatar-group')).not.toMatch(/overflow/);
-    expect(rule(".bl-avatar-group[data-layout='conversation'],\n.bl-avatar-group[data-layout='cluster']")).not.toMatch(/overflow/);
+    expect(
+      rule(
+        ".bl-avatar-group[data-layout='conversation'],\n.bl-avatar-group[data-layout='cluster']",
+      ),
+    ).not.toMatch(/overflow/);
     expect(rule('.bl-top-toolbar-visual')).not.toMatch(/overflow/);
     expect(rule('.bl-top-toolbar-row')).not.toMatch(/overflow|(?<!min-)(?<!max-)height:/);
   });

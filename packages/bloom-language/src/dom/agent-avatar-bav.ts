@@ -222,7 +222,9 @@ export function setBavInflater(fn: typeof inflater): void {
 
 async function inflate(bytes: Uint8Array): Promise<Uint8Array> {
   if (inflater) return inflater(bytes);
-  const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  const stream = new Blob([bytes as BlobPart])
+    .stream()
+    .pipeThrough(new DecompressionStream('deflate-raw'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
@@ -357,7 +359,10 @@ export function paintSlots(bav: Bav, body: string, entries?: readonly BavEntry[]
   );
   const [ink] = inks;
   const readable =
-    inks.size === 1 && ink !== undefined && contrast(ink, body) < 3 && contrast(LIGHT_INK, body) > contrast(ink, body)
+    inks.size === 1 &&
+    ink !== undefined &&
+    contrast(ink, body) < 3 &&
+    contrast(LIGHT_INK, body) > contrast(ink, body)
       ? LIGHT_INK
       : undefined;
   return bav.slots.map((slot) => {

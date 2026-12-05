@@ -30,7 +30,9 @@ const adb = (...argv) =>
   execFileSync(adbPath, ['-s', serial, ...argv], { encoding: 'utf8', maxBuffer: 1 << 26 });
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const shot = () =>
-  decode(execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
+  decode(
+    execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }),
+  );
 const PACKAGE = 'so.bloom.avatars';
 
 const dir = mkdtempSync(join(tmpdir(), 'avatars-'));
@@ -46,7 +48,11 @@ if (!process.env.SKIP_BUILD) {
     ['--offline', ':app:assembleDebug', '--console=plain', '-q'],
     join(dir, '.bloom/native/android'),
   );
-  adb('install', '-r', join(dir, '.bloom/native/android/app/build/outputs/apk/debug/app-debug.apk'));
+  adb(
+    'install',
+    '-r',
+    join(dir, '.bloom/native/android/app/build/outputs/apk/debug/app-debug.apk'),
+  );
 }
 
 const failures = [];
@@ -100,7 +106,23 @@ const gfx = () => {
 function conversation(count, size, ring) {
   const round = (v) => Math.floor(v + 0.5);
   if (count === 1) return [{ cx: size / 2, cy: size / 2, d: size }];
-  const at = { 2: [[0, 0], [1, 1]], 3: [[0.5, 0], [0, 1], [1, 1]], 4: [[0, 0], [1, 0], [0, 1], [1, 1]] }[count];
+  const at = {
+    2: [
+      [0, 0],
+      [1, 1],
+    ],
+    3: [
+      [0.5, 0],
+      [0, 1],
+      [1, 1],
+    ],
+    4: [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ],
+  }[count];
   const ratio = { 2: 0.62, 3: 0.55, 4: 0.48 }[count];
   const d = Math.min(size, round(size * ratio) + ring * 2);
   const free = Math.max(0, size - d);
@@ -112,10 +134,22 @@ try {
   await open(false);
   let list = nodes();
   const find = (name) => list.find((n) => n.text === name);
-  for (const name of ['av-pepe', 'av-mira', 'av-luna', 'av-sol', 'av-noa', 'av-kai', 'av-pepe-crown', 'av-pepe-still']) {
+  for (const name of [
+    'av-pepe',
+    'av-mira',
+    'av-luna',
+    'av-sol',
+    'av-noa',
+    'av-kai',
+    'av-pepe-crown',
+    'av-pepe-still',
+  ]) {
     const n = find(name);
     const side = n ? dp(n.box[2] - n.box[0]) : 0;
-    check(Boolean(n) && Math.abs(side - 64) <= 1, `${name} is named and 64 dp across (${side.toFixed(1)})`);
+    check(
+      Boolean(n) && Math.abs(side - 64) <= 1,
+      `${name} is named and 64 dp across (${side.toFixed(1)})`,
+    );
   }
 
   // The conversation identity: each face's box against the layout, +-1 dp. The accessibility tree reports the part of a
@@ -140,7 +174,12 @@ try {
     const compared = i === 0 ? ['right', 'bottom', 'left', 'top'] : ['right', 'bottom'];
     return Math.max(...compared.map((k) => Math.abs(got[k] - wanted[k])));
   };
-  for (const [count, group] of [[1, 'c1'], [2, 'c2'], [3, 'c3'], [4, 'c4']]) {
+  for (const [count, group] of [
+    [1, 'c1'],
+    [2, 'c2'],
+    [3, 'c3'],
+    [4, 'c4'],
+  ]) {
     const box = find(`grp-${group}`);
     if (!box) {
       check(false, `${group}: the group is named`);
@@ -158,7 +197,10 @@ try {
       worst = Math.max(worst, sides(box, face, bubble, i, ring));
     });
     check(found === count, `${group}: its ${count} face(s) are named (${found})`);
-    check(worst <= 1, `${group}: every face is where Bloom's layout puts it (worst ${worst.toFixed(2)} dp)`);
+    check(
+      worst <= 1,
+      `${group}: every face is where Bloom's layout puts it (worst ${worst.toFixed(2)} dp)`,
+    );
   }
   // 5 gemies with `.overflow(.count)`: three faces and a `+2`.
   check(Boolean(find('+2')), 'c5: five gemies with .overflow(.count) show their +2');
@@ -176,7 +218,10 @@ try {
       worst = Math.max(worst, Math.abs(dp(face.box[2] - stack.box[0]) - (i * 30 + 47)));
       if (i === 0) worst = Math.max(worst, Math.abs(dp(face.box[2] - face.box[0]) - 46));
     }
-    check(worst <= 1, `the stack of gemies overlaps a third with a 1 dp ring (worst ${worst.toFixed(2)} dp)`);
+    check(
+      worst <= 1,
+      `the stack of gemies overlaps a third with a 1 dp ring (worst ${worst.toFixed(2)} dp)`,
+    );
   } else check(false, 'the stack is named');
   // The row of 32: the faces a third (11) apart, with no ring.
   const rowGroup = find('grp-row');
@@ -203,7 +248,10 @@ try {
   check(selected() === 'Selected: - -', `nothing is selected yet (${selected()})`);
   tap(mira);
   await sleep(600);
-  check(selected() === 'Selected: - -', `a press on a hidden mark goes through, it does not toggle (${selected()})`);
+  check(
+    selected() === 'Selected: - -',
+    `a press on a hidden mark goes through, it does not toggle (${selected()})`,
+  );
   tap(find('mode') ?? find('Select'));
   await sleep(600);
   list = nodes();
@@ -246,16 +294,21 @@ try {
     while ((Date.now() - t0) / 1000 < seconds) {
       const s = shot();
       const pixels = [];
-      for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) {
-        const k = (y * s.width + x) * 4;
-        pixels.push(s.data[k], s.data[k + 1], s.data[k + 2]);
-      }
+      for (let y = y0; y < y1; y += 2)
+        for (let x = x0; x < x1; x += 2) {
+          const k = (y * s.width + x) * 4;
+          pixels.push(s.data[k], s.data[k + 1], s.data[k + 2]);
+        }
       samples.push(pixels);
     }
     const changed = (a, b) => {
       let n = 0;
       for (let k = 0; k < a.length; k += 3)
-        if (Math.abs(a[k] - b[k]) + Math.abs(a[k + 1] - b[k + 1]) + Math.abs(a[k + 2] - b[k + 2]) > 60) n++;
+        if (
+          Math.abs(a[k] - b[k]) + Math.abs(a[k + 1] - b[k + 1]) + Math.abs(a[k + 2] - b[k + 2]) >
+          60
+        )
+          n++;
       return n;
     };
     // The rest pose is the one most samples share.
@@ -278,11 +331,20 @@ try {
     return { samples: samples.length, moved, peak };
   };
   const idle = await watch('av-pepe', 28);
-  check(idle.moved >= 2, `a character moves at idle: ${idle.moved} of ${idle.samples} frames differ from its rest pose (peak ${idle.peak} px)`);
+  check(
+    idle.moved >= 2,
+    `a character moves at idle: ${idle.moved} of ${idle.samples} frames differ from its rest pose (peak ${idle.peak} px)`,
+  );
   const still = await watch('av-pepe-still', 12);
-  check(still.moved === 0, `a portrait holds still (${still.moved} of ${still.samples} frames differ)`);
+  check(
+    still.moved === 0,
+    `a portrait holds still (${still.moved} of ${still.samples} frames differ)`,
+  );
   const crown = await watch('av-pepe-crown', 12);
-  check(crown.moved === 0, `an accessory the preset is not authored with holds still (${crown.moved} of ${crown.samples})`);
+  check(
+    crown.moved === 0,
+    `an accessory the preset is not authored with holds still (${crown.moved} of ${crown.samples})`,
+  );
   // The reaction: a press on React plays it at once.
   const reactAt = nodes0.find((n) => n.text === 'react' || n.text === 'React');
   const [rx0, ry0, rx1, ry1] = region('av-pepe');
@@ -293,13 +355,23 @@ try {
   while (Date.now() - t1 < 2500) {
     const s = shot();
     let diff = 0;
-    for (let y = ry0; y < ry1; y += 2) for (let x = rx0; x < rx1; x += 2) {
-      const k = (y * s.width + x) * 4;
-      if (Math.abs(s.data[k] - before.data[k]) + Math.abs(s.data[k + 1] - before.data[k + 1]) + Math.abs(s.data[k + 2] - before.data[k + 2]) > 60) diff++;
-    }
+    for (let y = ry0; y < ry1; y += 2)
+      for (let x = rx0; x < rx1; x += 2) {
+        const k = (y * s.width + x) * 4;
+        if (
+          Math.abs(s.data[k] - before.data[k]) +
+            Math.abs(s.data[k + 1] - before.data[k + 1]) +
+            Math.abs(s.data[k + 2] - before.data[k + 2]) >
+          60
+        )
+          diff++;
+      }
     reacted.push(diff);
   }
-  check(Math.max(...reacted) > 150, `the reaction plays on a press (up to ${Math.max(...reacted)} px differ)`);
+  check(
+    Math.max(...reacted) > 150,
+    `the reaction plays on a press (up to ${Math.max(...reacted)} px differ)`,
+  );
   // The paint: the pixel at the middle of Mira's body is her pink, Luna's is the custom hex.
   const colours = shot();
   const body = (name) => {
@@ -310,20 +382,34 @@ try {
     return [colours.data[k], colours.data[k + 1], colours.data[k + 2]];
   };
   const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 12);
-  check(near(body('av-mira'), [0xfa, 0x70, 0xab]), `a named colour paints the body (Mira ${body('av-mira')} ~ #fa70ab)`);
-  check(near(body('av-luna'), [0x03, 0xa9, 0xf4]), `an account's colour (a Bloom colour preset's key, 'sky') paints it (Luna ${body('av-luna')} ~ #03a9f4)`);
-  check(near(body('av-noa'), [0x9a, 0xa0, 0xa6]), `a hex bodyColor paints it (Noa ${body('av-noa')} ~ #9aa0a6)`);
+  check(
+    near(body('av-mira'), [0xfa, 0x70, 0xab]),
+    `a named colour paints the body (Mira ${body('av-mira')} ~ #fa70ab)`,
+  );
+  check(
+    near(body('av-luna'), [0x03, 0xa9, 0xf4]),
+    `an account's colour (a Bloom colour preset's key, 'sky') paints it (Luna ${body('av-luna')} ~ #03a9f4)`,
+  );
+  check(
+    near(body('av-noa'), [0x9a, 0xa0, 0xa6]),
+    `a hex bodyColor paints it (Noa ${body('av-noa')} ~ #9aa0a6)`,
+  );
 
   // ---- cost
   adb('shell', 'dumpsys', 'gfxinfo', PACKAGE, 'reset');
   await sleep(8000);
   const animating = gfx();
-  console.log(`info animating, idle: ${animating.frames} frames in 8 s, 50th ${animating.p50} ms, 90th ${animating.p90} ms`);
+  console.log(
+    `info animating, idle: ${animating.frames} frames in 8 s, 50th ${animating.p50} ms, 90th ${animating.p90} ms`,
+  );
   await open(false);
   adb('shell', 'dumpsys', 'gfxinfo', PACKAGE, 'reset');
   await sleep(8000);
   const quiet = gfx();
-  check(quiet.frames <= 2, `with the animations off a screen of avatars draws no frames (${quiet.frames} in 8 s)`);
+  check(
+    quiet.frames <= 2,
+    `with the animations off a screen of avatars draws no frames (${quiet.frames} in 8 s)`,
+  );
   const scroll = () => {
     adb('shell', 'dumpsys', 'gfxinfo', PACKAGE, 'reset');
     for (let i = 0; i < 4; i++) {
@@ -333,12 +419,23 @@ try {
     return gfx();
   };
   const stillScroll = scroll();
-  console.log(`info scrolling, avatars still: ${stillScroll.frames} frames, 50th ${stillScroll.p50} ms, 90th ${stillScroll.p90} ms`);
+  console.log(
+    `info scrolling, avatars still: ${stillScroll.frames} frames, 50th ${stillScroll.p50} ms, 90th ${stillScroll.p90} ms`,
+  );
   await open(true);
   const movingScroll = scroll();
-  console.log(`info scrolling, avatars moving: ${movingScroll.frames} frames, 50th ${movingScroll.p50} ms, 90th ${movingScroll.p90} ms`);
+  console.log(
+    `info scrolling, avatars moving: ${movingScroll.frames} frames, 50th ${movingScroll.p50} ms, 90th ${movingScroll.p90} ms`,
+  );
 } finally {
-  adb('shell', 'settings', 'put', 'global', 'animator_duration_scale', saved === 'null' ? '1' : saved);
+  adb(
+    'shell',
+    'settings',
+    'put',
+    'global',
+    'animator_duration_scale',
+    saved === 'null' ? '1' : saved,
+  );
   adb('shell', 'am', 'force-stop', PACKAGE);
   rmSync(dir, { recursive: true, force: true });
 }

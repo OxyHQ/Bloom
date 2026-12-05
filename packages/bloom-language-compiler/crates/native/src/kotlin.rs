@@ -7974,7 +7974,10 @@ impl<'a> Emitter<'a> {
                     for field in fields {
                         match field {
                             RecordEntry::Field { key, value }
-                                if matches!(key.name.as_str(), "preset" | "color" | "bodyColor" | "accessory" | "accountColor") =>
+                                if matches!(
+                                    key.name.as_str(),
+                                    "preset" | "color" | "bodyColor" | "accessory" | "accountColor"
+                                ) =>
                             {
                                 args.push(format!("{} = {}", key.name, self.expr(value)));
                             }
@@ -8006,7 +8009,11 @@ impl<'a> Emitter<'a> {
                             RecordEntry::Field { key, value }
                                 if matches!(
                                     key.name.as_str(),
-                                    "reactionKey" | "workingKey" | "idleKey" | "entranceKey" | "workingCycles"
+                                    "reactionKey"
+                                        | "workingKey"
+                                        | "idleKey"
+                                        | "entranceKey"
+                                        | "workingCycles"
                                 ) =>
                             {
                                 args.push(format!("{} = {}", key.name, self.expr(value)));
@@ -9018,7 +9025,16 @@ impl<'a> Emitter<'a> {
     /// name. A list that is not of one of the app's structs is reported.
     fn avatar_faces(&mut self, e: &Expr) -> String {
         const FIELDS: [&str; 11] = [
-            "id", "uri", "name", "displayName", "username", "initials", "preset", "color", "bodyColor", "accessory",
+            "id",
+            "uri",
+            "name",
+            "displayName",
+            "username",
+            "initials",
+            "preset",
+            "color",
+            "bodyColor",
+            "accessory",
             "accountColor",
         ];
         let element = match self.ty_of(e) {

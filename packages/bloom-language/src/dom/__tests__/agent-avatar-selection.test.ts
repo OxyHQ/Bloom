@@ -62,14 +62,19 @@ describe('AgentAvatarSelection', () => {
   it('draws Clippo’s wire as a circle', async () => {
     const el = host(() => AgentAvatarSelection({ preset: 'clippo' }, [false, () => {}], 'x'));
     await settle();
-    expect((el.querySelector('.bl-aas-sil') as SVGPathElement).getAttribute('d')).toContain('a108 108');
+    expect((el.querySelector('.bl-aas-sil') as SVGPathElement).getAttribute('d')).toContain(
+      'a108 108',
+    );
   });
 
   it('shows its mark while selecting or on, and not at rest', async () => {
     const [on, setOn] = $signal(false);
     const [selecting, setSelecting] = $signal(false);
     const el = host(() =>
-      m$selecting(AgentAvatarSelection(mira, [on, setOn], 'Select Mira'), $r(() => selecting())),
+      m$selecting(
+        AgentAvatarSelection(mira, [on, setOn], 'Select Mira'),
+        $r(() => selecting()),
+      ),
     );
     await settle();
     const box = el.querySelector('.bl-aas') as HTMLElement;
@@ -87,7 +92,11 @@ describe('AgentAvatarSelection', () => {
     const el = host(() =>
       m$onToggle(
         m$selecting(
-          AgentAvatarSelection(mira, [on, (v: boolean) => (order.push(`set ${v}`), setOn(v))], 'Select Mira'),
+          AgentAvatarSelection(
+            mira,
+            [on, (v: boolean) => (order.push(`set ${v}`), setOn(v))],
+            'Select Mira',
+          ),
           true,
         ),
         (next: boolean) => order.push(`toggle ${next}`),
@@ -108,7 +117,9 @@ describe('AgentAvatarSelection', () => {
   it('leaves a press to the row while the mark is hidden', async () => {
     const set = jest.fn();
     const row = jest.fn();
-    const el = host(() => m$revealOnHover(AgentAvatarSelection(mira, [false, set], 'Select Mira'), true));
+    const el = host(() =>
+      m$revealOnHover(AgentAvatarSelection(mira, [false, set], 'Select Mira'), true),
+    );
     el.addEventListener('click', row);
     await settle();
     (el.querySelector('.bl-aas') as HTMLElement).click();
@@ -123,7 +134,9 @@ describe('AgentAvatarSelection', () => {
       removeEventListener() {},
     });
     const set = jest.fn();
-    const el = host(() => m$revealOnHover(AgentAvatarSelection(mira, [false, set], 'Select Mira'), true));
+    const el = host(() =>
+      m$revealOnHover(AgentAvatarSelection(mira, [false, set], 'Select Mira'), true),
+    );
     const plain = host(() => AgentAvatarSelection(mira, [false, set], 'Select Mira'));
     await settle();
     const box = el.querySelector('.bl-aas') as HTMLElement;
