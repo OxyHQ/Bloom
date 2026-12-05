@@ -1,8 +1,9 @@
 // node --test checks/: what the Marketplace and Open VSX show, the editor's
 // language configuration, and the compiler commands the client starts.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { isAbsolute, normalize } from 'node:path';
 import test from 'node:test';
 
 const require = createRequire(import.meta.url);
@@ -34,6 +35,23 @@ test('the listing: Bloom Language, the language by Oxy, with its icon, links and
   const [width, height] = [icon.readUInt32BE(16), icon.readUInt32BE(20)];
   assert.equal(width, height);
   assert.ok(width >= 128, `the icon is ${width}px`);
+});
+
+test('.bloom files show the Bloom mark: the language declares a light and a dark file icon inside the package', () => {
+  // The fallback VS Code (1.64 and later) uses when the file icon theme has no icon for the language.
+  const language = manifest.contributes.languages.find((entry) => entry.id === 'bloom');
+  assert.ok(language, 'the bloom language');
+  assert.deepEqual(Object.keys(language.icon ?? {}).sort(), ['dark', 'light']);
+  for (const path of [language.icon.light, language.icon.dark]) {
+    assert.equal(typeof path, 'string');
+    assert.ok(
+      !isAbsolute(path) && !normalize(path).split(/[\\/]/).includes('..'),
+      `${path} leaves the package`,
+    );
+    assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `${path} does not exist`);
+  }
+  const [major, minor] = manifest.engines.vscode.match(/\d+/g).map(Number);
+  assert.ok(major > 1 || (major === 1 && minor >= 64), 'language icons need VS Code 1.64');
 });
 
 test('the README links only absolute URLs, which the listing can follow', () => {

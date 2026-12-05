@@ -8,5 +8,5 @@ section: Added
   web's min-width at the same rung) and `.hidden()`, on a node and on a view value: a view's `.hidden()` and the
   `v.hidden()` / `v.hidden(false)` of its variants are one `.bloomHidden(…)`, the last that holds deciding. A
   scheme or a state is still reported.
-- BloomUI's `AppShell` (`packages/bloom-ui`, [ADR 0006](docs/adr/0006-app-shell.md)): one shell in `.bloom` for the
+- BloomUI's `AppShell` (`packages/bloom-ui`, [ADR 0007](docs/adr/0007-app-shell.md)): one shell in `.bloom` for the
   DOM and Android, `.docked` and `.centered`, whose bottom bar exists only below `lg`.

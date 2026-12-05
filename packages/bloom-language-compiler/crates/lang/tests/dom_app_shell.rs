@@ -1,4 +1,4 @@
-//! BloomUI's `AppShell` (`packages/bloom-ui/Sources/AppShell`, docs/adr/0006): the one shell, written in `.bloom`, draws on
+//! BloomUI's `AppShell` (`packages/bloom-ui/Sources/AppShell`, docs/adr/0007): the one shell, written in `.bloom`, draws on
 //! the DOM with no B0960, its columns, bar and drawer by `.when(.lg)` variants.
 
 use std::path::{Path, PathBuf};

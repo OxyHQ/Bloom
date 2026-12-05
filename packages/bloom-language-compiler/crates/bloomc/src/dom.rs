@@ -120,12 +120,22 @@ pub fn normalize_base(base: &str) -> String {
 /// The page that starts an app: its stylesheet and its entry at the base (an address a deep route like `/agents/p2` resolves
 /// to the same file), and, when the entry does not start, a message where a blank page would be.
 pub fn index_html(title: &str, base: &str) -> String {
+    let entry = format!("<script type=\"module\" src=\"{}entry.js\"></script>", normalize_base(base));
+    index_html_with(title, base, &entry)
+}
+
+/// [`index_html`] with `scripts` where the entry's `<script>` is (`bloom dev web`'s, which loads the
+/// page's modules one by one).
+pub(crate) fn index_html_with(title: &str, base: &str, scripts: &str) -> String {
     let title = title.replace('<', "&lt;");
     let base = normalize_base(base);
     format!(
-        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n<link rel=\"stylesheet\" href=\"{base}bloom.css\"><script>{BOOT_GUARD}</script><script type=\"module\" src=\"{base}entry.js\"></script></head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\" style=\"height:100%\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
+        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n<link rel=\"stylesheet\" href=\"{base}bloom.css\"><script>{BOOT_GUARD}</script>{scripts}</head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\" style=\"height:100%\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
     )
 }
+
+/// The page's chrome stylesheet, after the runtime's.
+pub(crate) const APPLICATION_CSS: &str = include_str!("dom/application.css");
 
 /// What a page shows when its entry fails to load or throws before anything is drawn: a line of text, never a blank page.
 const BOOT_GUARD: &str = "(function(){function fail(){var r=document.getElementById('root');if(r&&!r.firstChild){var m=document.createElement('p');m.setAttribute('role','alert');m.style.cssText='font:16px system-ui,sans-serif;padding:24px;text-align:center';m.textContent='The app could not start. Reload the page to try again.';r.appendChild(m);}var c=document.getElementById('bloom-connection');if(c)c.textContent='The app could not start.';}window.addEventListener('error',function(e){var t=e.target;if((t&&t.tagName==='SCRIPT')||(document.getElementById('root')&&!document.getElementById('root').firstChild))fail();},true);window.addEventListener('unhandledrejection',function(){var r=document.getElementById('root');if(r&&!r.firstChild)fail();});})();";
@@ -153,7 +163,7 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 
 /// The module and file that declare `view` (`Settings/NotificationSettings`), or the app
 /// target's `App`.
-fn entry_view(package: &Package, wanted: Option<&str>) -> Result<(PathBuf, String), String> {
+pub(crate) fn entry_view(package: &Package, wanted: Option<&str>) -> Result<(PathBuf, String), String> {
     let (module, view) = match wanted {
         Some(text) => match text.split_once('/') {
             Some((m, v)) => (Some(m.to_string()), v.to_string()),
@@ -281,7 +291,7 @@ pub(super) fn compile_graph(
 }
 
 /// `X.web.bloom` or `X.native.bloom` as the `X.bloom` they are alternatives of; any other file as it is.
-fn base_of(file: &Path) -> PathBuf {
+pub(crate) fn base_of(file: &Path) -> PathBuf {
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     for platform in [".web.bloom", ".native.bloom"] {
         if let Some(stem) = name.strip_suffix(platform) {
@@ -312,7 +322,7 @@ pub(super) fn dependency_roots(package: &Package) -> Result<Vec<PathBuf>, String
 /// The directory the build's output mirrors: the package's own root, or, with dependencies on disk, the
 /// nearest directory that holds them all. Each file is built at its path from there, so the relative
 /// specifiers the compiler wrote between files (`../../sdk/bloom/Sources/X.bloom`) still name them.
-pub(super) fn mirror_base(package: &Package) -> Result<PathBuf, String> {
+pub(crate) fn mirror_base(package: &Package) -> Result<PathBuf, String> {
     let mut base = package.root.clone();
     for root in dependency_roots(package)? {
         while !root.starts_with(&base) {
@@ -325,7 +335,7 @@ pub(super) fn mirror_base(package: &Package) -> Result<PathBuf, String> {
 }
 
 /// The file a web build reads for `file`: its `.web.bloom` alternative when there is one.
-fn web_alternative(file: &Path) -> PathBuf {
+pub(crate) fn web_alternative(file: &Path) -> PathBuf {
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     match name.strip_suffix(".bloom") {
         Some(stem) => {
@@ -349,26 +359,28 @@ pub(super) fn prepare_runtime(package: &Package, out: &Path) -> Result<(), Strin
     Ok(())
 }
 
-/// `bloom build web --renderer dom`.
-pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
-    let out = out_dir(package);
-    let _ = std::fs::remove_dir_all(&out);
+/// The files a page's modules sit beside, in `build-dom/` at their paths: the connection banner and
+/// its messages, `app-info.ts` (`App(version:, build:)`, the base and the pictures) and the entry
+/// that mounts `view`. `bloom build` writes them and `bloom dev web` serves them from memory.
+pub(crate) fn page_files(
+    package: &Package,
+    options: &DomOptions,
+    entry_file: &Path,
+    view: &str,
+) -> Result<Vec<(String, String)>, String> {
     let root = &package.root;
-    let Some((entry_file, view)) = compile_page(package, options, &out)? else {
-        return Ok(false);
-    };
-    prepare_runtime(package, &out)?;
     let base = mirror_base(package)?;
-    let rel = entry_file.strip_prefix(&base).unwrap_or(&entry_file).to_string_lossy().replace('\\', "/");
+    let rel = entry_file.strip_prefix(&base).unwrap_or(entry_file).to_string_lossy().replace('\\', "/");
     // The package's own root in the output, where its standard library is.
     let at = root.strip_prefix(&base).unwrap_or(Path::new("")).to_string_lossy().replace('\\', "/");
     let std_at = if at.is_empty() { String::new() } else { format!("{at}/") };
-    let connection = out.join(".bloom/dom/connection-status.ts");
-    write(&connection, include_str!("dom/connection-status.ts"))?;
-    write(
-        &out.join(".bloom/dom/connection-messages.json"),
-        include_str!("../../native/runtime/connection-messages.json"),
-    )?;
+    let mut files = vec![
+        (".bloom/dom/connection-status.ts".to_string(), include_str!("dom/connection-status.ts").to_string()),
+        (
+            ".bloom/dom/connection-messages.json".to_string(),
+            include_str!("../../native/runtime/connection-messages.json").to_string(),
+        ),
+    ];
     let catalog_calls = crate::library::catalogs(root)?;
     let catalog_setup = if catalog_calls.is_empty() {
         String::new()
@@ -389,29 +401,44 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
             Some(format!("{stem:?}: {:?}", format!("resources/{name}")))
         })
         .collect();
-    write(
-        &out.join(".bloom/dom/app-info.ts"),
-        &format!(
+    files.push((
+        ".bloom/dom/app-info.ts".to_string(),
+        format!(
             "// Generated by `bloom build web --renderer dom`. Do not edit.\n(globalThis as {{ __bloomApp?: unknown }}).__bloomApp = {{ version: {:?}, build: {}, base: {:?}, resources: {{ {} }} }};\n",
             app.version.as_deref().unwrap_or("1.0.0"),
             app.build.unwrap_or(1),
             normalize_base(&options.base),
             resources.join(", ")
         ),
-    )?;
+    ));
     // The app's routes, from the `Routable` enum its `NavigationStack` names, for the DOM's navigator.
     let routes = match crate::navigation::routes(package)? {
         Some(table) => dom_routes(&table)?,
         None => String::new(),
     };
-    let entry = out.join("entry.ts");
-    write(
-        &entry,
-        &format!(
+    files.push((
+        "entry.ts".to_string(),
+        format!(
             "// Generated by `bloom build web --renderer dom`. Do not edit.\nimport \"./.bloom/dom/app-info\";\nimport {{ mount }} from \"{runtime}\";\nimport {{ {view} }} from \"./{rel}\";\nimport {{ observeConnection }} from \"./.bloom/dom/connection-status\";\nimport messages from \"./.bloom/dom/connection-messages.json\";\n{routes}{catalog_setup}\nobserveConnection(document.getElementById(\"bloom-connection\")!, messages);\nperformance.mark(\"bloom-start\");\nmount({view}, document.getElementById(\"root\")!);\n",
             runtime = bloom_lang::dom_runtime::MODULE,
         ),
-    )?;
+    ));
+    Ok(files)
+}
+
+/// `bloom build web --renderer dom`.
+pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
+    let out = out_dir(package);
+    let _ = std::fs::remove_dir_all(&out);
+    let root = &package.root;
+    let Some((entry_file, view)) = compile_page(package, options, &out)? else {
+        return Ok(false);
+    };
+    prepare_runtime(package, &out)?;
+    for (path, text) in page_files(package, options, &entry_file, &view)? {
+        write(&out.join(path), &text)?;
+    }
+    let app = &package.manifest.app;
     let dist = package.dot().join("dist").join("web");
     let _ = std::fs::remove_dir_all(&dist);
     std::fs::create_dir_all(&dist).map_err(|e| format!("{}: {e}", dist.display()))?;
@@ -456,7 +483,7 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         std::fs::copy(&from, dist.join("resources").join(&name))
             .map_err(|e| format!("`App(resources:)` names {file}: {e}"))?;
     }
-    let chrome = include_str!("dom/application.css");
+    let chrome = APPLICATION_CSS;
     write(&dist.join("bloom.css"), &format!("{faces}{css}{chrome}"))?;
     write(&dist.join("index.html"), &index_html(&package.manifest.name, &options.base))?;
     println!("bloom: web build (DOM renderer) in {}", crate::build::shown(&dist));
@@ -538,7 +565,7 @@ const FACES: &[Face] = &[
 /// where it packs none for a face, Bloom's own (`.woff2`) is used where the package's Bloom install ships them. Each is
 /// declared and loaded by the browser only when a text uses it (the display face, a dialog's title); the text face is
 /// always declared.
-fn font_faces(root: &Path, packed: &[String], css: &str, dist: &Path) -> Result<String, String> {
+pub(crate) fn font_faces(root: &Path, packed: &[String], css: &str, dist: &Path) -> Result<String, String> {
     let mut faces = String::new();
     for face in FACES {
         // The text face always; another only where the page's stylesheet names it.

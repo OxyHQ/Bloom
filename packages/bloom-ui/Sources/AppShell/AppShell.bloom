@@ -1,4 +1,4 @@
-// AppShell: the one shell every Oxy app draws, on the DOM and on Android from this one source (docs/adr/0006).
+// AppShell: the one shell every Oxy app draws, on the DOM and on Android from this one source (docs/adr/0007).
 //
 // A base every app shares, a presentation each app chooses, and slots for the rest:
 //

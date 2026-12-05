@@ -29,6 +29,14 @@ pub const REACT: &str = "@oxy.so/bloom-language/dom/react";
 /// The names emitted modules import from [`REACT`] rather than [`MODULE`].
 pub const REACT_NAMES: &[&str] = &["$reactView"];
 
+/// The development tools (`bloom dev web`): what a module compiled with [`crate::Options::devtools`]
+/// imports its `$dev…` names from. Only `bloom dev web` serves it (the compiler's own `dev.ts`); a
+/// production build never emits an import of it, and its modules are not among [`SOURCES`].
+pub const DEV: &str = "@oxy.so/bloom-language/dom/dev";
+
+/// The names emitted modules import from [`DEV`] rather than [`MODULE`].
+pub const DEV_NAMES: &[&str] = &["$devAt", "$devState", "$devView"];
+
 /// The runtime's files: (file name, contents). The React host is not among them: a DOM build
 /// has no React.
 pub const SOURCES: &[(&str, &str)] = &[

@@ -1,4 +1,4 @@
-# ADR 0006: One app shell, three presentations
+# ADR 0007: One app shell, three presentations
 
 - **Status:** accepted for `.docked` and `.centered`, which are built (2026-12-05); `.workspace` is designed here and not
   built. The owner asked for it after Mention's web port found that the shell is what blocks a pure `.bloom` app.

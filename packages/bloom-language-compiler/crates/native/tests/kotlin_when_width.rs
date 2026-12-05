@@ -54,7 +54,7 @@ fn a_width_variant_changes_layout_too() {
     assert!(text.contains("if (Environment.windowWidthDp >= 1280) Modifier"), "{text}");
 }
 
-/// BloomUI's `AppShell` (docs/adr/0006) is this one source on Android too: its sidebar and context are hidden below `lg`,
+/// BloomUI's `AppShell` (docs/adr/0007) is this one source on Android too: its sidebar and context are hidden below `lg`,
 /// its bar from it.
 #[test]
 fn the_app_shell_emits_for_android() {

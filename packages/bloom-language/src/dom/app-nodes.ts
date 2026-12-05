@@ -24,7 +24,7 @@ function length(v: string | number | null | undefined): string {
 }
 
 /**
- * `ScrollArea { … }`: its children scroll in a column (or a row with `.axis(.horizontal)`) of the area's own box; `.scrollbar(.hidden)`
+ * `ScrollArea { … }`: its children scroll in a column (or a row with `.axis(.horizontal)`) of the area's own box; `.scrollbar(.never)`
  * hides the bar, `.spacing` is the gap between children and `.contentMargins` the padding the content scrolls inside.
  */
 export function ScrollArea(...children: Child[]): BloomElement {
@@ -50,8 +50,9 @@ export function ScrollArea(...children: Child[]): BloomElement {
     },
     contentGrows: (v: Value<boolean> = true) =>
       bind(v, (grows) => e.classList.toggle('bl-scroll-area-grows', !!grows)),
+    // `never` (or the older `hidden`), `hover` and `always`: the page's stylesheet draws the bar, or not, from this.
     scrollbar: (v: Value<string>) =>
-      bind(v, (mode) => e.classList.toggle('bl-scroll-area-bare', mode === 'hidden')),
+      bind(v, (mode) => e.setAttribute('data-scrollbar', String(mode))),
     scrollbarSide: () => {},
     scrollDismissesKeyboard: () => {},
     keyboardTaps: () => {},
