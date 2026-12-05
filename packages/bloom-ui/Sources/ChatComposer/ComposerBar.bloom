@@ -11,6 +11,9 @@ public let compactInputHeight = 52
 // A pill is `compactInputHeight` high at least: its controls (`controlSize`) sit `pillInset` from its edge, concentric with its corner
 // (Bloom's `PILL_INSET` in ComposerPillBase.tsx).
 public let pillInset: Double = Double((compactInputHeight - controlSize) / 2)
+// The islands of the `chat` layout are the pill taken apart, in the pill's own measures: the field's capsule is as high as a pill (`compactInputHeight`) with
+// its controls `pillInset` from its edge, and each action is a circle of that height (`islandEdge`), the pill's end cap.
+public let islandEdge: Double = Double(compactInputHeight)
 public let inlineInputLineHeight = 20
 public let inlineInputInset = 8
 public let inlineInputGap = 10

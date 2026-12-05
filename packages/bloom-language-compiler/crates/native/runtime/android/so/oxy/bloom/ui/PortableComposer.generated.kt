@@ -179,7 +179,7 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
       }
     }
   } else if (layout == "pill") {
-    HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full, minHeight = (compactInputHeight).toDouble()).bloomGlass(corner = Corner.full).bloomCorner(Corner.full).bloomPadding(Edge.all, pillInset)) {
+    HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full, minHeight = (compactInputHeight).toDouble()).bloomGlass(corner = Corner._3xl).bloomCorner(Corner._3xl).bloomPadding(Edge.all, pillInset)) {
       PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.weight(1f))
       run {
         val extra = trailing
@@ -190,23 +190,48 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
       PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, controlEdge, onSubmit, onStop, onMicrophone, emptyAction)
     }
   } else {
-    HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full)) {
-      HStack(alignment = VAlign.end, spacing = Space.xs, modifier = Modifier.weight(1f).bloomFrame(minHeight = outerDiscEdge).bloomGlass(corner = Corner.full).bloomCorner(Corner.full).bloomPadding(Edge.all, Space.xs)) {
-        run {
-          val leading = leading
-          if (leading != null) {
-            leading()
-          }
+    VStack(alignment = HAlign.start, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full)) {
+      run {
+        val outside = outside
+        if (outside != null) {
+          outside()
         }
-        PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.weight(1f))
-        run {
-          val extra = trailing
-          if (extra != null) {
-            extra()
+      }
+      run {
+        val recordingRow = recordingRow
+        if (recordingRow != null) {
+          androidx.compose.foundation.layout.Box(modifier = Modifier.bloomFrame(width = Length.full, minHeight = (compactInputHeight).toDouble()).bloomGlass().bloomCorner(Corner._3xl).bloomPadding(Edge.all, pillInset)) {
+            recordingRow()
+          }
+        } else {
+          HStack(alignment = VAlign.end, spacing = Space.xs, modifier = Modifier.bloomFrame(width = Length.full)) {
+            VStack(alignment = HAlign.start, spacing = Space.none, modifier = Modifier.weight(1f).bloomFrame(minHeight = (compactInputHeight).toDouble()).bloomGlass(corner = Corner._3xl).bloomCorner(Corner._3xl).bloomPadding(Edge.all, pillInset)) {
+              run {
+                val above = above
+                if (above != null) {
+                  above()
+                }
+              }
+              HStack(alignment = VAlign.end, spacing = Space.xs) {
+                run {
+                  val leading = leading
+                  if (leading != null) {
+                    leading()
+                  }
+                }
+                PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.weight(1f))
+                run {
+                  val extra = trailing
+                  if (extra != null) {
+                    extra()
+                  }
+                }
+              }
+            }
+            PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, islandEdge, onSubmit, onStop, onMicrophone, emptyAction)
           }
         }
       }
-      PortableMessageAction(draft.value, sendLabel, stopLabel, microphoneLabel, disabled, busy, outerDiscEdge, onSubmit, onStop, onMicrophone, emptyAction)
     }
   }
 }

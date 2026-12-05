@@ -424,6 +424,21 @@ on the trailing button of the same toolbar runs the button's own action and not 
 click on the visual and on the title, Enter and Space, none without a label). Not done: SwiftUI (a title there is the navigation bar's own; a pressable principal item needs a `ToolbarItem` of its own, not a trivial change) and
 the React renderer (`top-toolbar-page.tsx` does not pass the action on). The press look was not sampled frame by frame.
 
+### The chat's islands are the pill taken apart (2026-12-05)
+
+The owner finds the composer of a chat with a gemie (`Composer(layout: "chat")`, the islands) "more compact and different" from Alia's (`layout: "pill"`). It was: the chat layout kept the
+messaging bar's own measures (a capsule 44 dp high with its controls 4 dp from the edge, `outerDiscEdge` 44, a full corner), where the pill is 52 dp, its controls 36 at 8 dp (`pillInset`), the corner `xxxl`.
+React's pill is `52 tall, full radius, p 8` (`ComposerPillBase.tsx`: 26 when it stacks); the bubbles of its chat variant are the same composer with the action outside. Now one source of measures serves both
+groupings (`ComposerBar.bloom`: `compactInputHeight`, `controlSize`, `pillInset`, and `islandEdge`, the pill's height): the **only** difference is the grouping. `layout: "pill"`: everything in one capsule;
+`layout: "chat"`: the field in its capsule, as high as a pill with its controls `pillInset` from the edge and the pill's corner, and the action a circle of its own as high as the capsule (52 dp, the pill's end cap), the
+`xs` gap between them as before. The states are the pill's: the files (`attachments`) in the field's capsule over its row, the suggestions (`suggestions`) over the composer, and a recording (`recording`, `levels`) that takes the
+capsule and the action's place. The options are the same ones (`Composer`'s). The islands' leading control, which the app gives, keeps whatever size the app gives it (36 in Gemies' AddMenu, as in the pill). **Not
+the same yet:** the chat has no `expandOnFocus` (it is a messaging bar that grows with its lines, as before), and the circle is 52 dp where the pill's own controls are 36: a 36 dp circle beside a 52 dp capsule would hang from its foot; if the owner
+wants 36, `islandEdge` is one constant. `ChatComposer` (the other node, with its `banner`, `attachments`, `suggestions` stack) is drawn by the same layout and has the same measures. Checked on an emulator (`scripts/composer-islands-device.mjs`, `tests/composer-islands`,
+the two composers one over the other): both are 52.2 dp high, the leading control is 36.2 dp at 8.0 dp from the top and from the start in both, the islands' action is a 51.8 x 52.2 dp circle ending at the composer's end edge, the pill's own mic is 36.2 dp; by the goldens (regenerated) and
+`composer_backend` (the islands take `islandEdge` and `compactInputHeight`, and the three layouts draw the same slots), and the Kotlin, Swift and DOM sources are regenerated from the one `.bloom` file. Not measured: the corner's radius in pixels
+(both say `.xxxl`), the material, border and shadow (both are `.glass()`), the icon size of the island's circle, the DOM and Swift on a device or in a browser, and the oracle (`emulator-5572`) for the exact RN geometry of a gemie's chat.
+
 ### The menu's morph, as recorded (2026-12-05)
 
 Recorded at animator scale 10 on an emulator (the "+" of the composer in the app of v59, frames at 5 a second). The menu does not grow from the button: a small glass drop is born over the "+"
