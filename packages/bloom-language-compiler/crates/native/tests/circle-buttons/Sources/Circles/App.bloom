@@ -10,6 +10,12 @@ public struct App: View {
         Button(Icon(.phone)).style(.glass).tint(.neutral).shape(.circle).size(.xl).label("xl56")
         Button(Icon(.phone)).style(.glass).tint(.neutral).shape(.circle).size(.xl).frame(width: "64", height: "64").label("frame64")
       }
+      // The glyph inside: the control size's own (20 at `lg`, 24 at `xl`: one table, `docs/control-sizing.mdx`), or the icon's (`Icon(.phone).size(.xl)`, 28)
+      // whatever the button's size is.
+      HStack(spacing: .lg) {
+        Button(Icon(.phone).size(.xl)).style(.glass).tint(.neutral).shape(.circle).size(.xl).label("own28")
+        Button(Icon(.phone).size(.sm)).style(.glass).tint(.neutral).shape(.circle).size(.xl).label("own16")
+      }
       HStack(spacing: .lg) {
         Menu(Button(Icon(.moreVertical)).style(.glass).tint(.neutral).shape(.circle).size(.xl).label("menu56")) {
           Item("Share")

@@ -4,6 +4,8 @@ public struct ProfileActions: View {
     HStack(spacing: .md) {
       Button(Icon(.phone)).style(.glass).tint(.neutral).shape(.circle).size(.xl).label("Call")
       Button(Icon(.phone)).style(.glass).tint(.neutral).shape(.circle).size(.lg).frame(width: "64", height: "64").label("Call")
+      // The icon names its own size (28): it wins over the glyph size of the button's rung (24 at xl).
+      Button(Icon(.phone).size(.xl)).style(.glass).tint(.neutral).shape(.circle).size(.xl).label("Call")
       Button("Message").size(.xl)
     }
   }

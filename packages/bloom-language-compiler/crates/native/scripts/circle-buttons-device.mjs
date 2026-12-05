@@ -123,6 +123,44 @@ for (const [name, dp] of [
     `${name}: the edge is a circle (no row of it is more than ${worst.toFixed(1)} px off, 1.5 allowed)`,
   );
 }
+// The glyph inside the circle: the control size's (20 dp at `lg`, 24 at `xl`, the table of docs/control-sizing.mdx and of the DOM, whose icon box is the same in a
+// 44 and a 56 button) and, when the icon says its own size (`.size(.xl)`, 28; `.size(.sm)`, 16), that one, whatever the button is. The phone glyph's ink is
+// 0.745 of its 24-unit box; the box is read from the ink and held to the table within 1 dp.
+const ink = ({ box }) => {
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  const pad = Math.round(6 * density);
+  for (let y = box[1] + pad; y < box[3] - pad; y++)
+    for (let x = box[0] + pad; x < box[2] - pad; x++) {
+      const [r, g, b] = px(x, y);
+      // The ink is the foreground, far lighter than the glass (about 280 of 765) and the red page (300).
+      if (r + g + b > 560) {
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+      }
+    }
+  return Math.max(x1 - x0 + 1, y1 - y0 + 1);
+};
+for (const [name, want] of [
+  ['lg44', 20],
+  ['frame56', 20],
+  ['xl56', 24],
+  ['frame64', 24],
+  ['own28', 28],
+  ['own16', 16],
+]) {
+  const node = list.find((n) => n.desc === name);
+  if (!node) {
+    check(false, `${name}: the glyph's button is on the screen`);
+    continue;
+  }
+  const box = ink(node) / 0.745 / density;
+  check(
+    Math.abs(box - want) <= 1,
+    `${name}: its glyph is ${want} dp (the ink reads ${box.toFixed(1)} dp)`,
+  );
+}
 check(
   !adb('logcat', '-d', '-s', 'AndroidRuntime:E').includes('FATAL EXCEPTION'),
   'the app did not stop',

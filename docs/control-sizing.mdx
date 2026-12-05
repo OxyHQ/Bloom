@@ -198,6 +198,17 @@ the same size names: xs, sm, md and lg are 24, 26, 28 and 32. It plays the role 
 | `lg` 44 | iOS bar button; visionOS regular | Floating chrome on touch, and a sheet's primary action |
 | `xl` 56 | visionOS large 52 / extra large 64; macOS 26 large capsule | The standout actions: a profile's round buttons (a glyph in a 56 circle, its label under it). A circle at any `.frame` stays a circle: the glass's radius is half the smaller side of its box. |
 
+### The glyph of an icon-only button
+
+One table on every backend (Bloom's `ICON_BUTTON_ICON_SIZE`, the Kotlin runtime's `iconButtonGlyph`, and the DOM's `.bl-button-<size>` rules):
+
+| Bloom size | `xs` 24 | `sm` 32 | `md` 36 | `lg` 44 | `xl` 56 |
+| --- | --- | --- | --- | --- | --- |
+| Glyph | 14 | 16 | 20 | 20 | 24 |
+
+A glyph does not grow with a `.frame(width:, height:)` on the button, only with the size token. An icon that names its own size
+(`Icon(.phone).size(.xl)`: 28) keeps it, whatever the button's size is; on Android it used to be overridden by the button's.
+
 ### Visible size and hit area, per platform and input
 
 The input decides, never the device name. On the web Bloom reads the **primary** pointer

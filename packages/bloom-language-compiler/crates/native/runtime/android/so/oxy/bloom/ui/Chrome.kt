@@ -1348,7 +1348,7 @@ object AppGlyphs {
 
 /** `Icon("name")`: a glyph by name ([AppGlyphs]). */
 @Composable
-fun Icon(name: String, size: IconSize = IconSize.sm, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) =
+fun Icon(name: String, size: IconSize? = null, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) =
   Icon(AppGlyphs.named(name), size, foreground, modifier, label)
 
 /** The agent's likeness, painted (see [agentAvatar]). */

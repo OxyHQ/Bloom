@@ -405,6 +405,17 @@
   aspect-ratio: 1;
   padding: 0;
 }
+/* The glyph of an icon-only button follows its size (Bloom's `ICON_BUTTON_ICON_SIZE`, `docs/control-sizing.mdx`, and the Kotlin runtime's `iconButtonGlyph`:
+   one table): 14, 16, 20, 20 and 24 at `xl`. An icon's own `.size(…)` is inline on it and wins. */
+.bl-button-xs .bl-button-label > .bl-icon:only-child {
+  --bl-icon: 14px;
+}
+.bl-button-sm .bl-button-label > .bl-icon:only-child {
+  --bl-icon: 16px;
+}
+.bl-button-xl .bl-button-label > .bl-icon:only-child {
+  --bl-icon: 24px;
+}
 .bl-button.bl-loading {
   opacity: 0.7;
   pointer-events: none;

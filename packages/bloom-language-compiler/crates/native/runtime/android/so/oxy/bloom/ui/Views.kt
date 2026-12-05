@@ -1146,18 +1146,22 @@ open class IconData(val paths: List<String>, val width: Float, val height: Float
   val parsed: List<Path> by lazy { paths.map { PathParser().parsePathString(it).toPath() } }
 }
 
-/** `Icon(.name)`: a glyph of Bloom's set; `.label("…")` is what a screen reader says for it. */
+/**
+ * `Icon(.name)`: a glyph of Bloom's set; `.label("…")` is what a screen reader says for it. Its size is its own (`.size(.lg)`) when it names one; else the
+ * control's glyph size in scope ([LocalIconSize]: a toolbar's control, an icon-only button's rung, `iconButtonGlyph`), else `sm` (16). As on the DOM, where
+ * an icon's own `--bl-icon` wins over its button's.
+ */
 @Composable
-fun Icon(icon: IconData, size: IconSize = IconSize.sm, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) {
+fun Icon(icon: IconData, size: IconSize? = null, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) {
   val color = foreground ?: currentForeground
   @Suppress("NAME_SHADOWING")
   val modifier = if (label == null) modifier else modifier.semantics { contentDescription = label }
-  // In a top toolbar's control, the control's glyph size (Bloom's floating controls).
+  val side = size?.dp ?: LocalIconSize.current ?: IconSize.sm.dp
   if (icon is PaintedIcon) {
-    icon.Draw(LocalIconSize.current ?: size.dp, modifier)
+    icon.Draw(side, modifier)
     return
   }
-  Canvas(modifier.size(LocalIconSize.current ?: size.dp)) {
+  Canvas(modifier.size(side)) {
     val s = this.size.width / icon.width
     scale(s, s, pivot = Offset.Zero) {
       for (p in icon.parsed) {

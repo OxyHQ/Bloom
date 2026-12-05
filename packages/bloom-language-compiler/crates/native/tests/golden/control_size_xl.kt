@@ -18,6 +18,9 @@ inline fun ProfileActions(modifier: Modifier = Modifier) {
     Button({
       Icon(Icons.phone)
     }, style = ButtonStyle.glass, tint = Tone.neutral, shape = ButtonShape.circle, size = ControlSize.lg, label = "Call", iconOnly = true, modifier = Modifier.bloomFrame(width = Space._64, height = Space._64))
+    Button({
+      Icon(Icons.phone, size = IconSize.xl)
+    }, style = ButtonStyle.glass, tint = Tone.neutral, shape = ButtonShape.circle, size = ControlSize.xl, label = "Call", iconOnly = true)
     Button("Message", size = ControlSize.xl)
   }
 }

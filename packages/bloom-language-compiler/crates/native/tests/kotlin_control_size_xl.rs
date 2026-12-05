@@ -37,3 +37,26 @@ fn the_programs_xl_buttons_and_menu_triggers_name_the_rung() {
     assert!(text.matches("size = ControlSize.xl").count() >= 3, "{text}");
     assert!(text.contains("shape = ButtonShape.circle"), "{text}");
 }
+
+/// The glyph in an icon-only button: the rung's (`iconButtonGlyph`: 14, 16, 20, 20, 24 at xl, the DOM's table too), or the icon's own when it names one (`Icon(.phone)
+/// .size(.xl)` is 28 whatever the button's size is): the button's size in scope is the icon's default, no longer its override.
+#[test]
+fn an_icon_that_names_its_size_keeps_it_in_a_button() {
+    let views = runtime("Views.kt");
+    assert!(
+        views.contains("fun Icon(icon: IconData, size: IconSize? = null"),
+        "the icon's own size is optional"
+    );
+    assert!(
+        views.contains("val side = size?.dp ?: LocalIconSize.current ?: IconSize.sm.dp"),
+        "its own, else the control's, else sm"
+    );
+    assert!(views.contains("ControlSize.xl -> 24.dp"), "the xl glyph");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/circle-buttons");
+    let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|file| file.text.as_str()).collect();
+    assert!(text.contains("Icon(Icons.phone, size = IconSize.xl)"), "{text}");
+    assert!(text.contains("Icon(Icons.phone, size = IconSize.sm)"), "{text}");
+}
