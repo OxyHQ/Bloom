@@ -3,6 +3,8 @@
 // that are characters and the ones that are pictures, the `+N`, and the gap round each silhouette.
 jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import {
   AvatarGroup,
@@ -52,11 +54,17 @@ const box = (cell: Element) => {
 };
 
 describe('conversation layout', () => {
-  it.each([1, 2, 3, 4])('is Bloom’s own for %i faces, at 24, 40 and 72', (count) => {
-    for (const size of [24, 40, 72]) {
+  it.each([1, 2, 3, 4])('is Bloom’s own for %i faces, at every size a row, a bar and a header use', (count) => {
+    for (const size of [20, 24, 28, 32, 36, 40, 48, 72, 80]) {
       const ring = size >= 40 ? 2 : 1.5;
       expect(conversationLayout(count, size, ring)).toEqual(computeConversationLayout(count, size, ring));
     }
+  });
+
+  it('puts three faces in a drawer row (36) 13 apart with a 1.5 ring: Codex measured 14 on its capture, box centres of asymmetric shapes', () => {
+    const [top, left, right] = conversationLayout(3, 36, 1.5).map((b) => ({ x: b.cx * 36, y: b.cy * 36 }));
+    expect(right!.x - left!.x).toBe(13);
+    expect(left!.y - top!.y).toBe(13);
   });
 
   it('puts three characters in a triangle, the first in front, at the measured pixels', async () => {
@@ -178,5 +186,19 @@ describe('characters in a group', () => {
     const el = host(() => m$motion(AvatarGroup(GEMIES.slice(0, 2)), 'never'));
     await settle();
     expect(el.querySelectorAll('.bl-agent-avatar').length).toBe(2);
+  });
+});
+
+describe('a big group is not cut by the toolbar', () => {
+  it('has no overflow clip of its own, and neither has the title visual (the title block grows with it)', async () => {
+    const css = readFileSync(join(__dirname, '../nodes.css'), 'utf8');
+    const rule = (selector: string) => {
+      const at = css.indexOf(`${selector} {`);
+      return css.slice(at, css.indexOf('}', at));
+    };
+    expect(rule('.bl-avatar-group')).not.toMatch(/overflow/);
+    expect(rule(".bl-avatar-group[data-layout='conversation'],\n.bl-avatar-group[data-layout='cluster']")).not.toMatch(/overflow/);
+    expect(rule('.bl-top-toolbar-visual')).not.toMatch(/overflow/);
+    expect(rule('.bl-top-toolbar-row')).not.toMatch(/overflow|(?<!min-)(?<!max-)height:/);
   });
 });

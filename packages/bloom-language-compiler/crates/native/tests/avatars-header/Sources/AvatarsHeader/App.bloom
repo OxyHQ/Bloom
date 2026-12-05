@@ -1,0 +1,70 @@
+// A group chat's top toolbar as the design draws it (`scripts/avatars-device.mjs`): the conversation's identity, 80 dp, above
+// the name in its capsule, hanging below the toolbar's row; and a drawer row's group at 36 dp.
+public struct Gemie {
+  public var id: String
+  public var name: String
+  public var preset: String
+  public var color: String? = none
+}
+
+private let sizes = defineTokens({ avatarSize: { header: 80 } })
+
+func members(_ prefix: String, _ count: Int) -> [Gemie] {
+  let all = [
+    Gemie(id: "a", name: "Pepe", preset: "blue_beret", color: "violet"),
+    Gemie(id: "b", name: "Mira", preset: "purple_heart", color: "pink"),
+    Gemie(id: "c", name: "Luna", preset: "gus", color: "cyan"),
+  ]
+  var out: [Gemie] = []
+  for i in 0..<count {
+    let g = all[i % all.count]
+    out.append(Gemie(id: "\(prefix)-\(i)", name: "\(prefix)-\(i)", preset: g.preset, color: g.color))
+  }
+  return out
+}
+
+struct HeaderVisual: View {
+  let opened: Bool
+  let onOpen: () -> Void
+  var body: some View {
+    portraits().role(.button).label("header-group").onPress { onOpen() }
+  }
+  func portraits() -> some View {
+    HStack(alignment: .center, spacing: .xs) {
+      AvatarGroup(members("hd", 3)).layout(.conversation).size(sizes.avatarSize.header).ringColor(.background)
+    }
+  }
+}
+
+public struct App: View {
+  @State private var opened = false
+  public var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        Text("Hoy").label("today").padding(.top, "5xl")
+        HStack(spacing: .md) {
+          AvatarGroup(members("d36", 3)).layout(.conversation).size(.lg).label("drawer-36")
+          AvatarGroup(members("d32", 3)).layout(.conversation).size(.md).label("drawer-32")
+          AvatarGroup(members("d24", 3)).layout(.conversation).size(.sm).label("drawer-24")
+        }
+        VStack {
+          AvatarGroup(members("tr", 3)).layout(.conversation).size(sizes.avatarSize.header).label("trap-group")
+        }.frame(height: "5xl").label("trap")
+        for i in 0..<10 { Text("Mensaje \(i)") }
+      }
+      .padding(.horizontal, .md)
+    }
+    .frame(maxWidth: .full, maxHeight: .full)
+    .topToolbarPlacement(.overlay)
+    .scrollEdge(.soft)
+    .background(.background)
+    .topToolbar(
+      TopToolbar("Producto y diseño")
+        .titleAlign(.center)
+        .titleReveal(.always)
+        .titleLayout(.stacked)
+        .titleAppearance(.capsule)
+        .titleVisual { HeaderVisual(opened: opened, onOpen: { opened = true }) },
+    )
+  }
+}
