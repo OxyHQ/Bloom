@@ -246,6 +246,17 @@ lenses over them read) is now, when the host hands no `page` colour of its own, 
 coincides: `#d5f8c6` in both). `scripts/page-color-device.mjs` checks on an emulator that an empty region of a dark stack screen
 is `#203b19`. A sheet or a menu keeps `background`.
 
+### A sheet as a panel to the edges (2026-12-05)
+
+The owner's camera sheet is a panel across the whole width and to the window's edges, only its top corners round, no handle,
+buttons round. A `BottomSheet` says it with `.dragIndicator(.hidden)` (it existed), `.edgeToEdge()` (no padding in the body, no
+width limit), `.presentationCornerRadius(40)` (the top corners, in points) and `.presentationBackground(.card)` (its own fill in
+place of its material), three new modifiers of the spec's bottomSheet; the Kotlin `BloomSheet` takes them (`edgeToEdge`,
+`cornerRadius`, `background`). The web and React Native sheets and SwiftUI (which has `presentationBackground` and
+`presentationCornerRadius` of its own) do not read them yet. A `Button(Icon(.add)).style(.subtle).corner(.full)` is a circle on
+Kotlin already (checked: as wide as it is high). Checked on an emulator (`host-nodes-device.mjs`): the sheet reaches both edges, its top corners
+are round, there is no handle and it is one fill.
+
 ### Not asked for here
 
 `ColorPreset` cannot be made from a string, so an app that stores the person's accent as a name maps it

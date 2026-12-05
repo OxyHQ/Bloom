@@ -6410,6 +6410,16 @@ impl<'a> Emitter<'a> {
         if !sheet.show_drag_indicator {
             args.push("showDragIndicator = false".to_string());
         }
+        if sheet.edge_to_edge {
+            args.push("edgeToEdge = true".to_string());
+        }
+        if let Some(radius) = sheet.corner_radius {
+            args.push(format!("cornerRadius = {}", self.expr(radius)));
+        }
+        if let Some(fill) = sheet.background {
+            let fill = self.token_or_expr("Text", "foregroundStyle", fill);
+            args.push(format!("background = {fill}"));
+        }
         let mut body = String::new();
         for arg in &sheet.body.args {
             body.push_str(&self.view_stmt(&arg.value, indent + 1, None));

@@ -14,6 +14,12 @@ pub(crate) struct Presentation<'a> {
     pub material: Option<&'a str>,
     pub glass_id: Option<(&'a Expr, &'a Expr)>,
     pub glass_transition: Option<&'a str>,
+    /// `.edgeToEdge()`: no body padding, no width limit.
+    pub edge_to_edge: bool,
+    /// `.presentationCornerRadius(40)`: the top corners, in points.
+    pub corner_radius: Option<&'a Expr>,
+    /// `.presentationBackground(.card)`: the sheet's own fill.
+    pub background: Option<&'a Expr>,
 }
 
 impl<'a> Presentation<'a> {
@@ -54,6 +60,9 @@ impl<'a> Presentation<'a> {
             material: None,
             glass_id: None,
             glass_transition: None,
+            edge_to_edge: false,
+            corner_radius: None,
+            background: None,
         };
         match options {
             [] => {}
@@ -102,6 +111,11 @@ impl<'a> Presentation<'a> {
                     Some("hidden") => sheet.show_drag_indicator = false,
                     _ => return Err("a native sheet drag indicator other than visible or hidden".into()),
                 },
+                "edgeToEdge" => {
+                    sheet.edge_to_edge = !matches!(first.map(|e| &e.kind), Some(ExprKind::Bool(false)))
+                }
+                "presentationCornerRadius" => sheet.corner_radius = first,
+                "presentationBackground" => sheet.background = first,
                 other => return Err(format!("BottomSheet.{other} on a native target")),
             }
         }

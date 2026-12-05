@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -130,6 +131,12 @@ fun BloomSheet(
   showDragIndicator: Boolean = true,
   bodyPadding: PaddingValues = PaddingValues(SheetGeometry.bodyPadding),
   maxWidth: Dp = SheetGeometry.maxWidth,
+  // `.edgeToEdge()`: the body runs to the window's edges (no padding, no width limit); a camera's panel.
+  edgeToEdge: Boolean = false,
+  // `.presentationCornerRadius(40)`: the sheet's own corner, in place of the geometry's 20.
+  cornerRadius: Number? = null,
+  // `.presentationBackground(.card)`: the sheet's own fill, in place of its material.
+  background: Color? = null,
   sourceID: String? = null,
   namespace: BloomGlassNamespace? = null,
   transition: GlassTransition = GlassTransition.matchedGeometry,
@@ -283,14 +290,15 @@ fun BloomSheet(
         .bloomBackdrop(SheetGeometry.DIM, backdropProgress),
     ) {
       Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } })
-      val shape = sheetShape(SheetGeometry.corner, detached)
+      val corner = cornerRadius?.toFloat()?.dp ?: SheetGeometry.corner
+      val shape = sheetShape(corner, detached)
       // Screen-space glass samples the card's resting layout. A compositor-only slide can
       // otherwise leave its cached render node clipped to the screen's last few pixels.
       var glassOrigin by remember { mutableStateOf<Offset?>(null) }
       val position = Modifier
         .align(Alignment.BottomCenter)
         .padding(start = sideGap, end = sideGap, bottom = bottomGap, top = topGap)
-        .widthIn(max = maxWidth)
+        .widthIn(max = if (edgeToEdge) Dp.Infinity else maxWidth)
         .heightIn(max = maxHeight)
         .fillMaxWidth()
         .onSizeChanged { height = it.height.toFloat() }
@@ -308,7 +316,8 @@ fun BloomSheet(
           .pointerInput(Unit) { detectTapGestures { } }
           .clip(shape)
           .then(
-            if (material == SheetMaterial.surface) Modifier.bloomSheetGlass(presenter, SheetGeometry.corner, detached) { glassOrigin }
+            if (background != null) Modifier.background(background, shape)
+            else if (material == SheetMaterial.surface) Modifier.bloomSheetGlass(presenter, corner, detached) { glassOrigin }
             else Modifier.background(Colors.background, shape)
           )
           .semantics {
@@ -317,7 +326,7 @@ fun BloomSheet(
           },
         ) {
           Column(
-            Modifier.fillMaxWidth().padding(bottom = navigationPadding).padding(bodyPadding),
+            Modifier.fillMaxWidth().padding(bottom = navigationPadding).padding(if (edgeToEdge) PaddingValues(0.dp) else bodyPadding),
             verticalArrangement = Arrangement.spacedBy(gap),
           ) {
             CompositionLocalProvider(LocalSheetContent provides true, LocalSheetPresented provides open, content = content)

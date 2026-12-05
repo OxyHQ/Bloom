@@ -1227,6 +1227,12 @@ export interface ValueModifiers {
   menuStyle: MenuStyle;
   /** A menu's panel width in points (the native hosts' lens menu): its own, not the content's. */
   menuWidth: number;
+  /** A sheet's body runs to the window's edges: no padding, no width limit. */
+  edgeToEdge: boolean;
+  /** A sheet's own top corner, in points. */
+  presentationCornerRadius: number;
+  /** A sheet's own fill, a colour role, in place of its material. */
+  presentationBackground: ColorToken;
   /** A button's spinner while loading: a view, or `null` for none (Bloom's `loadingIndicator`). */
   decoration: ViewNode;
   loadingIndicator: ViewNode | null;
@@ -4563,6 +4569,15 @@ export class Node {
   menuWidth(value: number): Node {
     return this.set('menuWidth', value);
   }
+  edgeToEdge(value = true): Node {
+    return this.set('edgeToEdge', value);
+  }
+  presentationCornerRadius(value: number): Node {
+    return this.set('presentationCornerRadius', value);
+  }
+  presentationBackground(value: ColorToken): Node {
+    return this.set('presentationBackground', value);
+  }
   pressOpenTab(value: PressOpenTab): Node {
     return this.set('pressOpenTab', value);
   }
@@ -6074,6 +6089,12 @@ export interface BottomSheetView extends ViewNode {
   detached(value?: boolean): BottomSheetView;
   /** The drag handle at its top: `visible` (default) or `hidden`. */
   dragIndicator(value: DragIndicator): BottomSheetView;
+  /** The body runs to the window's edges: no padding and no width limit (a camera's panel). The native hosts draw it. */
+  edgeToEdge(value?: boolean): BottomSheetView;
+  /** The top corners' radius in points, in place of the sheet's 20. The native hosts draw it. */
+  presentationCornerRadius(value: number): BottomSheetView;
+  /** The sheet's own fill, a colour role, in place of its material (SwiftUI's `presentationBackground`). The native hosts draw it. */
+  presentationBackground(value: ColorToken): BottomSheetView;
   /** Bloom's optical `surface` (default) or the plain backing fill (`flat`). */
   material(value: SheetMaterial): BottomSheetView;
   /** The body scrolls inside the sheet (default); `false` when the body owns its own list. */

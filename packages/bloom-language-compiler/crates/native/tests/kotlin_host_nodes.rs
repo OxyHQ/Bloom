@@ -49,3 +49,14 @@ fn a_menu_takes_the_width_of_its_panel() {
     let text: String = files.iter().map(|file| file.text.as_str()).collect();
     assert!(text.contains("menuWidth = 361"), "{text}");
 }
+
+/// A sheet takes the panel's own looks: `.edgeToEdge()`, `.presentationCornerRadius(40)`, `.presentationBackground(.card)` and no
+/// handle (`.dragIndicator(.hidden)`).
+#[test]
+fn a_sheet_can_be_a_panel_to_the_edges() {
+    let text = emitted();
+    assert!(text.contains("showDragIndicator = false"), "{text}");
+    assert!(text.contains("edgeToEdge = true"), "{text}");
+    assert!(text.contains("cornerRadius = 40"), "{text}");
+    assert!(text.contains("background = Colors.card"), "{text}");
+}

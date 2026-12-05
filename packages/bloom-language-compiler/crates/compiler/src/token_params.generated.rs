@@ -320,6 +320,7 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "scrollView.safeAreaBar(insetEdge)", constructor: "ScrollView", call: "ScrollView().safeAreaBar(@, v)", sets: &["insetEdge"], tokens: &[], opacity: false },
     TokenParam { label: "bottomSheet.glassTransition(glassTransition)", constructor: "BottomSheet", call: "BottomSheet().glassTransition(@)", sets: &["glassTransition"], tokens: &[], opacity: false },
     TokenParam { label: "bottomSheet.dragIndicator(dragIndicator)", constructor: "BottomSheet", call: "BottomSheet().dragIndicator(@)", sets: &["dragIndicator"], tokens: &[], opacity: false },
+    TokenParam { label: "bottomSheet.presentationBackground(color)", constructor: "BottomSheet", call: "BottomSheet().presentationBackground(@)", sets: &["color"], tokens: &[], opacity: true },
     TokenParam { label: "bottomSheet.material(sheetMaterial)", constructor: "BottomSheet", call: "BottomSheet().material(@)", sets: &["sheetMaterial"], tokens: &[], opacity: false },
     TokenParam { label: "bottomSheet.sizing(sheetSizing)", constructor: "BottomSheet", call: "BottomSheet().sizing(@)", sets: &["sheetSizing"], tokens: &[], opacity: false },
     TokenParam { label: "sidebar.bottomToolbar(view)", constructor: "Sidebar", call: "Sidebar().bottomToolbar(@)", sets: &[], tokens: &[], opacity: false },

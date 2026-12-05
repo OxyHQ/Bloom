@@ -41,7 +41,7 @@ function nodes() {
     const attr = Object.fromEntries([...m[1].matchAll(/([\w-]+)="([^"]*)"/g)].map((a) => [a[1], a[2]]));
     const text = attr.text || attr['content-desc'] || '';
     const box = attr.bounds?.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
-    if (box) out.push({ text, clickable: attr.clickable === 'true', checkable: attr.checkable === 'true', checked: attr.checked === 'true', x: (+box[1] + +box[3]) / 2, y: (+box[2] + +box[4]) / 2 });
+    if (box) out.push({ box: box.slice(1).map(Number), text, clickable: attr.clickable === 'true', checkable: attr.checkable === 'true', checked: attr.checked === 'true', x: (+box[1] + +box[3]) / 2, y: (+box[2] + +box[4]) / 2 });
   }
   return out;
 }
@@ -97,5 +97,20 @@ check(red(pixel(Math.round(shot.width * 0.7), Math.round(band))), "the underlay 
 check(red(pixel(Math.round(shot.width * 0.7), Math.round(shot.height * 0.7))), "the underlay is behind the content");
 // Under the status bar and the display cutout: the activity draws edge to edge, and the screen's underlay is across the whole window.
 check(red(pixel(Math.round(shot.width * 0.7), 20)) && red(pixel(Math.round(shot.width * 0.5), 20)), "the underlay is drawn under the status bar and the camera's cutout");
+// A sheet: a round icon-only button (`.corner(.full)`) opens it; `.edgeToEdge()`, `.dragIndicator(.hidden)`, `.presentationCornerRadius(40)`
+// and `.presentationBackground(.card)` make it a panel across the whole width, to the edges, with only its top corners
+// round, no handle and a fill of its own.
+const opener = find('Open the sheet');
+check(Boolean(opener) && Math.abs(opener.box?.[2] - opener.box?.[0] - (opener.box?.[3] - opener.box?.[1])) <= 2, 'an icon-only button is as wide as it is high');
+tap(opener);
+await sleep(2200);
+const panel = decode(execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
+const pn = (x, y) => [...panel.data.slice((y * panel.width + x) * 4, (y * panel.width + x) * 4 + 3)];
+const bright = ([r, g, b]) => r + g + b > 650;
+let top = 0;
+for (let y = Math.round(panel.height * 0.3); y < panel.height; y++) if (bright(pn(Math.round(panel.width / 2), y))) { top = y; break; }
+check(top > 0 && bright(pn(2, panel.height - 400)) && bright(pn(panel.width - 3, panel.height - 400)), 'the sheet runs from edge to edge');
+check(top > 0 && !bright(pn(2, top + 3)) && !bright(pn(panel.width - 3, top + 3)), "the sheet's top corners are round");
+check(top > 0 && bright(pn(Math.round(panel.width / 2), top + 3)) && pn(Math.round(panel.width / 2), top + 20).every((v, i) => Math.abs(v - pn(Math.round(panel.width / 2), top + 120)[i]) <= 2), 'the sheet draws no handle and has one fill');
 rmSync(dir, { recursive: true, force: true });
 process.exit(failures.length ? 1 : 0);
