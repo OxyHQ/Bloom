@@ -6807,6 +6807,18 @@ impl<'a> Emitter<'a> {
                         args.push(format!("title = {v}"));
                     }
                 }
+                // `.subtitle(…)`: the line under the screen's title, as the `TopToolbar(…)`'s own (below).
+                "subtitle" => {
+                    if let Some(a) = call.args.first() {
+                        if matches!(self.ty_of(&a.value), Some(Ty::View(_))) {
+                            let view = self.view_arg(&a.value, indent + 2);
+                            args.push(format!("subtitleView = {view}"));
+                        } else {
+                            let v = self.expr(&a.value);
+                            args.push(format!("subtitle = {{ {v} }}"));
+                        }
+                    }
+                }
                 "toolbar" | "toolbarLeading" => {
                     let slot = if *name == "toolbar" { "toolbar" } else { "leading" };
                     let views = self.chrome_views(call, indent + 2);
@@ -6901,6 +6913,20 @@ impl<'a> Emitter<'a> {
                                     "titleVisual" => {
                                         let views = self.chrome_views(c, indent + 2);
                                         args.push(format!("titleVisual = {views}"));
+                                    }
+                                    // `.subtitle(…)`: the line under the name, in the title's capsule. A text is passed as a lambda that
+                                    // the line reads itself, so a status that changes ("Thinking…") recomposes the line and not the bar; a
+                                    // view takes the line's place as it is.
+                                    "subtitle" => {
+                                        if let Some(a) = c.args.first() {
+                                            if matches!(self.ty_of(&a.value), Some(Ty::View(_))) {
+                                                let view = self.view_arg(&a.value, indent + 2);
+                                                args.push(format!("subtitleView = {view}"));
+                                            } else {
+                                                let v = self.expr(&a.value);
+                                                args.push(format!("subtitle = {{ {v} }}"));
+                                            }
+                                        }
                                     }
                                     "titleLayout" | "titleAppearance" => {
                                         if let Some(a) = c.args.first() {

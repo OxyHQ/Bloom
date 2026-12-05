@@ -8,6 +8,16 @@
 package so.oxy.bloom.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -298,6 +308,8 @@ object ChromeMetrics {
   val topToolbarEnd = 20.dp
   /** Between the top toolbar's islands. */
   val topToolbarGap = 8.dp
+  /** What a centred title leaves each side of the row: two controls and the gap between them. */
+  val topToolbarSide = control * 2 + topToolbarGap
   /** A start-aligned title's inset after the leading controls' gap (`TITLE_PADDING`). */
   val titleInset = 4.dp
   /** What the top toolbar covers below the status bar: its row and the room under it. */
@@ -648,6 +660,8 @@ fun TopToolbar(
   titleLabel: String? = null,
   titleLayout: TitleLayout = TitleLayout.inline,
   titleAppearance: TitleAppearance = TitleAppearance.plain,
+  subtitle: (() -> String?)? = null,
+  subtitleView: (@Composable () -> Unit)? = null,
   leading: (@Composable () -> Unit)? = null,
   toolbar: (@Composable () -> Unit)? = null,
   onBack: (() -> Unit)? = null,
@@ -741,67 +755,82 @@ fun TopToolbar(
   }
   FloatingRegion {
     CompositionLocalProvider(LocalTopToolbarControls provides true) {
-      Layout(
-        modifier = modifier.fillMaxWidth().padding(top = lift + m.topToolbarTop, start = m.topToolbarStart, end = m.topToolbarEnd).height(m.control),
-        content = {
-          Row(horizontalArrangement = Arrangement.spacedBy(m.topToolbarGap), verticalAlignment = Alignment.CenterVertically) {
-            if (!searching) {
-              if (back != null) TopToolbarIconButton(Icons.arrowLeft, backLabel, back)
-              leading?.invoke()
-            }
-          }
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier = when {
-              titleReveal == TitleReveal.onDock && scroll != null -> Modifier.graphicsLayer { alpha = scroll.docked() }
-              titleReveal == TitleReveal.onScroll && scroll != null ->
-                Modifier.graphicsLayer { alpha = (scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f) }
-              else -> Modifier
-            }.then(if (onTitle != null && !searching) Modifier.titlePress(titleLabel ?: title ?: "", onTitle) else Modifier),
-          ) {
-            when {
-              searching -> Unit
-              // A view in the title's place (an app's mark): drawn at the top toolbar's 28.
-              titleView != null -> CompositionLocalProvider(LocalIconSize provides 28.dp) { titleView() }
-              // React Native's TopToolbar title: a heading, `headline-medium` (16/22, 500) in
-              // Bloom's display face, as React Native's `Text` draws a heading on a phone.
-              title != null || titleVisual != null -> ToolbarIdentity(
-                title, titleVisual, titleLayout, titleAppearance, titleAlign == TextAlignment.center,
-              )
-            }
-          }
-          Row(horizontalArrangement = Arrangement.spacedBy(m.topToolbarGap), verticalAlignment = Alignment.CenterVertically) {
-            if (!searching) toolbar?.invoke()
-            if (search != null) CompositionLocalProvider(LocalTopToolbarSearch provides expanded) { search() }
-          }
-        },
-      ) { measurables, constraints ->
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val lead = measurables[0].measure(loose)
-        val trail = measurables[2].measure(loose)
-        val gap = m.topToolbarGap.roundToPx()
-        val centred = titleAlign == TextAlignment.center
-        // A start-aligned title follows the leading controls by the row's gap and its own inset
-        // (Bloom's `START_GAP` + `TITLE_PADDING`: 12, at React Native's x on the 8a).
-        val leadEnd = when {
-          lead.width <= 0 -> 0
-          centred -> lead.width + gap * 2
-          else -> lead.width + gap + m.titleInset.roundToPx()
+      // A centred title is the middle slot of three: the sides weigh the same and the title takes its own size (at most the width less what the
+      // sides keep), so it is at the centre of the row whatever the sides hold. Nothing is measured and handed back: the row only distributes.
+      val symmetric = titleAlign == TextAlignment.center && !searching
+      val reveal = when {
+        titleReveal == TitleReveal.onDock && scroll != null -> Modifier.graphicsLayer { alpha = scroll.docked() }
+        titleReveal == TitleReveal.onScroll && scroll != null ->
+          Modifier.graphicsLayer { alpha = (scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f) }
+        else -> Modifier
+      }
+      val titleBlock: @Composable () -> Unit = {
+        when {
+          searching -> Unit
+          // A view in the title's place (an app's mark): drawn at the top toolbar's 28.
+          titleView != null -> CompositionLocalProvider(LocalIconSize provides 28.dp) { titleView() }
+          // React Native's TopToolbar title: a heading, `headline-medium` (16/22, 500) in
+          // Bloom's display face, as React Native's `Text` draws a heading on a phone.
+          title != null || titleVisual != null -> ToolbarIdentity(
+            title, titleVisual, titleLayout, titleAppearance, titleAlign == TextAlignment.center, subtitle, subtitleView,
+          )
         }
-        val room = (constraints.maxWidth - leadEnd - trail.width - (if (trail.width > 0) gap else 0)).coerceAtLeast(0)
-        // A stacked identity hangs below the row: it is not held to the row's height.
-        val mid = measurables[1].measure(loose.copy(maxWidth = room, maxHeight = if (stackedVisual) androidx.compose.ui.unit.Constraints.Infinity else loose.maxHeight))
-        val h = constraints.maxHeight
-        layout(constraints.maxWidth, h) {
-          lead.place(0, (h - lead.height) / 2)
-          trail.place(constraints.maxWidth - trail.width, (h - trail.height) / 2)
-          val x = if (centred) leadEnd + (room - mid.width) / 2 else leadEnd
-          // A stacked identity hangs from the row's top (the visual beside the controls, the label below them).
-          mid.place(x, if (stackedVisual) 0 else (h - mid.height) / 2)
+      }
+      val leadingControls: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(m.topToolbarGap), verticalAlignment = Alignment.CenterVertically) {
+          if (!searching) {
+            if (back != null) TopToolbarIconButton(Icons.arrowLeft, backLabel, back)
+            leading?.invoke()
+          }
+        }
+      }
+      val trailingControls: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(m.topToolbarGap), verticalAlignment = Alignment.CenterVertically) {
+          if (!searching) toolbar?.invoke()
+          if (search != null) CompositionLocalProvider(LocalTopToolbarSearch provides expanded) { search() }
+        }
+      }
+      val hasLeading = !searching && (back != null || leading != null)
+      val hasTrailing = toolbar != null || search != null
+      Row(
+        modifier = modifier.fillMaxWidth().padding(top = lift + m.topToolbarTop).height(m.control).then(
+          // The insets belong to the sides' slots when the title is symmetric: the slots then cover the whole width and weigh the same.
+          if (symmetric) Modifier else Modifier.padding(start = m.topToolbarStart, end = m.topToolbarEnd),
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        // A stacked identity hangs below the row: it is not held to the row's height, and its top is the row's.
+        val hanging = if (stackedVisual) Modifier.align(Alignment.Top).wrapContentHeight(Alignment.Top, unbounded = true) else Modifier
+        val press = if (onTitle != null && !searching) Modifier.titlePress(titleLabel ?: title ?: "", subtitle, onTitle) else Modifier
+        if (symmetric) {
+          Box(Modifier.weight(1f).padding(start = m.topToolbarStart), contentAlignment = Alignment.CenterStart) { leadingControls() }
+          Box(hanging.keepingSides(m.topToolbarSide).then(reveal).then(press), contentAlignment = Alignment.Center) { titleBlock() }
+          Box(Modifier.weight(1f).padding(end = m.topToolbarEnd), contentAlignment = Alignment.CenterEnd) { trailingControls() }
+        } else {
+          // A start-aligned title follows the leading controls by the row's gap and its own inset (Bloom's `START_GAP` + `TITLE_PADDING`: 12, at
+          // React Native's x on the 8a) and ends a gap before the trailing ones.
+          if (hasLeading) leadingControls()
+          Box(
+            hanging.weight(1f).then(reveal).then(press)
+              .padding(start = if (hasLeading) m.topToolbarGap + m.titleInset else 0.dp, end = if (hasTrailing) m.topToolbarGap else 0.dp),
+            contentAlignment = if (stackedVisual) Alignment.TopStart else Alignment.CenterStart,
+          ) { titleBlock() }
+          if (hasTrailing) trailingControls()
         }
       }
     }
   }
+}
+
+/**
+ * A centred title's own width is at most the row's less [side] on each side: what two controls and the gap between them need, so the
+ * slots that weigh the same keep room for their controls and the title is the one that narrows (an ellipsis inside its capsule).
+ */
+private fun Modifier.keepingSides(side: Dp): Modifier = layout { measurable, constraints ->
+  val room = if (constraints.maxWidth == androidx.compose.ui.unit.Constraints.Infinity) constraints.maxWidth
+  else (constraints.maxWidth - 2 * side.roundToPx()).coerceAtLeast(0)
+  val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = minOf(constraints.maxWidth, room)))
+  layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /**
@@ -817,6 +846,8 @@ private fun ToolbarIdentity(
   layout: TitleLayout,
   appearance: TitleAppearance,
   centred: Boolean,
+  subtitle: (() -> String?)? = null,
+  subtitleView: (@Composable () -> Unit)? = null,
 ) {
   val m = ChromeMetrics
   val stacked = layout == TitleLayout.stacked && visual != null
@@ -832,12 +863,25 @@ private fun ToolbarIdentity(
         style = Font.headlineMedium.copy(color = Colors.foreground, fontFamily = BloomFonts.display()),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.semantics { heading() },
       )
+    }
+  }
+  // The name over the line under it (a status, a @handle): one block, so the capsule is round both. The line reads its own text, so a change in it
+  // recomposes the line and nothing else of the bar.
+  val lines: @Composable () -> Unit = {
+    if (subtitle == null && subtitleView == null) {
+      label()
+    } else {
+      Column(horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start) {
+        label()
+        TitleSubtitle(subtitle, subtitleView)
+      }
     }
   }
   val named: @Composable () -> Unit = {
     when {
-      title == null -> Unit
+      title == null && subtitle == null && subtitleView == null -> Unit
       capsule -> Box(
         Modifier
           .then(if (overlapping) Modifier.layout { measurable, constraints ->
@@ -853,8 +897,8 @@ private fun ToolbarIdentity(
             bottom = if (overlapping) 6.dp else if (stacked) 4.dp else 6.dp,
           ),
         contentAlignment = Alignment.Center,
-      ) { label() }
-      else -> label()
+      ) { lines() }
+      else -> lines()
     }
   }
   if (visual == null) {
@@ -880,14 +924,44 @@ private fun ToolbarIdentity(
   }
 }
 
-/** A top toolbar's icon control: a 44 circle of glass with its glyph (Bloom's `Button iconOnly`). */
+/**
+ * The line under a title's name (`.subtitle(…)`): the muted caption of a status ("Thinking…") or a handle, centred under the name. [text] is
+ * read here, in the line's own scope, so only the line recomposes when it changes; none removes the line, which grows in and out in height
+ * with a fade (the draw layer's alpha and the size of a node a line tall), the last text staying in place while it leaves. A view in its place
+ * ([view]) is drawn as it is. The line is a polite live region: a screen reader says a change of status without taking the user's place.
+ */
+@Composable
+private fun TitleSubtitle(text: (() -> String?)?, view: (@Composable () -> Unit)?) {
+  if (view != null) {
+    view()
+    return
+  }
+  val value = text?.invoke()
+  val kept = remember { mutableStateOf(value ?: "") }
+  if (value != null && kept.value != value) kept.value = value
+  AnimatedVisibility(
+    visible = value != null,
+    enter = fadeIn(tween(160)) + expandVertically(tween(160)),
+    exit = fadeOut(tween(160)) + shrinkVertically(tween(160)),
+  ) {
+    BasicText(
+      kept.value,
+      style = Font.caption1.copy(color = Colors.muted),
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+  }
+}
+
 /**
  * `.titleAction { … }`: the whole title (its visual, its capsule and its label) is one button, at least 44 dp each way (the toolbar's
  * own buttons' size), a press shown as the toolbar's buttons show theirs (a small scale and dimming while the finger is down), announced
- * as a button named by [label] (the title by default).
+ * as a button named by [label] (the title by default). One node, so the status line under the name (a polite live region of its own when the
+ * title is not a button) is the button's state: a change of it is said.
  */
 @Composable
-private fun Modifier.titlePress(label: String, onPress: () -> Unit): Modifier {
+private fun Modifier.titlePress(label: String, status: (() -> String?)?, onPress: () -> Unit): Modifier {
   val source = remember { MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
   return this
@@ -903,9 +977,15 @@ private fun Modifier.titlePress(label: String, onPress: () -> Unit): Modifier {
     .clearAndSetSemantics {
       if (label.isNotEmpty()) contentDescription = label
       role = Role.Button
+      if (status != null) {
+        // Read when the semantics are, not when the bar composes.
+        status()?.let { stateDescription = it }
+        liveRegion = LiveRegionMode.Polite
+      }
     }
 }
 
+/** A top toolbar's icon control: a 44 circle of glass with its glyph (Bloom's `Button iconOnly`). */
 @Composable
 fun TopToolbarIconButton(icon: IconData, label: String, onPress: () -> Unit) =
   TopToolbarIconButton(icon, label, true, onPress)
