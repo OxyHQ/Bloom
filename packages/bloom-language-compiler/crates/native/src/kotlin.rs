@@ -618,6 +618,7 @@ const NODES: &[&str] = &[
     "Card",
     "ListItem",
     "Section",
+    "Submenu",
     "Item",
     "ErrorBoundary",
     "TrustBadge",
@@ -684,7 +685,7 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem" | "Section", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control; a menu row's is its own (no press, the quiet text).
-            | ("TextField" | "SecureField" | "TextEditor" | "Search" | "InputOtp" | "DatePicker" | "SettingsSelect" | "Field" | "Label" | "Item", "disabled")
+            | ("TextField" | "SecureField" | "TextEditor" | "Search" | "InputOtp" | "DatePicker" | "SettingsSelect" | "Field" | "Label" | "Item" | "Submenu", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
             | ("GroupedSectionItem", "disabled")
@@ -729,8 +730,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("AvatarGroup", "layout") => "AvatarGroupLayout",
         ("AvatarGroup", "overflow") => "AvatarGroupOverflow",
         ("Menu" | "SettingsSelect", "menuStyle") => "MenuStyle",
-        ("Item", "iconSize") => "IconSize",
-        ("Item", "iconForeground") => "Colors",
+        ("Item" | "Submenu", "iconSize") => "IconSize",
+        ("Item" | "Submenu", "iconForeground") => "Colors",
         ("Icon" | "IconCircle", "size") => "IconSize",
         ("AgentAvatar", "size") => "AvatarSize",
         ("ComposerBanner", "tint") => "Colors",

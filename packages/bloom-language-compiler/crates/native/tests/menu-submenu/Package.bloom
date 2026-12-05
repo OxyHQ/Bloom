@@ -1,0 +1,8 @@
+let package = Package(
+  name: "Menus",
+  platforms: [.android(26)],
+  dependencies: [
+    .package("Bloom", from: "24.5.0"),
+  ],
+  targets: [.module("Menus")]
+)

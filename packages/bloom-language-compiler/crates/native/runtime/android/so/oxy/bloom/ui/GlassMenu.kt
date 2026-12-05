@@ -46,19 +46,51 @@ internal class MenuRow(
   val checked: Boolean? = null,
   val heading: Boolean = false,
   val separator: Boolean = false,
+  /** The rows a submenu opens; null for a row that is not one. */
+  val children: List<MenuRow>? = null,
   val press: () -> Unit = {},
 ) {
-  /** What the engine draws of the row: its press is not part of it, so a menu that is composed again with the same rows is the same menu. */
-  fun toEngine() = GlassMenuItem(
-    id = title, title = title, subtitle = subtitle, iconPath = icon?.paths?.joinToString(" "), checked = checked,
+  /**
+   * What the engine draws of the row, named by its [path] in the menu (`"2"`, `"2.0"`): its press is not part of it, so a menu
+   * that is composed again with the same rows is the same menu.
+   */
+  fun toEngine(path: String): GlassMenuItem = GlassMenuItem(
+    id = path, title = title, subtitle = subtitle, iconPath = icon?.paths?.joinToString(" "), checked = checked,
     destructive = destructive, disabled = disabled, keepOpen = keepOpen, separator = separator, heading = heading,
+    items = children?.mapIndexed { index, child -> child.toEngine("$path.$index") },
   )
+
+  /** What each row of the tree runs, by the path the engine reports it under. */
+  fun collectPresses(path: String, into: MutableMap<String, () -> Unit>) {
+    into[path] = press
+    children?.forEachIndexed { index, child -> child.collectPresses("$path.$index", into) }
+  }
+
+  /** The row's look as one string, for telling a changed menu from the same one composed again. */
+  fun look(): String = "$title|$subtitle|${icon?.paths}|$checked|$destructive|$disabled|$keepOpen|$separator|$heading|${children?.joinToString(";", "[", "]") { it.look() }}"
 }
 
 /** The rows of the menu being composed, in order: a section sets itself apart from its neighbours by a separator, as the sheet's does. */
 internal class MenuCollector {
-  val rows = ArrayList<MenuRow>()
+  var rows = ArrayList<MenuRow>()
+    private set
   private var apart = false
+
+  /** A submenu's start: its rows are collected on their own until [endSubmenu]. Returns the rows it interrupts. */
+  fun beginSubmenu(): ArrayList<MenuRow> {
+    val outer = rows
+    rows = ArrayList()
+    apart = false
+    return outer
+  }
+
+  /** A submenu's end: its row, with the rows collected since [beginSubmenu], joins the rows it interrupted. */
+  fun endSubmenu(outer: ArrayList<MenuRow>, title: String, icon: IconData?, disabled: Boolean) {
+    val inner = rows.dropLastWhile { it.separator }
+    rows = outer
+    apart = false
+    add(MenuRow(title, icon, disabled = disabled, children = inner))
+  }
 
   fun reset() {
     rows.clear()
@@ -120,7 +152,7 @@ internal fun GlassMenu(
   val passes = remember { intArrayOf(0) }
   var items by remember { mutableStateOf<List<GlassMenuItem>>(emptyList()) }
   var looks by remember { mutableStateOf<List<String>>(emptyList()) }
-  val presses = remember { ArrayList<() -> Unit>() }
+  val presses = remember { HashMap<String, () -> Unit>() }
   val dark = LocalDark.current
   val ink = Colors.foreground.toArgb()
   val muted = Colors.muted.toArgb()
@@ -138,7 +170,7 @@ internal fun GlassMenu(
   val events = remember {
     object : GlassMenuEvents {
       override fun onItemSelect(id: String, index: Int, title: String) {
-        presses.getOrNull(index)?.invoke()
+        presses[id]?.invoke()
       }
 
       override fun onMenuOpenChange(open: Boolean) {
@@ -161,9 +193,9 @@ internal fun GlassMenu(
         content()
         SideEffect {
           presses.clear()
-          collector.rows.mapTo(presses) { it.press }
-          val next = collector.rows.map { it.toEngine() }
-          val look = next.map { "${it.title}|${it.subtitle}|${it.iconPath}|${it.checked}|${it.destructive}|${it.disabled}|${it.keepOpen}|${it.separator}|${it.heading}" }
+          collector.rows.forEachIndexed { index, row -> row.collectPresses("$index", presses) }
+          val next = collector.rows.mapIndexed { index, row -> row.toEngine("$index") }
+          val look = collector.rows.map { it.look() }
           if (look != looks) {
             looks = look
             items = next

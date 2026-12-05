@@ -35,3 +35,16 @@ fn a_menu_and_a_select_take_the_sheet_style_by_name() {
     let text: String = files.iter().map(|file| file.text.as_str()).collect();
     assert_eq!(text.matches("menuStyle = MenuStyle.sheet").count(), 2, "{text}");
 }
+
+/// `Submenu("Share") { … }.icon(…)` is a composable of the runtime, with its rows as the content: the glass menu reads them as a
+/// level one deep, and a menu that is not the glass draws them under the title.
+#[test]
+fn a_submenu_is_a_row_with_rows_of_its_own() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/menu-submenu");
+    let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|file| file.text.as_str()).collect();
+    assert!(text.contains("Submenu(\"Share\""), "{text}");
+    assert!(text.contains("Item(\"Email\""), "{text}");
+}

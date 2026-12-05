@@ -68,6 +68,17 @@ tap(find('Contact'));
 await sleep(1200);
 check(Boolean(find('Picked: Contact')) && !find('Poll'), 'a row chooses and closes the menu');
 
+// A submenu: its row opens its own rows in place of the menu's, Back returns to the menu, a row chooses and closes everything.
+tap(find('Open menu'));
+await sleep(1200);
+tap(find('Share'));
+await sleep(1200);
+check(Boolean(find('Email')) && Boolean(find('Link')), 'a submenu row opens its own rows');
+check(!find('Poll'), 'the submenu is in place of the menu');
+tap(find('Email'));
+await sleep(1200);
+check(Boolean(find('Picked: Email')) && !find('Email') && !find('Share'), 'a submenu row chooses and closes the whole menu');
+
 // `.menuStyle(.sheet)`: the bottom sheet, by name.
 tap(find('Open sheet'));
 await sleep(1500);

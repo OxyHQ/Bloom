@@ -13,6 +13,10 @@ public struct App: View {
       Menu(Text("Open menu").padding(.md)) {
         Item("Poll").onPress { picked = "Poll" }
         Item("Contact").onPress { picked = "Contact" }
+        Submenu("Share") {
+          Item("Email").onPress { picked = "Email" }
+          Item("Link").onPress { picked = "Link" }
+        }
       }
       Menu(Text("Open sheet").padding(.md)) {
         Item("Sheet row").onPress { picked = "Sheet row" }

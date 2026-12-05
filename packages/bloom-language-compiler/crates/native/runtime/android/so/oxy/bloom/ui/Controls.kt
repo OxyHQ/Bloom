@@ -248,6 +248,31 @@ fun Section(selection: MenuSelection<*>? = null, title: String? = null, modifier
 }
 
 /**
+ * `Submenu("Share") { Item(…) … }`: a row that opens its own rows (the lens menu's submenu, in place of the menu on a phone, one
+ * level deep). Where the menu is not the lens, its rows are the heading's section: a panel that is not the lens has no second level.
+ */
+@Composable
+fun Submenu(
+  title: String,
+  icon: IconData? = null,
+  iconSize: IconSize? = null,
+  iconForeground: Color? = null,
+  disabled: Boolean = false,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  val collector = LocalMenuCollector.current
+  if (collector != null) {
+    LocalMenuPass.current
+    val outer = collector.beginSubmenu()
+    content()
+    collector.endSubmenu(outer, title, icon, disabled)
+    return
+  }
+  Section(title = title, modifier = modifier) { if (!disabled) content() }
+}
+
+/**
  * `Item("Anyone").tag("anyone")`: a menu's row: its glyph (`.icon`, 20dp in the menu's quiet ink,
  * or the negative one of a `.destructive()` row), its title, and a tick when it is `.checked(…)` or
  * its section's selection. Choosing it runs `onPress` and closes the menu (not with `.keepOpen()`).

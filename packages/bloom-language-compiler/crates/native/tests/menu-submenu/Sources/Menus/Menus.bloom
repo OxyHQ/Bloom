@@ -1,0 +1,11 @@
+public struct Menus: View {
+  @State private var picked = "none"
+  public var body: some View {
+    Menu(Text("More")) {
+      Item("Poll").onPress { picked = "poll" }
+      Submenu("Share") {
+        Item("Email").onPress { picked = "email" }
+      }.icon(.user).disabled(false)
+    }
+  }
+}
