@@ -44,6 +44,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
@@ -399,14 +401,28 @@ private fun Plate(
       // below the card's lower edge is cut off there and never paints over the card beneath.
       Card(style = CardStyle.solid, radius = Deck.RADIUS.dp, elevation = CardElevation.none, clipped = true,
         modifier = Modifier.onSizeChanged { onHeight(ceil(it.height / density)) }) {
+        // What lies under the card in front is not drawn (its fill is translucent). The card is `(height - cover) * (1 - t)` above the
+        // plate's top, so the plate's line sits that far down the card's own space.
         Box(
-          Modifier.graphicsLayer {
+          Modifier.drawWithContent {
             val t = progress()
-            alpha = detailAt(t)
-            if (t != 1f) translationY = (height - cover) * (1 - t) * density
+            val above = coveredTop(index, t, cover, Deck.GAP, Deck.PLATE_OFFSET)
+            if (above <= 0f) {
+              drawContent()
+            } else {
+              clipRect(top = (above + (height - cover) * (1 - t)) * density) { this@drawWithContent.drawContent() }
+            }
           },
         ) {
-          CardContent(open, icon, title, body, action, firstAction, detail) { onSelect(id) }
+          Box(
+            Modifier.graphicsLayer {
+              val t = progress()
+              alpha = detailAt(t)
+              if (t != 1f) translationY = (height - cover) * (1 - t) * density
+            },
+          ) {
+            CardContent(open, icon, title, body, action, firstAction, detail) { onSelect(id) }
+          }
         }
       }
     }
@@ -415,6 +431,10 @@ private fun Plate(
         Modifier
           .align(Alignment.TopStart).fillMaxWidth()
           .graphicsLayer { alpha = 1f - detailAt(progress()) }
+          .drawWithContent {
+            val above = coveredTop(index, progress(), cover, Deck.GAP, Deck.PLATE_OFFSET)
+            if (above <= 0f) drawContent() else clipRect(top = above * density) { this@drawWithContent.drawContent() }
+          }
           .then(
             if (coverShown) Modifier
               .onSizeChanged { onCoverHeight(ceil(it.height / density)) }

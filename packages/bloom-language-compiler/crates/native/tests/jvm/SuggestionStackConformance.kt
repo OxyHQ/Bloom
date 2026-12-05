@@ -1,6 +1,7 @@
 // The deck's motion numbers on Kotlin (runtime/android/so/oxy/bloom/ui/SuggestionStackMotion.kt) against Bloom's
 // `src/suggestion-stack/motion.ts` (the expected values are what that file returns for the same arguments). Run by
 // scripts/suggestion-stack-conformance.sh.
+import so.oxy.bloom.ui.coveredTop
 import so.oxy.bloom.ui.deckPhase
 import so.oxy.bloom.ui.detailAt
 import so.oxy.bloom.ui.flingIsFree
@@ -79,6 +80,18 @@ fun main() {
     last = d
     t += 0.01f
   }
+  // index, t, cover, gap, plateOffset -> how much of the card's top the card in front still covers (dp)
+  for ((c, want) in listOf(
+    listOf(0f, 0f, 72f, 16f, 6f) to 0f,        // the first card has nothing in front of it
+    listOf(0f, 0.5f, 72f, 16f, 6f) to 0f,
+    listOf(1f, 0f, 72f, 16f, 6f) to 66f,       // folded: all but the 6 dp edge that shows
+    listOf(2f, 0f, 72f, 16f, 6f) to 66f,
+    listOf(3f, 0f, 72f, 16f, 6f) to 72f,       // from the fourth on they sit with the third
+    listOf(1f, 0.5f, 72f, 16f, 6f) to 25f,
+    listOf(3f, 0.5f, 72f, 16f, 6f) to 28f,
+    listOf(1f, 0.81f, 72f, 16f, 6f) to 0f,     // the gap has opened by 0.805
+    listOf(1f, 1f, 72f, 16f, 6f) to 0f,
+  )) same("coveredTop($c)", coveredTop(c[0].toInt(), c[1], c[2], c[3], c[4]), want)
   // at, velocity (dp/s, positive opens), stop -> where the release rests (0 folded, stop open)
   for ((c, want) in listOf(
     listOf(0f, 0f, 311f) to 0f,                 // not moved

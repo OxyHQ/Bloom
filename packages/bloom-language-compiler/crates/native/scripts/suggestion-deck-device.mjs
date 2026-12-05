@@ -109,11 +109,14 @@ const open = (s) => s.at >= stop - 0.75;
  * Runs one gesture and checks how it ended: on an end (folded or open), the release ran at most one animation (a touch that interrupts
  * the glide may start another, and only the last one is held to this), and the frames after the release moved one way only.
  */
-async function gesture(name, act, want, { interrupted = false } = {}) {
+async function gesture(name, act, want, options = {}) {
   adb('logcat', '-c');
   await act();
   await quiet();
-  const log = lines();
+  return judge(name, lines(), want, options);
+}
+
+function judge(name, log, want, { interrupted = false } = {}) {
   const end = log.findLast((l) => l.kind === 'frame') ?? { at: 0, t: 0 };
   const state = folded(end) ? 'folded' : open(end) ? 'open' : 'BETWEEN';
   const animations = log.filter((l) => l.kind === 'fling-snap' || l.kind === 'settle');
@@ -156,10 +159,27 @@ await startFrom('folded');
 await gesture('slow drag released short (95 dp)', () => swipe(1900, 1650, 1600), 'folded');
 await gesture('slow drag released past the middle (230 dp)', () => swipe(1900, 1300, 1600), 'open');
 
-// Flicks decide the end whatever the position: a short fast one opens, a short fast one back folds.
-await startFrom('folded');
-await gesture('flick up', () => swipe(1900, 1650, 70), 'open');
-await gesture('flick down', () => swipe(1500, 1750, 70), 'folded');
+// Flicks decide the end whatever the position: a short fast one opens, a short fast one back folds. An emulator that hitches can hand the
+// runtime a release with no velocity (the log says so: `fling snap v=0`), which is a slow release and goes by position; a flick is tried
+// again until the release had a velocity, and held to the end it points to.
+async function flick(name, from, to, want) {
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    await startFrom(from);
+    adb('logcat', '-c');
+    swipe(...(from === 'folded' ? [1900, 1650] : [1500, 1750]), 70);
+    await quiet();
+    const log = lines();
+    const release = log.find((l) => l.kind === 'fling-snap');
+    if (release && Math.abs(release.v) > 300) {
+      judge(name, log, want);
+      return;
+    }
+    console.log(`     ${name}: attempt ${attempt} released at ${release?.v?.toFixed(0)} dp/s (the emulator hitched), trying again`);
+  }
+  check(false, `${name}: a release with a velocity in four attempts`);
+}
+await flick('flick up', 'folded', 'open', 'open');
+await flick('flick down', 'open', 'folded', 'folded');
 
 // Open, then back: the case that used to rest half way (the touch on the open deck switched the snap off).
 for (const [back, want] of [[400, 'open'], [560, 'folded'], [700, 'folded']]) {

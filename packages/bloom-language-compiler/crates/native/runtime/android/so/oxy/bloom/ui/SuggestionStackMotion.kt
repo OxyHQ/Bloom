@@ -38,6 +38,19 @@ fun smoothstep(x: Float): Float {
 fun detailAt(t: Float): Float = smoothstep((t - 0.22f) / 0.26f)
 
 /**
+ * How much of the top of card `index` the card in front of it still covers at progress `t` (dp): the front card's lower edge
+ * sits `cover * (1 - t) + height * t` below its top, this card's top `(height + gap) * t + (1 - t) * (resting edge of this card - the front's)`
+ * below that, so the front card's own height cancels. What a card holds is not drawn above that line (it would show through the
+ * front card's translucent fill), and from the point where the gap has opened there is nothing left to hide. The first card has
+ * nothing in front of it.
+ */
+fun coveredTop(index: Int, t: Float, cover: Float, gap: Float, plateOffset: Float): Float {
+  if (index == 0) return 0f
+  val shelter = restingTop(index, plateOffset) - restingTop(index - 1, plateOffset)
+  return maxOf(0f, (1f - t) * (cover - shelter) - t * gap)
+}
+
+/**
  * Where the opening comes to rest (0, folded, or `stop`, open) when a gesture ends at `at` with `velocity` (dp/s, positive
  * opens): a flick above [FLICK] decides the end it points to, a slower release goes where it is heading (`at` plus 150 ms of
  * its velocity) and rests on the nearer end.
