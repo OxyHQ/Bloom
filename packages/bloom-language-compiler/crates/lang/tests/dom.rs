@@ -1450,3 +1450,13 @@ fn a_view_function_that_draws_subscribes_the_view_to_the_models_it_reads() {
     assert!(out.code.contains("roster$observed("), "{}", out.code);
     assert!(out.code.contains("const $view = $r(() => { roster$observed(); return list()"), "{}", out.code);
 }
+
+/// The window's size class is observed: a view that reads `Viewport.shared.regular` through a member is drawn again when it changes.
+#[test]
+fn a_view_reading_the_viewport_is_subscribed_to_it() {
+    let source = "public struct Pick: View {\n  private let viewport = Viewport.shared\n  public var body: some View {\n    if viewport.regular { Text(\"menu\") } else { Text(\"slider\") }\n  }\n}\n";
+    let root = package("viewport", &[("Package.bloom", MANIFEST), ("Sources/Settings/Pick.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Pick.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("viewport$observed"), "{}", out.code);
+}

@@ -240,6 +240,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/BundleExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/BundleExterns.kt"),
     ),
+    // Viewport.bloom's: the window's size class (600 dp and up is regular).
+    (
+        "Viewport",
+        "so/oxy/bloom/std/ViewportExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/ViewportExterns.kt"),
+    ),
     (
         "Pasteboard",
         "so/oxy/bloom/std/PasteboardExterns.kt",
