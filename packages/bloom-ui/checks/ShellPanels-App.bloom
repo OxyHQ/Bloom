@@ -1,0 +1,34 @@
+import Bloom
+import AppShell
+
+/// One panel: a screen with its own top toolbar, its own scroll and its own soft edge.
+struct Screen: View {
+  public let name: String
+  public var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .none) {
+        for i in 0..<60 {
+          Text("\(name) row \(i)").frame(width: .full, height: .xl).background(.primary)
+        }
+      }
+    }
+    .topToolbar(TopToolbar(name).scrollEdge(.softToolbar))
+  }
+}
+
+public struct App: View {
+  @State private var open = false
+  public var body: some View {
+    AppShell(
+      style: .centered,
+      sidebar: Screen(name: "Nav"),
+      main: Screen(name: "Main"),
+      context: VStack(spacing: .md) {
+        Screen(name: "CtxB").grow()
+        Screen(name: "CtxC").grow()
+      },
+      bar: HStack(spacing: .lg) { Text("Tab Home"); Text("Tab Clips") }.padding(.md).background(.surface),
+      drawerOpen: $open
+    )
+  }
+}

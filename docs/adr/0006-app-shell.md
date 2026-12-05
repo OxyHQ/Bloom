@@ -27,10 +27,17 @@ source; its conditions are `.when(.lg) { v in … }`.
   Compact is the main panel alone, the **bottom bar** and the sidebar as a **drawer**. Regular and wide are the sidebar
   docked in flow, the main panel and the optional context panel, and **no bottom bar**: the tabs exist only in
   compact. A destination list is declared once (the `sidebar` slot's rows and the `bar` slot's tabs read it).
-- **One screen is one panel is one chrome.** The shell holds the routed screen; the screen's own toolbar is the only
-  header.
-- **The document scrolls** (web): the panels are columns of the page and `sticky`, not scroll containers. On Android
-  the screen scrolls itself.
+- **One screen is one panel is one chrome.** The shell holds the screens; each screen's own toolbar is the only header.
+- **Panels are bounded** (the model of `docs/dom-web-app/screen-and-chrome.md` in `claude/web-app6`, checked A/B against
+  `gemies.ai`). The shell and every column are boxes the size of the visible area (the root fills the window's height,
+  `.frame(maxHeight: .full)`), never a flow of the page. Each column holds a screen, a `ScrollView` or a list with its
+  `.topToolbar(…)`: the screen's own `overflow: auto` is the panel's scroller, its toolbars are slots over a bounded content
+  box, and the soft edge is a `mask-image` on that box, so the panel's top edge is constant while its content moves under
+  it. The document does not scroll, so the sidebar, the main panel and the context panel each scroll alone. A row of
+  panels, a column of them, or **one panel split in two vertically** is a plain `HStack` / `VStack` of `.grow()` cells,
+  each its own screen: the split is a `VStack` of two screens in the `main` or `context` slot, with no API of its own.
+  (The first version of the shell was a document flow with `sticky` columns: the mask cannot work there, a mask is painted
+  in the element's own box and scrolls away with a document-tall one.)
 - **Nothing measured, nothing scripted.** On the DOM a width condition is a media query: `.when(.lg)` writes the
   variant's values as custom properties on the view and the generated stylesheet has one `!important` rule per
   breakpoint and property (`bl-v-lg-width`), in a part a page keeps only when it uses variants. On Android it is the
@@ -45,6 +52,7 @@ source; its conditions are `.when(.lg) { v in … }`.
 | Main | takes the room left | its own width (`mainWidth`, 620), up to it | the content area, fills; reading width capped by the page |
 | Context | at the window's other edge | in the group (`contextWidth`, 350) | optional inspector, resizable |
 | Group | the window | `navWidth + mainWidth + contextWidth + gaps`, centred | the window |
+| Panels | each a bounded screen with its own scroll, the same in every style | | |
 | Compact | identical in every style: main, bar, drawer | | |
 
 Tokens are the app's, points with Bloom's defaults: `navWidth` 260, `mainWidth` 620, `contextWidth` 350, `gap`.
@@ -72,11 +80,22 @@ base.
 
 ## What is verified, what is not
 
-Built and measured in Chromium (`chrome-headless-shell`), at 390, 800, 1024 and 1280:
-compact shows the main panel and the bar and no sidebar or context; from 1024 the sidebar, main and context show
-and the bar does not; `.docked` pins the navigation and context to the window's edges, `.centered` groups them.
-Tests: `variants.test.ts` (jsdom), `dom_app_shell.rs` and `kotlin_when_width.rs` (the same source emits for the DOM
-and for Android with no problem).
+Built and measured in Chromium (`chrome-headless-shell`, `packages/bloom-ui/checks/shell-panels.mjs` over the harness
+`ShellPanels-App.bloom`, run on `claude/web-app6` with this branch merged, since the bounded-panel CSS is its):
+at 1280 and 1024 the sidebar (260), main (620 centered, the room left docked) and context (350) are four bounded
+viewports (the context split in two, 394 + 12 + 394 high), each scrolls alone, keeps its top edge while it scrolls, has the
+soft-edge mask on the box that holds its scroller, and the document does not scroll; the bottom bar is not drawn. At 390
+only the main panel is drawn, with the bar at the window's foot (832 of 844) and no sidebar or context. `.docked` pins the
+sidebar and the context to the window's edges, `.centered` groups them. Tests: `variants.test.ts` (jsdom),
+`dom_app_shell.rs` and `kotlin_when_width.rs` (the same source emits for the DOM and for Android with no problem).
+
+**Resize handles between cells: not built.** The old kit has them (`use-panel-resize`); the DOM has none. CSS alone does
+not do it cleanly: `resize: horizontal` draws the browser's grip at a box's bottom-right corner, not on the divider between
+two cells, has no keyboard and no minimum or maximum in tokens, and cannot write the width back to the app (`sidebarWidth`,
+the binding `.workspace` needs). What it takes, in order: a `role="separator"` between cells (`aria-orientation`,
+`aria-valuenow/min/max`, focusable); a `pointerdown` that reads the cell's width once and writes `--bl-panel-w` from the
+pointer's movement until `pointerup` (no measuring while it moves, `touch-action: none`), clamped by `navMin…navMax`
+tokens; Arrow, Home and End on the separator; the width written to the binding. That is the `.workspace` work.
 
 Not done (open, in order):
 
@@ -88,11 +107,10 @@ Not done (open, in order):
 3. The `reveal` drawer (the content slides) and the drawer's focus trap and Escape (the overlay drawer is drawn).
 4. `hideBelow 990`: Mention's own switch is 990, Bloom's rungs are 640, 768, 1024. An app breakpoint is a
    `defineTokens({ breakpoint })` entry once `.when` reads app tokens; until then Mention uses `lg`.
-5. The page root's height: the compact bar sits after the content, not at the window's foot, until the page root is a
-   full-height flex column (`web-app6` owns the page chrome; its model is to be read, not forked).
-6. Android: the runtime change (`Environment.windowWidthDp`, `Modifier.bloomHidden`) is covered by emission tests only; not run
+5. Android: the runtime change (`Environment.windowWidthDp`, `Modifier.bloomHidden`) is covered by emission tests only; not run
    on a device.
-7. `.workspace`.
+6. `.workspace`, with its resize handles (above). On Android a split panel (a `VStack` of two screens) and the screens' scroll
+   per column are not verified on a device.
 
 ## Consequences
 

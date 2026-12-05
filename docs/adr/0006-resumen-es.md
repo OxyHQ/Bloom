@@ -14,7 +14,7 @@ Una pieza, `AppShell` (BloomUI, escrita en `.bloom`), con tres partes:
 
 - **Base común.** Pantalla pequeña (menos de `lg`, 1024): panel principal, barra inferior y sidebar como
   drawer. Pantalla normal o ancha: sidebar acoplada, panel principal y panel derecho, **sin barra inferior**.
-  Una pantalla es un panel y un solo chrome. El documento hace el scroll en la web.
+  Una pantalla es un panel y un solo chrome. Los paneles son **acotados**, como en producción: cada columna es una pantalla con su propio scroll, y el documento no se mueve. Un panel partido en dos es un `VStack` de dos pantallas.
 - **Estilo** (`ShellStyle`): solo cambia la presentación (dónde van las columnas y su ancho), nunca el
   comportamiento. `.docked`: sidebar pegada al borde. `.centered`: columnas agrupadas en el centro.
   `.workspace`: sidebar ancha con árbol de páginas, redimensionable (diseñado).
@@ -24,6 +24,8 @@ Las condiciones de ancho son `.when(.lg) { v in … }`: en la web son CSS (media
 JS); en Android, el ancho de la ventana. Nada se mide en tiempo de ejecución.
 
 ## Qué falta
+
+Los controles para redimensionar entre celdas no existen en el DOM (el kit viejo los tiene): hacen falta un separador accesible, un arrastre con el puntero y las flechas del teclado; está descrito en el ADR.
 
 Poner la navegación de la app dentro de `main` (la pila de navegación aún no se dibuja dentro de una vista en
 la web), declarar los destinos una vez, el drawer que desliza el contenido, y probar el cambio de Android en

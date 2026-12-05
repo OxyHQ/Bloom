@@ -1,18 +1,21 @@
 // AppShell: the one shell every Oxy app draws, on the DOM and on Android from this one source (docs/adr/0006).
 //
-// A base every app shares, and a presentation each app chooses:
+// A base every app shares, a presentation each app chooses, and slots for the rest:
 //
-// - **Behaviour** (the same for every style): by the window's size class. Compact (narrower than `lg`, 1024) is the
-//   main panel alone, the bottom bar and the sidebar as a drawer (`drawerOpen`); regular and wide (`lg` and over) is the
-//   sidebar docked in flow, the main panel and the optional context panel, with NO bottom bar. One screen is one panel is
-//   one chrome: the shell holds the screen, never a second header. The conditions are `.when(.lg)` variants: CSS media
-//   queries on the web, the window's width on Android, nothing measured or scripted.
-// - **Style** (`ShellStyle`): only the presentation, where the columns sit and how wide they are. `.docked` keeps
-//   the navigation to the window's edge and the main panel flexible (Gemies); `.centered` groups the columns in the
-//   middle at their own widths, with no edge or side-pinned sidebar (Mention). The widths and the gap are the app's
-//   tokens (`navWidth`, `mainWidth`, `contextWidth`, `gap`), points, whose defaults are Bloom's.
-// - **Slots** (the extension point, no forking): `sidebar` (the navigation: a `Sidebar`, a destinations list, a page tree),
-//   `main` (the routed screen), `context` (a right panel, `none` for none) and `bar` (the compact tabs, `none` for none).
+// - **Bounded panels.** The shell and each column are boxes of the size of the visible area (the root fills the window's height),
+//   never a flow of the page. Each column holds a screen: a `ScrollView` or a list with its `.topToolbar(…)`, which is the panel's
+//   own scroller, top edge and soft edge, so the sidebar, the main panel and the context panel each scroll alone while the
+//   document does not. A panel split in two, one over the other, is a `VStack` of two screens, each `.grow()`.
+// - **Behaviour** (the same in every style), by the window's size class. Compact (narrower than `lg`, 1024) is the main panel
+//   alone, the bottom bar and the sidebar as a drawer (`drawerOpen`). Regular and wide (`lg` and over) is the sidebar docked in
+//   flow, the main panel and the optional context panel, with NO bottom bar. One screen is one panel is one chrome. The
+//   conditions are `.when(.lg)` variants: CSS media queries on the web, the window's width on Android, nothing measured.
+// - **Style** (`ShellStyle`): only the presentation, where the columns sit and how wide they are. `.docked` keeps the
+//   navigation to the window's edge and the main panel flexible (Gemies); `.centered` groups the columns in the middle at
+//   their own widths, with no edge or side-pinned sidebar (Mention). The widths are the app's tokens (`navWidth`, `mainWidth`,
+//   `contextWidth`, `gap`).
+// - **Slots** (the extension point, no fork): `sidebar`, `main`, `context` (`none` for none) and `bar` (`none` for none); each a
+//   screen, or a stack of screens.
 
 /// How the shell is presented: where its columns sit. The behaviour is the same in each.
 public enum ShellStyle {
@@ -24,11 +27,11 @@ public enum ShellStyle {
 
 public struct AppShell: View {
   public var style: ShellStyle = .docked
-  /// The navigation: docked in flow from `lg`, a drawer below it.
+  /// The navigation, a screen: docked in flow from `lg`, a drawer below it.
   public let sidebar: View
   /// The routed screen: the main panel.
   public let main: View
-  /// A panel at the right of the main one from `lg` (trends, who to follow); `none` for none.
+  /// A panel at the right of the main one from `lg` (trends, who to follow), a screen or a stack of them; `none` for none.
   public var context: View? = none
   /// The compact tabs, at the bottom of a window narrower than `lg`; `none` for none.
   public var bar: View? = none
@@ -36,18 +39,17 @@ public struct AppShell: View {
   @Binding var drawerOpen: Bool
   /// The sidebar's width, in points.
   public var navWidth: Double = 260.0
-  /// The main panel's widest, in points (a docked shell lets it grow past it only when `docked` has no cap).
+  /// The main panel's widest in a centered shell, in points.
   public var mainWidth: Double = 620.0
   /// The context panel's width, in points.
   public var contextWidth: Double = 350.0
   /// The room between the columns of a centered shell (a space token).
   public var gap: Space = .sm
 
-  /// The sidebar's column: out of the compact window, in flow from `lg`.
+  /// The sidebar's column: out of the compact window, in flow from `lg`, as tall as the window.
   func nav() -> View {
-    sidebar
+    VStack(spacing: .none) { sidebar.grow() }
       .frame(width: navWidth)
-      .sticky()
       .hidden()
       .when(.lg) { v in v.hidden(false) }
   }
@@ -55,22 +57,21 @@ public struct AppShell: View {
   /// The main panel: the room that is left, up to its width in a centered shell.
   func panel() -> View {
     if style == .centered {
-      main.frame(maxWidth: mainWidth).grow().shrink(.normal)
+      VStack(spacing: .none) { main.grow() }.frame(maxWidth: mainWidth).grow().shrink(.normal)
     } else {
-      main.grow().shrink(.normal)
+      VStack(spacing: .none) { main.grow() }.grow().shrink(.normal)
     }
   }
 
   /// The columns of a window from `lg`; in a compact one only the main panel shows.
   func columns() -> View {
     if style == .centered {
-      HStack(alignment: .top, spacing: gap) {
+      HStack(spacing: gap) {
         nav()
         panel()
         if let context {
-          context
+          VStack(spacing: .none) { context.grow() }
             .frame(width: contextWidth)
-            .sticky()
             .hidden()
             .when(.lg) { v in v.hidden(false) }
         }
@@ -79,13 +80,12 @@ public struct AppShell: View {
       .alignSelf(.center)
       .grow()
     } else {
-      HStack(alignment: .top, spacing: .none) {
+      HStack(spacing: .none) {
         nav()
         panel()
         if let context {
-          context
+          VStack(spacing: .none) { context.grow() }
             .frame(width: contextWidth)
-            .sticky()
             .hidden()
             .when(.lg) { v in v.hidden(false) }
         }
@@ -97,13 +97,13 @@ public struct AppShell: View {
 
   public var body: some View {
     ZStack {
-      VStack(alignment: .center, spacing: .none) {
+      VStack(spacing: .none) {
         columns()
         if let bar {
-          bar.frame(width: .full).sticky(.bottom).when(.lg) { v in v.hidden() }
+          bar.frame(width: .full).when(.lg) { v in v.hidden() }
         }
       }
-      .frame(width: .full, minHeight: .full)
+      .frame(width: .full, maxHeight: .full)
       if drawerOpen {
         // The compact drawer: the sidebar over the screen, a press on the rest closes it. Never in a window from `lg`.
         ZStack {
@@ -112,12 +112,13 @@ public struct AppShell: View {
             .background(.black.opacity(0.4))
             .onPress { drawerOpen = false }
             .label("Close menu")
-          sidebar.frame(width: navWidth).background(.background)
+          VStack(spacing: .none) { sidebar.grow() }.frame(width: navWidth).background(.background)
         }
         .position({ top: "none", bottom: "none", leading: "none", trailing: "none" })
         .zIndex(.floating)
         .when(.lg) { v in v.hidden() }
       }
     }
+    .frame(maxHeight: .full)
   }
 }
