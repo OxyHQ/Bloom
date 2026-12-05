@@ -12,7 +12,7 @@ class BloomPackage : ReactPackage {
     listOf(KeyboardContentModule(context), MemoryPressureModule(context))
   override fun createViewManagers(context: ReactApplicationContext): List<ViewManager<*, *>> =
     listOf<ViewManager<*, *>>(BloomIconManager(), RecordingMeterManager()) +
-      PredictiveBackManagers.create() + AvatarSurfaceManager() +
+      PredictiveBackManagers.create() + AvatarSurfaceManager() + TypingWaveManager() +
       (if (Build.VERSION.SDK_INT >= 31) listOf(ComposerLightManager(), CrossWindowBlurManager(), ProgressiveBlurMaskManager(), ProgressiveSiblingBlurManager(), ReadingContentManager()) else emptyList()) +
       if (Build.VERSION.SDK_INT >= 34) listOf(DrawerBackManager()) else emptyList()
 }

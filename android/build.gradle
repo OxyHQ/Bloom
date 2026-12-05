@@ -15,6 +15,7 @@ android {
   defaultConfig {
     minSdkVersion rootProject.ext.has('minSdkVersion') ? rootProject.ext.minSdkVersion : 24
   }
+  testOptions.unitTests.includeAndroidResources = true
   sourceSets {
     if (lensEngine == null) main.java.srcDir('screen-backdrop')
     main.java.srcDir(predictiveBackEnabled ? 'src/predictive/java' : 'src/legacy/java')
