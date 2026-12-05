@@ -1,7 +1,14 @@
 {
   "name": "@oxy.so/bloom-language",
   "version": "2.15.0",
-  "description": "Bloom's UI language: views as functions, modifiers chained in order, every value a Bloom token. Renders through Bloom's React Native and web components today.",
+  "description": "Bloom's UI language runtime: views as functions, modifiers chained in order, every value a Bloom token. It holds the DOM renderer; its React target, which draws through Bloom's React Native and web components, is the legacy runtime.",
+  "keywords": [
+    "bloom",
+    "bloom-language",
+    "bloomui",
+    "dom",
+    "oxy"
+  ],
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",

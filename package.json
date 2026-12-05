@@ -2,7 +2,7 @@
   "name": "@oxy.so/bloom",
   "version": "24.5.0",
   "packageManager": "bun@1.4.3",
-  "description": "Bloom UI — Oxy ecosystem component library for React Native + Expo + Web",
+  "description": "Legacy React Native runtime of Bloom: the UI kit for React Native + Expo + Web, and the parity oracle of the Bloom compiler. New apps start with the Bloom language.",
   "main": "lib/commonjs/index.js",
   "module": "lib/module/index.js",
   "types": "lib/typescript/commonjs/index.d.ts",
@@ -4252,6 +4252,9 @@
     "!packages/tree-sitter-bloom"
   ],
   "keywords": [
+    "bloom",
+    "bloom-language",
+    "legacy-runtime",
     "react-native",
     "expo",
     "ui",
