@@ -9,7 +9,16 @@
     "bloom-language-compiler.win32-x64-msvc.node",
     "bloomc.win32-x64-msvc.exe"
   ],
-  "description": "The Bloom compiler and CLI for .bloom applications, their web and native renderers, and adapters for existing hosts.",
+  "description": "The Bloom compiler and `bloom` CLI: builds .bloom applications for Android (Jetpack Compose) and the web (DOM). Its React target and adapters for existing hosts are the legacy runtime.",
+  "keywords": [
+    "bloom",
+    "bloom-language",
+    "bloomui",
+    "compiler",
+    "jetpack-compose",
+    "dom",
+    "oxy"
+  ],
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
