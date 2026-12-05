@@ -2310,8 +2310,11 @@ The view follows a swipe toward `direction` and, released past a quarter of the 
 
 ### `keyboardShortcut`
 
+`.keyboardShortcut("k", "command", "textFields")`: a key of a physical keyboard that presses the view. `command` is Cmd on a Mac and Ctrl elsewhere; the modifiers are held exactly; `textFields` lets it fire in a text field, `global` over a modal.
+
 - Category: `interaction`, presses, hovers, gestures and hit testing
 - Parameters: a value; [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional); [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional); [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional); [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional); [shortcutFlag](bloom-language-tokens.mdx#shortcutflag) (optional)
+- Signature: `.keyboardShortcut(key: string, a?: ShortcutFlag, b?: ShortcutFlag, c?: ShortcutFlag, d?: ShortcutFlag, e?: ShortcutFlag)`
 - Taken by: every node (universal)
 - `shortcutFlag` tokens: `'command'`, `'control'`, `'option'`, `'shift'`, `'global'`, `'textFields'`
 - `shortcutFlag` tokens: `'command'`, `'control'`, `'option'`, `'shift'`, `'global'`, `'textFields'`
@@ -4665,7 +4668,7 @@ The children that stay at the top once scrolled to it, by index (React Native's 
 
 ### `restorationKey`
 
-Where its scroll position is kept across visits.
+The key its scroll position is stored under, so Back finds it where it was left.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
