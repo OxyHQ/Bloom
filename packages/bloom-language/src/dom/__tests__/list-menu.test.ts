@@ -201,3 +201,30 @@ describe('Submenu', () => {
     host.remove();
   });
 });
+
+describe('a VirtualList built inside a reactive child', () => {
+  it('does not depend on its own start, so a screen drawn by a member function is built once', async () => {
+    const { $r, m$headerContent, VStack } = await import('../index');
+    let built = 0;
+    const dispose = mount(
+      () =>
+        VStack(
+          $r(() => {
+            built += 1;
+            return m$headerContent(
+              VirtualList(['a', 'b'], ({ item }) => Text(String(item))),
+              Text('Notice'),
+            );
+          }),
+        ),
+      document.body,
+    );
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(built).toBe(1);
+      expect(document.querySelectorAll('.bl-vlist-row')).toHaveLength(2);
+    } finally {
+      dispose();
+    }
+  });
+});
