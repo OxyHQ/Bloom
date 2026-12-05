@@ -1,0 +1,26 @@
+// The pill (one capsule) and the chat's islands (the field in its capsule, the action a circle of its own) one over the other, measured against each other
+// (`scripts/composer-islands-device.mjs`): the same height, the same corner, the same controls at the same distance from the edge.
+struct AddButton: View {
+  let name: String
+  var body: some View {
+    Button(Icon(.add)).style(.subtle).tint(.neutral).shape(.circle).label(name)
+  }
+}
+
+public struct App: View {
+  @State private var pill = ""
+  @State private var chat = ""
+  public var body: some View {
+    VStack(spacing: .lg) {
+      Spacer()
+      Composer(
+        $pill,
+        { layout: "pill", expandOnFocus: true, placeholder: "Pill", leading: AddButton(name: "Add pill"), onMicrophone: { }, microphoneLabel: "Dictate pill" },
+      ).label("pill-box")
+      Composer(
+        $chat,
+        { layout: "chat", placeholder: "Chat", leading: AddButton(name: "Add chat"), onMicrophone: { }, microphoneLabel: "Dictate chat" },
+      ).label("chat-box")
+    }.padding(.horizontal, .md).padding(.bottom, .lg)
+  }
+}

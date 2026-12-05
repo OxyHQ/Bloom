@@ -256,29 +256,49 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
       }
       .bloomPadding(.all, pillInset)
       .bloomGlass()
-      .bloomCorner(.full)
+      .bloomCorner(.xxxl)
       .bloomFrame(minHeight: Double(compactInputHeight))
       .bloomFrame(width: .full)
     } else {
-      HStack(alignment: .bottom, spacing: .xs) {
-        HStack(alignment: .bottom, spacing: .xs) {
-          if let leading = leading {
-            leading
-          }
-          PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1)
-          .bloomGrow()
-          .bloomShrink(.normal)
-          if let extra = trailing {
-            extra
-          }
+      VStack(alignment: .leading, spacing: .xs) {
+        if let outside = outside {
+          outside
         }
-        .bloomPadding(.all, .xs)
-        .bloomGlass()
-        .bloomCorner(.full)
-        .bloomFrame(minHeight: outerDiscEdge)
-        .bloomGrow()
-        .bloomShrink(.normal)
-        PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: outerDiscEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
+        if let recordingRow = recordingRow {
+          recordingRow
+          .bloomPadding(.all, pillInset)
+          .bloomGlass()
+          .bloomCorner(.xxxl)
+          .bloomFrame(minHeight: Double(compactInputHeight))
+          .bloomFrame(width: .full)
+        } else {
+          HStack(alignment: .bottom, spacing: .xs) {
+            VStack(alignment: .leading, spacing: .none) {
+              if let above = above {
+                above
+              }
+              HStack(alignment: .bottom, spacing: .xs) {
+                if let leading = leading {
+                  leading
+                }
+                PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1)
+                .bloomGrow()
+                .bloomShrink(.normal)
+                if let extra = trailing {
+                  extra
+                }
+              }
+            }
+            .bloomPadding(.all, pillInset)
+            .bloomGlass()
+            .bloomCorner(.xxxl)
+            .bloomFrame(minHeight: Double(compactInputHeight))
+            .bloomGrow()
+            .bloomShrink(.normal)
+            PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: islandEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
+          }
+          .bloomFrame(width: .full)
+        }
       }
       .bloomFrame(width: .full)
     }

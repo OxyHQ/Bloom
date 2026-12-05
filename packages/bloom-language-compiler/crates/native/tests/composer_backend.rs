@@ -35,10 +35,12 @@ fn every_circular_control_of_a_bar_has_the_bars_one_edge() {
     let circles = view.matches("shape = ButtonShape.circle").count();
     assert_eq!(circles, 3, "the stop, the microphone and the send: {view}");
     assert_eq!(view.matches("bloomFrame(width = edge, height = edge)").count(), circles, "{view}");
-    // Which edge each layout hands its action: inside the capsule the control, outside it the disc.
+    // Which edge each layout hands its action: inside the capsule the control, and in the islands the circle as high as a pill (`islandEdge`), the
+    // pill's end cap; the islands' capsule is as high as a pill (`compactInputHeight`), as every pill is.
     assert_eq!(view.matches(", controlEdge, onSubmit").count(), 3, "{view}");
-    assert_eq!(view.matches(", outerDiscEdge, onSubmit").count(), 1, "{view}");
-    assert!(view.contains("bloomFrame(minHeight = outerDiscEdge)"), "the capsule is as high as the disc");
+    assert_eq!(view.matches(", islandEdge, onSubmit").count(), 1, "{view}");
+    assert!(!view.contains("outerDiscEdge"), "the islands take the pill's measures, not a disc of their own");
+    assert!(view.contains("bloomFrame(minHeight = (compactInputHeight).toDouble())"), "the islands' capsule is as high as a pill: {view}");
     assert!(
         bar.contains("val outerDiscSize = Math.addExact(controlSize, Math.multiplyExact(2L, capsuleInset))"),
         "{bar}"
@@ -137,8 +139,9 @@ fn the_pill_draws_its_states_in_the_slots_the_options_name() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui");
     let view = std::fs::read_to_string(root.join("PortableComposer.generated.kt")).unwrap();
     // The states are drawn in the card of the pill that expands on focus and in the pill with an accessory, not in the plain pill or the chat bar.
-    assert_eq!(view.matches("val above = above").count(), 2, "{view}");
-    assert_eq!(view.matches("val recordingRow = recordingRow").count(), 2, "{view}");
+    // The islands (the chat layout) have the same states.
+    assert_eq!(view.matches("val above = above").count(), 3, "{view}");
+    assert_eq!(view.matches("val recordingRow = recordingRow").count(), 3, "{view}");
 }
 
 /// With files waiting the action is send, not the microphone: the composer hands the bar whether it holds attachments

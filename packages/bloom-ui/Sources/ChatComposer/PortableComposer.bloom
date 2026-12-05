@@ -177,20 +177,36 @@ public struct PortableComposer: View {
           extra
         }
         PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
-      }.padding(.all, pillInset).corner(.full).glass().frame(width: .full, minHeight: Double(compactInputHeight))
+      }.padding(.all, pillInset).corner(.xxxl).glass().frame(width: .full, minHeight: Double(compactInputHeight))
     } else {
-      HStack(alignment: .bottom, spacing: .xs) {
-        HStack(alignment: .bottom, spacing: .xs) {
-          if let leading = leading {
-            leading
-          }
-          PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1).grow().shrink(.normal)
-          if let extra = trailing {
-            extra
-          }
+      // The islands: the pill taken apart. The field keeps its capsule (as high as a pill, its controls `pillInset` from the edge, the pill's corner) and the action
+      // is a circle of its own of the pill's height; the files, the suggestions and a recording are the pill's too.
+      VStack(alignment: .leading, spacing: .xs) {
+        if let outside = outside {
+          outside
         }
-          .padding(.all, .xs).corner(.full).glass().frame(minHeight: outerDiscEdge).grow().shrink(.normal)
-        PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: outerDiscEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
+        if let recordingRow = recordingRow {
+          recordingRow.padding(.all, pillInset).corner(.xxxl).glass().frame(width: .full, minHeight: Double(compactInputHeight))
+        } else {
+          HStack(alignment: .bottom, spacing: .xs) {
+            VStack(alignment: .leading, spacing: .none) {
+              if let above = above {
+                above
+              }
+              HStack(alignment: .bottom, spacing: .xs) {
+                if let leading = leading {
+                  leading
+                }
+                PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1).grow().shrink(.normal)
+                if let extra = trailing {
+                  extra
+                }
+              }
+            }
+              .padding(.all, pillInset).corner(.xxxl).glass().frame(minHeight: Double(compactInputHeight)).grow().shrink(.normal)
+            PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: islandEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: emptyAction)
+          }.frame(width: .full)
+        }
       }.frame(width: .full)
     }
   }
