@@ -682,9 +682,31 @@ export function m$testID(node: Node, v: Value<string>): BloomElement {
   return e;
 }
 
-/** `.id(k)`: a row's key, which `$each` reads at compile time; on the node, nothing. */
-export function m$id<N extends Node>(node: N, _key: unknown): N {
+/**
+ * `.id(k)`: a row's key, which `$each` reads at compile time; on the node, its id for what finds a row by it
+ * (a list's `.scrollPosition(id:)`).
+ */
+export function m$id<N extends Node>(node: N, key: unknown): N {
+  if (node instanceof HTMLElement && key != null) {
+    const id = isGetter(key as Value<unknown>) ? $v(key as Value<unknown>) : key;
+    if (id != null) node.dataset.blId = String(id);
+  }
   return node;
+}
+
+/**
+ * `.underlay(view)`: a view behind the page, over its whole box, that does not scroll with it (Gemies' ambient
+ * background). The node is wrapped in a box of its own with the view laid under it.
+ */
+export function m$underlay(node: Node, view: Child): BloomElement {
+  const e = element(node);
+  const outer: BloomElement = el('div', 'bl-underlaid');
+  const layer = el('div', 'bl-underlay');
+  layer.setAttribute('aria-hidden', 'true');
+  insert(layer, view);
+  outer.append(layer, e);
+  outer.$control = e;
+  return outer;
 }
 
 /** `.haptics(enabled)`: the web has no haptic to turn off, so the view is the node, and nothing is drawn for it. */
@@ -815,6 +837,69 @@ export const m$headingLevel = /* @__PURE__ */ ownModifier('headingLevel');
 export const m$safeArea = /* @__PURE__ */ ownModifier('safeArea');
 export const m$dismissOnBackdrop = /* @__PURE__ */ ownModifier('dismissOnBackdrop');
 export const m$onDismissed = /* @__PURE__ */ ownModifier('onDismissed');
+// A list's own (`list.ts`).
+export const m$headerContent = /* @__PURE__ */ ownModifier('headerContent');
+export const m$footerContent = /* @__PURE__ */ ownModifier('footerContent');
+export const m$emptyState = /* @__PURE__ */ ownModifier('emptyState');
+export const m$itemKey = /* @__PURE__ */ ownModifier('itemKey');
+export const m$estimatedItemSize = /* @__PURE__ */ ownModifier('estimatedItemSize');
+export const m$onEndReached = /* @__PURE__ */ ownModifier('onEndReached');
+export const m$contentMargins = /* @__PURE__ */ ownModifier('contentMargins');
+export const m$contentGrows = /* @__PURE__ */ ownModifier('contentGrows');
+export const m$itemType = /* @__PURE__ */ ownModifier('itemType');
+export const m$columns = /* @__PURE__ */ ownModifier('columns');
+export const m$itemLayout = /* @__PURE__ */ ownModifier('itemLayout');
+export const m$refreshable = /* @__PURE__ */ ownModifier('refreshable');
+export const m$stickyIndices = /* @__PURE__ */ ownModifier('stickyIndices');
+export const m$restorationKey = /* @__PURE__ */ ownModifier('restorationKey');
+export const m$headerFitsContent = /* @__PURE__ */ ownModifier('headerFitsContent');
+export const m$tuning = /* @__PURE__ */ ownModifier('tuning');
+export const m$screen = /* @__PURE__ */ ownModifier('screen');
+export const m$scrollbar = /* @__PURE__ */ ownModifier('scrollbar');
+export const m$scrollTargetBehavior = /* @__PURE__ */ ownModifier('scrollTargetBehavior');
+export const m$scrollDismissesKeyboard = /* @__PURE__ */ ownModifier('scrollDismissesKeyboard');
+export const m$keyboardTaps = /* @__PURE__ */ ownModifier('keyboardTaps');
+export const m$scrollPosition = /* @__PURE__ */ ownModifier('scrollPosition');
+// The display and chat nodes' own (`display.ts`, `chat.ts`, `markdown.ts`).
+export const m$dot = /* @__PURE__ */ ownModifier('dot');
+export const m$max = /* @__PURE__ */ ownModifier('max');
+export const m$placement = /* @__PURE__ */ ownModifier('placement');
+export const m$selected = /* @__PURE__ */ ownModifier('selected');
+export const m$toggle = /* @__PURE__ */ ownModifier('toggle');
+export const m$onClose = /* @__PURE__ */ ownModifier('onClose');
+export const m$hue = /* @__PURE__ */ ownModifier('hue');
+export const m$media = /* @__PURE__ */ ownModifier('media');
+export const m$secondaryAction = /* @__PURE__ */ ownModifier('secondaryAction');
+export const m$illustration = /* @__PURE__ */ ownModifier('illustration');
+export const m$suggestions = /* @__PURE__ */ ownModifier('suggestions');
+export const m$suggestionsLabel = /* @__PURE__ */ ownModifier('suggestionsLabel');
+export const m$caption = /* @__PURE__ */ ownModifier('caption');
+export const m$verified = /* @__PURE__ */ ownModifier('verified');
+export const m$liveBadge = /* @__PURE__ */ ownModifier('liveBadge');
+export const m$presence = /* @__PURE__ */ ownModifier('presence');
+export const m$cornerRadius = /* @__PURE__ */ ownModifier('cornerRadius');
+export const m$motion = /* @__PURE__ */ ownModifier('motion');
+export const m$mood = /* @__PURE__ */ ownModifier('mood');
+export const m$paused = /* @__PURE__ */ ownModifier('paused');
+export const m$interactive = /* @__PURE__ */ ownModifier('interactive');
+export const m$portrait = /* @__PURE__ */ ownModifier('portrait');
+export const m$groupPosition = /* @__PURE__ */ ownModifier('groupPosition');
+export const m$mediaFit = /* @__PURE__ */ ownModifier('mediaFit');
+export const m$tail = /* @__PURE__ */ ownModifier('tail');
+export const m$metaOverlay = /* @__PURE__ */ ownModifier('metaOverlay');
+export const m$senderTint = /* @__PURE__ */ ownModifier('senderTint');
+export const m$streaming = /* @__PURE__ */ ownModifier('streaming');
+export const m$onLinkPress = /* @__PURE__ */ ownModifier('onLinkPress');
+export const m$codeBlock = /* @__PURE__ */ ownModifier('codeBlock');
+export const m$radius = /* @__PURE__ */ ownModifier('radius');
+export const m$elevation = /* @__PURE__ */ ownModifier('elevation');
+export const m$outline = /* @__PURE__ */ ownModifier('outline');
+export const m$clipped = /* @__PURE__ */ ownModifier('clipped');
+export const m$axis = /* @__PURE__ */ ownModifier('axis');
+export const m$contentFit = /* @__PURE__ */ ownModifier('contentFit');
+export const m$crossFade = /* @__PURE__ */ ownModifier('crossFade');
+export const m$onLoad = /* @__PURE__ */ ownModifier('onLoad');
+export const m$onError = /* @__PURE__ */ ownModifier('onError');
 // A menu's own (`Menu`, `Item`, `Section`).
 export const m$icon = /* @__PURE__ */ ownModifier('icon');
 export const m$iconSize = /* @__PURE__ */ ownModifier('iconSize');

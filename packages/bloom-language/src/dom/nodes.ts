@@ -60,6 +60,14 @@ function runs(e: HTMLElement, parts: readonly Child[]): void {
 function stack(axis: 'v' | 'h', children: readonly Child[]): BloomElement {
   const e: BloomElement = el('div', `bl-${axis}`);
   insert(e, children);
+  // `.axis(.horizontal)`: the stack lays out along the other axis (a stack's own modifier, as in SwiftUI's `Layout`).
+  e.$own = {
+    axis: (v: Value<string>) =>
+      bind(v, (a) => {
+        e.classList.toggle('bl-h', a === 'horizontal');
+        e.classList.toggle('bl-v', a !== 'horizontal');
+      }),
+  };
   return taker(e, 'stack');
 }
 

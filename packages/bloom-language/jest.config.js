@@ -3,8 +3,8 @@ const support = `${__dirname}/src/__tests__/support`;
 module.exports = {
   testEnvironment: 'node',
   transform: {
-    // The colour engine's bundle (`paint-engine.generated.js`) is an ES module.
-    'paint-engine\\.generated\\.js$': [
+    // The colour engine's and the Markdown parsers' bundles (`*.generated.js`) are ES modules.
+    '(paint-engine|markdown-parser)\\.generated\\.js$': [
       'ts-jest',
       { tsconfig: { allowJs: true, module: 'commonjs', esModuleInterop: true, skipLibCheck: true }, diagnostics: false },
     ],

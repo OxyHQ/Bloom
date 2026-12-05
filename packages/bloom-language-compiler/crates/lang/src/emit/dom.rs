@@ -66,12 +66,28 @@ pub(crate) const NODES: &[&str] = &[
     "Menu",
     "Item",
     "Section",
+    "Submenu",
+    "VirtualList",
     // A text field, its secure entry and a search (`text-field.ts`).
     "TextField",
     "Composer",
+    "ChatComposer",
     "TextEditor",
     "SecureField",
     "Search",
+    // The display, chat and Markdown nodes (`display.ts`, `chat.ts`, `markdown.ts`).
+    "Skeleton",
+    "SkeletonGroup",
+    "Badge",
+    "Chip",
+    "EmptyState",
+    "Avatar",
+    "AgentAvatar",
+    "Card",
+    "Image",
+    "Markdown",
+    "MessageBubble",
+    "TypingBubble",
 ];
 
 /// The standard library's views drawn with React alone, by their std file: a DOM view that calls one
@@ -247,6 +263,70 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "focused",
     "editable",
     "onClearText",
+    // The display and chat nodes' own.
+    "dot",
+    "max",
+    "placement",
+    "selected",
+    "toggle",
+    "onClose",
+    "hue",
+    "media",
+    "secondaryAction",
+    "illustration",
+    "suggestions",
+    "suggestionsLabel",
+    "caption",
+    "verified",
+    "liveBadge",
+    "presence",
+    "cornerRadius",
+    "motion",
+    "mood",
+    "paused",
+    "interactive",
+    "portrait",
+    "groupPosition",
+    "mediaFit",
+    "tail",
+    "metaOverlay",
+    "senderTint",
+    "streaming",
+    "onLinkPress",
+    "codeBlock",
+    "radius",
+    "elevation",
+    "outline",
+    "clipped",
+    "axis",
+    "contentFit",
+    "crossFade",
+    "onLoad",
+    "onError",
+    // A list's own, and the view behind a page.
+    "headerContent",
+    "footerContent",
+    "emptyState",
+    "itemKey",
+    "estimatedItemSize",
+    "onEndReached",
+    "contentMargins",
+    "contentGrows",
+    "itemType",
+    "columns",
+    "itemLayout",
+    "refreshable",
+    "stickyIndices",
+    "restorationKey",
+    "headerFitsContent",
+    "tuning",
+    "screen",
+    "scrollbar",
+    "scrollTargetBehavior",
+    "scrollDismissesKeyboard",
+    "keyboardTaps",
+    "scrollPosition",
+    "underlay",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",
@@ -1451,8 +1531,8 @@ impl Emitter<'_> {
                 return Some(self.dom_unsupported(call.callee.span, format!("{what} (a lazy view's)")));
             }
             CallRes::Node(ctor) => {
-                if ctor == "Composer"
-                    && let Err(reason) = crate::portable_composer::option_fields(call, false, false)
+                if matches!(ctor, "Composer" | "ChatComposer")
+                    && let Err(reason) = crate::portable_composer::option_fields(call, ctor == "ChatComposer", false)
                 {
                     return Some(self.dom_unsupported(call.callee.span, reason));
                 }
@@ -1464,6 +1544,7 @@ impl Emitter<'_> {
                 let rest_at = signature.iter().position(|p| p.starts_with("..."));
                 if let Some(trailing) = &call.trailing
                     && self.ck.row_closures.contains_key(&trailing.span)
+                    && ctor != "VirtualList"
                 {
                     return Some(
                         self.dom_unsupported(call.callee.span, format!("`{ctor}` with a row closure")),
@@ -1524,6 +1605,11 @@ impl Emitter<'_> {
                     values.push(if spread { value.wrap("...", "") } else { value });
                 }
                 if let Some(trailing) = &call.trailing {
+                    // A list's row closure (`VirtualList(rows) { row in … }`) is the closure the runtime calls
+                    // with each row's `{ item, index }`, as the React path's list is given it.
+                    if ctor == "VirtualList" && self.ck.row_closures.contains_key(&trailing.span) {
+                        values.push(self.closure(trailing));
+                    } else {
                     match &provided {
                         Some(entries) => {
                             let (prelude, kids) = self
@@ -1535,6 +1621,7 @@ impl Emitter<'_> {
                             values.push(out);
                         }
                         None => values.extend(self.dom_children(&trailing.body)),
+                    }
                     }
                 }
                 let mut out = Frag::at(call.callee.span, name);

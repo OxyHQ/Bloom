@@ -251,14 +251,14 @@ fn what_the_runtime_does_not_draw_is_an_error_naming_it() {
             ("Package.bloom", MANIFEST),
             (
                 "Sources/Settings/Chart.bloom",
-                "public struct Chart: View {\n  var body: some View {\n    Avatar(\"a.png\")\n  }\n}\n",
+                "public struct Chart: View {\n  var body: some View {\n    AvatarGroup([])\n  }\n}\n",
             ),
         ],
     );
     let out = build(&root, "Sources/Settings/Chart.bloom", &dom());
     let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
-    assert!(out.diagnostics[0].message.contains("`Avatar`"), "{}", out.diagnostics[0].message);
+    assert!(out.diagnostics[0].message.contains("`AvatarGroup`"), "{}", out.diagnostics[0].message);
     // The same module for React compiles.
     let react = build(&root, "Sources/Settings/Chart.bloom", &Options::default());
     assert!(react.diagnostics.is_empty(), "{:#?}", react.diagnostics);
@@ -1039,8 +1039,9 @@ fn a_menu_draws_its_rows() {
     assert!(js.contains("from \"@oxy.so/bloom-language/dom/glyphs\";"), "{js}");
     assert!(!js.contains("@oxy.so/bloom/icons") && !js.contains("\"react"), "{js}");
 
+    // A submenu is a row that opens its own rows (`Submenu`), one level deep.
     let root = package(
-        "menu_unsupported",
+        "menu_submenu",
         &[
             ("Package.bloom", MANIFEST),
             (
@@ -1059,9 +1060,8 @@ fn a_menu_draws_its_rows() {
         ],
     );
     let out = build(&root, "Sources/Settings/More.bloom", &dom());
-    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
-    assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
-    assert!(out.diagnostics[0].message.contains("`Submenu`"), "{}", out.diagnostics[0].message);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("Submenu(\"Share\", Item(\"Copy link\"))"), "{}", out.code);
 }
 
 /// `if let` in a body (the bench's Unwrapped screen): each unwrapped value a computation made
@@ -1327,4 +1327,54 @@ fn haptics_is_a_modifier_the_web_has_nothing_to_draw_for() {
     let out = build(&root, "Sources/Settings/Quiet.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
     assert!(out.code.contains("m$haptics"), "{}", out.code);
+}
+
+/// The display and chat nodes are the DOM runtime's: a view that draws each compiles with no B0960 and
+/// calls the runtime's function with the arguments the program wrote (a record stays a record).
+#[test]
+fn the_display_and_chat_nodes_are_drawn() {
+    let source = r#"public struct Gallery: View {
+      @State var on = false
+      var body: some View {
+        VStack {
+          Avatar("", { name: "Nate" }).size(.lg).verified()
+          AgentAvatar({ preset: "blue_beret" }).size(.xl).label("Alia")
+          Badge("3").tint(.success).size(.sm)
+          Badge(120).max(99)
+          Chip("Swift").toggle($on).style(.outline)
+          Skeleton("circle").frame(width: "4xl", height: "4xl")
+          SkeletonGroup { Skeleton("text") }
+          EmptyState("No messages").icon(.chat3).description("Say hello")
+          Card { Text("in a card") }.style(.outline).axis(.horizontal)
+          Image("data:image/png;base64,AAAA", "Mark").contentFit(.contain)
+          MessageBubble("incoming", "hello").groupPosition(.last)
+          MessageBubble("outgoing", Markdown("**hi**").streaming())
+          TypingBubble().label("Typing")
+        }
+      }
+    }"#;
+    let root = package("gallery", &[("Package.bloom", MANIFEST), ("Sources/Settings/Gallery.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Gallery.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in [
+        "Avatar(",
+        "AgentAvatar(",
+        "Badge(",
+        "Chip(",
+        "Skeleton(",
+        "SkeletonGroup(",
+        "EmptyState(",
+        "Card(",
+        "Image(",
+        "MessageBubble(",
+        "TypingBubble(",
+        "Markdown(",
+        "m$groupPosition(",
+        "m$streaming(",
+        "m$toggle(",
+        "m$axis(",
+    ] {
+        assert!(out.code.contains(call), "no `{call}` in:\n{}", out.code);
+    }
+    assert!(out.code.contains("{ name: \"Nate\" }") && out.code.contains("{ preset: \"blue_beret\" }"), "{}", out.code);
 }

@@ -23,25 +23,25 @@ Cost: S a day or less, M a few days, L about a week, XL more than that.
 | `Button` | 76 | shared | pill shapes of the sidebar (below) | S | not measured |
 | `Text`, `Muted` and the typography | 120 | shared | the web's display face (`Create your Gemies`): fonts the app declares and packs | M | not measured |
 | `TextFieldInput`, `Textarea` | 24 | shared (`TextField`, `TextEditor`) | focus in a bottom toolbar was broken on Android (fixed) | done | checked on a device |
-| `AgentAvatar`, `AvatarCharacter` | 29 | Kotlin only | DOM node | M | not measured |
+| `AgentAvatar`, `AvatarCharacter` | 29 | shared (the preset's still portrait; DOM 2026-12-05) | the live character on both | M | not measured |
 | `Dialog` | 14 | shared (DOM `Dialog`, Kotlin host) | none known | S | not measured |
-| `Badge`, `Chip`, `ChipRow` | 28 | Kotlin only | DOM nodes | S | not measured |
-| `EmptyState` | 11 | Kotlin only | DOM node | S | not measured |
+| `Badge`, `Chip`, `ChipRow` | 28 | `Badge`, `Chip` shared (DOM 2026-12-05) | `ChipRow` | S | not measured |
+| `EmptyState` | 11 | shared (DOM 2026-12-05) | `.suggestions` on both | S | not measured |
 | `TopToolbar` | 11 | shared (chrome modifiers) | edge to edge behind the status bar on pushed screens (below) | M | not measured |
 | `Switch`, `Checkbox` | 15 | `Toggle` and `Checkbox` shared (2026-12-05) | none | S | not measured |
-| `Card`, `CardHeader`, `CardBody` | 26 | Kotlin only | DOM node; the web's rounded content card is the reveal drawer's | M | **drawer card measured** |
+| `Card`, `CardHeader`, `CardBody` | 26 | `Card` shared (DOM 2026-12-05) | `CardHeader`, `CardBody`; the web's rounded content card is the reveal drawer's | M | **drawer card measured** |
 | `DropdownMenu*`, `Item` | 41 | shared (`Menu`, `Item`) | none known | S | not measured |
 | `ListItem`, `Item`, `GroupedSection*` | 30 | shared | none known | S | not measured |
 | `SegmentedControl*`, `Tabs` | 12 | `Tabs` shared (DOM bar drawn 2026-12-05) | none known | S | not measured |
 | `Search` | 5 | shared | the sidebar's search pill | S | not measured |
 | `ConversationSidebar` / `Sidebar` (menu) | 7 | React only; the native app imitates it in `.bloom` | a language node on Kotlin (`conversationSidebar` is in the spec, no emitter); the three pills; icons `plug`, `store`, `shield`, `file-text`, `headset`, `login` | L | **menu measured** |
 | `AiChatShell` (the reveal drawer) | 5 | shared spec; Kotlin and the DOM draw it | the DOM's `drawer: reveal` | M | **measured**, below |
-| `AiChat*` (bubbles, thread, composer) | 20 | Kotlin: `MessageBubble`, `TypingBubble`, `Markdown`, `ChatEmptyState`, `PortableComposer`; DOM: `Composer` | DOM nodes for bubbles and markdown | L | not measured |
-| `Avatar`, `AvatarGroup` | 3 | Kotlin only | DOM node | S | not measured |
-| `Skeleton`, `SkeletonGroup` | 5 | Kotlin only | DOM node | S | not measured |
+| `AiChat*` (bubbles, thread, composer) | 20 | shared: `MessageBubble`, `TypingBubble`, `Markdown`, `Composer`/`ChatComposer` (DOM 2026-12-05); Kotlin only: `ChatEmptyState` | the three `AiChat*` message nodes | L | not measured |
+| `Avatar`, `AvatarGroup` | 3 | `Avatar` shared (DOM 2026-12-05) | `AvatarGroup` on the DOM | S | not measured |
+| `Skeleton`, `SkeletonGroup` | 5 | shared (DOM 2026-12-05) | none known | S | not measured |
 | `Select`, `Field`, `Admonition` | 13 | shared | none known | S | not measured |
 | `VirtualList` / `List`, `ResponsiveGrid` | 8 | Kotlin; the DOM draws a scroll | DOM list | M | not measured |
-| `Markdown` / `ReplyMarkdown` | 6 | Kotlin only | DOM node | M | not measured |
+| `Markdown` / `ReplyMarkdown` | 6 | `Markdown` shared (DOM 2026-12-05, the React parsers) | highlighted code on both | M | not measured |
 | `RecordView`, `Store`, `ActionView` (`bloom-data`) | 19 | React only | out of this document's scope: data, not drawing | XL | n/a |
 
 ## Target: the design's own screens (Codex session, with fixtures)

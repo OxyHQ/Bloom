@@ -67,6 +67,21 @@ export function bindClass(
   });
 }
 
+/**
+ * One class of a family (`bl-badge-` + a style), swapped as the value changes: its default is set now, so a
+ * node's own chain replaces it rather than adding to it.
+ */
+export function variant(e: Element, prefix: string, initial: string): (v: Value<string | null | undefined>) => void {
+  let current = `${prefix}${initial}`;
+  e.classList.add(current);
+  return (value) =>
+    bind(value, (v) => {
+      e.classList.remove(current);
+      current = `${prefix}${v ?? initial}`;
+      e.classList.add(current);
+    });
+}
+
 function isRegion(child: unknown): child is Region {
   return typeof child === 'object' && child !== null && '$region' in child;
 }
