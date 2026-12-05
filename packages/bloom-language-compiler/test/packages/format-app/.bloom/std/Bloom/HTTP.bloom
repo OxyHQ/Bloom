@@ -8,6 +8,20 @@
 // failure, a timeout or a cancellation throws the platform's error. In `.task { }`,
 // pass `cancellation: Task.signal`: leaving the view cancels the request.
 //
+// A bearer that expires does not belong in `headers`: an authorizer is asked for the `Authorization`
+// value of every request, and `whenUnauthorized` is asked to refresh it when the server answers 401:
+//
+//     let api = HTTPClient(baseURL: base)
+//       .authorizing { request in await session.authorization() }
+//       .whenUnauthorized { await session.refresh(reason: "response-401") }
+//
+// An authorizer that answers `none` leaves the request as the client's headers have it; one that answers a value
+// replaces the client's `Authorization` header (the stale one is what it is for). On a 401, `whenUnauthorized`
+// runs once: when it answers `true` the request is sent again with the authorizer asked anew, and whatever that
+// answers (a second 401 too) is the result; when it answers `false`, the 401 is the `HTTPError`. `send` and
+// `stream` retry (a 401 `stream` has delivered no chunk); `upload` takes the authorizer but never retries,
+// since its body is a file already sent.
+//
 // A response read as it arrives (a model's answer, server-sent events) is `stream` and
 // `streamLines`: each chunk, or each line, reaches a closure while the request is open, and the
 // call returns when the body ends:
@@ -88,6 +102,14 @@ private func verb(_ method: HTTPMethod) -> String {
   }
 }
 
+/// What an authorizer is told about the request it authorizes.
+public struct HTTPRequestInfo: Equatable {
+  /// The verb: "GET", "POST"…
+  public let method: String
+  /// The whole URL, its query included.
+  public let url: URL
+}
+
 /// A response: its status, headers (lower-cased names) and body.
 public struct HTTPResponse: Equatable {
   public let status: Int
@@ -129,23 +151,63 @@ extension HTTPResponse {
   public func decode<T>(_ codec: Codec<T>) throws -> T { try JSON.decode(codec, from: self.text) }
 }
 
-/// A client for one server: its base URL, the headers every request sends and a timeout.
+/// What authorizes a client's requests: the authorizer asked for each one and the hook asked on a 401. A class, so that
+/// two clients are equal (`Equatable`) when they share the very same one, as a closure has no equality of its own.
+public final class HTTPAuthorization {
+  /// Asked before every request (a retry too) for its `Authorization` value ("Bearer …"): `none` leaves the request as the client's headers have it.
+  public let authorizer: ((HTTPRequestInfo) async -> String?)?
+  /// Asked once when a response is 401, to refresh what `authorizer` reads: `true` sends the request again, `false` is the 401.
+  public let onUnauthorized: (() async -> Bool)?
+
+  public init(authorizer: ((HTTPRequestInfo) async -> String?)? = none, onUnauthorized: (() async -> Bool)? = none) {
+    self.authorizer = authorizer
+    self.onUnauthorized = onUnauthorized
+  }
+}
+
+/// A client for one server: its base URL, the headers every request sends, a timeout, and optionally what
+/// authorizes each request (`.authorizing`, `.whenUnauthorized`: see the top of this file).
 public struct HTTPClient: Equatable {
   public let baseURL: URL
   public var headers: [String: String] = [:]
   /// Each request's timeout, in seconds (`timeout(_:)` sets it from a `Duration`).
   public var timeoutSeconds: Double = 30.0
+  /// What authorizes each request, when something does.
+  public var authorization: HTTPAuthorization? = none
 }
 
 extension HTTPClient {
   /// The client with one more header on every request.
   public func adding(header name: String, value: String) -> HTTPClient {
-    HTTPClient(baseURL: self.baseURL, headers: self.headers.setting(name, value), timeoutSeconds: self.timeoutSeconds)
+    HTTPClient(baseURL: self.baseURL, headers: self.headers.setting(name, value), timeoutSeconds: self.timeoutSeconds, authorization: self.authorization)
   }
 
   /// The client with this timeout per request.
   public func timeout(_ duration: Duration) -> HTTPClient {
-    HTTPClient(baseURL: self.baseURL, headers: self.headers, timeoutSeconds: duration.seconds)
+    HTTPClient(baseURL: self.baseURL, headers: self.headers, timeoutSeconds: duration.seconds, authorization: self.authorization)
+  }
+
+  /// The client whose every request asks `authorizer` for its `Authorization` value (a session's current access token):
+  /// `none` sends the request with the client's headers as they are.
+  public func authorizing(_ authorizer: (HTTPRequestInfo) async -> String?) -> HTTPClient {
+    HTTPClient(baseURL: self.baseURL, headers: self.headers, timeoutSeconds: self.timeoutSeconds, authorization: HTTPAuthorization(authorizer: authorizer, onUnauthorized: self.authorization?.onUnauthorized))
+  }
+
+  /// The client that, on a 401, asks `refresh` once (a session refreshing its token) and, when it answers `true`, sends the
+  /// request again with the authorizer asked anew. `false` leaves the 401 as the `HTTPError`.
+  public func whenUnauthorized(_ refresh: () async -> Bool) -> HTTPClient {
+    HTTPClient(baseURL: self.baseURL, headers: self.headers, timeoutSeconds: self.timeoutSeconds, authorization: HTTPAuthorization(authorizer: self.authorization?.authorizer, onUnauthorized: refresh))
+  }
+
+  /// The headers a request goes with: the client's, and the authorizer's `Authorization` over them.
+  private func authorizedHeaders(_ method: String, _ target: URL, _ base: [String: String]) async -> [String: String] {
+    guard let authorize = self.authorization?.authorizer else { return base }
+    let answer = await authorize(HTTPRequestInfo(method: method, url: target))
+    guard let value = answer else { return base }
+    let kept = base.entries.reduce([String: String]()) { out, e in
+      e.0.lowercased() == "authorization" ? out : out.setting(e.0, e.1)
+    }
+    return kept.setting("authorization", value)
   }
 
   /// The URL of `path` (relative to `baseURL`) with `query`.
@@ -162,9 +224,14 @@ extension HTTPClient {
     cancellation: TaskSignal? = none,
   ) async throws -> HTTPResponse {
     let target = self.url(path, query: query)
-    let headers = body == none ? self.headers : self.headers.setting("content-type", "application/json")
+    let base = body == none ? self.headers : self.headers.setting("content-type", "application/json")
     let text = body.map { stringifyJSON($0, 0) }
-    let reply = try await request(verb(method), target.absoluteString, headers, text, cancellation, self.timeoutSeconds * 1000.0)
+    var reply = try await request(verb(method), target.absoluteString, await self.authorizedHeaders(verb(method), target, base), text, cancellation, self.timeoutSeconds * 1000.0)
+    if reply.status == 401, let refresh = self.authorization?.onUnauthorized {
+      if await refresh() {
+        reply = try await request(verb(method), target.absoluteString, await self.authorizedHeaders(verb(method), target, base), text, cancellation, self.timeoutSeconds * 1000.0)
+      }
+    }
     let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
     if !response.isSuccess {
       throw HTTPError(
@@ -191,9 +258,15 @@ extension HTTPClient {
     onChunk: (String) -> Void,
   ) async throws -> HTTPResponse {
     let target = self.url(path, query: query)
-    let headers = body == none ? self.headers : self.headers.setting("content-type", "application/json")
+    let base = body == none ? self.headers : self.headers.setting("content-type", "application/json")
     let text = body.map { stringifyJSON($0, 0) }
-    let reply = try await requestStream(verb(method), target.absoluteString, headers, text, cancellation, self.timeoutSeconds * 1000.0, onChunk)
+    var reply = try await requestStream(verb(method), target.absoluteString, await self.authorizedHeaders(verb(method), target, base), text, cancellation, self.timeoutSeconds * 1000.0, onChunk)
+    // A 401 has delivered no chunk (its body is read whole), so the request can go again.
+    if reply.status == 401, let refresh = self.authorization?.onUnauthorized {
+      if await refresh() {
+        reply = try await requestStream(verb(method), target.absoluteString, await self.authorizedHeaders(verb(method), target, base), text, cancellation, self.timeoutSeconds * 1000.0, onChunk)
+      }
+    }
     let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
     if !response.isSuccess {
       throw HTTPError(
@@ -224,7 +297,7 @@ extension HTTPClient {
   ) async throws -> HTTPResponse {
     let target = self.url(path, query: query)
     let report = onProgress ?? { share in }
-    let reply = try await requestUpload(verb(method), target.absoluteString, self.headers, fields, field, file.absoluteString, name, mimeType ?? "application/octet-stream", cancellation, self.timeoutSeconds * 1000.0, report)
+    let reply = try await requestUpload(verb(method), target.absoluteString, await self.authorizedHeaders(verb(method), target, self.headers), fields, field, file.absoluteString, name, mimeType ?? "application/octet-stream", cancellation, self.timeoutSeconds * 1000.0, report)
     let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
     if !response.isSuccess {
       throw HTTPError(
