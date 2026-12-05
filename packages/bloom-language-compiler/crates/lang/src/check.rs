@@ -824,6 +824,8 @@ pub struct Checker<'o> {
     ts_namespaces: HashMap<String, Rc<ts::TsFile>>,
     /// The view being checked.
     view: Option<usize>,
+    /// The names of the view's `public func`s, its handle: a parent calls them from a handler, so they are no render functions.
+    handle_fns: HashSet<String>,
     /// The `async let`s not yet awaited: whether the call throws, and the scope depth.
     pending: HashMap<LocalId, (bool, usize)>,
     /// The outermost call of a view member's value may be a hook.
@@ -1077,6 +1079,7 @@ impl<'o> Checker<'o> {
             assoc_bounds: HashMap::default(),
             ts_namespaces: HashMap::default(),
             view: None,
+            handle_fns: HashSet::default(),
             pending: HashMap::default(),
             hook_allowed: false,
             modifier_decls: HashMap::default(),
@@ -4096,7 +4099,10 @@ impl<'o> Checker<'o> {
             task: false,
             // A view's own function that returns something (`func panelContent() -> some View`, `func lookup() -> ApiAgent?`) is read where the body
             // calls it: what it reads of an `@Observable` model subscribes the view, as its body's reads do. One that returns nothing is a handler.
-            render: self.view.is_some() && !f.is_async && !matches!(self.resolve(&fn_ty.ret), Ty::Unit),
+            render: self.view.is_some()
+                && !f.is_async
+                && !self.handle_fns.contains(&f.name.name)
+                && !matches!(self.resolve(&fn_ty.ret), Ty::Unit),
             spawn: false,
             cleanup: false,
             throws: false,
@@ -4613,6 +4619,21 @@ impl<'o> Checker<'o> {
     }
 
     fn view_decl_in_scope(&mut self, index: usize, v: &ViewDecl) {
+        self.handle_fns = v
+            .surface
+            .as_deref()
+            .map(|surface| {
+                surface
+                    .members
+                    .iter()
+                    .filter(|m| m.visibility == Visibility::Public && !m.modifiers.is_static)
+                    .filter_map(|m| match &m.kind {
+                        TypeMemberKind::Func(f) => Some(f.name.name.clone()),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         self.push();
         self.frames.push(Frame {
             ret: Ty::View(None),
