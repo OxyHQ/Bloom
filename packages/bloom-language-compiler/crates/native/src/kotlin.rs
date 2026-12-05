@@ -604,6 +604,7 @@ const NODES: &[&str] = &[
     "ActionBar",
     "Action",
     "NavigationStack",
+    "NavigationLink",
     "Divider",
     "Tabs",
     "TabItem",
@@ -9135,6 +9136,11 @@ impl<'a> Emitter<'a> {
             ("Button", Some(c)) => {
                 args.push(format!("onPress = {}", self.closure(c)));
                 format!("{p}Button({})\n", args.join(", "))
+            }
+            // `NavigationLink(route) { content }`: the runtime's pressable that pushes the route.
+            ("NavigationLink", Some(c)) => {
+                let content = self.view_closure(c, indent);
+                format!("{p}NavigationLink({}) {content}\n", args.join(", "))
             }
             ("NavigationStack", Some(c)) => {
                 let content = self.view_closure(c, indent);

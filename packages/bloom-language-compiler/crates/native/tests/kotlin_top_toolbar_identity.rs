@@ -26,7 +26,8 @@ fn a_top_toolbar_draws_the_title_visual_stacked_over_a_capsule() {
         "Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth()",
         // The title as one button: 44 dp at least each way, the toolbar's own press (a small scale, dimmed), a button role.
         "sizeIn(minWidth = 44.dp, minHeight = 44.dp)",
-        "if (pressed) 0.96f else 1f",
+        "if (down) 0.96f else 1f",
+        ".pressedLook { pressed }",
         // The capsule rises over the visual's foot by an eighth of the visual's height, 12 dp at most.
         "minOf(12.dp,",
         // A stacked identity hangs from the row's top and is not held to the row's height.
