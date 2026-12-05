@@ -11,6 +11,8 @@ import { Icon, type BloomElement } from './nodes';
 import { $v, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
 function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
   e.$own = { ...e.$own, ...handlers };
   return e;

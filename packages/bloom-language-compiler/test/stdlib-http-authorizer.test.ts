@@ -10,7 +10,11 @@ import type { AddressInfo } from 'node:net';
 
 // Required, not imported: see bloom.cost.test.tsx.
 const m = require('./packages/format-app/Sources/App/HttpAuth.bloom') as {
-  AuthSession$$init: (token: string, renewed: string, refreshes: boolean) => {
+  AuthSession$$init: (
+    token: string,
+    renewed: string,
+    refreshes: boolean,
+  ) => {
     token: string;
     delay: number;
     refreshed: number;
