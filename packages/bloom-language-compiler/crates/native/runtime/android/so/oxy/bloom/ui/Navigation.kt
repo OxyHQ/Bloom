@@ -412,6 +412,12 @@ private fun Layer(shown: () -> Boolean, content: @Composable () -> Unit) {
 internal val LocalOwnScreen = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
 
 /**
+ * Whether the screen in scope draws its content under the status bar, because its top toolbar floats over it:
+ * the stack's [Screen] then leaves the status bar's inset to [ScreenChrome], which keeps the first row clear of it.
+ */
+internal val LocalScreenEdge = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/**
  * Whether a tab page's screen draws its own bar in place of the app's (`.replacesBottomBar()`, set
  * by its [ScreenChrome]): the page then keeps no room for the bar, and the bar is not drawn while
  * the page is in front.
@@ -425,9 +431,11 @@ internal val LocalBarReplaced = staticCompositionLocalOf<androidx.compose.runtim
 @Composable
 private fun Screen(content: @Composable () -> Unit) {
   val own = remember { mutableStateOf(false) }
+  val edge = remember { mutableStateOf(false) }
   val top = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-  Box(Modifier.fillMaxSize().then(if (own.value) Modifier else Modifier.windowInsetsPadding(top))) {
-    CompositionLocalProvider(LocalOwnScreen provides own) { content() }
+  val sides = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
+  Box(Modifier.fillMaxSize().then(if (own.value) Modifier else Modifier.windowInsetsPadding(if (edge.value) sides else top))) {
+    CompositionLocalProvider(LocalOwnScreen provides own, LocalScreenEdge provides edge) { content() }
   }
 }
 

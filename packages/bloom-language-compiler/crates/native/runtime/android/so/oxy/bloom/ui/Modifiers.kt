@@ -603,7 +603,7 @@ object Environment {
       val safe = safeArea
       val chrome = LocalChromeInsets.current
       return SafeAreaPoints(
-        top = safe.top + chrome.top.value.toDouble(),
+        top = safe.top + (chrome.top - chrome.status).value.toDouble(),
         leading = safe.leading,
         // The bar's footprint already holds the navigation bar's inset.
         bottom = maxOf(safe.bottom, chrome.bottom.value.toDouble()),
