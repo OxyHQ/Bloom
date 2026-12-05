@@ -2696,12 +2696,30 @@ impl<'a> Emitter<'a> {
             let mut body = self.class_body(name, &members, 1);
             if self.routable(name) {
                 // `Routable`: the case's path, `/settings` (the router's table, `navigation.rs`).
-                body.push_str(
-                    "  override val routeSegments: List<String> get() = listOf(routeSegment(name))\n",
-                );
-                // The way back, for a deep link: the case whose name is the path's one segment.
+                // A case with `@route("/settings/privacy")` is served under that path (literal segments: a case with no values has no parameter).
+                let written: Vec<String> = e
+                    .variants
+                    .iter()
+                    .filter_map(|v| {
+                        let text = self.route_text(v)?;
+                        let pattern = bloom_lang::route::parse(&text).ok()?;
+                        let list: Vec<String> = pattern.segments.iter().map(|s| format!("{:?}", s.prefix)).collect();
+                        Some(format!("      {} -> listOf({})\n", entry_name(&v.name.name), list.join(", ")))
+                    })
+                    .collect();
+                if written.is_empty() {
+                    body.push_str(
+                        "  override val routeSegments: List<String> get() = listOf(routeSegment(name))\n",
+                    );
+                } else {
+                    body.push_str(&format!(
+                        "  override val routeSegments: List<String> get() = when (this) {{\n{}      else -> listOf(routeSegment(name))\n    }}\n",
+                        written.concat()
+                    ));
+                }
+                // The way back, for a deep link: the case whose path is the link's.
                 body.push_str("  override val routeTable: RouteTable? get() = Companion\n\n");
-                body.push_str("  companion object : RouteTable {\n    override fun route(segments: List<String>): Any? =\n      if (segments.size == 1) entries.firstOrNull { routeSegment(it.name) == segments[0] } else null\n  }\n");
+                body.push_str("  companion object : RouteTable {\n    override fun route(segments: List<String>): Any? =\n      entries.firstOrNull { it.routeSegments == segments }\n  }\n");
             }
             let _ = write!(out, "{vis}enum class {name}{ctor}{supers} {{\n  {}", cases.join(", "));
             if body.is_empty() {
@@ -2730,24 +2748,44 @@ impl<'a> Emitter<'a> {
         for v in &e.variants {
             let class = case_class(&v.name.name);
             // `Routable`: the case's path, its name then its values (`/post/42`), as the router's
-            // table writes it (`navigation.rs`).
+            // table writes it (`navigation.rs`), or its `@route` pattern (`/@:handle`: a literal prefix and a value).
             // An Optional last value that is `none` is left off the path (`/search`).
             let optional_last = v.payload.last().is_some_and(|p| matches!(p.ty.kind, TypeKind::Optional(_)));
-            let route = |fields: &[String]| {
-                let mut segments = vec![format!("{:?}", route_segment(&v.name.name))];
-                let required = if optional_last { fields.len() - 1 } else { fields.len() };
-                segments.extend(fields[..required].iter().map(|f| format!("{f}.toString()")));
-                let list = format!("listOf({})", segments.join(", "));
-                let list = if optional_last {
-                    format!("{list} + listOfNotNull({}?.toString())", fields[required])
-                } else {
-                    list
-                };
+            let route = |me: &mut Self, fields: &[String]| {
+                let (pattern, _) = me.route_pattern(v);
+                let labels: Vec<String> = v
+                    .payload
+                    .iter()
+                    .map(|p| p.name.as_ref().map(|n| n.name.clone()).unwrap_or_default())
+                    .collect();
+                let mut segments = Vec::new();
+                let mut tail = String::new();
+                for (i, seg) in pattern.segments.iter().enumerate() {
+                    match &seg.param {
+                        None => segments.push(format!("{:?}", seg.prefix)),
+                        Some(param) => {
+                            let at = labels.iter().position(|l| l == param).unwrap_or(0);
+                            let field = &fields[at];
+                            let payload = &v.payload[at];
+                            let prefix = seg.prefix.replace('$', "\\$");
+                            let optional = optional_last && at + 1 == fields.len() && i + 1 == pattern.segments.len();
+                            if optional {
+                                tail = format!(
+                                    " + listOfNotNull({field}?.let {{ \"{prefix}${{{}}}\" }})",
+                                    me.segment_text("it", &payload.ty)
+                                );
+                            } else {
+                                segments.push(format!("\"{prefix}${{{}}}\"", me.segment_text(field, &payload.ty)));
+                            }
+                        }
+                    }
+                }
+                let list = format!("listOf({}){tail}", segments.join(", "));
                 format!(" {{ override val routeSegments: List<String> get() = {list} }}")
             };
             let routable = self.routable(name);
             if v.payload.is_empty() {
-                let body = if routable { route(&[]) } else { String::new() };
+                let body = if routable { route(self, &[]) } else { String::new() };
                 let _ = writeln!(out, "  data object {class} : {name}{nothing}{body}");
             } else {
                 let fields: Vec<String> = v
@@ -2765,7 +2803,7 @@ impl<'a> Emitter<'a> {
                     .enumerate()
                     .map(|(i, p)| kw(&p.name.as_ref().map(|n| n.name.clone()).unwrap_or(format!("_{i}"))))
                     .collect();
-                let body = if routable { route(&names) } else { String::new() };
+                let body = if routable { route(self, &names) } else { String::new() };
                 let _ = writeln!(
                     out,
                     "  data class {class}{generics}({}) : {name}{generics}{body}",
@@ -2790,63 +2828,168 @@ impl<'a> Emitter<'a> {
         out
     }
 
+    /// A case's `@route("…")` text, when it has one (a plain string literal).
+    fn route_text(&self, v: &Variant) -> Option<String> {
+        match &v.route.as_ref()?.kind {
+            ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => {
+                Some(parts.iter().map(|p| if let StrPart::Text(t) = p { t.as_str() } else { "" }).collect())
+            }
+            _ => None,
+        }
+    }
+
+    /// A case's path: its `@route` pattern, else its name then its values (`/post/:id`). The second is whether it was written.
+    fn route_pattern(&self, v: &Variant) -> (bloom_lang::route::Pattern, bool) {
+        if let Some(text) = self.route_text(v)
+            && let Ok(pattern) = bloom_lang::route::parse(&text)
+        {
+            return (pattern, true);
+        }
+        let mut segments = vec![bloom_lang::route::Segment { prefix: route_segment(&v.name.name), param: None }];
+        for (i, p) in v.payload.iter().enumerate() {
+            let label = p.name.as_ref().map(|n| n.name.clone()).unwrap_or(format!("_{i}"));
+            segments.push(bloom_lang::route::Segment { prefix: String::new(), param: Some(label) });
+        }
+        (bloom_lang::route::Pattern { segments }, false)
+    }
+
+    /// Whether `ty` (Kotlin, without its `?`) is an enum of the program with raw values: a path segment holds its raw value.
+    fn is_raw_enum(&self, ty: &str) -> bool {
+        self.file.checked.defs.iter().any(|d| {
+            d.name == ty
+                && matches!(&d.kind, bloom_lang::backend::DefKind::Enum(vs) if vs.first().is_some_and(|v| v.raw.is_some()))
+        })
+    }
+
+    /// A value as the text of a path segment: itself for text, its `toString()` for a number or `Bool`, its raw value for an enum.
+    fn segment_text(&mut self, expr: &str, ty: &TypeExpr) -> String {
+        let ty = self.ty(ty);
+        let base = ty.trim_end_matches('?');
+        if self.is_raw_enum(base) { format!("{expr}.rawValue") } else { expr.to_string() }
+    }
+
     /// A `Routable` enum's way back from a path to a route (a deep link, `Navigation.open`): each
-    /// case whose values a path segment can hold (text, numbers, `Bool`), by its name and its
-    /// values' segments (`/post/42` is `.post(id: "42")`), as the router's table writes them.
+    /// case whose values a path segment can hold (text, numbers, `Bool`, an enum with raw values), by its path
+    /// (its name and its values' segments, `/post/42`, or its `@route` pattern, `/@pepe`). The cases are tried by how fixed their
+    /// first segment is (a literal one, then a literal prefix and a value, then a bare value), fewer values first, then as declared:
+    /// a static route wins over a dynamic one, and `/@pepe` is never taken for a static route.
     fn route_table(&mut self, e: &EnumDecl) -> String {
+        let mut order: Vec<(u8, usize, usize, &Variant)> = e
+            .variants
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                let (pattern, _) = self.route_pattern(v);
+                (bloom_lang::route::rank(&pattern), pattern.params().len(), i, v)
+            })
+            .collect();
+        order.sort_by_key(|(rank, params, i, _)| (*rank, *params, *i));
         let mut out = String::from(
             "  override val routeTable: RouteTable? get() = Companion\n\n  companion object : RouteTable {\n    override fun route(segments: List<String>): Any? {\n",
         );
-        for v in &e.variants {
+        for (_, _, _, v) in order {
             let class = upper_first(&v.name.name);
             let n = v.payload.len();
             // Only the last value may be absent, and only when it is Optional.
             let optional_last = v.payload.last().is_some_and(|p| matches!(p.ty.kind, TypeKind::Optional(_)));
-            let mut values = Vec::new();
-            for (i, p) in v.payload.iter().enumerate() {
-                let ty = self.ty(&p.ty);
-                let optional = optional_last && i + 1 == n;
-                let base = ty.trim_end_matches('?');
-                // A required value from its segment; an Optional last one `null` when left off.
-                let (at, or) = if optional {
-                    (format!("segments.getOrNull({})", i + 1), "")
-                } else {
-                    (format!("segments[{}]", i + 1), " ?: return null")
-                };
-                let q = if optional { "?" } else { "" };
-                let value = match base {
-                    "String" => at,
-                    "Long" => format!("{at}{q}.toLongOrNull(){or}"),
-                    "Int" => format!("{at}{q}.toIntOrNull(){or}"),
-                    "Double" => format!("{at}{q}.toDoubleOrNull(){or}"),
-                    "Boolean" => format!("{at}{q}.toBooleanStrictOrNull(){or}"),
-                    // A value no path segment holds: no link opens this case.
-                    _ => {
-                        values.clear();
-                        break;
+            let (pattern, _) = self.route_pattern(v);
+            let labels: Vec<String> = v
+                .payload
+                .iter()
+                .enumerate()
+                .map(|(i, p)| p.name.as_ref().map(|n| n.name.clone()).unwrap_or(format!("_{i}")))
+                .collect();
+            // The segment each value comes from, and what makes the segment match.
+            let mut conds = Vec::new();
+            let mut values: Vec<Option<String>> = vec![None; n];
+            let mut convertible = true;
+            let optional_at = if optional_last { Some(n - 1) } else { None };
+            let mut absent_ok = false;
+            for (i, seg) in pattern.segments.iter().enumerate() {
+                let at = format!("segments[{i}]");
+                match &seg.param {
+                    None => conds.push(format!("{at} == {:?}", seg.prefix)),
+                    Some(param) => {
+                        let Some(index) = labels.iter().position(|l| l == param) else {
+                            convertible = false;
+                            continue;
+                        };
+                        let optional = optional_at == Some(index) && i + 1 == pattern.segments.len();
+                        let prefix = seg.prefix.replace('$', "\\$");
+                        let raw = if seg.prefix.is_empty() { at.clone() } else { format!("{at}.substring({})", seg.prefix.len()) };
+                        if !seg.prefix.is_empty() {
+                            let guard = format!("{at}.startsWith(\"{prefix}\") && {at}.length > {}", seg.prefix.len());
+                            if optional {
+                                absent_ok = true;
+                            } else {
+                                conds.push(guard);
+                            }
+                        }
+                        let ty = self.ty(&v.payload[index].ty);
+                        let base = ty.trim_end_matches('?').to_string();
+                        let conversion = match base.as_str() {
+                            "String" => Some(raw.clone()),
+                            "Long" => Some(format!("{raw}.toLongOrNull()")),
+                            "Int" => Some(format!("{raw}.toIntOrNull()")),
+                            "Double" => Some(format!("{raw}.toDoubleOrNull()")),
+                            "Boolean" => Some(format!("{raw}.toBooleanStrictOrNull()")),
+                            // An enum with raw values: the case whose raw value is the segment's.
+                            b if self.is_raw_enum(b) => {
+                                Some(format!("{b}.entries.firstOrNull {{ it.rawValue.toString() == {raw} }}"))
+                            }
+                            // A value no path segment holds: no link opens this case.
+                            _ => None,
+                        };
+                        match conversion {
+                            Some(c) => values[index] = Some(c),
+                            None => convertible = false,
+                        }
+                        if optional {
+                            absent_ok = true;
+                        }
                     }
-                };
-                values.push(value);
+                }
             }
-            if values.len() != n {
+            if !convertible || values.iter().any(|v| v.is_none()) {
                 continue;
             }
-            let size = if optional_last {
-                format!("(segments.size == {} || segments.size == {})", n, n + 1)
+            let full = pattern.segments.len();
+            let size = if absent_ok || (optional_last && pattern.segments.last().is_some_and(|s| s.prefix.is_empty())) {
+                format!("(segments.size == {} || segments.size == {})", full - 1, full)
             } else {
-                format!("segments.size == {}", n + 1)
+                format!("segments.size == {full}")
             };
-            let _ = writeln!(out, "      if ({size} && segments[0] == {:?}) {{", route_segment(&v.name.name));
-            if v.payload.is_empty() {
-                let _ = writeln!(out, "        return {class}");
-            } else {
-                for (i, value) in values.iter().enumerate() {
-                    let _ = writeln!(out, "        val v{i} = {value}");
+            // With the optional segment left off, the conditions on it do not apply.
+            let optional_seg = (absent_ok || optional_last).then(|| full - 1);
+            let conds: Vec<String> = conds
+                .into_iter()
+                .map(|c| match optional_seg {
+                    Some(last) if c.contains(&format!("segments[{last}]")) => format!("(segments.size == {last} || {c})"),
+                    _ => c,
+                })
+                .collect();
+            let cond = std::iter::once(size).chain(conds).collect::<Vec<_>>().join(" && ");
+            let _ = writeln!(out, "      run {{\n        if ({cond}) {{");
+            let optional_index = optional_at;
+            for (i, value) in values.iter().enumerate() {
+                let mut value = value.clone().unwrap_or_default();
+                if optional_index == Some(i) {
+                    // Absent: `null` (the segment is not there to read).
+                    value = format!("if (segments.size < {full}) null else {value}");
                 }
-                let args: Vec<String> = (0..values.len()).map(|i| format!("v{i}")).collect();
-                let _ = writeln!(out, "        return {class}({})", args.join(", "));
+                let _ = writeln!(out, "          val v{i} = {value}");
             }
-            out.push_str("      }\n");
+            // A value that did not convert (`"abc".toLongOrNull()`) is no match: the next case is tried.
+            let required: Vec<String> =
+                (0..n).filter(|i| optional_index != Some(*i)).map(|i| format!("v{i} != null")).collect();
+            let guard = if required.is_empty() { String::new() } else { format!("if ({}) ", required.join(" && ")) };
+            let args: Vec<String> = (0..n).map(|i| format!("v{i}")).collect();
+            if n == 0 {
+                let _ = writeln!(out, "          return {class}");
+            } else {
+                let _ = writeln!(out, "          {guard}return {class}({})", args.join(", "));
+            }
+            out.push_str("        }\n      }\n");
         }
         out.push_str("      return null\n    }\n  }\n");
         out
