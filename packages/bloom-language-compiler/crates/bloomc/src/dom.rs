@@ -46,7 +46,7 @@ const result = await Bun.build({
     {
       name: 'bloom-dom-runtime',
       setup(build) {
-        build.onResolve({ filter: /^@oxy\.so\/bloom-language\/(dom(\/.*)?|text|core)$/ }, (args) => {
+        build.onResolve({ filter: /^@oxy\.so\/bloom-language\/(dom(\/.*)?|text|core|video-view)$/ }, (args) => {
           const file = RUNTIME[args.path];
           if (!file) return { errors: [{ text: `${args.path}: not a module of the DOM runtime` }] };
           return { path: `${import.meta.dir}/.bloom/dom/${file}` };
@@ -83,9 +83,11 @@ const result = await Bun.build({
     {
       name: 'no-react',
       setup(build) {
-        build.onResolve({ filter: /^react(-dom|-native)?(\/.*)?$/ }, (args) => ({ path: args.path, namespace: 'no-react' }));
+        // The language's root is React's too (`Embed`, a native view's host): a bridge the standard library generates for a native module imports it and
+        // never calls it on the DOM.
+        build.onResolve({ filter: /^(react(-dom|-native)?(\/.*)?|@oxy\.so\/bloom-language)$/ }, (args) => ({ path: args.path, namespace: 'no-react' }));
         build.onLoad({ filter: /.*/, namespace: 'no-react' }, () => ({
-          contents: 'const no = () => { throw new Error("React reached the DOM build"); };\nexport const useSyncExternalStore = no, useState = no, useEffect = no, useLayoutEffect = no, useRef = no, createElement = no, TurboModuleRegistry = { get: no, getEnforcing: no }, NativeModules = {}, requireNativeComponent = no, Platform = { OS: "web" };\nexport default {};\n',
+          contents: 'const no = () => { throw new Error("React reached the DOM build"); };\nexport const useSyncExternalStore = no, useState = no, useEffect = no, useLayoutEffect = no, useRef = no, createElement = no, Embed = no, codegenNativeComponent = no, TurboModuleRegistry = { get: no, getEnforcing: no }, NativeModules = {}, requireNativeComponent = no, Platform = { OS: "web" };\nexport default {};\n',
           loader: 'js',
         }));
       },

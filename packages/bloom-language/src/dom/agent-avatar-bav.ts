@@ -74,7 +74,11 @@ export interface Bav {
 
 class Reader {
   at = 0;
-  constructor(readonly bytes: Uint8Array) {}
+  readonly bytes: Uint8Array;
+  // Not a parameter property: the dev server's eraser (`erasableSyntaxOnly`) has none.
+  constructor(bytes: Uint8Array) {
+    this.bytes = bytes;
+  }
   u8(): number {
     return this.bytes[this.at++]!;
   }

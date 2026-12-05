@@ -221,6 +221,7 @@ impl Env {
             "@oxy.so/bloom-language/dom" => return runtime("index.ts"),
             "@oxy.so/bloom-language/dom/glyphs" => return runtime("glyphs.generated.ts"),
             "@oxy.so/bloom-language/text" => return runtime("text/text.ts"),
+            "@oxy.so/bloom-language/video-view" => return runtime("video.ts"),
             "@oxy.so/bloom-language/dom/reactive" => return runtime("reactive.ts"),
             "@oxy.so/bloom-language/dom/dev" => return Ok(Some("@dev/dev.ts".into())),
             // The standard library's navigator is the runtime's own on the DOM.
@@ -236,9 +237,10 @@ impl Env {
                 "imports the React router ({spec}), which the DOM does not draw; a place to go is navigate(\"/path\")"
             ));
         }
-        if ["react", "react-dom", "react-native"]
-            .iter()
-            .any(|name| spec == *name || spec.strip_prefix(name).is_some_and(|rest| rest.starts_with('/')))
+        if spec == "@oxy.so/bloom-language"
+            || ["react", "react-dom", "react-native"]
+                .iter()
+                .any(|name| spec == *name || spec.strip_prefix(name).is_some_and(|rest| rest.starts_with('/')))
         {
             return Ok(Some("@dev/no-react.js".into()));
         }
@@ -416,7 +418,7 @@ fn fixed_sources() -> Vec<(String, String)> {
         ("null.js", "export default null;\n"),
         (
             "no-react.js",
-            "const no = () => { throw new Error(\"React reached the DOM build\"); };\nexport const useSyncExternalStore = no, useState = no, useEffect = no, useLayoutEffect = no, useRef = no, createElement = no, TurboModuleRegistry = { get: no, getEnforcing: no }, NativeModules = {}, requireNativeComponent = no, Platform = { OS: \"web\" };\nexport default {};\n",
+            "const no = () => { throw new Error(\"React reached the DOM build\"); };\nexport const useSyncExternalStore = no, useState = no, useEffect = no, useLayoutEffect = no, useRef = no, createElement = no, Embed = no, codegenNativeComponent = no, TurboModuleRegistry = { get: no, getEnforcing: no }, NativeModules = {}, requireNativeComponent = no, Platform = { OS: \"web\" };\nexport default {};\n",
         ),
     ] {
         out.push((format!("@dev/{name}"), text.to_string()));
@@ -1318,6 +1320,8 @@ mod tests {
             Ok(Some("@rt/index.ts".into()))
         );
         assert_eq!(env.resolve(id, "react"), Ok(Some("@dev/no-react.js".into())));
+        assert_eq!(env.resolve(id, "@oxy.so/bloom-language"), Ok(Some("@dev/no-react.js".into())));
+        assert_eq!(env.resolve(id, "@oxy.so/bloom-language/video-view"), Ok(Some("@rt/video.ts".into())));
         assert_eq!(env.resolve(id, "react-native/Libraries/x"), Ok(Some("@dev/no-react.js".into())));
         assert_eq!(env.resolve(id, "../NativeBloomStorage"), Ok(Some("@dev/null.js".into())));
         assert!(env.resolve(id, "@oxy.so/bloom-language/router").unwrap_err().contains("React router"));

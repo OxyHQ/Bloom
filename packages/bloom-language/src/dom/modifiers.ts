@@ -1417,6 +1417,15 @@ export function m$clipped(node: Node, on: Value<boolean> = true): BloomElement {
 }
 export const m$axis = /* @__PURE__ */ ownModifier('axis');
 export const m$contentFit = /* @__PURE__ */ ownModifier('contentFit');
+// A video's own (`video.ts`).
+export const m$muted = /* @__PURE__ */ ownModifier('muted');
+export const m$loops = /* @__PURE__ */ ownModifier('loops');
+export const m$autoplay = /* @__PURE__ */ ownModifier('autoplay');
+export const m$videoGravity = /* @__PURE__ */ ownModifier('videoGravity');
+export const m$controls = /* @__PURE__ */ ownModifier('controls');
+export const m$nativeControls = /* @__PURE__ */ ownModifier('nativeControls');
+export const m$allowsPictureInPicture = /* @__PURE__ */ ownModifier('allowsPictureInPicture');
+export const m$poster = /* @__PURE__ */ ownModifier('poster');
 export const m$crossFade = /* @__PURE__ */ ownModifier('crossFade');
 export const m$onLoad = /* @__PURE__ */ ownModifier('onLoad');
 export const m$onError = /* @__PURE__ */ ownModifier('onError');

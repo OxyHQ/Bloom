@@ -164,3 +164,27 @@ fn a_view_that_follows_the_scroll_is_drawn() {
         out.code
     );
 }
+
+/// A glyph named by token (`.link`) and the same glyph the file imports itself (`Icon(.link)`) are one import: a module that
+/// declares a name twice is a SyntaxError for `bloom dev web`'s ES modules, which a bundler forgives.
+#[test]
+fn a_glyph_is_imported_once() {
+    let source = "public struct Sample: View {\n  public var body: some View {\n    let g: Glyph = .link\n    VStack { Icon(.link); Icon(g) }\n  }\n}\n";
+    let out = build("glyph-once", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let imports = out.code.lines().filter(|l| l.starts_with("import") && l.contains("RiLink")).count();
+    assert_eq!(imports, 1, "{}", out.code);
+}
+
+/// `Video(url:poster:)` with `.muted()`, `.loops()` and `.autoplay()` (Mention's feed) is the runtime's `Video` and its own modifiers.
+#[test]
+fn a_video_is_drawn() {
+    let out = build(
+        "video",
+        &view("Video(url: URL.parse(\"https://x/a.mp4\")!, poster: URL.parse(\"https://x/p.jpg\")).muted().loops().autoplay()"),
+    );
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for part in ["m$autoplay(", "m$loops(", "m$muted(", "Video("] {
+        assert!(out.code.contains(part), "{part}: {}", out.code);
+    }
+}

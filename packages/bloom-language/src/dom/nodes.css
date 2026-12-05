@@ -2628,6 +2628,30 @@ body:has(> #root > .bl-chat-shell) {
   object-fit: cover;
 }
 /*end*/
+/*needs:bl-video*/
+/* A video (`video.ts`): the picture of a player (its `<video>`, and its poster until it plays) fills the box its frame gives it; `--bl-video-fit` is
+   `.contentFit` / `.videoGravity`. */
+.bl-video {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  box-sizing: border-box;
+  background: var(--muted);
+}
+.bl-video-el,
+.bl-video-poster {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: var(--bl-video-fit, cover);
+}
+.bl-video-poster[hidden] {
+  display: none;
+}
+/*end*/
 /*needs:bl-md*/
 /* Markdown (`markdown.ts`; `src/markdown/MarkdownBlocks.tsx`): the ramp of `.size`, a block gap, a list's hanging marker. */
 .bl-md {

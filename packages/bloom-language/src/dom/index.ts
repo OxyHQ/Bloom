@@ -53,6 +53,7 @@ export * from './modifiers';
 export { m$when } from './variants';
 export { ButtonGroup, IconCircle, ListItem } from './rows';
 export { Action, ActionBar } from './actions';
+export { Video } from './video';
 export { BottomSheet, m$sheet } from './sheet';
 export {
   Admonition,

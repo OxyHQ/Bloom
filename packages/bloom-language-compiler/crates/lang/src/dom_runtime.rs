@@ -53,6 +53,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("rows.ts", include_str!("../../../../bloom-language/src/dom/rows.ts")),
     ("card-frame.ts", include_str!("../../../../bloom-language/src/dom/card-frame.ts")),
     ("actions.ts", include_str!("../../../../bloom-language/src/dom/actions.ts")),
+    ("video.ts", include_str!("../../../../bloom-language/src/dom/video.ts")),
     ("variants.ts", include_str!("../../../../bloom-language/src/dom/variants.ts")),
     ("variant-properties.ts", include_str!("../../../../bloom-language/src/dom/variant-properties.ts")),
     ("environment.ts", include_str!("../../../../bloom-language/src/dom/environment.ts")),
@@ -209,11 +210,16 @@ const TEXT_DIR: &str = "text";
 /// Each published specifier and the file of the embedded copy it resolves to in a DOM build.
 pub const SPECIFIERS: &[(&str, &str)] = &[
     (MODULE, "index.ts"),
+    // The pool and the picture of a video: the standard library's `VideoPlayer` imports `videoAttach`, `videoPlay`… from here.
+    (VIDEO, "video.ts"),
     (GLYPHS, "glyphs.generated.ts"),
     (TEXT, "text/text.ts"),
     // The entry a package file's `defineTokens` is imported from: the DOM's own table of values.
     (APP_TOKENS, "app-tokens.ts"),
 ];
+
+/// The specifier of the video pool (`VideoPlayer`'s `videoAttach`, `videoPlay`, `videoPause`, `videoSeek`).
+pub const VIDEO: &str = "@oxy.so/bloom-language/video-view";
 
 /// The specifier of `defineTokens` (the language's `/core` entry), which the DOM build resolves to [`SPECIFIERS`]' `app-tokens.ts`.
 pub const APP_TOKENS: &str = "@oxy.so/bloom-language/core";

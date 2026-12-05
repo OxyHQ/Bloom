@@ -1252,6 +1252,18 @@ impl<'a> Emitter<'a> {
             "js" => return Frag::default(),
             other => other,
         };
+        // A glyph the file imports itself (`import { RiLink } from "@oxy.so/bloom/icons/RiLink"`, which `Icon(.link)` writes) is one of the DOM's table (`/dom/glyphs`),
+        // imported with the glyphs the file names by token (`let g: Glyph = .link`): by one route, so a module never declares a name twice.
+        if specifier == crate::dom_runtime::GLYPHS
+            && !import.public
+            && let ImportKind::Named(specs) = &import.kind
+            && specs.iter().all(|spec| spec.alias.is_none() && !spec.type_only)
+        {
+            for spec in specs {
+                self.imports.entry(crate::dom_runtime::GLYPHS).or_default().insert(spec.name.name.clone());
+            }
+            return Frag::default();
+        }
         // An extern module's package: only the names the module reads are imported, where
         // they are read (`extern_member`), so a bundler drops the package's other exports.
         if let ImportKind::Namespace(ns) = &import.kind
