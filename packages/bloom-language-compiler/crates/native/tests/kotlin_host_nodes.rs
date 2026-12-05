@@ -20,3 +20,12 @@ fn a_checkbox_is_a_node_with_its_label_and_states() {
     assert!(text.contains("size = ControlSize.lg, tint = Tone.success"), "{text}");
     assert!(text.contains("readOnly = true"), "{text}");
 }
+
+/// `.underlay(view)` is the screen's layer behind everything (`ScreenChrome`'s `underlay`), not a modifier of the view it follows
+/// (`Unresolved reference 'bloomUnderlay'`).
+#[test]
+fn an_underlay_is_the_screens_layer() {
+    let text = emitted();
+    assert!(text.contains("underlay = {"), "{text}");
+    assert!(!text.contains("bloomUnderlay"), "{text}");
+}

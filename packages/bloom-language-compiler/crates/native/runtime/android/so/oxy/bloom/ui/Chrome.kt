@@ -14,6 +14,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -751,6 +752,7 @@ fun ScreenChrome(
   bottomToolbarKeyboard: BottomToolbarKeyboard = BottomToolbarKeyboard.hide,
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
   progressiveTopToolbar: Boolean = topToolbar != null,
+  underlay: (@Composable () -> Unit)? = null,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -786,7 +788,10 @@ fun ScreenChrome(
   // A screen within one that already draws under the status bar (its first rows are inset by it) leaves it alone.
   val screen = if (ownScreen || behindStatus || outer.status > 0.dp) filled else filled.windowInsetsPadding(safeTop)
   if ((topToolbar == null && bottomToolbar == null) || ownScreen) {
-    Box(screen.fillMaxSize()) { content() }
+    Box(screen.fillMaxSize()) {
+      if (underlay != null) ScreenUnderlay(underlay)
+      content()
+    }
     return
   }
   val density = androidx.compose.ui.platform.LocalDensity.current
@@ -830,6 +835,9 @@ fun ScreenChrome(
     remember(layer, base) { ScreenBackdrop(layer, base) }
   } else null
   Box(screen.fillMaxSize()) {
+    // Below the layer the toolbars sample and fade out: the progressive edge cuts the page away along the top and the foot, and what
+    // shows through is this (the wallpaper, as `.screenBackground` is).
+    if (underlay != null) ScreenUnderlay(underlay)
     CompositionLocalProvider(
       LocalChromeInsets provides outer.copy(
         top = top,
@@ -893,6 +901,15 @@ fun ScreenChrome(
       }
     }
   }
+}
+
+/**
+ * `.underlay(…)`: a layer behind the whole screen, its toolbars included, that is read as a picture (a wallpaper): it is in no
+ * accessibility tree.
+ */
+@Composable
+private fun BoxScope.ScreenUnderlay(content: @Composable () -> Unit) {
+  Box(Modifier.matchParentSize().clearAndSetSemantics { }) { content() }
 }
 
 /** Bloom's Screen `contentClearance`: the room between an inset bottom toolbar and the content above it. */

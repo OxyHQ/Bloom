@@ -6082,6 +6082,10 @@ impl<'a> Emitter<'a> {
                         _ => {}
                     }
                 }
+                // `.underlay(view)` is a screen's layer (a paint modifier of the spec): the native host's `ScreenChrome` draws it.
+                "underlay" if self.island.is_none() && !node_owns(chain.name, "underlay") => {
+                    screen_mods.push((name, call));
+                }
                 n if universal(n) && !node_owns(chain.name, n) => {
                     layout.push(self.layout_modifier(chain.name, n, call))
                 }
@@ -6453,6 +6457,11 @@ impl<'a> Emitter<'a> {
                         own.push(format!("background = {v}"));
                     }
                 }
+                // `.underlay(view)`: a layer behind the whole screen, its toolbars included (a wallpaper).
+                "underlay" => {
+                    let view = self.bottom_toolbar_view(call, indent + 1);
+                    own.push(format!("underlay = {view}"));
+                }
                 // `.bottomToolbar { … }`: the screen's own bar at its foot (a sign-in banner, a reply
                 // prompt), over the content, which keeps its room clear. Its options (placement,
                 // keyboard) are the web's and React Native's.
@@ -6683,6 +6692,7 @@ impl<'a> Emitter<'a> {
                 "ownScreen"
                     | "screenBackground"
                     | "bottomToolbar"
+                    | "underlay"
                     | "replacesBottomBar"
                     | "topToolbarPlacement"
                     | "screenScroll"

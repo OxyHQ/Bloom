@@ -142,6 +142,10 @@ Reported by the Gemies native app (`docs/native-migration.md` there), closed one
   disabled box (not its label) and `.readOnly()`. It is one accessibility node: checkable, named by its label, toggled by a tap
   anywhere on the row. Not drawn: the 200 ms draw-in of the tick, the hover and the focus ring (no pointer on the host), and the
   ramp's 600 is the tone darkened by 12% (the runtime has no ramp of a tone).
+* **64, `.underlay(view)`**: the screen's layer behind everything, its toolbars included (`ScreenChrome(underlay = …)`), where it
+  was `Unresolved reference 'bloomUnderlay'`. It sits below the layer the toolbars fade out, so the progressive edge reveals it
+  (as `.screenBackground` is), and it is in no accessibility tree. Not done: the toolbars' glass does not refract it (its sample
+  is the content layer over the page colour; React Native's screen samples the underlay).
 * **66, `.fileCopy` and `.checkboxBlankCircle`**: both glyphs were in Bloom's set (Remix `file-copy-line`,
   `checkbox-blank-circle-line`) but not in the Android runtime's (`scripts/glyphs/*.txt`, `Icons.kt`), so the generated Kotlin said
   `Unresolved reference`. Added; `icons_fresh` holds them.

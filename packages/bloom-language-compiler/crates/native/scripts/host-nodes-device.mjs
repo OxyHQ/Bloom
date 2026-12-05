@@ -10,6 +10,7 @@ import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { decode } from '../../../scripts/visual-parity/png.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const serial = process.env.ANDROID_SERIAL;
@@ -68,5 +69,13 @@ const fixed = nodes().filter((n) => n.checkable && !n.text);
 tap(fixed[0] ?? agree());
 await sleep(400);
 check(nodes().filter((n) => n.checkable && !n.text).length === fixed.length, 'a read-only checkbox takes no press');
+// `.underlay(view)`: a layer behind the whole screen, under the top toolbar too (a screenshot's pixel in the toolbar's band and
+// one in the content are the underlay's red), and read as a picture: it is in no accessibility tree.
+const shot = decode(execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
+const pixel = (x, y) => [...shot.data.slice((y * shot.width + x) * 4, (y * shot.width + x) * 4 + 3)];
+const red = ([r, g, b]) => r > 150 && g < 70 && b < 80;
+const band = (Number(adb('shell', 'wm', 'size').match(/(\d+)x(\d+)/)[1]) / 1080) * 250;
+check(red(pixel(Math.round(shot.width * 0.7), Math.round(band))), "the underlay is behind the top toolbar's band");
+check(red(pixel(Math.round(shot.width * 0.7), Math.round(shot.height * 0.7))), "the underlay is behind the content");
 rmSync(dir, { recursive: true, force: true });
 process.exit(failures.length ? 1 : 0);

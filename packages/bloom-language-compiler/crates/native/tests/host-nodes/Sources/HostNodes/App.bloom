@@ -16,6 +16,9 @@ public struct App: View {
       Checkbox(Binding(get: always, set: { _ in })).readOnly()
       Text(agreed ? "Agreed" : "Not agreed")
       Spacer()
-    }.padding(.top, "80")
+    }
+    .padding(.top, "80")
+    .topToolbar(TopToolbar("Nodes"))
+    .underlay(VStack {}.background(.error).frame(width: .full, height: .full))
   }
 }
