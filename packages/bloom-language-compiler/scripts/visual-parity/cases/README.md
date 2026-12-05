@@ -5,7 +5,8 @@ One directory per case, holding:
 - `case.json`
   - `name`: the directory's name, and the deep link (`parity://<name>`).
   - `widths`: viewport widths in dp (default `[390]`); `height` (default 844).
-  - `scheme`: `light` (default) or `dark`.
+  - `scheme`: `light` (default) or `dark`: the web's colour scheme, and the scope the Android app's root is drawn in (its toolbar and
+    bottom bar too); `preset` is a colour preset (`gemies`) the root is drawn in. Cases that agree share one app.
   - `web`: `{ url, wait?, steps }`. `url` may hold `{storybook}`. Steps: `{ click: { role, name } }` or
     `{ click: { selector } }`, `{ wait: ms }`, `{ shot: "name", after?: ms }` (`after` counts from the last click).
   - or `web`: `{ image, scale?, shot? }` (or `images: { shot: file, … }` for several shots): a screenshot to be the reference instead of a page (a session's own,

@@ -167,7 +167,7 @@ const camel = (name) => name.replace(/-(\w)/g, (_, c) => c.toUpperCase());
 const pascal = (name) => camel(name).replace(/^./, (c) => c.toUpperCase());
 
 /** The app that holds every case's view: a route per case, opened by `parity://<case>`. */
-function writeApp(cases, dir) {
+function writeApp(cases, dir, scope = '') {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'Sources/Parity'), { recursive: true });
   writeFileSync(
@@ -189,7 +189,7 @@ function writeApp(cases, dir) {
   const arms = cases.map((c) => `      case .${camel(c.name)}: ${pascal(c.name)}Case()`).join('\n');
   writeFileSync(
     join(dir, 'Sources/Parity/App.bloom'),
-    `public enum Route: Routable {\n  case index\n${routes}\n}\n\npublic struct App: View {\n  public var body: some View {\n    NavigationStack(root: Route.index) { route in\n      switch route {\n      case .index: Text("parity")\n${arms}\n      }\n    }\n  }\n}\n`,
+    `public enum Route: Routable {\n  case index\n${routes}\n}\n\npublic struct App: View {\n  public var body: some View {\n    NavigationStack(root: Route.index) { route in\n      switch route {\n      case .index: Text("parity")\n${arms}\n      }\n    }${scope}\n  }\n}\n`,
   );
   for (const c of cases) {
     for (const file of readdirSync(c.dir).filter((f) => f.endsWith('.bloom'))) {
@@ -198,9 +198,9 @@ function writeApp(cases, dir) {
   }
 }
 
-function buildApk(cases) {
-  const dir = join(options.out, 'app');
-  writeApp(cases, dir);
+function buildApk(cases, name = 'app', scope = '') {
+  const dir = join(options.out, name);
+  writeApp(cases, dir, scope);
   log(`building the Android app of ${cases.length} case(s)`);
   const run = (cmd, argv, cwd) => {
     const r = spawnSync(cmd, argv, { cwd, stdio: 'inherit', env: process.env });
@@ -209,6 +209,24 @@ function buildApk(cases) {
   run(options.bloom, ['build', 'android', '--target', 'native', '--generate'], dir);
   run(process.env.GRADLE ?? 'gradle', ['--offline', ':app:assembleDebug', '--console=plain', '-q'], join(dir, '.bloom/native/android'));
   return join(dir, '.bloom/native/android/app/build/outputs/apk/debug/app-debug.apk');
+}
+
+/**
+ * The cases that share an app: its root is drawn in the colour recipe and scheme a case names (`preset`, `scheme`), so the
+ * screen's own chrome (a toolbar, a bottom bar) is drawn in them too. One app, and one build, a group.
+ */
+function groupsOf(cases) {
+  const groups = new Map();
+  for (const c of cases) {
+    const key = `${c.preset ?? ''}|${c.native?.scope === false ? '' : (c.scheme ?? '')}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(c);
+  }
+  return [...groups].map(([key, members], i) => {
+    const [preset, scheme] = key.split('|');
+    const scope = (preset ? `\n    .colorPreset(.${camel(preset)})` : '') + (scheme ? `\n    .colorScope(.${scheme})` : '');
+    return { members, scope, name: `app-${i}` };
+  });
 }
 
 function insets() {
@@ -360,11 +378,14 @@ function report(webShots, nativeShots, cases) {
 const cases = loadCases();
 if (cases.length === 0) throw new Error(`no case in ${options.cases}`);
 mkdirSync(options.out, { recursive: true });
-const apk = options.apk || (options.build ? buildApk(cases) : join(options.out, 'app/.bloom/native/android/app/build/outputs/apk/debug/app-debug.apk'));
 log('capturing the web');
 const web = await captureWeb(cases);
-log('capturing Android');
-const native = await captureAndroid(cases, apk);
+const native = new Map();
+for (const group of groupsOf(cases)) {
+  const apk = options.apk || (options.build ? buildApk(group.members, group.name, group.scope) : join(options.out, group.name, '.bloom/native/android/app/build/outputs/apk/debug/app-debug.apk'));
+  log(`capturing Android: ${group.members.map((c) => c.name).join(', ')}`);
+  for (const [key, shot] of await captureAndroid(group.members, apk)) native.set(key, shot);
+}
 const rows = report(web, native, cases);
 for (const r of rows) console.log(`${r.pass ? 'ok  ' : 'OVER'} ${r.case} ${r.width} ${r.shot}: ${r.percent}% differ (mean error ${r.meanError}%)`);
 log(`report: ${join(options.out, 'report.md')}`);

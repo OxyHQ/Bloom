@@ -70,6 +70,7 @@ public struct Prompt {
 }
 
 public struct SuggestionDeckCase: View {
+  @State private var draft = ""
   let prompts = [
     Prompt(id: "ts7", icon: "✅", title: "The TypeScript 7 migration passed CI", body: "The previously failing checks now pass on PR #2527. One useful safeguard is explicitly verifying which compiler the builds resolve.", actionLabel: "Check compiler resolution"),
     Prompt(id: "bloom", icon: "📦", title: "Bloom Data could remove unnecessary startup JavaScript", body: "Today's bundle analysis attributes most of the settings migration's startup increase to Bloom Data. A separate query export is proposed and awaits your approval.", actionLabel: "Assess the export"),
@@ -86,9 +87,10 @@ public struct SuggestionDeckCase: View {
         WelcomeDetail(title: card.title, bodyText: card.body, ornament: card.icon, actionLabel: card.actionLabel, onSelect: choose)
       }
     })
+    .title("Hey, night owl")
+    .bottomToolbar { ChatComposer($draft, { placeholder: "Ask me", onSend: { _ in } }) }
+    .replacesBottomBar(false)
     .frame(maxWidth: .full, maxHeight: .full)
     .background(.background)
-    .colorPreset(.gemies)
-    .colorScope(.dark)
   }
 }

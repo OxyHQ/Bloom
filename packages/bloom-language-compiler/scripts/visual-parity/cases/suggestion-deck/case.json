@@ -1,27 +1,27 @@
 {
   "name": "suggestion-deck",
-  "description": "The welcome deck of Alia (the session's captures with fixtures: the greeting over the folded deck, then the deck open after a scroll) and Bloom's SuggestionStack on Android, on the gemies preset in the dark scheme.",
-  "widths": [390],
+  "description": "The welcome deck of Alia as the design last drew it (gemies-bienvenida-web-abierta.png, the session's capture with fixtures: the deck open under a toolbar that holds the greeting, the composer over it) and Bloom's SuggestionStack on Android with the SDK's own WelcomeDeck parts, on the gemies preset in the dark scheme, its toolbar and composer drawn.",
+  "widths": [376],
   "height": 844,
   "scheme": "dark",
+  "preset": "gemies",
   "web": {
-    "scale": 1,
+    "scale": 2,
     "images": {
-      "folded": "/Users/nate/Documents/Codex/2026-12-03/v/outputs/gemies-alia-tarjetas-plegadas-web.png",
-      "open": "/Users/nate/Documents/Codex/2026-12-03/v/outputs/gemies-alia-tarjetas-abiertas-web.png"
+      "open": "/Users/nate/Documents/Codex/2026-12-03/v/outputs/gemies-bienvenida-web-abierta.png"
     }
   },
   "native": {
     "wait": 3500,
     "steps": [
-      { "shot": "folded" },
-      { "swipe": [195, 600, 195, 120, 500] },
+      { "swipe": [188, 640, 188, 140, 500] },
       { "wait": 2500 },
       { "shot": "open" }
     ]
   },
   "regions": [
-    { "name": "heading", "x": 0, "y": 300, "w": 390, "h": 110 },
-    { "name": "cover", "x": 0, "y": 470, "w": 390, "h": 120 }
+    { "name": "toolbar", "x": 0, "y": 0, "w": 376, "h": 90 },
+    { "name": "cards", "x": 0, "y": 90, "w": 376, "h": 660 },
+    { "name": "composer", "x": 0, "y": 770, "w": 376, "h": 74 }
   ]
 }
