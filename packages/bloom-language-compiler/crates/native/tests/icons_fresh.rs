@@ -180,3 +180,39 @@ fn every_tab_glyph_with_a_filled_twin_selects_as_it() {
         assert!(icons.contains(pair), "{pair}");
     }
 }
+}
+
+/// Mention's profile draws `Icon(.film)` for the empty poster of a video cell: it was `Unresolved reference 'film'` in the
+/// generated Kotlin. The glyph is in the set, and a program that draws it names it as the set does.
+#[test]
+fn the_film_glyph_is_in_the_set_and_drawn() {
+    let icons = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui/Icons.kt"),
+    )
+    .expect("Icons.kt");
+    let line =
+        icons.lines().find(|l| l.trim_start().starts_with("val film ")).expect("film is not in Icons.kt");
+    assert!(!line.contains("listOf()"), "film has no path in Icons.kt");
+    assert!(icons.contains("\"film\" -> film to film"), "film is not in Icons.named");
+
+    let root = std::env::temp_dir().join(format!("bloom-native-film-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let module = root.join("Sources/Cells");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Cells\",\n  platforms: [.android(26)],\n  targets: [.module(\"Cells\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Cells.bloom"),
+        "public struct EmptyVideo: View {\n  var body: some View {\n    ZStack { Icon(.film).size(.lg).foregroundStyle(.muted) }\n  }\n}\n",
+    )
+    .expect("source");
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| p.message.clone()).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(text.contains("Icons.film"), "{text}");
+}
