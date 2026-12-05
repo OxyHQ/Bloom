@@ -228,3 +228,9 @@ test('`.scrollEdge(.softToolbar)` fades the content over the 56px above each too
   expect(css).toContain('padding-block-start: var(--bl-reading-top, 0px)');
   expect(css).toContain('padding-block-end: var(--bl-reading-bottom, 0px)');
 });
+
+test('a title that is a button takes the pointer back from the toolbar strip that lets it through', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes.css'), 'utf8') as string;
+  expect(css).toMatch(/\.bl-top-toolbar \{[^}]*pointer-events: none/);
+  expect(css).toMatch(/\.bl-top-toolbar-title-action \{\s*pointer-events: auto;/);
+});

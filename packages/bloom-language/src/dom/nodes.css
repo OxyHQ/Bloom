@@ -2946,7 +2946,10 @@ body:has(> #root > .bl-chat-shell) {
 /*end*/
 
 /* `.titleAction`: the whole title is one button, 44 each way at least, pressed like the toolbar's own buttons (a small scale and dimming). */
+/* The strip of a toolbar lets the pointer through to the content (`pointer-events: none`) and gives it back to its controls: a title that is a
+   button is one of them, or a press on the portrait and the name goes to the list behind. */
 .bl-top-toolbar-title-action {
+  pointer-events: auto;
   cursor: pointer;
   min-block-size: 44px;
   min-inline-size: 44px;
