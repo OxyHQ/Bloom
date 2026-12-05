@@ -2357,10 +2357,36 @@ body:has(> #root > .bl-chat-shell) {
   background: var(--muted);
   min-width: 0;
 }
+.bl-md-codehead {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
 .bl-md-codelang {
   font-size: 12px;
   line-height: 16px;
   color: var(--muted-foreground);
+}
+.bl-md-copy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+}
+.bl-md-copy:hover,
+.bl-md-copy:focus-visible {
+  color: var(--foreground);
+}
+.bl-md-copy[data-copied] {
+  color: var(--success-text, var(--foreground));
 }
 .bl-md-codescroll {
   overflow-x: auto;

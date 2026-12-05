@@ -231,6 +231,33 @@ describe('Markdown', () => {
     host.remove();
   });
 
+  it("copies a code block's code, says so for a moment and offers the copy again", async () => {
+    jest.useFakeTimers();
+    const writeText = jest.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() => Markdown('```swift\nlet x = 1\n```\n\n```\nplain\n```')) as never,
+      host,
+    );
+    const buttons = host.querySelectorAll<HTMLButtonElement>('.bl-md-copy');
+    // One button a block, a block with no language included.
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]?.getAttribute('aria-label')).toBe('Copy');
+    buttons[0]?.click();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith('let x = 1');
+    expect(buttons[0]?.getAttribute('aria-label')).toBe('Copied');
+    expect(buttons[0]?.hasAttribute('data-copied')).toBe(true);
+    jest.advanceTimersByTime(1500);
+    expect(buttons[0]?.getAttribute('aria-label')).toBe('Copy');
+    expect(buttons[0]?.hasAttribute('data-copied')).toBe(false);
+    dispose();
+    host.remove();
+    jest.useRealTimers();
+  });
+
   it('closes what a streaming text left open and keeps the blocks that did not change', async () => {
     const [text, setText] = $signal('First paragraph.\n\nSecond **bol');
     const host = document.createElement('div');
