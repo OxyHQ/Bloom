@@ -173,7 +173,8 @@ export function VirtualList<T>(
     headerFitsContent: () => {},
     tuning: () => {},
     screen: () => {},
-    scrollbar: () => {},
+    scrollbar: (v: Value<string>) =>
+      bind(v, (mode) => e.setAttribute('data-scrollbar', String(mode))),
     scrollTargetBehavior: () => {},
     scrollDismissesKeyboard: () => {},
     keyboardTaps: () => {},

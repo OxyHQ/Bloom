@@ -59,7 +59,8 @@ if [ "$view" = "Settings/Navigate" ]; then node "$here/verify-navigate.mjs" --do
 if [ "$view" = "Settings/Unwrapped" ]; then
   node "$here/verify-steps.mjs" --react "$out/react" --dom "$out/dom" --steps load,add,clear,forget,add \
     --expect '1:count=2 names' --expect '2:count=3 names' --expect '3:empty=An empty list of 0' \
-    --expect '4:none=Nothing loaded' --expect '5:count=1 names' --kept count | tail -1
+    --expect '4:none=Nothing loaded' --expect '5:count=1 names' --expect '0:noted=No note' \
+    --expect '1:noted=Has a note' --expect '4:noted=No note' --kept count | tail -1
 fi
 # A screen of text fields: typing, a length cap, the reveal eye (pressed, and by Tab and Enter),
 # Shift+Enter, Enter submitting and leaving the field, and a press on a disabled one, on both paths.
