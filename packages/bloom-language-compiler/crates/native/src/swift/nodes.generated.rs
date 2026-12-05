@@ -47,6 +47,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("AiChatUserMessage", &[]),
     ("AiProfileCard", &["tint", "period", "activeCell"]),
     ("Alert", &["message", "confirmLabel", "cancelLabel", "onConfirm", "onCancel", "destructive", "hideCancel", "defaultAction", "dismissible", "testID", "icon", "id"]),
+    ("AmbientField", &["paused"]),
     ("AmbientPhoto", &[]),
     ("AmenityFilter", &["disabled"]),
     ("AmenityList", &[]),

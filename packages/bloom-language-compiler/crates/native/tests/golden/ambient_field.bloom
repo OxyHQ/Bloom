@@ -1,0 +1,20 @@
+// The ambient field behind a screen: three soft blobs of colour drifting over a warm glow, as the welcome and the
+// chat of Gemies draw it. It fills its parent and takes no touch; the screen's content is drawn over it.
+public struct Welcome: View {
+  let busy: Bool
+  var body: some View {
+    ZStack {
+      AmbientField({ entrance: true, intensity: 0.9, layout: "screen", state: "idle" }).paused(busy)
+      Text("Hey, night owl")
+    }
+  }
+}
+
+public struct Card: View {
+  var body: some View {
+    ZStack {
+      AmbientField({ layout: "sheet" })
+      Text("Ask me")
+    }
+  }
+}

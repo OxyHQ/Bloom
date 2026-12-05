@@ -5189,6 +5189,7 @@
       "size": "lockupSize"
     },
     "ambientPhoto": { "constructors": ["AmbientPhoto"], "modifiers": [] },
+    "ambientField": { "constructors": ["AmbientField"], "modifiers": ["paused"] },
     "calendarView": {
       "constructors": ["CalendarView"],
       "modifiers": ["density", "month"],
@@ -5847,6 +5848,7 @@
     "Lockup": ["string", "value?"],
     "LockupSkeleton": ["value?"],
     "AmbientPhoto": ["value", "value?"],
+    "AmbientField": ["value?"],
     "CalendarView": ["value", "value?"],
     "CalendarViewHeader": ["value", "value"],
     "CalendarViewMonthGrid": ["value", "value", "value?"],

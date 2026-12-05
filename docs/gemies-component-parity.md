@@ -36,7 +36,7 @@ Cost: S a day or less, M a few days, L about a week, XL more than that.
 | `Search` | 5 | shared | the sidebar's search pill | S | not measured |
 | `ConversationSidebar` / `Sidebar` (menu) | 7 | React only; the native app imitates it in `.bloom` | a language node on Kotlin (`conversationSidebar` is in the spec, no emitter); the three pills; icons `plug`, `store`, `shield`, `file-text`, `headset`, `login` | L | **menu measured** |
 | `AiChatShell` (the reveal drawer) | 5 | shared spec; Kotlin and the DOM draw it | the DOM's `drawer: reveal` | M | **measured**, below |
-| `AiChat*` (bubbles, thread, composer) | 20 | Kotlin: `MessageBubble`, `TypingBubble`, `Markdown`, `ChatEmptyState`, `PortableComposer`; DOM: `Composer` | DOM nodes for bubbles and markdown | L | not measured |
+| `AiChat*` (bubbles, thread, composer) | 20 | Kotlin: `AiChatUserMessage`, `AiChatAssistantMessage`, `AiChatMessageLine`, `MessageBubble`, `TypingBubble`, `Markdown`, `ChatEmptyState`, `PortableComposer` (slots: `leading`, `modeControl`, `compactModeControl`, `trailing`, `emptyAction`); DOM: `Composer` | DOM nodes for the turns, bubbles and markdown | L | **measured**, below |
 | `Avatar`, `AvatarGroup` | 3 | Kotlin only | DOM node | S | not measured |
 | `Skeleton`, `SkeletonGroup` | 5 | Kotlin only | DOM node | S | not measured |
 | `Select`, `Field`, `Admonition` | 13 | shared | none known | S | not measured |
@@ -101,6 +101,22 @@ on the gemies preset in the dark scheme. Nothing was changed for it yet; this is
 | whole frame | 81.6 % | 15.2 % | page colour (the web's is the ambient field over the content area, Android's the preset's background), header, `Hoy`, the assistant's name rows, `Reproducir ejemplo` (not in the case) |
 | bubbles | 79.2 % | 16.3 % | the user's bubble is the primary colour (neon green) where the web's is a translucent surface: the web uses the AI chat's message, not the messenger's; incoming bubbles agree in shape and fill; the face of the text is the web's (Inter), Android's Roboto |
 | composer | 59.5 % | 13.7 % | the web's pill is 56 dp with a microphone and a magenta send; Android's has neither and a grey arrow |
+
+### Measured: the AI chat's turns, the ambient field and the composer (`ai-chat-turns`), 2026-12-05
+
+Same reference as `chat-alia` (`gemies-composer-alia.png`), the Android side now the AI chat's own turns, `AmbientField` behind
+them and `ChatComposer` with its microphone and `emptyAction` (Alia's voice button), on the gemies preset in the dark scheme.
+
+| Region | Differing pixels | Mean error | What differs |
+| --- | --- | --- | --- |
+| whole frame | 81.5 % | 13.8 % | the page: the web draws the field over the content card's green (`contentArea`), the case's page is the preset's near-black; the header, `Hoy`, the names rows and `Reproducir ejemplo` are not in the case |
+| question | 71.3 % | 18.4 % | the surface is the right kind (translucent, 16 dp, end-aligned) but the page under it differs; the text face is Roboto, the web's is Inter |
+| reply | 63.4 % | 11.5 % | the web's reply is a dark bubble of the gemie thread (`ChatBubble`), not the plain reply the case draws |
+| composer | 76.0 % | 14.3 % | the composer sits at the foot of the case (the viewport is cropped there), the pill is Bloom's glass on a darker page |
+
+The percentages are a baseline, not a pass: what this case settles is the kind of surface of each part, which the old
+`chat-alia` case could not (its bubble was the primary colour). The number that moves them is the page: the content card's
+colour (`contentArea`) is not a role of the Kotlin `Colors` yet.
 
 ### The menu and the select (`menu-open`), 2026-12-05
 

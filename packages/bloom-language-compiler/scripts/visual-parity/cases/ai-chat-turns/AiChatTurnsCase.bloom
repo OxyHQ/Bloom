@@ -1,0 +1,32 @@
+// The design's Alia conversation from the AI chat's own nodes: the question on the neutral surface, the reply as
+// plain lines, the status line, the ambient field behind them and the composer with the microphone and Alia's voice.
+struct VoiceButton: View {
+  var body: some View {
+    Button(Icon(.sparklingFill)).style(.solid).tint(.action).shape(.circle).label("Voice").onPress { }
+  }
+}
+
+public struct AiChatTurnsCase: View {
+  @State private var draft = ""
+  func dictate() {}
+  public var body: some View {
+    ZStack {
+      AmbientField({ intensity: 1.0 })
+      VStack(spacing: .none) {
+        Spacer()
+        VStack(spacing: .lg) {
+          AiChatUserMessage(AiChatMessageLine("¿Puedes revisar con Mira si la demo funciona sin conexión?"), { animate: false })
+          AiChatAssistantMessage(VStack(spacing: .sm) {
+            AiChatMessageLine("La demo está lista. El borrador se conserva y puedes reintentar el envío cuando vuelve la conexión.")
+            AiChatMessageLine("Alia está trabajando...").tint(.secondary).selectable(false)
+          }, { animate: false })
+        }.padding(.horizontal, .md)
+        Spacer()
+        ChatComposer($draft, { placeholder: "Pregúntame", onSend: { _ in }, onMicPress: dictate, emptyAction: VoiceButton() })
+          .padding(.horizontal, .md)
+      }
+    }
+    .frame(maxWidth: .full, maxHeight: .full)
+    .background(.background)
+  }
+}

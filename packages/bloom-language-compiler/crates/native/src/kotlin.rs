@@ -637,6 +637,10 @@ const NODES: &[&str] = &[
     "Badge",
     "Chip",
     "EmptyState",
+    "AmbientField",
+    "AiChatUserMessage",
+    "AiChatAssistantMessage",
+    "AiChatMessageLine",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -7540,6 +7544,91 @@ impl<'a> Emitter<'a> {
                     children.push(&a.value);
                     continue;
                 }
+                // `AmbientField({ entrance: true, paused: false, intensity: 0.8, layout: "sheet", state: "idle" })`: the
+                // field's options as the runtime's parameters, its two kinds written as words.
+                ("AmbientField", None) if positional == 0 => {
+                    positional += 1;
+                    let ExprKind::Record(fields) = &a.value.kind else {
+                        self.unsupported(a.value.span, "ambient field options that are not a record literal");
+                        continue;
+                    };
+                    for field in fields {
+                        match field {
+                            RecordEntry::Field { key, value } if matches!(key.name.as_str(), "entrance" | "paused" | "intensity") => {
+                                args.push(format!("{} = {}", key.name, self.expr(value)));
+                            }
+                            RecordEntry::Field { key, value } if matches!(key.name.as_str(), "layout" | "state") => {
+                                let class = if key.name == "layout" { "AmbientLayout" } else { "AmbientState" };
+                                let word = match &value.kind {
+                                    ExprKind::Str { parts, .. } if let [StrPart::Text(w)] = parts.as_slice() => Some(token_name(w)),
+                                    ExprKind::ImplicitMember(w) => Some(w.name.clone()),
+                                    _ => None,
+                                };
+                                match word {
+                                    Some(w) => args.push(format!("{} = {class}.{w}", key.name)),
+                                    None => args.push(format!("{} = {}", key.name, self.expr(value))),
+                                }
+                            }
+                            RecordEntry::Field { key, .. } => {
+                                self.unsupported(key.span, format!("the ambient field's `{}`", key.name));
+                            }
+                            RecordEntry::Spread(value) => {
+                                self.unsupported(value.span, "a spread ambient field option");
+                            }
+                        }
+                    }
+                    continue;
+                }
+                // `AiChatUserMessage(view, { animate: false, actions: view })`, `AiChatAssistantMessage(view, { animate, feedback: view })`:
+                // the turn's lines, then its options (the views of the app's, `actions` and `feedback`, as composable lambdas).
+                ("AiChatUserMessage" | "AiChatAssistantMessage", None) if positional == 0 => {
+                    positional += 1;
+                    children.push(&a.value);
+                    continue;
+                }
+                ("AiChatUserMessage" | "AiChatAssistantMessage", None) if positional == 1 => {
+                    positional += 1;
+                    let ExprKind::Record(fields) = &a.value.kind else {
+                        self.unsupported(a.value.span, format!("{node}'s options that are not a record literal"));
+                        continue;
+                    };
+                    let view_option = if node == "AiChatUserMessage" { "actions" } else { "feedback" };
+                    for field in fields {
+                        match field {
+                            RecordEntry::Field { key, value } if key.name == "animate" => {
+                                args.push(format!("animate = {}", self.expr(value)));
+                            }
+                            // `feedback: false` is the React default's absence: no row; `true` is the like, dislike and
+                            // copy row, which needs the app's handlers and is the app's to draw.
+                            RecordEntry::Field { key, value } if key.name == "feedback" && matches!(value.kind, ExprKind::Bool(false)) => {}
+                            RecordEntry::Field { key, value } if key.name == view_option && !matches!(value.kind, ExprKind::Bool(_)) => {
+                                let view = self.view_arg(value, indent);
+                                args.push(format!("{} = {view}", key.name));
+                            }
+                            RecordEntry::Field { key, value } => {
+                                self.unsupported(
+                                    value.span,
+                                    format!("{node}'s option `{}` (the row under the turn is a view of the app's: `{view_option}`)", key.name),
+                                );
+                            }
+                            RecordEntry::Spread(value) => {
+                                self.unsupported(value.span, format!("a spread {node} option"));
+                            }
+                        }
+                    }
+                    continue;
+                }
+                // `AiChatMessageLine("text")`, `AiChatMessageLine(view)`: a paragraph of the turn, or a block of it.
+                ("AiChatMessageLine", None) if matches!(self.ty_of(&a.value), Some(Ty::Str)) => {
+                    positional += 1;
+                    args.push(format!("text = {}", self.expr(&a.value)));
+                    continue;
+                }
+                ("AiChatMessageLine", None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    positional += 1;
+                    children.push(&a.value);
+                    continue;
+                }
                 // A composer's own parts (`leading`, `modeControl`, `trailing`, `emptyAction`): a view held as a
                 // composable lambda, or `null` when the option is not given.
                 ("PortableComposer", Some(slot @ ("leading" | "modeControl" | "compactModeControl" | "trailing" | "emptyAction"))) => {
@@ -8202,6 +8291,24 @@ impl<'a> Emitter<'a> {
             }
             // The portrait is a still on Kotlin, which is what `.portrait()` asks for everywhere.
             if node == "AgentAvatar" && *name == "portrait" {
+                continue;
+            }
+            // `.tint(.secondary)` on a reply's line: the interface talking, a status or a step.
+            if node == "AiChatMessageLine" && *name == "tint" {
+                let word = match arg.map(|a| &a.value.kind) {
+                    Some(ExprKind::ImplicitMember(w)) => Some(w.name.clone()),
+                    Some(ExprKind::Str { parts, .. }) => match parts.as_slice() {
+                        [StrPart::Text(w)] => Some(token_name(w)),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                match word {
+                    Some(w) => args.push(format!("tone = AiChatLineTone.{w}")),
+                    None => {
+                        self.unsupported(m.callee.span, "a line's tint that is not a token");
+                    }
+                }
                 continue;
             }
             // `.onLinkPress { url in … }`, `.onLinkPress(open)`: what a link does.
