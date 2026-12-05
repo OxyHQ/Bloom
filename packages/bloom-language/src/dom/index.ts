@@ -95,6 +95,7 @@ export {
   $observed,
   $onChange,
   $r,
+  $screenFocus,
   $signal,
   $task,
   $uniqueId,

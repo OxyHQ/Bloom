@@ -28,16 +28,33 @@ export function TopToolbar(title?: Child): BloomElement {
   const heading = el('div', 'bl-top-toolbar-title');
   heading.setAttribute('role', 'heading');
   heading.setAttribute('aria-level', '1');
-  insert(heading, title);
+  // The title's text is its own element: a capsule is drawn round the text, and a visual (an avatar) sits over or beside it.
+  const text = el('span', 'bl-top-toolbar-title-text');
+  heading.appendChild(text);
+  insert(text, title);
   row.append(leading, heading, trailing);
   topToolbar.appendChild(row);
+  // A toolbar with nothing in it (no control, no title, no visual: a docked sidebar's screen has no menu button) draws no veil, blur or fade:
+  // there is nothing to read under, so the content is whole to the window's edge.
+  if (typeof MutationObserver !== 'undefined') {
+    const sync = () => {
+      const empty =
+        !row.querySelector('button, a, input, [role="button"], .bl-top-toolbar-visual') &&
+        !(text.textContent ?? '').trim();
+      topToolbar.toggleAttribute('data-empty', empty);
+    };
+    const watch = new MutationObserver(sync);
+    watch.observe(row, { childList: true, subtree: true, characterData: true });
+    queueMicrotask(sync);
+    onCleanup(() => watch.disconnect());
+  }
 
   let back: BloomElement | undefined;
   let backLabel = 'Back';
   topToolbar.$own = {
     title: (value: Child) => {
-      heading.replaceChildren();
-      insert(heading, value);
+      text.replaceChildren();
+      insert(text, value);
     },
     titleDisplay: (v: Value<string>) =>
       bind(v, (value) => {

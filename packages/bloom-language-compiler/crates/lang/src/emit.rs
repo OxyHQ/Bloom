@@ -1410,11 +1410,24 @@ impl<'a> Emitter<'a> {
                 if specs.is_empty() {
                     return Frag::default();
                 }
+                // A class this file constructs (`Dictation()` with no `init`: `new Dictation()`) is imported as a value, though a
+                // type is all its name stands for in the declarations.
+                let constructed: HashSet<String> = self
+                    .ck
+                    .calls
+                    .values()
+                    .filter_map(|call| match call {
+                        CallRes::New(def) => Some(self.ck.defs[*def].name.clone()),
+                        _ => None,
+                    })
+                    .collect();
                 let parts: Vec<String> = specs
                     .iter()
                     .map(|spec| {
                         let local = spec.local();
-                        let kind = if spec.type_only || self.ck.type_only_imports.contains(&spec.span) {
+                        let kind = if (spec.type_only || self.ck.type_only_imports.contains(&spec.span))
+                            && !(spec.local().name == spec.name.name && constructed.contains(&spec.name.name))
+                        {
                             "type "
                         } else {
                             ""

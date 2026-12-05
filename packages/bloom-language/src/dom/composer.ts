@@ -1,10 +1,34 @@
 import { el, insert, type Child } from './core';
 import type { BloomElement } from './nodes';
+import {
+  ComposerRecordingRow,
+  ComposerSuggestionRows,
+  ComposerTiles,
+  type ComposerSuggestion,
+  type ComposerTile,
+} from './composer-states';
 import { PortableComposer, type PortableComposerProps } from './portable-composer.generated';
 import { $signal, $v, onCleanup, type Value } from './reactive';
 
+/** What a pill `Composer`'s options draw beyond the bar: the files waiting, the suggestions over the card and the recording row. */
+interface PillStates {
+  readonly attachments: readonly ComposerTile[];
+  readonly onRemoveAttachment: (id: string) => unknown;
+  readonly suggestions: readonly ComposerSuggestion[];
+  readonly onSelectSuggestion: (item: ComposerSuggestion, index: number) => unknown;
+  readonly recording: boolean;
+  readonly levels: readonly number[];
+  readonly onCancelRecording: () => unknown;
+  readonly onStopRecording: () => unknown;
+  readonly onSendRecording: () => unknown;
+}
+
 type Options = Partial<
-  Omit<PortableComposerProps, 'draft' | 'sendLabel' | 'stopLabel' | 'microphoneLabel'>
+  Omit<
+    PortableComposerProps,
+    'draft' | 'sendLabel' | 'stopLabel' | 'microphoneLabel' | 'above' | 'outside' | 'recordingRow'
+  > &
+    PillStates
 >;
 
 /** What a `ChatComposer`'s options call the standalone composer's `onSubmit` and `onMicrophone`. */
@@ -28,10 +52,11 @@ export function Composer(
     )
       event.preventDefault();
   });
-  type Overrides = { [K in keyof Options]: Value<Options[K]> };
+  // Typed loosely on purpose: a mapped type over every option's `Child` is a union too complex for the compiler to represent.
+  type Overrides = Partial<Record<keyof Options, Value<unknown>>>;
   const [overrides, setOverrides] = $signal<Overrides>({});
   function read<K extends keyof Options>(key: K): Options[K] {
-    const fromModifier = overrides()[key] as Value<Options[K]> | undefined;
+    const fromModifier = overrides()[key] as unknown as Value<Options[K]> | undefined;
     if (fromModifier !== undefined) return $v<Options[K]>(fromModifier);
     const given = $v(options) as Record<string, unknown> | undefined;
     // A `ChatComposer`'s handlers are named `onSend` and `onMicPress` (`portable_composer::canonical`).
@@ -108,14 +133,26 @@ export function Composer(
       get emptyAction() {
         return read('emptyAction');
       },
+      // The pill's states, drawn from the options that name them (`attachments`, `suggestions`, `recording`).
       get above() {
-        return read('above');
+        const tiles = read('attachments');
+        return tiles && tiles.length > 0
+          ? ComposerTiles(tiles, read('onRemoveAttachment'))
+          : undefined;
       },
       get outside() {
-        return read('outside');
+        const rows = read('suggestions');
+        return rows && rows.length > 0
+          ? ComposerSuggestionRows(rows, read('onSelectSuggestion'))
+          : undefined;
       },
       get recordingRow() {
-        return read('recordingRow');
+        if (!read('recording')) return undefined;
+        return ComposerRecordingRow(read('levels') ?? [], {
+          onCancel: read('onCancelRecording'),
+          onStop: read('onStopRecording'),
+          onSend: read('onSendRecording'),
+        });
       },
     }),
   );
