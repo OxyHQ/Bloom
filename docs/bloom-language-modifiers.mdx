@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (703). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (704). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -3600,6 +3600,15 @@ An avatar or a cluster of them, drawn with the label: beside it, or above it wit
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: `children`
 - Signature: `.titleVisual(...value: Child[])`
+- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
+
+### `titleAction`
+
+The whole title (its visual, its capsule and its label) is one button of at least 44 points, named by the title. The native hosts and the DOM draw it.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value; a value (optional)
+- Signature: `.titleAction(label: string | (() => void) | undefined, action?: () => void)`
 - Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
 
 ### `accessory`

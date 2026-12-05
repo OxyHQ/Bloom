@@ -6669,6 +6669,19 @@ impl<'a> Emitter<'a> {
                                         };
                                         args.push(format!("onBack = {action}"));
                                     }
+                                    // `.titleAction("label") { … }`: the whole title (visual, capsule and label) is one button.
+                                    "titleAction" => {
+                                        let action = match c.trailing.as_deref() {
+                                            Some(cl) => self.closure(cl),
+                                            None => c.args.last().map(|a| self.expr(&a.value)).unwrap_or_default(),
+                                        };
+                                        if c.trailing.is_some()
+                                            && let Some(a) = c.args.first()
+                                        {
+                                            args.push(format!("titleLabel = {}", self.expr(&a.value)));
+                                        }
+                                        args.push(format!("onTitle = {action}"));
+                                    }
                                     // When the title shows (`.onDock`: as the first sticky row
                                     // docks under the top toolbar, which turns opaque), and the scrim.
                                     // The title's visual (an avatar, a cluster of them), drawn with the label:

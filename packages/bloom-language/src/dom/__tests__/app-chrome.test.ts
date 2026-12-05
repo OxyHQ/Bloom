@@ -14,6 +14,7 @@ import {
   m$replacesBottomBar,
   m$tabBarStyle,
   m$title,
+  m$titleAction,
   m$titleAppearance,
   m$titleLayout,
   m$titleVisual,
@@ -122,6 +123,40 @@ describe('the title', () => {
     const title = toolbar.querySelector('.bl-top-toolbar-title') as HTMLElement;
     expect(title.firstElementChild?.className).toBe('bl-top-toolbar-visual');
     expect(title.textContent).toBe('portraitMira');
+    dispose();
+  });
+});
+
+describe('a title action', () => {
+  const mountTitle = (action: unknown) => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount((() => (m$titleAction as never as (...a: unknown[]) => never)(m$titleVisual(TopToolbar('Mira'), Text('portrait')), ...(action as unknown[]))) as never, host);
+    const title = host.querySelector('.bl-top-toolbar-title') as HTMLElement;
+    return { title, dispose };
+  };
+
+  it('makes the whole title (its visual and its text) one button, named by its label', () => {
+    const pressed = jest.fn();
+    const { title, dispose } = mountTitle(['Open Mira', pressed]);
+    expect(title.getAttribute('role')).toBe('button');
+    expect(title.getAttribute('tabindex')).toBe('0');
+    expect(title.getAttribute('aria-label')).toBe('Open Mira');
+    expect(title.classList.contains('bl-top-toolbar-title-action')).toBe(true);
+    (title.querySelector('.bl-top-toolbar-visual') as HTMLElement).click();
+    title.click();
+    expect(pressed).toHaveBeenCalledTimes(2);
+    dispose();
+  });
+
+  it('is pressed with Enter and Space too, and is named by its own text when it has no label', () => {
+    const pressed = jest.fn();
+    const { title, dispose } = mountTitle([pressed]);
+    expect(title.hasAttribute('aria-label')).toBe(false);
+    title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    title.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    title.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(pressed).toHaveBeenCalledTimes(2);
     dispose();
   });
 });

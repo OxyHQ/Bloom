@@ -433,7 +433,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("ToolbarGroup", &["id"]),
     ("ToolbarSpacer", &["id"]),
     ("Tooltip", &["presented", "side", "openDelay", "size"]),
-    ("TopToolbar", &["titleDisplay", "subtitle", "toolbar", "toolbarLeading", "onBack", "navigationBarBackButtonHidden", "scrollEdge", "scrollY", "presentation", "testID", "headingLevel", "backLabel", "inPage", "safeArea", "titleAlign", "titleVisual", "titleLayout", "titleAppearance", "search", "accessory", "tone", "scrimColor", "scrimFalloff", "titleReveal", "id"]),
+    ("TopToolbar", &["titleDisplay", "subtitle", "toolbar", "toolbarLeading", "onBack", "navigationBarBackButtonHidden", "scrollEdge", "scrollY", "presentation", "testID", "headingLevel", "backLabel", "inPage", "safeArea", "titleAlign", "titleVisual", "titleAction", "titleLayout", "titleAppearance", "search", "accessory", "tone", "scrimColor", "scrimFalloff", "titleReveal", "id"]),
     ("TreeFolder", &["id", "trailing", "expanded"]),
     ("TreeItem", &["id", "icon", "subtitle", "meta", "link", "trailing", "disabled", "expanded", "emptyLabel", "onPress", "onLongPress", "draggable", "droppable", "dropBeside"]),
     ("TreeSection", &["id", "trailing", "collapsible", "expanded", "loading", "error", "emptyLabel", "droppable"]),

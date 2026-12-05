@@ -1059,6 +1059,7 @@ Modifiers:
 - [`.safeArea()`](bloom-language-modifiers.mdx#safearea) `(value?: boolean)`: Pads its top by the safe-area inset (Bloom's default: on native, not on the web).
 - [`.titleAlign()`](bloom-language-modifiers.mdx#titlealign) `(value: TitleAlign)`: The title after the back button (`start`, the default) or centred on the bar.
 - [`.titleVisual()`](bloom-language-modifiers.mdx#titlevisual) `(...value: Child[])`: An avatar or a cluster of them, drawn with the label: beside it, or above it with `titleLayout('stacked')`.
+- [`.titleAction()`](bloom-language-modifiers.mdx#titleaction) `(label: string | (() => void) | undefined, action?: () => void)`: The whole title (its visual, its capsule and its label) is one button of at least 44 points, named by the title. The native hosts and the DOM draw it.
 - [`.titleLayout()`](bloom-language-modifiers.mdx#titlelayout) `(value: TitleLayout)`: The visual beside the label (`inline`, the default) or above it (`stacked`, which top-aligns the side controls).
 - [`.titleAppearance()`](bloom-language-modifiers.mdx#titleappearance) `(value: TitleAppearance)`: The label as `plain` text or in a glass `capsule`, which a centred stacked visual overlaps.
 - [`.search()`](bloom-language-modifiers.mdx#search) `(value: Child)`: The top toolbar allocates the row when a collapsible search opens.

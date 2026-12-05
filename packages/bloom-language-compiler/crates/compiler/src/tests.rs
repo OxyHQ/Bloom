@@ -4123,12 +4123,12 @@ fn the_chat_nodes_survive_regeneration() {
     assert_eq!(signature("AmbientField"), Some(&["value?"][..]));
     assert_eq!(signature("ComposerFocusLayout"), Some(&["view", "view", "view", "view?"][..]));
     assert!(NODES.iter().any(|n| n.kind == "ambientField" && n.constructors == ["AmbientField"] && n.modifiers.contains(&"paused")));
-    for title in ["titleVisual", "titleLayout", "titleAppearance", "titleAlign"] {
+    for title in ["titleVisual", "titleAction", "titleLayout", "titleAppearance", "titleAlign"] {
         assert!(MODIFIERS.iter().any(|(name, _)| *name == title), "{title} is not in the generated modifiers");
     }
     assert!(MODIFIERS.iter().any(|(name, params)| *name == "aliaLight" && *params == ["corner?", "value?"]), "aliaLight is not generated");
     let top = NODES.iter().find(|n| n.kind == "topToolbar").expect("topToolbar");
-    for title in ["titleVisual", "titleLayout", "titleAppearance", "titleAlign"] {
+    for title in ["titleVisual", "titleAction", "titleLayout", "titleAppearance", "titleAlign"] {
         assert!(top.modifiers.contains(&title), "topToolbar does not take .{title}");
     }
 }

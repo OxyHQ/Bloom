@@ -4888,6 +4888,7 @@ export type NodeModifiers = {
     "safeArea",
     "titleAlign",
     "titleVisual",
+    "titleAction",
     "titleLayout",
     "titleAppearance",
     "search",

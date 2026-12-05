@@ -1555,6 +1555,10 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-camera-mirrored { transform: scaleX(-1) }
 /*end*/
 
+/* `.titleAction`: the whole title is one button, 44 each way at least, pressed like the toolbar's own buttons (a small scale and dimming). */
+.bl-top-toolbar-title-action { cursor: pointer; min-block-size: 44px; min-inline-size: 44px; -webkit-tap-highlight-color: transparent; transition: transform 120ms ease-out, opacity 120ms ease-out }
+.bl-top-toolbar-title-action:active { transform: scale(0.96); opacity: 0.85 }
+.bl-top-toolbar-title-action:focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
 /* The title's visual and its layout (`.titleVisual`, `.titleLayout(.stacked)`, `.titleAppearance(.capsule)`): a capsule is the visual
    and the title on one pill. */
 .bl-top-toolbar-title { display: flex; align-items: center; gap: 8px; min-width: 0 }

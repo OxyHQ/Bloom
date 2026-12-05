@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -156,11 +158,6 @@ internal val LocalTopToolbarPlacement = staticCompositionLocalOf { ChromePlaceme
 
 /** Set by the top toolbar to its edge when that is `soft` or `softToolbar`: the screen's chrome fades the content ([softEdges]). */
 internal val LocalSoftEdge = staticCompositionLocalOf<androidx.compose.runtime.MutableState<ScrollEdge?>?> { null }
-
-private fun smoothstep(t: Float): Float {
-  val x = t.coerceIn(0f, 1f)
-  return x * x * (3f - 2f * x)
-}
 
 /**
  * The content taken to transparent at the top ([topFrom] to [topTo]: clear above `from`, whole below `to`) and at the bottom
@@ -518,6 +515,8 @@ fun TopToolbar(
   titleView: (@Composable () -> Unit)? = null,
   titleAlign: TextAlignment = TextAlignment.start,
   titleVisual: (@Composable () -> Unit)? = null,
+  onTitle: (() -> Unit)? = null,
+  titleLabel: String? = null,
   titleLayout: TitleLayout = TitleLayout.inline,
   titleAppearance: TitleAppearance = TitleAppearance.plain,
   leading: (@Composable () -> Unit)? = null,
@@ -617,7 +616,7 @@ fun TopToolbar(
               titleReveal == TitleReveal.onScroll && scroll != null ->
                 Modifier.graphicsLayer { alpha = (scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f) }
               else -> Modifier
-            },
+            }.then(if (onTitle != null && !searching) Modifier.titlePress(titleLabel ?: title ?: "", onTitle) else Modifier),
           ) {
             when {
               searching -> Unit
@@ -741,6 +740,31 @@ private fun ToolbarIdentity(
 }
 
 /** A top toolbar's icon control: a 44 circle of glass with its glyph (Bloom's `Button iconOnly`). */
+/**
+ * `.titleAction { … }`: the whole title (its visual, its capsule and its label) is one button, at least 44 dp each way (the toolbar's
+ * own buttons' size), a press shown as the toolbar's buttons show theirs (a small scale and dimming while the finger is down), announced
+ * as a button named by [label] (the title by default).
+ */
+@Composable
+private fun Modifier.titlePress(label: String, onPress: () -> Unit): Modifier {
+  val source = remember { MutableInteractionSource() }
+  val pressed by source.collectIsPressedAsState()
+  return this
+    .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+    .graphicsLayer {
+      val scale = if (pressed) 0.96f else 1f
+      scaleX = scale
+      scaleY = scale
+      alpha = if (pressed) 0.85f else 1f
+    }
+    .clickable(interactionSource = source, indication = null, onClick = onPress)
+    // One node: the label and a button's role, over what is inside it (the visual and the text are not read again).
+    .clearAndSetSemantics {
+      if (label.isNotEmpty()) contentDescription = label
+      role = Role.Button
+    }
+}
+
 @Composable
 fun TopToolbarIconButton(icon: IconData, label: String, onPress: () -> Unit) =
   TopToolbarIconButton(icon, label, true, onPress)
