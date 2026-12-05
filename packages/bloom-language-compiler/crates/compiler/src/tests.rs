@@ -4126,6 +4126,7 @@ fn the_chat_nodes_survive_regeneration() {
     for title in ["titleVisual", "titleLayout", "titleAppearance", "titleAlign"] {
         assert!(MODIFIERS.iter().any(|(name, _)| *name == title), "{title} is not in the generated modifiers");
     }
+    assert!(MODIFIERS.iter().any(|(name, params)| *name == "aliaLight" && *params == ["corner?", "value?"]), "aliaLight is not generated");
     let top = NODES.iter().find(|n| n.kind == "topToolbar").expect("topToolbar");
     for title in ["titleVisual", "titleLayout", "titleAppearance", "titleAlign"] {
         assert!(top.modifiers.contains(&title), "topToolbar does not take .{title}");

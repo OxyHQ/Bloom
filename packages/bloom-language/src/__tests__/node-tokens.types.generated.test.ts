@@ -424,6 +424,7 @@ type UniversalChecks = [
   Expect<"cornerCurve(cornerCurve)", Ok<At<Any['cornerCurve'], '0'>, S['cornerCurve']>>,
   Expect<"opacity(opacity)", Ok<At<Any['opacity'], '0'>, S['opacity']>>,
   Expect<"shadow(shadow)", Ok<At<Any['shadow'], '0'>, S['shadow']>>,
+  Expect<"aliaLight(corner)", Ok<Lead<Any['aliaLight']>, S['corner']>>,
   Expect<"foreground(color)", Ok<At<Any['foreground'], '0'>, S['color'] | AtOpacity>>,
   Expect<"foreground(color) takes AppToken<'color'>", Takes<At<Any['foreground'], '0'>, AppToken<'color'>>>,
   Expect<"font(font)", Ok<At<Any['font'], '0'>, S['font']>>,

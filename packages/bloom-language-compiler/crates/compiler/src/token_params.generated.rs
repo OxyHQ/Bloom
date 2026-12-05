@@ -48,6 +48,7 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "cornerCurve(cornerCurve)", constructor: "HStack", call: "HStack().cornerCurve(@)", sets: &["cornerCurve"], tokens: &[], opacity: false },
     TokenParam { label: "opacity(opacity)", constructor: "HStack", call: "HStack().opacity(@)", sets: &["opacity"], tokens: &[], opacity: false },
     TokenParam { label: "shadow(shadow)", constructor: "HStack", call: "HStack().shadow(@)", sets: &["shadow"], tokens: &[], opacity: false },
+    TokenParam { label: "aliaLight(corner)", constructor: "HStack", call: "HStack().aliaLight(@)", sets: &["corner"], tokens: &[], opacity: false },
     TokenParam { label: "foreground(color)", constructor: "HStack", call: "HStack().foreground(@)", sets: &["color"], tokens: &[], opacity: true },
     TokenParam { label: "font(font)", constructor: "HStack", call: "HStack().font(@)", sets: &["font"], tokens: &[], opacity: false },
     TokenParam { label: "weight(weight)", constructor: "HStack", call: "HStack().weight(@)", sets: &["weight"], tokens: &[], opacity: false },

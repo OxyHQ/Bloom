@@ -690,6 +690,8 @@ export interface ValueModifiers {
   colorScope: ColorScopeMode | undefined;
   /** Whether the device may vibrate for what is inside (an environment value: a view inside sets its own). */
   haptics: boolean;
+  /** Alia's light round the view: the outline it follows and whether it rests. */
+  aliaLight: { corner: CornerToken; paused: boolean };
   /** The screen kept above the keyboard, React Native's `KeyboardAvoidingView` around it: its fill, or React Native's `flex: 1`. */
   keyboardAvoiding: FlexName | undefined;
   /** A provider (a component of children, with its props) drawn around the screen; `undefined` none. */
@@ -2988,6 +2990,9 @@ export class Node {
   haptics(value: boolean): Node {
     return this.set('haptics', value);
   }
+  aliaLight(corner: CornerToken = 'full', paused = false): Node {
+    return this.set('aliaLight', { corner, paused });
+  }
   keyboardAvoiding(fill?: FlexName): Node {
     return this.set('keyboardAvoiding', fill);
   }
@@ -5032,6 +5037,13 @@ export interface ViewModifiers<Self> extends ViewNode, ScreenModifiers<Self> {
   ring(value: InkToken | 'none', width?: BorderWidthName, offset?: SpaceToken): Self;
   /** Bloom's elevation under the box: `s`, `m` or `floating`. */
   shadow(value: ShadowName): Self;
+  /**
+   * Alia's light: the spectrum of the "Ask Alia" button, one broad band of colour that travels round the view's
+   * outline in 4.4 s and diffuses into its face and the air past its edge. `corner` is the outline's radius
+   * (`full`, a pill, by default); `paused` rests it. It rests by itself when the system's animations are off.
+   * Drawn by the Kotlin and DOM backends; the React host draws nothing for it (the SDK's `AliaLight` is its own).
+   */
+  aliaLight(corner?: CornerToken, paused?: boolean): Self;
   /**
    * A variant: while `condition` holds, the modifiers `build` chains onto the
    * view override the values set before this call (`.padding('sm').when('md',

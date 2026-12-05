@@ -1328,3 +1328,24 @@ fn haptics_is_a_modifier_the_web_has_nothing_to_draw_for() {
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
     assert!(out.code.contains("m$haptics"), "{}", out.code);
 }
+
+/// `.aliaLight(corner, paused)` is Alia's light: the DOM draws it (`m$aliaLight`, `src/dom/alia-light.ts`), the corner
+/// as a token of the corner scale and the pause as a value of the app, followed when it changes.
+#[test]
+fn alia_light_is_drawn_round_the_view_with_its_corner_and_its_pause() {
+    let source = r#"public struct Launcher: View {
+  let busy: Bool
+  var body: some View {
+    VStack {
+      Button("Ask Alia").onPress { }.aliaLight()
+      Text("Card").padding(.md).corner(.xl).aliaLight(.xl, busy)
+    }
+  }
+}
+"#;
+    let root = package("alia-light", &[("Package.bloom", MANIFEST), ("Sources/Settings/Launcher.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Launcher.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(out.code.contains("m$aliaLight(") && out.code.contains("\"xl\""), "{}", out.code);
+    assert!(out.code.contains("busy"), "the pause is the app's value: {}", out.code);
+}

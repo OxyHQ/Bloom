@@ -1293,3 +1293,24 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 @media (prefers-reduced-motion: reduce) {
   .bl-focus-composer-field, .bl-focus-composer-reveal { transition: none }
 }
+/* Alia's light (`.aliaLight()`, `alia-light.ts`): the spectrum of the "Ask Alia" button, a child of the view that
+   takes no layout and no touch, drawn over it, round and into its edge. The mask is the outline's signed distance
+   (an SVG mask in the view); the spectrum is one conic gradient on a square that the animation turns. */
+:where(.bl-alia-lit) {
+  position: relative;
+  isolation: isolate;
+}
+.bl-alia-light {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+.bl-alia-light-scale {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+.bl-alia-light-rotor {
+  position: absolute;
+}
