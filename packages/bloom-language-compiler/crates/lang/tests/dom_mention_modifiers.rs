@@ -109,6 +109,21 @@ fn the_row_nodes_are_drawn() {
     }
 }
 
+/// The post row's pieces (Mention's G15): `@Environment(\.pathname)`, `.link`, an action bar whose actions draw their filled glyph while active, and a text
+/// of a list the view reads (`Text(..runs.map { … })`, a region: a getter cannot be spread).
+#[test]
+fn the_post_rows_pieces_are_drawn() {
+    let source = "public struct Row: View {\n  @Environment(\\.pathname) private var pathname\n  @State private var runs = [\"a\", \"b\"]\n  let tags = [\"x\"]\n  public var body: some View {\n    VStack {\n      Text(pathname)\n      Text(..runs.map { r in Text(r) })\n      Text(..tags.map { t in Text(t) })\n      Text(\"terms\").link(\"https://oxy.so\")\n      ActionBar { Action(.like, \"Like\").count(3).active(true) }.trailing { Action(.share, \"Share\") }.countFormat(compact)\n    }\n  }\n}\nfunc compact(_ n: Int) -> String { \"\\(n)\" }\n";
+    let out = build("row", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("const pathname = $pathname();"), "{}", out.code);
+    assert!(out.code.contains("Text($nodes($r(() => runs().map("), "{}", out.code);
+    assert!(out.code.contains("Text(...tags.map("), "{}", out.code);
+    assert!(out.code.contains("m$link(Text(\"terms\"), \"https://oxy.so\")"), "{}", out.code);
+    assert!(out.code.contains("m$activeIcon(Action(LikeIcon, \"Like\"), LikeFillIcon)"), "{}", out.code);
+    assert!(out.code.contains("m$countFormat(m$trailing(ActionBar("), "{}", out.code);
+}
+
 /// `.when(.lg) { v in … }`: a variant under a breakpoint, a platform or the app's own boolean is the runtime's `m$when`,
 /// its chain the recorder's methods (`v.frame({ width: "640" })`), not modifiers of a node.
 #[test]

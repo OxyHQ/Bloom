@@ -248,6 +248,17 @@ pub fn selected_tab_glyph(icon: &str) -> Option<String> {
     icon.strip_suffix("Line").map(|base| format!("{base}Fill")).filter(|glyph| icon_exists(glyph))
 }
 
+/// The filled glyph an action draws while it is active: a line glyph's fill (`RiHeartLine` → `RiHeartFill`), or an own icon's
+/// (`LikeIcon` → `LikeFillIcon`), when the set has it.
+pub fn active_glyph(component: &str) -> Option<String> {
+    if component.ends_with("Line") {
+        return selected_tab_glyph(component);
+    }
+    let base = component.strip_suffix("Icon")?;
+    (!base.ends_with("Fill") && OWN_ICONS.contains(&format!("{base}Fill").as_str()))
+        .then(|| format!("{base}FillIcon"))
+}
+
 /// `.heart` → `RiHeartLine`, `.heartFill` → `RiHeartFill`, `.like` → `LikeIcon`, `.hand` →
 /// `RiHand` (a glyph with no Line/Fill pair is its bare name): the
 /// glyph component of Bloom's icon set (`@oxy.so/bloom/icons/<Name>`). Whether it is in

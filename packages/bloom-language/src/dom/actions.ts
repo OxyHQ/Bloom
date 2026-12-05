@@ -1,0 +1,140 @@
+// A post's action bar on the DOM (Mention's G15): `ActionBar { Action(.like, "Like").count(3).active(true) … }.trailing(…).countFormat(f)`,
+// drawn as the Kotlin runtime draws it (`Views.kt`, Bloom's `EngagementBar` at its `md` geometry): a 20 glyph, 6/2 padding, a 4 gap to a 13
+// tabular count, the bar bled 6 on both sides so the first glyph lines up with the content; an action on in its tone's text colour, held on
+// its tone's subtle wash while pressed; the pop when a press turns it on. Their rules are `nodes.css`'s (`/*needs:bl-actionbar*/`).
+
+import { bind, type Child, el, insert } from './core';
+import { Icon, type BloomElement } from './nodes';
+import { $r, $signal, $v, effect, type Value } from './reactive';
+
+function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
+  e.$own = { ...e.$own, ...handlers };
+  return e;
+}
+
+type CountFormat = (count: number) => string;
+
+interface Bar extends BloomElement {
+  $format?: CountFormat;
+}
+
+/** The size rungs of the bar (`ActionBar.size`): the glyph's and the count's, in px. */
+const SIZES: Readonly<Record<string, readonly [number, number]>> = {
+  xs: [12, 12],
+  sm: [18, 12],
+  md: [20, 13],
+  lg: [24, 13],
+  xl: [24, 13],
+};
+
+/**
+ * `ActionBar { … }`: the actions of a post, in a row bled 6 on both sides; `.trailing { … }` goes to the far edge, `.countFormat(f)` writes every
+ * action's count (`25360` as `25.4K`), `.axis(.vertical)` stacks them (a video's column), `.tint(.onImage)` draws them white over a picture, and
+ * `.showZeroCounts()` shows a count of 0.
+ */
+export function ActionBar(...children: Child[]): BloomElement {
+  const e: Bar = el('div', 'bl-actionbar');
+  const row = el('div', 'bl-actionbar-row');
+  const tail = el('div', 'bl-actionbar-trailing');
+  tail.hidden = true;
+  tail.classList.add('bl-hidden');
+  insert(row, children);
+  e.append(row, tail);
+  const redraw = () =>
+    e.querySelectorAll<BloomElement>('.bl-action').forEach((a) => a.$own?.redraw?.());
+  return own(e, {
+    trailing: (view: Child) => {
+      tail.replaceChildren();
+      insert(tail, view);
+      tail.hidden = false;
+      tail.classList.remove('bl-hidden');
+    },
+    countFormat: (format: Value<CountFormat>) =>
+      bind(format, (f) => {
+        e.$format = f;
+        redraw();
+      }),
+    size: (v: Value<string>) =>
+      bind(v, (size) => {
+        const [glyph, count] = SIZES[size] ?? SIZES.md!;
+        e.style.setProperty('--bl-act-icon', `${glyph}px`);
+        e.style.setProperty('--bl-act-count', `${count}px`);
+      }),
+    axis: (v: Value<string>) =>
+      bind(v, (axis) => e.classList.toggle('bl-actionbar-vertical', axis === 'vertical')),
+    tint: (v: Value<string>) =>
+      bind(v, (tint) => e.classList.toggle('bl-actionbar-onimage', tint === 'onImage')),
+    showZeroCounts: (v: Value<boolean> = true) =>
+      bind(v, (on) => {
+        e.dataset.zeros = on ? 'true' : 'false';
+        redraw();
+      }),
+  });
+}
+
+/**
+ * `Action(.like, "Like").count(3).active(true).tint(.error).onPress { … }`: a glyph, its count (a count of 0 shows when the bar says
+ * `.showZeroCounts()`), its active state (the glyph's filled form and the tone's text colour, the count semibold) and its tone. The press
+ * pops the glyph when it turns the action on. The label names it for a screen reader.
+ */
+export function Action(
+  glyph: Value<string>,
+  label: Value<string>,
+  count?: Value<number | null>,
+): BloomElement {
+  const e: BloomElement = el('button', 'bl-action');
+  (e as HTMLButtonElement).type = 'button';
+  const icon = el('span', 'bl-action-glyph');
+  const countText = el('span', 'bl-action-count');
+  e.append(icon, countText);
+  const [filled, setFilled] = $signal<string | null>(null);
+  const [active, setActive] = $signal(false);
+  const [amount, setAmount] = $signal<number | null>(
+    count === undefined ? null : ($v(count) ?? null),
+  );
+  let pressedOn = false;
+  icon.appendChild(Icon($r(() => (active() && filled() ? filled()! : $v(glyph)))));
+  bind(label, (l) => e.setAttribute('aria-label', l));
+  if (count !== undefined) bind(count, (c) => setAmount(c ?? null));
+  const draw = () => {
+    const n = amount();
+    const bar = e.closest<Bar>('.bl-actionbar');
+    const zeros = bar?.dataset.zeros === 'true';
+    const shown = n !== null && (n !== 0 || zeros);
+    countText.hidden = !shown;
+    countText.textContent = shown ? (bar?.$format ?? String)(n!) : '';
+  };
+  effect(draw);
+  let handler: (() => unknown) | null | undefined;
+  e.addEventListener('click', () => {
+    pressedOn = !active();
+    if (handler) void handler();
+  });
+  return own(e, {
+    redraw: draw,
+    count: (v: Value<number | null>) => bind(v, (c) => setAmount(c ?? null)),
+    active: (v: Value<boolean>) =>
+      bind(v, (on) => {
+        const was = active();
+        setActive(!!on);
+        e.setAttribute('aria-pressed', String(!!on));
+        e.classList.toggle('bl-action-on', !!on);
+        // The pop plays when a press turns the action on, not when its props arrive on.
+        if (on && !was && pressedOn) {
+          e.classList.remove('bl-action-pop');
+          void e.offsetWidth;
+          e.classList.add('bl-action-pop');
+        }
+        pressedOn = false;
+      }),
+    activeIcon: (v: Value<string>) => bind(v, (p) => setFilled(p)),
+    tint: (v: Value<string>) =>
+      bind(v, (tone) => {
+        for (const c of [...e.classList]) if (c.startsWith('bl-tone-')) e.classList.remove(c);
+        e.classList.add(`bl-tone-${tone}`);
+      }),
+    onPress: (action: Value<(() => unknown) | null | undefined>) => {
+      handler = $v(action);
+    },
+  });
+}

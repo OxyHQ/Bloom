@@ -111,6 +111,9 @@ pub(crate) const NODES: &[&str] = &[
     "IconCircle",
     "ButtonGroup",
     "ListItem",
+    // A post's engagement row (`actions.ts`).
+    "ActionBar",
+    "Action",
 ];
 
 /// The standard library's views drawn with React alone, by their std file: a DOM view that calls one
@@ -192,6 +195,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A list row's own (`ListItem`) and a button group's (`ButtonGroup`).
     "content",
     "pinned",
+    "activeIcon",
+    "countFormat",
+    "showZeroCounts",
+    "link",
     "supporting",
     "supportingLines",
     "density",
@@ -948,6 +955,12 @@ impl Emitter<'_> {
                     // in (the app's `Locale.prefer`, else the device's), as Kotlin's `Environment.localeIdentifier`:
                     // the same observation `String(localized:)` draws from, so a change of language draws the
                     // places that read it again.
+                    // `@Environment(\.pathname)`: the path of the screen in front, the navigator's, a getter read `x()`.
+                    StateAttr::Env if self.pathname_key(state) => {
+                        let getter = self.dom_import("$pathname");
+                        self.push_stmt(Frag::at(state.span, format!("const {name} = {getter}();")));
+                        self.dom.as_mut().expect("the view").getters.insert(local);
+                    }
                     StateAttr::Env if self.locale_key(state) => {
                         let observe = self.dom_import("$observe");
                         let derive = self.dom_import("$derive");
@@ -1825,7 +1838,15 @@ impl Emitter<'_> {
                     let spread = arg.label.is_none()
                         && rest_at.is_some_and(|at| index >= at)
                         && matches!(self.expr_ty(&arg.value), Ty::List(_));
-                    values.push(if spread { value.wrap("...", "") } else { value });
+                    // A static list is spread (`...list`); a list the view reads is a getter, which cannot be: its nodes are a region.
+                    values.push(if spread && value.text.starts_with("$r(") {
+                        let nodes = self.dom_import("$nodes");
+                        value.wrap(&format!("{nodes}("), ")")
+                    } else if spread {
+                        value.wrap("...", "")
+                    } else {
+                        value
+                    });
                 }
                 if let Some(trailing) = &call.trailing {
                     // A list's row closure (`VirtualList(rows) { row in … }`) is the closure the runtime calls
@@ -1850,6 +1871,19 @@ impl Emitter<'_> {
                 }
                 let mut out = Frag::at(call.callee.span, name);
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
+                // An action's glyph with a filled form (`.like`, `.bookmark`) draws it while the action is active: the compiler names
+                // it, as a tab's selected glyph (`.activeIcon(…)` chained after wins).
+                if ctor == "Action"
+                    && let Some(first) = call.args.first().filter(|a| a.label.is_none())
+                    && let ExprKind::Name(component) = &first.value.kind
+                    && let Some(active) = crate::bloomui::active_glyph(component)
+                {
+                    self.import_name(crate::dom_runtime::GLYPHS, &active);
+                    let wrap = self.dom_import("m$activeIcon");
+                    let mut wrapped = Frag::of(format!("{wrap}("));
+                    wrapped.f(out).s(&format!(", {active})"));
+                    return Some(wrapped);
+                }
                 out
             }
             CallRes::Modifier { .. } if self.ck.view_modifiers.contains_key(&expr.id) => {

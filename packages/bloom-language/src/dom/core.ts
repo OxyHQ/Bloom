@@ -125,6 +125,14 @@ export function insert(
   parent.insertBefore(node, before);
 }
 
+/**
+ * A spread of a list a view reads (`Text(..runs.map { … })`, a row's `..items`): the nodes the getter gives, built again when what it reads
+ * changes. The compiler writes it where a static list is spread (`...list`): a getter cannot be.
+ */
+export function $nodes(list: Getter<Node>): Region {
+  return { $region: (parent, before) => insert(parent, list, before) };
+}
+
 /** The nodes between two markers, removed. */
 function clear(start: globalThis.Node, end: globalThis.Node): void {
   const parent = end.parentNode;

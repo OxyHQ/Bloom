@@ -14,6 +14,7 @@ import { $v, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 import { scopeTo, setPreset, setScheme, setSeed } from './theme';
 import { mountAliaLight } from './alia-light';
+import { openURLAction } from './open-url';
 
 type Css = Partial<Record<string, string>>;
 
@@ -563,6 +564,22 @@ export function m$lines(node: Node, v: Value<number>): BloomElement {
         },
   );
   return e;
+}
+
+/**
+ * `.link("https://oxy.so")`: the view opens the address when it is pressed, as `@Environment(\.openURL)` does (a new tab, `noopener`), and is
+ * announced as a link (`announce: false` keeps the role the view names itself); `none` is no link.
+ */
+export function m$link(
+  node: Node,
+  href: Value<string | null | undefined>,
+  announce: Value<boolean> = true,
+): BloomElement {
+  const e = element(node);
+  const url = $v(href);
+  if (!url) return e;
+  if ($v(announce) && !e.hasAttribute('role')) e.setAttribute('role', 'link');
+  return m$onPress(e, () => openURLAction({ absoluteString: url }));
 }
 
 // ---- text: its line and its slant ---------------------------------------------------
@@ -1341,6 +1358,9 @@ export const m$selected = /* @__PURE__ */ ownModifier('selected');
 // A list row's (`rows.ts`: `ListItem`) and a button group's (`ButtonGroup`).
 export const m$content = /* @__PURE__ */ ownModifier('content');
 export const m$pinned = /* @__PURE__ */ ownModifier('pinned');
+export const m$activeIcon = /* @__PURE__ */ ownModifier('activeIcon');
+export const m$countFormat = /* @__PURE__ */ ownModifier('countFormat');
+export const m$showZeroCounts = /* @__PURE__ */ ownModifier('showZeroCounts');
 export const m$supporting = /* @__PURE__ */ ownModifier('supporting');
 export const m$supportingLines = /* @__PURE__ */ ownModifier('supportingLines');
 export const m$density = /* @__PURE__ */ ownModifier('density');

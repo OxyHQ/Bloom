@@ -19,7 +19,7 @@ import {
 } from './route-pattern';
 import { barTab, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
 import { Icon, type BloomElement } from './nodes';
-import { $derive, $r, $signal, effect, onCleanup, untrack } from './reactive';
+import { $derive, $r, $signal, effect, type Getter, onCleanup, untrack } from './reactive';
 
 /** A route as the DOM emits a case: its name as `kind`, its associated values by label. */
 export type Route = { readonly kind: string; readonly [label: string]: unknown };
@@ -146,6 +146,15 @@ interface Navigator {
 
 let current: Navigator | undefined;
 
+/** The page's path without the app's base (`/@nate`), what `@Environment(\.pathname)` reads: it follows every push, replace, back and forward. */
+const [pathname, setPathname] = $signal<string>('/');
+const currentPath = (): string => withoutBase(globalThis.location?.pathname ?? '/');
+
+/** `@Environment(\.pathname)`: the path of the screen in front, a getter. */
+export function $pathname(): Getter<string> {
+  return pathname;
+}
+
 function front(): Navigator {
   if (!current) throw new Error('Bloom: no NavigationStack is mounted');
   return current;
@@ -235,12 +244,20 @@ export function navigationRoot<R>(
     '',
     routePath(stack()[stack().length - 1]!),
   );
-  const navigator: Navigator = { stack, set: setStack, leave: () => places.leave(screens, drawn) };
+  const navigator: Navigator = {
+    stack,
+    set: (next) => {
+      setStack(next);
+      setPathname(currentPath());
+    },
+    leave: () => places.leave(screens, drawn),
+  };
+  setPathname(currentPath());
   const previous = current;
   current = navigator;
   const follow = (event: PopStateEvent) => {
     navigator.leave();
-    setStack(stackAt(event.state));
+    navigator.set(stackAt(event.state));
   };
   globalThis.addEventListener?.('popstate', follow);
   onCleanup(() => {

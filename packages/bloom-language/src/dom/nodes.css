@@ -5222,3 +5222,149 @@ html:not(:has(#root > .bl-fill-h)):has(.bl-suggestion-deck[data-has-items]) {
 html:not(:has(#root > .bl-fill-h)) .bl-suggestion-deck[data-has-items] .bl-suggestion-stage {
   min-height: calc(var(--deck-room) + var(--deck-opening));
 }
+/* `ActionBar` and `Action` (`Views.kt`, Bloom's `EngagementBar` at `md`): a 20 glyph, 6/2 padding, a 4 gap to a 13 tabular count, the bar bled 6 on both
+   sides so the first glyph lines up with the content; an action on in its tone's text colour, its count semibold, held on the tone's subtle wash while
+   pressed; over a picture (`.tint(.onImage)`) the glyph and count are white and held on a 16% white wash; the pop when a press turns it on. */
+/*needs:bl-actionbar*/
+.bl-actionbar {
+  --bl-act-icon: 20px;
+  --bl-act-count: 13px;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: calc(100% + 12px);
+  margin-inline: -6px;
+}
+.bl-actionbar-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.bl-actionbar-trailing {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: flex-end;
+}
+.bl-actionbar-vertical {
+  flex-direction: column;
+  width: auto;
+  margin-inline: 0;
+}
+.bl-actionbar-vertical > .bl-actionbar-row {
+  flex-direction: column;
+  gap: 8px;
+}
+.bl-actionbar-vertical > .bl-actionbar-trailing {
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.bl-action {
+  --bl-act-on: var(--primary-text);
+  --bl-act-wash: var(--primary-subtle);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.bl-action:active {
+  background: var(--bl-act-wash);
+}
+.bl-action:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.bl-action-on {
+  color: var(--bl-act-on);
+}
+.bl-action-glyph {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--bl-act-icon);
+  height: var(--bl-act-icon);
+}
+.bl-action-glyph .bl-icon {
+  --bl-icon: var(--bl-act-icon);
+}
+.bl-action-count {
+  font-size: var(--bl-act-count);
+  font-variant-numeric: tabular-nums;
+  line-height: normal;
+}
+.bl-action-count[hidden] {
+  display: none;
+}
+.bl-action-on .bl-action-count {
+  font-weight: 600;
+}
+.bl-actionbar-vertical .bl-action {
+  flex-direction: column;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  padding: 4px 6px;
+}
+.bl-actionbar-onimage .bl-action:not(.bl-action-on) {
+  color: #fff;
+}
+.bl-actionbar-onimage .bl-action:active {
+  background: rgb(255 255 255 / 0.16);
+}
+.bl-action.bl-tone-success {
+  --bl-act-on: var(--success-text);
+  --bl-act-wash: var(--success-subtle);
+}
+.bl-action.bl-tone-warning {
+  --bl-act-on: var(--warning-text);
+  --bl-act-wash: var(--warning-subtle);
+}
+.bl-action.bl-tone-error,
+.bl-action.bl-tone-danger {
+  --bl-act-on: var(--error-text);
+  --bl-act-wash: var(--error-subtle);
+}
+.bl-action.bl-tone-info {
+  --bl-act-on: var(--info-text);
+  --bl-act-wash: var(--info-subtle);
+}
+.bl-action.bl-tone-secondary,
+.bl-action.bl-tone-support {
+  --bl-act-on: var(--secondary-text, var(--primary-text));
+  --bl-act-wash: var(--secondary-subtle, var(--primary-subtle));
+}
+.bl-action.bl-tone-neutral {
+  --bl-act-on: var(--muted-foreground);
+  --bl-act-wash: var(--muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bl-action-pop .bl-action-glyph {
+    animation: bl-action-pop 300ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+@keyframes bl-action-pop {
+  0% {
+    transform: scale(1);
+  }
+  10% {
+    transform: scale(0.7);
+  }
+  40% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+/*end*/

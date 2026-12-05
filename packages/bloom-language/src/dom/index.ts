@@ -8,6 +8,7 @@ export {
   $dom,
   $each,
   $hooked,
+  $nodes,
   $optionalSlot,
   $react,
   $slot,
@@ -46,11 +47,12 @@ export { ChatComposer, Composer, ComposerFocusLayout } from './composer';
 export { Search, SecureField, TextEditor, TextField, type TextBinding } from './text-field';
 export { openURLAction } from './open-url';
 export { Navigation, type Navigate, setNavigator } from './navigation';
-export { installRoutes, type RouteTable } from './navigator';
+export { $pathname, installRoutes, type RouteTable } from './navigator';
 export { Item, Menu, Section, Submenu } from './menu';
 export * from './modifiers';
 export { m$when } from './variants';
 export { ButtonGroup, IconCircle, ListItem } from './rows';
+export { Action, ActionBar } from './actions';
 export { BottomSheet, m$sheet } from './sheet';
 export {
   Admonition,

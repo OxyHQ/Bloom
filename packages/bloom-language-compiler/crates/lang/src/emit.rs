@@ -1032,6 +1032,14 @@ impl<'a> Emitter<'a> {
                 if path.first().is_some_and(|p| p.name == "openURL"))
     }
 
+    /// `@Environment(\.pathname)`, the built-in value (not an app's key of that name).
+    fn pathname_key(&self, state: &StateDecl) -> bool {
+        state.attr == StateAttr::Env
+            && self.ck.env_keys.get(&state.span) == Some(&None)
+            && matches!(&state.value.kind, ExprKind::KeyPath { path, .. }
+                if matches!(path.as_slice(), [key] if key.name == "pathname"))
+    }
+
     /// `@Environment(\.locale)`, the built-in value (not an app's key of that name).
     fn locale_key(&self, state: &StateDecl) -> bool {
         state.attr == StateAttr::Env
