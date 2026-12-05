@@ -635,6 +635,7 @@ const NODES: &[&str] = &[
     "ComposerBanner",
     "SuggestionList",
     "MessageBubble",
+    "ImageMessage",
     "TypingBubble",
     "Markdown",
     "Skeleton",
@@ -748,6 +749,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("AgentAvatar", "size") => "AvatarSize",
         ("ComposerBanner", "tint") => "Colors",
         ("MessageBubble", "groupPosition") => "MessagePosition",
+        ("MessageBubble", "mediaFit") => "MessageMediaFit",
         ("Markdown", "size") => "MarkdownSize",
         ("Badge", "size") => "BadgeSize",
         ("Chip", "size") => "ChipSize",
@@ -7736,6 +7738,22 @@ impl<'a> Emitter<'a> {
                     children.push(&a.value);
                     continue;
                 }
+                // `ImageMessage("file:///photo.jpg")`, `ImageMessage(urls)`, `ImageMessage(url, 0.75)`: a photo, or the
+                // album of a list; then the picture's aspect ratio (width over height) when it is known.
+                ("ImageMessage", None) if positional == 0 => {
+                    positional += 1;
+                    if matches!(self.ty_of(&a.value), Some(Ty::List(_))) {
+                        args.push(format!("sources = {}", self.expr(&a.value)));
+                    } else {
+                        args.push(format!("sources = listOf({})", self.expr(&a.value)));
+                    }
+                    continue;
+                }
+                ("ImageMessage", None) if positional == 1 => {
+                    positional += 1;
+                    args.push(format!("aspectRatio = ({}).toFloat()", self.expr(&a.value)));
+                    continue;
+                }
                 // `ComposerBanner("reply", "Ada", { preview, onClose, closeLabel })`.
                 ("ComposerBanner", None) if positional == 0 => {
                     positional += 1;
@@ -8402,7 +8420,7 @@ impl<'a> Emitter<'a> {
             if matches!(
                 (node, *name),
                 ("AgentAvatar", "mood" | "paused" | "interactive")
-                    | ("MessageBubble", "mediaFit" | "tail" | "metaOverlay" | "senderTint")
+                    | ("MessageBubble", "tail" | "metaOverlay" | "senderTint")
                     | ("Markdown", "codeBlock")
                     | ("Badge", "color" | "placement")
                     | ("Chip", "hue")
