@@ -46,7 +46,7 @@ test('a panel is a bounded viewport: its screen is its height and what it holds 
   const sheet = css();
   // the window's height is the root's, not the document's: the panel does not move
   expect(sheet).toMatch(/#root:has\(> \.bl-chat-shell\) \{\s*block-size: 100vh;/);
-  expect(sheet).toMatch(/\.bl-navigation-tabs > \.bl-navigation-screens \{[^}]*overflow: auto/);
+  expect(sheet).toMatch(/\.bl-navigation-tabs > \.bl-navigation-screens \{[^}]*overflow: clip/);
   expect(sheet).not.toMatch(/position: sticky;\s*inset-block-start: 0;\s*grid-row/);
   // a stack that holds a scroll region gives way, and the region is bounded by what holds it
   expect(sheet).toMatch(/:is\(\.bl-v, \.bl-h\):has\(\.bl-vlist, \.bl-scroll\) \{\s*flex-shrink: 1;\s*min-height: 0;/);
@@ -56,4 +56,11 @@ test('a root that fills the height is the window: its panels are bounded viewpor
   const sheet = css();
   expect(sheet).toMatch(/#root:has\(> \.bl-fill-h\) \{\s*block-size: 100vh;/);
   expect(sheet).toMatch(/#root > \.bl-fill-h \{\s*flex: 1 1 0;\s*min-height: 0;/);
+});
+
+test('the card bleeds to the window: the scroller reaches the edge, what is drawn over it stays in the card', () => {
+  const sheet = css();
+  expect(sheet).toMatch(/--bl-pane-bleed: var\(--bl-chat-pane-gap\);\s*overflow: visible;/);
+  expect(sheet).toMatch(/\.bl-chat-pane > \.bl-navigation-tabs \{\s*margin-inline-end: calc\(-1 \* var\(--bl-pane-bleed\)\);/);
+  expect(sheet).toMatch(/\.bl-top-toolbar,\s*\.bl-chat-pane \.bl-navigation-screens \.bl-screen-bottom-toolbar \{\s*margin-inline-end: var\(--bl-pane-bleed, 0px\);/);
 });

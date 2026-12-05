@@ -5,7 +5,7 @@ import { globSync } from 'node:fs';
 const require = createRequire('/Users/nate/Developer/OxyHQ/Gemies/package.json');
 const { chromium } = require('playwright-core');
 const exe = globSync('/Users/nate/.cache/puppeteer/chrome-headless-shell/*/chrome-headless-shell-mac-arm64/chrome-headless-shell')[0];
-const origin = process.argv[2] ?? 'http://localhost:4317';
+const origin = process.argv[2] ?? (process.env.BASE ?? 'http://localhost:4317');
 // The routes of production: a gemie's chat is `/@handle`, its page `/@handle/details`, and only Alia's and the groups' conversations are `/c/:id`.
 const routes = ['/@pepe', '/@mira', '/@pepe/details', '/c/preview-alia', '/c/preview-group', '/@zzz', '/settings/general', '/gemies', '/notifications', '/settings', '/agents/p2', '/nowhere/at/all'];
 const notFound = { '/nowhere/at/all': 'Page not found', '/@zzz': 'This gemie is not here' };

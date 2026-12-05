@@ -1075,6 +1075,23 @@
   height: 100%;
   min-height: 0;
 }
+/* The screens of a card that bleeds to the window's edge (`--bl-pane-bleed`): what is drawn over the scroller stays inside the card (the toolbars, the room the
+   content leaves, the ambient under it), and only the scroller, its box and its bar, reach the edge. */
+.bl-chat-pane .bl-navigation-screens .bl-top-toolbar,
+.bl-chat-pane .bl-navigation-screens .bl-screen-bottom-toolbar {
+  margin-inline-end: var(--bl-pane-bleed, 0px);
+}
+.bl-chat-pane
+  .bl-navigation-screens
+  :is(.bl-top-toolbar-viewport, .bl-bottom-toolbar-viewport, .bl-underlaid)
+  > :is(.bl-scroll, .bl-vlist)
+  > * {
+  margin-inline-end: var(--bl-pane-bleed, 0px);
+  max-width: calc(100% - var(--bl-pane-bleed, 0px));
+}
+.bl-chat-pane .bl-navigation-screens .bl-underlay {
+  inset-inline-end: var(--bl-pane-bleed, 0px);
+}
 /* A stack that holds a scroll region gives way to the room it is in (Compose's Column measures its children within what it was given): it may shrink,
    and the region scrolls, instead of the stack taking the length of what the region holds and pushing the screen's bottom off the panel. */
 :is(.bl-v, .bl-h):has(.bl-vlist, .bl-scroll) {
@@ -1288,11 +1305,13 @@
   block-size: 100%;
   min-block-size: 0;
 }
+/* The screens are the panel's room, and what a screen holds scrolls in its own scroller (a list, a ScrollView): this box does not scroll, or a glow that spills past its
+   foot (the composer's light) would make it scroll by the spill. */
 .bl-navigation-tabs > .bl-navigation-screens {
   display: block;
   flex: 1 1 0;
   min-block-size: 0;
-  overflow: auto;
+  overflow: clip;
 }
 .bl-navigation-tabs > .bl-bottom-bar {
   flex: none;
@@ -1658,6 +1677,23 @@ body:has(> #root > .bl-chat-shell) {
     transform: none !important;
     border-radius: var(--bl-chat-pane-radius);
     margin: var(--bl-chat-pane-gap) var(--bl-chat-pane-gap) var(--bl-chat-pane-gap) 0;
+    /* The card is a decoration (its fill and radius); what scrolls in it is not clipped to it on the window's side: the screens reach the window's edge
+       (`--bl-pane-bleed`, the card's gap), so a wheel over the gap scrolls the panel and the scrollbar is at the window's edge, not inside the card. */
+    --bl-pane-bleed: var(--bl-chat-pane-gap);
+    overflow: visible;
+    clip-path: inset(
+      0 calc(-1 * var(--bl-pane-bleed)) 0 0 round var(--bl-chat-pane-radius) 0 0
+        var(--bl-chat-pane-radius)
+    );
+  }
+  .bl-chat-shell:dir(rtl) > .bl-chat-pane {
+    clip-path: inset(
+      0 0 0 calc(-1 * var(--bl-pane-bleed)) round 0 var(--bl-chat-pane-radius)
+        var(--bl-chat-pane-radius) 0
+    );
+  }
+  .bl-chat-pane > .bl-navigation-tabs {
+    margin-inline-end: calc(-1 * var(--bl-pane-bleed));
   }
   .bl-chat-shell[data-open="true"] > .bl-chat-shield {
     display: none;

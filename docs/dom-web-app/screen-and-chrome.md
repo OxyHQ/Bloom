@@ -118,18 +118,29 @@ The owner's rule for a single main panel (a centred column on a wide screen): th
   With several panels (`gpanels.mjs`) the document has no vertical bar and each panel has its own scroll.
 - **Not the document scroller:** `html` as the scroller moves the panel or leaves the mask on a box as tall as the page (the A/B above), so a full-width bounded box is used instead.
 - **Keys before any press:** on a fresh load, with the focus nowhere, the keys go to the document, which does not scroll; one press anywhere in the window (a margin too) makes the
-  scroller the keyboard target. A `tabindex`/`autofocus` on the scroller would fix it and would also take the focus from a composer, so it is not set.
+  scroller the keyboard target. `tabindex="-1"` makes a press focus it, but only a press; `autofocus` would fix a fresh load and would take the focus from the composer (the scroller comes first in the document, and CSS cannot choose between them), so neither is set. This is the limit.
 
 Limits found while trying the shell layout (sidebar | column | context) as overlays over such a scroller (harness not kept): an overlay at the window's edge covers the scrollbar
 (a shell's columns must sit inside a group narrower than the window, as Mention's `.centered` does), an overlay needs `.allowsHitTesting(false)` for the wheel to reach the
 scroller under it (its controls then need their own hit testing), the floating toolbar spans the scroller's width (its title is centred on the window, which is the column's
 centre only when the sides are equal; there is no token yet for a toolbar as wide as the column), and a mask on a scroller that holds the sidebar would fade it too.
 
+### Gemies' card bleeds to the window's edge
+
+The card (`.bl-chat-pane`: fill, radius, the 12 px gap) stays a decoration and the screens inside it reach the window's edge on its gap side (`--bl-pane-bleed`, set on the docked card
+to the gap): the tabs box takes the gap as a negative end margin, so the scroller is as wide as the card plus the gap and its scrollbar is at the window's edge; what is drawn over it
+(the toolbars, the room the content keeps, the ambient under it) takes the gap back as an end margin, so it stays inside the card; the card's rounding is a `clip-path` that is open on
+that side (`overflow: clip` would cut the bleed). The screens box no longer scrolls (`overflow: clip`): it used to scroll by the composer's glow spilling past its foot, and a wheel
+at a scroller's end chained into it. Measured (`gedge.mjs`, `/c/preview-alia`, `/@pepe/details`, `/settings` at 1280x500, 1024x500 and 390x500): the scroller's right edge is the window's
+(1280 of 1280, the card ends at 1268), the content ends inside the card, a wheel at x = innerWidth - 5 scrolls the panel, the panel does not move. Before, on the same routes, the scroller ended at
+1268 and the same wheel did nothing. The sidebar is a column of its own outside the scroller (its own scroller), so the mask never reaches it.
+
 ### Gaps
 
-- Gemies' card shell (`.bl-chat-shell`): the scroller is inside the card, so its bar is inside the card and a wheel on the card's 12 px margin does nothing, as on `gemies.ai`.
-  Reaching the window's edge needs the card to become a decoration (a surface behind, the scroller spanning the pane's whole region with the card's gaps as padding and its
-  rounding as a clip of the content); not done, it moves every offset of the toolbar, the composer and the mask.
+- The 12 px strips above and below Gemies' card (the card's top and bottom gap) are not part of the scroller: a wheel there does nothing. The scroller's box is the card's height; reaching the window's
+  top and bottom would also move the toolbar, the composer and the mask's room by the gap (`--bl-reading-top` is the toolbar's height from the scroller's top).
+- A toolbar as wide as the column (its title centred on the column, not on the window): there is no modifier for it. `TopToolbar` has no `.frame` in `spec/language.json`, and adding one is a
+  change of contract (the generated tables, Kotlin and Swift), so it was not made; a `.frame(maxWidth:)` handler on the DOM toolbar was tried and removed. Until then the bar spans the scroller's width.
 - `AppShell` in `claude/dom-gaps-mention` is a document-flow shell (`.sticky()` columns, `minHeight: .full`): it has to be bounded (`height` of the window on its columns, each
   column's content a Screen with its own scroller) to match this model and production.
 - Kotlin: a split panel (`VStack` of two Screens with `.grow()`) is not verified on a device; a `ScreenChrome` per cell should do it, no repro run.
@@ -145,6 +156,7 @@ centre only when the sides are equal; there is no token yet for a toolbar as wid
   scroller (its top does not move), the sidebar does not move.
 - `chrome-checks/gpanels.mjs` (harness `Panels` on :4395): two panels side by side, one split in two; at 1280x800, 390x844 and 390x700 each is a bounded viewport, scrolls alone,
   keeps its top edge, and has the mask on the box that holds its scroller.
+- `chrome-checks/gedge.mjs`: Gemies' card bleeds to the window's edge (above).
 - `chrome-checks/gcolumn.mjs` (harness `Column` on :4397): one main panel, the scroller as wide as the window: wheel on the margins, the keys, the bar at the edge, the panel still, the mask.
 - `chrome-checks/grestore.mjs`: back, forward and reload put a panel back where it was left. `gab.mjs`: the A/B numbers above. `ginset.mjs`: the inset room.
 - Jest (`layout.test.ts`, `app-chrome.test.ts`, `scroll-restoration.test.ts`): the rules above, `data-toolbar`, Back in the toolbar that is drawn, the place of a screen.

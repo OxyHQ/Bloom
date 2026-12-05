@@ -15,7 +15,7 @@ for (const [w, h] of [[1280, 800], [390, 844], [390, 700]]) for (const route of 
   const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: 'dark' });
   const p = await ctx.newPage(); p.on('pageerror', (e) => console.log('pageerror', route, e.message.slice(0, 120)));
   await p.addInitScript(() => localStorage.setItem('bloom.kv:gemies.preferences:previewSession', 'true'));
-  await p.goto('http://localhost:4317' + route); await p.waitForTimeout(2600);
+  await p.goto((process.env.BASE ?? 'http://localhost:4317') + route); await p.waitForTimeout(2600);
   const r = await p.evaluate(() => {
     const pane = document.querySelector('.bl-chat-pane'); const pr = pane.getBoundingClientRect();
     const shown = (e) => { const c = getComputedStyle(e); const r = e.getBoundingClientRect(); return c.display !== 'none' && r.width > 0 && r.height > 0 && !e.hasAttribute('data-empty'); };

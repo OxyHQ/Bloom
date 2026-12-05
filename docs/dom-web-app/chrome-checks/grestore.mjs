@@ -15,7 +15,7 @@ for (const [w, h] of [[390, 480], [1280, 480]]) {
   await p.evaluate(() => { const s = [...document.querySelectorAll('.bl-chat-pane .bl-scroll, .bl-chat-pane .bl-vlist')].find((e) => e.scrollHeight > e.clientHeight + 2 && e.getBoundingClientRect().height > 100); s.scrollTop = 260; }); await p.waitForTimeout(300);
   const y0 = await top(p);
   await p.evaluate(() => { const row = [...document.querySelectorAll('.bl-chat-pane button, .bl-chat-pane a, .bl-chat-pane [role=button]')].find((e) => /Writing Style/.test(e.textContent)); row.click(); }); await p.waitForTimeout(1200);
-  check(`${w}: a pushed screen opens (${p.url().replace('http://localhost:4317', '')})`, !p.url().endsWith('/settings'));
+  check(`${w}: a pushed screen opens (${p.url().replace((process.env.BASE ?? 'http://localhost:4317'), '')})`, !p.url().endsWith('/settings'));
   await p.goBack(); await p.waitForTimeout(1500);
   const y1 = await top(p);
   check(`${w}: back puts the panel where it was left (${y0} -> ${y1})`, y0 > 200 && Math.abs(y1 - y0) <= 2, `${y0} -> ${y1}`);
