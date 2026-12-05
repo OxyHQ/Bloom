@@ -24,3 +24,21 @@ public struct PlainLink: View {
     }
   }
 }
+
+// The action as a value: the `(URL) -> Void` a child view's closure takes, with no closure written around it.
+public struct OpensURL: View {
+  let open: (URL) -> Void
+  let target: String
+  var body: some View {
+    Button("Open") {
+      if let url = URL(string: target) { open(url) }
+    }
+  }
+}
+
+public struct PassesOpenURL: View {
+  @Environment(\.openURL) private var openURL
+  var body: some View {
+    OpensURL(open: openURL, target: "https://mention.org")
+  }
+}

@@ -9,6 +9,7 @@ import {
   CappedChipRow,
   Chip,
   m$filled,
+  m$foreground,
   m$lines,
   m$rangeLabels,
   m$shape,
@@ -162,13 +163,26 @@ describe('Sparkline', () => {
     dispose();
   });
 
+  it('takes its colour from .foreground, over its tone, whatever the order', async () => {
+    for (const build of [
+      () => m$tint(m$foreground(Sparkline([1, 2]), 'primary'), 'negative'),
+      () => m$foreground(m$tint(Sparkline([1, 2]), 'negative'), 'primary'),
+    ]) {
+      const { host, dispose } = mounted(build);
+      await Promise.resolve();
+      const root = host.querySelector('.bl-sparkline') as HTMLElement;
+      expect(root.style.color).toBe('var(--primary)');
+      dispose();
+    }
+  });
+
   it('takes its tone and is an image when it is named', async () => {
     const { host, dispose } = mounted(() =>
       m$tint(Sparkline([1, 2], { accessibilityLabel: 'Trend' }), 'negative'),
     );
     await Promise.resolve();
     const root = host.querySelector('.bl-sparkline') as HTMLElement;
-    expect(root.style.color).toBe('var(--error-text)');
+    expect(root.style.getPropertyValue('--bl-spark-tone')).toBe('var(--error-text)');
     expect(root.getAttribute('role')).toBe('img');
     expect(root.getAttribute('aria-label')).toBe('Trend');
     expect(root.hasAttribute('aria-hidden')).toBe(false);
