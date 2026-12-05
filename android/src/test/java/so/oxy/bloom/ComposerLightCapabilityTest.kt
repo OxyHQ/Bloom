@@ -18,8 +18,10 @@ class ComposerLightCapabilityTest {
 
   @Test @Config(sdk = [31])
   fun android12RegistersVersionedHardwareContract() {
-    val context = BridgeReactContext(RuntimeEnvironment.getApplication())
-    val manager = BloomPackage().createViewManagers(context).single { it.name == "BloomComposerLightV1" }
+    // The manager itself: from Android 12 the package also builds `ReactViewManager`s, which read React
+    // Native's feature flags from a native library the JVM does not have.
+    val manager = ComposerLightManager()
+    assertEquals("BloomComposerLightV1", manager.name)
     assertEquals(mapOf("registrationName" to "onUnsupported"), manager.exportedCustomDirectEventTypeConstants!!["topUnsupported"])
   }
 }
