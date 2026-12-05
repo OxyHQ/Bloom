@@ -231,9 +231,11 @@ fun barBottomGap(): Dp {
   return max(inset, ChromeMetrics.edgeGap)
 }
 
-/** What the bar covers above the window's bottom edge (its gap and its height). */
+/** What the bar covers above the window's bottom edge (its gap and its height; the bare bar's rail is its own, with a gap more). */
 @Composable
-fun barFootprint(): Dp = barBottomGap() + ChromeMetrics.barHeight
+fun barFootprint(appearance: BottomBarStyle = BottomBarStyle.glass): Dp =
+  if (appearance == BottomBarStyle.bare) barBottomGap() + ChromeMetrics.bareBottomGap + ChromeMetrics.bareRailHeight
+  else barBottomGap() + ChromeMetrics.barHeight
 
 /**
  * Bloom's floating bottom bar: the tabs in one glass capsule (the window's lens: the content shows
@@ -331,12 +333,8 @@ internal fun TabCapsule(items: List<BarItem>, selected: Int, onSelect: (Int) -> 
     Row(Modifier.fillMaxSize().padding(horizontal = m.rowPad), verticalAlignment = Alignment.CenterVertically) {
       for ((index, tab) in items.withIndex()) {
         val on = index == (drag?.roundToInt() ?: selected)
-        val tint = when {
-          !on -> Colors.foreground
-          !bare -> Colors.primary
-          LocalDark.current -> Color.White
-          else -> Color.Black
-        }
+        // The tab in front is the accent's, on its plate or in its capsule (the Codex captures: violet, purple, green).
+        val tint = if (on) Colors.primary else Colors.foreground
         Column(
           Modifier
             .width(item)

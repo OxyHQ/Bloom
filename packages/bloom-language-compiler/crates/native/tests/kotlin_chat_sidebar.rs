@@ -48,3 +48,14 @@ fn a_submenu_is_a_row_with_rows_of_its_own() {
     assert!(text.contains("Submenu(\"Share\""), "{text}");
     assert!(text.contains("Item(\"Email\""), "{text}");
 }
+
+/// `.tabBarStyle(.bare)` on a `NavigationStack(tabs:)` is the stack's own option: its bar is the bare one (no capsule, no labels).
+#[test]
+fn a_stack_takes_the_style_of_its_tab_bar() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tab-bar-style");
+    let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|file| file.text.as_str()).collect();
+    assert!(text.contains("tabBarStyle = BottomBarStyle.bare"), "{text}");
+}

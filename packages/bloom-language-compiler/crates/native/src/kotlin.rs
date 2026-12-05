@@ -693,6 +693,8 @@ fn node_owns(node: &str, name: &str) -> bool {
             // A menu's `.label` names it (not the screen's chrome); a menu row's `.subtitle` is its own.
             | ("Menu", "label")
             | ("Item", "subtitle")
+            // The style of the tab bar a stack draws: the stack's own option.
+            | ("NavigationStack", "tabBarStyle")
             // A card's padding is inside its fill and border (React Native's style), and its
             // `.clipped()` clips its content to its corner, not its shadow.
             | ("Card", "padding" | "clipped")
@@ -731,6 +733,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("AvatarGroup", "layout") => "AvatarGroupLayout",
         ("AvatarGroup", "overflow") => "AvatarGroupOverflow",
         ("Menu" | "SettingsSelect", "menuStyle") => "MenuStyle",
+        ("NavigationStack", "tabBarStyle") => "BottomBarStyle",
         ("Item" | "Submenu", "iconSize") => "IconSize",
         ("Item" | "Submenu", "iconForeground") => "Colors",
         ("Icon" | "IconCircle", "size") => "IconSize",
@@ -6086,6 +6089,8 @@ impl<'a> Emitter<'a> {
                 "underlay" if self.island.is_none() && !node_owns(chain.name, "underlay") => {
                     screen_mods.push((name, call));
                 }
+                // `.tabBarStyle(.bare)` on a `NavigationStack`: its own option (the style of its tab bar).
+                "tabBarStyle" if chain.name == "NavigationStack" => node_mods.push((name, call)),
                 n if universal(n) && !node_owns(chain.name, n) => {
                     layout.push(self.layout_modifier(chain.name, n, call))
                 }

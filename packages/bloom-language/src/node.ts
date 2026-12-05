@@ -666,6 +666,7 @@ export interface ValueModifiers {
   underlay: Child;
   contentClearance: SpaceToken;
   navigationScope: NavigationScope;
+  tabBarStyle: 'glass' | 'bare';
   colorPreset: ColorPreset;
   seed: string;
   screenActive: boolean;
@@ -2945,6 +2946,9 @@ export class Node {
   navigationScope(value: NavigationScope): Node {
     return this.set('navigationScope', value);
   }
+  tabBarStyle(value: 'glass' | 'bare'): Node {
+    return this.set('tabBarStyle', value);
+  }
   colorPreset(value: ColorPreset): Node {
     return this.set('colorPreset', value);
   }
@@ -4776,6 +4780,12 @@ export interface ScreenModifiers<Self> {
   contentClearance(value: SpaceToken): Self;
   /** `isolated` keeps the shell's collapse and navigation motion out of a modal screen; `inherit` by default. */
   navigationScope(value: NavigationScope): Self;
+  /**
+   * The style of the tab bar a `NavigationStack(tabs:)` draws on the native hosts: `glass`, Bloom's capsule with the tabs'
+   * labels, or `bare`, with no capsule and no labels (a glass plate on the active tab, its label floating while a finger is on
+   * it). The web and React Native draw the app's own `BottomBar`, which has its own `.style()`.
+   */
+  tabBarStyle(value: 'glass' | 'bare'): Self;
   /**
    * The screen's own colour recipe, one of Bloom's presets (Bloom `Screen`'s
    * `colorPreset`): its content, its panel and the shell around it, restored

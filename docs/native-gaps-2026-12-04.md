@@ -146,6 +146,14 @@ Reported by the Gemies native app (`docs/native-migration.md` there), closed one
   was `Unresolved reference 'bloomUnderlay'`. It sits below the layer the toolbars fade out, so the progressive edge reveals it
   (as `.screenBackground` is), and it is in no accessibility tree. Not done: the toolbars' glass does not refract it (its sample
   is the content layer over the page colour; React Native's screen samples the underlay).
+* **71, `.tabBarStyle(.bare)` on a `NavigationStack(tabs:)`**: the tab bar the stack draws takes the spec's `bottomBarStyle`: `glass`
+  (the capsule with the tabs' labels, the default) or `bare` (Codex's bar: no capsule and no labels, the tab in front on a plate in
+  the accent, its glyph in the accent, the tab's name floating above the bar while a finger is down on it and dragged across).
+  The pages' bottom inset follows the bar's own height. The measures were `bare*` in `Chrome.kt` already; what changed is that the
+  active glyph is the accent (all three Codex captures) and not black or white. `.minimize`, `.hide` and `.progress` belong to the
+  standalone `BottomBar` node, not to the stack's bar; the stack's bar does not minimise on scroll. No harness case against the
+  captures: they are crops of a bar over a composer, not whole screens; `scripts/tab-bar-device.mjs` checks the three tabs, no labels,
+  a tap, the floating name and the choice on release on an emulator.
 * **66, `.fileCopy` and `.checkboxBlankCircle`**: both glyphs were in Bloom's set (Remix `file-copy-line`,
   `checkbox-blank-circle-line`) but not in the Android runtime's (`scripts/glyphs/*.txt`, `Icons.kt`), so the generated Kotlin said
   `Unresolved reference`. Added; `icons_fresh` holds them.

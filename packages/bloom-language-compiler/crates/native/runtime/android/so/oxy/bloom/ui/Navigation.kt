@@ -286,6 +286,7 @@ fun <T : Any> NavigationStack(
   tabs: List<Tab<T>> = emptyList(),
   sheets: List<T> = emptyList(),
   action: Tab<T>? = null,
+  tabBarStyle: BottomBarStyle = BottomBarStyle.glass,
   modifier: Modifier = Modifier,
   content: @Composable (T) -> Unit,
 ) {
@@ -343,7 +344,7 @@ fun <T : Any> NavigationStack(
         if (tabs.isEmpty()) {
           holder.SaveableStateProvider("root") { Screen { draw(root) } }
         } else {
-          TabPages(nav, tabs, action, holder::SaveableStateProvider, draw)
+          TabPages(nav, tabs, action, tabBarStyle, holder::SaveableStateProvider, draw)
         }
       }
     }
@@ -513,6 +514,7 @@ private fun <T : Any> TabPages(
   nav: Navigator,
   tabs: List<Tab<T>>,
   action: Tab<T>?,
+  tabBarStyle: BottomBarStyle,
   saved: @Composable (Any, @Composable () -> Unit) -> Unit,
   draw: @Composable (Any) -> Unit,
 ) {
@@ -521,7 +523,7 @@ private fun <T : Any> TabPages(
   // Each page's `.replacesBottomBar()`, kept by route.
   val replaced = remember { mutableMapOf<Any, androidx.compose.runtime.MutableState<Boolean>>() }
   val base = LocalChromeInsets.current
-  val insets = base.copy(bottom = base.bottom + barFootprint())
+  val insets = base.copy(bottom = base.bottom + barFootprint(tabBarStyle))
   Box(Modifier.fillMaxSize()) {
     for (route in visited) {
       key(route) {
@@ -550,6 +552,7 @@ private fun <T : Any> TabPages(
         selected = tabs.indexOfFirst { it.route == nav.selected },
         onSelect = { index -> nav.push(tabs[index].route) },
         action = bar,
+        appearance = tabBarStyle,
         modifier = Modifier.align(Alignment.BottomCenter),
       )
     }
