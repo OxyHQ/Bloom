@@ -135,20 +135,28 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
 // ---- add, close, the panel's menu (F5)
 {
   const { p, ctx } = await fresh(1280, 800);
-  await p.getByText('Add panel').click(); await p.waitForTimeout(900);
+  await p.getByText('Add panel').click(); await p.waitForTimeout(80);
+  const growing = (await panels(p)).at(-1);
+  await p.waitForTimeout(1300);
   const added = await panels(p);
+  check(`a new panel comes in from nothing (${growing?.w}px at 80 ms, then ${(await panels(p)).at(-1)?.w})`, growing && growing.w < 300 && (await panels(p)).at(-1).w === 390, JSON.stringify(growing));
   check('Add panel adds one at the end', added.length === 4 && added[3].id === 'deck-0' || added.length === 4, JSON.stringify(added.map((c) => c.id)));
   const row = await p.evaluate(() => { const r = document.querySelector('.bl-deck-row'); const c = [...document.querySelectorAll('.bl-deck-panel')].at(-1).getBoundingClientRect(); const b = r.getBoundingClientRect(); return { scrollLeft: Math.round(r.scrollLeft), visible: c.left >= b.left - 1 && c.right <= b.right + 1 }; });
   check('the new panel is scrolled into view', row.scrollLeft > 0 && row.visible, JSON.stringify(row));
-  await p.locator('button[aria-label="Panel settings"], [aria-label="Panel settings"]').nth(1).click(); await p.waitForTimeout(300);
+  await p.locator('.bl-deck-panel:not(.bl-deck-ghost) [aria-label="Panel settings"]').nth(1).click(); await p.waitForTimeout(300);
   const items = await p.locator('[role="menuitem"]').allTextContents();
   check('the panel menu has move, reset and close', ['Move to the start', 'Move to the end', 'Reset width and history', 'Close panel'].every((t) => items.some((i) => i.includes(t))), JSON.stringify(items));
   await p.getByRole('menuitem', { name: 'Move to the start' }).click(); await p.waitForTimeout(400);
   check('"Move to the start" moves the panel', (await ids(p))[0] === added[1].id, JSON.stringify(await ids(p)));
-  await p.locator('[aria-label="Panel settings"]').first().click(); await p.waitForTimeout(300);
-  await p.getByRole('menuitem', { name: 'Close panel' }).click(); await p.waitForTimeout(400);
-  check('"Close panel" takes the panel away', (await panels(p)).length === 3, JSON.stringify(await ids(p)));
-  for (let i = 0; i < 2; i++) { await p.locator('[aria-label="Panel settings"]').first().click(); await p.waitForTimeout(250); await p.getByRole('menuitem', { name: 'Close panel' }).click(); await p.waitForTimeout(300); }
+  await p.locator('.bl-deck-panel:not(.bl-deck-ghost) [aria-label="Panel settings"]').first().click(); await p.waitForTimeout(300);
+  const n0 = (await panels(p)).length;
+  await p.getByRole('menuitem', { name: 'Close panel' }).click(); await p.waitForTimeout(150);
+  const going = await p.evaluate(() => { const c = document.querySelector('.bl-deck-ghost[data-closing]'); return c ? Math.round(c.getBoundingClientRect().width) : null; });
+  check(`a closing panel narrows and is still there at 150 ms (${going}px)`, going !== null && going < 390, String(going));
+  await p.waitForTimeout(700);
+  check('the picture of the closed panel is gone', (await p.locator('.bl-deck-ghost').count()) === 0);
+  check('\"Close panel\" takes the panel away', (await panels(p)).length === n0 - 1, JSON.stringify(await ids(p)));
+  for (let i = 0; i < 2; i++) { await p.waitForTimeout(500); await p.locator('.bl-deck-panel:not(.bl-deck-ghost) [aria-label="Panel settings"]').first().click(); await p.waitForTimeout(250); await p.getByRole('menuitem', { name: 'Close panel' }).click(); await p.waitForTimeout(700); }
   check('the last panel stays', (await panels(p)).length === 1, JSON.stringify(await ids(p)));
   await ctx.close();
 }
@@ -227,12 +235,12 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1300], [1280, 500]]) {
   ps = await parts();
   check('the split and its sizes come back', ps.length === 2 && ps[0].parts.length === 2 && Math.abs(ps[0].parts[0].h - weights[0]) <= 3, JSON.stringify(ps[0].parts));
   // The part's own menu takes it out.
-  await p.locator('[aria-label="Screen settings"]').first().click(); await p.waitForTimeout(250);
+  await p.locator('.bl-deck-panel:not(.bl-deck-ghost) [aria-label="Screen settings"]').first().click(); await p.waitForTimeout(250);
   await p.getByRole('menuitem', { name: 'Move out to its own panel' }).click(); await p.waitForTimeout(500);
   ps = await parts();
   check('"Move out to its own panel" makes it a panel again', ps.length === 3 && ps.every((x) => x.parts.length === 1), JSON.stringify(ps.map((x) => x.parts.length)));
   // Side by side, by the menu; stacked when the panel is narrow.
-  await p.locator('[aria-label="Panel settings"]').first().click(); await p.waitForTimeout(250);
+  await p.locator('.bl-deck-panel:not(.bl-deck-ghost) [aria-label="Panel settings"]').first().click(); await p.waitForTimeout(250);
   await p.getByRole('menuitem', { name: 'Split beside' }).click(); await p.waitForTimeout(500);
   ps = await parts();
   const wide = ps[0].parts[0].w;
@@ -243,10 +251,22 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1300], [1280, 500]]) {
   // The keyboard way to stack: the menu.
   await p.setViewportSize({ width: 1920, height: 1000 }); await p.waitForTimeout(400);
   const count = (await parts()).length;
-  await p.locator('[aria-label="Panel settings"]').nth(1).click(); await p.waitForTimeout(250);
+  await p.locator('.bl-deck-panel:not(.bl-deck-ghost) [aria-label="Panel settings"]').nth(1).click(); await p.waitForTimeout(250);
   await p.getByRole('menuitem', { name: 'Stack under the previous panel' }).click(); await p.waitForTimeout(500);
   ps = await parts();
   check('"Stack under the previous panel" joins it to the one before', ps.length === count - 1 && ps[0].parts.length >= 3, JSON.stringify(ps.map((x) => x.parts.length)));
+  await ctx.close();
+}
+
+// ---- reduced motion: a panel closes at once
+{
+  const ctx = await b.newContext({ viewport: { width: 1920, height: 1000 }, reducedMotion: 'reduce' });
+  const p = await ctx.newPage();
+  await p.goto(url); await p.waitForSelector('.bl-deck-panel'); await p.waitForTimeout(500);
+  const n = (await panels(p)).length;
+  await p.locator('.bl-deck-panel:not(.bl-deck-ghost) [aria-label="Panel settings"]').first().click(); await p.waitForTimeout(250);
+  await p.getByRole('menuitem', { name: 'Close panel' }).click(); await p.waitForTimeout(120);
+  check('under reduced motion a closing panel is gone at once', (await panels(p)).length === n - 1, String((await panels(p)).length));
   await ctx.close();
 }
 

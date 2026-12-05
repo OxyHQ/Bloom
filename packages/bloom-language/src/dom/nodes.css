@@ -2699,10 +2699,46 @@ body:has(> #root > .bl-chat-shell) {
   display: none;
 }
 .bl-deck-panel {
-  flex: none;
+  flex: var(--bl-pgrow, 0) 0 var(--bl-pw, 390px);
+  max-width: var(--bl-pmax, none);
   box-sizing: border-box;
+  transition:
+    flex-basis 380ms cubic-bezier(0.4, 0, 0.2, 1),
+    max-width 380ms cubic-bezier(0.4, 0, 0.2, 1),
+    margin 380ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 380ms cubic-bezier(0.4, 0, 0.2, 1);
   margin: var(--bl-panel-gap) 0 var(--bl-panel-gap) var(--bl-panel-gap);
   min-width: 0;
+}
+/* A panel comes in from nothing, and goes out to nothing: its size is a custom property the sheet reads, so the move is the browser's. */
+@starting-style {
+  .bl-deck-panel {
+    flex-basis: 0px;
+    max-width: 0px;
+    margin-inline-start: 0;
+    opacity: 0;
+  }
+}
+/* The picture of a panel that left (`deck.ts`) starts at the size it had, not at nothing. */
+@starting-style {
+  .bl-deck-panel.bl-deck-ghost {
+    flex-basis: var(--bl-pw, 390px);
+    max-width: var(--bl-pmax, none);
+    margin-inline-start: var(--bl-panel-gap);
+    opacity: 1;
+  }
+}
+.bl-deck-panel[data-closing] {
+  flex: 0 0 0px;
+  max-width: 0px;
+  min-width: 0;
+  margin-inline: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.bl-deck-row[data-deck-resizing] > .bl-deck-panel,
+.bl-deck-row[data-deck-reordering] > .bl-deck-panel {
+  transition: none;
 }
 .bl-deck-row > .bl-deck-panel:first-child {
   margin-inline-start: 0;
@@ -2981,6 +3017,7 @@ body:has(> #root > .bl-chat-shell) {
   white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
+  .bl-deck-panel,
   .bl-deck-separator-grip::after,
   .bl-deck-add > *,
   .bl-deck-zone {

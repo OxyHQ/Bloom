@@ -14,7 +14,7 @@ import { bind, el, type Child, insert } from './core';
 import { DropZones } from './deck-drop';
 import { Card } from './display';
 import type { BloomElement } from './nodes';
-import { $r, $v, type Value } from './reactive';
+import { $r, $v, onCleanup, type Value } from './reactive';
 
 const prefersReducedMotion = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -29,6 +29,16 @@ const EDGE = 48;
 const EDGE_STEP = 24;
 /** The height of a panel's header, along which a dragged panel reorders instead of splitting, in points. */
 const HEADER_BAND = 72;
+/** The time a panel takes to come or go (the sheet's `380ms`), in milliseconds. */
+const CLOSE_MS = 380;
+/** A panel's size is the sheet's again: no inline box left from a gesture, and no transition for the frame it takes to hand the size over. */
+function settle(panel: HTMLElement): void {
+  panel.style.transition = 'none';
+  panel.style.flex = '';
+  panel.style.width = '';
+  panel.style.maxWidth = '';
+  requestAnimationFrame(() => requestAnimationFrame(() => (panel.style.transition = '')));
+}
 /** The time a panel takes to land in its slot, and the others to make way (the kit's). */
 const MOVE_MS = 150;
 
@@ -53,6 +63,35 @@ export function DeckRow(...children: Child[]): BloomElement {
   e.setAttribute('role', 'group');
   insert(e, children);
   let revealed: string | undefined;
+  // A panel the state took away goes out as it came in: the row keeps its picture (a clone, inert) in its place while it narrows and fades, then lets it go. A panel that
+  // only moved (a reorder takes it out and puts it back) is connected again when the records are delivered and is left alone; under reduced motion nothing stays.
+  if (typeof MutationObserver !== 'undefined') {
+    const watch = new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.removedNodes) {
+          if (!(node instanceof HTMLElement) || !node.classList.contains('bl-deck-panel') || node.isConnected || node.classList.contains('bl-deck-ghost')) continue;
+          if (prefersReducedMotion()) continue;
+          const ghost = node.cloneNode(true) as HTMLElement;
+          ghost.classList.add('bl-deck-ghost');
+          ghost.setAttribute('aria-hidden', 'true');
+          ghost.setAttribute('inert', '');
+          const after = record.previousSibling && record.previousSibling.parentNode === e ? record.previousSibling.nextSibling : e.firstChild;
+          e.insertBefore(ghost, after);
+          void ghost.offsetWidth;
+          ghost.dataset.closing = '';
+          let gone = false;
+          const done = () => {
+            if (gone) return;
+            gone = true;
+            ghost.remove();
+          };
+          ghost.addEventListener('transitionend', (event) => event.propertyName === 'flex-basis' && done());
+          setTimeout(done, CLOSE_MS + 120);
+        }
+    });
+    watch.observe(e, { childList: true });
+    onCleanup(() => watch.disconnect());
+  }
   e.$own = {
     ...e.$own,
     revealPanel: (id: Value<string | null | undefined>, key: Value<string | null | undefined>) =>
@@ -65,8 +104,13 @@ export function DeckRow(...children: Child[]): BloomElement {
           // The panel is drawn after this binding runs (the state changed first): ask once it is there.
           const show = (tries: number) => {
             const panel = [...e.querySelectorAll<HTMLElement>('.bl-deck-panel')].find((p) => p.dataset.deckId === panelId);
-            if (panel) panel.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
-            else if (tries > 0) requestAnimationFrame(() => show(tries - 1));
+            if (panel) {
+              // The panel is still coming in: it is brought into view once it has its size (its transitions are done), or it would be in view with no width.
+              const motion = panel.getAnimations?.().map((a) => a.finished.catch(() => undefined)) ?? [];
+              void Promise.all(motion).then(() =>
+                panel.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: prefersReducedMotion() ? 'instant' : 'smooth' }),
+              );
+            } else if (tries > 0) requestAnimationFrame(() => show(tries - 1));
           };
           queueMicrotask(() => show(3));
         },
@@ -109,10 +153,11 @@ export function DeckPanel(...children: Child[]): BloomElement {
   // was, keeps its width. Neither shrinks: a Deck wider than the window scrolls.
   const fit = () => {
     if (wanted <= 0) return;
-    const base = clamp(wanted, low, high);
-    e.style.flex = grows ? `1 0 ${base}px` : 'none';
-    e.style.width = grows ? '' : `${base}px`;
-    e.style.maxWidth = grows && Number.isFinite(high) ? `${high}px` : '';
+    // The sheet makes the box of these (`flex: grow 0 width`), so a panel that comes or goes, or is resized by a key, can move from one size to the other.
+    e.style.setProperty('--bl-pw', `${clamp(wanted, low, high)}px`);
+    e.style.setProperty('--bl-pgrow', grows ? '1' : '0');
+    if (grows && Number.isFinite(high)) e.style.setProperty('--bl-pmax', `${high}px`);
+    else e.style.removeProperty('--bl-pmax');
   };
   e.$own = {
     ...card,
@@ -190,6 +235,7 @@ export function DeckSeparator(): BloomElement {
     } else {
       sync(width);
       commit?.(width);
+      settle(panel);
     }
   };
   e.addEventListener('pointerdown', (event) => {
@@ -247,6 +293,7 @@ export function DeckSeparator(): BloomElement {
     panel.style.width = `${next}px`;
     sync(next);
     commit?.(next);
+    settle(panel);
   });
   e.$own = {
     ...e.$own,
