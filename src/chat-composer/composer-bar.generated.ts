@@ -14,6 +14,8 @@ export const compactInputHeight = 52;
 
 export const pillInset: number = (Math.trunc((compactInputHeight - controlSize) / 2));
 
+export const islandEdge: number = compactInputHeight;
+
 export const inlineInputLineHeight = 20;
 
 export const inlineInputInset = 8;
