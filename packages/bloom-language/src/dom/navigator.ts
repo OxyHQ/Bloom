@@ -5,7 +5,7 @@
 //
 // The DOM build gives the entry the route table (`installRoutes`, from the enum), as the Android build
 // gives its router its own. A route is the value the compiler emits for a case: `{ kind: "detail", id }`.
-import { el, insert, type Node } from './core';
+import { bind, el, insert, type Node } from './core';
 import {
   matchSlots,
   type Params,
@@ -17,7 +17,7 @@ import {
 } from './route-pattern';
 import { barTab, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
 import { Icon, type BloomElement } from './nodes';
-import { $derive, $r, $signal, effect, onCleanup, untrack } from './reactive';
+import { $derive, $r, $signal, effect, onCleanup, untrack, type Value } from './reactive';
 
 /** A route as the DOM emits a case: its name as `kind`, its associated values by label. */
 export type Route = { readonly kind: string; readonly [label: string]: unknown };
@@ -153,7 +153,12 @@ function front(): Navigator {
  * every route as the second and gives the program the form its enum has.
  */
 function asRoute(route: unknown): Route {
-  return typeof route === 'string' ? { kind: route } : (route as Route);
+  if (typeof route === 'string') return { kind: route };
+  // A route a library view took as a `Routable` (it knows no enum of the app's) is the compiler's existential box, `{ self, w }`: the route is its `self`.
+  const boxed = route as { self?: unknown; w?: unknown } | null;
+  if (boxed && typeof boxed === 'object' && 'self' in boxed && 'w' in boxed)
+    return asRoute(boxed.self);
+  return route as Route;
 }
 
 /** Whether the app's route enum is a union of names: no case holds a value. */
@@ -202,6 +207,37 @@ export function navigationCanGoBack(): boolean {
 
 export function navigationHref<R>(route: R): string {
   return routePath(asRoute(route));
+}
+
+/**
+ * `NavigationLink(route) { content }`: a real link. An `<a>` whose `href` is the route's address (under the page's base), so the keyboard reaches
+ * it (Tab, Enter), the browser opens it in a new tab on a middle click or ⌘/Ctrl/Shift-click and shows its address on hover; a plain click is the
+ * stack's push (the history's `pushState`, no reload). A click the browser should handle (another button, a modifier, a `target`) is left alone.
+ * Its look is a button's: a focus ring, and a small press scale and fade (`.bl-nav-link`).
+ */
+export function navigationLink<R>(route: Value<R>, content: Node): Node {
+  const link: BloomElement = el('a', 'bl-nav-link');
+  let held!: R;
+  bind(route, (value) => {
+    held = value;
+    link.setAttribute('href', navigationHref(value));
+  });
+  insert(link, content);
+  link.addEventListener('click', (event) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      (link.getAttribute('target') ?? '_self') !== '_self'
+    )
+      return;
+    event.preventDefault();
+    navigationPush(held);
+  });
+  return link;
 }
 
 /**

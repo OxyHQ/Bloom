@@ -1,0 +1,80 @@
+// The app's read-only exchange screen (`scripts/back-hidden-device.mjs`): a screen pushed over another whose root says
+// `.navigationBarBackButtonHidden(true)` and which holds a top toolbar of its own with its back arrow in `toolbarLeading`. The stack's own back
+// would be a second arrow: there must be one, the screen's.
+public struct Line: Identifiable {
+  public let id: String
+  public let text: String
+}
+
+func lines() -> [Line] {
+  var out: [Line] = []
+  for i in 0..<40 { out.append(Line(id: "l\(i)", text: "Mensaje \(i)")) }
+  return out
+}
+
+struct Exchange: View {
+  var body: some View {
+    VirtualList(
+      lines(),
+      { row in Text(row.item.text).padding(.horizontal, .md) },
+    )
+    .topToolbar(
+      TopToolbar("Exchange")
+        .presentation(.floating)
+        .scrollEdge(.none)
+        .toolbarLeading(Button(Icon(.arrowLeft)).label("own-back").onPress { dismiss() }),
+    )
+  }
+}
+
+public struct Chat: View {
+  public var body: some View {
+    ZStack {
+      Exchange()
+    }
+    .navigationBarBackButtonHidden(true)
+  }
+}
+
+// A pushed screen that does not hide the stack's back: its back stays, once.
+struct Plain: View {
+  var body: some View {
+    Text("Plain").label("plain").padding(.top, "5xl").title("Plain")
+  }
+}
+
+struct Home: View {
+  var body: some View {
+    VStack(spacing: .md) {
+      Button("Open exchange").label("open").onPress { push(Route.chat) }
+      Button("Open plain").label("open-plain").onPress { push(Route.plain) }
+    }
+    .padding(.top, "5xl")
+    .title("Home")
+  }
+}
+
+public enum Route: Routable {
+  case home
+  case chat
+  case plain
+}
+
+struct Stack: View {
+  var body: some View {
+    NavigationStack(root: Route.home) { route in
+      switch route {
+      case .home: Home()
+      case .chat: Chat()
+      case .plain: Plain()
+      }
+    }
+  }
+}
+
+public struct App: View {
+  @State private var open = false
+  public var body: some View {
+    AiChatShell(Stack(), { sidebar: Text("Drawer"), labels: { closeNavigation: "Close" } }).navOpen($open)
+  }
+}

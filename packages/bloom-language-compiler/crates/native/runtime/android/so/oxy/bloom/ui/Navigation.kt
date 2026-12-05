@@ -21,6 +21,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -284,6 +285,22 @@ fun dismiss() {
 
 /** The address of `route` (`"/post/42"`). */
 fun href(route: Any): String = Navigation.current?.href(route) ?: "/"
+
+/**
+ * `NavigationLink(route) { content }`: [content] that goes to [route] when it is pressed (`push(route)`: pushed, or presented when the route is one of
+ * the stack's `sheets:`). It is a pressable with the look of a toolbar button's press (a small scale and dimming while it is held, drawn in the layer),
+ * and one node to a screen reader, announced as a button. [route] is any route: a view that is generic over it knows no `Routable` of the app's.
+ */
+@Composable
+fun NavigationLink(route: Any, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  val source = remember { MutableInteractionSource() }
+  val pressed by source.collectIsPressedAsState()
+  Box(
+    modifier
+      .pressedLook { pressed }
+      .clickable(interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button) { push(route) },
+  ) { content() }
+}
 
 /**
  * `NavigationStack(root:tabs:sheets:) { route in … }`: `root` (or, with `tabs:`, the tab in front

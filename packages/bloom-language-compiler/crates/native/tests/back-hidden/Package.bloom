@@ -1,0 +1,11 @@
+let package = Package(
+  name: "BackHidden",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "24.5.0"),
+  ],
+  app: App(id: "so.bloom.backhidden", version: "0.1.0", build: 1, displayName: "BackHidden", schemes: ["parity"]),
+  targets: [
+    .app("BackHidden"),
+  ]
+)
