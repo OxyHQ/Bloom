@@ -158,6 +158,9 @@ Reported by the Gemies native app (`docs/native-migration.md` there), closed one
   standalone `BottomBar` node, not to the stack's bar; the stack's bar does not minimise on scroll. No harness case against the
   captures: they are crops of a bar over a composer, not whole screens; `scripts/tab-bar-device.mjs` checks the three tabs, no labels,
   a tap, the floating name and the choice on release on an emulator.
+* **66, `.reply` and `.replyLine`**: `.reply` is Bloom's own speech-bubble outline (`ReplyIcon`), the same on the web; the arrow the web
+  SDK draws for "Reply" is Remix `reply-line`, which Bloom's set lacked. It is in the set now (`RiReplyLine`, with its Kotlin
+  and Swift glyphs, the DOM table and the SF symbol `arrowshape.turn.up.left`), written `.replyLine`.
 * **66, `.fileCopy` and `.checkboxBlankCircle`**: both glyphs were in Bloom's set (Remix `file-copy-line`,
   `checkbox-blank-circle-line`) but not in the Android runtime's (`scripts/glyphs/*.txt`, `Icons.kt`), so the generated Kotlin said
   `Unresolved reference`. Added; `icons_fresh` holds them.
