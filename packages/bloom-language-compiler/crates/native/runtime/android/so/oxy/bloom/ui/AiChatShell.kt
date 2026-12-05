@@ -18,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -70,8 +72,12 @@ fun AiChatShell(
   val sidebarFocus = remember { FocusRequester() }
   val pageFocus = remember { FocusRequester() }
   val density = LocalDensity.current
+  val gestures = WindowInsets.systemGestures
   val foreground = Colors.page
-  val background = BloomTheme.palette.sidebar
+  // The revealed menu sits on the page's own background, as the web draws it (`--background`); the docked rail of
+  // a wide window is the sidebar's colour.
+  val background = BloomTheme.palette.background
+  val dock = BloomTheme.palette.sidebar
   val closeDescription = closeLabel ?: LocalContext.current.getString(android.R.string.cancel)
   val inFront = LocalBackInFront.current
   val outerVisible = LocalLayerVisible.current
@@ -112,7 +118,13 @@ fun AiChatShell(
       awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val fromStart = if (rtl) size.width - down.position.x else down.position.x
-        if ((!open && fromStart > 32.dp.toPx()) || (open && fromStart < width.toPx())) return@awaitEachGesture
+        // Closed, a drag starts just past the system's own Back gesture strip (`systemGestures`: the edge itself is
+        // the system's, and a drag there leaves the app), within a thumb's width of it.
+        val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        val strip = (if (rtl) gestures.getRight(this, direction) else gestures.getLeft(this, direction)).toFloat()
+        if ((!open && (fromStart < strip + 2.dp.toPx() || fromStart > strip + 56.dp.toPx())) || (open && fromStart < width.toPx())) {
+          return@awaitEachGesture
+        }
         var grabbed = false
         val tracker = VelocityTracker()
         tracker.addPosition(down.uptimeMillis, down.position)
@@ -150,7 +162,7 @@ fun AiChatShell(
         val available = wide || open
         val accessibility = if (available) Modifier.semantics { if (!wide) dismiss { close(); true } }
           else Modifier.clearAndSetSemantics {}
-        Box(Modifier.width(width).fillMaxHeight()
+        Box(Modifier.width(width).fillMaxHeight().then(if (wide) Modifier.background(dock) else Modifier)
           .graphicsLayer { alpha = if (wide || motion.progress > 0f) 1f else 0f }
           .then(accessibility).focusProperties { onEnter = { if (!available) cancelFocusChange() } }
           .focusRequester(sidebarFocus).focusGroup()) {
@@ -172,11 +184,17 @@ fun AiChatShell(
           scaleX = scale; scaleY = scale
           transformOrigin = TransformOrigin(if (rtl) 1f else 0f, .5f)
           clip = fraction > 0f
-          if (clip) shape = RoundedCornerShape(32.dp * fraction)
+          if (clip) shape = RoundedCornerShape(CARD_RADIUS * fraction)
         }.background(foreground)) {
         Box(Modifier.fillMaxSize().then(pageSemantics).focusRequester(pageFocus).focusGroup()) {
           CompositionLocalProvider(LocalBackInFront provides (inFront && (wide || !open))) { content() }
         }
+        // The card steps back as the menu opens: a tenth of black over it (the web's, measured: every channel of
+        // the page's colour times 0.897).
+        if (!wide) Box(Modifier.fillMaxSize().drawBehind {
+          val dim = CARD_DIM * motion.progress
+          if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
+        })
         if (!wide && open) Box(Modifier.fillMaxSize().semantics { contentDescription = closeDescription }.clickable(
           interactionSource = remember { MutableInteractionSource() }, indication = null,
           onClick = close,
@@ -195,6 +213,12 @@ fun AiChatShell(
     }
   }
 }
+
+/** The revealed card's corner radius before the card is scaled down, in dp: 30 dp drawn, as gemies.ai draws it. */
+private val CARD_RADIUS = 31.dp
+
+/** The black over the card at rest in the reveal: 10.3 %, so each channel is 0.897 of the page's. */
+private const val CARD_DIM = 0.103f
 
 private class SidebarMotion(open: Boolean) {
   var progress by mutableFloatStateOf(if (open) 1f else 0f)

@@ -7428,7 +7428,7 @@ impl<'a> Emitter<'a> {
                             "sidebarWidth" | "collapsedSidebarWidth" => {
                                 self.token_or_expr("HStack", "spacing", value)
                             }
-                            "sidebarCollapsed" => self.expr(value),
+                            "sidebarCollapsed" | "navOpen" => self.expr(value),
                             "labels" => {
                                 if let ExprKind::Record(labels) = &value.kind {
                                     for label in labels {
