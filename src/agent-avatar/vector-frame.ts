@@ -66,6 +66,8 @@ export type VectorFrameOptions = {
   look?: VectorLook;
   pose?: VectorPose;
   motion?: VectorMotionPose;
+  /** Called with each drawn part's projected points (the asset's part index, then x, y, depth). */
+  onPartProjected?: (index: number, points: number[][]) => void;
 };
 /** Pure frame projection shared by browser and native SVG. No renderer or DOM dependency. */
 export function renderVectorFrame(
@@ -79,6 +81,7 @@ export function renderVectorFrame(
     look,
     pose,
     motion,
+    onPartProjected,
   }: VectorFrameOptions,
 ): VectorFrame {
   const clip = asset.clips[action];
@@ -222,6 +225,7 @@ export function renderVectorFrame(
     // A part whose projection is not finite has no outline to draw: it is left out of the frame,
     // not written as path data the renderer rejects.
     if (!points.every((point) => point.every(Number.isFinite))) continue;
+    onPartProjected?.(i, points);
     const fill = part.color ?? '#171717',
       opacity = partVisibility,
       fillOpacity = part.opacity ?? (part.role === 'panel' ? 0.22 : 1);
