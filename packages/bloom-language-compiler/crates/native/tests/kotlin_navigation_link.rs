@@ -19,11 +19,11 @@ fn a_navigation_link_is_the_runtimes_pressable_with_its_content() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui");
     let navigation = std::fs::read_to_string(root.join("Navigation.kt")).unwrap();
     for part in [
-        "fun NavigationLink(route: Any, modifier: Modifier = Modifier, content: @Composable () -> Unit)",
+        "fun NavigationLink(route: Any, modifier: Modifier = Modifier, newPanel: Boolean = false, content: @Composable () -> Unit)",
         // The toolbar controls' press: a small scale and dimming drawn in the layer.
         ".pressedLook { pressed }",
         "role = androidx.compose.ui.semantics.Role.Button",
-        "{ push(route) }",
+        "nav?.push(route)",
     ] {
         assert!(navigation.contains(part), "{part} missing in Navigation.kt");
     }

@@ -175,16 +175,22 @@ export function routeOfPath(path: string): Route | undefined {
 // history and address bar follow; a stack drawn inside a `NavigationPanel` has a history of its own (it never reads or writes the address bar unless its panel is the active one:
 // `navigation-url.ts`). Apps with one stack keep that stack, implicitly. Docs: `docs/panel-navigation.mdx`.
 
-/** What a `NavigationPanel` gives the stack drawn inside it. */
+/**
+ * What a `NavigationPanel` gives the stack drawn inside it. `active` and `state` are thunks the stack reads where it draws (in its own effects), not values read where
+ * the panel is made: a panel made again for every change of what it reads would lose its screens.
+ */
 export interface PanelOptions {
   /** The panel's name: the scope of its entries' keys and scroll places. Unique on the page, and the same one every time the panel is made again. */
   readonly id: string;
   /** Whether it is the panel the person is in: the one that owns the address bar, and gets the browser's Back and Forward. */
-  readonly active: Value<boolean>;
+  readonly active: () => boolean;
   /** The path its stack starts from, when it has no history yet (`/explore`); the app's root otherwise. */
   readonly source?: string | undefined;
-  /** A history the host owns (controlled): the stack draws it, and `onChange` is how it asks to change. Without it the panel keeps its own. */
-  readonly history?: Value<NavigationState | undefined>;
+  /**
+   * A history the host owns (controlled): the stack draws what it holds, and `onChange` is how it asks to change, so the host stores what it is given and the
+   * stack draws it back. `undefined` (the host has none yet) starts the panel from its `source`. Without `state` the panel keeps its own history.
+   */
+  readonly state?: (() => NavigationState | undefined) | undefined;
   /** The history changed (every push, replace, back, forward or go): what to save to restore it. */
   readonly onChange?: ((state: NavigationState) => void) | undefined;
   /** Opens a path in a new panel (a Deck's `add`), for `NavigationLink(…, newPanel: true)`, a ⌘/Ctrl-click and `openInNewPanel`. */
@@ -352,7 +358,7 @@ export function navigationCanGoForward(): boolean {
 }
 
 /** The history of the navigator a bare call reaches, as plain data: what a host saves to draw the same screens again. */
-export function navigationHistory(): NavigationState {
+export function navigationHistorySnapshot(): NavigationState {
   return front().snapshot();
 }
 
@@ -421,7 +427,23 @@ let panels = 0;
  * the address bar shows and the browser's Back and Forward move; the others never touch the address. `history`, `onChange` and `source` are how a host (a Deck) saves
  * and restores a panel; `openPanel` is how a link opens a path in a new one.
  */
-export function navigationPanel(options: PanelOptions, content: () => Node): Node {
+export function navigationPanel(
+  id: string,
+  active: (() => boolean) | undefined,
+  source: string | undefined,
+  state: (() => NavigationState | undefined) | undefined,
+  onChange: ((state: NavigationState) => void) | undefined,
+  openPanel: ((path: string) => void) | undefined,
+  content: () => Node,
+): Node {
+  const options: PanelOptions = {
+    id,
+    active: active ?? (() => true),
+    source,
+    state,
+    onChange,
+    openPanel,
+  };
   return $provide([[panelKey, options]], content);
 }
 
@@ -477,12 +499,12 @@ export function navigationRoot<R>(
     return normalizeHistory({ entries, index: entries.length - 1 }, fallback);
   };
   const [own, setOwn] = $signal<NavigationState>(startState());
-  const controlled = options?.history !== undefined;
+  const controlled = options?.state !== undefined;
   // A controlled history is the host's: read it each time it changes, and keep what was asked for until the host has handed it back.
   let latest = untrack(own);
   const state: Getter<NavigationState> = controlled
     ? $derive(() => {
-        const held = $v(options!.history!) as NavigationState | undefined;
+        const held = options!.state!();
         return normalizeHistory(
           held ?? { entries: [], index: 0 },
           rootEntry(options?.source ?? entryPath({ kind: root })),
@@ -513,7 +535,7 @@ export function navigationRoot<R>(
   const navigator: Navigator = {
     id,
     panel,
-    active: () => (options ? $v(options.active) : true),
+    active: () => (options ? options.active() : true),
     history: state,
     state: () => latest,
     path: addressOfFront,

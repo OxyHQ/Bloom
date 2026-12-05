@@ -605,6 +605,7 @@ const NODES: &[&str] = &[
     "Action",
     "NavigationStack",
     "NavigationLink",
+    "NavigationPanel",
     "Divider",
     "Tabs",
     "TabItem",
@@ -9141,6 +9142,11 @@ impl<'a> Emitter<'a> {
             ("NavigationLink", Some(c)) => {
                 let content = self.view_closure(c, indent);
                 format!("{p}NavigationLink({}) {content}\n", args.join(", "))
+            }
+            // `NavigationPanel(id:, …) { stacks }`: the runtime's panel, whose stacks keep a history of their own.
+            ("NavigationPanel", Some(c)) => {
+                let content = self.view_closure(c, indent);
+                format!("{p}NavigationPanel({}) {content}\n", args.join(", "))
             }
             ("NavigationStack", Some(c)) => {
                 let content = self.view_closure(c, indent);

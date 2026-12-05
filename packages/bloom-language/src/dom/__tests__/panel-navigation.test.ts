@@ -10,7 +10,7 @@ import {
   navigationCanGoForward,
   navigationGo,
   navigationForward,
-  navigationHistory,
+  navigationHistorySnapshot,
   navigationLink,
   navigationOpenPanel,
   navigationPanel,
@@ -19,7 +19,8 @@ import {
   navigationRoot,
   type PanelOptions,
 } from '../navigator';
-import { $r, $signal } from '../reactive';
+import type { NavigationState } from '../navigation-history';
+import { $signal } from '../reactive';
 import { resetScrollPlaces } from '../scroll-restoration';
 
 const table = {
@@ -47,6 +48,10 @@ const screen = (route: { kind: string; [label: string]: unknown }) =>
     route.kind,
   );
 
+/** `NavigationPanel(...)` as the compiled call passes it: positional values. */
+const panel = (o: PanelOptions, content: () => never) =>
+  navigationPanel(o.id, o.active, o.source, o.state, o.onChange, o.openPanel, content);
+
 const stacks = () => [...document.querySelectorAll<HTMLElement>('.bl-navigation-stack')];
 const text = (panel: number) =>
   stacks()[panel]!.querySelector('.bl-navigation-screens')?.textContent ?? '';
@@ -62,10 +67,10 @@ function window2(a: Partial<PanelOptions> = {}, b: Partial<PanelOptions> = {}) {
   const dispose = mount(
     () =>
       HStack(
-        navigationPanel({ id: 'a', active: $r(() => aActive()), ...a }, () =>
+        panel({ id: 'a', active: () => aActive(), ...a }, () =>
           navigationRoot([], [], undefined, screen),
         ),
-        navigationPanel({ id: 'b', active: $r(() => bActive()), ...b }, () =>
+        panel({ id: 'b', active: () => bActive(), ...b }, () =>
           navigationRoot([], [], undefined, screen),
         ),
       ),
@@ -106,7 +111,11 @@ describe('two panels navigate apart', () => {
       touch(0);
       expect(navigationCanGoBack()).toBe(true);
       touch(1);
-      expect(navigationHistory().entries.map((e) => e.path)).toEqual(['/', '/page/7', '/c/2']);
+      expect(navigationHistorySnapshot().entries.map((e) => e.path)).toEqual([
+        '/',
+        '/page/7',
+        '/c/2',
+      ]);
     } finally {
       w.dispose();
     }
@@ -144,7 +153,11 @@ describe('two panels navigate apart', () => {
       navigationBack();
       navigationPush({ kind: 'page', n: 5 });
       await settle();
-      expect(navigationHistory().entries.map((e) => e.path)).toEqual(['/', '/c/1', '/page/5']);
+      expect(navigationHistorySnapshot().entries.map((e) => e.path)).toEqual([
+        '/',
+        '/c/1',
+        '/page/5',
+      ]);
       expect(navigationCanGoForward()).toBe(false);
     } finally {
       w.dispose();
@@ -159,7 +172,7 @@ describe('two panels navigate apart', () => {
       navigationReplace({ kind: 'c', id: 'r' });
       await settle();
       expect([front(0), front(1)]).toEqual(['home:', 'c:r']);
-      expect(navigationHistory().entries).toHaveLength(1);
+      expect(navigationHistorySnapshot().entries).toHaveLength(1);
     } finally {
       w.dispose();
     }
@@ -296,7 +309,8 @@ describe('a history is data', () => {
       ],
       index: 1,
     };
-    const w = window2({ history: saved });
+    const [held, setHeld] = $signal<NavigationState>(saved);
+    const w = window2({ state: () => held(), onChange: (state) => setHeld(state) });
     try {
       await settle();
       expect(front(0)).toBe('c:saved');
@@ -306,6 +320,13 @@ describe('a history is data', () => {
       expect(navigationCanGoForward()).toBe(true);
       navigationForward();
       await settle();
+      expect(front(0)).toBe('page:9');
+      // A push throws away what was ahead of the place, and the host stores what it is given.
+      navigationBack();
+      navigationPush({ kind: 'c', id: 'after' });
+      await settle();
+      expect(front(0)).toBe('c:after');
+      expect(held().entries.map((e) => e.path)).toEqual(['/', '/c/saved', '/c/after']);
     } finally {
       w.dispose();
     }
@@ -315,7 +336,7 @@ describe('a history is data', () => {
     const [held, setHeld] = $signal({ entries: [{ key: 'r', path: '/' }], index: 0 });
     const asked: number[] = [];
     const w = window2({
-      history: $r(() => held()),
+      state: () => held(),
       onChange: (state) => {
         asked.push(state.entries.length);
         setHeld(state);
@@ -350,13 +371,13 @@ describe('a history is data', () => {
   it('refuses a history whose keys repeat or are empty', () => {
     expect(() => {
       const w = window2({
-        history: {
+        state: () => ({
           entries: [
             { key: 'x', path: '/' },
             { key: 'x', path: '/c/1' },
           ],
           index: 0,
-        },
+        }),
       });
       w.dispose();
     }).toThrow(/unique/);

@@ -10,6 +10,9 @@
 //   are there when it is back in front (SwiftUI's `NavigationStack` keeps them too), but it is
 //   neither measured nor drawn while a screen covers it.
 //
+// - Each `NavigationPanel` gives the stacks in it a history of their own (Back, Forward, go(delta), a serializable history): the panels of a window navigate apart,
+//   the system's Back goes to the active panel, and a bare `push(route)` goes to the panel the person last touched (`docs/panel-navigation.mdx`).
+//
 // SwiftUI's side (the Mac lane) maps one to one: `NavigationStack(path:)` over the same routes,
 // `.sheet(item:)` for `sheets:`, `TabView` for `tabs:`.
 package so.oxy.bloom.ui
@@ -45,6 +48,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -59,9 +64,15 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
@@ -109,7 +120,7 @@ class Tab<out T>(val route: T, val title: String, val icon: String, val marker: 
 
 /** A screen on the stack: its route, the key its saved state is held by, and how far it is out. */
 @Stable
-internal class RouteEntry(val route: Any, val key: Long, val sheet: Boolean, shown: Boolean) {
+internal class RouteEntry(val route: Any, val key: Long, val sheet: Boolean, shown: Boolean, val historyKey: String? = null) {
   /** 0: in front, at rest. 1: out (to the right for a pushed screen, below for a sheet). */
   val out = Animatable(if (shown) 0f else 1f)
 
@@ -117,17 +128,104 @@ internal class RouteEntry(val route: Any, val key: Long, val sheet: Boolean, sho
   var leaving by mutableStateOf(false)
 }
 
+/**
+ * One screen of a history: its [key] is unique in the history (a screen's saved state is kept by it) and its [path] is the address the app's routes name (`/post/42`),
+ * so a history is plain data a host can save and give back.
+ */
+@Immutable
+data class HistoryEntry(val key: String, val path: String)
+
+/** The history of one stack: its entries, oldest first, and the place of the screen in front. Back moves the place down, Forward up; a push throws away what is ahead. */
+@Immutable
+data class NavigationHistory(val entries: List<HistoryEntry>, val index: Long)
+
+/** What a [NavigationPanel] tells the stacks drawn in it: its name, whether it is the active one, where it starts, and how the host keeps and opens histories. */
+@Stable
+class PanelHost internal constructor(val id: String) {
+  internal var active: () -> Boolean = { true }
+  internal var source: String? = null
+  internal var state: (() -> NavigationHistory?)? = null
+  internal var onChange: ((NavigationHistory) -> Unit)? = null
+  internal var openPanel: ((String) -> Unit)? = null
+}
+
+/** A screen Back left, which Forward brings back. */
+internal class Ahead(val route: Any, val historyKey: String, val sheet: Boolean)
+
 /** The navigation a `NavigationStack` draws: the tab in front, and the screens pushed over it. */
 @Stable
 class Navigator internal constructor(
   internal val root: Any,
   internal val tabs: List<Tab<*>>,
   internal val sheetRoutes: List<Any>,
+  internal val panel: PanelHost? = null,
 ) {
   internal var selected by mutableStateOf<Any>(tabs.firstOrNull()?.route ?: root)
+
+  /** The screen at the foot of the stack: the root, or (a panel that starts from a `source`) the route that path names. */
+  internal var base by mutableStateOf<Any>(root)
   internal val entries = mutableStateListOf<RouteEntry>()
+  internal val ahead = mutableStateListOf<Ahead>()
   internal var scope: CoroutineScope? = null
+
+  /** Whether the stack is drawn now (a panel or page that was taken away is not a target of anything). */
+  internal var attached = false
   private var nextKey = 1L
+
+  /** The history's name for what it holds: scopes the keys of a panel's entries. */
+  private val scopeId get() = panel?.id ?: "page"
+
+  private fun keyOf(entry: RouteEntry) = entry.historyKey ?: "$scopeId-${entry.key}"
+
+  /** Whether Back and the platform's gesture are this stack's: a panel's while it is the active one, the page's while no panel is. */
+  internal fun ownsBack(): Boolean = if (panel != null) panel.active() else Navigation.panels.none { it.panel?.active?.invoke() == true }
+
+  /** Whether Forward has somewhere to go: Back left a screen ahead of the one in front. */
+  val canGoForward: Boolean get() = ahead.isNotEmpty()
+
+  /** The address of the screen in front. */
+  fun frontPath(): String = href(top()?.route ?: (if (tabs.isEmpty()) base else selected))
+
+  /** The history as it stands: the base screen, those pushed over it, and those Back left ahead; the place is the front one. */
+  fun snapshot(): NavigationHistory {
+    val shown = entries.filter { !it.leaving }
+    val first = if (tabs.isEmpty()) base else selected
+    val all = buildList {
+      add(HistoryEntry("$scopeId-0", href(first)))
+      shown.forEach { add(HistoryEntry(keyOf(it), href(it.route))) }
+      ahead.forEach { add(HistoryEntry(it.historyKey, href(it.route))) }
+    }
+    return NavigationHistory(all, shown.size.toLong())
+  }
+
+  private fun changed() {
+    panel?.onChange?.invoke(snapshot())
+  }
+
+  /** The route an address names: the root for `/`, else the one the `Routable` enum's table finds; null for an address that names none. */
+  internal fun routeOfPath(path: String): Any? {
+    val segments = path.substringBefore('?').substringBefore('#').split('/').filter { it.isNotEmpty() }.map { java.net.URLDecoder.decode(it, "UTF-8") }
+    if (segments.isEmpty()) return tabs.firstOrNull()?.route ?: root
+    return (root as? Routable)?.routeTable?.route(segments)
+  }
+
+  /**
+   * Draws `history` instead of what is there, with no animation: its first entry is the base, those up to the place are the screens over it, the rest is ahead.
+   * An entry whose address names no route is left out. `notify` tells the panel's host (a history it handed over is not news to it).
+   */
+  fun restore(history: NavigationHistory, notify: Boolean = false) {
+    val routes = history.entries.mapIndexedNotNull { i, e -> routeOfPath(e.path)?.let { Triple(i, e.key, it) } }
+    if (routes.isEmpty()) return
+    entries.clear()
+    ahead.clear()
+    val (_, _, first) = routes.first()
+    if (tabs.isEmpty()) base = first else selected = first
+    for ((i, key, route) in routes.drop(1)) {
+      if (i <= history.index.toInt()) entries.add(RouteEntry(route, nextKey++, isSheet(route), shown = true, historyKey = key))
+      else ahead.add(Ahead(route, key, isSheet(route)))
+    }
+    if (notify) changed()
+  }
 
   /** The screen Back takes away, if any. */
   internal fun top(): RouteEntry? = entries.lastOrNull { !it.leaving }
@@ -141,18 +239,40 @@ class Navigator internal constructor(
     sheetRoutes.any { it == route || (it !is Enum<*> && it.javaClass == route.javaClass) }
 
   fun push(route: Any) {
+    ahead.clear()
     if (tabs.any { it.route == route }) {
       selected = route
       popAll()
+      changed()
       return
     }
     if (tabs.isEmpty() && route == root) {
+      base = root
       popAll()
+      changed()
       return
     }
     val entry = RouteEntry(route, nextKey++, isSheet(route), shown = scope == null)
     entries.add(entry)
     scope?.launch { entry.out.animateTo(0f, ENTER) }
+    changed()
+  }
+
+  /** Forward: the screen Back left comes in again, and what is ahead of it stays ahead. */
+  fun forward(): Boolean {
+    val next = ahead.firstOrNull() ?: return false
+    ahead.removeAt(0)
+    val entry = RouteEntry(next.route, nextKey++, next.sheet, shown = scope == null, historyKey = next.historyKey)
+    entries.add(entry)
+    scope?.launch { entry.out.animateTo(0f, ENTER) }
+    changed()
+    return true
+  }
+
+  /** `delta` screens along the history (negative is back, `go(-2)` back twice); the ends of the history stop it. */
+  fun go(delta: Int) {
+    if (delta < 0) repeat(-delta) { if (top() != null) leave(top()!!) }
+    else repeat(delta) { if (!forward()) return }
   }
 
   /**
@@ -174,11 +294,15 @@ class Navigator internal constructor(
   fun replace(route: Any) {
     val top = top()
     if (top == null) {
-      if (tabs.any { it.route == route }) selected = route
+      if (tabs.any { it.route == route }) selected = route else if (tabs.isEmpty()) base = route
+      ahead.clear()
+      changed()
       return
     }
     val index = entries.indexOf(top)
     entries[index] = RouteEntry(route, nextKey++, isSheet(route), shown = true)
+    ahead.clear()
+    changed()
   }
 
   /** Back: the screen in front away, or the first tab. False when there is nowhere to go. */
@@ -195,8 +319,10 @@ class Navigator internal constructor(
     return true
   }
 
-  internal fun leave(entry: RouteEntry) {
+  internal fun leave(entry: RouteEntry, remember: Boolean = true) {
     entry.leaving = true
+    if (remember) ahead.add(0, Ahead(entry.route, keyOf(entry), entry.sheet))
+    changed()
     val scope = scope
     if (scope == null) {
       entries.remove(entry)
@@ -209,7 +335,14 @@ class Navigator internal constructor(
   }
 
   private fun popAll() {
-    for (entry in entries.toList()) if (!entry.leaving) leave(entry)
+    for (entry in entries.toList()) if (!entry.leaving) leave(entry, remember = false)
+  }
+
+  /** Opens `path` in a new panel when the host has a way to; false when it has none. */
+  fun openPanel(path: String): Boolean {
+    val open = panel?.openPanel ?: return false
+    open(path)
+    return true
   }
 
   /** `href(route)`: `/` for the root, else the route's path (`/post/42`). */
@@ -231,8 +364,22 @@ object Navigation {
   @Volatile
   internal var current: Navigator? = null
 
+  /** The stacks drawn in a `NavigationPanel`, in the order they were drawn. */
+  internal val panels = mutableListOf<Navigator>()
+
+  /** The stack the person last touched or typed in: where a bare `push(route)` of a handler goes. */
+  @Volatile
+  internal var used: Navigator? = null
+
+  /** The stack a call that names none belongs to: the one last used, else the active panel's, else the page's. */
+  internal fun target(): Navigator? =
+    used?.takeIf { it.attached }
+      ?: panels.lastOrNull { it.panel?.active?.invoke() == true }
+      ?: current
+      ?: panels.lastOrNull()
+
   /** The navigator `push`, `replace` and `dismiss` act on (the host's, for a deep link or a test). */
-  val navigator: Navigator? get() = current
+  val navigator: Navigator? get() = target()
 
   /** A link that came before any `NavigationStack` was drawn: the first one drawn opens it. */
   @Volatile
@@ -245,7 +392,7 @@ object Navigation {
    */
   fun open(uri: android.net.Uri): Boolean {
     val segments = segments(uri)
-    val nav = current
+    val nav = panels.lastOrNull { it.panel?.active?.invoke() == true } ?: current
     if (nav == null) {
       pending = segments
       return true
@@ -270,35 +417,97 @@ val LocalRouteInFront = staticCompositionLocalOf { true }
 
 /** Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`. */
 fun push(route: Any) {
-  Navigation.current?.push(route)
+  Navigation.target()?.push(route)
 }
 
 /** Goes to `route` in place of the screen in front. */
 fun replace(route: Any) {
-  Navigation.current?.replace(route)
+  Navigation.target()?.replace(route)
 }
 
 /** Back to the screen under this one (or closes the sheet in front). */
 fun dismiss() {
-  Navigation.current?.back()
+  Navigation.target()?.back()
+}
+
+/** Forward to the screen Back left, in the stack this is called from; nothing when there is none. */
+fun goForward() {
+  Navigation.target()?.forward()
+}
+
+/** `delta` screens along the stack's history: `go(-2)` is back twice, `go(1)` forward once. */
+fun go(delta: Long) {
+  Navigation.target()?.go(delta.toInt())
+}
+
+/** Whether [goForward] has somewhere to go. */
+fun canGoForward(): Boolean = Navigation.target()?.canGoForward ?: false
+
+/** The history of the stack this is called from, as plain data to save. */
+fun navigationHistory(): NavigationHistory = Navigation.target()?.snapshot() ?: NavigationHistory(listOf(HistoryEntry("page-0", "/")), 0L)
+
+/** Opens `route` in a new panel of the host (a Deck's); false, and nothing opened, when the stack has no host that can. */
+fun openInNewPanel(route: Any): Boolean {
+  val nav = Navigation.target() ?: return false
+  return nav.openPanel(nav.href(route))
 }
 
 /** The address of `route` (`"/post/42"`). */
-fun href(route: Any): String = Navigation.current?.href(route) ?: "/"
+fun href(route: Any): String = Navigation.target()?.href(route) ?: "/"
+
+/** The stack a view is drawn in: what its `NavigationLink`s and its Back belong to, whichever stack the person touched last. */
+internal val LocalStackNavigator = staticCompositionLocalOf<Navigator?> { null }
+
+/** The panel a view is drawn in (`NavigationPanel`), null outside any: the stacks inside keep a history of their own. */
+internal val LocalPanelHost = staticCompositionLocalOf<PanelHost?> { null }
+
+/**
+ * `NavigationPanel(id:, active:, …) { content }`: every `NavigationStack` drawn in [content] keeps a history of its own (its screens, Back, Forward, go, saved
+ * state), so the panels of a window navigate apart; without a panel a stack is the page's own. The [active] panel is the one the system's Back goes to. [state] is a
+ * history the host owns (the stack draws what it holds, [onChange] asks it to change); without it the panel keeps its own and [onChange] still tells the host. [source]
+ * is the path the stack starts from when it has no history; [openPanel] opens a path in a new panel (`NavigationLink(…, newPanel: true)`, `openInNewPanel`).
+ */
+@Composable
+fun NavigationPanel(
+  id: String,
+  active: (() -> Boolean)? = null,
+  source: String? = null,
+  state: (() -> NavigationHistory?)? = null,
+  onChange: ((NavigationHistory) -> Unit)? = null,
+  openPanel: ((String) -> Unit)? = null,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  val host = remember(id) { PanelHost(id) }
+  host.active = active ?: { true }
+  host.source = source
+  host.state = state
+  host.onChange = onChange
+  host.openPanel = openPanel
+  CompositionLocalProvider(LocalPanelHost provides host) { Box(modifier) { content() } }
+}
 
 /**
  * `NavigationLink(route) { content }`: [content] that goes to [route] when it is pressed (`push(route)`: pushed, or presented when the route is one of
- * the stack's `sheets:`). It is a pressable with the look of a toolbar button's press (a small scale and dimming while it is held, drawn in the layer),
- * and one node to a screen reader, announced as a button. [route] is any route: a view that is generic over it knows no `Routable` of the app's.
+ * the stack's `sheets:`), on the stack the link is drawn in. With [newPanel] it opens in a new panel of the host instead (a `NavigationPanel`'s `openPanel`), and
+ * pushes here when the host has none. It is a pressable with the look of a toolbar button's press (a small scale and dimming while it is held, drawn in the layer),
+ * and one node to a screen reader, announced as a button, and as the current page while its route is the screen in front. [route] is any route: a view that is
+ * generic over it knows no `Routable` of the app's.
  */
 @Composable
-fun NavigationLink(route: Any, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun NavigationLink(route: Any, modifier: Modifier = Modifier, newPanel: Boolean = false, content: @Composable () -> Unit) {
   val source = remember { MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
+  val own = LocalStackNavigator.current
+  val current = own != null && own.href(route) == own.frontPath()
   Box(
     modifier
       .pressedLook { pressed }
-      .clickable(interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button) { push(route) },
+      .semantics { if (current) stateDescription = "Current page" }
+      .clickable(interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+        val nav = own ?: Navigation.target()
+        if (!(newPanel && nav?.openPanel(nav.href(route)) == true)) nav?.push(route)
+      },
   ) { content() }
 }
 
@@ -318,24 +527,51 @@ fun <T : Any> NavigationStack(
   content: @Composable (T) -> Unit,
 ) {
   val scope = rememberCoroutineScope()
+  val host = LocalPanelHost.current
   val nav = remember {
-    Navigator(root, tabs, sheets).also { created ->
-      // A cold start's deep link, opened before the first frame (no animation in).
-      Navigation.pending?.let { link ->
-        Navigation.pending = null
-        created.open(link)
+    Navigator(root, tabs, sheets, host).also { created ->
+      if (host == null) {
+        // A cold start's deep link, opened before the first frame (no animation in).
+        Navigation.pending?.let { link ->
+          Navigation.pending = null
+          created.open(link)
+        }
+      } else {
+        // A panel starts from the history its host holds, else from its source, else from the root.
+        val held = host.state?.invoke()
+        if (held != null) created.restore(held)
+        else host.source?.let { path -> created.routeOfPath(path)?.let { route -> if (route != root) created.base = route } }
       }
     }
   }
   nav.scope = scope
   DisposableEffect(nav) {
-    val outer = Navigation.current
-    Navigation.current = nav
-    onDispose { if (Navigation.current === nav) Navigation.current = outer }
+    nav.attached = true
+    if (host == null) {
+      val outer = Navigation.current
+      Navigation.current = nav
+      onDispose {
+        nav.attached = false
+        if (Navigation.used === nav) Navigation.used = null
+        if (Navigation.current === nav) Navigation.current = outer
+      }
+    } else {
+      Navigation.panels.add(nav)
+      onDispose {
+        nav.attached = false
+        Navigation.panels.remove(nav)
+        if (Navigation.used === nav) Navigation.used = null
+      }
+    }
+  }
+  // A history the host owns is drawn as it changes it (no news to the host).
+  val held = host?.state?.invoke()
+  LaunchedEffect(nav, held) {
+    if (held != null && held != nav.snapshot()) nav.restore(held)
   }
   // The platform's Back. A pushed screen or a sheet follows the predictive gesture; let go, it
   // leaves; cancelled, it slides back in.
-  PredictiveBackHandler(enabled = nav.canGoBack) { progress ->
+  PredictiveBackHandler(enabled = nav.canGoBack && nav.ownsBack()) { progress ->
     val top = nav.top()
     if (top == null) {
       progress.collect {}
@@ -350,6 +586,20 @@ fun <T : Any> NavigationStack(
       throw e
     }
   }
+  // The stack the person touches or types in is the one a bare `push(…)` reaches; each stack is a group of its own to a screen reader.
+  val touched = Modifier
+    .pointerInput(nav) {
+      awaitPointerEventScope {
+        while (true) {
+          val event = awaitPointerEvent(PointerEventPass.Initial)
+          if (event.type == PointerEventType.Press) Navigation.used = nav
+        }
+      }
+    }
+    .onPreviewKeyEvent {
+      Navigation.used = nav
+      false
+    }
   val holder = rememberSaveableStateHolder()
   @Suppress("UNCHECKED_CAST")
   val draw: @Composable (Any) -> Unit = { route -> content(route as T) }
@@ -357,7 +607,8 @@ fun <T : Any> NavigationStack(
   val cover by remember(nav) {
     derivedStateOf { nav.entries.indexOfLast { !it.sheet && !it.leaving && it.out.value == 0f } }
   }
-  Box(modifier.fillMaxSize().background(Colors.page)) {
+  CompositionLocalProvider(LocalStackNavigator provides nav) {
+  Box(modifier.then(touched).semantics { isTraversalGroup = true }.fillMaxSize().background(Colors.page)) {
     // The base: the root, or the tab bar's pages.
     Layer(shown = { cover < 0 }) {
       // The window's glass of the base (its top toolbar, the bar) is out of sight once a screen is
@@ -369,7 +620,7 @@ fun <T : Any> NavigationStack(
         LocalLayerVisible provides baseVisible,
       ) {
         if (tabs.isEmpty()) {
-          holder.SaveableStateProvider("root") { Screen { draw(root) } }
+          holder.SaveableStateProvider("root") { Screen { draw(nav.base) } }
         } else {
           TabPages(nav, tabs, action, tabBarStyle, holder::SaveableStateProvider, draw)
         }
@@ -393,6 +644,7 @@ fun <T : Any> NavigationStack(
         }
       }
     }
+  }
   }
 }
 

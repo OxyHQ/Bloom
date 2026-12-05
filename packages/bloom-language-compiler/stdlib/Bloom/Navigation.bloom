@@ -24,6 +24,10 @@
 // `struct Logo: View { let home: Routable; var body: some View { NavigationLink(home) { Text("Gemies") } } }`, which the
 // app draws as `Logo(home: Route.feed)`.
 //
+// Each panel of a window (a Deck, a split) has a navigator of its own: `NavigationPanel(id:, active:, …) { NavigationStack(…) }` keeps a history for the stacks in it (Back,
+// `goForward()`, `go(_:)`, a serializable `NavigationHistory`), a link opens in the panel it is drawn in or, with `newPanel: true`, in a new one, and the browser's address bar
+// is the active panel's. A page of one stack needs none of it (docs/panel-navigation.md).
+//
 // The routes are the enum's cases: `bloom build` reads the enum from the module graph and
 // writes the router's route table from it (each case a route, its associated values the
 // route's typed parameters, `sheets:` presented over the stack, `tabs:` the tab bar's
@@ -66,7 +70,13 @@ extern module "./routing" {
   private func navigationBack()
   private func navigationCanGoBack() -> Bool
   private func navigationHref<R>(_ route: R) -> String
-  private func navigationLink<R>(_ route: R, _ content: View) -> View
+  private func navigationLink<R>(_ route: R, _ content: View, _ newPanel: Bool) -> View
+  private func navigationForward()
+  private func navigationGo(_ delta: Int)
+  private func navigationCanGoForward() -> Bool
+  private func navigationHistorySnapshot() -> NavigationHistory
+  private func navigationOpenPanel<R>(_ route: R) -> Bool
+  private func navigationPanel(_ id: String, _ active: (() -> Bool)?, _ source: String?, _ state: (() -> NavigationHistory?)?, _ onChange: ((NavigationHistory) -> Unit)?, _ openPanel: ((String) -> Unit)?, _ content: () -> View) -> View
 }
 
 /// An enum whose cases are the app's screens: `NavigationStack`'s routes.
@@ -136,6 +146,55 @@ public func href<R>(_ route: R) -> String { navigationHref(route) }
 /// ⌘/Ctrl-click and a middle click open it in a new tab, and a plain click goes there without a reload; focus, hover and a press show as a
 /// button's do. On Android it is a pressable of the same look as a toolbar button's (a small scale and dimming while it is held), read to a screen reader
 /// as a button, that pushes the route. `route` is any route (`Route.post(id: "42")`, or a `Routable` a library view was given): that view needs not know the app's enum.
-public func NavigationLink<R>(_ route: R, _ content: () -> View) -> View {
-  navigationLink(route, content())
+public func NavigationLink<R>(_ route: R, newPanel: Bool = false, _ content: () -> View) -> View {
+  navigationLink(route, content(), newPanel)
+}
+
+/// One screen of a history: its `key` is unique in the history (a screen's scroll place is kept by it) and its `path` is the address the app's routes name
+/// (`/post/42`), so a history is plain data: it is saved as JSON and draws the same screens when it is read back.
+public struct HistoryEntry: Codable, Equatable {
+  public let key: String
+  public let path: String
+}
+
+/// The history of one stack (`NavigationPanel`'s `state:`): its entries, oldest first, and the place of the screen in front. Back moves the place down, Forward up,
+/// and a push throws away what is ahead of the place. A host (a Deck) saves it with its panel and hands it back to restore the panel's screens.
+public struct NavigationHistory: Codable, Equatable {
+  public let entries: [HistoryEntry]
+  public let index: Int
+}
+
+/// Forward to the screen Back left, in the stack this is called from; nothing when there is none.
+public func goForward() { navigationForward() }
+
+/// `delta` screens along the stack's history: `go(-2)` is back twice, `go(1)` forward once; the history's ends stop it.
+public func go(_ delta: Int) { navigationGo(delta) }
+
+/// Whether `goForward()` has somewhere to go: Back left a screen ahead of the one in front.
+public func canGoForward() -> Bool { navigationCanGoForward() }
+
+/// The history of the stack this is called from, as plain data to save (`NavigationPanel`'s `onChange` gives it on every change).
+public func navigationHistory() -> NavigationHistory { navigationHistorySnapshot() }
+
+/// Opens `route` in a new panel of the host (a Deck's `openPanel`); `false`, and nothing opened, when the panel has no host that can.
+public func openInNewPanel<R>(_ route: R) -> Bool { navigationOpenPanel(route) }
+
+/// A panel's stacks: every `NavigationStack` drawn in `content` keeps a history of its own (its screens, Back, Forward, scroll places), so the panels of a window navigate
+/// apart; without a panel a stack is the page's own, which the browser's history follows. Panels are for a shell that draws several (a Deck, a split).
+///
+/// - `id` names the panel (unique in the window, the same each time it is made again): it scopes its keys and scroll places.
+/// - `active` says whether the person is in this panel (a closure, read where the panel draws: a panel made again for each change would lose its screens). The active panel shows its screen in the browser's address bar and gets the browser's Back and Forward; the
+///   others never touch the address.
+/// - `source` is the path its stack starts from when it has no history yet (`/explore`); the app's root without one.
+/// - `state` and `onChange` keep the history where the host wants it. With `state` (a closure over the host's own state: a Deck's observable panel) the history is
+///   controlled: the stack draws what it returns and `onChange` asks to change it, so the host stores what it is given and the stack draws it back; `none` starts from
+///   `source`. With `onChange` alone the panel keeps its own history and tells the host each time (to save it). `NavigationHistory` is plain data.
+/// - `openPanel` opens a path in a new panel (the Deck's add): what `NavigationLink(…, newPanel: true)`, a ⌘/Ctrl-click on a link and `openInNewPanel(route)` call.
+///
+///     NavigationPanel(id: panel.id, active: { deck.active == panel.id }, source: panel.source,
+///                     state: { panel.history }, onChange: { h in panel.history = h }, openPanel: { path in deck.add(path) }) {
+///       NavigationStack(root: Route.feed) { route in screen(route) }
+///     }
+public func NavigationPanel(id: String, active: (() -> Bool)? = none, source: String? = none, state: (() -> NavigationHistory?)? = none, onChange: ((NavigationHistory) -> Unit)? = none, openPanel: ((String) -> Unit)? = none, content: () -> View) -> View {
+  navigationPanel(id, active, source, state, onChange, openPanel, content)
 }
