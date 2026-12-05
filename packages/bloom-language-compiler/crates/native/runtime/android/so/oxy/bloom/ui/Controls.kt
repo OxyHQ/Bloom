@@ -125,10 +125,12 @@ fun Menu(
     ) { setOpen(true) }.semantics { if (label != null) contentDescription = label },
   ) {
     CompositionLocalProvider(LocalTriggerPress provides { setOpen(true) }) { trigger() }
-  }
-  BloomSheet(maxWidth = SheetGeometry.pickerWidth, open = open, onOpenChange = setOpen, gap = MenuGeometry.rowGap) {
-    CompositionLocalProvider(LocalMenuDismiss provides { setOpen(false) }, LocalInMenu provides true) {
-      MenuRows(content)
+    // Anchored to the control: a glass panel grown out of it, as the web's menu is, closed by Back, a press outside
+    // or a row. The popup is placed against this box, the control's.
+    AnchoredMenu(open, setOpen, label) {
+      CompositionLocalProvider(LocalMenuDismiss provides { setOpen(false) }, LocalInMenu provides true) {
+        MenuRows(content)
+      }
     }
   }
 }

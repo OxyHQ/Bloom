@@ -131,8 +131,10 @@ fun <T> SettingsSelect(
   }
   val show = { open = true }
   val ink = if (enabled) Colors.foreground else Colors.textTertiary
+  // The menu is placed against this box: the control's.
+  Box(modifier) {
   Row(
-    modifier
+    Modifier
       .shadow(if (enabled) 1.dp else 0.dp, CircleShape)
       .background(Colors.surface, CircleShape)
       .border(1.dp, Colors.input, CircleShape)
@@ -158,32 +160,60 @@ fun <T> SettingsSelect(
     )
     SelectChevron(geometry.glyph.dp, Colors.muted)
   }
-  BloomSheet(maxWidth = SheetGeometry.pickerWidth, open = open && enabled, onOpenChange = { open = it }, label = label) {
-    Text(label, font = Font.title2Semibold, modifier = Modifier.padding(vertical = 8.dp))
-    LazyColumn(
-      modifier = Modifier.selectableGroup(),
-      verticalArrangement = Arrangement.spacedBy(MenuGeometry.rowGap),
-    ) {
-      items(items, key = itemValue) { item ->
-        val option = itemValue(item)
-        val chosen = option == value
-        Row(
-          Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(MenuGeometry.corner))
-            .background(if (chosen) Colors.surface else Color.Transparent)
-            .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton) {
-              open = false
-              selection.set(option)
-            }
-            .heightIn(min = MenuGeometry.rowHeight)
-            .padding(horizontal = MenuGeometry.rowInset, vertical = MenuGeometry.rowBlock),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(itemLabel(item), font = geometry.font, lines = 1, modifier = Modifier.weight(1f))
-          if (chosen) Icon(Icons.check, foreground = Colors.muted, modifier = Modifier.size(MenuGeometry.tick))
+  // A short list is a menu under the control (Apple's picker in menu mode): the current choice checked, grown out of the
+  // control, closed by Back or a press outside. A long list is a sheet to scroll.
+  if (items.size <= AnchoredMenuGeometry.LONG) {
+    AnchoredMenu(open = open && enabled, onOpenChange = { open = it }, label = label) {
+      Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(MenuGeometry.rowGap)) {
+        for (item in items) SelectRow(item, itemValue, itemLabel, value, geometry.font, enabled) {
+          open = false
+          selection.set(it)
         }
       }
     }
+  } else {
+    BloomSheet(maxWidth = SheetGeometry.pickerWidth, open = open && enabled, onOpenChange = { open = it }, label = label) {
+      Text(label, font = Font.title2Semibold, modifier = Modifier.padding(vertical = 8.dp))
+      LazyColumn(
+        modifier = Modifier.selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(MenuGeometry.rowGap),
+      ) {
+        items(items, key = itemValue) { item ->
+          SelectRow(item, itemValue, itemLabel, value, geometry.font, enabled) {
+            open = false
+            selection.set(it)
+          }
+        }
+      }
+    }
+  }
+  }
+}
+
+/** One choice of a select: its label, a check when it is the current one. */
+@Composable
+private fun <T> SelectRow(
+  item: T,
+  itemValue: (T) -> String,
+  itemLabel: (T) -> String,
+  value: String,
+  font: TextStyle,
+  enabled: Boolean,
+  choose: (String) -> Unit,
+) {
+  val option = itemValue(item)
+  val chosen = option == value
+  Row(
+    Modifier.fillMaxWidth()
+      .clip(RoundedCornerShape(MenuGeometry.corner))
+      .background(if (chosen) Colors.surface else Color.Transparent)
+      .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton) { choose(option) }
+      .heightIn(min = MenuGeometry.rowHeight)
+      .padding(horizontal = MenuGeometry.rowInset, vertical = MenuGeometry.rowBlock),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(itemLabel(item), font = font, lines = 1, modifier = Modifier.weight(1f))
+    if (chosen) Icon(Icons.check, foreground = Colors.muted, modifier = Modifier.size(MenuGeometry.tick))
   }
 }
 

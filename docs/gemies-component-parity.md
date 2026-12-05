@@ -58,7 +58,7 @@ route, which is not the goal):
 | Alia welcome, suggestion cards, composer with `+`, sparkle, voice (`gemies-bienvenida-web-*`, `alia-composer-pixel`, `gemies-composer-alia`) | the card deck, the composer pill, the ambient field | composer: `ComposerBar.generated.kt`, `PortableComposer.generated.kt`, `ComposerParts.kt`, `PowerSelector.generated.kt` (power control) | the deck (React and DOM generated only); the pill's microphone and the magenta send of the design (Android draws a grey arrow); the ambient field behind (item 6 of the app's list) | L |
 | Chat and group header with avatars (`gemies-cabecera*`, `gemies-detalle-de-cabecera`) | top toolbar with avatar cluster | `Chrome.kt`/`Navigation.kt` (top toolbar chrome, progressive blur `ProgressiveTopToolbar.kt`), `AvatarGroup.kt`, `AgentAvatar.kt` | `AppLayout`/`AiChatTopToolbar` as nodes on Kotlin (B-unsupported: "until the native host"); the pushed screen's edge to edge top (below) | M |
 | Messages, typing, selection, hover (`gemies-conversacion`, `gemies-intercambio`, `gemies-escribiendo`, `gemies-seleccion`, `gemies-hover`) | the AI chat's own messages (`AiChatUserMessage`, `AiChatAssistantMessage`, `AiChatMessageLine`) | `Chat.kt`: `MessageBubble`, `TypingBubble`; `Markdown.kt`. These are the messenger's bubbles, not the AI chat's | the three `AiChat*` message nodes on Kotlin (the user's bubble is a translucent surface on the web and the messenger's `MessageBubble` is the primary colour: measured below); reactions; selection | L |
-| Add / Share menu, Bloom menus and sheets (`bloom-menu-hoja-android`, `gemies-menu-web-*`, `bloom-hoja-*`) | `Menu`, `Item`, `BottomSheet` | `Controls.kt` (`Menu`, glass menu), `Material.kt` (`GlassRenderer`, `PageLens`), `Sheets.kt`, `SheetGestures.kt`, `GlassPresentation.kt` | none known for the menu; sheets' detents in a pushed screen | S |
+| Add / Share menu, Bloom menus and sheets (`bloom-menu-hoja-android`, `gemies-menu-web-*`, `bloom-hoja-*`) | `Menu`, `Item`, `BottomSheet`, `Select` | `Controls.kt` (`Menu`), `AnchoredMenu.kt` (new: the panel under the control), `Material.kt` (`GlassRenderer`, `PageLens`), `Sheets.kt`, `SheetGestures.kt`, `GlassPresentation.kt` (the matched-geometry morph, used by sheets) | **the glass menu engine is not connected to the host** (below): the panel is the sheets' glass, not `GlassMenuOverlay`'s morph, rows' icons and the sections' headings are the app's | L |
 | Tinted sidebar with pinned gemies, `+` options (`gemies-sidebar-menu-tintado`, `gemies-sidebar-movil`) | `ConversationSidebar`, the reveal drawer | `AiChatShell.kt` (reveal, now measured), glass menu | `conversationSidebar` as a Kotlin node (the three pills, pinned row of avatars, grouped rows, the tint); the app imitates it in `.bloom` meanwhile | L |
 | Native navigation bar with blur, drag (`barra-navegacion-*`, `gemies-barra-pixel`) | floating bottom bar, `TabPager` | `Tabs.kt`, `TabsReveal.kt`, `Chrome.kt` (bottom toolbar, optical edge, `Material.kt` lens) | the bar part of the drawer's card (wrap the whole `NavigationStack` in the shell) | S |
 | Calls (`gemies-llamando`, `gemies-en-llamada`, `gemies-llamada-minimizada`) | the call screens | nothing | all of it: ring, in call, minimized (Bloom's call components are React) | XL |
@@ -101,6 +101,28 @@ on the gemies preset in the dark scheme. Nothing was changed for it yet; this is
 | whole frame | 81.6 % | 15.2 % | page colour (the web's is the ambient field over the content area, Android's the preset's background), header, `Hoy`, the assistant's name rows, `Reproducir ejemplo` (not in the case) |
 | bubbles | 79.2 % | 16.3 % | the user's bubble is the primary colour (neon green) where the web's is a translucent surface: the web uses the AI chat's message, not the messenger's; incoming bubbles agree in shape and fill; the face of the text is the web's (Inter), Android's Roboto |
 | composer | 59.5 % | 13.7 % | the web's pill is 56 dp with a microphone and a magenta send; Android's has neither and a grey arrow |
+
+### The menu and the select (`menu-open`), 2026-12-05
+
+What the host's `Menu` drew: **not the glass menu**. It presented its rows in `BloomSheet`, a detached sheet from the bottom of
+the window with a drag handle (the source says so: "the lens menu is next"). `Select` (`SettingsSelect`) was the same sheet
+with a title and a list. The glass menu, `GlassMenuOverlay` / `GlassMenuSession` / `GlassMenuContent` (about 2,000 lines) and
+its Expo view `GlassMenuAndroidView`, lives in `android/lens-expo`: its rows are data records (`GlassMenuItemRecord`, an
+Expo `Record`) and its fonts and ids come from React Native (`ReactFontManager`, `com.facebook.react.R`). The engine is in
+`android/lens-engine` (what the sheets and lenses already use), the menu is not. Connecting it to a host that has no React Native
+means moving the overlay, session and content into the engine with plain row classes and a font from `Typeface`, and giving
+`Menu` a way to hand its rows as data (its `Item`s are Compose, drawn, not described): about a week, and not done here.
+
+Done instead, and measured on a device: a menu and a select are now **anchored to their control** (`AnchoredMenu.kt`): a popup
+of the window, a panel under the control (above it when there is no room), 320 dp wide less the margins, on the sheets' glass
+and 24 dp round, grown out of the control's corner on a spring, closed by Back, a press outside or a row; a select's
+current choice is checked; a list of more than 12 choices stays a sheet. There is no handle and no bottom sheet.
+`crates/native/scripts/menu-device.mjs` holds it (opens beside the control, Back closes, a row chooses and closes; the select
+the same). Against `gemies-menu-web-gemies.png` the panel region differs in 46 % of pixels (mean error 7.9 %; the bottom
+sheet was 40.6 %, 7.3 %: the number does not see the anchor; what is left is the design's row glyphs, its `Add`/`Share`
+headings, its 16 sp semibold text and the page behind): measured, not fixed. Not done: the morph with the glass engine's
+jelly and refraction, the submenus, `.pickerStyle(.sheet)` as a modifier (the spec's `menuStyle` has two values; a third
+needs the spec, its generators and the other backends).
 
 ### Measured: the reveal drawer (`drawer-reveal`), 2026-12-05
 

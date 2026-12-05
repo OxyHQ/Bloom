@@ -1,0 +1,11 @@
+let package = Package(
+  name: "MenuApp",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "24.5.0"),
+  ],
+  app: App(id: "so.bloom.menus", version: "0.1.0", build: 1, displayName: "MenuApp", schemes: ["parity"]),
+  targets: [
+    .app("MenuApp"),
+  ]
+)
