@@ -67,8 +67,18 @@ describe('the tab bar', () => {
   it('marks a tab with a dot or a count and names it, the glyph in front filled', async () => {
     const marked = [
       { route: { kind: 'home' }, title: 'Home', icon: 'home' },
-      { route: { kind: 'chat' }, title: 'Chat', icon: 'chat', marker: { count: 0, tone: 'accent' } },
-      { route: { kind: 'home' }, title: 'Alerts', icon: 'home', marker: { count: 120, tone: 'danger' } },
+      {
+        route: { kind: 'chat' },
+        title: 'Chat',
+        icon: 'chat',
+        marker: { count: 0, tone: 'accent' },
+      },
+      {
+        route: { kind: 'home' },
+        title: 'Alerts',
+        icon: 'home',
+        marker: { count: 120, tone: 'danger' },
+      },
     ];
     const dispose = mount(
       (() =>

@@ -92,7 +92,12 @@ fn the_chat_toolbar_glyphs_are_in_the_set() {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui/Icons.kt"),
     )
     .expect("Icons.kt");
-    for (name, component) in [("phone", "RiPhoneLine"), ("moreVertical", "RiMore2Line"), ("phoneFill", "RiPhoneFill"), ("more", "RiMoreLine")] {
+    for (name, component) in [
+        ("phone", "RiPhoneLine"),
+        ("moreVertical", "RiMore2Line"),
+        ("phoneFill", "RiPhoneFill"),
+        ("more", "RiMoreLine"),
+    ] {
         let line = icons
             .lines()
             .find(|l| l.trim_start().starts_with(&format!("val {name} ")))
@@ -100,7 +105,10 @@ fn the_chat_toolbar_glyphs_are_in_the_set() {
         assert!(!line.contains("listOf()"), "{name} has no path in Icons.kt");
         assert!(icons.contains(&format!("/** `.{name}`: {component}. */")), "{name} is not {component}");
     }
-    assert!(icons.contains("\"phone\" -> phone to phoneFill"), "a tab named phone is selected as the filled handset");
+    assert!(
+        icons.contains("\"phone\" -> phone to phoneFill"),
+        "a tab named phone is selected as the filled handset"
+    );
     assert!(icons.contains("\"moreVertical\" -> moreVertical to moreVertical"));
 }
 
@@ -136,7 +144,8 @@ fn the_chat_toolbar_glyphs_are_named_in_a_program() {
 #[test]
 fn every_tab_glyph_with_a_filled_twin_selects_as_it() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let icons = std::fs::read_to_string(root.join("runtime/android/so/oxy/bloom/ui/Icons.kt")).expect("Icons.kt");
+    let icons =
+        std::fs::read_to_string(root.join("runtime/android/so/oxy/bloom/ui/Icons.kt")).expect("Icons.kt");
     let remix = root.join("../../../../src/icons/remix");
     let controls = ["add", "arrowDownS", "check", "closeCircle", "mic2", "micOff", "verifiedBadgeLine"];
     let mut plain = Vec::new();
@@ -147,14 +156,27 @@ fn every_tab_glyph_with_a_filled_twin_selects_as_it() {
         if name.ends_with("Fill") || line_form != fill_form || controls.contains(&name) {
             continue;
         }
-        let base: String = name.strip_suffix("Line").unwrap_or(name).chars().enumerate().map(|(i, c)| if i == 0 { c.to_ascii_uppercase() } else { c }).collect();
+        let base: String = name
+            .strip_suffix("Line")
+            .unwrap_or(name)
+            .chars()
+            .enumerate()
+            .map(|(i, c)| if i == 0 { c.to_ascii_uppercase() } else { c })
+            .collect();
         if remix.join(format!("Ri{base}Fill.tsx")).is_file() {
             plain.push(name.to_string());
         }
     }
     assert!(plain.is_empty(), "these tab glyphs have a filled twin and select as their outline: {plain:?}");
     // The ones a tab bar draws: the sparkle, the robot, the bell, the house and a chat each select as their fill.
-    for pair in ["sparkling\" -> sparkling to sparklingFill", "robot2\" -> robot2 to robot2Fill", "notification3\" -> notification3 to notification3Fill", "home\" -> home to homeFill", "chat3\" -> chat3 to chat3Fill", "user\" -> user to userFill"] {
+    for pair in [
+        "sparkling\" -> sparkling to sparklingFill",
+        "robot2\" -> robot2 to robot2Fill",
+        "notification3\" -> notification3 to notification3Fill",
+        "home\" -> home to homeFill",
+        "chat3\" -> chat3 to chat3Fill",
+        "user\" -> user to userFill",
+    ] {
         assert!(icons.contains(pair), "{pair}");
     }
 }

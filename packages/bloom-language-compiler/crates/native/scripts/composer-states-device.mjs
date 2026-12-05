@@ -174,7 +174,10 @@ check(
 check(exact('Send message')?.enabled === true, 'send is enabled while files wait');
 tap(exact('Send message'));
 await sleep(500);
-check(Boolean(find('State: submitted')), 'send with an empty draft and a file runs the submit handler');
+check(
+  Boolean(find('State: submitted')),
+  'send with an empty draft and a file runs the submit handler',
+);
 tap(find('Remove camera.jpg'));
 await sleep(600);
 check(
@@ -192,10 +195,7 @@ for (const name of ['second.png', 'inline.png']) {
     await sleep(600);
   }
 }
-check(
-  !find('Remove second.png') && !find('Remove inline.png'),
-  'every file is taken away',
-);
+check(!find('Remove second.png') && !find('Remove inline.png'), 'every file is taken away');
 check(
   Boolean(exact('Voice message')) && !exact('Send message'),
   'with no file and an empty draft the microphone is back and send is gone',

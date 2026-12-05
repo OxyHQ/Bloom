@@ -85,7 +85,9 @@ const check = (ok, what) => {
   );
 }
 const screenshot = () =>
-  decode(execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }));
+  decode(
+    execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 }),
+  );
 const pixelOf = (image, x, y) => [
   ...image.data.slice((y * image.width + x) * 4, (y * image.width + x) * 4 + 3),
 ];
@@ -107,24 +109,55 @@ const near = (value, want, tolerance) => Math.abs(value - want) <= tolerance;
   const shot = screenshot();
   const isPlate = ([r, g, b]) => near(r, 0x1f, 1) && near(g, 0x1f, 1) && near(b, 0x1f, 1);
   const plate = boxOf(shot, isPlate, 0, 420, 1900, shot.height - 40);
-  console.log(`plate ${plate.width} x ${plate.height} px at x ${plate.box[0]}, y ${plate.box[2]}..${plate.box[3]}, ${shot.height - 1 - plate.box[3]} px above the foot`);
-  check(near(plate.width, 201, 3) && near(plate.height, 131, 3), 'the plate behind the tab in front is 201 x 131 px, opaque #1f1f1f (ChatGPT)');
-  check(near(shot.height - 1 - plate.box[3], 127.5, 3), "the plate's foot is 128 px above the window's foot (ChatGPT's 127 to 128)");
+  console.log(
+    `plate ${plate.width} x ${plate.height} px at x ${plate.box[0]}, y ${plate.box[2]}..${plate.box[3]}, ${shot.height - 1 - plate.box[3]} px above the foot`,
+  );
+  check(
+    near(plate.width, 201, 3) && near(plate.height, 131, 3),
+    'the plate behind the tab in front is 201 x 131 px, opaque #1f1f1f (ChatGPT)',
+  );
+  check(
+    near(shot.height - 1 - plate.box[3], 127.5, 3),
+    "the plate's foot is 128 px above the window's foot (ChatGPT's 127 to 128)",
+  );
   // The pill's foot over a red page (the underlay): the last row at a column the rows' text never reaches that is not the page's red.
   const redPage = ([r, g, b]) => r > 150 && g < 80 && b < 90;
   let pillFoot = 0;
   for (let y = 1900; y < plate.box[2]; y++) if (!redPage(pixelOf(shot, 700, y))) pillFoot = y;
   console.log(`the composer's foot is ${plate.box[2] - pillFoot - 1} px over the plate`);
-  check(near(plate.box[2] - pillFoot - 1, 30.5, 3), "the composer clears the plate by 30 px (ChatGPT's 30 to 31)");
+  check(
+    near(plate.box[2] - pillFoot - 1, 30.5, 3),
+    "the composer clears the plate by 30 px (ChatGPT's 30 to 31)",
+  );
   // The glyph in front is filled and in the foreground, not the accent (#1dfc00): pale, with no strong green.
   const ink = ([r, g, b]) => r > 150 && g > 150 && b > 100;
-  const front = boxOf(shot, ink, plate.box[0] + 20, plate.box[1] - 20, plate.box[2] + 10, plate.box[3] - 10);
+  const front = boxOf(
+    shot,
+    ink,
+    plate.box[0] + 20,
+    plate.box[1] - 20,
+    plate.box[2] + 10,
+    plate.box[3] - 10,
+  );
   console.log(`the glyph in front is ${front.width} x ${front.height} px (ChatGPT's 55 x 52)`);
-  check(near(front.width, 55, 6) && near(front.height, 52, 6), "the glyph in front is as large as ChatGPT's (55 x 52 px)");
+  check(
+    near(front.width, 55, 6) && near(front.height, 52, 6),
+    "the glyph in front is as large as ChatGPT's (55 x 52 px)",
+  );
   const middle = (plate.box[0] + plate.box[1]) / 2;
   const sample = pixelOf(shot, Math.round(middle), Math.round((plate.box[2] + plate.box[3]) / 2));
-  const bright = boxOf(shot, ([r, g, b]) => r > 200 && b > 150, plate.box[0] + 20, plate.box[1] - 20, plate.box[2] + 10, plate.box[3] - 10);
-  check(bright.count > 400, `the glyph in front is the foreground's colour, not the accent (${bright.count} pale pixels; centre ${sample})`);
+  const bright = boxOf(
+    shot,
+    ([r, g, b]) => r > 200 && b > 150,
+    plate.box[0] + 20,
+    plate.box[1] - 20,
+    plate.box[2] + 10,
+    plate.box[3] - 10,
+  );
+  check(
+    bright.count > 400,
+    `the glyph in front is the foreground's colour, not the accent (${bright.count} pale pixels; centre ${sample})`,
+  );
   // The dot on the middle tab: 17 px across, its centre 26 px right of and above the glyph's centre.
   const glyph = boxOf(shot, ink, 480, 600, plate.box[2] + 20, plate.box[3] - 10);
   const accent = ([r, g, b]) => g > 200 && r < 80 && b < 60;
@@ -133,21 +166,39 @@ const near = (value, want, tolerance) => Math.abs(value - want) <= tolerance;
   check(near(dot.width, 17, 2) && near(dot.height, 17, 2), "the dot is 17 px across (ChatGPT's)");
   const glyphCentre = [(glyph.box[0] + glyph.box[1]) / 2, (glyph.box[2] + glyph.box[3]) / 2];
   const dotCentre = [(dot.box[0] + dot.box[1]) / 2, (dot.box[2] + dot.box[3]) / 2];
-  check(near(dotCentre[0] - glyphCentre[0], 26, 5) && near(glyphCentre[1] - dotCentre[1], 26, 5), `the dot sits at the glyph's top end (offset ${dotCentre[0] - glyphCentre[0]}, ${dotCentre[1] - glyphCentre[1]} against ChatGPT's 26, -26)`);
+  check(
+    near(dotCentre[0] - glyphCentre[0], 26, 5) && near(glyphCentre[1] - dotCentre[1], 26, 5),
+    `the dot sits at the glyph's top end (offset ${dotCentre[0] - glyphCentre[0]}, ${dotCentre[1] - glyphCentre[1]} against ChatGPT's 26, -26)`,
+  );
   // The count on the last tab: a 16 dp pill with its number, announced by its tab.
-  const pill = boxOf(shot, ([r, g, b]) => b > 180 && r < 60 && g > 80 && g < 140, 780, 960, plate.box[2] - 20, plate.box[3]);
-  check(near(pill.width, 42, 4) && near(pill.height, 42, 4), `a count is a 16 dp pill (${pill.width} x ${pill.height} px)`);
+  const pill = boxOf(
+    shot,
+    ([r, g, b]) => b > 180 && r < 60 && g > 80 && g < 140,
+    780,
+    960,
+    plate.box[2] - 20,
+    plate.box[3],
+  );
+  check(
+    near(pill.width, 42, 4) && near(pill.height, 42, 4),
+    `a count is a 16 dp pill (${pill.width} x ${pill.height} px)`,
+  );
 }
 const all = nodes();
 check(
-  ['Alia', 'Gemies', 'Activity'].every((name) => all.some((n) => n.desc === name || n.desc?.startsWith(`${name}, `))),
+  ['Alia', 'Gemies', 'Activity'].every((name) =>
+    all.some((n) => n.desc === name || n.desc?.startsWith(`${name}, `)),
+  ),
   'the bar has its three tabs',
 );
 check(
   !all.some((n) => ['Alia', 'Gemies', 'Activity'].includes(n.text)),
   'the bare bar draws no labels',
 );
-check(tab('Gemies')?.desc === 'Gemies, New activity', 'a tab with a dot is announced as having new activity');
+check(
+  tab('Gemies')?.desc === 'Gemies, New activity',
+  'a tab with a dot is announced as having new activity',
+);
 check(tab('Activity')?.desc === 'Activity, 3 new', 'a tab with a count is announced with it');
 check(tab('Alia')?.selected === true, 'the first tab is the one in front');
 const [gx, gy] = centre(tab('Gemies'));
@@ -162,7 +213,14 @@ check(
 {
   const inkOf = (centre) => {
     const shot = screenshot();
-    return boxOf(shot, ([r, g, b]) => r > 150 && g > 150 && b > 100, Math.round(centre - 60), Math.round(centre + 60), 2150, 2260).count;
+    return boxOf(
+      shot,
+      ([r, g, b]) => r > 150 && g > 150 && b > 100,
+      Math.round(centre - 60),
+      Math.round(centre + 60),
+      2150,
+      2260,
+    ).count;
   };
   const names = ['Alia', 'Gemies', 'Activity'];
   const centres = names.map((name) => centre(tab(name))[0]);
@@ -181,7 +239,10 @@ check(
     outline[i] = inkOf(centres[i]);
   }
   for (const [i, name] of names.entries())
-    check(filled[i] > outline[i] * 1.1, `${name} draws its filled glyph in front (${filled[i]} px of ink against ${outline[i]} as an outline)`);
+    check(
+      filled[i] > outline[i] * 1.1,
+      `${name} draws its filled glyph in front (${filled[i]} px of ink against ${outline[i]} as an outline)`,
+    );
   const [fx, fy] = centre(tab('Gemies'));
   adb('shell', 'input', 'tap', String(Math.round(fx)), String(Math.round(fy)));
   await sleep(900);
