@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
@@ -151,7 +152,8 @@ internal fun DrawScope.drawAvatarFrame(
   halo: AvatarHalo? = null,
 ) {
   val unit = size.minDimension / AvatarCropSide
-  val paths = frame.paths(file)
+  val paths = frame.outlines(file)
+  val clips = frame.clips(file)
   val entries = frame.entries
   scale(unit, unit, pivot = Offset.Zero) {
     translate(-AvatarCropX, -AvatarCropY) {
@@ -172,12 +174,21 @@ internal fun DrawScope.drawAvatarFrame(
         val opacity = entries[i * BavEntryInts + 3] / 255f * alpha
         if (opacity <= 0f) continue
         val fill = slot.fillOpacity * opacity
-        if (fill > 0f) drawPath(paths[i], ink.fill, fill, Fill)
-        if (ink.stroke != null && ink.strokeWidth > 0f) {
-          drawPath(paths[i], ink.stroke, opacity, Stroke(ink.strokeWidth, cap = StrokeCap.Butt, join = StrokeJoin.Miter))
+        val clip = clips[i]
+        if (clip != null) {
+          clipPath(clip) { drawEntry(paths[i], ink, fill, opacity) }
+        } else {
+          drawEntry(paths[i], ink, fill, opacity)
         }
       }
     }
+  }
+}
+
+private fun DrawScope.drawEntry(path: Path, ink: AvatarInk, fill: Float, opacity: Float) {
+  if (fill > 0f) drawPath(path, ink.fill, fill, Fill)
+  if (ink.stroke != null && ink.strokeWidth > 0f) {
+    drawPath(path, ink.stroke, opacity, Stroke(ink.strokeWidth, cap = StrokeCap.Butt, join = StrokeJoin.Miter))
   }
 }
 
