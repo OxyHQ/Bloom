@@ -4272,3 +4272,122 @@ body:has(> #root > .bl-chat-shell) {
   > .bl-top-toolbar-viewport {
   --bl-foreground-top-mask: linear-gradient(#000, #000);
 }
+/* A labelled bar (`StatBar`, `SplitBar`; Bloom's `StatBar` and `Meter`, Display.kt's): the label row, a
+   capsule track (`--popover`, the theme's neutral rail) with the accent fill over its leading share, and the
+   footer under its ends. `--bl-meter-fill`, `--bl-meter-track` and `--bl-meter-h` are `.tint`, `.trackTint` and
+   `.thickness`. */
+/*needs:bl-statbar*/
+.bl-statbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: stretch;
+  min-width: 0;
+}
+.bl-statbar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+}
+.bl-statbar-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 8px;
+}
+.bl-statbar-foot > span:last-child {
+  text-align: end;
+}
+.bl-statbar-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.bl-statbar-trailing {
+  margin-left: 8px;
+  display: inline-flex;
+  align-items: center;
+}
+.bl-statbar-trailing[hidden] {
+  display: none;
+}
+.bl-statbar-percent {
+  font-size: 14px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+  white-space: nowrap;
+}
+.bl-statbar-foot {
+  font-size: 12px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--faint-foreground);
+}
+.bl-statbar-foot > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bl-meter {
+  align-self: stretch;
+  box-sizing: border-box;
+  height: var(--bl-meter-h, 6px);
+  border-radius: calc(var(--bl-meter-h, 6px) / 2);
+  background: var(--bl-meter-track, var(--popover));
+  overflow: hidden;
+}
+.bl-meter-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--bl-meter-fill, var(--primary));
+}
+/*end*/
+/* A trend line (`Sparkline`): an inline SVG in the line's tone (`currentColor`), sized by its options. */
+/*needs:bl-sparkline*/
+.bl-sparkline {
+  color: var(--bl-spark-tone, var(--chart-6-active, var(--primary)));
+  display: inline-flex;
+  flex: none;
+  line-height: 0;
+}
+.bl-sparkline > svg {
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+/*end*/
+/* A wrapping row of pills held to its lines (`CappedChipRow`), the "+N" pill last. A hidden pill takes no room. */
+/*needs:bl-capped*/
+.bl-capped {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bl-capped > [hidden] {
+  display: none !important;
+}
+.bl-capped > .bl-chip {
+  max-width: 100%;
+}
+.bl-capped-more {
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--bl-chip-font);
+  color: var(--foreground);
+}
+
+/*needs:bl-empty-view*/
+/* EmptyView: nothing. */
+.bl-empty-view { display: none !important }
+/*end*/

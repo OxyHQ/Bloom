@@ -495,3 +495,13 @@ export function SuggestionStack(
   });
   return e;
 }
+
+// ---- EmptyView ------------------------------------------------------------------------------------
+
+/** `EmptyView()`: a view that draws nothing (a branch with nothing to show, a closure that must return a view). It takes no room, and no gap in its stack. */
+export function EmptyView(): BloomElement {
+  const e: BloomElement = el('div', 'bl-empty-view');
+  e.hidden = true;
+  e.setAttribute('aria-hidden', 'true');
+  return e;
+}
