@@ -1718,7 +1718,10 @@ never a memo dependency.
 `@Environment(\.key)` names it: `\.key` is the key a file declares or imports (B0202 when there is none), not a
 field of a struct, and the value is checked against the type the key holds. Keys are made with
 `defineEnvironment` (embedded language) and imported. Text traits (`foreground`, `font`, …)
-inherit as in the embedded language.
+inherit as in the embedded language. On the DOM `.environment(key, value)` is the provided value of the
+view's subtree (`[key, value]`); on Kotlin it wraps the view in `CompositionLocalProvider(key.local provides
+value)`, which `@Environment(\.key)` reads as `key.current` (an app's own `EnvironmentKey` only; any other key
+is a problem naming it).
 
 ## 8. Effects, tasks and concurrency
 
