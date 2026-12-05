@@ -660,6 +660,9 @@ impl Checker<'_> {
             && (drawing || !elsewhere)
         {
             self.view_reads.push((view, local, read.clone()));
+            if drawing {
+                self.out.observed_drawn.insert((view, local));
+            }
         }
         if name == "self"
             && let Some(func) = self.member_fn.clone()
