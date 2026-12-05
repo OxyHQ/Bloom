@@ -1509,6 +1509,7 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 /*needs:bl-vlist*/
 .bl-vlist { display: flex; flex-direction: column; overflow-y: auto; box-sizing: border-box; min-height: 0; min-width: 0; flex: 1 1 auto; -webkit-overflow-scrolling: touch }
 .bl-vlist-body { display: flex; flex-direction: column; flex: none; min-width: 0 }
+.bl-vlist-body > *, .bl-vlist-body > .bl-context-menu > * { width: 100%; max-width: var(--bl-vlist-column, 664px); margin-inline: auto; box-sizing: border-box }
 .bl-vlist-body > * { content-visibility: auto; contain-intrinsic-size: auto var(--bl-vlist-item, 64px) }
 .bl-vlist [hidden] { display: none }
 /*end*/
@@ -1746,7 +1747,7 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 }
 
 .bl-suggestion-deck { --deck-header: var(--bl-top-toolbar-height, 56px); --deck-muted: var(--muted-foreground); color: var(--foreground) }
-.bl-suggestion-card { position: relative; border-radius: 24px; background: var(--bloom-surface-raised, var(--card)); box-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 0 0 .5px rgb(0 0 0 / 6%) }
+.bl-suggestion-card { position: relative; border-radius: 24px; background: var(--bloom-surface-raised, var(--card)); box-shadow: 0 1px 2px rgb(0 0 0 / 6%), inset 0 0 0 1px color-mix(in srgb, var(--foreground) 9%, transparent) }
 .bl-suggestion-button { display: flex; align-items: center; justify-content: center; align-self: stretch; box-sizing: border-box; min-height: 47px; border-radius: 32px; border: 1px solid var(--border); background: transparent; color: var(--foreground); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer }
 .bl-suggestion-button:hover { background: var(--muted) }
 /*end*/
