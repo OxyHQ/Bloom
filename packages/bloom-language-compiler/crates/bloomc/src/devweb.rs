@@ -221,13 +221,11 @@ impl Env {
     /// copy, React and the router are not in the DOM, and a native module has no web side.
     fn resolve(&self, importer: &str, spec: &str) -> Result<Option<String>, String> {
         let runtime = |file: &str| Ok(Some(format!("@rt/{file}")));
+        // The specifiers the compiler's DOM build resolves to its copy of the runtime, as it lists them.
+        if let Some((_, file)) = bloom_lang::dom_runtime::SPECIFIERS.iter().find(|(s, _)| *s == spec) {
+            return runtime(file);
+        }
         match spec {
-            "@oxy.so/bloom-language/dom" => return runtime("index.ts"),
-            "@oxy.so/bloom-language/dom/glyphs" => return runtime("glyphs.generated.ts"),
-            "@oxy.so/bloom-language/text" => return runtime("text/text.ts"),
-            "@oxy.so/bloom-language/video-view" => return runtime("video.ts"),
-            // `defineTokens` of a package file: the DOM's own table of values (`dom_runtime::APP_TOKENS`).
-            "@oxy.so/bloom-language/core" => return runtime("app-tokens.ts"),
             "@oxy.so/bloom-language/dom/reactive" => return runtime("reactive.ts"),
             "@oxy.so/bloom-language/dom/dev" => return Ok(Some("@dev/dev.ts".into())),
             // The standard library's navigator is the runtime's own on the DOM.
