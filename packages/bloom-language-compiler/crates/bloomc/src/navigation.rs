@@ -707,7 +707,7 @@ public struct App: View {
         let why = super::table(&package).unwrap_err();
         assert!(why.contains("`Route.details` has a `@route`"), "{why}");
         // An app with none has no `paths`.
-        let plain = dom_table(&super::table(&package_with("plain", APP)).unwrap().unwrap());
+        let plain = dom_table(&super::table(&self::package("plain", APP)).unwrap().unwrap());
         assert!(!plain.contains("paths"), "{plain}");
     }
 
