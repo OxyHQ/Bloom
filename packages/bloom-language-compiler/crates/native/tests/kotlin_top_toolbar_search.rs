@@ -10,7 +10,12 @@ fn top_toolbar_keeps_conditional_leading_content_and_a_bound_search_slot() {
     assert!(file.contains("TopToolbar(title = \"Agents\", leading = {"), "{file}");
     assert!(file.contains("if (showMenu)"), "{file}");
     assert!(file.contains("search = {"), "{file}");
-    assert!(file.contains("Search(Binding({ query }, { query = it }), collapsible = true, placeholder = \"Find\")"), "{file}");
+    assert!(
+        file.contains(
+            "Search(Binding({ query }, { query = it }), collapsible = true, placeholder = \"Find\")"
+        ),
+        "{file}"
+    );
 }
 
 #[test]

@@ -6,7 +6,10 @@ use std::path::Path;
 
 #[test]
 fn a_top_toolbar_draws_the_title_visual_stacked_over_a_capsule() {
-    let golden = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/top_toolbar_identity.kt")).unwrap();
+    let golden = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/top_toolbar_identity.kt"),
+    )
+    .unwrap();
     assert!(golden.contains("titleAlign = TextAlignment.center, titleLayout = TitleLayout.stacked, titleAppearance = TitleAppearance.capsule, titleVisual = {"), "{golden}");
     // An inline title keeps the layout and appearance it had.
     assert!(golden.contains("TopToolbar(title = \"Pepe\", titleVisual = {"), "{golden}");

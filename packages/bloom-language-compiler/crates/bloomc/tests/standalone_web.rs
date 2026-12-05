@@ -69,13 +69,17 @@ fn a_dom_build_resolves_the_text_helpers_the_stores_the_alternatives_and_the_cat
     )
     .unwrap();
     fs::create_dir_all(app.join("Resources/Localizable")).unwrap();
-    fs::write(app.join("Resources/Localizable/en.json"), "{\"greeting\": \"Hello from the catalog\"}\n").unwrap();
+    fs::write(app.join("Resources/Localizable/en.json"), "{\"greeting\": \"Hello from the catalog\"}\n")
+        .unwrap();
     let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
     // The catalog is registered, the file's web alternative is the file, and the store is `localStorage`.
     assert!(js.contains("Hello from the catalog"), "the catalogs were not registered");
-    assert!(js.contains("web alternative") && !js.contains("native-only"), "the web alternative was not taken");
+    assert!(
+        js.contains("web alternative") && !js.contains("native-only"),
+        "the web alternative was not taken"
+    );
     assert!(js.contains("localStorage"), "the stores have no web backend");
     for path in ["node_modules", "package.json"] {
         assert!(!app.join(path).exists(), "{path} leaked into the build");
@@ -122,9 +126,9 @@ fn the_dom_build_gives_the_app_its_version_and_build() {
     )
     .unwrap();
     assert!(kotlin.contains("Bundle__main.version") && kotlin.contains("Bundle__main.build"), "{kotlin}");
-    assert!(app
-        .join(".bloom/native/android/app/src/main/kotlin/so/oxy/bloom/std/BundleExterns.kt")
-        .is_file());
+    assert!(
+        app.join(".bloom/native/android/app/src/main/kotlin/so/oxy/bloom/std/BundleExterns.kt").is_file()
+    );
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -155,7 +159,10 @@ fn the_dom_build_draws_a_navigation_stack_over_the_browsers_history() {
         "{entry}"
     );
     let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
-    assert!(js.contains("bl-navigation-stack") && js.contains("popstate"), "the DOM's navigator was not bundled");
+    assert!(
+        js.contains("bl-navigation-stack") && js.contains("popstate"),
+        "the DOM's navigator was not bundled"
+    );
     assert!(!js.contains("expo-router"), "the React navigator was bundled");
     fs::remove_dir_all(dir).unwrap();
 }
@@ -182,8 +189,15 @@ fn the_dom_build_draws_the_tab_bar_with_the_glyphs_of_its_icons() {
     let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let entry = fs::read_to_string(app.join(".bloom/build-dom/entry.ts")).unwrap();
-    assert!(entry.contains("import { RiAddFill, RiAddLine, RiHomeFill, RiHomeLine, RiSearchFill, RiSearchLine }"), "{entry}");
-    assert!(entry.contains("\"home\": [RiHomeLine, RiHomeFill]") && entry.contains("\"add\": [RiAddLine, RiAddFill]"), "{entry}");
+    assert!(
+        entry.contains("import { RiAddFill, RiAddLine, RiHomeFill, RiHomeLine, RiSearchFill, RiSearchLine }"),
+        "{entry}"
+    );
+    assert!(
+        entry.contains("\"home\": [RiHomeLine, RiHomeFill]")
+            && entry.contains("\"add\": [RiAddLine, RiAddFill]"),
+        "{entry}"
+    );
     let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
     assert!(js.contains("bl-bottom-bar") && js.contains("bl-navigation-tabs"), "the tab bar was not bundled");
     fs::remove_dir_all(dir).unwrap();
@@ -213,10 +227,16 @@ fn the_dom_build_draws_a_views_colour_preset_scheme_and_seed() {
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let module = fs::read_to_string(app.join(".bloom/build-dom/Sources/Themed/App.bloom.ts")).unwrap();
     assert!(module.contains("m$colorPreset(") && module.contains("\"forest-fire\""), "{module}");
-    assert!(module.contains("m$colorScope(") && module.contains("\"dark\"") && module.contains("undefined"), "{module}");
+    assert!(
+        module.contains("m$colorScope(") && module.contains("\"dark\"") && module.contains("undefined"),
+        "{module}"
+    );
     assert!(module.contains("m$seed(Text(\"b\")") || module.contains("m$seed("), "{module}");
     let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
-    assert!(js.contains("data-bloom-scope-style") && js.contains("forest-fire"), "the colour engine was not bundled");
+    assert!(
+        js.contains("data-bloom-scope-style") && js.contains("forest-fire"),
+        "the colour engine was not bundled"
+    );
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -260,8 +280,17 @@ fn the_dom_build_declares_the_fonts_the_app_packs() {
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let dist = app.join(".bloom/dist/web");
     let css = fs::read_to_string(dist.join("bloom.css")).unwrap();
-    assert!(css.contains("font-family:Inter;src:url(fonts/InterVariable.ttf) format('truetype');font-weight:100 900"), "{}", &css[..400.min(css.len())]);
-    assert!(css.contains("font-family:BlomusModernus;src:url(fonts/BlomusModernus-Regular.ttf)"), "the display face is declared where the page names it");
+    assert!(
+        css.contains(
+            "font-family:Inter;src:url(fonts/InterVariable.ttf) format('truetype');font-weight:100 900"
+        ),
+        "{}",
+        &css[..400.min(css.len())]
+    );
+    assert!(
+        css.contains("font-family:BlomusModernus;src:url(fonts/BlomusModernus-Regular.ttf)"),
+        "the display face is declared where the page names it"
+    );
     for file in ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.ttf"] {
         assert!(dist.join("fonts").join(file).is_file(), "{file} is in the build");
     }
@@ -331,8 +360,14 @@ fn a_dom_build_gives_a_dependency_on_disk_the_standard_library_and_the_nodes() {
     let kept: Vec<&str> = manifest.lines().filter(|l| !l.contains(".tests(")).collect();
     let manifest = kept
         .join("\n")
-        .replace(".package(\"Bloom\", from: \"24.5.0\"),", ".package(\"Bloom\", from: \"24.5.0\"),\n    .package(\"Kit\", path: \"../Kit\"),")
-        .replace(".app(\"Shelf\", dependencies: [\"ShelfKit\"])", ".app(\"Shelf\", dependencies: [\"ShelfKit\", \"Kit\"])");
+        .replace(
+            ".package(\"Bloom\", from: \"24.5.0\"),",
+            ".package(\"Bloom\", from: \"24.5.0\"),\n    .package(\"Kit\", path: \"../Kit\"),",
+        )
+        .replace(
+            ".app(\"Shelf\", dependencies: [\"ShelfKit\"])",
+            ".app(\"Shelf\", dependencies: [\"ShelfKit\", \"Kit\"])",
+        );
     fs::write(app.join("Package.bloom"), manifest + "\n").unwrap();
     fs::write(
         app.join("Sources/Shelf/App.bloom"),
@@ -340,7 +375,12 @@ fn a_dom_build_gives_a_dependency_on_disk_the_standard_library_and_the_nodes() {
     )
     .unwrap();
     let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
-    assert!(build.status.success(), "{}{}", String::from_utf8_lossy(&build.stdout), String::from_utf8_lossy(&build.stderr));
+    assert!(
+        build.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&build.stdout),
+        String::from_utf8_lossy(&build.stderr)
+    );
     let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
     assert!(js.contains("on the shelf"), "the dependency's view is not in the page");
     assert!(!dir.join("Kit/.bloom/std").exists(), "the dependency was given a copy of the standard library");

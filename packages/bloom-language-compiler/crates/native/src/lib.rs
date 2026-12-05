@@ -725,11 +725,9 @@ pub fn load_modules_for_target(
                     sets.push((module.name, module.files, false));
                 }
             }
-            Err(message) => problems.push(Problem {
-                file: manifest_path.clone(),
-                span: Span::default(),
-                message,
-            }),
+            Err(message) => {
+                problems.push(Problem { file: manifest_path.clone(), span: Span::default(), message })
+            }
         }
     }
     for module_dir in module_dirs {
@@ -761,8 +759,11 @@ pub fn load_modules_for_target(
     // import: a module of a library that nothing here imports is not this program's, and may not
     // build against this toolchain.
     if only.is_none() && !dependency_modules.is_empty() {
-        let own: Vec<String> =
-            sets.iter().filter(|(n, _, std)| !std && !dependency_modules.contains(n)).map(|(n, _, _)| n.clone()).collect();
+        let own: Vec<String> = sets
+            .iter()
+            .filter(|(n, _, std)| !std && !dependency_modules.contains(n))
+            .map(|(n, _, _)| n.clone())
+            .collect();
         let keep = module_closure(&sets, &own);
         sets.retain(|(n, _, std)| *std || !dependency_modules.contains(n) || keep.contains(n));
     }
@@ -800,7 +801,9 @@ pub fn load_modules_for_target(
                 .flat_map(|m| &m.files)
                 .flat_map(|f| &f.lowered.imports)
                 .filter(|import| match &import.kind {
-                    bloom_lang::ast::ImportKind::Named(names) => names.iter().any(|n| !n.name.name.contains('$')),
+                    bloom_lang::ast::ImportKind::Named(names) => {
+                        names.iter().any(|n| !n.name.name.contains('$'))
+                    }
                     _ => true,
                 })
                 .filter_map(|import| {

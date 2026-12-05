@@ -1593,7 +1593,10 @@ impl Emitter<'_> {
                 ),
             );
         }
-        if matches!(res, CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_) | CallRes::Node("ToolbarGroup")) {
+        if matches!(
+            res,
+            CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_) | CallRes::Node("ToolbarGroup")
+        ) {
             self.dom_provide_chain(expr);
         }
         Some(match res {
@@ -1604,7 +1607,11 @@ impl Emitter<'_> {
             }
             CallRes::Node(ctor) => {
                 if matches!(ctor, "Composer" | "ChatComposer")
-                    && let Err(reason) = crate::portable_composer::option_fields(call, ctor == "ChatComposer", ctor != "ChatComposer")
+                    && let Err(reason) = crate::portable_composer::option_fields(
+                        call,
+                        ctor == "ChatComposer",
+                        ctor != "ChatComposer",
+                    )
                 {
                     return Some(self.dom_unsupported(call.callee.span, reason));
                 }
@@ -1628,7 +1635,9 @@ impl Emitter<'_> {
                 let provided = self.dom.as_ref().and_then(|d| d.provided.get(&expr.id).cloned());
                 let mut values = Vec::new();
                 for (index, arg) in call.args.iter().enumerate() {
-                    if ctor == "BottomBar" && let Some((title, route, glyph, span)) = bottom_tab(&arg.value) {
+                    if ctor == "BottomBar"
+                        && let Some((title, route, glyph, span)) = bottom_tab(&arg.value)
+                    {
                         self.import_name(crate::dom_runtime::GLYPHS, &glyph);
                         let name = self.dom_import("barTab");
                         let mut tab = Frag::at(span, format!("{name}("));
@@ -1682,18 +1691,19 @@ impl Emitter<'_> {
                     if ctor == "VirtualList" && self.ck.row_closures.contains_key(&trailing.span) {
                         values.push(self.closure(trailing));
                     } else {
-                    match &provided {
-                        Some(entries) => {
-                            let (prelude, kids) = self
-                                .dom_with_prelude(|this| Frag::join(this.dom_children(&trailing.body), ", "));
-                            let provide = self.dom_import("$provide");
-                            let build = Self::dom_thunk(prelude, kids.wrap("[", "] as const"));
-                            let mut out = Frag::of(format!("...{provide}({entries}, "));
-                            out.f(build).s(")");
-                            values.push(out);
+                        match &provided {
+                            Some(entries) => {
+                                let (prelude, kids) = self.dom_with_prelude(|this| {
+                                    Frag::join(this.dom_children(&trailing.body), ", ")
+                                });
+                                let provide = self.dom_import("$provide");
+                                let build = Self::dom_thunk(prelude, kids.wrap("[", "] as const"));
+                                let mut out = Frag::of(format!("...{provide}({entries}, "));
+                                out.f(build).s(")");
+                                values.push(out);
+                            }
+                            None => values.extend(self.dom_children(&trailing.body)),
                         }
-                        None => values.extend(self.dom_children(&trailing.body)),
-                    }
                     }
                 }
                 let mut out = Frag::at(call.callee.span, name);

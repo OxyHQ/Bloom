@@ -39,7 +39,10 @@ fn every_circular_control_of_a_bar_has_the_bars_one_edge() {
     assert_eq!(view.matches(", controlEdge, onSubmit").count(), 3, "{view}");
     assert_eq!(view.matches(", outerDiscEdge, onSubmit").count(), 1, "{view}");
     assert!(view.contains("bloomFrame(minHeight = outerDiscEdge)"), "the capsule is as high as the disc");
-    assert!(bar.contains("val outerDiscSize = Math.addExact(controlSize, Math.multiplyExact(2L, capsuleInset))"), "{bar}");
+    assert!(
+        bar.contains("val outerDiscSize = Math.addExact(controlSize, Math.multiplyExact(2L, capsuleInset))"),
+        "{bar}"
+    );
     assert!(bar.contains("val outerDiscEdge: Double = (outerDiscSize).toDouble()"), "{bar}");
 }
 
@@ -66,9 +69,13 @@ fn chat_composer_is_the_same_compiled_composer_with_its_own_option_names() {
     )
     .unwrap();
     let program = bloom_native::load(&path).unwrap_or_else(|p| panic!("{}", p[0].message));
-    let files = bloom_native::emit(&program, bloom_native::Target::KotlinCompose).unwrap_or_else(|p| panic!("{p:?}"));
+    let files =
+        bloom_native::emit(&program, bloom_native::Target::KotlinCompose).unwrap_or_else(|p| panic!("{p:?}"));
     let src = files.iter().map(|f| f.text.as_str()).collect::<String>();
-    assert!(src.contains("PortableComposer(draft = Binding({ draft }, { draft = it }), layout = \"chat\""), "{src}");
+    assert!(
+        src.contains("PortableComposer(draft = Binding({ draft }, { draft = it }), layout = \"chat\""),
+        "{src}"
+    );
     assert!(src.contains("onSubmit = ::send") && src.contains("onMicrophone = ::dictate"), "{src}");
     assert!(src.contains("maxLines = 3L"), "{src}");
 }
@@ -80,8 +87,20 @@ fn chat_composer_is_the_same_compiled_composer_with_its_own_option_names() {
 /// draws each in the places the React pill does, with the microphone kept beside the empty action.
 #[test]
 fn a_composer_draws_the_apps_own_parts_in_its_slots() {
-    let golden = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/composer_slots.kt")).unwrap();
-    for slot in ["leading = null", "leading = {", "modeControl = {", "modeControl = null", "compactModeControl = {", "compactModeControl = null", "trailing = {", "emptyAction = {", "emptyAction = null"] {
+    let golden =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/composer_slots.kt"))
+            .unwrap();
+    for slot in [
+        "leading = null",
+        "leading = {",
+        "modeControl = {",
+        "modeControl = null",
+        "compactModeControl = {",
+        "compactModeControl = null",
+        "trailing = {",
+        "emptyAction = {",
+        "emptyAction = null",
+    ] {
         assert!(golden.contains(slot), "{slot} missing in {golden}");
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui");
@@ -102,7 +121,10 @@ fn a_composer_draws_the_apps_own_parts_in_its_slots() {
 /// `recording` and `levels`), and the handlers reach the runtime's parts.
 #[test]
 fn the_pill_draws_its_states_in_the_slots_the_options_name() {
-    let golden = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/composer_states.kt")).unwrap();
+    let golden = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/composer_states.kt"),
+    )
+    .unwrap();
     for part in [
         "above = { ComposerTiles(files.map { ComposerTile(",
         "outside = { ComposerSuggestionRows(hints.map { ComposerSuggestion(",

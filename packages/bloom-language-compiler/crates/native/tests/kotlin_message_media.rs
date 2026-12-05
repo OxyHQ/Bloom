@@ -30,7 +30,10 @@ fn a_message_takes_photos_and_a_media_fit() {
          MessageBubble(\"incoming\", ImageMessage(photos)).mediaFit(.bare)\n    }\n  }\n}\n",
     );
     assert!(text.contains("ImageMessage(sources = listOf(\"file:///photo.jpg\"))"), "{text}");
-    assert!(text.contains("ImageMessage(sources = listOf(\"content://media/1\"), aspectRatio = (0.5).toFloat())"), "{text}");
+    assert!(
+        text.contains("ImageMessage(sources = listOf(\"content://media/1\"), aspectRatio = (0.5).toFloat())"),
+        "{text}"
+    );
     assert!(text.contains("ImageMessage(sources = photos)"), "{text}");
     for fit in ["bleed", "inset", "bare"] {
         assert!(text.contains(&format!("mediaFit = MessageMediaFit.{fit}")), "{fit}: {text}");
@@ -49,7 +52,11 @@ fn the_albums_geometry_is_react_natives() {
     let kotlin = read(manifest.join("runtime/android/so/oxy/bloom/ui/MessageMedia.kt"));
     let number = |source: &str, name: &str| -> String {
         let at = source.find(name).unwrap_or_else(|| panic!("{name} is not in the source"));
-        source[at + name.len()..].trim_start_matches([' ', '=', ':']).chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect()
+        source[at + name.len()..]
+            .trim_start_matches([' ', '=', ':'])
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '.')
+            .collect()
     };
     for (rn, ours) in [
         ("export const MESSAGE_MEDIA_WIDTH", "const val WIDTH"),
@@ -74,6 +81,8 @@ fn the_albums_geometry_is_react_natives() {
 /// A `content:` URL is a source (a picked photo), as `file:` is.
 #[test]
 fn an_image_source_may_be_a_content_url() {
-    let sources = read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui/ImageSources.kt"));
+    let sources = read(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui/ImageSources.kt"),
+    );
     assert!(sources.contains("value.startsWith(\"content:\")"), "{sources}");
 }

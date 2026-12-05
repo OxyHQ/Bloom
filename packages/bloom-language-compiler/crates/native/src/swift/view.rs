@@ -511,7 +511,10 @@ impl Emitter<'_> {
             } else {
                 return self.unsupported(span, "a screen bottom toolbar without content");
             };
-            return format!("\n{}.bloomScreenBottomToolbar(placement: .inset, keyboard: .hide) {bar}", pad(indent));
+            return format!(
+                "\n{}.bloomScreenBottomToolbar(placement: .inset, keyboard: .hide) {bar}",
+                pad(indent)
+            );
         }
         if name.name == "bottomToolbar" && !own && call.args.len() == 2 {
             let ExprKind::Record(options) = &call.args[1].value.kind else {
@@ -527,7 +530,10 @@ impl Emitter<'_> {
                 let choice = match &value.kind {
                     ExprKind::Str { parts, .. } => match parts.as_slice() {
                         [StrPart::Text(text)] => text.as_str(),
-                        _ => return self.unsupported(value.span, "interpolated screen bottom toolbar options"),
+                        _ => {
+                            return self
+                                .unsupported(value.span, "interpolated screen bottom toolbar options");
+                        }
                     },
                     ExprKind::ImplicitMember(member) => &member.name,
                     _ => return self.unsupported(value.span, "computed screen bottom toolbar options"),
@@ -537,11 +543,21 @@ impl Emitter<'_> {
                     ("scrollEdge", "auto") => scroll_edge = ", scrollEdge: .auto",
                     ("scrollEdge", "none") => scroll_edge = ", scrollEdge: .none",
                     ("keyboard", "hide" | "visible" | "follow") => keyboard = choice,
-                    _ => return self.unsupported(value.span, format!("screen bottom toolbar option `{}: {choice}`", key.name)),
+                    _ => {
+                        return self.unsupported(
+                            value.span,
+                            format!("screen bottom toolbar option `{}: {choice}`", key.name),
+                        );
+                    }
                 }
             }
             let bottom_toolbar = self.view_arg(&call.args[0].value, indent + 1);
-            return format!("\n{}.bloomScreenBottomToolbar(placement: .{placement}, keyboard: .{keyboard}{scroll_edge}) {{\n{}{bottom_toolbar}\n{}}}", pad(indent), pad(indent + 1), pad(indent));
+            return format!(
+                "\n{}.bloomScreenBottomToolbar(placement: .{placement}, keyboard: .{keyboard}{scroll_edge}) {{\n{}{bottom_toolbar}\n{}}}",
+                pad(indent),
+                pad(indent + 1),
+                pad(indent)
+            );
         }
         if name.name == "sheet" && call.args.first().is_some_and(|arg| arg.label.is_none()) {
             return self.sheet_presentation(call, span, indent);
@@ -754,7 +770,9 @@ impl Emitter<'_> {
         if name == "FAB" {
             // The leading glyph stays when an extended FAB collapses; the rest is its label.
             let mut arguments = call.args.iter();
-            let leading = arguments.next().map(|a| self.view_arg(&a.value, indent + 1))
+            let leading = arguments
+                .next()
+                .map(|a| self.view_arg(&a.value, indent + 1))
                 .unwrap_or_else(|| "EmptyView()".to_string());
             let mut contents = String::new();
             for child in arguments {
@@ -780,7 +798,12 @@ impl Emitter<'_> {
         }
         if name == "PowerSelector" {
             let labels = ["level", "labels", "title", "onCommit"];
-            let args = call.args.iter().zip(labels).map(|(arg, label)| format!("{label}: {}", self.expr(&arg.value))).collect::<Vec<_>>();
+            let args = call
+                .args
+                .iter()
+                .zip(labels)
+                .map(|(arg, label)| format!("{label}: {}", self.expr(&arg.value)))
+                .collect::<Vec<_>>();
             return format!("PortablePowerSelector({})", args.join(", "));
         }
         if name == "Item" {

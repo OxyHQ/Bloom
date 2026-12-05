@@ -5,7 +5,8 @@
 use std::path::PathBuf;
 
 fn manifest(tag: &str, app: &str) -> String {
-    let root: PathBuf = std::env::temp_dir().join(format!("bloom-native-manifest-{tag}-{}", std::process::id()));
+    let root: PathBuf =
+        std::env::temp_dir().join(format!("bloom-native-manifest-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let module = root.join("Sources/Gemies");
     std::fs::create_dir_all(&module).expect("package");
@@ -16,8 +17,11 @@ fn manifest(tag: &str, app: &str) -> String {
         ),
     )
     .expect("manifest");
-    std::fs::write(module.join("App.bloom"), "public struct App: View {\n  public var body: some View { Text(\"x\") }\n}\n")
-        .expect("source");
+    std::fs::write(
+        module.join("App.bloom"),
+        "public struct App: View {\n  public var body: some View { Text(\"x\") }\n}\n",
+    )
+    .expect("source");
     let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
     let out = root.join("out");
     bloom_native::android::write_app_project(&out, &program, "ai.gemies.app", 26).expect("project");

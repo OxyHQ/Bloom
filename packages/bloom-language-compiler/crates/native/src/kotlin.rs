@@ -683,7 +683,18 @@ fn universal(name: &str) -> bool {
 /// (the arm reads the call).
 fn owns_label(node: &str, name: &str) -> bool {
     name == "label"
-        && matches!(node, "EmptyState" | "FAB" | "Icon" | "Sparkline" | "SkeletonGroup" | "Toggle" | "TrustBadge" | "TypingBubble" | "AgentAvatar")
+        && matches!(
+            node,
+            "EmptyState"
+                | "FAB"
+                | "Icon"
+                | "Sparkline"
+                | "SkeletonGroup"
+                | "Toggle"
+                | "TrustBadge"
+                | "TypingBubble"
+                | "AgentAvatar"
+        )
 }
 
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
@@ -5755,7 +5766,11 @@ impl<'a> Emitter<'a> {
         if matches!(chain.name, "Composer" | "ChatComposer") && !self.decls.views.contains_key(chain.name) {
             return match bloom_lang::portable_composer::native_call_with(e, true) {
                 Ok(view) => {
-                    let extras = if chain.name == "ChatComposer" { self.chat_composer_extras(chain.call, indent) } else { Vec::new() };
+                    let extras = if chain.name == "ChatComposer" {
+                        self.chat_composer_extras(chain.call, indent)
+                    } else {
+                        Vec::new()
+                    };
                     if chain.name == "Composer" {
                         self.composer_slots = self.composer_pill_slots(chain.call, indent + 1);
                     }
@@ -5767,7 +5782,11 @@ impl<'a> Emitter<'a> {
                         let bar = self.view_expr(&view, indent + 1, outer);
                         // Suggestions, a banner and the attachments over the bar, as one stack.
                         let p = pad(indent);
-                        Some(format!("{p}ChatComposerStack({}) {{\n{}{p}}}\n", extras.join(", "), bar.unwrap_or_default()))
+                        Some(format!(
+                            "{p}ChatComposerStack({}) {{\n{}{p}}}\n",
+                            extras.join(", "),
+                            bar.unwrap_or_default()
+                        ))
                     }
                 }
                 Err(reason) => Some(self.unsupported(e.span, reason)),
@@ -5780,7 +5799,9 @@ impl<'a> Emitter<'a> {
             let mut action = String::new();
             let mut modifier = outer.unwrap_or("Modifier").to_string();
             for (name, call) in &chain.mods {
-                let Some(arg) = call.args.first() else { return Some(self.unsupported(call.callee.span, format!("BottomBar.{name}"))); };
+                let Some(arg) = call.args.first() else {
+                    return Some(self.unsupported(call.callee.span, format!("BottomBar.{name}")));
+                };
                 match *name {
                     "selection" => selection = self.expr(&arg.value),
                     "action" => action = format!(", action = {}", self.chrome_views(call, indent)),
@@ -5789,7 +5810,10 @@ impl<'a> Emitter<'a> {
                     other => return Some(self.unsupported(call.callee.span, format!("BottomBar.{other}"))),
                 }
             }
-            return Some(format!("{}BottomBar(listOf({tabs}), {selection}, {style}, {modifier}{action})\n", pad(indent)));
+            return Some(format!(
+                "{}BottomBar(listOf({tabs}), {selection}, {style}, {modifier}{action})\n",
+                pad(indent)
+            ));
         }
         if chain.name == "BottomSheet" && !self.decls.views.contains_key(chain.name) {
             // A BottomSheet describes content for its presenting view's .sheet modifier.
@@ -6424,7 +6448,10 @@ impl<'a> Emitter<'a> {
             args.push("showDragIndicator = false".to_string());
         }
         if let Some(radius) = sheet.corner_radius {
-            args.push(format!("cornerRadius = androidx.compose.ui.unit.Dp(({}).toFloat())", self.expr(radius)));
+            args.push(format!(
+                "cornerRadius = androidx.compose.ui.unit.Dp(({}).toFloat())",
+                self.expr(radius)
+            ));
         }
         match sheet.bleed {
             None => {}
@@ -6509,10 +6536,16 @@ impl<'a> Emitter<'a> {
                             for entry in entries {
                                 if let RecordEntry::Field { key, value } = entry {
                                     let (field, ty, choices): (_, _, &[&str]) = match key.name.as_str() {
-                                        "placement" => {
-                                            ("bottomToolbarPlacement", "ChromePlacement", &["overlay", "inset"])
-                                        }
-                                        "scrollEdge" => ("bottomToolbarScrollEdge", "ScrollEdge", &["auto", "none", "soft"]),
+                                        "placement" => (
+                                            "bottomToolbarPlacement",
+                                            "ChromePlacement",
+                                            &["overlay", "inset"],
+                                        ),
+                                        "scrollEdge" => (
+                                            "bottomToolbarScrollEdge",
+                                            "ScrollEdge",
+                                            &["auto", "none", "soft"],
+                                        ),
                                         "keyboard" => (
                                             "bottomToolbarKeyboard",
                                             "BottomToolbarKeyboard",
@@ -6554,7 +6587,10 @@ impl<'a> Emitter<'a> {
                                         }
                                     }
                                 } else {
-                                    self.unsupported(entry.value().span, "spread screen bottom toolbar options");
+                                    self.unsupported(
+                                        entry.value().span,
+                                        "spread screen bottom toolbar options",
+                                    );
                                 }
                             }
                         } else {
@@ -6763,7 +6799,11 @@ impl<'a> Emitter<'a> {
                     "TopToolbarPresentation.floating",
                     &["TopToolbarPresentation.bar", "TopToolbarPresentation.navigation"][..],
                 ),
-                (edge_mode, "ScrollEdge.auto", &["ScrollEdge.none", "ScrollEdge.always", "ScrollEdge.soft", "ScrollEdge.softToolbar"][..]),
+                (
+                    edge_mode,
+                    "ScrollEdge.auto",
+                    &["ScrollEdge.none", "ScrollEdge.always", "ScrollEdge.soft", "ScrollEdge.softToolbar"][..],
+                ),
             ] {
                 if let Some(value) = value
                     && value != expected
@@ -7076,7 +7116,10 @@ impl<'a> Emitter<'a> {
                 _ => None,
             };
             return match edge {
-                Some(e) if ["all", "top", "bottom", "horizontal", "vertical", "left", "right"].contains(&e.as_str()) => {
+                Some(e)
+                    if ["all", "top", "bottom", "horizontal", "vertical", "left", "right"]
+                        .contains(&e.as_str()) =>
+                {
                     format!(".bloomSafeAreaPadding(\"{e}\")")
                 }
                 _ => {
@@ -7498,7 +7541,11 @@ impl<'a> Emitter<'a> {
     ) -> String {
         let p = pad(indent);
         // `RawText(…)` is `Text`'s other spelling (spec: one node).
-        let node = match chain.name { "RawText" => "Text", "ToolbarGroup" => "ButtonGroup", other => other };
+        let node = match chain.name {
+            "RawText" => "Text",
+            "ToolbarGroup" => "ButtonGroup",
+            other => other,
+        };
         let call = chain.call;
         let mut args: Vec<String> = Vec::new();
         // `Text("a ", Text("b").foregroundStyle(.primary))`, `Text(..runs.map { … })`: one text
@@ -7627,13 +7674,22 @@ impl<'a> Emitter<'a> {
                     };
                     for field in fields {
                         match field {
-                            RecordEntry::Field { key, value } if matches!(key.name.as_str(), "entrance" | "paused" | "intensity") => {
+                            RecordEntry::Field { key, value }
+                                if matches!(key.name.as_str(), "entrance" | "paused" | "intensity") =>
+                            {
                                 args.push(format!("{} = {}", key.name, self.expr(value)));
                             }
-                            RecordEntry::Field { key, value } if matches!(key.name.as_str(), "layout" | "state") => {
-                                let class = if key.name == "layout" { "AmbientLayout" } else { "AmbientState" };
+                            RecordEntry::Field { key, value }
+                                if matches!(key.name.as_str(), "layout" | "state") =>
+                            {
+                                let class =
+                                    if key.name == "layout" { "AmbientLayout" } else { "AmbientState" };
                                 let word = match &value.kind {
-                                    ExprKind::Str { parts, .. } if let [StrPart::Text(w)] = parts.as_slice() => Some(token_name(w)),
+                                    ExprKind::Str { parts, .. }
+                                        if let [StrPart::Text(w)] = parts.as_slice() =>
+                                    {
+                                        Some(token_name(w))
+                                    }
                                     ExprKind::ImplicitMember(w) => Some(w.name.clone()),
                                     _ => None,
                                 };
@@ -7662,7 +7718,10 @@ impl<'a> Emitter<'a> {
                 ("AiChatUserMessage" | "AiChatAssistantMessage", None) if positional == 1 => {
                     positional += 1;
                     let ExprKind::Record(fields) = &a.value.kind else {
-                        self.unsupported(a.value.span, format!("{node}'s options that are not a record literal"));
+                        self.unsupported(
+                            a.value.span,
+                            format!("{node}'s options that are not a record literal"),
+                        );
                         continue;
                     };
                     let view_option = if node == "AiChatUserMessage" { "actions" } else { "feedback" };
@@ -7673,8 +7732,11 @@ impl<'a> Emitter<'a> {
                             }
                             // `feedback: false` is the React default's absence: no row; `true` is the like, dislike and
                             // copy row, which needs the app's handlers and is the app's to draw.
-                            RecordEntry::Field { key, value } if key.name == "feedback" && matches!(value.kind, ExprKind::Bool(false)) => {}
-                            RecordEntry::Field { key, value } if key.name == view_option && !matches!(value.kind, ExprKind::Bool(_)) => {
+                            RecordEntry::Field { key, value }
+                                if key.name == "feedback" && matches!(value.kind, ExprKind::Bool(false)) => {}
+                            RecordEntry::Field { key, value }
+                                if key.name == view_option && !matches!(value.kind, ExprKind::Bool(_)) =>
+                            {
                                 let view = self.view_arg(value, indent);
                                 args.push(format!("{} = {view}", key.name));
                             }
@@ -7704,7 +7766,13 @@ impl<'a> Emitter<'a> {
                 }
                 // A composer's own parts (`leading`, `modeControl`, `trailing`, `emptyAction`): a view held as a
                 // composable lambda, or `null` when the option is not given.
-                ("PortableComposer", Some(slot @ ("leading" | "modeControl" | "compactModeControl" | "trailing" | "emptyAction" | "above" | "outside" | "recordingRow"))) => {
+                (
+                    "PortableComposer",
+                    Some(
+                        slot @ ("leading" | "modeControl" | "compactModeControl" | "trailing" | "emptyAction"
+                        | "above" | "outside" | "recordingRow"),
+                    ),
+                ) => {
                     if let Some(drawn) = self.composer_slots.get(slot) {
                         args.push(format!("{slot} = {drawn}"));
                     } else if matches!(a.value.kind, ExprKind::None) {
@@ -7719,7 +7787,9 @@ impl<'a> Emitter<'a> {
                 ("MessageBubble", None) if positional == 0 => {
                     positional += 1;
                     match &a.value.kind {
-                        ExprKind::ImplicitMember(side) => args.push(format!("direction = MessageTone.{}", side.name)),
+                        ExprKind::ImplicitMember(side) => {
+                            args.push(format!("direction = MessageTone.{}", side.name))
+                        }
                         // The language takes the side as a word (`MessageBubble("incoming", …)`).
                         ExprKind::Str { parts, .. } if let [StrPart::Text(side)] = parts.as_slice() => {
                             args.push(format!("direction = MessageTone.{}", token_name(side)))
@@ -7758,7 +7828,9 @@ impl<'a> Emitter<'a> {
                 ("ComposerBanner", None) if positional == 0 => {
                     positional += 1;
                     let kind = match &a.value.kind {
-                        ExprKind::Str { parts, .. } if let [StrPart::Text(k)] = parts.as_slice() => format!("BannerKind.{}", token_name(k)),
+                        ExprKind::Str { parts, .. } if let [StrPart::Text(k)] = parts.as_slice() => {
+                            format!("BannerKind.{}", token_name(k))
+                        }
                         ExprKind::ImplicitMember(k) => format!("BannerKind.{}", k.name),
                         _ => format!("BannerKind.valueOf({})", self.expr(&a.value)),
                     };
@@ -7773,25 +7845,37 @@ impl<'a> Emitter<'a> {
                 ("ComposerBanner" | "SuggestionList", None) if positional == 2 => {
                     positional += 1;
                     let ExprKind::Record(fields) = &a.value.kind else {
-                        self.unsupported(a.value.span, format!("{node}'s options other than a record literal"));
+                        self.unsupported(
+                            a.value.span,
+                            format!("{node}'s options other than a record literal"),
+                        );
                         continue;
                     };
                     let list = call.args.get(1).map(|x| &x.value);
                     for field in fields {
                         match field {
-                            RecordEntry::Field { key, value } if node == "ComposerBanner" && matches!(key.name.as_str(), "preview" | "closeLabel") => {
+                            RecordEntry::Field { key, value }
+                                if node == "ComposerBanner"
+                                    && matches!(key.name.as_str(), "preview" | "closeLabel") =>
+                            {
                                 args.push(format!("{} = {}", key.name, self.expr(value)));
                             }
-                            RecordEntry::Field { key, value } if node == "ComposerBanner" && key.name == "onClose" => {
+                            RecordEntry::Field { key, value }
+                                if node == "ComposerBanner" && key.name == "onClose" =>
+                            {
                                 args.push(format!("onClose = {}", self.handler(value)));
                             }
-                            RecordEntry::Field { key, value } if node == "SuggestionList" && key.name == "onSelectSuggestion" => {
+                            RecordEntry::Field { key, value }
+                                if node == "SuggestionList" && key.name == "onSelectSuggestion" =>
+                            {
                                 // The app's handler takes its own suggestion (its struct) and the row's index.
                                 let f = self.handler(value);
                                 let items = list.map(|l| self.expr(l)).unwrap_or_default();
                                 args.push(format!("onSelect = {{ id -> val at = {items}.indexOfFirst {{ it.id == id }}; if (at >= 0) ({f})({items}[at], at.toLong()) }}"));
                             }
-                            RecordEntry::Field { key, value } if node == "SuggestionList" && key.name == "activeIndex" => {
+                            RecordEntry::Field { key, value }
+                                if node == "SuggestionList" && key.name == "activeIndex" =>
+                            {
                                 args.push(format!("activeIndex = {}", self.expr(value)));
                             }
                             RecordEntry::Field { key, .. } => {
@@ -7808,7 +7892,9 @@ impl<'a> Emitter<'a> {
                 ("SuggestionList", None) if positional == 0 => {
                     positional += 1;
                     let kind = match &a.value.kind {
-                        ExprKind::Str { parts, .. } if let [StrPart::Text(k)] = parts.as_slice() => format!("SuggestionKind.{}", token_name(k)),
+                        ExprKind::Str { parts, .. } if let [StrPart::Text(k)] = parts.as_slice() => {
+                            format!("SuggestionKind.{}", token_name(k))
+                        }
                         ExprKind::ImplicitMember(k) => format!("SuggestionKind.{}", k.name),
                         _ => format!("SuggestionKind.valueOf({})", self.expr(&a.value)),
                     };
@@ -7831,15 +7917,22 @@ impl<'a> Emitter<'a> {
                 ("ChatEmptyState", None) if positional == 0 => {
                     positional += 1;
                     let ExprKind::Record(fields) = &a.value.kind else {
-                        self.unsupported(a.value.span, "chat empty state options that are not a record literal");
+                        self.unsupported(
+                            a.value.span,
+                            "chat empty state options that are not a record literal",
+                        );
                         continue;
                     };
                     for field in fields {
                         match field {
-                            RecordEntry::Field { key, value } if matches!(key.name.as_str(), "title" | "description" | "notice") => {
+                            RecordEntry::Field { key, value }
+                                if matches!(key.name.as_str(), "title" | "description" | "notice") =>
+                            {
                                 args.push(format!("{} = {}", key.name, self.expr(value)));
                             }
-                            RecordEntry::Field { key, value } if matches!(key.name.as_str(), "illustration" | "action") => {
+                            RecordEntry::Field { key, value }
+                                if matches!(key.name.as_str(), "illustration" | "action") =>
+                            {
                                 let view = self.view_arg(value, indent);
                                 args.push(format!("{} = {view}", key.name));
                             }
@@ -7867,7 +7960,13 @@ impl<'a> Emitter<'a> {
                                 args.push(format!("preset = {}", self.expr(value)));
                             }
                             RecordEntry::Field { key, .. } => {
-                                self.unsupported(key.span, format!("the avatar character's `{}` (the portrait is the preset's own look)", key.name));
+                                self.unsupported(
+                                    key.span,
+                                    format!(
+                                        "the avatar character's `{}` (the portrait is the preset's own look)",
+                                        key.name
+                                    ),
+                                );
                             }
                             RecordEntry::Spread(value) => {
                                 self.unsupported(value.span, "a spread avatar character");
@@ -7884,7 +7983,9 @@ impl<'a> Emitter<'a> {
                 }
                 // `EmptyState("Title", Text("…"))`: the title, then the views between the explanation
                 // and the actions; `SkeletonGroup(shapes…)`: its shapes.
-                ("Chip" | "EmptyState" | "SkeletonGroup", None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                ("Chip" | "EmptyState" | "SkeletonGroup", None)
+                    if matches!(self.ty_of(&a.value), Some(Ty::View(_))) =>
+                {
                     positional += 1;
                     children.push(&a.value);
                     continue;
@@ -7981,7 +8082,9 @@ impl<'a> Emitter<'a> {
                         _ => None,
                     };
                     let has = |name: &str| {
-                        fields.as_ref().is_some_and(|f| f.iter().any(|field| field.name == name && field.ty == Ty::Str))
+                        fields
+                            .as_ref()
+                            .is_some_and(|f| f.iter().any(|field| field.name == name && field.ty == Ty::Str))
                     };
                     if !["id", "title", "body", "actionLabel"].iter().all(|n| has(n)) {
                         self.unsupported(
@@ -7991,7 +8094,11 @@ impl<'a> Emitter<'a> {
                     }
                     args.push(format!("items = {}", self.expr(&a.value)));
                     args.push("itemId = { it.id }".into());
-                    args.push(if has("icon") { "itemIcon = { it.icon }".into() } else { "itemIcon = { \"\" }".to_string() });
+                    args.push(if has("icon") {
+                        "itemIcon = { it.icon }".into()
+                    } else {
+                        "itemIcon = { \"\" }".to_string()
+                    });
                     args.push("itemTitle = { it.title }".into());
                     args.push("itemBody = { it.body }".into());
                     args.push("itemAction = { it.actionLabel }".into());
@@ -8019,7 +8126,10 @@ impl<'a> Emitter<'a> {
                             "summary" | "detail" => match &value.kind {
                                 ExprKind::Closure(c) => self.view_closure(c, indent),
                                 _ => {
-                                    self.unsupported(value.span, format!("SuggestionStack `{name}` that is not a closure"));
+                                    self.unsupported(
+                                        value.span,
+                                        format!("SuggestionStack `{name}` that is not a closure"),
+                                    );
                                     continue;
                                 }
                             },
@@ -8132,14 +8242,7 @@ impl<'a> Emitter<'a> {
             // A search's tokens and its trailing action are not drawn yet; the field, and its
             // collapsible button with `.presented`, are.
             if node == "Search"
-                && matches!(
-                    *name,
-                    "tokens"
-                        | "trigger"
-                        | "trailing"
-                        | "inputRef"
-                        | "onSelectionChange"
-                )
+                && matches!(*name, "tokens" | "trigger" | "trailing" | "inputRef" | "onSelectionChange")
             {
                 self.unsupported(m.callee.span, format!("Search's `.{name}`"));
                 continue;
@@ -8282,7 +8385,10 @@ impl<'a> Emitter<'a> {
                 let (edge, view, spacing) = match m.args.as_slice() {
                     [e, v] | [e, v, _] => (e, v, m.args.get(2)),
                     _ => {
-                        self.unsupported(m.callee.span, "`.safeAreaInset` other than `(edge, view, spacing)`");
+                        self.unsupported(
+                            m.callee.span,
+                            "`.safeAreaInset` other than `(edge, view, spacing)`",
+                        );
                         continue;
                     }
                 };
@@ -8293,7 +8399,10 @@ impl<'a> Emitter<'a> {
                 args.push(format!("insetEdge = InsetEdge.{}", edge.name));
                 args.push(format!("inset = {}", self.view_arg(&view.value, indent)));
                 if let Some(spacing) = spacing {
-                    args.push(format!("insetSpacing = {}", self.token_or_expr("VStack", "spacing", &spacing.value)));
+                    args.push(format!(
+                        "insetSpacing = {}",
+                        self.token_or_expr("VStack", "spacing", &spacing.value)
+                    ));
                 }
                 continue;
             }
@@ -8406,7 +8515,9 @@ impl<'a> Emitter<'a> {
             if node == "Markdown" && *name == "onLinkPress" {
                 let action = match (m.trailing.as_deref(), arg.map(|a| &a.value.kind)) {
                     (Some(c), _) => self.closure(c),
-                    (None, Some(ExprKind::Name(n))) if self.decls.funcs.contains_key(n.as_str()) => format!("::{}", kw(n)),
+                    (None, Some(ExprKind::Name(n))) if self.decls.funcs.contains_key(n.as_str()) => {
+                        format!("::{}", kw(n))
+                    }
                     (None, Some(_)) => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
                     (None, None) => {
                         self.unsupported(m.callee.span, "`.onLinkPress` without an action");
@@ -8442,7 +8553,9 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             // `.action(Button("Retry").onPress { … })`: a button view, drawn in its place.
-            if node == "EmptyState" && matches!(*name, "action" | "secondaryAction" | "illustration" | "caption") {
+            if node == "EmptyState"
+                && matches!(*name, "action" | "secondaryAction" | "illustration" | "caption")
+            {
                 if let Some(a) = arg {
                     let view = self.view_arg(&a.value, indent);
                     args.push(format!("{name} = {view}"));
@@ -8880,7 +8993,9 @@ impl<'a> Emitter<'a> {
     /// The arguments of a `ChatComposerStack` that a `ChatComposer`'s options ask for: `banner` (a view),
     /// `attachments` and `onRemoveAttachment`, `suggestions` with its kind and `onSelectSuggestion`.
     fn chat_composer_extras(&mut self, call: &Call, indent: usize) -> Vec<String> {
-        let Some(ExprKind::Record(fields)) = call.args.get(1).map(|a| &a.value.kind) else { return Vec::new() };
+        let Some(ExprKind::Record(fields)) = call.args.get(1).map(|a| &a.value.kind) else {
+            return Vec::new();
+        };
         let find = |name: &str| {
             fields.iter().find_map(|f| match f {
                 RecordEntry::Field { key, value } if key.name == name => Some(value),
@@ -8893,14 +9008,21 @@ impl<'a> Emitter<'a> {
             out.push(format!("banner = {view}"));
         }
         if let Some(files) = find("attachments") {
-            let rows = self.struct_list(files, "ComposerAttachment", &["id", "name", "caption", "progress"], "attachments");
+            let rows = self.struct_list(
+                files,
+                "ComposerAttachment",
+                &["id", "name", "caption", "progress"],
+                "attachments",
+            );
             let remove = find("onRemoveAttachment").map(|r| self.handler(r));
             let remove = remove.map(|r| format!(", onRemove = {r}")).unwrap_or_default();
             out.push(format!("attachments = {{ ComposerAttachments({rows}{remove}) }}"));
         }
         if let Some(rows) = find("suggestions") {
             let kind = match find("suggestionKind").map(|k| &k.kind) {
-                Some(ExprKind::Str { parts, .. }) if let [StrPart::Text(k)] = parts.as_slice() => format!("SuggestionKind.{}", token_name(k)),
+                Some(ExprKind::Str { parts, .. }) if let [StrPart::Text(k)] = parts.as_slice() => {
+                    format!("SuggestionKind.{}", token_name(k))
+                }
                 Some(ExprKind::ImplicitMember(k)) => format!("SuggestionKind.{}", k.name),
                 _ => "SuggestionKind.mention".to_string(),
             };
@@ -8915,8 +9037,12 @@ impl<'a> Emitter<'a> {
                 let f = self.handler(f);
                 format!(", onSelect = {{ id -> val at = {items}.indexOfFirst {{ it.id == id }}; if (at >= 0) ({f})({items}[at], at.toLong()) }}")
             });
-            let active = find("activeIndex").map(|a| format!(", activeIndex = {}", self.expr(a))).unwrap_or_default();
-            out.push(format!("suggestions = {{ SuggestionList({kind}, {list}{}{active}) }}", select.unwrap_or_default()));
+            let active =
+                find("activeIndex").map(|a| format!(", activeIndex = {}", self.expr(a))).unwrap_or_default();
+            out.push(format!(
+                "suggestions = {{ SuggestionList({kind}, {list}{}{active}) }}",
+                select.unwrap_or_default()
+            ));
         }
         out
     }
@@ -8924,7 +9050,11 @@ impl<'a> Emitter<'a> {
     /// The slots a pill `Composer`'s options draw: `attachments` (the app's list of structs, with `onRemoveAttachment`) as the
     /// tile row in the card, `suggestions` (with `onSelectSuggestion`) over the card, and `recording` (a Bool, with `levels` and
     /// `onCancelRecording`, `onStopRecording`, `onSendRecording`) as the row that takes the field's place.
-    fn composer_pill_slots(&mut self, call: &Call, indent: usize) -> std::collections::HashMap<String, String> {
+    fn composer_pill_slots(
+        &mut self,
+        call: &Call,
+        indent: usize,
+    ) -> std::collections::HashMap<String, String> {
         let mut slots = std::collections::HashMap::new();
         let Some(ExprKind::Record(fields)) = call.args.get(1).map(|a| &a.value.kind) else { return slots };
         let find = |name: &str| {
@@ -8941,25 +9071,40 @@ impl<'a> Emitter<'a> {
             slots.insert("above".into(), format!("{{ ComposerTiles({rows}{remove}) }}"));
         }
         if let Some(rows) = find("suggestions") {
-            let list = self.struct_list(rows, "ComposerSuggestion", &["id", "label", "emoji", "disabled"], "suggestions");
+            let list = self.struct_list(
+                rows,
+                "ComposerSuggestion",
+                &["id", "label", "emoji", "disabled"],
+                "suggestions",
+            );
             let items = self.expr(rows);
             let select = find("onSelectSuggestion").map(|f| {
                 let f = self.handler(f);
                 format!(", onSelect = {{ id -> val at = {items}.indexOfFirst {{ it.id == id }}; if (at >= 0) {items}[at].selectedAt(at.toLong(), {f}) }}")
             });
-            slots.insert("outside".into(), format!("{{ ComposerSuggestionRows({list}{}) }}", select.unwrap_or_default()));
+            slots.insert(
+                "outside".into(),
+                format!("{{ ComposerSuggestionRows({list}{}) }}", select.unwrap_or_default()),
+            );
         }
         if let Some(on) = find("recording") {
             let on = self.expr(on);
             let levels = find("levels").map(|l| self.expr(l)).unwrap_or_else(|| "emptyList()".to_string());
             let mut parts = vec![format!("levels = {levels}")];
-            for (option, param) in [("onCancelRecording", "onCancel"), ("onStopRecording", "onStop"), ("onSendRecording", "onSend")] {
+            for (option, param) in [
+                ("onCancelRecording", "onCancel"),
+                ("onStopRecording", "onStop"),
+                ("onSendRecording", "onSend"),
+            ] {
                 if let Some(handler) = find(option) {
                     let handler = self.handler(handler);
                     parts.push(format!("{param} = {handler}"));
                 }
             }
-            slots.insert("recordingRow".into(), format!("(if ({on}) ({{\n{p}  ComposerRecordingRow({})\n{p}}}) else null)", parts.join(", ")));
+            slots.insert(
+                "recordingRow".into(),
+                format!("(if ({on}) ({{\n{p}  ComposerRecordingRow({})\n{p}}}) else null)", parts.join(", ")),
+            );
         }
         slots
     }
@@ -9318,11 +9463,18 @@ impl<'a> Emitter<'a> {
                             call.args.first().map_or_else(|| "true".to_string(), |x| self.expr(&x.value))
                         )),
                         "onLinkPress" => {
-                            let action = match (call.trailing.as_deref(), call.args.first().map(|x| &x.value.kind)) {
-                                (Some(c), _) => self.closure(c),
-                                (None, Some(ExprKind::Name(n))) if self.decls.funcs.contains_key(n.as_str()) => format!("::{}", kw(n)),
-                                (None, _) => call.args.first().map(|x| self.expr(&x.value)).unwrap_or_default(),
-                            };
+                            let action =
+                                match (call.trailing.as_deref(), call.args.first().map(|x| &x.value.kind)) {
+                                    (Some(c), _) => self.closure(c),
+                                    (None, Some(ExprKind::Name(n)))
+                                        if self.decls.funcs.contains_key(n.as_str()) =>
+                                    {
+                                        format!("::{}", kw(n))
+                                    }
+                                    (None, _) => {
+                                        call.args.first().map(|x| self.expr(&x.value)).unwrap_or_default()
+                                    }
+                                };
                             options.push(format!("onLinkPress = {action}"));
                         }
                         other => {
@@ -9777,7 +9929,9 @@ impl<'a> Emitter<'a> {
             // `error as? HTTPError`: the `cast` of a type that has one (`HTTPError$$cast`) reads the
             // error a `BloomError` holds, as the catch of `catch let e as HTTPError` does. A plain
             // Kotlin `as?` of the `BloomError` itself never matches.
-            ExprKind::CastAs(value, _, false) if let Some(cast) = self.file.checked.casts.get(&e.id).cloned() => {
+            ExprKind::CastAs(value, _, false)
+                if let Some(cast) = self.file.checked.casts.get(&e.id).cloned() =>
+            {
                 format!("{}({})", static_name(&cast), self.expr(value))
             }
             ExprKind::CastAs(value, ty, forced) => {
@@ -9979,7 +10133,11 @@ impl<'a> Emitter<'a> {
                     && matches!(field.name.as_str(), "signal" | "cancellation")
                     && self.is_std_type("Task") =>
             {
-                if field.name == "signal" { "null".to_string() } else { "kotlinx.coroutines.awaitCancellation()".to_string() }
+                if field.name == "signal" {
+                    "null".to_string()
+                } else {
+                    "kotlinx.coroutines.awaitCancellation()".to_string()
+                }
             }
             ExprKind::Field(base, field) => self.field(e, base, field),
             // `r?.count`: a built-in member (a range's `count()`) written against `r` bound non-null.

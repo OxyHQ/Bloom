@@ -44,7 +44,11 @@ fn a_file_the_app_names_that_is_not_there_stops_the_build_by_its_name() {
         "let package = Package(\n  name: \"Files\",\n  platforms: [.android(26)],\n  app: App(id: \"so.bloom.files\", fonts: [\"Resources/Fonts/Missing.ttf\"]),\n  targets: [.module(\"Files\")]\n)\n",
     )
     .expect("manifest");
-    std::fs::write(module.join("App.bloom"), "public struct App: View {\n  var body: some View {\n    Text(\"Hi\")\n  }\n}\n").expect("source");
+    std::fs::write(
+        module.join("App.bloom"),
+        "public struct App: View {\n  var body: some View {\n    Text(\"Hi\")\n  }\n}\n",
+    )
+    .expect("source");
     let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
     let result = bloom_native::android::write_project(&root.join("project"), &program, "so.bloom.files");
     let _ = std::fs::remove_dir_all(&root);

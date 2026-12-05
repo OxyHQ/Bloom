@@ -459,8 +459,10 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
                         if options.renderer == crate::Renderer::Dom {
                             if let ExprKind::Call(call) = &l.value.kind
                                 && let ExprKind::Name(name) = &call.callee.kind
-                                && (crate::model::query_observer(name).is_some() ||
-                                    (!options.react_exports && name == crate::i18n::LOCALE_HOOK && crate::codable::is_synthetic(l.value.span)))
+                                && (crate::model::query_observer(name).is_some()
+                                    || (!options.react_exports
+                                        && name == crate::i18n::LOCALE_HOOK
+                                        && crate::codable::is_synthetic(l.value.span)))
                                 && matches!(ck.calls.get(&l.value.id), Some(CallRes::Bloom { .. }))
                             {
                                 return false;
@@ -996,8 +998,12 @@ fn helper_text(name: &str) -> &'static str {
 /// set is finite, so each path is made once per process.
 fn bottom_tab(expr: &Expr) -> Option<(&Expr, &Expr, String, Span)> {
     let ExprKind::Call(tab) = &expr.kind else { return None };
-    if !matches!(&tab.callee.kind, ExprKind::Name(name) if name == "Tab") { return None; }
-    let field = |key: &str| tab.args.iter().find(|a| a.label.as_ref().is_some_and(|label| label.name == key)).map(|a| &a.value);
+    if !matches!(&tab.callee.kind, ExprKind::Name(name) if name == "Tab") {
+        return None;
+    }
+    let field = |key: &str| {
+        tab.args.iter().find(|a| a.label.as_ref().is_some_and(|label| label.name == key)).map(|a| &a.value)
+    };
     let icon = field("icon")?;
     let ExprKind::Str { parts, .. } = &icon.kind else { return None };
     let [StrPart::Text(name)] = parts.as_slice() else { return None };
@@ -7524,7 +7530,9 @@ impl<'a> Emitter<'a> {
                 for (index, arg) in call.args.iter().enumerate() {
                     // Navigation's named Tab describes its destination. Compile its glyph to a
                     // direct import and reuse the standard BottomBar's Tab node on adopted hosts.
-                    if ctor == "BottomBar" && let Some((title, route, glyph, span)) = bottom_tab(&arg.value) {
+                    if ctor == "BottomBar"
+                        && let Some((title, route, glyph, span)) = bottom_tab(&arg.value)
+                    {
                         self.import_name(icon_module(&glyph), &glyph);
                         self.import_name(LANGUAGE, "Tab as $barTab");
                         let mut tab = Frag::at(span, "$barTab(");

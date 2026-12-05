@@ -60,12 +60,21 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("keyboard-overlay.ts", include_str!("../../../../bloom-language/src/dom/keyboard-overlay.ts")),
     ("chat-shell.ts", include_str!("../../../../bloom-language/src/dom/chat-shell.ts")),
     ("power-selector.ts", include_str!("../../../../bloom-language/src/dom/power-selector.ts")),
-    ("power-selector.generated.ts", include_str!("../../../../bloom-language/src/dom/power-selector.generated.ts")),
+    (
+        "power-selector.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/power-selector.generated.ts"),
+    ),
     ("navigator.ts", include_str!("../../../../bloom-language/src/dom/navigator.ts")),
     ("composer-states.ts", include_str!("../../../../bloom-language/src/dom/composer-states.ts")),
     ("composer.ts", include_str!("../../../../bloom-language/src/dom/composer.ts")),
-    ("composer-bar.generated.ts", include_str!("../../../../bloom-language/src/dom/composer-bar.generated.ts")),
-    ("portable-composer.generated.ts", include_str!("../../../../bloom-language/src/dom/portable-composer.generated.ts")),
+    (
+        "composer-bar.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/composer-bar.generated.ts"),
+    ),
+    (
+        "portable-composer.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/portable-composer.generated.ts"),
+    ),
     ("text-field.ts", include_str!("../../../../bloom-language/src/dom/text-field.ts")),
     ("text-field.generated.ts", include_str!("../../../../bloom-language/src/dom/text-field.generated.ts")),
     ("menu.ts", include_str!("../../../../bloom-language/src/dom/menu.ts")),
@@ -73,11 +82,20 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("list.ts", include_str!("../../../../bloom-language/src/dom/list.ts")),
     ("chat.ts", include_str!("../../../../bloom-language/src/dom/chat.ts")),
     ("markdown.ts", include_str!("../../../../bloom-language/src/dom/markdown.ts")),
-    ("markdown-parser.generated.js", include_str!("../../../../bloom-language/src/dom/markdown-parser.generated.js")),
-    ("agent-portraits.generated.ts", include_str!("../../../../bloom-language/src/dom/agent-portraits.generated.ts")),
+    (
+        "markdown-parser.generated.js",
+        include_str!("../../../../bloom-language/src/dom/markdown-parser.generated.js"),
+    ),
+    (
+        "agent-portraits.generated.ts",
+        include_str!("../../../../bloom-language/src/dom/agent-portraits.generated.ts"),
+    ),
     ("theme.ts", include_str!("../../../../bloom-language/src/dom/theme.ts")),
     ("paint.ts", include_str!("../../../../bloom-language/src/dom/paint.ts")),
-    ("paint-engine.generated.js", include_str!("../../../../bloom-language/src/dom/paint-engine.generated.js")),
+    (
+        "paint-engine.generated.js",
+        include_str!("../../../../bloom-language/src/dom/paint-engine.generated.js"),
+    ),
     ("structure.generated.ts", include_str!("../../../../bloom-language/src/dom/structure.generated.ts")),
 ];
 
@@ -114,7 +132,8 @@ pub fn dir(root: &Path) -> PathBuf {
 pub fn ensure(root: &Path) -> std::io::Result<PathBuf> {
     let dir = dir(root);
     std::fs::create_dir_all(&dir)?;
-    let text = crate::stdlib::LANGUAGE_TEXT.iter().map(|(name, contents)| (format!("{TEXT_DIR}/{name}"), *contents));
+    let text =
+        crate::stdlib::LANGUAGE_TEXT.iter().map(|(name, contents)| (format!("{TEXT_DIR}/{name}"), *contents));
     let files = SOURCES
         .iter()
         .map(|(name, contents)| (name.to_string(), *contents))

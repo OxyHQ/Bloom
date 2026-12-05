@@ -258,7 +258,10 @@ fn the_kotlin_of_a_native_target_is_copied_into_the_application() {
     let copied = app.join(".bloom/native/android/app/src/main/kotlin/so/oxy/bloom/std/Probe.kt");
     assert!(fs::read_to_string(&copied).unwrap().contains("suspend fun readSlot"));
     // The call is the bare name the copied file answers.
-    let slot = fs::read_to_string(app.join(".bloom/native/android/app/src/main/kotlin/bloom/travel/travelkit/Slot.kt")).unwrap();
+    let slot = fs::read_to_string(
+        app.join(".bloom/native/android/app/src/main/kotlin/bloom/travel/travelkit/Slot.kt"),
+    )
+    .unwrap();
     assert!(slot.contains("readSlot("), "{slot}");
     // A target that is gone takes its Kotlin with it.
     fs::write(app.join("Package.bloom"), manifest).unwrap();
@@ -268,9 +271,10 @@ fn the_kotlin_of_a_native_target_is_copied_into_the_application() {
     // A native target whose Kotlin is missing is an error naming it.
     fs::write(
         app.join("Package.bloom"),
-        fs::read_to_string(app.join("Package.bloom"))
-            .unwrap()
-            .replace("    .module(\"TravelKit\"),", "    .module(\"TravelKit\"),\n    .native(\"Ghost\", kotlin: \"Native/Ghost/kt\"),"),
+        fs::read_to_string(app.join("Package.bloom")).unwrap().replace(
+            "    .module(\"TravelKit\"),",
+            "    .module(\"TravelKit\"),\n    .native(\"Ghost\", kotlin: \"Native/Ghost/kt\"),",
+        ),
     )
     .unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_bloom"))
@@ -312,9 +316,10 @@ fn an_app_that_uses_task_links_concurrency() {
     let std = app.join(".bloom/native/android/app/src/main/kotlin/so/oxy/bloom/std");
     let concurrency = fs::read_to_string(std.join("Concurrency.kt")).unwrap();
     assert!(concurrency.contains("data class Task<Success>"), "{concurrency}");
-    let work =
-        fs::read_to_string(app.join(".bloom/native/android/app/src/main/kotlin/bloom/travel/travelkit/Work.kt"))
-            .unwrap();
+    let work = fs::read_to_string(
+        app.join(".bloom/native/android/app/src/main/kotlin/bloom/travel/travelkit/Work.kt"),
+    )
+    .unwrap();
     assert!(work.contains("Task__run") && work.contains("AsyncStream__make<Long>()"), "{work}");
     // An app that never names it does not carry it.
     fs::remove_file(app.join("Sources/TravelKit/Work.bloom")).unwrap();

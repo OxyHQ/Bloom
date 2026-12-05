@@ -41,10 +41,15 @@ fn numbers(text: &str, anchor: &str) -> Vec<f64> {
 }
 
 /// Each wavelength of the spectrum: its offset, its two colours and its strength, in the order the two files write them.
-fn wavelengths(kotlin: &str, typescript: &str) -> (Vec<(f64, String, String, f64)>, Vec<(f64, String, String, f64)>) {
+fn wavelengths(
+    kotlin: &str,
+    typescript: &str,
+) -> (Vec<(f64, String, String, f64)>, Vec<(f64, String, String, f64)>) {
     let k = kotlin
         .lines()
-        .filter_map(|l| l.trim().strip_prefix("Wavelength(").map(|r| r.trim_end_matches([')', ',']).to_string()))
+        .filter_map(|l| {
+            l.trim().strip_prefix("Wavelength(").map(|r| r.trim_end_matches([')', ',']).to_string())
+        })
         .map(|l| {
             let parts: Vec<&str> = l.split(',').map(str::trim).collect();
             (
@@ -61,9 +66,21 @@ fn wavelengths(kotlin: &str, typescript: &str) -> (Vec<(f64, String, String, f64
         .map(|l| {
             let field = |name: &str| -> String {
                 let at = l.find(&format!("{name}:")).unwrap() + name.len() + 1;
-                l[at..].trim_start().split([',', ' ', '}']).next().unwrap().trim_matches('\'').trim_start_matches('#').to_lowercase()
+                l[at..]
+                    .trim_start()
+                    .split([',', ' ', '}'])
+                    .next()
+                    .unwrap()
+                    .trim_matches('\'')
+                    .trim_start_matches('#')
+                    .to_lowercase()
             };
-            (field("offset").parse::<f64>().unwrap(), field("dark"), field("light"), field("opacity").parse::<f64>().unwrap())
+            (
+                field("offset").parse::<f64>().unwrap(),
+                field("dark"),
+                field("light"),
+                field("opacity").parse::<f64>().unwrap(),
+            )
         })
         .collect();
     (k, t)
@@ -93,9 +110,18 @@ fn alia_light_tables_match() {
 #[test]
 fn the_light_rests_with_the_systems_animations_and_needs_the_shader_language() {
     let kotlin = kotlin();
-    assert!(kotlin.contains("ValueAnimator.areAnimatorsEnabled()"), "the light asks whether animations are on");
-    assert!(kotlin.contains("Build.VERSION_CODES.TIRAMISU"), "AGSL needs Android 13: below it the view is as it was");
-    assert!(kotlin.contains("elapsed = RestMillis") || kotlin.contains("mutableLongStateOf(RestMillis)"), "it starts at the resting frame");
+    assert!(
+        kotlin.contains("ValueAnimator.areAnimatorsEnabled()"),
+        "the light asks whether animations are on"
+    );
+    assert!(
+        kotlin.contains("Build.VERSION_CODES.TIRAMISU"),
+        "AGSL needs Android 13: below it the view is as it was"
+    );
+    assert!(
+        kotlin.contains("elapsed = RestMillis") || kotlin.contains("mutableLongStateOf(RestMillis)"),
+        "it starts at the resting frame"
+    );
     assert!(kotlin.contains("drawWithContent"), "the clock is read in the draw phase");
 }
 
@@ -110,7 +136,8 @@ fn the_orbit_eases_from_a_slow_start_to_a_quick_middle() {
 }
 
 fn emit_for(target: bloom_native::Target, source: &str) -> Result<String, Vec<String>> {
-    let root = std::env::temp_dir().join(format!("bloom-native-alia-light-{target:?}-{}", std::process::id()));
+    let root =
+        std::env::temp_dir().join(format!("bloom-native-alia-light-{target:?}-{}", std::process::id()));
     let module = root.join("Sources/Lit");
     std::fs::create_dir_all(&module).expect("package");
     std::fs::write(
@@ -119,8 +146,10 @@ fn emit_for(target: bloom_native::Target, source: &str) -> Result<String, Vec<St
     )
     .expect("manifest");
     std::fs::write(module.join("Lit.bloom"), source).expect("source");
-    let app = bloom_native::load_modules_for_target(&root, &[], None, target).map_err(|p| p.iter().map(|p| p.message.clone()).collect::<Vec<_>>())?;
-    let files = bloom_native::emit(&app, target).map_err(|p| p.iter().map(|p| p.message.clone()).collect::<Vec<_>>());
+    let app = bloom_native::load_modules_for_target(&root, &[], None, target)
+        .map_err(|p| p.iter().map(|p| p.message.clone()).collect::<Vec<_>>())?;
+    let files =
+        bloom_native::emit(&app, target).map_err(|p| p.iter().map(|p| p.message.clone()).collect::<Vec<_>>());
     let _ = std::fs::remove_dir_all(&root);
     Ok(files?.iter().map(|f| f.text.clone()).collect())
 }

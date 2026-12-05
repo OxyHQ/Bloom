@@ -6,7 +6,8 @@
 use std::path::PathBuf;
 
 fn emit(tag: &str, source: &str) -> String {
-    let root: PathBuf = std::env::temp_dir().join(format!("bloom-native-error-cast-{tag}-{}", std::process::id()));
+    let root: PathBuf =
+        std::env::temp_dir().join(format!("bloom-native-error-cast-{tag}-{}", std::process::id()));
     let module = root.join("Sources/Net");
     std::fs::create_dir_all(&module).expect("package");
     std::fs::write(

@@ -98,7 +98,8 @@ fn a_pushed_screen_draws_back_unless_it_hides_it() {
 }
 
 fn runtime(file: &str) -> String {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui").join(file);
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime/android/so/oxy/bloom/ui").join(file);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
@@ -111,7 +112,10 @@ fn runtime(file: &str) -> String {
 fn on_back_follows_the_stacks_predictive_gesture() {
     let back = runtime("Back.kt");
     assert!(back.contains("PredictiveBackHandler(enabled = enabled) { progress -> screen.follow("), "{back}");
-    assert!(back.contains("BackHandler(enabled = enabled)"), "outside a stack it stays the platform's: {back}");
+    assert!(
+        back.contains("BackHandler(enabled = enabled)"),
+        "outside a stack it stays the platform's: {back}"
+    );
     let navigation = runtime("Navigation.kt");
     assert!(navigation.contains("LocalBackInFront provides (nav.top() === entry)"), "{navigation}");
     assert!(navigation.contains("LocalBackInFront provides (nav.top() == null)"), "{navigation}");
@@ -121,7 +125,10 @@ fn on_back_follows_the_stacks_predictive_gesture() {
     // The screen follows the finger as the stack's own handler does, then the action decides.
     assert!(follow.contains("entry.out.snapTo(event.progress * 0.9f)"), "{follow}");
     assert!(follow.contains("action()"), "{follow}");
-    assert!(follow.contains("if (!entry.leaving)"), "an action that does not take the screen away brings it back: {follow}");
+    assert!(
+        follow.contains("if (!entry.leaving)"),
+        "an action that does not take the screen away brings it back: {follow}"
+    );
     let chrome = runtime("Chrome.kt");
     assert!(chrome.contains("onBack ?: if (pushed && !backHidden) ::dismiss else null"), "{chrome}");
 }

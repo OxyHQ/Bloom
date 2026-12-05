@@ -46,25 +46,55 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/Settings.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Settings.kt")),
     ("so/oxy/bloom/ui/Display.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Display.kt")),
     ("so/oxy/bloom/ui/AgentAvatar.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AgentAvatar.kt")),
-    ("so/oxy/bloom/ui/AgentPortraits.generated.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AgentPortraits.generated.kt")),
+    (
+        "so/oxy/bloom/ui/AgentPortraits.generated.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/AgentPortraits.generated.kt"),
+    ),
     ("so/oxy/bloom/ui/ComposerParts.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ComposerParts.kt")),
     ("so/oxy/bloom/ui/Chat.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Chat.kt")),
     ("so/oxy/bloom/ui/MessageMedia.kt", include_str!("../runtime/android/so/oxy/bloom/ui/MessageMedia.kt")),
-    ("so/oxy/bloom/ui/AiChatMessages.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AiChatMessages.kt")),
+    (
+        "so/oxy/bloom/ui/AiChatMessages.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/AiChatMessages.kt"),
+    ),
     ("so/oxy/bloom/ui/AliaLight.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AliaLight.kt")),
     ("so/oxy/bloom/ui/AmbientField.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AmbientField.kt")),
     ("so/oxy/bloom/ui/Markdown.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Markdown.kt")),
-    ("so/oxy/bloom/ui/MarkdownParser.kt", include_str!("../runtime/android/so/oxy/bloom/ui/MarkdownParser.kt")),
-    ("so/oxy/bloom/ui/PowerSelector.generated.kt", include_str!("../runtime/android/so/oxy/bloom/ui/PowerSelector.generated.kt")),
-    ("so/oxy/bloom/ui/KeyboardOverlay.kt", include_str!("../runtime/android/so/oxy/bloom/ui/KeyboardOverlay.kt")),
-    ("so/oxy/bloom/ui/ComposerFocusLayout.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ComposerFocusLayout.kt")),
-    ("so/oxy/bloom/ui/ComposerImeBackController.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ComposerImeBackController.kt")),
+    (
+        "so/oxy/bloom/ui/MarkdownParser.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/MarkdownParser.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/PowerSelector.generated.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/PowerSelector.generated.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/KeyboardOverlay.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/KeyboardOverlay.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/ComposerFocusLayout.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/ComposerFocusLayout.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/ComposerImeBackController.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/ComposerImeBackController.kt"),
+    ),
     ("so/oxy/bloom/ui/DetentTrack.kt", include_str!("../runtime/android/so/oxy/bloom/ui/DetentTrack.kt")),
-    ("so/oxy/bloom/ui/ComposerBar.generated.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ComposerBar.generated.kt")),
-    ("so/oxy/bloom/ui/PortableComposer.generated.kt", include_str!("../runtime/android/so/oxy/bloom/ui/PortableComposer.generated.kt")),
+    (
+        "so/oxy/bloom/ui/ComposerBar.generated.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/ComposerBar.generated.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/PortableComposer.generated.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/PortableComposer.generated.kt"),
+    ),
     ("so/oxy/bloom/ui/Controls.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Controls.kt")),
     ("so/oxy/bloom/ui/Checkbox.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Checkbox.kt")),
-    ("so/oxy/bloom/ui/ComposerStates.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ComposerStates.kt")),
+    (
+        "so/oxy/bloom/ui/ComposerStates.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/ComposerStates.kt"),
+    ),
     ("so/oxy/bloom/ui/ItemRow.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ItemRow.kt")),
     ("so/oxy/bloom/ui/Card.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Card.kt")),
     ("so/oxy/bloom/ui/ListItem.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ListItem.kt")),
@@ -74,10 +104,7 @@ const RUNTIME: &[(&str, &str)] = &[
         "so/oxy/bloom/ui/GlassPresentation.kt",
         include_str!("../runtime/android/so/oxy/bloom/ui/GlassPresentation.kt"),
     ),
-    (
-        "so/oxy/bloom/ui/SheetGestures.kt",
-        include_str!("../runtime/android/so/oxy/bloom/ui/SheetGestures.kt"),
-    ),
+    ("so/oxy/bloom/ui/SheetGestures.kt", include_str!("../runtime/android/so/oxy/bloom/ui/SheetGestures.kt")),
     ("so/oxy/bloom/ui/Sheets.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Sheets.kt")),
     ("so/oxy/bloom/ui/Navigation.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Navigation.kt")),
     ("so/oxy/bloom/ui/FlexRow.kt", include_str!("../runtime/android/so/oxy/bloom/ui/FlexRow.kt")),
@@ -119,8 +146,14 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/AiChatShell.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AiChatShell.kt")),
     ("so/oxy/bloom/ui/AnchoredMenu.kt", include_str!("../runtime/android/so/oxy/bloom/ui/AnchoredMenu.kt")),
     ("so/oxy/bloom/ui/GlassMenu.kt", include_str!("../runtime/android/so/oxy/bloom/ui/GlassMenu.kt")),
-    ("so/oxy/bloom/ui/SuggestionStack.kt", include_str!("../runtime/android/so/oxy/bloom/ui/SuggestionStack.kt")),
-    ("so/oxy/bloom/ui/SuggestionStackMotion.kt", include_str!("../runtime/android/so/oxy/bloom/ui/SuggestionStackMotion.kt")),
+    (
+        "so/oxy/bloom/ui/SuggestionStack.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/SuggestionStack.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/SuggestionStackMotion.kt",
+        include_str!("../runtime/android/so/oxy/bloom/ui/SuggestionStackMotion.kt"),
+    ),
     ("so/oxy/bloom/ui/Chrome.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Chrome.kt")),
     ("so/oxy/bloom/ui/DefaultAvatar.kt", include_str!("../runtime/android/so/oxy/bloom/ui/DefaultAvatar.kt")),
     ("so/oxy/bloom/ui/BloomRef.kt", include_str!("../runtime/android/so/oxy/bloom/ui/BloomRef.kt")),
@@ -863,9 +896,12 @@ val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
     }
     if compiles_std(program, "Camera") {
         for artifact in ["camera-core", "camera-camera2", "camera-lifecycle", "camera-view"] {
-            std_dependencies.push_str(&format!("  implementation(\"androidx.camera:{artifact}:{CAMERAX}\")\n"));
+            std_dependencies
+                .push_str(&format!("  implementation(\"androidx.camera:{artifact}:{CAMERAX}\")\n"));
         }
-        std_dependencies.push_str(&format!("  implementation(\"androidx.exifinterface:exifinterface:{EXIFINTERFACE}\")\n"));
+        std_dependencies.push_str(&format!(
+            "  implementation(\"androidx.exifinterface:exifinterface:{EXIFINTERFACE}\")\n"
+        ));
     }
     write(
         &dir.join("settings.gradle.kts"),
@@ -981,10 +1017,14 @@ dependencies {{
     }
     let mut uses = bloom_lang::package::android_uses_permissions(&base, &app.permissions);
     if camera {
-        uses.push_str("  <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n");
+        uses.push_str(
+            "  <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n",
+        );
     }
     if microphone {
-        uses.push_str("  <uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\" />\n");
+        uses.push_str(
+            "  <uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\" />\n",
+        );
     }
     let queries = app.android_queries();
     write(
@@ -1060,7 +1100,10 @@ dependencies {{
         }
     }
     // What the activity is asked for (a permission, a picker) is registered as it is created.
-    let register_results = if ["Permissions", "Media", "Camera", "Documents", "Audio"].iter().any(|m| compiles_std(program, m)) {
+    let register_results = if ["Permissions", "Media", "Camera", "Documents", "Audio"]
+        .iter()
+        .any(|m| compiles_std(program, m))
+    {
         "    so.oxy.bloom.std.BloomResults.register(this)\n"
     } else {
         ""

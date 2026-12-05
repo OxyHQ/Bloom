@@ -244,9 +244,7 @@ pub fn icon_exists(component: &str) -> bool {
 
 /// The selected glyph of a navigation tab, when its outline has a filled counterpart.
 pub fn selected_tab_glyph(icon: &str) -> Option<String> {
-    icon.strip_suffix("Line")
-        .map(|base| format!("{base}Fill"))
-        .filter(|glyph| icon_exists(glyph))
+    icon.strip_suffix("Line").map(|base| format!("{base}Fill")).filter(|glyph| icon_exists(glyph))
 }
 
 /// `.heart` → `RiHeartLine`, `.heartFill` → `RiHeartFill`, `.like` → `LikeIcon`, `.hand` →

@@ -304,7 +304,9 @@ fn read(package: &Package, strict: bool) -> Result<Option<Table>, String> {
         let icon = arg("icon").and_then(|a| string(&a.value));
         let (Some(route), Some(title), Some(icon)) = (route.clone(), title.clone(), icon.clone()) else {
             if strict {
-                return Err(format!("{at}: a tab is `Tab(route: Route.home, title: \"Home\", icon: \"home\")`"));
+                return Err(format!(
+                    "{at}: a tab is `Tab(route: Route.home, title: \"Home\", icon: \"home\")`"
+                ));
             }
             // A title the app computes: the navigator is handed it. The icon, when it is written, is the glyph to import.
             if let (Some(route), Some(icon)) = (route, icon) {

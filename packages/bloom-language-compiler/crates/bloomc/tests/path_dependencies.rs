@@ -108,7 +108,10 @@ fn a_module_of_a_package_on_disk_is_imported_and_checked_by_its_declarations() {
 fn a_package_on_disk_is_imported_only_by_a_target_that_depends_on_it() {
     let (root, travel) = fixture("undeclared", "");
     let wrong = stderr(&bloom(&travel, &["check"]));
-    assert!(wrong.contains("B0802") && wrong.contains("`TravelKit` does not depend on package `Kit`"), "{wrong}");
+    assert!(
+        wrong.contains("B0802") && wrong.contains("`TravelKit` does not depend on package `Kit`"),
+        "{wrong}"
+    );
     assert!(wrong.contains("add \"Kit\" to `.module(\"TravelKit\", dependencies: […])`"), "{wrong}");
     let _ = fs::remove_dir_all(&root);
 }
@@ -126,11 +129,17 @@ fn two_packages_with_a_module_of_one_name_are_ambiguous() {
     write(
         &travel.join("Package.bloom"),
         &manifest
-            .replace(".package(\"Kit\", path: \"../Kit\"),", ".package(\"Kit\", path: \"../Kit\"),\n    .package(\"Other\", path: \"../Other\"),")
+            .replace(
+                ".package(\"Kit\", path: \"../Kit\"),",
+                ".package(\"Kit\", path: \"../Kit\"),\n    .package(\"Other\", path: \"../Other\"),",
+            )
             .replace("dependencies: [\"Kit\"]", "dependencies: [\"Kit\", \"Other\"]"),
     );
     let wrong = stderr(&bloom(&travel, &["check"]));
-    assert!(wrong.contains("B0807") && wrong.contains("module `KitCore` is in more than one package"), "{wrong}");
+    assert!(
+        wrong.contains("B0807") && wrong.contains("module `KitCore` is in more than one package"),
+        "{wrong}"
+    );
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -146,7 +155,10 @@ fn the_android_project_compiles_the_modules_and_native_kotlin_of_a_package_on_di
     assert!(reading.contains("package bloom.travel.kitcore"), "{reading}");
     assert!(reading.contains("bloomTry { readSlot(\"a\") }"), "{reading}");
     let slotted = fs::read_to_string(kotlin.join("bloom/travel/travelkit/Slotted.kt")).unwrap();
-    assert!(slotted.contains("import bloom.travel.kitcore.*") && slotted.contains("val found = reading()"), "{slotted}");
+    assert!(
+        slotted.contains("import bloom.travel.kitcore.*") && slotted.contains("val found = reading()"),
+        "{slotted}"
+    );
     let probe = fs::read_to_string(kotlin.join("so/oxy/bloom/std/Probe.kt")).unwrap();
     assert!(probe.contains("suspend fun readSlot"), "{probe}");
     // A library module the app does not import is not compiled in.
@@ -217,12 +229,17 @@ fn pure_fixture(name: &str) -> (PathBuf, PathBuf) {
 #[test]
 fn the_dom_build_takes_the_modules_of_a_package_on_disk_and_writes_nothing_into_it() {
     let (root, travel) = pure_fixture("dom");
-    let before: Vec<_> = fs::read_dir(root.join("Kit/Sources/KitCore")).unwrap().flatten().map(|e| e.file_name()).collect();
+    let before: Vec<_> =
+        fs::read_dir(root.join("Kit/Sources/KitCore")).unwrap().flatten().map(|e| e.file_name()).collect();
     let built = bloom(&travel, &["build", "web", "--renderer", "dom"]);
     assert!(built.status.success(), "{}", stderr(&built));
     let js = fs::read_to_string(travel.join(".bloom/dist/web/entry.js")).unwrap();
-    assert!(js.contains("from the library") && js.contains("toUpperCase"), "the library's module was not bundled");
-    let after: Vec<_> = fs::read_dir(root.join("Kit/Sources/KitCore")).unwrap().flatten().map(|e| e.file_name()).collect();
+    assert!(
+        js.contains("from the library") && js.contains("toUpperCase"),
+        "the library's module was not bundled"
+    );
+    let after: Vec<_> =
+        fs::read_dir(root.join("Kit/Sources/KitCore")).unwrap().flatten().map(|e| e.file_name()).collect();
     assert_eq!(before, after, "the build wrote into the library");
     let _ = fs::remove_dir_all(&root);
 }
@@ -243,9 +260,17 @@ fn bloom_test_loads_a_module_that_imports_a_package_on_disk() {
 fn a_package_on_disk_named_like_a_target_says_how_to_name_it() {
     let (root, travel) = fixture("named", DEPENDS);
     let manifest = fs::read_to_string(travel.join("Package.bloom")).unwrap();
-    write(&travel.join("Package.bloom"), &manifest.replace(".package(\"Kit\", path: \"../Kit\")", ".package(\"Travel\", path: \"../Kit\")").replace("dependencies: [\"Kit\"]", "dependencies: [\"Travel\"]"));
+    write(
+        &travel.join("Package.bloom"),
+        &manifest
+            .replace(".package(\"Kit\", path: \"../Kit\")", ".package(\"Travel\", path: \"../Kit\")")
+            .replace("dependencies: [\"Kit\"]", "dependencies: [\"Travel\"]"),
+    );
     let wrong = stderr(&bloom(&travel, &["check"]));
-    assert!(wrong.contains("B0813") && wrong.contains("`Travel` is both a target and a package dependency"), "{wrong}");
+    assert!(
+        wrong.contains("B0813") && wrong.contains("`Travel` is both a target and a package dependency"),
+        "{wrong}"
+    );
     assert!(wrong.contains("call it something else (`.package(\"TravelKit\", path: …)`"), "{wrong}");
     let _ = fs::remove_dir_all(&root);
 }

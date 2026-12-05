@@ -1308,7 +1308,9 @@ fn a_floating_bottom_toolbar_shares_its_button_material_and_preserves_the_group(
     }"#;
     let output = compile(source, "Actions.bloom", &dom());
     assert!(output.diagnostics.is_empty(), "{:#?}", output.diagnostics);
-    for symbol in ["bottomToolbarControlEnvironment(\"floating\")", "ToolbarGroup($provide", "buttonStyle, \"plain\""] {
+    for symbol in
+        ["bottomToolbarControlEnvironment(\"floating\")", "ToolbarGroup($provide", "buttonStyle, \"plain\""]
+    {
         assert!(output.code.contains(symbol), "expected {symbol} in {}", output.code);
     }
 }
@@ -1344,7 +1346,8 @@ fn alia_light_is_drawn_round_the_view_with_its_corner_and_its_pause() {
   }
 }
 "#;
-    let root = package("alia-light", &[("Package.bloom", MANIFEST), ("Sources/Settings/Launcher.bloom", source)]);
+    let root =
+        package("alia-light", &[("Package.bloom", MANIFEST), ("Sources/Settings/Launcher.bloom", source)]);
     let out = build(&root, "Sources/Settings/Launcher.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
     assert!(out.code.contains("m$aliaLight(") && out.code.contains("\"xl\""), "{}", out.code);
@@ -1398,7 +1401,11 @@ fn the_display_and_chat_nodes_are_drawn() {
     ] {
         assert!(out.code.contains(call), "no `{call}` in:\n{}", out.code);
     }
-    assert!(out.code.contains("{ name: \"Nate\" }") && out.code.contains("{ preset: \"blue_beret\" }"), "{}", out.code);
+    assert!(
+        out.code.contains("{ name: \"Nate\" }") && out.code.contains("{ preset: \"blue_beret\" }"),
+        "{}",
+        out.code
+    );
 }
 
 /// The camera is the DOM runtime's: a program that draws a `CameraPreview` over its controller and takes a photo compiles with
@@ -1424,10 +1431,17 @@ fn the_camera_and_a_bleeding_sheet_are_drawn() {
           }, { onDismiss: { open = false } })
       }
     }"#;
-    let root = package("camera_panel", &[("Package.bloom", MANIFEST), ("Sources/Settings/Panel.bloom", source)]);
+    let root =
+        package("camera_panel", &[("Package.bloom", MANIFEST), ("Sources/Settings/Panel.bloom", source)]);
     let out = build(&root, "Sources/Settings/Panel.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    for part in ["CameraController$$init(", "CameraPreview(", "m$presentationCornerRadius(", "m$bleed(", "m$safeAreaPadding("] {
+    for part in [
+        "CameraController$$init(",
+        "CameraPreview(",
+        "m$presentationCornerRadius(",
+        "m$bleed(",
+        "m$safeAreaPadding(",
+    ] {
         assert!(out.code.contains(part), "no `{part}` in:\n{}", out.code);
     }
 }
@@ -1436,7 +1450,10 @@ fn the_camera_and_a_bleeding_sheet_are_drawn() {
 #[test]
 fn a_view_with_an_explicit_init_is_drawn() {
     let source = "public struct MenuButton: View {\n  public init() {}\n  public var body: some View { Button(Text(\"Menu\")) }\n}\n";
-    let root = package("explicit_init", &[("Package.bloom", MANIFEST), ("Sources/Settings/MenuButton.bloom", source)]);
+    let root = package(
+        "explicit_init",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/MenuButton.bloom", source)],
+    );
     let out = build(&root, "Sources/Settings/MenuButton.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
 }
@@ -1465,8 +1482,10 @@ fn a_view_reading_the_viewport_is_subscribed_to_it() {
 /// A class another file declares and this one constructs (`Dictation()`) is imported as a value, not as a type.
 #[test]
 fn a_constructed_class_is_imported_as_a_value() {
-    let model = "@Observable\npublic final class Recorder {\n  public var level: Int = 0\n  public init() {}\n}\n";
-    let model_without_init = "@Observable\npublic final class Dictation {\n  public var phase: String = \"idle\"\n}\n";
+    let model =
+        "@Observable\npublic final class Recorder {\n  public var level: Int = 0\n  public init() {}\n}\n";
+    let model_without_init =
+        "@Observable\npublic final class Dictation {\n  public var phase: String = \"idle\"\n}\n";
     let view = "import Sources\n\npublic struct Mic: View {\n  @State private var dictation: Dictation = Dictation()\n  public var body: some View { Text(dictation.phase) }\n}\n";
     let _ = model;
     let root = package(

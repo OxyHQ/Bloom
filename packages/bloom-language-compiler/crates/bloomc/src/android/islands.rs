@@ -1176,7 +1176,10 @@ mod tests {
         assert!(text.contains("listOf(BloomIslandViewManager.NAME)"), "{text}");
         // The package also names the composer's back manager on Android 14 and later (`ComposerBackManager`), so the island's
         // manager is one branch of a `when`, no longer the whole `if`.
-        assert!(text.contains("viewManagerName == BloomIslandViewManager.NAME -> BloomIslandViewManager()"), "{text}");
+        assert!(
+            text.contains("viewManagerName == BloomIslandViewManager.NAME -> BloomIslandViewManager()"),
+            "{text}"
+        );
         assert!(text.contains("const val NAME = \"BloomIsland\""), "{text}");
         assert!(text.contains("@ReactProp(name = \"island\")"), "{text}");
         // React Native drops a child's `requestLayout`: the island measures itself.

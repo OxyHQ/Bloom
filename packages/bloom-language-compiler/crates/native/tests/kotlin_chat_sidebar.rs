@@ -9,7 +9,10 @@ fn emits_mobile_chat_navigation_and_preserves_the_conversation_draft() {
     assert!(text.contains("AiChatShell({"), "{text}");
     assert!(text.contains("DemoPage(Binding({ draft }, { draft = it }),"), "{text}");
     assert!(text.contains("}, sidebar = {"), "{text}");
-    assert!(text.contains("closeLabel = \"Close chats\", navOpen = Binding({ open }, { open = it })"), "{text}");
+    assert!(
+        text.contains("closeLabel = \"Close chats\", navOpen = Binding({ open }, { open = it })"),
+        "{text}"
+    );
     assert!(text.contains("VirtualList(rows, row = { row ->"), "{text}");
 }
 

@@ -38,9 +38,15 @@ fn two_optional_chain_bindings_of_one_guard_are_valid_typescript() {
     let path = root.join("Sources/Model/Both.bloom");
     let options = Options { root: Some(root.clone()), library: true, ..Options::default() };
     let out = compile(SOURCE, &path.to_string_lossy(), &options);
-    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>());
+    assert!(
+        out.diagnostics.is_empty(),
+        "{:?}",
+        out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>()
+    );
     // `bloomc build --lib --emit ts` reads the module as TypeScript to map its specifiers.
-    let ts = bloom_language_compiler::strip::rewrite_typescript(&out.code, "Both.ts", &mut |s| Some(s.to_string()));
+    let ts = bloom_language_compiler::strip::rewrite_typescript(&out.code, "Both.ts", &mut |s| {
+        Some(s.to_string())
+    });
     assert!(ts.is_ok(), "{:?}\n{}", ts.err(), out.code);
 }
 
@@ -65,13 +71,25 @@ fn a_clause_with_statements_of_its_own_is_one_balanced_operand() {
     let path = root.join("Sources/Model/Chain.bloom");
     let options = Options { root: Some(root.clone()), library: true, ..Options::default() };
     let out = compile(AWAITING, &path.to_string_lossy(), &options);
-    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>());
-    let ts = bloom_language_compiler::strip::rewrite_typescript(&out.code, "Chain.ts", &mut |s| Some(s.to_string()));
+    assert!(
+        out.diagnostics.is_empty(),
+        "{:?}",
+        out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>()
+    );
+    let ts = bloom_language_compiler::strip::rewrite_typescript(&out.code, "Chain.ts", &mut |s| {
+        Some(s.to_string())
+    });
     assert!(ts.is_ok(), "{:?}\n{}", ts.err(), out.code);
     // The same module for the DOM, which has its own lowering of a condition's clauses.
     let dom = Options { renderer: bloom_lang::Renderer::Dom, ..options };
     let out = compile(AWAITING, &path.to_string_lossy(), &dom);
-    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>());
-    let ts = bloom_language_compiler::strip::rewrite_typescript(&out.code, "Chain.ts", &mut |s| Some(s.to_string()));
+    assert!(
+        out.diagnostics.is_empty(),
+        "{:?}",
+        out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>()
+    );
+    let ts = bloom_language_compiler::strip::rewrite_typescript(&out.code, "Chain.ts", &mut |s| {
+        Some(s.to_string())
+    });
     assert!(ts.is_ok(), "{:?}\n{}", ts.err(), out.code);
 }

@@ -43,7 +43,11 @@ fn a_screens_bottom_toolbar_replaces_the_bar_and_its_top_toolbar_overlays_the_co
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
     let (apple, _) = bloom_native::swift::emit_all(&app);
     let apple: String = apple.iter().map(|file| file.text.as_str()).collect();
-    assert!(apple.contains(".bloomScreenBottomToolbar(placement: .overlay, keyboard: .follow, scrollEdge: .none)"), "{apple}");
+    assert!(
+        apple
+            .contains(".bloomScreenBottomToolbar(placement: .overlay, keyboard: .follow, scrollEdge: .none)"),
+        "{apple}"
+    );
     let _ = std::fs::remove_dir_all(&root);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let text: String = files.iter().map(|f| f.text.clone()).collect();
@@ -55,7 +59,9 @@ fn a_screens_bottom_toolbar_replaces_the_bar_and_its_top_toolbar_overlays_the_co
     assert!(text.contains("PortableComposer(draft = Binding("), "{text}");
     assert!(text.contains("replacesBottomBar = !signedIn"), "{text}");
     assert!(
-        text.contains("topToolbarPlacement = (if (banner) ChromePlacement.overlay else ChromePlacement.inset)"),
+        text.contains(
+            "topToolbarPlacement = (if (banner) ChromePlacement.overlay else ChromePlacement.inset)"
+        ),
         "{text}"
     );
 }
@@ -67,7 +73,9 @@ fn a_floating_bottom_toolbar_groups_live_actions_in_the_screen_dock() {
     std::fs::create_dir_all(&module).unwrap();
     std::fs::write(root.join("Package.bloom"),
         "let package = Package(name: \"BottomToolbar\", platforms: [.iOS(17), .android(26)], targets: [.module(\"BottomToolbar\")])").unwrap();
-    std::fs::write(module.join("Actions.bloom"), r#"public struct Actions: View {
+    std::fs::write(
+        module.join("Actions.bloom"),
+        r#"public struct Actions: View {
         @State var selected = "Ready"
         var body: some View {
             Text(selected).bottomToolbar {
@@ -75,7 +83,9 @@ fn a_floating_bottom_toolbar_groups_live_actions_in_the_screen_dock() {
                     ToolbarGroup(Button("Search"), Button("Account"))).presentation(.floating)
             }
         }
-    }"#).unwrap();
+    }"#,
+    )
+    .unwrap();
     let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
     let (android, errors) = bloom_native::kotlin::emit_all(&app);
     assert!(errors.is_empty(), "{errors:?}");

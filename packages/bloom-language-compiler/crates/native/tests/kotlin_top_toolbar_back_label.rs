@@ -38,7 +38,10 @@ fn a_screens_back_label_names_its_back_button_and_an_in_page_top_toolbar_is_the_
     let _ = std::fs::remove_dir_all(&root);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let text: String = files.iter().map(|f| f.text.clone()).collect();
-    assert!(text.contains("TopToolbar(title = \"Bar\", presentation = TopToolbarPresentation.bar)"), "{text}");
+    assert!(
+        text.contains("TopToolbar(title = \"Bar\", presentation = TopToolbarPresentation.bar)"),
+        "{text}"
+    );
     assert!(text.contains("TopToolbar(title = \"Clear\", scrollEdge = ScrollEdge.none)"), "{text}");
     assert_eq!(text.matches("progressiveTopToolbar = false").count(), 2);
     assert!(text.contains("TopToolbar(title = \"Search\", backLabel = \"Back\")"), "{text}");

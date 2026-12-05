@@ -168,7 +168,8 @@ fn screen_modifiers_are_ignored_in_an_island_and_drawn_by_the_native_host() {
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let text: String = files.iter().map(|f| f.text.clone()).collect();
     assert!(
-        text.contains("ScreenChrome(topToolbar = {") && text.contains("TopToolbar(title = \"Feed\", toolbar = {"),
+        text.contains("ScreenChrome(topToolbar = {")
+            && text.contains("TopToolbar(title = \"Feed\", toolbar = {"),
         "{text}"
     );
     assert!(text.contains("Button({") && text.contains("label = \"Search\", onPress = "), "{text}");

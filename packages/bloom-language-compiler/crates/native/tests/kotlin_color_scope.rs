@@ -101,7 +101,8 @@ fn the_runtime_holds_every_preset_and_scheme_of_the_spec() {
     }
     let tokens_kt = kotlin("Tokens.kt");
     assert!(
-        tokens_kt.contains(&format!("enum class ColorScopeMode {{ {} }}", tokens("colorScopeMode").join(", "))),
+        tokens_kt
+            .contains(&format!("enum class ColorScopeMode {{ {} }}", tokens("colorScopeMode").join(", "))),
         "{tokens_kt}"
     );
 }
@@ -111,7 +112,10 @@ fn the_runtime_holds_every_preset_and_scheme_of_the_spec() {
 #[test]
 fn the_activity_lets_the_app_root_set_the_system_bars() {
     let program = {
-        let root = package("activity", "public struct App: View {\n  public var body: some View { Text(\"x\") }\n}\n");
+        let root = package(
+            "activity",
+            "public struct App: View {\n  public var body: some View { Text(\"x\") }\n}\n",
+        );
         let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
         let _ = std::fs::remove_dir_all(&root);
         program
@@ -122,10 +126,15 @@ fn the_activity_lets_the_app_root_set_the_system_bars() {
         std::fs::read_to_string(dir.join("app/src/main/kotlin/so/bloom/theme/MainActivity.kt")).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     assert!(
-        activity.contains("CompositionLocalProvider(LocalSystemBars provides this@MainActivity.bloomSystemBars())"),
+        activity.contains(
+            "CompositionLocalProvider(LocalSystemBars provides this@MainActivity.bloomSystemBars())"
+        ),
         "{activity}"
     );
     assert!(activity.contains("BloomThemeProvider {"), "{activity}");
     let runtime = kotlin("Tokens.kt");
-    assert!(runtime.contains("fun androidx.activity.ComponentActivity.bloomSystemBars(): SystemBars"), "{runtime}");
+    assert!(
+        runtime.contains("fun androidx.activity.ComponentActivity.bloomSystemBars(): SystemBars"),
+        "{runtime}"
+    );
 }

@@ -224,8 +224,12 @@ pub(super) fn compile_graph(
     };
     let dependencies = dependency_roots(package)?;
     let base = mirror_base(package)?;
-    let dirs: Vec<PathBuf> =
-        package.source_dirs().into_iter().chain([std_dir.clone()]).chain(dependencies.iter().cloned()).collect();
+    let dirs: Vec<PathBuf> = package
+        .source_dirs()
+        .into_iter()
+        .chain([std_dir.clone()])
+        .chain(dependencies.iter().cloned())
+        .collect();
     let mut seen = std::collections::BTreeSet::new();
     let mut level = entries.to_vec();
     let mut ok = true;
@@ -258,8 +262,13 @@ pub(super) fn compile_graph(
                 let dep = base_of(&crate::files::normalize(&dep));
                 let module = dirs.iter().any(|d| dep.starts_with(d));
                 // (A package's manifest is read by the checker, never built.)
-                let manifest = dep.file_name().is_some_and(|n| bloom_lang::package::is_manifest(&n.to_string_lossy()));
-                if module && !manifest && dep.extension().is_some_and(|e| e == "bloom") && !seen.contains(&dep) {
+                let manifest =
+                    dep.file_name().is_some_and(|n| bloom_lang::package::is_manifest(&n.to_string_lossy()));
+                if module
+                    && !manifest
+                    && dep.extension().is_some_and(|e| e == "bloom")
+                    && !seen.contains(&dep)
+                {
                     next.push(dep);
                 }
             }
@@ -361,7 +370,9 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         include_str!("../../native/runtime/connection-messages.json"),
     )?;
     let catalog_calls = crate::library::catalogs(root)?;
-    let catalog_setup = if catalog_calls.is_empty() { String::new() } else {
+    let catalog_setup = if catalog_calls.is_empty() {
+        String::new()
+    } else {
         format!("import {{ registerCatalog }} from \"./{std_at}.bloom/std/Bloom/runtime\";\n{catalog_calls}")
     };
     // `App(version:, build:)` of Package.bloom, where `Bundle.main` reads it (the defaults the Android
@@ -502,9 +513,24 @@ struct Face {
 /// Bloom's faces on the web (`fonts/font-face-css.web.ts`): the text face and the display face. The names a packed file
 /// may have are the ones the Android runtime reads (`InterVariable.ttf` or `Inter.ttf`, and the two display faces).
 const FACES: &[Face] = &[
-    Face { family: "Inter", file: "InterVariable.woff2", packed: &["InterVariable", "Inter"], weight: "100 900" },
-    Face { family: "BlomusModernus", file: "BlomusModernus-Regular.woff2", packed: &["BlomusModernus-Regular"], weight: "400" },
-    Face { family: "BlomusModernus", file: "BlomusModernus-Bold.woff2", packed: &["BlomusModernus-Bold"], weight: "700" },
+    Face {
+        family: "Inter",
+        file: "InterVariable.woff2",
+        packed: &["InterVariable", "Inter"],
+        weight: "100 900",
+    },
+    Face {
+        family: "BlomusModernus",
+        file: "BlomusModernus-Regular.woff2",
+        packed: &["BlomusModernus-Regular"],
+        weight: "400",
+    },
+    Face {
+        family: "BlomusModernus",
+        file: "BlomusModernus-Bold.woff2",
+        packed: &["BlomusModernus-Bold"],
+        weight: "700",
+    },
 ];
 
 /// The `@font-face` rules of a page, and the font files they name copied into `dist`. The app's own fonts
@@ -629,7 +655,8 @@ mod tests {
     fn only_the_pages_own_modules_are_compiled() {
         let package = package("closure");
         let out = package.dot().join("build-dom");
-        let options = DomOptions { jobs: 1, view: Some("Settings/Page".into()), dev: false, base: "/".into() };
+        let options =
+            DomOptions { jobs: 1, view: Some("Settings/Page".into()), dev: false, base: "/".into() };
         let page = compile_page(&package, &options, &out).unwrap();
         assert_eq!(page.map(|(_, view)| view).as_deref(), Some("Page"));
         assert!(out.join("Sources/Settings/Page.bloom.ts").is_file());
@@ -652,10 +679,18 @@ mod tests {
         assert!(!page.contains("href=\"bloom.css\"") && !page.contains("src=\"entry.js\""), "{page}");
         // A page that cannot start says so where it would be blank.
         assert!(page.contains("The app could not start"), "{page}");
-        assert!(page.find("The app could not start").unwrap() < page.find("entry.js").unwrap(), "the guard is set before the entry loads");
+        assert!(
+            page.find("The app could not start").unwrap() < page.find("entry.js").unwrap(),
+            "the guard is set before the entry loads"
+        );
         // Under a subpath, every file is under it.
         let nested = index_html("Gemies", "app/v2");
-        assert!(nested.contains("<base href=\"/app/v2/\">") && nested.contains("href=\"/app/v2/bloom.css\"") && nested.contains("src=\"/app/v2/entry.js\""), "{nested}");
+        assert!(
+            nested.contains("<base href=\"/app/v2/\">")
+                && nested.contains("href=\"/app/v2/bloom.css\"")
+                && nested.contains("src=\"/app/v2/entry.js\""),
+            "{nested}"
+        );
         assert_eq!(normalize_base(""), "/");
         assert_eq!(normalize_base("/x"), "/x/");
         assert_eq!(normalize_base("/x/y/"), "/x/y/");
@@ -668,15 +703,28 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("Resources/Fonts")).unwrap();
         std::fs::create_dir_all(&dist).unwrap();
-        for file in ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.otf", "Other.ttf"] {
+        for file in
+            ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.otf", "Other.ttf"]
+        {
             std::fs::write(root.join("Resources/Fonts").join(file), file).unwrap();
         }
         let packed: Vec<String> =
-            ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.otf", "Other.ttf"].iter().map(|f| format!("Resources/Fonts/{f}")).collect();
+            ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.otf", "Other.ttf"]
+                .iter()
+                .map(|f| format!("Resources/Fonts/{f}"))
+                .collect();
         let faces = font_faces(&root, &packed, ".x{font-family:BlomusModernus}", &dist).unwrap();
-        assert!(faces.contains("font-family:Inter;src:url(fonts/InterVariable.ttf) format('truetype');font-weight:100 900"), "{faces}");
+        assert!(
+            faces.contains(
+                "font-family:Inter;src:url(fonts/InterVariable.ttf) format('truetype');font-weight:100 900"
+            ),
+            "{faces}"
+        );
         assert!(faces.contains("font-family:BlomusModernus;src:url(fonts/BlomusModernus-Regular.ttf) format('truetype');font-weight:400"), "{faces}");
-        assert!(faces.contains("url(fonts/BlomusModernus-Bold.otf) format('opentype');font-weight:700"), "{faces}");
+        assert!(
+            faces.contains("url(fonts/BlomusModernus-Bold.otf) format('opentype');font-weight:700"),
+            "{faces}"
+        );
         assert!(!faces.contains("Other"), "a file that is not one of Bloom's faces is not a face: {faces}");
         for file in ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.otf"] {
             assert!(dist.join("fonts").join(file).is_file(), "{file} is copied");
@@ -687,7 +735,8 @@ mod tests {
         let text_only = font_faces(&root, &packed, ".x{}", &dist).unwrap();
         assert!(text_only.contains("Inter") && !text_only.contains("BlomusModernus"), "{text_only}");
         // A file the package names that is not there stops the build by its path.
-        let missing = font_faces(&root, &["Resources/Fonts/Gone/Inter.ttf".to_string()], ".x{}", &dist).unwrap_err();
+        let missing =
+            font_faces(&root, &["Resources/Fonts/Gone/Inter.ttf".to_string()], ".x{}", &dist).unwrap_err();
         assert!(missing.contains("Resources/Fonts/Gone/Inter.ttf"), "{missing}");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -712,7 +761,9 @@ fn dom_routes(table: &crate::navigation::Table) -> Result<String, String> {
     for name in named {
         let line = bloom_lang::bloomui::icon_component(name);
         if !bloom_lang::bloomui::icon_exists(&line) {
-            return Err(format!("the icon \"{name}\" of the navigation's tabs is not an icon of Bloom's set (no `{line}`)"));
+            return Err(format!(
+                "the icon \"{name}\" of the navigation's tabs is not an icon of Bloom's set (no `{line}`)"
+            ));
         }
         let filled = bloom_lang::bloomui::selected_tab_glyph(&line);
         let mut entry = format!("{name:?}: [{line}");

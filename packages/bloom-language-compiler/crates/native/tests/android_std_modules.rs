@@ -66,7 +66,12 @@ const PLAIN: &str = "public struct App: View {\n  public var body: some View { T
 fn an_app_that_uses_the_camera_declares_it_and_links_camerax() {
     let p = project("camera", CAMERA, &["Camera"]);
     assert_eq!(p.manifest.matches("android.permission.CAMERA").count(), 1, "{}", p.manifest);
-    assert!(p.manifest.contains("<uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />"), "{}", p.manifest);
+    assert!(
+        p.manifest
+            .contains("<uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />"),
+        "{}",
+        p.manifest
+    );
     for artifact in ["camera-core", "camera-camera2", "camera-lifecycle", "camera-view"] {
         assert!(p.gradle.contains(&format!("androidx.camera:{artifact}:")), "{artifact}\n{}", p.gradle);
     }
@@ -82,14 +87,24 @@ fn an_app_that_asks_permissions_registers_them_and_declares_nothing_it_did_not_s
     let p = project("permissions", PERMISSIONS, &["Permissions"]);
     assert!(p.activity.contains("BloomResults.register(this)"), "{}", p.activity);
     assert!(p.files.iter().any(|f| f.ends_with("std/PermissionsExterns.kt")), "{:?}", p.files);
-    assert!(!p.manifest.contains("android.permission.CAMERA") && !p.gradle.contains("androidx.camera"), "{}", p.manifest);
+    assert!(
+        !p.manifest.contains("android.permission.CAMERA") && !p.gradle.contains("androidx.camera"),
+        "{}",
+        p.manifest
+    );
 }
 
 #[test]
 fn an_app_that_records_declares_the_microphone_and_links_it_only_then() {
     let p = project("audio", AUDIO, &["Audio"]);
     assert_eq!(p.manifest.matches("android.permission.RECORD_AUDIO").count(), 1, "{}", p.manifest);
-    assert!(p.manifest.contains("<uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\" />"), "{}", p.manifest);
+    assert!(
+        p.manifest.contains(
+            "<uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\" />"
+        ),
+        "{}",
+        p.manifest
+    );
     assert!(!p.manifest.contains("android.permission.CAMERA"), "{}", p.manifest);
     assert!(p.activity.contains("so.oxy.bloom.std.BloomResults.register(this)"), "{}", p.activity);
     for file in ["std/AudioExterns.kt", "std/PermissionsExterns.kt"] {
@@ -116,6 +131,16 @@ fn an_app_that_uses_none_carries_none() {
         assert!(!p.gradle.contains(absent), "{absent}\n{}", p.gradle);
     }
     assert!(!p.activity.contains("BloomResults"), "{}", p.activity);
-    assert!(!p.manifest.contains("hardware.camera") && !p.manifest.contains("permission.CAMERA"), "{}", p.manifest);
-    assert!(!p.files.iter().any(|f| f.contains("Camera") || f.contains("WebSocket") || f.contains("BloomResults")), "{:?}", p.files);
+    assert!(
+        !p.manifest.contains("hardware.camera") && !p.manifest.contains("permission.CAMERA"),
+        "{}",
+        p.manifest
+    );
+    assert!(
+        !p.files
+            .iter()
+            .any(|f| f.contains("Camera") || f.contains("WebSocket") || f.contains("BloomResults")),
+        "{:?}",
+        p.files
+    );
 }

@@ -177,9 +177,9 @@ fn is_android_name(name: &str) -> bool {
 /// A content provider's authority: dotted segments that may also carry `-`.
 fn is_authority(name: &str) -> bool {
     !name.is_empty()
-        && name.split('.').all(|s| {
-            !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-        })
+        && name
+            .split('.')
+            .all(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
 }
 
 /// An entry of `queries:`.
@@ -1595,7 +1595,9 @@ impl Eval<'_> {
                     .toolchain(SPEC),
             );
         }
-        for (label, extensions) in [("fonts", &["ttf", "otf"][..]), ("resources", &["png", "jpg", "jpeg", "webp"][..])] {
+        for (label, extensions) in
+            [("fonts", &["ttf", "otf"][..]), ("resources", &["png", "jpg", "jpeg", "webp"][..])]
+        {
             if let Some(v) = self.take(&mut args, label)
                 && let Some((items, _)) = self.array(v, &format!("`{label}:`"))
             {
@@ -1686,8 +1688,7 @@ impl Eval<'_> {
                     );
                     continue;
                 }
-                let query =
-                    if kind == "package" { Query::Package(name) } else { Query::Provider(name) };
+                let query = if kind == "package" { Query::Package(name) } else { Query::Provider(name) };
                 if !settings.queries.contains(&query) {
                     settings.queries.push(query);
                 }

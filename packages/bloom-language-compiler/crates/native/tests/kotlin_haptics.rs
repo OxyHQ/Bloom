@@ -15,7 +15,8 @@ fn emit_for(target: bloom_native::Target, source: &str) -> String {
     std::fs::write(module.join("Quiet.bloom"), source).expect("source");
     let app = bloom_native::load_modules_for_target(&root, &[], None, target)
         .unwrap_or_else(|p| panic!("{}", p[0].message));
-    let files = bloom_native::emit(&app, target).unwrap_or_else(|p| panic!("{:?}", p.iter().map(|p| &p.message).collect::<Vec<_>>()));
+    let files = bloom_native::emit(&app, target)
+        .unwrap_or_else(|p| panic!("{:?}", p.iter().map(|p| &p.message).collect::<Vec<_>>()));
     let _ = std::fs::remove_dir_all(&root);
     files.iter().map(|f| f.text.clone()).collect()
 }
@@ -50,7 +51,9 @@ fn every_vibration_of_the_material_asks_the_scope() {
     assert!(material.contains("val LocalHapticsEnabled"), "{material}");
     assert!(material.contains("fun BloomHaptics(enabled: Boolean"), "{material}");
     for needle in ["performHapticFeedback(", "GlassFeedback.tick("] {
-        for (n, line) in material.lines().enumerate().filter(|(_, l)| l.contains(needle) && !l.trim_start().starts_with("//") && !l.trim_start().starts_with("import")) {
+        for (n, line) in material.lines().enumerate().filter(|(_, l)| {
+            l.contains(needle) && !l.trim_start().starts_with("//") && !l.trim_start().starts_with("import")
+        }) {
             assert!(
                 line.contains("vibrates") || line.contains("if (vibrates)"),
                 "Material.kt:{}: `{}` is not behind the scope",
