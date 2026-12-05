@@ -15,6 +15,7 @@ import * as tokens from './tokens.generated';
 import { scopeTo, setPreset, setScheme, setSeed } from './theme';
 import { mountAliaLight } from './alia-light';
 import { restoreScroll } from './scroll-restoration';
+import { keyboardShortcut } from './shortcuts';
 
 type Css = Partial<Record<string, string>>;
 
@@ -575,6 +576,20 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
   return e;
 }
 
+/**
+ * `.keyboardShortcut("k", .command, .textFields)`: a physical key that presses the view (`shortcuts.ts`). Its own function, so a page
+ * that never declares a shortcut carries none of the engine.
+ */
+export function m$keyboardShortcut(
+  node: Node,
+  key: Value<string>,
+  ...flags: readonly Value<string>[]
+): BloomElement {
+  const e = element(node);
+  keyboardShortcut(e.$control ?? e, key, flags);
+  return e;
+}
+
 // A descendant that accepts a hold owns this pointer sequence. Ancestors still receive raw events.
 const ownedHoldStarts = new WeakSet<PointerEvent>();
 
@@ -1051,6 +1066,13 @@ export const m$contentFit = /* @__PURE__ */ ownModifier('contentFit');
 export const m$crossFade = /* @__PURE__ */ ownModifier('crossFade');
 export const m$onLoad = /* @__PURE__ */ ownModifier('onLoad');
 export const m$onError = /* @__PURE__ */ ownModifier('onError');
+// A command palette's own (`Command`, `CommandItem`: `command.ts`).
+export const m$subtitle = /* @__PURE__ */ ownModifier('subtitle');
+export const m$keywords = /* @__PURE__ */ ownModifier('keywords');
+export const m$shortcut = /* @__PURE__ */ ownModifier('shortcut');
+export const m$emptyLabel = /* @__PURE__ */ ownModifier('emptyLabel');
+export const m$query = /* @__PURE__ */ ownModifier('query');
+export const m$filter = /* @__PURE__ */ ownModifier('filter');
 // A menu's own (`Menu`, `Item`, `Section`).
 export const m$icon = /* @__PURE__ */ ownModifier('icon');
 export const m$iconSize = /* @__PURE__ */ ownModifier('iconSize');

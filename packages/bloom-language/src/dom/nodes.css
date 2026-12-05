@@ -4256,3 +4256,150 @@ body:has(> #root > .bl-chat-shell) {
   }
 }
 /*end*/
+
+/*needs:bl-command*/
+/* Command (`command.ts`): the palette is a Dialog (`dialog.css`) with a search field over a listbox, near the top of the window. The
+   panel is the dialog's material with a smaller corner; the dialog's own padding and header are not used. */
+.bl-dialog-root.bl-command-root {
+  align-items: flex-start;
+  padding-block-start: max(16px, min(18vh, 160px));
+}
+.bl-dialog.bl-command {
+  --bl-dialog-max-width: 560px;
+  --bl-dialog-padding: 0;
+  --bloom-surface-corner-y: 16px;
+  border-radius: 16px;
+  max-height: min(480px, 80vh);
+}
+.bl-command .bl-dialog-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.bl-command .bl-dialog-content {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.bl-command-search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  min-height: 52px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+.bl-command-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 16px;
+  line-height: 24px;
+}
+.bl-command-input::placeholder {
+  color: var(--muted-foreground);
+}
+.bl-command-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  max-height: 360px;
+}
+.bl-command-list:not(:has(.bl-command-item:not([hidden]))) {
+  display: none;
+}
+.bl-command-group[hidden],
+.bl-command-item[hidden] {
+  display: none;
+}
+.bl-command-group-title {
+  padding: 8px 12px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.bl-command-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
+.bl-command-item[data-active] {
+  background: var(--muted);
+}
+.bl-command-item.bl-command-disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.bl-command-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+}
+.bl-command-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bl-command-label {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.bl-command-subtitle {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 18px;
+}
+.bl-command-kbd {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface, var(--background));
+  color: var(--muted-foreground);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 16px;
+}
+.bl-command-empty {
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
+.bl-command-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-dialog.bl-command {
+    animation: none;
+  }
+}
+/*end*/

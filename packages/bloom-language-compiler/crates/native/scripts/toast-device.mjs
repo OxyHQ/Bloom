@@ -68,11 +68,16 @@ function nodes() {
 }
 const has = (text) => nodes().some((n) => n.text === text);
 /** Every text on screen, for a failure's message. */
-const seen = () => nodes().map((n) => n.text).join(' | ');
+const seen = () =>
+  nodes()
+    .map((n) => n.text)
+    .join(' | ');
 /** Taps the button named `text`, scrolling the page up to find it (the buttons are in a scroll; the composer covers the bottom). */
 async function tap(text, { inToast = false } = {}) {
   for (let i = 0; i < 10; i += 1) {
-    const node = nodes().find((n) => n.text === text && (inToast || (n.top > 250 && n.bottom < 1900)));
+    const node = nodes().find(
+      (n) => n.text === text && (inToast || (n.top > 250 && n.bottom < 1900)),
+    );
     if (node) {
       adb('shell', 'input', 'tap', String(node.x), String(node.y));
       await sleep(250);

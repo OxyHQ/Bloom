@@ -5,6 +5,9 @@
 // `crates/bloomc/scripts/scroll-restoration-chrome.mjs`.
 jest.mock('../../../../../src/fonts/font-urls.web', () => ({}));
 
+// A module of its own, so its names are not the page's globals (`scroll`).
+export {};
+
 type Module = typeof import('../scroll-restoration');
 type Reactive = typeof import('../reactive');
 
