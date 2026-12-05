@@ -2947,6 +2947,43 @@ body:has(> #root > .bl-chat-shell) {
   box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
 }
 
+/* A centred title is centred over the toolbar's width (the panel's), never between whatever the two sides hold: three columns, the side
+   ones at least as wide as the wider side (`--bl-toolbar-side`, measured), so the title sits on the middle whatever the sides hold. It
+   shortens (an ellipsis) before it reaches a control. The controls sit on the first 56px line, centred there, and so does an inline title; a
+   stacked title (the portrait over the name) hangs from the top of the toolbar, as the sides' tops do, so the circles keep one line. */
+.bl-top-toolbar[data-title-align="center"] .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search)) {
+  display: grid;
+  grid-template-columns:
+    minmax(var(--bl-toolbar-side, 0px), 1fr) minmax(0, auto)
+    minmax(var(--bl-toolbar-side, 0px), 1fr);
+  align-items: start;
+  padding-inline: 12px;
+}
+.bl-top-toolbar[data-title-align="center"]
+  .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
+  > :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) {
+  min-height: 56px;
+}
+.bl-top-toolbar[data-title-align="center"] .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search)) > .bl-top-toolbar-leading {
+  grid-column: 1;
+  justify-self: start;
+}
+.bl-top-toolbar[data-title-align="center"] .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search)) > .bl-top-toolbar-trailing {
+  grid-column: 3;
+  justify-self: end;
+}
+.bl-top-toolbar[data-title-align="center"] .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search)) > .bl-top-toolbar-title {
+  grid-column: 2;
+  justify-self: center;
+  min-height: 56px;
+  text-align: center;
+}
+.bl-top-toolbar[data-title-align="center"][data-title-layout="stacked"] .bl-top-toolbar-title {
+  padding-block: 6px 8px;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
 /* A ZStack's `.alignment(…)`: where what it holds sits in the cell (`overlayAlignment`; leading and trailing follow the writing direction). */
 .bl-z[data-alignment="top"] {
   place-items: start center;
