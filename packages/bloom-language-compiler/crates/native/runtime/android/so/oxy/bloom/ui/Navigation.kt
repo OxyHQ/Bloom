@@ -215,7 +215,8 @@ class Navigator internal constructor(
   fun href(route: Any): String {
     if (route == root || (tabs.isNotEmpty() && route == tabs.first().route)) return "/"
     val segments = (route as? Routable)?.routeSegments ?: listOf(route.toString())
-    return segments.joinToString("/", prefix = "/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+    // An `@` is the address's own (`/@pepe`, a case's `@route("/@:handle")`), not an escape: `@` stays what it is.
+    return segments.joinToString("/", prefix = "/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20").replace("%40", "@") }
   }
 
   internal companion object {
@@ -251,12 +252,15 @@ object Navigation {
     return nav.open(segments)
   }
 
-  /** A link's path, its segments decoded; a custom scheme's host is its first (`mention://post/42`). */
+  /**
+   * A link's path, its segments decoded; a custom scheme's authority is its first (`mention://post/42`, `gemies://@pepe`: the authority is
+   * `@pepe`, which `Uri.getHost()` would read as the user info's empty name and the host `pepe`, losing the `@`).
+   */
   fun segments(uri: android.net.Uri): List<String> {
     val path = uri.pathSegments.orEmpty()
     val scheme = uri.scheme?.lowercase()
-    val host = uri.host
-    return if (scheme != "https" && scheme != "http" && !host.isNullOrEmpty()) listOf(host) + path else path
+    val authority = uri.authority
+    return if (scheme != "https" && scheme != "http" && !authority.isNullOrEmpty()) listOf(authority) + path else path
   }
 }
 

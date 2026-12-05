@@ -3097,11 +3097,17 @@ impl<'o> Checker<'o> {
                 );
             };
             if !routable {
-                report(self, format!("`@route` is for a case of a `Routable` enum, and `{}` is not", e.name.name), "this enum is not `Routable`");
+                report(
+                    self,
+                    format!("`@route` is for a case of a `Routable` enum, and `{}` is not", e.name.name),
+                    "this enum is not `Routable`",
+                );
                 continue;
             }
             let text = match &written.kind {
-                ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => plain_text(parts),
+                ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => {
+                    plain_text(parts)
+                }
                 _ => {
                     report(self, "a route is a string literal".to_string(), "not a plain string");
                     continue;
@@ -3110,7 +3116,11 @@ impl<'o> Checker<'o> {
             let pattern = match crate::route::parse(&text) {
                 Ok(pattern) => pattern,
                 Err(why) => {
-                    report(self, format!("the route `{text}` of `{}`: {why}", variant.name.name), "not a route");
+                    report(
+                        self,
+                        format!("the route `{text}` of `{}`: {why}", variant.name.name),
+                        "not a route",
+                    );
                     continue;
                 }
             };
@@ -3134,17 +3144,31 @@ impl<'o> Checker<'o> {
                 if !holds {
                     report(
                         self,
-                        format!("`{}` of `{}` is no value a path segment holds", label.name, variant.name.name),
+                        format!(
+                            "`{}` of `{}` is no value a path segment holds",
+                            label.name, variant.name.name
+                        ),
                         "a route's values are text, numbers, `Bool` or an enum with raw values",
                     );
                 }
             }
             if !named {
-                report(self, format!("the values of `{}` need labels: they are its route's parameters", variant.name.name), "an unlabelled value");
+                report(
+                    self,
+                    format!(
+                        "the values of `{}` need labels: they are its route's parameters",
+                        variant.name.name
+                    ),
+                    "an unlabelled value",
+                );
                 continue;
             }
             if let Err(why) = pattern.check(&labels) {
-                report(self, format!("the route `{text}` of `{}`: {why}", variant.name.name), "the path and the case's values differ");
+                report(
+                    self,
+                    format!("the route `{text}` of `{}`: {why}", variant.name.name),
+                    "the path and the case's values differ",
+                );
             }
         }
     }

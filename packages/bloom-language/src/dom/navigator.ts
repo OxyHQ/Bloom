@@ -6,6 +6,15 @@
 // The DOM build gives the entry the route table (`installRoutes`, from the enum), as the Android build
 // gives its router its own. A route is the value the compiler emits for a case: `{ kind: "detail", id }`.
 import { el, insert, type Node } from './core';
+import {
+  matchSlots,
+  type Params,
+  parsePattern,
+  pathOf,
+  rank,
+  type Slot,
+  valueCount,
+} from './route-pattern';
 import { barTab, BottomBar, FAB, type TabBadgeValue } from './bottom-bar';
 import { Icon, type BloomElement } from './nodes';
 import { $derive, $r, $signal, effect, onCleanup, untrack } from './reactive';
@@ -16,11 +25,9 @@ export type Route = { readonly kind: string; readonly [label: string]: unknown }
 /** The app's routes: the root case, each case's associated values in order, and the tab bar's pages. */
 export interface RouteTable {
   readonly root: string;
-  /** Cases that live at an address of their own (`gemie: "/@[username]"`): `[label]` is that value, the rest is as written. */
+  /** Cases that live at an address of their own (`gemie: "/@:handle"`, their `@route`): `:label` is that value, the rest is as written. */
   readonly paths?: Readonly<Record<string, string>>;
-  readonly routes: Readonly<
-    Record<string, readonly { readonly label: string; readonly type: string }[]>
-  >;
+  readonly routes: Readonly<Record<string, Params>>;
   readonly tabs: readonly {
     readonly case: string;
     readonly title: string;
@@ -86,6 +93,17 @@ export function routePath(route: Route): string {
   return base === '/' || route.kind === NOT_FOUND ? path : `${base.slice(0, -1)}${path}`;
 }
 
+/** A case's slots: its own address, else its name and its values (`/c/:id`). */
+function slotsOf(kind: string): Slot[] {
+  const own = installed().paths?.[kind];
+  if (own !== undefined) return parsePattern(own);
+  const params = installed().routes[kind] ?? [];
+  return [
+    { prefix: routeSegment(kind) },
+    ...params.map(({ label }) => ({ prefix: '', param: label })),
+  ];
+}
+
 function routePathInApp(route: Route): string {
   // The address of a page that is not found stays what was typed.
   if (route.kind === NOT_FOUND) return String(route.path ?? '/');
@@ -94,98 +112,27 @@ function routePathInApp(route: Route): string {
   const values = params.map(({ label }) => route[label]);
   while (values.length > 0 && values[values.length - 1] === undefined) values.pop();
   if (route.kind === root && values.length === 0) return '/';
-  const pattern = installed().paths?.[route.kind];
-  if (pattern !== undefined)
-    return pattern.replace(/\[(\w+)\]/g, (_, label: string) =>
-      encodeURIComponent(String(route[label] ?? '')),
-    );
-  return `/${[routeSegment(route.kind), ...values.map((v) => encodeURIComponent(String(v)))].join('/')}`;
+  return pathOf(slotsOf(route.kind), route);
 }
 
-/** The value a path's text gives a parameter of this type. */
-function parameter(type: string, text: string): unknown {
-  const base = type.replace(/\?$/, '');
-  return base === 'Int' || base === 'Double' || base === 'Float'
-    ? Number(text)
-    : base === 'Bool'
-      ? text === 'true'
-      : text;
-}
-
-/** A path segment as text (`%40pepe` is `@pepe`); one that is not valid percent-encoding is left as it was. */
-function decoded(segment: string): string {
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
-}
-
-/** The route a case's own address (`/@[username]/details`) names for these segments, or `undefined`. A segment is text, or text around one `[label]`. */
-function routeAtPattern(
-  kind: string,
-  pattern: string,
-  segments: readonly string[],
-  params: readonly { label: string; type: string }[],
-): Route | undefined {
-  const parts = pattern.split('/').filter((s) => s !== '');
-  if (parts.length !== segments.length) return undefined;
-  const route: Record<string, unknown> = { kind };
-  for (const [index, part] of parts.entries()) {
-    // A link may write the `@` as `%40`: the segment is compared as the text it is.
-    const raw = decoded(segments[index] as string);
-    const slot = /^([^[]*)\[(\w+)\](.*)$/.exec(part);
-    if (!slot) {
-      if (part !== raw) return undefined;
-      continue;
-    }
-    const [, before = '', label = '', after = ''] = slot;
-    if (
-      !raw.startsWith(before) ||
-      !raw.endsWith(after) ||
-      raw.length <= before.length + after.length
-    )
-      return undefined;
-    const type = params.find((p) => p.label === label)?.type ?? 'String';
-    route[label] = parameter(type, raw.slice(before.length, raw.length - after.length));
-  }
-  return route as Route;
-}
-
-/** The route a path names (`/c/42`), or `undefined` when it names none of the app's. */
+/** The route a path names (`/c/42`, `/@pepe`), or `undefined` when it names none of the app's. */
 export function routeOfPath(path: string): Route | undefined {
   const { root, routes } = installed();
   const segments = path.split('/').filter((s) => s !== '');
   if (segments.length === 0) return { kind: root };
-  const own = Object.entries(installed().paths ?? {}).sort(
-    ([, a], [, b]) => (a.match(/\[/g)?.length ?? 0) - (b.match(/\[/g)?.length ?? 0),
-  );
-  for (const [kind, pattern] of own) {
-    const named = routeAtPattern(kind, pattern, segments, routes[kind] ?? []);
-    if (named) return named;
+  const tried = Object.keys(routes)
+    .map((kind, index) => ({ kind, index, slots: slotsOf(kind) }))
+    .sort(
+      (a, b) =>
+        rank(a.slots) - rank(b.slots) ||
+        valueCount(a.slots) - valueCount(b.slots) ||
+        a.index - b.index,
+    );
+  for (const { kind, slots } of tried) {
+    const named = matchSlots(kind, slots, segments, routes[kind] ?? []);
+    if (named) return named as Route;
   }
-  const [name, ...rest] = segments as [string, ...string[]];
-  const kind = Object.keys(routes).find((c) => routeSegment(c) === name);
-  if (kind === undefined) return undefined;
-  const params = routes[kind] as readonly { label: string; type: string }[];
-  const required = params.filter(
-    (p, i) => !(i === params.length - 1 && p.type.endsWith('?')),
-  ).length;
-  if (rest.length < required || rest.length > params.length) return undefined;
-  const route: Record<string, unknown> = { kind };
-  params.forEach(({ label, type }, index) => {
-    const raw = rest[index];
-    if (raw === undefined) return;
-    const text = decodeURIComponent(raw);
-    const base = type.replace(/\?$/, '');
-    route[label] =
-      base === 'Int' || base === 'Double' || base === 'Float'
-        ? Number(text)
-        : base === 'Bool'
-          ? text === 'true'
-          : text;
-  });
-  return route as Route;
+  return undefined;
 }
 
 interface Navigator {

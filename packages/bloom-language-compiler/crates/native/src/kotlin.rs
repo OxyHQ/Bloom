@@ -2703,7 +2703,8 @@ impl<'a> Emitter<'a> {
                     .filter_map(|v| {
                         let text = self.route_text(v)?;
                         let pattern = bloom_lang::route::parse(&text).ok()?;
-                        let list: Vec<String> = pattern.segments.iter().map(|s| format!("{:?}", s.prefix)).collect();
+                        let list: Vec<String> =
+                            pattern.segments.iter().map(|s| format!("{:?}", s.prefix)).collect();
                         Some(format!("      {} -> listOf({})\n", entry_name(&v.name.name), list.join(", ")))
                     })
                     .collect();
@@ -2768,14 +2769,18 @@ impl<'a> Emitter<'a> {
                             let field = &fields[at];
                             let payload = &v.payload[at];
                             let prefix = seg.prefix.replace('$', "\\$");
-                            let optional = optional_last && at + 1 == fields.len() && i + 1 == pattern.segments.len();
+                            let optional =
+                                optional_last && at + 1 == fields.len() && i + 1 == pattern.segments.len();
                             if optional {
                                 tail = format!(
                                     " + listOfNotNull({field}?.let {{ \"{prefix}${{{}}}\" }})",
                                     me.segment_text("it", &payload.ty)
                                 );
                             } else {
-                                segments.push(format!("\"{prefix}${{{}}}\"", me.segment_text(field, &payload.ty)));
+                                segments.push(format!(
+                                    "\"{prefix}${{{}}}\"",
+                                    me.segment_text(field, &payload.ty)
+                                ));
                             }
                         }
                     }
@@ -2845,7 +2850,8 @@ impl<'a> Emitter<'a> {
         {
             return (pattern, true);
         }
-        let mut segments = vec![bloom_lang::route::Segment { prefix: route_segment(&v.name.name), param: None }];
+        let mut segments =
+            vec![bloom_lang::route::Segment { prefix: route_segment(&v.name.name), param: None }];
         for (i, p) in v.payload.iter().enumerate() {
             let label = p.name.as_ref().map(|n| n.name.clone()).unwrap_or(format!("_{i}"));
             segments.push(bloom_lang::route::Segment { prefix: String::new(), param: Some(label) });
@@ -2916,9 +2922,16 @@ impl<'a> Emitter<'a> {
                         };
                         let optional = optional_at == Some(index) && i + 1 == pattern.segments.len();
                         let prefix = seg.prefix.replace('$', "\\$");
-                        let raw = if seg.prefix.is_empty() { at.clone() } else { format!("{at}.substring({})", seg.prefix.len()) };
+                        let raw = if seg.prefix.is_empty() {
+                            at.clone()
+                        } else {
+                            format!("{at}.substring({})", seg.prefix.len())
+                        };
                         if !seg.prefix.is_empty() {
-                            let guard = format!("{at}.startsWith(\"{prefix}\") && {at}.length > {}", seg.prefix.len());
+                            let guard = format!(
+                                "{at}.startsWith(\"{prefix}\") && {at}.length > {}",
+                                seg.prefix.len()
+                            );
                             if optional {
                                 absent_ok = true;
                             } else {
@@ -2954,7 +2967,9 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             let full = pattern.segments.len();
-            let size = if absent_ok || (optional_last && pattern.segments.last().is_some_and(|s| s.prefix.is_empty())) {
+            let size = if absent_ok
+                || (optional_last && pattern.segments.last().is_some_and(|s| s.prefix.is_empty()))
+            {
                 format!("(segments.size == {} || segments.size == {})", full - 1, full)
             } else {
                 format!("segments.size == {full}")
@@ -2964,7 +2979,9 @@ impl<'a> Emitter<'a> {
             let conds: Vec<String> = conds
                 .into_iter()
                 .map(|c| match optional_seg {
-                    Some(last) if c.contains(&format!("segments[{last}]")) => format!("(segments.size == {last} || {c})"),
+                    Some(last) if c.contains(&format!("segments[{last}]")) => {
+                        format!("(segments.size == {last} || {c})")
+                    }
                     _ => c,
                 })
                 .collect();
@@ -2982,7 +2999,8 @@ impl<'a> Emitter<'a> {
             // A value that did not convert (`"abc".toLongOrNull()`) is no match: the next case is tried.
             let required: Vec<String> =
                 (0..n).filter(|i| optional_index != Some(*i)).map(|i| format!("v{i} != null")).collect();
-            let guard = if required.is_empty() { String::new() } else { format!("if ({}) ", required.join(" && ")) };
+            let guard =
+                if required.is_empty() { String::new() } else { format!("if ({}) ", required.join(" && ")) };
             let args: Vec<String> = (0..n).map(|i| format!("v{i}")).collect();
             if n == 0 {
                 let _ = writeln!(out, "          return {class}");
