@@ -2633,20 +2633,27 @@ impl<'a> Emitter<'a> {
         if !info.has_payload() {
             // `enum Tab: String` / `enum Level: Int` (Swift's raw values): each case holds its
             // `rawValue`, which `Tab(rawValue:)` finds it by.
-            let raws: Vec<Option<String>> =
-                match self.file.checked.defs.iter().find(|d| d.name == *name).map(|d| &d.kind) {
-                    Some(bloom_lang::backend::DefKind::Enum(variants)) => variants
-                        .iter()
-                        .map(|v| match &v.raw {
-                            Some(bloom_lang::backend::RawValue::Str(s)) => {
-                                Some(format!("{s:?}").replace('$', "\\$"))
-                            }
-                            Some(bloom_lang::backend::RawValue::Int(n)) => Some(format!("{n}L")),
-                            _ => None,
-                        })
-                        .collect(),
-                    _ => Vec::new(),
-                };
+            // (The enum by its name and kind: a struct of the standard library of the same name, `Tab`, is not it.)
+            let raws: Vec<Option<String>> = match self
+                .file
+                .checked
+                .defs
+                .iter()
+                .find(|d| d.name == *name && matches!(d.kind, bloom_lang::backend::DefKind::Enum(_)))
+                .map(|d| &d.kind)
+            {
+                Some(bloom_lang::backend::DefKind::Enum(variants)) => variants
+                    .iter()
+                    .map(|v| match &v.raw {
+                        Some(bloom_lang::backend::RawValue::Str(s)) => {
+                            Some(format!("{s:?}").replace('$', "\\$"))
+                        }
+                        Some(bloom_lang::backend::RawValue::Int(n)) => Some(format!("{n}L")),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
             let raw_ty = match self
                 .file
                 .checked
@@ -6509,6 +6516,7 @@ impl<'a> Emitter<'a> {
         // viewport: a stack at its root scrolls in a `ScrollView`, which keeps the chrome's room at
         // either end (a list at the root scrolls itself). `content` and `none` leave it as it is.
         let mut scrolls = root == "VStack";
+        let mut scroll_asked = false;
         // The screen's own arguments (not its top toolbar's): `.ownScreen()` and `.screenBackground(…)`.
         let mut own: Vec<String> = Vec::new();
         for (name, call) in mods {
@@ -6547,7 +6555,7 @@ impl<'a> Emitter<'a> {
                                         "scrollEdge" => (
                                             "bottomToolbarScrollEdge",
                                             "ScrollEdge",
-                                            &["auto", "none", "soft"],
+                                            &["auto", "none", "soft", "softToolbar"],
                                         ),
                                         "keyboard" => (
                                             "bottomToolbarKeyboard",
@@ -6616,6 +6624,7 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 "screenScroll" => {
+                    scroll_asked = true;
                     scrolls = root == "VStack"
                         && match call.args.first().map(|a| &a.value.kind) {
                             Some(ExprKind::ImplicitMember(m)) => m.name.as_str() == "auto",
@@ -6846,7 +6855,17 @@ impl<'a> Emitter<'a> {
                 args.join(", ")
             )
         };
-        let drawn = if scrolls {
+        // A root stack that holds a scroll that grows (`VStack { Header(); ScrollView { … }.grow() }`) is already the screen's canvas: the list
+        // takes what the header leaves, and wrapped in a second vertical scroll it would have no height (it draws nothing). A list without
+        // `.grow()` under other views is the screen's scroll as before (`virtual_list_in_screen`). `.screenScroll(.auto)` asks for the wrapper by name.
+        let holds_scroll = !scroll_asked && {
+            let child = pad(indent + 1);
+            drawn.lines().any(|l| {
+                l.strip_prefix(child.as_str())
+                    .is_some_and(|rest| rest.starts_with("ScrollView(") && rest.contains("weight("))
+            })
+        };
+        let drawn = if scrolls && !holds_scroll {
             let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
             format!("{p}ScrollView {{\n{inner}{p}}}\n")
         } else {

@@ -1308,6 +1308,31 @@
   background-color: var(--background);
   border-bottom: 1px solid var(--border);
 }
+/* A top toolbar that is the app's own view (.presentation(.content): a drawer's logo, title and row of buttons): the view across the row, as it is. It has no
+   islands, no title type, no capsule and no veil or blur over what scrolls behind it; the list passes behind it and `.scrollEdge(.softToolbar)` fades it. */
+.bl-top-toolbar[data-presentation="content"] > .bl-top-toolbar-row {
+  display: block;
+  min-height: 0;
+  padding-inline: 0;
+}
+.bl-top-toolbar[data-presentation="content"] :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing):empty {
+  display: none;
+}
+.bl-top-toolbar[data-presentation="content"] .bl-top-toolbar-title {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  font: inherit;
+  white-space: normal;
+  text-overflow: clip;
+  pointer-events: auto;
+}
+.bl-top-toolbar[data-presentation="content"] .bl-top-toolbar-title-text {
+  display: contents;
+}
+.bl-top-toolbar[data-presentation="content"]::before {
+  display: none;
+}
 .bl-top-toolbar:not(
   [data-presentation="bar"],
   [data-presentation="navigation"],

@@ -211,7 +211,8 @@ export const ENUMS = {
   "topToolbarPresentation": [
     "floating",
     "bar",
-    "navigation"
+    "navigation",
+    "content"
   ],
   "settingsPresentation": [
     "bar",

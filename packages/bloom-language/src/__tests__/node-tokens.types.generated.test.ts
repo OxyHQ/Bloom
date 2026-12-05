@@ -86,7 +86,7 @@ type S = {
   "ringExtra": "none";
   "condition": "sm" | "md" | "lg" | "xl" | "2xl" | "dark" | "hovered" | "focused" | "pressed" | "disabled" | "web" | "native" | "ios" | "android";
   "overlayAlignment": "center" | "top" | "bottom" | "leading" | "trailing" | "top-leading" | "top-trailing" | "bottom-leading" | "bottom-trailing";
-  "topToolbarPresentation": "floating" | "bar" | "navigation";
+  "topToolbarPresentation": "floating" | "bar" | "navigation" | "content";
   "settingsPresentation": "bar" | "floating";
   "topToolbarTone": "default" | "onImage";
   "scrimFalloff": "smooth" | "linear";

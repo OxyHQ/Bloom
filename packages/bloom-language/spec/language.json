@@ -569,7 +569,7 @@
       "bottom-leading",
       "bottom-trailing"
     ],
-    "topToolbarPresentation": ["floating", "bar", "navigation"],
+    "topToolbarPresentation": ["floating", "bar", "navigation", "content"],
     "settingsPresentation": ["bar", "floating"],
     "topToolbarTone": ["default", "onImage"],
     "scrimFalloff": ["smooth", "linear"],
