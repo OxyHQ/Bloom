@@ -10,7 +10,11 @@ const pointer = (type: string, pointerType = 'mouse') => {
 test('onHover tells a mouse entering and leaving, and the keyboard focus going in and out', () => {
   const log: string[] = [];
   const inner = Button(Text('More'));
-  const row = m$onHover(VStack(inner), () => log.push('in'), () => log.push('out'));
+  const row = m$onHover(
+    VStack(inner),
+    () => log.push('in'),
+    () => log.push('out'),
+  );
   document.body.append(row);
   row.dispatchEvent(pointer('pointerenter'));
   row.dispatchEvent(pointer('pointerleave'));
@@ -42,11 +46,17 @@ test('a child that grows marks itself, so the row that holds it can fill its col
   expect(m$flex(HStack(), '1').hasAttribute('data-grows')).toBe(true);
   expect(m$flex(HStack(), 0).hasAttribute('data-grows')).toBe(false);
   expect(m$grow(HStack()).hasAttribute('data-grows')).toBe(true);
-  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes.css'), 'utf8') as string;
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
   expect(css).toContain('.bl-v > .bl-h:has(> [style*="flex-grow"], > [data-grows])');
 });
 
 test('a stack that grows also shrinks, so a fraction-capped bubble is a fraction of the room there is', () => {
-  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes.css'), 'utf8') as string;
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
   expect(css).toMatch(/:is\(\.bl-v, \.bl-h\)\[data-grows\] \{\s*flex-shrink: 1;/);
 });

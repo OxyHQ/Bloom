@@ -140,7 +140,11 @@ function routeAtPattern(
       continue;
     }
     const [, before = '', label = '', after = ''] = slot;
-    if (!raw.startsWith(before) || !raw.endsWith(after) || raw.length <= before.length + after.length)
+    if (
+      !raw.startsWith(before) ||
+      !raw.endsWith(after) ||
+      raw.length <= before.length + after.length
+    )
       return undefined;
     const type = params.find((p) => p.label === label)?.type ?? 'String';
     route[label] = parameter(type, raw.slice(before.length, raw.length - after.length));

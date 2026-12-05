@@ -210,12 +210,14 @@ test('an overlay placement set on the content holds when `.underlay` wrapped the
   expect(screen.dataset.topToolbarPlacement).toBe('overlay');
 });
 
-test('`.scrollEdge(.softToolbar)` fades the content over the 56px above each toolbar, on the soft edge\'s 17-stop smoothstep, for any pointer', () => {
+test("`.scrollEdge(.softToolbar)` fades the content over the 56px above each toolbar, on the soft edge's 17-stop smoothstep, for any pointer", () => {
   const css = require('node:fs').readFileSync(
     require('node:path').join(__dirname, '../nodes.css'),
     'utf8',
   ) as string;
-  const top = css.slice(css.indexOf('[data-scroll-edge="softToolbar"]\n  )\n  > .bl-top-toolbar-viewport {'));
+  const top = css.slice(
+    css.indexOf('[data-scroll-edge="softToolbar"]\n  )\n  > .bl-top-toolbar-viewport {'),
+  );
   const topBlock = top.slice(0, top.indexOf('\n}\n'));
   expect(topBlock).toContain('--bl-soft-from: max(0px, calc(var(--bl-reading-top, 0px) - 56px))');
   const stops = [...topBlock.matchAll(/rgba\(0, 0, 0, ([0-9.]+)\) /g)].map((m) => Number(m[1]));
@@ -224,16 +226,23 @@ test('`.scrollEdge(.softToolbar)` fades the content over the 56px above each too
   expect(stops[16]).toBe(1);
   expect(stops[8]).toBeCloseTo(0.5, 3);
   expect(stops[4]).toBeCloseTo(3 * 0.25 ** 2 - 2 * 0.25 ** 3, 3);
-  expect(css).toMatch(/data-bottom-toolbar-scroll-edge="softToolbar"\]\s*> \.bl-bottom-toolbar-viewport \{\s*--bl-soft-from: max\(0px, calc\(var\(--bl-reading-bottom/);
+  expect(css).toMatch(
+    /data-bottom-toolbar-scroll-edge="softToolbar"\]\s*> \.bl-bottom-toolbar-viewport \{\s*--bl-soft-from: max\(0px, calc\(var\(--bl-reading-bottom/,
+  );
   // Not under a media query: a docked sidebar on a desktop fades too. No blur under it, and the list clears each bar.
-  expect(css.indexOf('--bl-soft-from')).toBeGreaterThan(css.lastIndexOf('@media (pointer: fine) {'));
+  expect(css.indexOf('--bl-soft-from')).toBeGreaterThan(
+    css.lastIndexOf('@media (pointer: fine) {'),
+  );
   expect(css).toContain('[data-scroll-edge="softToolbar"]\n)::before');
   expect(css).toContain('padding-block-start: var(--bl-reading-top, 0px)');
   expect(css).toContain('padding-block-end: var(--bl-reading-bottom, 0px)');
 });
 
 test('a title that is a button takes the pointer back from the toolbar strip that lets it through', () => {
-  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes.css'), 'utf8') as string;
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
   expect(css).toMatch(/\.bl-top-toolbar \{[^}]*pointer-events: none/);
   expect(css).toMatch(/\.bl-top-toolbar-title-action \{\s*pointer-events: auto;/);
 });

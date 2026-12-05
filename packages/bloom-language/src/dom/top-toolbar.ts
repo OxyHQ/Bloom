@@ -171,7 +171,10 @@ export function attachTopToolbar(node: Node, value: Child | true): BloomElement 
   // The placement is set on the content (`.topToolbarPlacement(.overlay)`), which a later modifier may have wrapped (`.underlay(…)` puts
   // the content in a box of its own): look through the wrapper, or the content would start under the toolbar's row instead of under it.
   if (node instanceof HTMLElement) {
-    const content = (node as BloomElement).$control instanceof HTMLElement ? (node as BloomElement).$control! : node;
+    const content =
+      (node as BloomElement).$control instanceof HTMLElement
+        ? (node as BloomElement).$control!
+        : node;
     const placement =
       node.dataset.topToolbarPlacement ?? (content as HTMLElement).dataset.topToolbarPlacement;
     if (placement) host.dataset.topToolbarPlacement = placement;

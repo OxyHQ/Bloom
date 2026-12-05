@@ -1096,7 +1096,8 @@
 /* With no toolbar, or one floating over the content, the viewport is the whole screen. */
 .bl-top-toolbar-screen:not(:has(> .bl-top-toolbar)) > .bl-top-toolbar-viewport,
 .bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] > .bl-top-toolbar-viewport,
-.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"]) > .bl-top-toolbar-viewport {
+.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+  > .bl-top-toolbar-viewport {
   grid-row: 1 / -1;
 }
 .bl-bottom-bar,
@@ -3017,15 +3018,21 @@ body:has(> #root > .bl-chat-shell) {
   > :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) {
   min-height: 56px;
 }
-.bl-top-toolbar[data-title-align="center"] .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search)) > .bl-top-toolbar-leading {
+.bl-top-toolbar[data-title-align="center"]
+  .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
+  > .bl-top-toolbar-leading {
   grid-column: 1;
   justify-self: start;
 }
-.bl-top-toolbar[data-title-align="center"] .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search)) > .bl-top-toolbar-trailing {
+.bl-top-toolbar[data-title-align="center"]
+  .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
+  > .bl-top-toolbar-trailing {
   grid-column: 3;
   justify-self: end;
 }
-.bl-top-toolbar[data-title-align="center"] .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search)) > .bl-top-toolbar-title {
+.bl-top-toolbar[data-title-align="center"]
+  .bl-top-toolbar-row:not(:has(> .bl-top-toolbar-search))
+  > .bl-top-toolbar-title {
   grid-column: 2;
   justify-self: center;
   min-height: 56px;
@@ -4192,57 +4199,83 @@ body:has(> #root > .bl-chat-shell) {
    from the window's edge to there, whole at the foot, on the same 17-stop smoothstep as `.soft`, and it holds for a fine pointer as for a touch
    (it follows the toolbar, not the safe area), so a docked sidebar fades under its header and its footer. The toolbar paints no fill, line or
    blur; the list starts and ends clear of it (its padding is the toolbar's height). The bottom is the top mirrored, from the bottom toolbar's top. */
-.bl-top-toolbar-screen.bl-top-toolbar-screen:has(
-    > .bl-top-toolbar[data-scroll-edge="softToolbar"]
-  )
+.bl-top-toolbar-screen.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
   > .bl-top-toolbar-viewport {
   --bl-soft-from: max(0px, calc(var(--bl-reading-top, 0px) - 56px));
   --bl-soft-to: var(--bl-reading-top, 0px);
   --bl-foreground-top-mask: linear-gradient(
-      to bottom,
-      rgba(0, 0, 0, 0) var(--bl-soft-from),
-      rgba(0, 0, 0, 0.0112) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.0625),
-      rgba(0, 0, 0, 0.043) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.125),
-      rgba(0, 0, 0, 0.0923) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.1875),
-      rgba(0, 0, 0, 0.1562) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.25),
-      rgba(0, 0, 0, 0.2319) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.3125),
-      rgba(0, 0, 0, 0.3164) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.375),
-      rgba(0, 0, 0, 0.4067) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.4375),
-      rgba(0, 0, 0, 0.5) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5),
-      rgba(0, 0, 0, 0.5933) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5625),
-      rgba(0, 0, 0, 0.6836) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.625),
-      rgba(0, 0, 0, 0.7681) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.6875),
-      rgba(0, 0, 0, 0.8438) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.75),
-      rgba(0, 0, 0, 0.9077) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.8125),
-      rgba(0, 0, 0, 0.957) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.875),
-      rgba(0, 0, 0, 0.9888) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.9375),
-      rgba(0, 0, 0, 1) var(--bl-soft-to)
-    );
+    to bottom,
+    rgba(0, 0, 0, 0) var(--bl-soft-from),
+    rgba(0, 0, 0, 0.0112)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.0625),
+    rgba(0, 0, 0, 0.043)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.125),
+    rgba(0, 0, 0, 0.0923)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.1875),
+    rgba(0, 0, 0, 0.1562)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.25),
+    rgba(0, 0, 0, 0.2319)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.3125),
+    rgba(0, 0, 0, 0.3164)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.375),
+    rgba(0, 0, 0, 0.4067)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.4375),
+    rgba(0, 0, 0, 0.5) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5),
+    rgba(0, 0, 0, 0.5933)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5625),
+    rgba(0, 0, 0, 0.6836)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.625),
+    rgba(0, 0, 0, 0.7681)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.6875),
+    rgba(0, 0, 0, 0.8438)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.75),
+    rgba(0, 0, 0, 0.9077)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.8125),
+    rgba(0, 0, 0, 0.957)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.875),
+    rgba(0, 0, 0, 0.9888)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.9375),
+    rgba(0, 0, 0, 1) var(--bl-soft-to)
+  );
 }
 .bl-bottom-toolbar-screen.bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"]
   > .bl-bottom-toolbar-viewport {
   --bl-soft-from: max(0px, calc(var(--bl-reading-bottom, 0px) - 56px));
   --bl-soft-to: var(--bl-reading-bottom, 0px);
   --bl-foreground-bottom-mask: linear-gradient(
-      to top,
-      rgba(0, 0, 0, 0) var(--bl-soft-from),
-      rgba(0, 0, 0, 0.0112) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.0625),
-      rgba(0, 0, 0, 0.043) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.125),
-      rgba(0, 0, 0, 0.0923) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.1875),
-      rgba(0, 0, 0, 0.1562) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.25),
-      rgba(0, 0, 0, 0.2319) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.3125),
-      rgba(0, 0, 0, 0.3164) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.375),
-      rgba(0, 0, 0, 0.4067) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.4375),
-      rgba(0, 0, 0, 0.5) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5),
-      rgba(0, 0, 0, 0.5933) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5625),
-      rgba(0, 0, 0, 0.6836) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.625),
-      rgba(0, 0, 0, 0.7681) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.6875),
-      rgba(0, 0, 0, 0.8438) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.75),
-      rgba(0, 0, 0, 0.9077) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.8125),
-      rgba(0, 0, 0, 0.957) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.875),
-      rgba(0, 0, 0, 0.9888) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.9375),
-      rgba(0, 0, 0, 1) var(--bl-soft-to)
-    );
+    to top,
+    rgba(0, 0, 0, 0) var(--bl-soft-from),
+    rgba(0, 0, 0, 0.0112)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.0625),
+    rgba(0, 0, 0, 0.043)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.125),
+    rgba(0, 0, 0, 0.0923)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.1875),
+    rgba(0, 0, 0, 0.1562)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.25),
+    rgba(0, 0, 0, 0.2319)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.3125),
+    rgba(0, 0, 0, 0.3164)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.375),
+    rgba(0, 0, 0, 0.4067)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.4375),
+    rgba(0, 0, 0, 0.5) calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5),
+    rgba(0, 0, 0, 0.5933)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.5625),
+    rgba(0, 0, 0, 0.6836)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.625),
+    rgba(0, 0, 0, 0.7681)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.6875),
+    rgba(0, 0, 0, 0.8438)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.75),
+    rgba(0, 0, 0, 0.9077)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.8125),
+    rgba(0, 0, 0, 0.957)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.875),
+    rgba(0, 0, 0, 0.9888)
+      calc(var(--bl-soft-from) + (var(--bl-soft-to) - var(--bl-soft-from)) * 0.9375),
+    rgba(0, 0, 0, 1) var(--bl-soft-to)
+  );
 }
 .bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
   > .bl-top-toolbar-viewport
@@ -4572,7 +4605,9 @@ body:has(> #root > .bl-chat-shell) {
 
 /*needs:bl-empty-view*/
 /* EmptyView: nothing. */
-.bl-empty-view { display: none !important }
+.bl-empty-view {
+  display: none !important;
+}
 /*end*/
 
 /* A screen whose body is a ZStack (a thread with something laid over it) is the screen's size, not its content's: the stack is one cell of the

@@ -154,7 +154,8 @@ describe('VirtualList', () => {
       const list = host.querySelector('.bl-vlist') as HTMLElement;
       expect(list.querySelector('.bl-vlist-end')).not.toBeNull();
       const reads = jest.spyOn(list, 'scrollHeight', 'get');
-      const say = (isIntersecting: boolean) => seen[0]?.([{ isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
+      const say = (isIntersecting: boolean) =>
+        seen[0]?.([{ isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
       say(false);
       list.dispatchEvent(new Event('scroll'));
       expect(more).not.toHaveBeenCalled();

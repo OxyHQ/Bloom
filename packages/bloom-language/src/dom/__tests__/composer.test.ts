@@ -204,7 +204,6 @@ it('derives the outside disc from the control and the capsule inset', () => {
   expect(controlEdge).toBe(controlSize);
 });
 
-
 it('stays open while a menu of its own holds the focus, hands its openness to the composer that replaces it, and folds on Escape', async () => {
   const tick = () => new Promise((resolve) => setTimeout(resolve, 80));
   const [draft, write] = $signal('');

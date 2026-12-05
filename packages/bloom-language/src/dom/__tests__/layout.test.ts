@@ -2,9 +2,12 @@
 import { TypingBubble } from '../index';
 
 const css = () =>
-  require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes.css'), 'utf8') as string;
+  require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
 
-test('a code block or a table scrolls in its own box and takes no part in its container\'s width', () => {
+test("a code block or a table scrolls in its own box and takes no part in its container's width", () => {
   const rule = css().match(/\.bl-md-codescroll,\s*\.bl-md-tablescroll \{([^}]*)\}/)?.[1] ?? '';
   expect(rule).toContain('overflow-x: auto');
   expect(rule).toContain('contain: inline-size');
@@ -14,7 +17,7 @@ test('a code block or a table scrolls in its own box and takes no part in its co
   expect(css()).toMatch(/\.bl-md img \{\s*max-width: 100%;/);
 });
 
-test('the typing bubble is a pill inside its node, so the node\'s padding is room around it', () => {
+test("the typing bubble is a pill inside its node, so the node's padding is room around it", () => {
   const node = TypingBubble('Typing');
   expect(node.firstElementChild?.className).toBe('bl-typing-pill');
   expect(node.querySelectorAll('.bl-typing-pill > .bl-typing-dot')).toHaveLength(3);

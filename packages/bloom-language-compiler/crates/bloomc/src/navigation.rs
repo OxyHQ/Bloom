@@ -392,11 +392,8 @@ pub fn dom_table(table: &Table) -> String {
         .collect();
     let paths: Vec<(String, Value)> =
         table.cases.iter().filter_map(|c| c.path.as_ref().map(|p| (c.name.clone(), text(p)))).collect();
-    let mut fields = vec![
-        ("root", text(&table.root)),
-        ("routes", Value::Object(routes)),
-        ("tabs", Value::Array(tabs)),
-    ];
+    let mut fields =
+        vec![("root", text(&table.root)), ("routes", Value::Object(routes)), ("tabs", Value::Array(tabs))];
     if !paths.is_empty() {
         fields.push(("paths", Value::Object(paths.into_iter().collect())));
     }
