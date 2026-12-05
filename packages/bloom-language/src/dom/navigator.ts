@@ -183,6 +183,10 @@ export function navigationRoot<R>(
     current = previous;
   });
   const host: BloomElement = el('div', 'bl-navigation-stack');
+  // Whether the screen in front takes the tab bar's place (`.replacesBottomBar()`): the bar steps aside while it is.
+  const [replaced, setReplaced] = $signal(false);
+  const replacing = (screen: Node) =>
+    setReplaced(screen instanceof HTMLElement && screen.hasAttribute('data-replaces-bottom-bar'));
   // What changes the screen: the front route and how deep it is.
   const key = $derive(() => `${stack().length}:${JSON.stringify(stack()[stack().length - 1])}`);
   const screens = el('div', 'bl-navigation-screens');
@@ -195,6 +199,7 @@ export function navigationRoot<R>(
         const front = routes[routes.length - 1]!;
         const screen = destination((plainRoutes() ? front.kind : front) as R);
         if (routes.length > 1) giveBack(screen);
+        replacing(screen);
         return screen;
       });
     }),
@@ -204,7 +209,7 @@ export function navigationRoot<R>(
     const bar = tabBar(tabs, action);
     host.classList.add('bl-navigation-tabs');
     effect(() => {
-      bar.hidden = stack().length > 1;
+      bar.hidden = stack().length > 1 || replaced();
     });
     host.appendChild(bar);
   }
@@ -245,6 +250,6 @@ function tabBar(tabs: readonly TabValue[], action: TabValue | undefined): BloomE
 function giveBack(screen: Node): void {
   if (!(screen instanceof HTMLElement) || !screen.classList.contains('bl-top-toolbar-screen')) return;
   const toolbar = screen.querySelector<BloomElement>(':scope > .bl-top-toolbar');
-  if (!toolbar || toolbar.querySelector('.bl-top-toolbar-back')) return;
+  if (!toolbar || toolbar.querySelector('.bl-top-toolbar-back') || screen.hasAttribute('data-no-back')) return;
   (toolbar.$own?.onBack as ((action: () => void) => void) | undefined)?.(navigationBack);
 }

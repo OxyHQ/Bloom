@@ -4233,7 +4233,7 @@ impl<'o> Checker<'o> {
                 surface.members.iter().any(|m| {
                     m.visibility == Visibility::Public
                         && !m.modifiers.is_static
-                        && matches!(m.kind, TypeMemberKind::Func(_))
+                        && matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name != "init")
                 })
             });
             if let (Some(first), false) = (forwarded_refs(v).first(), has_funcs)
@@ -4276,6 +4276,10 @@ impl<'o> Checker<'o> {
                 continue;
             }
             let TypeMemberKind::Func(f) = &member.kind else { continue };
+            // A view's own `init` makes it; it is no function a caller's ref can reach.
+            if f.name.name == "init" {
+                continue;
+            }
             let ty = self.fn_signature(f);
             fields.push(FieldDef {
                 name: f.name.name.clone(),

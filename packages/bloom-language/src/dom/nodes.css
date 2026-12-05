@@ -1533,3 +1533,11 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-camera-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
 .bl-camera-mirrored { transform: scaleX(-1) }
 /*end*/
+
+/* The title's visual and its layout (`.titleVisual`, `.titleLayout(.stacked)`, `.titleAppearance(.capsule)`): a capsule is the visual
+   and the title on one pill. */
+.bl-top-toolbar-title { display: flex; align-items: center; gap: 8px; min-width: 0 }
+.bl-top-toolbar[data-title-layout="stacked"] .bl-top-toolbar-title { flex-direction: column; gap: 2px }
+.bl-top-toolbar-visual { display: flex; align-items: center; justify-content: center; flex: none }
+.bl-top-toolbar[data-title-appearance="capsule"] .bl-top-toolbar-title { background: var(--muted); border-radius: 9999px; padding: 6px 14px }
+.bl-top-toolbar[data-title-appearance="capsule"][data-title-layout="stacked"] .bl-top-toolbar-title { border-radius: 24px }

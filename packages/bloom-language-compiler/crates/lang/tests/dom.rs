@@ -1430,3 +1430,12 @@ fn the_camera_and_a_bleeding_sheet_are_drawn() {
         assert!(out.code.contains(part), "no `{part}` in:\n{}", out.code);
     }
 }
+
+/// A view's own `init` is not a handle (a caller's ref reaches `public func`s, and `init` is how the view is made): it draws.
+#[test]
+fn a_view_with_an_explicit_init_is_drawn() {
+    let source = "public struct MenuButton: View {\n  public init() {}\n  public var body: some View { Button(Text(\"Menu\")) }\n}\n";
+    let root = package("explicit_init", &[("Package.bloom", MANIFEST), ("Sources/Settings/MenuButton.bloom", source)]);
+    let out = build(&root, "Sources/Settings/MenuButton.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+}

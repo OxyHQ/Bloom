@@ -744,6 +744,42 @@ export function m$safeAreaPadding<N extends Node>(node: N, edge: Value<string> =
   return e;
 }
 
+/**
+ * `.tabBarStyle(.bare)` on a `NavigationStack(tabs:)`: the tab bar's look (`bare`: no capsule and no labels, a plate on the tab in
+ * front; the glass capsule otherwise), the bar's own `style`.
+ */
+export function m$tabBarStyle(node: Node, style: Value<string>): BloomElement {
+  const e = element(node);
+  const bar = e.querySelector<BloomElement>('.bl-bottom-bar');
+  if (bar) ownCall(bar, 'style', [style]);
+  return e;
+}
+
+/** `.replacesBottomBar()`: while the screen is in front, its bottom toolbar takes the place of the app's tab bar. */
+export function m$replacesBottomBar(node: Node, on: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bind(on, (replaces) => e.toggleAttribute('data-replaces-bottom-bar', !!replaces));
+  return e;
+}
+
+/** `.navigationBarBackButtonHidden()`: a pushed screen draws no Back of its own. */
+export function m$navigationBarBackButtonHidden(node: Node, hidden: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bind(hidden, (on) => e.toggleAttribute('data-no-back', !!on));
+  return e;
+}
+
+/** `.offset(x: "2xs", y: "2xs")`: the view drawn displaced from where it is laid out, its place in the flow kept. */
+export function m$offset(node: Node, by: Value<{ x?: string | number; y?: string | number }>): BloomElement {
+  const e = element(node);
+  bind(by, (o) => {
+    const x = o?.x === undefined ? '0px' : space(o.x);
+    const y = o?.y === undefined ? '0px' : space(o.y);
+    e.style.transform = `translate(${x}, ${y})`;
+  });
+  return e;
+}
+
 /** `.haptics(enabled)`: the web has no haptic to turn off, so the view is the node, and nothing is drawn for it. */
 export function m$haptics<N extends Node>(node: N, _enabled: unknown): N {
   return node;
@@ -789,6 +825,10 @@ function ownModifier(name: string) {
   };
 }
 
+export const m$titleReveal = /* @__PURE__ */ ownModifier('titleReveal');
+export const m$titleLayout = /* @__PURE__ */ ownModifier('titleLayout');
+export const m$titleAppearance = /* @__PURE__ */ ownModifier('titleAppearance');
+export const m$titleVisual = /* @__PURE__ */ ownModifier('titleVisual');
 export const m$title = /* @__PURE__ */ topToolbarModifier('title');
 export const m$description = /* @__PURE__ */ ownModifier('description');
 export const m$descriptionLines = /* @__PURE__ */ ownModifier('descriptionLines');

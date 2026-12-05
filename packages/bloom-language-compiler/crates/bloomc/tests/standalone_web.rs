@@ -304,3 +304,45 @@ fn the_dom_build_draws_the_display_and_chat_nodes_and_ships_only_their_rules() {
     assert!(!app.join("node_modules").exists());
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// A package on disk the app depends on is built with it, and its files see the standard library and BloomUI's nodes as the app's own
+/// do (`Codable`, `VStack` with its labels), using the app's copy of the library: nothing is written into the
+/// dependency.
+#[test]
+fn a_dom_build_gives_a_dependency_on_disk_the_standard_library_and_the_nodes() {
+    let dir = std::env::temp_dir().join(format!("bloom-dom-dependency-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("Kit/Sources/KitViews")).unwrap();
+    fs::write(
+        dir.join("Kit/Package.bloom"),
+        "let package = Package(\n  name: \"Kit\",\n  platforms: [.web],\n  targets: [\n    .module(\"KitViews\"),\n  ]\n)\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("Kit/Sources/KitViews/Tile.bloom"),
+        "public struct Row: Codable, Identifiable {\n  public let id: String\n  public let text: String\n}\n\npublic struct Tile: View {\n  let row: Row\n  public var body: some View {\n    VStack(alignment: .leading, spacing: .sm) {\n      Text(row.text)\n    }\n  }\n}\n",
+    )
+    .unwrap();
+    let new = bloom(&dir, &["new", "Shelf"]);
+    assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
+    let app = dir.join("Shelf");
+    fs::remove_dir_all(app.join("Tests")).ok();
+    let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
+    let kept: Vec<&str> = manifest.lines().filter(|l| !l.contains(".tests(")).collect();
+    let manifest = kept
+        .join("\n")
+        .replace(".package(\"Bloom\", from: \"24.5.0\"),", ".package(\"Bloom\", from: \"24.5.0\"),\n    .package(\"Kit\", path: \"../Kit\"),")
+        .replace(".app(\"Shelf\", dependencies: [\"ShelfKit\"])", ".app(\"Shelf\", dependencies: [\"ShelfKit\", \"Kit\"])");
+    fs::write(app.join("Package.bloom"), manifest + "\n").unwrap();
+    fs::write(
+        app.join("Sources/Shelf/App.bloom"),
+        "import KitViews\n\npublic struct App: View {\n  public var body: some View {\n    Tile(row: Row(id: \"1\", text: \"on the shelf\"))\n  }\n}\n",
+    )
+    .unwrap();
+    let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
+    assert!(build.status.success(), "{}{}", String::from_utf8_lossy(&build.stdout), String::from_utf8_lossy(&build.stderr));
+    let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
+    assert!(js.contains("on the shelf"), "the dependency's view is not in the page");
+    assert!(!dir.join("Kit/.bloom/std").exists(), "the dependency was given a copy of the standard library");
+    fs::remove_dir_all(dir).unwrap();
+}

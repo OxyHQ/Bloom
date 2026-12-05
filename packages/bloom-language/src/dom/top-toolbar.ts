@@ -43,6 +43,17 @@ export function TopToolbar(title?: Child): BloomElement {
       bind(v, (value) => {
         topToolbar.dataset.titleDisplay = value;
       }),
+    // The title's own parts (`.titleVisual { … }` over or beside its text, `.titleLayout`, `.titleAppearance`): data the rules of
+    // `nodes.css` draw (a capsule is the title and its visual on one pill).
+    titleReveal: (v: Value<string>) => bind(v, (value) => (topToolbar.dataset.titleReveal = value)),
+    titleLayout: (v: Value<string>) => bind(v, (value) => (topToolbar.dataset.titleLayout = value)),
+    titleAppearance: (v: Value<string>) =>
+      bind(v, (value) => (topToolbar.dataset.titleAppearance = value)),
+    titleVisual: (...views: Child[]) => {
+      const visual = el('div', 'bl-top-toolbar-visual');
+      insert(visual, views);
+      heading.prepend(visual);
+    },
     // Web top toolbars already live in their page.
     inPage: () => {},
     presentation: (v: Value<string>) =>
