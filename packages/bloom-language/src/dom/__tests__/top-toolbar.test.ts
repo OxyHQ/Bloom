@@ -113,3 +113,20 @@ test("a collapsed search's toggle glyph has a size where no action sets one", ()
   expect(rule).toContain('width: var(--bl-tf-glyph, var(--bl-tf-icon-size))');
   expect(rule).toContain('height: var(--bl-tf-glyph, var(--bl-tf-icon-size))');
 });
+
+test('the soft scroll edge is a smoothstep in the safe areas, on a touch window only', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes.css'), 'utf8') as string;
+  const touch = css.slice(css.indexOf('@media (pointer: coarse) {\n  .bl-top-toolbar-screen.bl-top-toolbar-screen:has'));
+  const stops = [...touch.slice(0, touch.indexOf('}\n  .bl-bottom-toolbar-screen')).matchAll(/rgba\(0, 0, 0, ([0-9.]+)\) /g)].map((m) => Number(m[1]));
+  // 17 stops, clear at the edge and whole at the end, no slope at either (a smoothstep: 3t² − 2t³).
+  expect(stops).toHaveLength(17);
+  expect(stops[0]).toBe(0);
+  expect(stops[16]).toBe(1);
+  expect(stops[8]).toBeCloseTo(0.5, 3);
+  expect(stops[4]).toBeCloseTo(3 * 0.25 ** 2 - 2 * 0.25 ** 3, 3);
+  expect(stops[1]! - stops[0]!).toBeLessThan(0.02);
+  expect(touch).toContain('env(safe-area-inset-top, 0px) + 40px');
+  expect(touch).toContain('env(safe-area-inset-bottom, 0px) + 40px');
+  // A desktop window, with no safe area, has no mask.
+  expect(css).toMatch(/@media \(pointer: fine\) \{[^@]*data-scroll-edge="soft"[^@]*linear-gradient\(#000, #000\)/);
+});
