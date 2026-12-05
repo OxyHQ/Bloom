@@ -228,6 +228,22 @@ it in a box of the whole window around its own padded body. Checked on an emulat
 offline banner covers the band): a pixel row of a screenshot under the status bar and the cutout is the underlay's colour, in an app
 with no stack (`host-nodes-device.mjs`) and in a stack's page (`tab-bar-device.mjs`).
 
+### The content clipped at the status bar and the cutout (2026-12-05)
+
+The Pixel showed the chat's rows cut dead at the cutout's inset (172 px) with nothing behind the status bar, although the page
+colour had reached under it. The thread declares its top toolbar (`.topToolbarPlacement(.overlay)`, `.scrollEdge(.none)`,
+`.topToolbar(…)`) and the screen puts the composer around it with `.bottomToolbar(…)`: two nested `ScreenChrome`s. The inner one
+declared "draw behind the status bar" (`LocalScreenEdge`, which lifts the stack's `Screen` padding), but the outer one, with no top
+toolbar of its own, padded the status bar's and the cutout's room itself (`windowInsetsPadding(safeTop)`), so the inner content
+lived inside that padding and was clipped by it. The outer chrome now leaves the inset to a screen within it that draws behind
+(`withinDrawsBehind`, read from the same `edge` state, so it follows when the inner chrome leaves). The test that missed it had
+both toolbars on one view: `tests/chrome-behind` has a `nested` route (the top toolbar on a view within the one that holds the
+composer) and `chrome-behind-device.mjs` checks, with the tall cutout overlay, that rows show in the cutout's whole strip
+(`DisplayCutout{insets=…}` from `dumpsys window`), on the stack's root, a pushed screen and the nested one. Without the
+change, `nested` fails both the status-bar and the cutout checks; with it all 17 pass. Gemies' own chat (the same shape) was built
+and seen on the emulator before and after: before, the first bubble is cut at y=132 (the inset); after, bubbles scroll to the
+window's top edge. The first row at rest still starts below the toolbar (the scroll's content padding is unchanged).
+
 ### The gap between the composer and the keyboard (2026-12-05)
 
 `.bottomToolbar(view, { placement: "overlay", keyboard: "follow", keyboardGap: 8 })`: a bar that follows the keyboard keeps

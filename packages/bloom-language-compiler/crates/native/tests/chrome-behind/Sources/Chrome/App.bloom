@@ -1,11 +1,14 @@
 // A screen whose chrome floats over its content: a transparent top toolbar and a composer in the bottom toolbar,
 // the rows scrolling behind both and behind the system bars. `behind` asks for no scroll edge (the content shows
 // through the status bar and the toolbar); `veil` keeps Bloom's scroll edge (the page's colour over the status bar,
-// fading across the toolbar's row). `pushed` is a screen over the stack's root.
+// fading across the toolbar's row). `pushed` is a screen over the stack's root. `nested` has its top toolbar on a view
+// within the one that holds the bottom toolbar (a thread inside a composer's screen, as the chat is): the content still
+// passes behind the status bar and the display cutout.
 public enum Route: Routable {
   case behind
   case veil
   case pushed
+  case nested
 }
 
 public struct App: View {
@@ -15,6 +18,7 @@ public struct App: View {
       case .behind: Feed(canPush: true).title("Behind").scrollEdge(.none)
       case .veil: Feed(canPush: false).title("Veil")
       case .pushed: Feed(canPush: false).title("Pushed").scrollEdge(.none)
+      case .nested: Nested()
       }
     }
   }
@@ -36,5 +40,29 @@ struct Feed: View {
       }
     }
     .bottomToolbar(ChatComposer($draft, { onSend: send }), { placement: "overlay", scrollEdge: "none" })
+  }
+}
+
+struct NestedThread: View {
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .sm) {
+        ForEach(Array(0..<40), id: \.self) { i in
+          Text("Row \(i)").padding(.md).frame(maxWidth: .full).background(.primary)
+        }
+      }
+    }
+    .topToolbarPlacement(.overlay)
+    .scrollEdge(.none)
+    .topToolbar(TopToolbar("Nested"))
+  }
+}
+
+struct Nested: View {
+  @State private var draft = ""
+  func send(_ text: String) { draft = "" }
+  var body: some View {
+    NestedThread()
+      .bottomToolbar(ChatComposer($draft, { onSend: send }), { placement: "overlay", scrollEdge: "none" })
   }
 }

@@ -46,6 +46,8 @@ const frame = (type) => {
 };
 const status = frame('statusBars');
 const nav = frame('navigationBars');
+// The top inset of the display cutout (0 without one): `cmd overlay enable com.android.internal.display.cutout.emulation.tall` makes it tall.
+const cutoutTop = Number(windowText().match(/DisplayCutout\{insets=Rect\(\d+, (\d+) - \d+, \d+\)/)?.[1] ?? 0);
 const pixel = (image, x, y) => {
   const k = (y * image.width + x) * 4;
   return [image.data[k], image.data[k + 1], image.data[k + 2]];
@@ -72,13 +74,15 @@ const scroll = async (swipes, to, ms = 100) => {
   await sleep(1200);
 };
 
-for (const route of ['behind', 'pushed']) {
+for (const route of ['behind', 'pushed', 'nested']) {
   await open(route);
   await scroll(1, 900, 900);
   const midPng = execFileSync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], { maxBuffer: 1 << 28 });
   writeFileSync(join(dir, `${route}-mid.png`), midPng);
   const mid = decode(midPng);
   check(rows(mid, 0, status.bottom) > 0, `${route}: rows pass behind the status bar`);
+  // The display cutout's inset can be taller than the status bar: rows show in all of it, none clipped at its edge.
+  check(rows(mid, 0, Math.max(cutoutTop, status.bottom)) >= Math.max(cutoutTop, status.bottom) * 0.5, `${route}: rows fill the cutout's strip (0..${cutoutTop})`);
   check(rows(mid, status.bottom, status.bottom + 120) > 0, `${route}: rows pass behind the transparent top toolbar`);
   check(rows(mid, nav.top, nav.bottom) > 0, `${route}: rows pass behind the navigation bar's strip`);
   await scroll(6, 100);

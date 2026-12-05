@@ -916,7 +916,10 @@ private fun ScreenChromeBody(
     onDispose { if (behindStatus) edge?.value = false }
   }
   // A screen within one that already draws under the status bar (its first rows are inset by it) leaves it alone.
-  val screen = if (ownScreen || behindStatus || outer.status > 0.dp) filled else filled.windowInsetsPadding(safeTop)
+  // A chrome with no top toolbar of its own (a bottom toolbar around a thread) leaves the status bar to the screen within it
+  // that declares one: that screen's content runs under the bar, and padding it here would clip the content at the inset.
+  val withinDrawsBehind = topToolbar == null && edge?.value == true
+  val screen = if (ownScreen || behindStatus || withinDrawsBehind || outer.status > 0.dp) filled else filled.windowInsetsPadding(safeTop)
   if ((topToolbar == null && bottomToolbar == null) || ownScreen) {
     Box(screen.fillMaxSize()) {
       content()
