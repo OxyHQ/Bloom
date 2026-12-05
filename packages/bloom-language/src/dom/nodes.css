@@ -1,7 +1,7 @@
 /* Bloom's control scale (docs/control-sizing.mdx): `xs` 24, `sm` 32, `md` 36, `lg` 44. Floating chrome (a toolbar's circles and search, a glass button) is `md`
    under a fine pointer and `lg` under touch, whatever its chain says, so a bar's controls are one height. A button's own sizes are the generated
    `.bl-button-<size>` rules, which come from the same scale. */
-:root {
+:where(:root) {
   --bl-control-xs: 24px;
   --bl-control-sm: 32px;
   --bl-control-md: 36px;
@@ -9,7 +9,7 @@
   --bl-control-floating: var(--bl-control-md);
 }
 @media (pointer: coarse) {
-  :root {
+  :where(:root) {
     --bl-control-floating: var(--bl-control-lg);
   }
 }
