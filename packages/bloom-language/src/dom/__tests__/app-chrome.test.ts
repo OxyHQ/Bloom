@@ -9,6 +9,7 @@ import {
   installRoutes,
   m$navigationBarBackButtonHidden,
   m$offset,
+  m$frame,
   m$lines,
   m$onBack,
   m$replacesBottomBar,
@@ -164,6 +165,42 @@ describe('a title action', () => {
     title.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
     title.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
     expect(pressed).toHaveBeenCalledTimes(2);
+    dispose();
+  });
+});
+
+describe('a fractional bound', () => {
+  const frame = (f: Record<string, string>) => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount((() => m$frame(Text('a message'), f as never)) as never, host);
+    const e = host.firstElementChild as HTMLElement;
+    return { e, dispose };
+  };
+
+  it('hugs the content up to its share of the parent: max-width as a percentage and fit-content, not the stretching flexible frame', () => {
+    for (const bound of ['4/5', '80%']) {
+      const { e, dispose } = frame({ maxWidth: bound });
+      expect(e.style.maxWidth).toBe('80%');
+      expect(e.classList.contains('bl-max-frac')).toBe(true);
+      expect(e.classList.contains('bl-max-w')).toBe(false);
+      dispose();
+    }
+  });
+
+  it('keeps the flexible frame for a length in points, and for the full width', () => {
+    const points = frame({ maxWidth: '480' });
+    expect(points.e.classList.contains('bl-max-w')).toBe(true);
+    expect(points.e.classList.contains('bl-max-frac')).toBe(false);
+    points.dispose();
+    const full = frame({ maxWidth: 'full' });
+    expect(full.e.classList.contains('bl-max-w')).toBe(true);
+    full.dispose();
+  });
+
+  it('takes a fractional minimum too', () => {
+    const { e, dispose } = frame({ minWidth: '1/2', maxWidth: '4/5' });
+    expect(e.style.minWidth).toBe('50%');
     dispose();
   });
 });

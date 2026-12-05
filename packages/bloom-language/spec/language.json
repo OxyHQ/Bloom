@@ -261,7 +261,7 @@
       "strong": 0.72
     },
     "length": {
-      "$comment": "A frame's length relative to its parent (Tailwind's w-full, w-1/2…): the parent's width or height times the fraction; fit is its content's width (w-fit: fit-content), up to what the parent has. '90%' and '31%' are the percentages apps write that no fraction holds, named by their value. auto is a width's or a height's own size (Tailwind's w-auto, React Native's and the web's 'auto'): what a view draws with no length, and what takes back a Bloom component's own length (Field's full width) for its content's.",
+      "$comment": "A frame's length relative to its parent (Tailwind's w-full, w-1/2…): the parent's width or height times the fraction; fit is its content's width (w-fit: fit-content), up to what the parent has. '80%' (the same as 4/5), '90%' and '31%' are the percentages apps write that no fraction holds, named by their value. As a bound (`maxWidth`, `minWidth`, `maxHeight`, `minHeight`) a fraction is of what the parent offers, and the view still hugs its content up to it (a chat bubble: `.frame(maxWidth: \"4/5\")`). auto is a width's or a height's own size (Tailwind's w-auto, React Native's and the web's 'auto'): what a view draws with no length, and what takes back a Bloom component's own length (Field's full width) for its content's.",
       "full": "100%",
       "1/2": "50%",
       "1/3": "33.333333%",
@@ -271,6 +271,8 @@
       "1/5": "20%",
       "2/5": "40%",
       "3/5": "60%",
+      "4/5": "80%",
+      "80%": "80%",
       "90%": "90%",
       "31%": "31%",
       "fit": "fit-content",
