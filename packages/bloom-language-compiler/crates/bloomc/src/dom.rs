@@ -265,7 +265,17 @@ fn base_of(file: &Path) -> PathBuf {
 pub(super) fn dependency_roots(package: &Package) -> Result<Vec<PathBuf>, String> {
     let loaded = bloom_lang::modules::load(&package.root);
     let graph = loaded.as_ref().as_ref().map_err(|_| "Package.bloom does not evaluate".to_string())?;
-    Ok(bloom_lang::modules::dependency_packages(graph)?.into_iter().map(|d| d.root).collect())
+    let mut out = Vec::new();
+    for package in bloom_lang::modules::dependency_packages(graph)? {
+        out.push(package.root.clone());
+        // A module may live outside its package's directory (`.module("Surfaces", path: "../src/ui")`).
+        for module in &package.modules {
+            if !module.dir.starts_with(&package.root) && !out.iter().any(|d| module.dir.starts_with(d)) {
+                out.push(module.dir.clone());
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// The directory the build's output mirrors: the package's own root, or, with dependencies on disk, the

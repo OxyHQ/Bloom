@@ -27,6 +27,18 @@ export {
 export { contentInsets, type EdgeInsets, safeAreaInsets, screenInsets } from './insets';
 export { $navigate, routeHref } from './navigate';
 export { TopToolbar } from './top-toolbar';
+export {
+  AiChatAssistantMessage,
+  AiChatMessageLine,
+  AiChatUserMessage,
+  AmbientField,
+  ContextMenu,
+  LinearGradient,
+  ScrollArea,
+  SuggestionStack,
+  TabItem,
+  Tabs,
+} from './app-nodes';
 export { barTab, BottomBar, FAB } from './bottom-bar';
 export { bottomToolbarControlEnvironment, BottomToolbar, ToolbarGroup } from './bottom-toolbar';
 export { ChatComposer, Composer, ComposerFocusLayout } from './composer';

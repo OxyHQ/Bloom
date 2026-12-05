@@ -1541,3 +1541,207 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-top-toolbar-visual { display: flex; align-items: center; justify-content: center; flex: none }
 .bl-top-toolbar[data-title-appearance="capsule"] .bl-top-toolbar-title { background: var(--muted); border-radius: 9999px; padding: 6px 14px }
 .bl-top-toolbar[data-title-appearance="capsule"][data-title-layout="stacked"] .bl-top-toolbar-title { border-radius: 24px }
+
+/* A ZStack's `.alignment(…)`: where what it holds sits in the cell (`overlayAlignment`; leading and trailing follow the writing direction). */
+.bl-z[data-alignment="top"] { place-items: start center }
+.bl-z[data-alignment="bottom"] { place-items: end center }
+.bl-z[data-alignment="leading"] { place-items: center start }
+.bl-z[data-alignment="trailing"] { place-items: center end }
+.bl-z[data-alignment="top-leading"], .bl-z[data-alignment="topLeading"] { place-items: start start }
+.bl-z[data-alignment="top-trailing"], .bl-z[data-alignment="topTrailing"] { place-items: start end }
+.bl-z[data-alignment="bottom-leading"], .bl-z[data-alignment="bottomLeading"] { place-items: end start }
+.bl-z[data-alignment="bottom-trailing"], .bl-z[data-alignment="bottomTrailing"] { place-items: end end }
+
+/* ScrollArea: the page's scroll region (`.bl-scroll`) as a column that gaps and pads its content; horizontal it is a row that scrolls across. */
+.bl-scroll-area { gap: 0; box-sizing: border-box; min-height: 0; height: auto; flex: 1 1 auto }
+.bl-scroll-area > * { flex-shrink: 0 }
+.bl-scroll-area-horizontal { flex-direction: row; overflow-x: auto; overflow-y: hidden; flex: 0 0 auto; align-items: center; max-width: 100% }
+.bl-scroll-area-bare { scrollbar-width: none }
+.bl-scroll-area-bare::-webkit-scrollbar { display: none }
+.bl-scroll-area-grows > * { flex-grow: 1 }
+.bl-gradient { position: absolute; inset: 0; pointer-events: none }
+.bl-z > .bl-gradient { position: relative; inset: auto; align-self: stretch; justify-self: stretch }
+
+/*needs:bl-tabs*/
+/* Tabs (`Tabs.kt`): a row of tabs, the chosen one marked by an underline, a pill or a fill. */
+.bl-tabs { display: flex; flex: none; align-items: center; gap: 4px; min-width: 0 }
+.bl-tabs-full { width: 100% }
+.bl-tabs-full > .bl-tabitem { flex: 1 1 0 }
+.bl-tabitem { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; box-sizing: border-box; min-height: 40px; padding: 0 12px; border: 0; background: transparent; color: var(--muted-foreground); font: inherit; font-size: 15px; font-weight: 500; white-space: nowrap; cursor: pointer; position: relative }
+.bl-tabitem[aria-selected="true"] { color: var(--foreground) }
+.bl-tabitem.bl-disabled { opacity: .4; cursor: default }
+.bl-tabitem-count { min-width: 18px; padding: 0 5px; border-radius: 9999px; background: var(--muted); color: var(--foreground); font-size: 12px; line-height: 18px; text-align: center }
+.bl-tabitem-icon { display: inline-flex }
+.bl-tabitem-icon-only > .bl-tabitem-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.bl-tabs-underline { border-bottom: 1px solid var(--border); gap: 0 }
+.bl-tabs-underline > .bl-tabitem[aria-selected="true"]::after { content: ""; position: absolute; inset: auto 8px -1px; height: 2px; border-radius: 2px; background: var(--foreground) }
+.bl-tabs-pill > .bl-tabitem { border-radius: 9999px }
+.bl-tabs-pill > .bl-tabitem[aria-selected="true"], .bl-tabs-filled > .bl-tabitem[aria-selected="true"] { background: var(--muted) }
+.bl-tabs-filled { background: color-mix(in srgb, var(--muted) 60%, transparent); border-radius: 12px; padding: 3px; gap: 2px }
+.bl-tabs-filled > .bl-tabitem { border-radius: 9px; min-height: 34px }
+.bl-tabs-filled > .bl-tabitem[aria-selected="true"] { background: var(--background); box-shadow: 0 1px 2px rgb(0 0 0 / 12%) }
+/*end*/
+
+/*needs:bl-chat-turn*/
+/* The AI chat's turns (`AiChatMessages.kt`): the person's on a card at the end of the column, the agent's in the page's own text. */
+.bl-chat-turn { display: flex; flex-direction: column; width: 100%; box-sizing: border-box; min-width: 0 }
+.bl-chat-reveal { animation: bl-chat-fade .4s ease-out both }
+@keyframes bl-chat-fade { from { opacity: 0 } to { opacity: 1 } }
+.bl-chat-user { align-items: flex-end }
+.bl-chat-user-card { box-sizing: border-box; max-width: calc(50% + 6px); margin-inline-end: -6px; padding: 11px 12px; border-radius: 16px; background: var(--bloom-surface-raised, var(--card)); box-shadow: 0 1px 1px rgb(0 0 0 / 5%), 0 0 0 .5px rgb(0 0 0 / 4%); min-width: 0; overflow-wrap: anywhere }
+.bl-chat-actions { display: flex; align-items: center; gap: 6px; margin-top: 8px }
+.bl-chat-assistant { gap: 8px }
+.bl-chat-line { display: block; min-width: 0; font-size: 15px; line-height: 1.5; color: var(--foreground) }
+.bl-chat-line-secondary { color: var(--muted-foreground) }
+.bl-chat-line-fixed { user-select: none }
+.bl-chat-line-text { white-space: pre-wrap; overflow-wrap: anywhere }
+.bl-chat-feedback { display: flex; align-items: center; gap: 6px }
+@media (max-width: 560px) { .bl-chat-user-card { max-width: calc(80% + 6px) } }
+/*end*/
+
+/*needs:bl-context-menu*/
+/* ContextMenu: the view as it is; the menu's trigger is a point where the press was, so the view's own presses stay its own. */
+.bl-context-menu { position: relative; display: contents }
+.bl-context-menu > .bl-context-trigger { position: absolute; width: 0; height: 0; overflow: visible }
+.bl-context-anchor { display: block; width: 0; height: 0 }
+.bl-context-menu :is(.bl-chat-turn, .bl-text) { -webkit-touch-callout: none }
+.bl-context-disabled > .bl-context-trigger { display: none }
+/*end*/
+
+/*needs:bl-ambient*/
+/* AmbientField (`AmbientField.kt`): a violet, an olive and an orange blob entering from below and drifting over a warm glow at the foot of the frame. */
+.bl-ambient { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; --bl-ambient-opacity: 1; opacity: var(--bl-ambient-opacity) }
+.bl-z > .bl-ambient { position: relative; inset: auto; align-self: stretch; justify-self: stretch }
+.bl-ambient::before { content: ""; position: absolute; inset: auto -20% -25% -20%; height: 60%; background: radial-gradient(ellipse at 50% 100%, rgb(199 163 119 / 12%), transparent 70%) }
+.bl-ambient-blob { position: absolute; border-radius: 50%; width: 51vmax; height: 51vmax; mix-blend-mode: multiply; opacity: .55; animation: bl-ambient-rise 2.4s cubic-bezier(.22, .7, .24, 1) both, bl-ambient-drift 9s ease-in-out infinite; will-change: transform }
+.bl-ambient-blob:nth-child(1) { left: -22vmax; top: 50%; background: radial-gradient(circle, #8b5ae0 0, transparent 68%); animation-delay: .85s, 0s; animation-duration: 2.4s, 8s }
+.bl-ambient-blob:nth-child(2) { right: -20vmax; top: 48%; width: 47vmax; height: 47vmax; background: radial-gradient(circle, #b8c24a 0, transparent 68%); animation-delay: 1.03s, 0s; animation-duration: 2.4s, 11s }
+.bl-ambient-blob:nth-child(3) { left: 20%; top: 57%; width: 49vmax; height: 49vmax; background: radial-gradient(circle, #f26a21 0, transparent 68%); animation-delay: 1.19s, 0s; animation-duration: 2.4s, 9.5s }
+@keyframes bl-ambient-rise { from { transform: translateY(40vh) scale(.9); opacity: 0 } to { transform: none; opacity: .55 } }
+@keyframes bl-ambient-drift { 0%, 100% { translate: 0 0; scale: 1 } 33% { translate: 4vw 2vh; scale: 1.08 } 66% { translate: -3vw -3vh; scale: .96 } }
+.bl-ambient[data-paused] .bl-ambient-blob { animation-play-state: paused }
+@media (prefers-color-scheme: dark) { .bl-ambient-blob { mix-blend-mode: screen; opacity: .4 } }
+:root[data-theme="dark"] .bl-ambient-blob, [data-bloom-scheme="dark"] .bl-ambient-blob { mix-blend-mode: screen; opacity: .4 }
+@media (prefers-reduced-motion: reduce) { .bl-ambient-blob { animation: none } }
+/*end*/
+
+/*needs:bl-suggestion-deck*/
+/* SuggestionStack: Bloom's web deck (`suggestion-stack/stack-css.ts`) with the deck as its own scroll region and timeline. */
+.bl-suggestion-deck { width:100%; min-width:0; container-type:size; scroll-timeline:--bloom-deck block; overflow-x:hidden; display:block; position:relative; z-index:1; background:transparent }
+.bl-suggestion-column {
+  box-sizing:border-box; width:min(100%,620px); margin-inline:auto;
+  padding:clamp(16px,39cqh,calc(100cqh - 155px)) 16px 24px;
+  --deck-opening:clamp(140px,24cqh,200px); --deck-cover:72px; --deck-gap:16px;
+}
+.bl-suggestion-heading { margin:0 0 24px; text-align:center; display:grid; gap:4px; }
+.bl-suggestion-heading > * { margin:0; font-size:22px; line-height:28px; font-weight:400; }
+.bl-suggestion-heading > p,.bl-suggestion-preview { color:var(--deck-muted); }
+.bl-suggestion-stage,.bl-suggestion-list { position:relative; }
+.bl-suggestion-list { isolation:isolate; display:flow-root; }
+.bl-suggestion-item { position:relative; min-width:0; }
+.bl-suggestion-item + .bl-suggestion-item { margin-top:var(--deck-gap); }
+.bl-suggestion-shell { box-sizing:border-box; display:grid; grid-template-rows:1fr; min-height:var(--deck-cover); }
+.bl-suggestion-crop { min-height:0; overflow:clip; }
+.bl-suggestion-detail { padding:20px; }
+.bl-suggestion-title { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.bl-suggestion-title h2 { margin:0; font-size:21px; line-height:1.22; font-weight:600; }
+.bl-suggestion-title > span,.bl-suggestion-summary .bl-suggestion-symbol {
+  white-space:nowrap; flex:none; font-size:9px;
+}
+.bl-suggestion-body { margin:14px 0; font-size:18px; line-height:1.51; }
+.bl-suggestion-action { display:grid; }
+.bl-suggestion-summary { display:none; }
+.bl-suggestion-marker { position:absolute; inset:0 auto auto 0; width:1px; height:1px; pointer-events:none; }
+.bl-suggestion-stop { height:0; scroll-margin-block-start:calc(var(--deck-header,0px) + 28px); }
+@supports (animation-timeline:scroll()) and (animation-range:0px 100px) {
+  /* The Screen always has enough travel to open the deck, even with a single card. */
+  .bl-suggestion-deck[data-has-items] .bl-suggestion-stage { min-height:calc(100cqh + var(--deck-opening)); }
+  .bl-suggestion-item, .bl-suggestion-shell, .bl-suggestion-detail, .bl-suggestion-summary {
+    animation-duration:auto; animation-fill-mode:both; animation-timing-function:linear;
+    animation-timeline:--bloom-deck; animation-range:0px var(--deck-opening);
+  }
+  /* Each card grows from its own cover into its intrinsic grid track. The next card
+     rides the preceding edge, so its travel also works for large text and translations. */
+  /* WebKit can attach a named timeline after the first paint. Its underlying style
+     is the closed cover so it is already usable before the first scroll event. */
+  .bl-suggestion-item:not(:first-child) { animation-name:bl-deck-fan;
+    margin-top:calc(5px - var(--deck-cover)); transform:scaleX(calc(1 - var(--deck-depth)*.028)); }
+  .bl-suggestion-item:nth-child(n+4) { animation-name:bl-deck-tail; visibility:hidden;
+    margin-top:calc(0px - var(--deck-cover)); }
+  .bl-suggestion-shell { animation-name:bl-deck-shell; padding-block-start:var(--deck-cover);
+    grid-template-rows:0fr; }
+  .bl-suggestion-crop { display:flow-root; overflow:visible; }
+  .bl-suggestion-detail { margin-block-start:calc(0px - var(--deck-cover)); }
+  .bl-suggestion-detail { animation-name:bl-deck-detail; visibility:hidden; opacity:0; }
+  .bl-suggestion-summary {
+    display:flex; align-items:center; gap:14px; position:absolute; inset:0 0 auto;
+    box-sizing:border-box; width:100%; height:var(--deck-cover); padding:0 16px; border:0;
+    border-radius:inherit; background:transparent; color:inherit; font:inherit; text-align:start;
+    animation-name:bl-deck-summary;
+  }
+  button.bl-suggestion-summary { cursor:pointer; }
+  .bl-suggestion-summary:focus-visible { outline:2px solid currentColor; outline-offset:-3px; }
+  .bl-suggestion-lines { display:grid; gap:3px; min-width:0; font-size:17px; line-height:1.23; }
+  .bl-suggestion-lines > * { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bl-suggestion-lines strong { font-weight:600; }
+  @keyframes bl-deck-shell { from {grid-template-rows:0fr;} to {grid-template-rows:1fr;} }
+  @keyframes bl-deck-fan {
+    from { margin-top:calc(5px - var(--deck-cover)); transform:scaleX(calc(1 - var(--deck-depth)*.028)); }
+    to { margin-top:var(--deck-gap); transform:none; }
+  }
+  @keyframes bl-deck-tail {
+    from { visibility:hidden; margin-top:calc(0px - var(--deck-cover)); transform:scaleX(.944); }
+    15% {visibility:visible;}
+    to {visibility:visible; margin-top:var(--deck-gap); transform:none;}
+  }
+  @keyframes bl-deck-summary { 0%,18% {visibility:visible; opacity:1;}
+    48%,100% { visibility:hidden; opacity:0;} }
+  @keyframes bl-deck-detail { 0%,26% {visibility:hidden; opacity:0;}
+    70%,100% {visibility:visible; opacity:1;} }
+  @supports (grid-template-rows:subgrid) {
+    /* Each item spans from the start through its own intrinsic row. Its Surface occupies
+       the last row, so the two percentage translations cancel the card's own height
+       and leave exactly the combined distance of every preceding card and gap. */
+    .bl-suggestion-list { display:grid; grid-template-columns:minmax(0,1fr); row-gap:var(--deck-gap); }
+    .bl-suggestion-list > .bl-suggestion-item {
+      grid-column:1; grid-row:1 / var(--deck-row-end);
+      display:grid; grid-template-rows:subgrid; margin:0; pointer-events:none;
+      animation-name:bl-deck-track; transform:translateY(calc(-100% + var(--deck-depth) * 5px));
+    }
+    .bl-suggestion-list > .bl-suggestion-item:nth-child(n+4) {
+      animation-name:bl-deck-track,bl-deck-tail-visibility;
+    }
+    .bl-suggestion-item > .bl-suggestion-card {
+      grid-row:-2 / -1; pointer-events:auto;
+      transform:translateY(100%) scaleX(calc(1 - var(--deck-depth)*.028));
+      clip-path:inset(0 0 calc(100% - var(--deck-cover)) 0 round 24px);
+      animation:bl-deck-surface linear both;
+      animation-timeline:--bloom-deck; animation-range:0px var(--deck-opening);
+    }
+    .bl-suggestion-shell { display:block; animation:none; padding:0; }
+    .bl-suggestion-detail { margin:0; }
+    @keyframes bl-deck-track {
+      from { transform:translateY(calc(-100% + var(--deck-depth) * 5px)); }
+      to { transform:translateY(0); }
+    }
+    @keyframes bl-deck-surface {
+      from { transform:translateY(100%) scaleX(calc(1 - var(--deck-depth)*.028));
+        clip-path:inset(0 0 calc(100% - var(--deck-cover)) 0 round 24px); }
+      to { transform:translateY(0) scaleX(1); clip-path:inset(0 0 0 0 round 24px); }
+    }
+    @keyframes bl-deck-tail-visibility { 0% {visibility:hidden;} 15%,100% {visibility:visible;} }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    .bl-suggestion-item,.bl-suggestion-shell,.bl-suggestion-summary,.bl-suggestion-detail,
+    .bl-suggestion-item > .bl-suggestion-card {
+      animation-timing-function:steps(1,end);
+      animation-range:calc(var(--deck-opening) / 2) calc(var(--deck-opening) / 2 + 1px);
+    }
+  }
+}
+
+.bl-suggestion-deck { --deck-header: var(--bl-top-toolbar-height, 56px); --deck-muted: var(--muted-foreground); color: var(--foreground) }
+.bl-suggestion-card { position: relative; border-radius: 24px; background: var(--bloom-surface-raised, var(--card)); box-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 0 0 .5px rgb(0 0 0 / 6%) }
+.bl-suggestion-button { display: flex; align-items: center; justify-content: center; align-self: stretch; box-sizing: border-box; min-height: 47px; border-radius: 32px; border: 1px solid var(--border); background: transparent; color: var(--foreground); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer }
+.bl-suggestion-button:hover { background: var(--muted) }
+/*end*/

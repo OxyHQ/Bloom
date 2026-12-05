@@ -88,6 +88,17 @@ pub(crate) const NODES: &[&str] = &[
     "Markdown",
     "MessageBubble",
     "TypingBubble",
+    // The app's own nodes (`app-nodes.ts`): a scroll region, a gradient, tabs, and the AI chat's turns.
+    "ScrollArea",
+    "LinearGradient",
+    "Tabs",
+    "TabItem",
+    "AiChatUserMessage",
+    "AiChatAssistantMessage",
+    "AiChatMessageLine",
+    "ContextMenu",
+    "AmbientField",
+    "SuggestionStack",
 ];
 
 /// The standard library's views drawn with React alone, by their std file: a DOM view that calls one
@@ -118,6 +129,7 @@ pub(crate) fn react_std_views(file: &File) -> HashSet<String> {
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
 pub(crate) const MODIFIERS: &[&str] = &[
     "navOpen",
+    "alignment",
     "bottomToolbar",
     // Layout.
     "padding",
@@ -211,6 +223,19 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "navigationBarBackButtonHidden",
     "offset",
     "titleReveal",
+    "count",
+    "iconOnly",
+    "reorderable",
+    "fullWidth",
+    "onReorder",
+    "dragTranslation",
+    "pressOpenTab",
+    "scrollbarSide",
+    "safeAreaInset",
+    "safeAreaBar",
+    "selectable",
+    "presentedAt",
+    "actions",
     "titleLayout",
     "titleAppearance",
     "titleVisual",
