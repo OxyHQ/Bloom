@@ -263,6 +263,33 @@ Rules that follow from the table:
 - **Desktop platforms have no font scale**, as macOS has no Dynamic Type. The web
   follows browser zoom, which scales CSS pixels and so the whole scale with them.
 
+## Measured on the DOM and on Android
+
+The DOM draws the same scale as Android's Compose runtime (`ControlSize` in `Views.kt`: xs 24, sm 32, md 36, lg 44, for every button style).
+`scripts` in the Gemies web harness (`gaudit.mjs`) measures every control of the app's screens with `getBoundingClientRect`, groups them by
+size token and role, and fails when two controls of one group differ; the table is what it measures on the Gemies app at 1280 (fine
+pointer) and 390 (touch).
+
+| Token / role | DOM, fine pointer | DOM, touch (host box) | Android (dp) |
+| --- | --- | --- | --- |
+| `xs` | 24 | 44 (visible 24) | 24 |
+| `sm` (a row's "…", the sidebar's close) | 32 | 44 (visible 32) | 32 |
+| `md` (composer add, voice, power control; sidebar "New") | 36 | 44 (visible 36) | 36 |
+| `lg` (sidebar search, catalogue and create) | 44 | 44 | 44 |
+| Floating chrome: toolbar circles, back, search toggle and field, a glass button without `lg` | 36 (`--bl-control-floating`) | 44 | 44 (`ChromeMetrics.control`) |
+| Messenger bar's outer discs and its editor's line | 44 and 36 (editor at least `md`) | same | `outerDiscEdge`, same |
+| Tab bar items | 44 (a target) | 44 | 48 target |
+
+Rules this audit settled:
+
+- **One token, one height.** A control that is a member of a group takes the group's size; the composer's power control used to ask for
+  `lg` (44) beside buttons that are `md` (36), so it now takes the composer's.
+- **Floating chrome** is one variable, `--bl-control-floating` (`--bl-control-md` under a fine pointer, `--bl-control-lg` under touch), which
+  the toolbar's circles, its back button, its search toggle and field and the glass buttons read. They were a mix of 36 and constants of 44.
+- **Intended platform differences:** a fine pointer draws floating chrome at 36 where Android (always touch) draws 44; under touch the DOM
+  grows the host to 44 and keeps the visible control at its size (Android's `hitSlop` does the same to 48). Avatars are sized by their
+  frame (`Avatar(...).frame(width:height:)`), not by a size token, so a sidebar's 36 and a list's 40 are both correct.
+
 ## Gaps against this recommendation
 
 1. **Floating size ignores the input.** `FLOATING_CONTROL_SIZE` is a constant `lg`, so

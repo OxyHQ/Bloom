@@ -517,6 +517,8 @@ export function m$monospacedDigit(node: Node): BloomElement {
 export function m$lines(node: Node, v: Value<number>): BloomElement {
   const e = element(node);
   if (ownCall(e.$control ?? e, 'lines', [v])) return e;
+  // `max-width` and `min-width`: a text in a column that aligns its children to the start is as wide as it is long, so it is held to
+  // its column's width, and a flex child may shrink below its text; either way the cut is the ellipsis, not the container's edge.
   bindStyle(e, v, (n) =>
     n === 1
       ? {
@@ -524,12 +526,16 @@ export function m$lines(node: Node, v: Value<number>): BloomElement {
           'text-overflow': 'ellipsis',
           'white-space': 'nowrap',
           display: 'block',
+          'max-width': '100%',
+          'min-width': '0',
         }
       : {
           overflow: 'hidden',
           display: '-webkit-box',
           '-webkit-box-orient': 'vertical',
           '-webkit-line-clamp': String(n),
+          'max-width': '100%',
+          'min-width': '0',
         },
   );
   return e;

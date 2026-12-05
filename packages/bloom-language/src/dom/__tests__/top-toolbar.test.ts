@@ -104,3 +104,12 @@ test('search replaces the top toolbar title for editing and returns focus and it
   expect(input.value).toBe('Alia');
   topToolbar.remove();
 });
+
+test("a collapsed search's toggle glyph has a size where no action sets one", () => {
+  // The toggle sits on the field's own box: `--bl-tf-glyph` is set only under a text field's own actions (the clear and reveal
+  // buttons), so the action icon falls back to the field's icon size, or the magnifier is 0 by 0.
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../nodes.css'), 'utf8') as string;
+  const rule = css.match(/\.bl-tf-action-icon > svg \{([^}]*)\}/)?.[1] ?? '';
+  expect(rule).toContain('width: var(--bl-tf-glyph, var(--bl-tf-icon-size))');
+  expect(rule).toContain('height: var(--bl-tf-glyph, var(--bl-tf-icon-size))');
+});
