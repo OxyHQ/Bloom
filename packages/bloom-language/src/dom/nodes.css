@@ -1773,7 +1773,8 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 
 /* A composer takes its column's width (a text field is greedy), whatever its parent aligns to. */
 .bl-composer { align-self: stretch; box-sizing: border-box; width: 100%; min-width: 0 }
-.bl-focus-composer-surface { box-sizing: border-box; max-width: 100% }
+/* The bar fills the card it is in, whatever the card aligns its children to: the field takes the room between the add button and the actions. */
+.bl-focus-composer-surface { box-sizing: border-box; max-width: 100%; align-self: stretch; width: 100% }
 
 /* A badge or a chip sits at its column's start unless the column says where its children go (`VStack(alignment: .center)`). */
 .bl-v[style*="align-items"] > :is(.bl-badge, .bl-chip) { align-self: auto }
