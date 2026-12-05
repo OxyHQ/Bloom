@@ -1273,15 +1273,15 @@ fn a_multiline_chat_draft_uses_the_dom_field_binding() {
 }
 
 /// What the DOM does not draw yet is an error naming it. (`.collapsible` on a search and the router's screen focus are drawn now,
-/// so this uses a modifier the DOM runtime has no function for.)
+/// so this uses a modifier the DOM runtime has no function for: `.onHover` and `.allowsHitTesting` are drawn now.)
 #[test]
 fn an_undrawn_modifier_is_named_on_the_dom() {
-    let source = "public struct Find: View {\n  var body: some View {\n    Text(\"Find\")\n      .allowsHitTesting(false)\n  }\n}\n";
+    let source = "public struct Find: View {\n  var body: some View {\n    Text(\"Find\")\n      .hoverGroup()\n  }\n}\n";
     let root = package("find", &[("Package.bloom", MANIFEST), ("Sources/Settings/Find.bloom", source)]);
     let out = build(&root, "Sources/Settings/Find.bloom", &dom());
     let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
-    assert!(out.diagnostics[0].message.contains("`.allowsHitTesting`"), "{}", out.diagnostics[0].message);
+    assert!(out.diagnostics[0].message.contains("`.hoverGroup`"), "{}", out.diagnostics[0].message);
 }
 
 #[test]
