@@ -969,6 +969,50 @@ private fun ScreenChromeBody(
   topToolbarPlacement: ChromePlacement = ChromePlacement.inset,
   bottomToolbarPlacement: ChromePlacement = ChromePlacement.inset,
   bottomToolbarKeyboard: BottomToolbarKeyboard = BottomToolbarKeyboard.hide,
+  bottomToolbarKeyboardGap: Number = 8,
+  bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
+  progressiveTopToolbar: Boolean = topToolbar != null,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  // A screen's root view gets a default top toolbar (a back button and, on the edge, its veil) and a thread, a profile or a sheet
+  // within it may have a top toolbar of its own: that one speaks for the screen. The default is then not drawn (its back button
+  // is the inner toolbar's, which a pushed screen has), because it is drawn over what is inside it and its edge fades whatever is in the
+  // band: the inner toolbar's title, its buttons and the group of avatars that hangs below its row. What the default
+  // toolbar reserves of room (the band the content starts below) is kept: only its drawing steps aside.
+  val innerToolbar = remember { mutableStateOf(false) }
+  val speaksForScreen = LocalInnerTopToolbar.current
+  if (topToolbar != null && speaksForScreen != null) {
+    androidx.compose.runtime.DisposableEffect(speaksForScreen) {
+      speaksForScreen.value = true
+      onDispose { speaksForScreen.value = false }
+    }
+  }
+  // A chrome with no top toolbar of its own (a bottom toolbar around a thread) lets the one within it reach the chrome that has one.
+  CompositionLocalProvider(LocalInnerTopToolbar provides (if (topToolbar != null) innerToolbar else speaksForScreen ?: innerToolbar)) {
+    ScreenChromeLayers(
+      topToolbar = topToolbar, drawsTopToolbar = !innerToolbar.value, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar,
+      replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement,
+      bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap,
+      bottomToolbarScrollEdge = bottomToolbarScrollEdge, progressiveTopToolbar = progressiveTopToolbar, modifier = modifier, content = content,
+    )
+  }
+}
+
+/** Set by a chrome for the screens within it: one with a top toolbar of its own tells it, and the outer chrome's default toolbar is not drawn. */
+internal val LocalInnerTopToolbar = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+@Composable
+private fun ScreenChromeLayers(
+  topToolbar: (@Composable () -> Unit)?,
+  drawsTopToolbar: Boolean,
+  ownScreen: Boolean = false,
+  background: Color? = null,
+  bottomToolbar: (@Composable () -> Unit)? = null,
+  replacesBottomBar: Boolean = false,
+  topToolbarPlacement: ChromePlacement = ChromePlacement.inset,
+  bottomToolbarPlacement: ChromePlacement = ChromePlacement.inset,
+  bottomToolbarKeyboard: BottomToolbarKeyboard = BottomToolbarKeyboard.hide,
   // `keyboardGap`: with `follow`, the room (dp) the bar keeps between itself and the keyboard.
   bottomToolbarKeyboardGap: Number = 8,
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
@@ -1000,6 +1044,7 @@ private fun ScreenChromeBody(
   // below it ([ChromeInsets.status]) and the top toolbar sits below it.
   val edge = LocalScreenEdge.current
   val outer = LocalChromeInsets.current
+  val drawnTopToolbar = if (drawsTopToolbar) topToolbar else null
   val behindStatus = topToolbar != null && !ownScreen && edge != null
   androidx.compose.runtime.DisposableEffect(behindStatus, edge) {
     if (behindStatus) edge?.value = true
@@ -1049,8 +1094,8 @@ private fun ScreenChromeBody(
   val api = android.os.Build.VERSION.SDK_INT
   val opticalBottomToolbar = overlaysBottomToolbar && bottomToolbarScrollEdge != ScrollEdge.none && bottomToolbarScrollEdge != ScrollEdge.soft && bottomToolbarScrollEdge != ScrollEdge.softToolbar
   val followsIme = overlaysBottomToolbar && keyboardPolicy == BottomToolbarKeyboard.follow
-  val needsSource = (api >= 31 && ((progressiveTopToolbar && topToolbar != null) || opticalBottomToolbar)) ||
-    (api >= 33 && (topToolbar != null || showsBottomToolbar))
+  val needsSource = (api >= 31 && ((progressiveTopToolbar && drawnTopToolbar != null) || opticalBottomToolbar)) ||
+    (api >= 33 && (drawnTopToolbar != null || showsBottomToolbar))
   val backdrop = if (needsSource) {
     val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val base = background ?: LocalBacking.current ?: Colors.page
@@ -1058,7 +1103,7 @@ private fun ScreenChromeBody(
   } else null
   // Whether the top toolbar says `soft`: the content fades into the page under it (`LocalSoftEdge`, set by the top toolbar).
   val softEdge = remember { mutableStateOf<ScrollEdge?>(null) }
-  val topSoft = if (topToolbar != null) softEdge.value else null
+  val topSoft = if (drawnTopToolbar != null) softEdge.value else null
   // Both edges, in the safe areas: the bottom's too when the bottom toolbar asks for `soft`, or the top's is `soft`.
   val bottomSoft = bottomToolbarScrollEdge == ScrollEdge.soft || topSoft == ScrollEdge.soft || topSoft == ScrollEdge.softToolbar
   val insetTop = if (behindStatus) WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding() else null
@@ -1098,10 +1143,10 @@ private fun ScreenChromeBody(
       }
     }
     CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement) {
-      if (topToolbar != null && behindStatus) {
-        Box(Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))) { topToolbar() }
+      if (drawnTopToolbar != null && behindStatus) {
+        Box(Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))) { drawnTopToolbar() }
       } else {
-        topToolbar?.invoke()
+        drawnTopToolbar?.invoke()
       }
     }
     if (showsBottomToolbar) {

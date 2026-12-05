@@ -10,10 +10,12 @@ import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
 @Composable
-inline fun Team(preset: String, modifier: Modifier = Modifier) {
+inline fun Team(preset: String, accent: String?, reaction: Long, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
-    AgentAvatar(preset = "blue_beret", size = AvatarSize.xl, label = "Gemie")
-    AgentAvatar(preset = preset)
+    AgentAvatar(preset = "blue_beret", size = AvatarSize.xl, label = "Gemie", portrait = true)
+    AgentAvatar(preset = preset, color = "violet", accessory = "crown")
+    AgentAvatar(preset = "purple_heart", bodyColor = "#00b1ff", reactionKey = reaction, workingKey = reaction, interactive = true)
+    AgentAvatar(preset = "gus", color = accent, accountColor = accent, paused = true)
   }
 }
 
@@ -22,5 +24,35 @@ inline fun Team(preset: String, modifier: Modifier = Modifier) {
 @Immutable
 data class Record_preset_28cfd9(
   val preset: String,
+)
+
+/** `{ preset: String, color: String, accessory: String }` */
+@Immutable
+data class Record_preset_color_accessory_bd884c(
+  val preset: String,
+  val color: String,
+  val accessory: String,
+)
+
+/** `{ preset: String, bodyColor: String }` */
+@Immutable
+data class Record_preset_bodyColor_03e019(
+  val preset: String,
+  val bodyColor: String,
+)
+
+/** `{ reactionKey: Int, workingKey: Int }` */
+@Immutable
+data class Record_reactionKey_workingKey_5c3507(
+  val reactionKey: Long,
+  val workingKey: Long,
+)
+
+/** `{ preset: String, color: String?, accountColor: String? }` */
+@Immutable
+data class Record_preset_color_accountColor_c5c248(
+  val preset: String,
+  val color: String?,
+  val accountColor: String?,
 )
 

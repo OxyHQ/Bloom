@@ -1752,6 +1752,12 @@ type agentAvatarChecks = [
   Expect<"agentAvatar.mood(agentMood)", Ok<At<View<'AgentAvatar'>['mood'], '0'>, S['agentMood']>>,
 ];
 
+type agentAvatarSelectionChecks = [
+  Expect<'agentAvatarSelection: the universal modifiers', Universal<View<'AgentAvatarSelection'>>>,
+  Expect<"agentAvatarSelection.size(size: avatarSize)", Ok<At<View<'AgentAvatarSelection'>['size'], '0'>, S['avatarSize']>>,
+  Expect<"agentAvatarSelection.size(size: avatarSize) takes AppToken<'avatarSize'>", Takes<At<View<'AgentAvatarSelection'>['size'], '0'>, AppToken<'avatarSize'>>>,
+];
+
 type chatComposerChecks = [
   Expect<'chatComposer: the universal modifiers', Universal<View<'ChatComposer'>, "disabled">>,
   Expect<"chatComposer.autoGrow arity", Same<Lengths<View<'ChatComposer'>['autoGrow']>, 1>>,

@@ -1,0 +1,13 @@
+// The avatar that is also a checkbox (the sidebar's selection): a character, the binding it toggles, the name assistive
+// technology says; the list's selecting mode, the mark under a pointer and what runs after a toggle.
+public struct PickGemie: View {
+  @State private var selected = false
+  let selecting: Bool
+
+  public var body: some View {
+    HStack {
+      AgentAvatarSelection({ preset: "purple_heart", color: "pink" }, $selected, "Select Mira").size(.xl)
+      AgentAvatarSelection({ preset: "gus", bodyColor: "#00b1ff" }, $selected, "Select Luna").selecting(selecting).revealOnHover().onToggle { next in print(next) }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+// A conversation's identity: gemies (a preset with a colour and an accessory) as the group's members, in Bloom's
+// conversation layout, and a stack of them that holds still.
+public struct Gemie {
+  public var id: String
+  public var name: String
+  public var preset: String
+  public var color: String? = none
+  public var bodyColor: String? = none
+  public var accessory: String? = none
+}
+
+private let sizes = defineTokens({ avatarSize: { header: 80 } })
+
+public struct Identity: View {
+  let gemies: [Gemie]
+
+  var body: some View {
+    VStack(spacing: .md) {
+      AvatarGroup(gemies).layout(.conversation).size(sizes.avatarSize.header)
+      AvatarGroup(gemies).layout(.conversation).size(.lg).overflow(.count).max(4)
+      AvatarGroup(gemies).size(.md).motion(.never)
+      AvatarGroup(gemies).layout(.row).size(.sm).motion(.always)
+    }
+  }
+}
