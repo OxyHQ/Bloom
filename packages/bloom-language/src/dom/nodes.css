@@ -1329,7 +1329,7 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 @media (prefers-reduced-motion: reduce) { .bl-skeleton { animation: none; opacity: 0.7 } }
 /*end*/
 /*needs:bl-badge*/
-.bl-badge { --bl-t: var(--primary); --bl-t-on: var(--primary-foreground); --bl-t-text: var(--primary-text); --bl-badge-h: 20px; --bl-badge-pad: 6px; --bl-badge-font: 12px; display: inline-flex; flex: none; align-items: center; justify-content: center; align-self: flex-start; gap: 3px; box-sizing: border-box; min-height: var(--bl-badge-h); min-width: var(--bl-badge-h); padding: 0 var(--bl-badge-pad); border-radius: 9999px; border: 1px solid transparent; font-size: var(--bl-badge-font); line-height: calc(var(--bl-badge-font) + 4px); font-weight: 600; white-space: nowrap }
+.bl-badge { --bl-t: var(--primary); --bl-t-on: var(--primary-foreground); --bl-t-text: var(--primary-text); --bl-badge-h: 20px; --bl-badge-pad: 6px; --bl-badge-font: 12px; display: inline-flex; flex: none; align-items: center; justify-content: center; align-self: flex-start; gap: 3px; box-sizing: border-box; min-height: var(--bl-badge-h); min-width: var(--bl-badge-h); padding: 0 var(--bl-badge-pad); border-radius: 9999px; border: 1px solid transparent; font-size: var(--bl-badge-font); line-height: calc(var(--bl-badge-font) + 4px); font-weight: 600; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis }
 .bl-badge.bl-tone-neutral { --bl-t: var(--foreground); --bl-t-on: var(--background); --bl-t-text: var(--foreground) }
 .bl-badge.bl-tone-accent, .bl-badge.bl-tone-vivid { --bl-t: var(--primary); --bl-t-on: var(--primary-foreground); --bl-t-text: var(--primary-text) }
 .bl-badge.bl-tone-support { --bl-t: var(--secondary); --bl-t-on: var(--secondary-foreground); --bl-t-text: var(--secondary-text) }
@@ -1355,7 +1355,7 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-badge-icon .bl-icon { --bl-icon: 12px }
 /*end*/
 /*needs:bl-chip*/
-.bl-chip { --bl-t: var(--primary); --bl-t-on: var(--primary-foreground); --bl-t-text: var(--primary-text); --bl-chip-h: 32px; --bl-chip-pad: 12px; --bl-chip-font: 14px; display: inline-flex; flex: none; align-items: center; align-self: flex-start; gap: 6px; box-sizing: border-box; min-height: var(--bl-chip-h); padding: 0 var(--bl-chip-pad); border-radius: 9999px; border: 1px solid transparent; font-size: var(--bl-chip-font); line-height: calc(var(--bl-chip-font) + 6px); font-weight: 500; white-space: nowrap; background: var(--muted); color: var(--foreground); outline: none }
+.bl-chip { --bl-t: var(--primary); --bl-t-on: var(--primary-foreground); --bl-t-text: var(--primary-text); --bl-chip-h: 32px; --bl-chip-pad: 12px; --bl-chip-font: 14px; display: inline-flex; flex: none; align-items: center; align-self: flex-start; gap: 6px; box-sizing: border-box; min-height: var(--bl-chip-h); padding: 0 var(--bl-chip-pad); border-radius: 9999px; border: 1px solid transparent; font-size: var(--bl-chip-font); line-height: calc(var(--bl-chip-font) + 6px); font-weight: 500; white-space: nowrap; max-width: 100%; min-width: 0; background: var(--muted); color: var(--foreground); outline: none }
 .bl-chip[role="checkbox"] { cursor: pointer }
 .bl-chip:focus-visible { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--ring) }
 .bl-chip.bl-tone-neutral { --bl-t: var(--foreground); --bl-t-on: var(--background); --bl-t-text: var(--foreground) }
@@ -1383,7 +1383,7 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-chip-xl { --bl-chip-h: 40px; --bl-chip-pad: 16px; --bl-chip-font: 16px }
 .bl-chip-2xl { --bl-chip-h: 48px; --bl-chip-pad: 20px; --bl-chip-font: 16px }
 .bl-chip-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0 }
-.bl-chip-label > .bl-text { font: inherit; color: inherit; white-space: nowrap }
+.bl-chip-label > .bl-text { font: inherit; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0 }
 .bl-chip-close { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; border-radius: 9999px; color: inherit; cursor: pointer }
 .bl-chip-close .bl-icon { --bl-icon: 12px }
 /*end*/
