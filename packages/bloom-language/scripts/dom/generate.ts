@@ -354,10 +354,15 @@ for (const file of readdirSync(join(bloom, 'src/icons/remix')).sort()) {
   const path = source.match(/createSinglePathSVG\(\{\s*path:\s*'([^']+)'/)?.[1];
   if (path) glyphExports.push(`export const ${name} = ${JSON.stringify(path)};`);
 }
-// Social glyphs use the same viewBox and fill for each subpath.
+// Social glyphs: a single path or several, the same viewBox and fill for each subpath.
 for (const file of readdirSync(join(bloom, 'src/icons/social')).sort()) {
   if (!file.endsWith('.tsx')) continue;
   const source = readFileSync(join(bloom, 'src/icons/social', file), 'utf8');
+  const single = source.match(/createSinglePathSVG\(\{\s*path:\s*'([^']+)'/)?.[1];
+  if (single) {
+    glyphExports.push(`export const ${file.slice(0, -4)} = ${JSON.stringify(single)};`);
+    continue;
+  }
   const paths = source.match(/createMultiPathSVG\(\{\s*paths:\s*\[([\s\S]*?)\]/)?.[1];
   if (!paths) continue;
   const glyph = [...paths.matchAll(/'([^']+)'/g)].map((match) => match[1]).join(' ');

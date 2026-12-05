@@ -1430,3 +1430,33 @@ fn the_camera_and_a_bleeding_sheet_are_drawn() {
         assert!(out.code.contains(part), "no `{part}` in:\n{}", out.code);
     }
 }
+
+/// A view's own `init` is not a handle (a caller's ref reaches `public func`s, and `init` is how the view is made): it draws.
+#[test]
+fn a_view_with_an_explicit_init_is_drawn() {
+    let source = "public struct MenuButton: View {\n  public init() {}\n  public var body: some View { Button(Text(\"Menu\")) }\n}\n";
+    let root = package("explicit_init", &[("Package.bloom", MANIFEST), ("Sources/Settings/MenuButton.bloom", source)]);
+    let out = build(&root, "Sources/Settings/MenuButton.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+}
+
+/// A view's own function that returns a view reads its models where the body calls it: the body is drawn again when one changes.
+#[test]
+fn a_view_function_that_draws_subscribes_the_view_to_the_models_it_reads() {
+    let source = "@Observable\npublic final class Roster {\n  public static let shared = Roster()\n  public private(set) var names: [String] = []\n  public init() {}\n  public func set(_ next: [String]) { names = next }\n}\n\npublic struct Panel: View {\n  private let roster = Roster.shared\n\n  func list() -> some View {\n    VStack {\n      for name in roster.names { Text(name) }\n    }\n  }\n\n  public var body: some View {\n    list()\n  }\n}\n";
+    let root = package("roster", &[("Package.bloom", MANIFEST), ("Sources/Settings/Panel.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Panel.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("roster$observed("), "{}", out.code);
+    assert!(out.code.contains("const $view = $r(() => { roster$observed(); return list()"), "{}", out.code);
+}
+
+/// The window's size class is observed: a view that reads `Viewport.shared.regular` through a member is drawn again when it changes.
+#[test]
+fn a_view_reading_the_viewport_is_subscribed_to_it() {
+    let source = "public struct Pick: View {\n  private let viewport = Viewport.shared\n  public var body: some View {\n    if viewport.regular { Text(\"menu\") } else { Text(\"slider\") }\n  }\n}\n";
+    let root = package("viewport", &[("Package.bloom", MANIFEST), ("Sources/Settings/Pick.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Pick.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("viewport$observed"), "{}", out.code);
+}

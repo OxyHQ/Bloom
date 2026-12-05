@@ -114,7 +114,8 @@ it('keeps the editor, selection and live actions when the pill opts into focus e
     const capsule = document.querySelector('.bl-focus-composer')!;
     const field = capsule.querySelector('textarea')!;
     const submit = capsule.querySelector('.bl-focus-composer-submit button') as HTMLButtonElement;
-    const tools = capsule.querySelector('.bl-focus-composer-toolbar button') as HTMLButtonElement;
+    // The pill's one add button sits at the start of the folded line and stays there, focused or not.
+    const tools = capsule.querySelector('.bl-focus-composer-start button') as HTMLButtonElement;
     const toolbar = capsule.querySelector<HTMLElement>('.bl-focus-composer-reveal')!;
     expect(toolbar.inert).toBe(true);
     field.focus();

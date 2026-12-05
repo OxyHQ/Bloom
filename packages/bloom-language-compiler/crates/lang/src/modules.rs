@@ -596,7 +596,18 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let Some(root) = options.package.clone().or_else(|| find_root(&path)) else {
         return out;
     };
-    let loaded = load(&root);
+    // The standard library is the compiled package's own: a file of a package it depends on by path is built with it, and
+    // uses its copy (one runtime state, never two), though its modules resolve in its own package.
+    let std_root = root.clone();
+    let mut root = root;
+    let mut loaded = load(&root);
+    if loaded.as_ref().as_ref().is_ok_and(|graph| graph.target_of(&path).is_none())
+        && let Some(own) = find_root(&path)
+        && absolute(&own) != absolute(&root)
+    {
+        root = own;
+        loaded = load(&root);
+    }
     out.reads.push(absolute(&root).join(package::MANIFEST));
     let graph = match loaded.as_ref() {
         Ok(graph) => {
@@ -843,7 +854,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     }
 
     // The standard library, implicitly (`crate::stdlib`): every module's names shadow it.
-    for std_file in crate::stdlib::ensure(&absolute(&root)) {
+    for std_file in crate::stdlib::ensure(&absolute(&std_root)) {
         out.reads.push(std_file.clone());
         for (name, access, _) in &summary(&std_file).items {
             if *access == Access::Public {

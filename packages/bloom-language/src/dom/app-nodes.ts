@@ -1,0 +1,447 @@
+// The nodes a whole app asks of the DOM beyond its display nodes (ADR 0004): `ScrollArea`, `LinearGradient`, `Tabs` and `TabItem`,
+// the AI chat's turns (`AiChatUserMessage`, `AiChatAssistantMessage`, `AiChatMessageLine`), each drawn as the Kotlin runtime draws it
+// (`ui/AiChatMessages.kt`, `Tabs.kt`) from the theme's variables. Their rules are `nodes.css`'s (`/*needs:bl-…*/`).
+
+import { bind, type Child, el, insert, variant } from './core';
+import type { BloomElement } from './nodes';
+import { Menu } from './menu';
+import { colors } from './tokens.generated';
+import type { Value } from './reactive';
+import { $v } from './reactive';
+
+function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
+  e.$own = { ...e.$own, ...handlers };
+  return e;
+}
+
+// ---- ScrollArea -----------------------------------------------------------------------------------
+
+/** A space token (`md`) or a number as CSS. */
+function length(v: string | number | null | undefined): string {
+  if (v == null) return '0px';
+  if (typeof v === 'number') return `${v}px`;
+  return /^\d+(\.\d+)?$/.test(v) ? `${v}px` : `var(--space-${v}, ${v})`;
+}
+
+/**
+ * `ScrollArea { … }`: its children scroll in a column (or a row with `.axis(.horizontal)`) of the area's own box; `.scrollbar(.hidden)`
+ * hides the bar, `.spacing` is the gap between children and `.contentMargins` the padding the content scrolls inside.
+ */
+export function ScrollArea(...children: Child[]): BloomElement {
+  // The page's scroll region (`bl-scroll`, what the toolbars' chrome looks for) as a column that gaps and pads its content.
+  const e: BloomElement = el('div', 'bl-scroll bl-scroll-area');
+  insert(e, children);
+  return own(e, {
+    axis: (v: Value<string>) =>
+      bind(v, (axis) => e.classList.toggle('bl-scroll-area-horizontal', axis === 'horizontal')),
+    spacing: (v: Value<string | number>) => bind(v, (s) => e.style.setProperty('gap', length(s))),
+    contentMargins: (a: Value<string | number>, b?: Value<string | number>) => {
+      const edge = b === undefined ? 'all' : String($v(a));
+      const amount = length($v(b === undefined ? a : b));
+      const sides =
+        edge === 'horizontal'
+          ? ['left', 'right']
+          : edge === 'vertical'
+            ? ['top', 'bottom']
+            : edge === 'all'
+              ? ['top', 'right', 'bottom', 'left']
+              : [edge];
+      for (const side of sides) e.style.setProperty(`padding-${side}`, amount);
+    },
+    contentGrows: (v: Value<boolean> = true) =>
+      bind(v, (grows) => e.classList.toggle('bl-scroll-area-grows', !!grows)),
+    scrollbar: (v: Value<string>) =>
+      bind(v, (mode) => e.classList.toggle('bl-scroll-area-bare', mode === 'hidden')),
+    scrollbarSide: () => {},
+    scrollDismissesKeyboard: () => {},
+    keyboardTaps: () => {},
+    safeAreaInset: () => {},
+    safeAreaBar: () => {},
+  });
+}
+
+// ---- LinearGradient -------------------------------------------------------------------------------
+
+/** A colour token as CSS: a role (`background`, `primary/60`), `clear`, `black`, `white`, or a colour as written. */
+export function cssColor(token: unknown): string {
+  const text = String(token);
+  if (text === 'clear' || text === 'transparent') return 'transparent';
+  if (text === 'black') return '#000';
+  if (text === 'white') return '#fff';
+  const [name, opacity] = text.split('/') as [string, string | undefined];
+  const base =
+    colors[name] ?? (name === 'surfaceFill' ? 'var(--bloom-surface, var(--background))' : name);
+  if (opacity === undefined) return base;
+  const percent = Number(opacity) <= 1 ? Number(opacity) * 100 : Number(opacity);
+  return `color-mix(in srgb, ${base} ${percent}%, transparent)`;
+}
+
+const ANCHORS: Readonly<Record<string, readonly [number, number]>> = {
+  top: [0.5, 0],
+  bottom: [0.5, 1],
+  leading: [0, 0.5],
+  trailing: [1, 0.5],
+  center: [0.5, 0.5],
+  topLeading: [0, 0],
+  topTrailing: [1, 0],
+  bottomLeading: [0, 1],
+  bottomTrailing: [1, 1],
+  'top-leading': [0, 0],
+  'top-trailing': [1, 0],
+  'bottom-leading': [0, 1],
+  'bottom-trailing': [1, 1],
+};
+
+/** `LinearGradient(colors: […], startPoint: .top, endPoint: .bottom)`: a layer of the colours from one anchor to the other. */
+export function LinearGradient(
+  stops: Value<readonly unknown[]>,
+  start: Value<string> = 'top',
+  end: Value<string> = 'bottom',
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-gradient');
+  e.setAttribute('aria-hidden', 'true');
+  const paint = () => {
+    const [x1, y1] = ANCHORS[String($v(start))] ?? [0.5, 0];
+    const [x2, y2] = ANCHORS[String($v(end))] ?? [0.5, 1];
+    // CSS angles run clockwise from "up": the gradient line from the start to the end anchor.
+    const angle = (Math.atan2(x2 - x1, -(y2 - y1)) * 180) / Math.PI;
+    const list = ($v(stops) ?? []).map((item) => cssColor(Array.isArray(item) ? item[0] : item));
+    e.style.backgroundImage = `linear-gradient(${Math.round(angle)}deg, ${list.join(', ')})`;
+  };
+  bind(stops, paint);
+  bind(start, paint);
+  bind(end, paint);
+  return e;
+}
+
+// ---- Tabs -----------------------------------------------------------------------------------------
+
+type Selection = readonly [Value<string>, (id: string) => unknown];
+
+/** `TabItem("all", "All").count(3)`: one tab of a `Tabs`: its label, and the count that rides beside it. */
+export function TabItem(id: Value<string>, label: Value<string>): BloomElement {
+  const e: BloomElement = el('button', 'bl-tabitem');
+  e.type = 'button';
+  e.setAttribute('role', 'tab');
+  const icon = el('span', 'bl-tabitem-icon');
+  icon.hidden = true;
+  const text = el('span', 'bl-tabitem-label');
+  const count = el('span', 'bl-tabitem-count');
+  count.hidden = true;
+  const trailing = el('span', 'bl-tabitem-trailing');
+  trailing.hidden = true;
+  e.append(icon, text, count, trailing);
+  bind(id, (v) => {
+    e.dataset.tabId = String(v);
+  });
+  bind(label, (v) => {
+    text.textContent = v ?? '';
+    e.setAttribute('aria-label', v ?? '');
+  });
+  return own(e, {
+    count: (v: Value<number | null | undefined>) =>
+      bind(v, (n) => {
+        count.textContent = n == null ? '' : String(n);
+        count.hidden = n == null || n === 0;
+      }),
+    icon: (path: Value<string>) => {
+      icon.replaceChildren();
+      bind(path, (d) => {
+        icon.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
+        icon.hidden = false;
+      });
+    },
+    iconOnly: (v: Value<boolean> = true) =>
+      bind(v, (only) => e.classList.toggle('bl-tabitem-icon-only', !!only)),
+    trailing: (view: Child) => {
+      insert(trailing, view);
+      trailing.hidden = false;
+    },
+    disabled: (v: Value<boolean> = true) =>
+      bind(v, (d) => {
+        e.disabled = !!d;
+        e.classList.toggle('bl-disabled', !!d);
+      }),
+    reorderable: () => {},
+    onLongPress: () => {},
+  });
+}
+
+/** `Tabs($selected) { TabItem(…) … }.style(.underline | .pill | .filled)`: a row of tabs, the chosen one the binding's. */
+export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-tabs');
+  e.setAttribute('role', 'tablist');
+  insert(e, items);
+  const setStyle = variant(e, 'bl-tabs-', 'underline');
+  const mark = () => {
+    const chosen = String($v(selection[0]));
+    for (const tab of e.querySelectorAll<HTMLElement>('[data-tab-id]')) {
+      const on = tab.dataset.tabId === chosen;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+    }
+  };
+  bind(selection[0], mark);
+  // Tabs drawn later (a `for`, a branch) are marked as they arrive.
+  if (typeof MutationObserver !== 'undefined')
+    new MutationObserver(mark).observe(e, { childList: true, subtree: true });
+  e.addEventListener('click', (event) => {
+    const tab = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-tab-id]');
+    if (tab && !(tab as HTMLButtonElement).disabled) void selection[1](tab.dataset.tabId ?? '');
+  });
+  return own(e, {
+    style: setStyle,
+    fullWidth: (v: Value<boolean> = true) =>
+      bind(v, (full) => e.classList.toggle('bl-tabs-full', !!full)),
+    onReorder: () => {},
+    dragTranslation: () => {},
+    pressOpenTab: () => {},
+  });
+}
+
+// ---- the AI chat's turns --------------------------------------------------------------------------
+
+/** What a turn's options say: whether it fades in, and the buttons or the feedback row under it. */
+interface TurnOptions {
+  readonly animate?: boolean;
+  readonly actions?: Child;
+  readonly feedback?: Child;
+}
+
+/** `AiChatMessageLine("…")`, `AiChatMessageLine(Markdown(…))`: a paragraph of a turn, or any view as a block of it. */
+export function AiChatMessageLine(content: Value<unknown> | Child): BloomElement {
+  const e: BloomElement = el('div', 'bl-chat-line');
+  const place = (value: unknown) => {
+    if (typeof value === 'string') {
+      const text = el('span', 'bl-chat-line-text');
+      text.textContent = value;
+      e.replaceChildren(text);
+    } else {
+      e.replaceChildren();
+      insert(e, value as Child);
+    }
+  };
+  bind(content as Value<unknown>, place);
+  return own(e, {
+    tint: (v: Value<string>) =>
+      bind(v, (tone) => e.classList.toggle('bl-chat-line-secondary', tone === 'secondary')),
+    selectable: (v: Value<boolean> = true) =>
+      bind(v, (on) => e.classList.toggle('bl-chat-line-fixed', !on)),
+  });
+}
+
+/** `AiChatUserMessage(AiChatMessageLine("…"), { animate: false })`: what the person wrote, on a card at the end of the column. */
+export function AiChatUserMessage(
+  content: Child,
+  options?: Value<TurnOptions | null | undefined>,
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-chat-turn bl-chat-user');
+  const card = el('div', 'bl-chat-user-card');
+  insert(card, content);
+  e.appendChild(card);
+  const given = options === undefined ? undefined : $v(options);
+  if (given?.actions !== undefined) {
+    const actions = el('div', 'bl-chat-actions');
+    insert(actions, given.actions);
+    e.appendChild(actions);
+  }
+  e.classList.toggle('bl-chat-reveal', given?.animate !== false);
+  return e;
+}
+
+/** `AiChatAssistantMessage(AiChatMessageLine(Markdown(…)), { animate: false })`: the agent's reply in the page's own text, full width. */
+export function AiChatAssistantMessage(
+  content: Child,
+  options?: Value<TurnOptions | null | undefined>,
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-chat-turn bl-chat-assistant');
+  insert(e, content);
+  const given = options === undefined ? undefined : $v(options);
+  if (given?.feedback !== undefined) {
+    const feedback = el('div', 'bl-chat-feedback');
+    insert(feedback, given.feedback);
+    e.appendChild(feedback);
+  }
+  e.classList.toggle('bl-chat-reveal', given?.animate !== false);
+  return e;
+}
+
+// ---- ContextMenu ----------------------------------------------------------------------------------
+
+/**
+ * `ContextMenu(view, Item(…)…)`: the view as it is, with a menu that opens from a press: a right click, or a long press on touch (the
+ * view's own presses and selection are kept). The menu is `Menu`'s, anchored where the press was.
+ */
+export function ContextMenu(view: Child, ...rows: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-context-menu');
+  insert(e, view);
+  const anchor = el('span', 'bl-context-anchor');
+  anchor.tabIndex = -1;
+  const menu = Menu(anchor, ...rows);
+  menu.classList.add('bl-context-trigger');
+  e.appendChild(menu);
+  const open = (x: number, y: number) => {
+    const box = e.getBoundingClientRect();
+    menu.style.left = `${x - box.left}px`;
+    menu.style.top = `${y - box.top}px`;
+    anchor.click();
+  };
+  e.addEventListener('contextmenu', (event) => {
+    if ((event.target as HTMLElement | null)?.closest('input, textarea, a[href]')) return;
+    event.preventDefault();
+    open(event.clientX, event.clientY);
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cancel = () => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+  };
+  e.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'touch') return;
+    const { clientX, clientY } = event;
+    cancel();
+    timer = setTimeout(() => open(clientX, clientY), 450);
+  });
+  for (const name of ['pointerup', 'pointercancel', 'pointermove', 'scroll'] as const)
+    e.addEventListener(name, cancel, { passive: true });
+  return own(e, {
+    // `presentedAt` and `actions` are the native menu's; a disabled menu opens nothing.
+    presentedAt: () => {},
+    actions: () => {},
+    disabled: (v: Value<boolean> = true) =>
+      bind(v, (off) => e.classList.toggle('bl-context-disabled', !!off)),
+  });
+}
+
+// ---- AmbientField ---------------------------------------------------------------------------------
+
+/** `AmbientField({ intensity: 1 })`: the colour field behind the welcome and the chat; it fills its parent and takes no touch. */
+export function AmbientField(
+  options?: Value<{ intensity?: number; paused?: boolean } | null | undefined>,
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-ambient');
+  e.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 3; i++) e.appendChild(el('span', 'bl-ambient-blob'));
+  bind(options, (given) => {
+    e.style.setProperty('--bl-ambient-opacity', String(given?.intensity ?? 1));
+    e.toggleAttribute('data-paused', !!given?.paused);
+  });
+  return own(e, {
+    paused: (v: Value<boolean> = true) => bind(v, (on) => e.toggleAttribute('data-paused', !!on)),
+  });
+}
+
+// ---- SuggestionStack ------------------------------------------------------------------------------
+
+/** A card of the welcome deck (`WelcomeSuggestion`). */
+interface Suggestion {
+  readonly id: string;
+  readonly icon: string;
+  readonly title: string;
+  readonly body: string;
+  readonly actionLabel: string;
+}
+
+/** The deck's own words and what choosing a card does. */
+interface DeckOptions {
+  readonly greeting: string;
+  readonly subtitle?: string | null;
+  readonly onSelect: (id: string) => unknown;
+}
+
+/**
+ * `SuggestionStack(cards, { greeting, subtitle, onSelect })`: the welcome's deck (`suggestion-stack/SuggestionStack.web.tsx`): a
+ * greeting over cards that stack as covers and fan open as the page scrolls (a CSS scroll timeline, no script), the first one's
+ * cover opening them; a card's action chooses it. It is the page's scroll region.
+ */
+export function SuggestionStack(
+  cards: Value<readonly Suggestion[]>,
+  options: Value<DeckOptions>,
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-scroll bl-suggestion-deck');
+  const column = el('div', 'bl-suggestion-column');
+  const heading = el('header', 'bl-suggestion-heading');
+  const title = el('h1', '');
+  const subtitle = el('p', '');
+  heading.append(title, subtitle);
+  column.appendChild(heading);
+  const stage = el('div', 'bl-suggestion-stage');
+  const marker = el('div', 'bl-suggestion-marker');
+  marker.setAttribute('aria-hidden', 'true');
+  const stop = el('div', 'bl-suggestion-stop');
+  stop.setAttribute('aria-hidden', 'true');
+  const list = el('div', 'bl-suggestion-list');
+  stage.append(marker, stop, list);
+  column.appendChild(stage);
+  e.appendChild(column);
+
+  const choose = (id: string) => void $v(options).onSelect(id);
+  const open = () => stop.scrollIntoView({ block: 'start', behavior: 'instant' as ScrollBehavior });
+  bind(options, (given) => {
+    title.textContent = given.greeting;
+    subtitle.textContent = given.subtitle ?? '';
+    subtitle.hidden = !given.subtitle;
+  });
+  bind(cards, (given) => {
+    const items = given ?? [];
+    list.replaceChildren();
+    stage.hidden = items.length === 0;
+    e.toggleAttribute('data-has-items', items.length > 0);
+    items.forEach((item, index) => {
+      const row = el('div', 'bl-suggestion-item');
+      row.style.setProperty('--deck-depth', String(Math.min(index, 2)));
+      row.style.setProperty('--deck-row-end', String(index + 2));
+      row.style.zIndex = String(items.length - index);
+      const card = el('div', 'bl-suggestion-card');
+      card.setAttribute('data-bloom-surface', '');
+      card.setAttribute('role', 'article');
+      const shell = el('div', 'bl-suggestion-shell');
+      const crop = el('div', 'bl-suggestion-crop');
+      const detail = el('div', 'bl-suggestion-detail');
+      // The open card (the web's `alia-welcome`): the ornament over the title, the text, and the action as a small outline pill.
+      const ornament = el('span', 'bl-suggestion-ornament');
+      ornament.setAttribute('aria-hidden', 'true');
+      ornament.textContent = item.icon;
+      const head = el('div', 'bl-suggestion-title');
+      const h2 = el('h2', '');
+      h2.textContent = item.title;
+      head.append(h2);
+      const body = el('p', 'bl-suggestion-body');
+      body.textContent = item.body;
+      const action = el('div', 'bl-suggestion-action');
+      const button = el('button', 'bl-suggestion-button');
+      button.type = 'button';
+      button.textContent = item.actionLabel;
+      const chevron = el('span', 'bl-suggestion-chevron');
+      chevron.setAttribute('aria-hidden', 'true');
+      chevron.textContent = '›';
+      button.appendChild(chevron);
+      button.addEventListener('click', () => choose(item.id));
+      action.appendChild(button);
+      detail.append(ornament, head, body, action);
+      crop.appendChild(detail);
+      shell.appendChild(crop);
+      card.appendChild(shell);
+      const summary = el(index === 0 ? 'button' : 'div', 'bl-suggestion-summary');
+      const symbol = el('span', 'bl-suggestion-symbol');
+      symbol.setAttribute('aria-hidden', 'true');
+      symbol.textContent = item.icon;
+      const lines = el('span', 'bl-suggestion-lines');
+      const strong = el('strong', '');
+      strong.textContent = item.title;
+      const preview = el('span', 'bl-suggestion-preview');
+      preview.textContent = item.body;
+      lines.append(strong, preview);
+      summary.append(symbol, lines);
+      if (summary instanceof HTMLButtonElement) {
+        summary.type = 'button';
+        summary.setAttribute('aria-label', `${item.title}. ${item.body}`);
+        summary.addEventListener('click', () => (items.length === 1 ? choose(item.id) : open()));
+      } else summary.setAttribute('aria-hidden', 'true');
+      card.appendChild(summary);
+      row.appendChild(card);
+      list.appendChild(row);
+    });
+  });
+  return e;
+}

@@ -491,6 +491,17 @@ const CARD_RADII: Readonly<Record<string, number>> = {
 // ---- Image ----------------------------------------------------------------------------------------
 
 /**
+ * What `Image(…)` loads: a URL or a path as it is, and a bare name (`"gemies-welcome"`) the picture the app packs under it
+ * (`App(resources:)`, the build's `__bloomApp.resources`).
+ */
+function pictureURL(src: string | null | undefined): string {
+  if (!src) return '';
+  if (/[/:.]/.test(src)) return src;
+  const packed = (globalThis as { __bloomApp?: { resources?: Record<string, string> } }).__bloomApp?.resources;
+  return packed?.[src] ?? src;
+}
+
+/**
  * `Image(source, alt)`: a picture from an address, a `data:` URI or a path of the page; `alt` names it to
  * assistive technology (an empty one is decorative). `.contentFit` is `cover` (default), `contain`, `fill`,
  * `none` or `scaleDown`; `.onLoad` and `.onError { message in … }` hear the load.
@@ -501,7 +512,7 @@ export function Image(source: Value<string>, alt?: Value<string | null | undefin
   img.draggable = false;
   e.appendChild(img);
   bind(source, (src) => {
-    img.src = src ?? '';
+    img.src = pictureURL(src);
   });
   bind(alt as Value<string | null | undefined>, (a) => {
     img.alt = a ?? '';

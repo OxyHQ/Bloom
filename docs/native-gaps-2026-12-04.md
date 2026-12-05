@@ -468,3 +468,23 @@ are round, there is no handle and it is one fill.
 `ColorPreset` cannot be made from a string, so an app that stores the person's accent as a name maps it
 with a `switch` to the case; Oxy G8 to G10 (JSON `null` against absent, the conformance harness, the HTTP
 intercept's headers) are untouched.
+
+## Gemies on the web from the same `.bloom` (DOM renderer), 2026-12-05
+
+`bloom build web --renderer dom` in `Gemies/packages/native` compiles with no errors and the page runs: welcome, the signed-in home
+(`SuggestionStack`, composer, Alia's light), the reveal drawer, the tab bar, a chat (Alia's turns, a gemie's bubbles), Settings.
+
+What the DOM now draws for it: `.tabBarStyle`, `.replacesBottomBar`, `.navigationBarBackButtonHidden`, `.offset`, `.alignment`, the title's
+visual, layout and appearance, `ScrollArea`, `LinearGradient`, `Tabs`/`TabItem`, `AiChat*` turns, `ContextMenu`, `AmbientField`,
+`SuggestionStack`, `alert`/`confirm`, pictures by name (`App(resources:)`), modules of a dependency outside its directory.
+
+Known differences and gaps (the app's, unless said):
+
+- `VirtualList` rows have no reading column: on a wide window a chat's rows span the whole pane. The app should cap them (`ChatLine`
+  `.frame(maxWidth: CHAT_COLUMN)`); Android is a phone width so it shows nothing there.
+- The account row's avatar of Settings is an empty circle (an `Avatar` with no name).
+- The chat title shows its skeleton for the preview conversation, and the composer keeps its Stop button after the canned reply.
+- The deck's cards other than the first are folded behind it as on the web but their cover rows are not drawn on the DOM yet.
+- `OxyHost` and `PreviewSession`'s native half are never reached by the web build (`SessionBackend` has its web file); a signed-in
+  session on the web needs a web `OxyHost`, which does not exist.
+- `Camera`/`BottomSheet` panel, voice and attachments were not exercised in this pass.

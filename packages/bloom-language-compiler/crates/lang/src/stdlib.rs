@@ -25,6 +25,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("HTTP.bloom", include_str!("../../../stdlib/Bloom/HTTP.bloom")),
     ("Storage.bloom", include_str!("../../../stdlib/Bloom/Storage.bloom")),
     ("Bundle.bloom", include_str!("../../../stdlib/Bloom/Bundle.bloom")),
+    ("Viewport.bloom", include_str!("../../../stdlib/Bloom/Viewport.bloom")),
     ("Pasteboard.bloom", include_str!("../../../stdlib/Bloom/Pasteboard.bloom")),
     // `Pasteboard`'s native interface, which no module imports (`system-clipboard.ts` calls its
     // bridge), so a web build carries no TurboModule.
@@ -78,6 +79,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("routing.ts", include_str!("../../../stdlib/Bloom/routing.ts")),
     // Dialogs.bloom's: Bloom's surfaces (`@oxy.so/bloom/surfaces`).
     ("system-dialogs.ts", include_str!("../../../stdlib/Bloom/system-dialogs.ts")),
+    // The DOM's: a card over a dimmed page, no React (a web bundler reads it as `system-dialogs.ts`).
+    ("system-dialogs.web.ts", include_str!("../../../stdlib/Bloom/system-dialogs.web.ts")),
     ("players.ts", include_str!("../../../stdlib/Bloom/players.ts")),
     // `Illustration.bloom`'s drawing, with react-native-svg and the theme: imported only by the
     // module of an illustration a view draws (not `illustration.ts`, which a case-blind file

@@ -1,0 +1,32 @@
+// Bloom (app): the size class of the window the app is drawn in, for a view that is one thing on a phone and another on a
+// desktop or a tablet (a bottom sheet or a menu, a slider or a popover).
+//
+//     if Viewport.shared.regular { Menu(…) } else { Slider(…) }
+//
+// `regular` is a window at least 600 points wide (768 CSS pixels on the web) that is driven by a fine pointer on the web;
+// anything else (a phone, a touch screen) is compact. It is observed: a view that reads it is drawn again when the window crosses.
+// Android reads the width when the app starts; the web follows the window.
+
+extern module "./runtime" {
+  private func viewportRegular() -> Bool
+  private func observeViewport(_ onChange: () -> Void)
+}
+
+@Observable
+public final class Viewport {
+  /// The app's one window.
+  public static let shared: Viewport = Viewport.start()
+
+  /// A window wide enough, and a pointer fine enough, for the desktop's way of doing a thing.
+  public private(set) var regular: Bool = viewportRegular()
+
+  public init() {}
+
+  func update() { regular = viewportRegular() }
+
+  static func start() -> Viewport {
+    let window = Viewport()
+    observeViewport { window.update() }
+    return window
+  }
+}

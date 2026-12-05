@@ -216,8 +216,14 @@ export function m$frame(
     // what is left, as SwiftUI places it: the content column of a wide screen is centred.
     e.classList.toggle('bl-max-w', f.maxWidth !== undefined && f.width === undefined);
     // `maxWidth: .full` or `maxHeight: .full` is a view that fills what it is in: in a ZStack, which centres what it holds, it stretches.
-    e.classList.toggle('bl-fill-w', f.maxWidth !== undefined && f.width === undefined && String(f.maxWidth) === 'full');
-    e.classList.toggle('bl-fill-h', f.maxHeight !== undefined && f.height === undefined && String(f.maxHeight) === 'full');
+    e.classList.toggle(
+      'bl-fill-w',
+      f.maxWidth !== undefined && f.width === undefined && String(f.maxWidth) === 'full',
+    );
+    e.classList.toggle(
+      'bl-fill-h',
+      f.maxHeight !== undefined && f.height === undefined && String(f.maxHeight) === 'full',
+    );
     return css;
   });
   return e;
@@ -731,15 +737,79 @@ export function m$underlay(node: Node, view: Child): BloomElement {
  * `.safeAreaPadding(.bottom)`: the edge keeps clear of the device's safe area (a notch, a gesture bar): its padding grows by the
  * page's `env(safe-area-inset-*)`, which is 0 where the page has none.
  */
-export function m$safeAreaPadding<N extends Node>(node: N, edge: Value<string> = 'all'): BloomElement {
+export function m$safeAreaPadding<N extends Node>(
+  node: N,
+  edge: Value<string> = 'all',
+): BloomElement {
   const e = element(node);
   bind(edge, (side) => {
     const sides =
-      side === 'horizontal' ? ['left', 'right'] : side === 'vertical' ? ['top', 'bottom'] : side === 'all' ? ['top', 'right', 'bottom', 'left'] : [side];
+      side === 'horizontal'
+        ? ['left', 'right']
+        : side === 'vertical'
+          ? ['top', 'bottom']
+          : side === 'all'
+            ? ['top', 'right', 'bottom', 'left']
+            : [side];
     for (const s of sides) {
       const inset = `env(safe-area-inset-${s}, 0px)`;
-      e.style.setProperty(`padding-${s}`, `calc(${e.style.getPropertyValue(`padding-${s}`) || '0px'} + ${inset})`);
+      e.style.setProperty(
+        `padding-${s}`,
+        `calc(${e.style.getPropertyValue(`padding-${s}`) || '0px'} + ${inset})`,
+      );
     }
+  });
+  return e;
+}
+
+/**
+ * `.tabBarStyle(.bare)` on a `NavigationStack(tabs:)`: the tab bar's look (`bare`: no capsule and no labels, a plate on the tab in
+ * front; the glass capsule otherwise), the bar's own `style`.
+ */
+export function m$tabBarStyle(node: Node, style: Value<string>): BloomElement {
+  const e = element(node);
+  const bar = e.querySelector<BloomElement>('.bl-bottom-bar');
+  if (bar) ownCall(bar, 'style', [style]);
+  return e;
+}
+
+/** `.replacesBottomBar()`: while the screen is in front, its bottom toolbar takes the place of the app's tab bar. */
+export function m$replacesBottomBar(node: Node, on: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bind(on, (replaces) => e.toggleAttribute('data-replaces-bottom-bar', !!replaces));
+  return e;
+}
+
+/** `.navigationBarBackButtonHidden()`: a pushed screen draws no Back of its own. */
+export function m$navigationBarBackButtonHidden(
+  node: Node,
+  hidden: Value<boolean> = true,
+): BloomElement {
+  const e = element(node);
+  bind(hidden, (on) => e.toggleAttribute('data-no-back', !!on));
+  return e;
+}
+
+/** `.offset(x: "2xs", y: "2xs")`: the view drawn displaced from where it is laid out, its place in the flow kept. */
+export function m$offset(
+  node: Node,
+  by: Value<{ x?: string | number; y?: string | number }>,
+): BloomElement {
+  const e = element(node);
+  bind(by, (o) => {
+    const x = o?.x === undefined ? '0px' : space(o.x);
+    const y = o?.y === undefined ? '0px' : space(o.y);
+    e.style.transform = `translate(${x}, ${y})`;
+  });
+  return e;
+}
+
+/** `.alignment(.bottomTrailing)`: where a ZStack puts what it holds (the grid's own placement), the centre by default. */
+export function m$alignment(node: Node, where: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  bind(where, (value) => {
+    if (value) e.dataset.alignment = value;
+    else delete e.dataset.alignment;
   });
   return e;
 }
@@ -789,6 +859,24 @@ function ownModifier(name: string) {
   };
 }
 
+// The app's own nodes' (`app-nodes.ts`: tabs, a scroll area, the AI chat's turns, a context menu).
+export const m$count = /* @__PURE__ */ ownModifier('count');
+export const m$iconOnly = /* @__PURE__ */ ownModifier('iconOnly');
+export const m$reorderable = /* @__PURE__ */ ownModifier('reorderable');
+export const m$fullWidth = /* @__PURE__ */ ownModifier('fullWidth');
+export const m$onReorder = /* @__PURE__ */ ownModifier('onReorder');
+export const m$dragTranslation = /* @__PURE__ */ ownModifier('dragTranslation');
+export const m$pressOpenTab = /* @__PURE__ */ ownModifier('pressOpenTab');
+export const m$scrollbarSide = /* @__PURE__ */ ownModifier('scrollbarSide');
+export const m$safeAreaInset = /* @__PURE__ */ ownModifier('safeAreaInset');
+export const m$safeAreaBar = /* @__PURE__ */ ownModifier('safeAreaBar');
+export const m$selectable = /* @__PURE__ */ ownModifier('selectable');
+export const m$presentedAt = /* @__PURE__ */ ownModifier('presentedAt');
+export const m$actions = /* @__PURE__ */ ownModifier('actions');
+export const m$titleReveal = /* @__PURE__ */ ownModifier('titleReveal');
+export const m$titleLayout = /* @__PURE__ */ ownModifier('titleLayout');
+export const m$titleAppearance = /* @__PURE__ */ ownModifier('titleAppearance');
+export const m$titleVisual = /* @__PURE__ */ ownModifier('titleVisual');
 export const m$title = /* @__PURE__ */ topToolbarModifier('title');
 export const m$description = /* @__PURE__ */ ownModifier('description');
 export const m$descriptionLines = /* @__PURE__ */ ownModifier('descriptionLines');

@@ -88,6 +88,17 @@ pub(crate) const NODES: &[&str] = &[
     "Markdown",
     "MessageBubble",
     "TypingBubble",
+    // The app's own nodes (`app-nodes.ts`): a scroll region, a gradient, tabs, and the AI chat's turns.
+    "ScrollArea",
+    "LinearGradient",
+    "Tabs",
+    "TabItem",
+    "AiChatUserMessage",
+    "AiChatAssistantMessage",
+    "AiChatMessageLine",
+    "ContextMenu",
+    "AmbientField",
+    "SuggestionStack",
 ];
 
 /// The standard library's views drawn with React alone, by their std file: a DOM view that calls one
@@ -118,6 +129,7 @@ pub(crate) fn react_std_views(file: &File) -> HashSet<String> {
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
 pub(crate) const MODIFIERS: &[&str] = &[
     "navOpen",
+    "alignment",
     "bottomToolbar",
     // Layout.
     "padding",
@@ -206,6 +218,27 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "scrollable",
     "sizing",
     "presentationCornerRadius",
+    "tabBarStyle",
+    "replacesBottomBar",
+    "navigationBarBackButtonHidden",
+    "offset",
+    "titleReveal",
+    "count",
+    "iconOnly",
+    "reorderable",
+    "fullWidth",
+    "onReorder",
+    "dragTranslation",
+    "pressOpenTab",
+    "scrollbarSide",
+    "safeAreaInset",
+    "safeAreaBar",
+    "selectable",
+    "presentedAt",
+    "actions",
+    "titleLayout",
+    "titleAppearance",
+    "titleVisual",
     "safeAreaPadding",
     "bleed",
     "interactiveDismissDisabled",
@@ -675,6 +708,38 @@ impl Emitter<'_> {
             drawn = kids.pop().expect("one");
         } else if !kids.is_empty() {
             drawn = Frag::join(kids, ", ").wrap("[", "]");
+        }
+        // A view's own function that draws (`func panelContent() -> some View`) reads its models where it is called, not through the
+        // view's observations: the body that calls it is drawn again when any model the view observes changes.
+        let drawing_fns: Vec<String> = v
+            .members
+            .iter()
+            .filter_map(|m| match m {
+                Member::Fn(f)
+                    if f.ret.as_ref().is_some_and(
+                        |t| matches!(&t.kind, TypeKind::Named { name, .. } if name.name == "View"),
+                    ) =>
+                {
+                    Some(format!("{}(", js_name(&f.name.name)))
+                }
+                _ => None,
+            })
+            .collect();
+        if !observed.is_empty() && drawing_fns.iter().any(|call| drawn.text.contains(call.as_str())) {
+            let reads: Vec<String> = self
+                .dom
+                .as_ref()
+                .map(|d| d.observed.values().map(|read| format!("{read};")).collect())
+                .unwrap_or_default();
+            let inner = drawn
+                .text
+                .strip_prefix("$r(() => ")
+                .and_then(|t| t.strip_suffix(')'))
+                .map_or(drawn.clone(), |t| Frag::of(t.to_string()));
+            let getter = self.dom_import("$r");
+            let mut wrapped = Frag::of(format!("{getter}(() => {{ {} return ", reads.join(" ")));
+            wrapped.f(inner).s("; })");
+            drawn = wrapped;
         }
         self.push_stmt(Frag::of("const $view = ").f(drawn).s(";").clone());
         // Effects, once the body is built: in the order they are written.
