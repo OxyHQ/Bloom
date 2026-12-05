@@ -3,6 +3,9 @@ import { bind, el, insert, type Child } from './core';
 import { Button, Icon, type BloomElement } from './nodes';
 import { $r, $signal, $v, effect, type Value } from './reactive';
 
+/** The glyph name of a tab that is the reader's avatar, not an icon of Bloom's set. */
+const AVATAR_TAB = 'avatar';
+
 interface Destination {
   title: Value<string>;
   route: Value<string>;
@@ -42,8 +45,15 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       const external = selection();
       return $v(external ? external[0] : local()) === $v(tab.route);
     };
-    const icon = Icon($r(() => (current() ? tab.active : tab.glyph)));
-    button.appendChild(icon);
+    // `"avatar"` is not a glyph: the reader's avatar in its place, a disc (Android's, until there is a picture).
+    const glyph = tab.glyph;
+    if (glyph === AVATAR_TAB) {
+      const disc = el('span', 'bl-bottom-avatar');
+      disc.setAttribute('aria-hidden', 'true');
+      button.appendChild(disc);
+    } else {
+      button.appendChild(Icon($r(() => (current() ? tab.active : tab.glyph))));
+    }
     effect(() => {
       const selected = current();
       button.setAttribute('aria-selected', String(selected));

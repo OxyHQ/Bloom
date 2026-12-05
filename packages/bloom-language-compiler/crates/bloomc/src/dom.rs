@@ -46,7 +46,7 @@ const result = await Bun.build({
     {
       name: 'bloom-dom-runtime',
       setup(build) {
-        build.onResolve({ filter: /^@oxy\.so\/bloom-language\/(dom(\/.*)?|text)$/ }, (args) => {
+        build.onResolve({ filter: /^@oxy\.so\/bloom-language\/(dom(\/.*)?|text|core)$/ }, (args) => {
           const file = RUNTIME[args.path];
           if (!file) return { errors: [{ text: `${args.path}: not a module of the DOM runtime` }] };
           return { path: `${import.meta.dir}/.bloom/dom/${file}` };
@@ -627,6 +627,12 @@ fn dom_routes(table: &crate::navigation::Table) -> Result<String, String> {
     named.sort_unstable();
     named.dedup();
     for name in named {
+        // `"avatar"`: the reader's avatar in the glyph's place (Mention's Profile tab), a disc the bar draws itself, as
+        // Android does until there is a picture: no glyph of Bloom's set.
+        if name == "avatar" {
+            icons.push("\"avatar\": [\"avatar\"]".to_string());
+            continue;
+        }
         let line = bloom_lang::bloomui::icon_component(name);
         if !bloom_lang::bloomui::icon_exists(&line) {
             return Err(format!(
