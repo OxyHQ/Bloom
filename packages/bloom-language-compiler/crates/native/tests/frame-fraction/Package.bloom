@@ -1,0 +1,11 @@
+let package = Package(
+  name: "FrameFraction",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "24.5.0"),
+  ],
+  app: App(id: "so.bloom.framefraction", version: "0.1.0", build: 1, displayName: "FrameFraction", schemes: ["parity"]),
+  targets: [
+    .app("FrameFraction"),
+  ]
+)

@@ -2745,6 +2745,11 @@ body:has(> #root > .bl-chat-shell) {
   margin-inline: auto;
   box-sizing: border-box;
 }
+/* A fractional maximum (`.frame(maxWidth: "4/5")`): as wide as its content, up to that share of its parent; the text wraps there. */
+.bl-max-frac {
+  width: fit-content;
+  box-sizing: border-box;
+}
 .bl-h > .bl-max-w {
   width: auto;
   flex: 1 1 0;
