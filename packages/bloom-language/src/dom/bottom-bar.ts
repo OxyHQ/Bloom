@@ -8,6 +8,8 @@ export interface TabBadgeValue {
   readonly count?: number;
   readonly tone?: string;
 }
+/** The glyph name of a tab that is the reader's avatar, not an icon of Bloom's set. */
+const AVATAR_TAB = 'avatar';
 
 interface Destination {
   title: Value<string>;
@@ -59,8 +61,15 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       const external = selection();
       return $v(external ? external[0] : local()) === $v(tab.route);
     };
-    const icon = Icon($r(() => (current() ? tab.active : tab.glyph)));
-    button.appendChild(icon);
+    // `"avatar"` is not a glyph: the reader's avatar in its place, a disc (Android's, until there is a picture).
+    const glyph = tab.glyph;
+    if (glyph === AVATAR_TAB) {
+      const disc = el('span', 'bl-bottom-avatar');
+      disc.setAttribute('aria-hidden', 'true');
+      button.appendChild(disc);
+    } else {
+      button.appendChild(Icon($r(() => (current() ? tab.active : tab.glyph))));
+    }
     if (badge) {
       // The dot (or the number) hangs from the glyph's top end, over a cut in the glyph (a ring of the tab's own background).
       const mark = el('span', 'bl-bottom-tab-badge');

@@ -4951,3 +4951,16 @@ body:has(> #root > .bl-chat-shell) {
   pointer-events: none;
 }
 /*end*/
+/* The Profile tab's avatar (`"avatar"` as a tab's icon): a disc in the glyph's place, the primary when selected. */
+/*needs:bl-bottom-avatar*/
+.bl-bottom-avatar {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: var(--muted);
+}
+.bl-bottom-tab[aria-selected='true'] .bl-bottom-avatar {
+  background: var(--primary);
+}
+/*end*/

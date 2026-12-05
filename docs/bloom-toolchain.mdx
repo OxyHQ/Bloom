@@ -338,6 +338,16 @@ builds for Android builds for the web with no patch, so a piece Kotlin draws is 
 - `.scrollLinked(over:scale:x:y:opacity:anchor:)` is a CSS scroll-driven animation (`animation-timeline:
   scroll(nearest)`): the browser runs it off the main thread and nothing reads a scroll position. A browser without
   scroll timelines leaves the view at the identity, as Android does with no enclosing scroll.
+- `.when(.lg) { v in v.hidden() }` is the width condition, the same on both backends: a media query on the web
+  (`bl-v-lg-width`: the variant's values as custom properties and one `!important` rule per breakpoint and property),
+  the window's width in dp on Android (`Environment.windowWidthDp`). The app's own boolean and `.web` hold as the view
+  renders. A scheme or a state (`.dark`, `.hovered`) is B0960. This is what BloomUI's `AppShell` is made of: one shell
+  (`.docked`, `.centered`; [ADR 0006](adr/0006-app-shell.md)) whose bottom bar exists only below `lg`.
+- `IconCircle`, `ButtonGroup` and `ListItem` (`.prefix`, `.content`, `.supporting`, `.trailing`, `.density`…) are drawn as
+  Kotlin draws them (`rows.ts`); the `"avatar"` tab icon is a disc the bar draws; `defineTokens` bundles.
+- Still B0960 or a failed bundle, for Mention's whole web: `AvatarGroup` (drawn in `claude/avatars`, PR #1698, with the agent
+  avatars it builds on), `VideoPlayer` and `Video` (the std's player pool, `@oxy.so/bloom-language/video-view`), the post row's
+  `ActionBar`/`Action`/`.countFormat`, `Text(..runs)`, `.autoplay`, `.screenBackground`, the islands, and a session (OxyHost is Android's).
 - The CSS of a piece is in the page only when it draws the piece (`/*needs:bl-…*/`): `.pressFade`, `.inverted` and
   `.scrollLinked` ship nothing to a page that does not use them.
 
