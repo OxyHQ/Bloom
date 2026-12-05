@@ -2763,12 +2763,6 @@ body:has(> #root > .bl-chat-shell) {
   align-items: center;
   max-width: 100%;
 }
-.bl-scroll-area-bare {
-  scrollbar-width: none;
-}
-.bl-scroll-area-bare::-webkit-scrollbar {
-  display: none;
-}
 .bl-scroll-area-grows > * {
   flex-grow: 1;
 }

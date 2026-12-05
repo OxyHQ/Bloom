@@ -40,14 +40,14 @@ describe('ScrollArea', () => {
   it('is the scroll region, a row across and without its bar when asked', () => {
     const h = host();
     mount(
-      (() =>
-        m$scrollbar(m$axis(ScrollArea(Text('a'), Text('b')), 'horizontal'), 'hidden')) as never,
+      (() => m$scrollbar(m$axis(ScrollArea(Text('a'), Text('b')), 'horizontal'), 'never')) as never,
       h,
     );
     const area = h.querySelector('.bl-scroll.bl-scroll-area') as HTMLElement;
     expect(area.children).toHaveLength(2);
     expect(area.classList.contains('bl-scroll-area-horizontal')).toBe(true);
-    expect(area.classList.contains('bl-scroll-area-bare')).toBe(true);
+    // The stylesheet draws the bar, or not, from this attribute (page.css).
+    expect(area.getAttribute('data-scrollbar')).toBe('never');
   });
 });
 
