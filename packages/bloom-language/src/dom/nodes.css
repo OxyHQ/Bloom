@@ -406,14 +406,18 @@
   padding: 0;
 }
 /* The glyph of an icon-only button follows its size (Bloom's `ICON_BUTTON_ICON_SIZE`, `docs/control-sizing.mdx`, and the Kotlin runtime's `iconButtonGlyph`:
-   one table): 14, 16, 20, 20 and 24 at `xl`. An icon's own `.size(…)` is inline on it and wins. */
-.bl-button-xs .bl-button-label > .bl-icon:only-child {
+   one table): 14, 16, 20, 20 and 24 at `xl`. A button is icon-only when its content is one icon (the first selector of each rule) or when it says `.iconOnly()`, which
+   also reaches an icon a view of the program draws inside wrappers (the second). An icon's own `.size(…)` is inline on it and wins. */
+.bl-button-xs .bl-button-label > .bl-icon:only-child,
+.bl-button-xs.bl-button-icon-only .bl-icon {
   --bl-icon: 14px;
 }
-.bl-button-sm .bl-button-label > .bl-icon:only-child {
+.bl-button-sm .bl-button-label > .bl-icon:only-child,
+.bl-button-sm.bl-button-icon-only .bl-icon {
   --bl-icon: 16px;
 }
-.bl-button-xl .bl-button-label > .bl-icon:only-child {
+.bl-button-xl .bl-button-label > .bl-icon:only-child,
+.bl-button-xl.bl-button-icon-only .bl-icon {
   --bl-icon: 24px;
 }
 .bl-button.bl-loading {
@@ -1193,10 +1197,18 @@
   font: 700 10px / 16px var(--font-sans, system-ui, sans-serif);
   color: var(--primary-foreground, #000);
 }
-.bl-bottom-tab-badge[data-tone="success"] { background: var(--success, var(--primary)); }
-.bl-bottom-tab-badge[data-tone="warning"] { background: var(--warning, var(--primary)); }
-.bl-bottom-tab-badge[data-tone="danger"] { background: var(--error, var(--primary)); }
-.bl-bottom-tab-badge[data-tone="info"] { background: var(--info, var(--primary)); }
+.bl-bottom-tab-badge[data-tone="success"] {
+  background: var(--success, var(--primary));
+}
+.bl-bottom-tab-badge[data-tone="warning"] {
+  background: var(--warning, var(--primary));
+}
+.bl-bottom-tab-badge[data-tone="danger"] {
+  background: var(--error, var(--primary));
+}
+.bl-bottom-tab-badge[data-tone="info"] {
+  background: var(--info, var(--primary));
+}
 .bl-bottom-action:empty {
   display: none;
 }
@@ -1326,7 +1338,8 @@
   min-height: 0;
   padding-inline: 0;
 }
-.bl-top-toolbar[data-presentation="content"] :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing):empty {
+.bl-top-toolbar[data-presentation="content"]
+  :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing):empty {
   display: none;
 }
 .bl-top-toolbar[data-presentation="content"] .bl-top-toolbar-title {

@@ -217,6 +217,9 @@ export function Button(...content: Child[]): BloomElement {
         bind(v, setTone);
       },
       shape: (v: Value<string>) => bindClass(e, 'bl-shape-', v),
+      // `.iconOnly()`: the button's glyph is its size's (`docs/control-sizing.mdx`), whatever view draws it (a view of the program that holds an icon).
+      iconOnly: (v: Value<boolean> = true) =>
+        bind(v, (only) => e.classList.toggle('bl-button-icon-only', !!only)),
       loading: (v: Value<boolean>) =>
         bind(v, (on) => {
           e.toggleAttribute('aria-busy', !!on);

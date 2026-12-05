@@ -60,3 +60,25 @@ fn an_icon_that_names_its_size_keeps_it_in_a_button() {
     assert!(text.contains("Icon(Icons.phone, size = IconSize.xl)"), "{text}");
     assert!(text.contains("Icon(Icons.phone, size = IconSize.sm)"), "{text}");
 }
+
+/// A button that holds a view of the program that is one icon (or one such view) is an icon-only button, as when it holds the `Icon`: the rung's glyph (24 at xl), not
+/// the text one. `.iconOnly()` says it for any other content, and is passed once.
+#[test]
+fn a_button_over_a_view_that_is_one_icon_is_icon_only() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/circle-buttons");
+    let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|file| file.text.as_str()).collect();
+    for call in ["Button(", "iconOnly = true"] {
+        assert!(text.contains(call), "{text}");
+    }
+    for label in ["xl56", "viaView", "viaViews", "explicit"] {
+        let at = text.find(&format!("label = \"{label}\"")).unwrap_or_else(|| panic!("{label} in {text}"));
+        let start = text[..at].rfind("Button(").unwrap();
+        // The call's own arguments end at its line's end: `iconOnly` follows the modifiers' (`label` among them).
+        let end = at + text[at..].find('\n').unwrap();
+        let button = &text[start..end];
+        assert_eq!(button.matches("iconOnly = true").count(), 1, "{label}: {button}");
+    }
+}

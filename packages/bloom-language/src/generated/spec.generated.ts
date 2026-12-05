@@ -4118,7 +4118,8 @@ export type NodeModifiers = {
     "stopPropagation",
     "loadingIndicator",
     "decoration",
-    "hoverForeground"
+    "hoverForeground",
+    "iconOnly"
   ],
   "shape": [
     "padding",

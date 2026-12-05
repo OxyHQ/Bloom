@@ -206,6 +206,11 @@ One table on every backend (Bloom's `ICON_BUTTON_ICON_SIZE`, the Kotlin runtime'
 | --- | --- | --- | --- | --- | --- |
 | Glyph | 14 | 16 | 20 | 20 | 24 |
 
+A button is icon-only, and takes this table, when its content is one icon, **or one view of the program that is one icon** (`Button(PhoneGlyph())` with
+`struct PhoneGlyph: View { var body: some View { Icon(.phone) } }`, or a view of such a view), on Kotlin and on the DOM alike. Any other content that draws an icon (a stack
+around it, a view with logic) says so with `.iconOnly()`: `Button(Glyph(kind)).size(.xl).iconOnly()`. Without either the content is text-sized and its icon is the default `sm`
+(`.iconOnly(false)` opts out of the automatic one).
+
 A glyph does not grow with a `.frame(width:, height:)` on the button, only with the size token. An icon that names its own size
 (`Icon(.phone).size(.xl)`: 28) keeps it, whatever the button's size is; on Android it used to be overridden by the button's.
 

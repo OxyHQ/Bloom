@@ -1,6 +1,15 @@
 // A glass circle button at any size: its radius follows the smaller side of the box it is given, so a `.frame(width: "56", height: "56")` or
 // `"64"` (a profile's round actions, a glyph over a label) is a circle, and `.size(.xl)` (56, the control scale's rung above `lg`) is a circle of
 // its own. The menu's trigger is the same button. On a red page the glass's silhouette is read by pixel.
+// A glyph a program draws: a view whose body is one icon, and a view of that view.
+struct PhoneGlyph: View {
+  var body: some View { Icon(.phone) }
+}
+
+struct PhoneGlyphAgain: View {
+  var body: some View { PhoneGlyph() }
+}
+
 public struct App: View {
   public var body: some View {
     VStack(spacing: .lg) {
@@ -15,6 +24,12 @@ public struct App: View {
       HStack(spacing: .lg) {
         Button(Icon(.phone).size(.xl)).style(.glass).tint(.neutral).shape(.circle).size(.xl).label("own28")
         Button(Icon(.phone).size(.sm)).style(.glass).tint(.neutral).shape(.circle).size(.xl).label("own16")
+      }
+      // Icon-only without the button holding an `Icon` itself: a view that is one, and `.iconOnly()` over wrappers: 24 at `xl`, as `xl56`.
+      HStack(spacing: .lg) {
+        Button(PhoneGlyph()).style(.glass).tint(.neutral).shape(.circle).size(.xl).label("viaView")
+        Button(PhoneGlyphAgain()).style(.glass).tint(.neutral).shape(.circle).size(.xl).label("viaViews")
+        Button(HStack { Icon(.phone) }).style(.glass).tint(.neutral).shape(.circle).size(.xl).iconOnly().label("explicit")
       }
       HStack(spacing: .lg) {
         Menu(Button(Icon(.moreVertical)).style(.glass).tint(.neutral).shape(.circle).size(.xl).label("menu56")) {

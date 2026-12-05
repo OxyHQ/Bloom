@@ -149,6 +149,9 @@ for (const [name, want] of [
   ['frame64', 24],
   ['own28', 28],
   ['own16', 16],
+  ['viaView', 24],
+  ['viaViews', 24],
+  ['explicit', 24],
 ]) {
   const node = list.find((n) => n.desc === name);
   if (!node) {

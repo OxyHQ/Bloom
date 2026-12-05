@@ -1,4 +1,8 @@
 // The control scale's `xl` (56): a glass circle button at it, in a frame of its own (a circle at any size), and an `xl` button of the solid style.
+struct PhoneGlyph: View {
+  var body: some View { Icon(.phone) }
+}
+
 public struct ProfileActions: View {
   public var body: some View {
     HStack(spacing: .md) {
@@ -6,6 +10,9 @@ public struct ProfileActions: View {
       Button(Icon(.phone)).style(.glass).tint(.neutral).shape(.circle).size(.lg).frame(width: "64", height: "64").label("Call")
       // The icon names its own size (28): it wins over the glyph size of the button's rung (24 at xl).
       Button(Icon(.phone).size(.xl)).style(.glass).tint(.neutral).shape(.circle).size(.xl).label("Call")
+      // A view of the program that is one icon, and a stack that says it holds one: icon-only buttons too.
+      Button(PhoneGlyph()).style(.glass).tint(.neutral).shape(.circle).size(.xl).label("Call")
+      Button(HStack { Icon(.phone) }).style(.glass).tint(.neutral).shape(.circle).size(.xl).iconOnly().label("Call")
       Button("Message").size(.xl)
     }
   }

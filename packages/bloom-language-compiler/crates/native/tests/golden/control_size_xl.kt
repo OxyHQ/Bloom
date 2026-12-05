@@ -10,6 +10,11 @@ import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
 @Composable
+inline fun PhoneGlyph(modifier: Modifier = Modifier) {
+  Icon(Icons.phone, modifier = modifier)
+}
+
+@Composable
 inline fun ProfileActions(modifier: Modifier = Modifier) {
   HStack(spacing = Space.md, modifier = modifier) {
     Button({
@@ -21,6 +26,14 @@ inline fun ProfileActions(modifier: Modifier = Modifier) {
     Button({
       Icon(Icons.phone, size = IconSize.xl)
     }, style = ButtonStyle.glass, tint = Tone.neutral, shape = ButtonShape.circle, size = ControlSize.xl, label = "Call", iconOnly = true)
+    Button({
+      PhoneGlyph()
+    }, style = ButtonStyle.glass, tint = Tone.neutral, shape = ButtonShape.circle, size = ControlSize.xl, label = "Call", iconOnly = true)
+    Button({
+      HStack() {
+        Icon(Icons.phone)
+      }
+    }, style = ButtonStyle.glass, tint = Tone.neutral, shape = ButtonShape.circle, size = ControlSize.xl, iconOnly = true, label = "Call")
     Button("Message", size = ControlSize.xl)
   }
 }

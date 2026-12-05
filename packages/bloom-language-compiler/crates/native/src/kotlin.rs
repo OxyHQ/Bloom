@@ -8850,8 +8850,11 @@ impl<'a> Emitter<'a> {
         }
         // `Button(Icon(.more))`: an icon-only button, React's square (`isSquare`, the icon
         // variant): as wide as it is high, with the icon button's glyph.
+        // The button holds one icon, or one view that is one (`Button(MyGlyph(kind))` with `MyGlyph`'s body an `Icon`), or says it is (`.iconOnly()`, which is
+        // already an argument above and is not repeated).
         if node == "Button"
-            && matches!(call.args.as_slice(), [a] if a.label.is_none() && unwind(&a.value).is_some_and(|c| c.name == "Icon"))
+            && !args.iter().any(|a| a.starts_with("iconOnly = "))
+            && matches!(call.args.as_slice(), [a] if a.label.is_none() && unwind(&a.value).is_some_and(|c| c.name == "Icon" || self.decls.icon_views.contains(c.name)))
         {
             args.push("iconOnly = true".into());
         }
