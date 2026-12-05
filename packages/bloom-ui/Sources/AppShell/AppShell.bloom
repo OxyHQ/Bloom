@@ -90,6 +90,7 @@ public struct AppShell: View {
       VStack(spacing: .none) { view.grow() }
         .frame(width: width)
         .shrink(.never)
+        .id("app-shell-column")
         .hidden()
         .when(.lg) { v in v.hidden(false) }
     } else {
@@ -97,6 +98,7 @@ public struct AppShell: View {
         .frame(width: width)
         .sticky()
         .alignSelf(.top)
+        .id("app-shell-column")
         .hidden()
         .when(.lg) { v in v.hidden(false) }
     }
@@ -202,7 +204,8 @@ public struct AppShell: View {
 
   public var body: some View {
     if bounded() {
-      shell().frame(maxHeight: .full)
+      // As tall as the window whatever holds it (`app-shell-bounded`: 100dvh): the app's own views around the shell are plain stacks that give it no height.
+      shell().frame(maxHeight: .full).id("app-shell-bounded")
     } else {
       shell()
     }

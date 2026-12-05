@@ -2656,6 +2656,26 @@ body:has(> #root > .bl-chat-shell) {
   display: none;
 }
 /*end*/
+/*needs:app-shell-bounded*/
+/* A bounded shell (a Deck, a split) is as tall as the window, whatever holds it: the views an app puts around the shell (a function's stack, a modifier's wrapper) are
+   content-sized stacks that hand a percentage no height. */
+[data-bl-id="app-shell-bounded"] {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+}
+/*end*/
+/*needs:app-shell-column*/
+/* A side column of the shell is never taller than the window: a view taller than that (a sidebar of many rows in a short window) scrolls inside the column, which
+   stays where it is (sticky in the page, a cell of the bounded shell). */
+[data-bl-id="app-shell-column"] {
+  max-height: 100vh;
+  max-height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+/*end*/
 /*needs:bl-deck-row*/
 /* BloomUI's Deck (`deck.ts`, ADR 0008). The row is a flex row of panels that scrolls along itself with no bar; a panel is the shared card (`bl-card-panel`) of
    its own width (the width is the state's, written inline) that never shrinks, `--bl-panel-gap` from the window's edge and from the next panel (a panel's start
@@ -5389,15 +5409,15 @@ body:has(> #root > .bl-chat-shell) {
    move: its frame (the card: fill, radius, gap) is a fixed rectangle behind the content, and a fixed rectangle with a hole in the same shape hides whatever the content does
    outside it. The toolbars and the composer are sticky over the content; the edge is not a mask on the content (that is in the document's coordinates and moves with it)
    but the toolbar's and the composer's own layer: a backdrop blur under a mask, fixed to the bar. A root that fills the height (`.frame(maxHeight: .full)`) is the other
-   mode, bounded panels: each one a viewport with its own scroll (the rules above). The two are told apart by `html:not(:has(#root > .bl-fill-h))`. */
-html:not(:has(#root > .bl-fill-h)) #root:has(> .bl-chat-shell),
-html:not(:has(#root > .bl-fill-h)) #root > .bl-z:has(> .bl-chat-shell) {
+   mode, bounded panels: each one a viewport with its own scroll (the rules above). The two are told apart by `html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"]))`. */
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) #root:has(> .bl-chat-shell),
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) #root > .bl-z:has(> .bl-chat-shell) {
   block-size: auto;
   min-block-size: 100vh;
   /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
   min-block-size: 100dvh;
 }
-html:not(:has(#root > .bl-fill-h)) .bl-chat-shell {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell {
   height: auto;
   flex: 1 0 auto;
   overflow: visible;
@@ -5406,21 +5426,21 @@ html:not(:has(#root > .bl-fill-h)) .bl-chat-shell {
 /* The pane is the card: the frame (fill, radius, gap) is a pinned panel's (`card-frame.ts`, `.bl-card-pinned`), the page's one. Its gap and radius are the
    shell's state: the whole window while the drawer is shut on a narrow window, the card slid aside with its gap while it is open, the card beside the
    docked sidebar from 768. */
-html:not(:has(#root > .bl-fill-h)) .bl-chat-shell > .bl-chat-pane {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell > .bl-chat-pane {
   --bl-panel-gap: 0px;
   --bl-card-radius: 0px;
 }
-html:not(:has(#root > .bl-fill-h)) .bl-chat-shell[data-open="true"] > .bl-chat-pane {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell[data-open="true"] > .bl-chat-pane {
   --bl-panel-gap: var(--bl-chat-pane-gap);
   --bl-card-radius: var(--bl-chat-pane-radius);
 }
 @media (min-width: 768px) {
-  html:not(:has(#root > .bl-fill-h)) .bl-chat-shell > .bl-chat-pane {
+  html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell > .bl-chat-pane {
     --bl-panel-gap: var(--bl-chat-pane-gap);
     --bl-card-radius: var(--bl-chat-pane-radius);
   }
 }
-html:not(:has(#root > .bl-fill-h)) .bl-chat-shell > .bl-chat-nav {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell > .bl-chat-nav {
   position: sticky;
   inset-block-start: 0;
   align-self: start;
@@ -5429,77 +5449,77 @@ html:not(:has(#root > .bl-fill-h)) .bl-chat-shell > .bl-chat-nav {
   block-size: 100dvh;
   z-index: 3;
 }
-html:not(:has(#root > .bl-fill-h)) .bl-chat-shell > .bl-chat-pane {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell > .bl-chat-pane {
   position: relative;
   z-index: 1;
   /* `clip` is not a scroller: the sticky bars still stick to the window, and what spills past the panel (a glow, the composer's foot) adds no scroll. */
   overflow: clip;
 }
-html:not(:has(#root > .bl-fill-h)) .bl-chat-shell[data-open="true"] > .bl-chat-shield {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell[data-open="true"] > .bl-chat-shield {
   position: fixed;
 }
 /* The drawer is open on a narrow window: the page under it does not scroll. */
 @media (max-width: 767.98px) {
-  html:not(:has(#root > .bl-fill-h)):has(.bl-chat-shell[data-open="true"]) {
+  html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])):has(.bl-chat-shell[data-open="true"]) {
     overflow: hidden;
   }
 }
-html:not(:has(#root > .bl-fill-h)) .bl-chat-pane > .bl-navigation-tabs {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-pane > .bl-navigation-tabs {
   flex: 1 0 auto;
   block-size: auto;
 }
 
 /* The screens are columns of the page: as high as their content and at least as high as the room the panel has. */
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-tabs > .bl-navigation-screens {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-tabs > .bl-navigation-screens {
   display: flex;
   flex-direction: column;
   flex: 1 0 auto;
   overflow: visible;
 }
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens > :is(.bl-z, .bl-top-toolbar-screen, .bl-bottom-toolbar-screen, .bl-underlaid, .bl-scroll, .bl-vlist),
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens :is(.bl-top-toolbar-viewport, .bl-bottom-toolbar-viewport, .bl-underlaid) > :is(.bl-scroll, .bl-vlist),
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens :is(.bl-z:not([style]) > :only-child, .bl-top-toolbar-viewport > :only-child):is(.bl-underlaid, .bl-top-toolbar-screen, .bl-bottom-toolbar-screen) {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens > :is(.bl-z, .bl-top-toolbar-screen, .bl-bottom-toolbar-screen, .bl-underlaid, .bl-scroll, .bl-vlist),
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens :is(.bl-top-toolbar-viewport, .bl-bottom-toolbar-viewport, .bl-underlaid) > :is(.bl-scroll, .bl-vlist),
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens :is(.bl-z:not([style]) > :only-child, .bl-top-toolbar-viewport > :only-child):is(.bl-underlaid, .bl-top-toolbar-screen, .bl-bottom-toolbar-screen) {
   flex: 1 0 auto;
   height: auto;
   min-height: 0;
   max-height: none;
   overflow: visible;
 }
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens :is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen) {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens :is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen) {
   height: auto;
   flex: 1 0 auto;
 }
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens > .bl-z {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens > .bl-z {
   height: auto;
   grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
 }
 /* The stacks that held a scroll region gave way to a bounded room: the page grows with its content instead. */
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens :is(.bl-v, .bl-h):has(.bl-vlist, .bl-scroll) {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens :is(.bl-v, .bl-h):has(.bl-vlist, .bl-scroll) {
   flex-shrink: 0;
 }
 
 /* The chrome is sticky over the content, inside the frame. */
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-top-toolbar-screen > .bl-top-toolbar {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-top-toolbar-screen > .bl-top-toolbar {
   position: sticky;
   inset-block-start: var(--bl-frame-top);
   grid-row: 1 / -1;
   align-self: start;
 }
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-bottom-toolbar-screen > .bl-screen-bottom-toolbar {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-bottom-toolbar-screen > .bl-screen-bottom-toolbar {
   position: sticky;
   inset-block-end: var(--bl-frame-bottom);
   grid-row: 1 / -1;
   align-self: end;
 }
 /* The edge is the bar's own layer, not a mask on the content: a soft edge is a blur of what is under the bar, faded by a mask, fixed to the bar. */
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-top-toolbar-viewport,
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-bottom-toolbar-viewport {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-top-toolbar-viewport,
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-bottom-toolbar-viewport {
   -webkit-mask-image: none;
   mask-image: none;
 }
-html:not(:has(#root > .bl-fill-h)) .bl-top-toolbar[data-scroll-edge="softToolbar"]:not([data-presentation="content"])::before,
-html:not(:has(#root > .bl-fill-h)) .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"] > .bl-screen-bottom-toolbar::before {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-top-toolbar[data-scroll-edge="softToolbar"]:not([data-presentation="content"])::before,
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"] > .bl-screen-bottom-toolbar::before {
   content: "";
   position: absolute;
   pointer-events: none;
@@ -5509,12 +5529,12 @@ html:not(:has(#root > .bl-fill-h)) .bl-bottom-toolbar-screen[data-bottom-toolbar
   -webkit-mask-image: var(--bl-progressive-edge-mask);
   mask-image: var(--bl-progressive-edge-mask);
 }
-html:not(:has(#root > .bl-fill-h)) .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"] > .bl-screen-bottom-toolbar::before {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"][data-bottom-toolbar-scroll-edge="softToolbar"] > .bl-screen-bottom-toolbar::before {
   inset: calc(-1 * var(--bl-reading-transition)) 0 0;
   z-index: -1;
 }
 /* The page with something under it (`.underlay`: the ambient) keeps it where the window is, not where the page's content is. */
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-underlaid > .bl-underlay {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-underlaid > .bl-underlay {
   position: sticky;
   inset: 0 auto auto 0;
   inline-size: 100%;
@@ -5529,7 +5549,7 @@ html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-underlaid > .bl-un
   flex: none;
 }
 /* A bare tab bar floats over the screen at the window's bottom and takes no room of its own. */
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"] {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"] {
   position: sticky;
   inset: auto 0 0 0;
   z-index: 5;
@@ -5538,16 +5558,16 @@ html:not(:has(#root > .bl-fill-h)) .bl-navigation-tabs > .bl-bottom-bar[data-app
   pointer-events: none;
   padding: 0 8px;
 }
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"] > * {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-tabs > .bl-bottom-bar[data-appearance="bare"] > * {
   pointer-events: auto;
   margin-block-end: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 24.6px);
 }
 /* A row a list scrolls to (`.scrollPosition`) lands below the toolbar, not under it. */
-html:not(:has(#root > .bl-fill-h)) .bl-navigation-screens .bl-vlist [data-bl-id] {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-navigation-screens .bl-vlist [data-bl-id] {
   scroll-margin-block-start: calc(var(--bl-top-toolbar-inset, 56px) + var(--bl-frame-top, 0px));
 }
 /* The deck on the document's scroll: its timeline is the root's, its snap points the page's, and the room it opens in is the window's (the card's gaps less). */
-html:not(:has(#root > .bl-fill-h)) .bl-suggestion-deck {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggestion-deck {
   --deck-room: 100vh;
   --deck-room: 100dvh;
   container-type: normal;
@@ -5555,21 +5575,21 @@ html:not(:has(#root > .bl-fill-h)) .bl-suggestion-deck {
   overflow-x: clip;
 }
 @media (min-width: 768px) {
-  html:not(:has(#root > .bl-fill-h)) .bl-chat-shell .bl-suggestion-deck {
+  html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-chat-shell .bl-suggestion-deck {
     --deck-room: calc(100vh - 2 * var(--bl-chat-pane-gap));
     --deck-room: calc(100dvh - 2 * var(--bl-chat-pane-gap));
   }
 }
-html:not(:has(#root > .bl-fill-h)) .bl-suggestion-column {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggestion-column {
   padding: clamp(16px, calc(var(--deck-room) * 0.39), calc(var(--deck-room) - 155px)) 16px 24px;
   --deck-opening: clamp(140px, calc(var(--deck-room) * 0.24), 200px);
 }
-html:not(:has(#root > .bl-fill-h)):has(.bl-suggestion-deck[data-has-items]) {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])):has(.bl-suggestion-deck[data-has-items]) {
   scroll-timeline: --bloom-deck block;
   scroll-snap-type: y mandatory;
   scroll-padding-block-start: var(--bl-top-toolbar-height, 56px);
 }
-html:not(:has(#root > .bl-fill-h)) .bl-suggestion-deck[data-has-items] .bl-suggestion-stage {
+html:not(:has(#root > .bl-fill-h, [data-bl-id="app-shell-bounded"])) .bl-suggestion-deck[data-has-items] .bl-suggestion-stage {
   min-height: calc(var(--deck-room) + var(--deck-opening));
 }
 /* `ActionBar` and `Action` (`Views.kt`, Bloom's `EngagementBar` at `md`): a 20 glyph, 6/2 padding, a 4 gap to a 13 tabular count, the bar bled 6 on both

@@ -60,7 +60,7 @@ test('a root that fills the height is the window: its panels are bounded viewpor
 
 test('document flow is the default: the frame is one pinned panel behind the content, the chrome is sticky, the edge is the bar\'s own layer', () => {
   const sheet = css();
-  const d = 'html:not\\(:has\\(#root > \\.bl-fill-h\\)\\)';
+  const d = 'html:not\\(:has\\(#root > \\.bl-fill-h, \\[data-bl-id="app-shell-bounded"\\]\\)\\)';
   // the frame (the card) is ONE piece for every shell (`card-frame.ts`): a sticky layer behind the content (`::before`) and a veil with a hole of the same
   // shape over it (the panel's first child), never a pair of fixed pseudo-elements of the shell
   expect(sheet).toMatch(/\.bl-card-pinned::before \{[^}]*position: sticky;/);
@@ -71,7 +71,7 @@ test('document flow is the default: the frame is one pinned panel behind the con
   expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-top-toolbar-screen > \\.bl-top-toolbar \\{\\s*position: sticky;'));
   expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-bottom-toolbar-screen > \\.bl-screen-bottom-toolbar \\{\\s*position: sticky;'));
   // the soft edge is not a mask on the content: the bars draw it
-  expect(sheet).toMatch(/\.bl-top-toolbar-viewport,\s*html:not\(:has\(#root > \.bl-fill-h\)\) \.bl-navigation-screens \.bl-bottom-toolbar-viewport \{\s*-webkit-mask-image: none;/);
+  expect(sheet).toMatch(/\.bl-top-toolbar-viewport,\s*html:not\(:has\(#root > \.bl-fill-h, \[data-bl-id="app-shell-bounded"\]\)\) \.bl-navigation-screens \.bl-bottom-toolbar-viewport \{\s*-webkit-mask-image: none;/);
   // the deck's timeline is the root's
   expect(sheet).toMatch(/scroll-timeline: --bloom-deck block;\s*scroll-snap-type: y mandatory;/);
 });

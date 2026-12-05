@@ -33,6 +33,17 @@ struct Page: View {
   }
 }
 
+/// A sidebar of plain rows, shorter than a window of 800 and taller than one of 500, as Mention's is.
+struct Rows: View {
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      for i in 0..<10 {
+        Text("Row \(i)").frame(width: .full, height: "5xl").shrink(.never)
+      }
+    }
+  }
+}
+
 public struct App: View {
   @State private var open = false
   private let deck = DeckState(
@@ -44,11 +55,11 @@ public struct App: View {
     ],
   )
 
-  public var body: some View {
+  func shellInside() -> View {
     AppShell(
       style: .docked,
       presentation: .framed,
-      sidebar: Page(route: Route.list),
+      sidebar: Rows(),
       main: Page(route: Route.home),
       deck: Deck(
         state: deck,
@@ -59,5 +70,14 @@ public struct App: View {
       bar: HStack(spacing: .lg) { Text("Tab Home"); Text("Tab Clips") }.padding(.md).background(.surface),
       drawerOpen: $open
     )
+  }
+
+  /// The shell as Mention holds it: inside views of the app's own (a function's stack, a wrapper), which give it no height.
+  func shell() -> View {
+    VStack(spacing: .none) { shellInside() }
+  }
+
+  public var body: some View {
+    VStack(spacing: .none) { shell() }
   }
 }

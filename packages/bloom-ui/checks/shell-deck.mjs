@@ -171,6 +171,18 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
   await ctx.close();
 }
 
+// ---- the shell as Mention holds it (`mentionlike`): inside views of the app's own that give it no height, a sidebar shorter than the window (and taller than a low one)
+for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1300], [1280, 500]]) {
+  const { p, ctx } = await fresh(w, h);
+  const tag = `mentionlike ${w}x${h}`;
+  const cs = await panels(p);
+  check(`${tag}: each panel is as tall as the window less the gaps (${cs.map((c) => c.h).join(',')})`, cs.length === 3 && cs.every((c) => c.top === 8 && c.h === h - 16), JSON.stringify(cs));
+  check(`${tag}: the document has no bar`, await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
+  const side = await p.evaluate(() => { const c = document.querySelector('[data-bl-id="app-shell-column"]'); return { scroll: c.scrollHeight, client: c.clientHeight, overflow: getComputedStyle(c).overflowY, h: Math.round(c.getBoundingClientRect().height) }; });
+  check(`${tag}: the sidebar ${h < 640 ? 'scrolls inside itself (taller than the window)' : 'fits, the column as tall as the window'}`, h < 640 ? side.scroll > side.client && side.overflow === 'auto' && side.h === h : side.scroll <= side.client + 1 && side.h === h, JSON.stringify(side));
+  await ctx.close();
+}
+
 // ---- split: drop zones, parts, the divider between them (F4)
 {
   const { p, ctx } = await fresh(1920, 1000);
