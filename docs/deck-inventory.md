@@ -85,10 +85,10 @@ Status: **done** (built and checked in a browser by `packages/bloom-ui/checks/sh
 
 | # | Original | Where | Bloom | Status |
 |---|---|---|---|---|
-| 40 | Each panel its own history: entries, index, push, replace, go, back, forward; keys unique; empty is the root | kit `PanelNavigation.tsx:22-130`; `_layout.tsx:362-389` | `NavigationStack` in a panel keeps its screens in the panel's state (`entries`, as paths); push, replace and back; Back button in the toolbar | partial: forward and `go` pending F2 |
-| 41 | A press or link inside a panel goes to that panel; a modified click or an absolute URL is the browser's | kit `PanelRouterAdapter.tsx:78-115` | a `push` goes to the panel the person last used; modified click -> new panel | partial: the new panel pending F2 |
-| 42 | The browser's address is the main panel's, not the columns' | `_layout.tsx:362-389` | a panel's stack never touches the history or the pathname | done |
-| 43 | Scroll position restored per panel entry | `_layout.tsx:368-379`; kit `PanelNavigation.tsx:136-168` | the stack's own restoration inside each | pending F2 |
+| 40 | Each panel its own history: entries, index, push, replace, go, back, forward; keys unique; empty is the root | kit `PanelNavigation.tsx:22-130`; `_layout.tsx:362-389` | `NavigationPanel` around each screen (the navigation core, docs/panel-navigation.md): `NavigationHistory` (`key`, `path`, `index`) in `DeckPartState.history`, saved with the panel; push, replace, back, forward, `go` | done |
+| 41 | A press or link inside a panel goes to that panel; a modified click or an absolute URL is the browser's | kit `PanelRouterAdapter.tsx:78-115` | `NavigationLink` goes to the panel it is drawn in; `newPanel: true` or a ⌘/Ctrl-click opens a new one (`openPanel`: `state.add(path)`); a bare `push` goes to the panel last touched | done |
+| 42 | The browser's address is the main panel's, not the columns' | `_layout.tsx:362-389` | the address is the active panel's (`Deck.state.active`); `@Environment(\.pathname)` follows it | done |
+| 43 | Scroll position restored per panel entry | `_layout.tsx:368-379`; kit `PanelNavigation.tsx:136-168` | by the panel's id and the entry's key (memory and `bloom.scroll.<panel id>`) | done |
 | 44 | State per viewer, saved under `mention:deck:workspace`, validated on read (ids, widths, history, sizes), legacy import | `deckSettings.ts:249-279`; `deckValidation.ts` | `DeckState(key:)` saves `{panels, active, next}` under its key, widths clamped on read | partial: validation of ids, sources and sizes pending F5 |
 | 45 | Sync across devices: `GET/PUT /deck`, 400 ms debounce, three-way merge, 409 retry, offline backoff | `deckSync.ts`; `useDeckSync.ts` | `DeckSnapshot` is the payload; the app syncs it | pending F5 |
 | 46 | `deckEnabled` is local; `homeScreen`, `syncEnabled` | `deckSettings.ts:69-129` | app | app |

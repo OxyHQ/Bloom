@@ -19,6 +19,8 @@
   min-height: 0;
 }
 .bl-menu-list {
+  /* A list in a floating box keeps its scroll to itself: at its end the page behind does not move. */
+  overscroll-behavior: contain;
   overflow: auto;
 }
 .bl-menu-section {

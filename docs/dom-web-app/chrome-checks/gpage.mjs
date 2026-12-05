@@ -19,7 +19,7 @@ for (const w of [1280, 390]) {
     const caps = [...pane.querySelectorAll('*')].filter((e) => e.children.length === 0 && names.includes(e.textContent.trim()));
     const buttons = [];
     for (const c of caps) { let e = c; while (e && e !== pane && !(e.querySelector('svg') && e.getBoundingClientRect().height < 120)) e = e.parentElement; const circle = [...e.querySelectorAll('button, [role=button], .bl-button')].find((x) => x.querySelector('svg')) ?? e; const rc = circle.getBoundingClientRect(); const svg = circle.querySelector('svg').getBoundingClientRect(); buttons.push({ n: c.textContent.trim(), cx: rc.x + rc.width / 2, w: Math.round(rc.width), h: Math.round(rc.height), glyph: Math.round(svg.width) }); }
-    return { buttons, centre: pr.x + pr.width / 2 };
+    return { buttons, centre: pr.x + (pr.width - (parseFloat(getComputedStyle(document.querySelector('.bl-chat-shell')).getPropertyValue('--bl-pane-inset-end')) || 0)) / 2 };
   });
   // the page also has an "Unpin" row further down (a list item, not one of the four circles)
   r.buttons = r.buttons.filter((x) => x.w < 100);

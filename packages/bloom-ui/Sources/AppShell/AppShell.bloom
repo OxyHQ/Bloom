@@ -65,7 +65,7 @@ public struct AppShell: View {
   public var context: View? = none
   /// The compact tabs, at the bottom of a window narrower than `lg`; `none` for none.
   public var bar: View? = none
-  /// BloomUI's `Deck`: from `lg` it takes the place of `main` (a Deck of panels, each with its own screen); `none` for none.
+  /// BloomUI's `Deck`: from `lg` it takes the place of `main` (a Deck of panels, each with its own screen); `none` for none. A Deck needs `scroll: .bounded`.
   public var deck: View? = none
   /// Whether the compact drawer is open (the sidebar over the screen).
   @Binding var drawerOpen: Bool
@@ -80,7 +80,7 @@ public struct AppShell: View {
 
   /// Whether the panels are bounded viewports: only when asked for (a Deck, a split).
   func bounded() -> Bool {
-    if deck != none { true } else if let scroll { scroll == .bounded } else { false }
+    if let scroll { scroll == .bounded } else { false }
   }
 
   /// A side column: out of the compact window, in flow from `lg`. Bounded, a cell the height of the window holding a screen;
@@ -136,6 +136,12 @@ public struct AppShell: View {
     }
   }
 
+  /// The Deck: the room that is left from `lg` (out of the compact window), the Deck scrolling across inside it. It is a function that takes the view, so the shell
+  /// draws the Deck once: a `View?` prop is built each time it is read.
+  func deckColumn(_ view: View) -> View {
+    VStack(spacing: .none) { view.grow() }.grow().shrink(.normal).hidden().when(.lg) { v in v.hidden(false) }
+  }
+
   /// The columns of a window from `lg`; in a compact one only the main panel shows. A shell of the main panel alone adds
   /// no column: the screen draws its own.
   func columns() -> View {
@@ -144,7 +150,7 @@ public struct AppShell: View {
         if let sidebar { column(sidebar, navWidth) }
         // Compact: the main panel alone. From `lg` the Deck takes its place and the room that is left (it scrolls across inside it).
         panel().when(.lg) { v in v.hidden() }
-        VStack(spacing: .none) { deck.grow() }.grow().shrink(.normal).hidden().when(.lg) { v in v.hidden(false) }
+        deckColumn(deck)
       }
       .frame(width: .full)
       .grow()

@@ -24,6 +24,7 @@ struct Page: View {
     ScrollView {
       VStack(alignment: .leading, spacing: .none) {
         Button("Open detail").onPress { push(Route.detail(id: title())) }
+        NavigationLink(Route.detail(id: "beside"), newPanel: true) { Text("Open beside") }
         for i in 0..<60 {
           Text("\(title()) row \(i)").frame(width: .full, height: .xl).background(.primary)
         }
@@ -35,9 +36,12 @@ struct Page: View {
 
 /// A sidebar of plain rows, shorter than a window of 800 and taller than one of 500, as Mention's is.
 struct Rows: View {
+  @Environment(\.pathname) private var pathname
+
   public var body: some View {
     VStack(alignment: .leading, spacing: .none) {
-      for i in 0..<10 {
+      Text("path:\(pathname)")
+      for i in 0..<9 {
         Text("Row \(i)").frame(width: .full, height: "5xl").shrink(.never)
       }
     }
@@ -59,6 +63,7 @@ public struct App: View {
     AppShell(
       style: .docked,
       presentation: .framed,
+      scroll: .bounded,
       sidebar: Rows(),
       main: Page(route: Route.home),
       deck: Deck(

@@ -4071,8 +4071,25 @@ impl<'a> Emitter<'a> {
             }
             Cond::Expr(expr) => self.expr(expr),
             Cond::Let(pattern, value) => {
-                let subject = self.subject(value, &[pattern]);
                 let value_ty = self.ck.pattern_tys.get(&value.span).cloned().unwrap_or(Ty::Unknown);
+                // `if let deck = deck` of a `View?`: a view is made each time it is read (a prop of a view is a getter that builds it), so it is read once, into a
+                // temp, and the arm's name is that temp: a path read in place would build it again for the test and for each use, and the ones that were never
+                // drawn would stay alive (their navigators, their effects).
+                if let PatternKind::Bind(bound) = &pattern.kind
+                    && self.options.renderer == crate::Renderer::Dom
+                    && matches!(&value_ty, Ty::Option(inner) if matches!(**inner, Ty::View(_)))
+                {
+                    let name = self.temp();
+                    let ts = self.ts_type(&value_ty);
+                    self.push_stmt(Frag::of(format!("let {name}: {ts};")));
+                    let assigned = self.in_place(value);
+                    let mut set = Frag::of(format!("({name} = "));
+                    set.f(assigned).s(")");
+                    self.alias(bound, &name);
+                    set.s(" != null");
+                    return set;
+                }
+                let subject = self.subject(value, &[pattern]);
                 // `if let v = optional` unwraps (so does a TS value Bloom does not map, which may be
                 // `undefined`: `if let p = state.panels[host]` of a `Readonly<Record<…>>`); any
                 // other pattern matches.

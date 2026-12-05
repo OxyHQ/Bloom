@@ -3,6 +3,8 @@
    density's at `md` (`use-menu-density.ts`: 28px rows, 2px apart, 8px in and 36px from the end);
    its colours are the menu palette's (`--bl-menu-*`). */
 .bl-listbox-list {
+  /* A list in a floating box keeps its scroll to itself: at its end the page behind does not move. */
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 2px;

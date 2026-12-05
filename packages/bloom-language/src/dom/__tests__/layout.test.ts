@@ -67,11 +67,31 @@ test('document flow is the default: the frame is one pinned panel behind the con
   expect(sheet).toMatch(/\.bl-card-veil \{[^}]*box-shadow: 0 0 0 100vmax var\(--background\);/);
   expect(sheet).not.toMatch(/\.bl-chat-shell::before/);
   expect(sheet).not.toMatch(/\.bl-chat-shell::after/);
-  // the toolbar and the composer stick over the content, inside the frame
-  expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-top-toolbar-screen > \\.bl-top-toolbar \\{\\s*position: sticky;'));
+  // the toolbar and the composer are sticky IN the flow of the screen (they reserve their own room), inside the frame
+  expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-top-toolbar-screen:not\\(\\[data-top-toolbar-placement="overlay"\\]\\) > \\.bl-top-toolbar \\{\\s*position: sticky;'));
   expect(sheet).toMatch(new RegExp(d + ' \\.bl-navigation-screens \\.bl-bottom-toolbar-screen > \\.bl-screen-bottom-toolbar \\{\\s*position: sticky;'));
+  expect(sheet).toMatch(/:where\(html:not\(:has\(#root > \.bl-fill-h, \[data-bl-id="app-shell-bounded"\]\)\)\) :where\(\.bl-navigation-screens\) \.bl-top-toolbar-screen:where\(:not\(\[data-top-toolbar-placement="overlay"\]\)\),[^{]*\{\s*display: flex;/);
+  // the chrome's room is a token the content can pin to, and a scroll margin
+  expect(sheet).toMatch(/--bl-chrome-top: calc\(var\(--bl-frame-top, 0px\) \+ var\(--bl-reading-top/);
+  expect(sheet).toMatch(/scroll-margin-block: var\(--bl-chrome-top, 0px\) var\(--bl-chrome-bottom, 0px\);/);
   // the soft edge is not a mask on the content: the bars draw it
   expect(sheet).toMatch(/\.bl-top-toolbar-viewport,\s*html:not\(:has\(#root > \.bl-fill-h, \[data-bl-id="app-shell-bounded"\]\)\) \.bl-navigation-screens \.bl-bottom-toolbar-viewport \{\s*-webkit-mask-image: none;/);
   // the deck's timeline is the root's
   expect(sheet).toMatch(/scroll-timeline: --bloom-deck block;\s*scroll-snap-type: y mandatory;/);
+});
+
+test('the document does not stretch at the end of its scroll, a panel inside it may', () => {
+  const file = (name: string) =>
+    require('node:fs').readFileSync(require('node:path').join(__dirname, '..', name), 'utf8') as string;
+  // html and body: no rubber band, no glow, no pull-to-refresh
+  expect(file('page.css')).toMatch(/html,\s*body \{[^}]*overscroll-behavior: none;/);
+  const sheet = css();
+  // a scroller of a panel bounces natively and the sidebar keeps its scroll to itself
+  expect(sheet).toMatch(/\.bl-scroll \{[^}]*overscroll-behavior: auto;/);
+  expect(sheet).toMatch(/\.bl-vlist \{[^}]*overscroll-behavior: auto;/);
+  expect(sheet).toMatch(/\.bl-chat-nav \{[^}]*overscroll-behavior: contain;/);
+  // the lists in floating boxes and the dialog's body keep theirs to themselves
+  expect(file('menu.css')).toMatch(/\.bl-menu-list \{[^}]*overscroll-behavior: contain;/);
+  expect(file('listbox.css')).toMatch(/\.bl-listbox-list \{[^}]*overscroll-behavior: contain;/);
+  expect(file('dialog.css')).toMatch(/\.bl-dialog-body \{[^}]*overscroll-behavior: contain;/);
 });

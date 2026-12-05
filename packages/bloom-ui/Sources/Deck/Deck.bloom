@@ -28,7 +28,7 @@ public let DECK_MAX_WIDTH = 620.0
 public struct DeckPartRecord: Codable, Equatable {
   public var id: String
   public var source: String
-  public var entries: [String] = []
+  public var history: NavigationHistory? = none
   public var weight: Double = 1.0
 }
 
@@ -56,20 +56,20 @@ public struct DeckSnapshot: Codable, Equatable {
 public final class DeckPartState {
   public let id: String
   public var source: String
-  /// The paths of the screens it has been through, the front one last; empty is its source alone.
-  public var entries: [String]
+  /// Where its own navigator has been: its entries (`key` and `path`) and the place in front, plain data that is saved with the panel; `none` is its source alone.
+  public var history: NavigationHistory?
   /// Its share of the panel along the panel's axis.
   public var weight: Double
 
-  public init(id: String, source: String, entries: [String] = [], weight: Double = 1.0) {
+  public init(id: String, source: String, history: NavigationHistory? = none, weight: Double = 1.0) {
     self.id = id
     self.source = source
-    self.entries = entries
+    self.history = history
     self.weight = weight
   }
 
   func record() -> DeckPartRecord {
-    DeckPartRecord(id: id, source: source, entries: entries, weight: weight)
+    DeckPartRecord(id: id, source: source, history: history, weight: weight)
   }
 }
 
@@ -90,7 +90,7 @@ public final class DeckPanelState {
   /// Its screens, in order: one, or several when it is split.
   public var parts: [DeckPartState]
 
-  public init(id: String, source: String, width: Double = 390.0, resizable: Bool = true, flexible: Bool = true, controls: Bool = true, entries: [String] = []) {
+  public init(id: String, source: String, width: Double = 390.0, resizable: Bool = true, flexible: Bool = true, controls: Bool = true) {
     self.id = id
     self.source = source
     self.width = width
@@ -98,7 +98,7 @@ public final class DeckPanelState {
     self.flexible = flexible
     self.controls = controls
     self.axis = "vertical"
-    self.parts = [DeckPartState(id: "\(id)#0", source: source, entries: entries)]
+    self.parts = [DeckPartState(id: "\(id)#0", source: source)]
   }
 
   func record() -> DeckPanelRecord {
@@ -149,7 +149,7 @@ public final class DeckState {
         let panel = DeckPanelState(id: r.id, source: r.source, width: min(maxWidth, max(minWidth, r.width)), resizable: r.resizable, flexible: r.flexible, controls: r.controls)
         panel.axis = r.axis == "horizontal" ? "horizontal" : "vertical"
         if !r.parts.isEmpty {
-          panel.parts = r.parts.map { q in DeckPartState(id: q.id, source: q.source, entries: q.entries, weight: q.weight) }
+          panel.parts = r.parts.map { q in DeckPartState(id: q.id, source: q.source, history: q.history, weight: q.weight) }
         }
         return panel
       }
@@ -241,10 +241,10 @@ public final class DeckState {
     save()
   }
 
-  /// A screen's own history changed: the paths of its screens.
-  public func navigate(_ id: String, _ entries: [String]) {
+  /// A screen's own navigator changed: its history, to save with the panel.
+  public func navigate(_ id: String, _ history: NavigationHistory) {
     guard let part = findPart(id) else { return }
-    part.entries = entries
+    part.history = history
     save()
   }
 
@@ -259,7 +259,7 @@ public final class DeckState {
     guard let panel = find(id) else { return }
     panel.width = panelWidth
     panel.flexible = true
-    for part in panel.parts { part.entries = [] }
+    for part in panel.parts { part.history = none }
     save()
   }
 
@@ -323,18 +323,6 @@ public final class DeckState {
     save()
   }
 }
-
-/// The history a panel gives the `NavigationStack` drawn in it (the DOM reads it by its name, `deckPanel`).
-public struct DeckPanelHistory {
-  public let source: String
-  public let entries: [String]
-  public let change: ([String]) -> Unit
-}
-
-public let deckPanelHistory = EnvironmentKey(
-  "deckPanel",
-  default: DeckPanelHistory(source: "/", entries: [], change: { e in }),
-)
 
 /// A panel's own controls: its grip (drag, or the arrow keys, to move it), and its menu (move, reset, close). They sit at the end of the toolbar of the
 /// panel's screens (`deckPanelActions`), where the original has them; or in `DeckPanelBar` when the screens draw no toolbar.
@@ -445,8 +433,16 @@ public struct Deck: View {
             DeckParts {
               for part in panel.parts {
                 DeckPart {
-                  screen(part)
-                    .environment(deckPanelHistory, DeckPanelHistory(source: part.source, entries: part.entries, change: { e in state.navigate(part.id, e) }))
+                  NavigationPanel(
+                    id: part.id,
+                    active: { state.active == panel.id },
+                    source: part.source,
+                    state: { part.history },
+                    onChange: { h in state.navigate(part.id, h) },
+                    openPanel: { path in state.add(path) },
+                  ) {
+                    screen(part)
+                  }
                     .environment(deckPanelActions, { DeckScreenActions(state: state, panel: panel, part: part, title: title(panel)) })
                     .grow()
                     .shrink(.normal)

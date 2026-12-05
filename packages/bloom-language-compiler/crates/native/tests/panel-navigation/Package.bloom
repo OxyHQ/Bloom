@@ -1,0 +1,11 @@
+let package = Package(
+  name: "Panels",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "24.5.0"),
+  ],
+  app: App(id: "so.bloom.panels", version: "0.1.0", build: 1, displayName: "Panels", schemes: ["panels"]),
+  targets: [
+    .app("Panels"),
+  ]
+)

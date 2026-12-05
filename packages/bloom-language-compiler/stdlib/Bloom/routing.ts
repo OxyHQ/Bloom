@@ -140,6 +140,50 @@ export function navigationPush<R>(route: R): void {
   installed().driver.push(route as Route);
 }
 
+/**
+ * `NavigationLink(route) { … }`: the DOM and the native host draw it (an `<a href>`, a pressable that pushes). This renderer draws no link
+ * of its own: a `Button` whose action is `push(route)` is its stand-in.
+ */
+export function navigationLink<R>(_route: R, _content: unknown, _newPanel?: boolean): never {
+  throw new Error(
+    'Bloom: NavigationLink is drawn by the DOM and the native host; on this renderer use a Button that calls push(route)',
+  );
+}
+
+/**
+ * Panels, Forward and go(delta) are the DOM's and the native host's: each panel has a history of its own there (`docs/panel-navigation.mdx`). The React router's one
+ * stack has no Forward, and this renderer draws no panel.
+ */
+const notHere = (name: string): never => {
+  throw new Error(
+    `Bloom: ${name} is drawn by the DOM and the native host; the React router has one stack and no Forward`,
+  );
+};
+
+export function navigationPanel(..._args: unknown[]): never {
+  return notHere('NavigationPanel');
+}
+
+export function navigationForward(): void {
+  notHere('goForward()');
+}
+
+export function navigationGo(_delta: number): void {
+  notHere('go(_:)');
+}
+
+export function navigationCanGoForward(): boolean {
+  return false;
+}
+
+export function navigationHistorySnapshot(): never {
+  return notHere('navigationHistory()');
+}
+
+export function navigationOpenPanel<R>(_route: R): boolean {
+  return false;
+}
+
 export function navigationReplace<R>(route: R): void {
   installed().driver.replace(route as Route);
 }

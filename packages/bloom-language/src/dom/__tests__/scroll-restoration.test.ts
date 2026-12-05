@@ -18,6 +18,10 @@ beforeEach(() => {
 
 describe('the place of a screen', () => {
   it('is written back when the screen is drawn again after another was in front', async () => {
+    // A scroller is one the moment it is drawn (jsdom lays nothing out): the place is written on the frame after, which a style set later would miss.
+    const style = document.createElement('style');
+    style.textContent = '.bl-scroll { overflow-y: auto; }';
+    document.head.appendChild(style);
     const dispose = mount(
       (() =>
         navigationRoot([], [], undefined, (route: string) =>
@@ -44,6 +48,7 @@ describe('the place of a screen', () => {
     for (let i = 0; i < 8; i++) await frame();
     // jsdom has no layout: the box clamps nothing, so the written place stays
     expect(again.scrollTop).toBe(260);
+    style.remove();
     dispose();
   });
 
@@ -55,7 +60,9 @@ describe('the place of a screen', () => {
     box.scrollTop = 40;
     screen.appendChild(box);
     scrollPlaces().persist(screen, '1:{"kind":"home"}');
-    expect((history.state as { bloomScroll: Record<string, number[]> }).bloomScroll['1:{"kind":"home"}']).toEqual([40]);
+    expect(
+      (history.state as { bloomScroll: Record<string, number[]> }).bloomScroll['1:{"kind":"home"}'],
+    ).toEqual([40]);
     // a later session of the same entry holds it
     const holder = scrollPlaces();
     const next = document.createElement('div');

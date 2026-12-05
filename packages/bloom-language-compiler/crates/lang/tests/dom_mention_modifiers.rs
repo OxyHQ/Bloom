@@ -198,3 +198,13 @@ fn a_view_with_every_prop_defaulted_takes_nothing() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("props: SkeletonProps = {}"), "{}", out.code);
 }
+
+/// `if let extra = extra` of a `View?` prop reads the prop once: a view is built each time its prop is read, so a second read would build one that is never drawn (its
+/// navigators and effects alive).
+#[test]
+fn an_optional_view_prop_is_read_once() {
+    let source = "struct Slot: View {\n  var extra: View? = none\n  func slot() -> View {\n    if let extra { VStack { extra.grow() } } else { Text(\"x\") }\n  }\n  var body: some View { slot() }\n}\n\npublic struct Sample: View {\n  public var body: some View { Slot(extra: Text(\"y\")) }\n}\n";
+    let out = build("view-prop-once", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert_eq!(out.code.matches("props.extra").count(), 1, "{}", out.code);
+}

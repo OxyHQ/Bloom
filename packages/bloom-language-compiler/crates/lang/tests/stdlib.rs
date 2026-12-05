@@ -1677,3 +1677,128 @@ fn a_main_actor_class_is_its_plain_class_on_ts() {
     }
     assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
 }
+
+/// `NavigationLink(route) { content }` is a link the standard library documents (`Navigation.bloom`'s header and the reference built from it): the
+/// documented example is in the library's text, and the program it shows compiles for the DOM, over any route (a library view takes a `Routable`).
+#[test]
+fn the_navigation_link_example_compiles() {
+    let navigation = include_str!("../../../stdlib/Bloom/Navigation.bloom");
+    let example = "NavigationLink(Route.post(id: post.id)) { PostRow(post: post) }";
+    assert!(navigation.contains(&format!("//     {example}")), "the documented example moved");
+    let program = format!(
+        r#"public enum Route: Routable {{
+  case feed
+  case post(id: String)
+  case settings
+}}
+
+public struct Post: Identifiable {{
+  public let id: String
+}}
+
+struct PostRow: View {{
+  let post: Post
+  var body: some View {{ Text(post.id) }}
+}}
+
+struct Row: View {{
+  let post: Post
+  var body: some View {{
+    VStack {{
+      {example}
+      Button("Settings") {{ push(Route.settings) }}
+    }}
+  }}
+}}
+
+/// A view of a library: it knows no `Route`, the route it links to is its parameter.
+public struct Logo: View {{
+  public let home: Routable
+  public var body: some View {{
+    NavigationLink(home) {{ Text("Gemies") }}
+  }}
+}}
+
+public struct App: View {{
+  public var body: some View {{
+    NavigationStack(root: Route.feed, sheets: [Route.settings]) {{ route in
+      switch route {{
+      case .feed: Row(post: Post(id: "a"))
+      case .post(let id): Row(post: Post(id: id))
+      case .settings: Logo(home: Route.feed)
+      }}
+    }}
+  }}
+}}
+"#
+    );
+    let root = package("navigation-link", &[("Sources/Model/Link.bloom", &program)]);
+    let path = root.join("Sources/Model/Link.bloom");
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+    let options = Options { root: Some(repo), ..Options::default() };
+    let out = compile(&program, &path.to_string_lossy(), &options);
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("NavigationLink("), "{}", out.code);
+    // The DOM draws it too (a view of a library over a `Routable` included): no diagnostic, and the link is the standard library's.
+    let dom =
+        Options { root: options.root.clone(), renderer: bloom_lang::Renderer::Dom, ..Options::default() };
+    let out = compile(&program, &path.to_string_lossy(), &dom);
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("NavigationLink"), "{}", out.code);
+    // And the standard library's own file, over the runtime's `navigationLink`, compiles for the DOM.
+    let std_path = stdlib::ensure(&root).into_iter().find(|p| p.ends_with("Navigation.bloom")).unwrap();
+    let out = compile(navigation, &std_path.to_string_lossy(), &dom);
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("navigationLink(route, content(), newPanel)"), "{}", out.code);
+}
+
+/// `NavigationPanel` is documented in the library's text (`Navigation.bloom`): the program of its example compiles for the DOM, a panel's stack and its
+/// controlled history included, and the standard library's own file calls the runtime's `navigationPanel`.
+#[test]
+fn the_navigation_panel_example_compiles() {
+    let navigation = include_str!("../../../stdlib/Bloom/Navigation.bloom");
+    assert!(
+        navigation.contains("///     NavigationPanel(id: panel.id, active: { deck.active == panel.id }"),
+        "the documented example moved"
+    );
+    let program = r#"public enum Route: Routable {
+  case feed
+  case post(id: String)
+}
+
+public struct Page: View {
+  public var body: some View {
+    VStack {
+      NavigationLink(Route.post(id: "1"), newPanel: true) { Text("Beside") }
+      Button("Forward") { goForward() }
+      Button("Back 2") { go(-2) }
+    }
+  }
+}
+
+public struct Window: View {
+  @State private var active = "a"
+  @State private var saved: NavigationHistory? = none
+  public var body: some View {
+    NavigationPanel(id: "a", active: { active == "a" }, source: "/", state: { saved }, onChange: { h in saved = h }, openPanel: { path in active = path }) {
+      NavigationStack(root: Route.feed) { route in Page() }
+    }
+  }
+}
+"#;
+    let root = package("navigation-panel", &[("Sources/Model/Panel.bloom", program)]);
+    let path = root.join("Sources/Model/Panel.bloom");
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+    let dom = Options { root: Some(repo), renderer: bloom_lang::Renderer::Dom, ..Options::default() };
+    let out = compile(program, &path.to_string_lossy(), &dom);
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("NavigationPanel("), "{}", out.code);
+    let std_path = stdlib::ensure(&root).into_iter().find(|p| p.ends_with("Navigation.bloom")).unwrap();
+    let out = compile(navigation, &std_path.to_string_lossy(), &dom);
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(
+        out.code.contains("navigationPanel(id, active, source, state, onChange, openPanel, content)"),
+        "{}",
+        out.code
+    );
+}

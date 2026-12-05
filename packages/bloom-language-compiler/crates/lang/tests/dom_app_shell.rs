@@ -78,7 +78,7 @@ fn the_deck_draws_its_row_panels_dividers_and_grips() {
         "m$onMove(",
         "m$revealPanel(",
         "m$deckSnap(",
-        "\"deckPanel\"",
+        "NavigationPanel(",
         "\"deckPanelActions\"",
     ] {
         assert!(out.code.contains(part), "{part}: {}", out.code);

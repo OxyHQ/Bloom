@@ -174,8 +174,17 @@ for (const [w, h] of [[1280, 800], [1920, 1000], [2560, 1200]]) {
   check('another panel navigates on its own', JSON.stringify(await titles()) === JSON.stringify(['Home', 'Detail List', 'Detail List']), JSON.stringify(await titles()));
   await p.locator('.bl-deck-panel').nth(1).locator('.bl-top-toolbar-back').click(); await p.waitForTimeout(400);
   check('Back in a panel goes back in that panel alone', JSON.stringify(await titles()) === JSON.stringify(['Home', 'List', 'Detail List']), JSON.stringify(await titles()));
+  const path = () => p.evaluate(() => [...document.querySelectorAll('.bl-text')].find((e) => e.textContent?.startsWith('path:'))?.textContent);
+  check('the pathname is the active panel\'s screen (the first panel: Home, "/")', (await path()) === 'path:/', String(await path()));
+  await p.locator('.bl-deck-panel').nth(0).getByText('Open detail').click(); await p.waitForTimeout(400);
+  check('the active panel moves it (/detail/Home)', (await path()) === 'path:/detail/Home', String(await path()));
+  await p.locator('.bl-deck-panel').nth(0).locator('.bl-top-toolbar-back').click(); await p.waitForTimeout(400);
+  const before = (await panels(p)).length;
+  await p.locator('.bl-deck-panel').nth(1).getByText('Open beside').click(); await p.waitForTimeout(900);
+  const after = await panels(p);
+  check('a link with newPanel opens its route in a new panel at the end', after.length === before + 1 && after.at(-1).title === 'Detail beside', JSON.stringify(after.map((c) => c.title)));
   await p.reload(); await p.waitForSelector('.bl-deck-panel'); await p.waitForTimeout(500);
-  check('each panel\'s history is saved and comes back', JSON.stringify(await titles()) === JSON.stringify(['Home', 'List', 'Detail List']), JSON.stringify(await titles()));
+  check('each panel\'s history is saved and comes back', JSON.stringify(await titles()) === JSON.stringify(['Home', 'List', 'Detail List', 'Detail beside']), JSON.stringify(await titles()));
   await ctx.close();
 }
 
