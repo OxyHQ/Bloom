@@ -49,6 +49,7 @@ export { installRoutes, type RouteTable } from './navigator';
 export { Item, Menu, Section, Submenu } from './menu';
 export * from './modifiers';
 export { m$when } from './variants';
+export { ButtonGroup, IconCircle, ListItem } from './rows';
 export { BottomSheet, m$sheet } from './sheet';
 export {
   Admonition,

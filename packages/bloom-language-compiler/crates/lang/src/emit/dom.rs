@@ -104,6 +104,10 @@ pub(crate) const NODES: &[&str] = &[
     "ContextMenu",
     "AmbientField",
     "SuggestionStack",
+    // A card's and a list's rows and groups (`rows.ts`).
+    "IconCircle",
+    "ButtonGroup",
+    "ListItem",
 ];
 
 /// The standard library's views drawn with React alone, by their std file: a DOM view that calls one
@@ -182,6 +186,15 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "verticalSpacing",
     "position",
     "scrollLinked",
+    // A list row's own (`ListItem`) and a button group's (`ButtonGroup`).
+    "content",
+    "supporting",
+    "supportingLines",
+    "density",
+    "compactPadding",
+    "active",
+    "dividers",
+    "separated",
     // A variant under a condition (`.when(.lg) { v in v.hidden() }`).
     "when",
     // Interaction and accessibility.
