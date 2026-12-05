@@ -75,6 +75,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -233,12 +235,29 @@ object ChromeMetrics {
   val highlightInset = 4.dp
   /** `ROW_PAD_H`: the tabs' row, in from the capsule's ends. */
   val rowPad = 4.dp
-  /** `MAX_EXPANDED_ITEM_WIDTH`: a tab's comfortable width. */
-  val bareCellWidth = 108.dp
+  /**
+   * The bare bar (`.tabBarStyle(.bare)`), measured against ChatGPT's on a 420 dpi screen (1080 px wide, 2.625 px per dp): the plate behind the tab in
+   * front is 201 x 131 px (76.5 x 50 dp), the tabs' centres 311 px apart (118.5 dp), the plate's foot 127.5 px above the window's foot with the
+   * gesture area at 24 dp (so 24.6 dp above the bar's gap), and what sits over the bar (the composer) clears the plate by 30.5 px (11.6 dp).
+   * `bareCellWidth` is a tab's width, `bareHighlightWidth` and `bareHighlightHeight` the plate's (its height is the rail's), `bareBottomGap` the
+   * room under the rail past [barBottomGap], `bareContentGap` the room the content keeps above the plate, `bareIcon` the glyph (its visible shape
+   * is 61 px across in ChatGPT's inactive tab), `bareBadge` the dot of [TabBadge.dot] and `bareBadgeRing` the cut round it that keeps the glyph from touching it.
+   */
+  val bareCellWidth = 118.5.dp
   val bareRailHeight = 50.dp
-  val bareHighlightWidth = 70.dp
-  val bareHighlightHeight = 46.dp
-  val bareBottomGap = 6.dp
+  val bareHighlightWidth = 76.5.dp
+  val bareHighlightHeight = 50.dp
+  val bareBottomGap = 24.6.dp
+  val bareContentGap = 11.6.dp
+  val bareIcon = 24.dp
+  val bareBadge = 6.5.dp
+  val bareBadgeRing = 1.5.dp
+  /**
+   * The plate's fill: opaque and neutral, whatever the page behind it (an ambient glow, a tinted page) is. Dark is ChatGPT's measured `#1f1f1f`;
+   * light is the same weight of black over white (12 %), not measured against a capture.
+   */
+  val barePlateDark = Color(0xFF1F1F1F)
+  val barePlateLight = Color(0xFFE0E0E0)
   val maxItem = 88.dp
   /** `ICON_SIZE` and `LABEL_FONT_SIZE`, `LABEL_HEIGHT`, `ITEM_GAP`. */
   val tabIcon = 21.dp
@@ -281,6 +300,8 @@ class BarItem(
   val icon: IconData?,
   val activeIcon: IconData?,
   val glyph: (@Composable (selected: Boolean) -> Unit)? = null,
+  /** `Tab(...).badge(...)`: a dot or a count on the glyph, announced as new activity. */
+  val badge: TabBadge? = null,
 )
 
 enum class BottomBarStyle { glass, bare }
@@ -295,11 +316,12 @@ fun barBottomGap(): Dp {
   return max(inset, ChromeMetrics.edgeGap)
 }
 
-/** What the bar covers above the window's bottom edge (its gap and its height; the bare bar's rail is its own, with a gap more). */
+/** What the bar covers above the window's bottom edge (its gap and its height), and with the bare bar the room its plate keeps from the content over it. */
 @Composable
 fun barFootprint(appearance: BottomBarStyle = BottomBarStyle.glass): Dp =
-  if (appearance == BottomBarStyle.bare) barBottomGap() + ChromeMetrics.bareBottomGap + ChromeMetrics.bareRailHeight
-  else barBottomGap() + ChromeMetrics.barHeight
+  if (appearance == BottomBarStyle.bare) {
+    barBottomGap() + ChromeMetrics.bareBottomGap + ChromeMetrics.bareRailHeight + ChromeMetrics.bareContentGap
+  } else barBottomGap() + ChromeMetrics.barHeight
 
 /**
  * Bloom's floating bottom bar: the tabs in one glass capsule (the window's lens: the content shows
@@ -385,20 +407,23 @@ internal fun TabCapsule(items: List<BarItem>, selected: Int, onSelect: (Int) -> 
     if (selected >= 0 || drag != null) {
       val highlightWidth = if (bare) min(item, m.bareHighlightWidth) else item
       val shade = if (LocalDark.current) 0.3f else 0.1f
+      // The bare plate is opaque and neutral: the field behind a screen (an ambient glow) never tints it.
+      val fill = if (bare) (if (LocalDark.current) m.barePlateDark else m.barePlateLight) else Color.Black.copy(alpha = shade)
       Box(
         Modifier
           .offset(x = m.rowPad + item * slide + (item - highlightWidth) / 2, y = (railHeight - highlightHeight) / 2)
           .width(highlightWidth)
           .height(highlightHeight)
           .clip(RoundedCornerShape(50))
-          .background(Color.Black.copy(alpha = shade)),
+          .background(fill),
       )
     }
     Row(Modifier.fillMaxSize().padding(horizontal = m.rowPad), verticalAlignment = Alignment.CenterVertically) {
       for ((index, tab) in items.withIndex()) {
         val on = index == (drag?.roundToInt() ?: selected)
-        // The tab in front is the accent's, on its plate or in its capsule (the Codex captures: violet, purple, green).
-        val tint = if (on) Colors.primary else Colors.foreground
+        // The tab in front: the accent's in the glass capsule; on the bare bar's plate, the foreground, as ChatGPT draws it (its filled glyph, white).
+        val tint = if (on && !bare) Colors.primary else Colors.foreground
+        val iconSize = if (bare) m.bareIcon else m.tabIcon
         Column(
           Modifier
             .width(item)
@@ -408,18 +433,20 @@ internal fun TabCapsule(items: List<BarItem>, selected: Int, onSelect: (Int) -> 
               onSelect(index)
             }
             .semantics {
-              contentDescription = tab.title
+              // A badge says that something is new there: heard after the tab's name. (Not as a state description: that would
+              // replace "selected", which a screen reader says of a tab.)
+              contentDescription = tab.badge?.let { "${tab.title}, ${it.announcement()}" } ?: tab.title
               role = Role.Tab
               this.selected = index == selected
             },
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.Center,
         ) {
-          Box(Modifier.size(m.tabIcon), contentAlignment = Alignment.Center) {
+          TabGlyphBox(tab.badge, iconSize, if (bare) m.bareBadge else 6.dp) { cut ->
             val glyph = tab.glyph
             when {
               glyph != null -> glyph(on)
-              else -> (if (on) tab.activeIcon ?: tab.icon else tab.icon)?.let { GlyphOf(it, m.tabIcon, tint) }
+              else -> (if (on) tab.activeIcon ?: tab.icon else tab.icon)?.let { GlyphOf(it, iconSize, tint, cut) }
             }
           }
           if (!bare) {
@@ -455,6 +482,79 @@ internal fun TabCapsule(items: List<BarItem>, selected: Int, onSelect: (Int) -> 
   }
 }
 
+/** The tone of a tab's badge, by the role it speaks for. */
+enum class TabBadgeTone { accent, success, warning, danger, info }
+
+/** A mark on a tab that something new is there: a dot ([TabBadge.dot]) or a number ([TabBadge.count]), in a tone. */
+class TabBadge(val count: Long = 0, val tone: TabBadgeTone = TabBadgeTone.accent) {
+  /** The same badge in another tone. */
+  fun tinted(tone: TabBadgeTone): TabBadge = TabBadge(count, tone)
+
+  /** What a screen reader says of a tab that has it. */
+  fun announcement(): String = if (count > 0) "${if (count > 99) "99+" else count.toString()} new" else "New activity"
+}
+
+/** `TabBadge.dot`: the standard library's static members are top-level here, named `Type__member` (as `Double__pi`). */
+val TabBadge__dot: TabBadge get() = TabBadge()
+
+/** `TabBadge.count(3)`. */
+fun TabBadge__count(count: Long): TabBadge = TabBadge(count)
+
+@Composable
+private fun TabBadgeTone.color(): Color = when (this) {
+  TabBadgeTone.accent -> Colors.primary
+  TabBadgeTone.success -> Colors.success
+  TabBadgeTone.warning -> Colors.warning
+  TabBadgeTone.danger -> Colors.error
+  TabBadgeTone.info -> Colors.info
+}
+
+/** Where a badge sits on its glyph and what it cuts out of it: the badge's box, in dp from the glyph's top left, and the ring left clear round it. */
+internal class BadgeCut(val left: Dp, val top: Dp, val width: Dp, val height: Dp, val ring: Dp)
+
+/**
+ * A tab's glyph box ([size] square) with its [badge] at the glyph's top end: a dot [dot] across (ChatGPT's, 17 px on a 420 dpi screen) or a
+ * number in a pill, over a cut in the glyph a ring wide ([ChromeMetrics.bareBadgeRing]) so that the dot never touches it. With no badge, the box alone.
+ * The box keeps the glyph's own size in the tab's layout; the badge hangs from its corner (drawn, not clipped, outside the box). [glyph] is told
+ * where to leave the cut. (No layer and no custom layout: either one made the tab's merged semantics lose "selected".)
+ */
+@Composable
+private fun TabGlyphBox(badge: TabBadge?, size: Dp, dot: Dp, glyph: @Composable (BadgeCut?) -> Unit) {
+  if (badge == null) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) { glyph(null) }
+    return
+  }
+  val tone = badge.tone.color()
+  val ring = ChromeMetrics.bareBadgeRing
+  val pill = badge.count > 0
+  val label = if (badge.count > 99) "99+" else badge.count.toString()
+  // ChatGPT's dot sits with its centre 26 px (about 10 dp) right of and above the glyph's centre, on a 23 dp glyph: 0.86 of the glyph's half.
+  val reach = size / 2 * 0.86f
+  // A number's pill is 16 high and as wide as its digits ask (a comfortable estimate: the cut must be known before the text is measured).
+  val width = if (!pill) dot else when (label.length) { 1 -> 16.dp; 2 -> 22.dp; else -> 30.dp }
+  val height = if (pill) 16.dp else dot
+  val cut = BadgeCut(size / 2 + reach - width / 2, size / 2 - reach - height / 2, width, height, ring)
+  val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+  val numberStyle = Font.caption2.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, color = Colors.onPrimary, fontFamily = BloomFonts.sans())
+  // The badge is drawn over the glyph and adds no semantics node of its own: the tab's description names it, and a child node would split the
+  // tab's merged node (its role, its "selected" and its description) in two.
+  Box(
+    Modifier.size(size).drawWithContent {
+      drawContent()
+      val w = width.toPx()
+      val h = height.toPx()
+      val left = (size / 2 + reach).toPx() - w / 2
+      val top = (size / 2 - reach).toPx() - h / 2
+      drawRoundRect(tone, Offset(left, top), Size(w, h), androidx.compose.ui.geometry.CornerRadius(h / 2, h / 2))
+      if (pill) {
+        val text = measurer.measure(label, numberStyle, maxLines = 1)
+        drawText(text, topLeft = Offset(left + (w - text.size.width) / 2, top + (h - text.size.height) / 2))
+      }
+    },
+    contentAlignment = Alignment.Center,
+  ) { glyph(cut) }
+}
+
 /** The action beside the bar: a squircle of the bar's height, the accent's glass, its glyph on it. */
 @Composable
 private fun BarActionButton(action: BarAction) {
@@ -480,17 +580,34 @@ fun FAB(modifier: Modifier = Modifier, label: String? = null, onPress: (() -> Un
 
 /** A glyph at a size in dp (the icon scale's sizes are tokens; the chrome's are Bloom's numbers). */
 @Composable
-internal fun GlyphOf(icon: IconData, size: Dp, color: Color) {
+internal fun GlyphOf(icon: IconData, size: Dp, color: Color, cut: BadgeCut? = null) {
   Canvas(Modifier.size(size)) {
     val s = this.size.width / icon.width
-    scale(s, s, pivot = Offset.Zero) {
-      for (p in icon.parsed) {
-        if (icon.stroke != null) {
-          drawPath(p, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = icon.stroke))
-        } else {
-          drawPath(p, color)
+    val draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
+      scale(s, s, pivot = Offset.Zero) {
+        for (p in icon.parsed) {
+          if (icon.stroke != null) {
+            drawPath(p, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = icon.stroke))
+          } else {
+            drawPath(p, color)
+          }
         }
       }
+    }
+    if (cut == null) {
+      draw()
+    } else {
+      // A badge on the glyph leaves a ring of the page round itself: the glyph is drawn but for the badge's box grown by the ring.
+      val grow = cut.ring.toPx()
+      val hole = Path().apply {
+        addRoundRect(
+          androidx.compose.ui.geometry.RoundRect(
+            cut.left.toPx() - grow, cut.top.toPx() - grow, (cut.left + cut.width).toPx() + grow, (cut.top + cut.height).toPx() + grow,
+            androidx.compose.ui.geometry.CornerRadius(cut.height.toPx() / 2 + grow),
+          ),
+        )
+      }
+      clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) { draw() }
     }
   }
 }

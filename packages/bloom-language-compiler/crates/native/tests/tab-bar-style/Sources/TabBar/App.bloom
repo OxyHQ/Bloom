@@ -10,8 +10,9 @@ public struct App: View {
       root: Route.alia,
       tabs: [
         Tab(route: Route.alia, title: "Alia", icon: "sparkling"),
-        Tab(route: Route.gemies, title: "Gemies", icon: "robot2"),
-        Tab(route: Route.activity, title: "Activity", icon: "notification3"),
+        // The middle tab says that something new is there (ChatGPT's green dot on its dot tab), the last one how many.
+        Tab(route: Route.gemies, title: "Gemies", icon: "robot2").badge(.dot),
+        Tab(route: Route.activity, title: "Activity", icon: "notification3").badge(TabBadge.count(3).tinted(.info)),
       ],
     ) { route in
       switch route {
@@ -21,20 +22,23 @@ public struct App: View {
       }
     }
     .tabBarStyle(.bare)
+    .colorPreset(.gemies)
   }
 }
 
 struct Page: View {
   let name: String
+  @State private var draft = ""
   var body: some View {
     ScrollView {
       VStack(spacing: .sm) {
-        ForEach(Array(0..<40), id: \.self) { i in
+        ForEach(Array(0..<3), id: \.self) { i in
           Text("\(name) row \(i)").padding(.md)
         }
       }
     }
     .title(name)
+    .bottomToolbar(Composer($draft, { layout: "pill", placeholder: "Ask me" }), { placement: "overlay", scrollEdge: "none", keyboard: "follow" })
     .underlay(VStack {}.background(.error).frame(width: .full, height: .full))
   }
 }

@@ -62,3 +62,17 @@ fn a_stack_takes_the_style_of_its_tab_bar() {
     let text: String = files.iter().map(|file| file.text.as_str()).collect();
     assert!(text.contains("tabBarStyle = BottomBarStyle.bare"), "{text}");
 }
+
+/// `Tab(...).badge(.dot)` and `.badge(TabBadge.count(3).tinted(.info))` on a `NavigationStack`'s tabs: a mark on the tab (a dot, or a number, in a
+/// tone), carried by the tab itself; a tab with none draws none.
+#[test]
+fn a_tab_carries_its_badge() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tab-bar-style");
+    let app = bloom_native::load(&root).unwrap_or_else(|problems| panic!("{}", problems[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|file| file.text.as_str()).collect();
+    assert!(text.contains("icon = \"robot2\").badge(TabBadge__dot)"), "{text}");
+    assert!(text.contains(".badge(TabBadge__count(3L).tinted(TabBadgeTone.info))"), "{text}");
+    assert!(text.contains("icon = \"sparkling\"),"), "the first tab has no badge: {text}");
+}
