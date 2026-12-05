@@ -239,4 +239,21 @@ fn the_dev_page_has_the_head_the_manifest_and_the_icons_of_the_build() {
     {
         assert!(get(dev.port, file, &host).0.contains("200"), "{file}");
     }
+    let _ = fs::remove_dir_all(app.parent().unwrap());
+}
+
+/// A module that did not compile when the server started is watched: its first good save brings the page up.
+#[test]
+fn a_module_that_never_compiled_is_watched_and_its_fix_reloads_the_page() {
+    let app = app("never");
+    let page = app.join("Sources/Probe/App.bloom");
+    fs::write(&page, APP.replace("TITLE", "x").replace("Button(\"Add\")", "Buton(\"Add\")")).unwrap();
+    let dev = start(&app);
+    let mut events = Events::open(dev.port);
+    let hello = events.next();
+    assert!(hello.contains("\"problems\":[{"), "{hello}");
+    fs::write(&page, APP.replace("TITLE", "x")).unwrap();
+    let reload = events.next();
+    assert!(reload.contains("\"type\":\"reload\""), "{reload}");
+    let _ = fs::remove_dir_all(app.parent().unwrap());
 }

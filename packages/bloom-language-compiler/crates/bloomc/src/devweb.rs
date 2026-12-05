@@ -533,7 +533,15 @@ impl Site {
 
     /// The paths this site watches: each module's file and the page's own.
     fn watch_list(&self) -> Vec<PathBuf> {
-        self.modules.values().filter_map(|m| m.file.clone()).chain(self.page_files.iter().cloned()).collect()
+        // A module that has not compiled yet is watched too: its next save is what brings it in.
+        let failed =
+            self.dirty.iter().filter(|id| !self.modules.contains_key(*id)).map(|id| self.env.file_of(id));
+        self.modules
+            .values()
+            .filter_map(|m| m.file.clone())
+            .chain(failed)
+            .chain(self.page_files.iter().cloned())
+            .collect()
     }
 
     fn restamp(&mut self) {
@@ -773,7 +781,11 @@ fn commit(site: &mut Site, session: &str, staged: Staged, started: Instant) -> O
         site.problems = staged.problems;
         return Outcome::Error;
     }
-    let was_broken = !site.problems.is_empty() && site.modules.get(ENTRY).is_none_or(|e| e.deps.is_empty());
+    // A module the page needed and never had (it did not compile when the server started): the
+    // page that imported it did not start, and a swap cannot bring it up.
+    let was_broken =
+        staged.modules.keys().any(|id| site.dirty.contains(id) && !site.modules.contains_key(id))
+            || (!site.problems.is_empty() && site.modules.get(ENTRY).is_none_or(|e| e.deps.is_empty()));
     site.problems.clear();
     site.dirty.clear();
     if staged.modules.is_empty() {
