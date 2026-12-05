@@ -18,7 +18,9 @@
 // An authorizer that answers `none` leaves the request as the client's headers have it; one that answers a value
 // replaces the client's `Authorization` header (the stale one is what it is for). On a 401, `whenUnauthorized`
 // runs once: when it answers `true` the request is sent again with the authorizer asked anew, and whatever that
-// answers (a second 401 too) is the result; when it answers `false`, the 401 is the `HTTPError`. `send` and
+// answers (a second 401 too) is the result; when it answers `false`, the 401 is the `HTTPError`. The refresh is one at a
+// time: when several requests get a 401 together, `whenUnauthorized` runs once, the others wait for that answer and each sends
+// again once; a request whose 401 comes after a refresh already succeeded (it was sent before) does not refresh again. `send` and
 // `stream` retry (a 401 `stream` has delivered no chunk); `upload` takes the authorizer but never retries,
 // since its body is a file already sent.
 //
@@ -69,6 +71,12 @@ extern module "./runtime" {
   private func errorStatus(_ error: Error) -> Int?
   private func errorBody(_ error: Error) -> String?
   private func httpErrorFrom(_ error: Error) -> HTTPError?
+  /// How many refreshes of `owner`'s authorization have succeeded: a request notes it before it is sent.
+  private func flightGeneration(_ owner: HTTPAuthorization) -> Int
+  /// The one refresh `owner` has at a time: the first caller runs `work`, whoever comes while it runs waits for that very answer,
+  /// and a caller whose request was sent before the last successful refresh (`seen` is older) needs none and answers `true`.
+  /// A refresh that answers `false` (or is cancelled) is shared the same way, and the next 401 starts another.
+  private func singleFlight(_ owner: HTTPAuthorization, _ seen: Int, _ work: () async -> Bool) async throws -> Bool
 }
 
 /// What the runtime answers for a request.
@@ -199,6 +207,19 @@ extension HTTPClient {
     HTTPClient(baseURL: self.baseURL, headers: self.headers, timeoutSeconds: self.timeoutSeconds, authorization: HTTPAuthorization(authorizer: self.authorization?.authorizer, onUnauthorized: refresh))
   }
 
+  /// The refresh generation a request is sent in (see `singleFlight`).
+  private func refreshGeneration() -> Int {
+    guard let authorization = self.authorization else { return 0 }
+    return flightGeneration(authorization)
+  }
+
+  /// A 401's refresh: one for all the requests that got it, the others waiting for its answer. `true` sends the request again.
+  private func refreshed(_ seen: Int) async throws -> Bool {
+    guard let authorization = self.authorization else { return false }
+    guard let refresh = authorization.onUnauthorized else { return false }
+    return try await singleFlight(authorization, seen, refresh)
+  }
+
   /// The headers a request goes with: the client's, and the authorizer's `Authorization` over them.
   private func authorizedHeaders(_ method: String, _ target: URL, _ base: [String: String]) async -> [String: String] {
     guard let authorize = self.authorization?.authorizer else { return base }
@@ -226,9 +247,10 @@ extension HTTPClient {
     let target = self.url(path, query: query)
     let base = body == none ? self.headers : self.headers.setting("content-type", "application/json")
     let text = body.map { stringifyJSON($0, 0) }
+    let seen = self.refreshGeneration()
     var reply = try await request(verb(method), target.absoluteString, await self.authorizedHeaders(verb(method), target, base), text, cancellation, self.timeoutSeconds * 1000.0)
-    if reply.status == 401, let refresh = self.authorization?.onUnauthorized {
-      if await refresh() {
+    if reply.status == 401 {
+      if try await self.refreshed(seen) {
         reply = try await request(verb(method), target.absoluteString, await self.authorizedHeaders(verb(method), target, base), text, cancellation, self.timeoutSeconds * 1000.0)
       }
     }
@@ -260,10 +282,11 @@ extension HTTPClient {
     let target = self.url(path, query: query)
     let base = body == none ? self.headers : self.headers.setting("content-type", "application/json")
     let text = body.map { stringifyJSON($0, 0) }
+    let seen = self.refreshGeneration()
     var reply = try await requestStream(verb(method), target.absoluteString, await self.authorizedHeaders(verb(method), target, base), text, cancellation, self.timeoutSeconds * 1000.0, onChunk)
     // A 401 has delivered no chunk (its body is read whole), so the request can go again.
-    if reply.status == 401, let refresh = self.authorization?.onUnauthorized {
-      if await refresh() {
+    if reply.status == 401 {
+      if try await self.refreshed(seen) {
         reply = try await requestStream(verb(method), target.absoluteString, await self.authorizedHeaders(verb(method), target, base), text, cancellation, self.timeoutSeconds * 1000.0, onChunk)
       }
     }
