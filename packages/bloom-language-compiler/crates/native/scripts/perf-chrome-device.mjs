@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // What the chrome costs while it moves, on a real emulator (`tests/perf-chrome`): a long scroll under a top toolbar and a composer that
 // rides the keyboard. Three phases, each reported with `dumpsys gfxinfo` (frames, janky frames, the frame-time percentiles) and the
-// recompositions `RecomposeProbe` counted (`log.tag.BloomRecompose`):
+// recompositions `RecomposeProbe` counted (`log.tag.BloomRecompose`), for the page held in a ScrollView (`scroll`) and in a VirtualList (`list`):
 //
 //   scroll    six flings of the page up and down;
 //   keyboard  the keyboard rises on the composer and the field takes five lines of text, so the composer grows;
@@ -28,6 +28,7 @@ const adb = (...argv) =>
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const PACKAGE = 'so.bloom.perfchrome';
 const RUNS = Number(process.env.RUNS ?? 3);
+const ROUTES = (process.env.ROUTES ?? 'scroll,list').split(',');
 
 let apks = (process.env.APK ?? '').split(',').filter(Boolean);
 if (apks.length === 0) {
@@ -92,11 +93,11 @@ function recompositions() {
 }
 const phase = (name) => ({ name, ...frames(), recomposed: recompositions() });
 
-async function once(apk) {
+async function once(apk, route) {
   adb('install', '-r', '-g', apk);
   adb('shell', 'setprop', 'log.tag.BloomRecompose', 'VERBOSE');
   adb('shell', 'am', 'force-stop', PACKAGE);
-  adb('shell', 'am', 'start', '-W', '-n', `${PACKAGE}/.MainActivity`);
+  adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `parity://${route}`, PACKAGE);
   await sleep(4000);
   const [w, h] = size();
   const x = Math.round(w / 2);
@@ -136,19 +137,22 @@ const median = (xs) => {
   return s.length === 0 ? Number.NaN : s[Math.floor(s.length / 2)];
 };
 
-const runs = apks.map(() => []);
+const runs = apks.map(() => ROUTES.map(() => []));
 for (let r = 0; r < RUNS; r++) {
   for (let i = 0; i < apks.length; i++) {
-    runs[i].push(await once(apks[i]));
-    console.log(`run ${r + 1}/${RUNS} of ${basename(apks[i])} done`);
+    for (let k = 0; k < ROUTES.length; k++) {
+      runs[i][k].push(await once(apks[i], ROUTES[k]));
+      console.log(`run ${r + 1}/${RUNS} of ${basename(apks[i])} on ${ROUTES[k]} done`);
+    }
   }
 }
 const sites = ['ScreenChromeBody', 'TopToolbar', 'ScrollView', 'VirtualList'];
 for (let i = 0; i < apks.length; i++) {
-  console.log(`\n== ${basename(apks[i])} (median of ${RUNS} runs)`);
+ for (let k = 0; k < ROUTES.length; k++) {
+  console.log(`\n== ${basename(apks[i])}, page in a ${ROUTES[k]} (median of ${RUNS} runs)`);
   console.log('phase      frames janky  p50  p90  p95  p99  ' + sites.map((s) => s.padStart(16)).join(' '));
   for (const name of ['scroll', 'keyboard', 'dismiss']) {
-    const rows = runs[i].map((run) => run.find((p) => p.name === name));
+    const rows = runs[i][k].map((run) => run.find((p) => p.name === name));
     const f = (k) => median(rows.map((p) => p[k]));
     const c = (s) => median(rows.map((p) => p.recomposed[s] ?? 0));
     console.log(
@@ -156,5 +160,6 @@ for (let i = 0; i < apks.length; i++) {
         sites.map((s) => String(c(s)).padStart(16)).join(' '),
     );
   }
+ }
 }
-console.log(`\nraw ${JSON.stringify(runs.map((r) => r.map((run) => run.map(({ name, frames, janky, p50, recomposed }) => ({ name, frames, janky, p50, recomposed })))))}`);
+console.log(`\nraw ${JSON.stringify(runs.map((r) => r.map((route) => route.map((run) => run.map(({ name, frames, janky, p50, recomposed }) => ({ name, frames, janky, p50, recomposed }))))))}`);
