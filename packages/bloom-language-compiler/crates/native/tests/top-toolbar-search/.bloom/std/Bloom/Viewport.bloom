@@ -15,7 +15,7 @@ extern module "./runtime" {
 @Observable
 public final class Viewport {
   /// The app's one window.
-  public static let shared: Viewport = Viewport.start()
+  public static let shared: Viewport = Viewport.launch()
 
   /// A window wide enough, and a pointer fine enough, for the desktop's way of doing a thing.
   public private(set) var regular: Bool = viewportRegular()
@@ -24,7 +24,7 @@ public final class Viewport {
 
   func update() { regular = viewportRegular() }
 
-  static func start() -> Viewport {
+  static func launch() -> Viewport {
     let window = Viewport()
     observeViewport { window.update() }
     return window
