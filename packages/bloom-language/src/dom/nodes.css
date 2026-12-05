@@ -42,6 +42,11 @@
 .bl-h {
   flex-direction: row;
 }
+/* A stack that grows (`.grow()`, `.flex(…)`) is flexible both ways, as Compose's `weight` is: it also gives way when its parent is narrower than its
+   content, so a bubble capped at a fraction of it (`.frame(maxWidth: "4/5")`) is a fraction of the room there is, not of its own text's length. */
+:is(.bl-v, .bl-h)[data-grows] {
+  flex-shrink: 1;
+}
 .bl-z {
   display: grid;
   place-items: center;
@@ -1047,7 +1052,9 @@
   > .bl-top-toolbar-viewport {
   grid-row: 1 / -1;
 }
-.bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]):has(> .bl-top-toolbar)
+.bl-top-toolbar-screen:not([data-top-toolbar-placement="overlay"]):not(
+    :has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+  ):has(> .bl-top-toolbar)
   > .bl-top-toolbar-viewport
   > :is(.bl-scroll, .bl-vlist) {
   box-sizing: border-box;
@@ -1065,7 +1072,8 @@
   grid-area: 2 / 1;
 }
 .bl-top-toolbar-screen:not(:has(> .bl-top-toolbar)),
-.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] {
+.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"],
+.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"]) {
   grid-template-rows: minmax(0, 1fr);
 }
 /* A viewport that starts under the toolbar (content that is not a scroll) has nothing to fade at its top: the fade is for
@@ -1085,7 +1093,8 @@
 }
 /* With no toolbar, or one floating over the content, the viewport is the whole screen. */
 .bl-top-toolbar-screen:not(:has(> .bl-top-toolbar)) > .bl-top-toolbar-viewport,
-.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] > .bl-top-toolbar-viewport {
+.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] > .bl-top-toolbar-viewport,
+.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"]) > .bl-top-toolbar-viewport {
   grid-row: 1 / -1;
 }
 .bl-bottom-bar,
@@ -4174,7 +4183,7 @@ body:has(> #root > .bl-chat-shell) {
    from the window's edge to there, whole at the foot, on the same 17-stop smoothstep as `.soft`, and it holds for a fine pointer as for a touch
    (it follows the toolbar, not the safe area), so a docked sidebar fades under its header and its footer. The toolbar paints no fill, line or
    blur; the list starts and ends clear of it (its padding is the toolbar's height). The bottom is the top mirrored, from the bottom toolbar's top. */
-.bl-top-toolbar-screen.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:has(
+.bl-top-toolbar-screen.bl-top-toolbar-screen:has(
     > .bl-top-toolbar[data-scroll-edge="softToolbar"]
   )
   > .bl-top-toolbar-viewport {
@@ -4226,14 +4235,14 @@ body:has(> #root > .bl-chat-shell) {
       rgba(0, 0, 0, 1) var(--bl-soft-to)
     );
 }
-.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
   > .bl-top-toolbar-viewport
   > :is(.bl-scroll, .bl-vlist),
-.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
   > .bl-top-toolbar-viewport
   > .bl-underlaid
   > :is(.bl-scroll, .bl-vlist),
-.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"]:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
+.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-scroll-edge="softToolbar"])
   > .bl-top-toolbar-viewport
   > .bl-bottom-toolbar-screen
   > .bl-bottom-toolbar-viewport
