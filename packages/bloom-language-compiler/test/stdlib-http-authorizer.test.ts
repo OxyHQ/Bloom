@@ -12,6 +12,7 @@ import type { AddressInfo } from 'node:net';
 const m = require('./packages/format-app/Sources/App/HttpAuth.bloom') as {
   AuthSession$$init: (token: string, renewed: string, refreshes: boolean) => {
     token: string;
+    delay: number;
     refreshed: number;
     asked: string[];
   };
@@ -19,6 +20,7 @@ const m = require('./packages/format-app/Sources/App/HttpAuth.bloom') as {
   authPost: (base: string, session: unknown, path: string) => Promise<string>;
   authStream: (base: string, session: unknown, path: string) => Promise<string>;
   authPlain: (base: string, path: string) => Promise<string>;
+  authBurst: (base: string, session: unknown, paths: string[]) => Promise<string[]>;
   authEquality: (base: string, session: unknown) => boolean[];
 };
 
@@ -44,8 +46,12 @@ beforeAll(async () => {
       });
       if (request.url === '/plain') return void response.end(`auth=${auth}`);
       if (request.url === '/always401' || !accepts(auth)) {
-        response.writeHead(401);
-        return void response.end('{"error":"expired"}');
+        // `/slow401` answers its 401 late: after a refresh begun by a faster request has finished.
+        const wait = request.url === '/slow401' ? 300 : 0;
+        return void setTimeout(() => {
+          response.writeHead(401);
+          response.end('{"error":"expired"}');
+        }, wait);
       }
       response.writeHead(200);
       response.end(
@@ -129,5 +135,54 @@ describe('HTTPClient authorizer', () => {
   it('compares by what authorizes it: a copy that keeps it is equal, another authorizer is not', () => {
     const session = m.AuthSession$$init('x', 'y', true);
     expect(m.authEquality(base, session)).toEqual([true, false, false, true]);
+  });
+
+  describe('one refresh at a time', () => {
+    const many = (n: number, path = 'a') => Array.from({ length: n }, () => path);
+
+    it('runs the hook once for requests that get a 401 together, and each sends again once', async () => {
+      const session = m.AuthSession$$init('stale', 'fresh', true);
+      session.delay = 150;
+      const answers = await m.authBurst(base, session, many(8));
+      expect(answers).toEqual(many(8, '200 ok GET'));
+      expect(session.refreshed).toBe(1);
+      // Each sent twice: refused with the stale token, then accepted with the refreshed one.
+      expect(seen.filter((s) => s.auth === 'Bearer stale')).toHaveLength(8);
+      expect(seen.filter((s) => s.auth === 'Bearer fresh')).toHaveLength(8);
+    });
+
+    it('shares a refresh that answers false: every request is its 401, one hook run', async () => {
+      const session = m.AuthSession$$init('stale', 'fresh', false);
+      session.delay = 150;
+      const answers = await m.authBurst(base, session, many(6));
+      expect(answers).toEqual(many(6, '401 {"error":"expired"}'));
+      expect(session.refreshed).toBe(1);
+      expect(seen).toHaveLength(6);
+    });
+
+    it('returns the second 401 of every retried request as it is, with no further refresh', async () => {
+      const session = m.AuthSession$$init('stale', 'fresh', true);
+      session.delay = 100;
+      const answers = await m.authBurst(base, session, many(5, 'always401'));
+      expect(answers).toEqual(many(5, '401 {"error":"expired"}'));
+      expect(session.refreshed).toBe(1);
+      expect(seen).toHaveLength(10);
+    });
+
+    it('does not refresh again for a 401 that comes after a refresh its request preceded', async () => {
+      const session = m.AuthSession$$init('stale', 'fresh', true);
+      session.delay = 30;
+      // `slow401` was sent with the stale token, but its 401 comes after `a`'s refresh finished.
+      const answers = await m.authBurst(base, session, ['a', 'slow401']);
+      expect(answers).toEqual(['200 ok GET', '200 ok GET']);
+      expect(session.refreshed).toBe(1);
+    });
+
+    it('starts another refresh for a later 401 when the last one failed', async () => {
+      const session = m.AuthSession$$init('stale', 'fresh', false);
+      await m.authGet(base, session, 'a');
+      await m.authGet(base, session, 'a');
+      expect(session.refreshed).toBe(2);
+    });
   });
 });
