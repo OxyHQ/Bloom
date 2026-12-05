@@ -11,7 +11,7 @@ import so.oxy.bloom.glassmenu.backdrop.GlassBackdrop
 import android.graphics.Shader
 import android.os.Build
 import android.view.MotionEvent
-import so.oxy.bloom.glassmenu.GlassMenuAndroidView
+import so.oxy.bloom.glassmenu.GlassMenuAnchorCore
 import so.oxy.bloom.glassmenu.content.GlassMenuContent
 import so.oxy.bloom.glassmenu.content.GlassRow
 import so.oxy.bloom.glassmenu.motion.GlassJelly
@@ -19,7 +19,7 @@ import so.oxy.bloom.glassmenu.motion.GlassMorphTuning
 import so.oxy.bloom.glassmenu.motion.GlassMotion
 import so.oxy.bloom.glassmenu.motion.GlassSpring
 import so.oxy.bloom.glassmenu.motion.GlassSpringSpec
-import so.oxy.bloom.glassmenu.records.GlassMenuItemRecord
+import so.oxy.bloom.glassmenu.records.GlassMenuItem
 import so.oxy.bloom.glassmenu.render.GlassSurfaceState
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -33,7 +33,7 @@ internal const val GLASS_SUBMENU_LAYERS = true
 
 internal class GlassMenuSession(
   private val overlay: GlassMenuOverlay,
-  val anchor: GlassMenuAndroidView,
+  val anchor: GlassMenuAnchorCore,
   private val density: Float,
   private val supportsGlass: Boolean,
   through: RectF?,
@@ -76,7 +76,7 @@ internal class GlassMenuSession(
   private var animating = true
   private var dismissOnUp = false
   // Submenu navigation: the submenu panel being shown (null at the root), and the content reveal.
-  private var levelItems: GlassMenuItemRecord? = null
+  private var levelItems: GlassMenuItem? = null
   private val nav = GlassSpring(0.001f, 0.01f)
   // Stacked submenu (flag GLASS_SUBMENU_LAYERS): the panel over the root, and the root's recede amount.
   private var child: GlassSubmenuLayer? = null
@@ -572,7 +572,7 @@ internal class GlassMenuSession(
   // Submenu navigation (touch): the root panel becomes the submenu panel. The panel resizes with the
   // morph spring (refreshItems -> GlassMotion.updateTarget) and the content reveals with the same
   // RowsRevealSpring as the morph, so the material and the physics are the root menu's.
-  private fun enterLevel(sub: GlassMenuItemRecord) {
+  private fun enterLevel(sub: GlassMenuItem) {
     levelItems = sub
     navigateLevel()
   }

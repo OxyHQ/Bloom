@@ -8,7 +8,7 @@ import android.view.ViewParent
 // Development guard for glass controls (docs/design-system-ios.md, "Glass controls and scroll views"). A glass control
 // inside a scroll view that overscrolls does not follow the stretch of the content, so it is a bug in the layout.
 // Logs a warning in debuggable builds only. No reflection, no per-frame work: it runs once when the control attaches.
-internal object GlassDevGuard {
+object GlassDevGuard {
   private const val TAG = "GlassMenu"
 
   fun warnIfInOverscrollScroll(view: View) {

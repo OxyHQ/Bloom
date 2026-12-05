@@ -1,9 +1,9 @@
 package so.oxy.bloom.glassmenu.content
 
 import android.graphics.RectF
-import so.oxy.bloom.glassmenu.records.GlassMenuItemRecord
+import so.oxy.bloom.glassmenu.records.GlassMenuItem
 
-internal class GlassRow(val item: GlassMenuItemRecord, val index: Int, val back: Boolean = false) {
+internal class GlassRow(val item: GlassMenuItem, val index: Int, val back: Boolean = false) {
   val rect = RectF()
   // A submenu row: chevron; a tap enters the submenu panel (navigation).
   val submenu: Boolean get() = !back && item.items != null

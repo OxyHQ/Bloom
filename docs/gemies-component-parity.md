@@ -111,7 +111,13 @@ its Expo view `GlassMenuAndroidView`, lives in `android/lens-expo`: its rows are
 Expo `Record`) and its fonts and ids come from React Native (`ReactFontManager`, `com.facebook.react.R`). The engine is in
 `android/lens-engine` (what the sheets and lenses already use), the menu is not. Connecting it to a host that has no React Native
 means moving the overlay, session and content into the engine with plain row classes and a font from `Typeface`, and giving
-`Menu` a way to hand its rows as data (its `Item`s are Compose, drawn, not described): about a week, and not done here.
+`Menu` a way to hand its rows as data (its `Item`s are Compose, drawn, not described). **Stage 1 is done (2026-12-05):** the
+overlay, the session, the submenu layers, the content, the glass group and the anchor's own logic (`GlassMenuAnchorCore`: the
+resting lens, the press, the recording of the trigger) are in `android/lens-engine`, free of Expo and React Native; the
+Expo adapter's `GlassMenuAndroidView` is a bridge of props, events, React's font and `nativeID` (`GlassHostHooks`) over a core
+it owns. Checked by compiling the React Native app of Gemies (`:app:assembleLocalPreview`) and opening its glass menu on an
+emulator (it opens and Back closes it), and by compiling the engine into the standalone Android host. Stages 2 to 4 (the host's
+own anchor view and `Menu`, the checked row and Back, submenus) are next.
 
 Done instead, and measured on a device: a menu and a select are now **anchored to their control** (`AnchoredMenu.kt`): a popup
 of the window, a panel under the control (above it when there is no room), 320 dp wide less the margins, on the sheets' glass

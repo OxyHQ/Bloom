@@ -323,6 +323,96 @@ const ENGINE: &[(&str, &str)] = &[
         ),
     ),
     (
+        "so/oxy/bloom/glassmenu/overlay/GlassMenuOverlay.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/overlay/GlassMenuOverlay.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/overlay/GlassMenuSession.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/overlay/GlassMenuSession.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/overlay/GlassSubmenuLayer.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/overlay/GlassSubmenuLayer.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/overlay/GlassDevGuard.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/overlay/GlassDevGuard.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/overlay/GlassScrub.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/overlay/GlassScrub.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/overlay/WindowAnchorBounds.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/overlay/WindowAnchorBounds.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/content/GlassMenuContent.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/content/GlassMenuContent.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/content/GlassRow.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/content/GlassRow.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/content/GlassIcons.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/content/GlassIcons.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/content/GlassHostHooks.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/content/GlassHostHooks.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/motion/GlassGroup.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/motion/GlassGroup.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/records/GlassMenuItem.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/records/GlassMenuItem.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/GlassMenuAnchorCore.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/GlassMenuAnchorCore.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/records/GlassMember.kt",
+        include_str!(
+            "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/records/GlassMember.kt"
+        ),
+    ),
+    (
+        "so/oxy/bloom/glassmenu/backdrop/SiblingLensBackdrop.kt",
+        include_str!(
+            "../../../../../android/screen-backdrop/so/oxy/bloom/glassmenu/backdrop/SiblingLensBackdrop.kt"
+        ),
+    ),
+    (
         "so/oxy/bloom/glassmenu/overlay/GlassFeedback.kt",
         include_str!(
             "../../../../../android/lens-engine/src/main/java/so/oxy/bloom/glassmenu/overlay/GlassFeedback.kt"
@@ -739,6 +829,7 @@ kotlin {{
 
 dependencies {{
   implementation("androidx.activity:activity-compose:{ACTIVITY}")
+  implementation("androidx.customview:customview:1.1.0")
   implementation("androidx.compose.runtime:runtime:{COMPOSE}")
   implementation("androidx.compose.ui:ui:{COMPOSE}")
   implementation("androidx.compose.foundation:foundation:{COMPOSE}")

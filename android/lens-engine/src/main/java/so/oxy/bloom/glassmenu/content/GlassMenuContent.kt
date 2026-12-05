@@ -14,8 +14,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.view.View
 import androidx.core.graphics.PathParser
-import com.facebook.react.common.assets.ReactFontManager
-import so.oxy.bloom.glassmenu.records.GlassMenuItemRecord
+import so.oxy.bloom.glassmenu.records.GlassMenuItem
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -84,7 +83,7 @@ internal class GlassMenuContent(
   val reservesCheckColumn: Boolean get() = reservesCheck
 
   // `back`: the submenu being shown (its header row returns to the parent panel), null at the root.
-  fun setItems(items: List<GlassMenuItemRecord>, requestedWidth: Float?, maximumWidth: Float, fontFamily: String?, back: GlassMenuItemRecord? = null) {
+  fun setItems(items: List<GlassMenuItem>, requestedWidth: Float?, maximumWidth: Float, fontFamily: String?, back: GlassMenuItem? = null) {
     val typeface = resolveTypeface(fontFamily)
     val fontScale = min(context.resources.configuration.fontScale, 1.35f)
     titlePaint.typeface = typeface
@@ -157,17 +156,17 @@ internal class GlassMenuContent(
     rows = built
   }
 
-  private fun leading(item: GlassMenuItemRecord): Float = when {
+  private fun leading(item: GlassMenuItem): Float = when {
     item.heading -> if (reservesCheck) Metrics.LeadingWithCheck else Metrics.LeadingPlain
     reservesCheck -> if (hasIcon(item)) Metrics.TextAfterIconWithCheck else Metrics.LeadingWithCheck
     else -> if (hasIcon(item)) Metrics.TextAfterIconPlain else Metrics.LeadingPlain
   }
 
-  private fun hasIcon(item: GlassMenuItemRecord) = item.icon != null || item.iconPath != null || item.iconSlot != null
+  private fun hasIcon(item: GlassMenuItem) = item.icon != null || item.iconPath != null || item.iconSlot != null
 
   private fun resolveTypeface(family: String?): Typeface {
     if (family != null) {
-      return ReactFontManager.getInstance().getTypeface(family, Typeface.NORMAL, context.assets)
+      return GlassHostHooks.typeface(context, family) ?: Typeface.DEFAULT
     }
     return runCatching { Typeface.createFromAsset(context.assets, "fonts/Inter-Regular.ttf") }
       .getOrDefault(Typeface.DEFAULT)

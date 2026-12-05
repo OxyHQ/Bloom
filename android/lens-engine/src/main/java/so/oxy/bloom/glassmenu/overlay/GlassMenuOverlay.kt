@@ -29,7 +29,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
-import so.oxy.bloom.glassmenu.GlassMenuAndroidView
+import so.oxy.bloom.glassmenu.GlassMenuAnchorCore
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.min
@@ -39,7 +39,7 @@ internal class GlassMenuOverlay private constructor(
   private val root: ViewGroup,
   private val owner: GlassMenuOverlay? = null,
 ) : View(context), ViewTreeObserver.OnPreDrawListener, Choreographer.FrameCallback {
-  private val anchors = ArrayList<GlassMenuAndroidView>()
+  private val anchors = ArrayList<GlassMenuAnchorCore>()
   private val density = resources.displayMetrics.density
   private val limits = Rect()
   private val location = IntArray(2)
@@ -79,16 +79,16 @@ internal class GlassMenuOverlay private constructor(
   // Only a live menu needs its own application window above an open system keyboard.
   // Resting controls and the backdrop stay with the activity and keep their drawing order.
   private var panel: GlassMenuOverlay? = null
-  private var pendingAnchor: GlassMenuAndroidView? = null
+  private var pendingAnchor: GlassMenuAnchorCore? = null
   private val windowManager get() = context.getSystemService(WindowManager::class.java)
   val menuSession: GlassMenuSession? get() = panel?.session ?: session
 
-  fun register(anchor: GlassMenuAndroidView) {
+  fun register(anchor: GlassMenuAnchorCore) {
     if (anchor !in anchors) anchors.add(anchor)
     invalidate()
   }
 
-  fun unregister(anchor: GlassMenuAndroidView) {
+  fun unregister(anchor: GlassMenuAnchorCore) {
     panel?.takeIf { it.session?.anchor === anchor || it.pendingAnchor === anchor }?.let { popup ->
       popup.finishSession(notify = false)
       removePanel(popup)
@@ -166,10 +166,10 @@ internal class GlassMenuOverlay private constructor(
     return true
   }
 
-  // A view inside [anchor]'s content redrew (GlassMenuAndroidView.onDescendantInvalidated): when that content is drawn
+  // A view inside [anchor]'s content redrew (GlassMenuAnchorCore.onDescendantInvalidated): when that content is drawn
   // here, the window is asked for a frame and the pre-draw records the content again; no view in the page is marked.
   // False when it is not drawn here, or this overlay draws nothing yet: the change goes up the page as usual.
-  fun takeContent(anchor: GlassMenuAndroidView, target: View): Boolean {
+  fun takeContent(anchor: GlassMenuAnchorCore, target: View): Boolean {
     if (!supportsGlass || !isAttachedToWindow || !isHardwareAccelerated || !drawnHere(anchor)) return false
     if (panel?.session?.anchor === anchor) {
       panel?.invalidate()
@@ -180,20 +180,20 @@ internal class GlassMenuOverlay private constructor(
     return true
   }
 
-  private fun drawnHere(anchor: GlassMenuAndroidView): Boolean =
+  private fun drawnHere(anchor: GlassMenuAnchorCore): Boolean =
     (anchor.drawsGlass && !anchor.inPlace) || menuSession?.anchor === anchor
 
   private fun anchorsMoved(): Boolean {
     var moved = false
     for (anchor in anchors) {
       val drawsInWindow = drawnHere(anchor)
-      if (anchor.group.measure(anchor)) {
+      if (anchor.group.measure(anchor.view)) {
         if (drawsInWindow) moved = true else anchor.redrawInPlace()
         if (!anchor.group.isSettled) requestFrame()
       }
       if (!drawsInWindow) continue
       anchorRect(anchor, probe)
-      val alpha = if (anchorClip.measure(anchor, restMargin)) anchor.effectiveAlpha() else 0f
+      val alpha = if (anchorClip.measure(anchor.view, restMargin)) anchor.effectiveAlpha() else 0f
       if (probe != anchor.placement || anchorClip.rect != anchor.placementClip || alpha != anchor.placementAlpha) {
         anchor.placementClip.set(anchorClip.rect)
         anchor.placement.set(probe)
@@ -280,8 +280,8 @@ internal class GlassMenuOverlay private constructor(
   }
 
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-  private fun drawRestingAnchor(canvas: Canvas, page: GlassBackdrop, anchor: GlassMenuAndroidView) {
-    if (!anchorClip.measure(anchor, restMargin)) return
+  private fun drawRestingAnchor(canvas: Canvas, page: GlassBackdrop, anchor: GlassMenuAnchorCore) {
+    if (!anchorClip.measure(anchor.view, restMargin)) return
     val opacity = anchor.effectiveAlpha()
     if (opacity <= 0f) return
     val clipped = canvas.save()
@@ -322,7 +322,7 @@ internal class GlassMenuOverlay private constructor(
     canvas.restoreToCount(clipped)
   }
 
-  fun anchorRect(anchor: View, out: RectF) {
+  fun anchorRect(anchor: GlassMenuAnchorCore, out: RectF) {
     anchor.getLocationOnScreen(location)
     val x = location[0].toFloat()
     val y = location[1].toFloat()
@@ -330,10 +330,10 @@ internal class GlassMenuOverlay private constructor(
     out.set(x - location[0], y - location[1], x - location[0] + anchor.width, y - location[1] + anchor.height)
   }
 
-  private fun visibleAnchor(anchor: GlassMenuAndroidView) =
-    anchorClip.measure(anchor, 0) && anchor.effectiveAlpha() > 0f
+  private fun visibleAnchor(anchor: GlassMenuAnchorCore) =
+    anchorClip.measure(anchor.view, 0) && anchor.effectiveAlpha() > 0f
 
-  fun open(anchor: GlassMenuAndroidView, through: RectF?) {
+  fun open(anchor: GlassMenuAnchorCore, through: RectF?) {
     if (!visibleAnchor(anchor)) { anchor.onSessionFinished(); return }
     val window = ViewCompat.getRootWindowInsets(this)
     if (owner == null && window?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
@@ -372,7 +372,7 @@ internal class GlassMenuOverlay private constructor(
     invalidate()
   }
 
-  private fun openPanel(anchor: GlassMenuAndroidView, through: RectF?): Boolean {
+  private fun openPanel(anchor: GlassMenuAnchorCore, through: RectF?): Boolean {
     val token = root.windowToken ?: return false
     val popup = GlassMenuOverlay(context, root, this)
     val source = through?.let { rect ->

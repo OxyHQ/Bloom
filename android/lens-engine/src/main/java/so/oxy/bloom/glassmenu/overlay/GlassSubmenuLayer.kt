@@ -5,7 +5,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.RenderNode
 import so.oxy.bloom.glassmenu.backdrop.GlassBackdrop
-import so.oxy.bloom.glassmenu.GlassMenuAndroidView
+import so.oxy.bloom.glassmenu.GlassMenuAnchorCore
 import so.oxy.bloom.glassmenu.content.GlassMenuContent
 import so.oxy.bloom.glassmenu.content.GlassRow
 import so.oxy.bloom.glassmenu.motion.GlassSpring
@@ -20,7 +20,7 @@ import kotlin.math.min
 // rows. There is no source lobe, no lens and no second morph, so no extra shape can appear during the
 // transition. Opening and closing run the same transform in both directions.
 internal class GlassSubmenuLayer(
-  private val anchor: GlassMenuAndroidView,
+  private val anchor: GlassMenuAnchorCore,
   private val density: Float,
   val content: GlassMenuContent,
   private val rowsNode: RenderNode?,

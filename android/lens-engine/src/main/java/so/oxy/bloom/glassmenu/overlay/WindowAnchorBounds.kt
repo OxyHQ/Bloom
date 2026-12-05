@@ -5,7 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 
 /** The anchor's drawable region, including a lens's rim, clipped by its own layout ancestors. */
-internal class WindowAnchorBounds(private val root: ViewGroup, private val overlay: View) {
+class WindowAnchorBounds(private val root: ViewGroup, private val overlay: View) {
   val rect = Rect()
   private val position = IntArray(2)
 

@@ -3,9 +3,9 @@ package so.oxy.bloom.glassmenu.motion
 import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
-import com.facebook.react.R
+import so.oxy.bloom.glassmenu.content.GlassHostHooks
 import so.oxy.bloom.glassmenu.field.GlassShapes
-import so.oxy.bloom.glassmenu.records.GlassMemberRecord
+import so.oxy.bloom.glassmenu.records.GlassMember
 import kotlin.math.max
 import kotlin.math.min
 
@@ -16,7 +16,7 @@ import kotlin.math.min
 // another view takes its glass there, a member that arrives grows out of the nearest glass and one that leaves goes
 // back into the nearest one ('materialize': out of and into its own centre). The first members of a group are where
 // they are, with no motion.
-internal class GlassGroup {
+class GlassGroup {
   private class Member(val key: String) {
     var radius: Float? = null
     var materialize = false
@@ -59,7 +59,7 @@ internal class GlassGroup {
   }
 
   // Null: the base is not a group, and is its own rect.
-  private var records: List<GlassMemberRecord>? = null
+  private var records: List<GlassMember>? = null
   private val members = LinkedHashMap<String, Member>()
   private val found = HashMap<String, RectF>()
   private val owners = HashMap<String, View>()
@@ -73,7 +73,7 @@ internal class GlassGroup {
   val isGroup get() = records != null
   val isSettled get() = members.values.all { it.isSettled && !it.leaving }
 
-  fun setRecords(value: List<GlassMemberRecord>?) {
+  fun setRecords(value: List<GlassMember>?) {
     records = value
     if (value == null) members.clear()
   }
@@ -160,7 +160,7 @@ internal class GlassGroup {
   // The views in [view] that carry a member's key, each shape the union of its views' rects in [base].
   private fun collect(view: View, base: ViewGroup) {
     if (view !== base) {
-      val key = view.getTag(R.id.view_tag_native_id) as? String
+      val key = GlassHostHooks.groupKey(view)
       if (key != null && view.visibility == View.VISIBLE && measure(view, base)) {
         val shape = found[key]
         if (shape != null) {

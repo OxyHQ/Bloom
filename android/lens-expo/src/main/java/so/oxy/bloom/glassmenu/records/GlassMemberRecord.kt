@@ -12,3 +12,7 @@ class GlassMemberRecord : Record {
   // How it arrives and leaves: "matchedGeometry" out of and into the nearest glass, "materialize" where it is.
   @Field val transition: String = "matchedGeometry"
 }
+
+/** The engine's member for this prop. */
+fun GlassMemberRecord.toEngine(): so.oxy.bloom.glassmenu.records.GlassMember =
+  so.oxy.bloom.glassmenu.records.GlassMember(key, cornerRadius, transition)
