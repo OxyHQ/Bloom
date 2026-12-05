@@ -125,6 +125,13 @@ object ImagePipeline {
     if (url.startsWith("data:")) return android.util.Base64.decode(url.substringAfter(','), android.util.Base64.DEFAULT)
     // A packed image (`App(resources:)`): its file in the app's assets, read as it is.
     if (url.startsWith("asset:")) return context.assets.open(url.removePrefix("asset:")).use { it.readBytes() }
+    // A file the app owns (a camera's photo in its cache) or one the platform names by a `content:` URL (a picked photo): read as it is, not fetched.
+    if (url.startsWith("file:")) return File(java.net.URI(url)).readBytes()
+    if (url.startsWith("content:")) {
+      val opener = so.oxy.bloom.std.BloomFiles.contentOpener
+      return (opener?.invoke(url) ?: context.contentResolver.openInputStream(android.net.Uri.parse(url)))?.use { it.readBytes() }
+        ?: throw java.io.FileNotFoundException(url)
+    }
     val name = MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }
     val dir = File(context.cacheDir, "bloom-images").apply { mkdirs() }
     val file = File(dir, name)
@@ -157,6 +164,25 @@ object ImagePipeline {
       instanceFollowRedirects = true
     }
 
+  /** `bitmap` turned upright by the EXIF orientation of `data` (a camera's photo is stored sideways and says so): as it is when it says nothing. */
+  private fun upright(data: ByteArray, bitmap: Bitmap): Bitmap {
+    val orientation = runCatching {
+      android.media.ExifInterface(java.io.ByteArrayInputStream(data)).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
+    }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL)
+    val turn = android.graphics.Matrix()
+    when (orientation) {
+      android.media.ExifInterface.ORIENTATION_ROTATE_90 -> turn.postRotate(90f)
+      android.media.ExifInterface.ORIENTATION_ROTATE_180 -> turn.postRotate(180f)
+      android.media.ExifInterface.ORIENTATION_ROTATE_270 -> turn.postRotate(270f)
+      android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> turn.postScale(-1f, 1f)
+      android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> turn.postScale(1f, -1f)
+      android.media.ExifInterface.ORIENTATION_TRANSPOSE -> { turn.postRotate(90f); turn.postScale(-1f, 1f) }
+      android.media.ExifInterface.ORIENTATION_TRANSVERSE -> { turn.postRotate(270f); turn.postScale(-1f, 1f) }
+      else -> return bitmap
+    }
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, turn, true)
+  }
+
   /**
    * Decoded to cover `w`×`h` and no larger (never scaled up): `inSampleSize` takes it down by
    * halves, and the decoder's own scaling (`inDensity` → `inTargetDensity`) the rest of the way,
@@ -183,7 +209,8 @@ object ImagePipeline {
         inTargetDensity = tw
       }
     }
-    val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size, options) ?: return null
+    val decoded = BitmapFactory.decodeByteArray(data, 0, data.size, options) ?: return null
+    val bitmap = upright(data, decoded)
     bitmap.prepareToDraw()
     return bitmap.asImageBitmap()
   }

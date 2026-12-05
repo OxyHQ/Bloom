@@ -29,6 +29,12 @@ const run = (cmd, argv, cwd) => {
 run(process.env.BLOOM ?? 'bloom', ['build', 'android', '--target', 'native', '--generate'], dir);
 run(process.env.GRADLE ?? 'gradle', ['--offline', ':app:assembleDebug', '--console=plain', '-q'], join(dir, '.bloom/native/android'));
 adb('install', '-r', join(dir, '.bloom/native/android/app/build/outputs/apk/debug/app-debug.apk'));
+// A photo as the camera leaves it, in the app's own files: the test's gradient as a JPEG with an EXIF orientation of 6 (turned a quarter) is not made here
+// (no tool): the tile's image is read as a file, and a `data:` URL, beside the packed one.
+const photo = join(dir, 'photo.jpg');
+run('sips', ['-s', 'format', 'jpeg', join(dir, 'Resources/Images/tile.png'), '--out', photo], dir);
+execFileSync(adbPath, ['-s', serial, 'push', photo, '/data/local/tmp/photo.jpg']);
+adb('shell', "run-as so.bloom.composerstates sh -c 'mkdir -p files && cp /data/local/tmp/photo.jpg files/photo.jpg'");
 adb('shell', 'am', 'force-stop', 'so.bloom.composerstates');
 adb('shell', 'am', 'start', '-W', '-n', 'so.bloom.composerstates/.MainActivity');
 await sleep(3500);
@@ -55,15 +61,73 @@ const check = (ok, what) => {
   if (!ok) failures.push(what);
 };
 
+// A tile or an image is a picture, not one colour: read in a screenshot (a source that did not load is a flat grey).
+const colourful = (box) => {
+  const image = shot();
+  const seen = new Set();
+  let low = 255, high = 0;
+  for (let y = box[1]; y < box[3]; y += 3) {
+    for (let x = box[0]; x < box[2]; x += 3) {
+      const at = (y * image.width + x) * 4;
+      seen.add(`${image.data[at] >> 4},${image.data[at + 1] >> 4},${image.data[at + 2] >> 4}`);
+      const luma = (image.data[at] + image.data[at + 1] + image.data[at + 2]) / 3;
+      low = Math.min(low, luma);
+      high = Math.max(high, luma);
+    }
+  }
+  return { distinct: seen.size, spread: high - low };
+};
+// The tile of a remove button: the picture's room is to its left and below it (156 x 126 dp, the button at the top corner).
+const tileOf = (name) => {
+  const button = find(`Remove ${name}`);
+  const dp = (button.box[2] - button.box[0]) / 25;
+  const [x0, y0, x1] = [button.box[0] - 110 * dp, button.box[3] + 8 * dp, button.box[0] - 12 * dp];
+  return [Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y0 + 60 * dp)];
+};
+// The row scrolls sideways: bring a tile into the screen before reading it.
+const bring = async (name) => {
+  for (let i = 0; i < 4; i++) {
+    const button = find(`Remove ${name}`);
+    if (button && button.box[2] <= 1060 && tileOf(name)[0] >= 8) return;
+    if (button && button.box[2] <= 1060) {
+      // The tile's own picture is partly off the screen to the left: bring it back a little.
+      const y = String(Math.round(button.box[1] + 200));
+      adb('shell', 'input', 'swipe', '300', y, '650', y, '400');
+      await sleep(700);
+      continue;
+    }
+    const row = find('Remove camera.jpg') ?? find('Remove second.png') ?? button;
+    const y = String(Math.round((row?.box[1] ?? 1200) + 200));
+    adb('shell', 'input', 'swipe', '900', y, '150', y, '300');
+    await sleep(700);
+  }
+};
+for (const name of ['camera.jpg', 'second.png', 'inline.png']) {
+  await bring(name);
+  const picture = colourful(tileOf(name));
+  check(picture.distinct > 8 && picture.spread > 40, `the tile of ${name} is a picture (${picture.distinct} colours, ${picture.spread.toFixed(0)} levels apart), whatever its source: the camera's file: URL, a packed resource, a data: URL`);
+}
+for (let i = 0; i < 4; i++) {
+  const row = find('Remove inline.png') ?? find('Remove second.png') ?? find('Remove camera.jpg');
+  const y = String(Math.round((row?.box[1] ?? 1200) + 200));
+  adb('shell', 'input', 'swipe', '150', y, '900', y, '300');
+  await sleep(500);
+}
+{
+  const loose = find('loose');
+  const picture = colourful([loose.box[0] + 4, loose.box[1] + 4, loose.box[2] - 4, loose.box[3] - 4]);
+  check(Boolean(loose) && picture.distinct > 8, `a loose Image with a file: URL is a picture (${picture.distinct} colours)`);
+}
+
 // At rest: the tiles and the suggestions, and the placeholder centred between the card's edges.
-check(Boolean(find('Remove photo.png')) && Boolean(find('Remove second.png')), 'the files waiting to be sent are tiles with a remove button each');
+check(Boolean(find('Remove camera.jpg')) && Boolean(find('Remove second.png')), 'the files waiting to be sent are tiles with a remove button each');
 check(Boolean(find('Compare the images')) && Boolean(find('Extract the text')), 'the suggestions stand over the card');
 tap(find('Extract the text'));
 await sleep(500);
 check(Boolean(find('State: Extract the text')), 'a suggestion runs its handler with the suggestion');
-tap(find('Remove photo.png'));
+tap(find('Remove camera.jpg'));
 await sleep(600);
-check(!find('Remove photo.png') && Boolean(find('Remove second.png')), 'a tile is removed by its button');
+check(!find('Remove camera.jpg') && Boolean(find('Remove second.png')), 'a tile is removed by its button');
 
 // The toolbar's end at rest is a capsule of two icons.
 check(Boolean(exact('Voice')) && Boolean(exact('Private')) && !exact('Recording'), 'the toolbar holds a capsule of two icons at rest');

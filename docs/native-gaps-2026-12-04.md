@@ -382,6 +382,16 @@ with a real socket (`PROGRAM=http-stream scripts/jvm-programs.sh`: POST, `multip
 bytes whole, the progress from 0 to 1 in steps and never back, a refusal with its status and body, a file that is not there) and by jest (`stdlib-http-upload.test.ts`: the form, the headers, the progress, the abort,
 the network error and the timeout). Not run on an emulator: the generated Android app blocks cleartext HTTP, so a test server on the host cannot be reached from it, and the Android code is the same file the JVM harness runs.
 
+### An image from a `file:` or `content:` URL, upright (2026-12-05)
+
+The pill's tile showed grey for the photo `CameraController.capture()` gives (reported on the Pixel of the app, v59). The image pipeline (`Image.kt`) read a URL as `data:`, `asset:`
+or an HTTP fetch, and `URL("file:…").openConnection()` is not an `HttpURLConnection`: the cast failed and the view kept its placeholder fill. A `file:` URL is now read as the
+file it is, a `content:` URL (a picked photo) through the host's opener (`BloomFiles`, the content resolver), and a picture is turned upright by its EXIF orientation, which a camera's JPEG
+stores sideways (the decoder ignored it). The loose `Image("file:…")` failed in the same way: `composer-states-device.mjs` puts a JPEG in the app's own files and checks it is a picture
+(72 colours) where it was one colour (1) before the change. **The tile of a `file:` photo passed the same pixel check before the change here (the test's photo is read in the same way), so
+that check does not tell the two apart; the loose image does.** The packed resource and a `data:` URL tile are checked too. Not reproduced: the app's own
+report with a CameraX photo of the virtual scene (the code path is the one above, not a device's size or orientation); the EXIF turn is untested (the test photo has none).
+
 ### The gap between the composer and the keyboard (2026-12-05)
 
 `.bottomToolbar(view, { placement: "overlay", keyboard: "follow", keyboardGap: 8 })`: a bar that follows the keyboard keeps
