@@ -1338,6 +1338,61 @@ What an `actor`'s method lowers onto: its calls start one at a time, in call ord
 
 What `.refreshable { await model.refresh() }` lowers onto: the pull sets `state`, which runs `action` and clears it when the action ends (the spinner shows until then).
 
+## WebSocket
+
+Bloom (I/O): `WebSocket`, a connection to a server that talks both ways: text and binary messages
+reach closures as they arrive, and `send` writes while the connection is open.
+
+```swift
+let socket = WebSocket.connect("wss://api.gemies.ai/realtime",
+  headers: ["Authorization": "Bearer \(token)"], cancellation: Task.signal,
+  onOpen: { status = "online" },
+  onMessage: { text in feed.append(text) },
+  onClose: { code, reason in status = "offline" })
+socket.send("{\"op\":\"subscribe\"}")
+socket.close()
+
+```
+
+A connection that ends is over: reconnecting is the program's decision (a new `connect` from `onClose`),
+with the wait it chooses (`WebSocketBackoff`). `cancellation: Task.signal` closes it when the `.task`
+leaves. The closures run on the connection's own thread (Android) or the event loop (the web), as
+`HTTPClient.stream`'s do. A browser's WebSocket cannot send headers: `connect` with any reports it
+through `onError` and `onClose(1006, …)`, and does not connect (carry the credential in the URL or in
+`protocols`).
+
+### `typealias SocketHandle`
+
+The runtime's handle of a connection.
+
+### `struct WebSocket`
+
+A connection to a WebSocket server.
+
+- `let handle: SocketHandle`
+
+### `extension WebSocket`
+
+- `static func connect(_ url: String, headers: [String: String] = [:], protocols: [String] = [], cancellation: TaskSignal? = none, onOpen: () -> Void, onMessage: (String) -> Void, onBinary: ([Int]) -> Void, onClose: (Int, String) -> Void, onError: (String) -> Void) -> WebSocket`: Opens `url` (`ws://` or `wss://`). `onOpen` runs when the handshake completes, `onMessage` for each text message and `onBinary` for each binary one (its bytes as numbers 0 to 255), `onError` with what went wrong, and `onClose` once, last, with the closing code (1006 when the connection dropped) and reason.
+- `func send(_ text: String) -> Bool`: Sends a text message; `false` when the connection is not open.
+- `func sendBytes(_ bytes: [Int]) -> Bool`: Sends a binary message (each number a byte, 0 to 255); `false` when the connection is not open.
+- `func close(code: Int = 1000, reason: String = "")`: Starts closing with `code` (1000, a normal closing, by default) and `reason`; `onClose` runs when it ends.
+- `var isOpen: Bool`: Whether messages can be sent now.
+
+### `struct WebSocketBackoff`
+
+How long to wait before connecting again after the `attempt`th failure in a row (0 for the first): the base doubling to a ceiling, spread by a jitter. A utility, not a policy: the program decides to reconnect, and `delay(afterAttempt:)` is what it waits.  socket = WebSocket.connect(url, …, onClose: { _, _ in attempt += 1 Task.run { _ in try await sleep(for: .seconds(backoff.delay(afterAttempt: attempt))); connect() } }, …)
+
+- `let base: Double`: The first wait, in seconds.
+- `let factor: Double`: What each wait is multiplied by.
+- `let ceiling: Double`: No wait is longer, in seconds.
+- `let jitter: Double`: The share of a wait that varies: 0.5 is ±50 %.
+- `static let realtime`: Gemies' realtime: 1 s doubling to 30 s, ±50 %.
+
+### `extension WebSocketBackoff`
+
+- `func delay(afterAttempt attempt: Int, unit: Double = 0.5) -> Double`: The wait after the `attempt`th failure in a row (0 is the first), in seconds. `unit` (0 to 1) places the wait within its jitter (0.5 is the exact wait); pass `Double.random(in: 0.0...1.0)` for a random one.
+
 ## Regex
 
 Bloom: `Regex`, regular expressions (JS's syntax), in Swift's shape.

@@ -35,6 +35,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Splash.bloom", include_str!("../../../stdlib/Bloom/Splash.bloom")),
     ("Island.bloom", include_str!("../../../stdlib/Bloom/Island.bloom")),
     ("Concurrency.bloom", include_str!("../../../stdlib/Bloom/Concurrency.bloom")),
+    ("WebSocket.bloom", include_str!("../../../stdlib/Bloom/WebSocket.bloom")),
     ("Regex.bloom", include_str!("../../../stdlib/Bloom/Regex.bloom")),
     ("Logger.bloom", include_str!("../../../stdlib/Bloom/Logger.bloom")),
     ("Localization.bloom", include_str!("../../../stdlib/Bloom/Localization.bloom")),
@@ -49,6 +50,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("DocumentPickerNative.bloom", include_str!("../../../stdlib/Bloom/DocumentPickerNative.bloom")),
     // Pure: no React, React Native or Expo (a library that draws no view runs on Node).
     ("runtime.ts", include_str!("../../../stdlib/Bloom/runtime.ts")),
+    // `WebSocket`'s connection: the platform's own `WebSocket`, no React (not `websocket.ts`: a case-blind file
+    // system reads it as `WebSocket.ts`).
+    ("socket-connection.ts", include_str!("../../../stdlib/Bloom/socket-connection.ts")),
     // What reaches React or the native modules, each its own file, imported by the one
     // standard library file that needs it.
     ("locale-hook.ts", include_str!("../../../stdlib/Bloom/locale-hook.ts")),
