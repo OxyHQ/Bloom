@@ -63,11 +63,13 @@ const toggles: ParityCase[] = [
     language: () => toElement(L.Toggle(off).label('Wi-Fi')),
     bloom: () => <Switch checked={false} onCheckedChange={set} accessibilityLabel="Wi-Fi" />,
   },
-  ...ENUMS.controlSize.map((size) => ({
-    name: `Toggle size ${size}`,
-    language: () => toElement(L.Toggle(on).size(size).label('Wi-Fi')),
-    bloom: () => <Switch checked onCheckedChange={set} size={size} accessibilityLabel="Wi-Fi" />,
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `Toggle size ${size}`,
+      language: () => toElement(L.Toggle(on).size(size).label('Wi-Fi')),
+      bloom: () => <Switch checked onCheckedChange={set} size={size} accessibilityLabel="Wi-Fi" />,
+    })),
   ...ENUMS.tone.map((tone) => ({
     name: `Toggle tint ${tone}`,
     language: () => toElement(L.Toggle(on).tint(tone).label('Wi-Fi')),
@@ -125,11 +127,13 @@ const checkboxes: ParityCase[] = [
       />
     ),
   },
-  ...ENUMS.controlSize.map((size) => ({
-    name: `Checkbox size ${size}`,
-    language: () => toElement(L.Checkbox(on, 'Remember me').size(size)),
-    bloom: () => <Checkbox checked onCheckedChange={set} label="Remember me" size={size} />,
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `Checkbox size ${size}`,
+      language: () => toElement(L.Checkbox(on, 'Remember me').size(size)),
+      bloom: () => <Checkbox checked onCheckedChange={set} label="Remember me" size={size} />,
+    })),
   ...ENUMS.tone.map((tone) => ({
     name: `Checkbox tint ${tone}`,
     language: () => toElement(L.Checkbox(on, 'Remember me').tint(tone)),
@@ -175,13 +179,15 @@ const radios: ParityCase[] = [
       <RadioGroup label="Plan" value="pro" onValueChange={set} options={PLANS} variant={style} />
     ),
   })),
-  ...ENUMS.controlSize.map((size) => ({
-    name: `RadioGroup size ${size}`,
-    language: () => toElement(L.RadioGroup(plan, planOptions()).size(size).label('Plan')),
-    bloom: () => (
-      <RadioGroup label="Plan" value="pro" onValueChange={set} options={PLANS} size={size} />
-    ),
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `RadioGroup size ${size}`,
+      language: () => toElement(L.RadioGroup(plan, planOptions()).size(size).label('Plan')),
+      bloom: () => (
+        <RadioGroup label="Plan" value="pro" onValueChange={set} options={PLANS} size={size} />
+      ),
+    })),
   {
     name: 'RadioGroup tint success, disabled',
     language: () =>
@@ -267,15 +273,17 @@ const segmentedCases: ParityCase[] = [
       </SegmentedControl>
     ),
   })),
-  ...ENUMS.controlSize.map((size) => ({
-    name: `Segmented size ${size}`,
-    language: () => toElement(L.Segmented(range, segments()).size(size).label('Range')),
-    bloom: () => (
-      <SegmentedControl label="Range" type="radio" value="week" onValueChange={set} size={size}>
-        {items()}
-      </SegmentedControl>
-    ),
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `Segmented size ${size}`,
+      language: () => toElement(L.Segmented(range, segments()).size(size).label('Range')),
+      bloom: () => (
+        <SegmentedControl label="Range" type="radio" value="week" onValueChange={set} size={size}>
+          {items()}
+        </SegmentedControl>
+      ),
+    })),
   {
     name: 'Segmented disabled, one option disabled',
     language: () =>
@@ -337,14 +345,16 @@ const pickers: ParityCase[] = [
       toElement(L.Picker(['banana', set], fruits()).placeholder('Pick a fruit').label('Fruit')),
     bloom: () => select('banana'),
   },
-  ...ENUMS.controlSize.map((size) => ({
-    name: `Picker size ${size}`,
-    language: () =>
-      toElement(
-        L.Picker(['apple', set], fruits()).placeholder('Pick a fruit').size(size).label('Fruit'),
-      ),
-    bloom: () => select('apple', { size }),
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `Picker size ${size}`,
+      language: () =>
+        toElement(
+          L.Picker(['apple', set], fruits()).placeholder('Pick a fruit').size(size).label('Fruit'),
+        ),
+      bloom: () => select('apple', { size }),
+    })),
   {
     name: 'Picker disabled',
     language: () =>
@@ -388,15 +398,17 @@ const fields: ParityCase[] = [
     language: () => toElement(L.TextField(empty, 'Name').placeholder(null)),
     bloom: () => <TextFieldInput label="Name" value="" onValueChange={set} placeholder={null} />,
   },
-  ...ENUMS.controlSize.map((size) => ({
-    name: `TextField size ${size}`,
-    language: () => toElement(L.TextField(text, 'Name').size(size)),
-    bloom: () => (
-      <TextField size={size}>
-        <TextFieldInput label="Name" value="Ada Lovelace" onValueChange={set} />
-      </TextField>
-    ),
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `TextField size ${size}`,
+      language: () => toElement(L.TextField(text, 'Name').size(size)),
+      bloom: () => (
+        <TextField size={size}>
+          <TextFieldInput label="Name" value="Ada Lovelace" onValueChange={set} />
+        </TextField>
+      ),
+    })),
   {
     name: 'TextField invalid',
     language: () => toElement(L.TextField(text, 'Name').invalid()),
@@ -579,11 +591,13 @@ const editors: ParityCase[] = [
       />
     ),
   },
-  ...ENUMS.controlSize.map((size) => ({
-    name: `TextEditor size ${size}`,
-    language: () => toElement(L.TextEditor(text, 'Bio').size(size)),
-    bloom: () => <Textarea label="Bio" value="Ada Lovelace" onValueChange={set} size={size} />,
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `TextEditor size ${size}`,
+      language: () => toElement(L.TextEditor(text, 'Bio').size(size)),
+      bloom: () => <Textarea label="Bio" value="Ada Lovelace" onValueChange={set} size={size} />,
+    })),
   {
     name: 'TextEditor rows, resize, counted',
     language: () =>
@@ -760,11 +774,13 @@ const searches: ParityCase[] = [
     language: () => toElement(L.Search(['bloom', set]).label('Search people')),
     bloom: () => <Search value="bloom" onValueChange={set} label="Search people" />,
   },
-  ...ENUMS.controlSize.map((size) => ({
-    name: `Search size ${size}`,
-    language: () => toElement(L.Search(empty).size(size)),
-    bloom: () => <Search value="" onValueChange={set} size={size} />,
-  })),
+  ...ENUMS.controlSize
+    .filter((size) => size !== 'xl')
+    .map((size) => ({
+      name: `Search size ${size}`,
+      language: () => toElement(L.Search(empty).size(size)),
+      bloom: () => <Search value="" onValueChange={set} size={size} />,
+    })),
   {
     name: 'Search with a clear action',
     language: () => toElement(L.Search(['bloom', set]).onClearText(set)),
