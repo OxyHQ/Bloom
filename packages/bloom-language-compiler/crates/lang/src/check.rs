@@ -4723,9 +4723,14 @@ impl<'o> Checker<'o> {
     fn body_in_site(&mut self, block: &Block) {
         self.push();
         let mut views = 0;
+        let mut loops = None;
         for stmt in &block.stmts {
             match &stmt.kind {
                 StmtKind::Let(_) => self.stmt(stmt),
+                StmtKind::For(_) => {
+                    loops.get_or_insert(stmt.span);
+                    self.builder_line(stmt);
+                }
                 StmtKind::Expr(expr) => {
                     views += 1;
                     if views == 2 {
@@ -4744,12 +4749,17 @@ impl<'o> Checker<'o> {
             }
         }
         if views == 0 {
-            self.report(
-                Diagnostic::error("B0504", block.span, "this body draws nothing")
+            // A `for` draws its rows into a container; a body has no fragment form, so a body
+            // that is only one needs the container (`Group` has no box of its own).
+            let diagnostic = match loops {
+                Some(span) => Diagnostic::error("B0504", span, "a `for` alone is not a body")
+                    .label("its rows have no container")
+                    .help("put the loop in a container: `Group { for … { … } }` (it draws no box of its own, and nothing when the list is empty), or a `VStack`"),
+                None => Diagnostic::error("B0504", block.span, "this body draws nothing")
                     .label("no view here")
-                    .help("write the view the body draws: `body { Text(\"…\") }`")
-                    .spec("71-a-view"),
-            );
+                    .help("write the view the body draws: `body { Text(\"…\") }`"),
+            };
+            self.report(diagnostic.spec("71-a-view"));
         }
         self.pop();
     }
