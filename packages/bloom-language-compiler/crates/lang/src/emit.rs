@@ -456,17 +456,16 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
                     .zip(&info.members)
                     .any(|(member, locals)| {
                         let Member::Let(l) = member else { return false };
-                        if options.renderer == crate::Renderer::Dom {
-                            if let ExprKind::Call(call) = &l.value.kind
-                                && let ExprKind::Name(name) = &call.callee.kind
-                                && (crate::model::query_observer(name).is_some()
-                                    || (!options.react_exports
-                                        && name == crate::i18n::LOCALE_HOOK
-                                        && crate::codable::is_synthetic(l.value.span)))
-                                && matches!(ck.calls.get(&l.value.id), Some(CallRes::Bloom { .. }))
-                            {
-                                return false;
-                            }
+                        if options.renderer == crate::Renderer::Dom
+                            && let ExprKind::Call(call) = &l.value.kind
+                            && let ExprKind::Name(name) = &call.callee.kind
+                            && (crate::model::query_observer(name).is_some()
+                                || (!options.react_exports
+                                    && name == crate::i18n::LOCALE_HOOK
+                                    && crate::codable::is_synthetic(l.value.span)))
+                            && matches!(ck.calls.get(&l.value.id), Some(CallRes::Bloom { .. }))
+                        {
+                            return false;
                         }
                         locals.first().is_some_and(|l| ck.locals[*l].kind == LocalKind::Hook)
                             || ck.hook_lets.contains(&l.span)

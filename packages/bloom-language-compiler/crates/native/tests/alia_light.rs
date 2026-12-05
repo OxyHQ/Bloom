@@ -40,11 +40,11 @@ fn numbers(text: &str, anchor: &str) -> Vec<f64> {
     out
 }
 
-/// Each wavelength of the spectrum: its offset, its two colours and its strength, in the order the two files write them.
-fn wavelengths(
-    kotlin: &str,
-    typescript: &str,
-) -> (Vec<(f64, String, String, f64)>, Vec<(f64, String, String, f64)>) {
+/// One wavelength of the spectrum: its offset, its two colours and its strength.
+type Wavelength = (f64, String, String, f64);
+
+/// Each wavelength of the spectrum, in the order the two files write them.
+fn wavelengths(kotlin: &str, typescript: &str) -> (Vec<Wavelength>, Vec<Wavelength>) {
     let k = kotlin
         .lines()
         .filter_map(|l| {
