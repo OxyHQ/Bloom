@@ -644,6 +644,10 @@ const NODES: &[&str] = &[
     "Badge",
     "Chip",
     "EmptyState",
+    "StatBar",
+    "SplitBar",
+    "Sparkline",
+    "CappedChipRow",
     "AmbientField",
     "AiChatUserMessage",
     "AiChatAssistantMessage",
@@ -771,6 +775,12 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Chip", "style") => "ChipStyle",
         ("EmptyState", "style") => "EmptyStateStyle",
         ("EmptyState", "media") => "EmptyStateMedia",
+        // A meter's colours are the theme's roles, its thickness a rung of the space scale; a
+        // sparkline's tone and curve are the runtime's own enums.
+        ("StatBar" | "SplitBar", "tint" | "trackTint") => "Colors",
+        ("StatBar" | "SplitBar", "thickness") => "Space",
+        ("Sparkline", "tint") => "SparklineTone",
+        ("Sparkline", "shape") => "ChartShape",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Button", "linkTone") => "LinkTone",
@@ -5936,6 +5946,8 @@ impl<'a> Emitter<'a> {
         // and what is inside it are drawn in (`ColorScope`), as one scope.
         let mut theme: Vec<String> = Vec::new();
         let mut haptics: Option<String> = None;
+        // `.environment(\.k, v)`: the app's `EnvironmentKey`s this view provides to what it holds.
+        let mut env_provides: Vec<String> = Vec::new();
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
@@ -6038,6 +6050,12 @@ impl<'a> Emitter<'a> {
                 }
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
+                // `.hitSlop(.md)`, `.hitSlop(.top, 12)`: Compose widens every press to 48 dp around its view
+                // (the minimum touch target, centred, which moves no layout), which is what a slop of the
+                // control scale asks for (a 24 dp control and the `lg` slop, 12 each side, are 48). A press
+                // reaches no further without moving layout: Compose reads `touchBoundsExpansion` for a
+                // stylus only, so a view that needs more is padded (`docs/bloom-language-modifiers.mdx`).
+                "hitSlop" => {}
                 // `.role(.button)`: what a screen reader calls the view.
                 "role"
                     if let [a] = call.args.as_slice()
@@ -6175,6 +6193,29 @@ impl<'a> Emitter<'a> {
                 // `.haptics(false)`: the device does not vibrate for what is inside (an environment value).
                 "haptics" if let [a] = call.args.as_slice() => {
                     haptics = Some(self.expr(&a.value));
+                }
+                // `.environment(\.k, v)` or `.environment(k, v)` (an app's `EnvironmentKey`): `v` is what
+                // `@Environment(\.k)` reads inside, Compose's `CompositionLocalProvider(k.local provides v)`.
+                "environment" if let [k, v] = call.args.as_slice() => {
+                    let key = match &k.value.kind {
+                        ExprKind::KeyPath { root: None, path, .. } if path.len() == 1 => {
+                            Some(path[0].name.clone())
+                        }
+                        ExprKind::Name(n) => Some(n.clone()),
+                        _ => None,
+                    };
+                    match key.and_then(|k| self.decls.env_keys.get(&k).map(|package| (package.clone(), k))) {
+                        Some((package, k)) => {
+                            let value = self.expr(&v.value);
+                            env_provides.push(format!("{package}.{}.local provides {value}", kw(&k)));
+                        }
+                        None => {
+                            self.unsupported(
+                                k.value.span,
+                                "an environment key that is not the app's own `EnvironmentKey`",
+                            );
+                        }
+                    }
                 }
                 "colorPreset" | "seed" | "colorScope" if let [a] = call.args.as_slice() => {
                     let value = match *name {
@@ -6405,6 +6446,15 @@ impl<'a> Emitter<'a> {
                 format!("{p}BloomHaptics({enabled}) {{\n{inner}{p}}}\n")
             }
             None => drawn,
+        };
+        let drawn = if env_provides.is_empty() {
+            drawn
+        } else {
+            let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+            format!(
+                "{p}androidx.compose.runtime.CompositionLocalProvider({}) {{\n{inner}{p}}}\n",
+                env_provides.join(", ")
+            )
         };
         let drawn = match identity {
             Some(k) => {
@@ -8057,6 +8107,34 @@ impl<'a> Emitter<'a> {
                     }
                     continue;
                 }
+                // `Sparkline(series, { width: 50, height: 24 })`: its size, a rung of the space scale or points.
+                ("Sparkline", None) if positional == 1 => {
+                    positional += 1;
+                    let ExprKind::Record(fields) = &a.value.kind else {
+                        self.unsupported(a.value.span, "sparkline options that are not a record literal");
+                        continue;
+                    };
+                    for field in fields {
+                        match field {
+                            RecordEntry::Field { key, value }
+                                if matches!(key.name.as_str(), "width" | "height") =>
+                            {
+                                let length = self.length_arg(value);
+                                args.push(format!("{} = {length}", key.name));
+                            }
+                            RecordEntry::Field { key, value } if key.name == "accessibilityLabel" => {
+                                args.push(format!("label = {}", self.expr(value)));
+                            }
+                            RecordEntry::Field { key, .. } => {
+                                self.unsupported(key.span, format!("the sparkline option `{}`", key.name));
+                            }
+                            RecordEntry::Spread(value) => {
+                                self.unsupported(value.span, "a spread sparkline option");
+                            }
+                        }
+                    }
+                    continue;
+                }
                 // `AgentAvatarSelection(character, $selected, "Select Mira")`: the binding it toggles and its name.
                 ("AgentAvatarSelection", None) if positional == 1 => {
                     positional += 1;
@@ -8646,6 +8724,24 @@ impl<'a> Emitter<'a> {
                 self.unsupported(m.callee.span, format!("{node}'s `.{name}`"));
                 continue;
             }
+            // `.rangeLabels("0", "100")`: the labels under a progress bar's ends.
+            if node == "StatBar" && *name == "rangeLabels" {
+                if let Some(min) = m.args.first() {
+                    args.push(format!("minLabel = {}", self.expr(&min.value)));
+                }
+                if let Some(max) = m.args.get(1) {
+                    args.push(format!("maxLabel = {}", self.expr(&max.value)));
+                }
+                continue;
+            }
+            // `.thickness(.sm)`: the bar's height, a rung of the space scale or points.
+            if matches!(node, "StatBar" | "SplitBar") && *name == "thickness" {
+                if let Some(a) = arg {
+                    let length = self.length_arg(&a.value);
+                    args.push(format!("thickness = {length}"));
+                }
+                continue;
+            }
             // `.onClose { remove() }`, `.onClose(remove, "Remove tag")`: a remove button and its name.
             if node == "Chip" && *name == "onClose" {
                 let action = match m.trailing.as_deref() {
@@ -9037,6 +9133,35 @@ impl<'a> Emitter<'a> {
             ("Row", None) => format!("{p}ItemRow({})\n", args.join(", ")),
             ("PowerSelector", None) => format!("{p}PortablePowerSelector({})\n", args.join(", ")),
             (_, None) => format!("{p}{node}({})\n", args.join(", ")),
+        }
+    }
+
+    /// A `Dp`: a rung of the space scale, a number of points written out (`24`, `"8"`), or a number
+    /// the program computes.
+    fn length_arg(&mut self, e: &Expr) -> String {
+        let dp = |n: f64| format!("androidx.compose.ui.unit.Dp({}f)", kotlin_number(n));
+        match &e.kind {
+            ExprKind::Int(n) => return dp(*n as f64),
+            ExprKind::Float(n) => return dp(*n),
+            _ => {}
+        }
+        let token = self.file.checked.swift_tokens.get(&e.id).cloned().or(match &e.kind {
+            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                [StrPart::Text(t)] => Some(t.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+        if let Some(token) = token {
+            return match token.parse::<f64>() {
+                Ok(n) => dp(n),
+                Err(_) => format!("Space.{}", token_name(&token)),
+            };
+        }
+        match self.ty_of(e) {
+            Some(Ty::Int | Ty::Float) => format!("androidx.compose.ui.unit.Dp(({}).toFloat())", self.expr(e)),
+            _ => self.expr(e),
         }
     }
 

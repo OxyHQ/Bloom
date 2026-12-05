@@ -836,6 +836,25 @@ A status outside 200–299 throws an `HTTPError` (its status and body); a networ
 failure, a timeout or a cancellation throws the platform's error. In `.task { }`,
 pass `cancellation: Task.signal`: leaving the view cancels the request.
 
+A bearer that expires does not belong in `headers`: an authorizer is asked for the `Authorization`
+value of every request, and `whenUnauthorized` is asked to refresh it when the server answers 401:
+
+```swift
+let api = HTTPClient(baseURL: base)
+  .authorizing { request in await session.authorization() }
+  .whenUnauthorized { await session.refresh(reason: "response-401") }
+
+```
+
+An authorizer that answers `none` leaves the request as the client's headers have it; one that answers a value
+replaces the client's `Authorization` header (the stale one is what it is for). On a 401, `whenUnauthorized`
+runs once: when it answers `true` the request is sent again with the authorizer asked anew, and whatever that
+answers (a second 401 too) is the result; when it answers `false`, the 401 is the `HTTPError`. The refresh is one at a
+time: when several requests get a 401 together, `whenUnauthorized` runs once, the others wait for that answer and each sends
+again once; a request whose 401 comes after a refresh already succeeded (it was sent before) does not refresh again. `send` and
+`stream` retry (a 401 `stream` has delivered no chunk); `upload` takes the authorizer but never retries,
+since its body is a file already sent.
+
 A response read as it arrives (a model's answer, server-sent events) is `stream` and
 `streamLines`: each chunk, or each line, reaches a closure while the request is open, and the
 call returns when the body ends:
@@ -862,6 +881,13 @@ A request's verb.
 - `case put`
 - `case patch`
 - `case delete`
+
+### `struct HTTPRequestInfo: Equatable`
+
+What an authorizer is told about the request it authorizes.
+
+- `let method: String`: The verb: "GET", "POST"…
+- `let url: URL`: The whole URL, its query included.
 
 ### `struct HTTPResponse: Equatable`
 
@@ -890,18 +916,25 @@ A response whose status is outside 200–299.  do { try await api.post("posts", 
 - `func json() throws -> JSONValue`: The body as JSON.
 - `func decode<T>(_ codec: Codec<T>) throws -> T`: The body decoded as a `T` (`response.decode(Post.self)`).
 
+### `final class HTTPAuthorization`
+
+What authorizes a client's requests: the authorizer asked for each one and the hook asked on a 401. A class, so that two clients are equal (`Equatable`) when they share the very same one, as a closure has no equality of its own.
+
 ### `struct HTTPClient: Equatable`
 
-A client for one server: its base URL, the headers every request sends and a timeout.
+A client for one server: its base URL, the headers every request sends, a timeout, and optionally what authorizes each request (`.authorizing`, `.whenUnauthorized`: see the top of this file).
 
 - `let baseURL: URL`
 - `var headers: [String: String]`
 - `var timeoutSeconds: Double`: Each request's timeout, in seconds (`timeout(_:)` sets it from a `Duration`).
+- `var authorization: HTTPAuthorization?`: What authorizes each request, when something does.
 
 ### `extension HTTPClient`
 
 - `func adding(header name: String, value: String) -> HTTPClient`: The client with one more header on every request.
 - `func timeout(_ duration: Duration) -> HTTPClient`: The client with this timeout per request.
+- `func authorizing(_ authorizer: (HTTPRequestInfo) async -> String?) -> HTTPClient`: The client whose every request asks `authorizer` for its `Authorization` value (a session's current access token): `none` sends the request with the client's headers as they are.
+- `func whenUnauthorized(_ refresh: () async -> Bool) -> HTTPClient`: The client that, on a 401, asks `refresh` once (a session refreshing its token) and, when it answers `true`, sends the request again with the authorizer asked anew. `false` leaves the 401 as the `HTTPError`.
 - `func url(_ path: String, query: [String: String] = [:]) -> URL`: The URL of `path` (relative to `baseURL`) with `query`.
 - `func send(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, cancellation: TaskSignal? = none) async throws -> HTTPResponse`: One request; throws an `HTTPError` unless its status is 200–299.
 - `func stream(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, cancellation: TaskSignal? = none, onChunk: (String) -> Void) async throws -> HTTPResponse`: One request whose body is read as it arrives: `onChunk` gets each piece of text while the request is open and the call returns the status and headers (its `text` empty) when the body ends. Throws an `HTTPError` (the body read whole) when the status is outside 200–299, and `onChunk` is then never called; a network failure, a timeout or a cancellation (`cancellation`, or the `.task` that leaves) throws the platform's error and stops the body.

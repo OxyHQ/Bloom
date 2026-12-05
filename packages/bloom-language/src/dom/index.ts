@@ -77,12 +77,16 @@ export {
   AgentAvatar,
   Avatar,
   Badge,
+  CappedChipRow,
   Card,
   Chip,
   EmptyState,
   Image,
   Skeleton,
   SkeletonGroup,
+  Sparkline,
+  SplitBar,
+  StatBar,
 } from './display';
 export { AvatarGroup } from './avatar-group';
 export { AgentAvatarSelection } from './agent-avatar-selection';

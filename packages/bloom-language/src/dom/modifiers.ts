@@ -686,6 +686,34 @@ export function m$role(node: Node, v: Value<string>): BloomElement {
   return e;
 }
 
+const HIT_SIDES: Record<string, readonly string[]> = {
+  all: ['top', 'right', 'bottom', 'left'],
+  top: ['top'],
+  bottom: ['bottom'],
+  horizontal: ['left', 'right'],
+  vertical: ['top', 'bottom'],
+  left: ['left'],
+  right: ['right'],
+};
+
+/**
+ * `.hitSlop(.md)`, `.hitSlop(.top, 12)`: how far beyond its bounds a press reaches, per physical side, a later
+ * one of a side over the earlier. A pseudo-element that grows past the box by that much (`nodes.css`'s
+ * `.bl-hit::after`): a click on it is a click on the element, and layout and paint are untouched.
+ */
+export function m$hitSlop(node: Node, a: Value<string>, b?: Value<string | number>): BloomElement {
+  const e = element(node);
+  const [edge, slop] = b === undefined ? ['all', a] : [a as unknown as string, b];
+  e.classList.add('bl-hit');
+  bind(slop, (v) => {
+    const rung = tokens.hitSlop[v];
+    const points = typeof rung === 'number' ? rung : Number(rung ?? v) || 0;
+    for (const side of HIT_SIDES[edge] ?? HIT_SIDES.all!)
+      e.style.setProperty(`--bl-hit-${side}`, `${-points}px`);
+  });
+  return e;
+}
+
 export function m$label(node: Node, v: Value<string | null | undefined>): BloomElement {
   const e = element(node);
   if (ownCall(e, 'label', [v])) return e;
@@ -916,6 +944,10 @@ export function m$controlSize(node: Node, _size?: unknown): BloomElement {
 }
 export const m$style = /* @__PURE__ */ ownModifier('style');
 export const m$tint = /* @__PURE__ */ ownModifier('tint');
+export const m$trackTint = /* @__PURE__ */ ownModifier('trackTint');
+export const m$thickness = /* @__PURE__ */ ownModifier('thickness');
+export const m$rangeLabels = /* @__PURE__ */ ownModifier('rangeLabels');
+export const m$filled = /* @__PURE__ */ ownModifier('filled');
 /** `.color(…)`: an `EdgeScrim`'s colour. */
 export const m$color = /* @__PURE__ */ ownModifier('color');
 export const m$shape = /* @__PURE__ */ ownModifier('shape');

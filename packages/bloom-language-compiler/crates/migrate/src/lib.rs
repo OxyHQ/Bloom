@@ -339,8 +339,27 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
             compiled = again;
         }
     }
-    // A renamed JS member on a `Foreign` receiver is TS's own: written back as JS wrote it.
-    if compiled.diagnostics.is_empty()
+    // TS's `unknown` is still `Foreign<"unknown">` here, and a Bloom collection property read of one of
+    // its narrowed members (B0601) is a `String`'s or a `[JSONValue]`'s once it is the stdlib's `JSONValue`.
+    let only_foreign_properties = |compiled: &bloom_lang::Output| {
+        compiled.diagnostics.iter().all(|d| d.code == "B0601" && d.message.contains("has no one TS meaning"))
+    };
+    if !compiled.diagnostics.is_empty()
+        && only_foreign_properties(&compiled)
+        && formatted.contains("Foreign<\"unknown\">")
+        && let Ok(reformatted) =
+            bloom_fmt::format(&formatted.replace("Foreign<\"unknown\">", "JSONValue"), &target)
+    {
+        let again = crate::spelling::compile(&reformatted, &target, options);
+        if again.diagnostics.len() < compiled.diagnostics.len() {
+            formatted = reformatted;
+            compiled = again;
+        }
+    }
+    // A renamed JS member on a `Foreign` receiver is TS's own: written back as JS wrote it. A
+    // collection property bloomc refuses there (B0601: `.count` of a TS value it could not type) is
+    // one of them, and the respelling is what answers it.
+    if only_foreign_properties(&compiled)
         && let Some(js) = typed::foreign_js_names(&formatted, &target, options)
         && let Ok(reformatted) = bloom_fmt::format(&js, &target)
     {

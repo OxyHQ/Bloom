@@ -78,6 +78,10 @@ pub(crate) const NODES: &[&str] = &[
     // The display, chat and Markdown nodes (`display.ts`, `chat.ts`, `markdown.ts`).
     "Skeleton",
     "SkeletonGroup",
+    "StatBar",
+    "SplitBar",
+    "Sparkline",
+    "CappedChipRow",
     "Badge",
     "Chip",
     "EmptyState",
@@ -174,6 +178,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // Interaction and accessibility.
     "onPress",
     "onLongPress",
+    "hitSlop",
     "disabled",
     "role",
     "label",
@@ -307,6 +312,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "editable",
     "onClearText",
     // The display and chat nodes' own.
+    "trackTint",
+    "thickness",
+    "rangeLabels",
+    "filled",
     "dot",
     "max",
     "placement",

@@ -5015,6 +5015,10 @@ impl<'a> Emitter<'a> {
                 out
             }
             ExprKind::TypeApply { .. } => Frag::of("undefined"),
+            // `.environment(\\.k, v)`: the key itself.
+            ExprKind::KeyPath { .. } if self.ck.env_key_paths.contains_key(&expr.id) => {
+                Frag::of(self.local_name(self.ck.env_key_paths[&expr.id]))
+            }
             // `posts.map(\\.title)`: the key path as a function, `($r) => $r.title`.
             ExprKind::KeyPath { path, chained, .. } if self.ck.key_path_fns.contains(&expr.id) => {
                 Frag::of(format!("($r) => {}", key_path_chain("$r", path, chained)))
