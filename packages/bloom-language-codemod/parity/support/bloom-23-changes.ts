@@ -41,20 +41,6 @@ export interface Bloom23Change {
   readonly was?: unknown;
 }
 
-/** Offset and opacity of each stop of Bloom 23's scroll edge, as the DOM spells them. */
-const SCROLL_EDGE = Array.from({ length: 17 }, (_, i) => {
-  const t = i / 16;
-  return [String(t), String(Math.round((1 - t * t * (3 - 2 * t)) * 1e4) / 1e4)] as const;
-});
-/** Bloom 22's: opaque over 56 of 86.8, then an ease-out. */
-const BLOOM_22_SCROLL_EDGE = [
-  ['0', '1'],
-  ['0.6451612903225806', '1'],
-  ['0.7941935483870968', '0.86'],
-  ['0.9006451612903226', '0.38'],
-  ['1', '0'],
-] as const;
-
 export const BLOOM_23_CHANGES: readonly Bloom23Change[] = [
   {
     commit: '22e4fc8d0',
@@ -97,6 +83,14 @@ export const BLOOM_23_CHANGES: readonly Bloom23Change[] = [
     value: 'top',
   },
   {
+    commit: '97a6ec61 (bottom)',
+    what: "A Screen with a floating bottom toolbar puts it in the app shell's reading slot at the bottom (data-bloom-reading-slot)",
+    platform: 'web',
+    in: 'attributes',
+    key: 'data-bloom-reading-slot',
+    value: 'bottom',
+  },
+  {
     commit: '669dc15a5',
     what: "PressableScale's press feedback runs on Bloom's motion engine, a CSS transition of its scale on the web",
     platform: 'web',
@@ -123,15 +117,6 @@ export const BLOOM_23_CHANGES: readonly Bloom23Change[] = [
       was,
     }),
   ),
-  {
-    commit: '#874',
-    what: "A floating web header's scroll edge is one eased fade from its top to just past its foot",
-    platform: 'web',
-    in: 'children',
-    key: 'offset stop-opacity',
-    value: SCROLL_EDGE,
-    was: BLOOM_22_SCROLL_EDGE,
-  },
   // One hit-area rule (styles/hit-target): a switch's touch target reaches 48dp on Android above and
   // below its track (was a fixed 8 all round), and a control under a finger carries the web's
   // invisible target box (`data-bloom-hit-target`), which react-native-web's dropped `hitSlop` never was.
@@ -152,14 +137,130 @@ export const BLOOM_23_CHANGES: readonly Bloom23Change[] = [
     key: 'data-bloom-hit-target',
     value: '',
   },
+  // The toolbar rename (baa0be3ba): Bloom 22's PageHeader is today's TopToolbar, so the container its
+  // children query is named for it.
+  {
+    commit: 'baa0be3ba',
+    what: "The top toolbar's CSS container is named bloom-top-toolbar, it was bloom-page-header",
+    platform: 'web',
+    in: 'css',
+    key: 'container-name',
+    value: 'bloom-top-toolbar',
+    was: 'bloom-page-header',
+  },
+];
+
+/**
+ * A change that is not one value at one place: a node renamed, or a subtree Bloom 23 draws another way.
+ * `fold` returns the node the before tree takes at this place, or undefined where the change does not
+ * apply; it applies only where the after node reads exactly as the change says, so any other
+ * difference still fails.
+ */
+export interface Bloom23Rewrite {
+  readonly commit: string;
+  readonly what: string;
+  readonly platform: Platform;
+  readonly key: string;
+  readonly fold: (before: Tree, after: Tree, inside: readonly Tree[]) => Tree | undefined;
+}
+
+const sortedEntries = (record: Tree) =>
+  Object.fromEntries(Object.entries(record).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
+
+const attributesOf = (node: Tree): Tree => (node.attributes as Tree | undefined) ?? {};
+
+const TOOLBAR_FROM = 'data-bloom-page-header';
+const TOOLBAR_TO = 'data-bloom-top-toolbar';
+
+/** Every tag in a drawn subtree. */
+function tagsOf(node: Tree): string[] {
+  const children = Array.isArray(node.children) ? (node.children as Tree[]) : [];
+  return [String(node.tag), ...children.flatMap(tagsOf)];
+}
+
+/** Bloom 22's toolbar scrim: an svg of one linear gradient and the rect that fills with it, nothing else. */
+function isBloom22ToolbarScrim(node: Tree): boolean {
+  if (node.tag !== 'svg') return false;
+  const tags = tagsOf(node);
+  if (!tags.every((tag) => ['svg', 'defs', 'lineargradient', 'stop', 'rect'].includes(tag)))
+    return false;
+  const found: Tree[] = [];
+  const walk = (current: Tree) => {
+    found.push(current);
+    if (Array.isArray(current.children))
+      for (const child of current.children as Tree[]) walk(child);
+  };
+  walk(node);
+  const gradient = found.find((n) => n.tag === 'lineargradient');
+  const id = attributesOf(gradient ?? {}).id;
+  if (typeof id !== 'string' || !/^bloom-page-header-scrim-.+-gradient$/.test(id)) return false;
+  const rects = found.filter((n) => n.tag === 'rect');
+  return rects.length === 1 && attributesOf(rects[0] as Tree).fill === `url(#${id})`;
+}
+
+/** Bloom 23's top toolbar edge: one empty div the content shows through, masked, with no fill of its own. */
+function isTopToolbarEdge(node: Tree): boolean {
+  return (
+    node.tag === 'div' &&
+    attributesOf(node)['data-bloom-optical-edge'] === 'top' &&
+    (!Array.isArray(node.children) || node.children.length === 0)
+  );
+}
+
+export const BLOOM_23_REWRITES: readonly Bloom23Rewrite[] = [
+  {
+    commit: 'baa0be3ba',
+    what: "A title inside the top toolbar's bar aligns to the start (align-self: flex-start), which Bloom 22's did not say",
+    platform: 'web',
+    key: 'top toolbar title align-self',
+    fold(before, after, inside) {
+      const css = (node: Tree) => (node.css as Tree | undefined) ?? {};
+      if (!inside.some((up) => `${TOOLBAR_TO}-bar` in attributesOf(up))) return undefined;
+      if (css(after)['align-self'] !== 'flex-start' || 'align-self' in css(before))
+        return undefined;
+      return { ...before, css: sortedEntries({ ...css(before), 'align-self': 'flex-start' }) };
+    },
+  },
+  {
+    commit: 'baa0be3ba',
+    what: "Bloom 22's PageHeader is the TopToolbar: its data-bloom-page-header* attributes are data-bloom-top-toolbar*, with the same values",
+    platform: 'web',
+    key: 'data-bloom-page-header*',
+    fold(before, after) {
+      const ours = attributesOf(before);
+      const theirs = attributesOf(after);
+      const renamed: Tree = { ...ours };
+      let any = false;
+      for (const [name, value] of Object.entries(ours)) {
+        if (name !== TOOLBAR_FROM && !name.startsWith(`${TOOLBAR_FROM}-`)) continue;
+        const next = TOOLBAR_TO + name.slice(TOOLBAR_FROM.length);
+        if (next in ours || theirs[next] !== value) continue;
+        delete renamed[name];
+        renamed[next] = value;
+        any = true;
+      }
+      return any ? { ...before, attributes: sortedEntries(renamed) } : undefined;
+    },
+  },
+  {
+    commit: 'baa0be3ba',
+    what: "The top toolbar is transparent by design: Bloom 22's SVG scrim gradient is gone, and the toolbar's masked optical edge (data-bloom-optical-edge) is drawn in its place",
+    platform: 'web',
+    key: 'scrim svg replaced by the optical edge',
+    fold: (before, after) =>
+      isBloom22ToolbarScrim(before) && isTopToolbarEdge(after) ? after : undefined,
+  },
 ];
 
 const label = (change: Bloom23Change) => `${change.commit} ${change.key}`;
+const rewriteLabel = (rewrite: Bloom23Rewrite) => `${rewrite.commit} ${rewrite.key}`;
 
 /** The labels of the changes for `platform`, to check each is still met (one per commit and key). */
 export function bloom23Labels(platform: Platform): string[] {
   const labels = new Set(BLOOM_23_CHANGES.filter((c) => c.platform === platform).map(label));
   if (platform === 'native') for (const change of nativeOwnerLabels) labels.add(change);
+  for (const rewrite of BLOOM_23_REWRITES)
+    if (rewrite.platform === platform) labels.add(rewriteLabel(rewrite));
   return [...labels];
 }
 
@@ -195,12 +296,21 @@ export function withBloom23Changes(
   met: Set<string>,
 ): unknown {
   const changes = BLOOM_23_CHANGES.filter((c) => c.platform === platform);
-  const visit = (b: unknown, a: unknown): unknown => {
+  const rewrites = BLOOM_23_REWRITES.filter((r) => r.platform === platform);
+  const visit = (b: unknown, a: unknown, inside: readonly Tree[] = []): unknown => {
     if (Array.isArray(b) && Array.isArray(a))
-      return b.map((node, i) => (i < a.length ? visit(node, a[i]) : node));
+      return b.map((node, i) => (i < a.length ? visit(node, a[i], inside) : node));
     if (b === null || a === null || typeof b !== 'object' || typeof a !== 'object') return b;
-    const node = { ...(b as Tree) };
+    let node = { ...(b as Tree) };
     const other = a as Tree;
+    for (const rewrite of rewrites) {
+      const folded = rewrite.fold(node, other, inside);
+      if (folded === undefined) continue;
+      met.add(rewriteLabel(rewrite));
+      // A subtree drawn another way is the after tree's whole: nothing below it is compared further.
+      if (folded === other) return other;
+      node = { ...folded };
+    }
     for (const change of changes) {
       if (change.in === 'children') {
         if (sameChildrenBut(node.children, other.children, change)) {
@@ -231,7 +341,7 @@ export function withBloom23Changes(
     }
     if (platform === 'native') withNativeOwnerChanges(node, other, met);
     if (Array.isArray(node.children) && Array.isArray(other.children))
-      node.children = visit(node.children, other.children);
+      node.children = visit(node.children, other.children, [...inside, other]);
     return node;
   };
   return visit(before, after);

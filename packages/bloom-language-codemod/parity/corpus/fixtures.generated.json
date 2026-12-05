@@ -1129,7 +1129,7 @@
  {
   "name": "components/Components.tsx:382",
   "before": "<PageHeader\n      title={'⟨0⟩'}\n      backLabel={'⟨1⟩'}\n      onBack={() => {}}\n      titleAlign=\"center\"\n      safeArea={false}\n      actions={<Button onPress={() => {}}>{'⟨3⟩'}</Button>}\n    />",
-  "after": "toElement(LTopToolbar('⟨0⟩').backLabel('⟨1⟩').onBack(() => {}).titleAlign('center').safeArea(false).toolbar(LButton(LText('⟨3⟩')).onPress(() => {})).inPage())",
+  "after": "toElement(TopToolbar('⟨0⟩').backLabel('⟨1⟩').onBack(() => {}).titleAlign('center').safeArea(false).toolbar(LButton(LText('⟨3⟩')).onPress(() => {})).inPage())",
   "bindings": {
    "PageHeader": {
     "module": "@oxy.so/bloom/page-header",
@@ -1174,7 +1174,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader"
+   "TopToolbar"
   ],
   "classes": [],
   "within": [],
@@ -1186,7 +1186,7 @@
  {
   "name": "components/Components.tsx:394",
   "before": "<PageHeader title={'⟨0⟩'} onBack={null} presentation=\"floating\" />",
-  "after": "toElement(LTopToolbar('⟨0⟩').onBack(null).presentation('floating').inPage())",
+  "after": "toElement(TopToolbar('⟨0⟩').onBack(null).presentation('floating').inPage())",
   "bindings": {
    "PageHeader": {
     "module": "@oxy.so/bloom/page-header",
@@ -1227,7 +1227,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader"
+   "TopToolbar"
   ],
   "classes": [],
   "within": [],
@@ -1239,7 +1239,7 @@
  {
   "name": "components/Components.tsx:400",
   "before": "<PageHeader\n      title={'⟨0⟩'}\n      onBack={() => {}}\n      presentation=\"floating\"\n    />",
-  "after": "toElement(LTopToolbar('⟨0⟩').onBack(() => {}).presentation('floating').inPage())",
+  "after": "toElement(TopToolbar('⟨0⟩').onBack(() => {}).presentation('floating').inPage())",
   "bindings": {
    "PageHeader": {
     "module": "@oxy.so/bloom/page-header",
@@ -1280,7 +1280,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader"
+   "TopToolbar"
   ],
   "classes": [],
   "within": [],
@@ -1337,7 +1337,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader"
+   "TopToolbar"
   ],
   "classes": [],
   "within": [
@@ -1396,7 +1396,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader",
+   "TopToolbar",
    "TabItem",
    "Tabs: LTabs"
   ],
@@ -1463,7 +1463,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader",
+   "TopToolbar",
    "TabItem",
    "Tabs: LTabs"
   ],
@@ -1530,7 +1530,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader",
+   "TopToolbar",
    "TabItem",
    "Tabs: LTabs",
    "Option",
@@ -1601,7 +1601,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader",
+   "TopToolbar",
    "TabItem",
    "Tabs: LTabs",
    "Option",
@@ -1658,7 +1658,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader",
+   "TopToolbar",
    "TabItem",
    "Tabs: LTabs",
    "Option",
@@ -1716,7 +1716,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader",
+   "TopToolbar",
    "TabItem",
    "Tabs: LTabs",
    "Option",
@@ -1783,7 +1783,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader",
+   "TopToolbar",
    "TabItem",
    "Tabs: LTabs",
    "Option",
@@ -1853,7 +1853,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader",
+   "TopToolbar",
    "TabItem",
    "Tabs: LTabs",
    "Option",
@@ -1917,7 +1917,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader",
+   "TopToolbar",
    "TabItem",
    "Tabs: LTabs",
    "Option",
@@ -1984,7 +1984,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader",
+   "TopToolbar",
    "TabItem",
    "Tabs: LTabs",
    "Option",
@@ -2045,7 +2045,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader",
+   "TopToolbar",
    "TabItem",
    "Tabs: LTabs",
    "Option",
@@ -2110,7 +2110,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader",
+   "TopToolbar",
    "TabItem",
    "Tabs: LTabs",
    "Option",
@@ -2180,7 +2180,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader",
+   "TopToolbar",
    "TabItem",
    "Tabs: LTabs",
    "Option",
@@ -2246,7 +2246,7 @@
    "defineTokens",
    "Slider: LSlider",
    "Admonition: LAdmonition",
-   "Header: LHeader",
+   "TopToolbar",
    "TabItem",
    "Tabs: LTabs",
    "Option",
@@ -3722,7 +3722,7 @@
   },
   "language": [
    "Text: LText",
-   "Header"
+   "TopToolbar"
   ],
   "classes": [
    "text-sm",
@@ -3746,7 +3746,7 @@
   },
   "language": [
    "Text: LText",
-   "Header"
+   "TopToolbar"
   ],
   "classes": [],
   "within": [],
@@ -3775,7 +3775,7 @@
   },
   "language": [
    "Text: LText",
-   "Header",
+   "TopToolbar",
    "toElement",
    "ScrollView",
    "Embed"
@@ -4069,7 +4069,7 @@
    "Text: LText",
    "VStack",
    "Group",
-   "Header"
+   "TopToolbar"
   ],
   "classes": [
    "text-sm",
@@ -4107,7 +4107,7 @@
    "Text: LText",
    "VStack",
    "Group",
-   "Header",
+   "TopToolbar",
    "ScrollView"
   ],
   "classes": [
@@ -4149,7 +4149,7 @@
    "Text: LText",
    "VStack",
    "Group",
-   "Header",
+   "TopToolbar",
    "ScrollView"
   ],
   "classes": [

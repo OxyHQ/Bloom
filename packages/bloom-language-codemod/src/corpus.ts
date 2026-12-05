@@ -96,6 +96,21 @@ export function handsBloomAClass(fixture: Fixture): boolean {
   return found;
 }
 
+/**
+ * What Bloom 23 renamed (the toolbar rename, baa0be3ba), by the 22 module and export an app writes: only
+ * `bloom-22` still has the old name, so every other side draws the component under its new one.
+ */
+const RENAMED_SINCE_22: Readonly<Record<string, { module: string; name: string }>> = {
+  '@oxy.so/bloom/page-header#PageHeader': {
+    module: '@oxy.so/bloom/top-toolbar',
+    name: 'TopToolbar',
+  },
+  '@oxy.so/bloom/page-footer#PageFooter': {
+    module: '@oxy.so/bloom/bottom-toolbar',
+    name: 'BottomToolbar',
+  },
+};
+
 /** The module and export a binding is drawn from on `side` of a corpus written to `dir`. */
 function origin(source: Source, dir: string, side: Side): { module: string; name: string } {
   if (source.module === 'react-native') {
@@ -106,6 +121,10 @@ function origin(source: Source, dir: string, side: Side): { module: string; name
     source.module === '@oxy.so/bloom/icons'
       ? `@oxy.so/bloom/icons/${source.imported}`
       : source.module;
+  if (side !== 'before22') {
+    const renamed = RENAMED_SINCE_22[`${module}#${source.imported}`];
+    if (renamed) return renamed;
+  }
   return { module: bloomModule(module, side), name: source.imported };
 }
 

@@ -356,7 +356,7 @@ const SETTINGS_SELECT: ComponentRule = {
 };
 
 /** `module#export` to its rule. */
-export const COMPONENT_RULES: Readonly<Record<string, ComponentRule>> = {
+const CURRENT_COMPONENT_RULES: Readonly<Record<string, ComponentRule>> = {
   // parity/overlays.cases.tsx, a presented dialog: its `open` and `onClose` one binding.
   '@oxy.so/bloom/dialog#Dialog': {
     node: 'Dialog',
@@ -1119,6 +1119,8 @@ export const SCREEN: ComponentRule = {
   fragments: true,
   props: {
     topToolbar: p('topToolbar', 'element'),
+    // Bloom 22 named the same slot `header`: apps the codemod reads still write it.
+    header: p('topToolbar', 'element'),
     bottomBar: {
       ...p('bottomToolbar', 'element'),
       options: {
@@ -1130,6 +1132,7 @@ export const SCREEN: ComponentRule = {
     kind: p('screenKind', 'token', tokens('screenKind')),
     documentScroll: p('documentScroll', 'flag'),
     topToolbarPlacement: p('topToolbarPlacement', 'token', tokens('chromePlacement')),
+    headerPlacement: p('topToolbarPlacement', 'token', tokens('chromePlacement')),
     contentClearance: p('contentClearance', 'token', SPACE),
     navigationScope: p('navigationScope', 'token', tokens('navigationScope')),
     colorPreset: p('colorPreset', 'token', tokens('colorPreset')),
@@ -1137,6 +1140,21 @@ export const SCREEN: ComponentRule = {
     reselect: p('onReselect', 'reselect'),
     testID: p('testID', 'string'),
   },
+};
+
+/**
+ * The rules by the component an app writes. The codemod reads apps written against Bloom 22, whose
+ * `PageHeader` and `PageFooter` are today's `TopToolbar` and `BottomToolbar`, so both names reach the
+ * same rule: keying the rules by the new names alone leaves a 22-era page's toolbar as JSX.
+ */
+export const COMPONENT_RULES: Readonly<Record<string, ComponentRule>> = {
+  ...CURRENT_COMPONENT_RULES,
+  '@oxy.so/bloom/page-header#PageHeader': CURRENT_COMPONENT_RULES[
+    '@oxy.so/bloom/top-toolbar#TopToolbar'
+  ] as ComponentRule,
+  '@oxy.so/bloom/page-footer#PageFooter': CURRENT_COMPONENT_RULES[
+    '@oxy.so/bloom/bottom-toolbar#BottomToolbar'
+  ] as ComponentRule,
 };
 
 /** The rule for a Bloom component, when the checked-out language draws its node. */
