@@ -43,7 +43,7 @@ export function AiChatShell(content: Child, slots: Value<ChatShellSlots>): Bloom
   };
   insert(pane, content);
   shell.append(navigation, pane, shield);
-  const wide = window.matchMedia('(min-width: 1024px)');
+  const wide = window.matchMedia('(min-width: 768px)');
   let open = false;
   let close = () => {};
   let trigger: Element | null = null;

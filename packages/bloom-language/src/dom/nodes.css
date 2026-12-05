@@ -1242,8 +1242,10 @@ body:has(> #root > .bl-chat-shell) { height: 100vh; height: 100dvh }
 .bl-chat-shell[data-open="true"] > .bl-chat-pane { transform: translateX(var(--bl-chat-nav-width)); border-radius: var(--bl-chat-pane-radius); margin-block: var(--bl-chat-pane-gap) }
 .bl-chat-shell:dir(rtl)[data-open="true"] > .bl-chat-pane { transform: translateX(calc(-1 * var(--bl-chat-nav-width))) }
 .bl-chat-shell[data-open="true"] > .bl-chat-shield { display: block; position: absolute; inset: 0; inset-inline-start: var(--bl-chat-nav-width) }
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   .bl-chat-shell { grid-template-columns: 260px minmax(0,1fr) }
+  /* Docked, the sidebar is the navigation: the bottom tab bar is the compact width's. */
+  .bl-chat-shell .bl-bottom-bar { display: none }
   .bl-chat-nav { visibility: visible; inline-size: 100% }
   .bl-chat-shell > .bl-chat-pane { grid-area: 1/2; transform: none !important; border-radius: var(--bl-chat-pane-radius); margin: var(--bl-chat-pane-gap) var(--bl-chat-pane-gap) var(--bl-chat-pane-gap) 0 }
   .bl-chat-shell[data-open="true"] > .bl-chat-shield { display: none }

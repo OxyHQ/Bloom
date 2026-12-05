@@ -9,3 +9,7 @@ section: Fixed
 - A scroll region fills its column, and a stack holding a view that fills the width or grows fills its column (a sidebar's rows and the
   three buttons under its title now take its width).
 - A glass button that asks for `.size(.lg)` is the large button (44), so a row of glass and solid large buttons is one height.
+- The shell docks its sidebar from 768px (it was 1024px), and the bottom tab bar of a `NavigationStack` inside it is for the compact width only:
+  docked, the sidebar is the navigation and the card takes the space the bar left.
+- A view's own function that returns a view subscribes the view to the `@Observable` models it reads, so a sidebar built at load shows
+  what arrives later.
