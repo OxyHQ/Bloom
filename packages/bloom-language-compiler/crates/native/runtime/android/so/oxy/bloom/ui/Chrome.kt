@@ -225,6 +225,23 @@ private val SCRIM_TAIL = 12.dp
  */
 val LocalChromeInsets = staticCompositionLocalOf { ChromeInsets() }
 
+/**
+ * Counts how often a runtime composable's body runs, for the performance checks (`perf-chrome-device.mjs`): off unless the device's
+ * `log.tag.BloomRecompose` is `VERBOSE` (`adb shell setprop log.tag.BloomRecompose VERBOSE`, set before the app starts), in which
+ * case each run of a probed body logs its site once the composition has applied. A screen should not recompose while its
+ * chrome moves (a composer growing, the keyboard rising): the counts say whether it does.
+ */
+internal object RecomposeProbe {
+  const val TAG = "BloomRecompose"
+  val on: Boolean by lazy { android.util.Log.isLoggable(TAG, android.util.Log.VERBOSE) }
+
+  /** Inline, so that it runs with its caller each time the caller recomposes (a call to a skippable function would be skipped). */
+  @Composable
+  inline fun hit(site: String) {
+    if (on) androidx.compose.runtime.SideEffect { android.util.Log.v(TAG, site) }
+  }
+}
+
 /** Bloom's floating chrome numbers (`src/tab-bar/shared.ts`, `src/top-toolbar`, `src/fab`). */
 object ChromeMetrics {
   /** `EXPANDED_HEIGHT`: the bar's height, and the action's beside it. */
@@ -533,6 +550,7 @@ fun TopToolbar(
   search: (@Composable () -> Unit)? = null,
 ) {
   val m = ChromeMetrics
+  RecomposeProbe.hit("TopToolbar")
   val expanded = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
   val searching = search != null && expanded.value
   val pushed = LocalPushedScreen.current
@@ -1016,6 +1034,7 @@ private fun ScreenChromeBody(
     }
     return
   }
+  RecomposeProbe.hit("ScreenChromeBody")
   val density = androidx.compose.ui.platform.LocalDensity.current
   // The bottom toolbar's room from its top to the screen's foot (the app's bar under it, the navigation bar).
   var bottomToolbarRoom by remember { mutableStateOf(0.dp) }

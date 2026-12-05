@@ -1,0 +1,38 @@
+// A chat-shaped screen to measure the chrome's cost (`scripts/perf-chrome-device.mjs`): a long scroll, a top toolbar with a centred title and a button
+// at each end, and a composer in the bottom toolbar that rides the keyboard. The script flings the scroll, raises the keyboard and types lines until
+// the composer has grown, then counts janky frames and recompositions (`RecomposeProbe`).
+struct LeftButton: View {
+  var body: some View {
+    Button(Icon(.user)).style(.glass).shape(.circle).label("Left")
+  }
+}
+
+struct MoreButton: View {
+  var body: some View {
+    Button(Icon(.more)).style(.glass).shape(.circle).label("More")
+  }
+}
+
+public struct App: View {
+  @State private var draft = ""
+  func send(_ text: String) { draft = "" }
+  public var body: some View {
+    ScrollView {
+      VStack(spacing: .sm) {
+        ForEach(Array(0..<80), id: \.self) { i in
+          Text("Message \(i): a line of a conversation that is long enough to wrap onto a second line on a phone's width.")
+            .padding(.md)
+            .frame(maxWidth: .full)
+            .background(.primary)
+        }
+      }
+    }
+    .topToolbar(
+      TopToolbar("Perf title")
+        .titleAlign(.center)
+        .toolbarLeading(LeftButton())
+        .toolbar(MoreButton()),
+    )
+    .bottomToolbar(ChatComposer($draft, { onSend: send }), { placement: "overlay", keyboard: "follow" })
+  }
+}

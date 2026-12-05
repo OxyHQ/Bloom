@@ -373,6 +373,7 @@ fun ScrollView(
     HAlign.trailing, HAlign.end -> Alignment.End
     else -> Alignment.Start
   }
+  RecomposeProbe.hit("ScrollView")
   // The screen's chrome (the floating top toolbar and bar) keeps its room at either end of the scroll.
   val chrome = LocalChromeInsets.current
   val scrolled = rememberScrollState()
@@ -564,6 +565,7 @@ private fun <T : Identifiable> LazyVirtualList(
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
   // The chrome floating over the list (a top toolbar, the bar): its first and last rows rest clear of it.
   val chrome = LocalChromeInsets.current
+  RecomposeProbe.hit("VirtualList")
   LazyColumn(
     modifier.fillMaxSize().then(prefetch?.viewportModifier() ?: Modifier),
     state = state,
