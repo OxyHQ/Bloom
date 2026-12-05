@@ -157,6 +157,7 @@ DOM: the bar's row takes `max-width` (its whole width, padding included) and `ma
 
 - `chrome-checks/gscroll.mjs`: document flow, `/c/preview-alia`, `/@pepe/details`, `/settings` at 1280x500, 1024x500 and 390x500: `html` is the scroller, a wheel at the window's edge and in the card scrolls it (`scrollY`), the frame is fixed
   and the sidebar, toolbar and composer keep their place, the bars' edge is a blur under a mask (`::before` computed), the last message clears the composer at the end.
+- `chrome-checks/gtabs.mjs` (harness `Tabs-App.bloom`: five tabs in a 386 px column): the strip is the column's width and scrolls along itself, with no bar, and the selected tab's mark stays drawn.
 - `chrome-checks/gchrome.mjs`: the chrome's room: at the top the first content starts after the toolbar, at the end the last content ends before the bottom toolbar, a row pinned to `--bl-chrome-top`
   sits right under the toolbar at any scroll (`/c/preview-*`, `/@pepe/details`, `/settings`, `/gemies`, `/notifications` at 1280x560 and 390x560).
 - `chrome-checks/gfill.mjs`: every Gemies route at 1280x800, 390x844 and 390x700: one chrome, the composer at the window's bottom less the frame's gap, no sideways scroll, and with the drawer open the page does not scroll.
