@@ -721,7 +721,18 @@ impl<'a> Formatter<'a> {
             &entries,
             |(span, _)| *span,
             |this, (_, entry)| match entry {
-                Ok(v) => concat(vec![text(case), this.variant(v)]),
+                // `@route("/@:handle")` on its own line above the case, as written.
+                Ok(v) => match &v.route {
+                    Some(route) => concat(vec![
+                        text("@route("),
+                        this.expr(route),
+                        text(")"),
+                        hardline(),
+                        text(case),
+                        this.variant(v),
+                    ]),
+                    None => concat(vec![text(case), this.variant(v)]),
+                },
                 Err(m) => this.type_member(m),
             },
         );

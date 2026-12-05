@@ -125,6 +125,58 @@ enum Load<T> {
             (user_type
               (type_identifier))))))))
 
+=============================================
+A Routable enum's case with its own route
+=============================================
+
+public enum Route: Routable {
+  case home
+  @route("/@:handle")
+  case gemie(handle: String)
+  @route("/@:handle/details")
+  case gemieDetails(handle: String)
+}
+
+---
+
+(source_file
+  (enum_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (inheritance_clause
+      (user_type
+        (type_identifier)))
+    (enum_body
+      (enum_case
+        (identifier))
+      (enum_case
+        (attribute
+          (identifier)
+          (value_arguments
+            (value_argument
+              (string_literal
+                (string_content)))))
+        (identifier)
+        (enum_case_payload
+          (enum_case_payload_item
+            (identifier)
+            (user_type
+              (type_identifier)))))
+      (enum_case
+        (attribute
+          (identifier)
+          (value_arguments
+            (value_argument
+              (string_literal
+                (string_content)))))
+        (identifier)
+        (enum_case_payload
+          (enum_case_payload_item
+            (identifier)
+            (user_type
+              (type_identifier))))))))
+
 ======================================
 A 2.0 enum with case lists and members
 ======================================

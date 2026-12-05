@@ -388,6 +388,9 @@ pub struct Variant {
     pub payload: Vec<Payload>,
     /// `case search = "srch"` of an `enum Tab: String` (Swift's raw value): a literal.
     pub raw: Option<Expr>,
+    /// `@route("/@:handle")` before a case of a `Routable` enum: the path the case is served under, in place of its name
+    /// in kebab-case (a string literal; see `route.rs`).
+    pub route: Option<Expr>,
     pub span: Span,
 }
 

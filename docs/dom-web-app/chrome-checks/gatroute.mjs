@@ -1,4 +1,4 @@
-// bun gatroute.mjs [base-url] : routes with an `@` in the path (the harness app /tmp/atroute): a deep load, a push, a reload, back and forward, and the fallback
+// bun gatroute.mjs [base-url] : routes with an `@` in the path (`@route("/@:username")` on the case) (the harness app /tmp/atroute): a deep load, a push, a reload, back and forward, and the fallback
 import { createRequire } from 'node:module';
 import { globSync } from 'node:fs';
 const require = createRequire('/Users/nate/Developer/OxyHQ/Gemies/package.json');
@@ -20,6 +20,7 @@ for (const [path, want] of [
   ['/@pepe', 'chat pepe'],
   ['/@pepe/details', 'details pepe'],
   ['/@mira', 'chat mira'],
+  ['/@john.doe', 'chat john.doe'],
   ['/c/preview-alia', 'c preview-alia'],
   ['/', 'Alia'],
 ]) {
