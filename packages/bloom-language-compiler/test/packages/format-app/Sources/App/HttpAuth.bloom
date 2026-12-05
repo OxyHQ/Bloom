@@ -10,6 +10,8 @@ public final class AuthSession {
   public var refreshed: Int = 0
   /// The verbs the authorizer was asked about.
   public var asked: [String] = []
+  /// How long a refresh takes, in milliseconds.
+  public var delay: Int = 0
 
   public init(token: String, renewed: String, refreshes: Bool) {
     self.token = token
@@ -28,6 +30,7 @@ func authClient(_ base: String, _ session: AuthSession) -> HTTPClient {
     }
     .whenUnauthorized {
       session.refreshed += 1
+      if session.delay > 0 { let _ = try? await sleep(for: .milliseconds(Double(session.delay))) }
       if session.refreshes { session.token = session.renewed }
       return session.refreshes
     }
@@ -97,4 +100,26 @@ public func authEquality(_ base: String, _ session: AuthSession) -> [Bool] {
   let other = a.adding(header: "X-Other", value: "1")
   let built = authClient(base, session)
   return [a == same, a == other, a == built, other.authorization === a.authorization]
+}
+
+func authFetch(_ api: HTTPClient, _ path: String) async -> String {
+  do {
+    let response = try await api.send(.get, path)
+    return "\(response.status) \(response.text)"
+  } catch let failed as HTTPError {
+    return "\(failed.status) \(failed.body)"
+  } catch {
+    return "other \(error.localizedDescription)"
+  }
+}
+
+/// Every path requested at once through one client (one authorization): what each answered, in order.
+public func authBurst(_ base: String, _ session: AuthSession, _ paths: [String]) async -> [String] {
+  let api = authClient(base, session)
+  let tasks = paths.map { path in Task.run { _ in await authFetch(api, path) } }
+  var answers: [String] = []
+  for job in tasks {
+    answers.append((try? await job.value()) ?? "cancelled")
+  }
+  return answers
 }
